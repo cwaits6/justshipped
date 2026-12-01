@@ -5,17 +5,17 @@ on:
     branches:
       - main
     paths: &semgrep_paths
-      - '**'
-      - '!**.md'
-      - '!docs/**'
-      - '!brand/**'
-      - '!LICENSE'
-      - '!NOTICE'
-      - '!.archon/**'
-      - '!.coderabbit.yaml'
-      - '!renovate.json5'
-      - '!.gitignore'
-      - '!packages/sdk/schemas/**'
+      - "**"
+      - "!**.md"
+      - "!docs/**"
+      - "!brand/**"
+      - "!LICENSE"
+      - "!NOTICE"
+      - "!.archon/**"
+      - "!.coderabbit.yaml"
+      - "!renovate.json5"
+      - "!.gitignore"
+      - "!packages/sdk/schemas/**"
   pull_request:
     branches:
       - main

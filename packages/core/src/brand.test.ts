@@ -10,7 +10,7 @@ const brandMd = readFileSync(
 );
 
 function hexFor(name: string): string | undefined {
-  const row = brandMd.split("\n").find((line) => new RegExp(`^\\|\\s*${name}\\s*\\|`).test(line));
+  const row = brandMd.split("\n").find((line) => line.split("|")[1]?.trim() === name);
   return row?.match(/`(#[0-9a-fA-F]{6})`/)?.[1]?.toLowerCase();
 }
 
