@@ -235,6 +235,25 @@ describe("detectEdits", () => {
     expect((await detectEdits(dir, written)).overrides).toEqual([]);
   });
 
+  it("targets the canonical key when hand-edited keys alias one file", async () => {
+    const written = await writeBundle(dir, pebbleBundle(), files);
+    const hash = written.fileHashes["social/x.md"] ?? "";
+    const aliased = { ...written, fileHashes: { "./social/x.md": hash, "social//x.md": hash } };
+    await writeFile(join(dir, "social/x.md"), "Pebble 1.2.0, edited.\n");
+    expect((await detectEdits(dir, aliased)).overrides).toEqual([
+      { kind: "text", target: "social/x.md", value: "Pebble 1.2.0, edited.\n" },
+    ]);
+  });
+
+  it("refuses a hand-edited hash key naming release.json", async () => {
+    const written = await writeBundle(dir, pebbleBundle(), files);
+    const hostile = {
+      ...written,
+      fileHashes: { ...written.fileHashes, "./Release.json": "0".repeat(64) },
+    };
+    await expect(detectEdits(dir, hostile)).rejects.toThrow(/reserved/);
+  });
+
   it("refuses a hand-edited hash key that escapes the bundle", async () => {
     const written = await writeBundle(dir, pebbleBundle(), files);
     const hostile = {

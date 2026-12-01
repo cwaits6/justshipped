@@ -113,14 +113,16 @@ function validate(dir: string, raw: unknown): ReleaseBundle {
 /**
  * Turns every generated file a person has since edited into a text override, so the edit
  * survives regeneration. A newer edit of the same file replaces its earlier override.
+ * Overrides target the file's canonical key; an unsafe or reserved key is refused.
  */
 export async function detectEdits(dir: string, bundle: ReleaseBundle): Promise<ReleaseBundle> {
   const decoder = new TextDecoder("utf-8", { fatal: true });
   const edits: TextOverride[] = [];
   for (const [rel, hash] of Object.entries(bundle.fileHashes)) {
+    const { path, key } = locate(dir, rel);
     let bytes: Uint8Array<ArrayBuffer>;
     try {
-      bytes = await readFile(safeJoin(dir, rel));
+      bytes = await readFile(path);
     } catch (error) {
       if (isMissing(error)) continue;
       throw error;
@@ -133,7 +135,7 @@ export async function detectEdits(dir: string, bundle: ReleaseBundle): Promise<R
       // Binary files (images) are re-rendered from their sidecars, not kept as text.
       continue;
     }
-    edits.push({ kind: "text", target: rel, value });
+    edits.push({ kind: "text", target: key, value });
   }
   return { ...bundle, overrides: mergeTextOverrides(bundle.overrides, edits) };
 }
