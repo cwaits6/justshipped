@@ -1,0 +1,197 @@
+// SPDX-License-Identifier: Apache-2.0
+import { execFile } from "node:child_process";
+import { readdir, readFile } from "node:fs/promises";
+import { basename, join } from "node:path";
+import { promisify } from "node:util";
+import { AppConfig, type Config } from "@justshipped/sdk";
+
+export interface InferredValue {
+  /** Dotted config path, e.g. `app.name`. */
+  path: string;
+  value: unknown;
+  /** Where the value came from, e.g. `package.json name` or `default`. */
+  source: string;
+}
+
+type ReleaseTool = NonNullable<Config["release"]["tool"]>;
+
+export const DEFAULT_AUDIENCE =
+  "People who use this app. Not developers. Use plain words and short sentences.";
+const AUDIENCE_MAX = 300;
+const README_NAMES = ["README.md", "readme.md", "Readme.md", "README"];
+
+interface RepoFacts {
+  files: string[];
+  packageJson: Record<string, unknown> | undefined;
+  readme: { file: string; text: string } | undefined;
+}
+
+/**
+ * Fills the values `config` leaves unset from the repo at `cwd`, in place. A value the config
+ * sets is never replaced, and every filled value is recorded with its source.
+ */
+export async function applyInference(
+  config: Config,
+  cwd: string,
+): Promise<{ inferred: InferredValue[]; warnings: string[] }> {
+  const repo = await readRepoFacts(cwd);
+  const inferred: InferredValue[] = [];
+  const warnings: string[] = [];
+  const record = <T>(path: string, found: { value: T; source: string }): T => {
+    inferred.push({ path, ...found });
+    return found.value;
+  };
+
+  if (config.app.name === undefined) {
+    config.app.name = record("app.name", await inferName(repo, cwd));
+  }
+  if (config.app.site === undefined) {
+    const site = inferSite(repo);
+    if (site) config.app.site = record("app.site", site);
+  }
+  if (config.app.audience === undefined) {
+    config.app.audience = record("app.audience", inferAudience(repo));
+  }
+  if (config.release.tool === undefined) {
+    config.release.tool = record("release.tool", inferReleaseTool(repo));
+  }
+  if (repo.packageJson?.workspaces !== undefined && config.release.tag_pattern === undefined) {
+    warnings.push(
+      "package.json declares workspaces but release.tag_pattern is not set. Set it (for example `web@*` or `api/v*`) so this app only reads its own tags.",
+    );
+  }
+  return { inferred, warnings };
+}
+
+async function readRepoFacts(cwd: string): Promise<RepoFacts> {
+  const files = await readdir(cwd);
+  const packageJson = await readPackageJson(cwd, files);
+  const readmeFile = README_NAMES.find((name) => files.includes(name));
+  const readme = readmeFile
+    ? { file: readmeFile, text: await readFile(join(cwd, readmeFile), "utf8") }
+    : undefined;
+  return { files, packageJson, readme };
+}
+
+async function readPackageJson(
+  cwd: string,
+  files: string[],
+): Promise<Record<string, unknown> | undefined> {
+  if (!files.includes("package.json")) return undefined;
+  try {
+    const parsed: unknown = JSON.parse(await readFile(join(cwd, "package.json"), "utf8"));
+    return parsed !== null && typeof parsed === "object" && !Array.isArray(parsed)
+      ? (parsed as Record<string, unknown>)
+      : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+async function inferName(repo: RepoFacts, cwd: string): Promise<{ value: string; source: string }> {
+  const pkgName = repo.packageJson?.name;
+  const fromPackage = typeof pkgName === "string" && titleCase(pkgName.replace(/^@[^/]*\//, ""));
+  if (fromPackage) return { value: fromPackage, source: "package.json name" };
+  const heading = repo.readme && firstHeading(repo.readme.text);
+  if (repo.readme && heading) return { value: heading, source: `${repo.readme.file} heading` };
+  const remote = await gitRemoteRepoName(cwd);
+  if (remote) return { value: titleCase(remote), source: "git remote origin" };
+  return { value: titleCase(basename(cwd)) || basename(cwd), source: "folder name" };
+}
+
+function inferSite(repo: RepoFacts): { value: string; source: string } | undefined {
+  const homepage = repo.packageJson?.homepage;
+  if (typeof homepage !== "string" || !AppConfig.shape.site.safeParse(homepage).success) {
+    return undefined;
+  }
+  return { value: homepage, source: "package.json homepage" };
+}
+
+function inferAudience(repo: RepoFacts): { value: string; source: string } {
+  const paragraph = repo.readme && firstParagraph(repo.readme.text);
+  if (repo.readme && paragraph) {
+    return { value: capAtWord(paragraph, AUDIENCE_MAX), source: `${repo.readme.file} paragraph` };
+  }
+  return { value: DEFAULT_AUDIENCE, source: "default" };
+}
+
+function inferReleaseTool(repo: RepoFacts): { value: ReleaseTool; source: string } {
+  if (repo.files.includes("release-please-config.json")) {
+    return { value: "release-please", source: "release-please-config.json" };
+  }
+  if (repo.files.includes(".changeset")) return { value: "changesets", source: ".changeset/" };
+  const releaserc = repo.files.find((file) => file.startsWith(".releaserc"));
+  if (releaserc) return { value: "semantic-release", source: releaserc };
+  if (repo.packageJson?.release !== undefined) {
+    return { value: "semantic-release", source: "package.json release" };
+  }
+  return { value: "none", source: "default" };
+}
+
+/** `pebble-habits` → `Pebble Habits`. */
+function titleCase(slug: string): string {
+  return slug
+    .split(/[-_.\s]+/)
+    .filter(Boolean)
+    .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
+    .join(" ");
+}
+
+function firstHeading(markdown: string): string | undefined {
+  for (const line of markdownLines(markdown)) {
+    const match = /^#\s+(.+?)\s*#*\s*$/.exec(line);
+    if (match?.[1]) return match[1];
+  }
+  return undefined;
+}
+
+/** The first paragraph of prose, skipping headings, badges, HTML, lists, quotes, and tables. */
+function firstParagraph(markdown: string): string | undefined {
+  const paragraph: string[] = [];
+  for (const line of markdownLines(markdown)) {
+    const text = line.trim();
+    if (!text) {
+      if (paragraph.length) break;
+      continue;
+    }
+    if (/^(#|!\[|\[!\[|<|>|[-*+]\s|\d+[.)]\s|\||```|~~~)/.test(text)) {
+      if (paragraph.length) break;
+      continue;
+    }
+    paragraph.push(text);
+  }
+  return paragraph.length ? paragraph.join(" ") : undefined;
+}
+
+/** Lines outside fenced code blocks. Fence markers themselves are kept so callers can skip them. */
+function* markdownLines(markdown: string): Generator<string> {
+  let inFence = false;
+  for (const line of markdown.split(/\r?\n/)) {
+    const isFence = /^\s*(```|~~~)/.test(line);
+    if (inFence) {
+      if (isFence) inFence = false;
+      continue;
+    }
+    if (isFence) inFence = true;
+    yield line;
+  }
+}
+
+function capAtWord(text: string, max: number): string {
+  if (text.length <= max) return text;
+  const cut = text.slice(0, max + 1);
+  const lastSpace = cut.lastIndexOf(" ");
+  return (lastSpace > 0 ? cut.slice(0, lastSpace) : text.slice(0, max)).trimEnd();
+}
+
+const run = promisify(execFile);
+
+async function gitRemoteRepoName(cwd: string): Promise<string | undefined> {
+  try {
+    const { stdout } = await run("git", ["remote", "get-url", "origin"], { cwd });
+    const match = /([^/:\\]+?)(?:\.git)?\/?$/.exec(stdout.trim());
+    return match?.[1];
+  } catch {
+    return undefined;
+  }
+}
