@@ -10,14 +10,17 @@ function subjects(): string[] {
   const args = process.argv.slice(2);
   if (args[0] === "--file" && args[1]) return [readFileSync(args[1], "utf8").split("\n")[0] ?? ""];
   if (args[0] === "--range" && args[1]) {
-    const proc = Bun.spawnSync(["git", "log", "--no-merges", "--format=%s", args[1]]);
+    // NUL before each subject, so a commit with an empty subject still yields an entry.
+    const proc = Bun.spawnSync(["git", "log", "--no-merges", "--format=%x00%s", args[1]]);
     if (!proc.success) {
       console.error(`git log ${args[1]} failed:\n${proc.stderr.toString()}`);
       process.exit(1);
     }
-    const out = proc.stdout.toString().replace(/\n$/, "");
-    // An empty subject is a real commit that must fail, so only an empty range yields nothing.
-    return out === "" ? [] : out.split("\n");
+    return proc.stdout
+      .toString()
+      .split("\0")
+      .slice(1)
+      .map((s) => s.replace(/\n$/, ""));
   }
   return [args.join(" ")];
 }
