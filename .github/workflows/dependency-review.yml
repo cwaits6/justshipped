@@ -1,0 +1,12 @@
+name: Dependency Review
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  dependency-review:
+    uses: krypsis-io/.github/.github/workflows/dependency-review.yml@f8ca1d625e8b88474b21b3ea46a84a2b62769ccc # main

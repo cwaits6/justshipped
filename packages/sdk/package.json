@@ -1,0 +1,29 @@
+{
+  "name": "@justshipped/sdk",
+  "version": "0.0.0",
+  "description": "Types, schemas, and helpers for writing Just Shipped plugins.",
+  "license": "Apache-2.0",
+  "type": "module",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/cwaits6/justshipped.git",
+    "directory": "packages/sdk"
+  },
+  "exports": {
+    ".": {
+      "source": "./src/index.ts",
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./schemas/*": "./schemas/*"
+  },
+  "dependencies": {
+    "zod": "4.6.7"
+  },
+  "files": [
+    "dist",
+    "schemas",
+    "README.md",
+    "LICENSE"
+  ]
+}

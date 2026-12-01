@@ -1,0 +1,11 @@
+name: Trivy Security Scan
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  trivy:
+    uses: krypsis-io/.github/.github/workflows/trivy.yml@f8ca1d625e8b88474b21b3ea46a84a2b62769ccc # main

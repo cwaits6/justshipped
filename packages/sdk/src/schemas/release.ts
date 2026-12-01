@@ -1,0 +1,143 @@
+// SPDX-License-Identifier: Apache-2.0
+import { z } from "zod";
+import { Importance } from "./common.js";
+
+/** `release.json`: the source of truth inside a release bundle. */
+
+export const ChangeKind = z.enum(["new", "improved", "fixed", "other"]);
+export const ItemKind = z.enum(["new", "improved", "fixed"]);
+export const DecidedBy = z.enum(["human", "label", "rule", "ai"]);
+
+export const Classification = z
+  .object({
+    audience: z.string(),
+    kind: ChangeKind,
+    importance: Importance,
+    decidedBy: DecidedBy,
+    rule: z.string().optional(),
+    /** Always present; one sentence. */
+    reason: z.string().min(1),
+    security: z.boolean().default(false),
+    embargoed: z.boolean().default(false),
+    /** Kept in the bundle (nothing is dropped) but left out of every output: skip label, embargo, or a human exclude. */
+    excluded: z.boolean().default(false),
+  })
+  .refine((c) => !c.embargoed || c.excluded, {
+    message: "An embargoed change must also be excluded",
+    path: ["excluded"],
+  });
+
+/** What a source plugin returns: a change before it is classified. */
+export const CollectedChange = z.object({
+  /** Stable id: `pr:github:123`, `commit:<sha>`, `ticket:linear:ABC-88`. */
+  id: z.string().min(1),
+  source: z.string(),
+  title: z.string(),
+  body: z.string().optional(),
+  url: z.url().optional(),
+  labels: z.array(z.string()).default([]),
+  paths: z.array(z.string()).default([]),
+  author: z.string().optional(),
+  /** Conventional commit type, if known (`feat`, `fix`, ...). */
+  type: z.string().optional(),
+  scope: z.string().optional(),
+  breaking: z.boolean().default(false),
+  /** Ids of related changes, filled in by linking (PR ↔ commits ↔ tickets). */
+  linked: z.array(z.string()).default([]),
+  /**
+   * Raw references a source saw but cannot resolve alone, for example `(#12)` in a
+   * squash subject or `PEB-88` in a body. Forge and tracker sources turn these into ids.
+   */
+  hints: z
+    .object({
+      prNumbers: z.array(z.number().int().positive()).default([]),
+      ticketRefs: z.array(z.string()).default([]),
+    })
+    .prefault({}),
+});
+
+export const Change = CollectedChange.extend({
+  classification: Classification,
+  itemId: z.string().optional(),
+  folded: z.boolean(),
+});
+
+export const Item = z.object({
+  id: z.string().min(1),
+  title: z.string(),
+  summary: z.string(),
+  kind: ItemKind,
+  importance: Importance,
+  audience: z.string(),
+  changeIds: z.array(z.string()).min(1),
+  screenshot: z.object({ route: z.string(), note: z.string().optional() }).optional(),
+});
+
+export const Override = z.discriminatedUnion("kind", [
+  z.object({
+    kind: z.literal("classification"),
+    changeId: z.string(),
+    audience: z.string().optional(),
+    folded: z.boolean().optional(),
+    importance: Importance.optional(),
+  }),
+  z.object({ kind: z.literal("text"), target: z.string(), value: z.string() }),
+  z.object({ kind: z.literal("exclude"), changeId: z.string() }),
+]);
+
+const OutputFile = z.object({ path: z.string(), title: z.string().optional() });
+
+export const ReleaseBundle = z.object({
+  schemaVersion: z.literal(1),
+  app: z.string(),
+  version: z.string(),
+  prerelease: z.boolean().default(false),
+  languages: z.array(z.string()).min(1).default(["en"]),
+  range: z.object({ from: z.string().nullable(), to: z.string() }),
+  generatedAt: z.iso.datetime(),
+  generator: z.object({ name: z.literal("justshipped"), version: z.string() }),
+  /** Null when generated with `--no-ai`. */
+  model: z
+    .object({
+      provider: z.string(),
+      classify: z.string(),
+      write: z.string(),
+      tokens: z.object({
+        input: z.number().int().nonnegative(),
+        output: z.number().int().nonnegative(),
+      }),
+    })
+    .nullable(),
+  changes: z.array(Change),
+  items: z.array(Item),
+  genericLine: z.string().nullable(),
+  securityLine: z.string().nullable().default(null),
+  outputs: z.object({
+    changelog: OutputFile,
+    post: OutputFile.optional(),
+    social: z
+      .array(z.object({ channel: z.string(), path: z.string(), images: z.array(z.string()) }))
+      .default([]),
+    images: z
+      .array(
+        z.object({
+          path: z.string(),
+          kind: z.enum(["template", "screenshot"]),
+          itemId: z.string().optional(),
+        }),
+      )
+      .default([]),
+    store: z.object({ appStore: OutputFile.optional(), play: OutputFile.optional() }).optional(),
+    feed: z.object({ json: OutputFile.optional(), rss: OutputFile.optional() }).optional(),
+    email: OutputFile.optional(),
+  }),
+  /** sha256 of each generated file as written. A mismatch means a person edited it. */
+  fileHashes: z.record(z.string(), z.string().regex(/^[0-9a-f]{64}$/)).default({}),
+  overrides: z.array(Override).default([]),
+});
+
+export type ReleaseBundle = z.infer<typeof ReleaseBundle>;
+export type Change = z.infer<typeof Change>;
+export type CollectedChange = z.infer<typeof CollectedChange>;
+export type Item = z.infer<typeof Item>;
+export type Override = z.infer<typeof Override>;

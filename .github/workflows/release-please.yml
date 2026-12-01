@@ -1,0 +1,22 @@
+name: Release
+
+on:
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: write
+  issues: write
+  pull-requests: write
+
+jobs:
+  release:
+    # Opens and updates the release PR; merging it tags vX.Y.Z and creates the
+    # GitHub Release. Nothing is published to npm from here yet.
+    uses: krypsis-io/.github/.github/workflows/release-please.yml@f8ca1d625e8b88474b21b3ea46a84a2b62769ccc # main
+    with:
+      bootstrap-config: false
+    secrets:
+      APP_CLIENT_ID: ${{ secrets.APP_CLIENT_ID }}
+      APP_PRIVATE_KEY: ${{ secrets.APP_PRIVATE_KEY }}

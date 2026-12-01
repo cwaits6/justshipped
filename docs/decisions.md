@@ -65,7 +65,7 @@ Order, first decision wins: human overrides, labels, rules, AI. Security changes
 | --- | --- |
 | License | Apache 2.0, with `NOTICE` and SPDX headers |
 | Language | TypeScript, strict |
-| Runtime | Bun for development and packaging; the core and plugins also run on Node 20+ with web-standard APIs only |
+| Runtime | Bun for development and packaging; the core, SDK, plugins, and CLI source also run on Node 22+ (Node 20 reached end of life in April 2026) with web-standard APIs only. Enforced by `check:boundaries`. |
 | Distribution | Single-file executables (linux x64/arm64, darwin x64/arm64, windows x64), npm `justshipped` (with `npx`), Docker image with Chromium |
 | Config | Optional `justshipped.config.yaml`; with no config, values are inferred from the repo |
 | Validation | Zod, with exported JSON Schema for config, `release.json`, and the exec plugin protocol |
@@ -74,7 +74,7 @@ Order, first decision wins: human overrides, labels, rules, AI. Security changes
 | Screenshots | Playwright, as an optional renderer |
 | Tests | Vitest; no network, no real keys |
 | CI | GitHub Actions on a public repo |
-| Commits | Conventional commits; release-please writes this repo's `CHANGELOG.md` |
+| Commits | Conventional commits from the first commit, enforced in CI on the PR title and every commit. Squash merges only; the PR title becomes the commit on main. release-please writes this repo's `CHANGELOG.md` and versions the CLI, SDK, and core together under one `vX.Y.Z` tag. |
 | Dogfooding | Just Shipped writes its own public release notes starting at milestone 3 |
 | Quality checks | A pinned set of public repos as an eval set, and a manual LLM-judge script. Neither runs in CI. |
 | npm | `justshipped` plus the `@justshipped` scope. `just-shipped` needs no reservation: npm blocks names that differ only by punctuation. |
@@ -87,3 +87,16 @@ Order, first decision wins: human overrides, labels, rules, AI. Security changes
 4. **Studio and images.** All screens, Push to release, templates, `render`.
 5. **Reach.** GitLab, Gitea/Forgejo, Linear, Docker, GitLab component, generic targets, tier 1 schedulers.
 6. **Polish to v1.0.** Screenshots, `init`, `doctor`, `plugins`, settings, docs, plugin guide, eval set.
+
+## Repo structure (milestone 1)
+
+| Topic | Decision |
+| --- | --- |
+| Layout | Bun workspaces: `packages/sdk` (`@justshipped/sdk`), `packages/core` (private, bundled), `packages/cli` (`justshipped`), `plugins/<kind>-<name>`, `scripts/` (Bun-only tooling). |
+| Schemas | Zod 4 sources in the SDK; JSON Schema generated with `z.toJSONSchema` into `packages/sdk/schemas/` and checked for freshness in CI. |
+| Lint and format | Biome (one tool, fast). Markdown is not formatted. |
+| Tests | Vitest, run on Node 22/24/26 and on Bun in CI. |
+| Packaging | `bun build --target=node` for the npm CLI; `bun build --compile` for executables. |
+| Dependency updates | Renovate, extending the owner's shared config. |
+| Reviews | CodeRabbit with path instructions for runtime, untrusted-input, drafts-only, and app-agnostic rules. |
+| Agent guide | `AGENTS.md` (and `CLAUDE.md` pointing at it). Archon runs can't see `local/`, so tickets and these docs must be self-contained. |

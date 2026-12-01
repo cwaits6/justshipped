@@ -1,0 +1,5 @@
+# Project-scoped Archon config. Inherits defaults from ~/.archon/config.yaml.
+# Reference: https://archon.diy/reference/configuration/
+#
+# Runs work in fresh worktrees and cannot see gitignored files such as local/.
+# Everything a run needs must be in the repo (AGENTS.md, CONTEXT.md, docs/) or the ticket.

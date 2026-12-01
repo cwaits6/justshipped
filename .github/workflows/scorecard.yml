@@ -1,0 +1,20 @@
+name: OpenSSF Scorecard
+
+on:
+  push:
+    branches:
+      - main
+  schedule:
+    - cron: "23 6 * * 1"
+  branch_protection_rule:
+
+permissions: read-all
+
+jobs:
+  scorecard:
+    permissions:
+      contents: read
+      security-events: write
+      id-token: write
+      actions: read
+    uses: krypsis-io/.github/.github/workflows/scorecard.yml@f8ca1d625e8b88474b21b3ea46a84a2b62769ccc # main
