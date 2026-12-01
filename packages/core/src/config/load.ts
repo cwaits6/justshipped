@@ -2,7 +2,7 @@
 import { readFile } from "node:fs/promises";
 import { basename, resolve } from "node:path";
 import { Config } from "@justshipped/sdk";
-import { type Document, isNode, LineCounter, parseDocument } from "yaml";
+import { type Document, type ErrorCode, isNode, LineCounter, parseDocument } from "yaml";
 import { ConfigError } from "./errors";
 import { applyInference, type InferredValue } from "./infer";
 
@@ -77,7 +77,7 @@ function parseConfig(file: string, text: string): Config {
   if (doc.errors.length) {
     throw new ConfigError(
       file,
-      doc.errors.map((e) => problem([], e.message, e.pos[0])),
+      doc.errors.map((e) => problem([], yamlErrorMessage(e.code), e.pos[0])),
     );
   }
 
@@ -89,6 +89,33 @@ function parseConfig(file: string, text: string): Config {
       problem(issue.path, issue.message, offsetOf(doc, issue.path)),
     ),
   );
+}
+
+/**
+ * A fixed message per yaml error code. The engine's own messages can quote source text (a
+ * directive's argument, a tag, a token), which may hold a pasted secret.
+ */
+function yamlErrorMessage(code: ErrorCode): string {
+  const messages: Partial<Record<ErrorCode, string>> = {
+    BAD_ALIAS: "invalid alias",
+    BAD_DIRECTIVE: "invalid directive",
+    BAD_DQ_ESCAPE: "invalid escape in a double-quoted string",
+    BAD_INDENT: "bad indentation",
+    BAD_SCALAR_START: "a plain value cannot start with this character",
+    BLOCK_AS_IMPLICIT_KEY: "a block value cannot be a key",
+    BLOCK_IN_FLOW: "a block value cannot be inside a flow collection",
+    DUPLICATE_KEY: "duplicate key",
+    KEY_OVER_1024_CHARS: "key is longer than 1024 characters",
+    MISSING_CHAR: "missing character",
+    MULTILINE_IMPLICIT_KEY: "a key cannot span lines",
+    MULTIPLE_ANCHORS: "more than one anchor on a node",
+    MULTIPLE_DOCS: "more than one document",
+    MULTIPLE_TAGS: "more than one tag on a node",
+    TAB_AS_INDENT: "tabs cannot be used for indentation",
+    TAG_RESOLVE_FAILED: "unresolved tag",
+    UNEXPECTED_TOKEN: "unexpected token",
+  };
+  return `invalid YAML: ${messages[code] ?? code.toLowerCase().replaceAll("_", " ")}`;
 }
 
 /** yaml reports an unresolved or excessive alias only here, by throwing a ReferenceError. */

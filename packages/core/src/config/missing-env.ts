@@ -20,7 +20,8 @@ export function missingEnv(
     } else if (value !== null && typeof value === "object") {
       for (const [key, child] of Object.entries(value)) {
         if (key.endsWith("_env") && typeof child === "string") {
-          if (EnvVarName.safeParse(child).success && !env[child]) missing.add(child);
+          if (EnvVarName.safeParse(child).success && !(Object.hasOwn(env, child) && env[child]))
+            missing.add(child);
         } else {
           visit(child);
         }

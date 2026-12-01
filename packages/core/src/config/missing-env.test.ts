@@ -64,6 +64,13 @@ describe("missingEnv", () => {
     expect(missingEnv(pasted, {})).toEqual(["ghp_pebblePastedSecret"]);
   });
 
+  it("treats a name inherited from Object.prototype as missing", () => {
+    const inherited = Config.parse({
+      sources: [{ plugin: "github", token_env: "toString" }],
+    });
+    expect(missingEnv(inherited, {})).toEqual(["toString"]);
+  });
+
   it("returns nothing when every referenced variable is set", () => {
     const env = Object.fromEntries(missingEnv(config, {}).map((name) => [name, "set"]));
     expect(missingEnv(config, env)).toEqual([]);

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import { execFile } from "node:child_process";
 import { readdir, readFile } from "node:fs/promises";
-import { basename, join } from "node:path";
+import { basename, join, resolve } from "node:path";
 import { promisify } from "node:util";
 import { AppConfig, type Config } from "@justshipped/sdk";
 
@@ -104,7 +104,8 @@ async function inferName(repo: RepoFacts, cwd: string): Promise<{ value: string;
   if (repo.readme && heading) return { value: heading, source: `${repo.readme.file} heading` };
   const remote = await gitRemoteRepoName(cwd);
   if (remote) return { value: titleCase(remote), source: "git remote origin" };
-  return { value: titleCase(basename(cwd)) || basename(cwd), source: "folder name" };
+  const folder = basename(resolve(cwd));
+  return { value: titleCase(folder) || folder, source: "folder name" };
 }
 
 function inferSite(repo: RepoFacts): { value: string; source: string } | undefined {
@@ -128,7 +129,9 @@ function inferReleaseTool(repo: RepoFacts): { value: ReleaseTool; source: string
     return { value: "release-please", source: "release-please-config.json" };
   }
   if (repo.files.includes(".changeset")) return { value: "changesets", source: ".changeset/" };
-  const releaserc = repo.files.find((file) => file.startsWith(".releaserc"));
+  const releaserc = repo.files.find(
+    (file) => file.startsWith(".releaserc") || /^release\.config\.(js|cjs|mjs)$/.test(file),
+  );
   if (releaserc) return { value: "semantic-release", source: releaserc };
   if (repo.packageJson?.release !== undefined) {
     return { value: "semantic-release", source: "package.json release" };
@@ -154,13 +157,25 @@ function firstHeading(markdown: string): string | undefined {
 }
 
 /**
- * The first paragraph of prose, skipping headings (ATX and setext), badges, HTML, lists, quotes,
- * tables, and thematic breaks.
+ * The first paragraph of prose, skipping headings (ATX and setext), badges, HTML (comments across
+ * lines included), lists, quotes, tables, and thematic breaks.
  */
 function firstParagraph(markdown: string): string | undefined {
   const paragraph: string[] = [];
+  let inComment = false;
   for (const line of markdownLines(markdown)) {
-    const text = line.trim();
+    let text = line.trim();
+    if (inComment) {
+      const end = text.indexOf("-->");
+      if (end === -1) continue;
+      inComment = false;
+      text = text.slice(end + 3).trim();
+    }
+    if (text.startsWith("<!--") && !text.includes("-->", 4)) {
+      inComment = true;
+      if (paragraph.length) break;
+      continue;
+    }
     if (!text) {
       if (paragraph.length) break;
       continue;
@@ -187,14 +202,14 @@ function firstParagraph(markdown: string): string | undefined {
  * callers can skip them.
  */
 function* markdownLines(markdown: string): Generator<string> {
-  let inFence = false;
+  let fence: string | undefined;
   for (const line of withoutFrontMatter(markdown.split(/\r?\n/))) {
-    const isFence = /^\s*(```|~~~)/.test(line);
-    if (inFence) {
-      if (isFence) inFence = false;
+    if (fence) {
+      const close = /^ {0,3}(`{3,}|~{3,})\s*$/.exec(line)?.[1];
+      if (close && close[0] === fence[0] && close.length >= fence.length) fence = undefined;
       continue;
     }
-    if (isFence) inFence = true;
+    fence = /^ {0,3}(`{3,}|~{3,})/.exec(line)?.[1];
     yield line;
   }
 }

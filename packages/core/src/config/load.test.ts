@@ -175,6 +175,10 @@ describe("loadConfig errors", () => {
     const invalid = await configError({ cwd });
     expect(invalid.problems).toEqual([expect.stringMatching(/^model\.api_key_env: /)]);
     expect(invalid.message).not.toContain("sk-pebble-secret");
+
+    await write("justshipped.config.yaml", "%YAML sk-pebble-secret\n---\napp: {}\n");
+    const directive = await configError({ cwd });
+    expect(directive.message).not.toContain("sk-pebble-secret");
   });
 });
 
@@ -234,6 +238,18 @@ describe("loadConfig inference", () => {
     });
   });
 
+  it("falls back to the resolved folder name for a relative cwd", async () => {
+    const folder = join(cwd, "pebble-app");
+    await mkdir(folder);
+    const previous = process.cwd();
+    process.chdir(folder);
+    try {
+      expect(inferredAt(await loadConfig({ cwd: "." }), "app.name")?.value).toBe("Pebble App");
+    } finally {
+      process.chdir(previous);
+    }
+  });
+
   it("infers the site from package.json homepage, skipping one that is not a URL", async () => {
     await write("package.json", { homepage: "https://pebble.example.com" });
     expect(inferredAt(await loadConfig({ cwd }), "app.site")).toMatchObject({
@@ -291,6 +307,27 @@ describe("loadConfig inference", () => {
     );
   });
 
+  it("skips multi-line HTML comments and closes a fence only on a matching marker", async () => {
+    await write(
+      "README.md",
+      [
+        "<!--",
+        "Generated metadata",
+        "-->",
+        "",
+        "~~~~md",
+        "```",
+        "a backtick line inside a tilde fence is not prose",
+        "~~~~",
+        "",
+        "People who track habits.",
+      ].join("\n"),
+    );
+    expect(inferredAt(await loadConfig({ cwd }), "app.audience")?.value).toBe(
+      "People who track habits.",
+    );
+  });
+
   it("ignores a README it cannot read", async () => {
     await mkdir(join(cwd, "README.md"));
     const result = await loadConfig({ cwd });
@@ -309,6 +346,7 @@ describe("loadConfig inference", () => {
     ["release-please-config.json", "release-please"],
     [".changeset", "changesets"],
     [".releaserc.json", "semantic-release"],
+    ["release.config.cjs", "semantic-release"],
   ])("infers the release tool from %s", async (file, tool) => {
     if (file === ".changeset") await mkdir(join(cwd, file));
     else await write(file, "{}");
