@@ -14,7 +14,7 @@ jobs:
   release:
     # Opens and updates the release PR; merging it tags vX.Y.Z and creates the
     # GitHub Release. Nothing is published to npm from here yet.
-    uses: krypsis-io/.github/.github/workflows/release-please.yml@57b0c6de7b1734c8e3eac3d2cd085af249b7e4ab # main
+    uses: krypsis-io/.github/.github/workflows/release-please.yml@f8ca1d625e8b88474b21b3ea46a84a2b62769ccc # main
     with:
       bootstrap-config: false
     secrets:

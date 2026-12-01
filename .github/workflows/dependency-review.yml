@@ -11,4 +11,4 @@ permissions:
 
 jobs:
   dependency-review:
-    uses: krypsis-io/.github/.github/workflows/dependency-review.yml@57b0c6de7b1734c8e3eac3d2cd085af249b7e4ab # main
+    uses: krypsis-io/.github/.github/workflows/dependency-review.yml@f8ca1d625e8b88474b21b3ea46a84a2b62769ccc # main
