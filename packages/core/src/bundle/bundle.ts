@@ -83,12 +83,13 @@ export async function writeBundle(
 /**
  * The absolute path of a bundle file and the one `/`-separated key it is recorded under,
  * refusing paths outside the bundle and any alias of its own `release.json` or temp file.
+ * The first segment is checked, so `release.json/x` cannot create a folder in its place.
  */
 function locate(dir: string, rel: string): { path: string; key: string } {
   const path = safeJoin(dir, rel);
   const key = relative(resolve(dir), path).split(sep).join("/");
-  const folded = key.toLowerCase();
-  if (folded === RELEASE_JSON || folded.startsWith(TEMP_PREFIX)) {
+  const head = key.split("/")[0]?.toLowerCase() ?? "";
+  if (head === RELEASE_JSON || head.startsWith(TEMP_PREFIX)) {
     throw new Error(`${JSON.stringify(rel)} is reserved for the bundle's own ${RELEASE_JSON}`);
   }
   // Assigning `__proto__` on a plain object sets its prototype, so the hash would be lost.

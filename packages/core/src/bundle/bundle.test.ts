@@ -158,13 +158,17 @@ describe("writeBundle and readBundle", () => {
     expect(await readdir(root)).toEqual([]);
   });
 
-  it.each(["release.json", "./release.json", "Release.JSON", ".release.json.x.tmp"])(
-    "refuses %s, which would alias the bundle's own release.json",
-    async (rel) => {
-      await expect(writeBundle(dir, pebbleBundle(), { [rel]: "{}" })).rejects.toThrow(/reserved/);
-      expect(await readdir(root)).toEqual([]);
-    },
-  );
+  it.each([
+    "release.json",
+    "./release.json",
+    "Release.JSON",
+    ".release.json.x.tmp",
+    "release.json/x",
+    "Release.json/nested/x.md",
+  ])("refuses %s, which would alias the bundle's own release.json", async (rel) => {
+    await expect(writeBundle(dir, pebbleBundle(), { [rel]: "{}" })).rejects.toThrow(/reserved/);
+    expect(await readdir(root)).toEqual([]);
+  });
 
   it("records each file under one canonical key and refuses aliases of the same file", async () => {
     const written = await writeBundle(dir, pebbleBundle(), { "./social//x.md": "hi\n" });
