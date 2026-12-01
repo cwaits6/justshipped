@@ -130,7 +130,9 @@ function inferReleaseTool(repo: RepoFacts): { value: ReleaseTool; source: string
   }
   if (repo.files.includes(".changeset")) return { value: "changesets", source: ".changeset/" };
   const releaserc = repo.files.find(
-    (file) => file.startsWith(".releaserc") || /^release\.config\.(js|cjs|mjs)$/.test(file),
+    (file) =>
+      /^\.releaserc(\.(json|ya?ml|js|cjs|mjs))?$/.test(file) ||
+      /^release\.config\.(js|cjs|mjs)$/.test(file),
   );
   if (releaserc) return { value: "semantic-release", source: releaserc };
   if (repo.packageJson?.release !== undefined) {
@@ -158,19 +160,30 @@ function firstHeading(markdown: string): string | undefined {
 
 /**
  * The first paragraph of prose, skipping headings (ATX and setext), badges, HTML blocks (through
- * the next blank line, as CommonMark ends them), lists, quotes, tables, and thematic breaks.
+ * the next blank line, as CommonMark ends them), lists and quotes (with their continuation lines),
+ * tables, and thematic breaks.
  */
 function firstParagraph(markdown: string): string | undefined {
   const paragraph: string[] = [];
   let inHtml = false;
+  let inList = false;
+  let afterBlank = true;
   for (const line of markdownLines(markdown)) {
     const text = line.trim();
     if (!text) {
       inHtml = false;
+      afterBlank = true;
       if (paragraph.length) break;
       continue;
     }
+    const startsBlock = afterBlank;
+    afterBlank = false;
     if (inHtml) continue;
+    // A list or quote goes on through lazy continuation lines and indented lines after a blank.
+    if (inList) {
+      if (!startsBlock || /^\s/.test(line)) continue;
+      inList = false;
+    }
     if (/^(=+|-+)$/.test(text) && paragraph.length) {
       paragraph.length = 0;
       continue;
@@ -182,6 +195,7 @@ function firstParagraph(markdown: string): string | undefined {
     if (/^(#|!\[|\[!\[|<|>|[-*+]\s|\d+[.)]\s|\||```|~~~)/.test(text)) {
       if (paragraph.length) break;
       inHtml = text.startsWith("<");
+      inList = /^(>|[-*+]\s|\d+[.)]\s)/.test(text);
       continue;
     }
     paragraph.push(text);

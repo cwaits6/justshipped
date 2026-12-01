@@ -356,6 +356,33 @@ describe("loadConfig inference", () => {
     );
   });
 
+  it("skips list and quote continuation lines", async () => {
+    await write(
+      "README.md",
+      [
+        "- Build habits",
+        "  with daily reminders.",
+        "",
+        "  More about reminders.",
+        "",
+        "> A quote",
+        "lazily continued.",
+        "",
+        "People who track habits.",
+      ].join("\n"),
+    );
+    expect(inferredAt(await loadConfig({ cwd }), "app.audience")?.value).toBe(
+      "People who track habits.",
+    );
+  });
+
+  it("reads a paragraph that is not after a list", async () => {
+    await write("README.md", ["# Pebble", "", "  People who track habits."].join("\n"));
+    expect(inferredAt(await loadConfig({ cwd }), "app.audience")?.value).toBe(
+      "People who track habits.",
+    );
+  });
+
   it("ignores a heading inside an HTML comment", async () => {
     await write("README.md", ["<!--", "# Internal metadata", "-->", "", "# Pebble"].join("\n"));
     expect(inferredAt(await loadConfig({ cwd }), "app.name")?.value).toBe("Pebble");
@@ -379,6 +406,7 @@ describe("loadConfig inference", () => {
     ["release-please-config.json", "release-please"],
     [".changeset", "changesets"],
     [".releaserc.json", "semantic-release"],
+    [".releaserc", "semantic-release"],
     ["release.config.cjs", "semantic-release"],
   ])("infers the release tool from %s", async (file, tool) => {
     if (file === ".changeset") await mkdir(join(cwd, file));
@@ -388,6 +416,11 @@ describe("loadConfig inference", () => {
       value: tool,
       source: file === ".changeset" ? ".changeset/" : file,
     });
+  });
+
+  it("ignores a .releaserc template that is not an active config", async () => {
+    await write(".releaserc.json.example", "{}");
+    expect(inferredAt(await loadConfig({ cwd }), "release.tool")?.value).toBe("none");
   });
 
   it("prefers release-please over changesets", async () => {
