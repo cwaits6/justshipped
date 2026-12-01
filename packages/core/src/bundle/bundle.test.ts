@@ -112,7 +112,7 @@ describe("writeBundle and readBundle", () => {
 
   it("writes long hyphenated words that merely contain sk-", async () => {
     const text =
-      "Pebble adds a task-management-system-version-two view and a disk-supercalifragilistic mode.\n";
+      "Pebble adds a task-management-system-version-two view and a disk-supercalifragilistic mode, tracked as task-20261130releasecandidate.\n";
     await writeBundle(dir, pebbleBundle(), { "changelog.md": text });
     expect(await readFile(join(dir, "changelog.md"), "utf8")).toBe(text);
   });
@@ -128,6 +128,27 @@ describe("writeBundle and readBundle", () => {
     );
     expect(error).toBeInstanceOf(Error);
     expect((error as Error).message).not.toContain(key);
+  });
+
+  it.each([
+    ["with a BOM", [0xff, 0xfe]],
+    ["without a BOM", []],
+  ])("writes nothing when UTF-16 text holds a secret (%s)", async (_, bom) => {
+    const key = ["ghp", "Pebble0Fake0Token0Abcdefghijklmnopq"].join("_");
+    const utf16 = [...`token ${key}`].flatMap((c) => [c.charCodeAt(0), 0]);
+    await expect(
+      writeBundle(dir, pebbleBundle(), { "notes.txt": new Uint8Array([...bom, ...utf16]) }),
+    ).rejects.toThrow(/ghp_/);
+    expect(await readdir(root)).toEqual([]);
+  });
+
+  it("drops the old hash when a rewrite turns a file into a folder", async () => {
+    const first = await writeBundle(dir, pebbleBundle(), { ...files, notes: "a file" });
+    await rm(join(dir, "notes"));
+    const second = await writeBundle(dir, first, { "notes/summary.md": "x" });
+    expect(Object.keys(second.fileHashes)).not.toContain("notes");
+    expect(Object.keys(second.fileHashes)).toContain("changelog.md");
+    await expect(detectEdits(dir, second)).resolves.toBeDefined();
   });
 
   it("writes nothing when a binary asset holds an ASCII secret", async () => {
@@ -330,6 +351,15 @@ describe("readBundle", () => {
     expect((error as Error).message).not.toContain(key);
   });
 
+  it("refuses a release.json that is a symlink", async () => {
+    const outside = join(root, "elsewhere");
+    await writeBundle(outside, pebbleBundle(), files);
+    await mkdir(dir, { recursive: true });
+    await symlink(join(outside, "release.json"), join(dir, "release.json"));
+    await expect(readBundle(dir)).rejects.toThrow(/no readable release.json/);
+    expect((await newestBundle(root))?.dir).toBe(outside);
+  });
+
   it("names the bundle when release.json is missing or not JSON", async () => {
     await expect(readBundle(dir)).rejects.toThrow(dir);
     await mkdir(dir, { recursive: true });
@@ -414,6 +444,16 @@ describe("detectEdits", () => {
       overrides: [{ kind: "text", target: "./changelog.md", value: "an old hand edit" }],
     } satisfies ReleaseBundle;
     expect((await detectEdits(dir, prior)).overrides).toEqual([]);
+  });
+
+  it("keeps a byte order mark in an edit's override", async () => {
+    const written = await writeBundle(dir, pebbleBundle(), {
+      "changelog.md": "\uFEFF# Pebble 1.2.0\n",
+    });
+    await writeFile(join(dir, "changelog.md"), "\uFEFF# Pebble 1.2.0, edited\n");
+    expect((await detectEdits(dir, written)).overrides).toEqual([
+      { kind: "text", target: "changelog.md", value: "\uFEFF# Pebble 1.2.0, edited\n" },
+    ]);
   });
 
   it("drops a text override once its file is put back to the generated text", async () => {

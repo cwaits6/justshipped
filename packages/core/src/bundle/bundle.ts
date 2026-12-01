@@ -44,8 +44,12 @@ export async function writeBundle(
     const folded = key.toLowerCase();
     if (seen.has(folded)) throw new Error(`${shownPath(rel)} names a file given twice`);
     seen.add(folded);
-    // Binary assets are read as Latin-1 so ASCII credentials in metadata are still found.
-    assertNoSecrets(typeof content === "string" ? content : decodeAny(bytes), key);
+    // Binary assets are read as Latin-1 so ASCII credentials in metadata are still found, and
+    // NULs are dropped so ASCII stored as UTF-16 (a NUL beside each letter) is found too.
+    assertNoSecrets(
+      typeof content === "string" ? content : decodeAny(bytes).replaceAll("\0", ""),
+      key,
+    );
     hashes[key] = await sha256Hex(bytes);
     planned.push({ path, bytes });
   }
@@ -67,7 +71,11 @@ export async function writeBundle(
       // A hand-edited key that is unsafe or reserved names no file this bundle owns.
       continue;
     }
-    if (!seen.has(key.toLowerCase())) kept[key] = hash;
+    // A rewrite can turn a file into a folder (`notes` → `notes/a.md`) or back; the old
+    // hash then names something that is no longer that file.
+    if (!seen.has(key.toLowerCase()) && !overlapsWritten(key.toLowerCase(), seen)) {
+      kept[key] = hash;
+    }
   }
   const fileHashes = { ...kept, ...hashes };
   const written = validate(dir, { ...bundle, fileHashes });
@@ -88,6 +96,14 @@ export async function writeBundle(
     throw error;
   }
   return written;
+}
+
+/** Whether `folded` is a folder of, or lies inside, any written key. */
+function overlapsWritten(folded: string, seen: ReadonlySet<string>): boolean {
+  for (const written of seen) {
+    if (written.startsWith(`${folded}/`) || folded.startsWith(`${written}/`)) return true;
+  }
+  return false;
 }
 
 /**
@@ -158,6 +174,8 @@ async function refuseFolderConflicts(dir: string, key: string): Promise<void> {
 export async function readBundle(dir: string): Promise<ReleaseBundle> {
   let text: string;
   try {
+    // A linked manifest could pass off metadata from outside the bundle as its own.
+    await refuseSymlinks(dir, RELEASE_JSON);
     text = await readFile(safeJoin(dir, RELEASE_JSON), "utf8");
   } catch (error) {
     throw new Error(`Bundle ${dir} has no readable ${RELEASE_JSON}`, { cause: error });
@@ -231,7 +249,8 @@ function matchKey(dir: string, target: string): string | undefined {
 
 function decodeText(bytes: Uint8Array): string | undefined {
   try {
-    return new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+    // ignoreBOM keeps a leading byte order mark, so an edit kept as an override keeps it too.
+    return new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes);
   } catch {
     return undefined;
   }
