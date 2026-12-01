@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import { extname, isAbsolute, relative, resolve, sep, win32 } from "node:path";
+import { looksLikeSecret } from "./secrets";
 
 /**
  * Joins a bundle-relative path onto `root`, refusing anything that could land outside it.
@@ -9,10 +10,10 @@ export function safeJoin(root: string, rel: string): string {
   if (rel === "") throw new Error("Refusing an empty bundle path");
   if (rel.includes("\0")) throw new Error("Refusing a bundle path that contains a NUL byte");
   if (isAbsolute(rel) || win32.isAbsolute(rel)) {
-    throw new Error(`Refusing an absolute bundle path: ${JSON.stringify(rel)}`);
+    throw new Error(`Refusing an absolute bundle path: ${shown(rel)}`);
   }
   if (rel.split(/[\\/]/).includes("..")) {
-    throw new Error(`Refusing a bundle path with a ".." segment: ${JSON.stringify(rel)}`);
+    throw new Error(`Refusing a bundle path with a ".." segment: ${shown(rel)}`);
   }
   const base = resolve(root);
   const joined = resolve(base, rel);
@@ -23,7 +24,7 @@ export function safeJoin(root: string, rel: string): string {
     fromBase.startsWith(`..${sep}`) ||
     isAbsolute(fromBase)
   ) {
-    throw new Error(`Refusing a bundle path outside the bundle: ${JSON.stringify(rel)}`);
+    throw new Error(`Refusing a bundle path outside the bundle: ${shown(rel)}`);
   }
   return joined;
 }
@@ -45,4 +46,9 @@ export function localizedPath(file: string, lang: string, languages: readonly st
   if (lang === languages[0]) return file;
   const ext = extname(file);
   return `${file.slice(0, file.length - ext.length)}.${lang}${ext}`;
+}
+
+/** A rejected path for an error message, unless it is shaped like a credential. */
+function shown(rel: string): string {
+  return looksLikeSecret(rel) ? "(a path shaped like a secret)" : JSON.stringify(rel);
 }

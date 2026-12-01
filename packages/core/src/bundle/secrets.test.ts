@@ -39,6 +39,14 @@ describe("assertNoSecrets", () => {
     expect(() => assertNoSecrets(`Pebble token: _${key}_`, "changelog.md")).toThrow(/ghp_/);
   });
 
+  it.each([
+    ["ghp_", ["tokenghp", "Pebble0Fake0Token0Abcdefghijklmnopq"].join("_")],
+    ["github_pat_", ["patgithub", "pat", "Pebble0Fake0Token0Abcdefghij"].join("_")],
+    ["glpat-", ["myglpat", "Pebble0Fake0Token0Abcd"].join("-")],
+  ])("refuses a %s token glued to a word", (pattern, key) => {
+    expect(() => assertNoSecrets(`Pebble ${key}`, "changelog.md")).toThrow(pattern);
+  });
+
   it("does not echo a file name shaped like a secret", () => {
     const key = ["ghp", "Pebble0Fake0Token0Abcdefghijklmnopq"].join("_");
     expect(() => assertNoSecrets(`token ${key}`, `${key}.md`)).toThrow(

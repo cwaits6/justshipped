@@ -40,6 +40,7 @@ export async function writeBundle(
   for (const { rel, content, bytes } of inputs) {
     const { path, key } = locate(dir, rel);
     await refuseSymlinks(dir, key);
+    await refuseFolderConflicts(dir, key);
     const folded = key.toLowerCase();
     if (seen.has(folded)) throw new Error(`${JSON.stringify(rel)} names a file given twice`);
     seen.add(folded);
@@ -47,6 +48,17 @@ export async function writeBundle(
     assertNoSecrets(typeof content === "string" ? content : decodeAny(bytes), key);
     hashes[key] = await sha256Hex(bytes);
     planned.push({ path, bytes });
+  }
+  // A file and a path under it (`notes` and `notes/a.md`) can't both be written.
+  for (const folded of seen) {
+    const parts = folded.split("/");
+    for (let i = 1; i < parts.length; i++) {
+      if (seen.has(parts.slice(0, i).join("/"))) {
+        throw new Error(
+          `${JSON.stringify(parts.slice(0, i).join("/"))} is both a file and a folder`,
+        );
+      }
+    }
   }
   const kept: Record<string, string> = {};
   for (const [rel, hash] of Object.entries(bundle.fileHashes)) {
@@ -110,8 +122,36 @@ async function refuseSymlinks(dir: string, key: string): Promise<void> {
         throw new Error(`Refusing ${JSON.stringify(key)}: it passes through a symlink`);
       }
     } catch (error) {
+      // Nothing past a missing entry or a file can be a link; the write checks report those.
+      if (isMissing(error) || hasCode(error, "ENOTDIR")) return;
+      throw error;
+    }
+  }
+}
+
+/**
+ * Refuses a write that would fail partway on what is already on disk: a folder where the
+ * file goes, or a file where one of its folders goes. Checked before any byte is written.
+ */
+async function refuseFolderConflicts(dir: string, key: string): Promise<void> {
+  const segments = key.split("/");
+  let path = resolve(dir);
+  for (const [i, segment] of segments.entries()) {
+    path = join(path, segment);
+    let isDirectory: boolean;
+    try {
+      isDirectory = (await lstat(path)).isDirectory();
+    } catch (error) {
       if (isMissing(error)) return;
       throw error;
+    }
+    const last = i === segments.length - 1;
+    if (last && isDirectory)
+      throw new Error(`Refusing ${JSON.stringify(key)}: a folder is in its place`);
+    if (!last && !isDirectory) {
+      throw new Error(
+        `Refusing ${JSON.stringify(key)}: ${JSON.stringify(segments.slice(0, i + 1).join("/"))} is a file`,
+      );
     }
   }
 }
@@ -171,10 +211,21 @@ export async function detectEdits(dir: string, bundle: ReleaseBundle): Promise<R
     if (value === undefined) continue;
     edits.push({ kind: "text", target: key, value });
   }
-  const kept = bundle.overrides.filter(
-    (o) => !(o.kind === "text" && generated.has(o.target) && generated.get(o.target) !== o.value),
-  );
-  return { ...bundle, overrides: mergeTextOverrides(kept, edits) };
+  const kept = bundle.overrides.filter((o) => {
+    if (o.kind !== "text") return true;
+    const key = canonicalKey(dir, o.target);
+    return !(key !== undefined && generated.has(key) && generated.get(key) !== o.value);
+  });
+  return { ...bundle, overrides: mergeTextOverrides(dir, kept, edits) };
+}
+
+/** The key `locate` records a target under, or undefined for a target that names no bundle file. */
+function canonicalKey(dir: string, target: string): string | undefined {
+  try {
+    return locate(dir, target).key;
+  } catch {
+    return undefined;
+  }
 }
 
 function decodeText(bytes: Uint8Array): string | undefined {
@@ -189,15 +240,21 @@ function decodeAny(bytes: Uint8Array): string {
   return decodeText(bytes) ?? new TextDecoder("latin1").decode(bytes);
 }
 
+/**
+ * Each edit replaces every text override for the same file, however its target was spelled
+ * (`./social/x.md`, duplicates). A target that names no bundle file is left alone.
+ */
 function mergeTextOverrides(
+  dir: string,
   existing: readonly Override[],
   edits: readonly TextOverride[],
 ): Override[] {
-  const merged = [...existing];
+  let merged = [...existing];
   for (const edit of edits) {
-    const at = merged.findIndex((o) => o.kind === "text" && o.target === edit.target);
-    if (at === -1) merged.push(edit);
-    else merged[at] = edit;
+    const same = (o: Override) => o.kind === "text" && canonicalKey(dir, o.target) === edit.target;
+    const at = merged.findIndex(same);
+    merged = merged.filter((o) => !same(o));
+    merged.splice(at === -1 ? merged.length : at, 0, edit);
   }
   return merged;
 }
@@ -226,5 +283,9 @@ export async function newestBundle(
 }
 
 function isMissing(error: unknown): boolean {
-  return error instanceof Error && "code" in error && error.code === "ENOENT";
+  return hasCode(error, "ENOENT");
+}
+
+function hasCode(error: unknown, code: string): boolean {
+  return error instanceof Error && "code" in error && error.code === code;
 }

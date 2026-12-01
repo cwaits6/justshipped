@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-import { mkdir, mkdtemp, readdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
+import { chmod, mkdir, mkdtemp, readdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { ReleaseBundle } from "@justshipped/sdk";
@@ -215,15 +215,58 @@ describe("writeBundle and readBundle", () => {
     expect((await readdir(dir)).filter((name) => name.endsWith(".tmp"))).toEqual([]);
   });
 
-  it("keeps the previous release.json intact when a rewrite fails partway", async () => {
+  // Root ignores file modes, so the write that should fail would succeed.
+  it.skipIf(process.getuid?.() === 0)(
+    "keeps the previous release.json when a rewrite fails after writing a file",
+    async () => {
+      await writeBundle(dir, pebbleBundle(), { ...files, "notes.md": "old" });
+      const before = await readFile(join(dir, "release.json"), "utf8");
+      await chmod(join(dir, "notes.md"), 0o444);
+      const changelog = "# Pebble 1.2.1\n\nRewritten.\n";
+      await expect(
+        writeBundle(dir, pebbleBundle({ version: "1.2.1" }), {
+          "changelog.md": changelog,
+          "notes.md": "new",
+        }),
+      ).rejects.toThrow();
+      expect(await readFile(join(dir, "changelog.md"), "utf8")).toBe(changelog);
+      expect(await readFile(join(dir, "release.json"), "utf8")).toBe(before);
+      expect((await readdir(dir)).filter((name) => name.endsWith(".tmp"))).toEqual([]);
+    },
+  );
+
+  it("writes nothing when a folder stands where a file goes", async () => {
     await writeBundle(dir, pebbleBundle(), files);
     const before = await readFile(join(dir, "release.json"), "utf8");
     await mkdir(join(dir, "notes.md"));
     await expect(
-      writeBundle(dir, pebbleBundle({ version: "1.2.1" }), { "notes.md": "new" }),
-    ).rejects.toThrow();
+      writeBundle(dir, pebbleBundle({ version: "1.2.1" }), {
+        "changelog.md": "# Pebble 1.2.1\n",
+        "notes.md": "new",
+      }),
+    ).rejects.toThrow(/a folder is in its place/);
+    expect(await readFile(join(dir, "changelog.md"), "utf8")).toBe(files["changelog.md"]);
     expect(await readFile(join(dir, "release.json"), "utf8")).toBe(before);
-    expect((await readdir(dir)).filter((name) => name.endsWith(".tmp"))).toEqual([]);
+  });
+
+  it("writes nothing when a file stands where a folder goes", async () => {
+    await writeBundle(dir, pebbleBundle(), { ...files, notes: "a file" });
+    await expect(
+      writeBundle(dir, pebbleBundle(), { "changelog.md": "# Pebble\n", "notes/a.md": "x" }),
+    ).rejects.toThrow(/"notes" is a file/);
+    expect(await readFile(join(dir, "changelog.md"), "utf8")).toBe(files["changelog.md"]);
+  });
+
+  it("writes nothing when the plan names a file and a path under it", async () => {
+    await expect(
+      writeBundle(dir, pebbleBundle(), {
+        "changelog.md": "# Pebble\n",
+        notes: "a file",
+        "notes/summary.md": "x",
+      }),
+    ).rejects.toThrow(/both a file and a folder/);
+    await expect(readdir(dir)).rejects.toThrow();
+    await writeBundle(dir, pebbleBundle(), { "notes/summary.md": "x" });
   });
 
   it("removes the temp file when release.json cannot be replaced", async () => {
@@ -289,6 +332,34 @@ describe("detectEdits", () => {
       exclude,
       { kind: "text", target: "changelog.md", value: "# Pebble 1.2.0\n\nSecond pass.\n" },
     ]);
+  });
+
+  it("replaces every text override for an edited file, however its target is spelled", async () => {
+    const written = await writeBundle(dir, pebbleBundle(), files);
+    const prior = {
+      ...written,
+      overrides: [
+        { kind: "text", target: "./social/x.md", value: "old one" },
+        { kind: "exclude", changeId: "commit:abc123" },
+        { kind: "text", target: "social/x.md", value: "old two" },
+        { kind: "text", target: "../outside.md", value: "names no bundle file" },
+      ],
+    } satisfies ReleaseBundle;
+    await writeFile(join(dir, "social/x.md"), "Edited by hand.\n");
+    expect((await detectEdits(dir, prior)).overrides).toEqual([
+      { kind: "text", target: "social/x.md", value: "Edited by hand.\n" },
+      { kind: "exclude", changeId: "commit:abc123" },
+      { kind: "text", target: "../outside.md", value: "names no bundle file" },
+    ]);
+  });
+
+  it("drops a stale text override whose target is spelled differently", async () => {
+    const written = await writeBundle(dir, pebbleBundle(), files);
+    const prior = {
+      ...written,
+      overrides: [{ kind: "text", target: "./changelog.md", value: "an old hand edit" }],
+    } satisfies ReleaseBundle;
+    expect((await detectEdits(dir, prior)).overrides).toEqual([]);
   });
 
   it("drops a text override once its file is put back to the generated text", async () => {

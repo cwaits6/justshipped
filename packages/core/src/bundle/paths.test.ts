@@ -3,6 +3,8 @@ import { join, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import { bundleFolderName, localizedPath, safeJoin } from "./paths";
 
+const fakeToken = ["ghp", "Pebble0Fake0Token0Abcdefghijklmnopq"].join("_");
+
 const root = resolve("/tmp/pebble-bundles/1.2.0");
 
 describe("safeJoin", () => {
@@ -26,6 +28,14 @@ describe("safeJoin", () => {
   ])("rejects %j (%s)", (rel) => {
     expect(() => safeJoin(root, rel)).toThrow(/Refusing/);
   });
+
+  it.each([`/${fakeToken}.md`, `../${fakeToken}.md`])(
+    "does not echo a rejected path shaped like a secret (%#)",
+    (rel) => {
+      expect(() => safeJoin(root, rel)).toThrow(/shaped like a secret/);
+      expect(() => safeJoin(root, rel)).not.toThrow(fakeToken);
+    },
+  );
 });
 
 describe("bundleFolderName", () => {
