@@ -3,7 +3,13 @@
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { z } from "zod";
-import { Config, ExecRequest, ExecResponse, ReleaseBundle } from "../packages/sdk/src/index";
+import {
+  Classification,
+  Config,
+  ExecRequest,
+  ExecResponse,
+  ReleaseBundle,
+} from "../packages/sdk/src/index";
 
 const outDir = join(import.meta.dir, "../packages/sdk/schemas");
 const schemas: Record<string, z.ZodType> = {
@@ -17,7 +23,18 @@ const check = process.argv.includes("--check");
 if (!check) mkdirSync(outDir, { recursive: true });
 let stale = 0;
 for (const [file, schema] of Object.entries(schemas)) {
-  const json = `${JSON.stringify(z.toJSONSchema(schema, { io: "input", unrepresentable: "any" }), null, 2)}\n`;
+  const generated = z.toJSONSchema(schema, {
+    io: "input",
+    unrepresentable: "any",
+    override: ({ zodSchema, jsonSchema }) => {
+      // Zod refinements don't reach JSON Schema; restate Classification's embargo rule.
+      if (zodSchema === Classification) {
+        jsonSchema.if = { properties: { embargoed: { const: true } }, required: ["embargoed"] };
+        jsonSchema.then = { properties: { excluded: { const: true } }, required: ["excluded"] };
+      }
+    },
+  });
+  const json = `${JSON.stringify(generated, null, 2)}\n`;
   const path = join(outDir, file);
   if (check) {
     let current = "";
