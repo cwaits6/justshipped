@@ -356,11 +356,11 @@ describe("readBundle", () => {
     await writeBundle(outside, pebbleBundle(), files);
     await symlink(outside, dir);
     await expect(writeBundle(dir, pebbleBundle(), files)).rejects.toThrow(
-      /bundle folder is a symlink/,
+      /folder on its path is a symlink/,
     );
     await expect(readBundle(dir)).rejects.toThrow(/no readable release.json/);
     const bundle = await readBundle(outside);
-    await expect(detectEdits(dir, bundle)).rejects.toThrow(/bundle folder is a symlink/);
+    await expect(detectEdits(dir, bundle)).rejects.toThrow(/folder on its path is a symlink/);
   });
 
   it("refuses a linked bundle folder even when there are no files to write", async () => {
@@ -369,7 +369,7 @@ describe("readBundle", () => {
     const before = await readFile(join(outside, "release.json"), "utf8");
     await symlink(outside, dir);
     await expect(writeBundle(dir, pebbleBundle({ version: "9.9.9" }), {})).rejects.toThrow(
-      /bundle folder is a symlink/,
+      /folder on its path is a symlink/,
     );
     expect(await readFile(join(outside, "release.json"), "utf8")).toBe(before);
   });
@@ -381,6 +381,25 @@ describe("readBundle", () => {
       await expect(readdir(root)).resolves.toEqual([]);
     },
   );
+
+  it("refuses a bundle folder below a linked folder inside the working directory", async () => {
+    const outside = join(root, "elsewhere");
+    await mkdir(outside, { recursive: true });
+    const checkout = join(root, "checkout");
+    await mkdir(checkout);
+    await symlink(outside, join(checkout, "bundles"));
+    const cwd = process.cwd();
+    process.chdir(checkout);
+    try {
+      await expect(writeBundle("bundles/1.2.0", pebbleBundle(), files)).rejects.toThrow(
+        /folder on its path is a symlink/,
+      );
+      await expect(readBundle("bundles/1.2.0")).rejects.toThrow(/no readable release.json/);
+    } finally {
+      process.chdir(cwd);
+    }
+    expect(await readdir(outside)).toEqual([]);
+  });
 
   it("refuses a release.json that is a symlink", async () => {
     const outside = join(root, "elsewhere");
@@ -481,6 +500,16 @@ describe("detectEdits", () => {
     const written = await writeBundle(dir, pebbleBundle(), files);
     await rm(join(dir, "social"), { recursive: true });
     await writeFile(join(dir, "social"), "now a file");
+    await writeFile(join(dir, "changelog.md"), "Edited.\n");
+    expect((await detectEdits(dir, written)).overrides).toEqual([
+      { kind: "text", target: "changelog.md", value: "Edited.\n" },
+    ]);
+  });
+
+  it("keeps detecting edits when a tracked file was replaced by a folder", async () => {
+    const written = await writeBundle(dir, pebbleBundle(), files);
+    await rm(join(dir, "social/x.md"));
+    await mkdir(join(dir, "social/x.md"));
     await writeFile(join(dir, "changelog.md"), "Edited.\n");
     expect((await detectEdits(dir, written)).overrides).toEqual([
       { kind: "text", target: "changelog.md", value: "Edited.\n" },

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import type { Dirent } from "node:fs";
 import { lstat, mkdir, readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
-import { dirname, join, relative, resolve, sep } from "node:path";
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { type Override, ReleaseBundle } from "@justshipped/sdk";
 import { sha256Hex } from "./hash";
 import { safeJoin, shownPath } from "./paths";
@@ -18,6 +18,8 @@ type TextOverride = Extract<Override, { kind: "text" }>;
  * Paths, secrets, and the bundle are all checked before anything is written.
  * Files are overwritten in place, so a write that fails partway leaves the bundle's
  * files out of step with its `release.json`; write the bundle again before using it.
+ * A bundle folder has one writer at a time: two overlapping writes (in this process or
+ * another) can leave a `release.json` whose hashes describe the other write's files.
  * Returns the bundle exactly as written.
  */
 export async function writeBundle(
@@ -175,19 +177,30 @@ async function refuseFolderConflicts(dir: string, key: string): Promise<void> {
 }
 
 /**
- * Refuses a bundle folder that is itself a link: a committed one could carry reads and writes
- * outside the checkout. Returns whether the folder exists.
+ * Refuses a bundle folder reached through a link: a committed one could carry reads and writes
+ * outside the checkout. Every folder from the working directory (the trusted checkout boundary)
+ * down to the bundle folder is checked; a bundle folder outside it is checked alone, since
+ * system paths above it (such as macOS's `/tmp`) are often links. Returns whether it exists.
  */
 async function refuseLinkedFolder(dir: string): Promise<boolean> {
-  try {
-    if ((await lstat(resolve(dir))).isSymbolicLink()) {
-      throw new Error(`Refusing bundle ${dir}: the bundle folder is a symlink`);
+  const target = resolve(dir);
+  const boundary = resolve(process.cwd());
+  const below = relative(boundary, target);
+  const inside = below !== "" && !below.startsWith("..") && !isAbsolute(below);
+  const segments = inside ? below.split(sep) : [basename(target)];
+  let path = inside ? boundary : dirname(target);
+  for (const segment of segments) {
+    path = join(path, segment);
+    try {
+      if ((await lstat(path)).isSymbolicLink()) {
+        throw new Error(`Refusing bundle ${dir}: a folder on its path is a symlink`);
+      }
+    } catch (error) {
+      if (isMissing(error)) return false;
+      throw error;
     }
-    return true;
-  } catch (error) {
-    if (isMissing(error)) return false;
-    throw error;
   }
+  return true;
 }
 
 /** Reads and validates `release.json`, naming the bundle and the offending key on failure. */
@@ -234,8 +247,9 @@ export async function detectEdits(dir: string, bundle: ReleaseBundle): Promise<R
     try {
       bytes = await readFile(path);
     } catch (error) {
-      // Gone, or a folder on its path was replaced by a file: no edit to keep for it.
-      if (isMissing(error) || hasCode(error, "ENOTDIR")) continue;
+      // Gone, a folder on its path replaced by a file, or the file replaced by a folder:
+      // none of these leaves a text edit to keep.
+      if (isMissing(error) || hasCode(error, "ENOTDIR") || hasCode(error, "EISDIR")) continue;
       throw error;
     }
     const value = decodeText(bytes);
