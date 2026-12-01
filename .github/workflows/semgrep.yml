@@ -17,8 +17,6 @@ on:
       - "!.gitignore"
       - "!packages/sdk/schemas/**"
   pull_request:
-    branches:
-      - main
     paths: *semgrep_paths
 
 permissions:

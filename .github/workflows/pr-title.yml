@@ -3,7 +3,6 @@ name: PR title
 # Separate from CI so a title edit re-runs only this check, not the whole suite.
 on:
   pull_request:
-    branches: [main]
     types: [opened, edited, synchronize, reopened]
 
 permissions:
