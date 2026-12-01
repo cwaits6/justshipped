@@ -227,6 +227,11 @@ describe("loadConfig inference", () => {
     });
   });
 
+  it("skips a heading inside an HTML block", async () => {
+    await write("README.md", "<div>\n# Internal metadata\n</div>\n\n# Pebble\n");
+    expect(inferredAt(await loadConfig({ cwd }), "app.name")?.value).toBe("Pebble");
+  });
+
   it("keeps a trailing # that is part of the README heading", async () => {
     await write("README.md", "# Pebble C#\n");
     expect(inferredAt(await loadConfig({ cwd }), "app.name")?.value).toBe("Pebble C#");
@@ -267,6 +272,11 @@ describe("loadConfig inference", () => {
       value: "Pebble App",
       source: "folder name",
     });
+  });
+
+  it("never infers an empty name, even at the filesystem root", async () => {
+    const result = await loadConfig({ cwd: "/" });
+    expect(result.config.app.name).not.toBe("");
   });
 
   it("falls back to the resolved folder name for a relative cwd", async () => {
@@ -316,6 +326,23 @@ describe("loadConfig inference", () => {
       value: "People who want to build small daily habits and keep a streak going.",
       source: "README.md paragraph",
     });
+  });
+
+  it("skips indented code blocks", async () => {
+    await write(
+      "README.md",
+      [
+        "# Pebble",
+        "",
+        "    npm install pebble",
+        "    pebble --help",
+        "",
+        "People who track habits.",
+      ].join("\n"),
+    );
+    expect(inferredAt(await loadConfig({ cwd }), "app.audience")?.value).toBe(
+      "People who track habits.",
+    );
   });
 
   it("skips README front matter, setext headings, and thematic breaks", async () => {

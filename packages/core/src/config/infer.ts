@@ -107,7 +107,10 @@ async function inferName(repo: RepoFacts, cwd: string): Promise<{ value: string;
   const fromRemote = remote && titleCase(remote);
   if (fromRemote) return { value: fromRemote, source: "git remote origin" };
   const folder = basename(resolve(cwd));
-  return { value: titleCase(folder) || folder, source: "folder name" };
+  const fromFolder = titleCase(folder) || folder;
+  if (fromFolder) return { value: fromFolder, source: "folder name" };
+  // The filesystem root has no folder name, and app.name must not be empty.
+  return { value: "Untitled", source: "default" };
 }
 
 function inferSite(repo: RepoFacts): { value: string; source: string } | undefined {
@@ -152,8 +155,19 @@ function titleCase(slug: string): string {
     .join(" ");
 }
 
+/** The first H1, skipping HTML blocks (through the next blank line, as CommonMark ends them). */
 function firstHeading(markdown: string): string | undefined {
+  let inHtml = false;
   for (const line of markdownLines(markdown)) {
+    if (!line.trim()) {
+      inHtml = false;
+      continue;
+    }
+    if (inHtml) continue;
+    if (/^ {0,3}</.test(line)) {
+      inHtml = true;
+      continue;
+    }
     const match = /^#\s+(.+?)(?:\s+#+)?\s*$/.exec(line);
     if (match?.[1]) return match[1];
   }
@@ -163,12 +177,13 @@ function firstHeading(markdown: string): string | undefined {
 /**
  * The first paragraph of prose, skipping headings (ATX and setext), badges, HTML blocks (through
  * the next blank line, as CommonMark ends them), lists and quotes (with their continuation lines),
- * tables, and thematic breaks.
+ * indented code, tables, and thematic breaks.
  */
 function firstParagraph(markdown: string): string | undefined {
   const paragraph: string[] = [];
   let inHtml = false;
   let inList = false;
+  let inCode = false;
   let afterBlank = true;
   for (const line of markdownLines(markdown)) {
     const text = line.trim();
@@ -186,6 +201,14 @@ function firstParagraph(markdown: string): string | undefined {
       if (!startsBlock || /^\s/.test(line)) continue;
       inList = false;
     }
+    // Four spaces or a tab start indented code, which can't interrupt a paragraph; it runs on
+    // while lines stay indented.
+    const indented = /^( {4}|\t)/.test(line);
+    if (indented && (startsBlock || inCode)) {
+      inCode = true;
+      continue;
+    }
+    inCode = false;
     if (/^(=+|-+)$/.test(text) && paragraph.length) {
       paragraph.length = 0;
       continue;
