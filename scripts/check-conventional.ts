@@ -10,14 +10,12 @@ function subjects(): string[] {
   const args = process.argv.slice(2);
   if (args[0] === "--file" && args[1]) return [readFileSync(args[1], "utf8").split("\n")[0] ?? ""];
   if (args[0] === "--range" && args[1]) {
-    const out = Bun.spawnSync([
-      "git",
-      "log",
-      "--no-merges",
-      "--format=%s",
-      args[1],
-    ]).stdout.toString();
-    return out.split("\n").filter(Boolean);
+    const proc = Bun.spawnSync(["git", "log", "--no-merges", "--format=%s", args[1]]);
+    if (!proc.success) {
+      console.error(`git log ${args[1]} failed:\n${proc.stderr.toString()}`);
+      process.exit(1);
+    }
+    return proc.stdout.toString().split("\n").filter(Boolean);
   }
   return [args.join(" ")];
 }

@@ -10,10 +10,20 @@
     "directory": "packages/sdk"
   },
   "exports": {
-    ".": "./src/index.ts",
+    ".": {
+      "source": "./src/index.ts",
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
     "./schemas/*": "./schemas/*"
   },
   "dependencies": {
     "zod": "4.6.7"
-  }
+  },
+  "files": [
+    "dist",
+    "schemas",
+    "README.md",
+    "LICENSE"
+  ]
 }

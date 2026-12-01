@@ -17,8 +17,7 @@ export const TYPES = [
 
 const PATTERN = new RegExp(`^(${TYPES.join("|")})(\\([a-z0-9][a-z0-9-/.]*\\))?!?: \\S.*$`);
 
-/** Release-please and Renovate subjects are allowed through as-is. */
+/** Strict for PR titles and commits alike. Merge commits are skipped by the range check (`--no-merges`). */
 export function isConventional(subject: string): boolean {
-  if (/^Merge /.test(subject)) return true;
   return PATTERN.test(subject);
 }

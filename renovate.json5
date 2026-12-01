@@ -1,4 +1,14 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
-  "extends": ["local>cwaits6/renovate-config"]
+  "extends": ["local>cwaits6/renovate-config"],
+  "packageRules": [
+    {
+      // release-please hides chore commits, so a runtime dependency fix would never
+      // cut a release. Runtime deps use fix(deps); dev deps and Actions keep the preset.
+      "description": "Release-triggering prefix for runtime dependencies",
+      "matchManagers": ["npm"],
+      "matchDepTypes": ["dependencies"],
+      "commitMessagePrefix": "fix(deps):"
+    }
+  ]
 }

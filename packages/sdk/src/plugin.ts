@@ -108,7 +108,22 @@ export interface TargetPlugin<S extends z.ZodType = z.ZodType> extends PluginBas
 
 export type Plugin = SourcePlugin | ModelPlugin | RendererPlugin | TargetPlugin;
 
-/** Identity helper that gives plugin authors type inference for their settings. */
-export function definePlugin<P extends Plugin>(plugin: P): P {
+/*
+ * Identity helpers that infer the settings schema once and type every callback's
+ * `settings` parameter from it, e.g. `settings: z.object({ repo: z.string() })` makes
+ * `settings.repo` a string inside `collect`.
+ */
+export function defineSourcePlugin<S extends z.ZodType>(plugin: SourcePlugin<S>): SourcePlugin<S> {
+  return plugin;
+}
+export function defineModelPlugin<S extends z.ZodType>(plugin: ModelPlugin<S>): ModelPlugin<S> {
+  return plugin;
+}
+export function defineRendererPlugin<S extends z.ZodType>(
+  plugin: RendererPlugin<S>,
+): RendererPlugin<S> {
+  return plugin;
+}
+export function defineTargetPlugin<S extends z.ZodType>(plugin: TargetPlugin<S>): TargetPlugin<S> {
   return plugin;
 }

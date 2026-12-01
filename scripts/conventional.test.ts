@@ -17,5 +17,6 @@ describe("isConventional", () => {
     "feature: nope",
     "feat(Scope): caps",
     "fix: ",
+    "Merge arbitrary changes",
   ])("rejects %s", (s) => expect(isConventional(s)).toBe(false));
 });

@@ -27,7 +27,7 @@
     "cli",
     "github-actions"
   ],
-  "dependencies": {
+  "devDependencies": {
     "@justshipped/core": "workspace:*"
   }
 }
