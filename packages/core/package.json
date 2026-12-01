@@ -12,6 +12,10 @@
     }
   },
   "dependencies": {
-    "@justshipped/sdk": "workspace:*"
+    "@justshipped/sdk": "workspace:*",
+    "picomatch": "4.0.7"
+  },
+  "devDependencies": {
+    "@types/picomatch": "4.0.3"
   }
 }
