@@ -82,6 +82,7 @@ export async function isolatedGitEnv(home: string): Promise<NodeJS.ProcessEnv> {
     XDG_CONFIG_HOME: join(home, ".config"),
     GIT_CONFIG_GLOBAL: emptyConfig,
     GIT_CONFIG_NOSYSTEM: "1",
+    GIT_ATTR_NOSYSTEM: "1",
   };
 }
 
