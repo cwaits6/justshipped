@@ -39,6 +39,13 @@ describe("assertNoSecrets", () => {
     expect(() => assertNoSecrets(`Pebble token: _${key}_`, "changelog.md")).toThrow(/ghp_/);
   });
 
+  it("does not echo a file name shaped like a secret", () => {
+    const key = ["ghp", "Pebble0Fake0Token0Abcdefghijklmnopq"].join("_");
+    expect(() => assertNoSecrets(`token ${key}`, `${key}.md`)).toThrow(
+      /^Refusing to write a file whose name is shaped like a secret: .*\(ghp_\)$/,
+    );
+  });
+
   it("accepts ordinary release text", () => {
     expect(() =>
       assertNoSecrets(

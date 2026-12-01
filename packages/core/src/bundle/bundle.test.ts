@@ -97,6 +97,27 @@ describe("writeBundle and readBundle", () => {
     expect(await readdir(root)).toEqual([]);
   });
 
+  it("writes nothing when a binary asset holds an ASCII secret", async () => {
+    const key = ["ghp", "Pebble0Fake0Token0Abcdefghijklmnopq"].join("_");
+    const png = new Uint8Array([0x89, 0x50, 0xff, 0x00, ...new TextEncoder().encode(` ${key} `)]);
+    const error = await writeBundle(dir, pebbleBundle(), { "images/hero.png": png }).catch(
+      (caught: unknown) => caught,
+    );
+    expect(error).toBeInstanceOf(Error);
+    expect((error as Error).message).toContain("images/hero.png");
+    expect((error as Error).message).not.toContain(key);
+    expect(await readdir(root)).toEqual([]);
+  });
+
+  it("records the hash of the bytes it writes when the caller mutates them", async () => {
+    const bytes = new Uint8Array([0x89, 0x50, 0xff]);
+    const pending = writeBundle(dir, pebbleBundle(), { "images/hero.png": bytes });
+    bytes[0] = 0x00;
+    const written = await pending;
+    const onDisk = new Uint8Array(await readFile(join(dir, "images/hero.png")));
+    expect(written.fileHashes["images/hero.png"]).toBe(await sha256Hex(onDisk));
+  });
+
   it("writes nothing when byte-backed text holds a secret", async () => {
     const key = ["ghp", "Pebble0Fake0Token0Abcdefghijklmnopq"].join("_");
     const error = await writeBundle(dir, pebbleBundle(), {

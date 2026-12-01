@@ -15,14 +15,16 @@ const SECRET_SHAPES: readonly { pattern: string; regex: RegExp }[] = [
 
 /**
  * Refuses text that looks like it holds a credential. The error names the file and the
- * pattern only: the matched text must never reach a log or a bundle.
+ * pattern only, and drops a file name that itself looks like a credential: the matched text
+ * must never reach a log or a bundle.
  */
 export function assertNoSecrets(text: string, file: string): void {
-  for (const { pattern, regex } of SECRET_SHAPES) {
-    if (regex.test(text)) {
-      throw new Error(
-        `Refusing to write ${file}: it contains text shaped like a secret (${pattern})`,
-      );
-    }
-  }
+  const shape = findShape(text);
+  if (shape === undefined) return;
+  const label = findShape(file) === undefined ? file : "a file whose name is shaped like a secret";
+  throw new Error(`Refusing to write ${label}: it contains text shaped like a secret (${shape})`);
+}
+
+function findShape(text: string): string | undefined {
+  return SECRET_SHAPES.find(({ regex }) => regex.test(text))?.pattern;
 }

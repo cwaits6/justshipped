@@ -35,12 +35,11 @@ export async function writeBundle(
     const folded = key.toLowerCase();
     if (seen.has(folded)) throw new Error(`${JSON.stringify(rel)} names a file given twice`);
     seen.add(folded);
-    if (typeof content === "string") assertNoSecrets(content, key);
-    else {
-      const text = decodeText(content);
-      if (text !== undefined) assertNoSecrets(text, key);
-    }
-    const bytes = typeof content === "string" ? encoder.encode(content) : content;
+    // A private copy, so a caller mutating its array cannot make the written bytes
+    // differ from the recorded hash.
+    const bytes = typeof content === "string" ? encoder.encode(content) : content.slice();
+    // Binary assets are read as Latin-1 so ASCII credentials in metadata are still found.
+    assertNoSecrets(typeof content === "string" ? content : decodeAny(bytes), key);
     hashes[key] = await sha256Hex(bytes);
     planned.push({ path, bytes });
   }
@@ -176,6 +175,10 @@ function decodeText(bytes: Uint8Array): string | undefined {
   } catch {
     return undefined;
   }
+}
+
+function decodeAny(bytes: Uint8Array): string {
+  return decodeText(bytes) ?? new TextDecoder("latin1").decode(bytes);
 }
 
 function mergeTextOverrides(
