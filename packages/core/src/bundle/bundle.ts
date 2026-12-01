@@ -36,6 +36,10 @@ export async function writeBundle(
     if (seen.has(folded)) throw new Error(`${JSON.stringify(rel)} names a file given twice`);
     seen.add(folded);
     if (typeof content === "string") assertNoSecrets(content, key);
+    else {
+      const text = decodeText(content);
+      if (text !== undefined) assertNoSecrets(text, key);
+    }
     const bytes = typeof content === "string" ? encoder.encode(content) : content;
     hashes[key] = await sha256Hex(bytes);
     planned.push({ path, bytes });
@@ -83,6 +87,8 @@ function locate(dir: string, rel: string): { path: string; key: string } {
   if (folded === RELEASE_JSON || folded.startsWith(TEMP_PREFIX)) {
     throw new Error(`${JSON.stringify(rel)} is reserved for the bundle's own ${RELEASE_JSON}`);
   }
+  // Assigning `__proto__` on a plain object sets its prototype, so the hash would be lost.
+  if (key === "__proto__") throw new Error(`${JSON.stringify(rel)} is not a usable file name`);
   return { path, key };
 }
 
@@ -136,8 +142,8 @@ function validate(dir: string, raw: unknown): ReleaseBundle {
  * Overrides target the file's canonical key; an unsafe or reserved key is refused.
  */
 export async function detectEdits(dir: string, bundle: ReleaseBundle): Promise<ReleaseBundle> {
-  const decoder = new TextDecoder("utf-8", { fatal: true });
   const edits: TextOverride[] = [];
+  const generated = new Map<string, string>();
   for (const [rel, hash] of Object.entries(bundle.fileHashes)) {
     const { path, key } = locate(dir, rel);
     await refuseSymlinks(dir, key);
@@ -148,17 +154,28 @@ export async function detectEdits(dir: string, bundle: ReleaseBundle): Promise<R
       if (isMissing(error)) continue;
       throw error;
     }
-    if ((await sha256Hex(bytes)) === hash) continue;
-    let value: string;
-    try {
-      value = decoder.decode(bytes);
-    } catch {
-      // Binary files (images) are re-rendered from their sidecars, not kept as text.
+    const value = decodeText(bytes);
+    if ((await sha256Hex(bytes)) === hash) {
+      // A file put back to what was generated drops an override that no longer matches it.
+      if (value !== undefined) generated.set(key, value);
       continue;
     }
+    // Binary files (images) are re-rendered from their sidecars, not kept as text.
+    if (value === undefined) continue;
     edits.push({ kind: "text", target: key, value });
   }
-  return { ...bundle, overrides: mergeTextOverrides(bundle.overrides, edits) };
+  const kept = bundle.overrides.filter(
+    (o) => !(o.kind === "text" && generated.has(o.target) && generated.get(o.target) !== o.value),
+  );
+  return { ...bundle, overrides: mergeTextOverrides(kept, edits) };
+}
+
+function decodeText(bytes: Uint8Array): string | undefined {
+  try {
+    return new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+  } catch {
+    return undefined;
+  }
 }
 
 function mergeTextOverrides(

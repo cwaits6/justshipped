@@ -1,14 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 
+// The lookbehind, unlike `\b`, still matches after `_`, as in Markdown emphasis.
 const SECRET_SHAPES: readonly { pattern: string; regex: RegExp }[] = [
   // Checked before `sk-` so an Anthropic key is reported by its own prefix.
-  { pattern: "sk-ant-", regex: /\bsk-ant-[A-Za-z0-9_-]{20,}/ },
-  { pattern: "sk-", regex: /\bsk-[A-Za-z0-9_-]{20,}/ },
-  { pattern: "ghp_", regex: /\bghp_[A-Za-z0-9]{20,}/ },
-  { pattern: "gho_", regex: /\bgho_[A-Za-z0-9]{20,}/ },
-  { pattern: "github_pat_", regex: /\bgithub_pat_[A-Za-z0-9_]{20,}/ },
-  { pattern: "xox[abp]-", regex: /\bxox[abp]-[A-Za-z0-9-]{10,}/ },
-  { pattern: "glpat-", regex: /\bglpat-[A-Za-z0-9_-]{20,}/ },
+  { pattern: "sk-ant-", regex: /(?<![A-Za-z0-9])sk-ant-[A-Za-z0-9_-]{20,}/ },
+  { pattern: "sk-", regex: /(?<![A-Za-z0-9])sk-[A-Za-z0-9_-]{20,}/ },
+  { pattern: "ghp_", regex: /(?<![A-Za-z0-9])ghp_[A-Za-z0-9]{20,}/ },
+  { pattern: "gho_", regex: /(?<![A-Za-z0-9])gho_[A-Za-z0-9]{20,}/ },
+  { pattern: "github_pat_", regex: /(?<![A-Za-z0-9])github_pat_[A-Za-z0-9_]{20,}/ },
+  { pattern: "xox[abp]-", regex: /(?<![A-Za-z0-9])xox[abp]-[A-Za-z0-9-]{10,}/ },
+  { pattern: "glpat-", regex: /(?<![A-Za-z0-9])glpat-[A-Za-z0-9_-]{20,}/ },
   { pattern: "PEM private key", regex: /-----BEGIN (?:[A-Z0-9]+ )*PRIVATE KEY-----/ },
 ];
 

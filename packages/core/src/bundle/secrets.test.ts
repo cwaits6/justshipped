@@ -34,10 +34,15 @@ describe("assertNoSecrets", () => {
     }
   });
 
+  it("refuses a key wrapped in Markdown underscores", () => {
+    const key = ["ghp", "Pebble0Fake0Token0Abcdefghijklmnopq"].join("_");
+    expect(() => assertNoSecrets(`Pebble token: _${key}_`, "changelog.md")).toThrow(/ghp_/);
+  });
+
   it("accepts ordinary release text", () => {
     expect(() =>
       assertNoSecrets(
-        "Pebble now has a risk-free task-list view and an ask-me-later button. See https://pebble.example.com.",
+        "Pebble now has a risk-free task-list view, an ask-me-later button, and _ghost_ mode. See https://pebble.example.com.",
         "changelog.md",
       ),
     ).not.toThrow();

@@ -9,6 +9,7 @@ describe("safeJoin", () => {
   it("joins ordinary relative paths inside the root", () => {
     expect(safeJoin(root, "changelog.md")).toBe(join(root, "changelog.md"));
     expect(safeJoin(root, "social/x.md")).toBe(join(root, "social", "x.md"));
+    expect(safeJoin(root, "..notes.md")).toBe(join(root, "..notes.md"));
   });
 
   it.each([

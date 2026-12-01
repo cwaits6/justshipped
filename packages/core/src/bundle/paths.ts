@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-import { extname, isAbsolute, relative, resolve, win32 } from "node:path";
+import { extname, isAbsolute, relative, resolve, sep, win32 } from "node:path";
 
 /**
  * Joins a bundle-relative path onto `root`, refusing anything that could land outside it.
@@ -17,7 +17,12 @@ export function safeJoin(root: string, rel: string): string {
   const base = resolve(root);
   const joined = resolve(base, rel);
   const fromBase = relative(base, joined);
-  if (fromBase === "" || fromBase.startsWith("..") || isAbsolute(fromBase)) {
+  if (
+    fromBase === "" ||
+    fromBase === ".." ||
+    fromBase.startsWith(`..${sep}`) ||
+    isAbsolute(fromBase)
+  ) {
     throw new Error(`Refusing a bundle path outside the bundle: ${JSON.stringify(rel)}`);
   }
   return joined;

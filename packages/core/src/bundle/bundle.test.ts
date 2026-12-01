@@ -97,6 +97,23 @@ describe("writeBundle and readBundle", () => {
     expect(await readdir(root)).toEqual([]);
   });
 
+  it("writes nothing when byte-backed text holds a secret", async () => {
+    const key = ["ghp", "Pebble0Fake0Token0Abcdefghijklmnopq"].join("_");
+    const error = await writeBundle(dir, pebbleBundle(), {
+      "social/x.md": new TextEncoder().encode(`token ${key}`),
+    }).catch((caught: unknown) => caught);
+    expect(error).toBeInstanceOf(Error);
+    expect((error as Error).message).toContain("social/x.md");
+    expect((error as Error).message).not.toContain(key);
+    expect(await readdir(root)).toEqual([]);
+  });
+
+  it("refuses __proto__ as a file name, whose hash a plain object would drop", async () => {
+    const hostile = JSON.parse('{"__proto__": "Pebble notes"}') as Record<string, string>;
+    await expect(writeBundle(dir, pebbleBundle(), hostile)).rejects.toThrow(/usable/);
+    expect(await readdir(root)).toEqual([]);
+  });
+
   it("refuses a secret that would land in release.json", async () => {
     const key = ["glpat", "Pebble0Fake0Token0Abcd"].join("-");
     const bundle = pebbleBundle({ genericLine: `Fixed ${key}` });
@@ -226,6 +243,26 @@ describe("detectEdits", () => {
       exclude,
       { kind: "text", target: "changelog.md", value: "# Pebble 1.2.0\n\nSecond pass.\n" },
     ]);
+  });
+
+  it("drops a text override once its file is put back to the generated text", async () => {
+    const written = await writeBundle(dir, pebbleBundle(), files);
+    await writeFile(join(dir, "changelog.md"), "# Pebble 1.2.0\n\nEdited.\n");
+    const edited = await detectEdits(dir, written);
+    expect(edited.overrides).toHaveLength(1);
+
+    await writeFile(join(dir, "changelog.md"), files["changelog.md"]);
+    expect((await detectEdits(dir, edited)).overrides).toEqual([]);
+  });
+
+  it("keeps a text override the generated file already carries", async () => {
+    const value = "# Pebble 1.2.0\n\nKept by hand.\n";
+    const override = { kind: "text", target: "changelog.md", value } as const;
+    const written = await writeBundle(dir, pebbleBundle({ overrides: [override] }), {
+      ...files,
+      "changelog.md": value,
+    });
+    expect((await detectEdits(dir, written)).overrides).toEqual([override]);
   });
 
   it("skips deleted files and edited binary files", async () => {
