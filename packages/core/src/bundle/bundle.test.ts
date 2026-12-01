@@ -100,6 +100,7 @@ describe("writeBundle and readBundle", () => {
   it.each([
     ["ghp_", ["tokenghp", "Pebble0Fake0Token0Abcdefghijklmnopq"].join("_")],
     ["sk-", ["keysk", "proj", "Pebble0Fake0Key0Abcdefghij"].join("-")],
+    ["sk-", ["keysk", "Pebble0Fake0Key0Abcdefghij"].join("-")],
   ])("writes nothing when a %s token is glued to a word", async (pattern, key) => {
     const error = await writeBundle(dir, pebbleBundle(), {
       "changelog.md": `Pebble ${key}`,
@@ -110,7 +111,8 @@ describe("writeBundle and readBundle", () => {
   });
 
   it("writes long hyphenated words that merely contain sk-", async () => {
-    const text = "Pebble adds a task-management-system-version-two view.\n";
+    const text =
+      "Pebble adds a task-management-system-version-two view and a disk-supercalifragilistic mode.\n";
     await writeBundle(dir, pebbleBundle(), { "changelog.md": text });
     expect(await readFile(join(dir, "changelog.md"), "utf8")).toBe(text);
   });
@@ -382,6 +384,27 @@ describe("detectEdits", () => {
       { kind: "exclude", changeId: "commit:abc123" },
       { kind: "text", target: "../outside.md", value: "names no bundle file" },
     ]);
+  });
+
+  it("replaces a text override whose target differs only in case", async () => {
+    const written = await writeBundle(dir, pebbleBundle(), files);
+    const prior = {
+      ...written,
+      overrides: [{ kind: "text", target: "./CHANGELOG.md", value: "an old hand edit" }],
+    } satisfies ReleaseBundle;
+    await writeFile(join(dir, "changelog.md"), "Edited again.\n");
+    expect((await detectEdits(dir, prior)).overrides).toEqual([
+      { kind: "text", target: "changelog.md", value: "Edited again.\n" },
+    ]);
+  });
+
+  it("drops a stale text override whose target differs only in case", async () => {
+    const written = await writeBundle(dir, pebbleBundle(), files);
+    const prior = {
+      ...written,
+      overrides: [{ kind: "text", target: "Changelog.MD", value: "an old hand edit" }],
+    } satisfies ReleaseBundle;
+    expect((await detectEdits(dir, prior)).overrides).toEqual([]);
   });
 
   it("drops a stale text override whose target is spelled differently", async () => {

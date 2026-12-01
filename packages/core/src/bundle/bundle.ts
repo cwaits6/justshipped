@@ -202,7 +202,7 @@ export async function detectEdits(dir: string, bundle: ReleaseBundle): Promise<R
     const value = decodeText(bytes);
     if ((await sha256Hex(bytes)) === hash) {
       // A file put back to what was generated drops an override that no longer matches it.
-      if (value !== undefined) generated.set(key, value);
+      if (value !== undefined) generated.set(key.toLowerCase(), value);
       continue;
     }
     // Binary files (images) are re-rendered from their sidecars, not kept as text.
@@ -211,16 +211,19 @@ export async function detectEdits(dir: string, bundle: ReleaseBundle): Promise<R
   }
   const kept = bundle.overrides.filter((o) => {
     if (o.kind !== "text") return true;
-    const key = canonicalKey(dir, o.target);
+    const key = matchKey(dir, o.target);
     return !(key !== undefined && generated.has(key) && generated.get(key) !== o.value);
   });
   return { ...bundle, overrides: mergeTextOverrides(dir, kept, edits) };
 }
 
-/** The key `locate` records a target under, or undefined for a target that names no bundle file. */
-function canonicalKey(dir: string, target: string): string | undefined {
+/**
+ * The key `locate` records a target under, case-folded as the writer folds file names, or
+ * undefined for a target that names no bundle file.
+ */
+function matchKey(dir: string, target: string): string | undefined {
   try {
-    return locate(dir, target).key;
+    return locate(dir, target).key.toLowerCase();
   } catch {
     return undefined;
   }
@@ -240,7 +243,7 @@ function decodeAny(bytes: Uint8Array): string {
 
 /**
  * Each edit replaces every text override for the same file, however its target was spelled
- * (`./social/x.md`, duplicates). A target that names no bundle file is left alone.
+ * (`./social/x.md`, `Social/X.md`, duplicates). A target that names no bundle file is left alone.
  */
 function mergeTextOverrides(
   dir: string,
@@ -249,7 +252,8 @@ function mergeTextOverrides(
 ): Override[] {
   let merged = [...existing];
   for (const edit of edits) {
-    const same = (o: Override) => o.kind === "text" && canonicalKey(dir, o.target) === edit.target;
+    const target = edit.target.toLowerCase();
+    const same = (o: Override) => o.kind === "text" && matchKey(dir, o.target) === target;
     const at = merged.findIndex(same);
     merged = merged.filter((o) => !same(o));
     merged.splice(at === -1 ? merged.length : at, 0, edit);
