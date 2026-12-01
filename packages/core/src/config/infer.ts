@@ -4,6 +4,12 @@ import { readdir, readFile } from "node:fs/promises";
 import { basename, join, resolve } from "node:path";
 import { promisify } from "node:util";
 import { AppConfig, type Config } from "@justshipped/sdk";
+import type { Nodes, Root } from "mdast";
+import { fromMarkdown } from "mdast-util-from-markdown";
+import { frontmatterFromMarkdown } from "mdast-util-frontmatter";
+import { gfmFromMarkdown } from "mdast-util-gfm";
+import { frontmatter } from "micromark-extension-frontmatter";
+import { gfm } from "micromark-extension-gfm";
 
 export interface InferredValue {
   /** Dotted config path, e.g. `app.name`. */
@@ -155,161 +161,49 @@ function titleCase(slug: string): string {
     .join(" ");
 }
 
-/** The first H1, skipping HTML blocks (through the next blank line, as CommonMark ends them). */
 /**
- * The start of an HTML block: a tag, closing tag, comment, declaration or processing
- * instruction. An autolink such as `<https://pebble.example.com>` is not one.
+ * The README as a CommonMark (plus GFM and front matter) syntax tree, so headings and paragraphs
+ * are found the way a renderer finds them: HTML blocks, comments, code, tables, lists, quotes and
+ * link reference definitions are their own nodes and never read as prose.
  */
-const HTML_BLOCK_START = /^ {0,3}<(?:[A-Za-z][A-Za-z0-9-]*(?=[\s/>]|$)|\/[A-Za-z]|[!?])/;
+function parseMarkdown(markdown: string): Root {
+  return fromMarkdown(markdown, {
+    extensions: [gfm(), frontmatter(["yaml"])],
+    mdastExtensions: [gfmFromMarkdown(), frontmatterFromMarkdown(["yaml"])],
+  });
+}
 
+/** Visible text of inline content. Images (badges) and raw HTML contribute nothing. */
+function plainText(node: Nodes): string {
+  if (node.type === "text" || node.type === "inlineCode") return node.value;
+  if (node.type === "break") return " ";
+  if (node.type === "image" || node.type === "imageReference" || node.type === "html") return "";
+  if ("children" in node) return node.children.map((child) => plainText(child)).join("");
+  return "";
+}
+
+function collapse(text: string): string {
+  return text.replace(/\s+/g, " ").trim();
+}
+
+/** The text of the first top-level H1 (ATX or setext). */
 function firstHeading(markdown: string): string | undefined {
-  let inHtml = false;
-  // Plain text lines since the last blank line: the content of a setext heading (`Pebble` over `===`).
-  const text: string[] = [];
-  for (const line of markdownLines(markdown)) {
-    if (!line.trim()) {
-      inHtml = false;
-      text.length = 0;
-      continue;
-    }
-    if (inHtml) continue;
-    if (HTML_BLOCK_START.test(line)) {
-      inHtml = true;
-      continue;
-    }
-    const match = /^ {0,3}#\s+(.+?)(?:\s+#+)?\s*$/.exec(line);
-    if (match?.[1]) return match[1];
-    if (/^ {0,3}=+\s*$/.test(line) && text.length) return text.join(" ");
-    // Only a line that can start a paragraph opens a candidate; indented code can't, though
-    // an indented line can continue one already open.
-    if (/^ {0,3}(`{3,}|~{3,}|[-*+>]|#|\d+[.)])/.test(line)) text.length = 0;
-    else if (text.length || !/^( {4}|\t)/.test(line)) text.push(line.trim());
+  for (const node of parseMarkdown(markdown).children) {
+    if (node.type !== "heading" || node.depth !== 1) continue;
+    const text = collapse(plainText(node));
+    if (text) return text;
   }
   return undefined;
 }
 
-/**
- * The first paragraph of prose, skipping headings (ATX and setext), badges, HTML blocks (through
- * the next blank line, as CommonMark ends them), lists and quotes (with their continuation lines),
- * indented code, tables, and thematic breaks.
- */
-const BLOCK_START = /^(#|>|[-*+]\s|\d+[.)]\s|```|~~~|<)/;
-const TABLE_DELIMITER = /^\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)+\|?\s*$/;
-
+/** The first top-level paragraph with visible text; a paragraph of only badges is skipped. */
 function firstParagraph(markdown: string): string | undefined {
-  const paragraph: string[] = [];
-  let inHtml = false;
-  let inList = false;
-  let inCode = false;
-  let inTable = false;
-  let afterBlank = true;
-  const lines = [...markdownLines(markdown)];
-  for (const [i, line] of lines.entries()) {
-    const text = line.trim();
-    if (!text) {
-      inHtml = false;
-      inTable = false;
-      afterBlank = true;
-      if (paragraph.length) break;
-      continue;
-    }
-    const startsBlock = afterBlank;
-    afterBlank = false;
-    if (inHtml) continue;
-    // A list or quote goes on through lazy continuation lines and indented lines after a blank.
-    if (inList) {
-      if (!startsBlock || /^\s/.test(line)) continue;
-      inList = false;
-    }
-    // Four spaces or a tab start indented code, which can't interrupt a paragraph; it runs on
-    // while lines stay indented.
-    const indented = /^( {4}|\t)/.test(line);
-    if (indented && (startsBlock || inCode)) {
-      inCode = true;
-      continue;
-    }
-    inCode = false;
-    // A GFM table needs no leading pipe: a row with a pipe over a delimiter row starts one,
-    // and it runs to the next blank line. A lone line with a pipe is still prose.
-    // A table ends at a blank line or at the start of another block (a heading, list, quote,
-    // fence or HTML); that line is then handled as usual.
-    if (inTable && !BLOCK_START.test(text)) continue;
-    inTable = false;
-    if (text.includes("|") && TABLE_DELIMITER.test(lines[i + 1] ?? "")) {
-      if (paragraph.length) break;
-      inTable = true;
-      continue;
-    }
-    if (/^(=+|-+)$/.test(text) && paragraph.length) {
-      paragraph.length = 0;
-      continue;
-    }
-    if (/^([-*_])(\s*\1){2,}$/.test(text)) {
-      if (paragraph.length) break;
-      continue;
-    }
-    if (/^(#|!\[|\[!\[|<|>|[-*+]\s|\d+[.)]\s|\||```|~~~)/.test(text)) {
-      if (paragraph.length) break;
-      inHtml = HTML_BLOCK_START.test(text);
-      inList = /^(>|[-*+]\s|\d+[.)]\s)/.test(text);
-      continue;
-    }
-    paragraph.push(text);
+  for (const node of parseMarkdown(markdown).children) {
+    if (node.type !== "paragraph") continue;
+    const text = collapse(plainText(node));
+    if (text) return text;
   }
-  return paragraph.length ? paragraph.join(" ") : undefined;
-}
-
-/**
- * Lines outside leading front matter, fenced code blocks, and HTML comments. Fence markers are
- * kept so callers can skip them; a line inside a comment, or holding only complete comments, comes
- * through blank, which ends a paragraph, and text after a comment's close on the same line is kept.
- */
-function* markdownLines(markdown: string): Generator<string> {
-  let fence: string | undefined;
-  let inComment = false;
-  for (let line of withoutFrontMatter(markdown.split(/\r?\n/))) {
-    if (fence) {
-      const close = /^ {0,3}(`{3,}|~{3,})\s*$/.exec(line)?.[1];
-      if (close && close[0] === fence[0] && close.length >= fence.length) fence = undefined;
-      continue;
-    }
-    if (inComment) {
-      const end = line.indexOf("-->");
-      if (end === -1) {
-        yield "";
-        continue;
-      }
-      inComment = false;
-      line = line.slice(end + 3);
-    }
-    // Comments can open anywhere on a line, including after visible text, whose prefix stays.
-    let removed = false;
-    // A comment that opens the line takes its indentation with it, as before.
-    const opensLine = line.trimStart().startsWith("<!--");
-    for (let start = line.indexOf("<!--"); start !== -1; start = line.indexOf("<!--")) {
-      removed = true;
-      const end = line.indexOf("-->", start + 4);
-      if (end === -1) {
-        line = line.slice(0, start);
-        inComment = true;
-        break;
-      }
-      line = `${line.slice(0, start)}${line.slice(end + 3)}`;
-    }
-    if (removed && !line.trim()) {
-      yield "";
-      continue;
-    }
-    if (removed) line = opensLine ? line.trim() : line.trimEnd();
-    fence = /^ {0,3}(`{3,}|~{3,})/.exec(line)?.[1];
-    yield line;
-  }
-}
-
-function withoutFrontMatter(lines: string[]): string[] {
-  if (lines[0]?.trim() !== "---") return lines;
-  const end = lines.findIndex((line, i) => i > 0 && /^(---|\.\.\.)$/.test(line.trim()));
-  return end === -1 ? lines : lines.slice(end + 1);
+  return undefined;
 }
 
 function capAtWord(text: string, max: number): string {

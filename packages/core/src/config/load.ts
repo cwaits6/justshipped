@@ -143,9 +143,20 @@ function offsetOf(doc: Document, path: Path): number | undefined {
   return undefined;
 }
 
+/**
+ * Config paths whose child keys the user writes (record keys), so a key could be a pasted
+ * secret. Diagnostics show a placeholder in place of such a key.
+ */
+const USER_KEYED = new Set(["voice.glossary"]);
+
 function formatPath(path: Path): string {
   if (path.length === 0) return "(root)";
   return path
-    .map((key, i) => (typeof key === "number" ? `[${key}]` : `${i === 0 ? "" : "."}${String(key)}`))
+    .map((key, i) => {
+      if (typeof key === "number") return `[${key}]`;
+      const parent = path.slice(0, i).map(String).join(".");
+      const shown = USER_KEYED.has(parent) ? "<key>" : String(key);
+      return `${i === 0 ? "" : "."}${shown}`;
+    })
     .join("");
 }

@@ -98,5 +98,6 @@ Order, first decision wins: human overrides, labels, rules, AI. Security changes
 | Tests | Vitest, run on Node 22/24/26 and on Bun in CI. |
 | Packaging | `bun build --target=node` for the npm CLI; `bun build --compile` for executables. |
 | Dependency updates | Renovate, extending the owner's shared config. |
+| Reading Markdown | Parse READMEs with `mdast-util-from-markdown` (CommonMark plus GFM and front matter), never hand-written line scanning: a renderer's view of headings and paragraphs has too many edge cases to re-derive. |
 | Reviews | CodeRabbit with path instructions for runtime, untrusted-input, drafts-only, and app-agnostic rules. |
 | Agent guide | `AGENTS.md` (and `CLAUDE.md` pointing at it). Archon runs can't see `local/`, so tickets and these docs must be self-contained. |

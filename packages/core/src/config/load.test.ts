@@ -203,6 +203,11 @@ describe("loadConfig errors", () => {
     await write("justshipped.config.yaml", "%YAML sk-pebble-secret\n---\napp: {}\n");
     const directive = await configError({ cwd });
     expect(directive.message).not.toContain("sk-pebble-secret");
+
+    await write("justshipped.config.yaml", "voice:\n  glossary:\n    sk-pebble-secret: 1\n");
+    const glossary = await configError({ cwd });
+    expect(glossary.message).toContain("voice.glossary.<key>");
+    expect(glossary.message).not.toContain("sk-pebble-secret");
   });
 });
 
@@ -511,6 +516,35 @@ describe("loadConfig inference", () => {
     expect(inferredAt(await loadConfig({ cwd }), "app.audience")?.value).toBe(
       "People who track habits.",
     );
+  });
+
+  it("ends a quote at a heading with no blank line between", async () => {
+    await write("README.md", "> Metadata\n# Pebble\nPeople who track habits.\n");
+    const result = await loadConfig({ cwd });
+    expect(inferredAt(result, "app.name")?.value).toBe("Pebble");
+    expect(inferredAt(result, "app.audience")?.value).toBe("People who track habits.");
+  });
+
+  it("recognizes a fence whose info string holds a comment opener", async () => {
+    await write("README.md", "```text <!--\nx\n```\n\n# Pebble\n\nPeople who track habits.\n");
+    const result = await loadConfig({ cwd });
+    expect(inferredAt(result, "app.name")?.value).toBe("Pebble");
+    expect(inferredAt(result, "app.audience")?.value).toBe("People who track habits.");
+  });
+
+  it("skips link reference definitions", async () => {
+    await write(
+      "README.md",
+      "[logo]: https://pebble.example.com/logo.svg\n\n# Pebble\n\nPeople who track habits.\n",
+    );
+    expect(inferredAt(await loadConfig({ cwd }), "app.audience")?.value).toBe(
+      "People who track habits.",
+    );
+  });
+
+  it("keeps a script block open across blank lines", async () => {
+    await write("README.md", "<script>\n\n# Metadata\n</script>\n\n# Pebble\n");
+    expect(inferredAt(await loadConfig({ cwd }), "app.name")?.value).toBe("Pebble");
   });
 
   it("ignores a heading inside an HTML comment", async () => {
