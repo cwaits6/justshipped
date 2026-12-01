@@ -1,8 +1,8 @@
 name: CI
 
 on:
+  # Any base, so PRs stacked on another PR's branch get CI too.
   pull_request:
-    branches: [main]
   push:
     branches: [main]
 
