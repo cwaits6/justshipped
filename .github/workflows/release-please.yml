@@ -1,32 +1,22 @@
-name: Release Please
+name: Release
 
 on:
   push:
-    branches: [main]
+    branches:
+      - main
 
 permissions:
   contents: write
+  issues: write
   pull-requests: write
 
 jobs:
-  release-please:
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    env:
-      HAS_APP_TOKEN: ${{ secrets.APP_CLIENT_ID != '' }}
-    steps:
-      # PRs opened with the default GITHUB_TOKEN don't trigger CI. When the release
-      # bot app's secrets are set, use its token so release PRs get checks.
-      - id: app-token
-        if: env.HAS_APP_TOKEN == 'true'
-        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
-        with:
-          client-id: ${{ secrets.APP_CLIENT_ID }}
-          private-key: ${{ secrets.APP_PRIVATE_KEY }}
-      # Opens and updates the release PR. Merging it tags and creates the GitHub
-      # Release. Nothing is published to npm from here until the owner adds that step.
-      - uses: googleapis/release-please-action@45996ed1f6d02564a971a2fa1b5860e934307cf7 # v5.0.0
-        with:
-          token: ${{ steps.app-token.outputs.token || secrets.GITHUB_TOKEN }}
-          config-file: release-please-config.json
-          manifest-file: .release-please-manifest.json
+  release:
+    # Opens and updates the release PR; merging it tags vX.Y.Z and creates the
+    # GitHub Release. Nothing is published to npm from here yet.
+    uses: krypsis-io/.github/.github/workflows/release-please.yml@57b0c6de7b1734c8e3eac3d2cd085af249b7e4ab # main
+    with:
+      bootstrap-config: false
+    secrets:
+      APP_CLIENT_ID: ${{ secrets.APP_CLIENT_ID }}
+      APP_PRIVATE_KEY: ${{ secrets.APP_PRIVATE_KEY }}

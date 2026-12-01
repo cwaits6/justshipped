@@ -1,0 +1,31 @@
+name: Semgrep
+
+on:
+  push:
+    branches:
+      - main
+    paths: &semgrep_paths
+      - '**'
+      - '!**.md'
+      - '!docs/**'
+      - '!brand/**'
+      - '!LICENSE'
+      - '!NOTICE'
+      - '!.archon/**'
+      - '!.coderabbit.yaml'
+      - '!renovate.json5'
+      - '!.gitignore'
+      - '!packages/sdk/schemas/**'
+  pull_request:
+    branches:
+      - main
+    paths: *semgrep_paths
+
+permissions:
+  contents: write
+  issues: write
+  pull-requests: write
+
+jobs:
+  semgrep:
+    uses: krypsis-io/.github/.github/workflows/semgrep.yml@57b0c6de7b1734c8e3eac3d2cd085af249b7e4ab # main
