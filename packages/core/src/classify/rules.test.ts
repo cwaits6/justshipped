@@ -13,7 +13,7 @@ import { type ClassifyContext, classifyByRules } from "./rules";
 const rules = Config.parse({
   rules: {
     internal_paths: ["docs/**", "**/*.md"],
-    security: { paths: ["src/auth/**"] },
+    security: { paths: ["src/auth/**", "**/workflows/**"] },
   },
 }).rules;
 
@@ -104,6 +104,11 @@ describe("classifyByRules: each step", () => {
       expected: { decidedBy: "rule", rule: "security.paths", security: true },
     },
     {
+      name: "a security path under a dot directory",
+      input: { type: "ci", paths: [".github/workflows/release.yml"] },
+      expected: { decidedBy: "rule", rule: "security.paths", security: true },
+    },
+    {
       name: "the public label",
       input: { type: "chore", labels: ["release:public"] },
       expected: { decidedBy: "label", rule: "labels.public", audience: "public", importance: 3 },
@@ -123,6 +128,11 @@ describe("classifyByRules: each step", () => {
       input: { type: "feat", paths: ["docs/guide.md", "CONTRIBUTING.md"] },
       expected: { decidedBy: "rule", rule: "internal_paths", audience: "internal" },
     },
+    {
+      name: "internal paths under a dot directory",
+      input: { type: "feat", paths: [".changeset/quiet-otters.md"] },
+      expected: { decidedBy: "rule", rule: "internal_paths", audience: "internal" },
+    },
   ])("decides $name", ({ input, overrides = [], expected }) => {
     expect(classifyOne(change(input), ctx({ overrides }))?.classification).toMatchObject(expected);
   });
@@ -138,6 +148,12 @@ describe("classifyByRules: each step", () => {
     const result = classifyByRules([change(input)], ctx());
     expect(result.decided).toEqual([]);
     expect(result.undecided).toEqual([change(input)]);
+  });
+
+  it("folds a change to a security path under a dot directory", () => {
+    const decided = classifyOne(change({ paths: [".github/workflows/release.yml"] }));
+    expect(decided?.classification).toMatchObject({ security: true, rule: "security.paths" });
+    expect(decided?.folded).toBe(true);
   });
 
   it("decides leftovers as public importance 2 under noAi", () => {
@@ -240,6 +256,14 @@ describe("classifyByRules: precedence", () => {
   it("rejects an override naming an audience the app does not have", () => {
     const overrides: Override[] = [{ ...reclassify, audience: "admins" }];
     expect(() => classifyByRules([change()], ctx({ overrides }))).toThrow(/admins/);
+  });
+
+  it("rejects app audiences that lack the ones rules decide", () => {
+    const audiences = ["customers", "staff"];
+    expect(() => classifyByRules([change()], ctx({ audiences }))).toThrow(
+      /"public" and "internal"/,
+    );
+    expect(() => classifyByRules([change()], ctx({ audiences: ["public"] }))).toThrow(/"internal"/);
   });
 });
 

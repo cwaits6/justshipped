@@ -7,7 +7,7 @@ type Classification = Change["classification"];
 
 export interface ClassifyContext {
   rules: Rules;
-  /** The app's audiences; a human override must name one of them. */
+  /** The app's audiences; they must include public and internal, and a human override must name one of them. */
   audiences: readonly string[];
   overrides: readonly Override[];
   /** Decide every change the rules leave open instead of passing it on to the AI. */
@@ -75,6 +75,7 @@ export function classifyByRules(
   changes: readonly CollectedChange[],
   ctx: ClassifyContext,
 ): RulesClassification {
+  requireRuleAudiences(ctx.audiences);
   const matchers: Matchers = {
     securityPath: compileGlobs(ctx.rules.security.paths),
     internalPath: compileGlobs(ctx.rules.internal_paths),
@@ -328,6 +329,15 @@ function needsGenericLine(decided: readonly Change[]): boolean {
 
 function isShownSecurity({ classification: c }: Change): boolean {
   return c.security && !c.excluded;
+}
+
+function requireRuleAudiences(audiences: readonly string[]): void {
+  const missing = [PUBLIC, INTERNAL].filter((audience) => !audiences.includes(audience));
+  if (missing.length > 0) {
+    throw new Error(
+      `Rules classify changes as "${PUBLIC}" or "${INTERNAL}", but the app's audiences (${audiences.join(", ")}) lack ${missing.map((a) => `"${a}"`).join(" and ")}.`,
+    );
+  }
 }
 
 function humanOverrides(
