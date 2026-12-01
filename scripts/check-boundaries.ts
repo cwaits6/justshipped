@@ -5,9 +5,48 @@ import { readFileSync } from "node:fs";
 import { Glob, Transpiler } from "bun";
 
 const RUNTIME_AGNOSTIC = ["packages/cli/src", "packages/core/src", "packages/sdk/src", "plugins"];
-// Quoted strings, so a mention of the global inside one is not a use of it. Template
-// literals stay: code inside `${}` runs, and over-reporting beats a miss.
-const STRINGS = /'(?:\\.|[^'\\\n])*'|"(?:\\.|[^"\\\n])*"/g;
+/**
+ * Code with the text of every string and template literal blanked, keeping the code inside
+ * `${}`, so only executable code is searched. Expects transpiled output (no comments).
+ */
+function codeOnly(code: string): string {
+  let out = "";
+  // Each open template, with the brace depth of its current `${}` (or -1 in its text).
+  const templates: number[] = [];
+  let quote: string | undefined;
+  for (let i = 0; i < code.length; i++) {
+    const c = code[i] as string;
+    const inTemplateText = templates.length > 0 && templates[templates.length - 1] === -1;
+    if (quote !== undefined || inTemplateText) {
+      if (c === "\\") {
+        i++;
+        continue;
+      }
+      if (quote !== undefined && c === quote) {
+        quote = undefined;
+        out += c;
+      } else if (inTemplateText && c === "`") {
+        templates.pop();
+        out += c;
+      } else if (inTemplateText && c === "$" && code[i + 1] === "{") {
+        templates[templates.length - 1] = 0;
+        out += "${";
+        i++;
+      }
+      continue;
+    }
+    if (c === "'" || c === '"') quote = c;
+    else if (c === "`") templates.push(-1);
+    else if (templates.length > 0 && c === "{") templates[templates.length - 1]++;
+    else if (templates.length > 0 && c === "}") {
+      const depth = templates[templates.length - 1] as number;
+      if (depth === 0) templates[templates.length - 1] = -1;
+      else templates[templates.length - 1] = depth - 1;
+    }
+    out += c;
+  }
+  return out;
+}
 
 /** Bun-only uses in executable code: imports of `bun` or `bun:*`, and the `Bun` global. */
 function bunUses(file: string, text: string): string[] {
@@ -16,8 +55,8 @@ function bunUses(file: string, text: string): string[] {
     .scanImports(text)
     .filter(({ path }) => path === "bun" || path.startsWith("bun:"))
     .map(({ path, kind }) => `${kind} "${path}"`);
-  // Transpiling drops comments and types; what is left outside strings is code.
-  const code = transpiler.transformSync(text).replace(STRINGS, '""');
+  // Transpiling drops comments and types; what is left outside literal text is code.
+  const code = codeOnly(transpiler.transformSync(text));
   if (/\bBun\b/.test(code)) uses.push("the Bun global");
   return uses;
 }
