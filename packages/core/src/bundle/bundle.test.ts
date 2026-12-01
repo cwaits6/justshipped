@@ -109,8 +109,46 @@ describe("writeBundle and readBundle", () => {
     expect(await readdir(root)).toEqual([]);
   });
 
-  it("refuses a file named release.json", async () => {
-    await expect(writeBundle(dir, pebbleBundle(), { "release.json": "{}" })).rejects.toThrow();
+  it.each(["release.json", "./release.json", "Release.JSON", ".release.json.x.tmp"])(
+    "refuses %s, which would alias the bundle's own release.json",
+    async (rel) => {
+      await expect(writeBundle(dir, pebbleBundle(), { [rel]: "{}" })).rejects.toThrow(/reserved/);
+      expect(await readdir(root)).toEqual([]);
+    },
+  );
+
+  it("records each file under one canonical key and refuses aliases of the same file", async () => {
+    const written = await writeBundle(dir, pebbleBundle(), { "./social//x.md": "hi\n" });
+    expect(Object.keys(written.fileHashes)).toEqual(["social/x.md"]);
+    expect((await detectEdits(dir, written)).overrides).toEqual([]);
+
+    await expect(
+      writeBundle(dir, written, { "changelog.md": "a", "./Changelog.md": "b" }),
+    ).rejects.toThrow(/given twice/);
+  });
+
+  it("leaves release.json absent and no temp file when a file write fails", async () => {
+    await mkdir(join(dir, "changelog.md"), { recursive: true });
+    await expect(writeBundle(dir, pebbleBundle(), files)).rejects.toThrow();
+    expect(await readdir(dir)).not.toContain("release.json");
+    expect((await readdir(dir)).filter((name) => name.endsWith(".tmp"))).toEqual([]);
+  });
+
+  it("keeps the previous release.json intact when a rewrite fails partway", async () => {
+    await writeBundle(dir, pebbleBundle(), files);
+    const before = await readFile(join(dir, "release.json"), "utf8");
+    await mkdir(join(dir, "notes.md"));
+    await expect(
+      writeBundle(dir, pebbleBundle({ version: "1.2.1" }), { "notes.md": "new" }),
+    ).rejects.toThrow();
+    expect(await readFile(join(dir, "release.json"), "utf8")).toBe(before);
+    expect((await readdir(dir)).filter((name) => name.endsWith(".tmp"))).toEqual([]);
+  });
+
+  it("removes the temp file when release.json cannot be replaced", async () => {
+    await mkdir(join(dir, "release.json", "blocker"), { recursive: true });
+    await expect(writeBundle(dir, pebbleBundle(), files)).rejects.toThrow();
+    expect((await readdir(dir)).filter((name) => name.endsWith(".tmp"))).toEqual([]);
   });
 });
 

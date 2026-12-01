@@ -1,13 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 import type { Dirent } from "node:fs";
 import { mkdir, readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
-import { dirname, join } from "node:path";
+import { dirname, join, relative, resolve, sep } from "node:path";
 import { type Override, ReleaseBundle } from "@justshipped/sdk";
 import { sha256Hex } from "./hash";
 import { safeJoin } from "./paths";
 import { assertNoSecrets } from "./secrets";
 
 const RELEASE_JSON = "release.json";
+const TEMP_PREFIX = `.${RELEASE_JSON}.`;
 
 type TextOverride = Extract<Override, { kind: "text" }>;
 
@@ -15,6 +16,8 @@ type TextOverride = Extract<Override, { kind: "text" }>;
  * Writes every file, records its hash, then writes `release.json` last through a temp file
  * and a rename, so a crash never leaves a partial `release.json` describing missing files.
  * Paths, secrets, and the bundle are all checked before anything is written.
+ * Files are overwritten in place, so a write that fails partway leaves the bundle's
+ * files out of step with its `release.json`; write the bundle again before using it.
  * Returns the bundle exactly as written.
  */
 export async function writeBundle(
@@ -23,16 +26,25 @@ export async function writeBundle(
   files: Readonly<Record<string, string | Uint8Array<ArrayBuffer>>>,
 ): Promise<ReleaseBundle> {
   const encoder = new TextEncoder();
-  const fileHashes = { ...bundle.fileHashes };
+  const hashes: Record<string, string> = {};
+  const seen = new Set<string>();
   const planned: { path: string; bytes: Uint8Array<ArrayBuffer> }[] = [];
   for (const [rel, content] of Object.entries(files)) {
-    if (rel === RELEASE_JSON) throw new Error(`${RELEASE_JSON} is written from the bundle itself`);
     const path = safeJoin(dir, rel);
-    if (typeof content === "string") assertNoSecrets(content, rel);
+    const key = bundleKey(dir, path);
+    const folded = key.toLowerCase();
+    if (folded === RELEASE_JSON || folded.startsWith(TEMP_PREFIX)) {
+      throw new Error(`${JSON.stringify(rel)} is reserved for the bundle's own ${RELEASE_JSON}`);
+    }
+    if (seen.has(folded)) throw new Error(`${JSON.stringify(rel)} names a file given twice`);
+    seen.add(folded);
+    if (typeof content === "string") assertNoSecrets(content, key);
     const bytes = typeof content === "string" ? encoder.encode(content) : content;
-    fileHashes[rel] = await sha256Hex(bytes);
+    hashes[key] = await sha256Hex(bytes);
     planned.push({ path, bytes });
   }
+  const kept = Object.entries(bundle.fileHashes).filter(([key]) => !seen.has(key.toLowerCase()));
+  const fileHashes = { ...Object.fromEntries(kept), ...hashes };
   const written = validate(dir, { ...bundle, fileHashes });
   const json = `${JSON.stringify(written, null, 2)}\n`;
   assertNoSecrets(json, RELEASE_JSON);
@@ -42,15 +54,20 @@ export async function writeBundle(
     await mkdir(dirname(path), { recursive: true });
     await writeFile(path, bytes);
   }
-  const temp = safeJoin(dir, `.${RELEASE_JSON}.${crypto.randomUUID()}.tmp`);
+  const temp = safeJoin(dir, `${TEMP_PREFIX}${crypto.randomUUID()}.tmp`);
   try {
     await writeFile(temp, json);
     await rename(temp, safeJoin(dir, RELEASE_JSON));
   } catch (error) {
-    await rm(temp, { force: true });
+    await rm(temp, { force: true }).catch(() => {});
     throw error;
   }
   return written;
+}
+
+/** The `/`-separated path of `path` within `dir`, the one key a file is recorded under. */
+function bundleKey(dir: string, path: string): string {
+  return relative(resolve(dir), path).split(sep).join("/");
 }
 
 /** Reads and validates `release.json`, naming the bundle and the offending key on failure. */
