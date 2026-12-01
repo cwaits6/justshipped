@@ -16,6 +16,9 @@ describe("cli", () => {
 
   it("uses no color in CI or with NO_COLOR", () => {
     expect(run([], { isTTY: true, CI: "true" }).stdout).not.toContain("\u001b[");
+    expect(run([], { isTTY: true, CI: "1" }).stdout).not.toContain("\u001b[");
+    expect(run([], { isTTY: true, CI: "woodpecker" }).stdout).not.toContain("\u001b[");
+    expect(run([], { isTTY: true, CI: "false" }).stdout).toContain("\u001b[");
     expect(run([], { isTTY: true, NO_COLOR: "1" }).stdout).not.toContain("\u001b[");
     expect(run([], { isTTY: true }).stdout).toContain("\u001b[");
   });
