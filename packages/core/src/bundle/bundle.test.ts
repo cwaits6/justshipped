@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { ReleaseBundle } from "@justshipped/sdk";
@@ -264,14 +264,54 @@ describe("detectEdits", () => {
   });
 });
 
+describe("symlinks inside the bundle", () => {
+  let outside: string;
+
+  beforeEach(async () => {
+    outside = join(root, "outside");
+    await mkdir(outside);
+    await writeFile(join(outside, "secret.md"), "outside the bundle\n");
+  });
+
+  it("refuses to write through a symlinked file and writes nothing", async () => {
+    await mkdir(dir, { recursive: true });
+    await symlink(join(outside, "secret.md"), join(dir, "changelog.md"));
+
+    await expect(writeBundle(dir, pebbleBundle(), files)).rejects.toThrow(/symlink/);
+    expect(await readFile(join(outside, "secret.md"), "utf8")).toBe("outside the bundle\n");
+    expect(await readdir(dir)).toEqual(["changelog.md"]);
+  });
+
+  it("refuses to write through a symlinked folder", async () => {
+    await mkdir(dir, { recursive: true });
+    await symlink(outside, join(dir, "social"));
+
+    await expect(writeBundle(dir, pebbleBundle(), files)).rejects.toThrow(/symlink/);
+    expect(await readdir(outside)).toEqual(["secret.md"]);
+  });
+
+  it("refuses to read an edit through a symlink", async () => {
+    const written = await writeBundle(dir, pebbleBundle(), files);
+    await rm(join(dir, "changelog.md"));
+    await symlink(join(outside, "secret.md"), join(dir, "changelog.md"));
+
+    await expect(detectEdits(dir, written)).rejects.toThrow(/symlink/);
+  });
+});
+
 describe("newestBundle", () => {
   it("picks the latest generatedAt and ignores folders that are not bundles", async () => {
+    // The newest bundle sorts neither first nor last by folder name or version.
     await writeBundle(
-      join(root, "1.1.0"),
-      pebbleBundle({ version: "1.1.0", generatedAt: "2026-10-01T00:00:00.000Z" }),
+      join(root, "1.2.0"),
+      pebbleBundle({ version: "1.2.0", generatedAt: "2026-10-01T00:00:00.000Z" }),
       {},
     );
-    await writeBundle(join(root, "1.2.0"), pebbleBundle(), {});
+    await writeBundle(
+      join(root, "1.1.0"),
+      pebbleBundle({ version: "1.1.0", generatedAt: "2026-11-30T12:00:00.000Z" }),
+      {},
+    );
     await writeBundle(
       join(root, "1.0.0"),
       pebbleBundle({ version: "1.0.0", generatedAt: "2026-09-01T00:00:00.000Z" }),
@@ -283,8 +323,8 @@ describe("newestBundle", () => {
     await writeFile(join(root, "notes.txt"), "not a bundle");
 
     const newest = await newestBundle(root);
-    expect(newest?.dir).toBe(join(root, "1.2.0"));
-    expect(newest?.bundle.version).toBe("1.2.0");
+    expect(newest?.dir).toBe(join(root, "1.1.0"));
+    expect(newest?.bundle.version).toBe("1.1.0");
   });
 
   it("returns undefined when there are no bundles", async () => {

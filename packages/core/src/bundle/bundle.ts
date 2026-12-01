@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import type { Dirent } from "node:fs";
-import { mkdir, readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
+import { lstat, mkdir, readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { dirname, join, relative, resolve, sep } from "node:path";
 import { type Override, ReleaseBundle } from "@justshipped/sdk";
 import { sha256Hex } from "./hash";
@@ -31,6 +31,7 @@ export async function writeBundle(
   const planned: { path: string; bytes: Uint8Array<ArrayBuffer> }[] = [];
   for (const [rel, content] of Object.entries(files)) {
     const { path, key } = locate(dir, rel);
+    await refuseSymlinks(dir, key);
     const folded = key.toLowerCase();
     if (seen.has(folded)) throw new Error(`${JSON.stringify(rel)} names a file given twice`);
     seen.add(folded);
@@ -85,6 +86,25 @@ function locate(dir: string, rel: string): { path: string; key: string } {
   return { path, key };
 }
 
+/**
+ * `safeJoin` is lexical, so a symlink committed inside the bundle could still carry a read
+ * or write outside it; refuse any link on the way from the bundle folder to the file.
+ */
+async function refuseSymlinks(dir: string, key: string): Promise<void> {
+  let path = resolve(dir);
+  for (const segment of key.split("/")) {
+    path = join(path, segment);
+    try {
+      if ((await lstat(path)).isSymbolicLink()) {
+        throw new Error(`Refusing ${JSON.stringify(key)}: it passes through a symlink`);
+      }
+    } catch (error) {
+      if (isMissing(error)) return;
+      throw error;
+    }
+  }
+}
+
 /** Reads and validates `release.json`, naming the bundle and the offending key on failure. */
 export async function readBundle(dir: string): Promise<ReleaseBundle> {
   let text: string;
@@ -120,6 +140,7 @@ export async function detectEdits(dir: string, bundle: ReleaseBundle): Promise<R
   const edits: TextOverride[] = [];
   for (const [rel, hash] of Object.entries(bundle.fileHashes)) {
     const { path, key } = locate(dir, rel);
+    await refuseSymlinks(dir, key);
     let bytes: Uint8Array<ArrayBuffer>;
     try {
       bytes = await readFile(path);
