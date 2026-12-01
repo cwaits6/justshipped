@@ -157,29 +157,20 @@ function firstHeading(markdown: string): string | undefined {
 }
 
 /**
- * The first paragraph of prose, skipping headings (ATX and setext), badges, HTML (comments across
- * lines included), lists, quotes, tables, and thematic breaks.
+ * The first paragraph of prose, skipping headings (ATX and setext), badges, HTML blocks (through
+ * the next blank line, as CommonMark ends them), lists, quotes, tables, and thematic breaks.
  */
 function firstParagraph(markdown: string): string | undefined {
   const paragraph: string[] = [];
-  let inComment = false;
+  let inHtml = false;
   for (const line of markdownLines(markdown)) {
-    let text = line.trim();
-    if (inComment) {
-      const end = text.indexOf("-->");
-      if (end === -1) continue;
-      inComment = false;
-      text = text.slice(end + 3).trim();
-    }
-    if (text.startsWith("<!--") && !text.includes("-->", 4)) {
-      inComment = true;
-      if (paragraph.length) break;
-      continue;
-    }
+    const text = line.trim();
     if (!text) {
+      inHtml = false;
       if (paragraph.length) break;
       continue;
     }
+    if (inHtml) continue;
     if (/^(=+|-+)$/.test(text) && paragraph.length) {
       paragraph.length = 0;
       continue;
@@ -190,6 +181,7 @@ function firstParagraph(markdown: string): string | undefined {
     }
     if (/^(#|!\[|\[!\[|<|>|[-*+]\s|\d+[.)]\s|\||```|~~~)/.test(text)) {
       if (paragraph.length) break;
+      inHtml = text.startsWith("<");
       continue;
     }
     paragraph.push(text);
@@ -198,15 +190,32 @@ function firstParagraph(markdown: string): string | undefined {
 }
 
 /**
- * Lines outside leading front matter and fenced code blocks. Fence markers themselves are kept so
- * callers can skip them.
+ * Lines outside leading front matter, fenced code blocks, and HTML comments. Fence markers are
+ * kept so callers can skip them; a line inside a comment comes through blank, which ends a
+ * paragraph, and text after a comment's close on the same line is kept.
  */
 function* markdownLines(markdown: string): Generator<string> {
   let fence: string | undefined;
-  for (const line of withoutFrontMatter(markdown.split(/\r?\n/))) {
+  let inComment = false;
+  for (let line of withoutFrontMatter(markdown.split(/\r?\n/))) {
     if (fence) {
       const close = /^ {0,3}(`{3,}|~{3,})\s*$/.exec(line)?.[1];
       if (close && close[0] === fence[0] && close.length >= fence.length) fence = undefined;
+      continue;
+    }
+    if (inComment) {
+      const end = line.indexOf("-->");
+      if (end === -1) {
+        yield "";
+        continue;
+      }
+      inComment = false;
+      line = line.slice(end + 3);
+    }
+    const open = line.trimStart();
+    if (open.startsWith("<!--") && !open.includes("-->", 4)) {
+      inComment = true;
+      yield "";
       continue;
     }
     fence = /^ {0,3}(`{3,}|~{3,})/.exec(line)?.[1];

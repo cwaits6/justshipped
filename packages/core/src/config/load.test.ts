@@ -109,9 +109,20 @@ describe("loadConfig file discovery and parsing", () => {
     await write("justshipped.config.yaml", "");
     expect((await loadConfig({ cwd })).config.sources).toEqual([{ plugin: "git" }]);
   });
+
+  it("treats a comments-only YAML file as an empty config", async () => {
+    await write("justshipped.config.yaml", "# nothing yet\n");
+    expect((await loadConfig({ cwd })).config.sources).toEqual([{ plugin: "git" }]);
+  });
 });
 
 describe("loadConfig errors", () => {
+  it("rejects an explicit null config", async () => {
+    await write("justshipped.config.json", "null");
+    const error = await configError({ cwd });
+    expect(error.problems).toEqual([expect.stringMatching(/^\(root\): /)]);
+  });
+
   it("names the exact key path with its YAML line and column", async () => {
     await write(
       "justshipped.config.yaml",
@@ -326,6 +337,21 @@ describe("loadConfig inference", () => {
     expect(inferredAt(await loadConfig({ cwd }), "app.audience")?.value).toBe(
       "People who track habits.",
     );
+  });
+
+  it("skips a whole HTML block, up to the next blank line", async () => {
+    await write(
+      "README.md",
+      ["<div>", "Generated metadata", "</div>", "", "People who track habits."].join("\n"),
+    );
+    expect(inferredAt(await loadConfig({ cwd }), "app.audience")?.value).toBe(
+      "People who track habits.",
+    );
+  });
+
+  it("ignores a heading inside an HTML comment", async () => {
+    await write("README.md", ["<!--", "# Internal metadata", "-->", "", "# Pebble"].join("\n"));
+    expect(inferredAt(await loadConfig({ cwd }), "app.name")?.value).toBe("Pebble");
   });
 
   it("ignores a README it cannot read", async () => {

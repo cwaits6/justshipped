@@ -81,7 +81,9 @@ function parseConfig(file: string, text: string): Config {
     );
   }
 
-  const result = Config.safeParse(toPlain(file, doc) ?? {});
+  // Only an empty document (no content, or comments only) means "all defaults"; an explicit
+  // `null` goes to the schema and is rejected.
+  const result = Config.safeParse(doc.contents === null ? {} : toPlain(file, doc));
   if (result.success) return result.data;
   throw new ConfigError(
     file,

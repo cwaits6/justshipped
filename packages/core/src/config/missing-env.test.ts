@@ -71,6 +71,13 @@ describe("missingEnv", () => {
     expect(missingEnv(inherited, {})).toEqual(["toString"]);
   });
 
+  it("walks a cyclic plugin entry once", () => {
+    const source: Record<string, unknown> = { plugin: "github", token_env: "PEBBLE_GITHUB_TOKEN" };
+    source.nested = source;
+    const cyclic = Config.parse({ sources: [source] });
+    expect(missingEnv(cyclic, {})).toEqual(["PEBBLE_GITHUB_TOKEN"]);
+  });
+
   it("returns nothing when every referenced variable is set", () => {
     const env = Object.fromEntries(missingEnv(config, {}).map((name) => [name, "set"]));
     expect(missingEnv(config, env)).toEqual([]);

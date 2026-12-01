@@ -14,10 +14,14 @@ export function missingEnv(
   env: Readonly<Record<string, string | undefined>>,
 ): string[] {
   const missing = new Set<string>();
+  // YAML aliases can make the graph cyclic; walk each object once.
+  const seen = new WeakSet<object>();
   const visit = (value: unknown): void => {
+    if (value === null || typeof value !== "object" || seen.has(value)) return;
+    seen.add(value);
     if (Array.isArray(value)) {
       for (const item of value) visit(item);
-    } else if (value !== null && typeof value === "object") {
+    } else {
       for (const [key, child] of Object.entries(value)) {
         if (key.endsWith("_env") && typeof child === "string") {
           if (EnvVarName.safeParse(child).success && !(Object.hasOwn(env, child) && env[child]))
