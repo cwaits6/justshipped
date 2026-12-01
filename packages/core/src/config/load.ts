@@ -68,7 +68,10 @@ function parseConfig(file: string, text: string): Config {
   const lines = new LineCounter();
   // prettyErrors would quote the offending source line, for the same reason. JSON is parsed
   // here too, after the strict check above, so its problems also get a line and column.
-  const doc = parseDocument(text, { lineCounter: lines, prettyErrors: false });
+  // logLevel "error": the library's warnings go to process.emitWarning and can quote a key
+  // (a collection key is stringified into one), which may be a pasted secret. Not "silent",
+  // which would also drop the multiple-document error.
+  const doc = parseDocument(text, { lineCounter: lines, prettyErrors: false, logLevel: "error" });
   const problem = (path: Path, message: string, offset: number | undefined): string => {
     const pos = offset === undefined ? undefined : lines.linePos(offset);
     const where = pos ? ` (line ${pos.line}, column ${pos.col})` : "";

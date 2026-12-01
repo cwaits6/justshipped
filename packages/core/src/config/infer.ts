@@ -103,7 +103,9 @@ async function inferName(repo: RepoFacts, cwd: string): Promise<{ value: string;
   const heading = repo.readme && firstHeading(repo.readme.text);
   if (repo.readme && heading) return { value: heading, source: `${repo.readme.file} heading` };
   const remote = await gitRemoteRepoName(cwd);
-  if (remote) return { value: titleCase(remote), source: "git remote origin" };
+  // A remote such as `example/---` title-cases to nothing; fall through to the folder.
+  const fromRemote = remote && titleCase(remote);
+  if (fromRemote) return { value: fromRemote, source: "git remote origin" };
   const folder = basename(resolve(cwd));
   return { value: titleCase(folder) || folder, source: "folder name" };
 }

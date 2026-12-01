@@ -187,6 +187,19 @@ describe("loadConfig errors", () => {
     expect(invalid.problems).toEqual([expect.stringMatching(/^model\.api_key_env: /)]);
     expect(invalid.message).not.toContain("sk-pebble-secret");
 
+    // A collection key is stringified with a library warning that would quote it.
+    const warnings: unknown[] = [];
+    const onWarning = (w: unknown) => warnings.push(w);
+    process.on("warning", onWarning);
+    try {
+      await write("justshipped.config.yaml", "[sk-pebble-secret]: value\n");
+      await loadConfig({ cwd }).catch(() => undefined);
+      await new Promise((r) => setImmediate(r));
+    } finally {
+      process.off("warning", onWarning);
+    }
+    expect(warnings.map(String).join("\n")).not.toContain("sk-pebble-secret");
+
     await write("justshipped.config.yaml", "%YAML sk-pebble-secret\n---\napp: {}\n");
     const directive = await configError({ cwd });
     expect(directive.message).not.toContain("sk-pebble-secret");
@@ -237,6 +250,13 @@ describe("loadConfig inference", () => {
       value: "Pebble",
       source: "git remote origin",
     });
+  });
+
+  it("skips a remote whose name has no usable characters", async () => {
+    git("remote", "add", "origin", "git@github.com:example/---.git");
+    const name = inferredAt(await loadConfig({ cwd }), "app.name");
+    expect(name).toMatchObject({ source: "folder name" });
+    expect(name?.value).not.toBe("");
   });
 
   it("falls back to the folder name", async () => {
