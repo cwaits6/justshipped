@@ -1,0 +1,208 @@
+// SPDX-License-Identifier: Apache-2.0
+import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import type { ReleaseBundle } from "@justshipped/sdk";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { detectEdits, newestBundle, readBundle, writeBundle } from "./bundle";
+
+function pebbleBundle(overrides: Partial<ReleaseBundle> = {}): ReleaseBundle {
+  return {
+    schemaVersion: 1,
+    app: "Pebble",
+    version: "1.2.0",
+    prerelease: false,
+    languages: ["en"],
+    range: { from: "v1.1.0", to: "v1.2.0" },
+    generatedAt: "2026-11-30T12:00:00.000Z",
+    generator: { name: "justshipped", version: "0.0.0" },
+    model: null,
+    changes: [],
+    items: [],
+    genericLine: "Bug fixes and performance improvements.",
+    securityLine: null,
+    outputs: { changelog: { path: "changelog.md" }, social: [], images: [] },
+    fileHashes: {},
+    overrides: [],
+    ...overrides,
+  };
+}
+
+const files = {
+  "changelog.md": "# Pebble 1.2.0\n\nStreak reminders now arrive on time.\n",
+  "social/x.md": "Pebble 1.2.0: reminders that keep your streak alive.\n",
+  "images/hero.png": new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0xff]),
+};
+
+let root: string;
+let dir: string;
+
+beforeEach(async () => {
+  root = await mkdtemp(join(tmpdir(), "justshipped-bundle-"));
+  dir = join(root, "1.2.0");
+});
+
+afterEach(async () => {
+  await rm(root, { recursive: true, force: true });
+});
+
+describe("writeBundle and readBundle", () => {
+  it("round-trips the bundle, including file hashes", async () => {
+    const written = await writeBundle(dir, pebbleBundle(), files);
+
+    expect(Object.keys(written.fileHashes).sort()).toEqual(Object.keys(files).sort());
+    for (const hash of Object.values(written.fileHashes)) expect(hash).toMatch(/^[0-9a-f]{64}$/);
+    expect(await readBundle(dir)).toEqual(written);
+    expect(await readFile(join(dir, "social/x.md"), "utf8")).toBe(files["social/x.md"]);
+    expect(new Uint8Array(await readFile(join(dir, "images/hero.png")))).toEqual(
+      files["images/hero.png"],
+    );
+  });
+
+  it("records the sha256 of each file as written", async () => {
+    const written = await writeBundle(dir, pebbleBundle(), { "empty.md": "" });
+    expect(written.fileHashes["empty.md"]).toBe(
+      "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    );
+  });
+
+  it("leaves no temp file behind", async () => {
+    await writeBundle(dir, pebbleBundle(), files);
+    expect((await readdir(dir)).sort()).toEqual([
+      "changelog.md",
+      "images",
+      "release.json",
+      "social",
+    ]);
+  });
+
+  it("writes nothing when a path escapes the bundle", async () => {
+    await expect(
+      writeBundle(dir, pebbleBundle(), { "changelog.md": "ok", "../escape.md": "no" }),
+    ).rejects.toThrow(/Refusing/);
+    await expect(readdir(dir)).rejects.toThrow();
+    expect(await readdir(root)).toEqual([]);
+  });
+
+  it("writes nothing when a text file holds a secret, and does not echo it", async () => {
+    const key = ["ghp", "Pebble0Fake0Token0Abcdefghijklmnopq"].join("_");
+    const error = await writeBundle(dir, pebbleBundle(), {
+      "changelog.md": "ok",
+      "social/x.md": `token ${key}`,
+    }).catch((caught: unknown) => caught);
+    expect(error).toBeInstanceOf(Error);
+    expect((error as Error).message).toContain("social/x.md");
+    expect((error as Error).message).not.toContain(key);
+    expect(await readdir(root)).toEqual([]);
+  });
+
+  it("refuses a secret that would land in release.json", async () => {
+    const key = ["glpat", "Pebble0Fake0Token0Abcd"].join("-");
+    const bundle = pebbleBundle({ genericLine: `Fixed ${key}` });
+    await expect(writeBundle(dir, bundle, files)).rejects.toThrow(/release\.json.*glpat-/);
+    expect(await readdir(root)).toEqual([]);
+  });
+
+  it("refuses an invalid bundle before writing, naming the bad key", async () => {
+    const bundle = { ...pebbleBundle(), generatedAt: "yesterday" };
+    await expect(writeBundle(dir, bundle, files)).rejects.toThrow(/"generatedAt"/);
+    expect(await readdir(root)).toEqual([]);
+  });
+
+  it("refuses a file named release.json", async () => {
+    await expect(writeBundle(dir, pebbleBundle(), { "release.json": "{}" })).rejects.toThrow();
+  });
+});
+
+describe("readBundle", () => {
+  it("names the bundle and the bad key", async () => {
+    await mkdir(dir, { recursive: true });
+    const bad = { ...pebbleBundle(), fileHashes: { "changelog.md": "not-a-hash" } };
+    await writeFile(join(dir, "release.json"), JSON.stringify(bad));
+    const error = await readBundle(dir).catch((caught: unknown) => caught);
+    expect((error as Error).message).toContain(dir);
+    expect((error as Error).message).toContain('"fileHashes.changelog.md"');
+  });
+
+  it("names the bundle when release.json is missing or not JSON", async () => {
+    await expect(readBundle(dir)).rejects.toThrow(dir);
+    await mkdir(dir, { recursive: true });
+    await writeFile(join(dir, "release.json"), "{ nope");
+    await expect(readBundle(dir)).rejects.toThrow(/not valid JSON/);
+  });
+});
+
+describe("detectEdits", () => {
+  it("adds nothing when no file changed", async () => {
+    const written = await writeBundle(dir, pebbleBundle(), files);
+    expect((await detectEdits(dir, written)).overrides).toEqual([]);
+  });
+
+  it("turns an edit into one text override and updates it on a second edit", async () => {
+    const exclude = { kind: "exclude", changeId: "commit:abc123" } as const;
+    const written = await writeBundle(dir, pebbleBundle({ overrides: [exclude] }), files);
+
+    await writeFile(join(dir, "changelog.md"), "# Pebble 1.2.0\n\nReminders, fixed by hand.\n");
+    const once = await detectEdits(dir, written);
+    expect(once.overrides).toEqual([
+      exclude,
+      {
+        kind: "text",
+        target: "changelog.md",
+        value: "# Pebble 1.2.0\n\nReminders, fixed by hand.\n",
+      },
+    ]);
+
+    await writeFile(join(dir, "changelog.md"), "# Pebble 1.2.0\n\nSecond pass.\n");
+    const twice = await detectEdits(dir, once);
+    expect(twice.overrides).toEqual([
+      exclude,
+      { kind: "text", target: "changelog.md", value: "# Pebble 1.2.0\n\nSecond pass.\n" },
+    ]);
+  });
+
+  it("skips deleted files and edited binary files", async () => {
+    const written = await writeBundle(dir, pebbleBundle(), files);
+    await rm(join(dir, "social/x.md"));
+    await writeFile(join(dir, "images/hero.png"), new Uint8Array([0x89, 0x50, 0xfe]));
+    expect((await detectEdits(dir, written)).overrides).toEqual([]);
+  });
+
+  it("refuses a hand-edited hash key that escapes the bundle", async () => {
+    const written = await writeBundle(dir, pebbleBundle(), files);
+    const hostile = {
+      ...written,
+      fileHashes: { ...written.fileHashes, "../outside.md": "0".repeat(64) },
+    };
+    await expect(detectEdits(dir, hostile)).rejects.toThrow(/Refusing/);
+  });
+});
+
+describe("newestBundle", () => {
+  it("picks the latest generatedAt and ignores folders that are not bundles", async () => {
+    await writeBundle(
+      join(root, "1.1.0"),
+      pebbleBundle({ version: "1.1.0", generatedAt: "2026-10-01T00:00:00.000Z" }),
+      {},
+    );
+    await writeBundle(join(root, "1.2.0"), pebbleBundle(), {});
+    await writeBundle(
+      join(root, "1.0.0"),
+      pebbleBundle({ version: "1.0.0", generatedAt: "2026-09-01T00:00:00.000Z" }),
+      {},
+    );
+    await mkdir(join(root, "scratch"));
+    await mkdir(join(root, "broken"));
+    await writeFile(join(root, "broken", "release.json"), '{"schemaVersion": 1}');
+    await writeFile(join(root, "notes.txt"), "not a bundle");
+
+    const newest = await newestBundle(root);
+    expect(newest?.dir).toBe(join(root, "1.2.0"));
+    expect(newest?.bundle.version).toBe("1.2.0");
+  });
+
+  it("returns undefined when there are no bundles", async () => {
+    expect(await newestBundle(join(root, "missing"))).toBeUndefined();
+    expect(await newestBundle(root)).toBeUndefined();
+  });
+});
