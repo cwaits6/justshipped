@@ -156,6 +156,12 @@ function titleCase(slug: string): string {
 }
 
 /** The first H1, skipping HTML blocks (through the next blank line, as CommonMark ends them). */
+/**
+ * The start of an HTML block: a tag, closing tag, comment, declaration or processing
+ * instruction. An autolink such as `<https://pebble.example.com>` is not one.
+ */
+const HTML_BLOCK_START = /^ {0,3}<(?:[A-Za-z][A-Za-z0-9-]*(?=[\s/>]|$)|\/[A-Za-z]|[!?])/;
+
 function firstHeading(markdown: string): string | undefined {
   let inHtml = false;
   // Plain text lines since the last blank line: the content of a setext heading (`Pebble` over `===`).
@@ -167,15 +173,17 @@ function firstHeading(markdown: string): string | undefined {
       continue;
     }
     if (inHtml) continue;
-    if (/^ {0,3}</.test(line)) {
+    if (HTML_BLOCK_START.test(line)) {
       inHtml = true;
       continue;
     }
     const match = /^#\s+(.+?)(?:\s+#+)?\s*$/.exec(line);
     if (match?.[1]) return match[1];
     if (/^ {0,3}=+\s*$/.test(line) && text.length) return text.join(" ");
+    // Only a line that can start a paragraph opens a candidate; indented code can't, though
+    // an indented line can continue one already open.
     if (/^ {0,3}(`{3,}|~{3,}|[-*+>]|#|\d+[.)])/.test(line)) text.length = 0;
-    else text.push(line.trim());
+    else if (text.length || !/^( {4}|\t)/.test(line)) text.push(line.trim());
   }
   return undefined;
 }
@@ -185,6 +193,7 @@ function firstHeading(markdown: string): string | undefined {
  * the next blank line, as CommonMark ends them), lists and quotes (with their continuation lines),
  * indented code, tables, and thematic breaks.
  */
+const BLOCK_START = /^(#|>|[-*+]\s|\d+[.)]\s|```|~~~|<)/;
 const TABLE_DELIMITER = /^\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)+\|?\s*$/;
 
 function firstParagraph(markdown: string): string | undefined {
@@ -222,7 +231,10 @@ function firstParagraph(markdown: string): string | undefined {
     inCode = false;
     // A GFM table needs no leading pipe: a row with a pipe over a delimiter row starts one,
     // and it runs to the next blank line. A lone line with a pipe is still prose.
-    if (inTable) continue;
+    // A table ends at a blank line or at the start of another block (a heading, list, quote,
+    // fence or HTML); that line is then handled as usual.
+    if (inTable && !BLOCK_START.test(text)) continue;
+    inTable = false;
     if (text.includes("|") && TABLE_DELIMITER.test(lines[i + 1] ?? "")) {
       if (paragraph.length) break;
       inTable = true;
@@ -238,7 +250,7 @@ function firstParagraph(markdown: string): string | undefined {
     }
     if (/^(#|!\[|\[!\[|<|>|[-*+]\s|\d+[.)]\s|\||```|~~~)/.test(text)) {
       if (paragraph.length) break;
-      inHtml = text.startsWith("<");
+      inHtml = HTML_BLOCK_START.test(text);
       inList = /^(>|[-*+]\s|\d+[.)]\s)/.test(text);
       continue;
     }

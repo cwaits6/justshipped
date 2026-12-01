@@ -240,6 +240,16 @@ describe("loadConfig inference", () => {
     expect(inferredAt(await loadConfig({ cwd }), "app.name")?.source).not.toBe("README.md heading");
   });
 
+  it("reads a heading right after an autolink", async () => {
+    await write("README.md", "<https://pebble.example.com>\n# Pebble\n");
+    expect(inferredAt(await loadConfig({ cwd }), "app.name")?.value).toBe("Pebble");
+  });
+
+  it("does not take indented code over === as a heading", async () => {
+    await write("README.md", "    Internal metadata\n===\n\n# Pebble\n");
+    expect(inferredAt(await loadConfig({ cwd }), "app.name")?.value).toBe("Pebble");
+  });
+
   it("skips a heading inside an HTML block", async () => {
     await write("README.md", "<div>\n# Internal metadata\n</div>\n\n# Pebble\n");
     expect(inferredAt(await loadConfig({ cwd }), "app.name")?.value).toBe("Pebble");
@@ -351,6 +361,24 @@ describe("loadConfig inference", () => {
         "--- | ---",
         "Streaks | done",
         "",
+        "People who track habits.",
+      ].join("\n"),
+    );
+    expect(inferredAt(await loadConfig({ cwd }), "app.audience")?.value).toBe(
+      "People who track habits.",
+    );
+  });
+
+  it("ends a table at the next heading", async () => {
+    await write(
+      "README.md",
+      [
+        "# Pebble",
+        "",
+        "Feature | Status",
+        "--- | ---",
+        "Streaks | done",
+        "## Audience",
         "People who track habits.",
       ].join("\n"),
     );
