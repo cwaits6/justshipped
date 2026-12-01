@@ -49,12 +49,19 @@ describe("missingEnv", () => {
     for (const value of Object.values(env)) expect(output).not.toContain(value);
   });
 
-  it("never returns a value pasted into a plugin entry's *_env setting", () => {
+  it("never returns a pasted value that is not a valid variable name", () => {
     const pasted = Config.parse({
       sources: [{ plugin: "github", token_env: "ghp-pebble-pasted-secret" }],
       targets: [{ plugin: "webhook", secret_env: "PEBBLE_WEBHOOK_SECRET" }],
     });
     expect(missingEnv(pasted, {})).toEqual(["PEBBLE_WEBHOOK_SECRET"]);
+  });
+
+  it("cannot tell a name-shaped pasted value from a name", () => {
+    const pasted = Config.parse({
+      sources: [{ plugin: "github", token_env: "ghp_pebblePastedSecret" }],
+    });
+    expect(missingEnv(pasted, {})).toEqual(["ghp_pebblePastedSecret"]);
   });
 
   it("returns nothing when every referenced variable is set", () => {

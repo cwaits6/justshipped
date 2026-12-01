@@ -5,7 +5,9 @@ import { type Config, EnvVarName } from "@justshipped/sdk";
  * Names of the environment variables that `*_env` settings anywhere in the config refer to
  * (plugin entries in `sources` and `targets` included) and that are unset or empty.
  * Returns names only: values are checked for presence and never copied. Plugin entries are loose,
- * so a `*_env` there may hold a pasted secret instead of a name; such a value is never returned.
+ * so a `*_env` there may hold a pasted secret instead of a name. A value that is not a valid
+ * variable name is never returned, but a secret shaped like a name (`ghp_...`) cannot be told
+ * apart from one and is returned as if it were a name.
  */
 export function missingEnv(
   config: Config,
