@@ -30,6 +30,7 @@ for (const [file, schema] of Object.entries(schemas)) {
       // Zod refinements don't reach JSON Schema; restate Classification's embargo rule.
       if (zodSchema === Classification) {
         jsonSchema.if = { properties: { embargoed: { const: true } }, required: ["embargoed"] };
+        // biome-ignore lint/suspicious/noThenProperty: `then` is a JSON Schema keyword.
         jsonSchema.then = { properties: { excluded: { const: true } }, required: ["excluded"] };
       }
     },
