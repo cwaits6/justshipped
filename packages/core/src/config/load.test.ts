@@ -227,6 +227,19 @@ describe("loadConfig inference", () => {
     });
   });
 
+  it("infers the name from a setext README heading", async () => {
+    await write("README.md", "Pebble\n======\n\nPeople who track habits.\n");
+    expect(inferredAt(await loadConfig({ cwd }), "app.name")).toMatchObject({
+      value: "Pebble",
+      source: "README.md heading",
+    });
+  });
+
+  it("does not take a fenced line over === as a heading", async () => {
+    await write("README.md", "```\nNot a title\n```\n======\n");
+    expect(inferredAt(await loadConfig({ cwd }), "app.name")?.source).not.toBe("README.md heading");
+  });
+
   it("skips a heading inside an HTML block", async () => {
     await write("README.md", "<div>\n# Internal metadata\n</div>\n\n# Pebble\n");
     expect(inferredAt(await loadConfig({ cwd }), "app.name")?.value).toBe("Pebble");
@@ -326,6 +339,31 @@ describe("loadConfig inference", () => {
       value: "People who want to build small daily habits and keep a streak going.",
       source: "README.md paragraph",
     });
+  });
+
+  it("skips a GFM table without leading pipes", async () => {
+    await write(
+      "README.md",
+      [
+        "# Pebble",
+        "",
+        "Feature | Status",
+        "--- | ---",
+        "Streaks | done",
+        "",
+        "People who track habits.",
+      ].join("\n"),
+    );
+    expect(inferredAt(await loadConfig({ cwd }), "app.audience")?.value).toBe(
+      "People who track habits.",
+    );
+  });
+
+  it("keeps prose that merely contains a pipe", async () => {
+    await write("README.md", "# Pebble\n\nFor people who track habits | streaks.\n");
+    expect(inferredAt(await loadConfig({ cwd }), "app.audience")?.value).toBe(
+      "For people who track habits | streaks.",
+    );
   });
 
   it("skips indented code blocks", async () => {

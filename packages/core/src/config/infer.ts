@@ -158,9 +158,12 @@ function titleCase(slug: string): string {
 /** The first H1, skipping HTML blocks (through the next blank line, as CommonMark ends them). */
 function firstHeading(markdown: string): string | undefined {
   let inHtml = false;
+  // Plain text lines since the last blank line: the content of a setext heading (`Pebble` over `===`).
+  const text: string[] = [];
   for (const line of markdownLines(markdown)) {
     if (!line.trim()) {
       inHtml = false;
+      text.length = 0;
       continue;
     }
     if (inHtml) continue;
@@ -170,6 +173,9 @@ function firstHeading(markdown: string): string | undefined {
     }
     const match = /^#\s+(.+?)(?:\s+#+)?\s*$/.exec(line);
     if (match?.[1]) return match[1];
+    if (/^ {0,3}=+\s*$/.test(line) && text.length) return text.join(" ");
+    if (/^ {0,3}(`{3,}|~{3,}|[-*+>]|#|\d+[.)])/.test(line)) text.length = 0;
+    else text.push(line.trim());
   }
   return undefined;
 }
@@ -179,16 +185,21 @@ function firstHeading(markdown: string): string | undefined {
  * the next blank line, as CommonMark ends them), lists and quotes (with their continuation lines),
  * indented code, tables, and thematic breaks.
  */
+const TABLE_DELIMITER = /^\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)+\|?\s*$/;
+
 function firstParagraph(markdown: string): string | undefined {
   const paragraph: string[] = [];
   let inHtml = false;
   let inList = false;
   let inCode = false;
+  let inTable = false;
   let afterBlank = true;
-  for (const line of markdownLines(markdown)) {
+  const lines = [...markdownLines(markdown)];
+  for (const [i, line] of lines.entries()) {
     const text = line.trim();
     if (!text) {
       inHtml = false;
+      inTable = false;
       afterBlank = true;
       if (paragraph.length) break;
       continue;
@@ -209,6 +220,14 @@ function firstParagraph(markdown: string): string | undefined {
       continue;
     }
     inCode = false;
+    // A GFM table needs no leading pipe: a row with a pipe over a delimiter row starts one,
+    // and it runs to the next blank line. A lone line with a pipe is still prose.
+    if (inTable) continue;
+    if (text.includes("|") && TABLE_DELIMITER.test(lines[i + 1] ?? "")) {
+      if (paragraph.length) break;
+      inTable = true;
+      continue;
+    }
     if (/^(=+|-+)$/.test(text) && paragraph.length) {
       paragraph.length = 0;
       continue;
