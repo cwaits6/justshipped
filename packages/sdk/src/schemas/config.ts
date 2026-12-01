@@ -72,6 +72,8 @@ export const ReleaseConfig = z.object({
   /** Only changes touching these paths belong to this app (monorepos). */
   paths: z.array(z.string()).default([]),
   version_source: z.enum(["tag", "package_json", "build_number", "date"]).optional(),
+  /** The release tool driving the release PR. Inferred from the repo when unset. */
+  tool: z.enum(["release-please", "changesets", "semantic-release", "none"]).optional(),
   prerelease: z.prefault(
     z.object({
       social: z.boolean().default(false),

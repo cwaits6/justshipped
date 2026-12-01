@@ -219,6 +219,15 @@
             "date"
           ]
         },
+        "tool": {
+          "type": "string",
+          "enum": [
+            "release-please",
+            "changesets",
+            "semantic-release",
+            "none"
+          ]
+        },
         "prerelease": {
           "default": {},
           "type": "object",

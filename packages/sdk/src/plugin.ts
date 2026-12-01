@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import type { z } from "zod";
-import type { Change } from "./schemas/release";
+import type { CollectedChange } from "./schemas/release";
 
 /** Plugin interfaces. Plugins must use web-standard APIs only: no Bun-specific APIs. */
 
@@ -43,7 +43,7 @@ export interface PluginBase<S extends z.ZodType> {
 
 export interface SourcePlugin<S extends z.ZodType = z.ZodType> extends PluginBase<S> {
   kind: "source";
-  collect(ctx: Ctx, range: Range, settings: z.infer<S>): Promise<Change[]>;
+  collect(ctx: Ctx, range: Range, settings: z.infer<S>): Promise<CollectedChange[]>;
 }
 
 export interface ModelRequest<T> {

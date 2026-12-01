@@ -153,11 +153,40 @@
           "type": {
             "type": "string"
           },
+          "scope": {
+            "type": "string"
+          },
+          "breaking": {
+            "default": false,
+            "type": "boolean"
+          },
           "linked": {
             "default": [],
             "type": "array",
             "items": {
               "type": "string"
+            }
+          },
+          "hints": {
+            "default": {},
+            "type": "object",
+            "properties": {
+              "prNumbers": {
+                "default": [],
+                "type": "array",
+                "items": {
+                  "type": "integer",
+                  "exclusiveMinimum": 0,
+                  "maximum": 9007199254740991
+                }
+              },
+              "ticketRefs": {
+                "default": [],
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
             }
           },
           "classification": {
@@ -201,6 +230,10 @@
                 "type": "boolean"
               },
               "embargoed": {
+                "default": false,
+                "type": "boolean"
+              },
+              "excluded": {
                 "default": false,
                 "type": "boolean"
               }
