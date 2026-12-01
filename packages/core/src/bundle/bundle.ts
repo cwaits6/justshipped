@@ -4,7 +4,7 @@ import { lstat, mkdir, readdir, readFile, rename, rm, writeFile } from "node:fs/
 import { dirname, join, relative, resolve, sep } from "node:path";
 import { type Override, ReleaseBundle } from "@justshipped/sdk";
 import { sha256Hex } from "./hash";
-import { safeJoin } from "./paths";
+import { safeJoin, shownPath } from "./paths";
 import { assertNoSecrets, looksLikeSecret } from "./secrets";
 
 const RELEASE_JSON = "release.json";
@@ -42,7 +42,7 @@ export async function writeBundle(
     await refuseSymlinks(dir, key);
     await refuseFolderConflicts(dir, key);
     const folded = key.toLowerCase();
-    if (seen.has(folded)) throw new Error(`${JSON.stringify(rel)} names a file given twice`);
+    if (seen.has(folded)) throw new Error(`${shownPath(rel)} names a file given twice`);
     seen.add(folded);
     // Binary assets are read as Latin-1 so ASCII credentials in metadata are still found.
     assertNoSecrets(typeof content === "string" ? content : decodeAny(bytes), key);
@@ -54,9 +54,7 @@ export async function writeBundle(
     const parts = folded.split("/");
     for (let i = 1; i < parts.length; i++) {
       if (seen.has(parts.slice(0, i).join("/"))) {
-        throw new Error(
-          `${JSON.stringify(parts.slice(0, i).join("/"))} is both a file and a folder`,
-        );
+        throw new Error(`${shownPath(parts.slice(0, i).join("/"))} is both a file and a folder`);
       }
     }
   }
@@ -102,10 +100,10 @@ function locate(dir: string, rel: string): { path: string; key: string } {
   const key = relative(resolve(dir), path).split(sep).join("/");
   const head = key.split("/")[0]?.toLowerCase() ?? "";
   if (head === RELEASE_JSON || head.startsWith(TEMP_PREFIX)) {
-    throw new Error(`${JSON.stringify(rel)} is reserved for the bundle's own ${RELEASE_JSON}`);
+    throw new Error(`${shownPath(rel)} is reserved for the bundle's own ${RELEASE_JSON}`);
   }
   // Assigning `__proto__` on a plain object sets its prototype, so the hash would be lost.
-  if (key === "__proto__") throw new Error(`${JSON.stringify(rel)} is not a usable file name`);
+  if (key === "__proto__") throw new Error(`${shownPath(rel)} is not a usable file name`);
   return { path, key };
 }
 
@@ -119,7 +117,7 @@ async function refuseSymlinks(dir: string, key: string): Promise<void> {
     path = join(path, segment);
     try {
       if ((await lstat(path)).isSymbolicLink()) {
-        throw new Error(`Refusing ${JSON.stringify(key)}: it passes through a symlink`);
+        throw new Error(`Refusing ${shownPath(key)}: it passes through a symlink`);
       }
     } catch (error) {
       // Nothing past a missing entry or a file can be a link; the write checks report those.
@@ -147,10 +145,10 @@ async function refuseFolderConflicts(dir: string, key: string): Promise<void> {
     }
     const last = i === segments.length - 1;
     if (last && isDirectory)
-      throw new Error(`Refusing ${JSON.stringify(key)}: a folder is in its place`);
+      throw new Error(`Refusing ${shownPath(key)}: a folder is in its place`);
     if (!last && !isDirectory) {
       throw new Error(
-        `Refusing ${JSON.stringify(key)}: ${JSON.stringify(segments.slice(0, i + 1).join("/"))} is a file`,
+        `Refusing ${shownPath(key)}: ${shownPath(segments.slice(0, i + 1).join("/"))} is a file`,
       );
     }
   }

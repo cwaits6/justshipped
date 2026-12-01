@@ -10,10 +10,10 @@ export function safeJoin(root: string, rel: string): string {
   if (rel === "") throw new Error("Refusing an empty bundle path");
   if (rel.includes("\0")) throw new Error("Refusing a bundle path that contains a NUL byte");
   if (isAbsolute(rel) || win32.isAbsolute(rel)) {
-    throw new Error(`Refusing an absolute bundle path: ${shown(rel)}`);
+    throw new Error(`Refusing an absolute bundle path: ${shownPath(rel)}`);
   }
   if (rel.split(/[\\/]/).includes("..")) {
-    throw new Error(`Refusing a bundle path with a ".." segment: ${shown(rel)}`);
+    throw new Error(`Refusing a bundle path with a ".." segment: ${shownPath(rel)}`);
   }
   const base = resolve(root);
   const joined = resolve(base, rel);
@@ -24,7 +24,7 @@ export function safeJoin(root: string, rel: string): string {
     fromBase.startsWith(`..${sep}`) ||
     isAbsolute(fromBase)
   ) {
-    throw new Error(`Refusing a bundle path outside the bundle: ${shown(rel)}`);
+    throw new Error(`Refusing a bundle path outside the bundle: ${shownPath(rel)}`);
   }
   return joined;
 }
@@ -48,7 +48,7 @@ export function localizedPath(file: string, lang: string, languages: readonly st
   return `${file.slice(0, file.length - ext.length)}.${lang}${ext}`;
 }
 
-/** A rejected path for an error message, unless it is shaped like a credential. */
-function shown(rel: string): string {
+/** A bundle path quoted for an error message, unless it is shaped like a credential. */
+export function shownPath(rel: string): string {
   return looksLikeSecret(rel) ? "(a path shaped like a secret)" : JSON.stringify(rel);
 }

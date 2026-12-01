@@ -6,6 +6,8 @@
 const SECRET_SHAPES: readonly { pattern: string; regex: RegExp }[] = [
   // Checked before `sk-` so an Anthropic key is reported by its own prefix.
   { pattern: "sk-ant-", regex: /sk-ant-[A-Za-z0-9_-]{20,}/ },
+  // `sk-proj-` and kin are distinctive; a bare `sk-` needs the boundary.
+  { pattern: "sk-", regex: /sk-(?:proj|svcacct|admin)-[A-Za-z0-9_-]{20,}/ },
   { pattern: "sk-", regex: /(?<![A-Za-z0-9])sk-[A-Za-z0-9_-]{20,}/ },
   { pattern: "ghp_", regex: /ghp_[A-Za-z0-9]{20,}/ },
   { pattern: "gho_", regex: /gho_[A-Za-z0-9]{20,}/ },

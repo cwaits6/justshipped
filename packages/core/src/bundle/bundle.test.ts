@@ -97,6 +97,37 @@ describe("writeBundle and readBundle", () => {
     expect(await readdir(root)).toEqual([]);
   });
 
+  it.each([
+    ["ghp_", ["tokenghp", "Pebble0Fake0Token0Abcdefghijklmnopq"].join("_")],
+    ["sk-", ["keysk", "proj", "Pebble0Fake0Key0Abcdefghij"].join("-")],
+  ])("writes nothing when a %s token is glued to a word", async (pattern, key) => {
+    const error = await writeBundle(dir, pebbleBundle(), {
+      "changelog.md": `Pebble ${key}`,
+    }).catch((caught: unknown) => caught);
+    expect((error as Error).message).toContain(pattern);
+    expect((error as Error).message).not.toContain(key);
+    expect(await readdir(root)).toEqual([]);
+  });
+
+  it("writes long hyphenated words that merely contain sk-", async () => {
+    const text = "Pebble adds a task-management-system-version-two view.\n";
+    await writeBundle(dir, pebbleBundle(), { "changelog.md": text });
+    expect(await readFile(join(dir, "changelog.md"), "utf8")).toBe(text);
+  });
+
+  it.each([
+    ["a reserved path", (k: string) => ({ [`release.json/${k}.md`]: "x" })],
+    ["a duplicate", (k: string) => ({ [`${k}.md`]: "x", [`./${k}.md`]: "y" })],
+    ["a file and a folder", (k: string) => ({ [k]: "x", [`${k}/a.md`]: "y" })],
+  ])("does not echo a key shaped like a secret when refusing %s", async (_, plan) => {
+    const key = ["ghp", "Pebble0Fake0Token0Abcdefghijklmnopq"].join("_");
+    const error = await writeBundle(dir, pebbleBundle(), plan(key)).catch(
+      (caught: unknown) => caught,
+    );
+    expect(error).toBeInstanceOf(Error);
+    expect((error as Error).message).not.toContain(key);
+  });
+
   it("writes nothing when a binary asset holds an ASCII secret", async () => {
     const key = ["ghp", "Pebble0Fake0Token0Abcdefghijklmnopq"].join("_");
     const png = new Uint8Array([0x89, 0x50, 0xff, 0x00, ...new TextEncoder().encode(` ${key} `)]);
