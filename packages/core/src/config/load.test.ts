@@ -240,6 +240,23 @@ describe("loadConfig inference", () => {
     expect(inferredAt(await loadConfig({ cwd }), "app.name")?.source).not.toBe("README.md heading");
   });
 
+  it("reads an H1 indented by up to three spaces, but not four", async () => {
+    await write("README.md", "   # Pebble\n");
+    expect(inferredAt(await loadConfig({ cwd }), "app.name")?.value).toBe("Pebble");
+    await write("README.md", "    # Indented code\n");
+    expect(inferredAt(await loadConfig({ cwd }), "app.name")?.source).not.toBe("README.md heading");
+  });
+
+  it("drops a comment that opens after visible text", async () => {
+    await write(
+      "README.md",
+      "# Pebble\n\nPeople who track habits. <!--\ninternal build notes\n-->\n",
+    );
+    expect(inferredAt(await loadConfig({ cwd }), "app.audience")?.value).toBe(
+      "People who track habits.",
+    );
+  });
+
   it("reads a heading right after an autolink", async () => {
     await write("README.md", "<https://pebble.example.com>\n# Pebble\n");
     expect(inferredAt(await loadConfig({ cwd }), "app.name")?.value).toBe("Pebble");

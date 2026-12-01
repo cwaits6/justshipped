@@ -177,7 +177,7 @@ function firstHeading(markdown: string): string | undefined {
       inHtml = true;
       continue;
     }
-    const match = /^#\s+(.+?)(?:\s+#+)?\s*$/.exec(line);
+    const match = /^ {0,3}#\s+(.+?)(?:\s+#+)?\s*$/.exec(line);
     if (match?.[1]) return match[1];
     if (/^ {0,3}=+\s*$/.test(line) && text.length) return text.join(" ");
     // Only a line that can start a paragraph opens a candidate; indented code can't, though
@@ -282,20 +282,25 @@ function* markdownLines(markdown: string): Generator<string> {
       inComment = false;
       line = line.slice(end + 3);
     }
-    let open = line.trimStart();
-    while (open.startsWith("<!--")) {
-      const end = open.indexOf("-->", 4);
+    // Comments can open anywhere on a line, including after visible text, whose prefix stays.
+    let removed = false;
+    // A comment that opens the line takes its indentation with it, as before.
+    const opensLine = line.trimStart().startsWith("<!--");
+    for (let start = line.indexOf("<!--"); start !== -1; start = line.indexOf("<!--")) {
+      removed = true;
+      const end = line.indexOf("-->", start + 4);
       if (end === -1) {
+        line = line.slice(0, start);
         inComment = true;
         break;
       }
-      open = open.slice(end + 3).trimStart();
-      line = open;
+      line = `${line.slice(0, start)}${line.slice(end + 3)}`;
     }
-    if (inComment) {
+    if (removed && !line.trim()) {
       yield "";
       continue;
     }
+    if (removed) line = opensLine ? line.trim() : line.trimEnd();
     fence = /^ {0,3}(`{3,}|~{3,})/.exec(line)?.[1];
     yield line;
   }
