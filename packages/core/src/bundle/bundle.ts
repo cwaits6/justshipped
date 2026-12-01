@@ -129,6 +129,15 @@ function locate(dir: string, rel: string): { path: string; key: string } {
  */
 async function refuseSymlinks(dir: string, key: string): Promise<void> {
   let path = resolve(dir);
+  // The bundle folder itself can be a committed link too.
+  try {
+    if ((await lstat(path)).isSymbolicLink()) {
+      throw new Error(`Refusing ${shownPath(key)}: the bundle folder is a symlink`);
+    }
+  } catch (error) {
+    if (isMissing(error)) return;
+    throw error;
+  }
   for (const segment of key.split("/")) {
     path = join(path, segment);
     try {

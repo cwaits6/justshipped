@@ -351,6 +351,18 @@ describe("readBundle", () => {
     expect((error as Error).message).not.toContain(key);
   });
 
+  it("refuses a bundle folder that is a symlink, for reads and writes", async () => {
+    const outside = join(root, "elsewhere");
+    await writeBundle(outside, pebbleBundle(), files);
+    await symlink(outside, dir);
+    await expect(writeBundle(dir, pebbleBundle(), files)).rejects.toThrow(
+      /bundle folder is a symlink/,
+    );
+    await expect(readBundle(dir)).rejects.toThrow(/no readable release.json/);
+    const bundle = await readBundle(outside);
+    await expect(detectEdits(dir, bundle)).rejects.toThrow(/bundle folder is a symlink/);
+  });
+
   it("refuses a release.json that is a symlink", async () => {
     const outside = join(root, "elsewhere");
     await writeBundle(outside, pebbleBundle(), files);

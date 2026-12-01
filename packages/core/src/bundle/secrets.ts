@@ -18,6 +18,10 @@ const SECRET_SHAPES: readonly { pattern: string; regex: RegExp }[] = [
   },
   { pattern: "ghp_", regex: /ghp_[A-Za-z0-9]{20,}/ },
   { pattern: "gho_", regex: /gho_[A-Za-z0-9]{20,}/ },
+  // GitHub App user, installation and refresh tokens.
+  { pattern: "ghu_", regex: /ghu_[A-Za-z0-9]{20,}/ },
+  { pattern: "ghs_", regex: /ghs_[A-Za-z0-9]{20,}/ },
+  { pattern: "ghr_", regex: /ghr_[A-Za-z0-9]{20,}/ },
   { pattern: "github_pat_", regex: /github_pat_[A-Za-z0-9_]{20,}/ },
   { pattern: "xox[abp]-", regex: /xox[abp]-[A-Za-z0-9-]{10,}/ },
   { pattern: "glpat-", regex: /glpat-[A-Za-z0-9_-]{20,}/ },
