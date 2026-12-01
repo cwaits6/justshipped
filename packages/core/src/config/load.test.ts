@@ -349,6 +349,13 @@ describe("loadConfig inference", () => {
     );
   });
 
+  it("reads prose right after a one-line HTML comment", async () => {
+    await write("README.md", ["# Pebble", "<!-- toc -->", "People who track habits."].join("\n"));
+    expect(inferredAt(await loadConfig({ cwd }), "app.audience")?.value).toBe(
+      "People who track habits.",
+    );
+  });
+
   it("ignores a heading inside an HTML comment", async () => {
     await write("README.md", ["<!--", "# Internal metadata", "-->", "", "# Pebble"].join("\n"));
     expect(inferredAt(await loadConfig({ cwd }), "app.name")?.value).toBe("Pebble");

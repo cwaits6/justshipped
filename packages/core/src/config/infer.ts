@@ -191,8 +191,8 @@ function firstParagraph(markdown: string): string | undefined {
 
 /**
  * Lines outside leading front matter, fenced code blocks, and HTML comments. Fence markers are
- * kept so callers can skip them; a line inside a comment comes through blank, which ends a
- * paragraph, and text after a comment's close on the same line is kept.
+ * kept so callers can skip them; a line inside a comment, or holding only complete comments, comes
+ * through blank, which ends a paragraph, and text after a comment's close on the same line is kept.
  */
 function* markdownLines(markdown: string): Generator<string> {
   let fence: string | undefined;
@@ -212,9 +212,17 @@ function* markdownLines(markdown: string): Generator<string> {
       inComment = false;
       line = line.slice(end + 3);
     }
-    const open = line.trimStart();
-    if (open.startsWith("<!--") && !open.includes("-->", 4)) {
-      inComment = true;
+    let open = line.trimStart();
+    while (open.startsWith("<!--")) {
+      const end = open.indexOf("-->", 4);
+      if (end === -1) {
+        inComment = true;
+        break;
+      }
+      open = open.slice(end + 3).trimStart();
+      line = open;
+    }
+    if (inComment) {
       yield "";
       continue;
     }
