@@ -147,6 +147,21 @@ describe("loadConfig errors", () => {
     expect(error.problems).toEqual([expect.stringMatching(/^\(root\): .+ \(line 3, column 3\)$/)]);
   });
 
+  it("reports an unresolved or excessive YAML alias as a config error", async () => {
+    await write("justshipped.config.yaml", "app:\n  name: *missing\n");
+    const unresolved = await configError({ cwd });
+    expect(unresolved.problems).toEqual(["(root): invalid YAML alias"]);
+
+    const laughs = ["a: &a [x, x, x, x, x, x, x, x, x, x]"];
+    for (const k of ["b", "c", "d"]) {
+      const prev = String.fromCharCode(k.charCodeAt(0) - 1);
+      laughs.push(`${k}: &${k} [${Array(10).fill(`*${prev}`).join(", ")}]`);
+    }
+    await write("justshipped.config.yaml", `${laughs.join("\n")}\n`);
+    const excessive = await configError({ cwd });
+    expect(excessive.problems).toEqual(["(root): invalid YAML alias"]);
+  });
+
   it("never quotes the source text of an invalid file", async () => {
     await write("justshipped.config.json", '{ "model": { "api_key_env": sk-pebble-secret } }');
     const json = await configError({ cwd });

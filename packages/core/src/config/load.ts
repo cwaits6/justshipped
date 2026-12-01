@@ -81,7 +81,7 @@ function parseConfig(file: string, text: string): Config {
     );
   }
 
-  const result = Config.safeParse(doc.toJS() ?? {});
+  const result = Config.safeParse(toPlain(file, doc) ?? {});
   if (result.success) return result.data;
   throw new ConfigError(
     file,
@@ -89,6 +89,15 @@ function parseConfig(file: string, text: string): Config {
       problem(issue.path, issue.message, offsetOf(doc, issue.path)),
     ),
   );
+}
+
+/** yaml reports an unresolved or excessive alias only here, by throwing a ReferenceError. */
+function toPlain(file: string, doc: Document): unknown {
+  try {
+    return doc.toJS();
+  } catch {
+    throw new ConfigError(file, ["(root): invalid YAML alias"]);
+  }
 }
 
 type Path = ReadonlyArray<PropertyKey>;
