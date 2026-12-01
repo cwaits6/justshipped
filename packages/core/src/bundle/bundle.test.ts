@@ -5,6 +5,7 @@ import { join } from "node:path";
 import type { ReleaseBundle } from "@justshipped/sdk";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { detectEdits, newestBundle, readBundle, writeBundle } from "./bundle";
+import { sha256Hex } from "./hash";
 
 function pebbleBundle(overrides: Partial<ReleaseBundle> = {}): ReleaseBundle {
   return {
@@ -125,6 +126,34 @@ describe("writeBundle and readBundle", () => {
     await expect(
       writeBundle(dir, written, { "changelog.md": "a", "./Changelog.md": "b" }),
     ).rejects.toThrow(/given twice/);
+  });
+
+  it("keeps the hashes of files a rewrite leaves alone, so their later edits are still detected", async () => {
+    const first = await writeBundle(dir, pebbleBundle(), files);
+    const { "social/x.md": socialHash, "images/hero.png": heroHash } = first.fileHashes;
+    const prior = pebbleBundle({
+      fileHashes: {
+        "Changelog.md": "1".repeat(64),
+        "./social/x.md": socialHash as string,
+        "images/hero.png": heroHash as string,
+        "release.json": "3".repeat(64),
+        "../outside.md": "4".repeat(64),
+      },
+    });
+    const changelog = "# Pebble 1.2.0\n\nRewritten.\n";
+    const second = await writeBundle(dir, prior, { "changelog.md": changelog });
+
+    expect(second.fileHashes).toEqual({
+      "changelog.md": await sha256Hex(new TextEncoder().encode(changelog)),
+      "social/x.md": socialHash,
+      "images/hero.png": heroHash,
+    });
+    expect((await detectEdits(dir, second)).overrides).toEqual([]);
+
+    await writeFile(join(dir, "social/x.md"), "Pebble 1.2.0, edited by hand.\n");
+    expect((await detectEdits(dir, second)).overrides).toEqual([
+      { kind: "text", target: "social/x.md", value: "Pebble 1.2.0, edited by hand.\n" },
+    ]);
   });
 
   it("leaves release.json absent and no temp file when a file write fails", async () => {

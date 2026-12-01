@@ -30,12 +30,8 @@ export async function writeBundle(
   const seen = new Set<string>();
   const planned: { path: string; bytes: Uint8Array<ArrayBuffer> }[] = [];
   for (const [rel, content] of Object.entries(files)) {
-    const path = safeJoin(dir, rel);
-    const key = bundleKey(dir, path);
+    const { path, key } = locate(dir, rel);
     const folded = key.toLowerCase();
-    if (folded === RELEASE_JSON || folded.startsWith(TEMP_PREFIX)) {
-      throw new Error(`${JSON.stringify(rel)} is reserved for the bundle's own ${RELEASE_JSON}`);
-    }
     if (seen.has(folded)) throw new Error(`${JSON.stringify(rel)} names a file given twice`);
     seen.add(folded);
     if (typeof content === "string") assertNoSecrets(content, key);
@@ -43,8 +39,18 @@ export async function writeBundle(
     hashes[key] = await sha256Hex(bytes);
     planned.push({ path, bytes });
   }
-  const kept = Object.entries(bundle.fileHashes).filter(([key]) => !seen.has(key.toLowerCase()));
-  const fileHashes = { ...Object.fromEntries(kept), ...hashes };
+  const kept: Record<string, string> = {};
+  for (const [rel, hash] of Object.entries(bundle.fileHashes)) {
+    let key: string;
+    try {
+      key = locate(dir, rel).key;
+    } catch {
+      // A hand-edited key that is unsafe or reserved names no file this bundle owns.
+      continue;
+    }
+    if (!seen.has(key.toLowerCase())) kept[key] = hash;
+  }
+  const fileHashes = { ...kept, ...hashes };
   const written = validate(dir, { ...bundle, fileHashes });
   const json = `${JSON.stringify(written, null, 2)}\n`;
   assertNoSecrets(json, RELEASE_JSON);
@@ -65,9 +71,18 @@ export async function writeBundle(
   return written;
 }
 
-/** The `/`-separated path of `path` within `dir`, the one key a file is recorded under. */
-function bundleKey(dir: string, path: string): string {
-  return relative(resolve(dir), path).split(sep).join("/");
+/**
+ * The absolute path of a bundle file and the one `/`-separated key it is recorded under,
+ * refusing paths outside the bundle and any alias of its own `release.json` or temp file.
+ */
+function locate(dir: string, rel: string): { path: string; key: string } {
+  const path = safeJoin(dir, rel);
+  const key = relative(resolve(dir), path).split(sep).join("/");
+  const folded = key.toLowerCase();
+  if (folded === RELEASE_JSON || folded.startsWith(TEMP_PREFIX)) {
+    throw new Error(`${JSON.stringify(rel)} is reserved for the bundle's own ${RELEASE_JSON}`);
+  }
+  return { path, key };
 }
 
 /** Reads and validates `release.json`, naming the bundle and the offending key on failure. */
