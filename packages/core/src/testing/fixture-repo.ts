@@ -36,7 +36,7 @@ export async function buildFixtureRepo(name: FixtureName): Promise<FixtureRepo> 
     const dir = join(root, "repo");
     await mkdir(dir);
     const env = await isolatedGitEnv(join(root, "home"));
-    await git(dir, env, ["init", "--quiet", "--initial-branch=main"]);
+    await git(dir, env, ["init", "--quiet", "--template=", "--initial-branch=main"]);
     await git(dir, env, ["config", "commit.gpgsign", "false"]);
     await git(dir, env, ["config", "tag.gpgsign", "false"]);
     await applySteps(dir, env, fixtures[name]);
