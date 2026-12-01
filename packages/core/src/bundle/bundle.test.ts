@@ -118,6 +118,16 @@ describe("writeBundle and readBundle", () => {
     expect(written.fileHashes["images/hero.png"]).toBe(await sha256Hex(onDisk));
   });
 
+  it("records the hash of the bytes it writes when the caller mutates a Buffer", async () => {
+    const bytes = Buffer.from([0x89, 0x50, 0xff]);
+    const pending = writeBundle(dir, pebbleBundle(), { "images/hero.png": bytes });
+    bytes[0] = 0x00;
+    const written = await pending;
+    const onDisk = new Uint8Array(await readFile(join(dir, "images/hero.png")));
+    expect(onDisk[0]).toBe(0x89);
+    expect(written.fileHashes["images/hero.png"]).toBe(await sha256Hex(onDisk));
+  });
+
   it("writes nothing when byte-backed text holds a secret", async () => {
     const key = ["ghp", "Pebble0Fake0Token0Abcdefghijklmnopq"].join("_");
     const error = await writeBundle(dir, pebbleBundle(), {
@@ -227,6 +237,17 @@ describe("readBundle", () => {
     const error = await readBundle(dir).catch((caught: unknown) => caught);
     expect((error as Error).message).toContain(dir);
     expect((error as Error).message).toContain('"fileHashes.changelog.md"');
+  });
+
+  it("does not echo a bad key shaped like a secret", async () => {
+    await mkdir(dir, { recursive: true });
+    const key = ["ghp", "Pebble0Fake0Token0Abcdefghijklmnopq"].join("_");
+    const bad = { ...pebbleBundle(), fileHashes: { [key]: "not-a-hash" } };
+    await writeFile(join(dir, "release.json"), JSON.stringify(bad));
+    const error = await readBundle(dir).catch((caught: unknown) => caught);
+    expect((error as Error).message).toContain(dir);
+    expect((error as Error).message).toContain("key shaped like a secret");
+    expect((error as Error).message).not.toContain(key);
   });
 
   it("names the bundle when release.json is missing or not JSON", async () => {

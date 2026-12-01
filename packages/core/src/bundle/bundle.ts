@@ -5,7 +5,7 @@ import { dirname, join, relative, resolve, sep } from "node:path";
 import { type Override, ReleaseBundle } from "@justshipped/sdk";
 import { sha256Hex } from "./hash";
 import { safeJoin } from "./paths";
-import { assertNoSecrets } from "./secrets";
+import { assertNoSecrets, looksLikeSecret } from "./secrets";
 
 const RELEASE_JSON = "release.json";
 const TEMP_PREFIX = `.${RELEASE_JSON}.`;
@@ -29,15 +29,20 @@ export async function writeBundle(
   const hashes: Record<string, string> = {};
   const seen = new Set<string>();
   const planned: { path: string; bytes: Uint8Array<ArrayBuffer> }[] = [];
-  for (const [rel, content] of Object.entries(files)) {
+  // Private copies taken before the first await, so a caller mutating its arrays cannot
+  // make the written bytes differ from the recorded hash. `Buffer.slice` shares storage,
+  // so each copy is a new `Uint8Array`.
+  const inputs = Object.entries(files).map(([rel, content]) => ({
+    rel,
+    content,
+    bytes: typeof content === "string" ? encoder.encode(content) : new Uint8Array(content),
+  }));
+  for (const { rel, content, bytes } of inputs) {
     const { path, key } = locate(dir, rel);
     await refuseSymlinks(dir, key);
     const folded = key.toLowerCase();
     if (seen.has(folded)) throw new Error(`${JSON.stringify(rel)} names a file given twice`);
     seen.add(folded);
-    // A private copy, so a caller mutating its array cannot make the written bytes
-    // differ from the recorded hash.
-    const bytes = typeof content === "string" ? encoder.encode(content) : content.slice();
     // Binary assets are read as Latin-1 so ASCII credentials in metadata are still found.
     assertNoSecrets(typeof content === "string" ? content : decodeAny(bytes), key);
     hashes[key] = await sha256Hex(bytes);
@@ -131,7 +136,9 @@ function validate(dir: string, raw: unknown): ReleaseBundle {
   const parsed = ReleaseBundle.safeParse(raw);
   if (parsed.success) return parsed.data;
   const issue = parsed.error.issues[0];
-  const key = issue?.path.length ? issue.path.join(".") : "(root)";
+  const path = issue?.path.length ? issue.path.join(".") : "(root)";
+  // A file key is caller-chosen text, so one shaped like a credential is not echoed.
+  const key = looksLikeSecret(path) ? "key shaped like a secret" : path;
   throw new Error(`Bundle ${dir}: ${RELEASE_JSON} has an invalid "${key}": ${issue?.message}`);
 }
 

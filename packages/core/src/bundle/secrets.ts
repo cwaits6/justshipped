@@ -21,8 +21,13 @@ const SECRET_SHAPES: readonly { pattern: string; regex: RegExp }[] = [
 export function assertNoSecrets(text: string, file: string): void {
   const shape = findShape(text);
   if (shape === undefined) return;
-  const label = findShape(file) === undefined ? file : "a file whose name is shaped like a secret";
+  const label = looksLikeSecret(file) ? "a file whose name is shaped like a secret" : file;
   throw new Error(`Refusing to write ${label}: it contains text shaped like a secret (${shape})`);
+}
+
+/** Whether text holds anything shaped like a credential, for redacting it from messages. */
+export function looksLikeSecret(text: string): boolean {
+  return findShape(text) !== undefined;
 }
 
 function findShape(text: string): string | undefined {
