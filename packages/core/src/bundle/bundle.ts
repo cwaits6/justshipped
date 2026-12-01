@@ -46,12 +46,15 @@ export async function writeBundle(
     const folded = key.toLowerCase();
     if (seen.has(folded)) throw new Error(`${shownPath(rel)} names a file given twice`);
     seen.add(folded);
-    // Binary assets are read as Latin-1 so ASCII credentials in metadata are still found, and
-    // NULs are dropped so ASCII stored as UTF-16 (a NUL beside each letter) is found too.
-    assertNoSecrets(
-      typeof content === "string" ? content : decodeAny(bytes).replaceAll("\0", ""),
-      key,
-    );
+    if (typeof content === "string") {
+      assertNoSecrets(content, key);
+    } else {
+      // NULs are dropped so ASCII stored as UTF-16 (a NUL beside each letter) is found.
+      assertNoSecrets(decodeAny(bytes).replaceAll("\0", ""), key);
+      // Binary assets are also read as Latin-1, so ASCII credentials in metadata are found even
+      // when a leading byte order mark makes the decoded view read them as UTF-16.
+      assertNoSecrets(new TextDecoder("latin1").decode(bytes).replaceAll("\0", ""), key);
+    }
     hashes[key] = await sha256Hex(bytes);
     planned.push({ path, bytes });
   }
@@ -186,7 +189,9 @@ async function refuseLinkedFolder(dir: string): Promise<boolean> {
   const target = resolve(dir);
   const boundary = resolve(process.cwd());
   const below = relative(boundary, target);
-  const inside = below !== "" && !below.startsWith("..") && !isAbsolute(below);
+  // A `..` segment, not a `..` prefix: a folder named `..bundles` is still inside.
+  const inside =
+    below !== "" && below !== ".." && !below.startsWith(`..${sep}`) && !isAbsolute(below);
   const segments = inside ? below.split(sep) : [basename(target)];
   let path = inside ? boundary : dirname(target);
   for (const segment of segments) {

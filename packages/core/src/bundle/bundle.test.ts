@@ -142,6 +142,14 @@ describe("writeBundle and readBundle", () => {
     expect(await readdir(root)).toEqual([]);
   });
 
+  it("writes nothing when ASCII bytes behind a UTF-16 byte order mark hold a secret", async () => {
+    const key = ["ghp", "Pebble0Fake0Token0Abcdefghijklmnopq"].join("_");
+    const ascii = [...`token ${key}!`].map((c) => c.charCodeAt(0));
+    const bytes = new Uint8Array([0xff, 0xfe, ...ascii, ...(ascii.length % 2 ? [0x20] : [])]);
+    await expect(writeBundle(dir, pebbleBundle(), { "image.bin": bytes })).rejects.toThrow(/ghp_/);
+    expect(await readdir(root)).toEqual([]);
+  });
+
   it("drops the old hash when a rewrite turns a file into a folder", async () => {
     const first = await writeBundle(dir, pebbleBundle(), { ...files, notes: "a file" });
     await rm(join(dir, "notes"));
@@ -395,6 +403,24 @@ describe("readBundle", () => {
         /folder on its path is a symlink/,
       );
       await expect(readBundle("bundles/1.2.0")).rejects.toThrow(/no readable release.json/);
+    } finally {
+      process.chdir(cwd);
+    }
+    expect(await readdir(outside)).toEqual([]);
+  });
+
+  it("treats a folder named ..bundles as inside the working directory", async () => {
+    const outside = join(root, "elsewhere");
+    await mkdir(outside, { recursive: true });
+    const checkout = join(root, "checkout");
+    await mkdir(checkout);
+    await symlink(outside, join(checkout, "..bundles"));
+    const cwd = process.cwd();
+    process.chdir(checkout);
+    try {
+      await expect(writeBundle("..bundles/1.2.0", pebbleBundle(), files)).rejects.toThrow(
+        /folder on its path is a symlink/,
+      );
     } finally {
       process.chdir(cwd);
     }
