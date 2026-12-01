@@ -4,7 +4,7 @@
 import { readFileSync } from "node:fs";
 import { Glob } from "bun";
 
-const RUNTIME_AGNOSTIC = ["packages/core/src", "packages/sdk/src", "plugins"];
+const RUNTIME_AGNOSTIC = ["packages/cli/src", "packages/core/src", "packages/sdk/src", "plugins"];
 const BUN_ONLY = [/from\s+["']bun(?::[^"']*)?["']/, /\bBun\./, /import\(\s*["']bun/];
 const SPDX = "// SPDX-License-Identifier: Apache-2.0";
 
