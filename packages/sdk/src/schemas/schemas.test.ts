@@ -2,7 +2,7 @@
 import { describe, expect, it } from "vitest";
 import { Config } from "./config";
 import { ExecRequest, ExecResponse } from "./exec";
-import { ReleaseBundle } from "./release";
+import { Classification, ReleaseBundle } from "./release";
 
 describe("Config", () => {
   it("accepts an empty config and fills defaults (zero-config)", () => {
@@ -55,6 +55,27 @@ describe("ReleaseBundle", () => {
 
   it("rejects an unknown schema version", () => {
     expect(ReleaseBundle.safeParse({ ...minimal, schemaVersion: 2 }).success).toBe(false);
+  });
+});
+
+describe("Classification", () => {
+  const base = {
+    audience: "public",
+    kind: "fixed",
+    importance: 3,
+    decidedBy: "label",
+    reason: "Labelled for embargo until the fix ships.",
+  };
+
+  it("refuses an embargoed change that is not excluded", () => {
+    expect(Classification.safeParse({ ...base, embargoed: true }).success).toBe(false);
+    expect(Classification.safeParse({ ...base, embargoed: true, excluded: false }).success).toBe(
+      false,
+    );
+  });
+
+  it("accepts an embargoed change that is excluded", () => {
+    expect(Classification.parse({ ...base, embargoed: true, excluded: true }).excluded).toBe(true);
   });
 });
 

@@ -26,7 +26,9 @@ const COMMANDS = [
 
 /** Mint `>` only when color is wanted: a TTY, not CI, and NO_COLOR unset. */
 function prompt(env: RunEnv): string {
-  const color = env.isTTY === true && !env.NO_COLOR && env.CI !== "true";
+  // CI providers set CI to "true", "1", or a name; only unset, "" or "false" mean not CI.
+  const ci = env.CI !== undefined && env.CI !== "" && env.CI.toLowerCase() !== "false";
+  const color = env.isTTY === true && !env.NO_COLOR && !ci;
   return color ? "\u001b[38;2;62;224;143m>\u001b[0m" : ">";
 }
 

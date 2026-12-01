@@ -244,7 +244,27 @@
               "importance",
               "decidedBy",
               "reason"
-            ]
+            ],
+            "if": {
+              "properties": {
+                "embargoed": {
+                  "const": true
+                }
+              },
+              "required": [
+                "embargoed"
+              ]
+            },
+            "then": {
+              "properties": {
+                "excluded": {
+                  "const": true
+                }
+              },
+              "required": [
+                "excluded"
+              ]
+            }
           },
           "itemId": {
             "type": "string"
