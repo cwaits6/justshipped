@@ -1,0 +1,39 @@
+# Context
+
+The vocabulary used across code, docs, and issues. Use these words; avoid the alternatives listed.
+
+## Core
+
+- **Change**: one input item collected for a release: a commit, a pull or merge request, or a ticket. Every change is kept in the bundle, nothing is dropped. Not "entry" or "update".
+- **Item**: a public-facing entry in the notes, made by grouping one or more changes that describe one user-visible feature or fix. Changes are inputs; items are outputs.
+- **Audience**: who a change matters to. Defaults are `public` and `internal`; an app can add its own (for example `admins`).
+- **Folded**: a public change too minor to list on its own. Folded changes are summarized by the generic line.
+- **Generic line**: the single catch-all sentence, such as "Bug fixes and performance improvements."
+- **Security line**: the fixed line that security-related changes are always folded into. Their details never reach the writing model.
+- **Embargoed**: a change excluded from all output until its embargo label is removed.
+- **Decided by**: what settled a change's classification: `human`, `label`, `rule`, or `ai`. Every decision carries a one-sentence reason.
+
+## Bundle
+
+- **Release bundle** (or just **bundle**): the folder of plain files for one release (`release.json`, Markdown, PNGs). It is the source of truth. Downloading it is a complete result.
+- **Override**: a human decision stored in the bundle that survives regeneration: a reclassification, an exclusion, or edited text.
+- **Generated-file hash**: the hash of each file as the tool wrote it. If a file no longer matches, a person edited it, and the edit becomes a text override.
+- **Sidecar**: the `.json` next to each image recording the template and fields, so the image can be re-rendered without the AI.
+
+## Release flow
+
+- **Release PR**: the pull request a release tool opens to prepare a version (release-please, Changesets), or any PR labeled for preview.
+- **Preview**: generating the bundle before release and showing it on the release PR.
+- **Bundle branch**: `justshipped/<version>`, where the bundle's text files live while being refined. Never the release tool's own branch.
+- **Refine**: editing the bundle, on GitHub or in the studio.
+- **Ship**: after the release is published: write the Release body, attach the bundle zip, and create scheduler drafts.
+- **Single-shot mode**: generate and ship in one run, with no preview (tag push or release published).
+
+## Parts
+
+- **Source**: a plugin that collects changes (git, GitHub, GitLab, Gitea/Forgejo, Linear).
+- **Model**: a plugin that talks to an AI provider.
+- **Renderer**: a plugin that makes images (templates, screenshots).
+- **Target**: a plugin that sends a bundle somewhere (Release body, pull request, webhook, folder, zip, social scheduler). A scheduler target may only create drafts or needs-approval posts.
+- **Studio**: the local web app, started with `justshipped studio`, for refining a bundle.
+- **Channel**: a social network a post is written for (X, LinkedIn, Bluesky, ...), each with its own length limit.

@@ -1,0 +1,89 @@
+# Decisions
+
+Settled design decisions. Change one only on purpose, and record the change here.
+
+## Product
+
+| Topic | Decision |
+| --- | --- |
+| Purpose | Turn a release's commits, PRs, and tickets into plain-language public material in the app's own voice. |
+| Users, in priority order | Indie and solo developers; open source maintainers; small teams with a marketing or community person. |
+| Review | A person reviews everything before it goes public. Scheduler targets only create drafts or needs-approval posts. Nothing is ever posted live. |
+| Hosting | None. No accounts, no billing, no telemetry. Users bring their own AI key. |
+| Source of truth | The release bundle folder. Hosts and schedulers are targets, not storage. |
+| Not a developer changelog | Tools like release-please keep writing `CHANGELOG.md`; Just Shipped reads it as extra input. |
+
+## Outputs
+
+- Public changelog entry; longer post for important releases; one social post per channel
+- Forge Release body (GitHub, GitLab, Gitea/Forgejo)
+- App Store and Play "What's New" text (4000 and 500 characters)
+- `whats-new.json` plus RSS/Atom feed
+- Email or newsletter snippet
+- Contributor credits, toggled per output (on for the Release body, off for changelog and social by default)
+- Branded images from templates; optional screenshots
+- Languages: English at launch; the schema carries `languages` and bundle files are keyed by language from the start.
+
+## Release flow
+
+1. **Preview** when a release PR opens or updates: release-please, Changesets, semantic-release (via `--dry-run` on PRs to the default branch), or a `release:preview` label. The bundle's text goes on its own branch, `justshipped/<version>`, never on the release tool's branch. A sticky comment on the release PR shows the preview.
+2. **Refine** on GitHub, or locally in the studio, whose **Push to release** button commits and pushes with plain git and local credentials. Manual commit and push also work.
+3. **Ship** when the release is published: re-render images from sidecars, write the Release body, attach the full bundle zip as a release asset, create scheduler drafts, delete the bundle branch.
+
+Nothing is committed to the default branch unless the user configures `copy:`. Single-shot mode (no preview) is supported for repos without a release PR.
+
+Human edits survive regeneration: the bundle stores a hash of each generated file, and a changed file becomes a text override. The preview comment lists files kept for this reason, with a checklist to force regeneration.
+
+Re-runs are idempotent per app and version everywhere: PR, Release body, and scheduler drafts are updated, never duplicated.
+
+## Versions and ranges
+
+- `v`-prefixed and bare semver tags
+- Monorepos: tag patterns (`web@*`, `api/v*`) plus path filters
+- Untagged continuous deployment: by date range, or "since last run" using a marker ref (default `justshipped/<app>/last`); versions default to dates such as `2026.11.30`
+- Mobile build numbers that differ from tags
+- Squash-merge and merge-commit histories
+- Stable releases diff against the previous stable tag; pre-releases against the previous tag of any kind. Pre-release bundles are flagged and skip social and store outputs by default.
+
+## Classification
+
+Order, first decision wins: human overrides, labels, rules, AI. Security changes (label or type, CVE/GHSA references, security paths) are always folded into a fixed security line and their details are never sent to the writing model. An embargo label excludes a change until it is removed. Collected text is treated as untrusted data in every prompt.
+
+## AI
+
+- Vercel AI SDK with structured output and Zod schemas
+- Providers: Anthropic (default), OpenAI, Google, OpenRouter, Ollama, and GitHub Models inside Actions with no extra secrets
+- A local agent CLI provider is planned after launch
+- `--no-ai` produces usable rules-only output
+- Per-run token cap; estimated cost reported in the preview comment
+- Diffs are not sent by default
+- Voice comes from config plus `voice.examples`: past notes used as few-shot examples
+
+## Engineering
+
+| Topic | Decision |
+| --- | --- |
+| License | Apache 2.0, with `NOTICE` and SPDX headers |
+| Language | TypeScript, strict |
+| Runtime | Bun for development and packaging; the core and plugins also run on Node 20+ with web-standard APIs only |
+| Distribution | Single-file executables (linux x64/arm64, darwin x64/arm64, windows x64), npm `justshipped` (with `npx`), Docker image with Chromium |
+| Config | Optional `justshipped.config.yaml`; with no config, values are inferred from the repo |
+| Validation | Zod, with exported JSON Schema for config, `release.json`, and the exec plugin protocol |
+| Studio | Small HTTP server in the CLI plus a React SPA embedded in the executable; no database |
+| Images | Satori plus `@resvg/resvg-wasm` |
+| Screenshots | Playwright, as an optional renderer |
+| Tests | Vitest; no network, no real keys |
+| CI | GitHub Actions on a public repo |
+| Commits | Conventional commits; release-please writes this repo's `CHANGELOG.md` |
+| Dogfooding | Just Shipped writes its own public release notes starting at milestone 3 |
+| Quality checks | A pinned set of public repos as an eval set, and a manual LLM-judge script. Neither runs in CI. |
+| npm | `justshipped` plus the `@justshipped` scope. `just-shipped` needs no reservation: npm blocks names that differ only by punctuation. |
+
+## Milestones
+
+1. **Foundation.** Skeleton, schemas, git source, every tag and release shape, rules including security and embargo, zero-config inference, `--no-ai`, bundle IO.
+2. **AI writing.** Model plugin including GitHub Models, classify, group, write, checker, overrides with hashes, token cap, all text outputs.
+3. **GitHub release flow.** Binaries, GitHub Action, release-PR detection, preview comment, bundle branch, Release body, bundle zip. Dogfooding and first public 0.x.
+4. **Studio and images.** All screens, Push to release, templates, `render`.
+5. **Reach.** GitLab, Gitea/Forgejo, Linear, Docker, GitLab component, generic targets, tier 1 schedulers.
+6. **Polish to v1.0.** Screenshots, `init`, `doctor`, `plugins`, settings, docs, plugin guide, eval set.
