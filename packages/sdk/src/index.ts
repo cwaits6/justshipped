@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
-export * from "./plugin";
-export * from "./schemas/common";
-export * from "./schemas/config";
-export * from "./schemas/exec";
-export * from "./schemas/release";
+export * from "./plugin.js";
+export * from "./schemas/common.js";
+export * from "./schemas/config.js";
+export * from "./schemas/exec.js";
+export * from "./schemas/release.js";

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import { z } from "zod";
-import { Importance } from "./common";
+import { Importance } from "./common.js";
 
 /** `release.json`: the source of truth inside a release bundle. */
 

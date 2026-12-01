@@ -21,7 +21,8 @@
     "check:schemas": "bun scripts/gen-schemas.ts --check",
     "check:boundaries": "bun scripts/check-boundaries.ts",
     "build": "bun scripts/build.ts",
-    "verify": "bun run lint && bun run typecheck && bun run check:boundaries && bun run check:schemas && bun run test"
+    "verify": "bun run lint && bun run typecheck && bun run check:boundaries && bun run check:schemas && bun run test",
+    "check:sdk-consumer": "bun scripts/check-sdk-consumer.ts"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.9",

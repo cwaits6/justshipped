@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import type { z } from "zod";
-import type { CollectedChange } from "./schemas/release";
+import type { CollectedChange } from "./schemas/release.js";
 
 /** Plugin interfaces. Plugins must use web-standard APIs only: no Bun-specific APIs. */
 
@@ -113,17 +113,23 @@ export type Plugin = SourcePlugin | ModelPlugin | RendererPlugin | TargetPlugin;
  * `settings` parameter from it, e.g. `settings: z.object({ repo: z.string() })` makes
  * `settings.repo` a string inside `collect`.
  */
-export function defineSourcePlugin<S extends z.ZodType>(plugin: SourcePlugin<S>): SourcePlugin<S> {
+export function defineSourcePlugin<S extends z.ZodType, const E extends object>(
+  plugin: SourcePlugin<S> & E,
+): SourcePlugin<S> & E {
   return plugin;
 }
-export function defineModelPlugin<S extends z.ZodType>(plugin: ModelPlugin<S>): ModelPlugin<S> {
+export function defineModelPlugin<S extends z.ZodType, const E extends object>(
+  plugin: ModelPlugin<S> & E,
+): ModelPlugin<S> & E {
   return plugin;
 }
-export function defineRendererPlugin<S extends z.ZodType>(
-  plugin: RendererPlugin<S>,
-): RendererPlugin<S> {
+export function defineRendererPlugin<S extends z.ZodType, const E extends object>(
+  plugin: RendererPlugin<S> & E,
+): RendererPlugin<S> & E {
   return plugin;
 }
-export function defineTargetPlugin<S extends z.ZodType>(plugin: TargetPlugin<S>): TargetPlugin<S> {
+export function defineTargetPlugin<S extends z.ZodType, const E extends object>(
+  plugin: TargetPlugin<S> & E,
+): TargetPlugin<S> & E {
   return plugin;
 }

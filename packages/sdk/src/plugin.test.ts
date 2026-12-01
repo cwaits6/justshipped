@@ -18,6 +18,19 @@ describe("define*Plugin", () => {
     });
     expect(source.kind).toBe("source");
 
+    // Plugin-specific extras survive with their concrete types.
+    const withExtras = defineSourcePlugin({
+      id: "extras",
+      kind: "source",
+      version: "0.0.0",
+      settings: z.object({}),
+      homepage: "https://pebble.example.com/plugins/extras",
+      async collect() {
+        return [];
+      },
+    });
+    expectTypeOf(withExtras.homepage).toEqualTypeOf<"https://pebble.example.com/plugins/extras">();
+
     const target = defineTargetPlugin({
       id: "folder",
       kind: "target",

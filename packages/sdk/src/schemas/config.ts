@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import { z } from "zod";
-import { EnvVarName, HexColor, Importance } from "./common";
+import { EnvVarName, HexColor, Importance } from "./common.js";
 
 /**
  * `justshipped.config.yaml`. Every field is optional: with no config file the tool

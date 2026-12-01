@@ -58,6 +58,8 @@ jobs:
           bun run build
           node packages/cli/dist/justshipped.js --version
           node --input-type=module -e "const m = await import('./packages/sdk/dist/index.js'); if (typeof m.Config?.parse !== 'function') process.exit(1)"
+      # Install the packed SDK into a scratch project and type-check it under nodenext.
+      - run: bun run check:sdk-consumer
 
   binary:
     name: Executable (linux-x64)
