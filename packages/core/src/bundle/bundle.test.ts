@@ -363,6 +363,25 @@ describe("readBundle", () => {
     await expect(detectEdits(dir, bundle)).rejects.toThrow(/bundle folder is a symlink/);
   });
 
+  it("refuses a linked bundle folder even when there are no files to write", async () => {
+    const outside = join(root, "elsewhere");
+    await writeBundle(outside, pebbleBundle(), files);
+    const before = await readFile(join(outside, "release.json"), "utf8");
+    await symlink(outside, dir);
+    await expect(writeBundle(dir, pebbleBundle({ version: "9.9.9" }), {})).rejects.toThrow(
+      /bundle folder is a symlink/,
+    );
+    expect(await readFile(join(outside, "release.json"), "utf8")).toBe(before);
+  });
+
+  it.each(["release.json.", "release.json ", "RELEASE.JSON. ."])(
+    "refuses %j, which Windows saves as release.json",
+    async (name) => {
+      await expect(writeBundle(dir, pebbleBundle(), { [name]: "x" })).rejects.toThrow(/reserved/);
+      await expect(readdir(root)).resolves.toEqual([]);
+    },
+  );
+
   it("refuses a release.json that is a symlink", async () => {
     const outside = join(root, "elsewhere");
     await writeBundle(outside, pebbleBundle(), files);
@@ -456,6 +475,25 @@ describe("detectEdits", () => {
       overrides: [{ kind: "text", target: "./changelog.md", value: "an old hand edit" }],
     } satisfies ReleaseBundle;
     expect((await detectEdits(dir, prior)).overrides).toEqual([]);
+  });
+
+  it("keeps detecting edits when a tracked file's folder was replaced by a file", async () => {
+    const written = await writeBundle(dir, pebbleBundle(), files);
+    await rm(join(dir, "social"), { recursive: true });
+    await writeFile(join(dir, "social"), "now a file");
+    await writeFile(join(dir, "changelog.md"), "Edited.\n");
+    expect((await detectEdits(dir, written)).overrides).toEqual([
+      { kind: "text", target: "changelog.md", value: "Edited.\n" },
+    ]);
+  });
+
+  it("keeps an edit saved as UTF-16 with a byte order mark", async () => {
+    const written = await writeBundle(dir, pebbleBundle(), files);
+    const utf16 = [...[0xff, 0xfe], ...[..."Edited.\n"].flatMap((c) => [c.charCodeAt(0), 0])];
+    await writeFile(join(dir, "changelog.md"), new Uint8Array(utf16));
+    expect((await detectEdits(dir, written)).overrides).toEqual([
+      { kind: "text", target: "changelog.md", value: "\uFEFFEdited.\n" },
+    ]);
   });
 
   it("keeps a byte order mark in an edit's override", async () => {

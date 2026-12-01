@@ -82,6 +82,8 @@ export async function writeBundle(
   const json = `${JSON.stringify(written, null, 2)}\n`;
   assertNoSecrets(json, RELEASE_JSON);
 
+  // Checked here too, so a write with no files still can't go through a linked folder.
+  await refuseLinkedFolder(dir);
   await mkdir(dir, { recursive: true });
   for (const { path, bytes } of planned) {
     await mkdir(dirname(path), { recursive: true });
@@ -114,7 +116,8 @@ function overlapsWritten(folded: string, seen: ReadonlySet<string>): boolean {
 function locate(dir: string, rel: string): { path: string; key: string } {
   const path = safeJoin(dir, rel);
   const key = relative(resolve(dir), path).split(sep).join("/");
-  const head = key.split("/")[0]?.toLowerCase() ?? "";
+  // Windows drops trailing dots and spaces, so `release.json.` would land on the manifest.
+  const head = (key.split("/")[0] ?? "").toLowerCase().replace(/[. ]+$/, "");
   if (head === RELEASE_JSON || head.startsWith(TEMP_PREFIX)) {
     throw new Error(`${shownPath(rel)} is reserved for the bundle's own ${RELEASE_JSON}`);
   }
@@ -128,16 +131,8 @@ function locate(dir: string, rel: string): { path: string; key: string } {
  * or write outside it; refuse any link on the way from the bundle folder to the file.
  */
 async function refuseSymlinks(dir: string, key: string): Promise<void> {
+  if (!(await refuseLinkedFolder(dir))) return;
   let path = resolve(dir);
-  // The bundle folder itself can be a committed link too.
-  try {
-    if ((await lstat(path)).isSymbolicLink()) {
-      throw new Error(`Refusing ${shownPath(key)}: the bundle folder is a symlink`);
-    }
-  } catch (error) {
-    if (isMissing(error)) return;
-    throw error;
-  }
   for (const segment of key.split("/")) {
     path = join(path, segment);
     try {
@@ -176,6 +171,22 @@ async function refuseFolderConflicts(dir: string, key: string): Promise<void> {
         `Refusing ${shownPath(key)}: ${shownPath(segments.slice(0, i + 1).join("/"))} is a file`,
       );
     }
+  }
+}
+
+/**
+ * Refuses a bundle folder that is itself a link: a committed one could carry reads and writes
+ * outside the checkout. Returns whether the folder exists.
+ */
+async function refuseLinkedFolder(dir: string): Promise<boolean> {
+  try {
+    if ((await lstat(resolve(dir))).isSymbolicLink()) {
+      throw new Error(`Refusing bundle ${dir}: the bundle folder is a symlink`);
+    }
+    return true;
+  } catch (error) {
+    if (isMissing(error)) return false;
+    throw error;
   }
 }
 
@@ -223,7 +234,8 @@ export async function detectEdits(dir: string, bundle: ReleaseBundle): Promise<R
     try {
       bytes = await readFile(path);
     } catch (error) {
-      if (isMissing(error)) continue;
+      // Gone, or a folder on its path was replaced by a file: no edit to keep for it.
+      if (isMissing(error) || hasCode(error, "ENOTDIR")) continue;
       throw error;
     }
     const value = decodeText(bytes);
@@ -257,9 +269,16 @@ function matchKey(dir: string, target: string): string | undefined {
 }
 
 function decodeText(bytes: Uint8Array): string | undefined {
+  // Editors can save text as UTF-16 with a byte order mark; keep that as text too.
+  const utf16 =
+    bytes[0] === 0xff && bytes[1] === 0xfe
+      ? "utf-16le"
+      : bytes[0] === 0xfe && bytes[1] === 0xff
+        ? "utf-16be"
+        : undefined;
   try {
     // ignoreBOM keeps a leading byte order mark, so an edit kept as an override keeps it too.
-    return new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes);
+    return new TextDecoder(utf16 ?? "utf-8", { fatal: true, ignoreBOM: true }).decode(bytes);
   } catch {
     return undefined;
   }
