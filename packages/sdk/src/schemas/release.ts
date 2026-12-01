@@ -8,19 +8,24 @@ export const ChangeKind = z.enum(["new", "improved", "fixed", "other"]);
 export const ItemKind = z.enum(["new", "improved", "fixed"]);
 export const DecidedBy = z.enum(["human", "label", "rule", "ai"]);
 
-export const Classification = z.object({
-  audience: z.string(),
-  kind: ChangeKind,
-  importance: Importance,
-  decidedBy: DecidedBy,
-  rule: z.string().optional(),
-  /** Always present; one sentence. */
-  reason: z.string().min(1),
-  security: z.boolean().default(false),
-  embargoed: z.boolean().default(false),
-  /** Kept in the bundle (nothing is dropped) but left out of every output: skip label, embargo, or a human exclude. */
-  excluded: z.boolean().default(false),
-});
+export const Classification = z
+  .object({
+    audience: z.string(),
+    kind: ChangeKind,
+    importance: Importance,
+    decidedBy: DecidedBy,
+    rule: z.string().optional(),
+    /** Always present; one sentence. */
+    reason: z.string().min(1),
+    security: z.boolean().default(false),
+    embargoed: z.boolean().default(false),
+    /** Kept in the bundle (nothing is dropped) but left out of every output: skip label, embargo, or a human exclude. */
+    excluded: z.boolean().default(false),
+  })
+  .refine((c) => !c.embargoed || c.excluded, {
+    message: "An embargoed change must also be excluded",
+    path: ["excluded"],
+  });
 
 /** What a source plugin returns: a change before it is classified. */
 export const CollectedChange = z.object({

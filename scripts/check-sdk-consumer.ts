@@ -5,11 +5,11 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
+// Throws rather than exiting, so the finally block below still removes the scratch dir.
 function run(cmd: string[], cwd: string): string {
   const proc = Bun.spawnSync(cmd, { cwd, stdout: "pipe", stderr: "pipe" });
   if (!proc.success) {
-    console.error(`$ ${cmd.join(" ")}\n${proc.stdout.toString()}${proc.stderr.toString()}`);
-    process.exit(1);
+    throw new Error(`$ ${cmd.join(" ")}\n${proc.stdout.toString()}${proc.stderr.toString()}`);
   }
   return proc.stdout.toString().trim();
 }
@@ -66,6 +66,9 @@ export const config = Config.parse({});
     app,
   );
   console.log("sdk consumer ok (nodenext types + Node import)");
+} catch (error) {
+  console.error(error instanceof Error ? error.message : error);
+  process.exitCode = 1;
 } finally {
   rmSync(work, { recursive: true, force: true });
 }
