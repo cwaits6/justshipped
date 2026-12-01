@@ -532,6 +532,13 @@ describe("loadConfig inference", () => {
     expect(inferredAt(result, "app.audience")?.value).toBe("People who track habits.");
   });
 
+  it("skips front matter closed with ...", async () => {
+    await write("README.md", "---\ntitle: Pebble\n...\n\n# Pebble\n\nPeople who track habits.\n");
+    expect(inferredAt(await loadConfig({ cwd }), "app.audience")?.value).toBe(
+      "People who track habits.",
+    );
+  });
+
   it("skips link reference definitions", async () => {
     await write(
       "README.md",

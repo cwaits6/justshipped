@@ -8,7 +8,7 @@ import type { Nodes, Root } from "mdast";
 import { fromMarkdown } from "mdast-util-from-markdown";
 import { frontmatterFromMarkdown } from "mdast-util-frontmatter";
 import { gfmFromMarkdown } from "mdast-util-gfm";
-import { frontmatter } from "micromark-extension-frontmatter";
+import { frontmatter, type Options } from "micromark-extension-frontmatter";
 import { gfm } from "micromark-extension-gfm";
 
 export interface InferredValue {
@@ -166,10 +166,13 @@ function titleCase(slug: string): string {
  * are found the way a renderer finds them: HTML blocks, comments, code, tables, lists, quotes and
  * link reference definitions are their own nodes and never read as prose.
  */
+/** YAML front matter closes with `---` or, as YAML allows, `...`. */
+const FRONT_MATTER: Options = ["yaml", { type: "yaml", fence: { open: "---", close: "..." } }];
+
 function parseMarkdown(markdown: string): Root {
   return fromMarkdown(markdown, {
-    extensions: [gfm(), frontmatter(["yaml"])],
-    mdastExtensions: [gfmFromMarkdown(), frontmatterFromMarkdown(["yaml"])],
+    extensions: [gfm(), frontmatter(FRONT_MATTER)],
+    mdastExtensions: [gfmFromMarkdown(), frontmatterFromMarkdown(FRONT_MATTER)],
   });
 }
 
