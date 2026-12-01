@@ -15,7 +15,9 @@ function subjects(): string[] {
       console.error(`git log ${args[1]} failed:\n${proc.stderr.toString()}`);
       process.exit(1);
     }
-    return proc.stdout.toString().split("\n").filter(Boolean);
+    const out = proc.stdout.toString().replace(/\n$/, "");
+    // An empty subject is a real commit that must fail, so only an empty range yields nothing.
+    return out === "" ? [] : out.split("\n");
   }
   return [args.join(" ")];
 }
