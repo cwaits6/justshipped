@@ -37,11 +37,10 @@ function codeOnly(code: string): string {
     }
     if (c === "'" || c === '"') quote = c;
     else if (c === "`") templates.push(-1);
-    else if (templates.length > 0 && c === "{") templates[templates.length - 1]++;
-    else if (templates.length > 0 && c === "}") {
-      const depth = templates[templates.length - 1] as number;
-      if (depth === 0) templates[templates.length - 1] = -1;
-      else templates[templates.length - 1] = depth - 1;
+    else if (templates.length > 0 && (c === "{" || c === "}")) {
+      const depth = templates.pop() as number;
+      // Closing the `${}` itself returns to the template's text.
+      templates.push(c === "{" ? depth + 1 : depth === 0 ? -1 : depth - 1);
     }
     out += c;
   }
