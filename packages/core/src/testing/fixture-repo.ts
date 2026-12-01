@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import { execFile } from "node:child_process";
+import { existsSync } from "node:fs";
 import { appendFile, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -30,7 +31,7 @@ const HOUR = 60 * 60 * 1000;
  */
 export async function buildFixtureRepo(name: FixtureName): Promise<FixtureRepo> {
   const root = await mkdtemp(join(tmpdir(), `justshipped-fixture-${name}-`));
-  const cleanup = () => rm(root, { recursive: true, force: true });
+  const cleanup = () => removeTree(root);
   try {
     const dir = join(root, "repo");
     await mkdir(dir);
@@ -44,6 +45,18 @@ export async function buildFixtureRepo(name: FixtureName): Promise<FixtureRepo> 
     await cleanup();
     throw error;
   }
+}
+
+/**
+ * Bun's recursive `rm` can report ENOENT for a tree that is still on disk when several run at
+ * once, which `force` turns into a silent success. A second pass removes what is left.
+ */
+export async function removeTree(path: string): Promise<void> {
+  for (let attempt = 0; attempt < 5; attempt++) {
+    await rm(path, { recursive: true, force: true });
+    if (!existsSync(path)) return;
+  }
+  throw new Error(`Could not remove ${path}`);
 }
 
 export async function git(dir: string, env: NodeJS.ProcessEnv, args: string[]): Promise<string> {

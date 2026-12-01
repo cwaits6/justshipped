@@ -1,10 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 import { existsSync } from "node:fs";
-import { chmod, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { chmod, mkdir, mkdtemp, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
-import { buildFixtureRepo, type FixtureRepo, git, isolatedGitEnv } from "./fixture-repo";
+import {
+  buildFixtureRepo,
+  type FixtureRepo,
+  git,
+  isolatedGitEnv,
+  removeTree,
+} from "./fixture-repo";
 import { type FixtureName, fixtureNames } from "./fixtures";
 
 interface Inventory {
@@ -129,13 +135,26 @@ describe("buildFixtureRepo", () => {
     await repo.cleanup();
     expect(existsSync(dirname(repo.dir))).toBe(false);
   });
+
+  it("removes every temp directory while other fixtures build", async () => {
+    const leftovers = await Promise.all(
+      Array.from({ length: 6 }, () => fixtureNames)
+        .flat()
+        .map(async (name) => {
+          const repo = await buildFixtureRepo(name);
+          await repo.cleanup();
+          return dirname(repo.dir);
+        }),
+    );
+    expect(leftovers.filter((root) => existsSync(root))).toEqual([]);
+  });
 });
 
 describe("buildFixtureRepo inside a hostile git environment", () => {
   let scratch: string;
   afterEach(async () => {
     vi.unstubAllEnvs();
-    await rm(scratch, { recursive: true, force: true });
+    await removeTree(scratch);
   });
 
   it("ignores inherited GIT_* variables and global config", async () => {
