@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-import type { Config } from "@justshipped/sdk";
+import { type Config, EnvVarName } from "@justshipped/sdk";
 
 /**
  * Names of the environment variables that `*_env` settings anywhere in the config refer to
  * (plugin entries in `sources` and `targets` included) and that are unset or empty.
- * Returns names only: values are checked for presence and never copied.
+ * Returns names only: values are checked for presence and never copied. Plugin entries are loose,
+ * so a `*_env` there may hold a pasted secret instead of a name; such a value is never returned.
  */
 export function missingEnv(
   config: Config,
@@ -17,7 +18,7 @@ export function missingEnv(
     } else if (value !== null && typeof value === "object") {
       for (const [key, child] of Object.entries(value)) {
         if (key.endsWith("_env") && typeof child === "string") {
-          if (!env[child]) missing.add(child);
+          if (EnvVarName.safeParse(child).success && !env[child]) missing.add(child);
         } else {
           visit(child);
         }

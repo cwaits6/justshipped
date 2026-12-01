@@ -66,11 +66,19 @@ export async function applyInference(
 async function readRepoFacts(cwd: string): Promise<RepoFacts> {
   const files = await readdir(cwd);
   const packageJson = await readPackageJson(cwd, files);
-  const readmeFile = README_NAMES.find((name) => files.includes(name));
-  const readme = readmeFile
-    ? { file: readmeFile, text: await readFile(join(cwd, readmeFile), "utf8") }
-    : undefined;
+  const readme = await readReadme(cwd, files);
   return { files, packageJson, readme };
+}
+
+/** An unreadable README (a directory, no permission) is treated as no README. */
+async function readReadme(cwd: string, files: string[]): Promise<RepoFacts["readme"]> {
+  const file = README_NAMES.find((name) => files.includes(name));
+  if (!file) return undefined;
+  try {
+    return { file, text: await readFile(join(cwd, file), "utf8") };
+  } catch {
+    return undefined;
+  }
 }
 
 async function readPackageJson(
@@ -139,18 +147,29 @@ function titleCase(slug: string): string {
 
 function firstHeading(markdown: string): string | undefined {
   for (const line of markdownLines(markdown)) {
-    const match = /^#\s+(.+?)\s*#*\s*$/.exec(line);
+    const match = /^#\s+(.+?)(?:\s+#+)?\s*$/.exec(line);
     if (match?.[1]) return match[1];
   }
   return undefined;
 }
 
-/** The first paragraph of prose, skipping headings, badges, HTML, lists, quotes, and tables. */
+/**
+ * The first paragraph of prose, skipping headings (ATX and setext), badges, HTML, lists, quotes,
+ * tables, and thematic breaks.
+ */
 function firstParagraph(markdown: string): string | undefined {
   const paragraph: string[] = [];
   for (const line of markdownLines(markdown)) {
     const text = line.trim();
     if (!text) {
+      if (paragraph.length) break;
+      continue;
+    }
+    if (/^(=+|-+)$/.test(text) && paragraph.length) {
+      paragraph.length = 0;
+      continue;
+    }
+    if (/^([-*_])(\s*\1){2,}$/.test(text)) {
       if (paragraph.length) break;
       continue;
     }
@@ -163,10 +182,13 @@ function firstParagraph(markdown: string): string | undefined {
   return paragraph.length ? paragraph.join(" ") : undefined;
 }
 
-/** Lines outside fenced code blocks. Fence markers themselves are kept so callers can skip them. */
+/**
+ * Lines outside leading front matter and fenced code blocks. Fence markers themselves are kept so
+ * callers can skip them.
+ */
 function* markdownLines(markdown: string): Generator<string> {
   let inFence = false;
-  for (const line of markdown.split(/\r?\n/)) {
+  for (const line of withoutFrontMatter(markdown.split(/\r?\n/))) {
     const isFence = /^\s*(```|~~~)/.test(line);
     if (inFence) {
       if (isFence) inFence = false;
@@ -175,6 +197,12 @@ function* markdownLines(markdown: string): Generator<string> {
     if (isFence) inFence = true;
     yield line;
   }
+}
+
+function withoutFrontMatter(lines: string[]): string[] {
+  if (lines[0]?.trim() !== "---") return lines;
+  const end = lines.findIndex((line, i) => i > 0 && /^(---|\.\.\.)$/.test(line.trim()));
+  return end === -1 ? lines : lines.slice(end + 1);
 }
 
 function capAtWord(text: string, max: number): string {

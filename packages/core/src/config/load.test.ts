@@ -96,6 +96,15 @@ describe("loadConfig file discovery and parsing", () => {
     expect(error.file).toBe(join(cwd, "missing.yaml"));
   });
 
+  it("reports a config file that exists but cannot be read as a ConfigError", async () => {
+    await mkdir(join(cwd, "justshipped.config.yaml"));
+    const error = await configError({ cwd });
+    expect(error.problems).toEqual([
+      expect.stringMatching(/^\(root\): cannot read config file \(/),
+    ]);
+    expect(error.file).toBe(join(cwd, "justshipped.config.yaml"));
+  });
+
   it("treats an empty YAML file as an empty config", async () => {
     await write("justshipped.config.yaml", "");
     expect((await loadConfig({ cwd })).config.sources).toEqual([{ plugin: "git" }]);
@@ -175,6 +184,23 @@ describe("loadConfig inference", () => {
     });
   });
 
+  it("keeps a trailing # that is part of the README heading", async () => {
+    await write("README.md", "# Pebble C#\n");
+    expect(inferredAt(await loadConfig({ cwd }), "app.name")?.value).toBe("Pebble C#");
+
+    await write("README.md", "# Pebble ##\n");
+    expect(inferredAt(await loadConfig({ cwd }), "app.name")?.value).toBe("Pebble");
+  });
+
+  it("prefers the README heading over the git remote", async () => {
+    git("remote", "add", "origin", "git@github.com:example/remote-name.git");
+    await write("README.md", "# Pebble\n");
+    expect(inferredAt(await loadConfig({ cwd }), "app.name")).toMatchObject({
+      value: "Pebble",
+      source: "README.md heading",
+    });
+  });
+
   it("infers the name from the git remote when there is no package.json or heading", async () => {
     git("remote", "add", "origin", "git@github.com:example/pebble.git");
     expect(inferredAt(await loadConfig({ cwd }), "app.name")).toMatchObject({
@@ -230,6 +256,33 @@ describe("loadConfig inference", () => {
     });
   });
 
+  it("skips README front matter, setext headings, and thematic breaks", async () => {
+    await write(
+      "README.md",
+      [
+        "---",
+        "title: Pebble",
+        "---",
+        "Pebble",
+        "======",
+        "",
+        "***",
+        "",
+        "People who want to build small daily habits.",
+      ].join("\n"),
+    );
+    expect(inferredAt(await loadConfig({ cwd }), "app.audience")?.value).toBe(
+      "People who want to build small daily habits.",
+    );
+  });
+
+  it("ignores a README it cannot read", async () => {
+    await mkdir(join(cwd, "README.md"));
+    const result = await loadConfig({ cwd });
+    expect(inferredAt(result, "app.audience")?.source).toBe("default");
+    expect(inferredAt(result, "app.name")?.source).toBe("folder name");
+  });
+
   it("caps the inferred audience at 300 characters on a word boundary", async () => {
     await write("README.md", `# Pebble\n\n${"habit ".repeat(80)}\n`);
     const audience = inferredAt(await loadConfig({ cwd }), "app.audience")?.value as string;
@@ -249,6 +302,12 @@ describe("loadConfig inference", () => {
       value: tool,
       source: file === ".changeset" ? ".changeset/" : file,
     });
+  });
+
+  it("prefers release-please over changesets", async () => {
+    await write("release-please-config.json", "{}");
+    await mkdir(join(cwd, ".changeset"));
+    expect(inferredAt(await loadConfig({ cwd }), "release.tool")?.value).toBe("release-please");
   });
 
   it("infers semantic-release from a release key in package.json", async () => {

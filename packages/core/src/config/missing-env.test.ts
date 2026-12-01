@@ -49,6 +49,14 @@ describe("missingEnv", () => {
     for (const value of Object.values(env)) expect(output).not.toContain(value);
   });
 
+  it("never returns a value pasted into a plugin entry's *_env setting", () => {
+    const pasted = Config.parse({
+      sources: [{ plugin: "github", token_env: "ghp-pebble-pasted-secret" }],
+      targets: [{ plugin: "webhook", secret_env: "PEBBLE_WEBHOOK_SECRET" }],
+    });
+    expect(missingEnv(pasted, {})).toEqual(["PEBBLE_WEBHOOK_SECRET"]);
+  });
+
   it("returns nothing when every referenced variable is set", () => {
     const env = Object.fromEntries(missingEnv(config, {}).map((name) => [name, "set"]));
     expect(missingEnv(config, env)).toEqual([]);
