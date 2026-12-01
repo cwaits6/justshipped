@@ -1,0 +1,14 @@
+{
+  "name": "@justshipped/core",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Runtime-agnostic pipeline, bundle IO, config, and plugin host. Runs on Node and Bun.",
+  "license": "Apache-2.0",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@justshipped/sdk": "workspace:*"
+  }
+}

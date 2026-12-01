@@ -1,0 +1,163 @@
+// SPDX-License-Identifier: Apache-2.0
+import { z } from "zod";
+import { EnvVarName, HexColor, Importance } from "./common";
+
+/**
+ * `justshipped.config.yaml`. Every field is optional: with no config file the tool
+ * infers values from the repo, and anything set here overrides the inferred value.
+ * Fields are added here with the feature that uses them.
+ */
+
+const PluginEntry = z.looseObject({
+  plugin: z.string().min(1),
+  id: z.string().min(1).optional(),
+});
+
+const Font = z.object({ file: z.string(), name: z.string() });
+
+export const AppConfig = z.object({
+  name: z.string().min(1).optional(),
+  site: z.url().optional(),
+  audience: z.string().optional(),
+  audiences: z.array(z.string().min(1)).min(1).default(["public", "internal"]),
+});
+
+export const VoiceConfig = z.object({
+  tone: z.string().optional(),
+  rules: z.array(z.string()).default([]),
+  banned_words: z.array(z.string()).default([]),
+  /** Preferred term → alternatives that must not be used. */
+  glossary: z.record(z.string(), z.array(z.string())).default({}),
+  /** Paths to past notes the owner likes, used as few-shot examples. */
+  examples: z.array(z.string()).default([]),
+});
+
+export const BrandConfig = z.object({
+  colors: z
+    .object({
+      primary: HexColor.optional(),
+      accent: HexColor.optional(),
+      ink: HexColor.optional(),
+      paper: HexColor.optional(),
+    })
+    .optional(),
+  fonts: z.object({ heading: Font.optional(), body: Font.optional() }).optional(),
+  logo: z.string().optional(),
+});
+
+export const ModelProvider = z.enum([
+  "anthropic",
+  "openai",
+  "google",
+  "openrouter",
+  "ollama",
+  "github-models",
+]);
+
+export const ModelConfig = z.object({
+  provider: ModelProvider.optional(),
+  classify_model: z.string().optional(),
+  write_model: z.string().optional(),
+  api_key_env: EnvVarName.optional(),
+  base_url: z.url().nullable().optional(),
+  send_diffs: z.boolean().default(false),
+  exclude_paths: z.array(z.string()).default([".env*", "**/secrets/**"]),
+  /** Per-run token cap. Over the cap, remaining work falls back to rules. */
+  max_tokens: z.number().int().positive().optional(),
+});
+
+export const ReleaseConfig = z.object({
+  /** Tag pattern for this app, e.g. `web@*` or `api/v*`. Both `v1.2.3` and `1.2.3` match by default. */
+  tag_pattern: z.string().optional(),
+  /** Only changes touching these paths belong to this app (monorepos). */
+  paths: z.array(z.string()).default([]),
+  version_source: z.enum(["tag", "package_json", "build_number", "date"]).optional(),
+  prerelease: z.prefault(
+    z.object({
+      social: z.boolean().default(false),
+      store: z.boolean().default(false),
+    }),
+    {},
+  ),
+  untagged: z.prefault(
+    z.object({
+      mode: z.enum(["marker", "bundle", "explicit"]).default("marker"),
+      marker_ref: z.string().default("justshipped/{app}/last"),
+      version_format: z.string().default("YYYY.MM.DD"),
+    }),
+    {},
+  ),
+});
+
+export const RulesConfig = z.object({
+  internal_commit_types: z
+    .array(z.string())
+    .default(["chore", "ci", "test", "docs", "build", "refactor", "style"]),
+  internal_paths: z.array(z.string()).default([]),
+  internal_authors: z.array(z.string()).default(["renovate[bot]", "dependabot[bot]"]),
+  labels: z.prefault(
+    z.object({
+      public: z.string().default("release:public"),
+      skip: z.string().default("release:skip"),
+      embargo: z.string().default("release:embargo"),
+      security: z.string().default("security"),
+    }),
+    {},
+  ),
+  security: z.prefault(
+    z.object({
+      paths: z.array(z.string()).default([]),
+      line: z.string().default("Security improvements."),
+    }),
+    {},
+  ),
+  min_public_importance: Importance.default(2),
+  generic_line: z.string().default("Bug fixes and performance improvements."),
+});
+
+export const OutputsConfig = z.object({
+  bundle_dir: z.string().default("releases"),
+  languages: z.array(z.string().min(2)).min(1).default(["en"]),
+  changelog_template: z.string().optional(),
+  post: z.prefault(z.object({ min_importance: Importance.default(4) }), {}),
+  social: z.prefault(
+    z.object({
+      channels: z.array(z.string()).default([]),
+      image_templates: z.array(z.string()).default([]),
+    }),
+    {},
+  ),
+  store: z.prefault(
+    z.object({ app_store: z.boolean().default(false), play: z.boolean().default(false) }),
+    {},
+  ),
+  feed: z.prefault(
+    z.object({ json: z.boolean().default(false), rss: z.boolean().default(false) }),
+    {},
+  ),
+  email: z.boolean().default(false),
+  credits: z.prefault(
+    z.object({
+      release_body: z.boolean().default(true),
+      changelog: z.boolean().default(false),
+      social: z.boolean().default(false),
+    }),
+    {},
+  ),
+  screenshots: PluginEntry.optional(),
+});
+
+export const Config = z.object({
+  app: z.prefault(AppConfig, {}),
+  voice: z.prefault(VoiceConfig, {}),
+  brand: z.prefault(BrandConfig, {}),
+  model: z.prefault(ModelConfig, {}),
+  release: z.prefault(ReleaseConfig, {}),
+  sources: z.array(PluginEntry).default([{ plugin: "git" }]),
+  rules: z.prefault(RulesConfig, {}),
+  outputs: z.prefault(OutputsConfig, {}),
+  targets: z.array(PluginEntry).default([]),
+});
+
+export type Config = z.infer<typeof Config>;
+export type ConfigInput = z.input<typeof Config>;

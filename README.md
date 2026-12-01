@@ -29,6 +29,15 @@ Just Shipped turns the commits, pull requests, and tickets in a release into mat
 
 See [`CONTEXT.md`](CONTEXT.md) for the vocabulary and [`docs/decisions.md`](docs/decisions.md) for the design decisions.
 
+## Contributing
+
+```sh
+bun install
+bun run verify
+```
+
+See [`AGENTS.md`](AGENTS.md) for the layout and rules. Commits follow [Conventional Commits](https://www.conventionalcommits.org/).
+
 ## License
 
 [Apache 2.0](LICENSE)

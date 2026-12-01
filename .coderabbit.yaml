@@ -1,0 +1,49 @@
+language: "en-US"
+
+reviews:
+  profile: "chill"
+  request_changes_workflow: false
+  high_level_summary: true
+  poem: false
+  review_status: true
+  collapse_walkthrough: true
+  auto_review:
+    enabled: true
+    auto_incremental_review: false
+    drafts: false
+    base_branches:
+      - main
+    ignore_usernames:
+      - "renovate[bot]"
+    ignore_title_keywords:
+      - "chore(deps)"
+      - "fix(deps)"
+      - "chore: release"
+    labels:
+      - "!skip-review"
+  path_filters:
+    - "!node_modules/**"
+    - "!**/dist/**"
+    - "!bun.lock"
+    - "!CHANGELOG.md"
+    - "!packages/sdk/schemas/**"
+  path_instructions:
+    - path: "packages/{core,sdk}/src/**"
+      instructions: >-
+        Runtime-agnostic code: it must run on Node 22+ and Bun. Flag any Bun-specific API
+        (Bun.*, bun: imports). Collected commit, PR, and ticket text is untrusted data: flag
+        anything that executes it, builds shell commands or file paths from it unsanitized,
+        or places it in a prompt outside a delimited data section.
+    - path: "plugins/**"
+      instructions: >-
+        Same runtime rules as the core. Scheduler targets may only create drafts or
+        needs-approval posts; flag any request that publishes or schedules live. Tests must
+        not hit the network or need real keys.
+    - path: "**/*"
+      instructions: >-
+        The tool is app-agnostic. Examples, fixtures, and docs must use the invented app
+        "Pebble" (repo example/pebble), never a real app. Secrets are referenced only by env
+        var name and must never be logged, written to a bundle, or sent to the browser.
+
+chat:
+  auto_reply: true

@@ -1,0 +1,114 @@
+// SPDX-License-Identifier: Apache-2.0
+import type { z } from "zod";
+import type { Change } from "./schemas/release";
+
+/** Plugin interfaces. Plugins must use web-standard APIs only: no Bun-specific APIs. */
+
+export interface Logger {
+  debug(message: string): void;
+  info(message: string): void;
+  warn(message: string): void;
+  error(message: string): void;
+}
+
+export interface Ctx {
+  logger: Logger;
+  /** fetch with retry and backoff that honors 429 Retry-After. */
+  fetch: typeof fetch;
+  /** Reads an env var by name. Values must never be logged or written to a bundle. */
+  env(name: string): string | undefined;
+  cwd: string;
+  signal: AbortSignal;
+}
+
+export interface Range {
+  from: string | null;
+  to: string;
+}
+
+export interface Usage {
+  input: number;
+  output: number;
+}
+
+export type PluginKind = "source" | "model" | "renderer" | "target";
+
+export interface PluginBase<S extends z.ZodType> {
+  id: string;
+  kind: PluginKind;
+  version: string;
+  /** The studio draws a settings form from this schema's JSON Schema. */
+  settings: S;
+}
+
+export interface SourcePlugin<S extends z.ZodType = z.ZodType> extends PluginBase<S> {
+  kind: "source";
+  collect(ctx: Ctx, range: Range, settings: z.infer<S>): Promise<Change[]>;
+}
+
+export interface ModelRequest<T> {
+  model: string;
+  system: string;
+  prompt: string;
+  schema?: z.ZodType<T>;
+}
+
+export interface ModelPlugin<S extends z.ZodType = z.ZodType> extends PluginBase<S> {
+  kind: "model";
+  complete<T>(
+    ctx: Ctx,
+    req: ModelRequest<T>,
+    settings: z.infer<S>,
+  ): Promise<{ text?: string; object?: T; usage: Usage }>;
+}
+
+export interface RenderJob {
+  template: string;
+  fields: Record<string, string>;
+  width: number;
+  height: number;
+}
+
+export interface RendererPlugin<S extends z.ZodType = z.ZodType> extends PluginBase<S> {
+  kind: "renderer";
+  render(
+    ctx: Ctx,
+    job: RenderJob,
+    settings: z.infer<S>,
+  ): Promise<{ files: { path: string; bytes: Uint8Array }[] }>;
+}
+
+export interface BundleHandle {
+  dir: string;
+}
+
+export interface TargetCapabilities {
+  /** Can create an unpublished draft a person reviews in the destination tool. */
+  drafts: boolean;
+  /** Can place a post in a "needs approval" state. */
+  approval: boolean;
+  media: "upload" | "url" | "none";
+  channels: string[];
+}
+
+export interface TargetPlugin<S extends z.ZodType = z.ZodType> extends PluginBase<S> {
+  kind: "target";
+  capabilities: TargetCapabilities;
+  plan(
+    ctx: Ctx,
+    bundle: BundleHandle,
+    settings: z.infer<S>,
+  ): Promise<{ summary: string; actions: string[] }>;
+  publish(
+    ctx: Ctx,
+    bundle: BundleHandle,
+    settings: z.infer<S>,
+  ): Promise<{ links: { label: string; url: string }[]; ids: Record<string, string> }>;
+}
+
+export type Plugin = SourcePlugin | ModelPlugin | RendererPlugin | TargetPlugin;
+
+/** Identity helper that gives plugin authors type inference for their settings. */
+export function definePlugin<P extends Plugin>(plugin: P): P {
+  return plugin;
+}

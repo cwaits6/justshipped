@@ -1,0 +1,518 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "app": {
+      "default": {},
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "site": {
+          "type": "string",
+          "format": "uri"
+        },
+        "audience": {
+          "type": "string"
+        },
+        "audiences": {
+          "default": [
+            "public",
+            "internal"
+          ],
+          "minItems": 1,
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      }
+    },
+    "voice": {
+      "default": {},
+      "type": "object",
+      "properties": {
+        "tone": {
+          "type": "string"
+        },
+        "rules": {
+          "default": [],
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "banned_words": {
+          "default": [],
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "glossary": {
+          "default": {},
+          "type": "object",
+          "propertyNames": {
+            "type": "string"
+          },
+          "additionalProperties": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "examples": {
+          "default": [],
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "brand": {
+      "default": {},
+      "type": "object",
+      "properties": {
+        "colors": {
+          "type": "object",
+          "properties": {
+            "primary": {
+              "type": "string",
+              "pattern": "^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$"
+            },
+            "accent": {
+              "type": "string",
+              "pattern": "^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$"
+            },
+            "ink": {
+              "type": "string",
+              "pattern": "^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$"
+            },
+            "paper": {
+              "type": "string",
+              "pattern": "^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$"
+            }
+          }
+        },
+        "fonts": {
+          "type": "object",
+          "properties": {
+            "heading": {
+              "type": "object",
+              "properties": {
+                "file": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "file",
+                "name"
+              ]
+            },
+            "body": {
+              "type": "object",
+              "properties": {
+                "file": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "file",
+                "name"
+              ]
+            }
+          }
+        },
+        "logo": {
+          "type": "string"
+        }
+      }
+    },
+    "model": {
+      "default": {},
+      "type": "object",
+      "properties": {
+        "provider": {
+          "type": "string",
+          "enum": [
+            "anthropic",
+            "openai",
+            "google",
+            "openrouter",
+            "ollama",
+            "github-models"
+          ]
+        },
+        "classify_model": {
+          "type": "string"
+        },
+        "write_model": {
+          "type": "string"
+        },
+        "api_key_env": {
+          "type": "string",
+          "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
+        },
+        "base_url": {
+          "anyOf": [
+            {
+              "type": "string",
+              "format": "uri"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "send_diffs": {
+          "default": false,
+          "type": "boolean"
+        },
+        "exclude_paths": {
+          "default": [
+            ".env*",
+            "**/secrets/**"
+          ],
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "max_tokens": {
+          "type": "integer",
+          "exclusiveMinimum": 0,
+          "maximum": 9007199254740991
+        }
+      }
+    },
+    "release": {
+      "default": {},
+      "type": "object",
+      "properties": {
+        "tag_pattern": {
+          "type": "string"
+        },
+        "paths": {
+          "default": [],
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "version_source": {
+          "type": "string",
+          "enum": [
+            "tag",
+            "package_json",
+            "build_number",
+            "date"
+          ]
+        },
+        "prerelease": {
+          "default": {},
+          "type": "object",
+          "properties": {
+            "social": {
+              "default": false,
+              "type": "boolean"
+            },
+            "store": {
+              "default": false,
+              "type": "boolean"
+            }
+          }
+        },
+        "untagged": {
+          "default": {},
+          "type": "object",
+          "properties": {
+            "mode": {
+              "default": "marker",
+              "type": "string",
+              "enum": [
+                "marker",
+                "bundle",
+                "explicit"
+              ]
+            },
+            "marker_ref": {
+              "default": "justshipped/{app}/last",
+              "type": "string"
+            },
+            "version_format": {
+              "default": "YYYY.MM.DD",
+              "type": "string"
+            }
+          }
+        }
+      }
+    },
+    "sources": {
+      "default": [
+        {
+          "plugin": "git"
+        }
+      ],
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "plugin": {
+            "type": "string",
+            "minLength": 1
+          },
+          "id": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "plugin"
+        ],
+        "additionalProperties": {}
+      }
+    },
+    "rules": {
+      "default": {},
+      "type": "object",
+      "properties": {
+        "internal_commit_types": {
+          "default": [
+            "chore",
+            "ci",
+            "test",
+            "docs",
+            "build",
+            "refactor",
+            "style"
+          ],
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "internal_paths": {
+          "default": [],
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "internal_authors": {
+          "default": [
+            "renovate[bot]",
+            "dependabot[bot]"
+          ],
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "labels": {
+          "default": {},
+          "type": "object",
+          "properties": {
+            "public": {
+              "default": "release:public",
+              "type": "string"
+            },
+            "skip": {
+              "default": "release:skip",
+              "type": "string"
+            },
+            "embargo": {
+              "default": "release:embargo",
+              "type": "string"
+            },
+            "security": {
+              "default": "security",
+              "type": "string"
+            }
+          }
+        },
+        "security": {
+          "default": {},
+          "type": "object",
+          "properties": {
+            "paths": {
+              "default": [],
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "line": {
+              "default": "Security improvements.",
+              "type": "string"
+            }
+          }
+        },
+        "min_public_importance": {
+          "default": 2,
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 5
+        },
+        "generic_line": {
+          "default": "Bug fixes and performance improvements.",
+          "type": "string"
+        }
+      }
+    },
+    "outputs": {
+      "default": {},
+      "type": "object",
+      "properties": {
+        "bundle_dir": {
+          "default": "releases",
+          "type": "string"
+        },
+        "languages": {
+          "default": [
+            "en"
+          ],
+          "minItems": 1,
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 2
+          }
+        },
+        "changelog_template": {
+          "type": "string"
+        },
+        "post": {
+          "default": {},
+          "type": "object",
+          "properties": {
+            "min_importance": {
+              "default": 4,
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 5
+            }
+          }
+        },
+        "social": {
+          "default": {},
+          "type": "object",
+          "properties": {
+            "channels": {
+              "default": [],
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "image_templates": {
+              "default": [],
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "store": {
+          "default": {},
+          "type": "object",
+          "properties": {
+            "app_store": {
+              "default": false,
+              "type": "boolean"
+            },
+            "play": {
+              "default": false,
+              "type": "boolean"
+            }
+          }
+        },
+        "feed": {
+          "default": {},
+          "type": "object",
+          "properties": {
+            "json": {
+              "default": false,
+              "type": "boolean"
+            },
+            "rss": {
+              "default": false,
+              "type": "boolean"
+            }
+          }
+        },
+        "email": {
+          "default": false,
+          "type": "boolean"
+        },
+        "credits": {
+          "default": {},
+          "type": "object",
+          "properties": {
+            "release_body": {
+              "default": true,
+              "type": "boolean"
+            },
+            "changelog": {
+              "default": false,
+              "type": "boolean"
+            },
+            "social": {
+              "default": false,
+              "type": "boolean"
+            }
+          }
+        },
+        "screenshots": {
+          "type": "object",
+          "properties": {
+            "plugin": {
+              "type": "string",
+              "minLength": 1
+            },
+            "id": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "required": [
+            "plugin"
+          ],
+          "additionalProperties": {}
+        }
+      }
+    },
+    "targets": {
+      "default": [],
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "plugin": {
+            "type": "string",
+            "minLength": 1
+          },
+          "id": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "plugin"
+        ],
+        "additionalProperties": {}
+      }
+    }
+  }
+}

@@ -1,0 +1,75 @@
+// SPDX-License-Identifier: Apache-2.0
+import { describe, expect, it } from "vitest";
+import { Config } from "./config";
+import { ExecRequest, ExecResponse } from "./exec";
+import { ReleaseBundle } from "./release";
+
+describe("Config", () => {
+  it("accepts an empty config and fills defaults (zero-config)", () => {
+    const config = Config.parse({});
+    expect(config.app.audiences).toEqual(["public", "internal"]);
+    expect(config.sources).toEqual([{ plugin: "git" }]);
+    expect(config.rules.labels.embargo).toBe("release:embargo");
+    expect(config.rules.security.line).toBe("Security improvements.");
+    expect(config.outputs.languages).toEqual(["en"]);
+    expect(config.outputs.credits).toEqual({ release_body: true, changelog: false, social: false });
+    expect(config.release.untagged.marker_ref).toBe("justshipped/{app}/last");
+    expect(config.model.send_diffs).toBe(false);
+  });
+
+  it("rejects a secret value where an env var name belongs", () => {
+    const result = Config.safeParse({ model: { api_key_env: "sk-ant-abc123-not-a-name" } });
+    expect(result.success).toBe(false);
+    expect(result.error?.issues[0]?.path).toEqual(["model", "api_key_env"]);
+  });
+
+  it("keeps plugin-specific settings on sources and targets", () => {
+    const config = Config.parse({
+      sources: [{ plugin: "github", repo: "example/pebble", token_env: "GITHUB_TOKEN" }],
+    });
+    expect(config.sources[0]).toMatchObject({ plugin: "github", repo: "example/pebble" });
+  });
+});
+
+describe("ReleaseBundle", () => {
+  const minimal = {
+    schemaVersion: 1,
+    app: "Pebble",
+    version: "1.8.0",
+    range: { from: "v1.7.0", to: "v1.8.0" },
+    generatedAt: "2026-12-01T00:00:00Z",
+    generator: { name: "justshipped", version: "0.0.0" },
+    model: null,
+    changes: [],
+    items: [],
+    genericLine: null,
+    outputs: { changelog: { path: "changelog.md", title: "Pebble 1.8.0" } },
+  };
+
+  it("round-trips through JSON", () => {
+    const parsed = ReleaseBundle.parse(minimal);
+    expect(ReleaseBundle.parse(JSON.parse(JSON.stringify(parsed)))).toEqual(parsed);
+    expect(parsed.prerelease).toBe(false);
+    expect(parsed.overrides).toEqual([]);
+  });
+
+  it("rejects an unknown schema version", () => {
+    expect(ReleaseBundle.safeParse({ ...minimal, schemaVersion: 2 }).success).toBe(false);
+  });
+});
+
+describe("exec protocol", () => {
+  it("parses a request and both response shapes", () => {
+    expect(
+      ExecRequest.parse({
+        protocol: 1,
+        kind: "target",
+        method: "publish",
+        settings: {},
+        payload: {},
+      }).method,
+    ).toBe("publish");
+    expect(ExecResponse.parse({ ok: true, result: 1 }).ok).toBe(true);
+    expect(ExecResponse.parse({ ok: false, error: { message: "nope" } }).ok).toBe(false);
+  });
+});
