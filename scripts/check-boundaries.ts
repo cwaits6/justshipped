@@ -5,7 +5,12 @@ import { readFileSync } from "node:fs";
 import { Glob } from "bun";
 
 const RUNTIME_AGNOSTIC = ["packages/cli/src", "packages/core/src", "packages/sdk/src", "plugins"];
-const BUN_ONLY = [/from\s+["']bun(?::[^"']*)?["']/, /\bBun\./, /import\(\s*["']bun/];
+const BUN_ONLY = [
+  /from\s+["']bun(?::[^"']*)?["']/,
+  /\bimport\s+["']bun(?::[^"']*)?["']/,
+  /\bBun\./,
+  /import\(\s*["']bun/,
+];
 const SPDX = "// SPDX-License-Identifier: Apache-2.0";
 
 const problems: string[] = [];
