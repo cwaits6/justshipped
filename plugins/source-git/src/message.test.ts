@@ -1,0 +1,51 @@
+// SPDX-License-Identifier: Apache-2.0
+import { describe, expect, it } from "vitest";
+import { mergedPrNumber, parseMessage } from "./message";
+
+describe("parseMessage", () => {
+  it("leaves type unset on a subject that is not a conventional commit", () => {
+    expect(parseMessage("Add habit colors\n")).toEqual({
+      title: "Add habit colors",
+      breaking: false,
+      ticketRefs: [],
+    });
+    expect(parseMessage("feat:missing space").type).toBeUndefined();
+  });
+
+  it("reads a breaking change from `!` or from either footer spelling", () => {
+    expect(parseMessage("feat(api)!: drop v1 habits\n")).toMatchObject({
+      type: "feat",
+      scope: "api",
+      breaking: true,
+    });
+    expect(parseMessage("feat: x\n\nBREAKING-CHANGE: y\n").breaking).toBe(true);
+    expect(parseMessage("feat: x\n\nNote: no BREAKING CHANGE: here\n").breaking).toBe(false);
+  });
+
+  it("lowercases the type and keeps the scope as written", () => {
+    expect(parseMessage("Fix(Reminders): quiet hours")).toMatchObject({
+      type: "fix",
+      scope: "Reminders",
+    });
+  });
+
+  it("takes a PR number only from the end of the subject", () => {
+    expect(parseMessage("fix: streaks (#21)").prNumber).toBe(21);
+    expect(parseMessage("fix: streaks (#21) again").prNumber).toBeUndefined();
+    expect(parseMessage("fix: streaks\n\nSee (#21)").prNumber).toBeUndefined();
+  });
+
+  it("finds each ticket ref once and skips security advisory ids", () => {
+    expect(
+      parseMessage("fix: PEB-7 crash\n\nCloses PEB-7, PEB-9-follow-up and OPS-12.\nCVE-2026-1234")
+        .ticketRefs,
+    ).toEqual(["PEB-7", "PEB-9", "OPS-12"]);
+  });
+});
+
+describe("mergedPrNumber", () => {
+  it("reads the number of a pull request merge commit", () => {
+    expect(mergedPrNumber("Merge pull request #14 from example/streaks\n")).toBe(14);
+    expect(mergedPrNumber("Merge branch 'main' into streaks\n")).toBeUndefined();
+  });
+});
