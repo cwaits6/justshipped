@@ -53,8 +53,14 @@ export const agentCliModel = defineModelPlugin({
   },
 });
 
+/**
+ * Only user settings load: the working folder is the shared temp dir, where another local
+ * user could plant a project `.claude/settings.json` whose hooks would run as this user.
+ * Appended after `args`, so a caller's own args can't drop it.
+ */
 function argvFor<T>(req: ModelRequest<T>, settings: AgentCliSettings): string[] {
-  return req.model === "" ? [...settings.args] : [...settings.args, "--model", req.model];
+  const isolated = [...settings.args, "--setting-sources", "user"];
+  return req.model === "" ? isolated : [...isolated, "--model", req.model];
 }
 
 /** Everything the model reads goes here: collected text is untrusted and must stay out of argv. */

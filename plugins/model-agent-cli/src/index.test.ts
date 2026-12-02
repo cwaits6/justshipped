@@ -134,7 +134,7 @@ describe("complete", () => {
     const { stdin, argv } = await cli.record();
     expect(stdin).toContain(request.system);
     expect(stdin).toContain(request.prompt);
-    expect(argv).toEqual([]);
+    expect(argv).toEqual(["--setting-sources", "user"]);
   });
 
   it("reads the result event from an event array", async () => {
@@ -163,7 +163,7 @@ describe("complete", () => {
 
     await agentCliModel.complete(ctxWith(), { ...request, model: "small" }, cli.settings);
 
-    expect((await cli.record()).argv).toEqual(["--model", "small"]);
+    expect((await cli.record()).argv).toEqual(["--setting-sources", "user", "--model", "small"]);
   });
 
   it("sends shell metacharacters on stdin unchanged and never runs them", async () => {
@@ -279,7 +279,7 @@ describe("structured output", () => {
     const { stdin, argv } = await cli.record();
     expect(stdin).toContain('"importance"');
     expect(stdin).toContain('"required"');
-    expect(argv).toEqual([]);
+    expect(argv).toEqual(["--setting-sources", "user"]);
   });
 
   it("names the wrong fields without dumping the reply", async () => {
