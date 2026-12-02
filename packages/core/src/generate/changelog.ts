@@ -12,11 +12,12 @@ export interface ChangelogInput {
   securityLine: string | null;
 }
 
-const SECTIONS: readonly { kind: Item["kind"]; heading: string }[] = [
-  { kind: "new", heading: "New" },
-  { kind: "improved", heading: "Improved" },
-  { kind: "fixed", heading: "Fixed" },
-];
+/** The changelog section each item kind is listed under, in the order sections appear. */
+export const SECTION_HEADINGS: Readonly<Record<Item["kind"], string>> = {
+  new: "New",
+  improved: "Improved",
+  fixed: "Fixed",
+};
 
 /**
  * The built-in changelog template: front matter, then a section per item kind (empty
@@ -25,7 +26,7 @@ const SECTIONS: readonly { kind: Item["kind"]; heading: string }[] = [
 export function renderChangelog(input: ChangelogInput): string {
   const { app, version, date } = input;
   const blocks = [`---\n${stringify({ app, version, date })}---`];
-  for (const { kind, heading } of SECTIONS) {
+  for (const [kind, heading] of Object.entries(SECTION_HEADINGS)) {
     const titles = input.items.filter((item) => item.kind === kind).map((item) => item.title);
     if (titles.length > 0)
       blocks.push(`## ${heading}\n\n${titles.map((t) => `- ${t}`).join("\n")}`);

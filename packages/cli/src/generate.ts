@@ -7,6 +7,7 @@ import {
   type GenerateResult,
   generate,
   ReleaseRangeError,
+  SECTION_HEADINGS,
   SourceError,
 } from "@justshipped/core";
 import { gitSource } from "@justshipped/plugin-source-git";
@@ -37,7 +38,7 @@ export interface Row {
 }
 
 type Change = GenerateResult["bundle"]["changes"][number];
-type ItemKind = GenerateResult["bundle"]["items"][number]["kind"];
+type Item = GenerateResult["bundle"]["items"][number];
 
 const SOURCES = [gitSource];
 
@@ -71,8 +72,6 @@ Options:
   --json             Print one JSON object on stdout
   -h, --help         Show this help
 `;
-
-const SECTION: Record<ItemKind, string> = { new: "New", improved: "Improved", fixed: "Fixed" };
 
 export async function generateCommand(
   args: readonly string[],
@@ -118,7 +117,8 @@ export async function generateCommand(
     return { ...failed, stderr: stderr + failed.stderr };
   }
 
-  const rows = result.bundle.changes.map(toRow);
+  const items = new Map(result.bundle.items.map((item) => [item.id, item]));
+  const rows = result.bundle.changes.map((change) => toRow(change, items));
   const shown = (file: string) => relative(env.cwd, join(result.dir, file));
   const stdout = values.json
     ? `${JSON.stringify(toJson(result, rows, shown))}\n`
@@ -139,24 +139,24 @@ function parse(args: readonly string[]) {
   return { values, range: positionals[0] };
 }
 
-function toRow(change: Change): Row {
+function toRow(change: Change, items: ReadonlyMap<string, Item>): Row {
   const { classification: c } = change;
   return {
     audience: c.audience,
     importance: c.importance,
     decidedBy: c.decidedBy,
-    inNotes: inNotes(change),
+    inNotes: inNotes(change, items),
     title: printable(change.title),
   };
 }
 
-function inNotes(change: Change): string {
+function inNotes(change: Change, items: ReadonlyMap<string, Item>): string {
   const { classification: c } = change;
   if (c.excluded) return "excluded";
   if (c.security) return "security line";
   if (change.folded) return "generic line";
-  if (change.itemId !== undefined) return SECTION[c.kind === "other" ? "improved" : c.kind];
-  return "-";
+  const item = change.itemId === undefined ? undefined : items.get(change.itemId);
+  return item === undefined ? "-" : SECTION_HEADINGS[item.kind];
 }
 
 /**

@@ -24,6 +24,7 @@ export {
   groupWithoutAi,
   itemTitle,
   renderChangelog,
+  SECTION_HEADINGS,
   SourceError,
 } from "./generate";
 export {
