@@ -16,7 +16,6 @@ on:
 permissions:
   contents: write
   pull-requests: write
-  models: read
 
 jobs:
   justshipped:
@@ -28,6 +27,8 @@ jobs:
       - uses: cwaits6/justshipped@v1
         with:
           args: generate
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }} # optional: without a provider key the run is rules-only
 ```
 
 Pin the action to a tag or, better, a commit SHA. Set `version` to pin the executable as well.
@@ -37,7 +38,7 @@ Pin the action to a tag or, better, a commit SHA. Set `version` to pin the execu
 | Input | Default | What it does |
 | --- | --- | --- |
 | `args` | `generate` | Arguments passed to `justshipped`. Split on whitespace; no shell expansion or globbing is applied. |
-| `version` | `latest` | Release to run: `latest`, `v1.2.3`, or `1.2.3`. |
+| `version` | `latest` | Release to run: `latest`, `v1.2.3`, or `1.2.3`. Anything else fails before a download. |
 | `working-directory` | `.` | Directory to run in. |
 | `github-token` | `${{ github.token }}` | Token given to the run as `GITHUB_TOKEN`. |
 
@@ -58,7 +59,8 @@ Other settings, such as an AI provider key, are passed as environment variables 
 | --- | --- |
 | `contents: write` | Pushing the bundle branch and writing the Release body. |
 | `pull-requests: write` | The preview comment on the release PR. |
-| `models: read` | GitHub Models as the AI provider, with no extra secret. Leave it out if you use another provider or `--no-ai`. |
+
+AI needs a provider key secret, such as `ANTHROPIC_API_KEY`, passed as an environment variable on the step. Without one the run is rules-only.
 
 ## Runners
 

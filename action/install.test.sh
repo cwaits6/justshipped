@@ -66,3 +66,22 @@ if run_install "$work/unsupported" Windows ARM64; then die "$case"; fi
 grep -q 'unsupported platform' "$work/out" || die "$case"
 [ ! -e "$work/unsupported" ] || die "$case"
 ok "$case"
+
+# Version checks run before any URL is built, so these never reach the network.
+case="a malformed version is refused before any download"
+# shellcheck disable=SC2016 # literal, never expanded
+for bad in 'v1.2.3/../x' 'v1.2.3;id' 'main' '$(id)' 'v1' 'local'; do
+  if JUSTSHIPPED_VERSION="$bad" JUSTSHIPPED_OS=Linux JUSTSHIPPED_ARCH=X64 \
+    sh "$here/install.sh" resolve >"$work/out" 2>&1; then
+    die "$case ($bad)"
+  fi
+  grep -q 'invalid version' "$work/out" || die "$case ($bad)"
+done
+ok "$case"
+
+case="a plain version gains its v prefix"
+JUSTSHIPPED_VERSION=1.2.3-rc.1 JUSTSHIPPED_OS=Linux JUSTSHIPPED_ARCH=ARM64 \
+  sh "$here/install.sh" resolve >"$work/out" 2>&1 || die "$case"
+grep -qx 'tag=v1.2.3-rc.1' "$work/out" || die "$case"
+grep -qx 'asset=justshipped-linux-arm64' "$work/out" || die "$case"
+ok "$case"

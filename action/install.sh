@@ -16,6 +16,10 @@
 #   JUSTSHIPPED_REPO         owner/name on github.com (default cwaits6/justshipped)
 #   JUSTSHIPPED_RELEASE_DIR  local folder holding the assets, used instead of the network
 set -eu
+# pipefail is POSIX.1-2024; older shells (dash before 0.5.13) lack it, and every
+# pipeline below fails closed on empty output anyway.
+# shellcheck disable=SC3040
+if (set -o pipefail) 2>/dev/null; then set -o pipefail; fi
 
 fail() {
   printf 'justshipped install: %s\n' "$1" >&2
@@ -55,7 +59,7 @@ if [ -n "$release_dir" ]; then
   tag=local
 elif [ "$version" = latest ]; then
   # The redirect of /releases/latest names the tag and needs no API token.
-  url="$(curl -fsSLI --retry 3 -o /dev/null -w '%{url_effective}' "https://github.com/$repo/releases/latest")" ||
+  url="$(curl -fsSLI --proto '=https' --tlsv1.2 --retry 3 -o /dev/null -w '%{url_effective}' "https://github.com/$repo/releases/latest")" ||
     fail "could not look up the latest release of $repo"
   case "$url" in
     */releases/tag/*) tag="${url##*/}" ;;
@@ -68,9 +72,15 @@ else
   esac
 fi
 
-# The tag becomes part of a URL and a cache key.
+# The tag becomes part of a URL and a cache key: releases are tagged vX.Y.Z,
+# optionally with a pre-release suffix ("local" is the test folder).
 case "$tag" in
-  '' | *[!0-9A-Za-z._-]* | *..*) fail "invalid version: $tag" ;;
+  local) [ -n "$release_dir" ] || fail "invalid version: $tag" ;;
+  v[0-9]*.[0-9]*.[0-9]*) ;;
+  *) fail "invalid version: $tag (use latest, v1.2.3 or 1.2.3)" ;;
+esac
+case "$tag" in
+  *[!0-9A-Za-z._-]* | *..*) fail "invalid version: $tag (use latest, v1.2.3 or 1.2.3)" ;;
 esac
 
 if [ "$mode" = resolve ]; then
@@ -89,7 +99,7 @@ fetch() {
   if [ -n "$release_dir" ]; then
     cp "$release_dir/$1" "$tmp/$1" || fail "$1 is not in $release_dir"
   else
-    curl -fsSL --retry 3 -o "$tmp/$1" "https://github.com/$repo/releases/download/$tag/$1" ||
+    curl -fsSL --proto '=https' --tlsv1.2 --retry 3 -o "$tmp/$1" "https://github.com/$repo/releases/download/$tag/$1" ||
       fail "could not download $1 from release $tag of $repo"
   fi
 }
