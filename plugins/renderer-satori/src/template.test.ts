@@ -35,6 +35,37 @@ describe("compileTemplate", () => {
     );
   });
 
+  it("hides the process, the network and the global object from a template", () => {
+    const template = compileTemplate(
+      `${META}
+       export default () => [typeof process, typeof fetch, typeof globalThis, typeof Buffer, typeof Bun];`,
+      "card.tsx",
+    );
+    const brand = {
+      colors: { ink: "#000000", paper: "#ffffff", accent: "#00ff00", primary: "#00ff00" },
+      fonts: { heading: "JetBrains Mono", body: "Inter" },
+    };
+    expect(template.render({ fields: {}, brand })).toEqual([
+      "undefined",
+      "undefined",
+      "undefined",
+      "undefined",
+      "undefined",
+    ]);
+  });
+
+  it("refuses a dynamic import", async () => {
+    const template = compileTemplate(
+      `${META}\nexport default () => import("node:fs");`,
+      "card.tsx",
+    );
+    const brand = {
+      colors: { ink: "#000000", paper: "#ffffff", accent: "#00ff00", primary: "#00ff00" },
+      fonts: { heading: "JetBrains Mono", body: "Inter" },
+    };
+    await expect(template.render({ fields: {}, brand })).rejects.toThrow(/cannot import modules/);
+  });
+
   it("explains a missing or malformed meta, default export, or syntax error", () => {
     expect(() => compileTemplate("export default () => <div />;", "card.tsx")).toThrow(
       /must export meta/,

@@ -35,9 +35,29 @@ export interface Template {
 }
 
 /**
- * Transpiles a template and evaluates it with only `h`, `Fragment` and a module shell in scope.
- * Templates are trusted code from the app's own repository: the narrow scope keeps them
- * self-contained, it is not a sandbox.
+ * Globals a template has no use for: the process, the file system through `require`, and the
+ * network. They are shadowed as `undefined` so a template stays a pure function of its props.
+ */
+const SHADOWED_GLOBALS = [
+  "process",
+  "Buffer",
+  "global",
+  "globalThis",
+  "self",
+  "window",
+  "fetch",
+  "XMLHttpRequest",
+  "WebSocket",
+  "EventSource",
+  "Bun",
+  "Deno",
+] as const;
+
+/**
+ * Transpiles a template and evaluates it with `h`, `Fragment` and a module shell in scope, with
+ * `require` and `import()` refused and the globals in `SHADOWED_GLOBALS` hidden. Templates are
+ * trusted code from the app's own repository: the narrow scope keeps them self-contained, it is
+ * not a sandbox.
  */
 export function compileTemplate(source: string, filename: string): Template {
   let code: string;
@@ -57,7 +77,7 @@ export function compileTemplate(source: string, filename: string): Template {
     throw new Error(`Template ${filename} imports "${name}": templates cannot import modules`);
   };
   try {
-    new Function("h", "Fragment", "exports", "module", "require", code)(
+    new Function("h", "Fragment", "exports", "module", "require", ...SHADOWED_GLOBALS, code)(
       h,
       Fragment,
       module.exports,

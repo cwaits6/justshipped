@@ -12,7 +12,7 @@ Renderer plugin (id `satori`) that turns a template and text fields into a PNG, 
 
 ## Custom templates
 
-`job.template` can be a `.tsx` or `.jsx` path relative to the repo. Templates are trusted code from the app's own repo; they are not sandboxed. A template cannot import modules: `h` and `Fragment` are already in scope.
+`job.template` can be a `.tsx` or `.jsx` path relative to the repo. Templates are trusted code from the app's own repo; they are not sandboxed. A template cannot import modules: `h` and `Fragment` are already in scope, and `process`, `globalThis`, `fetch` and the other I/O globals read as `undefined`.
 
 ```tsx
 export const meta = { id: "pebble-card", width: 1200, height: 630, fields: ["title"] };
