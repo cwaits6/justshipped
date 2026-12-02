@@ -12,7 +12,7 @@ export interface ReleaseTag extends Tag {
 /** Which tags are this app's releases, the version each carries, and their order. */
 export interface TagScheme {
   parse(tag: Tag): ReleaseTag | undefined;
-  /** Negative when `a` is the older release. */
+  /** Negative when `a` is the older release; zero when both carry the same version. */
   compare(a: ReleaseTag, b: ReleaseTag): number;
 }
 
@@ -40,7 +40,7 @@ export function tagScheme(release: Config["release"]): TagScheme {
       if (version === undefined || !isSemver(version)) return undefined;
       return { ...tag, version, prerelease: semver.prerelease(version) !== null };
     },
-    compare: (a, b) => semver.compare(a.version, b.version) || a.name.localeCompare(b.name),
+    compare: (a, b) => semver.compare(a.version, b.version),
   };
 }
 

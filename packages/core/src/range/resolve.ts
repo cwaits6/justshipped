@@ -141,9 +141,12 @@ async function previousTag(
   return newest(scheme, candidates)?.name ?? null;
 }
 
+/** The newest release; among tags of the same version, the last by name, so the pick is stable. */
 function newest(scheme: TagScheme, tags: readonly ReleaseTag[]): ReleaseTag | undefined {
+  const order = (a: ReleaseTag, b: ReleaseTag) =>
+    scheme.compare(a, b) || a.name.localeCompare(b.name);
   return tags.reduce<ReleaseTag | undefined>(
-    (best, tag) => (best === undefined || scheme.compare(tag, best) > 0 ? tag : best),
+    (best, tag) => (best === undefined || order(tag, best) > 0 ? tag : best),
     undefined,
   );
 }

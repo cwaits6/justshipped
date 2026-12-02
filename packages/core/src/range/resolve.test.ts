@@ -173,6 +173,13 @@ describe("resolveRange with releases tagged on the same commit", () => {
     execFileSync("git", ["tag", "v1.0.0", "HEAD~1"], { cwd: dir() });
     execFileSync("git", ["tag", "v1.1.0", "HEAD"], { cwd: dir() });
     execFileSync("git", ["tag", "v1.1.1", "HEAD"], { cwd: dir() });
+    execFileSync("git", ["tag", "1.1.1", "HEAD"], { cwd: dir() });
+  });
+
+  it("does not take a tag of the same version as the start of the range", async () => {
+    for (const to of ["v1.1.1", "1.1.1"]) {
+      expect(await rangeIn(dir(), {}, { to })).toMatchObject({ from: "v1.1.0", to });
+    }
   });
 
   it("diffs against an older release on the same commit", async () => {
