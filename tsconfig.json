@@ -11,5 +11,6 @@
       ]
     }
   },
-  "include": ["packages/*/src/**/*.ts", "plugins/*/src/**/*.ts", "vitest.config.ts"]
+  "include": ["packages/*/src/**/*.ts", "plugins/*/src/**/*.ts", "vitest.config.ts"],
+  "exclude": ["packages/studio-ui"]
 }

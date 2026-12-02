@@ -68,6 +68,7 @@ Order, first decision wins: human overrides, labels, rules, AI. Security changes
 | Language | TypeScript, strict |
 | Runtime | Bun for development and packaging; the core, SDK, plugins, and CLI source also run on Node 22+ (Node 20 reached end of life in April 2026) with web-standard APIs only. Enforced by `check:boundaries`. |
 | Distribution | Single-file executables (linux x64/arm64, darwin x64/arm64, windows x64), npm `justshipped` (with `npx`), Docker image with Chromium |
+| Executables and Action | `binaries.yml` builds the executables when a release is published and uploads them with `SHA256SUMS` to that existing release; it never creates or publishes one. The composite action at the repo root installs them through `action/install.sh`, which refuses to install on a checksum mismatch. |
 | Config | Optional `justshipped.config.yaml`; with no config, values are inferred from the repo |
 | Validation | Zod, with exported JSON Schema for config, `release.json`, and the exec plugin protocol |
 | Studio | Small HTTP server in the CLI plus a React SPA embedded in the executable; no database |
@@ -103,6 +104,18 @@ Order, first decision wins: human overrides, labels, rules, AI. Security changes
 | Reviews | CodeRabbit with path instructions for runtime, untrusted-input, drafts-only, and app-agnostic rules. |
 | Pipeline wiring | Each `generate` stage is a typed function in `packages/core/src/generate` (plus the existing config, range, classify, and bundle modules); the CLI only parses arguments and prints. Until a plugin host exists, the CLI passes the first-party source plugins it bundles into the pipeline, which matches them to `sources` by id. The core never imports a plugin package. |
 | Rules-only output | With no AI, each public change that is not folded, security, or excluded becomes its own item, titled with its conventional description. `release.paths`, each a folder or a glob, is each source's default `paths` setting. |
+| Bundle branch commits | The bundle branch is a history of its own (its first commit has no parent). Each commit is built with git plumbing against a temporary index and pushed without force, so the working tree, the index, `HEAD`, and every other branch are never touched, and a concurrent human edit is never overwritten. Only the bundle's text files are committed. |
 | Linking | When a pull request and the commits it covers are both collected, the pull request is the change that is classified and listed. Each covered commit stays in the bundle, excluded from every output, with rule `covered-by-pr`. A commit is covered when the pull request links it or its squash subject names the pull request. |
 | AI SDK model plugin | One plugin, `ai-sdk`, serves every API provider. Ollama is reached through its OpenAI-compatible `/v1` endpoint; OpenAI through the Responses API. `ctx.fetch` owns retries, so the AI SDK's own retries are off. Provider errors are rebuilt from redacted text and never carry the original error, which holds request headers. |
 | Agent guide | `AGENTS.md` (and `CLAUDE.md` pointing at it). Archon runs can't see `local/`, so tickets and these docs must be self-contained. |
+
+## Studio UI
+
+| Topic | Decision |
+| --- | --- |
+| Package | `packages/studio-ui` (`@justshipped/studio-ui`, private): React and Vite, built to `packages/studio-ui/dist` by `bun run build:ui`. Vite and React stay inside this package. It has its own `tsconfig.json` (DOM and JSX), which the root `typecheck` runs; the root tsconfig excludes it. |
+| Server calls | Only `src/api.ts` calls `fetch`, always with a path relative to the page. Tests mock that module. |
+| No external requests | Inter and JetBrains Mono are committed as woff2 files with their licenses, not downloaded by the build. Images in changelog Markdown are shown as their alt text. A test builds the app and fails on any URL outside a short list of names that are never requested (XML namespaces, addresses in library error messages). |
+| Collected text | Rendered as text or through the Markdown tree with raw HTML dropped; only `http(s)` URLs become links. |
+| Tests | Vitest with Testing Library on jsdom, chosen per file with `// @vitest-environment jsdom`, inside the root Vitest run on Node and Bun. |
+| Views | No router or state library: the view is read from the URL hash (`#/releases/<version>/<tab>`). |

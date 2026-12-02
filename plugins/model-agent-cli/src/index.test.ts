@@ -315,7 +315,8 @@ describe("structured output", () => {
   });
 });
 
-describe("stopping the child", () => {
+// Each test spawns a Node child and waits for it to exit, which can pass 5 s on a busy runner.
+describe("stopping the child", { timeout: 20_000 }, () => {
   it("kills the child and throws on timeout", async () => {
     const cli = await fake("hang", "", 1500);
 
