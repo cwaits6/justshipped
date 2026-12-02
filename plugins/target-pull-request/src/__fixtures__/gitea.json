@@ -1,0 +1,25 @@
+{
+  "repo": { "full_name": "example/pebble", "default_branch": "main" },
+  "branch": {
+    "name": "justshipped/1.4.0",
+    "commit": { "id": "3333333333333333333333333333333333333333" }
+  },
+  "missing": { "message": "The target couldn't be found." },
+  "commit": { "commit": { "sha": "3333333333333333333333333333333333333333" } },
+  "pull": {
+    "number": 12,
+    "state": "open",
+    "title": "WIP: docs: release notes for Pebble 1.4.0",
+    "html_url": "https://git.pebble.example.com/example/pebble/pulls/12",
+    "head": { "ref": "justshipped/1.4.0", "repo": { "full_name": "example/pebble" } },
+    "base": { "ref": "main" }
+  },
+  "otherPull": {
+    "number": 9,
+    "state": "open",
+    "title": "Fix streak count",
+    "html_url": "https://git.pebble.example.com/example/pebble/pulls/9",
+    "head": { "ref": "fix/streaks", "repo": { "full_name": "example/pebble" } },
+    "base": { "ref": "main" }
+  }
+}

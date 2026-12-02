@@ -1,0 +1,168 @@
+// SPDX-License-Identifier: Apache-2.0
+import {
+  type BundleHandle,
+  type Ctx,
+  defineTargetPlugin,
+  EnvVarName,
+  ReleaseBundle,
+} from "@justshipped/sdk";
+import { z } from "zod";
+import { releaseTitle, renderBody } from "./body";
+import { branchName, bundleFiles, readBundleFile, safeVersion } from "./files";
+import { giteaAdapter } from "./hosts/gitea";
+import { githubAdapter } from "./hosts/github";
+import { gitlabAdapter } from "./hosts/gitlab";
+import type { Client, HostAdapter, RepoFile } from "./hosts/types";
+
+const PullRequestTargetSettings = z.object({
+  host: z.enum(["github", "gitlab", "gitea"]),
+  /** `owner/name`; on GitLab the full project path, such as `group/subgroup/name`. */
+  repo: z.string().regex(/^[\w.-]+(\/[\w.-]+)+$/, "Expected owner/name"),
+  /** API root. Defaults to the public GitHub or GitLab API; a Gitea server must set it. */
+  api_url: z.url({ protocol: /^https?$/ }).optional(),
+  /** Name of the env var holding a token. Defaults to GITHUB_TOKEN, GITLAB_TOKEN or GITEA_TOKEN. */
+  token_env: EnvVarName.optional(),
+  /** Branch the pull request targets. Defaults to the repository's default branch. */
+  base: z.string().min(1).optional(),
+  /** Branch the files are committed to. `{version}` is the bundle's version. */
+  branch: z.string().min(1).default("justshipped/{version}"),
+  /** Bundle file → repository path, `{version}` allowed. When absent the whole bundle is committed. */
+  copy: z.record(z.string(), z.string()).optional(),
+  /** Repository folder the whole bundle goes under when `copy` is absent. */
+  bundle_dir: z.string().min(1).default("releases/{version}"),
+});
+type Settings = z.infer<typeof PullRequestTargetSettings>;
+
+const HOSTS = {
+  github: { label: "GitHub", apiUrl: "https://api.github.com", tokenEnv: "GITHUB_TOKEN" },
+  gitlab: { label: "GitLab", apiUrl: "https://gitlab.com/api/v4", tokenEnv: "GITLAB_TOKEN" },
+  gitea: { label: "Gitea", apiUrl: undefined, tokenEnv: "GITEA_TOKEN" },
+} as const;
+
+interface Prepared {
+  bundle: ReleaseBundle;
+  branch: string;
+  base: string | undefined;
+  files: RepoFile[];
+  title: string;
+  body: string;
+  apiUrl: string;
+  tokenEnv: string;
+}
+
+/**
+ * Commits a release bundle to a branch through the host's API and opens a draft pull request
+ * with the changelog and the classification table. A re-run updates the same branch and
+ * description. There is no setting that opens anything but a draft.
+ */
+export const pullRequestTarget = defineTargetPlugin({
+  id: "pull-request",
+  kind: "target",
+  version: "0.0.0",
+  settings: PullRequestTargetSettings,
+  capabilities: { drafts: true, approval: false, media: "none", channels: [] },
+
+  async plan(_ctx, bundle, settings) {
+    const prepared = await prepare(bundle, settings);
+    const { label } = HOSTS[settings.host];
+    const into = prepared.base ?? "the default branch";
+    return {
+      summary: `Draft pull request on ${label} ${settings.repo}: ${prepared.branch} into ${into}`,
+      actions: [
+        `Commit ${prepared.files.length} files to ${prepared.branch}, creating it from ${into} if it is missing`,
+        ...prepared.files.map((file) => `Write ${file.path}`),
+        "Open a draft pull request, or update the description of the one already open",
+      ],
+    };
+  },
+
+  async publish(ctx, bundle, settings) {
+    // Everything local happens first, so a refused path or a missing token sends nothing.
+    const prepared = await prepare(bundle, settings);
+    const host = adapterFor(ctx, settings, prepared);
+    const base = prepared.base ?? branchName(await host.defaultBranch());
+    if (base === prepared.branch) {
+      throw new Error(`branch and base are both ${JSON.stringify(base)}`);
+    }
+
+    const result = await host.commit(prepared.branch, base, prepared.files, prepared.title);
+    if (!result.exists) {
+      ctx.logger.info(
+        `Nothing to commit: ${base} already has these files. No pull request opened.`,
+      );
+      return { links: [], ids: {} };
+    }
+    ctx.logger.debug(
+      result.committed
+        ? `Committed ${prepared.files.length} files to ${prepared.branch}.`
+        : `${prepared.branch} already has these files.`,
+    );
+
+    const open = await host.findOpen(prepared.branch, base);
+    if (open !== undefined) await host.updateBody(open, prepared.body);
+    const pull = open ?? (await host.create(prepared.branch, base, prepared.title, prepared.body));
+    return {
+      links: [{ label: "Draft pull request", url: pull.url }],
+      ids: { pull_request: pull.id, branch: prepared.branch },
+    };
+  },
+});
+
+async function prepare(handle: BundleHandle, settings: Settings): Promise<Prepared> {
+  const apiUrl = (settings.api_url ?? HOSTS[settings.host].apiUrl)?.replace(/\/+$/, "");
+  if (apiUrl === undefined) throw new Error(`host ${settings.host} needs api_url`);
+  const raw = new TextDecoder().decode(await readBundleFile(handle.dir, "release.json"));
+  const bundle = ReleaseBundle.parse(JSON.parse(raw));
+  const version = safeVersion(bundle.version);
+  const changelog = await readBundleFile(handle.dir, bundle.outputs.changelog.path).then(
+    (bytes) => new TextDecoder().decode(bytes),
+    () => undefined,
+  );
+  return {
+    bundle,
+    branch: branchName(settings.branch.replaceAll("{version}", version)),
+    base: settings.base === undefined ? undefined : branchName(settings.base),
+    files: await bundleFiles(handle.dir, bundle.version, settings),
+    title: releaseTitle(bundle),
+    body: renderBody(bundle, changelog),
+    apiUrl,
+    tokenEnv: settings.token_env ?? HOSTS[settings.host].tokenEnv,
+  };
+}
+
+function adapterFor(ctx: Ctx, settings: Settings, prepared: Prepared): HostAdapter {
+  const token = ctx.env(prepared.tokenEnv);
+  if (token === undefined || token === "") {
+    throw new Error(
+      `Set ${prepared.tokenEnv} to a token that can write to ${settings.repo} and open pull requests`,
+    );
+  }
+  const client = (headers: Record<string, string>): Client => ({
+    fetch: ctx.fetch,
+    signal: ctx.signal,
+    apiUrl: prepared.apiUrl,
+    headers,
+    label: HOSTS[settings.host].label,
+  });
+  switch (settings.host) {
+    case "github":
+      return githubAdapter(
+        client({
+          Accept: "application/vnd.github+json",
+          "X-GitHub-Api-Version": "2022-11-28",
+          Authorization: `Bearer ${token}`,
+        }),
+        settings.repo,
+      );
+    case "gitlab":
+      return gitlabAdapter(
+        client({ Accept: "application/json", Authorization: `Bearer ${token}` }),
+        settings.repo,
+      );
+    case "gitea":
+      return giteaAdapter(
+        client({ Accept: "application/json", Authorization: `token ${token}` }),
+        settings.repo,
+      );
+  }
+}

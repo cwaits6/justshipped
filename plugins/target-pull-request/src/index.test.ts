@@ -1,0 +1,142 @@
+// SPDX-License-Identifier: Apache-2.0
+import { afterEach, describe, expect, it } from "vitest";
+import { cleanBundles, fixture, pebbleBundle, recorder, testCtx } from "./__fixtures__/harness";
+import { pullRequestTarget } from "./index";
+
+const parse = (settings: Record<string, unknown>) =>
+  pullRequestTarget.settings.parse({ host: "github", repo: "example/pebble", ...settings });
+const env = { GITHUB_TOKEN: "pebble-test-token" };
+
+afterEach(cleanBundles);
+
+describe("pullRequestTarget", () => {
+  it("is a target that only makes drafts", () => {
+    expect(pullRequestTarget.id).toBe("pull-request");
+    expect(pullRequestTarget.kind).toBe("target");
+    expect(pullRequestTarget.capabilities).toEqual({
+      drafts: true,
+      approval: false,
+      media: "none",
+      channels: [],
+    });
+  });
+
+  it("has defaults for the branch and the bundle folder, and no draft switch", () => {
+    expect(parse({})).toEqual({
+      host: "github",
+      repo: "example/pebble",
+      branch: "justshipped/{version}",
+      bundle_dir: "releases/{version}",
+    });
+    expect(Object.keys(pullRequestTarget.settings.shape)).not.toContain("draft");
+    expect(() => parse({ host: "elsewhere" })).toThrow();
+    expect(() => parse({ repo: "pebble" })).toThrow();
+    expect(() => parse({ token_env: "not a name" })).toThrow();
+    expect(() => parse({ api_url: "file:///etc" })).toThrow();
+  });
+
+  it("plans without a request or a token", async () => {
+    const host = recorder({});
+    const dir = await pebbleBundle();
+    const plan = await pullRequestTarget.plan(
+      testCtx(host.fetch).ctx,
+      { dir },
+      parse({ copy: { "changelog.md": "docs/changelog/{version}.md" } }),
+    );
+    expect(host.requests).toEqual([]);
+    expect(plan.summary).toBe(
+      "Draft pull request on GitHub example/pebble: justshipped/1.4.0 into the default branch",
+    );
+    expect(plan.actions).toContain("Write docs/changelog/1.4.0.md");
+    expect(plan.actions.at(-1)).toMatch(/draft pull request/);
+  });
+
+  it.each([
+    [{ "changelog.md": "../../outside.md" }],
+    [{ "changelog.md": "/etc/outside.md" }],
+    [{ "../release.json": "docs/release.json" }],
+  ])("refuses the copy entry %j before any request", async (copy) => {
+    const host = recorder({});
+    const dir = await pebbleBundle();
+    const { ctx } = testCtx(host.fetch, env);
+    await expect(pullRequestTarget.publish(ctx, { dir }, parse({ copy }))).rejects.toThrow(
+      /Refusing/,
+    );
+    await expect(pullRequestTarget.plan(ctx, { dir }, parse({ copy }))).rejects.toThrow(/Refusing/);
+    expect(host.requests).toEqual([]);
+  });
+
+  it("names the missing token variable and sends nothing", async () => {
+    const host = recorder({});
+    const dir = await pebbleBundle();
+    const settings = parse({ token_env: "PEBBLE_SITE_TOKEN" });
+    for (const value of [{}, { PEBBLE_SITE_TOKEN: "" }]) {
+      await expect(
+        pullRequestTarget.publish(testCtx(host.fetch, value).ctx, { dir }, settings),
+      ).rejects.toThrow(/PEBBLE_SITE_TOKEN/);
+    }
+    expect(host.requests).toEqual([]);
+  });
+
+  it("needs api_url for Gitea and refuses an unusable branch", async () => {
+    const host = recorder({});
+    const dir = await pebbleBundle();
+    const { ctx } = testCtx(host.fetch, env);
+    await expect(pullRequestTarget.publish(ctx, { dir }, parse({ host: "gitea" }))).rejects.toThrow(
+      /api_url/,
+    );
+    await expect(
+      pullRequestTarget.publish(ctx, { dir }, parse({ branch: "notes/../{version}" })),
+    ).rejects.toThrow(/branch name/);
+    await expect(
+      pullRequestTarget.publish(ctx, { dir }, parse({ base: "justshipped/1.4.0" })),
+    ).rejects.toThrow(/both/);
+    expect(host.requests).toEqual([]);
+  });
+
+  it("uses the configured base and keeps the token out of errors", async () => {
+    const data = await fixture("github");
+    const api = "https://api.github.com/repos/example/pebble";
+    const host = recorder({
+      [`GET ${api}/git/ref/heads/justshipped/1.4.0`]: { status: 404, body: {} },
+      [`GET ${api}/git/ref/heads/site`]: { body: data.baseRef },
+      [`GET ${api}/git/commits/1111111111111111111111111111111111111111`]: {
+        status: 403,
+        body: { message: "Resource not accessible\nby integration" },
+      },
+    });
+    const dir = await pebbleBundle();
+    const { ctx, logs } = testCtx(host.fetch, env);
+    const error = await pullRequestTarget
+      .publish(ctx, { dir }, parse({ base: "site" }))
+      .catch((caught: unknown) => caught);
+    expect(String(error)).toContain(
+      `GitHub answered 403 for GET ${api}/git/commits/1111111111111111111111111111111111111111: Resource not accessible by integration`,
+    );
+    expect(String(error)).not.toContain("pebble-test-token");
+    expect(logs.join("\n")).not.toContain("pebble-test-token");
+    expect(host.calls()).not.toContain(`GET ${api}`);
+  });
+
+  it("opens nothing when the base already has the files", async () => {
+    const data = await fixture("github");
+    const api = "https://api.github.com/repos/example/pebble";
+    const host = recorder({
+      [`GET ${api}`]: { body: data.repo },
+      [`GET ${api}/git/ref/heads/justshipped/1.4.0`]: { status: 404, body: {} },
+      [`GET ${api}/git/ref/heads/main`]: { body: data.baseRef },
+      [`GET ${api}/git/commits/1111111111111111111111111111111111111111`]: {
+        body: data.baseCommit,
+      },
+      [`POST ${api}/git/blobs`]: { status: 201, body: data.blob },
+      [`POST ${api}/git/trees`]: { status: 201, body: { sha: "a".repeat(40) } },
+    });
+    const dir = await pebbleBundle();
+    const result = await pullRequestTarget.publish(
+      testCtx(host.fetch, env).ctx,
+      { dir },
+      parse({}),
+    );
+    expect(result).toEqual({ links: [], ids: {} });
+  });
+});
