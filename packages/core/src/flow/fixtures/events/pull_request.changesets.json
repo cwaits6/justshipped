@@ -1,0 +1,36 @@
+{
+  "action": "opened",
+  "number": 42,
+  "pull_request": {
+    "number": 42,
+    "state": "open",
+    "draft": false,
+    "title": "Version Packages",
+    "body": "This PR was opened by the Changesets release GitHub action.",
+    "html_url": "https://github.com/example/pebble/pull/42",
+    "user": { "login": "github-actions[bot]", "type": "Bot" },
+    "labels": [],
+    "merge_commit_sha": "cccccccccccccccccccccccccccccccccccccccc",
+    "head": {
+      "label": "example:changeset-release/main",
+      "ref": "changeset-release/main",
+      "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "repo": { "full_name": "example/pebble", "default_branch": "main" }
+    },
+    "base": {
+      "label": "example:main",
+      "ref": "main",
+      "sha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "repo": { "full_name": "example/pebble", "default_branch": "main" }
+    }
+  },
+  "repository": {
+    "id": 4201,
+    "name": "pebble",
+    "full_name": "example/pebble",
+    "private": false,
+    "default_branch": "main",
+    "html_url": "https://github.com/example/pebble"
+  },
+  "sender": { "login": "pebble-maintainer", "type": "User" }
+}

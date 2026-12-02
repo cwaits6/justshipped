@@ -1,0 +1,14 @@
+{
+  "inputs": { "version": "1.3.0" },
+  "ref": "refs/heads/main",
+  "repository": {
+    "id": 4201,
+    "name": "pebble",
+    "full_name": "example/pebble",
+    "private": false,
+    "default_branch": "main",
+    "html_url": "https://github.com/example/pebble"
+  },
+  "sender": { "login": "pebble-maintainer", "type": "User" },
+  "workflow": ".github/workflows/release-notes.yml"
+}

@@ -14,13 +14,14 @@
   "scripts": {
     "lint": "biome check .",
     "format": "biome format --write .",
-    "typecheck": "tsc -p tsconfig.json && tsc -p tsconfig.scripts.json",
+    "typecheck": "tsc -p tsconfig.json && tsc -p tsconfig.scripts.json && tsc -p packages/studio-ui/tsconfig.json",
     "test": "vitest run",
     "test:bun": "bun --bun vitest run",
     "gen:schemas": "bun scripts/gen-schemas.ts",
     "check:schemas": "bun scripts/gen-schemas.ts --check",
     "check:boundaries": "bun scripts/check-boundaries.ts",
     "build": "bun scripts/build.ts",
+    "build:ui": "bun run --cwd packages/studio-ui build",
     "dev": "bun --conditions=source packages/cli/src/main.ts",
     "verify": "bun run lint && bun run typecheck && bun run check:boundaries && bun run check:schemas && bun run test",
     "check:sdk-consumer": "bun scripts/check-sdk-consumer.ts"

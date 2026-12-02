@@ -1,0 +1,36 @@
+{
+  "action": "opened",
+  "number": 45,
+  "pull_request": {
+    "number": 45,
+    "state": "open",
+    "draft": false,
+    "title": "fix: keep streaks across time zones",
+    "body": "Streaks no longer reset when you travel.",
+    "html_url": "https://github.com/example/pebble/pull/45",
+    "user": { "login": "pebble-maintainer", "type": "User" },
+    "labels": [],
+    "merge_commit_sha": "cccccccccccccccccccccccccccccccccccccccc",
+    "head": {
+      "label": "example:fix/streak-time-zones",
+      "ref": "fix/streak-time-zones",
+      "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "repo": { "full_name": "example/pebble", "default_branch": "main" }
+    },
+    "base": {
+      "label": "example:main",
+      "ref": "main",
+      "sha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "repo": { "full_name": "example/pebble", "default_branch": "main" }
+    }
+  },
+  "repository": {
+    "id": 4201,
+    "name": "pebble",
+    "full_name": "example/pebble",
+    "private": false,
+    "default_branch": "main",
+    "html_url": "https://github.com/example/pebble"
+  },
+  "sender": { "login": "pebble-maintainer", "type": "User" }
+}

@@ -1,0 +1,23 @@
+{
+  "action": "published",
+  "release": {
+    "id": 7001,
+    "tag_name": "v1.2.0",
+    "target_commitish": "main",
+    "name": "v1.2.0",
+    "draft": false,
+    "prerelease": false,
+    "body": "## What's new\n\n- Streak reminders",
+    "html_url": "https://github.com/example/pebble/releases/tag/v1.2.0",
+    "author": { "login": "github-actions[bot]", "type": "Bot" }
+  },
+  "repository": {
+    "id": 4201,
+    "name": "pebble",
+    "full_name": "example/pebble",
+    "private": false,
+    "default_branch": "main",
+    "html_url": "https://github.com/example/pebble"
+  },
+  "sender": { "login": "pebble-maintainer", "type": "User" }
+}
