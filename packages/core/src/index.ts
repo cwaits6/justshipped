@@ -3,4 +3,12 @@
 export { brand } from "./brand";
 export * from "./bundle";
 export { type ClassifyContext, classifyByRules, type RulesClassification } from "./classify/rules";
+export {
+  ConfigError,
+  type InferredValue,
+  type LoadConfigOptions,
+  type LoadedConfig,
+  loadConfig,
+  missingEnv,
+} from "./config";
 export { ExitCode } from "./exit-codes";

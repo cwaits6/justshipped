@@ -41,6 +41,7 @@ bun run verify        # lint + typecheck + boundaries + schema freshness + tests
 bun run test          # Vitest on Node
 bun run test:bun      # Vitest on Bun
 bun run gen:schemas   # after changing any Zod schema in packages/sdk
+bun run dev -- --help # run the CLI from source; no build needed
 bun run build         # Node bundle: packages/cli/dist/justshipped.js
 bun scripts/build.ts --compile bun-linux-x64   # single-file executable in dist/
 ```
