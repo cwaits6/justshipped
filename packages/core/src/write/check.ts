@@ -1,0 +1,313 @@
+// SPDX-License-Identifier: Apache-2.0
+
+export type ViolationKind = "banned" | "glossary" | "length" | "technical";
+
+export interface CheckRules {
+  /** Words that must not appear. Whole-word, case-insensitive. */
+  bannedWords: string[];
+  /** Preferred term -> alternatives that must be replaced by it. */
+  glossary: Record<string, string[]>;
+  /** Limit in user-perceived characters (grapheme clusters). */
+  maxLength?: number;
+  /** Technical-looking tokens that are fine in public text, such as product terms. */
+  allowTokens?: string[];
+}
+
+export interface Violation {
+  kind: ViolationKind;
+  /** One plain sentence a model can act on. */
+  message: string;
+  /** The offending text as it appeared. */
+  match?: string;
+}
+
+interface Hit {
+  index: number;
+  match: string;
+}
+
+const WORD_CHAR = "[\\p{L}\\p{M}\\p{N}_]";
+const NOT_AFTER_WORD = `(?<!${WORD_CHAR})`;
+const NOT_BEFORE_WORD = `(?!${WORD_CHAR})`;
+
+const COMMIT_TYPES = "feat|fix|perf|deps|revert|docs|chore|ci|build|refactor|test|style";
+
+function blank(text: string): string {
+  // Same length and same line breaks, so indexes and line starts stay valid.
+  return text.replace(/[^\n]/g, " ");
+}
+
+function blankRange(text: string, index: number, length: number): string {
+  return (
+    text.slice(0, index) + blank(text.slice(index, index + length)) + text.slice(index + length)
+  );
+}
+
+/** Blank out link targets and URLs: a model cannot reword them, so nothing in them is checked. */
+function maskUrls(text: string): string {
+  return text
+    .replace(
+      /(!?\[[^\]\n]*\])(\((?:[^()\n]|\([^()\n]*\))*\))/g,
+      (_all, label: string, target: string) => label + blank(target),
+    )
+    .replace(/<(?:https?:\/\/|mailto:)[^>\s]+>/gi, (m) => blank(m))
+    .replace(/\b(?:https?:\/\/|www\.)[^\s<>]+/gi, (m) => {
+      const url = m.replace(/[.,;:!?)\]}'"]+$/, "");
+      return blank(url) + m.slice(url.length);
+    });
+}
+
+function oneLine(text: string): string {
+  return text.trim().replace(/\s+/gu, " ");
+}
+
+function termRegex(term: string): RegExp | undefined {
+  const parts = term.split(/\s+/u).filter((part) => part.length > 0);
+  if (parts.length === 0) return undefined;
+  const body = parts.map((part) => part.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("\\s+");
+  return new RegExp(`${NOT_AFTER_WORD}${body}${NOT_BEFORE_WORD}`, "giu");
+}
+
+function findTerm(text: string, term: string): Hit[] {
+  const regex = termRegex(term);
+  if (!regex) return [];
+  return [...text.matchAll(regex)].map((m) => ({
+    index: m.index,
+    match: m[0],
+  }));
+}
+
+function checkBanned(prose: string, bannedWords: readonly string[]): Violation[] {
+  const hits = bannedWords.flatMap((word) => findTerm(prose, word));
+  hits.sort((a, b) => a.index - b.index);
+  const seen = new Set<string>();
+  const violations: Violation[] = [];
+  for (const hit of hits) {
+    const shown = oneLine(hit.match);
+    const key = shown.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    const noun = shown.includes(" ") ? "phrase" : "word";
+    violations.push({
+      kind: "banned",
+      message: `Remove the ${noun} "${shown}".`,
+      match: hit.match,
+    });
+  }
+  return violations;
+}
+
+function checkGlossary(
+  prose: string,
+  glossary: Readonly<Record<string, readonly string[]>>,
+): Violation[] {
+  const found: Array<Hit & { preferred: string }> = [];
+  for (const [rawPreferred, alternatives] of Object.entries(glossary)) {
+    const preferred = oneLine(rawPreferred);
+    if (preferred === "") continue;
+    const preferredHits = findTerm(prose, preferred);
+    for (const alternative of alternatives) {
+      if (oneLine(alternative).toLowerCase() === preferred.toLowerCase()) {
+        continue;
+      }
+      for (const hit of findTerm(prose, alternative)) {
+        // An alternative inside the preferred term ("streak" in "habit streak")
+        // is already correct; reporting it would be impossible to satisfy.
+        const insidePreferred = preferredHits.some(
+          (p) => p.index <= hit.index && hit.index + hit.match.length <= p.index + p.match.length,
+        );
+        if (!insidePreferred) found.push({ ...hit, preferred });
+      }
+    }
+  }
+  found.sort((a, b) => a.index - b.index);
+  const seen = new Set<string>();
+  const violations: Violation[] = [];
+  for (const hit of found) {
+    const shown = oneLine(hit.match);
+    const key = `${shown.toLowerCase()}\n${hit.preferred.toLowerCase()}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    violations.push({
+      kind: "glossary",
+      message: `Replace "${shown}" with "${hit.preferred}".`,
+      match: hit.match,
+    });
+  }
+  return violations;
+}
+
+function countGraphemes(text: string): number {
+  const segmenter = new Intl.Segmenter(undefined, { granularity: "grapheme" });
+  let count = 0;
+  for (const _segment of segmenter.segment(text)) count += 1;
+  return count;
+}
+
+function checkLength(text: string, maxLength: number | undefined): Violation[] {
+  if (maxLength === undefined) return [];
+  const count = countGraphemes(text);
+  if (count <= maxLength) return [];
+  return [
+    {
+      kind: "length",
+      message: `Shorten the text to ${maxLength} characters or fewer; it is ${count} characters long.`,
+    },
+  ];
+}
+
+interface TokenPattern {
+  noun: string;
+  regex: RegExp;
+  /** Narrow a raw regex match to the token, or reject it. */
+  refine?: (match: string) => string | undefined;
+}
+
+const PATH_SEGMENT = "[\\w.@-]+";
+const NOT_AFTER_PATH = "(?<![\\w/.~@-])";
+
+function trimDots(match: string): string {
+  return match.replace(/\.+$/, "");
+}
+
+// Order matters: each hit is blanked before the next pattern runs, so a path
+// is not also reported as the identifiers inside it.
+function tokenPatterns(): TokenPattern[] {
+  return [
+    {
+      noun: "commit prefix",
+      regex: new RegExp(`(?<![\\w-])(?:${COMMIT_TYPES})\\([^()\\n]+\\)!?:`, "g"),
+    },
+    {
+      // A bare type only counts at the start of a line; "we ran a test: it
+      // passed" is ordinary prose.
+      noun: "commit prefix",
+      regex: new RegExp(`(?<=^[ \\t]*(?:[-*+][ \\t]+)?)(?:${COMMIT_TYPES})!?:(?=\\s|$)`, "gm"),
+    },
+    {
+      noun: "file path",
+      regex: new RegExp(
+        `${NOT_AFTER_PATH}(?:\\.{1,2}|~)/${PATH_SEGMENT}(?:/${PATH_SEGMENT})*`,
+        "g",
+      ),
+      refine: trimDots,
+    },
+    {
+      noun: "file path",
+      regex: new RegExp(`${NOT_AFTER_PATH}/${PATH_SEGMENT}(?:/${PATH_SEGMENT})+`, "g"),
+      refine: (match) => {
+        const path = trimDots(match);
+        return path.lastIndexOf("/") > 0 ? path : undefined;
+      },
+    },
+    {
+      noun: "file path",
+      regex: new RegExp(`${NOT_AFTER_PATH}[\\w@-][\\w.@-]*(?:/${PATH_SEGMENT})+`, "g"),
+      refine: (match) => {
+        const path = trimDots(match);
+        return /\/[^/]*\.[A-Za-z][A-Za-z0-9]*$/.test(path) ? path : undefined;
+      },
+    },
+    {
+      noun: "identifier",
+      regex: new RegExp(`${NOT_AFTER_WORD}[A-Za-z0-9]+(?:_[A-Za-z0-9]+)+${NOT_BEFORE_WORD}`, "gu"),
+      refine: (match) => (/[A-Za-z]/.test(match) ? match : undefined),
+    },
+    {
+      // Two or more lowercase letters before the first hump keeps names such
+      // as "iOS" and PascalCase product names out.
+      noun: "identifier",
+      regex: new RegExp(
+        `${NOT_AFTER_WORD}[a-z]{2,}[0-9]*(?:[A-Z][a-z0-9]+)+${NOT_BEFORE_WORD}`,
+        "gu",
+      ),
+    },
+    {
+      noun: "pull request or issue number",
+      regex: /(?<![\w&#])#\d+\b/g,
+    },
+    {
+      // Needs a digit and a letter, so plain words and long numbers pass.
+      noun: "commit hash",
+      regex: new RegExp(`${NOT_AFTER_WORD}[0-9a-f]{7,40}${NOT_BEFORE_WORD}`, "gu"),
+      refine: (match) => (/[0-9]/.test(match) && /[a-f]/.test(match) ? match : undefined),
+    },
+  ];
+}
+
+function checkTechnical(text: string, allowTokens: readonly string[]): Violation[] {
+  const allowed = new Set(allowTokens.map((token) => token.toLowerCase()));
+  const found: Array<Hit & { message: string; token: string }> = [];
+
+  // Code is found before URLs are masked so a backticked URL is still code.
+  let work = text;
+  for (const m of text.matchAll(/```[\s\S]*?```|`[^`\n]+`/g)) {
+    const match = m[0];
+    work = blankRange(work, m.index, match.length);
+    const fenced = match.startsWith("```");
+    found.push({
+      index: m.index,
+      match,
+      token: match.replace(/^`+|`+$/g, "").trim(),
+      message: fenced
+        ? "Remove the code block or say what it does in plain words."
+        : `Remove the code ${match} or say it in plain words.`,
+    });
+  }
+  work = maskUrls(work);
+
+  for (const pattern of tokenPatterns()) {
+    for (const m of work.matchAll(pattern.regex)) {
+      const match = pattern.refine ? pattern.refine(m[0]) : m[0];
+      if (match === undefined) continue;
+      found.push({
+        index: m.index,
+        match,
+        token: match,
+        message: `Remove the ${pattern.noun} "${match}" or say it in plain words.`,
+      });
+    }
+    for (const hit of found) {
+      work = blankRange(work, hit.index, hit.match.length);
+    }
+  }
+
+  found.sort((a, b) => a.index - b.index);
+  const seen = new Set<string>();
+  const violations: Violation[] = [];
+  for (const hit of found) {
+    const key = hit.match.toLowerCase();
+    if (allowed.has(hit.token.toLowerCase()) || seen.has(key)) continue;
+    seen.add(key);
+    violations.push({
+      kind: "technical",
+      message: hit.message,
+      match: hit.match,
+    });
+  }
+  return violations;
+}
+
+/**
+ * Check a piece of public text against the voice rules. Violations come back
+ * grouped by kind (banned, glossary, length, technical), in text order within
+ * a kind, one per distinct match.
+ */
+export function checkText(text: string, rules: CheckRules): Violation[] {
+  const prose = maskUrls(text);
+  return [
+    ...checkBanned(prose, rules.bannedWords),
+    ...checkGlossary(prose, rules.glossary),
+    ...checkLength(text, rules.maxLength),
+    ...checkTechnical(text, rules.allowTokens ?? []),
+  ];
+}
+
+/** The feedback block the rewrite loop sends back to the model. Empty when there is nothing to fix. */
+export function formatViolations(violations: readonly Violation[]): string {
+  if (violations.length === 0) return "";
+  return [
+    "Fix these problems and return the full text again:",
+    ...violations.map((violation) => `- ${violation.message}`),
+  ].join("\n");
+}
