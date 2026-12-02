@@ -170,7 +170,11 @@ export function ChangelogEditor({
                   role="button"
                   tabIndex={0}
                   aria-label={`Edit ${label}`}
-                  onClick={() => startEditing(index, block)}
+                  onClick={(event) => {
+                    // A link in the preview opens the link; it does not also start an edit.
+                    if (event.target instanceof Element && event.target.closest("a")) return;
+                    startEditing(index, block);
+                  }}
                   onKeyDown={(event) => {
                     if (event.target !== event.currentTarget) return;
                     if (event.key !== "Enter" && event.key !== " ") return;

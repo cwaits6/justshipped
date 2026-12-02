@@ -147,3 +147,12 @@ test("a reference link resolves against a definition in another block", () => {
     "https://pebble.example.com/notes",
   );
 });
+
+test("following a link in the preview does not open the editor", async () => {
+  const user = userEvent.setup();
+  renderEditor("See [the guide](https://pebble.example.com/guide) for rest days.\n");
+  await user.click(screen.getByRole("link", { name: "the guide" }));
+  expect(screen.queryByRole("textbox", { name: "Edit paragraph 1" })).toBeNull();
+  await user.click(screen.getByText(/for rest days/));
+  expect(screen.getByRole("textbox", { name: "Edit paragraph 1" })).toBeTruthy();
+});
