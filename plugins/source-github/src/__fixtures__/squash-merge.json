@@ -1,0 +1,88 @@
+{
+  "feat: add streak reminders (#12)": [
+    {
+      "url": "https://api.github.com/repos/example/pebble/pulls/12",
+      "id": 1012,
+      "html_url": "https://github.com/example/pebble/pull/12",
+      "number": 12,
+      "state": "closed",
+      "locked": false,
+      "title": "feat: add streak reminders",
+      "user": {
+        "login": "pebble-maintainer",
+        "id": 501,
+        "type": "User"
+      },
+      "body": "Remind people in the evening before a streak would break.\n\nFixes #9\nCloses PEB-88",
+      "labels": [
+        {
+          "id": 9000,
+          "name": "release:public",
+          "color": "ededed",
+          "default": false
+        },
+        {
+          "id": 9001,
+          "name": "area:reminders",
+          "color": "ededed",
+          "default": false
+        }
+      ],
+      "created_at": "2026-03-02T08:00:00Z",
+      "closed_at": "2026-03-02T12:00:00Z",
+      "merged_at": "2026-03-02T12:00:00Z",
+      "draft": false
+    }
+  ],
+  "fix: stop duplicate reminder notifications (#13)": [
+    {
+      "url": "https://api.github.com/repos/example/pebble/pulls/13",
+      "id": 1013,
+      "html_url": "https://github.com/example/pebble/pull/13",
+      "number": 13,
+      "state": "closed",
+      "locked": false,
+      "title": "fix(reminders): stop duplicate reminder notifications",
+      "user": {
+        "login": "pebble-contributor",
+        "id": 502,
+        "type": "User"
+      },
+      "body": "Closes #10 and resolves #11.",
+      "labels": [],
+      "created_at": "2026-03-02T08:00:00Z",
+      "closed_at": "2026-03-02T12:00:00Z",
+      "merged_at": "2026-03-02T12:00:00Z",
+      "draft": false
+    }
+  ],
+  "docs: explain reminder settings (#15)": [
+    {
+      "url": "https://api.github.com/repos/example/pebble/pulls/15",
+      "id": 1015,
+      "html_url": "https://github.com/example/pebble/pull/15",
+      "number": 15,
+      "state": "closed",
+      "locked": false,
+      "title": "docs: explain reminder settings",
+      "user": {
+        "login": "pebble-maintainer",
+        "id": 501,
+        "type": "User"
+      },
+      "body": null,
+      "labels": [
+        {
+          "id": 9000,
+          "name": "release:skip",
+          "color": "ededed",
+          "default": false
+        }
+      ],
+      "created_at": "2026-03-02T08:00:00Z",
+      "closed_at": "2026-03-02T12:00:00Z",
+      "merged_at": "2026-03-02T12:00:00Z",
+      "draft": false
+    }
+  ]
+}
