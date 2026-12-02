@@ -67,7 +67,8 @@ export async function listTags(cwd: string, reachableFrom?: string): Promise<Tag
     });
 }
 
-function exitCode(error: unknown): unknown {
+/** The exit code of a failed `git` call, or `undefined` when git did not run to an exit. */
+export function exitCode(error: unknown): unknown {
   const cause = error instanceof Error ? error.cause : undefined;
   return cause instanceof Error && "code" in cause ? cause.code : undefined;
 }

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import type { Config } from "@justshipped/sdk";
 import { ReleaseRangeError } from "./errors";
-import { commitOf, git } from "./git";
+import { commitOf, exitCode, git } from "./git";
 
 /** The full marker ref for `app`: `release.untagged.marker_ref` with `{app}` filled in, under `refs/`. */
 export function markerRef(config: Config, app: string): string {
@@ -16,8 +16,12 @@ export function markerRef(config: Config, app: string): string {
 export async function assertMarkerRefName(cwd: string, ref: string): Promise<void> {
   try {
     await git(cwd, ["check-ref-format", ref]);
-  } catch {
-    throw new ReleaseRangeError(`Marker ref ${JSON.stringify(ref)} is not a valid git ref name.`);
+  } catch (error) {
+    // Exit 1 is git rejecting the name; anything else (git missing, no repository) passes through.
+    if (exitCode(error) !== 1) throw error;
+    throw new ReleaseRangeError(`Marker ref ${JSON.stringify(ref)} is not a valid git ref name.`, {
+      cause: error,
+    });
   }
 }
 
