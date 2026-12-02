@@ -182,6 +182,17 @@ export const fixtures = {
     { commit: "feat: add notes to check-ins", paths: ["src/checkins.ts"] },
     { tag: "v2.0.0" },
   ],
+
+  "unusual-text": [
+    { commit: "chore: set up the Pebble project", paths: ["README.md"] },
+    { tag: "v1.0.0" },
+    {
+      commit: `feat(check-ins): say "well done" after a check-in 🎉 $(touch pwned)`,
+      body: "Shows `whoami` and $HOME as plain text.\nKeeps 'single' quotes,\ttabs, and a backslash \\.\n\nRefs PEB-120 🙌",
+      paths: ["src/what's new 🎉.ts", 'docs/"quoted" name.md'],
+    },
+    { tag: "v1.1.0" },
+  ],
 } satisfies Record<string, readonly Step[]>;
 
 export type FixtureName = keyof typeof fixtures;

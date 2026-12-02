@@ -86,6 +86,14 @@ const expected: Record<FixtureName, Inventory> = {
     commits: 8,
     head: "82c1eda398555651e5396acb40b1e1dff2fb41ce",
   },
+  "unusual-text": {
+    tags: [
+      "v1.0.0 chore: set up the Pebble project",
+      `v1.1.0 feat(check-ins): say "well done" after a check-in 🎉 $(touch pwned)`,
+    ],
+    commits: 2,
+    head: "977b36b4c07c7f51739bf6c2dcda83b68d67a43e",
+  },
 };
 
 async function readRepo(repo: FixtureRepo) {
