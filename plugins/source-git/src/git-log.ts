@@ -24,8 +24,8 @@ const FORMAT = "--format=%x00%H%x00%P%x00%an%x00%B";
 
 /*
  * Pins every output-shaping option a user's git config could change: renames would hide the old
- * path, a relative diff would shift paths to the working directory, and colors or signatures
- * would add text to the stream.
+ * path, a relative diff would shift paths to the working directory, ignored submodules would drop
+ * submodule bumps, and colors or signatures would add text to the stream.
  */
 function logArgs(range: Range): string[] {
   return [
@@ -35,6 +35,7 @@ function logArgs(range: Range): string[] {
     "--root",
     "--no-renames",
     "--no-relative",
+    "--ignore-submodules=none",
     "--diff-merges=off",
     "--no-color",
     "--no-show-signature",
