@@ -65,8 +65,7 @@ clone:
 steps:
   - name: justshipped
     image: ghcr.io/cwaits6/justshipped:1.2.3
-    # Woodpecker runs the commands in a shell of its own.
-    entrypoint: ["/bin/sh", "-c"]
+    # Woodpecker runs the commands in a shell of its own, in place of the image's entrypoint.
     commands:
       - justshipped generate
     environment:
