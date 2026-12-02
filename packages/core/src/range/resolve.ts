@@ -116,7 +116,10 @@ function tagAt(
 }
 
 function refName(tags: readonly Tag[], ref: string, commit: string): string {
-  return tags.some((tag) => tag.name === ref && tag.commit === commit) ? ref : commit;
+  const tag = tags.find(
+    (tag) => (tag.name === ref || `refs/tags/${tag.name}` === ref) && tag.commit === commit,
+  );
+  return tag?.name ?? commit;
 }
 
 /**
@@ -238,7 +241,12 @@ async function packageJsonVersion(cwd: string, commit: string): Promise<Version>
 
 /** Uses the commit's date, not today's, so re-running for the same commit gives the same version. */
 async function commitDate(cwd: string, commit: string, format: string): Promise<string> {
-  const seconds = Number((await git(cwd, ["show", "--no-patch", "--format=%ct", commit])).trim());
+  const seconds = Number(
+    (await git(cwd, ["show", "--no-patch", "--no-show-signature", "--format=%ct", commit])).trim(),
+  );
+  if (!Number.isFinite(seconds)) {
+    throw new ReleaseRangeError(`Could not read the commit date of ${commit}.`);
+  }
   const date = new Date(seconds * 1000);
   const pad = (n: number) => String(n).padStart(2, "0");
   return format

@@ -190,6 +190,12 @@ describe("resolveRange with releases tagged on the same commit", () => {
     });
   });
 
+  it("names a full refs/tags/ start ref by its tag", async () => {
+    expect(
+      await rangeIn(dir(), {}, { from: "refs/tags/v1.0.0", to: "refs/tags/v1.1.0" }),
+    ).toMatchObject({ from: "v1.0.0", to: "v1.1.0" });
+  });
+
   it("uses the tag named by a full refs/tags/ ref", async () => {
     expect(await rangeIn(dir(), {}, { to: "refs/tags/v1.1.0" })).toMatchObject({
       from: "v1.0.0",
