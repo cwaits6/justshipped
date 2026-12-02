@@ -55,12 +55,35 @@ export async function readCommits(
   return parseLog(await runGit(cwd, logArgs(range), signal));
 }
 
+/*
+ * Variables that make git use a repository other than the one found from `cwd`. Git hooks set
+ * some of them, so running inside another repository's hook would read that repository instead.
+ */
+const REPOSITORY_VARIABLES = [
+  "GIT_DIR",
+  "GIT_WORK_TREE",
+  "GIT_COMMON_DIR",
+  "GIT_INDEX_FILE",
+  "GIT_OBJECT_DIRECTORY",
+  "GIT_ALTERNATE_OBJECT_DIRECTORIES",
+  "GIT_IMPLICIT_WORK_TREE",
+  "GIT_PREFIX",
+  "GIT_SHALLOW_FILE",
+  "GIT_GRAFT_FILE",
+];
+
+export function gitEnv(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
+  const copy = { ...env };
+  for (const name of REPOSITORY_VARIABLES) delete copy[name];
+  return copy;
+}
+
 function runGit(cwd: string, args: string[], signal: AbortSignal): Promise<string> {
   return new Promise((resolve, reject) => {
     execFile(
       "git",
       args,
-      { cwd, signal, maxBuffer: MAX_BUFFER, encoding: "utf8" },
+      { cwd, env: gitEnv(process.env), signal, maxBuffer: MAX_BUFFER, encoding: "utf8" },
       (error, stdout, stderr) => {
         if (error === null) resolve(stdout);
         else if (error.name === "AbortError") reject(error);

@@ -151,6 +151,20 @@ describe("gitSource", () => {
     }
   });
 
+  it("reads the repository at cwd even when GIT_DIR points elsewhere", async () => {
+    const other = repos.get("squash-merge");
+    if (other === undefined) throw new Error("Fixture squash-merge was not built");
+    const saved = process.env.GIT_DIR;
+    process.env.GIT_DIR = join(other.dir, ".git");
+    try {
+      const changes = await collect("v-tags", { from: "v1.0.0", to: "v1.1.0" });
+      expect(changes.map(({ title }) => title)).toContain("ci: run tests on every pull request");
+    } finally {
+      if (saved === undefined) delete process.env.GIT_DIR;
+      else process.env.GIT_DIR = saved;
+    }
+  });
+
   it("parses breaking changes, scopes and authors, and does not take CVE ids for tickets", async () => {
     const changes = await collect("noise", { from: "v1.0.0", to: "v2.0.0" });
     const byTitle = new Map(changes.map((change) => [change.title, change]));
