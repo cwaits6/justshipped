@@ -24,7 +24,9 @@ function resvgReady(): Promise<void> {
   return ready;
 }
 
-const REMOTE_URL = /url\(\s*['"]?(?!data:)/i;
+// The space and quote sit inside the lookahead: outside it they backtrack to nothing and a
+// quoted data URL reads as remote.
+const REMOTE_URL = /url\((?!\s*['"]?data:)/i;
 
 /**
  * Satori fetches any image URL it meets. Images must come in as data URLs so a render never
