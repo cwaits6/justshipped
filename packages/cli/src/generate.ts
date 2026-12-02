@@ -164,7 +164,7 @@ function inNotes(change: Change, items: ReadonlyMap<string, Item>): string {
  * overrides could rewrite what the terminal shows, so each becomes a space.
  */
 function printable(text: string): string {
-  return text.replace(/[\p{Cc}‪-‮⁦-⁩]/gu, " ");
+  return text.replace(/[\p{Cc}\u202A-\u202E\u2066-\u2069]/gu, " ");
 }
 
 function toJson(result: GenerateResult, rows: readonly Row[], shown: (file: string) => string) {
