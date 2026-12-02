@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
+import { itemTitle } from "@justshipped/core";
 import { describe, expect, it } from "vitest";
 import { mergedPrNumber, parseMessage } from "./message";
 
@@ -47,5 +48,37 @@ describe("mergedPrNumber", () => {
   it("reads the number of a pull request merge commit", () => {
     expect(mergedPrNumber("Merge pull request #14 from example/streaks\n")).toBe(14);
     expect(mergedPrNumber("Merge branch 'main' into streaks\n")).toBeUndefined();
+  });
+});
+
+describe("conventional subject grammar", () => {
+  // Core's itemTitle strips the prefix with its own pattern (core cannot import this plugin);
+  // both must agree, or a public changelog line keeps `type(scope):`.
+  it.each([
+    "feat: add streaks",
+    "Fix(ui)!: keep the reminder time",
+    "fix(deps): update dependency date-fns to v4.1.1",
+    "chore(release-tools): bump",
+    "feat(habit list): sort by streak",
+    "feat!: drop v1 habits",
+    "feat_x: add colors",
+    "feat-x: add colors",
+    "feat(): add colors",
+    "feat:add colors",
+    "feat:  add colors",
+    "feat : add colors",
+    "1feat: add colors",
+    "feat(a)(b): add colors",
+    "Merge pull request #14 from example/pebble",
+    "Add habit colors",
+  ])("strips the same prefix as core: %s", (title) => {
+    const parsed = parseMessage(title);
+    const prefix =
+      parsed.type === undefined
+        ? ""
+        : `${title.slice(0, parsed.type.length)}${parsed.scope === undefined ? "" : `(${parsed.scope})`}${parsed.breaking ? "!" : ""}: `;
+    expect(title.startsWith(prefix)).toBe(true);
+    const description = title.slice(prefix.length).replace(/\s+/g, " ").trim();
+    expect(itemTitle(title)).toBe(description.charAt(0).toUpperCase() + description.slice(1));
   });
 });
