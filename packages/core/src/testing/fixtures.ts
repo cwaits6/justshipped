@@ -1,0 +1,189 @@
+// SPDX-License-Identifier: Apache-2.0
+
+export interface Person {
+  name: string;
+  email: string;
+}
+
+/**
+ * One step of a fixture's history. Each commit and merge is one hour after the previous one
+ * unless the commit sets `date`. A commit appends its subject to each of `paths` (default
+ * `src/habits.ts`) and writes `files` verbatim.
+ */
+export type Step =
+  | {
+      commit: string;
+      body?: string;
+      paths?: readonly string[];
+      files?: Readonly<Record<string, string>>;
+      author?: Person;
+      date?: string;
+    }
+  | { tag: string }
+  | { branch: string }
+  | { checkout: string }
+  | { merge: string; message: string; body?: string };
+
+const renovate: Person = { name: "renovate[bot]", email: "bot@renovateapp.com" };
+
+function releaseHistory(prefix: "v" | ""): Step[] {
+  return [
+    { commit: "chore: set up the Pebble project", paths: ["README.md"] },
+    { commit: "feat: add daily habit check-ins" },
+    { commit: "fix: keep check-ins after the app restarts" },
+    { commit: "docs: describe check-ins in the README", paths: ["README.md"] },
+    { tag: `${prefix}1.0.0` },
+    { commit: "feat: add a weekly habit summary", paths: ["src/summary.ts"] },
+    { commit: "perf: load habit history faster", paths: ["src/history.ts"] },
+    { commit: "test: cover weekly summary totals", paths: ["test/summary.test.ts"] },
+    { commit: "ci: run tests on every pull request", paths: [".github/workflows/ci.yml"] },
+    { commit: "chore: release 1.1.0", paths: ["CHANGELOG.md"] },
+    { tag: `${prefix}1.1.0` },
+    { commit: "fix: count streaks correctly at midnight", paths: ["src/streaks.ts"] },
+  ];
+}
+
+export const fixtures = {
+  "v-tags": releaseHistory("v"),
+
+  "bare-tags": releaseHistory(""),
+
+  "squash-merge": [
+    { commit: "chore: set up the Pebble project", paths: ["README.md"] },
+    { tag: "v1.0.0" },
+    {
+      commit: "feat: add streak reminders (#12)",
+      body: "Remind people in the evening before a streak would break.\n\nCloses PEB-88",
+      paths: ["src/reminders.ts"],
+    },
+    {
+      commit: "fix: stop duplicate reminder notifications (#13)",
+      body: "Closes PEB-91",
+      paths: ["src/reminders.ts"],
+    },
+    { commit: "docs: explain reminder settings (#15)", paths: ["README.md"] },
+    { tag: "v1.1.0" },
+  ],
+
+  "merge-commits": [
+    { commit: "chore: set up the Pebble project", paths: ["README.md"] },
+    { tag: "v1.0.0" },
+    { branch: "streaks" },
+    { commit: "feat: show the current streak on the home screen", paths: ["src/streaks.ts"] },
+    { commit: "fix: reset the streak after a missed day", paths: ["src/streaks.ts"] },
+    { checkout: "main" },
+    { commit: "fix: keep the habit list in creation order" },
+    {
+      merge: "streaks",
+      message: "Merge pull request #14 from example/streaks",
+      body: "Show streaks on the home screen",
+    },
+    { branch: "reminder-copy" },
+    { commit: "docs: reword the reminder settings help", paths: ["README.md"] },
+    { checkout: "main" },
+    {
+      merge: "reminder-copy",
+      message: "Merge pull request #16 from example/reminder-copy",
+      body: "Reword the reminder settings help",
+    },
+    { tag: "v1.1.0" },
+  ],
+
+  monorepo: [
+    {
+      commit: "chore: set up the Pebble monorepo",
+      paths: ["README.md", "apps/web/src/app.ts", "apps/api/src/server.ts"],
+    },
+    { tag: "web@1.0.0" },
+    { tag: "api/v2.0.0" },
+    { commit: "feat(web): add a habit calendar view", paths: ["apps/web/src/calendar.ts"] },
+    { commit: "fix(api): return habits in creation order", paths: ["apps/api/src/habits.ts"] },
+    {
+      commit: "feat: sync habit edits between web and api",
+      paths: ["apps/web/src/sync.ts", "apps/api/src/sync.ts"],
+    },
+    { tag: "web@1.1.0" },
+    { commit: "perf(api): cache habit lookups", paths: ["apps/api/src/habits.ts"] },
+    { tag: "api/v2.1.0" },
+  ],
+
+  prerelease: [
+    { commit: "chore: set up the Pebble project", paths: ["README.md"] },
+    { commit: "feat: add habit tags", paths: ["src/tags.ts"] },
+    { tag: "v1.7.0" },
+    { commit: "feat: archive habits you no longer track", paths: ["src/archive.ts"] },
+    { tag: "v1.8.0-rc.1" },
+    { commit: "fix: leave archived habits out of reminders", paths: ["src/reminders.ts"] },
+    { tag: "v1.8.0-rc.2" },
+    { commit: "fix: restore archived habits with their history", paths: ["src/archive.ts"] },
+    { tag: "v1.8.0" },
+  ],
+
+  untagged: [
+    {
+      commit: "chore: set up the Pebble project",
+      paths: ["README.md"],
+      date: "2026-04-01T09:00:00Z",
+    },
+    { commit: "feat: add habit colors", date: "2026-04-03T14:30:00Z" },
+    { commit: "fix: save habit colors on edit", date: "2026-04-03T16:00:00Z" },
+    { commit: "feat: add a dark theme", paths: ["src/theme.ts"], date: "2026-04-08T10:15:00Z" },
+    {
+      commit: "fix: raise contrast of the dark theme",
+      paths: ["src/theme.ts"],
+      date: "2026-04-15T11:45:00Z",
+    },
+  ],
+
+  "build-numbers": [
+    {
+      commit: "chore: set up the Pebble mobile app",
+      files: { "package.json": '{\n  "name": "pebble",\n  "version": "2.3.0"\n}\n' },
+    },
+    { commit: "feat: add a home screen widget", paths: ["src/widget.ts"] },
+    { tag: "build-101" },
+    { commit: "fix: refresh the widget after a check-in", paths: ["src/widget.ts"] },
+    { tag: "build-102" },
+  ],
+
+  noise: [
+    {
+      commit: "chore: set up the Pebble project",
+      files: {
+        "README.md": "# Pebble\n",
+        "package.json": '{\n  "name": "pebble",\n  "devDependencies": { "vitest": "5.1.2" }\n}\n',
+      },
+    },
+    { tag: "v1.0.0" },
+    { commit: "test: cover check-ins on leap days", paths: ["test/checkins.test.ts"] },
+    { commit: "ci: cache dependencies in workflows", paths: [".github/workflows/ci.yml"] },
+    {
+      commit: "chore(deps): update dependency vitest to v5.1.3",
+      author: renovate,
+      files: {
+        "package.json": '{\n  "name": "pebble",\n  "devDependencies": { "vitest": "5.1.3" }\n}\n',
+      },
+    },
+    {
+      commit: "chore(deps): update actions/checkout action to v5",
+      author: renovate,
+      paths: [".github/workflows/ci.yml"],
+    },
+    {
+      commit: "fix(auth): patch invite link bypass",
+      body: "Invite links kept working after they expired.\n\nFixes CVE-2026-1234",
+      paths: ["src/invites.ts"],
+    },
+    {
+      commit: "feat!: replace habit points with streak levels",
+      body: "Streak levels reward keeping a habit going.\n\nBREAKING CHANGE: habit points are removed; existing points convert to streak levels.",
+      paths: ["src/levels.ts"],
+    },
+    { commit: "feat: add notes to check-ins", paths: ["src/checkins.ts"] },
+    { tag: "v2.0.0" },
+  ],
+} satisfies Record<string, readonly Step[]>;
+
+export type FixtureName = keyof typeof fixtures;
+
+export const fixtureNames = Object.keys(fixtures) as FixtureName[];
