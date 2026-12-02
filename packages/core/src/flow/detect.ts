@@ -310,7 +310,8 @@ async function firstFound<T>(
 
 function expectedTag(release: Config["release"], version: string): string {
   const pattern = release.tag_pattern;
-  return pattern?.includes("*") ? pattern.replace("*", version) : `v${version}`;
+  // A valid pattern holds one "*"; split and join puts the version there with no replacement syntax.
+  return pattern?.includes("*") ? pattern.split("*").join(version) : `v${version}`;
 }
 
 function isPrerelease(version: string): boolean {

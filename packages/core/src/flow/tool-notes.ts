@@ -13,10 +13,8 @@ export const TOOL_NOTES_MAX = 20_000;
  */
 export function changelogSection(markdown: string, version: string): string | undefined {
   if (version === "") return undefined;
-  const escaped = version.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  const names = new RegExp(`(?<![0-9A-Za-z.])v?${escaped}(?![0-9A-Za-z.+-])`);
   const headings = fromMarkdown(markdown).children.filter((node) => node.type === "heading");
-  const index = headings.findIndex((heading) => names.test(textOf(heading)));
+  const index = headings.findIndex((heading) => namesVersion(textOf(heading), version));
   const heading = headings[index];
   if (heading === undefined) return undefined;
   const next = headings.slice(index + 1).find((later) => later.depth <= heading.depth);
@@ -39,6 +37,26 @@ export interface ReadToolNotesOptions {
 export async function readToolNotes(options: ReadToolNotesOptions): Promise<string | undefined> {
   const markdown = await showFile(options.git, options.ref, options.path ?? "CHANGELOG.md");
   return markdown === undefined ? undefined : changelogSection(markdown, options.version);
+}
+
+const BEFORE_VERSION = /[0-9A-Za-z.]/;
+const AFTER_VERSION = /[0-9A-Za-z.+-]/;
+
+/**
+ * Whether `text` holds `version` as a whole version, with an optional leading "v": `1.2.3`
+ * is named by "v1.2.3" and "[1.2.3]", not by "11.2.3", "1.2.30" or "1.2.3-rc.1". Plain string
+ * search, so the version never becomes part of a regular expression.
+ */
+function namesVersion(text: string, version: string): boolean {
+  for (let at = text.indexOf(version); at !== -1; at = text.indexOf(version, at + 1)) {
+    const start = text[at - 1] === "v" ? at - 1 : at;
+    const before = text[start - 1];
+    const after = text[at + version.length];
+    const opens = before === undefined || !BEFORE_VERSION.test(before);
+    const closes = after === undefined || !AFTER_VERSION.test(after);
+    if (opens && closes) return true;
+  }
+  return false;
 }
 
 function textOf(node: Nodes): string {

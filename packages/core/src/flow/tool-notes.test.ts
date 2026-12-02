@@ -42,6 +42,17 @@ describe("changelogSection", () => {
     expect(changelogSection(CHANGELOG, "9.9.9")).toBeUndefined();
   });
 
+  it("matches a whole version only, with or without a leading v", () => {
+    const markdown = "## 11.2.3\n\n* eleven\n\n## 1.2.30\n\n* thirty\n\n## pebble v1.2.3\n\n* it\n";
+    expect(changelogSection(markdown, "1.2.3")).toBe("* it");
+    expect(changelogSection("## 1.2.3+build.5\n\n* build\n", "1.2.3")).toBeUndefined();
+  });
+
+  it("reads a version as plain text, never as a pattern", () => {
+    expect(changelogSection("## 1x2y3\n\n* other\n", "1.2.3")).toBeUndefined();
+    expect(changelogSection("## 1.2.3\n\n* it\n", ".*")).toBeUndefined();
+  });
+
   it("caps the length", () => {
     const markdown = `## 1.0.0\n\n${"x".repeat(TOOL_NOTES_MAX * 2)}\n`;
     expect(changelogSection(markdown, "1.0.0")).toHaveLength(TOOL_NOTES_MAX);
