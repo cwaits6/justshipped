@@ -7,7 +7,7 @@ const BLOCK_NAME = /^[a-z][a-z0-9_-]*$/;
 
 /**
  * Wraps `value` as JSON in a `<data name="…">` block. Every `<` in the JSON is written as
- * `<`, which parses back to the same value, so collected text can neither close the
+ * `\u003c`, which parses back to the same value, so collected text can neither close the
  * block nor open another one. `name` is a code constant, never collected text.
  */
 export function dataBlock(name: string, value: unknown): string {

@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 import type { Ctx, ModelPlugin, ModelRequest, Usage } from "@justshipped/sdk";
 import type { z } from "zod";
-import type { Stage, TokenBudget } from "./budget";
+import { isValidUsage, type Stage, type TokenBudget } from "./budget";
 import { BudgetExhaustedError, ModelError, ModelOutputError } from "./errors";
+import { dataBlock } from "./prompt";
 
 export interface ModelSession {
   plugin: ModelPlugin;
@@ -36,11 +37,12 @@ function issueLines(error: z.ZodError): string[] {
 }
 
 // Paths only: Zod messages can quote values from the reply, which may echo untrusted input.
+// Paths can too (a record key comes from the reply), so they go in a data block.
 function retryPrompt(prompt: string, error: z.ZodError): string {
   const paths = [
     ...new Set(error.issues.map((issue) => issue.path.map(String).join(".") || "(root)")),
   ].slice(0, MAX_ISSUES);
-  return `${prompt}\n\nYour previous reply did not match the required schema (problems at: ${paths.join(", ")}). Reply again with output that matches the schema exactly.`;
+  return `${prompt}\n\nYour previous reply did not match the required schema. The problems are at these paths:\n${dataBlock("schema_problems", paths)}\nReply again with output that matches the schema exactly.`;
 }
 
 /**
@@ -73,6 +75,12 @@ export async function callModel<T = unknown>(
       throw new ModelError(
         `Model plugin "${plugin.id}" failed during ${stage} (model "${model}").`,
         { cause },
+      );
+    }
+    if (!isValidUsage(result?.usage)) {
+      // Unchecked, a NaN count would keep the budget below its cap forever.
+      throw new ModelError(
+        `Model plugin "${plugin.id}" returned invalid usage during ${stage} (model "${model}").`,
       );
     }
     budget.record(stage, result.usage);

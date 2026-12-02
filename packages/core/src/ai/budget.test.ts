@@ -44,4 +44,20 @@ describe("TokenBudget", () => {
     budget.byStage().classify.input = 99;
     expect(budget.byStage().classify.input).toBe(0);
   });
+
+  it("rejects usage that is not a non-negative finite count", () => {
+    const budget = new TokenBudget(100);
+    expect(() => budget.record("write", { input: Number.NaN, output: 0 })).toThrow(RangeError);
+    expect(() => budget.record("write", { input: 1, output: -1 })).toThrow(RangeError);
+    expect(() =>
+      budget.record("write", { input: 1 } as unknown as { input: number; output: number }),
+    ).toThrow(RangeError);
+    expect(budget.totals()).toEqual({ input: 0, output: 0 });
+  });
+
+  it("rejects an invalid cap", () => {
+    expect(() => new TokenBudget(Number.NaN)).toThrow(RangeError);
+    expect(() => new TokenBudget(-1)).toThrow(RangeError);
+    expect(new TokenBudget(0).exhausted()).toBe(true);
+  });
 });
