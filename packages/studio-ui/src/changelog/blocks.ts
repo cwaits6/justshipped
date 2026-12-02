@@ -25,9 +25,17 @@ export function splitBlocks(source: string): Block[] {
   return blocks;
 }
 
-/** The source with block `index` replaced by `text`; everything around it is kept as is. */
+/**
+ * The source with block `index` replaced by `text`; everything around it is kept as is.
+ * Blank lines around `text` are dropped, but its first line keeps its indentation, which
+ * Markdown reads as syntax (an indented code block).
+ */
 export function replaceBlock(source: string, index: number, text: string): string {
   const block = splitBlocks(source)[index];
   if (!block) throw new RangeError(`No block ${index}`);
-  return source.slice(0, block.start) + text.trim() + source.slice(block.end);
+  return (
+    source.slice(0, block.start) +
+    text.replace(/^(?:[ \t]*\r?\n)+/, "").trimEnd() +
+    source.slice(block.end)
+  );
 }

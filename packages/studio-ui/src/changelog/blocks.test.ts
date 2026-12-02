@@ -28,3 +28,9 @@ test("replaces one block and keeps the rest of the file byte for byte", () => {
 test("rejects a block that does not exist", () => {
   expect(() => replaceBlock(CHANGELOG, 9, "x")).toThrow(RangeError);
 });
+
+test("keeps the indentation of the replacement, which Markdown reads as a code block", () => {
+  const next = replaceBlock(CHANGELOG, 1, "\n    pebble()\n\n");
+  expect(splitBlocks(next)[1]?.node.type).toBe("code");
+  expect(next).toContain("\n    pebble()\n");
+});

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import { toJsxRuntime } from "hast-util-to-jsx-runtime";
+import type { Definition } from "mdast";
 import { toHast } from "mdast-util-to-hast";
 import { type FormEvent, type ReactNode, useMemo, useState } from "react";
 import { Fragment, jsx, jsxs } from "react/jsx-runtime";
@@ -16,9 +17,12 @@ const PRESETS: { label: string; instruction: RegenerateInstruction }[] = [
 /**
  * A block as React elements. Raw HTML in the Markdown is dropped, links are limited to
  * http(s), and images are shown as their alt text so the page never loads from another host.
+ * `definitions` are the document's link definitions, so a reference link in one block resolves
+ * against a definition that sits in another.
  */
-function preview(block: Block): ReactNode {
-  return toJsxRuntime(toHast(block.node), {
+function preview(block: Block, definitions: Definition[]): ReactNode {
+  const children = block.node.type === "definition" ? [block.node] : [block.node, ...definitions];
+  return toJsxRuntime(toHast({ type: "root", children }), {
     Fragment,
     jsx,
     jsxs,
@@ -43,25 +47,41 @@ interface EditorProps {
   /** Bundle-relative path of the changelog file. */
   path: string;
   source: string;
+  /** True when `source` may be older than the file on the server; saving is then held back. */
+  stale?: boolean;
   onChanged: () => Promise<void> | void;
   announce: Announce;
 }
 
-export function ChangelogEditor({ version, path, source, onChanged, announce }: EditorProps) {
+export function ChangelogEditor({
+  version,
+  path,
+  source,
+  stale = false,
+  onChanged,
+  announce,
+}: EditorProps) {
   const blocks = useMemo(() => splitBlocks(source), [source]);
+  const definitions = useMemo(
+    () => blocks.map((block) => block.node).filter((node) => node.type === "definition"),
+    [blocks],
+  );
   const [editing, setEditing] = useState<number>();
   const [draft, setDraft] = useState("");
   const [custom, setCustom] = useState<Record<number, string>>({});
   const [busy, setBusy] = useState(false);
 
-  async function run(action: () => Promise<void>, done: string) {
+  /** Resolves to whether the action went through, so callers keep the input after a failure. */
+  async function run(action: () => Promise<void>, done: string): Promise<boolean> {
     setBusy(true);
     try {
       await action();
       await onChanged();
       announce(done);
+      return true;
     } catch (error) {
       announce(`Could not save: ${errorMessage(error)}`);
+      return false;
     } finally {
       setBusy(false);
     }
@@ -73,8 +93,12 @@ export function ChangelogEditor({ version, path, source, onChanged, announce }: 
   }
 
   async function save(index: number) {
-    await run(() => putFile(version, path, replaceBlock(source, index, draft)), "Saved.");
-    setEditing(undefined);
+    const saved = await run(
+      () => putFile(version, path, replaceBlock(source, index, draft)),
+      "Saved.",
+    );
+    // Another paragraph may have been opened while this one was saving; leave that one open.
+    if (saved) setEditing((current) => (current === index ? undefined : current));
   }
 
   function rewrite(index: number, instruction: RegenerateInstruction) {
@@ -88,15 +112,24 @@ export function ChangelogEditor({ version, path, source, onChanged, announce }: 
     event.preventDefault();
     const instruction = custom[index]?.trim();
     if (!instruction) return;
-    void rewrite(index, instruction).then(() =>
-      setCustom((current) => ({ ...current, [index]: "" })),
-    );
+    void rewrite(index, instruction).then((rewritten) => {
+      if (!rewritten) return;
+      // Keep an instruction typed while this one was running.
+      setCustom((current) =>
+        current[index]?.trim() === instruction ? { ...current, [index]: "" } : current,
+      );
+    });
   }
 
   return (
     <section aria-labelledby="changelog-title">
       <h2 id="changelog-title">Changelog</h2>
       <p className="hint">Click a paragraph, or press Enter on it, to edit it.</p>
+      {stale && (
+        <p className="error">
+          This text may be out of date. Load the release again before saving or rewriting.
+        </p>
+      )}
       {blocks.length === 0 && <p className="empty">The changelog is empty.</p>}
       <ol className="blocks">
         {blocks.map((block, index) => {
@@ -120,7 +153,7 @@ export function ChangelogEditor({ version, path, source, onChanged, announce }: 
                     <button
                       type="button"
                       className="primary"
-                      disabled={busy}
+                      disabled={busy || stale}
                       onClick={() => void save(index)}
                     >
                       Save
@@ -145,7 +178,7 @@ export function ChangelogEditor({ version, path, source, onChanged, announce }: 
                     startEditing(index, block);
                   }}
                 >
-                  {preview(block)}
+                  {preview(block, definitions)}
                 </div>
               )}
               <div className="actions">
@@ -153,7 +186,7 @@ export function ChangelogEditor({ version, path, source, onChanged, announce }: 
                   <button
                     key={instruction}
                     type="button"
-                    disabled={busy}
+                    disabled={busy || stale}
                     aria-label={`${name}: ${label}`}
                     onClick={() => void rewrite(index, instruction)}
                   >
@@ -170,7 +203,7 @@ export function ChangelogEditor({ version, path, source, onChanged, announce }: 
                       setCustom((current) => ({ ...current, [index]: event.target.value }))
                     }
                   />
-                  <button type="submit" disabled={busy} aria-label={`Rewrite ${label}`}>
+                  <button type="submit" disabled={busy || stale} aria-label={`Rewrite ${label}`}>
                     Rewrite
                   </button>
                 </form>

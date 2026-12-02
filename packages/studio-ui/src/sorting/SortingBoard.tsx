@@ -19,19 +19,28 @@ const DRAG_TYPE = "application/x-justshipped-change";
 interface BoardProps {
   version: string;
   release: ReleaseBundle;
+  /** True when an override was saved and the text has not been rewritten since. */
+  pendingRewrite: boolean;
+  onPendingRewrite: (pending: boolean) => void;
   /** Reloads the bundle after a change. */
   onChanged: () => Promise<void> | void;
   announce: Announce;
 }
 
-export function SortingBoard({ version, release, onChanged, announce }: BoardProps) {
+export function SortingBoard({
+  version,
+  release,
+  pendingRewrite,
+  onPendingRewrite,
+  onChanged,
+  announce,
+}: BoardProps) {
   const [open, setOpen] = useState<Record<Column, boolean>>({
     public: true,
     folded: true,
     internal: false,
     excluded: false,
   });
-  const [dirty, setDirty] = useState(false);
   const [busy, setBusy] = useState(false);
   const [over, setOver] = useState<Column>();
   const [focusId, setFocusId] = useState<string>();
@@ -48,7 +57,7 @@ export function SortingBoard({ version, release, onChanged, announce }: BoardPro
     setBusy(true);
     try {
       await patchOverrides(version, patch);
-      setDirty(true);
+      onPendingRewrite(true);
       setFocusId(change.id);
       await onChanged();
       announce(done);
@@ -73,7 +82,7 @@ export function SortingBoard({ version, release, onChanged, announce }: BoardPro
     setBusy(true);
     try {
       await regenerate(version, { target: "all" });
-      setDirty(false);
+      onPendingRewrite(false);
       await onChanged();
       announce("Rewrote the affected text.");
     } catch (error) {
@@ -95,7 +104,7 @@ export function SortingBoard({ version, release, onChanged, announce }: BoardPro
     <section aria-labelledby="sorting-title">
       <div className="toolbar">
         <h2 id="sorting-title">Sorting</h2>
-        {dirty && (
+        {pendingRewrite && (
           <button type="button" className="primary" disabled={busy} onClick={() => void rewrite()}>
             Rewrite affected text
           </button>

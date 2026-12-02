@@ -11,12 +11,13 @@ vi.mock("../api.js");
 
 const onChanged = vi.fn();
 
-function renderEditor(source = CHANGELOG) {
+function renderEditor(source = CHANGELOG, stale = false) {
   render(
     <ChangelogEditor
       version="1.4.0"
       path="en/changelog.md"
       source={source}
+      stale={stale}
       onChanged={onChanged}
       announce={vi.fn()}
     />,
@@ -101,4 +102,48 @@ test("collected text cannot inject markup, scripts, or remote images", () => {
   expect(document.querySelector("img, script")).toBeNull();
   expect(document.querySelector("a")).toBeNull();
   expect(screen.getByText("tap")).toBeTruthy();
+});
+
+test("a failed save keeps the editor open with the typed text", async () => {
+  const user = userEvent.setup();
+  vi.mocked(api.putFile).mockRejectedValue(new Error("disk is full"));
+  renderEditor();
+  await user.click(screen.getByText("Streaks now survive a missed day when you use a rest day."));
+  const box = screen.getByRole("textbox", { name: "Edit paragraph 2" });
+  await user.clear(box);
+  await user.type(box, "Rest days keep your streak.");
+  await user.click(screen.getByRole("button", { name: "Save" }));
+  expect(api.putFile).toHaveBeenCalled();
+  expect(screen.getByRole<HTMLTextAreaElement>("textbox", { name: "Edit paragraph 2" }).value).toBe(
+    "Rest days keep your streak.",
+  );
+});
+
+test("a failed rewrite keeps the custom instruction", async () => {
+  const user = userEvent.setup();
+  vi.mocked(api.regenerate).mockRejectedValue(new Error("model is busy"));
+  renderEditor();
+  const field = screen.getByRole<HTMLInputElement>("textbox", {
+    name: "Custom instruction for paragraph 2",
+  });
+  await user.type(field, "Mention rest days first{Enter}");
+  expect(api.regenerate).toHaveBeenCalled();
+  expect(field.value).toBe("Mention rest days first");
+});
+
+test("saving and rewriting are held back while the text may be out of date", async () => {
+  const user = userEvent.setup();
+  renderEditor(CHANGELOG, true);
+  expect(
+    screen.getByRole<HTMLButtonElement>("button", { name: "Shorter: paragraph 2" }).disabled,
+  ).toBe(true);
+  await user.click(screen.getByText("Streaks now survive a missed day when you use a rest day."));
+  expect(screen.getByRole<HTMLButtonElement>("button", { name: "Save" }).disabled).toBe(true);
+});
+
+test("a reference link resolves against a definition in another block", () => {
+  renderEditor("See the [notes][n] for more.\n\n[n]: https://pebble.example.com/notes\n");
+  expect(screen.getByRole("link", { name: "notes" }).getAttribute("href")).toBe(
+    "https://pebble.example.com/notes",
+  );
 });

@@ -29,8 +29,15 @@ interface Route {
 export function parseRoute(hash: string): Route {
   const [, section, version, tab] = hash.replace(/^#/, "").split("/");
   if (section !== "releases" || !version) return { tab: "sorting" };
+  let decoded: string;
+  try {
+    decoded = decodeURIComponent(version);
+  } catch {
+    // A malformed percent escape names no release: show the list.
+    return { tab: "sorting" };
+  }
   return {
-    version: decodeURIComponent(version),
+    version: decoded,
     tab: TABS.find((candidate) => candidate.id === tab)?.id ?? "sorting",
   };
 }
@@ -66,9 +73,14 @@ export function App() {
 
   return (
     <>
-      <a className="skip-link" href="#main">
+      {/* A button, not a link to #main: the hash is the route, and changing it would leave the release. */}
+      <button
+        type="button"
+        className="skip-link"
+        onClick={() => document.getElementById("main")?.focus()}
+      >
         Skip to content
-      </a>
+      </button>
       <header className="app-header">
         <a href="#/" className="logo-link">
           <img
@@ -114,6 +126,8 @@ interface ReleaseViewProps {
 function ReleaseView({ version, tab, announce }: ReleaseViewProps) {
   const [detail, setDetail] = useState<BundleDetail>();
   const [error, setError] = useState<string>();
+  // Lives here, not in the board, so it survives a visit to another tab.
+  const [pendingRewrite, setPendingRewrite] = useState(false);
 
   const reload = useCallback(async () => {
     try {
@@ -147,12 +161,21 @@ function ReleaseView({ version, tab, announce }: ReleaseViewProps) {
           </a>
         ))}
       </nav>
-      {error && <p className="error">Could not load this release: {error}</p>}
+      {error && (
+        <p className="error">
+          Could not load this release: {error}{" "}
+          <button type="button" onClick={() => void reload()}>
+            Try again
+          </button>
+        </p>
+      )}
       {!detail && !error && <p>Loading…</p>}
       {detail && tab === "sorting" && (
         <SortingBoard
           version={version}
           release={detail.release}
+          pendingRewrite={pendingRewrite}
+          onPendingRewrite={setPendingRewrite}
           onChanged={reload}
           announce={announce}
         />
@@ -162,6 +185,7 @@ function ReleaseView({ version, tab, announce }: ReleaseViewProps) {
           version={version}
           path={changelogPath}
           source={detail.files[changelogPath] ?? ""}
+          stale={error !== undefined}
           onChanged={reload}
           announce={announce}
         />

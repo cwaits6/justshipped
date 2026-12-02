@@ -16,10 +16,13 @@ const announce = vi.fn();
 /** Stands in for the release screen: reloading returns the bundle as the server would now have it. */
 function Harness({ after }: { after?: ReleaseBundle }) {
   const [current, setCurrent] = useState(release);
+  const [pendingRewrite, setPendingRewrite] = useState(false);
   return (
     <SortingBoard
       version="1.4.0"
       release={current}
+      pendingRewrite={pendingRewrite}
+      onPendingRewrite={setPendingRewrite}
       onChanged={() => {
         if (after) setCurrent(after);
       }}

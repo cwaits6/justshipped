@@ -50,3 +50,10 @@ test("offers the zip, pushes to the release, and publishes each target", async (
   const link = await target.findByRole("link", { name: "Release v1.4.0" });
   expect(link.getAttribute("href")).toBe("https://pebble.example.com/releases/v1.4.0");
 });
+
+test("says so when the targets cannot be loaded", async () => {
+  vi.mocked(api.getConfig).mockRejectedValue(new Error("config is unreadable"));
+  render(<ExportPublish version="1.4.0" announce={vi.fn()} />);
+  expect(await screen.findByText("Could not load the targets: config is unreadable")).toBeTruthy();
+  expect(screen.queryByText("Loading targets…")).toBeNull();
+});

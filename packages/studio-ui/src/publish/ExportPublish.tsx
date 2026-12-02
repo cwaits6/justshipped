@@ -18,6 +18,7 @@ interface Props {
 
 export function ExportPublish({ version, announce }: Props) {
   const [targets, setTargets] = useState<string[]>();
+  const [targetsError, setTargetsError] = useState<string>();
   const [commit, setCommit] = useState<string>();
   const [pushing, setPushing] = useState(false);
 
@@ -28,12 +29,12 @@ export function ExportPublish({ version, announce }: Props) {
         if (current) setTargets(config.targets.map((target) => target.id ?? target.plugin));
       })
       .catch((error: unknown) => {
-        if (current) announce(`Could not load the targets: ${errorMessage(error)}`);
+        if (current) setTargetsError(errorMessage(error));
       });
     return () => {
       current = false;
     };
-  }, [announce]);
+  }, []);
 
   async function pushToRelease() {
     setPushing(true);
@@ -76,7 +77,8 @@ export function ExportPublish({ version, announce }: Props) {
       <p className="hint">
         Scheduler targets only create drafts or posts that need approval. Nothing is posted live.
       </p>
-      {targets === undefined && <p>Loading targets…</p>}
+      {targetsError && <p className="error">Could not load the targets: {targetsError}</p>}
+      {targets === undefined && !targetsError && <p>Loading targets…</p>}
       {targets?.length === 0 && <p className="empty">No targets are configured.</p>}
       {targets?.map((id) => (
         <TargetCard key={id} version={version} id={id} announce={announce} />
