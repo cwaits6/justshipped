@@ -212,7 +212,9 @@ describe("resolveRange with no tags", () => {
   });
 
   it("refuses a marker ref that is not a valid ref name", async () => {
-    const error = rangeError(advanceMarker({ cwd: dir(), ref: "justshipped/a..b", to: "HEAD" }));
+    const error = rangeError(
+      advanceMarker({ cwd: dir(), ref: "refs/justshipped/a..b", to: "HEAD" }),
+    );
     expect(await error).toContain("not a valid git ref name");
   });
 

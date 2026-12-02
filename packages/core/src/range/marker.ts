@@ -34,8 +34,7 @@ export interface AdvanceMarkerOptions {
  * the ship stage calls this: generating a bundle must leave the marker where it is.
  */
 export async function advanceMarker({ cwd, ref, to }: AdvanceMarkerOptions): Promise<void> {
-  const name = ref.startsWith("refs/") ? ref : `refs/${ref}`;
-  await assertMarkerRefName(cwd, name);
+  await assertMarkerRefName(cwd, ref);
   const commit = await commitOf(cwd, to, "the marker");
-  await git(cwd, ["update-ref", "--no-deref", name, commit]);
+  await git(cwd, ["update-ref", "--no-deref", ref, commit]);
 }
