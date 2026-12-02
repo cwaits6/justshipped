@@ -42,6 +42,7 @@
         "@types/mdast": "4.0.4",
         "@types/picomatch": "4.0.3",
         "@types/semver": "7.8.0",
+        "zod": "4.6.7",
       },
     },
     "packages/sdk": {
