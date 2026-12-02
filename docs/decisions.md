@@ -103,3 +103,14 @@ Order, first decision wins: human overrides, labels, rules, AI. Security changes
 | Pipeline wiring | Each `generate` stage is a typed function in `packages/core/src/generate` (plus the existing config, range, classify, and bundle modules); the CLI only parses arguments and prints. Until a plugin host exists, the CLI passes the first-party source plugins it bundles into the pipeline, which matches them to `sources` by id. The core never imports a plugin package. |
 | Rules-only output | With no AI, each public change that is not folded, security, or excluded becomes its own item, titled with its conventional description. `release.paths`, each a folder or a glob, is each source's default `paths` setting. |
 | Agent guide | `AGENTS.md` (and `CLAUDE.md` pointing at it). Archon runs can't see `local/`, so tickets and these docs must be self-contained. |
+
+## Studio UI
+
+| Topic | Decision |
+| --- | --- |
+| Package | `packages/studio-ui` (`@justshipped/studio-ui`, private): React and Vite, built to `packages/studio-ui/dist` by `bun run build:ui`. Vite and React stay inside this package. It has its own `tsconfig.json` (DOM and JSX), which the root `typecheck` runs; the root tsconfig excludes it. |
+| Server calls | Only `src/api.ts` calls `fetch`, always with a path relative to the page. Tests mock that module. |
+| No external requests | Inter and JetBrains Mono are committed as woff2 files with their licenses, not downloaded by the build. Images in changelog Markdown are shown as their alt text. A test builds the app and fails on any URL outside a short list of names that are never requested (XML namespaces, addresses in library error messages). |
+| Collected text | Rendered as text or through the Markdown tree with raw HTML dropped; only `http(s)` URLs become links. |
+| Tests | Vitest with Testing Library on jsdom, chosen per file with `// @vitest-environment jsdom`, inside the root Vitest run on Node and Bun. |
+| Views | No router or state library: the view is read from the URL hash (`#/releases/<version>/<tab>`). |
