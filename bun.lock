@@ -111,6 +111,30 @@
         "@types/picomatch": "4.0.3",
       },
     },
+    "plugins/target-mixpost": {
+      "name": "@justshipped/plugin-target-mixpost",
+      "version": "0.0.0",
+      "dependencies": {
+        "@justshipped/sdk": "workspace:*",
+        "zod": "4.6.7",
+      },
+    },
+    "plugins/target-publer": {
+      "name": "@justshipped/plugin-target-publer",
+      "version": "0.0.0",
+      "dependencies": {
+        "@justshipped/sdk": "workspace:*",
+        "zod": "4.6.7",
+      },
+    },
+    "plugins/target-typefully": {
+      "name": "@justshipped/plugin-target-typefully",
+      "version": "0.0.0",
+      "dependencies": {
+        "@justshipped/sdk": "workspace:*",
+        "zod": "4.6.7",
+      },
+    },
   },
   "packages": {
     "@babel/code-frame": ["@babel/code-frame@7.29.17", "", { "dependencies": { "@babel/helper-validator-identifier": "^7.29.17", "js-tokens": "^4.0.0", "picocolors": "^1.1.1" } }, "sha512-IdlVpcDeoDATtN2cfmnVk0A4XJKhu7SlpGuSaiOFdko09YC1MD07WokWUSEdw5R2o4o8VObX2LzViQW6VXnzkA=="],
@@ -156,6 +180,12 @@
     "@justshipped/plugin-source-git": ["@justshipped/plugin-source-git@workspace:plugins/source-git"],
 
     "@justshipped/plugin-source-github": ["@justshipped/plugin-source-github@workspace:plugins/source-github"],
+
+    "@justshipped/plugin-target-mixpost": ["@justshipped/plugin-target-mixpost@workspace:plugins/target-mixpost"],
+
+    "@justshipped/plugin-target-publer": ["@justshipped/plugin-target-publer@workspace:plugins/target-publer"],
+
+    "@justshipped/plugin-target-typefully": ["@justshipped/plugin-target-typefully@workspace:plugins/target-typefully"],
 
     "@justshipped/sdk": ["@justshipped/sdk@workspace:packages/sdk"],
 
