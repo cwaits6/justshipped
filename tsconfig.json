@@ -1,7 +1,15 @@
 {
   "extends": "./tsconfig.base.json",
   "compilerOptions": {
-    "types": ["node"]
+    "types": ["node"],
+    // This dependency of the AI SDK also publishes a "source" condition, which would pull its
+    // TypeScript into this program. Point at its built types instead.
+    "paths": {
+      "eventsource-parser": ["./node_modules/.bun/node_modules/eventsource-parser/dist/index.d.ts"],
+      "eventsource-parser/stream": [
+        "./node_modules/.bun/node_modules/eventsource-parser/dist/stream.d.ts"
+      ]
+    }
   },
   "include": ["packages/*/src/**/*.ts", "plugins/*/src/**/*.ts", "vitest.config.ts"]
 }
