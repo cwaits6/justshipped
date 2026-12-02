@@ -53,7 +53,7 @@ Order, first decision wins: human overrides, labels, rules, AI. Security changes
 
 - Vercel AI SDK with structured output and Zod schemas
 - Providers: Anthropic (default), OpenAI, Google, OpenRouter, Ollama, and GitHub Models inside Actions with no extra secrets
-- A local agent CLI provider is planned after launch
+- A local agent CLI provider, `claude-code`, ships in milestone 2: it runs the user's installed CLI on their own subscription with no API key, sends prompts on stdin, and turns the CLI's tools off. Other agent CLIs come later.
 - `--no-ai` produces usable rules-only output
 - Per-run token cap; estimated cost reported in the preview comment
 - Diffs are not sent by default
