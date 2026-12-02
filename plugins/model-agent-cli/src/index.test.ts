@@ -4,11 +4,12 @@ import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Ctx } from "@justshipped/sdk";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 import { agentCliModel } from "./index";
 
-// Stands in for the agent CLI: records its argv and stdin, then prints a canned reply.
+// Stands in for the agent CLI: records its argv, stdin, and credential variables, then prints a
+// canned reply.
 const FAKE_CLI = `
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -21,9 +22,14 @@ if (mode === "hang") {
   let stdin = "";
   process.stdin.setEncoding("utf8");
   for await (const chunk of process.stdin) stdin += chunk;
-  writeFileSync(join(dir, "record.json"), JSON.stringify({ argv: process.argv.slice(4), stdin }));
+  const credentials = Object.keys(process.env).filter((name) => /^(ANTHROPIC|CLAUDE_CODE)_/.test(name));
+  writeFileSync(
+    join(dir, "record.json"),
+    JSON.stringify({ argv: process.argv.slice(4), stdin, credentials }),
+  );
   if (mode === "fail") {
     process.stderr.write("first problem\\nsecond problem\\n");
+    process.stdout.write(readFileSync(join(dir, "stdout"), "utf8"));
     process.exitCode = 3;
   } else {
     process.stderr.write("a note from the CLI\\n");
@@ -40,6 +46,9 @@ beforeAll(async () => {
   script = join(root, "fake-cli.mjs");
   await writeFile(script, FAKE_CLI);
 });
+afterEach(() => {
+  vi.unstubAllEnvs();
+});
 afterAll(async () => {
   await rm(root, { recursive: true, force: true });
 });
@@ -47,7 +56,7 @@ afterAll(async () => {
 interface Fake {
   dir: string;
   settings: z.infer<typeof agentCliModel.settings>;
-  record(): Promise<{ argv: string[]; stdin: string }>;
+  record(): Promise<{ argv: string[]; stdin: string; credentials: string[] }>;
 }
 
 async function fake(mode: "ok" | "fail" | "hang", stdout = "", timeout_ms = 30_000): Promise<Fake> {
@@ -201,6 +210,36 @@ describe("complete", () => {
       agentCliModel.complete(ctxWith(undefined, debug), request, cli.settings),
     ).rejects.toThrow(/exited with code 3/);
     expect(debug).toEqual(["first problem", "second problem"]);
+  });
+
+  it("adds the reason the CLI printed to a non-zero exit", async () => {
+    const cli = await fake(
+      "fail",
+      JSON.stringify({
+        type: "result",
+        subtype: "success",
+        is_error: true,
+        result: "Not logged in",
+      }),
+    );
+
+    await expect(agentCliModel.complete(ctxWith(), request, cli.settings)).rejects.toThrow(
+      /exited with code 3: .*Not logged in/,
+    );
+  });
+
+  it("keeps API credentials out of the child so the subscription is used", async () => {
+    vi.stubEnv("ANTHROPIC_API_KEY", "placeholder-api-key");
+    vi.stubEnv("ANTHROPIC_AUTH_TOKEN", "placeholder-auth-token");
+    vi.stubEnv("CLAUDE_CODE_OAUTH_TOKEN", "placeholder-oauth-token");
+    const cli = await fake("ok", JSON.stringify(result("ok")));
+
+    await agentCliModel.complete(ctxWith(), request, cli.settings);
+
+    const { credentials } = await cli.record();
+    expect(credentials).toContain("CLAUDE_CODE_OAUTH_TOKEN");
+    expect(credentials).not.toContain("ANTHROPIC_API_KEY");
+    expect(credentials).not.toContain("ANTHROPIC_AUTH_TOKEN");
   });
 
   it("throws when the command cannot be started", async () => {

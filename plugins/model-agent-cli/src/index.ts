@@ -8,6 +8,9 @@ import { extractJson } from "./extract-json";
 
 const MAX_ISSUES = 5;
 
+/** With one of these set, print mode bills the API account instead of the subscription. */
+const API_CREDENTIAL_VARS = ["ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN"];
+
 const AgentCliSettings = z.object({
   command: z.string().min(1).default("claude"),
   /**
@@ -80,6 +83,7 @@ function run(ctx: Ctx, settings: AgentCliSettings, argv: string[], input: string
     // Outside the user's repo, so the CLI does not load that project's instructions.
     const child = spawn(command, argv, {
       cwd: tmpdir(),
+      env: subscriptionEnv(),
       shell: false,
       stdio: ["pipe", "pipe", "pipe"],
     });
@@ -122,7 +126,7 @@ function run(ctx: Ctx, settings: AgentCliSettings, argv: string[], input: string
       settle(() => {
         if (code === 0) resolve(stdout);
         else if (code === null) reject(new Error(`"${command}" was killed by ${signal}`));
-        else reject(new Error(`"${command}" exited with code ${code}`));
+        else reject(new Error(`"${command}" exited with code ${code}${failureDetail(stdout)}`));
       });
     });
 
@@ -130,6 +134,23 @@ function run(ctx: Ctx, settings: AgentCliSettings, argv: string[], input: string
     child.stdin.on("error", () => {});
     child.stdin.end(input);
   });
+}
+
+function subscriptionEnv(): NodeJS.ProcessEnv {
+  const env = { ...process.env };
+  for (const name of API_CREDENTIAL_VARS) delete env[name];
+  return env;
+}
+
+/** A failed run exits non-zero and still prints its reason, such as a missing login, on stdout. */
+function failureDetail(stdout: string): string {
+  if (stdout.trim() === "") return "";
+  try {
+    parseEnvelope(stdout);
+    return "";
+  } catch (error) {
+    return error instanceof Error ? `: ${error.message}` : "";
+  }
 }
 
 function abortError(signal: AbortSignal): Error {
