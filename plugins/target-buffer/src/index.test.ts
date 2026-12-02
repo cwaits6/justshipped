@@ -1,0 +1,336 @@
+// SPDX-License-Identifier: Apache-2.0
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import type { Ctx } from "@justshipped/sdk";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import bufferTarget, { createBufferTarget } from "./index";
+
+const KEY = "buffer-secret-key-value";
+
+interface Recorded {
+  url: string;
+  method: string;
+  authorization: string | null;
+  body: { query: string; variables: { input: Record<string, unknown> } };
+}
+
+type Responder = (request: Recorded, index: number) => Response;
+
+function json(body: unknown, init: ResponseInit = {}): Response {
+  return new Response(JSON.stringify(body), {
+    status: 200,
+    headers: { "content-type": "application/json" },
+    ...init,
+  });
+}
+
+/** Answers like Buffer: a created or edited post, with ids counted up from `post-1`. */
+const succeed: Responder = (request, index) => {
+  const field = request.body.query.includes("editPost") ? "editPost" : "createPost";
+  const id = (request.body.variables.input.id as string | undefined) ?? `post-${index + 1}`;
+  return json({ data: { [field]: { __typename: "PostActionSuccess", post: { id } } } });
+};
+
+function harness(
+  responder: Responder = succeed,
+  env: Record<string, string> = { BUFFER_API_KEY: KEY },
+) {
+  const requests: Recorded[] = [];
+  const logs: string[] = [];
+  const sleeps: number[] = [];
+  const log = (message: string) => void logs.push(message);
+  const ctx: Ctx = {
+    logger: { debug: log, info: log, warn: log, error: log },
+    fetch: (async (input: string | URL | Request, init?: RequestInit) => {
+      const headers = new Headers(init?.headers);
+      const request: Recorded = {
+        url: String(input),
+        method: init?.method ?? "GET",
+        authorization: headers.get("authorization"),
+        body: JSON.parse(String(init?.body)),
+      };
+      requests.push(request);
+      return responder(request, requests.length - 1);
+    }) as typeof fetch,
+    env: (name) => env[name],
+    cwd: "/",
+    signal: new AbortController().signal,
+  };
+  const target = createBufferTarget({
+    sleep: async (ms) => {
+      sleeps.push(ms);
+    },
+  });
+  return { ctx, requests, logs, sleeps, target };
+}
+
+/** Fails on any request that is not a draft save: the drafts-only rule, checked on the wire. */
+function assertDraftOnly(requests: Recorded[]): void {
+  expect(requests.length).toBeGreaterThan(0);
+  for (const request of requests) {
+    expect(request.url).toBe("https://api.buffer.com");
+    expect(request.method).toBe("POST");
+    const mutations = request.body.query.match(/\b\w+(?=\s*\(input:)/g);
+    expect(mutations).toHaveLength(1);
+    expect(["createPost", "editPost"]).toContain(mutations?.[0]);
+    expect(request.body.query).not.toMatch(/deletePost|dueAt|shareNow|shareNext|customScheduled/);
+    const input = request.body.variables.input;
+    expect(input.saveToDraft).toBe(true);
+    expect(input).not.toHaveProperty("dueAt");
+    expect(input).not.toHaveProperty("needsApproval");
+    expect(input).not.toHaveProperty("approvalChange");
+    if (mutations?.[0] === "createPost") {
+      expect(input.mode).toBe("addToQueue");
+    } else {
+      expect(input).not.toHaveProperty("mode");
+      expect(input).not.toHaveProperty("schedulingType");
+    }
+  }
+}
+
+function operation(request: Recorded): string {
+  return request.body.query.includes("editPost(") ? "editPost" : "createPost";
+}
+
+let dir: string;
+
+async function writeBundle(
+  social: { channel: string; path: string; images: string[] }[],
+  files: Record<string, string>,
+): Promise<void> {
+  const release = {
+    schemaVersion: 1,
+    app: "Pebble",
+    version: "1.2.0",
+    range: { from: "v1.1.0", to: "v1.2.0" },
+    generatedAt: "2026-11-30T12:00:00Z",
+    generator: { name: "justshipped", version: "0.0.0" },
+    model: null,
+    changes: [],
+    items: [],
+    genericLine: null,
+    outputs: { changelog: { path: "changelog.md" }, social },
+  };
+  const all = { ...files, "release.json": JSON.stringify(release) };
+  for (const [path, content] of Object.entries(all)) {
+    await mkdir(dirname(join(dir, path)), { recursive: true });
+    await writeFile(join(dir, path), content);
+  }
+}
+
+const X_TEXT = 'Pebble 1.2.0: reminders that keep your "streak" alive. $input }';
+
+async function writePebble(): Promise<void> {
+  await writeBundle(
+    [
+      { channel: "x", path: "social/x.md", images: ["images/hero card.png"] },
+      { channel: "linkedin", path: "social/linkedin.md", images: [] },
+      { channel: "bluesky", path: "social/bluesky.md", images: [] },
+    ],
+    {
+      "social/x.md": `${X_TEXT}\n`,
+      "social/linkedin.md": "Pebble 1.2.0 is out, with reminders.\n",
+      "social/bluesky.md": "Pebble 1.2.0 is out.\n",
+      "images/hero card.png": "png",
+    },
+  );
+}
+
+const channels = { x: "chan-x", linkedin: "chan-li" };
+
+beforeEach(async () => {
+  dir = await mkdtemp(join(tmpdir(), "justshipped-buffer-"));
+});
+afterEach(async () => {
+  await rm(dir, { recursive: true, force: true });
+});
+
+describe("buffer target", () => {
+  it("declares a drafts-only target that links images by address", () => {
+    expect(bufferTarget.id).toBe("buffer");
+    expect(bufferTarget.kind).toBe("target");
+    expect(bufferTarget.capabilities).toEqual({
+      drafts: true,
+      approval: false,
+      media: "url",
+      channels: [],
+    });
+  });
+
+  it("sends only draft requests on a first run, one per mapped channel", async () => {
+    await writePebble();
+    const { ctx, requests, logs, target } = harness();
+    const settings = target.settings.parse({
+      channels,
+      image_base_url: "https://pebble.example.com/releases/1.2.0/",
+    });
+    const result = await target.publish(ctx, { dir }, settings);
+
+    assertDraftOnly(requests);
+    expect(requests.map(operation)).toEqual(["createPost", "createPost"]);
+    expect(requests.map((request) => request.authorization)).toEqual([
+      `Bearer ${KEY}`,
+      `Bearer ${KEY}`,
+    ]);
+    expect(requests[0]?.body.variables.input).toEqual({
+      text: X_TEXT,
+      channelId: "chan-x",
+      schedulingType: "automatic",
+      mode: "addToQueue",
+      saveToDraft: true,
+      assets: [
+        { image: { url: "https://pebble.example.com/releases/1.2.0/images/hero%20card.png" } },
+      ],
+    });
+    // The post text is data: it rides in variables and never reaches the query.
+    expect(requests[0]?.body.query).not.toContain("Pebble");
+    expect(result.ids).toEqual({ x: "post-1", linkedin: "post-2" });
+    expect(result.links).toEqual([
+      { label: "Buffer draft (x)", url: "https://publish.buffer.com" },
+      { label: "Buffer draft (linkedin)", url: "https://publish.buffer.com" },
+    ]);
+    expect(logs.join("\n")).toContain("Skipping bluesky");
+    expect(logs.join("\n")).not.toContain(KEY);
+  });
+
+  it("sends only draft edits on a re-run and creates no duplicate", async () => {
+    await writePebble();
+    const { ctx, requests, target } = harness();
+    const existing = { x: "post-1", linkedin: "post-2" };
+    const settings = target.settings.parse({ channels, existing });
+    const result = await target.publish(ctx, { dir }, settings);
+
+    assertDraftOnly(requests);
+    expect(requests.map(operation)).toEqual(["editPost", "editPost"]);
+    expect(requests[0]?.body.variables.input).toEqual({
+      id: "post-1",
+      text: X_TEXT,
+      saveToDraft: true,
+    });
+    expect(result.ids).toEqual(existing);
+  });
+
+  it("creates a new draft when the recorded one is gone", async () => {
+    await writePebble();
+    const { ctx, requests, logs, target } = harness((request, index) =>
+      operation(request) === "editPost"
+        ? json({ data: { editPost: { __typename: "NotFoundError", message: "Post not found" } } })
+        : succeed(request, index),
+    );
+    const settings = target.settings.parse({ channels: { x: "chan-x" }, existing: { x: "gone" } });
+    const result = await target.publish(ctx, { dir }, settings);
+
+    assertDraftOnly(requests);
+    expect(requests.map(operation)).toEqual(["editPost", "createPost"]);
+    expect(result.ids).toEqual({ x: "post-2" });
+    expect(logs.join("\n")).toContain("no longer exists");
+  });
+
+  it("saves the draft without an image that has no public address, and warns", async () => {
+    await writePebble();
+    const { ctx, requests, logs, target } = harness();
+    await target.publish(ctx, { dir }, target.settings.parse({ channels: { x: "chan-x" } }));
+
+    assertDraftOnly(requests);
+    expect(requests[0]?.body.variables.input.assets).toEqual([]);
+    expect(logs.join("\n")).toContain("images/hero card.png");
+  });
+
+  it("waits as long as Retry-After says on a 429, then sends again", async () => {
+    await writePebble();
+    const { ctx, requests, sleeps, target } = harness((request, index) =>
+      index === 0
+        ? new Response("{}", { status: 429, headers: { "Retry-After": "7" } })
+        : succeed(request, index),
+    );
+    const settings = target.settings.parse({ channels: { linkedin: "chan-li" } });
+    const result = await target.publish(ctx, { dir }, settings);
+
+    expect(sleeps).toEqual([7000]);
+    expect(requests).toHaveLength(2);
+    assertDraftOnly(requests);
+    expect(result.ids).toEqual({ linkedin: "post-2" });
+  });
+
+  it("gives up with a clear error when the rate limit never lifts", async () => {
+    await writePebble();
+    const { ctx, requests, sleeps, target } = harness(
+      () => new Response("{}", { status: 429, headers: { "Retry-After": "2" } }),
+    );
+    const settings = target.settings.parse({ channels: { linkedin: "chan-li" } });
+    await expect(target.publish(ctx, { dir }, settings)).rejects.toThrow(/still rate limiting/);
+    expect(sleeps).toEqual([2000, 2000, 2000]);
+    expect(requests).toHaveLength(4);
+  });
+
+  it("fails without waiting when asked to wait longer than a run should", async () => {
+    await writePebble();
+    const { ctx, sleeps, target } = harness(
+      () => new Response("{}", { status: 429, headers: { "Retry-After": "753" } }),
+    );
+    const settings = target.settings.parse({ channels: { linkedin: "chan-li" } });
+    await expect(target.publish(ctx, { dir }, settings)).rejects.toThrow(/753 seconds/);
+    expect(sleeps).toEqual([]);
+  });
+
+  it("names the env var, never the key, when the key is missing or rejected", async () => {
+    await writePebble();
+    const missing = harness(succeed, {});
+    const settings = missing.target.settings.parse({ channels });
+    await expect(missing.target.publish(missing.ctx, { dir }, settings)).rejects.toThrow(
+      "Set BUFFER_API_KEY to a Buffer API key",
+    );
+    expect(missing.requests).toHaveLength(0);
+
+    for (const responder of [
+      () => new Response("{}", { status: 401 }),
+      () =>
+        json({
+          data: null,
+          errors: [{ message: "Not authorized", extensions: { code: "UNAUTHORIZED" } }],
+        }),
+    ]) {
+      const rejected = harness(responder);
+      const error = await rejected.target.publish(rejected.ctx, { dir }, settings).catch((e) => e);
+      expect(error.message).toBe("Buffer rejected the API key in BUFFER_API_KEY");
+      expect(rejected.logs.join("\n")).not.toContain(KEY);
+    }
+  });
+
+  it("reports a mutation error with the channel", async () => {
+    await writePebble();
+    const { ctx, target } = harness(() =>
+      json({
+        data: { createPost: { __typename: "InvalidInputError", message: "Text is too long" } },
+      }),
+    );
+    await expect(target.publish(ctx, { dir }, target.settings.parse({ channels }))).rejects.toThrow(
+      "Buffer could not save the x draft: Text is too long",
+    );
+  });
+
+  it("plans without touching the network", async () => {
+    await writePebble();
+    const { ctx, requests, target } = harness();
+    const settings = target.settings.parse({ channels, existing: { x: "post-1" } });
+    const plan = await target.plan(ctx, { dir }, settings);
+
+    expect(requests).toHaveLength(0);
+    expect(plan.summary).toBe("2 Buffer draft(s), nothing published");
+    expect(plan.actions).toEqual([
+      "Update Buffer draft post-1 for x",
+      "Create a Buffer draft for linkedin",
+      "Skip bluesky: no Buffer channel id in settings",
+    ]);
+  });
+
+  it("rejects a recorded path that leaves the bundle folder", async () => {
+    await writeBundle([{ channel: "x", path: "../outside.md", images: [] }], {});
+    const { ctx, requests, target } = harness();
+    await expect(target.publish(ctx, { dir }, target.settings.parse({ channels }))).rejects.toThrow(
+      /outside the bundle folder/,
+    );
+    expect(requests).toHaveLength(0);
+  });
+});
