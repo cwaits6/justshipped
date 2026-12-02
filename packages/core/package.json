@@ -9,9 +9,17 @@
     ".": {
       "source": "./src/index.ts",
       "default": "./src/index.ts"
+    },
+    "./testing": {
+      "source": "./src/testing/index.ts",
+      "default": "./src/testing/index.ts"
     }
   },
   "dependencies": {
-    "@justshipped/sdk": "workspace:*"
+    "@justshipped/sdk": "workspace:*",
+    "picomatch": "4.0.7"
+  },
+  "devDependencies": {
+    "@types/picomatch": "4.0.3"
   }
 }
