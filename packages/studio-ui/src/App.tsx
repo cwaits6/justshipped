@@ -192,8 +192,6 @@ function ReleaseView({ version, tab, announce }: ReleaseViewProps) {
       )}
       {detail && tab === "social" && (
         <SocialTab
-          // Remount when the server's text changes, so the cards show the new text.
-          key={detail.release.outputs.social.map((post) => detail.files[post.path]).join("\u0000")}
           version={version}
           release={detail.release}
           files={detail.files}

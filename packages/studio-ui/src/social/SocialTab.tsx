@@ -44,7 +44,9 @@ export function SocialTab({ version, release, files, onChanged, announce }: TabP
       <div className="social-cards">
         {posts.map((post) => (
           <SocialCard
-            key={post.channel}
+            // Remount a card when the server's text for it changes, and only that card, so
+            // saving one post never drops unsaved edits in another.
+            key={`${post.channel}\u0000${files[post.path] ?? ""}`}
             version={version}
             post={post}
             initial={files[post.path] ?? ""}
@@ -67,18 +69,23 @@ interface CardProps {
 
 function SocialCard({ version, post, initial, onChanged, announce }: CardProps) {
   const [text, setText] = useState(initial);
+  const [saving, setSaving] = useState(false);
   const limit = channelLimit(post.channel);
   const count = countCharacters(text);
   const over = limit !== undefined && count > limit;
   const countId = `count-${post.channel}`;
 
   async function save() {
+    setSaving(true);
     try {
       await putFile(version, post.path, text);
-      await onChanged();
       announce(`Saved the ${post.channel} post.`);
+      // Reloading may remount this card with the saved text, so it comes last.
+      await onChanged();
     } catch (error) {
       announce(`Could not save: ${errorMessage(error)}`);
+    } finally {
+      setSaving(false);
     }
   }
 
@@ -120,7 +127,7 @@ function SocialCard({ version, post, initial, onChanged, announce }: CardProps) 
         </figure>
       ))}
       <div className="actions">
-        <button type="button" className="primary" onClick={() => void save()}>
+        <button type="button" className="primary" disabled={saving} onClick={() => void save()}>
           Save
         </button>
         <button type="button" onClick={() => void copy()}>

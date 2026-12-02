@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // @vitest-environment jsdom
-import { cleanup, render, screen, within } from "@testing-library/react";
+import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { useState } from "react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import * as api from "../api.js";
 import { detail } from "../testing/fixtures.js";
@@ -90,4 +91,59 @@ test("shows the image with a download link, and copies and saves the text", asyn
 
   await user.click(screen.getByRole("button", { name: "Re-render images" }));
   expect(api.render).toHaveBeenCalledWith("1.4.0");
+});
+
+test("the count is by grapheme, so an emoji with a skin tone counts once", async () => {
+  const user = userEvent.setup();
+  const card = renderTab();
+  const box = card.getByRole<HTMLTextAreaElement>("textbox", { name: "Post text" });
+  await user.clear(box);
+  await user.click(box);
+  await user.paste("Done \u{1F44D}\u{1F3FD}");
+  expect(card.getByText(/\/ 280/).textContent).toBe("6 / 280");
+});
+
+/** Reloading after a save returns the server's tidied text for X. */
+function SavingHarness() {
+  const [start] = useState(detail);
+  const [files, setFiles] = useState(start.files);
+  return (
+    <SocialTab
+      version="1.4.0"
+      release={start.release}
+      files={files}
+      onChanged={() =>
+        setFiles((current) => ({ ...current, "en/social/x.md": "Saved text for X, tidied." }))
+      }
+      announce={announce}
+    />
+  );
+}
+
+test("saving one post shows the server's text for it and keeps unsaved edits in another", async () => {
+  const user = userEvent.setup();
+  render(<SavingHarness />);
+  const x = within(screen.getByRole("article", { name: "x post" }));
+  const linkedin = within(screen.getByRole("article", { name: "linkedin post" }));
+
+  await user.type(linkedin.getByRole("textbox", { name: "Post text" }), " Draft.");
+  const xBox = x.getByRole("textbox", { name: "Post text" });
+  await user.clear(xBox);
+  await user.type(xBox, "Saved text for X.");
+  await user.click(x.getByRole("button", { name: "Save" }));
+
+  await waitFor(() =>
+    expect(
+      within(screen.getByRole("article", { name: "x post" })).getByRole<HTMLTextAreaElement>(
+        "textbox",
+        { name: "Post text" },
+      ).value,
+    ).toBe("Saved text for X, tidied."),
+  );
+  expect(
+    within(screen.getByRole("article", { name: "linkedin post" })).getByRole<HTMLTextAreaElement>(
+      "textbox",
+      { name: "Post text" },
+    ).value,
+  ).toBe("Pebble 1.4.0 adds rest days and a weekly summary. Draft.");
 });

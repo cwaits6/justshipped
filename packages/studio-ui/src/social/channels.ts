@@ -13,7 +13,14 @@ export function channelLimit(channel: string): number | undefined {
   return LIMITS[channel.toLowerCase()];
 }
 
-/** Length in code points, so an emoji is not counted twice. */
+const graphemes = new Intl.Segmenter(undefined, { granularity: "grapheme" });
+
+/**
+ * Length in grapheme clusters: what a reader sees as one character. A family emoji, a flag,
+ * or a letter with a combining accent each count once.
+ */
 export function countCharacters(text: string): number {
-  return [...text].length;
+  let count = 0;
+  for (const _ of graphemes.segment(text)) count++;
+  return count;
 }
