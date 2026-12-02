@@ -43,7 +43,7 @@ function fakeGit(files: Record<string, string> = {}, changed?: string[]): GitRun
     } else if (args[0] === "diff" && changed !== undefined) {
       return changed.join("\0");
     }
-    throw new GitError(`git ${args[0]} failed`, 128);
+    throw new GitError(`git ${args[0]} failed: fatal: path 'x' does not exist in 'y'`, 128);
   };
 }
 
@@ -137,6 +137,26 @@ describe("pull requests", () => {
       { git },
     );
     expect(result).toMatchObject({ mode: "preview", version: "2.1.0", tag: "web@2.1.0" });
+  });
+
+  it("does not take another package's version for the selected app", async () => {
+    const git = fakeGit(
+      {
+        [`${BASE}:apps/web/package.json`]: '{ "name": "@pebble/web", "version": "2.0.0" }',
+        [`${HEAD}:apps/web/package.json`]: '{ "name": "@pebble/web", "version": "2.0.0" }',
+        [`${BASE}:apps/api/package.json`]: '{ "name": "@pebble/api", "version": "3.0.0" }',
+        [`${HEAD}:apps/api/package.json`]: '{ "name": "@pebble/api", "version": "3.0.1" }',
+      },
+      ["apps/api/package.json"],
+    );
+    const result = await detect(
+      "pull_request",
+      await payload("pull_request.changesets"),
+      { tool: "changesets", paths: ["apps/web"], tag_pattern: "web@*" },
+      { git },
+    );
+    expect(result).toMatchObject({ mode: "none", prNumber: 42 });
+    expect(result.version).toBeUndefined();
   });
 
   it("falls back to package.json at the merge commit in a shallow checkout", async () => {

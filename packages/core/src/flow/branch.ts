@@ -20,10 +20,16 @@ export interface PushBundleOptions {
   path?: string;
   /** Author and committer of the commit. Defaults to git's configured identity. */
   author?: { name: string; email: string };
+  /**
+   * The branch tip the bundle on disk was made from, or `null` when the branch was not there.
+   * When given, a branch that has moved since is refused: committing on top of it would
+   * replace a person's newer edit with the older files on disk.
+   */
+  expectedTip?: string | null;
 }
 
 export interface PushBundleResult {
-  /** The branch tip after the run. */
+  /** The branch tip after the run; pass it as `expectedTip` on the next one. */
   commit: string;
   /** True when the branch did not exist on the remote before. */
   created: boolean;
@@ -35,7 +41,11 @@ export interface PushBundleResult {
 
 /** `justshipped/<version>`, with the version made safe for a ref name. */
 export function bundleBranch(version: string): string {
-  return `${BRANCH_PREFIX}${bundleFolderName(version)}`;
+  // Git refuses ".." inside a ref name and ".lock" at its end.
+  const name = bundleFolderName(version)
+    .replace(/\.{2,}/g, ".")
+    .replace(/\.lock$/, "-lock");
+  return `${BRANCH_PREFIX}${name}`;
 }
 
 /**
@@ -57,6 +67,11 @@ export async function pushBundle(options: PushBundleOptions): Promise<PushBundle
 
   const ref = `refs/heads/${branch}`;
   const tip = await remoteTip(git, remote, ref);
+  if (options.expectedTip !== undefined && (options.expectedTip ?? undefined) !== tip) {
+    throw new Error(
+      `${branch} changed on ${remote} after the bundle was made. Make the bundle again from the branch as it is now.`,
+    );
+  }
   if (tip !== undefined) await git(["fetch", "--quiet", "--no-tags", remote, ref]);
 
   const scratch = await mkdtemp(join(tmpdir(), "justshipped-index-"));

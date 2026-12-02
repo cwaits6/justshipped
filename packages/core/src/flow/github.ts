@@ -72,6 +72,12 @@ export async function upsertComment(options: UpsertCommentOptions): Promise<Upse
     }
     page = nextPage(response.headers.get("link"), api.origin);
   }
+  if (existing === undefined && page !== undefined) {
+    // Our comment may be further on; posting now could add a second one on every run.
+    throw new Error(
+      `Stopped looking for the comment after ${MAX_PAGES} pages of comments, so none was posted.`,
+    );
+  }
 
   const response =
     existing === undefined

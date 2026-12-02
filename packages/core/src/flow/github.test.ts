@@ -89,6 +89,18 @@ describe("upsertComment", () => {
     expect(calls.map((call) => call.method)).toEqual(["GET", "GET", "PATCH"]);
   });
 
+  it("does not post when the search for the comment could not finish", async () => {
+    const calls: string[] = [];
+    const endless = (async (_input: string | URL | Request, init?: RequestInit) => {
+      calls.push(init?.method ?? "GET");
+      const next = `${API}/issues/41/comments?per_page=100&page=${calls.length + 1}`;
+      return new Response("[]", { headers: { link: `<${next}>; rel="next"` } });
+    }) as typeof fetch;
+    await expect(upsertComment({ ...base, fetch: endless })).rejects.toThrow("none was posted");
+    expect(calls).toHaveLength(50);
+    expect(calls).not.toContain("POST");
+  });
+
   it("does not follow a next link to another origin", async () => {
     const { fetch, calls } = fakeFetch({
       [LIST]: { json: [], link: '<https://pebble.example.com/steal>; rel="next"' },

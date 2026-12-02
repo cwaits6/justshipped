@@ -78,10 +78,32 @@ const push = () =>
 
 const lines = (text: string) => text.split("\n").filter((line) => line !== "");
 
+describe("createGitRunner", () => {
+  it("stays in its own repository when the environment points git at another", async () => {
+    const here = (await git(["rev-parse", "--absolute-git-dir"])).trim();
+    vi.stubEnv("GIT_DIR", join(root, "remote.git"));
+    vi.stubEnv("GIT_WORK_TREE", root);
+    try {
+      expect((await createGitRunner(work)(["rev-parse", "--absolute-git-dir"])).trim()).toBe(here);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+});
+
 describe("bundleBranch", () => {
   it("names the branch after the version", () => {
     expect(bundleBranch("1.2.0")).toBe("justshipped/1.2.0");
     expect(bundleBranch("api/v2.0.0")).toBe("justshipped/api-v2.0.0");
+  });
+
+  it("gives a name git accepts for a version it would refuse as it is", async () => {
+    for (const version of ["1.2.0+build.lock", "1..2.0"]) {
+      const branch = bundleBranch(version);
+      expect(await git(["check-ref-format", "--branch", branch])).toBe(`${branch}\n`);
+      expect(await deleteBundleBranch({ git, branch })).toBe(false);
+    }
+    expect(bundleBranch("1.2.0+build.lock")).toBe("justshipped/1.2.0+build-lock");
   });
 });
 
@@ -122,6 +144,36 @@ describe("pushBundle", () => {
     expect(second).toMatchObject({ created: false, changed: true });
     expect(lines(await remote(["rev-list", BRANCH]))).toEqual([second.commit, first]);
     expect(await remote(["ls-tree", "-r", "--name-only", BRANCH])).not.toMatch(/\.(png|zip)$/m);
+    expect(await untouched()).toEqual(before);
+  });
+
+  it("refuses to commit on a branch that moved since the bundle was made", async () => {
+    const before = await untouched();
+    const tip = (await remote(["rev-parse", `refs/heads/${BRANCH}`])).trim();
+    const stale = (await remote(["rev-parse", `refs/heads/${BRANCH}~1`])).trim();
+    for (const expectedTip of [stale, null]) {
+      await expect(
+        pushBundle({
+          git,
+          dir: bundle,
+          branch: BRANCH,
+          message: "docs: preview",
+          author,
+          expectedTip,
+        }),
+      ).rejects.toThrow("changed on origin");
+    }
+    expect((await remote(["rev-parse", `refs/heads/${BRANCH}`])).trim()).toBe(tip);
+    expect(
+      await pushBundle({
+        git,
+        dir: bundle,
+        branch: BRANCH,
+        message: "docs: preview",
+        author,
+        expectedTip: tip,
+      }),
+    ).toMatchObject({ commit: tip, changed: false });
     expect(await untouched()).toEqual(before);
   });
 

@@ -44,7 +44,7 @@ const AFTER_VERSION = /[0-9A-Za-z.+-]/;
 
 /**
  * Whether `text` holds `version` as a whole version, with an optional leading "v": `1.2.3`
- * is named by "v1.2.3" and "[1.2.3]", not by "11.2.3", "1.2.30" or "1.2.3-rc.1". Plain string
+ * is named by "v1.2.3" and "[1.2.3]", not by "11.2.3", "1.2.30", "1.2.3-rc.1" or "2.0.0-1.2.3". Plain string
  * search, so the version never becomes part of a regular expression.
  */
 function namesVersion(text: string, version: string): boolean {
@@ -52,7 +52,10 @@ function namesVersion(text: string, version: string): boolean {
     const start = text[at - 1] === "v" ? at - 1 : at;
     const before = text[start - 1];
     const after = text[at + version.length];
-    const opens = before === undefined || !BEFORE_VERSION.test(before);
+    // "2.0.0-1.2.3" and "2.0.0+1.2.3" hold 1.2.3 as part of another version; "pebble-1.2.3" names it.
+    const embedded =
+      start === at && (before === "-" || before === "+") && /[0-9]/.test(text[start - 2] ?? "");
+    const opens = before === undefined || (!BEFORE_VERSION.test(before) && !embedded);
     const closes = after === undefined || !AFTER_VERSION.test(after);
     if (opens && closes) return true;
   }

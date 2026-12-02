@@ -251,7 +251,15 @@ async function changesetsHeadVersion(
     const changed = await changedPackageFiles(git, baseSha, headSha);
     const rank = (path: string) =>
       preferred.includes(path) ? preferred.indexOf(path) : preferred.length;
-    for (const path of changed.sort((a, b) => rank(a) - rank(b))) {
+    // With app folders configured, another package's version is not this app's.
+    const own =
+      folders.length === 0
+        ? changed
+        : changed.filter(
+            (path) =>
+              path === "package.json" || folders.some((folder) => path.startsWith(`${folder}/`)),
+          );
+    for (const path of own.sort((a, b) => rank(a) - rank(b))) {
       const version = changesetsVersion(
         await showFile(git, headSha, path),
         (await showFile(git, baseSha, path)) ?? "",

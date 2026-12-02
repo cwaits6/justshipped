@@ -11,6 +11,7 @@ const BODY_MAX = 60_000;
 const CHANGELOG_MAX = 20_000;
 const SNIPPET_MAX = 4_000;
 const TABLE_ROWS_MAX = 100;
+const KEPT_MAX = 15_000;
 const OMITTED = "_Left out to keep this comment short. See the bundle branch._";
 /** A file name that can sit in a code span on a checklist line and be read back unchanged. */
 const CHECKLIST_FILE = /^[A-Za-z0-9._@+/-]+$/;
@@ -99,13 +100,21 @@ export function renderPreviewComment(
 
   const tail: string[] = [];
   if (options.kept.length > 0) {
-    const lines = options.kept.map((file) =>
-      CHECKLIST_FILE.test(file)
+    // The checklist is never dropped to save room, so it has a budget of its own.
+    const lines: string[] = [];
+    let length = 0;
+    for (const file of options.kept) {
+      const line = CHECKLIST_FILE.test(file)
         ? `- [ ] Regenerate \`${file}\``
-        : `- ${inline(file)} (edit it on the bundle branch)`,
-    );
+        : `- ${inline(file)} (edit it on the bundle branch)`;
+      length += line.length + 1;
+      if (length > KEPT_MAX) break;
+      lines.push(line);
+    }
+    const unlisted = options.kept.length - lines.length;
+    const more = unlisted > 0 ? `\n\nAnd ${unlisted} more kept files. See the bundle branch.` : "";
     tail.push(
-      `### Kept because a person edited them\n\nTick a box to have that file written again on the next run.\n\n${CHECKLIST_START}\n${lines.join("\n")}\n${CHECKLIST_END}`,
+      `### Kept because a person edited them\n\nTick a box to have that file written again on the next run.\n\n${CHECKLIST_START}\n${lines.join("\n")}\n${CHECKLIST_END}${more}`,
     );
   }
   tail.push(costLine(options.cost));

@@ -140,6 +140,20 @@ describe("renderPreviewComment", () => {
     expect(long).toContain("https://github.com/example/pebble/tree/justshipped/1.2.0");
   });
 
+  it("stays under the limit when the kept files alone would go over it", () => {
+    const kept = Array.from(
+      { length: 4000 },
+      (_, i) => `social/channel-${String(i).padStart(4, "0")}.txt`,
+    );
+    const long = renderPreviewComment(bundle, { ...options, kept });
+    const listed = parseRegenerateChecklist(long.replaceAll("- [ ]", "- [x]"));
+    expect(long.length).toBeLessThan(65_536);
+    expect(listed.length).toBeGreaterThan(0);
+    expect(listed).toEqual(kept.slice(0, listed.length));
+    expect(long).toContain(`And ${kept.length - listed.length} more kept files.`);
+    expect(long).toContain("https://github.com/example/pebble/tree/justshipped/1.2.0");
+  });
+
   it("refuses a repo that is not owner/name", () => {
     expect(() => renderPreviewComment(bundle, { ...options, repo: "example/pebble/x" })).toThrow(
       "owner/name",

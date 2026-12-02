@@ -53,6 +53,14 @@ describe("changelogSection", () => {
     expect(changelogSection("## 1.2.3\n\n* it\n", ".*")).toBeUndefined();
   });
 
+  it("does not take a version that is the tail of another version", () => {
+    const markdown =
+      "## 2.0.0-1.2.3\n\n* a pre-release\n\n## 2.0.0+1.2.3\n\n* a build\n\n## 1.2.3\n\n* the release\n";
+    expect(changelogSection(markdown, "1.2.3")).toBe("* the release");
+    expect(changelogSection("## pebble-1.2.3\n\n* by component\n", "1.2.3")).toBe("* by component");
+    expect(changelogSection("## pebble-v1.2.3\n\n* by tag\n", "1.2.3")).toBe("* by tag");
+  });
+
   it("caps the length", () => {
     const markdown = `## 1.0.0\n\n${"x".repeat(TOOL_NOTES_MAX * 2)}\n`;
     expect(changelogSection(markdown, "1.0.0")).toHaveLength(TOOL_NOTES_MAX);
@@ -63,7 +71,10 @@ describe("readToolNotes", () => {
   const sha = "a".repeat(40);
   const git: GitRunner = async (args) => {
     if (args.at(-1) === `${sha}:CHANGELOG.md`) return CHANGELOG;
-    throw new GitError("git show failed", 128);
+    throw new GitError(
+      `git show failed: fatal: path '${String(args.at(-1))}' does not exist in '${sha}'`,
+      128,
+    );
   };
 
   it("reads CHANGELOG.md at the given commit", async () => {
@@ -74,6 +85,15 @@ describe("readToolNotes", () => {
     expect(
       await readToolNotes({ git, ref: sha, version: "1.1.0", path: "docs/CHANGELOG.md" }),
     ).toBeUndefined();
+  });
+
+  it("reports a git failure that is not a missing file", async () => {
+    const broken: GitRunner = async () => {
+      throw new GitError("git show failed: fatal: detected dubious ownership in repository", 128);
+    };
+    await expect(readToolNotes({ git: broken, ref: sha, version: "1.1.0" })).rejects.toThrow(
+      "dubious ownership",
+    );
   });
 
   it("refuses a ref that is not a commit sha", async () => {
