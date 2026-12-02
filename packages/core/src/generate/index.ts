@@ -3,9 +3,7 @@ export { type ChangelogInput, renderChangelog, SECTION_HEADINGS } from "./change
 export { SourceError } from "./errors";
 export { type Grouped, groupWithoutAi, itemTitle } from "./group";
 export {
-  applyTextOverrides,
   collect,
-  existingBundle,
   type GenerateOptions,
   type GenerateResult,
   generate,

@@ -1,14 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-import { posix, resolve } from "node:path";
+import { resolve } from "node:path";
 import {
   type CollectedChange,
   type Config,
   type Ctx,
-  type Override,
   ReleaseBundle,
   type SourcePlugin,
 } from "@justshipped/sdk";
-import { bundleFolderName, detectEdits, readBundle, writeBundle } from "../bundle";
+import { applyTextOverrides, bundleFolderName, existingBundle, writeBundle } from "../bundle";
 import { classifyByRules } from "../classify/rules";
 import { ConfigError, loadConfig } from "../config";
 import {
@@ -117,7 +116,7 @@ export async function generate(options: GenerateOptions): Promise<GenerateResult
       securityLine: classified.securityLine,
     }),
   };
-  const { files, kept } = applyTextOverrides(generated, overrides);
+  const { files, kept } = applyTextOverrides(dir, generated, overrides);
 
   const bundle: ReleaseBundle = ReleaseBundle.parse({
     schemaVersion: 1,
@@ -194,40 +193,6 @@ function withContents(path: string): string[] {
   return [path, `${path.replace(/\/+$/, "")}/**`];
 }
 
-/** The bundle already written for this version, with a person's edits turned into overrides. */
-export async function existingBundle(dir: string): Promise<ReleaseBundle | undefined> {
-  let bundle: ReleaseBundle;
-  try {
-    bundle = await readBundle(dir);
-  } catch (error) {
-    if (error instanceof Error && hasCode(error.cause, "ENOENT")) return undefined;
-    throw error;
-  }
-  return detectEdits(dir, bundle);
-}
-
-/** Generated files with each one a person edited replaced by their text. */
-export function applyTextOverrides(
-  generated: Readonly<Record<string, string>>,
-  overrides: readonly Override[],
-): { files: Record<string, string>; kept: string[] } {
-  const files = { ...generated };
-  const kept: string[] = [];
-  for (const override of overrides) {
-    if (override.kind !== "text") continue;
-    const target = fileKey(override.target);
-    const name = Object.keys(files).find((file) => fileKey(file) === target);
-    if (name === undefined) continue;
-    files[name] = override.value;
-    if (!kept.includes(name)) kept.push(name);
-  }
-  return { files, kept };
-}
-
-function fileKey(path: string): string {
-  return posix.normalize(path.replaceAll("\\", "/")).toLowerCase();
-}
-
 function requestedRange(
   options: GenerateOptions,
 ): Pick<ResolveRangeOptions, "positional" | "from" | "to" | "version"> {
@@ -241,8 +206,4 @@ function requestedRange(
 
 function messageOf(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
-}
-
-function hasCode(error: unknown, code: string): boolean {
-  return error instanceof Error && "code" in error && error.code === code;
 }

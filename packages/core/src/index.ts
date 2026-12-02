@@ -13,10 +13,8 @@ export {
 } from "./config";
 export { ExitCode } from "./exit-codes";
 export {
-  applyTextOverrides,
   type ChangelogInput,
   collect,
-  existingBundle,
   type GenerateOptions,
   type GenerateResult,
   type Grouped,
