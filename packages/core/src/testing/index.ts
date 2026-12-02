@@ -1,0 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+// Test-only helpers for workspace packages, imported as `@justshipped/core/testing`. Never
+// re-export from the core's public entry.
+export { buildFixtureRepo, type FixtureRepo } from "./fixture-repo";
+export { type FixtureName, fixtureNames } from "./fixtures";

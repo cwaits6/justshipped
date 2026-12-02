@@ -9,6 +9,10 @@
     ".": {
       "source": "./src/index.ts",
       "default": "./src/index.ts"
+    },
+    "./testing": {
+      "source": "./src/testing/index.ts",
+      "default": "./src/testing/index.ts"
     }
   },
   "dependencies": {

@@ -19,7 +19,7 @@
       "bin": {
         "justshipped": "./dist/justshipped.js",
       },
-      "dependencies": {
+      "devDependencies": {
         "@justshipped/core": "workspace:*",
       },
     },
