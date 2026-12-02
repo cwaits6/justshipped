@@ -3,21 +3,25 @@ import type { CollectedChange } from "@justshipped/sdk";
 
 const TEAM_KEY = /^[A-Z][A-Z0-9]+$/;
 
+// Anything shaped like a ticket identifier: a whole letters-and-digits run, a dash, a number.
+// The pattern is fixed; which teams count is decided afterwards by set lookup, so no configured
+// value is ever compiled into a regular expression.
+const TICKET_SHAPED = /(?<![A-Za-z0-9])([A-Za-z][A-Za-z0-9]+)-(\d{1,9})(?![A-Za-z0-9])/g;
+
 /**
  * The ticket identifiers (`PEB-88`) a text names, limited to the given team keys so that
  * look-alikes such as `UTF-8` or `ISO-8601` never match. Matching ignores case, which covers
  * branch names (`peb-88-some-branch`); results are upper-case, de-duplicated, in first-seen order.
  */
 export function ticketRefsIn(text: string, teams: readonly string[]): string[] {
-  // Keys failing the shape check are dropped, so only letters and digits reach the pattern.
-  const keys = [...new Set(teams.map((team) => team.trim().toUpperCase()))].filter((key) =>
-    TEAM_KEY.test(key),
+  const keys = new Set(
+    teams.map((team) => team.trim().toUpperCase()).filter((key) => TEAM_KEY.test(key)),
   );
-  if (keys.length === 0) return [];
-  const pattern = new RegExp(`(?<![A-Za-z0-9])(${keys.join("|")})-(\\d{1,9})(?![A-Za-z0-9])`, "gi");
+  if (keys.size === 0) return [];
   const refs = new Set<string>();
-  for (const match of text.matchAll(pattern)) {
-    refs.add(`${(match[1] ?? "").toUpperCase()}-${Number(match[2])}`);
+  for (const match of text.matchAll(TICKET_SHAPED)) {
+    const key = (match[1] ?? "").toUpperCase();
+    if (keys.has(key)) refs.add(`${key}-${Number(match[2])}`);
   }
   return [...refs];
 }
