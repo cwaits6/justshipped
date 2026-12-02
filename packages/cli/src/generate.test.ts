@@ -175,6 +175,20 @@ describe("generate", () => {
     expect(JSON.parse(await bundleFile(squash, "1.1.0", "release.json")).overrides).toEqual([]);
   });
 
+  it("does not keep generated text a failed write left behind as a person's edit", async () => {
+    expect((await generate(squash, ["--no-ai", "--fresh"])).code).toBe(0);
+    // A write that stops before release.json leaves the new changelog under the old hash.
+    const manifest = join(squash, "releases", "1.1.0", "release.json");
+    const stale = JSON.parse(await readFile(manifest, "utf8"));
+    stale.fileHashes["changelog.md"] = "0".repeat(64);
+    await writeFile(manifest, JSON.stringify(stale));
+
+    const retry = await generate(squash, ["--no-ai"]);
+    expect(retry.code).toBe(0);
+    expect(retry.stdout).not.toContain("Kept");
+    expect(JSON.parse(await readFile(manifest, "utf8")).overrides).toEqual([]);
+  });
+
   it("re-applies exclude and classification overrides on regeneration, and drops them with --fresh", async () => {
     expect((await generate(overridden, ["--no-ai"])).code).toBe(0);
     const manifest = join(overridden, "releases", "1.1.0", "release.json");

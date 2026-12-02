@@ -289,25 +289,40 @@ export async function existingBundle(dir: string): Promise<ReleaseBundle | undef
 
 /**
  * Generated files with each one a person edited replaced by their text, matched to text
- * overrides the same way `detectEdits` records them.
+ * overrides the same way `detectEdits` records them. A text override equal to what was just
+ * generated is dropped from `overrides`: a write that failed before its `release.json` leaves
+ * generated text that reads as an edit, and keeping it would pin that text on later runs.
  */
 export function applyTextOverrides(
   dir: string,
   generated: Readonly<Record<string, string>>,
   overrides: readonly Override[],
-): { files: Record<string, string>; kept: string[] } {
+): { files: Record<string, string>; kept: string[]; overrides: Override[] } {
   const files = { ...generated };
   const kept: string[] = [];
+  const remaining: Override[] = [];
   for (const override of overrides) {
-    if (override.kind !== "text") continue;
-    const target = matchKey(dir, override.target);
-    if (target === undefined) continue;
-    const name = Object.keys(files).find((file) => matchKey(dir, file) === target);
-    if (name === undefined) continue;
+    const name = override.kind === "text" ? fileFor(dir, files, override.target) : undefined;
+    if (override.kind !== "text" || name === undefined) {
+      remaining.push(override);
+      continue;
+    }
+    if (override.value === generated[name]) continue;
+    remaining.push(override);
     files[name] = override.value;
     if (!kept.includes(name)) kept.push(name);
   }
-  return { files, kept };
+  return { files, kept, overrides: remaining };
+}
+
+function fileFor(
+  dir: string,
+  files: Readonly<Record<string, string>>,
+  target: string,
+): string | undefined {
+  const key = matchKey(dir, target);
+  if (key === undefined) return undefined;
+  return Object.keys(files).find((file) => matchKey(dir, file) === key);
 }
 
 /**
