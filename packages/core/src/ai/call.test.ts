@@ -192,10 +192,9 @@ describe("callModel", () => {
       kind: "model",
       version: "0.0.0",
       settings: z.unknown(),
-      complete: async () => ({
-        object: { title: "Streak freeze" },
-        usage: { input: Number.NaN, output: 1 },
-      }),
+      async complete<T>() {
+        return { object: { title: "Streak freeze" } as T, usage: { input: Number.NaN, output: 1 } };
+      },
     };
     const s = session(plugin, new TokenBudget(10));
     await expect(callModel(s, request)).rejects.toBeInstanceOf(ModelError);
