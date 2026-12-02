@@ -1,0 +1,79 @@
+// SPDX-License-Identifier: Apache-2.0
+import { initWasm, Resvg } from "@resvg/resvg-wasm";
+import satori from "satori";
+import { resvgWasm } from "./assets";
+import { isElement } from "./h";
+
+export interface RenderFont {
+  name: string;
+  weight: 400 | 700;
+  style: "normal";
+  data: Uint8Array;
+}
+
+let ready: Promise<void> | undefined;
+/** resvg's WASM may be initialized once per process; every caller shares this promise. */
+function resvgReady(): Promise<void> {
+  ready ??= initWasm(resvgWasm()).catch((error: unknown) => {
+    // Another copy of this module in the same process got there first.
+    if (!String((error as Error)?.message).includes("Already initialized")) {
+      ready = undefined;
+      throw error;
+    }
+  });
+  return ready;
+}
+
+const REMOTE_URL = /url\(\s*['"]?(?!data:)/i;
+
+/**
+ * Satori fetches any image URL it meets. Images must come in as data URLs so a render never
+ * touches the network.
+ */
+export function assertNoRemoteImages(node: unknown): void {
+  if (Array.isArray(node)) {
+    for (const child of node) assertNoRemoteImages(child);
+    return;
+  }
+  if (!isElement(node)) return;
+  const { src, style, children } = node.props;
+  if (node.type === "img" && !(typeof src === "string" && /^data:/i.test(src))) {
+    throw new Error("Template images must be data URLs: an <img> src is not one");
+  }
+  if (typeof style === "object" && style !== null) {
+    for (const value of Object.values(style)) {
+      if (typeof value === "string" && REMOTE_URL.test(value)) {
+        throw new Error("Template images must be data URLs: a style url() is not one");
+      }
+    }
+  }
+  assertNoRemoteImages(children);
+}
+
+export async function renderPng(
+  element: unknown,
+  width: number,
+  height: number,
+  fonts: RenderFont[],
+): Promise<Uint8Array> {
+  assertNoRemoteImages(element);
+  const svg = await satori(element as Parameters<typeof satori>[0], {
+    width,
+    height,
+    fonts: fonts.map((font) => ({ ...font, data: font.data.buffer as ArrayBuffer })),
+    // Characters no font covers (emoji, for one) draw as the missing glyph. Nothing is fetched.
+    loadAdditionalAsset: async () => [],
+  });
+  await resvgReady();
+  const resvg = new Resvg(svg, { fitTo: { mode: "width", value: width } });
+  try {
+    const image = resvg.render();
+    try {
+      return image.asPng();
+    } finally {
+      image.free();
+    }
+  } finally {
+    resvg.free();
+  }
+}

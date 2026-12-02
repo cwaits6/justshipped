@@ -79,6 +79,17 @@ Order, first decision wins: human overrides, labels, rules, AI. Security changes
 | Quality checks | A pinned set of public repos as an eval set, and a manual LLM-judge script. Neither runs in CI. |
 | npm | `justshipped` plus the `@justshipped` scope. `just-shipped` needs no reservation: npm blocks names that differ only by punctuation. |
 
+## Images
+
+| Topic | Decision |
+| --- | --- |
+| Rendering | `plugins/renderer-satori`: Satori turns a template's element tree into SVG with text drawn as paths, and `@resvg/resvg-wasm` turns the SVG into PNG. WASM only, no native add-ons. |
+| Embedded assets | The resvg WASM, the vendored fonts (Inter and JetBrains Mono, static TTF, SIL OFL) and the default template sources are string constants in `src/assets.generated.ts`, written by `bun run gen:assets` in the package and checked in. The renderer loads everything from those bytes and never from a file beside the program, so it works the same on Node, on Bun and inside a single-file executable. A test fails when the generated file is stale. |
+| Templates | `.tsx`/`.jsx` files exporting `meta` (`{ id, width, height, fields }`) and a default function `({ fields, brand }) => JSX`. They are transpiled with sucrase (classic pragma `h`) and evaluated with only `h`, `Fragment` and a module shell in scope, so a template cannot import modules. Templates are trusted code from the app's own repo: the narrow scope keeps them self-contained and is not a sandbox. |
+| Paths | A custom template, brand font or logo path is relative to the repo and confined to it: absolute paths, `..` and symlinks that lead outside are refused before the file is read. |
+| Network | A render never fetches. Image fields and `url()` styles must be data URLs. Characters no bundled font covers, such as emoji, draw as the missing glyph. |
+| Brand | Defaults come from the core's brand module (Ink background, Paper text, Mint accent); an app's `brand` config (colors, fonts, logo) replaces them. The sidecar's `brandHash` covers colors, font names and the bytes of font and logo files. |
+
 ## Milestones
 
 1. **Foundation.** Skeleton, schemas, git source, every tag and release shape, rules including security and embargo, zero-config inference, `--no-ai`, bundle IO.
