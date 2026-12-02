@@ -32,29 +32,65 @@ const NOT_BEFORE_WORD = `(?!${WORD_CHAR})`;
 
 const COMMIT_TYPES = "feat|fix|perf|deps|revert|docs|chore|ci|build|refactor|test|style";
 
-function blank(text: string): string {
+/**
+ * Fill for masked prose: not whitespace and not a word character, so a
+ * multi-word term can never match across a masked URL.
+ */
+const PROSE_FILL = "\u0001";
+
+function blank(text: string, fill = " "): string {
   // Same length and same line breaks, so indexes and line starts stay valid.
-  return text.replace(/[^\n]/g, " ");
+  return text.replace(/[^\n]/g, fill);
 }
 
-function blankRange(text: string, index: number, length: number): string {
+/** Blank many ranges in one pass, so the cost does not grow with hits times length. */
+function blankRanges(text: string, ranges: readonly Hit[]): string {
+  if (ranges.length === 0) return text;
+  const sorted = [...ranges].sort((a, b) => a.index - b.index);
+  const parts: string[] = [];
+  let cursor = 0;
+  for (const { index, match } of sorted) {
+    const end = index + match.length;
+    if (end <= cursor) continue;
+    const start = Math.max(index, cursor);
+    parts.push(text.slice(cursor, start), blank(text.slice(start, end)));
+    cursor = end;
+  }
+  parts.push(text.slice(cursor));
+  return parts.join("");
+}
+
+function trimUrl(m: string, fill: string): string {
+  const url = m.replace(/[.,;:!?)\]}'"]+$/, "");
+  return blank(url, fill) + m.slice(url.length);
+}
+
+/**
+ * Blank out link targets, URLs, and email addresses: a model cannot reword
+ * them, so nothing in them is checked.
+ */
+function maskUrls(text: string, fill = " "): string {
   return (
-    text.slice(0, index) + blank(text.slice(index, index + length)) + text.slice(index + length)
+    text
+      // The label excludes "[" so each attempt stops at the next bracket and
+      // a run of brackets stays linear.
+      .replace(
+        /(!?\[[^[\]\n]*\])(\((?:[^()\n]|\([^()\n]*\))*\))/g,
+        (_all, label: string, target: string) => label + blank(target, fill),
+      )
+      // Link reference definitions: "[guide]: ./docs/guide.md".
+      .replace(
+        /^([ \t]{0,3}\[[^[\]\n]+\]:[ \t]*)(\S+)/gm,
+        (_all, label: string, target: string) => label + blank(target, fill),
+      )
+      .replace(/<(?:[a-z][a-z0-9+.-]*:\/\/|mailto:)[^>\s]+>/gi, (m) => blank(m, fill))
+      // Any scheme, so app deep links count as URLs too. The lookbehind keeps
+      // the scan starting only at the front of a run.
+      .replace(/(?<![\w+.-])(?:[a-z][a-z0-9+.-]*:\/\/|www\.)[^\s<>]+/gi, (m) => trimUrl(m, fill))
+      // A domain followed by a path, without a scheme: "pebble.example.com/help".
+      .replace(/(?<![\w.@/~-])(?:[a-z0-9-]+\.)+[a-z]{2,}\/[^\s<>]*/gi, (m) => trimUrl(m, fill))
+      .replace(/(?<![\w.+-])[\w.+-]+@[a-z0-9-]+(?:\.[a-z0-9-]+)+/gi, (m) => trimUrl(m, fill))
   );
-}
-
-/** Blank out link targets and URLs: a model cannot reword them, so nothing in them is checked. */
-function maskUrls(text: string): string {
-  return text
-    .replace(
-      /(!?\[[^\]\n]*\])(\((?:[^()\n]|\([^()\n]*\))*\))/g,
-      (_all, label: string, target: string) => label + blank(target),
-    )
-    .replace(/<(?:https?:\/\/|mailto:)[^>\s]+>/gi, (m) => blank(m))
-    .replace(/\b(?:https?:\/\/|www\.)[^\s<>]+/gi, (m) => {
-      const url = m.replace(/[.,;:!?)\]}'"]+$/, "");
-      return blank(url) + m.slice(url.length);
-    });
 }
 
 function oneLine(text: string): string {
@@ -82,8 +118,13 @@ function matchTermAt(
   start: number,
   words: readonly (readonly string[])[],
 ): number | undefined {
+  // The whole-word test applies only at a word-character edge of the term, so
+  // "$5" still matches in "US$5".
+  const first = words[0]?.[0] ?? "";
   const before = points[start - 1];
-  if (before !== undefined && WORD_CHAR_PATTERN.test(before)) return undefined;
+  if (WORD_CHAR_PATTERN.test(first) && before !== undefined && WORD_CHAR_PATTERN.test(before)) {
+    return undefined;
+  }
   let cursor = start;
   for (const [position, word] of words.entries()) {
     if (position > 0) {
@@ -97,8 +138,12 @@ function matchTermAt(
       cursor += 1;
     }
   }
+  const lastWord = words[words.length - 1] ?? [];
+  const last = lastWord[lastWord.length - 1] ?? "";
   const after = points[cursor];
-  if (after !== undefined && WORD_CHAR_PATTERN.test(after)) return undefined;
+  if (WORD_CHAR_PATTERN.test(last) && after !== undefined && WORD_CHAR_PATTERN.test(after)) {
+    return undefined;
+  }
   return cursor;
 }
 
@@ -106,6 +151,7 @@ function matchTermAt(
 // ever built from them.
 function findTerm(text: string, term: string): Hit[] {
   const words = term
+    .normalize("NFC")
     .split(/\s+/u)
     .filter((part) => part.length > 0)
     .map((part) => Array.from(part));
@@ -234,7 +280,15 @@ function tokenPatterns(): TokenPattern[] {
       // A bare type only counts at the start of a line; "we ran a test: it
       // passed" is ordinary prose.
       noun: "commit prefix",
-      regex: new RegExp(`(?<=^[ \\t]*(?:[-*+][ \\t]+)?)(?:${COMMIT_TYPES})!?:(?=\\s|$)`, "gm"),
+      regex: new RegExp(
+        `(?<=^[ \\t]*(?:(?:[-*+>]|\\d{1,9}[.)])[ \\t]+)?)(?:${COMMIT_TYPES})!?:(?=\\s|$)`,
+        "gm",
+      ),
+    },
+    {
+      // Cross-repository reference, reported whole: "example/pebble#123".
+      noun: "pull request or issue number",
+      regex: new RegExp(`${NOT_AFTER_PATH}[\\w.-]+/[\\w.-]+#\\d+\\b`, "g"),
     },
     {
       noun: "file path",
@@ -292,11 +346,9 @@ function checkTechnical(text: string, allowTokens: readonly string[]): Violation
   const found: Array<Hit & { message: string; token: string }> = [];
 
   // Code is found before URLs are masked so a backticked URL is still code.
-  let work = text;
-  for (const m of text.matchAll(/```[\s\S]*?```|`[^`\n]+`/g)) {
+  for (const m of text.matchAll(/```[\s\S]*?```|~~~[\s\S]*?~~~|`[^`\n]+`/g)) {
     const match = m[0];
-    work = blankRange(work, m.index, match.length);
-    const fenced = match.startsWith("```");
+    const fenced = match.startsWith("```") || match.startsWith("~~~");
     found.push({
       index: m.index,
       match,
@@ -306,22 +358,22 @@ function checkTechnical(text: string, allowTokens: readonly string[]): Violation
         : `Remove the code ${match} or say it in plain words.`,
     });
   }
-  work = maskUrls(work);
+  let work = maskUrls(blankRanges(text, found));
 
   for (const pattern of tokenPatterns()) {
+    const hits: typeof found = [];
     for (const m of work.matchAll(pattern.regex)) {
       const match = pattern.refine ? pattern.refine(m[0]) : m[0];
       if (match === undefined) continue;
-      found.push({
+      hits.push({
         index: m.index,
         match,
         token: match,
         message: `Remove the ${pattern.noun} "${match}" or say it in plain words.`,
       });
     }
-    for (const hit of found) {
-      work = blankRange(work, hit.index, hit.match.length);
-    }
+    work = blankRanges(work, hits);
+    found.push(...hits);
   }
 
   found.sort((a, b) => a.index - b.index);
@@ -346,12 +398,15 @@ function checkTechnical(text: string, allowTokens: readonly string[]): Violation
  * a kind, one per distinct match.
  */
 export function checkText(text: string, rules: CheckRules): Violation[] {
-  const prose = maskUrls(text);
+  // One normal form, so "é" typed as one code point or as "e" plus a
+  // combining accent matches the same rule.
+  const normal = text.normalize("NFC");
+  const prose = maskUrls(normal, PROSE_FILL);
   return [
     ...checkBanned(prose, rules.bannedWords),
     ...checkGlossary(prose, rules.glossary),
     ...checkLength(text, rules.maxLength),
-    ...checkTechnical(text, rules.allowTokens ?? []),
+    ...checkTechnical(normal, rules.allowTokens ?? []),
   ];
 }
 

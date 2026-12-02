@@ -52,6 +52,21 @@ describe("banned words", () => {
       ["seamless"],
       ["seamless"],
     ],
+    ["decomposed accents in text", "Un de\u0301ja\u0300 vu.", ["déjà"], ["déjà"]],
+    ["decomposed accents in the rule", "Un déjà vu.", ["de\u0301ja\u0300"], ["déjà"]],
+    ["punctuation edge needs no word break", "Costs US$5 now.", ["$5"], ["$5"]],
+    [
+      "phrase never spans a URL",
+      "A game https://pebble.example.com changer.",
+      ["game changer"],
+      [],
+    ],
+    [
+      "phrase never spans a link target",
+      "A [game](https://pebble.example.com/x) changer.",
+      ["game changer"],
+      [],
+    ],
   ])("%s", (_name, text, bannedWords, expected) => {
     const violations = checkText(text, rules({ bannedWords }));
     expect(matches(violations, "banned")).toEqual(expected);
@@ -169,6 +184,14 @@ describe("technical tokens", () => {
     ],
     ["bare prefix", "feat: reminders you can snooze", "feat:", "commit prefix"],
     ["bare prefix in a list", "- fix: streaks reset", "fix:", "commit prefix"],
+    ["bare prefix in a numbered list", "1. fix: streaks reset", "fix:", "commit prefix"],
+    ["bare prefix in a quote", "> feat: reminders", "feat:", "commit prefix"],
+    [
+      "cross-repository issue number",
+      "Fixed in example/pebble#123.",
+      "example/pebble#123",
+      "pull request or issue number",
+    ],
     ["breaking prefix", "feat!: new sync", "feat!:", "commit prefix"],
     ["scoped prefix", "fix(scope): streaks reset", "fix(scope):", "commit prefix"],
     [
@@ -208,6 +231,11 @@ describe("technical tokens", () => {
     ]);
   });
 
+  it("reports a tilde fenced block once", () => {
+    const block = "~~~\nconst habit_id = 1;\n~~~";
+    expect(matches(checkText(`Try this:\n${block}`, rules()), "technical")).toEqual([block]);
+  });
+
   it("reports a path once, not the identifiers inside it", () => {
     expect(
       matches(checkText("See src/habit_store/readFile.ts now.", rules()), "technical"),
@@ -239,6 +267,10 @@ describe("technical tokens", () => {
     ],
     ["Markdown link with a relative target", "Read [the guide](./docs/habit_streaks.md) first."],
     ["Markdown image", "![Streak screen](https://pebble.example.com/img/streak_screen.png)"],
+    ["link reference definition", "[guide]: ./docs/habit_streaks.md"],
+    ["app deep link", "Open pebble://habits/daily_view to start."],
+    ["URL without a scheme", "See pebble.example.com/help/whats_new.html for more."],
+    ["email address", "Write to habit_team@pebble.example.com for help."],
     ["version number", "Pebble 1.4.0 is out."],
     ["prefixed version number", "Update to v2.10.3 today."],
     ["calendar version", "Release 2026.11.30 is live."],
@@ -286,6 +318,24 @@ describe("technical tokens", () => {
       }),
     );
     expect(violations.map((v) => v.kind)).toEqual(["banned", "glossary"]);
+  });
+});
+
+describe("untrusted input", () => {
+  // Each regular expression must stay linear on hostile text; a quadratic one
+  // takes seconds at this size.
+  it.each([
+    ["open brackets", "[".repeat(50_000)],
+    ["inline code spans", "`a".repeat(50_000)],
+    ["unclosed fences", "```a ".repeat(20_000)],
+    ["dotted runs", "a.".repeat(50_000)],
+    ["underscore runs", `${"a_".repeat(50_000)}é`],
+    ["slash runs", "a/".repeat(50_000)],
+    ["reference-like runs", "a/b#".repeat(30_000)],
+  ])("stays fast on %s", (_name, text) => {
+    const start = performance.now();
+    checkText(text, rules({ bannedWords: ["game changer"], glossary: { habit: ["routine"] } }));
+    expect(performance.now() - start).toBeLessThan(1_000);
   });
 });
 
