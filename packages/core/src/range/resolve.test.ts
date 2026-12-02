@@ -280,11 +280,23 @@ describe("resolveRange with no tags", () => {
     });
     expect(await rangeError(rangeIn(dir(), release))).toContain('Unknown ref "--not-a-commit"');
 
+    await writeReleaseJson(join(bundleRoot, "2026.04.09"), {
+      generatedAt: "2026-04-09T12:00:00.000Z",
+      range: { from: null, to: sha(dir(), "HEAD~2") },
+    });
+    // Another app's newer bundle in the same folder does not hide this app's own.
     await writeReleaseJson(join(bundleRoot, "web-2026.04.10"), {
       app: "web",
       generatedAt: "2026-04-10T12:00:00.000Z",
+      range: { from: null, to: sha(dir(), "HEAD") },
     });
-    expect(await rangeError(rangeIn(dir(), release))).toContain('is for "web", not "pebble"');
+    await mkdir(join(bundleRoot, "scratch"));
+    expect(await rangeIn(dir(), release)).toMatchObject({ from: sha(dir(), "HEAD~2") });
+
+    // An unreadable bundle may be the last release: refuse rather than fall back to an older one.
+    await mkdir(join(bundleRoot, "2026.04.11"));
+    await writeFile(join(bundleRoot, "2026.04.11", "release.json"), "{");
+    expect(await rangeError(rangeIn(dir(), release))).toContain("is not valid JSON");
   });
 
   it("requires --from in explicit mode", async () => {

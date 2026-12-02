@@ -684,4 +684,33 @@ describe("newestBundle", () => {
     expect(await newestBundle(join(root, "missing"))).toBeUndefined();
     expect(await newestBundle(root)).toBeUndefined();
   });
+
+  it("considers only the given app's bundles", async () => {
+    await writeBundle(
+      join(root, "pebble"),
+      pebbleBundle({ version: "1.0.0", generatedAt: "2026-10-01T00:00:00.000Z" }),
+      {},
+    );
+    await writeBundle(
+      join(root, "web"),
+      {
+        ...pebbleBundle({ version: "2.0.0", generatedAt: "2026-11-01T00:00:00.000Z" }),
+        app: "web",
+      },
+      {},
+    );
+    expect((await newestBundle(root, { app: "Pebble" }))?.dir).toBe(join(root, "pebble"));
+    expect(await newestBundle(root, { app: "api" })).toBeUndefined();
+  });
+
+  it("in strict mode, fails on an unreadable bundle but still skips plain folders", async () => {
+    await writeBundle(join(root, "1.0.0"), pebbleBundle({ version: "1.0.0" }), {});
+    await mkdir(join(root, "scratch"));
+    expect((await newestBundle(root, { strict: true }))?.dir).toBe(join(root, "1.0.0"));
+
+    await mkdir(join(root, "broken"));
+    await writeFile(join(root, "broken", "release.json"), "{");
+    await expect(newestBundle(root, { strict: true })).rejects.toThrow(/not valid JSON/);
+    expect((await newestBundle(root))?.dir).toBe(join(root, "1.0.0"));
+  });
 });

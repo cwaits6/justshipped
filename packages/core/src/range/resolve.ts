@@ -168,14 +168,19 @@ async function untaggedFrom(options: ResolveRangeOptions, tags: readonly Tag[]) 
     }
     case "bundle": {
       const bundleDir = resolve(cwd, config.outputs.bundle_dir);
-      const newestFound = await newestBundle(bundleDir);
+      // Strict: an unreadable bundle may be the last release, and skipping it would silently
+      // pull changes that already shipped into this one.
+      const newestFound = await newestBundle(bundleDir, { app, strict: true }).catch(
+        (error: unknown) => {
+          const reason = error instanceof Error ? error.message : String(error);
+          throw new ReleaseRangeError(
+            `Cannot find where this release starts from the bundles in ${bundleDir}: ${reason}`,
+            { cause: error },
+          );
+        },
+      );
       if (newestFound === undefined) return null;
       const { dir, bundle } = newestFound;
-      if (bundle.app !== app) {
-        throw new ReleaseRangeError(
-          `The newest bundle in ${bundleDir} is for ${JSON.stringify(bundle.app)}, not ${JSON.stringify(app)}. Give each app its own outputs.bundle_dir to use release.untagged.mode bundle.`,
-        );
-      }
       const commit = await commitOf(cwd, bundle.range.to, `range.to of the bundle in ${dir}`);
       return refName(tags, bundle.range.to, commit);
     }

@@ -327,9 +327,20 @@ function mergeTextOverrides(
   return merged;
 }
 
+export interface NewestBundleOptions {
+  /** Only consider bundles for this app. */
+  app?: string;
+  /**
+   * Fail on a folder whose `release.json` exists but cannot be read, instead of skipping it.
+   * Folders with no `release.json` are still skipped.
+   */
+  strict?: boolean;
+}
+
 /** The bundle with the latest `generatedAt` under `bundleDir`, skipping folders that are not bundles. */
 export async function newestBundle(
   bundleDir: string,
+  options: NewestBundleOptions = {},
 ): Promise<{ dir: string; bundle: ReleaseBundle } | undefined> {
   let entries: Dirent[];
   try {
@@ -342,8 +353,11 @@ export async function newestBundle(
   for (const entry of entries) {
     if (!entry.isDirectory()) continue;
     const dir = join(bundleDir, entry.name);
-    const bundle = await readBundle(dir).catch(() => undefined);
-    if (!bundle) continue;
+    const bundle = await readBundle(dir).catch((error: unknown) => {
+      if (options.strict && !(error instanceof Error && isMissing(error.cause))) throw error;
+      return undefined;
+    });
+    if (!bundle || (options.app !== undefined && bundle.app !== options.app)) continue;
     const at = Date.parse(bundle.generatedAt);
     if (!newest || at > newest.at) newest = { dir, bundle, at };
   }
