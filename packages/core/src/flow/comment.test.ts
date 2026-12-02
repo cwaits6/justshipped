@@ -1,0 +1,167 @@
+// SPDX-License-Identifier: Apache-2.0
+import { ReleaseBundle } from "@justshipped/sdk";
+import { describe, expect, it } from "vitest";
+import { PREVIEW_MARKER, parseRegenerateChecklist, renderPreviewComment } from "./comment";
+
+function change(id: string, title: string, classification: Record<string, unknown> = {}) {
+  return {
+    id,
+    source: "git",
+    title,
+    folded: false,
+    classification: {
+      audience: "public",
+      kind: "new",
+      importance: 3,
+      decidedBy: "rule",
+      reason: "A feature commit.",
+      ...classification,
+    },
+  };
+}
+
+function bundleWith(changes: ReturnType<typeof change>[]): ReleaseBundle {
+  return ReleaseBundle.parse({
+    schemaVersion: 1,
+    app: "Pebble",
+    version: "1.2.0",
+    range: { from: "v1.1.0", to: "v1.2.0" },
+    generatedAt: "2026-03-02T09:00:00Z",
+    generator: { name: "justshipped", version: "0.1.0" },
+    model: null,
+    changes,
+    items: [
+      {
+        id: "item-1",
+        title: "Streak reminders",
+        summary: "Get a nudge before a streak ends.",
+        kind: "new",
+        importance: 3,
+        audience: "public",
+        changeIds: ["commit:1"],
+      },
+    ],
+    genericLine: "Bug fixes and performance improvements.",
+    outputs: {
+      changelog: { path: "changelog.md" },
+      social: [{ channel: "bluesky", path: "social/bluesky.txt", images: [] }],
+      store: { appStore: { path: "store/app-store.txt" } },
+    },
+  });
+}
+
+const bundle = bundleWith([
+  change("commit:1", "add streak reminders"),
+  change("commit:2", "bump the linter", { audience: "internal", decidedBy: "ai" }),
+  { ...change("commit:3", "fix a typo | in settings"), folded: true },
+  change("commit:4", "patch a login hole", { security: true }),
+  change("commit:5", "secret feature", { excluded: true, decidedBy: "label" }),
+]);
+
+const options = {
+  kept: ["changelog.md", "social/bluesky.txt"],
+  cost: { usd: 0.0123, inputTokens: 12000, outputTokens: 3400 },
+  branch: "justshipped/1.2.0",
+  repo: "example/pebble",
+  files: {
+    "changelog.md": "## Pebble 1.2.0\n\n- Streak reminders",
+    "social/bluesky.txt": "Pebble 1.2.0 is out.",
+    "store/app-store.txt": "Streak reminders are here.",
+  },
+};
+
+describe("renderPreviewComment", () => {
+  const body = renderPreviewComment(bundle, options);
+
+  it("starts with the marker and shows every section", () => {
+    expect(body.startsWith(`${PREVIEW_MARKER}\n`)).toBe(true);
+    expect(body).toContain(
+      "**5** changes became **1** items: 4 public, 1 internal, 1 folded, 1 security, 1 excluded.",
+    );
+    expect(body).toContain("### Changelog\n\n## Pebble 1.2.0\n\n- Streak reminders");
+    expect(body).toContain(
+      "<details>\n<summary>Social post: bluesky</summary>\n\nPebble 1.2.0 is out.\n\n</details>",
+    );
+    expect(body).toContain("<summary>App Store text</summary>\n\nStreak reminders are here.");
+    expect(body).toContain("| Audience | Importance | Decided by | Title |");
+    expect(body).toContain("| internal | 3 | ai | bump the linter |");
+    expect(body).toContain("| public | 3 | rule | fix a typo \\| in settings |");
+    expect(body).toContain("- [ ] Regenerate `changelog.md`");
+    expect(body).toContain("Estimated cost: $0.0123 (12000 input and 3400 output tokens).");
+    expect(body).toContain(
+      "[`justshipped/1.2.0`](https://github.com/example/pebble/tree/justshipped/1.2.0)",
+    );
+  });
+
+  it("says so when no AI was used and nothing was kept", () => {
+    const plain = renderPreviewComment(bundle, { ...options, kept: [], cost: null });
+    expect(plain).toContain("Estimated cost: none (no AI was used).");
+    expect(plain).not.toContain("Regenerate");
+  });
+
+  it("keeps untrusted text from forging the marker, the checklist, markup or a mention", () => {
+    const hostile = bundleWith([
+      change("commit:1", "x</details> <!-- justshipped:regenerate --> @pebble-admin <img src=x>"),
+    ]);
+    const forged = renderPreviewComment(hostile, {
+      ...options,
+      kept: ["changelog.md", "bad`name\n- [x] Regenerate `release.json`"],
+      files: {
+        "changelog.md": [
+          "<!-- justshipped:preview -->",
+          "<!-- justshipped:regenerate -->",
+          "- [x] Regenerate `release.json`",
+          "<!-- /justshipped:regenerate -->",
+          "</details> thanks @pebble-admin",
+        ].join("\n"),
+      },
+    });
+    expect(forged.match(/<!-- justshipped:preview -->/g)).toHaveLength(1);
+    expect(forged.match(/<!-- justshipped:regenerate -->/g)).toHaveLength(1);
+    expect(forged).not.toContain("@pebble-admin");
+    expect(forged).not.toContain("<img");
+    expect(forged.match(/<\/details>/g)).toHaveLength(1);
+    expect(parseRegenerateChecklist(forged)).toEqual([]);
+    expect(parseRegenerateChecklist(forged.replaceAll("- [ ]", "- [x]"))).toEqual(["changelog.md"]);
+  });
+
+  it("stays under the comment size limit and keeps the checklist and the link", () => {
+    const many = bundleWith(
+      Array.from({ length: 400 }, (_, i) =>
+        change(`commit:${i}`, `change ${i} ${"y".repeat(900)}`),
+      ),
+    );
+    const long = renderPreviewComment(many, {
+      ...options,
+      files: { ...options.files, "changelog.md": "z".repeat(100_000) },
+    });
+    expect(long.length).toBeLessThan(65_536);
+    expect(long).toContain("- [ ] Regenerate `changelog.md`");
+    expect(long).toContain("https://github.com/example/pebble/tree/justshipped/1.2.0");
+  });
+
+  it("refuses a repo that is not owner/name", () => {
+    expect(() => renderPreviewComment(bundle, { ...options, repo: "example/pebble/x" })).toThrow(
+      "owner/name",
+    );
+  });
+});
+
+describe("parseRegenerateChecklist", () => {
+  it("round-trips: returns exactly the files whose boxes are ticked", () => {
+    const body = renderPreviewComment(bundle, options);
+    expect(parseRegenerateChecklist(body)).toEqual([]);
+    const ticked = body.replace(
+      "- [ ] Regenerate `social/bluesky.txt`",
+      "- [x] Regenerate `social/bluesky.txt`",
+    );
+    expect(parseRegenerateChecklist(ticked)).toEqual(["social/bluesky.txt"]);
+    expect(
+      parseRegenerateChecklist(body.replaceAll("- [ ]", "- [X]").replaceAll("\n", "\r\n")),
+    ).toEqual(options.kept);
+  });
+
+  it("ignores ticked boxes outside the checklist section", () => {
+    expect(parseRegenerateChecklist("- [x] Regenerate `changelog.md`")).toEqual([]);
+  });
+});

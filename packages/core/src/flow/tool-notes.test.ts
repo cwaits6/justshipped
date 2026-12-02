@@ -1,0 +1,73 @@
+// SPDX-License-Identifier: Apache-2.0
+import { describe, expect, it } from "vitest";
+import { GitError, type GitRunner } from "./git";
+import { changelogSection, readToolNotes, TOOL_NOTES_MAX } from "./tool-notes";
+
+const CHANGELOG = `# Changelog
+
+## [1.2.0](https://github.com/example/pebble/compare/v1.1.0...v1.2.0) (2026-03-02)
+
+### Features
+
+* add streak reminders
+
+### Bug Fixes
+
+* keep streaks across time zones
+
+## 1.2.0-beta.1
+
+* a pre-release
+
+## 1.1.0
+
+* an older release
+`;
+
+describe("changelogSection", () => {
+  it("returns the text under a linked version heading, up to the next version", () => {
+    expect(changelogSection(CHANGELOG, "1.2.0")).toBe(
+      "### Features\n\n* add streak reminders\n\n### Bug Fixes\n\n* keep streaks across time zones",
+    );
+  });
+
+  it("reads a plain heading and does not confuse a version with its pre-release", () => {
+    expect(changelogSection(CHANGELOG, "1.1.0")).toBe("* an older release");
+    expect(changelogSection(CHANGELOG, "1.2.0-beta.1")).toBe("* a pre-release");
+  });
+
+  it("ignores a version that only appears in body text or a code block", () => {
+    const markdown = "# Changelog\n\n```\n## 3.0.0\n```\n\nSee 3.0.0 soon.\n";
+    expect(changelogSection(markdown, "3.0.0")).toBeUndefined();
+    expect(changelogSection(CHANGELOG, "9.9.9")).toBeUndefined();
+  });
+
+  it("caps the length", () => {
+    const markdown = `## 1.0.0\n\n${"x".repeat(TOOL_NOTES_MAX * 2)}\n`;
+    expect(changelogSection(markdown, "1.0.0")).toHaveLength(TOOL_NOTES_MAX);
+  });
+});
+
+describe("readToolNotes", () => {
+  const sha = "a".repeat(40);
+  const git: GitRunner = async (args) => {
+    if (args.at(-1) === `${sha}:CHANGELOG.md`) return CHANGELOG;
+    throw new GitError("git show failed", 128);
+  };
+
+  it("reads CHANGELOG.md at the given commit", async () => {
+    expect(await readToolNotes({ git, ref: sha, version: "1.1.0" })).toBe("* an older release");
+  });
+
+  it("returns undefined when the file is missing", async () => {
+    expect(
+      await readToolNotes({ git, ref: sha, version: "1.1.0", path: "docs/CHANGELOG.md" }),
+    ).toBeUndefined();
+  });
+
+  it("refuses a ref that is not a commit sha", async () => {
+    await expect(readToolNotes({ git, ref: "--output=x", version: "1.1.0" })).rejects.toThrow(
+      "hex commit sha",
+    );
+  });
+});

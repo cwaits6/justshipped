@@ -1,0 +1,145 @@
+// SPDX-License-Identifier: Apache-2.0
+import { mkdir, mkdtemp, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { isolatedGitEnv, removeTree } from "../testing/fixture-repo";
+import { bundleBranch, deleteBundleBranch, pushBundle } from "./branch";
+import { createGitRunner, type GitRunner } from "./git";
+
+const TOOL_BRANCH = "release-please--branches--main";
+const BRANCH = "justshipped/1.2.0";
+const author = { name: "Pebble Maintainer", email: "maintainer@pebble.example.com" };
+
+let root: string;
+let work: string;
+let git: GitRunner;
+let remote: GitRunner;
+let bundle: string;
+
+beforeAll(async () => {
+  root = await mkdtemp(join(tmpdir(), "justshipped-flow-"));
+  const env = await isolatedGitEnv(join(root, "home"));
+  const remoteDir = join(root, "remote.git");
+  work = join(root, "work");
+  await mkdir(remoteDir);
+  await mkdir(work);
+  remote = createGitRunner(remoteDir, env);
+  git = createGitRunner(work, env);
+  await remote(["init", "--quiet", "--bare", "--template=", "--initial-branch=main"]);
+  await git(["init", "--quiet", "--template=", "--initial-branch=main"]);
+  await git(["config", "user.name", author.name]);
+  await git(["config", "user.email", author.email]);
+  await git(["config", "commit.gpgsign", "false"]);
+  await git(["remote", "add", "origin", remoteDir]);
+  await writeFile(join(work, "README.md"), "# Pebble\n");
+  await git(["add", "--all"]);
+  await git(["commit", "--quiet", "-m", "feat: add streak reminders"]);
+  await git(["switch", "--quiet", "--create", TOOL_BRANCH]);
+  await writeFile(join(work, "CHANGELOG.md"), "## 1.2.0\n");
+  await git(["add", "--all"]);
+  await git(["commit", "--quiet", "-m", "chore: release 1.2.0"]);
+  await git(["switch", "--quiet", "main"]);
+  await git(["push", "--quiet", "origin", "main", TOOL_BRANCH]);
+
+  bundle = join(work, "releases", "1.2.0");
+  await mkdir(join(bundle, "social"), { recursive: true });
+  await mkdir(join(bundle, "images"), { recursive: true });
+  await writeFile(join(bundle, "release.json"), '{ "version": "1.2.0" }\n');
+  await writeFile(join(bundle, "changelog.md"), "## 1.2.0\n\n- Streak reminders\n");
+  await writeFile(join(bundle, "social", "bluesky.txt"), "Pebble 1.2.0 is out.\n");
+  await writeFile(join(bundle, "images", "card.json"), '{ "template": "card" }\n');
+  await writeFile(join(bundle, "images", "card.png"), Buffer.from([0x89, 0x50, 0x4e, 0x47]));
+  await writeFile(join(bundle, "bundle.zip"), Buffer.from([0x50, 0x4b, 0x03, 0x04]));
+});
+
+afterAll(async () => {
+  await removeTree(root);
+});
+
+/** Everything `pushBundle` must leave alone, local and remote. */
+async function untouched() {
+  return {
+    head: await git(["rev-parse", "HEAD"]),
+    current: await git(["branch", "--show-current"]),
+    localBranches: await git(["for-each-ref", "refs/heads"]),
+    index: await git(["ls-files", "--stage"]),
+    status: await git(["status", "--porcelain"]),
+    remoteMain: await remote(["rev-parse", "refs/heads/main"]),
+    remoteTool: await remote(["rev-parse", `refs/heads/${TOOL_BRANCH}`]),
+  };
+}
+
+const push = () =>
+  pushBundle({ git, dir: bundle, branch: BRANCH, message: "docs: preview Pebble 1.2.0", author });
+
+const lines = (text: string) => text.split("\n").filter((line) => line !== "");
+
+describe("bundleBranch", () => {
+  it("names the branch after the version", () => {
+    expect(bundleBranch("1.2.0")).toBe("justshipped/1.2.0");
+    expect(bundleBranch("api/v2.0.0")).toBe("justshipped/api-v2.0.0");
+  });
+});
+
+describe("pushBundle", () => {
+  it("creates the branch with only the bundle's text files and touches nothing else", async () => {
+    const before = await untouched();
+    const result = await push();
+
+    expect(result).toMatchObject({ created: true, changed: true });
+    expect((await remote(["rev-parse", `refs/heads/${BRANCH}`])).trim()).toBe(result.commit);
+    expect(lines(await remote(["ls-tree", "-r", "--name-only", BRANCH]))).toEqual([
+      "releases/1.2.0/changelog.md",
+      "releases/1.2.0/images/card.json",
+      "releases/1.2.0/release.json",
+      "releases/1.2.0/social/bluesky.txt",
+    ]);
+    expect(result.files.sort()).toEqual(
+      lines(await remote(["ls-tree", "-r", "--name-only", BRANCH])),
+    );
+    // A history of its own: the first commit has no parent.
+    expect(lines(await remote(["rev-list", BRANCH]))).toEqual([result.commit]);
+    expect(await remote(["show", `${BRANCH}:releases/1.2.0/changelog.md`])).toBe(
+      "## 1.2.0\n\n- Streak reminders\n",
+    );
+    expect(await untouched()).toEqual(before);
+  });
+
+  it("adds one commit on a second run with a changed file, and none when nothing changed", async () => {
+    const before = await untouched();
+    const first = (await remote(["rev-parse", `refs/heads/${BRANCH}`])).trim();
+
+    expect(await push()).toMatchObject({ commit: first, created: false, changed: false });
+    expect(lines(await remote(["rev-list", BRANCH]))).toEqual([first]);
+
+    await writeFile(join(bundle, "changelog.md"), "## 1.2.0\n\n- Streak reminders, by hand\n");
+    await writeFile(join(bundle, "images", "card.png"), Buffer.from([0x89, 0x50, 0x4e, 0x47, 1]));
+    const second = await push();
+    expect(second).toMatchObject({ created: false, changed: true });
+    expect(lines(await remote(["rev-list", BRANCH]))).toEqual([second.commit, first]);
+    expect(await remote(["ls-tree", "-r", "--name-only", BRANCH])).not.toMatch(/\.(png|zip)$/m);
+    expect(await untouched()).toEqual(before);
+  });
+
+  it("refuses any branch that is not a bundle branch", async () => {
+    const before = await untouched();
+    for (const branch of ["main", TOOL_BRANCH, "justshipped/pebble/last", "justshipped/../main"]) {
+      await expect(
+        pushBundle({ git, dir: bundle, branch, message: "docs: preview", author }),
+      ).rejects.toThrow("Refusing to touch");
+      await expect(deleteBundleBranch({ git, branch })).rejects.toThrow("Refusing to touch");
+    }
+    expect(await untouched()).toEqual(before);
+  });
+});
+
+describe("deleteBundleBranch", () => {
+  it("deletes the branch on the remote and tolerates a missing one", async () => {
+    const before = await untouched();
+    expect(await deleteBundleBranch({ git, branch: BRANCH })).toBe(true);
+    expect(await remote(["for-each-ref", "refs/heads/justshipped"])).toBe("");
+    expect(await deleteBundleBranch({ git, branch: BRANCH })).toBe(false);
+    expect(await untouched()).toEqual(before);
+  });
+});
