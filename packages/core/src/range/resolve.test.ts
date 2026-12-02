@@ -216,6 +216,13 @@ describe("resolveRange with no tags", () => {
     expect(await error).toContain("not a valid git ref name");
   });
 
+  it("refuses a configured marker ref that is not a valid ref name", async () => {
+    const release = { untagged: { marker_ref: "justshipped/{app} last" } };
+    expect(await rangeError(rangeIn(dir(), release))).toBe(
+      'Marker ref "refs/justshipped/pebble last" is not a valid git ref name.',
+    );
+  });
+
   it("starts at the newest bundle's range.to", async () => {
     const release = { untagged: { mode: "bundle" } } as const;
     expect(await rangeIn(dir(), release)).toMatchObject({ from: null });
@@ -245,6 +252,52 @@ describe("resolveRange with no tags", () => {
     expect(await rangeIn(dir(), release, { from: "HEAD~3" })).toMatchObject({
       from: sha(dir(), "HEAD~3"),
       to: head(),
+    });
+  });
+});
+
+describe("resolveRange version ordering", () => {
+  const dir = useFixture("untagged");
+
+  beforeAll(() => {
+    const tags = [
+      ["v1.9.0", "rc/v2.0.0-rc.2", "build-99"],
+      ["v1.10.0", "rc/v2.0.0-rc.10", "build-100"],
+      ["v1.11.0", "rc/v2.0.0-rc.11", "build-101"],
+    ];
+    tags.forEach((names, i) => {
+      for (const name of names) {
+        execFileSync("git", ["tag", name, `HEAD~${2 - i}`], { cwd: dir() });
+      }
+    });
+  });
+
+  it("orders semver tags numerically, not as strings", async () => {
+    expect(await rangeIn(dir())).toMatchObject({ from: "v1.10.0", to: "v1.11.0" });
+  });
+
+  it("orders pre-release identifiers numerically", async () => {
+    expect(await rangeIn(dir(), { tag_pattern: "rc/v*" })).toMatchObject({
+      from: "rc/v2.0.0-rc.10",
+      to: "rc/v2.0.0-rc.11",
+      prerelease: true,
+    });
+  });
+
+  it("orders build numbers numerically", async () => {
+    expect(await rangeIn(dir(), { version_source: "build_number" })).toMatchObject({
+      from: "build-100",
+      to: "build-101",
+    });
+  });
+
+  it("resolves an untagged release when the mode is forced", async () => {
+    expect(await rangeError(rangeIn(dir(), {}, { to: "HEAD~3" }))).toContain("Pass --version");
+    expect(await rangeIn(dir(), {}, { to: "HEAD~3", mode: "untagged" })).toMatchObject({
+      from: null,
+      to: sha(dir(), "HEAD~3"),
+      version: "2026.04.03",
+      mode: "untagged",
     });
   });
 });

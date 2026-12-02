@@ -5,7 +5,7 @@ import semver from "semver";
 import { newestBundle } from "../bundle";
 import { ReleaseRangeError } from "./errors";
 import { commitOf, git, listTags, type Tag, tryCommitOf } from "./git";
-import { markerRef } from "./marker";
+import { assertMarkerRefName, markerRef } from "./marker";
 import { isSemver, type ReleaseTag, type TagScheme, tagScheme } from "./tags";
 
 export type ReleaseMode = "tag" | "untagged";
@@ -149,8 +149,11 @@ async function untaggedFrom(options: ResolveRangeOptions, tags: readonly Tag[]) 
       throw new ReleaseRangeError(
         "release.untagged.mode is explicit, so pass --from (or a from..to range) to say where this release starts.",
       );
-    case "marker":
-      return (await tryCommitOf(cwd, markerRef(config, app))) ?? null;
+    case "marker": {
+      const ref = markerRef(config, app);
+      await assertMarkerRefName(cwd, ref);
+      return (await tryCommitOf(cwd, ref)) ?? null;
+    }
     case "bundle": {
       const bundleDir = resolve(cwd, config.outputs.bundle_dir);
       const newestFound = await newestBundle(bundleDir);

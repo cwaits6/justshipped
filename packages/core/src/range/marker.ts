@@ -9,6 +9,18 @@ export function markerRef(config: Config, app: string): string {
   return ref.startsWith("refs/") ? ref : `refs/${ref}`;
 }
 
+/**
+ * Refuses a marker ref git would not accept as a ref name. Reading such a ref would look like a
+ * missing marker and silently cover all history.
+ */
+export async function assertMarkerRefName(cwd: string, ref: string): Promise<void> {
+  try {
+    await git(cwd, ["check-ref-format", ref]);
+  } catch {
+    throw new ReleaseRangeError(`Marker ref ${JSON.stringify(ref)} is not a valid git ref name.`);
+  }
+}
+
 export interface AdvanceMarkerOptions {
   cwd: string;
   /** The marker ref, as returned by `markerRef`. */
@@ -23,11 +35,7 @@ export interface AdvanceMarkerOptions {
  */
 export async function advanceMarker({ cwd, ref, to }: AdvanceMarkerOptions): Promise<void> {
   const name = ref.startsWith("refs/") ? ref : `refs/${ref}`;
-  try {
-    await git(cwd, ["check-ref-format", name]);
-  } catch {
-    throw new ReleaseRangeError(`Marker ref ${JSON.stringify(ref)} is not a valid git ref name.`);
-  }
+  await assertMarkerRefName(cwd, name);
   const commit = await commitOf(cwd, to, "the marker");
   await git(cwd, ["update-ref", "--no-deref", name, commit]);
 }
