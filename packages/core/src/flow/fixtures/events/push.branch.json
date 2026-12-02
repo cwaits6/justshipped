@@ -1,0 +1,26 @@
+{
+  "ref": "refs/heads/main",
+  "before": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+  "after": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "created": false,
+  "deleted": false,
+  "forced": false,
+  "base_ref": null,
+  "compare": "https://github.com/example/pebble/compare/bbbbbbbbbbbb...aaaaaaaaaaaa",
+  "commits": [],
+  "head_commit": {
+    "id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "message": "feat: add streak reminders",
+    "timestamp": "2026-03-02T09:00:00Z"
+  },
+  "repository": {
+    "id": 4201,
+    "name": "pebble",
+    "full_name": "example/pebble",
+    "private": false,
+    "default_branch": "main",
+    "html_url": "https://github.com/example/pebble"
+  },
+  "pusher": { "name": "pebble-maintainer" },
+  "sender": { "login": "pebble-maintainer", "type": "User" }
+}
