@@ -1,4 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
+
+import { execFile } from "node:child_process";
+import { promisify } from "node:util";
 import { buildFixtureRepo, type FixtureName, type FixtureRepo } from "@justshipped/core/testing";
 import { CollectedChange, type Ctx, type Range } from "@justshipped/sdk";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -100,6 +103,48 @@ describe("gitSource", () => {
         paths: ["apps/web/src/calendar.ts"],
       },
     ]);
+  });
+
+  it("matches dot paths with path globs", async () => {
+    const range = { from: "v1.0.0", to: "v1.1.0" };
+    for (const glob of [".github/**", "**/*.yml"]) {
+      const changes = await collect("v-tags", range, [glob]);
+      expect(changes.map(({ title, paths }) => ({ title, paths }))).toEqual([
+        { title: "ci: run tests on every pull request", paths: [".github/workflows/ci.yml"] },
+      ]);
+    }
+  });
+
+  it("lists both the old and the new path of a renamed file", async () => {
+    const repo = await buildFixtureRepo("v-tags");
+    try {
+      const env = Object.fromEntries(
+        Object.entries(process.env).filter(([key]) => !key.startsWith("GIT_")),
+      );
+      const git = (...args: string[]) =>
+        promisify(execFile)("git", args, {
+          cwd: repo.dir,
+          env: {
+            ...env,
+            GIT_AUTHOR_NAME: "Pebble Maintainer",
+            GIT_AUTHOR_EMAIL: "maintainer@pebble.example.com",
+            GIT_COMMITTER_NAME: "Pebble Maintainer",
+            GIT_COMMITTER_EMAIL: "maintainer@pebble.example.com",
+          },
+        });
+      await git("mv", "README.md", "GUIDE.md");
+      await git("commit", "--quiet", "-m", "docs: rename the README to GUIDE");
+      const changes = await gitSource.collect(
+        { ...ctxFor("v-tags"), cwd: repo.dir },
+        { from: "HEAD~1", to: "HEAD" },
+        { paths: ["README.md"] },
+      );
+      expect(changes.map(({ title, paths }) => ({ title, paths }))).toEqual([
+        { title: "docs: rename the README to GUIDE", paths: ["README.md"] },
+      ]);
+    } finally {
+      await repo.cleanup();
+    }
   });
 
   it("parses breaking changes, scopes and authors, and does not take CVE ids for tickets", async () => {
