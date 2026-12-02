@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
-import { readFile } from "node:fs/promises";
+import { readFile, realpath } from "node:fs/promises";
+import { isAbsolute, relative, sep } from "node:path";
 import { safeJoin, shownPath } from "../bundle/paths";
 
 /** The most example text, in characters, that goes into a prompt. */
@@ -22,10 +23,20 @@ function cut(text: string, length: number): string {
   return text.slice(0, splitsPair ? length - 1 : length);
 }
 
+function isInside(root: string, target: string): boolean {
+  const fromRoot = relative(root, target);
+  return (
+    fromRoot !== "" &&
+    fromRoot !== ".." &&
+    !fromRoot.startsWith(`..${sep}`) &&
+    !isAbsolute(fromRoot)
+  );
+}
+
 /**
  * Reads the `voice.examples` files, in order, up to `VOICE_EXAMPLES_CAP` characters in total.
- * A path that is absolute or leaves `cwd` is refused without being read. The example that
- * crosses the cap is cut and later ones are left out.
+ * A path that is absolute or leaves `cwd`, in its text or through a symlink, is refused without
+ * being read. The example that crosses the cap is cut and later ones are left out.
  */
 export async function readVoiceExamples(
   cwd: string,
@@ -34,6 +45,7 @@ export async function readVoiceExamples(
   const examples: VoiceExample[] = [];
   const warnings: string[] = [];
   let total = 0;
+  let root: string | undefined;
 
   for (const [index, path] of paths.entries()) {
     if (total >= VOICE_EXAMPLES_CAP) {
@@ -52,9 +64,23 @@ export async function readVoiceExamples(
       );
       continue;
     }
+    let real: string;
+    try {
+      root ??= await realpath(cwd);
+      real = await realpath(file);
+    } catch {
+      warnings.push(`Voice example ${shownPath(path)} could not be read.`);
+      continue;
+    }
+    if (!isInside(root, real)) {
+      warnings.push(
+        `Voice example ${shownPath(path)} was not read: it is a symlink, or under one, that leads outside the repo.`,
+      );
+      continue;
+    }
     let text: string;
     try {
-      text = (await readFile(file, "utf8")).trim();
+      text = (await readFile(real, "utf8")).trim();
     } catch {
       warnings.push(`Voice example ${shownPath(path)} could not be read.`);
       continue;

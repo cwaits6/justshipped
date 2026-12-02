@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -45,6 +45,33 @@ describe("readVoiceExamples", () => {
     expect(result.warnings).toHaveLength(3);
     for (const warning of result.warnings) expect(warning).toContain("inside the repo");
     expect(JSON.stringify(result)).not.toContain("Private notes");
+  });
+
+  it("refuses a symlink that leads outside the repo", async () => {
+    await mkdir(join(outer, "private"));
+    await writeFile(join(outer, "private/notes.md"), "Private notes from another folder.");
+    await writeFile(join(repo, "notes/1.0.md"), "Check-ins are here.");
+    await symlink(join(outer, "private/notes.md"), join(repo, "notes/linked.md"));
+    await symlink(join(outer, "private"), join(repo, "linked"));
+    const result = await readVoiceExamples(repo, [
+      "notes/linked.md",
+      "linked/notes.md",
+      "notes/1.0.md",
+    ]);
+    expect(result.examples).toEqual([{ path: "notes/1.0.md", text: "Check-ins are here." }]);
+    expect(result.warnings).toHaveLength(2);
+    for (const warning of result.warnings) expect(warning).toContain("outside the repo");
+    expect(JSON.stringify(result)).not.toContain("Private notes");
+  });
+
+  it("reads a symlink that stays inside the repo", async () => {
+    await writeFile(join(repo, "notes/1.0.md"), "Check-ins are here.");
+    await symlink(join(repo, "notes/1.0.md"), join(repo, "notes/latest.md"));
+    const result = await readVoiceExamples(repo, ["notes/latest.md"]);
+    expect(result).toEqual({
+      examples: [{ path: "notes/latest.md", text: "Check-ins are here." }],
+      warnings: [],
+    });
   });
 
   it("warns about a file that cannot be read", async () => {
