@@ -153,7 +153,7 @@ async function detectPullRequest(
     };
   } else if (labels.includes(PREVIEW_LABEL)) {
     found = {
-      version: options.version,
+      version: givenVersion(options.version),
       reason: `pull request labeled ${PREVIEW_LABEL}`,
       missing: "no version was passed in (--version)",
     };
@@ -163,7 +163,7 @@ async function detectPullRequest(
       return none("The pull request does not target the default branch.");
     }
     found = {
-      version: options.version,
+      version: givenVersion(options.version),
       reason: "semantic-release: pull request to the default branch",
       missing: "no version was passed in (--version); the workflow computes it with a dry run",
     };
@@ -225,7 +225,8 @@ function detectPush(payload: Record<string, unknown>, options: DetectOptions): D
 }
 
 function detectDispatch(payload: Record<string, unknown>, options: DetectOptions): Detection {
-  const version = text(record(payload.inputs).version)?.trim() || options.version;
+  const version =
+    givenVersion(text(record(payload.inputs).version)) ?? givenVersion(options.version);
   if (version === undefined || version === "") {
     return none("A manual run needs a version (the `version` input or --version).");
   }
@@ -320,6 +321,16 @@ function expectedTag(release: Config["release"], version: string): string {
   const pattern = release.tag_pattern;
   // A valid pattern holds one "*"; split and join puts the version there with no replacement syntax.
   return pattern?.includes("*") ? pattern.split("*").join(version) : `v${version}`;
+}
+
+/**
+ * A version a person typed (`--version`, the manual run's input), trimmed, with the leading "v"
+ * of a tag dropped so `v1.2.0` does not become the tag `vv1.2.0`.
+ */
+function givenVersion(value: string | undefined): string | undefined {
+  const version = value?.trim();
+  if (version === undefined || version === "") return undefined;
+  return /^v\d/i.test(version) && isSemver(version.slice(1)) ? version.slice(1) : version;
 }
 
 function isPrerelease(version: string): boolean {

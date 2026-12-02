@@ -197,6 +197,9 @@ describe("pull requests", () => {
       prNumber: 44,
       prerelease: true,
     });
+    expect(
+      await detect("pull_request", body, { tool: "none" }, { version: "v1.2.0" }),
+    ).toMatchObject({ version: "1.2.0", tag: "v1.2.0" });
   });
 
   it("ignores an ordinary PR, a closed release PR, and a fork using a release branch name", async () => {
@@ -260,6 +263,17 @@ describe("releases, tags and manual runs", () => {
       tag: "v1.3.0",
     });
     expect((await detect("workflow_dispatch", { ...body, inputs: {} })).mode).toBe("none");
+    expect(
+      await detect("workflow_dispatch", { ...body, inputs: { version: " v1.3.0 " } }),
+    ).toMatchObject({ version: "1.3.0", tag: "v1.3.0" });
+    expect(
+      await detect(
+        "workflow_dispatch",
+        { ...body, inputs: { version: "  " } },
+        {},
+        { version: "v1.4.0" },
+      ),
+    ).toMatchObject({ version: "1.4.0", tag: "v1.4.0" });
   });
 
   it("ignores other events", async () => {
