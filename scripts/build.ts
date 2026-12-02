@@ -53,6 +53,7 @@ if (compileIdx === -1) {
       "packages/cli/src/main.ts",
       "--compile",
       "--minify",
+      "--conditions=source",
       `--target=${target}`,
       `--outfile=${outfile}`,
     ],
