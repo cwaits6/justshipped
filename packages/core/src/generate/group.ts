@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import type { Change, Item } from "@justshipped/sdk";
+import { type Change, type Item, ItemKind } from "@justshipped/sdk";
 
-type ItemKind = Item["kind"];
-
-const KIND_ORDER: readonly ItemKind[] = ["new", "improved", "fixed"];
+const KIND_ORDER = ItemKind.options;
+// Must recognize exactly what source-git's parseMessage does; a test there binds the two.
 const CONVENTIONAL_PREFIX = /^[A-Za-z][\w-]*(?:\([^()\r\n]+\))?!?: (?=\S)/;
 
 export interface Grouped {
@@ -14,7 +13,7 @@ export interface Grouped {
 
 /**
  * Grouping without AI: one item per public change that is listed on its own (not folded,
- * security, or excluded). Ordered by importance, then new, improved, fixed; ties keep the
+ * security, or excluded). Ordered by importance, then by `ItemKind`'s order; ties keep the
  * order the changes were collected in.
  */
 export function groupWithoutAi(changes: readonly Change[]): Grouped {

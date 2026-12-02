@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-import type { Item } from "@justshipped/sdk";
+import { type Item, ItemKind } from "@justshipped/sdk";
 import { stringify } from "yaml";
 
 export interface ChangelogInput {
@@ -12,7 +12,7 @@ export interface ChangelogInput {
   securityLine: string | null;
 }
 
-/** The changelog section each item kind is listed under, in the order sections appear. */
+/** The changelog section each item kind is listed under. Sections appear in `ItemKind`'s order. */
 export const SECTION_HEADINGS: Readonly<Record<Item["kind"], string>> = {
   new: "New",
   improved: "Improved",
@@ -26,7 +26,8 @@ export const SECTION_HEADINGS: Readonly<Record<Item["kind"], string>> = {
 export function renderChangelog(input: ChangelogInput): string {
   const { app, version, date } = input;
   const blocks = [`---\n${stringify({ app, version, date })}---`];
-  for (const [kind, heading] of Object.entries(SECTION_HEADINGS)) {
+  for (const kind of ItemKind.options) {
+    const heading = SECTION_HEADINGS[kind];
     const titles = input.items.filter((item) => item.kind === kind).map((item) => item.title);
     if (titles.length > 0)
       blocks.push(`## ${heading}\n\n${titles.map((t) => `- ${t}`).join("\n")}`);
