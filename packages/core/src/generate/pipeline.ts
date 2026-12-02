@@ -98,10 +98,11 @@ export async function generate(options: GenerateOptions): Promise<GenerateResult
   };
   const collected = await collect(options.sources, config, range, ctx, configFile);
 
+  const overrides = previous?.overrides ?? [];
   const classified = classifyByRules(collected, {
     rules: config.rules,
     audiences: config.app.audiences,
-    overrides: previous?.overrides ?? [],
+    overrides,
     noAi: true,
   });
   const { changes, items } = groupWithoutAi(classified.decided);
@@ -122,7 +123,7 @@ export async function generate(options: GenerateOptions): Promise<GenerateResult
       securityLine: classified.securityLine,
     }),
   };
-  const { files, kept, overrides } = applyTextOverrides(dir, generated, previous?.overrides ?? []);
+  const { files, kept } = applyTextOverrides(dir, generated, overrides);
 
   const bundle: ReleaseBundle = ReleaseBundle.parse({
     schemaVersion: 1,

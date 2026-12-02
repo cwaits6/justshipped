@@ -175,18 +175,22 @@ describe("generate", () => {
     expect(JSON.parse(await bundleFile(squash, "1.1.0", "release.json")).overrides).toEqual([]);
   });
 
-  it("does not keep generated text a failed write left behind as a person's edit", async () => {
-    expect((await generate(squash, ["--no-ai", "--fresh"])).code).toBe(0);
-    // A write that stops before release.json leaves the new changelog under the old hash.
-    const manifest = join(squash, "releases", "1.1.0", "release.json");
-    const stale = JSON.parse(await readFile(manifest, "utf8"));
-    stale.fileHashes["changelog.md"] = "0".repeat(64);
-    await writeFile(manifest, JSON.stringify(stale));
+  it("keeps a person's edit even when a later run generates the same text", async () => {
+    const on = (day: string) => ({ now: () => new Date(`${day}T12:00:00.000Z`) });
+    expect((await generate(squash, ["--no-ai", "--fresh"], on("2026-05-04"))).code).toBe(0);
+    const original = await bundleFile(squash, "1.1.0", "changelog.md");
+    const edited = original.replace("date: 2026-05-04", "date: 2026-05-10");
+    expect(edited).not.toBe(original);
+    await writeFile(join(squash, "releases", "1.1.0", "changelog.md"), edited);
 
-    const retry = await generate(squash, ["--no-ai"]);
-    expect(retry.code).toBe(0);
-    expect(retry.stdout).not.toContain("Kept");
-    expect(JSON.parse(await readFile(manifest, "utf8")).overrides).toEqual([]);
+    // On the edited date the generated text equals the edit; the edit must stay recorded.
+    expect((await generate(squash, ["--no-ai"], on("2026-05-10"))).code).toBe(0);
+    const manifest = JSON.parse(await bundleFile(squash, "1.1.0", "release.json"));
+    expect(manifest.overrides).toEqual([{ kind: "text", target: "changelog.md", value: edited }]);
+
+    const later = await generate(squash, ["--no-ai"], on("2026-05-11"));
+    expect(later.stdout).toContain("Kept a person's edits");
+    expect(await bundleFile(squash, "1.1.0", "changelog.md")).toBe(edited);
   });
 
   it("re-applies exclude and classification overrides on regeneration, and drops them with --fresh", async () => {
