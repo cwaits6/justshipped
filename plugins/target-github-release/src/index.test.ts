@@ -105,7 +105,9 @@ function fakeGitHub(initial: { body: string | null } | null) {
       return release === null ? reply(404, { message: "Not Found" }) : reply(200, release);
     }
     if (release !== null && route === "PATCH api.github.com/repos/example/pebble/releases/7") {
-      Object.assign(release, call.json);
+      // Only the body is editable here; the plugin must never send anything else.
+      const patch = call.json as { body?: unknown };
+      if (typeof patch.body === "string") release.body = patch.body;
       return reply(200, release);
     }
     const asset = /^DELETE api\.github\.com\/repos\/example\/pebble\/releases\/assets\/(\d+)$/.exec(
