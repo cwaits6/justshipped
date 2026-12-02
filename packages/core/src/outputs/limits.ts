@@ -1,0 +1,44 @@
+// SPDX-License-Identifier: Apache-2.0
+
+/**
+ * The one table of length limits. Every renderer and writer reads its limit from here,
+ * and lengths are counted in graphemes.
+ */
+export const SOCIAL_LIMITS = {
+  // https://docs.x.com/fundamentals/counting-characters
+  // X weights some characters (CJK, emoji) as two and every URL as 23, so a grapheme
+  // count is an approximation there.
+  x: 280,
+  // https://github.com/bluesky-social/atproto/blob/main/packages/api/lexicons/app/bsky/feed/post.json (`maxGraphemes`)
+  bluesky: 300,
+  // https://developers.facebook.com/docs/threads/overview
+  threads: 500,
+  // https://docs.joinmastodon.org/user/posting/
+  // 500 is the default; an instance may raise it.
+  mastodon: 500,
+  // https://www.linkedin.com/help/linkedin/answer/a528176
+  linkedin: 3000,
+  // Facebook's own documentation does not state a post length limit; 63206 is the
+  // widely reported one. https://developers.facebook.com/docs/graph-api/reference/page/feed/
+  facebook: 63206,
+  // https://developers.facebook.com/docs/instagram-platform/instagram-graph-api/reference/ig-user/media (`caption`)
+  instagram: 2200,
+} as const;
+
+export const STORE_LIMITS = {
+  // https://developer.apple.com/help/app-store-connect/reference/platform-version-information
+  app_store: 4000,
+  // https://support.google.com/googleplay/android-developer/answer/9859348
+  play: 500,
+} as const;
+
+export type SocialChannel = keyof typeof SOCIAL_LIMITS;
+export type StoreChannel = keyof typeof STORE_LIMITS;
+
+/** The length limit of a social channel or store, or `undefined` for one this table doesn't know. */
+export function limitFor(channel: string): number | undefined {
+  // `Object.hasOwn` so that inherited names such as `toString` are unknown channels.
+  if (Object.hasOwn(SOCIAL_LIMITS, channel)) return SOCIAL_LIMITS[channel as SocialChannel];
+  if (Object.hasOwn(STORE_LIMITS, channel)) return STORE_LIMITS[channel as StoreChannel];
+  return undefined;
+}
