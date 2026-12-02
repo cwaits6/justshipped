@@ -21,6 +21,7 @@
       },
       "devDependencies": {
         "@justshipped/core": "workspace:*",
+        "@justshipped/plugin-source-git": "workspace:*",
       },
     },
     "packages/core": {

@@ -1,0 +1,159 @@
+{
+  "schemaVersion": 1,
+  "app": "Pebble",
+  "version": "1.8.0",
+  "prerelease": false,
+  "languages": [
+    "en"
+  ],
+  "range": {
+    "from": "v1.7.0",
+    "to": "v1.8.0"
+  },
+  "generatedAt": "2026-05-04T12:00:00.000Z",
+  "generator": {
+    "name": "justshipped",
+    "version": "<version>"
+  },
+  "model": null,
+  "changes": [
+    {
+      "id": "commit:595c0d818eb74887ba70d46253a7fc450fcf1c6c",
+      "source": "git",
+      "title": "fix: restore archived habits with their history",
+      "labels": [],
+      "paths": [
+        "src/archive.ts"
+      ],
+      "author": "Pebble Maintainer",
+      "type": "fix",
+      "breaking": false,
+      "linked": [],
+      "hints": {
+        "prNumbers": [],
+        "ticketRefs": []
+      },
+      "classification": {
+        "audience": "public",
+        "kind": "fixed",
+        "importance": 2,
+        "decidedBy": "rule",
+        "rule": "no_ai",
+        "reason": "Rules only: no AI classification.",
+        "security": false,
+        "embargoed": false,
+        "excluded": false
+      },
+      "itemId": "item:commit:595c0d818eb74887ba70d46253a7fc450fcf1c6c",
+      "folded": false
+    },
+    {
+      "id": "commit:1a9b9325942adc60a0d195072f7c270dec602c79",
+      "source": "git",
+      "title": "fix: leave archived habits out of reminders",
+      "labels": [],
+      "paths": [
+        "src/reminders.ts"
+      ],
+      "author": "Pebble Maintainer",
+      "type": "fix",
+      "breaking": false,
+      "linked": [],
+      "hints": {
+        "prNumbers": [],
+        "ticketRefs": []
+      },
+      "classification": {
+        "audience": "public",
+        "kind": "fixed",
+        "importance": 2,
+        "decidedBy": "rule",
+        "rule": "no_ai",
+        "reason": "Rules only: no AI classification.",
+        "security": false,
+        "embargoed": false,
+        "excluded": false
+      },
+      "itemId": "item:commit:1a9b9325942adc60a0d195072f7c270dec602c79",
+      "folded": false
+    },
+    {
+      "id": "commit:0c1b4b7363a1aaabebde48e8d7aeb10966828144",
+      "source": "git",
+      "title": "feat: archive habits you no longer track",
+      "labels": [],
+      "paths": [
+        "src/archive.ts"
+      ],
+      "author": "Pebble Maintainer",
+      "type": "feat",
+      "breaking": false,
+      "linked": [],
+      "hints": {
+        "prNumbers": [],
+        "ticketRefs": []
+      },
+      "classification": {
+        "audience": "public",
+        "kind": "new",
+        "importance": 2,
+        "decidedBy": "rule",
+        "rule": "no_ai",
+        "reason": "Rules only: no AI classification.",
+        "security": false,
+        "embargoed": false,
+        "excluded": false
+      },
+      "itemId": "item:commit:0c1b4b7363a1aaabebde48e8d7aeb10966828144",
+      "folded": false
+    }
+  ],
+  "items": [
+    {
+      "id": "item:commit:0c1b4b7363a1aaabebde48e8d7aeb10966828144",
+      "title": "Archive habits you no longer track",
+      "summary": "",
+      "kind": "new",
+      "importance": 2,
+      "audience": "public",
+      "changeIds": [
+        "commit:0c1b4b7363a1aaabebde48e8d7aeb10966828144"
+      ]
+    },
+    {
+      "id": "item:commit:595c0d818eb74887ba70d46253a7fc450fcf1c6c",
+      "title": "Restore archived habits with their history",
+      "summary": "",
+      "kind": "fixed",
+      "importance": 2,
+      "audience": "public",
+      "changeIds": [
+        "commit:595c0d818eb74887ba70d46253a7fc450fcf1c6c"
+      ]
+    },
+    {
+      "id": "item:commit:1a9b9325942adc60a0d195072f7c270dec602c79",
+      "title": "Leave archived habits out of reminders",
+      "summary": "",
+      "kind": "fixed",
+      "importance": 2,
+      "audience": "public",
+      "changeIds": [
+        "commit:1a9b9325942adc60a0d195072f7c270dec602c79"
+      ]
+    }
+  ],
+  "genericLine": null,
+  "securityLine": null,
+  "outputs": {
+    "changelog": {
+      "path": "changelog.md"
+    },
+    "social": [],
+    "images": []
+  },
+  "fileHashes": {
+    "changelog.md": "4f21215071d70807ed94fb7b0df5cdfbb9c2d536e3675def560d89f87b8b6f6d"
+  },
+  "overrides": []
+}

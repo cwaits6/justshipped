@@ -100,4 +100,6 @@ Order, first decision wins: human overrides, labels, rules, AI. Security changes
 | Dependency updates | Renovate, extending the owner's shared config. |
 | Reading Markdown | Parse READMEs with `mdast-util-from-markdown` (CommonMark plus GFM and front matter), never hand-written line scanning: a renderer's view of headings and paragraphs has too many edge cases to re-derive. |
 | Reviews | CodeRabbit with path instructions for runtime, untrusted-input, drafts-only, and app-agnostic rules. |
+| Pipeline wiring | Each `generate` stage is a typed function in `packages/core/src/generate` (plus the existing config, range, classify, and bundle modules); the CLI only parses arguments and prints. Until a plugin host exists, the CLI passes the first-party source plugins it bundles into the pipeline, which matches them to `sources` by id. The core never imports a plugin package. |
+| Rules-only output | With no AI, each public change that is not folded, security, or excluded becomes its own item, titled with its conventional description. `release.paths` is each source's default `paths` setting. |
 | Agent guide | `AGENTS.md` (and `CLAUDE.md` pointing at it). Archon runs can't see `local/`, so tickets and these docs must be self-contained. |

@@ -1,18 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
+import process from "node:process";
 import { ExitCode } from "@justshipped/core";
 import pkg from "../package.json" with { type: "json" };
+import { type CommandResult, type GenerateEnv, generateCommand } from "./generate";
+import { type ColorEnv, style } from "./style";
 
-export interface RunResult {
-  code: ExitCode;
-  stdout: string;
-  stderr: string;
-}
+export type RunResult = CommandResult;
 
-export interface RunEnv {
-  NO_COLOR?: string | undefined;
-  CI?: string | undefined;
-  isTTY?: boolean;
-}
+/** What the CLI reads from its surroundings; anything left out comes from the process. */
+export type RunEnv = ColorEnv & Partial<Omit<GenerateEnv, keyof ColorEnv>>;
 
 const COMMANDS = [
   ["init", "Write a starter config from what the repo already says"],
@@ -24,19 +20,11 @@ const COMMANDS = [
   ["doctor", "Check git, config, keys, and browser"],
 ] as const;
 
-/** Mint `>` only when color is wanted: a TTY, not CI, and NO_COLOR unset. */
-function prompt(env: RunEnv): string {
-  // CI providers set CI to "true", "1", or a name; only unset, "" or "false" mean not CI.
-  const ci = env.CI !== undefined && env.CI !== "" && env.CI.toLowerCase() !== "false";
-  const color = env.isTTY === true && !env.NO_COLOR && !ci;
-  return color ? "\u001b[38;2;62;224;143m>\u001b[0m" : ">";
-}
-
-function help(env: RunEnv): string {
+function help(env: ColorEnv): string {
   const width = Math.max(...COMMANDS.map(([name]) => name.length));
   const lines = COMMANDS.map(([name, desc]) => `  ${name.padEnd(width)}  ${desc}`);
   return [
-    `${prompt(env)} justshipped ${pkg.version}`,
+    `${style(env).prompt} justshipped ${pkg.version}`,
     "",
     "Release notes nobody has to write.",
     "",
@@ -52,13 +40,22 @@ function help(env: RunEnv): string {
   ].join("\n");
 }
 
-export function run(argv: readonly string[], env: RunEnv = {}): RunResult {
-  const [first] = argv;
+export async function run(argv: readonly string[], env: RunEnv = {}): Promise<RunResult> {
+  const [first, ...rest] = argv;
   if (first === undefined || first === "-h" || first === "--help" || first === "help") {
     return { code: ExitCode.Ok, stdout: help(env), stderr: "" };
   }
   if (first === "-v" || first === "--version") {
     return { code: ExitCode.Ok, stdout: `${pkg.version}\n`, stderr: "" };
+  }
+  if (first === "generate") {
+    return generateCommand(rest, {
+      ...env,
+      cwd: env.cwd ?? process.cwd(),
+      now: env.now ?? (() => new Date()),
+      fetch: env.fetch ?? globalThis.fetch,
+      getEnv: env.getEnv ?? ((name) => process.env[name]),
+    });
   }
   const known = COMMANDS.some(([name]) => name.split(" ")[0] === first);
   if (known) {

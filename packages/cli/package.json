@@ -28,6 +28,7 @@
     "github-actions"
   ],
   "devDependencies": {
-    "@justshipped/core": "workspace:*"
+    "@justshipped/core": "workspace:*",
+    "@justshipped/plugin-source-git": "workspace:*"
   }
 }

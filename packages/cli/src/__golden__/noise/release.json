@@ -1,0 +1,298 @@
+{
+  "schemaVersion": 1,
+  "app": "Pebble",
+  "version": "2.0.0",
+  "prerelease": false,
+  "languages": [
+    "en"
+  ],
+  "range": {
+    "from": "v1.0.0",
+    "to": "v2.0.0"
+  },
+  "generatedAt": "2026-05-04T12:00:00.000Z",
+  "generator": {
+    "name": "justshipped",
+    "version": "<version>"
+  },
+  "model": null,
+  "changes": [
+    {
+      "id": "commit:597f7040f78996e36636411c0c6f0c5823da7e29",
+      "source": "git",
+      "title": "feat: add notes to check-ins",
+      "labels": [],
+      "paths": [
+        "src/checkins.ts"
+      ],
+      "author": "Pebble Maintainer",
+      "type": "feat",
+      "breaking": false,
+      "linked": [],
+      "hints": {
+        "prNumbers": [],
+        "ticketRefs": []
+      },
+      "classification": {
+        "audience": "public",
+        "kind": "new",
+        "importance": 2,
+        "decidedBy": "rule",
+        "rule": "no_ai",
+        "reason": "Rules only: no AI classification.",
+        "security": false,
+        "embargoed": false,
+        "excluded": false
+      },
+      "itemId": "item:commit:597f7040f78996e36636411c0c6f0c5823da7e29",
+      "folded": false
+    },
+    {
+      "id": "commit:d845d6591fec1b24782df2ba099f51c657417a23",
+      "source": "git",
+      "title": "feat!: replace habit points with streak levels",
+      "body": "Streak levels reward keeping a habit going.\n\nBREAKING CHANGE: habit points are removed; existing points convert to streak levels.",
+      "labels": [],
+      "paths": [
+        "src/levels.ts"
+      ],
+      "author": "Pebble Maintainer",
+      "type": "feat",
+      "breaking": true,
+      "linked": [],
+      "hints": {
+        "prNumbers": [],
+        "ticketRefs": []
+      },
+      "classification": {
+        "audience": "public",
+        "kind": "new",
+        "importance": 2,
+        "decidedBy": "rule",
+        "rule": "no_ai",
+        "reason": "Rules only: no AI classification.",
+        "security": false,
+        "embargoed": false,
+        "excluded": false
+      },
+      "itemId": "item:commit:d845d6591fec1b24782df2ba099f51c657417a23",
+      "folded": false
+    },
+    {
+      "id": "commit:eaca3f3591ddb7c3f83f3f826a79a47aaae679d9",
+      "source": "git",
+      "title": "fix(auth): patch invite link bypass",
+      "body": "Invite links kept working after they expired.\n\nFixes CVE-2026-1234",
+      "labels": [],
+      "paths": [
+        "src/invites.ts"
+      ],
+      "author": "Pebble Maintainer",
+      "type": "fix",
+      "scope": "auth",
+      "breaking": false,
+      "linked": [],
+      "hints": {
+        "prNumbers": [],
+        "ticketRefs": []
+      },
+      "classification": {
+        "audience": "public",
+        "kind": "fixed",
+        "importance": 3,
+        "decidedBy": "rule",
+        "rule": "security.reference",
+        "reason": "It references a CVE or GHSA advisory, so it is folded into the security line.",
+        "security": true,
+        "embargoed": false,
+        "excluded": false
+      },
+      "folded": true
+    },
+    {
+      "id": "commit:6b95eabee61876d119f010b29bcda091eb248898",
+      "source": "git",
+      "title": "fix(deps): update dependency date-fns to v4.1.1",
+      "labels": [],
+      "paths": [
+        "package.json"
+      ],
+      "author": "renovate[bot]",
+      "type": "fix",
+      "scope": "deps",
+      "breaking": false,
+      "linked": [],
+      "hints": {
+        "prNumbers": [],
+        "ticketRefs": []
+      },
+      "classification": {
+        "audience": "internal",
+        "kind": "fixed",
+        "importance": 1,
+        "decidedBy": "rule",
+        "rule": "internal_authors",
+        "reason": "Its author is configured as internal.",
+        "security": false,
+        "embargoed": false,
+        "excluded": false
+      },
+      "folded": false
+    },
+    {
+      "id": "commit:96e0a30fabfadadd7b8b2ca498a5dcea31f85aa5",
+      "source": "git",
+      "title": "chore(deps): update actions/checkout action to v5",
+      "labels": [],
+      "paths": [
+        ".github/workflows/ci.yml"
+      ],
+      "author": "renovate[bot]",
+      "type": "chore",
+      "scope": "deps",
+      "breaking": false,
+      "linked": [],
+      "hints": {
+        "prNumbers": [],
+        "ticketRefs": []
+      },
+      "classification": {
+        "audience": "internal",
+        "kind": "other",
+        "importance": 1,
+        "decidedBy": "rule",
+        "rule": "internal_commit_types",
+        "reason": "Its commit type is configured as internal.",
+        "security": false,
+        "embargoed": false,
+        "excluded": false
+      },
+      "folded": false
+    },
+    {
+      "id": "commit:88e33bfa77e2f050aeabe92ffb9e5f53542e2a05",
+      "source": "git",
+      "title": "chore(deps): update dependency vitest to v5.1.3",
+      "labels": [],
+      "paths": [
+        "package.json"
+      ],
+      "author": "renovate[bot]",
+      "type": "chore",
+      "scope": "deps",
+      "breaking": false,
+      "linked": [],
+      "hints": {
+        "prNumbers": [],
+        "ticketRefs": []
+      },
+      "classification": {
+        "audience": "internal",
+        "kind": "other",
+        "importance": 1,
+        "decidedBy": "rule",
+        "rule": "internal_commit_types",
+        "reason": "Its commit type is configured as internal.",
+        "security": false,
+        "embargoed": false,
+        "excluded": false
+      },
+      "folded": false
+    },
+    {
+      "id": "commit:d954659cdbbc34a14987de749e7e19b80144bec2",
+      "source": "git",
+      "title": "ci: cache dependencies in workflows",
+      "labels": [],
+      "paths": [
+        ".github/workflows/ci.yml"
+      ],
+      "author": "Pebble Maintainer",
+      "type": "ci",
+      "breaking": false,
+      "linked": [],
+      "hints": {
+        "prNumbers": [],
+        "ticketRefs": []
+      },
+      "classification": {
+        "audience": "internal",
+        "kind": "other",
+        "importance": 1,
+        "decidedBy": "rule",
+        "rule": "internal_commit_types",
+        "reason": "Its commit type is configured as internal.",
+        "security": false,
+        "embargoed": false,
+        "excluded": false
+      },
+      "folded": false
+    },
+    {
+      "id": "commit:31b27167f1e1327e4bd2b6bf9ecef547d7f78587",
+      "source": "git",
+      "title": "test: cover check-ins on leap days",
+      "labels": [],
+      "paths": [
+        "test/checkins.test.ts"
+      ],
+      "author": "Pebble Maintainer",
+      "type": "test",
+      "breaking": false,
+      "linked": [],
+      "hints": {
+        "prNumbers": [],
+        "ticketRefs": []
+      },
+      "classification": {
+        "audience": "internal",
+        "kind": "other",
+        "importance": 1,
+        "decidedBy": "rule",
+        "rule": "internal_commit_types",
+        "reason": "Its commit type is configured as internal.",
+        "security": false,
+        "embargoed": false,
+        "excluded": false
+      },
+      "folded": false
+    }
+  ],
+  "items": [
+    {
+      "id": "item:commit:597f7040f78996e36636411c0c6f0c5823da7e29",
+      "title": "Add notes to check-ins",
+      "summary": "",
+      "kind": "new",
+      "importance": 2,
+      "audience": "public",
+      "changeIds": [
+        "commit:597f7040f78996e36636411c0c6f0c5823da7e29"
+      ]
+    },
+    {
+      "id": "item:commit:d845d6591fec1b24782df2ba099f51c657417a23",
+      "title": "Replace habit points with streak levels",
+      "summary": "",
+      "kind": "new",
+      "importance": 2,
+      "audience": "public",
+      "changeIds": [
+        "commit:d845d6591fec1b24782df2ba099f51c657417a23"
+      ]
+    }
+  ],
+  "genericLine": "Bug fixes and performance improvements.",
+  "securityLine": "Security improvements.",
+  "outputs": {
+    "changelog": {
+      "path": "changelog.md"
+    },
+    "social": [],
+    "images": []
+  },
+  "fileHashes": {
+    "changelog.md": "aaa2aea77218a89adf47d60a354b52781352c9c13480deab8ffccbac557288d0"
+  },
+  "overrides": []
+}

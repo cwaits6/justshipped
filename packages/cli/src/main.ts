@@ -3,7 +3,7 @@
 import process from "node:process";
 import { run } from "./run";
 
-const result = run(process.argv.slice(2), {
+const result = await run(process.argv.slice(2), {
   NO_COLOR: process.env.NO_COLOR,
   CI: process.env.CI,
   isTTY: process.stdout.isTTY === true,
