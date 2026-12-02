@@ -1,0 +1,159 @@
+{
+  "schemaVersion": 1,
+  "app": "Pebble",
+  "version": "1.1.0",
+  "prerelease": false,
+  "languages": [
+    "en"
+  ],
+  "range": {
+    "from": "v1.0.0",
+    "to": "v1.1.0"
+  },
+  "generatedAt": "2026-05-04T12:00:00.000Z",
+  "generator": {
+    "name": "justshipped",
+    "version": "<version>"
+  },
+  "model": null,
+  "changes": [
+    {
+      "id": "commit:d29de46c95dace0c8e07724390cfe3ed6304e020",
+      "source": "git",
+      "title": "docs: explain reminder settings (#15)",
+      "labels": [],
+      "paths": [
+        "README.md"
+      ],
+      "author": "Pebble Maintainer",
+      "type": "docs",
+      "breaking": false,
+      "linked": [],
+      "hints": {
+        "prNumbers": [
+          15
+        ],
+        "ticketRefs": []
+      },
+      "classification": {
+        "audience": "internal",
+        "kind": "other",
+        "importance": 1,
+        "decidedBy": "rule",
+        "rule": "internal_commit_types",
+        "reason": "Its commit type is configured as internal.",
+        "security": false,
+        "embargoed": false,
+        "excluded": false
+      },
+      "folded": false
+    },
+    {
+      "id": "commit:888bea6bd8f8e53313236e908d9e8500918caff2",
+      "source": "git",
+      "title": "fix: stop duplicate reminder notifications (#13)",
+      "body": "Closes PEB-91",
+      "labels": [],
+      "paths": [
+        "src/reminders.ts"
+      ],
+      "author": "Pebble Maintainer",
+      "type": "fix",
+      "breaking": false,
+      "linked": [],
+      "hints": {
+        "prNumbers": [
+          13
+        ],
+        "ticketRefs": [
+          "PEB-91"
+        ]
+      },
+      "classification": {
+        "audience": "public",
+        "kind": "fixed",
+        "importance": 2,
+        "decidedBy": "rule",
+        "rule": "no_ai",
+        "reason": "Rules only: no AI classification.",
+        "security": false,
+        "embargoed": false,
+        "excluded": false
+      },
+      "itemId": "item:commit:888bea6bd8f8e53313236e908d9e8500918caff2",
+      "folded": false
+    },
+    {
+      "id": "commit:f9c2b2e1d66fbb62541ef8c463085a6c0acd2151",
+      "source": "git",
+      "title": "feat: add streak reminders (#12)",
+      "body": "Remind people in the evening before a streak would break.\n\nCloses PEB-88",
+      "labels": [],
+      "paths": [
+        "src/reminders.ts"
+      ],
+      "author": "Pebble Maintainer",
+      "type": "feat",
+      "breaking": false,
+      "linked": [],
+      "hints": {
+        "prNumbers": [
+          12
+        ],
+        "ticketRefs": [
+          "PEB-88"
+        ]
+      },
+      "classification": {
+        "audience": "public",
+        "kind": "new",
+        "importance": 2,
+        "decidedBy": "rule",
+        "rule": "no_ai",
+        "reason": "Rules only: no AI classification.",
+        "security": false,
+        "embargoed": false,
+        "excluded": false
+      },
+      "itemId": "item:commit:f9c2b2e1d66fbb62541ef8c463085a6c0acd2151",
+      "folded": false
+    }
+  ],
+  "items": [
+    {
+      "id": "item:commit:f9c2b2e1d66fbb62541ef8c463085a6c0acd2151",
+      "title": "Add streak reminders (#12)",
+      "summary": "",
+      "kind": "new",
+      "importance": 2,
+      "audience": "public",
+      "changeIds": [
+        "commit:f9c2b2e1d66fbb62541ef8c463085a6c0acd2151"
+      ]
+    },
+    {
+      "id": "item:commit:888bea6bd8f8e53313236e908d9e8500918caff2",
+      "title": "Stop duplicate reminder notifications (#13)",
+      "summary": "",
+      "kind": "fixed",
+      "importance": 2,
+      "audience": "public",
+      "changeIds": [
+        "commit:888bea6bd8f8e53313236e908d9e8500918caff2"
+      ]
+    }
+  ],
+  "genericLine": null,
+  "securityLine": null,
+  "outputs": {
+    "changelog": {
+      "path": "changelog.md"
+    },
+    "social": [],
+    "images": []
+  },
+  "fileHashes": {
+    "changelog.md": "08d5b3323cca4655d5dfb3cc5f261c9c71c94432d4a642d901ef29c7985329bc"
+  },
+  "overrides": []
+}

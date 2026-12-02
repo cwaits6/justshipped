@@ -13,6 +13,19 @@ export {
 } from "./config";
 export { ExitCode } from "./exit-codes";
 export {
+  type ChangelogInput,
+  collect,
+  type GenerateOptions,
+  type GenerateResult,
+  type Grouped,
+  generate,
+  groupWithoutAi,
+  itemTitle,
+  renderChangelog,
+  SECTION_HEADINGS,
+  SourceError,
+} from "./generate";
+export {
   type AdvanceMarkerOptions,
   advanceMarker,
   markerRef,

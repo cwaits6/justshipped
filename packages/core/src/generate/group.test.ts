@@ -1,0 +1,70 @@
+// SPDX-License-Identifier: Apache-2.0
+import type { Change } from "@justshipped/sdk";
+import { describe, expect, it } from "vitest";
+import { groupWithoutAi, itemTitle } from "./group";
+
+function change(
+  id: string,
+  title: string,
+  classification: Partial<Change["classification"]> = {},
+  folded = false,
+): Change {
+  return {
+    id,
+    source: "git",
+    title,
+    labels: [],
+    paths: [],
+    breaking: false,
+    linked: [],
+    hints: { prNumbers: [], ticketRefs: [] },
+    folded,
+    classification: {
+      audience: "public",
+      kind: "other",
+      importance: 2,
+      decidedBy: "rule",
+      reason: "Rules only: no AI classification.",
+      security: false,
+      embargoed: false,
+      excluded: false,
+      ...classification,
+    },
+  };
+}
+
+describe("groupWithoutAi", () => {
+  it("makes one item per listed public change, ordered by importance then kind", () => {
+    const { items, changes } = groupWithoutAi([
+      change("a", "fix: keep check-ins after a restart", { kind: "fixed" }),
+      change("b", "add habit colors", { kind: "other" }),
+      change("c", "feat(ui)!: show streaks", { kind: "new" }),
+      change("d", "fix: count streaks at midnight", { kind: "fixed", importance: 4 }),
+      change("e", "chore: tidy", { audience: "internal", importance: 1 }),
+      change("f", "fix: patch invites", { kind: "fixed", security: true }, true),
+      change("g", "fix: typo", { kind: "fixed" }, true),
+      change("h", "feat: secret", { kind: "new", excluded: true }),
+    ]);
+    expect(items.map(({ title, kind, importance }) => ({ title, kind, importance }))).toEqual([
+      { title: "Count streaks at midnight", kind: "fixed", importance: 4 },
+      { title: "Show streaks", kind: "new", importance: 2 },
+      { title: "Add habit colors", kind: "improved", importance: 2 },
+      { title: "Keep check-ins after a restart", kind: "fixed", importance: 2 },
+    ]);
+    expect(items[0]).toMatchObject({ id: "item:d", summary: "", changeIds: ["d"] });
+    expect(changes.map((c) => c.itemId)).toEqual([
+      "item:a",
+      "item:b",
+      "item:c",
+      "item:d",
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+    ]);
+  });
+
+  it("keeps a title that is not a conventional commit, on one line", () => {
+    expect(itemTitle("Merge the\nreminder  settings")).toBe("Merge the reminder settings");
+  });
+});

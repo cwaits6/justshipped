@@ -1,0 +1,82 @@
+{
+  "schemaVersion": 1,
+  "app": "Pebble",
+  "version": "1.1.0",
+  "prerelease": false,
+  "languages": [
+    "en"
+  ],
+  "range": {
+    "from": "v1.0.0",
+    "to": "v1.1.0"
+  },
+  "generatedAt": "2026-05-04T12:00:00.000Z",
+  "generator": {
+    "name": "justshipped",
+    "version": "<version>"
+  },
+  "model": null,
+  "changes": [
+    {
+      "id": "commit:977b36b4c07c7f51739bf6c2dcda83b68d67a43e",
+      "source": "git",
+      "title": "feat(check-ins): say \"well done\" after a check-in 🎉 $(touch pwned)",
+      "body": "Shows `whoami` and $HOME as plain text.\nKeeps 'single' quotes,\ttabs, and a backslash \\.\n\nRefs PEB-120 🙌",
+      "labels": [],
+      "paths": [
+        "docs/\"quoted\" name.md",
+        "src/what's new 🎉.ts"
+      ],
+      "author": "Pebble Maintainer",
+      "type": "feat",
+      "scope": "check-ins",
+      "breaking": false,
+      "linked": [],
+      "hints": {
+        "prNumbers": [],
+        "ticketRefs": [
+          "PEB-120"
+        ]
+      },
+      "classification": {
+        "audience": "public",
+        "kind": "new",
+        "importance": 2,
+        "decidedBy": "rule",
+        "rule": "no_ai",
+        "reason": "Rules only: no AI classification.",
+        "security": false,
+        "embargoed": false,
+        "excluded": false
+      },
+      "itemId": "item:commit:977b36b4c07c7f51739bf6c2dcda83b68d67a43e",
+      "folded": false
+    }
+  ],
+  "items": [
+    {
+      "id": "item:commit:977b36b4c07c7f51739bf6c2dcda83b68d67a43e",
+      "title": "Say \"well done\" after a check-in 🎉 $(touch pwned)",
+      "summary": "",
+      "kind": "new",
+      "importance": 2,
+      "audience": "public",
+      "changeIds": [
+        "commit:977b36b4c07c7f51739bf6c2dcda83b68d67a43e"
+      ]
+    }
+  ],
+  "genericLine": null,
+  "securityLine": null,
+  "outputs": {
+    "changelog": {
+      "path": "changelog.md"
+    },
+    "social": [],
+    "images": []
+  },
+  "fileHashes": {
+    "changelog.md": "ace6eef553a7722e1a7219b22d8af1659b24709b64ea321504d88d3a7b72cf43"
+  },
+  "overrides": []
+}

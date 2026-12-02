@@ -21,6 +21,18 @@ Just Shipped turns the commits, pull requests, and tickets in a release into mat
 - **Works with your release tool.** release-please, Changesets, and semantic-release.
 - **You stay in control.** It drafts; a person approves. It never posts to a social network live.
 
+## Try it
+
+> **Not published yet.** The command below works once the first version is on npm.
+
+In a git repository with release tags, preview the notes for the latest release without writing anything:
+
+```sh
+npx justshipped generate --dry-run --no-ai
+```
+
+It lists every change with who it is for and what decided that, and the files a real run would write to `releases/<version>/`. Drop `--dry-run` to write them.
+
 ## How it will work
 
 1. Your release PR opens. Just Shipped writes a preview of the public notes and comments on the PR.

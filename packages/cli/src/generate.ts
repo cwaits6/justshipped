@@ -1,0 +1,244 @@
+// SPDX-License-Identifier: Apache-2.0
+import { join, relative } from "node:path";
+import { parseArgs } from "node:util";
+import {
+  ConfigError,
+  ExitCode,
+  type GenerateResult,
+  generate,
+  ReleaseRangeError,
+  SECTION_HEADINGS,
+  SourceError,
+} from "@justshipped/core";
+import { gitSource } from "@justshipped/plugin-source-git";
+import pkg from "../package.json" with { type: "json" };
+import { type ColorEnv, type Style, style } from "./style";
+
+export interface GenerateEnv extends ColorEnv {
+  cwd: string;
+  now: () => Date;
+  fetch: typeof fetch;
+  getEnv: (name: string) => string | undefined;
+}
+
+export interface CommandResult {
+  code: ExitCode;
+  stdout: string;
+  stderr: string;
+}
+
+/** One table row per change: every change is shown, including internal and folded ones. */
+export interface Row {
+  audience: string;
+  importance: number;
+  decidedBy: Change["classification"]["decidedBy"];
+  /** Where the change shows up in the notes: an item section, a line, or nowhere. */
+  inNotes: string;
+  title: string;
+}
+
+type Change = GenerateResult["bundle"]["changes"][number];
+type Item = GenerateResult["bundle"]["items"][number];
+
+const SOURCES = [gitSource];
+
+const OPTIONS = {
+  from: { type: "string" },
+  to: { type: "string" },
+  version: { type: "string" },
+  config: { type: "string" },
+  "dry-run": { type: "boolean" },
+  "no-ai": { type: "boolean" },
+  fresh: { type: "boolean" },
+  json: { type: "boolean" },
+  help: { type: "boolean", short: "h" },
+} as const;
+
+const HELP = `Usage: justshipped generate [range] [options]
+
+Collect a release's changes, classify them, and write its bundle.
+
+Arguments:
+  range              A from..to range, such as v1.0.0..v1.1.0
+
+Options:
+  --from <ref>       Where the release starts (default: the previous release)
+  --to <ref>         Where the release ends (default: HEAD)
+  --version <v>      The release version (default: from the tag or config)
+  --config <path>    Config file (default: justshipped.config.yaml if present)
+  --dry-run          Show what would be written, and write nothing
+  --no-ai            Classify with rules only
+  --fresh            Discard edits and overrides in an existing bundle
+  --json             Print one JSON object on stdout
+  -h, --help         Show this help
+`;
+
+export async function generateCommand(
+  args: readonly string[],
+  env: GenerateEnv,
+): Promise<CommandResult> {
+  let parsed: ReturnType<typeof parse>;
+  try {
+    parsed = parse(args);
+  } catch (error) {
+    return failure(ExitCode.Unexpected, `${messageOf(error)}\nRun "justshipped generate --help".`);
+  }
+  const { values, range } = parsed;
+  if (values.help) return { code: ExitCode.Ok, stdout: HELP, stderr: "" };
+
+  let stderr = "";
+  const warn = (message: string) => {
+    stderr += `warning: ${message}\n`;
+  };
+  if (!values["no-ai"]) {
+    stderr += "AI classification isn't available yet, so changes are classified by rules only.\n";
+  }
+
+  let result: GenerateResult;
+  try {
+    result = await generate({
+      cwd: env.cwd,
+      configPath: values.config,
+      range,
+      from: values.from,
+      to: values.to,
+      version: values.version,
+      sources: SOURCES,
+      now: env.now,
+      generatorVersion: pkg.version,
+      dryRun: values["dry-run"] === true,
+      fresh: values.fresh === true,
+      fetch: env.fetch,
+      env: env.getEnv,
+      warn,
+    });
+  } catch (error) {
+    const failed = failure(exitCodeOf(error), messageOf(error));
+    return { ...failed, stderr: stderr + failed.stderr };
+  }
+
+  const items = new Map(result.bundle.items.map((item) => [item.id, item]));
+  const rows = result.bundle.changes.map((change) => toRow(change, items));
+  const shown = (file: string) => relative(env.cwd, join(result.dir, file));
+  const stdout = values.json
+    ? `${JSON.stringify(toJson(result, rows, shown))}\n`
+    : report(result, rows, shown, style(env));
+  return { code: ExitCode.Ok, stdout, stderr };
+}
+
+function parse(args: readonly string[]) {
+  const { values, positionals } = parseArgs({
+    args: [...args],
+    options: OPTIONS,
+    allowPositionals: true,
+    strict: true,
+  });
+  if (positionals.length > 1) {
+    throw new Error(`Expected at most one range, got: ${positionals.join(" ")}`);
+  }
+  return { values, range: positionals[0] };
+}
+
+function toRow(change: Change, items: ReadonlyMap<string, Item>): Row {
+  const { classification: c } = change;
+  return {
+    audience: c.audience,
+    importance: c.importance,
+    decidedBy: c.decidedBy,
+    inNotes: inNotes(change, items),
+    title: printable(change.title),
+  };
+}
+
+function inNotes(change: Change, items: ReadonlyMap<string, Item>): string {
+  const { classification: c } = change;
+  if (c.excluded) return "excluded";
+  if (c.security) return "security line";
+  if (change.folded) return "generic line";
+  const item = change.itemId === undefined ? undefined : items.get(change.itemId);
+  return item === undefined ? "-" : SECTION_HEADINGS[item.kind];
+}
+
+/**
+ * Collected text is untrusted: control characters (terminal escapes) and bidirectional
+ * overrides could rewrite what the terminal shows, so each becomes a space.
+ */
+function printable(text: string): string {
+  return text.replace(/[\p{Cc}\u202A-\u202E\u2066-\u2069]/gu, " ");
+}
+
+function toJson(result: GenerateResult, rows: readonly Row[], shown: (file: string) => string) {
+  const { bundle } = result;
+  return {
+    app: bundle.app,
+    version: bundle.version,
+    prerelease: bundle.prerelease,
+    range: bundle.range,
+    dryRun: !result.written,
+    changes: rows,
+    genericLine: bundle.genericLine,
+    securityLine: bundle.securityLine,
+    files: result.files.map(shown),
+    kept: result.kept.map(shown),
+  };
+}
+
+const COLUMNS: readonly { label: string; cell: (row: Row) => string }[] = [
+  { label: "AUDIENCE", cell: (row) => row.audience },
+  { label: "IMPORTANCE", cell: (row) => String(row.importance) },
+  { label: "DECIDED BY", cell: (row) => row.decidedBy },
+  { label: "IN NOTES", cell: (row) => row.inNotes },
+  { label: "TITLE", cell: (row) => row.title },
+];
+
+export function table(rows: readonly Row[]): string[] {
+  const cells = [
+    COLUMNS.map((c) => c.label),
+    ...rows.map((row) => COLUMNS.map((c) => c.cell(row))),
+  ];
+  const widths = COLUMNS.map((_, i) => Math.max(...cells.map((line) => (line[i] ?? "").length)));
+  return cells.map((line) =>
+    line.map((cell, i) => (i === line.length - 1 ? cell : cell.padEnd(widths[i] ?? 0))).join("  "),
+  );
+}
+
+function report(
+  result: GenerateResult,
+  rows: readonly Row[],
+  shown: (file: string) => string,
+  { prompt, check }: Style,
+): string {
+  const { bundle } = result;
+  const lines = [
+    `${prompt} ${printable(bundle.app)} ${bundle.version}${bundle.prerelease ? " (pre-release)" : ""}: ${bundle.range.from ?? "start"}..${bundle.range.to}`,
+    "",
+  ];
+  lines.push(...(rows.length > 0 ? table(rows) : ["No changes in this range."]));
+  lines.push("");
+  if (bundle.genericLine !== null) lines.push(`Generic line: ${bundle.genericLine}`);
+  if (bundle.securityLine !== null) lines.push(`Security line: ${bundle.securityLine}`);
+  if (bundle.genericLine !== null || bundle.securityLine !== null) lines.push("");
+  if (result.written) {
+    lines.push(...result.files.map((file) => `${check} ${shown(file)}`));
+  } else {
+    lines.push("Dry run: nothing written. A real run writes:");
+    lines.push(...result.files.map((file) => `  ${shown(file)}`));
+  }
+  for (const file of result.kept) lines.push(`Kept a person's edits in ${shown(file)}`);
+  return `${lines.join("\n")}\n`;
+}
+
+function exitCodeOf(error: unknown): ExitCode {
+  if (error instanceof ConfigError) return ExitCode.ConfigInvalid;
+  if (error instanceof ReleaseRangeError || error instanceof SourceError)
+    return ExitCode.SourceError;
+  return ExitCode.Unexpected;
+}
+
+function messageOf(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
+
+function failure(code: ExitCode, message: string): CommandResult {
+  return { code, stdout: "", stderr: `justshipped generate: ${message}\n` };
+}

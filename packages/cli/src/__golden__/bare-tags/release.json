@@ -1,0 +1,205 @@
+{
+  "schemaVersion": 1,
+  "app": "Pebble",
+  "version": "1.1.0",
+  "prerelease": false,
+  "languages": [
+    "en"
+  ],
+  "range": {
+    "from": "1.0.0",
+    "to": "1.1.0"
+  },
+  "generatedAt": "2026-05-04T12:00:00.000Z",
+  "generator": {
+    "name": "justshipped",
+    "version": "<version>"
+  },
+  "model": null,
+  "changes": [
+    {
+      "id": "commit:c4ed3c65cd5bc75a0094f0245d034051222b0ed2",
+      "source": "git",
+      "title": "chore: release 1.1.0",
+      "labels": [],
+      "paths": [
+        "CHANGELOG.md"
+      ],
+      "author": "Pebble Maintainer",
+      "type": "chore",
+      "breaking": false,
+      "linked": [],
+      "hints": {
+        "prNumbers": [],
+        "ticketRefs": []
+      },
+      "classification": {
+        "audience": "internal",
+        "kind": "other",
+        "importance": 1,
+        "decidedBy": "rule",
+        "rule": "internal_commit_types",
+        "reason": "Its commit type is configured as internal.",
+        "security": false,
+        "embargoed": false,
+        "excluded": false
+      },
+      "folded": false
+    },
+    {
+      "id": "commit:07b94966b69c5c961850ec1b7f8014a2aba2a6c1",
+      "source": "git",
+      "title": "ci: run tests on every pull request",
+      "labels": [],
+      "paths": [
+        ".github/workflows/ci.yml"
+      ],
+      "author": "Pebble Maintainer",
+      "type": "ci",
+      "breaking": false,
+      "linked": [],
+      "hints": {
+        "prNumbers": [],
+        "ticketRefs": []
+      },
+      "classification": {
+        "audience": "internal",
+        "kind": "other",
+        "importance": 1,
+        "decidedBy": "rule",
+        "rule": "internal_commit_types",
+        "reason": "Its commit type is configured as internal.",
+        "security": false,
+        "embargoed": false,
+        "excluded": false
+      },
+      "folded": false
+    },
+    {
+      "id": "commit:2315d4a17f1e9988a43b5732f40f3111ba5f815e",
+      "source": "git",
+      "title": "test: cover weekly summary totals",
+      "labels": [],
+      "paths": [
+        "test/summary.test.ts"
+      ],
+      "author": "Pebble Maintainer",
+      "type": "test",
+      "breaking": false,
+      "linked": [],
+      "hints": {
+        "prNumbers": [],
+        "ticketRefs": []
+      },
+      "classification": {
+        "audience": "internal",
+        "kind": "other",
+        "importance": 1,
+        "decidedBy": "rule",
+        "rule": "internal_commit_types",
+        "reason": "Its commit type is configured as internal.",
+        "security": false,
+        "embargoed": false,
+        "excluded": false
+      },
+      "folded": false
+    },
+    {
+      "id": "commit:1cf2135ee6299da074d77606c79d9eaa25460970",
+      "source": "git",
+      "title": "perf: load habit history faster",
+      "labels": [],
+      "paths": [
+        "src/history.ts"
+      ],
+      "author": "Pebble Maintainer",
+      "type": "perf",
+      "breaking": false,
+      "linked": [],
+      "hints": {
+        "prNumbers": [],
+        "ticketRefs": []
+      },
+      "classification": {
+        "audience": "public",
+        "kind": "improved",
+        "importance": 2,
+        "decidedBy": "rule",
+        "rule": "no_ai",
+        "reason": "Rules only: no AI classification.",
+        "security": false,
+        "embargoed": false,
+        "excluded": false
+      },
+      "itemId": "item:commit:1cf2135ee6299da074d77606c79d9eaa25460970",
+      "folded": false
+    },
+    {
+      "id": "commit:5d25b184fc78cce17eccb03a7b02c36888fd788a",
+      "source": "git",
+      "title": "feat: add a weekly habit summary",
+      "labels": [],
+      "paths": [
+        "src/summary.ts"
+      ],
+      "author": "Pebble Maintainer",
+      "type": "feat",
+      "breaking": false,
+      "linked": [],
+      "hints": {
+        "prNumbers": [],
+        "ticketRefs": []
+      },
+      "classification": {
+        "audience": "public",
+        "kind": "new",
+        "importance": 2,
+        "decidedBy": "rule",
+        "rule": "no_ai",
+        "reason": "Rules only: no AI classification.",
+        "security": false,
+        "embargoed": false,
+        "excluded": false
+      },
+      "itemId": "item:commit:5d25b184fc78cce17eccb03a7b02c36888fd788a",
+      "folded": false
+    }
+  ],
+  "items": [
+    {
+      "id": "item:commit:5d25b184fc78cce17eccb03a7b02c36888fd788a",
+      "title": "Add a weekly habit summary",
+      "summary": "",
+      "kind": "new",
+      "importance": 2,
+      "audience": "public",
+      "changeIds": [
+        "commit:5d25b184fc78cce17eccb03a7b02c36888fd788a"
+      ]
+    },
+    {
+      "id": "item:commit:1cf2135ee6299da074d77606c79d9eaa25460970",
+      "title": "Load habit history faster",
+      "summary": "",
+      "kind": "improved",
+      "importance": 2,
+      "audience": "public",
+      "changeIds": [
+        "commit:1cf2135ee6299da074d77606c79d9eaa25460970"
+      ]
+    }
+  ],
+  "genericLine": null,
+  "securityLine": null,
+  "outputs": {
+    "changelog": {
+      "path": "changelog.md"
+    },
+    "social": [],
+    "images": []
+  },
+  "fileHashes": {
+    "changelog.md": "68b7f8f3b30538e1ea5157478d3482c0a8e50021c880a1b3d24f91d06831a756"
+  },
+  "overrides": []
+}

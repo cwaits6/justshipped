@@ -275,6 +275,41 @@ export async function detectEdits(dir: string, bundle: ReleaseBundle): Promise<R
   return { ...bundle, overrides: mergeTextOverrides(dir, kept, edits) };
 }
 
+/** The bundle already written in `dir`, with a person's edits turned into overrides. */
+export async function existingBundle(dir: string): Promise<ReleaseBundle | undefined> {
+  let bundle: ReleaseBundle;
+  try {
+    bundle = await readBundle(dir);
+  } catch (error) {
+    if (error instanceof Error && isMissing(error.cause)) return undefined;
+    throw error;
+  }
+  return detectEdits(dir, bundle);
+}
+
+/**
+ * Generated files with each one a person edited replaced by their text, matched to text
+ * overrides the same way `detectEdits` records them.
+ */
+export function applyTextOverrides(
+  dir: string,
+  generated: Readonly<Record<string, string>>,
+  overrides: readonly Override[],
+): { files: Record<string, string>; kept: string[] } {
+  const files = { ...generated };
+  const kept: string[] = [];
+  for (const override of overrides) {
+    if (override.kind !== "text") continue;
+    const target = matchKey(dir, override.target);
+    if (target === undefined) continue;
+    const name = Object.keys(files).find((file) => matchKey(dir, file) === target);
+    if (name === undefined) continue;
+    files[name] = override.value;
+    if (!kept.includes(name)) kept.push(name);
+  }
+  return { files, kept };
+}
+
 /**
  * The key `locate` records a target under, case-folded as the writer folds file names, or
  * undefined for a target that names no bundle file.

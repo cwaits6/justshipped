@@ -1,0 +1,194 @@
+{
+  "schemaVersion": 1,
+  "app": "Pebble",
+  "version": "1.1.0",
+  "prerelease": false,
+  "languages": [
+    "en"
+  ],
+  "range": {
+    "from": "v1.0.0",
+    "to": "v1.1.0"
+  },
+  "generatedAt": "2026-05-04T12:00:00.000Z",
+  "generator": {
+    "name": "justshipped",
+    "version": "<version>"
+  },
+  "model": null,
+  "changes": [
+    {
+      "id": "commit:6b2e32148ab0462e66f596f1dd0d99a127355c0a",
+      "source": "git",
+      "title": "docs: reword the reminder settings help",
+      "labels": [],
+      "paths": [
+        "README.md"
+      ],
+      "author": "Pebble Maintainer",
+      "type": "docs",
+      "breaking": false,
+      "linked": [],
+      "hints": {
+        "prNumbers": [
+          16
+        ],
+        "ticketRefs": []
+      },
+      "classification": {
+        "audience": "internal",
+        "kind": "other",
+        "importance": 1,
+        "decidedBy": "rule",
+        "rule": "internal_commit_types",
+        "reason": "Its commit type is configured as internal.",
+        "security": false,
+        "embargoed": false,
+        "excluded": false
+      },
+      "folded": false
+    },
+    {
+      "id": "commit:fd79df20e78e447c6e3941e213469f0f96db0fa3",
+      "source": "git",
+      "title": "fix: keep the habit list in creation order",
+      "labels": [],
+      "paths": [
+        "src/habits.ts"
+      ],
+      "author": "Pebble Maintainer",
+      "type": "fix",
+      "breaking": false,
+      "linked": [],
+      "hints": {
+        "prNumbers": [],
+        "ticketRefs": []
+      },
+      "classification": {
+        "audience": "public",
+        "kind": "fixed",
+        "importance": 2,
+        "decidedBy": "rule",
+        "rule": "no_ai",
+        "reason": "Rules only: no AI classification.",
+        "security": false,
+        "embargoed": false,
+        "excluded": false
+      },
+      "itemId": "item:commit:fd79df20e78e447c6e3941e213469f0f96db0fa3",
+      "folded": false
+    },
+    {
+      "id": "commit:0af170e606baba3da7a9343a5d62722d68571661",
+      "source": "git",
+      "title": "fix: reset the streak after a missed day",
+      "labels": [],
+      "paths": [
+        "src/streaks.ts"
+      ],
+      "author": "Pebble Maintainer",
+      "type": "fix",
+      "breaking": false,
+      "linked": [],
+      "hints": {
+        "prNumbers": [
+          14
+        ],
+        "ticketRefs": []
+      },
+      "classification": {
+        "audience": "public",
+        "kind": "fixed",
+        "importance": 2,
+        "decidedBy": "rule",
+        "rule": "no_ai",
+        "reason": "Rules only: no AI classification.",
+        "security": false,
+        "embargoed": false,
+        "excluded": false
+      },
+      "itemId": "item:commit:0af170e606baba3da7a9343a5d62722d68571661",
+      "folded": false
+    },
+    {
+      "id": "commit:5d3eb76f71c0653d77039d893321f6eb1aaea44d",
+      "source": "git",
+      "title": "feat: show the current streak on the home screen",
+      "labels": [],
+      "paths": [
+        "src/streaks.ts"
+      ],
+      "author": "Pebble Maintainer",
+      "type": "feat",
+      "breaking": false,
+      "linked": [],
+      "hints": {
+        "prNumbers": [
+          14
+        ],
+        "ticketRefs": []
+      },
+      "classification": {
+        "audience": "public",
+        "kind": "new",
+        "importance": 2,
+        "decidedBy": "rule",
+        "rule": "no_ai",
+        "reason": "Rules only: no AI classification.",
+        "security": false,
+        "embargoed": false,
+        "excluded": false
+      },
+      "itemId": "item:commit:5d3eb76f71c0653d77039d893321f6eb1aaea44d",
+      "folded": false
+    }
+  ],
+  "items": [
+    {
+      "id": "item:commit:5d3eb76f71c0653d77039d893321f6eb1aaea44d",
+      "title": "Show the current streak on the home screen",
+      "summary": "",
+      "kind": "new",
+      "importance": 2,
+      "audience": "public",
+      "changeIds": [
+        "commit:5d3eb76f71c0653d77039d893321f6eb1aaea44d"
+      ]
+    },
+    {
+      "id": "item:commit:fd79df20e78e447c6e3941e213469f0f96db0fa3",
+      "title": "Keep the habit list in creation order",
+      "summary": "",
+      "kind": "fixed",
+      "importance": 2,
+      "audience": "public",
+      "changeIds": [
+        "commit:fd79df20e78e447c6e3941e213469f0f96db0fa3"
+      ]
+    },
+    {
+      "id": "item:commit:0af170e606baba3da7a9343a5d62722d68571661",
+      "title": "Reset the streak after a missed day",
+      "summary": "",
+      "kind": "fixed",
+      "importance": 2,
+      "audience": "public",
+      "changeIds": [
+        "commit:0af170e606baba3da7a9343a5d62722d68571661"
+      ]
+    }
+  ],
+  "genericLine": null,
+  "securityLine": null,
+  "outputs": {
+    "changelog": {
+      "path": "changelog.md"
+    },
+    "social": [],
+    "images": []
+  },
+  "fileHashes": {
+    "changelog.md": "9b91b86f816aafcb2fdbb293d4b93b2609695cb31ed33a1ad16a87769da0fcc9"
+  },
+  "overrides": []
+}

@@ -170,6 +170,14 @@ export const fixtures = {
       paths: [".github/workflows/ci.yml"],
     },
     {
+      commit: "fix(deps): update dependency date-fns to v4.1.1",
+      author: renovate,
+      files: {
+        "package.json":
+          '{\n  "name": "pebble",\n  "dependencies": { "date-fns": "4.1.1" },\n  "devDependencies": { "vitest": "5.1.3" }\n}\n',
+      },
+    },
+    {
       commit: "fix(auth): patch invite link bypass",
       body: "Invite links kept working after they expired.\n\nFixes CVE-2026-1234",
       paths: ["src/invites.ts"],
