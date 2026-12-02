@@ -1,0 +1,28 @@
+# SPDX-License-Identifier: Apache-2.0
+# GitLab CI/CD component: runs Just Shipped and keeps the release bundle as a job artifact.
+spec:
+  inputs:
+    args:
+      description: Arguments passed to justshipped.
+      default: generate
+    image_version:
+      description: Tag of the ghcr.io/cwaits6/justshipped image to run, such as 1.2.3.
+      default: latest
+    stage:
+      description: Pipeline stage the job runs in.
+      default: deploy
+---
+justshipped:
+  stage: $[[ inputs.stage ]]
+  image:
+    name: ghcr.io/cwaits6/justshipped:$[[ inputs.image_version ]]
+    # GitLab runs the script in a shell of its own, so the image's entrypoint is cleared.
+    entrypoint: [""]
+  variables:
+    # The full history and tags, so the release range can be resolved.
+    GIT_DEPTH: "0"
+  script:
+    - justshipped $[[ inputs.args ]]
+  artifacts:
+    paths:
+      - releases/
