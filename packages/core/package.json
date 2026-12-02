@@ -13,10 +13,15 @@
     "./testing": {
       "source": "./src/testing/index.ts",
       "default": "./src/testing/index.ts"
+    },
+    "./release-body": {
+      "source": "./src/outputs/release-body.ts",
+      "default": "./src/outputs/release-body.ts"
     }
   },
   "dependencies": {
     "@justshipped/sdk": "workspace:*",
+    "fflate": "0.8.3",
     "mdast-util-from-markdown": "2.1.0",
     "mdast-util-frontmatter": "2.0.1",
     "mdast-util-gfm": "3.1.0",
