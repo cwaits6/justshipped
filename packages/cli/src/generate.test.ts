@@ -38,6 +38,7 @@ const scratch: string[] = [];
 const golden = new Map<FixtureName, string>();
 let noise: string;
 let squash: string;
+let overridden: string;
 
 // Builds a dozen git repos: seconds on a loaded machine, past the 10s default.
 beforeAll(async () => {
@@ -54,6 +55,9 @@ beforeAll(async () => {
     }),
     build("squash-merge").then((dir) => {
       squash = dir;
+    }),
+    build("squash-merge").then((dir) => {
+      overridden = dir;
     }),
   ]);
 }, 60_000);
@@ -169,6 +173,46 @@ describe("generate", () => {
     expect(fresh.stdout).not.toContain("Kept");
     expect(await bundleFile(squash, "1.1.0", "changelog.md")).toBe(original);
     expect(JSON.parse(await bundleFile(squash, "1.1.0", "release.json")).overrides).toEqual([]);
+  });
+
+  it("re-applies exclude and classification overrides on regeneration, and drops them with --fresh", async () => {
+    expect((await generate(overridden, ["--no-ai"])).code).toBe(0);
+    const manifest = join(overridden, "releases", "1.1.0", "release.json");
+    const first = JSON.parse(await readFile(manifest, "utf8"));
+    const idOf = (prefix: string) =>
+      first.changes.find((c: { title: string }) => c.title.startsWith(prefix)).id as string;
+    const fix = idOf("fix: stop duplicate");
+    const docs = idOf("docs: explain");
+    const overrides = [
+      { kind: "exclude", changeId: fix },
+      { kind: "classification", changeId: docs, audience: "public", importance: 3 },
+    ];
+    await writeFile(manifest, JSON.stringify({ ...first, overrides }));
+
+    const again = await generate(overridden, ["--no-ai", "--json"]);
+    expect(again.code).toBe(0);
+    const rows = (JSON.parse(again.stdout) as { changes: Row[] }).changes;
+    expect(rows.find((row) => row.title.startsWith("fix: stop duplicate"))?.inNotes).toBe(
+      "excluded",
+    );
+    expect(rows.find((row) => row.title.startsWith("docs: explain"))).toMatchObject({
+      audience: "public",
+      inNotes: "Improved",
+    });
+    const changelog = await bundleFile(overridden, "1.1.0", "changelog.md");
+    expect(changelog).not.toContain("Stop duplicate reminder notifications");
+    expect(changelog).toContain("## Improved\n\n- Explain reminder settings (#15)");
+    expect(JSON.parse(await readFile(manifest, "utf8")).overrides).toEqual(overrides);
+
+    const fresh = await generate(overridden, ["--no-ai", "--fresh"]);
+    expect(fresh.code).toBe(0);
+    expect(JSON.parse(await readFile(manifest, "utf8")).overrides).toEqual([]);
+    expect(await bundleFile(overridden, "1.1.0", "changelog.md")).toBe(
+      await readFile(
+        join(import.meta.dirname, "__golden__", "squash-merge", "changelog.md"),
+        "utf8",
+      ),
+    );
   });
 
   it("colors only the prompt and checks, and only on a TTY outside CI", async () => {
