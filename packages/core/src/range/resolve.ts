@@ -63,7 +63,7 @@ export async function resolveRange(options: ResolveRangeOptions): Promise<Resolv
   if (requested.from !== undefined && fromCommit !== undefined) {
     from = refName(tags, requested.from, fromCommit);
   } else if (mode === "tag") {
-    from = await previousTag(cwd, scheme, releaseTags, toCommit, prerelease);
+    from = await previousTag(cwd, scheme, releaseTags, toCommit, toTag, prerelease);
   } else {
     from = await untaggedFrom(options, tags);
   }
@@ -110,7 +110,9 @@ function tagAt(
   ref: string,
 ): ReleaseTag | undefined {
   const here = releaseTags.filter((tag) => tag.commit === commit);
-  return here.find((tag) => tag.name === ref) ?? newest(scheme, here);
+  return (
+    here.find((tag) => tag.name === ref || `refs/tags/${tag.name}` === ref) ?? newest(scheme, here)
+  );
 }
 
 function refName(tags: readonly Tag[], ref: string, commit: string): string {
@@ -119,18 +121,22 @@ function refName(tags: readonly Tag[], ref: string, commit: string): string {
 
 /**
  * A stable release starts at the previous stable tag, skipping pre-releases in between; a
- * pre-release starts at the previous tag of any kind.
+ * pre-release starts at the previous tag of any kind. An older release tagged on the same
+ * commit as `to` still counts, so its changes are not repeated.
  */
 async function previousTag(
   cwd: string,
   scheme: TagScheme,
   releaseTags: readonly ReleaseTag[],
   toCommit: string,
+  toTag: ReleaseTag | undefined,
   prerelease: boolean,
 ): Promise<string | null> {
   const reachable = new Set((await listTags(cwd, toCommit)).map((tag) => tag.name));
+  const before = (tag: ReleaseTag) =>
+    tag.commit !== toCommit || (toTag !== undefined && scheme.compare(tag, toTag) < 0);
   const candidates = releaseTags.filter(
-    (tag) => reachable.has(tag.name) && tag.commit !== toCommit && (prerelease || !tag.prerelease),
+    (tag) => reachable.has(tag.name) && before(tag) && (prerelease || !tag.prerelease),
   );
   return newest(scheme, candidates)?.name ?? null;
 }

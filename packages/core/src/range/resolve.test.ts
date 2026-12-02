@@ -166,6 +166,32 @@ describe("resolveRange with pre-releases", () => {
   });
 });
 
+describe("resolveRange with releases tagged on the same commit", () => {
+  const dir = useFixture("untagged");
+
+  beforeAll(() => {
+    execFileSync("git", ["tag", "v1.0.0", "HEAD~1"], { cwd: dir() });
+    execFileSync("git", ["tag", "v1.1.0", "HEAD"], { cwd: dir() });
+    execFileSync("git", ["tag", "v1.1.1", "HEAD"], { cwd: dir() });
+  });
+
+  it("diffs against an older release on the same commit", async () => {
+    expect(await rangeIn(dir(), {}, { to: "v1.1.1" })).toMatchObject({
+      from: "v1.1.0",
+      to: "v1.1.1",
+      version: "1.1.1",
+    });
+  });
+
+  it("uses the tag named by a full refs/tags/ ref", async () => {
+    expect(await rangeIn(dir(), {}, { to: "refs/tags/v1.1.0" })).toMatchObject({
+      from: "v1.0.0",
+      to: "v1.1.0",
+      version: "1.1.0",
+    });
+  });
+});
+
 describe("resolveRange with build numbers", () => {
   const dir = useFixture("build-numbers");
 
