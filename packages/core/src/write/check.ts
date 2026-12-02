@@ -61,20 +61,72 @@ function oneLine(text: string): string {
   return text.trim().replace(/\s+/gu, " ");
 }
 
-function termRegex(term: string): RegExp | undefined {
-  const parts = term.split(/\s+/u).filter((part) => part.length > 0);
-  if (parts.length === 0) return undefined;
-  const body = parts.map((part) => part.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("\\s+");
-  return new RegExp(`${NOT_AFTER_WORD}${body}${NOT_BEFORE_WORD}`, "giu");
+const WORD_CHAR_PATTERN = /[\p{L}\p{M}\p{N}_]/u;
+const WHITESPACE_PATTERN = /\s/u;
+
+// A backreference under the "i" flag compares with Unicode case folding, which
+// toLowerCase and toUpperCase only approximate (dotless "ı" is not "i").
+const SAME_LETTER_PATTERN = /^(.)\1$/isu;
+
+/** Case-insensitive comparison of two code points. */
+function sameLetter(a: string, b: string): boolean {
+  return a === b || SAME_LETTER_PATTERN.test(a + b);
 }
 
+/**
+ * Match the term's words at code point `start`: whole words only, any run of
+ * whitespace between them. Returns the end position, or undefined for no match.
+ */
+function matchTermAt(
+  points: readonly string[],
+  start: number,
+  words: readonly (readonly string[])[],
+): number | undefined {
+  const before = points[start - 1];
+  if (before !== undefined && WORD_CHAR_PATTERN.test(before)) return undefined;
+  let cursor = start;
+  for (const [position, word] of words.entries()) {
+    if (position > 0) {
+      const gapStart = cursor;
+      while (WHITESPACE_PATTERN.test(points[cursor] ?? "")) cursor += 1;
+      if (cursor === gapStart) return undefined;
+    }
+    for (const letter of word) {
+      const point = points[cursor];
+      if (point === undefined || !sameLetter(point, letter)) return undefined;
+      cursor += 1;
+    }
+  }
+  const after = points[cursor];
+  if (after !== undefined && WORD_CHAR_PATTERN.test(after)) return undefined;
+  return cursor;
+}
+
+// Terms come from config, so they are matched by hand: no regular expression is
+// ever built from them.
 function findTerm(text: string, term: string): Hit[] {
-  const regex = termRegex(term);
-  if (!regex) return [];
-  return [...text.matchAll(regex)].map((m) => ({
-    index: m.index,
-    match: m[0],
-  }));
+  const words = term
+    .split(/\s+/u)
+    .filter((part) => part.length > 0)
+    .map((part) => Array.from(part));
+  if (words.length === 0) return [];
+  const points = Array.from(text);
+  const hits: Hit[] = [];
+  let position = 0;
+  let index = 0;
+  while (position < points.length) {
+    const end = matchTermAt(points, position, words);
+    if (end === undefined) {
+      index += (points[position] ?? "").length;
+      position += 1;
+      continue;
+    }
+    const match = points.slice(position, end).join("");
+    hits.push({ index, match });
+    index += match.length;
+    position = end;
+  }
+  return hits;
 }
 
 function checkBanned(prose: string, bannedWords: readonly string[]): Violation[] {

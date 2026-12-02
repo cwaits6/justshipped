@@ -22,6 +22,10 @@ describe("banned words", () => {
     ["longer word listed too", "It syncs seamlessly.", ["seamless", "seamlessly"], ["seamlessly"]],
     ["multi-word phrase", "A game\nchanger for habits.", ["game changer"], ["game\nchanger"]],
     ["reported once per distinct word", "Seamless and seamless.", ["seamless"], ["Seamless"]],
+    ["accented upper case", "Un dÉJÀ vu.", ["déjà"], ["dÉJÀ"]],
+    ["dotless i is another letter", "A brıef start.", ["brief"], []],
+    ["regex characters in the rule", "It costs $5 (a+b) today.", ["(a+b)"], ["(a+b)"]],
+    ["after an emoji", "🎉seamless start.", ["seamless"], ["seamless"]],
     [
       "text order, not rule order",
       "Robust and seamless.",
