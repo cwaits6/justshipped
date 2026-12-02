@@ -89,6 +89,19 @@
         "@types/picomatch": "4.0.3",
       },
     },
+    "plugins/source-github": {
+      "name": "@justshipped/plugin-source-github",
+      "version": "0.0.0",
+      "dependencies": {
+        "@justshipped/sdk": "workspace:*",
+        "picomatch": "4.0.7",
+        "zod": "4.6.7",
+      },
+      "devDependencies": {
+        "@justshipped/core": "workspace:*",
+        "@types/picomatch": "4.0.3",
+      },
+    },
   },
   "packages": {
     "@babel/code-frame": ["@babel/code-frame@7.29.17", "", { "dependencies": { "@babel/helper-validator-identifier": "^7.29.17", "js-tokens": "^4.0.0", "picocolors": "^1.1.1" } }, "sha512-IdlVpcDeoDATtN2cfmnVk0A4XJKhu7SlpGuSaiOFdko09YC1MD07WokWUSEdw5R2o4o8VObX2LzViQW6VXnzkA=="],
@@ -130,6 +143,8 @@
     "@justshipped/core": ["@justshipped/core@workspace:packages/core"],
 
     "@justshipped/plugin-source-git": ["@justshipped/plugin-source-git@workspace:plugins/source-git"],
+
+    "@justshipped/plugin-source-github": ["@justshipped/plugin-source-github@workspace:plugins/source-github"],
 
     "@justshipped/sdk": ["@justshipped/sdk@workspace:packages/sdk"],
 
