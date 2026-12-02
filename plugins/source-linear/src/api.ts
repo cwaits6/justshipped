@@ -4,13 +4,18 @@ import { z } from "zod";
 
 export const LINEAR_API_URL = "https://api.linear.app/graphql";
 
-/** The most issues Linear returns in one page. */
-const PAGE_SIZE = 250;
+/**
+ * Linear caps one query at 10,000 complexity points. An issue costs 1 point plus 0.1 per field,
+ * and its labels connection up to 1.1 per label, so 100 issues with 50 labels each come to about
+ * 5,640 points.
+ */
+export const BATCH_SIZE = 100;
+const LABELS_PER_ISSUE = 50;
 
 /** Constant: identifiers travel only as variables, never inside the query text. */
 const QUERY = `query Tickets($filter: IssueFilter!, $first: Int!) {
   issues(filter: $filter, first: $first, includeArchived: true) {
-    nodes { identifier title description url labels { nodes { name } } }
+    nodes { identifier title description url labels(first: ${LABELS_PER_ISSUE}) { nodes { name } } }
   }
 }`;
 
@@ -41,7 +46,7 @@ export interface TicketKey {
 }
 
 /**
- * Looks up every ticket in one request (one more per 250 past the first 250). A ticket Linear
+ * Looks up every ticket in one request (one more per 100 past the first 100). A ticket Linear
  * does not have is simply absent from the result.
  */
 export async function fetchIssues(
@@ -50,8 +55,8 @@ export async function fetchIssues(
   tickets: readonly TicketKey[],
 ): Promise<Issue[]> {
   const issues: Issue[] = [];
-  for (let start = 0; start < tickets.length; start += PAGE_SIZE) {
-    const chunk = tickets.slice(start, start + PAGE_SIZE);
+  for (let start = 0; start < tickets.length; start += BATCH_SIZE) {
+    const chunk = tickets.slice(start, start + BATCH_SIZE);
     const response = await ctx.fetch(LINEAR_API_URL, {
       method: "POST",
       headers: {

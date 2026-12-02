@@ -2,6 +2,7 @@
 import { readFileSync } from "node:fs";
 import { CollectedChange, type Ctx } from "@justshipped/sdk";
 import { describe, expect, it } from "vitest";
+import { BATCH_SIZE } from "./api";
 import { linearSource, resolveTickets } from "./index";
 
 const TOKEN = "lin_api_pebbletesttokenvalue";
@@ -161,6 +162,38 @@ describe("resolveTickets", () => {
       "ticket:linear:WEB-12",
     ]);
     expect(changes[0]?.linked).toEqual(["pr:github:14", "pr:github:16"]);
+  });
+
+  it("splits a large lookup so each request stays inside Linear's complexity limit", async () => {
+    const run = replay("only-88");
+    const refs = Array.from({ length: BATCH_SIZE + 1 }, (_, index) => ({
+      ref: `PEB-${index + 1}`,
+      changeId: "commit:abc",
+    }));
+    await resolveTickets(run.ctx, refs, PEB);
+
+    expect(run.requests.map((request) => request.body.variables.first)).toEqual([BATCH_SIZE, 1]);
+    const labels = /labels\(first: (\d+)\)/.exec(run.requests[0]?.body.query ?? "");
+    // Linear's cost rules: 1 point per object, 0.1 per field, connections multiply their children.
+    const perIssue = 1 + 4 * 0.1 + Number(labels?.[1]) * 1.1;
+    expect(BATCH_SIZE * perIssue).toBeLessThan(10_000);
+  });
+
+  it("skips ticket numbers Linear cannot hold instead of failing the lookup", async () => {
+    const run = replay("only-88");
+    const changes = await resolveTickets(
+      run.ctx,
+      [
+        { ref: "PEB-2147483648", changeId: "commit:abc" },
+        { ref: "PEB-99999999999999999999", changeId: "commit:abc" },
+        { ref: "PEB-88", changeId: "commit:abc" },
+      ],
+      PEB,
+    );
+    expect(run.requests[0]?.body.variables.filter.or).toEqual([
+      { team: { key: { eq: "PEB" } }, number: { in: [88] } },
+    ]);
+    expect(changes.map((change) => change.id)).toEqual(["ticket:linear:PEB-88"]);
   });
 
   it("ignores identifiers Linear does not have, and tickets nobody asked for", async () => {

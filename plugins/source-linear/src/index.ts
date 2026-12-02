@@ -24,6 +24,9 @@ export interface TicketReference {
 
 const REF = /^([A-Z][A-Z0-9]+)-(\d+)$/;
 
+/** Linear rejects a lookup holding a number past the signed 32-bit range. */
+const MAX_TICKET_NUMBER = 2_147_483_647;
+
 /**
  * Turns ticket references found in other sources' changes into ticket changes, each linked back
  * to the changes that referenced it. References outside the configured teams, and tickets Linear
@@ -40,7 +43,7 @@ export async function resolveTickets(
     const match = REF.exec(ref.trim().toUpperCase());
     if (match?.[1] === undefined || match[2] === undefined || !teams.has(match[1])) continue;
     const number = Number(match[2]);
-    if (!Number.isSafeInteger(number)) continue;
+    if (number > MAX_TICKET_NUMBER) continue;
     const identifier = `${match[1]}-${number}`;
     const entry = wanted.get(identifier) ?? {
       key: { team: match[1], number },
