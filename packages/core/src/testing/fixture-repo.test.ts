@@ -147,7 +147,8 @@ describe("buildFixtureRepo", () => {
         }),
     );
     expect(leftovers.filter((root) => existsSync(root))).toEqual([]);
-  });
+    // Builds dozens of git repos at once: seconds on a loaded machine, past the 5s default.
+  }, 30_000);
 });
 
 describe("buildFixtureRepo inside a hostile git environment", () => {
