@@ -83,8 +83,8 @@ const expected: Record<FixtureName, Inventory> = {
   },
   noise: {
     tags: ["v1.0.0 chore: set up the Pebble project", "v2.0.0 feat: add notes to check-ins"],
-    commits: 8,
-    head: "82c1eda398555651e5396acb40b1e1dff2fb41ce",
+    commits: 9,
+    head: "597f7040f78996e36636411c0c6f0c5823da7e29",
   },
   "unusual-text": {
     tags: [
