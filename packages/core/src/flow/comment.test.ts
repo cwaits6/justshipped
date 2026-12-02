@@ -125,6 +125,25 @@ describe("renderPreviewComment", () => {
     expect(parseRegenerateChecklist(forged.replaceAll("- [ ]", "- [x]"))).toEqual(["changelog.md"]);
   });
 
+  it("closes a code fence or raw HTML block that untrusted text leaves open", () => {
+    const open = renderPreviewComment(bundle, {
+      ...options,
+      files: {
+        ...options.files,
+        "changelog.md": "## Pebble 1.2.0\n\n````js\nconst a = 1;\n```\nstill code",
+        "social/bluesky.txt": "Pebble 1.2.0 <pre>is out\n~~~",
+      },
+    });
+    expect(open).toContain("still code\n````\n");
+    expect(open).toContain("is out\n~~~\n~~~\n");
+    expect(open).not.toContain("<pre");
+    const cut = renderPreviewComment(bundle, {
+      ...options,
+      files: { ...options.files, "changelog.md": `\`\`\`\n${"z".repeat(30_000)}` },
+    });
+    expect(cut).toContain("z\n```\n\n_Cut short. See the bundle branch._");
+  });
+
   it("stays under the comment size limit and keeps the checklist and the link", () => {
     const many = bundleWith(
       Array.from({ length: 400 }, (_, i) =>
@@ -173,6 +192,21 @@ describe("parseRegenerateChecklist", () => {
     expect(
       parseRegenerateChecklist(body.replaceAll("- [ ]", "- [X]").replaceAll("\n", "\r\n")),
     ).toEqual(options.kept);
+  });
+
+  it("never returns a path outside the bundle", () => {
+    const body = [
+      "<!-- justshipped:regenerate -->",
+      "- [x] Regenerate `../../.github/workflows/release.yml`",
+      "- [x] Regenerate `/etc/hosts`",
+      "- [x] Regenerate `social//bluesky.txt`",
+      "- [x] Regenerate `./changelog.md`",
+      "- [x] Regenerate `social/bluesky.txt`",
+      "<!-- /justshipped:regenerate -->",
+    ].join("\n");
+    expect(parseRegenerateChecklist(body)).toEqual(["social/bluesky.txt"]);
+    const rendered = renderPreviewComment(bundle, { ...options, kept: ["../outside.md"] });
+    expect(rendered).not.toContain("Regenerate `../outside.md`");
   });
 
   it("ignores ticked boxes outside the checklist section", () => {

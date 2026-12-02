@@ -14,7 +14,7 @@ const TABLE_ROWS_MAX = 100;
 const KEPT_MAX = 15_000;
 const OMITTED = "_Left out to keep this comment short. See the bundle branch._";
 /** A file name that can sit in a code span on a checklist line and be read back unchanged. */
-const CHECKLIST_FILE = /^[A-Za-z0-9._@+/-]+$/;
+const CHECKLIST_CHARS = /^[A-Za-z0-9._@+/-]+$/;
 
 export interface PreviewCost {
   /** Estimated cost of the run in US dollars. */
@@ -104,7 +104,7 @@ export function renderPreviewComment(
     const lines: string[] = [];
     let length = 0;
     for (const file of options.kept) {
-      const line = CHECKLIST_FILE.test(file)
+      const line = isChecklistFile(file)
         ? `- [ ] Regenerate \`${file}\``
         : `- ${inline(file)} (edit it on the bundle branch)`;
       length += line.length + 1;
@@ -139,9 +139,20 @@ export function parseRegenerateChecklist(body: string): string[] {
   const files: string[] = [];
   for (const line of body.slice(start + CHECKLIST_START.length, end).split(/\r?\n/)) {
     const file = /^\s*[-*] \[[xX]\] Regenerate `([^`]+)`\s*$/.exec(line)?.[1];
-    if (file !== undefined && CHECKLIST_FILE.test(file) && !files.includes(file)) files.push(file);
+    if (file !== undefined && isChecklistFile(file) && !files.includes(file)) files.push(file);
   }
   return files;
+}
+
+/**
+ * A bundle-relative path that is safe to hand back: the comment can be edited, so a ticked
+ * line must not name a file outside the bundle (`../x`, `/x`) or the bundle folder itself.
+ */
+function isChecklistFile(file: string): boolean {
+  return (
+    CHECKLIST_CHARS.test(file) &&
+    file.split("/").every((segment) => segment !== "" && segment !== "." && segment !== "..")
+  );
 }
 
 function costLine(cost: PreviewCost | null | undefined): string {
@@ -155,9 +166,31 @@ function costLine(cost: PreviewCost | null | undefined): string {
 
 /** Multi-line bundle text, kept as Markdown but unable to break out of where it is placed. */
 function block(value: string, max: number): string {
+  // An open code fence would turn the rest of the comment, checklist included, into code.
   const cut =
-    value.length > max ? `${value.slice(0, max)}\n\n_Cut short. See the bundle branch._` : value;
+    value.length > max
+      ? `${closeFences(value.slice(0, max))}\n\n_Cut short. See the bundle branch._`
+      : closeFences(value);
   return neutralise(cut).trim();
+}
+
+/** `value` with a closing fence added when it ends inside a fenced code block. */
+function closeFences(value: string): string {
+  let open: { char: string; length: number } | undefined;
+  for (const line of value.split(/\r?\n/)) {
+    const fence = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(line);
+    if (fence?.[1] === undefined) continue;
+    const char = fence[1].charAt(0);
+    const length = fence[1].length;
+    if (open === undefined) {
+      // A backtick fence's info string cannot hold a backtick, so that line is not a fence.
+      if (char === "`" && fence[2]?.includes("`")) continue;
+      open = { char, length };
+    } else if (char === open.char && length >= open.length && fence[2]?.trim() === "") {
+      open = undefined;
+    }
+  }
+  return open === undefined ? value : `${value}\n${open.char.repeat(open.length)}`;
 }
 
 /** Bundle text for a table cell, a heading or a summary: one line, no markup. */
@@ -177,7 +210,8 @@ function neutralise(value: string): string {
     value
       .replace(/<!--/g, "&lt;!--")
       .replace(/-->/g, "--&gt;")
-      .replace(/<(\/?)(details|summary)/gi, "&lt;$1$2")
+      // Raw HTML blocks that run to their closing tag would swallow the rest of the comment.
+      .replace(/<(\/?)(details|summary|pre|script|style|textarea)/gi, "&lt;$1$2")
       // A zero-width space keeps `@name` from notifying anyone.
       .replace(/@(?=[A-Za-z0-9])/g, "@​")
   );
