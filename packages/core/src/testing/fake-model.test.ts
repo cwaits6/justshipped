@@ -38,6 +38,17 @@ describe("fakeModel", () => {
     });
   });
 
+  it("returns the canned object without applying the schema's transforms", async () => {
+    const Shouted = z.object({ title: z.string().transform((title) => `${title}!`) });
+    const fake = fakeModel(() => ({ object: { title: "Pebble" } }));
+    const result = await fake.complete(
+      ctx,
+      { model: "m", system: "s", prompt: "p", schema: Shouted },
+      {},
+    );
+    expect(result.object).toEqual({ title: "Pebble" });
+  });
+
   it("rejects a canned object that does not match the schema", async () => {
     const fake = fakeModel(() => ({ object: { title: "Streak freeze", kind: "chore" } }));
     await expect(

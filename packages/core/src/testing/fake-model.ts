@@ -15,7 +15,8 @@ export type FakeModel = ModelPlugin & {
 /**
  * A model plugin that answers from `respond`, with deterministic usage: input is the prompt
  * length / 4 rounded up, output is the reply's JSON length / 4 rounded up. A canned object
- * that fails the request's schema throws, so a bad fixture fails loudly.
+ * that fails the request's schema throws, so a bad fixture fails loudly. The object is returned
+ * as canned, not as parsed: `callModel` applies the schema's transforms.
  */
 export function fakeModel(
   respond: (req: ModelRequest<unknown>) => FakeReply | Promise<FakeReply>,
@@ -30,7 +31,7 @@ export function fakeModel(
     async complete<T>(_ctx: unknown, req: ModelRequest<T>) {
       calls.push(req as ModelRequest<unknown>);
       const reply = await respond(req as ModelRequest<unknown>);
-      let object = reply.object;
+      const object = reply.object;
       if (req.schema) {
         const parsed = req.schema.safeParse(reply.object);
         if (!parsed.success) {
@@ -41,7 +42,6 @@ export function fakeModel(
             `fakeModel: canned object does not match the schema: ${paths.join("; ")}`,
           );
         }
-        object = parsed.data;
       }
       const usage: Usage = {
         input: Math.ceil(req.prompt.length / 4),

@@ -47,6 +47,10 @@ function retryPrompt(prompt: string, error: z.ZodError): string {
  * One budgeted model call. Throws `BudgetExhaustedError` before calling when the budget is at
  * or over its cap, retries once when the reply fails the schema, and records every attempt's
  * usage against the stage.
+ *
+ * The schema is applied here, once: a plugin returns the reply's object as received and this
+ * returns the parsed result. A plugin that throws, for a schema mismatch or anything else,
+ * gives a `ModelError` and no retry.
  */
 export async function callModel<T = unknown>(
   session: ModelSession,

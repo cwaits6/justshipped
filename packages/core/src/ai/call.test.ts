@@ -61,6 +61,23 @@ describe("callModel", () => {
     expect(result.usage.input).toBeGreaterThan(0);
   });
 
+  it("applies the schema's transforms once", async () => {
+    const Shouted = z.object({ title: z.string().transform((title) => `${title}!`) });
+    const fake = fakeModel(() => ({ object: { title: "Pebble" } }));
+    const result = await callModel(session(fake), { ...base, schema: Shouted });
+    expect(result.object).toEqual({ title: "Pebble!" });
+  });
+
+  it("does not retry a plugin that throws on a schema mismatch", async () => {
+    const fake = fakeModel(() => ({ object: { title: 7 } }));
+    const s = session(fake);
+    const error = await callModel(s, request).catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(ModelError);
+    expect((error as ModelError).cause).toBeInstanceOf(Error);
+    expect(fake.calls).toHaveLength(1);
+    expect(s.budget.totals()).toEqual({ input: 0, output: 0 });
+  });
+
   it("returns text when no schema is given", async () => {
     const fake = fakeModel(() => ({ text: "Streak freeze is here." }));
     const result = await callModel(session(fake), base);
