@@ -1,0 +1,103 @@
+{
+  "feat: show the current streak on the home screen": [
+    {
+      "url": "https://api.github.com/repos/example/pebble/pulls/14",
+      "id": 1014,
+      "html_url": "https://github.com/example/pebble/pull/14",
+      "number": 14,
+      "state": "closed",
+      "locked": false,
+      "title": "Show streaks on the home screen",
+      "user": {
+        "login": "pebble-contributor",
+        "id": 502,
+        "type": "User"
+      },
+      "body": "Fixes #7",
+      "labels": [
+        {
+          "id": 9000,
+          "name": "release:public",
+          "color": "ededed",
+          "default": false
+        }
+      ],
+      "created_at": "2026-03-02T08:00:00Z",
+      "closed_at": "2026-03-02T12:00:00Z",
+      "merged_at": "2026-03-02T12:00:00Z",
+      "draft": false
+    }
+  ],
+  "fix: reset the streak after a missed day": [
+    {
+      "url": "https://api.github.com/repos/example/pebble/pulls/14",
+      "id": 1014,
+      "html_url": "https://github.com/example/pebble/pull/14",
+      "number": 14,
+      "state": "closed",
+      "locked": false,
+      "title": "Show streaks on the home screen",
+      "user": {
+        "login": "pebble-contributor",
+        "id": 502,
+        "type": "User"
+      },
+      "body": "Fixes #7",
+      "labels": [
+        {
+          "id": 9000,
+          "name": "release:public",
+          "color": "ededed",
+          "default": false
+        }
+      ],
+      "created_at": "2026-03-02T08:00:00Z",
+      "closed_at": "2026-03-02T12:00:00Z",
+      "merged_at": "2026-03-02T12:00:00Z",
+      "draft": false
+    }
+  ],
+  "fix: keep the habit list in creation order": [],
+  "docs: reword the reminder settings help": [
+    {
+      "url": "https://api.github.com/repos/example/pebble/pulls/16",
+      "id": 1016,
+      "html_url": "https://github.com/example/pebble/pull/16",
+      "number": 16,
+      "state": "closed",
+      "locked": false,
+      "title": "docs: reword the reminder settings help",
+      "user": {
+        "login": "pebble-maintainer",
+        "id": 501,
+        "type": "User"
+      },
+      "body": "",
+      "labels": [],
+      "created_at": "2026-03-02T08:00:00Z",
+      "closed_at": "2026-03-02T12:00:00Z",
+      "merged_at": "2026-03-02T12:00:00Z",
+      "draft": false
+    },
+    {
+      "url": "https://api.github.com/repos/example/pebble/pulls/17",
+      "id": 1017,
+      "html_url": "https://github.com/example/pebble/pull/17",
+      "number": 17,
+      "state": "closed",
+      "locked": false,
+      "title": "docs: try a shorter reminder help text",
+      "user": {
+        "login": "pebble-contributor",
+        "id": 502,
+        "type": "User"
+      },
+      "body": "Closed without merging.",
+      "labels": [],
+      "created_at": "2026-03-02T08:00:00Z",
+      "closed_at": "2026-03-02T12:00:00Z",
+      "merged_at": null,
+      "draft": false
+    }
+  ]
+}

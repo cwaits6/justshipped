@@ -53,7 +53,7 @@ Order, first decision wins: human overrides, labels, rules, AI. Security changes
 
 - Vercel AI SDK with structured output and Zod schemas
 - Providers: Anthropic (default), OpenAI, Google, OpenRouter, Ollama, and GitHub Models inside Actions with no extra secrets
-- A local agent CLI provider is planned after launch
+- A local agent CLI provider, `claude-code`, ships in milestone 2: it runs the user's installed CLI on their own subscription with no API key (API credential variables are not passed to it), sends prompts on stdin, and turns the CLI's tools off. Other agent CLIs come later.
 - `--no-ai` produces usable rules-only output
 - Per-run token cap; estimated cost reported in the preview comment
 - Diffs are not sent by default
@@ -102,4 +102,5 @@ Order, first decision wins: human overrides, labels, rules, AI. Security changes
 | Reviews | CodeRabbit with path instructions for runtime, untrusted-input, drafts-only, and app-agnostic rules. |
 | Pipeline wiring | Each `generate` stage is a typed function in `packages/core/src/generate` (plus the existing config, range, classify, and bundle modules); the CLI only parses arguments and prints. Until a plugin host exists, the CLI passes the first-party source plugins it bundles into the pipeline, which matches them to `sources` by id. The core never imports a plugin package. |
 | Rules-only output | With no AI, each public change that is not folded, security, or excluded becomes its own item, titled with its conventional description. `release.paths`, each a folder or a glob, is each source's default `paths` setting. |
+| Linking | When a pull request and the commits it covers are both collected, the pull request is the change that is classified and listed. Each covered commit stays in the bundle, excluded from every output, with rule `covered-by-pr`. A commit is covered when the pull request links it or its squash subject names the pull request. |
 | Agent guide | `AGENTS.md` (and `CLAUDE.md` pointing at it). Archon runs can't see `local/`, so tickets and these docs must be self-contained. |

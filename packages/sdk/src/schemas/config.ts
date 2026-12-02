@@ -52,6 +52,7 @@ export const ModelProvider = z.enum([
   "openrouter",
   "ollama",
   "github-models",
+  "claude-code",
 ]);
 
 export const ModelConfig = z.object({
