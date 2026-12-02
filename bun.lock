@@ -111,6 +111,14 @@
         "@types/picomatch": "4.0.3",
       },
     },
+    "plugins/source-linear": {
+      "name": "@justshipped/plugin-source-linear",
+      "version": "0.0.0",
+      "dependencies": {
+        "@justshipped/sdk": "workspace:*",
+        "zod": "4.6.7",
+      },
+    },
   },
   "packages": {
     "@babel/code-frame": ["@babel/code-frame@7.29.17", "", { "dependencies": { "@babel/helper-validator-identifier": "^7.29.17", "js-tokens": "^4.0.0", "picocolors": "^1.1.1" } }, "sha512-IdlVpcDeoDATtN2cfmnVk0A4XJKhu7SlpGuSaiOFdko09YC1MD07WokWUSEdw5R2o4o8VObX2LzViQW6VXnzkA=="],
@@ -156,6 +164,8 @@
     "@justshipped/plugin-source-git": ["@justshipped/plugin-source-git@workspace:plugins/source-git"],
 
     "@justshipped/plugin-source-github": ["@justshipped/plugin-source-github@workspace:plugins/source-github"],
+
+    "@justshipped/plugin-source-linear": ["@justshipped/plugin-source-linear@workspace:plugins/source-linear"],
 
     "@justshipped/sdk": ["@justshipped/sdk@workspace:packages/sdk"],
 
