@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import type { Ctx } from "@justshipped/sdk";
@@ -334,5 +334,31 @@ describe("postiz target", () => {
       /outside the bundle folder/,
     );
     expect(requests).toHaveLength(0);
+  });
+
+  it("refuses an image that is a symlink to outside the bundle", async () => {
+    const outside = await mkdtemp(join(tmpdir(), "justshipped-postiz-outside-"));
+    try {
+      await writeFile(join(outside, "notes.png"), "not part of the bundle");
+      await writeBundle([{ channel: "x", path: "social/x.md", images: ["images/hero.png"] }], {
+        "social/x.md": "Pebble 1.2.0 is out.\n",
+      });
+      await mkdir(join(dir, "images"));
+      await symlink(join(outside, "notes.png"), join(dir, "images/hero.png"));
+      const { ctx, requests, target } = harness();
+      await expect(
+        target.publish(ctx, { dir }, target.settings.parse({ channels })),
+      ).rejects.toThrow(/passes through a symlink/);
+      expect(requests.map(route)).not.toContain("POST /upload");
+      expect(drafts(requests)).toHaveLength(0);
+    } finally {
+      await rm(outside, { recursive: true, force: true });
+    }
+  });
+
+  it("rejects settings that map two channels to one integration", () => {
+    expect(() =>
+      postizTarget.settings.parse({ channels: { x: "int-x", bluesky: "int-x" } }),
+    ).toThrow(/same Postiz integration id/);
   });
 });

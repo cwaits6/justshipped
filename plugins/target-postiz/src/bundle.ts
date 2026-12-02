@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
-import { readFile } from "node:fs/promises";
-import { isAbsolute, relative, resolve, sep } from "node:path";
+import { lstat, readFile } from "node:fs/promises";
+import { isAbsolute, join, relative, resolve, sep } from "node:path";
 import { ReleaseBundle } from "@justshipped/sdk";
 
 export interface SocialPost {
@@ -29,13 +29,35 @@ export function relativeBundlePath(dir: string, path: string): string {
   return relative(resolve(dir), bundlePath(dir, path)).split(sep).join("/");
 }
 
+/**
+ * Reads a recorded path inside the bundle folder. `bundlePath` is lexical, so a symlink committed
+ * inside the bundle could still carry the read outside it; any link on the way to the file is
+ * refused.
+ */
+export async function readBundleFile(dir: string, path: string): Promise<Uint8Array<ArrayBuffer>> {
+  const full = bundlePath(dir, path);
+  const root = resolve(dir);
+  let current = root;
+  for (const segment of relative(root, full).split(sep)) {
+    current = join(current, segment);
+    if ((await lstat(current)).isSymbolicLink()) {
+      throw new Error(`Bundle path "${path}" passes through a symlink`);
+    }
+  }
+  return new Uint8Array(await readFile(full));
+}
+
+async function readBundleText(dir: string, path: string): Promise<string> {
+  return new TextDecoder().decode(await readBundleFile(dir, path));
+}
+
 /** Reads the bundle's social posts: one per channel, with its text and image paths. */
 export async function readSocialPosts(dir: string): Promise<SocialPost[]> {
-  const raw = await readFile(bundlePath(dir, "release.json"), "utf8");
+  const raw = await readBundleText(dir, "release.json");
   const release = ReleaseBundle.parse(JSON.parse(raw));
   const posts: SocialPost[] = [];
   for (const social of release.outputs.social) {
-    const text = (await readFile(bundlePath(dir, social.path), "utf8")).trim();
+    const text = (await readBundleText(dir, social.path)).trim();
     const images = social.images.map((image) => relativeBundlePath(dir, image));
     posts.push({ channel: social.channel, text, images });
   }

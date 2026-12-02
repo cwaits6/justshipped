@@ -35,6 +35,11 @@ export function retryAfterMs(header: string | null, now: number): number {
   return Math.max(0, date - now);
 }
 
+/** Releases the connection behind a response whose body will not be read. */
+export async function discard(response: Response): Promise<void> {
+  await response.body?.cancel().catch(() => undefined);
+}
+
 /** `ctx.fetch` that waits out a 429 for as long as `Retry-After` says, a bounded number of times. */
 export async function fetchWithRetry(
   ctx: Ctx,
@@ -46,6 +51,7 @@ export async function fetchWithRetry(
   for (let attempt = 0; ; attempt++) {
     const response = await ctx.fetch(url, { ...init, signal: ctx.signal });
     if (response.status !== 429) return response;
+    await discard(response);
     if (attempt >= MAX_RETRIES) {
       throw new Error(`${service} is still rate limiting after ${MAX_RETRIES} retries`);
     }

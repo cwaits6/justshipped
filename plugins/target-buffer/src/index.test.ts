@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import type { Ctx } from "@justshipped/sdk";
@@ -227,6 +227,21 @@ describe("buffer target", () => {
     expect(logs.join("\n")).toContain("no longer exists");
   });
 
+  it("creates a new draft when the missing one is reported as a top-level error", async () => {
+    await writePebble();
+    const { ctx, requests, target } = harness((request, index) =>
+      operation(request) === "editPost"
+        ? json({ errors: [{ message: "Post not found", extensions: { code: "NOT_FOUND" } }] })
+        : succeed(request, index),
+    );
+    const settings = target.settings.parse({ channels: { x: "chan-x" }, existing: { x: "gone" } });
+    const result = await target.publish(ctx, { dir }, settings);
+
+    assertDraftOnly(requests);
+    expect(requests.map(operation)).toEqual(["editPost", "createPost"]);
+    expect(result.ids).toEqual({ x: "post-2" });
+  });
+
   it("saves the draft without an image that has no public address, and warns", async () => {
     await writePebble();
     const { ctx, requests, logs, target } = harness();
@@ -332,5 +347,22 @@ describe("buffer target", () => {
       /outside the bundle folder/,
     );
     expect(requests).toHaveLength(0);
+  });
+
+  it("refuses a post file that is a symlink to outside the bundle", async () => {
+    const outside = await mkdtemp(join(tmpdir(), "justshipped-buffer-outside-"));
+    try {
+      await writeFile(join(outside, "notes.md"), "not part of the bundle");
+      await writeBundle([{ channel: "x", path: "social/x.md", images: [] }], {});
+      await mkdir(join(dir, "social"));
+      await symlink(join(outside, "notes.md"), join(dir, "social/x.md"));
+      const { ctx, requests, target } = harness();
+      await expect(
+        target.publish(ctx, { dir }, target.settings.parse({ channels })),
+      ).rejects.toThrow(/passes through a symlink/);
+      expect(requests).toHaveLength(0);
+    } finally {
+      await rm(outside, { recursive: true, force: true });
+    }
   });
 });

@@ -1,25 +1,30 @@
 // SPDX-License-Identifier: Apache-2.0
-import { readFile } from "node:fs/promises";
 import { basename, extname } from "node:path";
 import { type Ctx, defineTargetPlugin } from "@justshipped/sdk";
 import { z } from "zod";
-import { bundlePath, readSocialPosts } from "./bundle";
-import { fetchWithRetry, realSleep, type Sleep } from "./retry";
+import { readBundleFile, readSocialPosts } from "./bundle";
+import { discard, fetchWithRetry, realSleep, type Sleep } from "./retry";
 
 const CLOUD_HOST = "https://api.postiz.com";
 
-const PostizSettings = z.object({
-  /** Name of the env var holding the Postiz API key. */
-  api_key_env: z.string().min(1).default("POSTIZ_API_KEY"),
-  /** Address of a self-hosted instance. The default is the cloud API. */
-  host: z.url().default(CLOUD_HOST),
-  /** Bundle channel (`x`, `linkedin`, ...) to Postiz integration id. */
-  channels: z.record(z.string(), z.string().min(1)).default({}),
-  /** Extra provider settings per bundle channel, merged over the defaults. */
-  provider_settings: z.record(z.string(), z.record(z.string(), z.unknown())).default({}),
-  /** Bundle channel to the post id a previous run created, from `published.json`. */
-  existing: z.record(z.string(), z.string().min(1)).default({}),
-});
+const PostizSettings = z
+  .object({
+    /** Name of the env var holding the Postiz API key. */
+    api_key_env: z.string().min(1).default("POSTIZ_API_KEY"),
+    /** Address of a self-hosted instance. The default is the cloud API. */
+    host: z.url().default(CLOUD_HOST),
+    /** Bundle channel (`x`, `linkedin`, ...) to Postiz integration id. */
+    channels: z.record(z.string(), z.string().min(1)).default({}),
+    /** Extra provider settings per bundle channel, merged over the defaults. */
+    provider_settings: z.record(z.string(), z.record(z.string(), z.unknown())).default({}),
+    /** Bundle channel to the post id a previous run created, from `published.json`. */
+    existing: z.record(z.string(), z.string().min(1)).default({}),
+  })
+  // Created drafts are matched back to channels by integration id, so each id maps one channel.
+  .refine((settings) => {
+    const ids = Object.values(settings.channels);
+    return new Set(ids).size === ids.length;
+  }, "channels maps more than one channel to the same Postiz integration id");
 type PostizSettings = z.infer<typeof PostizSettings>;
 
 const Integrations = z.array(z.object({ id: z.string(), identifier: z.string() }));
@@ -63,9 +68,11 @@ export function createPostizTarget(options: PostizTargetOptions = {}) {
       headers: { ...(init.headers as Record<string, string> | undefined), authorization: key },
     });
     if (response.status === 401) {
+      await discard(response);
       throw new Error(`Postiz rejected the API key in ${settings.api_key_env}`);
     }
     if (!response.ok) {
+      await discard(response);
       throw new Error(`Postiz answered ${response.status} to ${init.method ?? "GET"} ${path}`);
     }
     const parsed = schema.safeParse(await response.json().catch(() => null));
@@ -121,7 +128,7 @@ export function createPostizTarget(options: PostizTargetOptions = {}) {
 
       const uploads = new Map<string, z.infer<typeof Uploaded>>();
       for (const image of new Set(posts.flatMap((post) => post.images))) {
-        const bytes = new Uint8Array(await readFile(bundlePath(bundle.dir, image)));
+        const bytes = await readBundleFile(bundle.dir, image);
         const type = IMAGE_TYPES[extname(image).toLowerCase()] ?? "application/octet-stream";
         const form = new FormData();
         form.append("file", new Blob([bytes], { type }), basename(image));

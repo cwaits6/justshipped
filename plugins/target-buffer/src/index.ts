@@ -2,7 +2,7 @@
 import { type Ctx, defineTargetPlugin } from "@justshipped/sdk";
 import { z } from "zod";
 import { readSocialPosts, type SocialPost } from "./bundle";
-import { fetchWithRetry, realSleep, type Sleep } from "./retry";
+import { discard, fetchWithRetry, realSleep, type Sleep } from "./retry";
 
 const API_URL = "https://api.buffer.com";
 /** The API returns no per-post address, so links point at the app where drafts are reviewed. */
@@ -85,7 +85,10 @@ export function createBufferTarget(options: BufferTargetOptions = {}) {
       }),
     });
     const unauthorized = `Buffer rejected the API key in ${settings.api_key_env}`;
-    if (response.status === 401) throw new Error(unauthorized);
+    if (response.status === 401) {
+      await discard(response);
+      throw new Error(unauthorized);
+    }
     const parsed = GraphqlResponse.safeParse(await response.json().catch(() => null));
     if (!parsed.success) {
       throw new Error(`Buffer answered ${response.status} with an unexpected body (${channel})`);
@@ -93,6 +96,8 @@ export function createBufferTarget(options: BufferTargetOptions = {}) {
     const error = parsed.data.errors?.[0];
     if (error !== undefined) {
       if (error.extensions?.code === "UNAUTHORIZED") throw new Error(unauthorized);
+      // A missing post is reported either as a typed payload or as a top-level error.
+      if (field === "editPost" && error.extensions?.code === "NOT_FOUND") return { notFound: true };
       throw new Error(`Buffer could not save the ${channel} draft: ${error.message}`);
     }
     const payload = parsed.data.data?.[field];
