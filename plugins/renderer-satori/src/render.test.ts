@@ -45,4 +45,23 @@ describe("assertNoRemoteImages", () => {
     );
     expect(() => assertNoRemoteImages({ type: "img", props: {} })).toThrow(/<img> src/);
   });
+
+  it("refuses an inline <svg> <image> whose href is not a data URL", () => {
+    const svg = (props: Record<string, unknown>) => ({
+      type: "svg",
+      props: { children: [{ type: "image", props }] },
+    });
+    expect(() => assertNoRemoteImages(svg({ href: DATA }))).not.toThrow();
+    expect(() => assertNoRemoteImages(svg({ xlinkHref: DATA }))).not.toThrow();
+    expect(() => assertNoRemoteImages(svg({ href: REMOTE }))).toThrow(/<image> href is not one/);
+    expect(() => assertNoRemoteImages(svg({ href: DATA, xlinkHref: REMOTE }))).toThrow(
+      /<image> href is not one/,
+    );
+  });
+
+  it("refuses a tw class with a url() that would be fetched", () => {
+    const tw = (value: string) => ({ type: "div", props: { tw: value } });
+    expect(() => assertNoRemoteImages(tw(`bg-[url(${DATA})]`))).not.toThrow();
+    expect(() => assertNoRemoteImages(tw(`bg-[url(${REMOTE})]`))).toThrow(/tw url\(\) is not one/);
+  });
 });

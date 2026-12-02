@@ -28,9 +28,12 @@ function resvgReady(): Promise<void> {
 // quoted data URL reads as remote.
 const REMOTE_URL = /url\((?!\s*['"]?data:)/i;
 
+const isDataUrl = (value: unknown) => typeof value === "string" && /^data:/i.test(value);
+
 /**
- * Satori fetches any image URL it meets. Images must come in as data URLs so a render never
- * touches the network.
+ * Satori fetches any image URL it meets: an `<img>` src, an `<image>` href inside an inline
+ * `<svg>`, and a `url()` in a style or `tw` class. Images must come in as data URLs so a render
+ * never touches the network, not even for a DNS lookup.
  */
 export function assertNoRemoteImages(node: unknown): void {
   if (Array.isArray(node)) {
@@ -38,9 +41,18 @@ export function assertNoRemoteImages(node: unknown): void {
     return;
   }
   if (!isElement(node)) return;
-  const { src, style, children } = node.props;
-  if (node.type === "img" && !(typeof src === "string" && /^data:/i.test(src))) {
+  const { src, style, children, href, xlinkHref, tw } = node.props;
+  if (node.type === "img" && !isDataUrl(src)) {
     throw new Error("Template images must be data URLs: an <img> src is not one");
+  }
+  if (
+    node.type === "image" &&
+    [href, xlinkHref].some((link) => link !== undefined && !isDataUrl(link))
+  ) {
+    throw new Error("Template images must be data URLs: an <image> href is not one");
+  }
+  if (typeof tw === "string" && REMOTE_URL.test(tw)) {
+    throw new Error("Template images must be data URLs: a tw url() is not one");
   }
   if (typeof style === "object" && style !== null) {
     for (const value of Object.values(style)) {
