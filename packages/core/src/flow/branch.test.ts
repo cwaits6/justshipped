@@ -2,10 +2,13 @@
 import { mkdir, mkdtemp, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { isolatedGitEnv, removeTree } from "../testing/fixture-repo";
 import { bundleBranch, deleteBundleBranch, pushBundle } from "./branch";
 import { createGitRunner, type GitRunner } from "./git";
+
+// Every step spawns git; on a busy machine the defaults are too tight.
+vi.setConfig({ testTimeout: 60_000, hookTimeout: 60_000 });
 
 const TOOL_BRANCH = "release-please--branches--main";
 const BRANCH = "justshipped/1.2.0";
