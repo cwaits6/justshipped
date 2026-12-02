@@ -13,6 +13,20 @@ export {
 } from "./config";
 export { ExitCode } from "./exit-codes";
 export {
+  applyTextOverrides,
+  type ChangelogInput,
+  collect,
+  existingBundle,
+  type GenerateOptions,
+  type GenerateResult,
+  type Grouped,
+  generate,
+  groupWithoutAi,
+  itemTitle,
+  renderChangelog,
+  SourceError,
+} from "./generate";
+export {
   type AdvanceMarkerOptions,
   advanceMarker,
   markerRef,

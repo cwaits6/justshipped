@@ -21,6 +21,8 @@ export interface LoadConfigOptions {
 
 export interface LoadedConfig {
   config: Config;
+  /** The config file read, or undefined when every value is a default or inferred. */
+  file?: string;
   /** Every value the config didn't set and inference filled, with where it came from. */
   inferred: InferredValue[];
   warnings: string[];
@@ -30,7 +32,7 @@ export async function loadConfig(options: LoadConfigOptions): Promise<LoadedConf
   const found = await findConfigFile(options);
   const config = found ? parseConfig(found.file, found.text) : Config.parse({});
   const { inferred, warnings } = await applyInference(config, options.cwd);
-  return { config, inferred, warnings };
+  return { config, ...(found ? { file: found.file } : {}), inferred, warnings };
 }
 
 async function findConfigFile({
