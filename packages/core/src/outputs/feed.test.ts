@@ -42,6 +42,12 @@ describe("renderWhatsNewJson", () => {
     expect(JSON.parse(renderWhatsNewJson([]))).toEqual({ schemaVersion: 1, entries: [] });
   });
 
+  it("rejects a link that is not http or https", () => {
+    const bad = { ...entries[1], url: "javascript:alert(1)" } as FeedEntry;
+    expect(() => renderWhatsNewJson([bad])).toThrow();
+    expect(() => renderAtom([bad], options)).toThrow();
+  });
+
   it("rejects a date that is not YYYY-MM-DD", () => {
     expect(() => renderWhatsNewJson([{ ...entries[1], date: "May 4" } as FeedEntry])).toThrow();
   });

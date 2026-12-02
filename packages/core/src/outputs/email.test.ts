@@ -48,4 +48,14 @@ describe("renderEmailSnippet", () => {
       renderEmailSnippet({ app: "Pebble", version: "1.2.0", items: [], genericLine: null }),
     ).toBe("## Pebble 1.2.0\n");
   });
+
+  it("links only to http and https URLs", () => {
+    const render = (url: string) =>
+      renderEmailSnippet({ app: "Pebble", version: "1.2.0", items: [], genericLine: null, url });
+    for (const url of ["javascript:alert(1)", "data:text/html,hi", "not a url"])
+      expect(render(url)).toBe("## Pebble 1.2.0\n");
+    expect(render("https://pebble.example.com/a b>c")).toContain(
+      "[Read more](<https://pebble.example.com/a%20b%3Ec>)",
+    );
+  });
 });

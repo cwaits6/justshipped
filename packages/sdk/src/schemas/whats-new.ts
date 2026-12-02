@@ -17,7 +17,8 @@ export const WhatsNewEntry = z.object({
   date: z.iso.date(),
   title: z.string(),
   items: z.array(WhatsNewItem),
-  url: z.url().optional(),
+  /** Only `http` and `https`: a reader opens it as a link. */
+  url: z.url({ protocol: /^https?$/ }).optional(),
 });
 
 export const WhatsNew = z.object({
