@@ -12,3 +12,13 @@ export {
   missingEnv,
 } from "./config";
 export { ExitCode } from "./exit-codes";
+export {
+  type AdvanceMarkerOptions,
+  advanceMarker,
+  markerRef,
+  type ReleaseMode,
+  ReleaseRangeError,
+  type ResolvedRange,
+  type ResolveRangeOptions,
+  resolveRange,
+} from "./range";
