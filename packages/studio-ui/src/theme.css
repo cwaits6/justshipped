@@ -1,0 +1,29 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+/* Colors from brand/BRAND.md. Every color in the app is one of these variables. */
+:root {
+  color-scheme: dark;
+  --bg: #101214;
+  --surface: #181b1f;
+  --border: #2c3137;
+  --control-border: #7a828b;
+  --text: #f5f6f7;
+  --muted: #b4bac1;
+  --accent: #3ee08f;
+  --on-accent: #101214;
+  --error: #ff8a80;
+  --warning: #ffc857;
+}
+
+[data-theme="light"] {
+  color-scheme: light;
+  --bg: #f5f6f7;
+  --surface: #ffffff;
+  --border: #d0d4d9;
+  --control-border: #6b737c;
+  --text: #101214;
+  --muted: #4a5158;
+  --accent: #0a7f4a;
+  --on-accent: #ffffff;
+  --error: #b3261e;
+  --warning: #8a5a00;
+}

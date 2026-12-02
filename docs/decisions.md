@@ -53,7 +53,7 @@ Order, first decision wins: human overrides, labels, rules, AI. Security changes
 
 - Vercel AI SDK with structured output and Zod schemas
 - Providers: Anthropic (default), OpenAI, Google, OpenRouter, Ollama, and GitHub Models inside Actions with no extra secrets
-- A local agent CLI provider is planned after launch
+- A local agent CLI provider, `claude-code`, ships in milestone 2: it runs the user's installed CLI on their own subscription with no API key (API credential variables are not passed to it), sends prompts on stdin, and turns the CLI's tools off. Other agent CLIs come later.
 - `--no-ai` produces usable rules-only output
 - Per-run token cap; estimated cost reported in the preview comment
 - Diffs are not sent by default
@@ -103,4 +103,16 @@ Order, first decision wins: human overrides, labels, rules, AI. Security changes
 | Pipeline wiring | Each `generate` stage is a typed function in `packages/core/src/generate` (plus the existing config, range, classify, and bundle modules); the CLI only parses arguments and prints. Until a plugin host exists, the CLI passes the first-party source plugins it bundles into the pipeline, which matches them to `sources` by id. The core never imports a plugin package. |
 | Rules-only output | With no AI, each public change that is not folded, security, or excluded becomes its own item, titled with its conventional description. `release.paths`, each a folder or a glob, is each source's default `paths` setting. |
 | Bundle branch commits | The bundle branch is a history of its own (its first commit has no parent). Each commit is built with git plumbing against a temporary index and pushed without force, so the working tree, the index, `HEAD`, and every other branch are never touched, and a concurrent human edit is never overwritten. Only the bundle's text files are committed. |
+| Linking | When a pull request and the commits it covers are both collected, the pull request is the change that is classified and listed. Each covered commit stays in the bundle, excluded from every output, with rule `covered-by-pr`. A commit is covered when the pull request links it or its squash subject names the pull request. |
 | Agent guide | `AGENTS.md` (and `CLAUDE.md` pointing at it). Archon runs can't see `local/`, so tickets and these docs must be self-contained. |
+
+## Studio UI
+
+| Topic | Decision |
+| --- | --- |
+| Package | `packages/studio-ui` (`@justshipped/studio-ui`, private): React and Vite, built to `packages/studio-ui/dist` by `bun run build:ui`. Vite and React stay inside this package. It has its own `tsconfig.json` (DOM and JSX), which the root `typecheck` runs; the root tsconfig excludes it. |
+| Server calls | Only `src/api.ts` calls `fetch`, always with a path relative to the page. Tests mock that module. |
+| No external requests | Inter and JetBrains Mono are committed as woff2 files with their licenses, not downloaded by the build. Images in changelog Markdown are shown as their alt text. A test builds the app and fails on any URL outside a short list of names that are never requested (XML namespaces, addresses in library error messages). |
+| Collected text | Rendered as text or through the Markdown tree with raw HTML dropped; only `http(s)` URLs become links. |
+| Tests | Vitest with Testing Library on jsdom, chosen per file with `// @vitest-environment jsdom`, inside the root Vitest run on Node and Bun. |
+| Views | No router or state library: the view is read from the URL hash (`#/releases/<version>/<tab>`). |
