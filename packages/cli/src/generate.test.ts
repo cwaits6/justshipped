@@ -23,7 +23,7 @@ const CASES: Record<FixtureName, { config?: string; args?: string[] }> = {
   "squash-merge": {},
   "merge-commits": {},
   monorepo: {
-    config: "release:\n  tag_pattern: web@*\n  paths: [apps/web/**]\n",
+    config: "release:\n  tag_pattern: web@*\n  paths: [apps/web]\n",
     args: ["--to", "web@1.1.0"],
   },
   prerelease: {},

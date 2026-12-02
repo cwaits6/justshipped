@@ -166,7 +166,7 @@ export async function collect(
       ]);
     }
     const parsed = plugin.settings.safeParse({
-      ...(range.paths.length > 0 ? { paths: range.paths } : {}),
+      ...(range.paths.length > 0 ? { paths: range.paths.flatMap(withContents) } : {}),
       ...settings,
     });
     if (!parsed.success) {
@@ -187,6 +187,11 @@ export async function collect(
     }
   }
   return changes;
+}
+
+/** A release path names a folder (`apps/web`) as often as a glob, so it also matches what is inside. */
+function withContents(path: string): string[] {
+  return [path, `${path.replace(/\/+$/, "")}/**`];
 }
 
 /** The bundle already written for this version, with a person's edits turned into overrides. */
