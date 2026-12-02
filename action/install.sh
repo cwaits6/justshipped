@@ -1,0 +1,121 @@
+#!/bin/sh
+# SPDX-License-Identifier: Apache-2.0
+#
+# Installs the justshipped executable for this platform from a release, after
+# checking it against the release's SHA256SUMS. Nothing is written to the
+# install directory unless the checksum matches.
+#
+#   install.sh resolve   print "tag=<tag>" and "asset=<file name>"
+#   install.sh install   download, verify, and install
+#
+# Settings (environment):
+#   JUSTSHIPPED_VERSION      "latest" (default), "v1.2.3" or "1.2.3"
+#   JUSTSHIPPED_OS           Linux | macOS | Windows   (default: from uname)
+#   JUSTSHIPPED_ARCH         X64 | ARM64               (default: from uname)
+#   JUSTSHIPPED_INSTALL_DIR  where the executable goes (required for install)
+#   JUSTSHIPPED_REPO         owner/name on github.com (default cwaits6/justshipped)
+#   JUSTSHIPPED_RELEASE_DIR  local folder holding the assets, used instead of the network
+set -eu
+
+fail() {
+  printf 'justshipped install: %s\n' "$1" >&2
+  exit 1
+}
+
+mode="${1:-install}"
+version="${JUSTSHIPPED_VERSION:-latest}"
+repo="${JUSTSHIPPED_REPO:-cwaits6/justshipped}"
+release_dir="${JUSTSHIPPED_RELEASE_DIR:-}"
+
+case "$repo" in
+  '' | *[!0-9A-Za-z._/-]* | *..*) fail "invalid repository: $repo" ;;
+esac
+
+case "${JUSTSHIPPED_OS:-$(uname -s)}" in
+  Linux | linux) os=linux ;;
+  macOS | Darwin | darwin) os=darwin ;;
+  Windows | windows | MINGW* | MSYS* | CYGWIN*) os=windows ;;
+  *) os=unknown ;;
+esac
+case "${JUSTSHIPPED_ARCH:-$(uname -m)}" in
+  X64 | x64 | x86_64 | amd64) arch=x64 ;;
+  ARM64 | arm64 | aarch64) arch=arm64 ;;
+  *) arch=unknown ;;
+esac
+
+ext=""
+case "$os-$arch" in
+  linux-x64 | linux-arm64 | darwin-x64 | darwin-arm64) ;;
+  windows-x64) ext=".exe" ;;
+  *) fail "unsupported platform ${JUSTSHIPPED_OS:-$(uname -s)}/${JUSTSHIPPED_ARCH:-$(uname -m)}; supported: linux x64/arm64, macOS x64/arm64, windows x64" ;;
+esac
+asset="justshipped-$os-$arch$ext"
+
+if [ -n "$release_dir" ]; then
+  tag=local
+elif [ "$version" = latest ]; then
+  # The redirect of /releases/latest names the tag and needs no API token.
+  url="$(curl -fsSLI --retry 3 -o /dev/null -w '%{url_effective}' "https://github.com/$repo/releases/latest")" ||
+    fail "could not look up the latest release of $repo"
+  case "$url" in
+    */releases/tag/*) tag="${url##*/}" ;;
+    *) fail "$repo has no published release" ;;
+  esac
+else
+  case "$version" in
+    [0-9]*) tag="v$version" ;;
+    *) tag="$version" ;;
+  esac
+fi
+
+# The tag becomes part of a URL and a cache key.
+case "$tag" in
+  '' | *[!0-9A-Za-z._-]* | *..*) fail "invalid version: $tag" ;;
+esac
+
+if [ "$mode" = resolve ]; then
+  printf 'tag=%s\nasset=%s\n' "$tag" "$asset"
+  exit 0
+fi
+[ "$mode" = install ] || fail "unknown mode: $mode (use resolve or install)"
+
+install_dir="${JUSTSHIPPED_INSTALL_DIR:-}"
+[ -n "$install_dir" ] || fail "JUSTSHIPPED_INSTALL_DIR is not set"
+
+tmp="$(mktemp -d)"
+trap 'rm -rf "$tmp"' EXIT
+
+fetch() {
+  if [ -n "$release_dir" ]; then
+    cp "$release_dir/$1" "$tmp/$1" || fail "$1 is not in $release_dir"
+  else
+    curl -fsSL --retry 3 -o "$tmp/$1" "https://github.com/$repo/releases/download/$tag/$1" ||
+      fail "could not download $1 from release $tag of $repo"
+  fi
+}
+fetch SHA256SUMS
+fetch "$asset"
+
+expected="$(awk -v f="$asset" '$2 == f || $2 == "*" f { print $1; exit }' "$tmp/SHA256SUMS")"
+[ -n "$expected" ] || fail "checksum for $asset is missing from SHA256SUMS; refusing to install"
+
+# Hashing stdin keeps the tool from decorating its output for unusual paths.
+if command -v sha256sum >/dev/null 2>&1; then
+  actual="$(sha256sum <"$tmp/$asset" | awk '{ print $1 }')"
+elif command -v shasum >/dev/null 2>&1; then
+  actual="$(shasum -a 256 <"$tmp/$asset" | awk '{ print $1 }')"
+else
+  fail "no sha256sum or shasum found; cannot verify the checksum, refusing to install"
+fi
+
+if [ "$actual" != "$expected" ]; then
+  rm -f "$tmp/$asset"
+  printf 'justshipped install: checksum mismatch for %s\n  expected %s\n  actual   %s\n' \
+    "$asset" "$expected" "$actual" >&2
+  exit 1
+fi
+
+mkdir -p "$install_dir"
+mv "$tmp/$asset" "$install_dir/justshipped$ext"
+chmod +x "$install_dir/justshipped$ext"
+printf 'installed %s (%s), checksum verified\n' "$asset" "$tag"

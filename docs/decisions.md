@@ -67,6 +67,7 @@ Order, first decision wins: human overrides, labels, rules, AI. Security changes
 | Language | TypeScript, strict |
 | Runtime | Bun for development and packaging; the core, SDK, plugins, and CLI source also run on Node 22+ (Node 20 reached end of life in April 2026) with web-standard APIs only. Enforced by `check:boundaries`. |
 | Distribution | Single-file executables (linux x64/arm64, darwin x64/arm64, windows x64), npm `justshipped` (with `npx`), Docker image with Chromium |
+| Executables and Action | `binaries.yml` builds the executables when a release is published and uploads them with `SHA256SUMS` to that existing release; it never creates or publishes one. The composite action at the repo root installs them through `action/install.sh`, which refuses to install on a checksum mismatch. |
 | Config | Optional `justshipped.config.yaml`; with no config, values are inferred from the repo |
 | Validation | Zod, with exported JSON Schema for config, `release.json`, and the exec plugin protocol |
 | Studio | Small HTTP server in the CLI plus a React SPA embedded in the executable; no database |
