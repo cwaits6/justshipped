@@ -1,8 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { execFile } from "node:child_process";
+import { dirname, join } from "node:path";
 import { promisify } from "node:util";
-import { buildFixtureRepo, type FixtureName, type FixtureRepo } from "@justshipped/core/testing";
+import {
+  buildFixtureRepo,
+  type FixtureName,
+  type FixtureRepo,
+  isolatedGitEnv,
+} from "@justshipped/core/testing";
 import { CollectedChange, type Ctx, type Range } from "@justshipped/sdk";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { gitSource } from "./index";
@@ -118,9 +124,7 @@ describe("gitSource", () => {
   it("lists both the old and the new path of a renamed file", async () => {
     const repo = await buildFixtureRepo("v-tags");
     try {
-      const env = Object.fromEntries(
-        Object.entries(process.env).filter(([key]) => !key.startsWith("GIT_")),
-      );
+      const env = await isolatedGitEnv(join(dirname(repo.dir), "home"));
       const git = (...args: string[]) =>
         promisify(execFile)("git", args, {
           cwd: repo.dir,
