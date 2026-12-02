@@ -1,0 +1,36 @@
+{
+  "action": "labeled",
+  "number": 44,
+  "pull_request": {
+    "number": 44,
+    "state": "open",
+    "draft": false,
+    "title": "Prepare the spring release",
+    "body": "Everything for the spring release.",
+    "html_url": "https://github.com/example/pebble/pull/44",
+    "user": { "login": "pebble-maintainer", "type": "User" },
+    "labels": [{ "id": 9002, "name": "release:preview", "color": "0e8a16" }],
+    "merge_commit_sha": "cccccccccccccccccccccccccccccccccccccccc",
+    "head": {
+      "label": "example:release/spring",
+      "ref": "release/spring",
+      "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "repo": { "full_name": "example/pebble", "default_branch": "main" }
+    },
+    "base": {
+      "label": "example:main",
+      "ref": "main",
+      "sha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "repo": { "full_name": "example/pebble", "default_branch": "main" }
+    }
+  },
+  "repository": {
+    "id": 4201,
+    "name": "pebble",
+    "full_name": "example/pebble",
+    "private": false,
+    "default_branch": "main",
+    "html_url": "https://github.com/example/pebble"
+  },
+  "sender": { "login": "pebble-maintainer", "type": "User" }
+}

@@ -9,6 +9,7 @@ import {
   ExecRequest,
   ExecResponse,
   ReleaseBundle,
+  WhatsNew,
 } from "../packages/sdk/src/index";
 
 const outDir = join(import.meta.dir, "../packages/sdk/schemas");
@@ -17,6 +18,7 @@ const schemas: Record<string, z.ZodType> = {
   "release.schema.json": ReleaseBundle,
   "exec-request.schema.json": ExecRequest,
   "exec-response.schema.json": ExecResponse,
+  "whats-new.schema.json": WhatsNew,
 };
 
 const check = process.argv.includes("--check");
