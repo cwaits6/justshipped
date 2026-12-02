@@ -161,3 +161,51 @@ test("the keyboard alone can sort a card and save the rewrite", async () => {
   await user.keyboard("{Enter}");
   expect(api.regenerate).toHaveBeenCalledWith("1.4.0", { target: "all" });
 });
+
+test("arrow keys pressed while a move is saving send one patch", async () => {
+  let finish = () => {};
+  vi.mocked(api.patchOverrides).mockReturnValue(
+    new Promise<void>((resolve) => {
+      finish = resolve;
+    }),
+  );
+  const user = userEvent.setup();
+  render(<Harness />);
+  const handle = screen.getByRole("button", { name: /^Move “Add rest days to streaks”/ });
+  handle.focus();
+  await user.keyboard("{ArrowRight}{ArrowRight}");
+  expect(api.patchOverrides).toHaveBeenCalledTimes(1);
+  finish();
+  await waitFor(() => expect(announce).toHaveBeenCalled());
+});
+
+test("a change left out by a label cannot be moved back, but a person's exclusion can", async () => {
+  const user = userEvent.setup();
+  render(<Harness />);
+  await user.click(screen.getByRole("button", { name: /Excluded \(1\)/ }));
+  const card = () => within(column("excluded")).getByRole("listitem");
+  expect(within(card()).getByText(/Excluded by its labels or a rule/)).toBeTruthy();
+  expect(within(card()).queryByRole("button", { name: /Move to Public/ })).toBeNull();
+
+  cleanup();
+  const excludedByHand = release();
+  excludedByHand.overrides = [{ kind: "exclude", changeId: "commit:d4" }];
+  render(
+    <SortingBoard
+      version="1.4.0"
+      release={excludedByHand}
+      pendingRewrite={false}
+      onPendingRewrite={vi.fn()}
+      onChanged={vi.fn()}
+      announce={announce}
+    />,
+  );
+  await user.click(screen.getByRole("button", { name: /Excluded \(1\)/ }));
+  await user.click(
+    within(card()).getByRole("button", { name: "Move to Public: Draft of the new onboarding" }),
+  );
+  expect(api.patchOverrides).toHaveBeenCalledWith("1.4.0", {
+    add: [{ kind: "classification", changeId: "commit:d4", audience: "public", folded: false }],
+    remove: [{ kind: "exclude", changeId: "commit:d4" }],
+  });
+});

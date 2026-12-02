@@ -45,6 +45,8 @@ export function SortingBoard({
   const [over, setOver] = useState<Column>();
   const [focusId, setFocusId] = useState<string>();
   const handles = useRef(new Map<string, HTMLButtonElement>());
+  // Set before the first await, so a second key press during a save cannot send a second patch.
+  const saving = useRef(false);
 
   // Keep focus on the card that was moved, so a keyboard user can keep going.
   // biome-ignore lint/correctness/useExhaustiveDependencies: re-run when the reloaded bundle arrives
@@ -54,6 +56,8 @@ export function SortingBoard({
   }, [focusId, release]);
 
   async function apply(change: Change, patch: OverridePatch, done: string) {
+    if (saving.current) return;
+    saving.current = true;
     setBusy(true);
     try {
       await patchOverrides(version, patch);
@@ -64,12 +68,14 @@ export function SortingBoard({
     } catch (error) {
       announce(`Could not save: ${errorMessage(error)}`);
     } finally {
+      saving.current = false;
       setBusy(false);
     }
   }
 
   function move(change: Change, to: Column | undefined) {
-    if (to === undefined || to === columnOf(change) || lockReason(change)) return;
+    if (to === undefined || to === columnOf(change) || lockReason(change, release.overrides))
+      return;
     setOpen((current) => ({ ...current, [to]: true }));
     void apply(
       change,
@@ -79,6 +85,8 @@ export function SortingBoard({
   }
 
   async function rewrite() {
+    if (saving.current) return;
+    saving.current = true;
     setBusy(true);
     try {
       await regenerate(version, { target: "all" });
@@ -88,6 +96,7 @@ export function SortingBoard({
     } catch (error) {
       announce(`Could not rewrite: ${errorMessage(error)}`);
     } finally {
+      saving.current = false;
       setBusy(false);
     }
   }
@@ -147,6 +156,7 @@ export function SortingBoard({
                       key={change.id}
                       change={change}
                       column={column}
+                      locked={lockReason(change, release.overrides)}
                       busy={busy}
                       handleRef={(element) => {
                         if (element) handles.current.set(change.id, element);
@@ -176,14 +186,14 @@ export function SortingBoard({
 interface CardProps {
   change: Change;
   column: Column;
+  locked: string | undefined;
   busy: boolean;
   handleRef: (element: HTMLButtonElement | null) => void;
   onMove: (to: Column | undefined) => void;
   onImportance: (importance: number) => void;
 }
 
-function ChangeCard({ change, column, busy, handleRef, onMove, onImportance }: CardProps) {
-  const locked = lockReason(change);
+function ChangeCard({ change, column, locked, busy, handleRef, onMove, onImportance }: CardProps) {
   const url = httpUrl(change.url);
   const { classification } = change;
 

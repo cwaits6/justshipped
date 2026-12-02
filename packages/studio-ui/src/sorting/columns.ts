@@ -18,13 +18,26 @@ export function columnOf(change: Change): Column {
   return change.folded ? "folded" : "public";
 }
 
-/** Why a change cannot be moved, or undefined when it can. */
-export function lockReason(change: Change): string | undefined {
+/**
+ * Why a change cannot be moved, or undefined when it can. `overrides` are the bundle's
+ * overrides: only a person's own exclusion can be undone here, because an override has no way
+ * to include a change that a label or rule left out.
+ */
+export function lockReason(
+  change: Change,
+  overrides: readonly Override[] = [],
+): string | undefined {
   if (change.classification.security) {
     return "Security changes always stay in the security line.";
   }
   if (change.classification.embargoed) {
     return "Embargoed until its embargo label is removed.";
+  }
+  if (
+    change.classification.excluded &&
+    !overrides.some((override) => override.kind === "exclude" && override.changeId === change.id)
+  ) {
+    return "Excluded by its labels or a rule. Change those to include it.";
   }
   return undefined;
 }

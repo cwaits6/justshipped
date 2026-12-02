@@ -64,6 +64,15 @@ test("security and embargoed changes are locked", () => {
   ).toMatch(/Embargoed/);
 });
 
+test("an exclusion can be undone only when a person made it", () => {
+  const excluded = change("commit:d4", "Draft", { classification: { excluded: true } });
+  expect(lockReason(excluded)).toMatch(/labels or a rule/);
+  expect(lockReason(excluded, [{ kind: "exclude", changeId: "commit:d9" }])).toMatch(
+    /labels or a rule/,
+  );
+  expect(lockReason(excluded, [{ kind: "exclude", changeId: "commit:d4" }])).toBeUndefined();
+});
+
 test("neighbour stops at the first and last column", () => {
   expect(neighbour("public", -1)).toBeUndefined();
   expect(neighbour("public", 1)).toBe("folded");
