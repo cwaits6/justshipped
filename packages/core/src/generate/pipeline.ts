@@ -8,7 +8,7 @@ import {
   type SourcePlugin,
 } from "@justshipped/sdk";
 import { applyTextOverrides, bundleFolderName, existingBundle, writeBundle } from "../bundle";
-import { classifyByRules } from "../classify/rules";
+import { classifyByRules, missingRuleAudiences } from "../classify/rules";
 import { ConfigError, loadConfig } from "../config";
 import {
   ReleaseRangeError,
@@ -70,6 +70,13 @@ export async function generate(options: GenerateOptions): Promise<GenerateResult
   });
   for (const warning of loaded.warnings) options.warn(warning);
   const { config } = loaded;
+  const configFile = loaded.file ?? "config";
+  const missing = missingRuleAudiences(config.app.audiences);
+  if (missing.length > 0) {
+    throw new ConfigError(configFile, [
+      `app.audiences: rules classify changes as public or internal, so the list must include ${missing.map((a) => JSON.stringify(a)).join(" and ")}`,
+    ]);
+  }
   const app = config.app.name ?? "Untitled";
 
   const range = await resolveRange({ cwd, config, app, ...requestedRange(options) }).catch(
@@ -89,7 +96,7 @@ export async function generate(options: GenerateOptions): Promise<GenerateResult
     signal: options.signal ?? new AbortController().signal,
     logger: { debug() {}, info() {}, warn: options.warn, error: options.warn },
   };
-  const collected = await collect(options.sources, config, range, ctx, loaded.file);
+  const collected = await collect(options.sources, config, range, ctx, configFile);
 
   const overrides = previous?.overrides ?? [];
   const classified = classifyByRules(collected, {
@@ -153,7 +160,7 @@ export async function collect(
   config: Config,
   range: ResolvedRange,
   ctx: Ctx,
-  configFile = "config",
+  configFile: string,
 ): Promise<CollectedChange[]> {
   const changes: CollectedChange[] = [];
   for (const [index, entry] of config.sources.entries()) {

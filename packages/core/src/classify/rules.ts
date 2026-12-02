@@ -331,8 +331,13 @@ function isShownSecurity({ classification: c }: Change): boolean {
   return c.security && !c.excluded;
 }
 
+/** The audiences rules decide between that `audiences` lacks. */
+export function missingRuleAudiences(audiences: readonly string[]): string[] {
+  return [PUBLIC, INTERNAL].filter((audience) => !audiences.includes(audience));
+}
+
 function requireRuleAudiences(audiences: readonly string[]): void {
-  const missing = [PUBLIC, INTERNAL].filter((audience) => !audiences.includes(audience));
+  const missing = missingRuleAudiences(audiences);
   if (missing.length > 0) {
     throw new Error(
       `Rules classify changes as "${PUBLIC}" or "${INTERNAL}", but the app's audiences (${audiences.join(", ")}) lack ${missing.map((a) => `"${a}"`).join(" and ")}.`,

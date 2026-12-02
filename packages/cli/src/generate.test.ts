@@ -234,6 +234,15 @@ describe("generate", () => {
     expect(result.stderr).toContain("app.name");
   });
 
+  it("exits 2 when the config's audiences lack one rules decide between", async () => {
+    const dir = await scratchDir();
+    await writeFile(join(dir, "audiences.yaml"), "app:\n  name: Pebble\n  audiences: [public]\n");
+    const result = await generate(noise, ["--config", join(dir, "audiences.yaml"), "--dry-run"]);
+    expect(result).toMatchObject({ code: 2, stdout: "" });
+    expect(result.stderr).toContain("app.audiences");
+    expect(result.stderr).toContain('"internal"');
+  });
+
   it("exits 4 on an unknown ref or outside a git repository", async () => {
     const unknown = await generate(noise, ["--to", "v9.9.9", "--dry-run", "--json"]);
     expect(unknown).toMatchObject({ code: 4, stdout: "" });
