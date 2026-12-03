@@ -9,7 +9,7 @@ import { parse } from "yaml";
 const ROOT = fileURLToPath(new URL("../../../", import.meta.url));
 const EXAMPLES = join(ROOT, "examples", "workflows");
 const DOGFOOD = join(ROOT, ".github", "workflows", "justshipped.yml");
-const ACTION = /^cwaits6\/justshipped@v\d+$/;
+const ACTION = /^cwaits6\/justshipped@(?:main|[0-9a-f]{40})$/;
 const EXPRESSION = "$".concat("{{");
 const KEY = `${EXPRESSION} secrets.ANTHROPIC_API_KEY }}`;
 

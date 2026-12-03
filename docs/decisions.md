@@ -69,6 +69,8 @@ Order, first decision wins: human overrides, labels, rules, AI. Security changes
 | Runtime | Bun for development and packaging; the core, SDK, plugins, and CLI source also run on Node 22+ (Node 20 reached end of life in April 2026) with web-standard APIs only. Enforced by `check:boundaries`. |
 | Distribution | Single-file executables (linux x64/arm64, darwin x64/arm64, windows x64), npm `justshipped` (with `npx`), Docker image with Chromium |
 | Executables and Action | `binaries.yml` builds the executables when a release is published and uploads them with `SHA256SUMS` to that existing release; it never creates or publishes one. The composite action at the repo root installs them through `action/install.sh`, which refuses to install on a checksum mismatch. |
+| This repo's tags | Releases of Just Shipped itself are tagged without a `v` (`0.1.0`), matching the npm and container versions; release-please has `include-v-in-tag: false`. The tool still reads both `v1.2.3` and `1.2.3` tags in other repos. The installer drops a leading `v` from a requested version. |
+| Action pinning | With no `version` input, the action installs the release named in its own `packages/cli/package.json`, so pinning the action to a release commit also pins the executable. After each stable release, `pin-action.yml` rewrites every `cwaits6/justshipped@...` in the docs, examples and `init` templates to `@<commit sha> # <version>` and opens a pull request. |
 | Config | Optional `justshipped.config.yaml`; with no config, values are inferred from the repo |
 | Validation | Zod, with exported JSON Schema for config, `release.json`, and the exec plugin protocol |
 | Studio | Small HTTP server in the CLI plus a React SPA embedded in the executable; no database |

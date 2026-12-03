@@ -33,7 +33,7 @@ jobs:
         run: git fetch --quiet origin "+$MARKER_REF:$MARKER_REF" || true
       # The major tag follows releases. To pin, use a release's commit SHA instead.
       # nosemgrep: yaml.github-actions.security.github-actions-mutable-action-tag.github-actions-mutable-action-tag
-      - uses: cwaits6/justshipped@v1
+      - uses: cwaits6/justshipped@main # pinned to a release commit by each release
         with:
           args: generate
         env:

@@ -12,9 +12,11 @@ inputs:
     required: false
     default: generate
   version:
-    description: Release to run, such as v1.2.3, or "latest".
+    description: >-
+      Release to run, such as 1.2.3, or "latest". By default, the release this action is
+      pinned to, so pinning the action to a release commit also pins the executable.
     required: false
-    default: latest
+    default: ""
   working-directory:
     description: Directory to run in.
     required: false
@@ -33,6 +35,7 @@ runs:
       shell: bash
       env:
         JUSTSHIPPED_VERSION: ${{ inputs.version }}
+        JUSTSHIPPED_DEFAULT_VERSION_FILE: ${{ github.action_path }}/packages/cli/package.json
         JUSTSHIPPED_OS: ${{ runner.os }}
         JUSTSHIPPED_ARCH: ${{ runner.arch }}
       run: sh "$GITHUB_ACTION_PATH/action/install.sh" resolve >> "$GITHUB_OUTPUT"

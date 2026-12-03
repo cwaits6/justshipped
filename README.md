@@ -59,7 +59,7 @@ ANTHROPIC_API_KEY=... npx justshipped generate
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
-      - uses: cwaits6/justshipped@v1
+      - uses: cwaits6/justshipped@main # pinned to a release commit by each release
         with:
           args: preview # on a release pull request; use "ship" when the release is published
         env:

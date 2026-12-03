@@ -1,0 +1,50 @@
+// SPDX-License-Identifier: Apache-2.0
+// Points every `uses: cwaits6/justshipped@...` in the docs and example workflows at a release
+// commit, with the version as a comment, so copied snippets are pinned and never stale:
+//
+//   uses: cwaits6/justshipped@<40-hex sha> # 1.2.3
+//
+//   bun scripts/pin-action.ts <version> <sha>
+//
+// Run by the release workflow after each release; safe to run again with the same values.
+import { readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { join, relative } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const ROOT = fileURLToPath(new URL("..", import.meta.url));
+
+/** The action reference and an optional trailing comment on the same line. */
+const USES = /(cwaits6\/justshipped)@[^\s#]+(?:[ \t]+#[^\n]*)?/g;
+
+export function pinText(text: string, version: string, sha: string): string {
+  return text.replace(USES, (_match, action: string) => `${action}@${sha} # ${version}`);
+}
+
+export function pinnedFiles(root = ROOT): string[] {
+  const list = (dir: string, ext: string) =>
+    readdirSync(join(root, dir), { recursive: true, encoding: "utf8" })
+      .filter((name) => name.endsWith(ext))
+      .map((name) => join(dir, name));
+  return ["README.md", ...list("docs", ".md"), ...list("examples/workflows", ".yml")];
+}
+
+if (import.meta.main) {
+  const [version, sha] = process.argv.slice(2);
+  if (!version || !/^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/.test(version)) {
+    console.error("Usage: bun scripts/pin-action.ts <version, such as 1.2.3> <commit sha>");
+    process.exit(2);
+  }
+  if (!sha || !/^[0-9a-f]{40}$/.test(sha)) {
+    console.error("The commit sha must be 40 lowercase hex characters.");
+    process.exit(2);
+  }
+  for (const file of pinnedFiles()) {
+    const path = join(ROOT, file);
+    const before = readFileSync(path, "utf8");
+    const after = pinText(before, version, sha);
+    if (after !== before) {
+      writeFileSync(path, after);
+      console.log(`pinned ${relative(ROOT, path)}`);
+    }
+  }
+}

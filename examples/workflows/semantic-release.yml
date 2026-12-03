@@ -54,7 +54,7 @@ jobs:
       # With no version, the pull request releases nothing and there is nothing to preview.
       # The major tag follows releases. To pin, use a release's commit SHA instead.
       # nosemgrep: yaml.github-actions.security.github-actions-mutable-action-tag.github-actions-mutable-action-tag
-      - uses: cwaits6/justshipped@v1
+      - uses: cwaits6/justshipped@main # pinned to a release commit by each release
         if: steps.next.outputs.version != ''
         with:
           args: preview --version ${{ steps.next.outputs.version }}
@@ -72,7 +72,7 @@ jobs:
           fetch-depth: 0
       # The major tag follows releases. To pin, use a release's commit SHA instead.
       # nosemgrep: yaml.github-actions.security.github-actions-mutable-action-tag.github-actions-mutable-action-tag
-      - uses: cwaits6/justshipped@v1
+      - uses: cwaits6/justshipped@main # pinned to a release commit by each release
         with:
           args: ship
         env:

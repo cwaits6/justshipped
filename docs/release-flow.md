@@ -11,7 +11,7 @@ Just Shipped fits around the release tool you already use. It never creates a ta
 Both commands read the GitHub event and do nothing, with exit 0, on an event that is not theirs, so one workflow can call them on every event.
 
 ```yaml
-      - uses: cwaits6/justshipped@v1
+      - uses: cwaits6/justshipped@main # pinned to a release commit by each release
         with:
           args: preview # or: ship
         env:
