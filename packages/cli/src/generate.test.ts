@@ -56,9 +56,11 @@ outputs:
 `;
 
 function block<T>(prompt: string, name: string): T {
-  const found = new RegExp(`<data name="${name}">\\n([\\s\\S]*?)\\n</data>`).exec(prompt);
-  if (!found) throw new Error(`The prompt has no ${name} data block`);
-  return JSON.parse(found[1] as string) as T;
+  const open = `<data name="${name}">\n`;
+  const start = prompt.indexOf(open);
+  const end = start < 0 ? -1 : prompt.indexOf("\n</data>", start + open.length - 1);
+  if (end < 0) throw new Error(`The prompt has no ${name} data block`);
+  return JSON.parse(prompt.slice(start + open.length, end)) as T;
 }
 
 interface PromptChange {
