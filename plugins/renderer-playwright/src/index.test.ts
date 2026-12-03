@@ -107,6 +107,29 @@ describe("the playwright renderer", () => {
     ]);
   });
 
+  it("types no credential into a login page on another origin", async () => {
+    const fake = fakeBrowser({
+      redirect: (url) => url.replace(PREVIEW, "https://login.example.com"),
+    });
+    const renderer = createPlaywrightRenderer({ launch: async () => fake.browser });
+    await expect(
+      renderer.render(ctxWith(ENV), job("/habits/weekly"), settings(LOGIN)),
+    ).rejects.toThrow(/login page left the preview's origin/);
+    expect(fake.calls.some((call) => call.startsWith("fill"))).toBe(false);
+    expect(fake.closed()).toBe(1);
+  });
+
+  it("is unavailable when login.url_path is not a plain path", async () => {
+    const renderer = createPlaywrightRenderer({ launch: async () => fakeBrowser().browser });
+    const run = renderer.render(
+      ctxWith(ENV),
+      job("/habits"),
+      settings({ login: { ...LOGIN.login, url_path: "//login" } }),
+    );
+    await expect(run).rejects.toMatchObject({ name: "ScreenshotsUnavailable" });
+    await expect(run).rejects.toThrow(/login\.url_path/);
+  });
+
   it("refuses the production origin before a browser is started", async () => {
     let launched = 0;
     const renderer = createPlaywrightRenderer({
@@ -189,12 +212,16 @@ describe("the playwright renderer", () => {
       launch: async () => ({
         ...browser,
         newContext: async () => ({
-          newPage: async () => ({
-            ...(await (await browser.newContext()).newPage()),
-            goto: async (url: string) => {
-              if (!url.endsWith("/login")) throw new Error(`net::ERR at ${url} (${PASSWORD})`);
-            },
-          }),
+          newPage: async () => {
+            const page = await (await browser.newContext()).newPage();
+            return {
+              ...page,
+              goto: async (url: string) => {
+                if (!url.endsWith("/login")) throw new Error(`net::ERR at ${url} (${PASSWORD})`);
+                await page.goto(url);
+              },
+            };
+          },
         }),
       }),
     });

@@ -63,7 +63,9 @@ function stemOf(template: string): string {
     .toLowerCase()
     .replace(/[^a-z0-9-]+/g, "-")
     .replace(/^-+|-+$/g, "");
-  return stem === "" ? "image" : stem;
+  if (stem === "") return "image";
+  // `images/screenshot-<n>.png` is where captures go: a template of that name must not share it.
+  return stem === "screenshot" ? "screenshot-template" : stem;
 }
 
 /**
@@ -274,9 +276,7 @@ export async function renderBundle(options: RenderBundleOptions): Promise<string
       }
       if (screenshots.has(folded) && !onDisk.has(folded)) {
         lost.add(folded);
-        options.warn?.(
-          `The screenshot ${image} is not in the bundle (the bundle branch carries no images), so it was left out.`,
-        );
+        options.warn?.(`The screenshot ${image} is not in the bundle, so it was left out.`);
       }
       continue;
     }

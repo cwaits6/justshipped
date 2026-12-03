@@ -59,7 +59,7 @@ export function routeUrl(base: URL, route: string): string {
   } catch {
     throw refuse();
   }
-  if (url.origin !== base.origin) throw refuse();
+  if (url.origin !== base.origin || url.pathname.startsWith("//")) throw refuse();
   // The preview may live under a path of its own (`https://host/pr-12`).
   const prefix = base.pathname.replace(/\/+$/, "");
   return `${base.origin}${prefix}${url.pathname}${url.search}${url.hash}`;

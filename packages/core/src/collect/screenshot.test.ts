@@ -18,6 +18,7 @@ describe("sanitizeScreenshotPath", () => {
     "https://pebble.example.com/habits",
     "//pebble.example.com/habits",
     "/\\pebble.example.com",
+    "/habits/..//pebble.example.com/view",
     "/a\\b",
     "/a b",
     "/a\tb",

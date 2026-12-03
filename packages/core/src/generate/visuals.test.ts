@@ -138,6 +138,21 @@ describe("planVisuals", () => {
     expect(JSON.parse(planned.sidecars["images/my-card-1.json"] as string).brandHash).toBe("abc");
   });
 
+  it("keeps a template named screenshot off the screenshots' file names", async () => {
+    const { plugin } = fakeRenderer();
+    const planned = await planVisuals({
+      ...base,
+      config: Config.parse({
+        app: { name: "Pebble" },
+        outputs: { social: { image_templates: ["design/screenshot.tsx"] } },
+      }),
+      channels: ["x"],
+      renderer: { plugin },
+      warn() {},
+    });
+    expect(planned.images.map((image) => image.path)).toEqual(["images/screenshot-template-1.png"]);
+  });
+
   it("warns once and plans nothing with no renderer, and is silent with no social post or no item", async () => {
     const warnings: string[] = [];
     const warn = (message: string) => warnings.push(message);

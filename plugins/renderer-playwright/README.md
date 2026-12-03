@@ -45,4 +45,4 @@ The path must start with one `/` and may not carry a scheme or a host. It is onl
 
 When the preview URL's origin equals `app.site`, or a page redirects there, nothing is captured. Set `allow_production: true` only for an app whose production site holds no private data.
 
-The login form is filled through `input[type="email"], input[name="email"]` and `input[type="password"]`, then submitted with Enter.
+The login form is filled through `input[type="email"], input[name="email"]` and `input[type="password"]`, then submitted with Enter. The demo account is typed only on the preview's own origin: when the login path redirects to another origin, nothing is typed and the capture is refused.

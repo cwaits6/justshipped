@@ -85,7 +85,15 @@ export function createPlaywrightRenderer(options: PlaywrightRendererOptions = {}
             `The login variable ${missing} is not set, so no screenshots were taken.`,
           );
         }
-        login = { url: routeUrl(base, settings.login.url_path), email, password };
+        let loginUrl: string;
+        try {
+          loginUrl = routeUrl(base, settings.login.url_path);
+        } catch {
+          throw unavailable(
+            "login.url_path must be a path that starts with one /, so no screenshots were taken.",
+          );
+        }
+        login = { url: loginUrl, email, password };
       }
       const url = routeUrl(base, job.fields.route ?? "");
       const secrets = [login?.email, login?.password].filter((s) => s !== undefined);

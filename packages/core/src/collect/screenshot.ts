@@ -22,7 +22,8 @@ export function sanitizeScreenshotPath(value: string): string | undefined {
   } catch {
     return undefined;
   }
-  if (url.origin !== PLACEHOLDER) return undefined;
+  // Dot segments can leave a second leading slash (`/a/..//host`), which reads as a host.
+  if (url.origin !== PLACEHOLDER || url.pathname.startsWith("//")) return undefined;
   return `${url.pathname}${url.search}${url.hash}`;
 }
 

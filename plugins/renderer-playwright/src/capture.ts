@@ -33,6 +33,12 @@ export async function capture(browser: BrowserLike, input: CaptureInput): Promis
     try {
       await page.goto(url, { waitUntil: "load" });
       guard();
+      // The demo account is typed only into the preview: a login page elsewhere gets nothing.
+      if (originOf(page.url()) !== originOf(url)) {
+        throw new Error(
+          "Refusing to take screenshots: the login page left the preview's origin, so the demo account was not typed in.",
+        );
+      }
       await page.fill(EMAIL_FIELD, email);
       await page.fill(PASSWORD_FIELD, password);
       await page.press(PASSWORD_FIELD, "Enter");
@@ -59,6 +65,14 @@ export async function capture(browser: BrowserLike, input: CaptureInput): Promis
 
 function isRefusal(error: unknown): boolean {
   return error instanceof Error && error.message.startsWith("Refusing to take screenshots");
+}
+
+function originOf(value: string): string | undefined {
+  try {
+    return new URL(value).origin;
+  } catch {
+    return undefined;
+  }
 }
 
 function firstLine(error: unknown): string {
