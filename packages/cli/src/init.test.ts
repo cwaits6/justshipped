@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import { existsSync } from "node:fs";
-import { readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { ExitCode, loadConfig } from "@justshipped/core";
 import type { FixtureRepo } from "@justshipped/core/testing";
@@ -86,6 +86,54 @@ describe("init", () => {
     const forced = await initCommand(["--yes", "--force"], envOf(dir));
     expect(forced.code).toBe(ExitCode.Ok);
     expect(await read(dir, FILES[1] as string)).toBe(featureCardSource);
+  });
+
+  it("keeps the settings it does not write when --force replaces a config", async () => {
+    const dir = await repo("https://github.com/example/pebble.git");
+    await writeFile(
+      join(dir, FILES[0] as string),
+      [
+        "app:",
+        "  name: Pebble Pro",
+        "model:",
+        "  provider: ollama",
+        "targets:",
+        "  - plugin: webhook",
+        "    url_env: PEBBLE_WEBHOOK_URL",
+        "outputs:",
+        "  social:",
+        "    channels: [bluesky]",
+        "    image_templates: [templates/feature-card.tsx]",
+        "",
+      ].join("\n"),
+    );
+    const before = (await loadConfig({ cwd: dir })).config;
+
+    const forced = await initCommand(["--yes", "--force"], envOf(dir));
+    expect(forced).toMatchObject({ code: ExitCode.Ok, stderr: "" });
+    const text = await read(dir, FILES[0] as string);
+    expect(text).toContain("# kept from the config that was here");
+    expect(text).not.toContain("provider: anthropic");
+    const after = await loadConfig({ cwd: dir });
+    expect(after.config).toEqual(before);
+    expect(after.config.model?.provider).toBe("ollama");
+    expect(after.config.targets).toHaveLength(1);
+  });
+
+  it("leaves a file that appears while it asks, unless --force is given", async () => {
+    const dir = await repo("https://github.com/example/pebble.git");
+    const appears = async () => {
+      await mkdir(join(dir, "templates"), { recursive: true });
+      await writeFile(join(dir, FILES[1] as string), "// made meanwhile\n");
+      return true;
+    };
+    const env: InitEnv = { ...envOf(dir), interactive: true, confirm: appears };
+    const result = await initCommand([], env);
+    expect(result.code).toBe(ExitCode.Unexpected);
+    expect(result.stderr).toContain(`only ${FILES[0]} written`);
+    expect(result.stderr).toContain(`  ${FILES[1]}`);
+    expect(await read(dir, FILES[1] as string)).toBe("// made meanwhile\n");
+    expect(existsSync(join(dir, FILES[2] as string))).toBe(false);
   });
 
   it("refuses when a config exists under another name", async () => {

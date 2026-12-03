@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import { existsSync } from "node:fs";
-import { mkdir, writeFile } from "node:fs/promises";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import process from "node:process";
 import { createInterface } from "node:readline/promises";
@@ -15,7 +15,7 @@ import {
   originRemote,
 } from "@justshipped/core";
 import type { Config } from "@justshipped/sdk";
-import { Document, isMap, isScalar, type YAMLMap } from "yaml";
+import { Document, isMap, isScalar, parse, type YAMLMap } from "yaml";
 import pkg from "../package.json" with { type: "json" };
 import { type CommandResult, type GenerateEnv, messageOf } from "./generate";
 import { featureCardSource, workflowSources } from "./init-assets.generated";
@@ -87,9 +87,17 @@ export async function initCommand(args: readonly string[], env: InitEnv): Promis
     return fail(ExitCode.Unexpected, messageOf(error));
   }
 
+  let existing: unknown;
+  try {
+    existing = loaded.file === undefined ? undefined : parse(await readFile(loaded.file, "utf8"));
+  } catch {
+    // No detail: the parser's message can quote the file, which may hold a pasted secret.
+    return fail(ExitCode.Unexpected, "cannot read the config that is already here");
+  }
+
   const notes: string[] = [];
   const planned: Planned[] = [
-    { path: CONFIG_FILE, text: configText(loaded) },
+    { path: CONFIG_FILE, text: configText(loaded, existing) },
     { path: TEMPLATE_FILE, text: featureCardSource },
   ];
   const host = await detectHost(env);
@@ -135,10 +143,22 @@ export async function initCommand(args: readonly string[], env: InitEnv): Promis
     }
   }
 
+  const written: string[] = [];
   for (const file of planned) {
     const target = join(env.cwd, file.path);
     await mkdir(dirname(target), { recursive: true });
-    await writeFile(target, file.text);
+    try {
+      // Without --force the write itself refuses a file that appeared after the check above.
+      await writeFile(target, file.text, { flag: values.force === true ? "w" : "wx" });
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
+      const done = written.length === 0 ? "nothing written" : `only ${written.join(", ")} written`;
+      return fail(
+        ExitCode.Unexpected,
+        `${done}, because this file already exists:\n  ${file.path}\nPass --force to replace it.`,
+      );
+    }
+    written.push(file.path);
   }
   const { check } = style(env);
   const lines = [
@@ -197,15 +217,16 @@ function gitlabInclude(): string {
 /**
  * The config as YAML, each value under a comment saying where it came from. Values are
  * serialized by the YAML library and never pasted in: the name and audience can come from a
- * README, which is collected text.
+ * README, which is collected text. Settings of the config being replaced that init does not
+ * write itself (a model, targets) are carried over as they were.
  */
-function configText({ config, inferred }: LoadedConfig): string {
+function configText({ config, inferred }: LoadedConfig, existing: unknown): string {
   const from = (path: string, fallback: string) => {
     const source = inferred.find((value) => value.path === path)?.source;
     return source === undefined ? fallback : source === "default" ? "default" : `from ${source}`;
   };
   const kept = "kept from the config that was here";
-  const doc = new Document({
+  const explicit = {
     app: {
       name: config.app.name,
       ...(config.app.site === undefined ? {} : { site: config.app.site }),
@@ -218,7 +239,8 @@ function configText({ config, inferred }: LoadedConfig): string {
       bundle_dir: config.outputs.bundle_dir,
       social: { channels: config.outputs.social.channels },
     },
-  });
+  };
+  const doc = new Document(withTheRest(explicit, existing));
   const comment = (path: string, text: string) => {
     const keys = path.split(".");
     let map = doc.contents as YAMLMap;
@@ -245,14 +267,34 @@ function configText({ config, inferred }: LoadedConfig): string {
   doc.comment = [
     " Images use the template init wrote. Add it under outputs.social to turn it on:",
     `   image_templates: [${TEMPLATE_FILE}]`,
-    "",
-    " AI writing turns on when a provider key is set in the environment. The config holds",
-    " the variable's name only, never the key:",
-    " model:",
-    "   provider: anthropic",
-    `   api_key_env: ${KEY_ENV.anthropic}`,
+    ...(isRecord(existing) && "model" in existing
+      ? []
+      : [
+          "",
+          " AI writing turns on when a provider key is set in the environment. The config holds",
+          " the variable's name only, never the key:",
+          " model:",
+          "   provider: anthropic",
+          `   api_key_env: ${KEY_ENV.anthropic}`,
+        ]),
   ].join("\n");
   return doc.toString({ lineWidth: 0 });
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+/** `base` plus every key only `rest` has, at any depth. Where both have a value, `base` wins. */
+function withTheRest(base: Record<string, unknown>, rest: unknown): Record<string, unknown> {
+  if (!isRecord(rest)) return base;
+  const merged: Record<string, unknown> = { ...base };
+  for (const [key, value] of Object.entries(rest)) {
+    const mine = merged[key];
+    if (!(key in merged)) merged[key] = value;
+    else if (isRecord(mine)) merged[key] = withTheRest(mine, value);
+  }
+  return merged;
 }
 
 function fail(code: ExitCode, message: string): CommandResult {
