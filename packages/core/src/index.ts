@@ -4,6 +4,7 @@ export * from "./ai";
 export { brand } from "./brand";
 export * from "./bundle";
 export { type ClassifyContext, classifyByRules, type RulesClassification } from "./classify/rules";
+export { COVERED_BY_PR_RULE, type LinkedChanges, linkChanges } from "./collect";
 export {
   ConfigError,
   type InferredValue,
@@ -13,22 +14,8 @@ export {
   missingEnv,
 } from "./config";
 export { ExitCode } from "./exit-codes";
-export {
-  type ChangelogInput,
-  collect,
-  FEED_LENGTH,
-  type FeedOptions,
-  feedEntries,
-  type GenerateOptions,
-  type GenerateResult,
-  type Grouped,
-  generate,
-  groupWithoutAi,
-  itemTitle,
-  renderChangelog,
-  SECTION_HEADINGS,
-  SourceError,
-} from "./generate";
+export * from "./flow";
+export * from "./generate";
 export * from "./outputs";
 export {
   type AdvanceMarkerOptions,

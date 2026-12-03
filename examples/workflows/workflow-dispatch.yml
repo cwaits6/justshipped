@@ -1,0 +1,33 @@
+# Release notes on demand: run it from the Actions tab with the version to write notes for.
+#
+# The release for that version (tag v<version>, or release.tag_pattern) must already be
+# published: Just Shipped fills in its body and attaches the bundle zip, and never creates one.
+# Run it again after editing the config to replace what it wrote.
+name: Release notes
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: The released version, such as 1.2.0
+        required: true
+        type: string
+
+permissions:
+  contents: write # the Release body and the bundle zip
+
+jobs:
+  ship:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # the full history and tags, so the release range can be resolved
+      # The version is read from the event's inputs, not passed on the command line.
+      # The major tag follows releases. To pin, use a release's commit SHA instead.
+      # nosemgrep: yaml.github-actions.security.github-actions-mutable-action-tag.github-actions-mutable-action-tag
+      - uses: cwaits6/justshipped@v1
+        with:
+          args: ship
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }} # optional: without a provider key the run is rules-only

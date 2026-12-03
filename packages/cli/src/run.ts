@@ -2,7 +2,9 @@
 import process from "node:process";
 import { ExitCode } from "@justshipped/core";
 import pkg from "../package.json" with { type: "json" };
+import { previewCommand, shipCommand } from "./flow";
 import { type CommandResult, type GenerateEnv, generateCommand } from "./generate";
+import { publishCommand } from "./publish";
 import { type ColorEnv, style } from "./style";
 
 export type RunResult = CommandResult;
@@ -15,10 +17,21 @@ const COMMANDS = [
   ["generate [range]", "Collect, classify, and write a release bundle"],
   ["render [bundle]", "Re-render images from their sidecars"],
   ["studio", "Open the local web app to refine a bundle"],
+  ["preview", "Show a release PR its notes: bundle branch and comment"],
+  ["ship", "Write the Release body from the bundle and attach its zip"],
   ["publish [bundle]", "Send a bundle to its targets (drafts only)"],
   ["plugins", "List plugins and check their settings"],
   ["doctor", "Check git, config, keys, and browser"],
 ] as const;
+
+const BUILT: Partial<
+  Record<string, (args: readonly string[], env: GenerateEnv) => Promise<CommandResult>>
+> = {
+  generate: generateCommand,
+  preview: previewCommand,
+  ship: shipCommand,
+  publish: publishCommand,
+};
 
 function help(env: ColorEnv): string {
   const width = Math.max(...COMMANDS.map(([name]) => name.length));
@@ -48,8 +61,10 @@ export async function run(argv: readonly string[], env: RunEnv = {}): Promise<Ru
   if (first === "-v" || first === "--version") {
     return { code: ExitCode.Ok, stdout: `${pkg.version}\n`, stderr: "" };
   }
-  if (first === "generate") {
-    return generateCommand(rest, {
+  // Own keys only: "constructor" or "toString" must not reach Object.prototype.
+  const command = Object.hasOwn(BUILT, first) ? BUILT[first] : undefined;
+  if (command !== undefined) {
+    return command(rest, {
       ...env,
       cwd: env.cwd ?? process.cwd(),
       now: env.now ?? (() => new Date()),

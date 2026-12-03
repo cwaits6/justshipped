@@ -1,0 +1,23 @@
+[
+  {
+    "id": 1022,
+    "iid": 22,
+    "project_id": 77,
+    "title": "fix: sort habit tags by name",
+    "description": "Fixes #20",
+    "state": "merged",
+    "created_at": "2026-03-02T08:00:00.000Z",
+    "merged_at": "2026-03-02T12:00:00.000Z",
+    "closed_at": null,
+    "target_branch": "main",
+    "author": {
+      "id": 502,
+      "username": "pebble-contributor",
+      "name": "Pebble Contributor",
+      "state": "active"
+    },
+    "labels": [],
+    "draft": false,
+    "web_url": "https://gitlab.com/example/pebble/-/merge_requests/22"
+  }
+]

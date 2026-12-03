@@ -9,6 +9,7 @@ import {
   ExecRequest,
   ExecResponse,
   ReleaseBundle,
+  WebhookPayload,
   WhatsNew,
 } from "../packages/sdk/src/index";
 
@@ -19,6 +20,7 @@ const schemas: Record<string, z.ZodType> = {
   "exec-request.schema.json": ExecRequest,
   "exec-response.schema.json": ExecResponse,
   "whats-new.schema.json": WhatsNew,
+  "webhook-payload.schema.json": WebhookPayload,
 };
 
 const check = process.argv.includes("--check");

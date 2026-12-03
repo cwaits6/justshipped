@@ -1,0 +1,76 @@
+name: Just Shipped
+
+# This repository's own release notes, written by the tool itself.
+#
+# Preview: on release-please's release PR, the notes go on the justshipped/<version> branch
+# and in a comment on the PR. Ship: when the release is published, they go into the Release
+# body with the bundle zip, and the branch is deleted.
+#
+# The CLI runs from source until a release carries executables. After that, replace the
+# setup-bun, install and `bun run dev` steps of each job with:
+#
+#   - uses: ./
+#     with:
+#       args: preview   # or: ship
+#
+# Runs are rules-only until the owner adds an ANTHROPIC_API_KEY secret.
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, edited]
+  release:
+    types: [published]
+
+permissions: {}
+
+concurrency:
+  group: justshipped-${{ github.event.pull_request.number || github.event.release.tag_name }}
+  cancel-in-progress: false
+
+jobs:
+  preview:
+    name: Preview
+    # Only release-please's own branch in this repository: the job has a write token.
+    if: >-
+      github.event_name == 'pull_request' &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      startsWith(github.head_ref, 'release-please--branches--')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write # the bundle branch
+      pull-requests: write # the preview comment
+    steps:
+      # Credentials stay in the checkout: the run pushes the bundle branch with them.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: 1.4.4
+      - run: bun install --frozen-lockfile
+      - run: bun run dev -- preview
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+
+  ship:
+    name: Ship
+    if: github.event_name == 'release'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write # the Release body, the bundle zip, deleting the bundle branch
+    steps:
+      # Credentials stay in the checkout: the run deletes the bundle branch with them.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: 1.4.4
+      - run: bun install --frozen-lockfile
+      - run: bun run dev -- ship
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}

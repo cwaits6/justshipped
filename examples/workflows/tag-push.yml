@@ -1,0 +1,33 @@
+# Release notes in one run, with no preview, when a version tag is pushed.
+#
+# For a repository with no release tool (release.tool is "none", the default when no
+# release-please, Changesets or semantic-release file is found). Just Shipped never creates a
+# release, so the workflow creates it first and Just Shipped then fills in its body.
+name: Release notes
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write # the release, its body, and the bundle zip
+
+jobs:
+  ship:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # the full history and tags, so the release range can be resolved
+      - name: Create the release when it is not there yet
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: gh release view "$TAG" > /dev/null 2>&1 || gh release create "$TAG" --verify-tag --title "$TAG" --notes ""
+      # The major tag follows releases. To pin, use a release's commit SHA instead.
+      # nosemgrep: yaml.github-actions.security.github-actions-mutable-action-tag.github-actions-mutable-action-tag
+      - uses: cwaits6/justshipped@v1
+        with:
+          args: ship
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }} # optional: without a provider key the run is rules-only

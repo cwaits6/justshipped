@@ -1,0 +1,62 @@
+# Release notes for a repository that releases with release-please.
+#
+# Preview: when release-please opens or updates its release PR, the notes go on the
+# justshipped/<version> branch and in a comment on the PR. Edit them on that branch.
+# Ship: when the release is published, the notes go into the Release body, the bundle zip is
+# attached, and the branch is deleted.
+#
+# release-please must run with a personal access token or a GitHub App token: a pull request
+# or release created with the workflow's own GITHUB_TOKEN does not start other workflows.
+name: Release notes
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, edited]
+  release:
+    types: [published]
+
+permissions: {}
+
+# One run at a time per pull request or release: two previews at once could both post a comment.
+concurrency:
+  group: release-notes-${{ github.event.pull_request.number || github.event.release.tag_name }}
+  cancel-in-progress: false
+
+jobs:
+  preview:
+    if: >-
+      github.event_name == 'pull_request' &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      startsWith(github.head_ref, 'release-please--branches--')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # the bundle branch
+      pull-requests: write # the preview comment
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # the full history and tags, so the release range can be resolved
+      # The major tag follows releases. To pin, use a release's commit SHA instead.
+      # nosemgrep: yaml.github-actions.security.github-actions-mutable-action-tag.github-actions-mutable-action-tag
+      - uses: cwaits6/justshipped@v1
+        with:
+          args: preview
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }} # optional: without a provider key the run is rules-only
+
+  ship:
+    if: github.event_name == 'release'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # the Release body and the bundle zip
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      # The major tag follows releases. To pin, use a release's commit SHA instead.
+      # nosemgrep: yaml.github-actions.security.github-actions-mutable-action-tag.github-actions-mutable-action-tag
+      - uses: cwaits6/justshipped@v1
+        with:
+          args: ship
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
