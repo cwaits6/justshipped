@@ -247,3 +247,5 @@ targets:
 This works when `justshipped` runs on Node or Bun beside a `node_modules` folder (`npx justshipped`, or the package installed in the project). The single-file executable has no `node_modules` to load from: it stops with an error that says so. There, run the plugin through `plugin: exec` instead.
 
 A plugin from npm is code that runs with the same access as the tool itself. Install only what you trust.
+
+The [plugin guide](plugins.md) shows how to write one, with a worked target and its tests.

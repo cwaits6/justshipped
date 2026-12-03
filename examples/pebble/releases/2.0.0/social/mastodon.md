@@ -1,0 +1,1 @@
+Pebble 2.0.0 is here. Keep a habit going and it levels up: streak levels replace habit points, and the points you earned became levels. You can also add a short note to any check-in.

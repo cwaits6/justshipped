@@ -11,57 +11,33 @@ Dev notes in. Changelog and social posts out.</p>
 
 ---
 
-> **Status: in development.** Nothing is published yet. Follow along or watch the repo.
+Just Shipped turns the commits, pull requests, and tickets in a release into material regular people can read: a plain-language changelog, a longer post for big releases, social posts per channel, App Store and Play "What's New" text, a feed, and branded images. Everything lands in a **release bundle**, a folder of plain files you review before anything goes public. It runs as a CLI, in any CI, and as a local web studio. It is open source (Apache 2.0), you bring your own AI key or use none, and it only ever drafts: it never posts to a social network live.
 
-Just Shipped turns the commits, pull requests, and tickets in a release into material regular people can read: a plain-language changelog, a longer post for big releases, social posts per channel, App Store and Play "What's New" text, a feed, and branded images. Everything lands in a folder of plain files you review before anything goes public.
+> **Status: in development.** The `justshipped` package on npm is not a working version yet. Until the first release, run it from a checkout of this repository: see [Contributing](#contributing).
 
-- **Open source.** Apache 2.0.
-- **Bring your own AI key.** Rules-only mode works with no AI.
-- **Any git host.** GitHub, GitLab, Gitea, and Forgejo.
-- **Works with your release tool.** release-please, Changesets, and semantic-release.
-- **You stay in control.** It drafts; a person approves. It never posts to a social network live.
+## Quick start
 
-## Try it
+You need Node 22 or newer and a git repository with at least one release tag (`v1.2.0` or `1.2.0`).
 
-> **Not published yet.** The command below works once the first version is on npm.
+**1. See your latest release, with no AI and no key.** The first command writes nothing; the second writes the bundle.
 
-In a git repository with release tags, preview the notes for the latest release without writing anything:
-
+<!-- test -->
 ```sh
 npx justshipped generate --dry-run --no-ai
+npx justshipped generate --no-ai
 ```
 
-It lists every change with who it is for and what decided that, and the files a real run would write to `releases/<version>/`. Drop `--dry-run` to write them.
+The run lists every change, who it is for, and what decided that, then writes `releases/<version>/`. If you have commits after your last tag, add `--to <tag>` (for example `--to v1.2.0`) to pick that release.
 
-To have a model sort the changes and write the text, set a provider key and drop `--no-ai`:
+**2. Add a model to have the text written for you.** Set a provider key and drop `--no-ai`:
 
 ```sh
 ANTHROPIC_API_KEY=... npx justshipped generate
 ```
 
-`OPENAI_API_KEY`, `GOOGLE_GENERATIVE_AI_API_KEY` and `OPENROUTER_API_KEY` work the same way. To pick the provider yourself, or to use a local one that needs no key, set it in `justshipped.config.yaml`:
+`OPENAI_API_KEY`, `GOOGLE_GENERATIVE_AI_API_KEY` and `OPENROUTER_API_KEY` work the same way. No key? Set `model.provider: claude-code` in `justshipped.config.yaml` to use the Claude Code CLI on your computer with your own Claude subscription, or `ollama` for a local model. With nothing set, the run uses rules only and says so once.
 
-```yaml
-model:
-  provider: claude-code # or anthropic, openai, google, openrouter, ollama
-  max_tokens: 200000 # optional cap; past it the run finishes by rules
-outputs:
-  social: { channels: [x, bluesky] }
-  store: { app_store: true, play: true }
-  feed: { json: true, rss: true }
-  email: true
-```
-
-`claude-code` runs the agent CLI installed on your machine, on your own subscription. With no key and no provider, the run uses rules only and says so once. After a run with a model, the CLI prints the tokens each stage used and an estimated cost. Edits you make to any generated file are kept when you run it again; `--fresh` discards them.
-
-## Use it in GitHub Actions
-
-> **Not published yet.** The Action works once the first release with executables is out.
-
-Two commands run the release flow from a workflow, and each one does nothing on an event that is not its own:
-
-- `justshipped preview`, on a release pull request: generates the bundle, pushes its text files to the `justshipped/<version>` branch, and creates or updates one comment on the pull request with the preview. Edit the files on that branch and your edits are kept on the next run; tick a file's box in the comment to have it written again.
-- `justshipped ship`, when the release is published: takes the bundle from that branch as it is, writes the Release body, attaches the bundle zip, runs every other target in the config, and deletes the branch. With no branch it generates the bundle in the same run; a re-run after the notes shipped does nothing.
+**3. Run it in GitHub Actions.** AI in CI needs a provider key stored as a repository secret; without one the run is rules-only.
 
 ```yaml
       - uses: actions/checkout@v7
@@ -69,76 +45,71 @@ Two commands run the release flow from a workflow, and each one does nothing on 
           fetch-depth: 0
       - uses: cwaits6/justshipped@v1
         with:
-          args: preview # or: ship
+          args: preview # on a release pull request; use "ship" when the release is published
         env:
-          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }} # optional: without a provider key the run is rules-only
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
 ```
 
-[`docs/action.md`](docs/action.md) covers the Action's inputs, permissions and both commands. [`examples/workflows/`](examples/workflows/) has a complete workflow for each way of releasing:
+`preview` comments the notes on your release pull request and keeps them on a branch you can edit; `ship` writes the Release body, attaches the bundle, and creates drafts in your scheduler. [`examples/workflows/`](examples/workflows/) has a complete workflow for release-please, Changesets, semantic-release, tag pushes, manual runs and untagged deploys. The Action works once the first release with executables is out.
 
-| Workflow | For |
+## What the bundle contains
+
+One folder per version, `releases/<version>/` by default:
+
+| File | What |
 | --- | --- |
-| [`release-please.yml`](examples/workflows/release-please.yml) | Preview on the release-please PR, ship when the release is published |
-| [`changesets.yml`](examples/workflows/changesets.yml) | Preview on the "Version Packages" PR, ship when the release is published |
-| [`semantic-release.yml`](examples/workflows/semantic-release.yml) | Preview on pull requests to the default branch, with the version from a dry run |
-| [`tag-push.yml`](examples/workflows/tag-push.yml) | One run, no preview, when a version tag is pushed |
-| [`workflow-dispatch.yml`](examples/workflows/workflow-dispatch.yml) | A manual run for a version you name |
-| [`merge-to-main.yml`](examples/workflows/merge-to-main.yml) | Untagged continuous deployment: notes for everything since the last run |
+| `release.json` | Every change with its classification and reason, the items, your overrides, and a hash of each generated file |
+| `changelog.md` | The public changelog entry |
+| `post.md` | A longer post, for releases with an important item (needs a model) |
+| `social/<channel>.md` | One post per channel, within the channel's length limit |
+| `store/app-store.txt`, `store/play.txt` | "What's New" text for the stores |
+| `email.md` | A newsletter snippet |
+| `whats-new.json`, `feed.xml` | A JSON list and an Atom feed for your site or app |
+| `images/*.png` and `.json` | One branded image per social post, with the sidecar it is drawn from |
 
-This repository writes its own release notes the same way: see [`.github/workflows/justshipped.yml`](.github/workflows/justshipped.yml) and [`justshipped.config.yaml`](justshipped.config.yaml).
+A run with no config writes `release.json` and `changelog.md`; the rest is turned on under `outputs` in the config. Edit any file and your edit is kept on the next run (`--fresh` discards edits). Screenshots of your app are optional and need a browser. [`examples/pebble/`](examples/pebble/) has a full config and the bundle it produces.
 
-## Refine in the studio
+## Commands
 
-```sh
-justshipped studio          # http://127.0.0.1:4800, add --open to open the browser
-```
-
-The studio is a local web app over the bundle folder. Sort changes between public, folded, internal and excluded, edit any text, re-render images, and send drafts to your targets. Everything you change is saved in the bundle itself, as overrides in `release.json` and as the edited files, so the next `justshipped generate` keeps it. `--fresh` is the way to start over.
-
-It listens on this computer only. To reach it from another one, pass `--host` and set a password in `STUDIO_PASSWORD`; without the password it does not start.
-
-Each social post gets an image, drawn from a template, with a `.json` sidecar beside it that records the template and its text. `justshipped render [bundle]` draws every image again from its sidecar, with no AI call: use it after changing your brand colors or editing a sidecar. `ship` does the same before it attaches the bundle zip.
-
-## Sources and targets
-
-With no config, changes come from git, plus the pull or merge requests of the forge the `origin` remote is on when that forge's token is set: GitHub (`GITHUB_TOKEN`), GitLab on gitlab.com or in GitLab CI (`GITLAB_TOKEN`), Gitea or Forgejo on codeberg.org or in their Actions (`GITEA_TOKEN`). Any other self-hosted address needs a `sources` entry:
-
-```yaml
-sources:
-  - plugin: git
-  - plugin: gitea
-    host: https://git.pebble.example.com # repo comes from the origin remote
-  - plugin: linear
-    team: PEB # tickets such as PEB-88 named in commits and pull requests
-```
-
-A ticket joins the item of the change that names it, and the ticket of a security or embargoed change stays out of the notes with it.
-
-`justshipped publish` sends a bundle to the targets in the config, and `justshipped ship` runs them all after the Release body:
-
-| Kind | Targets |
+| Command | What |
 | --- | --- |
-| Forge release | `github-release`, `gitlab-release`, `gitea-release` |
-| Repository | `pull-request` (always a draft) |
-| Files | `folder`, `zip` |
-| Automation | `webhook`, `exec` (a program of yours, in any language) |
-| Social schedulers, drafts only | `buffer`, `mixpost`, `postiz`, `publer`, `typefully` |
+| `justshipped init` | Write a starter config, an image template and a CI example |
+| `justshipped generate [range]` | Collect, classify, and write a bundle |
+| `justshipped studio` | Refine a bundle in a local web app |
+| `justshipped render [bundle]` | Draw a bundle's images again from their sidecars |
+| `justshipped preview` | In CI, on a release pull request: bundle branch and preview comment |
+| `justshipped ship` | In CI, when the release is published: Release body, zip, drafts |
+| `justshipped publish [bundle]` | Send a bundle to its targets, drafts only |
+| `justshipped plugins` | List plugins and check their settings |
+| `justshipped doctor` | Check git, the config, keys, and the optional browser |
 
-[`docs/targets.md`](docs/targets.md) has every target's settings, plugins from npm, and the drafts-only rule; [`docs/schedulers.md`](docs/schedulers.md) says where each scheduler's key and ids come from.
+Every command takes `--help`.
 
-## How it will work
+## Docs
 
-1. Your release PR opens. Just Shipped writes a preview of the public notes and comments on the PR.
-2. You refine it on GitHub, or locally in `justshipped studio`.
-3. You ship. Just Shipped writes the GitHub Release body, attaches the bundle, and creates drafts in your social scheduler.
+| Page | For |
+| --- | --- |
+| [Getting started](docs/getting-started.md) | First run, adding a model, the studio, CI |
+| [Config reference](docs/config.md) | Every key of `justshipped.config.yaml` |
+| [Release flow](docs/release-flow.md) | Preview, refine, ship, and the one-run mode |
+| [Studio](docs/studio.md) | The local web app |
+| [Outputs](docs/outputs.md) | Every file in a bundle |
+| [Targets](docs/targets.md), [schedulers](docs/schedulers.md), [webhook](docs/webhook.md) | Where a bundle can be sent |
+| [GitHub Action](docs/action.md), [GitLab CI/CD](docs/gitlab.md), [any CI](docs/ci.md) | Running in CI |
+| [Plugin guide](docs/plugins.md) | Writing a source, model, renderer or target |
+| [Security](docs/security.md) | Untrusted input, drafts only, secrets by name |
+| [FAQ](docs/faq.md) | Short answers |
+| [Eval set](docs/eval.md) | Checking output quality on public repositories |
 
-See [`CONTEXT.md`](CONTEXT.md) for the vocabulary and [`docs/decisions.md`](docs/decisions.md) for the design decisions.
+Examples: [`examples/pebble/`](examples/pebble/) (a complete config and sample bundle), [`examples/workflows/`](examples/workflows/) (GitHub Actions), [`examples/exec-python-target/`](examples/exec-python-target/) (a plugin in Python). [`CONTEXT.md`](CONTEXT.md) has the vocabulary and [`docs/decisions.md`](docs/decisions.md) the design decisions. This repository writes its own release notes with Just Shipped: see [`.github/workflows/justshipped.yml`](.github/workflows/justshipped.yml).
 
 ## Contributing
 
 ```sh
 bun install
 bun run verify
+bun run dev -- --help   # the CLI from source
+bun run build           # the Node bundle: packages/cli/dist/justshipped.js
 ```
 
 See [`AGENTS.md`](AGENTS.md) for the layout and rules. Commits follow [Conventional Commits](https://www.conventionalcommits.org/).

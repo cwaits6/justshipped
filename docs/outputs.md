@@ -1,0 +1,56 @@
+# Outputs
+
+A run writes one **release bundle**: a folder of plain files, `releases/<version>/` by default ([`outputs.bundle_dir`](config.md#outputs)). The folder is the source of truth, and downloading it is a complete result. [`examples/pebble/releases/2.0.0/`](../examples/pebble/releases/2.0.0/) is a full sample.
+
+## Files
+
+| File | Turned on by | What |
+| --- | --- | --- |
+| `release.json` | always | Every collected change with its classification and one-sentence reason, the items, the generic and security lines, the model and tokens used, your overrides, and a hash of each generated file. Schema: `release.schema.json` in `@justshipped/sdk/schemas`. |
+| `changelog.md` | always | The public changelog entry: items under New, Improved and Fixed, then the generic line and the security line. `outputs.changelog_template` swaps in your own layout. |
+| `post.md` | a model, and an item of at least `outputs.post.min_importance` | A longer post for an important release. It has no rules-only version. |
+| `social/<channel>.md` | `outputs.social.channels` | One post per channel, kept within the channel's limit: `x` 280, `bluesky` 300, `threads` 500, `mastodon` 500, `instagram` 2200, `linkedin` 3000. |
+| `store/app-store.txt`, `store/play.txt` | `outputs.store` | "What's New" text, within 4000 and 500 characters. |
+| `email.md` | `outputs.email` | A newsletter snippet. |
+| `whats-new.json` | `outputs.feed.json` | The release as JSON for an in-app "What's New" screen. Schema: `whats-new.schema.json`. |
+| `feed.xml` | `outputs.feed.rss` | An Atom feed of this release and the other bundles in the bundle folder, newest 20. |
+| `images/<template>-<n>.png` | social channels | One image per social post. |
+| `images/<template>-<n>.json` | social channels | The image's **sidecar**: the template and the text it was drawn from. |
+| `published.json` | a publish | What each target made: links and ids. Not a generated file; a regeneration leaves it alone. |
+
+With rules only (`--no-ai`, or no key), every enabled output except the post is still written, from the conventional commit descriptions.
+
+A pre-release bundle skips social and store outputs unless [`release.prerelease`](config.md#release) turns them on.
+
+## Changes, items and lines
+
+- Every collected **change** is kept in `release.json`, whatever was decided about it.
+- Public changes are grouped into **items**, the entries people read.
+- A public change too minor to list is **folded** into the generic line ("Bug fixes and performance improvements.").
+- Security changes are always folded into the fixed security line. Their details are never sent to the writing model.
+- A change with the embargo label is left out of every output until the label is removed.
+
+## Your edits are kept
+
+`release.json` stores a hash of each file as it was generated. When a file no longer matches, a person edited it, and the next run keeps it and says so. This holds for every generated text file, sidecars included.
+
+```sh
+justshipped generate           # keeps edited files and overrides
+justshipped generate --fresh   # discards them and starts over
+```
+
+A file an earlier run generated and the new run no longer produces (say you removed a channel) is deleted, unless you edited it.
+
+## Images
+
+Each social post gets an image of the release's most important item, drawn from a template: the first entry of `outputs.social.image_templates`, else the built-in `feature-card`. Built-in templates are `feature-card`, `release-summary` and `screenshot-frame`. A custom template is a `.tsx` file in your repository that exports `meta` and a default function returning JSX; `justshipped init` writes one to start from, and [`examples/pebble/templates/streak-card.tsx`](../examples/pebble/templates/streak-card.tsx) is another. Colors, fonts and logo come from [`brand`](config.md#brand).
+
+Templates cannot import modules, and a render never loads anything from the network: images inside a template must be data URLs.
+
+`justshipped render [bundle]` draws every image again from its sidecar with no AI call. Use it after changing brand colors, a template, or a sidecar's text. `ship` does the same before it attaches the zip, because the bundle branch carries sidecars and no PNGs.
+
+Screenshots of your running app are optional: they come from a separate renderer that needs a browser (Playwright), configured under `outputs.screenshots`. Nothing else depends on it.
+
+## Languages
+
+Output is English. `outputs.languages` exists so bundles are keyed by language from the start.

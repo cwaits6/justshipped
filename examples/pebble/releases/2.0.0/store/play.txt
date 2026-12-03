@@ -1,0 +1,4 @@
+Streak levels: keep a habit going and it levels up.
+Notes on check-ins.
+Small fixes and polish.
+Security improvements.
