@@ -324,7 +324,8 @@ export async function generate(options: GenerateOptions): Promise<GenerateResult
   // Visuals: one image per social post, drawn from its sidecar after a person's edits apply.
   const visuals = await planVisuals({
     config,
-    items,
+    // An item that still carries a hidden change's text never titles an image.
+    items: written.shownItems,
     app,
     version: range.version,
     channels: Object.keys(written.texts).flatMap((path) => SOCIAL.exec(path)?.[1] ?? []),

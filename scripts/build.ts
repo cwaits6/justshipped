@@ -32,11 +32,10 @@ function runStep(argv: string[]): void {
 /**
  * Builds the studio UI and writes its files into the module the CLI imports, base64 per file,
  * so the Node bundle and the executables carry the UI inside them and look for no file at run
- * time. Returns the module's checked-in text, to put back once the build is done.
+ * time. The caller puts the module's checked-in text back once the build is done.
  */
-function embedUi(): string {
+function embedUi(): void {
   runStep(["bun", "run", "build:ui"]);
-  const stub = readFileSync(UI_ASSETS_MODULE, "utf8");
   const files = readdirSync(UI_DIST, { recursive: true, withFileTypes: true })
     .filter((entry) => entry.isFile())
     .map((entry) => join(entry.parentPath, entry.name))
@@ -60,7 +59,6 @@ function embedUi(): string {
     ].join("\n"),
   );
   console.log(`embedded ${entries.length} studio UI files`);
-  return stub;
 }
 
 /** Builds one executable and returns its path. Bun adds `.exe` to Windows outfiles itself. */
@@ -100,8 +98,9 @@ async function buildSdk(): Promise<void> {
 }
 
 async function main(): Promise<void> {
-  const stub = embedUi();
+  const stub = readFileSync(UI_ASSETS_MODULE, "utf8");
   try {
+    embedUi();
     if (compileIdx === -1) {
       await buildSdk();
       const result = await Bun.build({

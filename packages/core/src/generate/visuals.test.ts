@@ -231,6 +231,38 @@ describe("renderBundle", () => {
     expect((await readBundle(dir)).fileHashes).toHaveProperty("images/feature-card-1.png");
   });
 
+  it("fails on a listed template image with neither its PNG nor its sidecar", async () => {
+    const dir = join(root, "missing");
+    await writeBundle(dir, bundle, { "changelog.md": "## New\n" });
+    const { plugin, jobs } = fakeRenderer();
+    await expect(
+      renderBundle({ dir, renderer: { plugin }, config: base.config, ctx }),
+    ).rejects.toThrow(
+      /lists the image images\/feature-card-1\.png, but neither it nor its sidecar/,
+    );
+    expect(jobs).toEqual([]);
+  });
+
+  it("draws an image once when its listed name and its sidecar differ in case", async () => {
+    const dir = join(root, "case");
+    const listed: ReleaseBundle = {
+      ...bundle,
+      outputs: {
+        ...bundle.outputs,
+        social: [],
+        images: [{ path: "images/Card.PNG", kind: "template" }],
+      },
+    };
+    await writeBundle(dir, listed, {
+      "changelog.md": "## New\n",
+      "images/Card.json": sidecar("Streak reminders"),
+    });
+    const { plugin, jobs } = fakeRenderer();
+    const written = await renderBundle({ dir, renderer: { plugin }, config: base.config, ctx });
+    expect(written).toEqual(["images/Card.PNG"]);
+    expect(jobs).toHaveLength(1);
+  });
+
   it("fails on a sidecar that is not a render job, and writes nothing", async () => {
     const dir = join(root, "broken");
     await writeBundle(dir, bundle, { "changelog.md": "## New\n" });

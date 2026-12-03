@@ -205,19 +205,29 @@ export interface RenderBundleOptions {
  * Renders every image of a bundle again from its sidecar, with no model call. The PNG itself
  * may be missing, as it is in a bundle taken from the bundle branch: an image is one
  * `release.json` lists, a PNG in the folder, or any `.json` file that holds a render job.
- * The sidecar of an image the bundle lists or holds must be readable. Returns the
- * bundle-relative paths written.
+ * The sidecar of an image the bundle lists or holds must be readable, and a template image
+ * the bundle lists must have its PNG or its sidecar. Returns the bundle-relative paths written.
  */
 export async function renderBundle(options: RenderBundleOptions): Promise<string[]> {
   const { dir, renderer } = options;
   const bundle = await readBundle(dir);
-  const candidates = new Set(
-    bundle.outputs.images.map((image) => image.path).filter((path) => /\.png$/i.test(path)),
-  );
+  // Keyed without case, as `writeBundle` compares paths: one image is never drawn under two names.
+  const candidates = new Map<string, string>();
+  const templates = new Set<string>();
+  for (const image of bundle.outputs.images) {
+    if (!/\.png$/i.test(image.path)) continue;
+    const folded = image.path.toLowerCase();
+    if (!candidates.has(folded)) candidates.set(folded, image.path);
+    if (image.kind === "template") templates.add(folded);
+  }
+  const onDisk = new Set<string>();
   const loose: string[] = [];
   await walk(dir, "", (key) => {
-    if (/\.png$/i.test(key)) candidates.add(key);
-    else if (key.endsWith(".json") && key !== RELEASE_JSON) loose.push(key);
+    if (/\.png$/i.test(key)) {
+      const folded = key.toLowerCase();
+      onDisk.add(folded);
+      if (!candidates.has(folded)) candidates.set(folded, key);
+    } else if (key.endsWith(".json") && key !== RELEASE_JSON) loose.push(key);
   });
   const settings = rendererSettings(renderer.plugin, options.config);
   const files: Record<string, Uint8Array<ArrayBuffer>> = {};
@@ -225,10 +235,18 @@ export async function renderBundle(options: RenderBundleOptions): Promise<string
     renderOne(renderer.plugin, options.ctx, job, settings).catch((error: unknown) => {
       throw new Error(`Rendering ${image} failed: ${messageOf(error)}`, { cause: error });
     });
-  for (const image of [...candidates].sort()) {
+  for (const image of [...candidates.values()].sort()) {
     const sidecar = `${image.slice(0, -".png".length)}.json`;
     const text = await readPlainFile(dir, sidecar);
-    if (text === undefined) continue;
+    if (text === undefined) {
+      const folded = image.toLowerCase();
+      if (templates.has(folded) && !onDisk.has(folded)) {
+        throw new Error(
+          `The bundle in ${dir} lists the image ${image}, but neither it nor its sidecar ${sidecar} is there.`,
+        );
+      }
+      continue;
+    }
     let job: RenderJob;
     try {
       job = jobOf(text);
@@ -240,7 +258,7 @@ export async function renderBundle(options: RenderBundleOptions): Promise<string
   // A sidecar with no image yet, and none listed: any other JSON file is left alone.
   for (const sidecar of loose.sort()) {
     const image = `${sidecar.slice(0, -".json".length)}.png`;
-    if (Object.hasOwn(files, image) || candidates.has(image)) continue;
+    if (candidates.has(image.toLowerCase())) continue;
     let job: RenderJob;
     try {
       job = jobOf((await readPlainFile(dir, sidecar)) ?? "");

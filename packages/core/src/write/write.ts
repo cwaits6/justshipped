@@ -63,6 +63,11 @@ export interface WriteInput {
 export interface WriteResult {
   /** The given items, same ids and order, with written titles and summaries. */
   items: Item[];
+  /**
+   * The items whose title and summary may be published: all but those grouped from a hidden
+   * change that the model did not rewrite.
+   */
+  shownItems: Item[];
   /** Bundle path -> content. */
   texts: Record<string, string>;
   warnings: string[];
@@ -337,5 +342,5 @@ export async function writeRelease(input: WriteInput): Promise<WriteResult> {
       renderEmailSnippet({ app, version, items: shownItems, genericLine, url: site });
   }
 
-  return { items, texts, warnings };
+  return { items, shownItems, texts, warnings };
 }

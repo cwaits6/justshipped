@@ -194,8 +194,14 @@ export async function studioCommand(
       else env.signal.addEventListener("abort", () => stop(), { once: true });
       return;
     }
-    process.once("SIGINT", () => stop());
-    process.once("SIGTERM", () => stop());
+    // Both come off on either signal: a handler left on would swallow a later signal.
+    const onSignal = () => {
+      process.off("SIGINT", onSignal);
+      process.off("SIGTERM", onSignal);
+      stop();
+    };
+    process.on("SIGINT", onSignal);
+    process.on("SIGTERM", onSignal);
   });
   await studio.close();
   return { code: ExitCode.Ok, stdout: "", stderr: "" };
