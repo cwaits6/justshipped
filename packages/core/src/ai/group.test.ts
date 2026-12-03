@@ -152,6 +152,33 @@ describe("groupWithAi", () => {
     expect(prompt).not.toContain("invite token");
   });
 
+  it("keeps tickets away from the model and puts each in the item of its change", async () => {
+    const ticket = (id: string, to: string[], rest: Partial<Change["classification"]> = {}) =>
+      change(id, "Streak freeze", rest, { linked: to });
+    const input = [
+      ...changes,
+      ticket("ticket:linear:PEB-88", ["commit:a"]),
+      ticket("ticket:linear:PEB-90", ["pr:github:99"]),
+      ticket("ticket:linear:PEB-91", ["commit:c"], { audience: "internal" }),
+    ];
+    const result = await run(
+      [{ changeIds: ["commit:a", "commit:c", "ticket:linear:PEB-90"], kind: "new", importance: 4 }],
+      input,
+    );
+    const { prompt } = result.fake.calls[0] ?? { prompt: "" };
+    expect(prompt).not.toContain("ticket:");
+    const byId = new Map(result.changes.map((c) => [c.id, c]));
+    expect(byId.get("ticket:linear:PEB-88")?.itemId).toBe("item:commit:a");
+    expect(byId.get("ticket:linear:PEB-90")?.itemId).toBeUndefined();
+    expect(byId.get("ticket:linear:PEB-91")?.itemId).toBeUndefined();
+    expect(result.items.find((item) => item.id === "item:commit:a")?.changeIds).toEqual([
+      "commit:a",
+      "commit:c",
+      "ticket:linear:PEB-88",
+    ]);
+    expect(result.items.some((item) => item.id.includes("ticket"))).toBe(false);
+  });
+
   it("repairs duplicates, unknown ids, missing changes, and empty groups", async () => {
     const result = await run([
       { changeIds: ["commit:c", "commit:a", "commit:c"], kind: "new", importance: 4 },

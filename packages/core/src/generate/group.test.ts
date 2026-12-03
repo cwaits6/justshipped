@@ -44,11 +44,14 @@ describe("groupWithoutAi", () => {
       linked("ticket:linear:PEB-88", ["commit:abc", "pr:github:12"]),
       linked("ticket:linear:PEB-90", ["pr:github:99"]),
       linked("ticket:linear:PEB-91", ["pr:github:12"], { security: true }),
+      // An internal ticket's text must not reach a public item.
+      linked("ticket:linear:PEB-92", ["pr:github:12"], { audience: "internal" }),
     ]);
     expect(items.map((item) => item.changeIds)).toEqual([["pr:github:12", "ticket:linear:PEB-88"]]);
     expect(changes.map((c) => c.itemId)).toEqual([
       "item:pr:github:12",
       "item:pr:github:12",
+      undefined,
       undefined,
       undefined,
     ]);

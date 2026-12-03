@@ -1,7 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 import { type Change, Importance, type Item, ItemKind } from "@justshipped/sdk";
 import { z } from "zod";
-import { compareItems, type Grouped, groupWithoutAi, isListed, itemTitle } from "../generate/group";
+import {
+  attachTickets,
+  compareItems,
+  type Grouped,
+  groupWithoutAi,
+  isListed,
+  isTicketChange,
+  itemTitle,
+} from "../generate/group";
 import { callModel } from "./call";
 import { type AiStageOptions, excludedPathMatcher, isModelFailure, promptChange } from "./classify";
 import { dataBlock, UNTRUSTED_NOTICE } from "./prompt";
@@ -27,13 +35,14 @@ const SYSTEM = [
 /**
  * The AI half of Group: listed public changes that describe one feature become one item.
  * Whatever the model replies, every listed change ends up in exactly one item; when the
- * model fails, the result is `groupWithoutAi`'s.
+ * model fails, the result is `groupWithoutAi`'s. A ticket is never sent to the model and never
+ * makes an item: it joins the item of the change it links to, as in `groupWithoutAi`.
  */
 export async function groupWithAi(
   changes: readonly Change[],
   { session, model, config }: AiStageOptions,
 ): Promise<AiGrouped> {
-  const listed = changes.filter(isListed);
+  const listed = changes.filter((change) => isListed(change) && !isTicketChange(change));
   if (listed.length < 2) return { ...groupWithoutAi(changes), warnings: [] };
 
   const excluded = excludedPathMatcher(config.model.exclude_paths);
@@ -100,10 +109,13 @@ export async function groupWithAi(
 
   const leftover = listed.length - placed.size;
   return {
-    changes: changes.map((change) => {
-      const itemId = itemIdOf.get(change.id);
-      return itemId === undefined ? change : { ...change, itemId };
-    }),
+    changes: attachTickets(
+      changes.map((change) => {
+        const itemId = itemIdOf.get(change.id);
+        return itemId === undefined ? change : { ...change, itemId };
+      }),
+      items,
+    ),
     items,
     warnings:
       leftover > 0
