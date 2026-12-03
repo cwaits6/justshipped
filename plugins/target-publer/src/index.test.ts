@@ -120,7 +120,14 @@ interface Bulk {
   bulk: { state: string; posts: { networks: Record<string, { text: string }> }[] };
 }
 
-function server(options: { update?: number; jobPayload?: unknown; listed?: boolean } = {}) {
+function server(
+  options: {
+    states?: Record<string, string | number>;
+    job?: (payload: unknown) => unknown;
+    jobPayload?: unknown;
+    listed?: boolean;
+  } = {},
+) {
   return recorder((request, earlier) => {
     const route = `${request.method} ${request.path}`;
     const seen = earlier.filter((r) => `${r.method} ${r.path}` === route).length;
@@ -128,7 +135,8 @@ function server(options: { update?: number; jobPayload?: unknown; listed?: boole
     if (route === `POST ${ROOT}/posts/schedule`) return { data: { job_id: `job-${seen + 1}` } };
     if (request.method === "GET" && request.path.startsWith(`${ROOT}/job_status/job-`)) {
       if (seen === 0) return { status: "working" };
-      return { status: "complete", payload: options.jobPayload ?? { failures: {} } };
+      const payload = options.jobPayload ?? { failures: {} };
+      return options.job ? options.job(payload) : { status: "complete", payload };
     }
     if (route === `GET ${ROOT}/posts`) {
       expect(request.url.searchParams.get("state")).toBe("draft");
@@ -141,9 +149,12 @@ function server(options: { update?: number; jobPayload?: unknown; listed?: boole
       ];
       return { posts: options.listed === false ? [] : posts };
     }
-    if (request.method === "PUT" && request.path.startsWith(`${ROOT}/posts/`)) {
-      return options.update ?? {};
+    if (request.method === "GET" && request.path.startsWith(`${ROOT}/posts/`)) {
+      const id = request.path.slice(`${ROOT}/posts/`.length);
+      const state = options.states?.[id] ?? "draft";
+      return typeof state === "number" ? state : { id, state };
     }
+    if (request.method === "PUT" && request.path.startsWith(`${ROOT}/posts/`)) return {};
     throw new Error(`Unexpected request: ${route}`);
   });
 }
@@ -221,16 +232,18 @@ describe("publer target", () => {
     const result = await target.publish(context(api.fetch).ctx, { dir }, settings(first.ids));
 
     expect(calls(api.requests)).toEqual([
+      `GET ${ROOT}/posts/draft-acc-x`,
       `PUT ${ROOT}/posts/draft-acc-x`,
+      `GET ${ROOT}/posts/draft-acc-li`,
       `PUT ${ROOT}/posts/draft-acc-li`,
     ]);
     expectDraftsOnly(api.requests);
-    expect(api.requests[0]?.body).toEqual({ post: { text: TEXT.x } });
+    expect(api.requests[1]?.body).toEqual({ post: { text: TEXT.x } });
     expect(result.ids).toEqual(first.ids);
   });
 
   it("creates a new draft, still with state draft, when the old one is gone", async () => {
-    const api = server({ update: 404 });
+    const api = server({ states: { gone: 422 } });
     const result = await target.publish(
       context(api.fetch).ctx,
       { dir },
@@ -238,7 +251,7 @@ describe("publer target", () => {
     );
 
     expect(calls(api.requests).slice(-5)).toEqual([
-      `PUT ${ROOT}/posts/gone`,
+      `GET ${ROOT}/posts/gone`,
       `POST ${ROOT}/posts/schedule`,
       `GET ${ROOT}/job_status/job-2`,
       `GET ${ROOT}/job_status/job-2`,
@@ -246,6 +259,38 @@ describe("publer target", () => {
     ]);
     expectDraftsOnly(api.requests);
     expect(result.ids).toEqual({ x: "draft-acc-x", linkedin: "draft-acc-li" });
+  });
+
+  it("never edits a post a person has scheduled or published", async () => {
+    const api = server({ states: { "p-x": "scheduled_approved", "p-li": "published" } });
+    const { ctx, lines } = context(api.fetch);
+    const result = await target.publish(ctx, { dir }, settings({ x: "p-x", linkedin: "p-li" }));
+
+    expect(calls(api.requests)).toEqual([`GET ${ROOT}/posts/p-x`, `GET ${ROOT}/posts/p-li`]);
+    expectDraftsOnly(api.requests);
+    expect(result.ids).toEqual({ x: "p-x", linkedin: "p-li" });
+    expect(lines.join("\n")).toContain("post p-x for x is scheduled_approved, left as it is");
+  });
+
+  it("reads a failure from a job nested under data.result", async () => {
+    const api = server({
+      jobPayload: { failures: { "acc-x": "rejected" } },
+      job: (result) => ({ data: { status: "complete", result } }),
+    });
+    await expect(target.publish(context(api.fetch).ctx, { dir }, settings())).rejects.toThrow(
+      "Publer could not create the draft",
+    );
+  });
+
+  it("rejects an api_url or ids that could leak the key or change the path", () => {
+    const parse = (over: Record<string, unknown>) =>
+      target.settings.safeParse({ workspace_id: "ws-1", ...over }).success;
+    expect(parse({})).toBe(true);
+    expect(parse({ api_url: "http://app.publer.com/api/v1" })).toBe(false);
+    expect(parse({ api_url: "https://u:p@app.publer.com/api/v1" })).toBe(false);
+    expect(parse({ workspace_id: "ws\r\nX-Evil: 1" })).toBe(false);
+    expect(parse({ existing: { x: ".." } })).toBe(false);
+    expect(parse({ channels: { x: "../a" } })).toBe(false);
   });
 
   it("uses the post id from the job result when there is one", async () => {

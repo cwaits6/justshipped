@@ -224,6 +224,22 @@ describe("mixpost target", () => {
     expect(String(error)).not.toContain(KEY);
   });
 
+  it("rejects a host or ids that could leak the key or change the path", () => {
+    const parse = (over: Record<string, unknown>) =>
+      mixpostTarget.settings.safeParse({
+        host: "https://mixpost.pebble.example.com/mixpost",
+        workspace: "ws-1",
+        ...over,
+      }).success;
+    expect(parse({})).toBe(true);
+    expect(parse({ host: "http://mixpost.pebble.example.com/mixpost" })).toBe(false);
+    expect(parse({ host: "https://u:p@mixpost.pebble.example.com/mixpost" })).toBe(false);
+    expect(parse({ host: "https://mixpost.pebble.example.com/mixpost?a=1" })).toBe(false);
+    expect(parse({ workspace: ".." })).toBe(false);
+    expect(parse({ workspace: "ws/../other" })).toBe(false);
+    expect(parse({ existing: { x: "." } })).toBe(false);
+  });
+
   it("plans without calling the service", async () => {
     const api = server();
     const plan = await mixpostTarget.plan(

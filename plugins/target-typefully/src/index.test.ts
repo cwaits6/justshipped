@@ -119,7 +119,10 @@ const settings = (existing: Record<string, string> = {}) =>
     existing,
   });
 
-function server(override: (route: string) => number | undefined = () => undefined) {
+function server(
+  override: (route: string) => number | undefined = () => undefined,
+  statuses: Record<string, string> = {},
+) {
   return recorder((request, earlier) => {
     const route = `${request.method} ${request.path}`;
     const seen = earlier.filter((r) => `${r.method} ${r.path}` === route).length;
@@ -134,6 +137,11 @@ function server(override: (route: string) => number | undefined = () => undefine
     if (route === `POST ${SET}/drafts`) {
       const id = 101 + seen;
       return { id, private_url: `https://typefully.com/?d=${id}` };
+    }
+    if (request.method === "GET" && request.path.startsWith(`${SET}/drafts/`)) {
+      const id = request.path.slice(`${SET}/drafts/`.length);
+      const status = statuses[id] ?? "draft";
+      return { id: Number(id), status, private_url: `https://typefully.com/?d=${id}` };
     }
     if (request.method === "PATCH" && request.path.startsWith(`${SET}/drafts/`)) {
       const id = request.path.slice(`${SET}/drafts/`.length);
@@ -195,20 +203,22 @@ describe("typefully target", () => {
     const result = await target.publish(context(api.fetch).ctx, { dir }, settings(first.ids));
 
     expect(calls(api.requests)).toEqual([
+      `GET ${SET}/drafts/101`,
       `POST ${SET}/media/upload`,
       "PUT /m1",
       `GET ${SET}/media/m1`,
       `GET ${SET}/media/m1`,
       `PATCH ${SET}/drafts/101`,
+      `GET ${SET}/drafts/102`,
       `PATCH ${SET}/drafts/102`,
     ]);
     expectDraftsOnly(api.requests);
-    expect(Object.keys(api.requests[4]?.body as object)).toEqual(["platforms", "draft_title"]);
+    expect(Object.keys(api.requests[5]?.body as object)).toEqual(["platforms", "draft_title"]);
     expect(result.ids).toEqual(first.ids);
   });
 
   it("creates a new draft when the old one is gone", async () => {
-    const api = server((route) => (route === `PATCH ${SET}/drafts/9` ? 404 : undefined));
+    const api = server((route) => (route === `GET ${SET}/drafts/9` ? 404 : undefined));
     const result = await target.publish(
       context(api.fetch).ctx,
       { dir },
@@ -217,11 +227,49 @@ describe("typefully target", () => {
 
     expect(calls(api.requests).slice(-3)).toEqual([
       `POST ${SET}/drafts`,
-      `PATCH ${SET}/drafts/9`,
+      `GET ${SET}/drafts/9`,
       `POST ${SET}/drafts`,
     ]);
     expectDraftsOnly(api.requests);
     expect(result.ids).toEqual({ x: "101", linkedin: "102" });
+  });
+
+  it("never edits a draft a person has scheduled or published", async () => {
+    const api = server(undefined, { "101": "scheduled", "102": "published" });
+    const { ctx, lines } = context(api.fetch);
+    const result = await target.publish(ctx, { dir }, settings({ x: "101", linkedin: "102" }));
+
+    expect(calls(api.requests)).toEqual([`GET ${SET}/drafts/101`, `GET ${SET}/drafts/102`]);
+    expectDraftsOnly(api.requests);
+    expect(result.ids).toEqual({ x: "101", linkedin: "102" });
+    expect(result.links).toEqual([
+      { label: "Typefully draft for x", url: "https://typefully.com/?d=101" },
+      { label: "Typefully draft for linkedin", url: "https://typefully.com/?d=102" },
+    ]);
+    expect(lines.join("\n")).toContain("draft 101 for x is scheduled, left as it is");
+  });
+
+  it("rejects an api_url or ids that could leak the key or change the path", () => {
+    const parse = (over: Record<string, unknown>) =>
+      target.settings.safeParse({ social_set_id: "set-1", ...over }).success;
+    expect(parse({})).toBe(true);
+    expect(parse({ api_url: "http://api.typefully.com" })).toBe(false);
+    expect(parse({ api_url: "https://user:pw@api.typefully.com" })).toBe(false);
+    expect(parse({ api_url: "https://api.typefully.com?x=1" })).toBe(false);
+    expect(parse({ social_set_id: ".." })).toBe(false);
+    expect(parse({ social_set_id: "a/b" })).toBe(false);
+    expect(parse({ existing: { x: ".." } })).toBe(false);
+  });
+
+  it("refuses an upload URL that is not https", async () => {
+    const api = recorder((request) => {
+      if (request.path.endsWith("/media/upload")) {
+        return { media_id: "m1", upload_url: "http://uploads.pebble.example.com/m1" };
+      }
+      throw new Error(`Unexpected request: ${request.method} ${request.path}`);
+    });
+    await expect(target.publish(context(api.fetch).ctx, { dir }, settings())).rejects.toThrow();
+    expect(calls(api.requests)).toEqual([`POST ${SET}/media/upload`]);
   });
 
   it("says a paid plan is needed on 402", async () => {

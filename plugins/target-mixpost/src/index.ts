@@ -3,16 +3,25 @@ import { type Ctx, defineTargetPlugin } from "@justshipped/sdk";
 import { z } from "zod";
 import { readSocialPosts, type SocialImage } from "./bundle";
 
+/** An id that goes into a URL path: no `.`, `/`, or anything else that could change the path. */
+const PathId = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9_-]*$/, "must be a plain id");
+
+/** The key is sent here, so only https, and no credentials, query, or fragment. */
+const HttpsUrl = z.url().refine((value) => {
+  const url = new URL(value);
+  return url.protocol === "https:" && !url.username && !url.password && !url.search && !url.hash;
+}, "must be an https URL without credentials, query, or fragment");
+
 const MixpostSettings = z.object({
   /** The URL the instance's API sits under, for example `https://mixpost.pebble.example.com/mixpost`. */
-  host: z.url(),
+  host: HttpsUrl,
   /** Workspace uuid. */
-  workspace: z.string().min(1),
+  workspace: PathId,
   api_key_env: z.string().min(1).default("MIXPOST_API_KEY"),
   /** Bundle channel -> Mixpost account id. */
   channels: z.record(z.string(), z.string().regex(/^\d+$/)).default({}),
   /** Bundle channel -> post uuid from an earlier run. */
-  existing: z.record(z.string(), z.string()).default({}),
+  existing: z.record(z.string(), PathId).default({}),
 });
 
 const MediaResponse = z.object({ id: z.coerce.number().int() });
@@ -21,6 +30,8 @@ const PostResponse = z.object({ uuid: z.string().min(1) });
 /**
  * The only post body this plugin sends. Mixpost keeps a post as a draft only while
  * `schedule`, `schedule_now`, and `queue` are all absent, so none may ever be added here.
+ * Without `date` and `time`, an update also moves a scheduled post back to draft, so a
+ * re-run can never leave changed text on a scheduled post: never add those either.
  */
 function draftBody(account: number, text: string, media: number[]) {
   return {

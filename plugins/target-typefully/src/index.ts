@@ -5,20 +5,33 @@ import { readSocialPosts, type SocialImage } from "./bundle";
 
 const PLATFORMS = ["x", "linkedin", "threads", "bluesky", "mastodon"] as const;
 
+/** An id that goes into a URL path: no `.`, `/`, or anything else that could change the path. */
+const PathId = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9_-]*$/, "must be a plain id");
+
+/** The key is sent here, so only https, and no credentials, query, or fragment. */
+const HttpsUrl = z.url().refine((value) => {
+  const url = new URL(value);
+  return url.protocol === "https:" && !url.username && !url.password && !url.search && !url.hash;
+}, "must be an https URL without credentials, query, or fragment");
+
 const TypefullySettings = z.object({
-  social_set_id: z.string().min(1),
+  social_set_id: PathId,
   api_key_env: z.string().min(1).default("TYPEFULLY_API_KEY"),
-  api_url: z.url().default("https://api.typefully.com"),
+  api_url: HttpsUrl.default("https://api.typefully.com"),
   /** Bundle channel -> Typefully platform. */
   channels: z.record(z.string(), z.enum(PLATFORMS)).default({}),
   /** Bundle channel -> draft id from an earlier run. */
-  existing: z.record(z.string(), z.string()).default({}),
+  existing: z.record(z.string(), PathId).default({}),
 });
 
-const UploadResponse = z.object({ media_id: z.string().min(1), upload_url: z.url() });
+const UploadResponse = z.object({
+  media_id: PathId,
+  upload_url: z.url().refine((value) => new URL(value).protocol === "https:"),
+});
 const MediaStatus = z.object({ status: z.string() });
 const DraftResponse = z.object({
   id: z.union([z.string(), z.number()]).transform(String),
+  status: z.string().optional(),
   private_url: z.string().nullish(),
 });
 
@@ -89,16 +102,40 @@ export function createTypefullyTarget(options: { sleep?: Sleep } = {}) {
           ctx.logger.info(`Typefully: no platform for channel ${post.channel}, skipped`);
           continue;
         }
+        let update: string | undefined;
+        const existing = settings.existing[post.channel];
+        if (existing !== undefined) {
+          const path = `/drafts/${encodeURIComponent(existing)}`;
+          const res = await send("GET", path);
+          if (res.ok) {
+            const current = DraftResponse.parse(await res.json());
+            if (current.status !== "draft") {
+              // A PATCH keeps a scheduled draft scheduled, so changing its text would put
+              // unreviewed words on a post a person already scheduled: leave it alone.
+              ctx.logger.warn(
+                `Typefully: draft ${existing} for ${post.channel} is ${current.status ?? "no longer a draft"}, left as it is`,
+              );
+              ids[post.channel] = existing;
+              if (current.private_url) {
+                links.push({
+                  label: `Typefully draft for ${post.channel}`,
+                  url: current.private_url,
+                });
+              }
+              continue;
+            }
+            update = path;
+          } else if (res.status !== 404) throw failure("GET", path, res);
+        }
+
         const mediaIds: string[] = [];
         for (const image of post.images) mediaIds.push(await upload(ctx, send, sleep, image));
         const body = draftBody(platform, post.text, mediaIds, `${app} ${version}`);
 
         let res: Response | undefined;
-        const existing = settings.existing[post.channel];
-        if (existing !== undefined) {
-          const path = `/drafts/${encodeURIComponent(existing)}`;
-          res = await send("PATCH", path, body);
-          if (!res.ok && res.status !== 404) throw failure("PATCH", path, res);
+        if (update !== undefined) {
+          res = await send("PATCH", update, body);
+          if (!res.ok && res.status !== 404) throw failure("PATCH", update, res);
           if (!res.ok) res = undefined;
         }
         if (res === undefined) {

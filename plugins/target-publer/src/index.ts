@@ -5,28 +5,42 @@ import { readSocialPosts, type SocialImage, type SocialPost } from "./bundle";
 
 const CHANNELS = ["x", "linkedin", "bluesky", "threads", "mastodon", "facebook"];
 
+/** An id that goes into a URL path or header: no `.`, `/`, or anything else that could change it. */
+const PathId = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9_-]*$/, "must be a plain id");
+
+/** The key is sent here, so only https, and no credentials, query, or fragment. */
+const HttpsUrl = z.url().refine((value) => {
+  const url = new URL(value);
+  return url.protocol === "https:" && !url.username && !url.password && !url.search && !url.hash;
+}, "must be an https URL without credentials, query, or fragment");
+
 const PublerSettings = z.object({
-  workspace_id: z.string().min(1),
+  workspace_id: PathId,
   api_key_env: z.string().min(1).default("PUBLER_API_KEY"),
-  api_url: z.url().default("https://app.publer.com/api/v1"),
+  api_url: HttpsUrl.default("https://app.publer.com/api/v1"),
   /** Bundle channel -> Publer account id. */
-  channels: z.record(z.string(), z.string().min(1)).default({}),
+  channels: z.record(z.string(), PathId).default({}),
   /** Bundle channel -> post id from an earlier run. */
-  existing: z.record(z.string(), z.string()).default({}),
+  existing: z.record(z.string(), PathId).default({}),
 });
 
 const Id = z.union([z.string().min(1), z.number()]).transform(String);
+const PostState = z.object({ state: z.string().optional() });
 const MediaResponse = z.object({ id: Id });
 const JobFields = z.object({
-  job_id: Id.optional(),
+  job_id: Id.pipe(PathId).optional(),
   status: z.string().optional(),
   payload: z.unknown().optional(),
+  result: z.unknown().optional(),
 });
-/** Publer wraps some responses in `data` and not others. */
-const JobResponse = JobFields.extend({ data: JobFields.optional() }).transform((r) => ({
-  ...r,
-  ...r.data,
-}));
+/**
+ * Publer wraps some responses in `data` and not others, and its docs name the finished
+ * job's details both `payload` and `result`.
+ */
+const JobResponse = JobFields.extend({ data: JobFields.optional() }).transform((r) => {
+  const merged = { ...r, ...r.data };
+  return { ...merged, payload: merged.payload ?? merged.result };
+});
 const PostList = z.object({
   posts: z.array(z.object({ id: Id, text: z.string().optional() })).default([]),
 });
@@ -100,14 +114,26 @@ export function createPublerTarget(options: { sleep?: Sleep } = {}) {
         }
         const existing = settings.existing[post.channel];
         if (existing !== undefined) {
-          // Publer's update endpoint takes text only: a draft's images stay as they are.
           const path = `/posts/${encodeURIComponent(existing)}`;
-          const res = await send("PUT", path, { post: { text: post.text } });
-          if (res.ok) {
+          const got = await send("GET", path);
+          // Publer answers 422 for an id it does not know.
+          if (got.ok) {
+            const { state } = PostState.parse(await got.json());
             ids[post.channel] = existing;
+            if (!state?.startsWith("draft")) {
+              // An update keeps a scheduled post scheduled, so changing its text would put
+              // unreviewed words on a post a person already scheduled: leave it alone.
+              ctx.logger.warn(
+                `Publer: post ${existing} for ${post.channel} is ${state ?? "no longer a draft"}, left as it is`,
+              );
+              continue;
+            }
+            // Publer's update endpoint takes text only: a draft's images stay as they are.
+            const res = await send("PUT", path, { post: { text: post.text } });
+            if (!res.ok) throw failure("PUT", path, res);
             continue;
           }
-          if (res.status !== 404) throw failure("PUT", path, res);
+          if (got.status !== 404 && got.status !== 422) throw failure("GET", path, got);
         }
         const id = await createDraft(ctx, send, sleep, post, account);
         if (id === undefined) {
