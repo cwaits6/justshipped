@@ -38,6 +38,7 @@ export {
 export {
   GITHUB_RELEASE_TARGET,
   githubReleaseDefaults,
+  githubReleaseDefaultsById,
   releaseTargetId,
   type ShipOptions,
   type ShipResult,

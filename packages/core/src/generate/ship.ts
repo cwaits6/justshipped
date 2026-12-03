@@ -158,7 +158,7 @@ export async function ship(options: ShipOptions): Promise<ShipResult> {
       loadPlugin: options.loadPlugin,
       plan: false,
       ctx,
-      defaults: { [releaseId]: githubReleaseDefaults(config, repo, apiUrl) },
+      defaults: githubReleaseDefaultsById(config, repo, apiUrl),
       overrides: { [releaseId]: tag === undefined ? {} : { tag } },
       now: options.now,
     });
@@ -264,6 +264,25 @@ function assertNoBranchClash(
       `targets[${index}].branch: ${JSON.stringify(release.branch)} is the bundle branch, which ship deletes. Give this pull request its own branch, such as release-notes/{version}`,
     ]);
   }
+}
+
+/**
+ * `githubReleaseDefaults` keyed by the id of every GitHub Release target the config lists, and
+ * by `releaseTargetId`, so an entry with no `id` beside a named one keeps them too.
+ */
+export function githubReleaseDefaultsById(
+  config: Config,
+  repo: string | undefined,
+  apiUrl?: string | undefined,
+): Record<string, Record<string, unknown>> {
+  const defaults = githubReleaseDefaults(config, repo, apiUrl);
+  const ids = new Set([
+    releaseTargetId(config),
+    ...config.targets
+      .filter((target) => target.plugin === GITHUB_RELEASE_TARGET)
+      .map((target) => target.id ?? target.plugin),
+  ]);
+  return Object.fromEntries([...ids].map((id) => [id, defaults]));
 }
 
 /** What the GitHub Release target takes from the rest of the config when its entry sets none. */

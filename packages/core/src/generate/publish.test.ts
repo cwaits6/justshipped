@@ -10,6 +10,7 @@ import { writeBundle } from "../bundle";
 import { ConfigError } from "../config";
 import { TargetError } from "./errors";
 import { PUBLISHED_JSON, publishTargets } from "./publish";
+import { githubReleaseDefaultsById } from "./ship";
 
 const bundle: ReleaseBundle = {
   schemaVersion: 1,
@@ -148,6 +149,45 @@ describe("publishTargets", () => {
         { plugin: "pebble-folder", place: "site" },
       ]),
     ).rejects.toThrow(/already has the id "pebble-folder"/);
+  });
+});
+
+describe("publishTargets with the GitHub Release defaults", () => {
+  it("gives them to an unnamed GitHub Release entry beside a named one", async () => {
+    const seen: unknown[] = [];
+    const release = defineTargetPlugin({
+      id: "github-release",
+      kind: "target",
+      version: "0.0.0",
+      capabilities: { drafts: false, approval: false, media: "none", channels: [] },
+      settings: z.object({
+        repo: z.string(),
+        api_url: z.string().default("https://api.github.com"),
+      }),
+      async plan(_ctx, _bundle, settings) {
+        seen.push(settings);
+        return { summary: "Release", actions: [] };
+      },
+      async publish() {
+        return { links: [], ids: {} };
+      },
+    });
+    const config = Config.parse({
+      app: { name: "Pebble" },
+      targets: [{ plugin: "github-release", id: "gh-main" }, { plugin: "github-release" }],
+    });
+    await publish([], {
+      config,
+      targets: [release],
+      plan: true,
+      defaults: githubReleaseDefaultsById(
+        config,
+        "example/pebble",
+        "https://git.pebble.example.com/api/v3",
+      ),
+    });
+    const shared = { repo: "example/pebble", api_url: "https://git.pebble.example.com/api/v3" };
+    expect(seen).toEqual([expect.objectContaining(shared), expect.objectContaining(shared)]);
   });
 });
 
