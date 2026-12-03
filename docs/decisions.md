@@ -138,3 +138,17 @@ Order, first decision wins: human overrides, labels, rules, AI. Security changes
 | Collected text | Rendered as text or through the Markdown tree with raw HTML dropped; only `http(s)` URLs become links. |
 | Tests | Vitest with Testing Library on jsdom, chosen per file with `// @vitest-environment jsdom`, inside the root Vitest run on Node and Bun. |
 | Views | No router or state library: the view is read from the URL hash (`#/releases/<version>/<tab>`). |
+
+## Studio server
+
+| Topic | Decision |
+| --- | --- |
+| Package | `packages/studio-server` (`@justshipped/studio-server`, private): `createStudioApp(options)` returns a Hono app with the API under `/api` and the UI's files everywhere else. It has no server adapter of its own; the CLI picks one. Routes and payloads follow `packages/studio-ui/src/api.ts`. |
+| Same code as generate | Every route reads and writes the bundle folder through the core (`readBundle`, `writeBundle`, `detectEdits`, `safeJoin`, `zipBundle`, `generate`, `writeRelease`, `pushBundle`). A saved file is written and then found by edit detection, so it is stored as the same text override an edit in any editor becomes. Requests that write run one at a time. |
+| Address checks | The default host is `127.0.0.1`. A request whose `Host` header, or `Origin` header when present, does not name a loopback address, the bound host or an `allowedHosts` entry (and the port, when one is given) is answered 403. This is the guard against DNS rebinding and cross-site requests. |
+| Password | Creating the app for a non-loopback host with no password throws. The CLI passes `STUDIO_PASSWORD` by value; the server never reads the environment for it. With a password, every request, static files included, needs it as HTTP Basic (any user name) or a bearer token; it is compared in constant time. |
+| Sorting | An override patch also updates the touched change's classification in `release.json` to what the core's human decision gives on the next run, so the board shows the move before the text is rewritten. Security and embargoed changes cannot be overridden. |
+| Regenerate | `all` is the core's `generate` for the bundle's own version and range. One output goes through the write stage with the config narrowed to that output; one changelog block goes through one model call. The instruction, preset or free text, only ever appears inside a data block. The result is saved as an edit, so a later run keeps it. With no model, or when the model fails, nothing is changed. |
+| `published.json` | `{ <target id>: { at, links, ids } }` in the bundle folder, written when a target publishes from the studio. It is not a generated file (no hash), so a regeneration never removes it. Its `ids` are handed back to the target as `existing` on the next plan or publish, when the target's settings accept that key. |
+| Sidecars | The sidecar of `<name>.png` is `<name>.json` beside it (`template`, `fields`, `width`, `height`). Render calls the first renderer plugin for each pair and writes the image through `writeBundle`. |
+| Config edits | `PATCH /api/config` merges a JSON object into the config file (`null` removes a key), validates the result with `Config` before writing, and edits YAML through its document so comments stay. |

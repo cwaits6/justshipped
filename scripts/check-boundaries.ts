@@ -4,7 +4,13 @@
 import { readFileSync } from "node:fs";
 import { Glob, Transpiler } from "bun";
 
-const RUNTIME_AGNOSTIC = ["packages/cli/src", "packages/core/src", "packages/sdk/src", "plugins"];
+const RUNTIME_AGNOSTIC = [
+  "packages/cli/src",
+  "packages/core/src",
+  "packages/sdk/src",
+  "packages/studio-server/src",
+  "plugins",
+];
 /**
  * Code with the text of every string and template literal blanked, keeping the code inside
  * `${}`, so only executable code is searched. Expects transpiled output (no comments).
