@@ -1,0 +1,38 @@
+{
+  "tag_name": "v1.4.0",
+  "name": "Pebble 1.4.0",
+  "description": "",
+  "created_at": "2026-11-30T11:00:00.000Z",
+  "released_at": "2026-11-30T11:00:00.000Z",
+  "upcoming_release": false,
+  "author": {
+    "id": 501,
+    "username": "pebble-maintainer",
+    "name": "Pebble Maintainer",
+    "state": "active"
+  },
+  "commit": {
+    "id": "6f1d2c3b4a5968778695a4b3c2d1e0f9a8b7c6d5",
+    "short_id": "6f1d2c3b",
+    "title": "chore: release 1.4.0"
+  },
+  "milestones": [],
+  "commit_path": "/example/pebble/-/commit/6f1d2c3b4a5968778695a4b3c2d1e0f9a8b7c6d5",
+  "tag_path": "/example/pebble/-/tags/v1.4.0",
+  "assets": {
+    "count": 4,
+    "sources": [
+      {
+        "format": "zip",
+        "url": "https://gitlab.com/example/pebble/-/archive/v1.4.0/pebble-v1.4.0.zip"
+      }
+    ],
+    "links": []
+  },
+  "evidences": [],
+  "_links": {
+    "closed_issues_url": "https://gitlab.com/example/pebble/-/issues?release_tag=v1.4.0&scope=all&state=closed",
+    "edit_url": "https://gitlab.com/example/pebble/-/releases/v1.4.0/edit",
+    "self": "https://gitlab.com/example/pebble/-/releases/v1.4.0"
+  }
+}
