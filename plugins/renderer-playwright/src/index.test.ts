@@ -2,7 +2,7 @@
 import type { Ctx, RenderJob } from "@justshipped/sdk";
 import { describe, expect, it } from "vitest";
 import { createPlaywrightRenderer, playwrightRenderer } from "./index";
-import { type BrowserLike, launchBrowser, type PageLike } from "./load";
+import { type BrowserLike, launchBrowser, type PageLike, type RouteLike } from "./load";
 
 const PREVIEW = "https://preview.pebble.example.com";
 const SITE = "https://pebble.example.com";
@@ -22,10 +22,46 @@ function fakeBrowser(options: FakeOptions = {}) {
   const contexts: unknown[] = [];
   let at = "about:blank";
   let closed = 0;
+  let handler: ((route: RouteLike) => Promise<void>) | undefined;
   const page: PageLike = {
+    async route(_url, added) {
+      handler = added;
+    },
     async goto(url) {
-      at = options.redirect?.(url) ?? url;
       calls.push(`goto ${url}`);
+      const location = options.redirect?.(url) ?? url;
+      if (handler === undefined) {
+        at = location;
+        return;
+      }
+      // As in the browser, the handler is shown the navigation but not what a redirect asks for.
+      let outcome = "";
+      await handler({
+        request: () => ({
+          url: () => url,
+          isNavigationRequest: () => true,
+          frame: () => ({ parentFrame: () => null }),
+        }),
+        async fetch() {
+          const redirected = location !== url;
+          return {
+            status: () => (redirected ? 302 : 200),
+            headers: (): Record<string, string> => (redirected ? { location } : {}),
+          };
+        },
+        async fulfill(answer) {
+          outcome = "response" in answer ? "fulfilled" : "answered empty";
+        },
+        async abort() {
+          outcome = "aborted";
+        },
+        async continue() {
+          outcome = "continued";
+        },
+      });
+      if (outcome === "aborted") throw new Error(`page.goto: net::ERR_BLOCKED_BY_CLIENT at ${url}`);
+      // A continued navigation follows its redirect, which is what the handler must not allow.
+      at = outcome === "continued" ? location : url;
     },
     async fill(selector, value) {
       options.fill?.(selector, value);
@@ -156,6 +192,39 @@ describe("the playwright renderer", () => {
     );
     expect(fake.calls.some((call) => call.startsWith("screenshot"))).toBe(false);
     expect(fake.closed()).toBe(1);
+  });
+
+  it("refuses a route that redirects off the preview, without opening where it leads", async () => {
+    const elsewhere = "http://127.0.0.1:8080/private";
+    const fake = fakeBrowser({ redirect: () => elsewhere });
+    const renderer = createPlaywrightRenderer({ launch: async () => fake.browser });
+    await expect(renderer.render(ctxWith(ENV), job("/habits/weekly"), settings())).rejects.toThrow(
+      /route left the preview's origin/,
+    );
+    expect(fake.calls).toEqual([`goto ${PREVIEW}/habits/weekly`]);
+    expect(fake.closed()).toBe(1);
+  });
+
+  it("follows a redirect that stays on the preview", async () => {
+    const fake = fakeBrowser({
+      redirect: (url) => (url.endsWith("/habits") ? `${url}/weekly` : url),
+    });
+    const renderer = createPlaywrightRenderer({ launch: async () => fake.browser });
+    await renderer.render(ctxWith(ENV), job("/habits"), settings());
+    expect(fake.calls).toEqual([
+      `goto ${PREVIEW}/habits`,
+      `goto ${PREVIEW}/habits/weekly`,
+      `screenshot ${PREVIEW}/habits/weekly`,
+    ]);
+  });
+
+  it("gives up on a route that keeps redirecting", async () => {
+    const fake = fakeBrowser({ redirect: (url) => `${url}a` });
+    const renderer = createPlaywrightRenderer({ launch: async () => fake.browser });
+    await expect(renderer.render(ctxWith(ENV), job("/habits"), settings())).rejects.toThrow(
+      /too many redirects/,
+    );
+    expect(fake.calls.some((call) => call.startsWith("screenshot"))).toBe(false);
   });
 
   it("captures production with allow_production", async () => {

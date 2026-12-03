@@ -3,8 +3,29 @@ import { createRequire } from "node:module";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 
+/** A request the page is about to make, held until it is answered. */
+export interface RouteLike {
+  request(): {
+    url(): string;
+    isNavigationRequest(): boolean;
+    frame(): { parentFrame(): unknown };
+  };
+  fetch(options?: { maxRedirects?: number }): Promise<FetchedLike>;
+  fulfill(
+    options: { response: FetchedLike } | { status: number; contentType: string; body: string },
+  ): Promise<void>;
+  abort(): Promise<void>;
+  continue(): Promise<void>;
+}
+
+export interface FetchedLike {
+  status(): number;
+  headers(): Record<string, string>;
+}
+
 /** The parts of a browser page this plugin uses. The library's own types are not imported. */
 export interface PageLike {
+  route(url: string, handler: (route: RouteLike) => Promise<void>): Promise<void>;
   goto(url: string, options?: { waitUntil?: "load" | "networkidle" }): Promise<unknown>;
   fill(selector: string, value: string): Promise<void>;
   press(selector: string, key: string): Promise<void>;

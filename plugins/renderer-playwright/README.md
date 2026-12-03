@@ -39,7 +39,7 @@ An item gets a screenshot when:
 - a pull or merge request of the item has a line `screenshot: /path` in its body, or
 - the grouping model names a clear UI route for an item of importance 3 or higher.
 
-The path must start with one `/` and may not carry a scheme or a host. It is only ever opened on the preview's own origin. At most five screenshots are taken per release.
+The path must start with one `/` and may not carry a scheme or a host. It is only ever opened on the preview's own origin. A route that redirects to another origin, or a page that navigates itself there, is refused before the other address is requested, and nothing is captured. Redirects that stay on the preview are followed, up to five. Frames and files the preview's own pages load from other origins are left alone. At most five screenshots are taken per release.
 
 ## Production is refused
 
