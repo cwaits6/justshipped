@@ -1,0 +1,24 @@
+{
+  "name": "@justshipped/plugin-model-ai-sdk",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Model plugin that talks to hosted and local AI providers through the AI SDK.",
+  "license": "Apache-2.0",
+  "type": "module",
+  "exports": {
+    ".": {
+      "source": "./src/index.ts",
+      "default": "./src/index.ts"
+    }
+  },
+  "dependencies": {
+    "@ai-sdk/anthropic": "4.0.113",
+    "@ai-sdk/google": "4.0.130",
+    "@ai-sdk/openai": "4.0.127",
+    "@ai-sdk/openai-compatible": "3.0.98",
+    "@justshipped/sdk": "workspace:*",
+    "@openrouter/ai-sdk-provider": "3.1.0",
+    "ai": "7.0.187",
+    "zod": "4.6.7"
+  }
+}

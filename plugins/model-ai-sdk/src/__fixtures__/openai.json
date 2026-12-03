@@ -1,0 +1,31 @@
+{
+  "id": "resp_pebblefixture",
+  "object": "response",
+  "created_at": 1796169600,
+  "status": "completed",
+  "error": null,
+  "incomplete_details": null,
+  "model": "gpt-6-luna",
+  "output": [
+    {
+      "id": "msg_pebblefixture",
+      "type": "message",
+      "status": "completed",
+      "role": "assistant",
+      "content": [
+        {
+          "type": "output_text",
+          "text": "{\"audience\":\"public\",\"reason\":\"Adds streak reminders to Pebble.\"}",
+          "annotations": []
+        }
+      ]
+    }
+  ],
+  "usage": {
+    "input_tokens": 38,
+    "input_tokens_details": { "cached_tokens": 0 },
+    "output_tokens": 16,
+    "output_tokens_details": { "reasoning_tokens": 0 },
+    "total_tokens": 54
+  }
+}
