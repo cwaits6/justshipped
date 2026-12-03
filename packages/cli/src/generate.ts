@@ -4,13 +4,18 @@ import { parseArgs } from "node:util";
 import {
   ConfigError,
   ExitCode,
+  formatCost,
   type GenerateResult,
   generate,
+  ModelConfigError,
   ReleaseRangeError,
   SECTION_HEADINGS,
   SourceError,
 } from "@justshipped/core";
+import { agentCliModel } from "@justshipped/plugin-model-agent-cli";
+import { aiSdkModel, DEFAULT_MODELS } from "@justshipped/plugin-model-ai-sdk";
 import { gitSource } from "@justshipped/plugin-source-git";
+import type { ModelPlugin } from "@justshipped/sdk";
 import pkg from "../package.json" with { type: "json" };
 import { type ColorEnv, type Style, style } from "./style";
 
@@ -19,6 +24,8 @@ export interface GenerateEnv extends ColorEnv {
   now: () => Date;
   fetch: typeof fetch;
   getEnv: (name: string) => string | undefined;
+  /** Replaces the bundled model plugins. Tests pass a fake here. */
+  models?: readonly ModelPlugin[];
 }
 
 export interface CommandResult {
@@ -41,6 +48,8 @@ type Change = GenerateResult["bundle"]["changes"][number];
 type Item = GenerateResult["bundle"]["items"][number];
 
 const SOURCES = [gitSource];
+const MODELS: readonly ModelPlugin[] = [aiSdkModel, agentCliModel];
+const STAGES = ["classify", "group", "write", "rewrite"] as const;
 
 const OPTIONS = {
   from: { type: "string" },
@@ -67,7 +76,7 @@ Options:
   --version <v>      The release version (default: from the tag or config)
   --config <path>    Config file (default: justshipped.config.yaml if present)
   --dry-run          Show what would be written, and write nothing
-  --no-ai            Classify with rules only
+  --no-ai            Use rules only: no AI model is called
   --fresh            Discard edits and overrides in an existing bundle
   --json             Print one JSON object on stdout
   -h, --help         Show this help
@@ -90,9 +99,6 @@ export async function generateCommand(
   const warn = (message: string) => {
     stderr += `warning: ${message}\n`;
   };
-  if (!values["no-ai"]) {
-    stderr += "AI classification isn't available yet, so changes are classified by rules only.\n";
-  }
 
   let result: GenerateResult;
   try {
@@ -104,6 +110,8 @@ export async function generateCommand(
       to: values.to,
       version: values.version,
       sources: SOURCES,
+      models: { plugins: env.models ?? MODELS, defaults: DEFAULT_MODELS },
+      noAi: values["no-ai"] === true,
       now: env.now,
       generatorVersion: pkg.version,
       dryRun: values["dry-run"] === true,
@@ -180,6 +188,18 @@ function toJson(result: GenerateResult, rows: readonly Row[], shown: (file: stri
     securityLine: bundle.securityLine,
     files: result.files.map(shown),
     kept: result.kept.map(shown),
+    removed: result.removed.map(shown),
+    model:
+      bundle.model === null
+        ? null
+        : {
+            provider: bundle.model.provider,
+            classify: bundle.model.classify,
+            write: bundle.model.write,
+          },
+    tokens:
+      result.tokens === null ? null : { ...result.tokens.byStage, total: result.tokens.total },
+    estimatedCostUsd: result.estimatedCost,
   };
 }
 
@@ -225,11 +245,29 @@ function report(
     lines.push(...result.files.map((file) => `  ${shown(file)}`));
   }
   for (const file of result.kept) lines.push(`Kept a person's edits in ${shown(file)}`);
+  for (const file of result.removed) {
+    lines.push(
+      result.written
+        ? `Removed ${shown(file)}: this run no longer generates it`
+        : `A real run removes ${shown(file)}: it no longer generates it`,
+    );
+  }
+  if (result.tokens !== null) {
+    const { byStage, total } = result.tokens;
+    lines.push("");
+    for (const stage of STAGES) {
+      const { input, output } = byStage[stage];
+      if (input + output > 0) lines.push(`Tokens, ${stage}: ${input} in, ${output} out`);
+    }
+    lines.push(`Tokens, total: ${total.input} in, ${total.output} out`);
+    lines.push(`Estimated cost: ${formatCost(result.estimatedCost)}`);
+  }
   return `${lines.join("\n")}\n`;
 }
 
 function exitCodeOf(error: unknown): ExitCode {
   if (error instanceof ConfigError) return ExitCode.ConfigInvalid;
+  if (error instanceof ModelConfigError) return ExitCode.ModelError;
   if (error instanceof ReleaseRangeError || error instanceof SourceError)
     return ExitCode.SourceError;
   return ExitCode.Unexpected;

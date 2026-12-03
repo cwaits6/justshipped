@@ -6,6 +6,9 @@ export {
   type NewestBundleOptions,
   newestBundle,
   readBundle,
+  removeStaleFiles,
+  type StaleFilesOptions,
+  staleFiles,
   writeBundle,
 } from "./bundle";
 export { bundleFolderName, localizedPath, safeJoin } from "./paths";

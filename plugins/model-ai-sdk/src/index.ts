@@ -47,6 +47,10 @@ export const aiSdkModel = defineModelPlugin({
         abortSignal: ctx.signal,
         // ctx.fetch already retries with backoff; a second layer would multiply the attempts.
         maxRetries: 0,
+        // Release data must not be retained: OpenAI stores Responses API calls unless told not to.
+        ...(settings.provider === "openai"
+          ? { providerOptions: { openai: { store: false } } }
+          : {}),
       };
       if (req.schema === undefined) {
         const result = await generateText(common);

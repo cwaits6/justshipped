@@ -1,0 +1,196 @@
+{
+  "schemaVersion": 1,
+  "app": "Pebble",
+  "version": "1.1.0",
+  "prerelease": false,
+  "languages": [
+    "en"
+  ],
+  "range": {
+    "from": "v1.0.0",
+    "to": "v1.1.0"
+  },
+  "generatedAt": "2026-05-04T12:00:00.000Z",
+  "generator": {
+    "name": "justshipped",
+    "version": "<version>"
+  },
+  "model": {
+    "provider": "anthropic",
+    "classify": "claude-haiku-5-5",
+    "write": "claude-sonnet-5-5",
+    "tokens": {
+      "input": 1823,
+      "output": 250
+    }
+  },
+  "changes": [
+    {
+      "id": "commit:d29de46c95dace0c8e07724390cfe3ed6304e020",
+      "source": "git",
+      "title": "docs: explain reminder settings (#15)",
+      "labels": [],
+      "paths": [
+        "README.md"
+      ],
+      "author": "Pebble Maintainer",
+      "type": "docs",
+      "breaking": false,
+      "linked": [],
+      "hints": {
+        "prNumbers": [
+          15
+        ],
+        "ticketRefs": []
+      },
+      "classification": {
+        "audience": "internal",
+        "kind": "other",
+        "importance": 1,
+        "decidedBy": "rule",
+        "rule": "internal_commit_types",
+        "reason": "Its commit type is configured as internal.",
+        "security": false,
+        "embargoed": false,
+        "excluded": false
+      },
+      "folded": false
+    },
+    {
+      "id": "commit:888bea6bd8f8e53313236e908d9e8500918caff2",
+      "source": "git",
+      "title": "fix: stop duplicate reminder notifications (#13)",
+      "body": "Closes PEB-91",
+      "labels": [],
+      "paths": [
+        "src/reminders.ts"
+      ],
+      "author": "Pebble Maintainer",
+      "type": "fix",
+      "breaking": false,
+      "linked": [],
+      "hints": {
+        "prNumbers": [
+          13
+        ],
+        "ticketRefs": [
+          "PEB-91"
+        ]
+      },
+      "classification": {
+        "audience": "public",
+        "kind": "fixed",
+        "importance": 3,
+        "decidedBy": "ai",
+        "reason": "People who use Pebble can notice this change.",
+        "security": false,
+        "embargoed": false,
+        "excluded": false
+      },
+      "itemId": "item:commit:888bea6bd8f8e53313236e908d9e8500918caff2",
+      "folded": false
+    },
+    {
+      "id": "commit:f9c2b2e1d66fbb62541ef8c463085a6c0acd2151",
+      "source": "git",
+      "title": "feat: add streak reminders (#12)",
+      "body": "Remind people in the evening before a streak would break.\n\nCloses PEB-88",
+      "labels": [],
+      "paths": [
+        "src/reminders.ts"
+      ],
+      "author": "Pebble Maintainer",
+      "type": "feat",
+      "breaking": false,
+      "linked": [],
+      "hints": {
+        "prNumbers": [
+          12
+        ],
+        "ticketRefs": [
+          "PEB-88"
+        ]
+      },
+      "classification": {
+        "audience": "public",
+        "kind": "new",
+        "importance": 4,
+        "decidedBy": "ai",
+        "reason": "People who use Pebble can notice this change.",
+        "security": false,
+        "embargoed": false,
+        "excluded": false
+      },
+      "itemId": "item:commit:888bea6bd8f8e53313236e908d9e8500918caff2",
+      "folded": false
+    }
+  ],
+  "items": [
+    {
+      "id": "item:commit:888bea6bd8f8e53313236e908d9e8500918caff2",
+      "title": "Add streak reminders",
+      "summary": "Add streak reminders, now in Pebble.",
+      "kind": "new",
+      "importance": 4,
+      "audience": "public",
+      "changeIds": [
+        "commit:888bea6bd8f8e53313236e908d9e8500918caff2",
+        "commit:f9c2b2e1d66fbb62541ef8c463085a6c0acd2151"
+      ]
+    }
+  ],
+  "genericLine": null,
+  "securityLine": null,
+  "outputs": {
+    "changelog": {
+      "path": "changelog.md"
+    },
+    "post": {
+      "path": "post.md"
+    },
+    "social": [
+      {
+        "channel": "x",
+        "path": "social/x.md",
+        "images": []
+      },
+      {
+        "channel": "bluesky",
+        "path": "social/bluesky.md",
+        "images": []
+      }
+    ],
+    "images": [],
+    "store": {
+      "appStore": {
+        "path": "store/app-store.txt"
+      },
+      "play": {
+        "path": "store/play.txt"
+      }
+    },
+    "feed": {
+      "json": {
+        "path": "whats-new.json"
+      },
+      "rss": {
+        "path": "feed.xml"
+      }
+    },
+    "email": {
+      "path": "email.md"
+    }
+  },
+  "fileHashes": {
+    "changelog.md": "6e6c83c150278db20ac00c79c2e4a130361b8066b07215996ddb7d0d93a8ec60",
+    "post.md": "9ff7501d627185b21ce34f3838c4fb7d2126f38c8132c1a2e170d9f2c33d3ae1",
+    "social/x.md": "b015fd6259af6d25708a7065db48aae44d5b83cdedc2c17e3efedae8cc80c0f2",
+    "social/bluesky.md": "80a5fae486bd82dbb42d990e3d2a51e96f9410098c6a5fc3f5684297d379535e",
+    "store/app-store.txt": "60ef23ef906f96c263b2df072d3182c6f9e44a633232e6f906917b0bf29bea84",
+    "store/play.txt": "c769caab2c55a9544b32a80c55b8c441898d3f2c5220e81bffea64607803c7e5",
+    "email.md": "3e32171b01e9f777c204fc6e0fd07c5ef7c2f881751d96121c733dd1ecc7e551",
+    "whats-new.json": "a5b25281c82007f31b3ac63d6bea9d8184ab195cfbac8627f8930007d8c95265",
+    "feed.xml": "9cb479e5704f9d495651dfee0a9d3c3f7be9fd42d43990c7b7ea95648f7e0f5c"
+  },
+  "overrides": []
+}

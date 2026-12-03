@@ -1,7 +1,14 @@
 {
   "extends": "./tsconfig.base.json",
   "compilerOptions": {
-    "types": ["bun"]
+    "types": ["bun"],
+    // Same mapping as tsconfig.json: a script that imports the CLI reaches the AI SDK.
+    "paths": {
+      "eventsource-parser": ["./node_modules/.bun/node_modules/eventsource-parser/dist/index.d.ts"],
+      "eventsource-parser/stream": [
+        "./node_modules/.bun/node_modules/eventsource-parser/dist/stream.d.ts"
+      ]
+    }
   },
   "include": ["scripts/**/*.ts"]
 }

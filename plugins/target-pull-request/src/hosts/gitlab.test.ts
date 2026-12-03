@@ -1,0 +1,142 @@
+// SPDX-License-Identifier: Apache-2.0
+import { afterEach, describe, expect, it } from "vitest";
+import {
+  b64,
+  CHANGELOG,
+  cleanBundles,
+  fixture,
+  pebbleBundle,
+  recorder,
+  releaseJson,
+  sha256,
+  testCtx,
+} from "../__fixtures__/harness";
+import { pullRequestTarget } from "../index";
+
+const API = "https://gitlab.com/api/v4/projects/example%2Fpebble";
+const BRANCH = `${API}/repository/branches/justshipped%2F1.4.0`;
+const file = (name: string, ref: string) =>
+  `${API}/repository/files/releases%2F1.4.0%2F${name}?ref=${ref}`;
+const MRS = `${API}/merge_requests?state=opened&source_branch=justshipped%2F1.4.0&target_branch=main`;
+const settings = pullRequestTarget.settings.parse({ host: "gitlab", repo: "example/pebble" });
+const env = { GITLAB_TOKEN: "pebble-test-token" };
+
+afterEach(cleanBundles);
+
+describe("GitLab", () => {
+  it("commits through the API and opens a draft merge request", async () => {
+    const data = await fixture("gitlab");
+    const host = recorder({
+      [`GET ${API}`]: { body: data.project },
+      [`GET ${BRANCH}`]: { status: 404, body: data.missing },
+      [`GET ${file("changelog.md", "main")}`]: { status: 404, body: data.missing },
+      [`GET ${file("release.json", "main")}`]: { status: 404, body: data.missing },
+      [`POST ${API}/repository/commits`]: { status: 201, body: data.commit },
+      [`GET ${MRS}`]: { body: [] },
+      [`POST ${API}/merge_requests`]: { status: 201, body: data.mergeRequest },
+    });
+    const { ctx, logs } = testCtx(host.fetch, env);
+    const dir = await pebbleBundle();
+
+    const result = await pullRequestTarget.publish(ctx, { dir }, settings);
+
+    expect(host.calls()).toEqual([
+      `GET ${API}`,
+      `GET ${BRANCH}`,
+      `GET ${file("changelog.md", "main")}`,
+      `GET ${file("release.json", "main")}`,
+      `POST ${API}/repository/commits`,
+      `GET ${MRS}`,
+      `POST ${API}/merge_requests`,
+    ]);
+    expect(host.sent("POST", `${API}/repository/commits`)[0]?.body).toEqual({
+      branch: "justshipped/1.4.0",
+      start_branch: "main",
+      commit_message: "docs: release notes for Pebble 1.4.0",
+      actions: [
+        {
+          action: "create",
+          file_path: "releases/1.4.0/changelog.md",
+          content: b64(CHANGELOG),
+          encoding: "base64",
+        },
+        {
+          action: "create",
+          file_path: "releases/1.4.0/release.json",
+          content: b64(releaseJson()),
+          encoding: "base64",
+        },
+      ],
+    });
+    const created = host.sent("POST", `${API}/merge_requests`)[0]?.body as Record<string, string>;
+    expect(created.title).toBe("Draft: docs: release notes for Pebble 1.4.0");
+    expect(created).toMatchObject({ source_branch: "justshipped/1.4.0", target_branch: "main" });
+    expect(result).toEqual({
+      links: [
+        {
+          label: "Draft pull request",
+          url: "https://gitlab.com/example/pebble/-/merge_requests/12",
+        },
+      ],
+      ids: { pull_request: "12", branch: "justshipped/1.4.0" },
+    });
+    for (const request of host.requests) {
+      expect(request.headers.authorization).toBe("Bearer pebble-test-token");
+    }
+    expect(logs.join("\n")).not.toContain("pebble-test-token");
+  });
+
+  it("commits only changed files and updates the description on a re-run", async () => {
+    const data = await fixture("gitlab");
+    const ref = "justshipped%2F1.4.0";
+    const host = recorder({
+      [`GET ${API}`]: { body: data.project },
+      [`GET ${BRANCH}`]: { body: data.branch },
+      [`GET ${file("changelog.md", ref)}`]: { body: { content_sha256: sha256(CHANGELOG) } },
+      [`GET ${file("release.json", ref)}`]: { body: { content_sha256: sha256(releaseJson()) } },
+      [`POST ${API}/repository/commits`]: { status: 201, body: data.commit },
+      [`GET ${MRS}`]: { body: [data.mergeRequest] },
+      [`PUT ${API}/merge_requests/12`]: { body: data.mergeRequest },
+    });
+    const changed = `${CHANGELOG}- Faster start.\n`;
+    const dir = await pebbleBundle({ "changelog.md": changed });
+
+    await pullRequestTarget.publish(testCtx(host.fetch, env).ctx, { dir }, settings);
+
+    expect(host.calls()).not.toContain(`POST ${API}/merge_requests`);
+    expect(host.sent("POST", `${API}/repository/commits`)[0]?.body).toEqual({
+      branch: "justshipped/1.4.0",
+      commit_message: "docs: release notes for Pebble 1.4.0",
+      actions: [
+        {
+          action: "update",
+          file_path: "releases/1.4.0/changelog.md",
+          content: b64(changed),
+          encoding: "base64",
+        },
+      ],
+    });
+    const updates = host.sent("PUT", `${API}/merge_requests/12`);
+    expect(updates).toHaveLength(1);
+    expect(Object.keys(updates[0]?.body as object)).toEqual(["description"]);
+  });
+
+  it("makes no commit when the branch already has the same files", async () => {
+    const data = await fixture("gitlab");
+    const ref = "justshipped%2F1.4.0";
+    const host = recorder({
+      [`GET ${API}`]: { body: data.project },
+      [`GET ${BRANCH}`]: { body: data.branch },
+      [`GET ${file("changelog.md", ref)}`]: { body: { content_sha256: sha256(CHANGELOG) } },
+      [`GET ${file("release.json", ref)}`]: { body: { content_sha256: sha256(releaseJson()) } },
+      [`GET ${MRS}`]: { body: [data.mergeRequest] },
+      [`PUT ${API}/merge_requests/12`]: { body: data.mergeRequest },
+    });
+    const dir = await pebbleBundle();
+
+    await pullRequestTarget.publish(testCtx(host.fetch, env).ctx, { dir }, settings);
+
+    expect(host.calls().filter((call) => call.startsWith("POST"))).toEqual([]);
+    expect(host.sent("PUT", `${API}/merge_requests/12`)).toHaveLength(1);
+  });
+});

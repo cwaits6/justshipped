@@ -1,0 +1,19 @@
+{
+  "name": "@justshipped/plugin-target-gitea-release",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Target plugin that writes the Gitea or Forgejo Release body and attaches the bundle zip.",
+  "license": "Apache-2.0",
+  "type": "module",
+  "exports": {
+    ".": {
+      "source": "./src/index.ts",
+      "default": "./src/index.ts"
+    }
+  },
+  "dependencies": {
+    "@justshipped/core": "workspace:*",
+    "@justshipped/sdk": "workspace:*",
+    "zod": "4.6.7"
+  }
+}
