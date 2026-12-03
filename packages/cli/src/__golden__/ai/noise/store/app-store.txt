@@ -1,0 +1,1 @@
+store text for app store, Pebble 2.0.0: Add notes to check-ins; Replace habit points with streak levels.

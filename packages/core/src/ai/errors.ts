@@ -32,3 +32,11 @@ export class ModelOutputError extends Error {
 export class ModelError extends Error {
   override readonly name = "ModelError";
 }
+
+/**
+ * The config names a model that cannot be used: its key variable is unset, or its plugin is
+ * not available. The message names variables, never values.
+ */
+export class ModelConfigError extends Error {
+  override readonly name = "ModelConfigError";
+}

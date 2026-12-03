@@ -135,6 +135,24 @@ describe("aiSdkModel", () => {
     },
   );
 
+  it("tells OpenAI not to store the request, with and without a schema", async () => {
+    const { ctx, calls } = harness(() => json(fixture("openai")), envFor("openai"));
+    const { schema: _, ...text } = request("openai");
+
+    await aiSdkModel.complete(ctx, request("openai"), { provider: "openai" });
+    await aiSdkModel.complete(ctx, text, { provider: "openai" });
+
+    expect(calls.map((call) => (call.body as { store?: unknown }).store)).toEqual([false, false]);
+  });
+
+  it("sends no store field to the other providers", async () => {
+    for (const { provider } of PROVIDERS.filter((p) => p.provider !== "openai")) {
+      const { ctx, calls } = harness(() => json(fixture(provider)), envFor(provider));
+      await aiSdkModel.complete(ctx, request(provider), { provider });
+      expect(calls[0]?.body).not.toHaveProperty("store");
+    }
+  });
+
   it("uses only ctx.fetch", async () => {
     const globalFetch = vi.fn(() => Promise.reject(new Error("network is off")));
     vi.stubGlobal("fetch", globalFetch);
