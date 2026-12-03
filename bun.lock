@@ -211,6 +211,14 @@
         "zod": "4.6.7",
       },
     },
+    "plugins/target-mixpost": {
+      "name": "@justshipped/plugin-target-mixpost",
+      "version": "0.0.0",
+      "dependencies": {
+        "@justshipped/sdk": "workspace:*",
+        "zod": "4.6.7",
+      },
+    },
     "plugins/target-postiz": {
       "name": "@justshipped/plugin-target-postiz",
       "version": "0.0.0",
@@ -219,8 +227,24 @@
         "zod": "4.6.7",
       },
     },
+    "plugins/target-publer": {
+      "name": "@justshipped/plugin-target-publer",
+      "version": "0.0.0",
+      "dependencies": {
+        "@justshipped/sdk": "workspace:*",
+        "zod": "4.6.7",
+      },
+    },
     "plugins/target-pull-request": {
       "name": "@justshipped/plugin-target-pull-request",
+      "version": "0.0.0",
+      "dependencies": {
+        "@justshipped/sdk": "workspace:*",
+        "zod": "4.6.7",
+      },
+    },
+    "plugins/target-typefully": {
+      "name": "@justshipped/plugin-target-typefully",
       "version": "0.0.0",
       "dependencies": {
         "@justshipped/sdk": "workspace:*",
@@ -307,9 +331,15 @@
 
     "@justshipped/plugin-target-gitlab-release": ["@justshipped/plugin-target-gitlab-release@workspace:plugins/target-gitlab-release"],
 
+    "@justshipped/plugin-target-mixpost": ["@justshipped/plugin-target-mixpost@workspace:plugins/target-mixpost"],
+
     "@justshipped/plugin-target-postiz": ["@justshipped/plugin-target-postiz@workspace:plugins/target-postiz"],
 
+    "@justshipped/plugin-target-publer": ["@justshipped/plugin-target-publer@workspace:plugins/target-publer"],
+
     "@justshipped/plugin-target-pull-request": ["@justshipped/plugin-target-pull-request@workspace:plugins/target-pull-request"],
+
+    "@justshipped/plugin-target-typefully": ["@justshipped/plugin-target-typefully@workspace:plugins/target-typefully"],
 
     "@justshipped/sdk": ["@justshipped/sdk@workspace:packages/sdk"],
 
