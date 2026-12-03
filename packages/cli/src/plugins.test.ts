@@ -124,6 +124,43 @@ describe("plugins", () => {
     expect(result.stdout).toContain("    env: PEBBLE_WEBHOOK_SECRET is not set");
   });
 
+  it("excuses a missing setting only when the run fills it for that entry", async () => {
+    const made = await pebbleRepo();
+    try {
+      await writeFile(
+        join(made.dir, "justshipped.config.yaml"),
+        [
+          "sources:",
+          "  - plugin: gitea",
+          "  - plugin: gitea",
+          "    id: pebble-gitea",
+          "    repo: example/pebble",
+          "targets:",
+          "  - plugin: github-release",
+          "  - plugin: gitlab-release",
+          "",
+        ].join("\n"),
+      );
+      const list = await rows(made.dir);
+      const sources = list.filter((row) => row.kind === "source" && row.configured);
+      // Without its own repo, the run fills both repo and host from origin or CI.
+      expect(sources.find((row) => row.where === "sources[0]")?.settings).toEqual({
+        valid: true,
+        issues: [],
+      });
+      // With its own repo, the host is never guessed, so it must be set.
+      const own = sources.find((row) => row.where === "sources[1]");
+      expect(own?.settings?.valid).toBe(false);
+      expect(own?.settings?.issues.join("\n")).toContain("sources[1].host");
+      const targets = list.filter((row) => row.kind === "target" && row.configured);
+      expect(targets.find((row) => row.id === "github-release")?.settings?.valid).toBe(true);
+      const gitlab = targets.find((row) => row.id === "gitlab-release");
+      expect(gitlab?.settings?.issues.join("\n")).toContain("targets[1].project");
+    } finally {
+      await made.cleanup();
+    }
+  });
+
   it("exits 2 on an invalid config", async () => {
     const result = await pluginsCommand(["--config", "missing.yaml"], envOf(bare.dir));
     expect(result.code).toBe(ExitCode.ConfigInvalid);

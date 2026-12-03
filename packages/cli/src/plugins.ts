@@ -1,6 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 import { parseArgs } from "node:util";
-import { ConfigError, ExitCode, KEY_ENV, type LoadedConfig, loadConfig } from "@justshipped/core";
+import {
+  ConfigError,
+  ExitCode,
+  GITHUB_RELEASE_TARGET,
+  KEY_ENV,
+  type LoadedConfig,
+  loadConfig,
+} from "@justshipped/core";
 import { satoriRenderer } from "@justshipped/plugin-renderer-satori";
 import type { Config, Plugin, PluginKind } from "@justshipped/sdk";
 import { type EnvStatus, envStatus, type GetEnv, isSet } from "./env-names";
@@ -20,10 +27,25 @@ export interface PluginRow {
 }
 
 /**
- * Settings a run fills in itself when the entry leaves them out (from the `origin` remote, the
- * CI variables or the release being shipped), so their absence is not a problem with the config.
+ * Settings a run fills in itself for this entry (from the CI variables or the `origin` remote),
+ * so their absence is not a problem with the config. Only what the run really fills counts: a
+ * forge source fills its `repo` or `project`, and Gitea's `host`, only when the entry leaves the
+ * `repo` or `project` out, and the GitHub Release target gets its `repo`. Anything else a schema
+ * requires is a settings problem.
  */
-const FILLED_AT_RUN_TIME = new Set(["repo", "project", "host", "tag"]);
+function filledAtRunTime(
+  kind: "source" | "target" | "renderer",
+  plugin: string,
+  settings: Record<string, unknown>,
+): ReadonlySet<string> {
+  if (kind === "source") {
+    if (plugin === "github" && settings.repo === undefined) return new Set(["repo"]);
+    if (plugin === "gitlab" && settings.project === undefined) return new Set(["project", "host"]);
+    if (plugin === "gitea" && settings.repo === undefined) return new Set(["repo", "host"]);
+  }
+  if (kind === "target" && plugin === GITHUB_RELEASE_TARGET) return new Set(["repo"]);
+  return new Set();
+}
 
 const AGENT_CLI = "claude-code";
 const AI_SDK = "ai-sdk";
@@ -33,6 +55,7 @@ function check(
   where: string,
   settings: Record<string, unknown>,
   getEnv: GetEnv,
+  filled: ReadonlySet<string> = new Set(),
 ): Pick<PluginRow, "settings" | "env"> {
   const parsed = plugin.settings.safeParse(settings);
   if (parsed.success) {
@@ -44,7 +67,7 @@ function check(
       return !(
         issue.path.length === 1 &&
         typeof key === "string" &&
-        FILLED_AT_RUN_TIME.has(key) &&
+        filled.has(key) &&
         settings[key] === undefined
       );
     })
@@ -98,7 +121,7 @@ function entryRows(
       version: plugin.version,
       configured: true,
       where,
-      ...check(plugin, where, settings, getEnv),
+      ...check(plugin, where, settings, getEnv, filledAtRunTime(kind, plugin.id, settings)),
     });
   }
   for (const plugin of available) {
