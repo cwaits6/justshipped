@@ -166,7 +166,11 @@ function fakeGitLab(initial: { description: string | null } | null, host = GITLA
         state.links = state.links.filter((l) => l !== existing);
         return reply(200, existing);
       }
-      Object.assign(existing, call.json);
+      // Copy the editable fields one by one, as the real API does; the id is never taken from the body.
+      const put = call.json as Partial<Omit<FakeLink, "id">>;
+      if (typeof put.name === "string") existing.name = put.name;
+      if (typeof put.url === "string") existing.url = put.url;
+      if (typeof put.link_type === "string") existing.link_type = put.link_type;
       return reply(200, existing);
     }
     if (route === `PUT ${PACKAGE}`) {
