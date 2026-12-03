@@ -1,0 +1,22 @@
+{
+  "data": {
+    "issues": {
+      "nodes": [
+        {
+          "identifier": "PEB-88",
+          "title": "Show the current streak on the home screen",
+          "description": "People open Pebble to see how long their streak is.",
+          "url": "https://linear.app/pebble/issue/PEB-88/show-the-current-streak-on-the-home-screen",
+          "labels": { "nodes": [{ "name": "feature" }] }
+        },
+        {
+          "identifier": "PEB-5",
+          "title": "A ticket nobody asked for",
+          "description": null,
+          "url": "https://linear.app/pebble/issue/PEB-5/a-ticket-nobody-asked-for",
+          "labels": { "nodes": [] }
+        }
+      ]
+    }
+  }
+}
