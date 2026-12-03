@@ -1,0 +1,11 @@
+{
+  "template": "feature-card",
+  "fields": {
+    "title": "Add streak reminders",
+    "summary": "Add streak reminders, now in Pebble.",
+    "version": "1.1.0",
+    "app": "Pebble"
+  },
+  "width": 1080,
+  "height": 1080
+}

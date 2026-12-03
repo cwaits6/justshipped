@@ -5,6 +5,8 @@ import pkg from "../package.json" with { type: "json" };
 import { previewCommand, shipCommand } from "./flow";
 import { type CommandResult, type GenerateEnv, generateCommand } from "./generate";
 import { publishCommand } from "./publish";
+import { renderCommand } from "./render";
+import { studioCommand } from "./studio";
 import { type ColorEnv, style } from "./style";
 
 export type RunResult = CommandResult;
@@ -28,6 +30,8 @@ const BUILT: Partial<
   Record<string, (args: readonly string[], env: GenerateEnv) => Promise<CommandResult>>
 > = {
   generate: generateCommand,
+  render: renderCommand,
+  studio: studioCommand,
   preview: previewCommand,
   ship: shipCommand,
   publish: publishCommand,

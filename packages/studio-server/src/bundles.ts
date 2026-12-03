@@ -8,9 +8,9 @@ import {
   detectEdits,
   PUBLISHED_JSON,
   type PublishedTargets,
-  parsePublished,
   publishedText,
   readBundle,
+  readPublished as readPublishedFile,
   safeJoin,
   writeBundle,
 } from "@justshipped/core";
@@ -116,7 +116,11 @@ export async function listBundles(studio: Studio): Promise<BundleSummary[]> {
           public: shown.filter((c) => c.classification.audience === "public" && !c.folded).length,
           folded: shown.filter((c) => c.folded).length,
         },
-        published: Object.keys(await readPublished(dir)).length > 0,
+        // One that cannot be read still says something was published; opening it says what is wrong.
+        published: await readPublished(dir).then(
+          (published) => Object.keys(published).length > 0,
+          () => true,
+        ),
       },
     });
   }
@@ -252,18 +256,20 @@ export async function saveEdits(
   return writeBundle(dir, await detectEdits(dir, bundle), {});
 }
 
+/**
+ * What the targets recorded; none only when there is no `published.json`. One that is a link,
+ * unreadable or not valid is an error: writing over it would lose every target's recorded ids.
+ */
 export async function readPublished(dir: string): Promise<Published> {
-  let file: { path: string; exists: boolean };
-  try {
-    file = await bundleFile(dir, PUBLISHED_JSON);
-  } catch {
-    return {};
-  }
+  const file = await bundleFile(dir, PUBLISHED_JSON);
   if (!file.exists) return {};
   try {
-    return parsePublished(await readFile(file.path, "utf8"));
-  } catch {
-    return {};
+    return await readPublishedFile(dir);
+  } catch (error) {
+    throw new HttpError(
+      409,
+      error instanceof Error ? error.message : "published.json is not valid.",
+    );
   }
 }
 

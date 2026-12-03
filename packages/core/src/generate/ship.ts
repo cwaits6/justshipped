@@ -21,6 +21,7 @@ import { repoOf } from "./event";
 import { generate } from "./pipeline";
 import { botIdentity, DEFAULT_BOT, type FlowOptions } from "./preview";
 import { PUBLISHED_JSON, publishTargets, type TargetOutcome } from "./publish";
+import { renderBundle } from "./visuals";
 
 export const GITHUB_RELEASE_TARGET = "github-release";
 
@@ -139,6 +140,16 @@ export async function ship(options: ShipOptions): Promise<ShipResult> {
     signal: options.signal ?? new AbortController().signal,
     logger: { debug() {}, info() {}, warn: options.warn, error: options.warn },
   };
+  if (restored !== undefined) {
+    // The bundle branch holds text only: the images are drawn again from their sidecars, so
+    // the zip a target attaches is the whole bundle.
+    if (options.renderer !== undefined) {
+      await renderBundle({ dir, renderer: options.renderer, config, ctx });
+      bundle = await readBundle(dir);
+    } else if (bundle.outputs.images.length > 0) {
+      options.warn("No renderer is available, so the bundle ships without its images.");
+    }
+  }
   const apiUrl = options.env("GITHUB_API_URL");
   const releaseId = releaseTargetId(config);
   let outcomes: TargetOutcome[];

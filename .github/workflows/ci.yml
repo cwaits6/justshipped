@@ -62,7 +62,66 @@ jobs:
       - run: bun run check:sdk-consumer
 
   binary:
-    name: Executable (linux-x64)
+    name: Executable (${{ matrix.name }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            name: linux-x64
+          - os: macos-latest
+            name: darwin-arm64
+    env:
+      BIN: ${{ github.workspace }}/dist/justshipped-${{ matrix.name }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: 1.4.4
+      - run: bun install --frozen-lockfile
+      - run: bun scripts/build.ts --compile "bun-${{ matrix.name }}"
+      - run: '"$BIN" --version'
+      - name: Dry run against a fixture repository
+        run: |
+          repo="$(bun scripts/fixture-repo.ts noise)"
+          cd "$repo"
+          "$BIN" generate --dry-run --no-ai
+          test ! -e releases
+      # The renderer's WASM, fonts and templates are inside the executable: nothing beside it.
+      - name: Render the default templates in the executable
+        run: |
+          repo="$(bun scripts/fixture-repo.ts v-tags)"
+          cd "$repo"
+          printf 'app:\n  name: Pebble\noutputs:\n  social: { channels: [bluesky] }\n' > justshipped.config.yaml
+          "$BIN" generate --no-ai --to v1.1.0
+          images=releases/1.1.0/images
+          pixel='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=='
+          printf '%s\n' '{"template":"release-summary","fields":{"version":"1.1.0","item1":"Weekly habit summary","item2":"Faster habit history"},"width":1200,"height":675}' > "$images/release-summary-1.json"
+          printf '{"template":"screenshot-frame","fields":{"image":"%s","caption":"The week at a glance"},"width":1280,"height":800}\n' "$pixel" > "$images/screenshot-frame-1.json"
+          rm "$images/feature-card-1.png"
+          "$BIN" render
+          for template in feature-card release-summary screenshot-frame; do
+            signature="$(head -c 8 "$images/$template-1.png" | od -An -tx1 | tr -d ' \n')"
+            test "$signature" = 89504e470d0a1a0a
+          done
+      - name: Serve the embedded studio UI from the executable
+        run: |
+          repo="$(bun scripts/fixture-repo.ts v-tags)"
+          cd "$repo"
+          "$BIN" studio --port 4811 > studio.log 2>&1 &
+          for _ in $(seq 1 50); do
+            if curl -fsS http://127.0.0.1:4811/ -o index.html; then break; fi
+            sleep 0.2
+          done
+          kill "$!"
+          grep -qi '<!doctype html>' index.html
+
+  studio-smoke:
+    name: Studio smoke test (browser)
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -72,15 +131,15 @@ jobs:
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version: 1.4.4
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
       - run: bun install --frozen-lockfile
-      - run: bun scripts/build.ts --compile bun-linux-x64
-      - run: ./dist/justshipped-linux-x64 --version
-      - name: Dry run against a fixture repository
-        run: |
-          repo="$(bun scripts/fixture-repo.ts noise)"
-          cd "$repo"
-          "$GITHUB_WORKSPACE/dist/justshipped-linux-x64" generate --dry-run --no-ai
-          test ! -e releases
+      - run: bun run build
+      - run: bunx playwright install --with-deps chromium
+        working-directory: packages/cli
+      # Opens the studio from the built CLI in Chromium, moves a card, reads release.json.
+      - run: node node_modules/vitest/vitest.mjs run --config packages/cli/src/e2e/vitest.config.ts
 
   install-script:
     name: Install script and workflows

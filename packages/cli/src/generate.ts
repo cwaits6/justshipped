@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-import { join, relative } from "node:path";
+import { isAbsolute, join, relative, resolve, sep } from "node:path";
 import { parseArgs } from "node:util";
 import {
   ConfigError,
@@ -14,11 +14,12 @@ import {
   SECTION_HEADINGS,
   SourceError,
   TargetError,
+  type VisualsRenderer,
 } from "@justshipped/core";
 import { DEFAULT_MODELS } from "@justshipped/plugin-model-ai-sdk";
 import type { ModelPlugin } from "@justshipped/sdk";
 import pkg from "../package.json" with { type: "json" };
-import { MODELS, SOURCES, thirdPartyLoader } from "./registry";
+import { MODELS, SOURCES, thirdPartyLoader, VISUALS } from "./registry";
 import { type ColorEnv, type Style, style } from "./style";
 
 export { MODELS, SOURCES, TARGETS } from "./registry";
@@ -30,6 +31,8 @@ export interface GenerateEnv extends ColorEnv {
   getEnv: (name: string) => string | undefined;
   /** Replaces the bundled model plugins. Tests pass a fake here. */
   models?: readonly ModelPlugin[];
+  /** Replaces the bundled renderer; `null` runs with none. Tests pass a fake here. */
+  renderer?: VisualsRenderer | null;
   /** Replaces the git runner of the release flow commands. Tests pass an isolated one. */
   git?: GitRunner;
 }
@@ -115,6 +118,7 @@ export async function generateCommand(
       version: values.version,
       sources: SOURCES,
       loadPlugin: thirdPartyLoader(env.cwd),
+      renderer: rendererOf(env),
       models: { plugins: env.models ?? MODELS, defaults: DEFAULT_MODELS },
       noAi: values["no-ai"] === true,
       now: env.now,
@@ -133,11 +137,27 @@ export async function generateCommand(
 
   const items = new Map(result.bundle.items.map((item) => [item.id, item]));
   const rows = result.bundle.changes.map((change) => toRow(change, items));
-  const shown = (file: string) => relative(env.cwd, join(result.dir, file));
+  const shown = (file: string) => shownPath(env.cwd, join(result.dir, file));
   const stdout = values.json
     ? `${JSON.stringify(toJson(result, rows, shown))}\n`
     : report(result, rows, shown, style(env));
   return { code: ExitCode.Ok, stdout, stderr };
+}
+
+/** The renderer a command draws with: the bundled one unless the surroundings replace it. */
+export function rendererOf(env: Pick<GenerateEnv, "renderer">): VisualsRenderer | undefined {
+  return env.renderer === undefined ? VISUALS : (env.renderer ?? undefined);
+}
+
+/**
+ * A path as it is printed: relative to the working directory when it lies inside it, and
+ * absolute otherwise, so a bundle folder elsewhere is not shown as a chain of `..`.
+ */
+export function shownPath(cwd: string, path: string): string {
+  const absolute = resolve(cwd, path);
+  const rel = relative(cwd, absolute);
+  if (rel === "") return ".";
+  return rel === ".." || rel.startsWith(`..${sep}`) || isAbsolute(rel) ? absolute : rel;
 }
 
 function parse(args: readonly string[]) {

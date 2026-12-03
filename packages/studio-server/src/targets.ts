@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-import { withoutSecrets } from "@justshipped/core";
+import { ConfigError, resolvePluginEntry, withoutSecrets } from "@justshipped/core";
 import type { TargetPlugin } from "@justshipped/sdk";
 import { holdsSecret, type LocatedBundle, readPublished, writePublished } from "./bundles";
 import { HttpError } from "./errors";
@@ -15,11 +15,18 @@ interface Resolved {
 async function resolveTarget(studio: Studio, dir: string, id: string): Promise<Resolved> {
   const entry = studio.config.targets.find((target) => (target.id ?? target.plugin) === id);
   if (entry === undefined) throw new HttpError(404, "No target with that id is configured.");
-  const { plugin: name, id: _id, ...settings } = entry;
-  const plugin = studio.targets.find((candidate) => candidate.id === name);
-  if (plugin === undefined) {
-    throw new HttpError(404, "That target's plugin is not available in the studio.");
-  }
+  // The same resolution `publish` and `ship` use, so `exec` and npm targets work here too.
+  const { plugin, settings } = await resolvePluginEntry("target", entry, {
+    available: studio.targets,
+    load: studio.loadPlugin,
+    configFile: studio.configPath ?? "config",
+    where: `targets (${id})`,
+  }).catch((error: unknown) => {
+    if (error instanceof ConfigError && error.message.includes("is available")) {
+      throw new HttpError(404, "That target's plugin is not available in the studio.");
+    }
+    throw error;
+  });
   // Ids from the last publish let a scheduler target update its drafts instead of adding more.
   const published = await readPublished(dir);
   const ids = Object.hasOwn(published, id) ? (published[id]?.ids ?? {}) : {};

@@ -241,7 +241,7 @@ export function publishedText(targets: PublishedTargets): string {
  * be read or parsed is an error, not an empty file: writing over it would lose every other
  * target's recorded ids, and the next run would make their drafts again.
  */
-async function readPublished(dir: string): Promise<PublishedTargets> {
+export async function readPublished(dir: string): Promise<PublishedTargets> {
   let text: string;
   try {
     text = await readFile(safeJoin(dir, PUBLISHED_JSON), "utf8");

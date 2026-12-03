@@ -87,6 +87,18 @@ Two commands run the release flow from a workflow, and each one does nothing on 
 
 This repository writes its own release notes the same way: see [`.github/workflows/justshipped.yml`](.github/workflows/justshipped.yml) and [`justshipped.config.yaml`](justshipped.config.yaml).
 
+## Refine in the studio
+
+```sh
+justshipped studio          # http://127.0.0.1:4800, add --open to open the browser
+```
+
+The studio is a local web app over the bundle folder. Sort changes between public, folded, internal and excluded, edit any text, re-render images, and send drafts to your targets. Everything you change is saved in the bundle itself, as overrides in `release.json` and as the edited files, so the next `justshipped generate` keeps it. `--fresh` is the way to start over.
+
+It listens on this computer only. To reach it from another one, pass `--host` and set a password in `STUDIO_PASSWORD`; without the password it does not start.
+
+Each social post gets an image, drawn from a template, with a `.json` sidecar beside it that records the template and its text. `justshipped render [bundle]` draws every image again from its sidecar, with no AI call: use it after changing your brand colors or editing a sidecar. `ship` does the same before it attaches the bundle zip.
+
 ## Sources and targets
 
 With no config, changes come from git, plus the pull or merge requests of the forge the `origin` remote is on when that forge's token is set: GitHub (`GITHUB_TOKEN`), GitLab on gitlab.com or in GitLab CI (`GITLAB_TOKEN`), Gitea or Forgejo on codeberg.org or in their Actions (`GITEA_TOKEN`). Any other self-hosted address needs a `sources` entry:
