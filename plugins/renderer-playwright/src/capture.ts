@@ -14,6 +14,8 @@ export interface CaptureInput {
 
 const EMAIL_FIELD = 'input[type="email"], input[name="email"]';
 const PASSWORD_FIELD = 'input[type="password"]';
+/** The library waits without limit by default, and a preview that keeps polling is never idle. */
+const STEP_TIMEOUT_MS = 30_000;
 
 /**
  * Opens a page, logs in when asked, and returns a PNG of the route. The caller redacts what
@@ -24,7 +26,10 @@ export async function capture(browser: BrowserLike, input: CaptureInput): Promis
   const context = await browser.newContext({
     viewport: { width, height },
     deviceScaleFactor: scale,
+    // A request a service worker answers is not shown to the handler that holds the origin.
+    serviceWorkers: "block",
   });
+  context.setDefaultTimeout(STEP_TIMEOUT_MS);
   const page = await context.newPage();
   // A preview that redirects to production is refused like a production URL.
   const guard = () => checkNotProduction(page.url(), input.site, input.allowProduction);

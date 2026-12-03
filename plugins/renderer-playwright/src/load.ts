@@ -35,6 +35,7 @@ export interface PageLike {
 }
 
 export interface ContextLike {
+  setDefaultTimeout(timeout: number): void;
   newPage(): Promise<PageLike>;
 }
 
@@ -42,6 +43,7 @@ export interface BrowserLike {
   newContext(options?: {
     viewport?: { width: number; height: number };
     deviceScaleFactor?: number;
+    serviceWorkers?: "allow" | "block";
   }): Promise<ContextLike>;
   close(): Promise<void>;
 }

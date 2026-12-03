@@ -20,6 +20,7 @@ interface FakeOptions {
 function fakeBrowser(options: FakeOptions = {}) {
   const calls: string[] = [];
   const contexts: unknown[] = [];
+  const timeouts: number[] = [];
   let at = "about:blank";
   let closed = 0;
   let handler: ((route: RouteLike) => Promise<void>) | undefined;
@@ -80,13 +81,16 @@ function fakeBrowser(options: FakeOptions = {}) {
   const browser: BrowserLike = {
     async newContext(context) {
       contexts.push(context);
-      return { newPage: async () => page };
+      return {
+        setDefaultTimeout: (timeout) => void timeouts.push(timeout),
+        newPage: async () => page,
+      };
     },
     async close() {
       closed++;
     },
   };
-  return { browser, calls, contexts, closed: () => closed };
+  return { browser, calls, contexts, timeouts, closed: () => closed };
 }
 
 function ctxWith(env: Record<string, string>, logged: string[] = []): Ctx {
@@ -120,8 +124,10 @@ describe("the playwright renderer", () => {
     const result = await renderer.render(ctxWith(ENV), job("/habits/weekly"), settings());
     expect(result.files).toEqual([{ path: "screenshot.png", bytes: PNG }]);
     expect(fake.contexts).toEqual([
-      { viewport: { width: 1280, height: 800 }, deviceScaleFactor: 2 },
+      { viewport: { width: 1280, height: 800 }, deviceScaleFactor: 2, serviceWorkers: "block" },
     ]);
+    // The library's own default is to wait without limit.
+    expect(fake.timeouts).toEqual([30_000]);
     expect(fake.calls).toEqual([
       `goto ${PREVIEW}/habits/weekly`,
       `screenshot ${PREVIEW}/habits/weekly`,
@@ -281,6 +287,7 @@ describe("the playwright renderer", () => {
       launch: async () => ({
         ...browser,
         newContext: async () => ({
+          setDefaultTimeout() {},
           newPage: async () => {
             const page = await (await browser.newContext()).newPage();
             return {
