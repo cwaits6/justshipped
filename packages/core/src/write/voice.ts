@@ -94,6 +94,8 @@ export async function readVoiceExamples(
       );
       // The cap is spent even when a split pair made the cut one shorter.
       total = VOICE_EXAMPLES_CAP;
+      // A cut that kept nothing, such as one emoji with room for half of it, adds no example.
+      if (text.trim() === "") continue;
     } else {
       total += text.length;
     }

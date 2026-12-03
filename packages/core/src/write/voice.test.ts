@@ -100,4 +100,14 @@ describe("readVoiceExamples", () => {
     const result = await readVoiceExamples(repo, ["notes/a.md"]);
     expect(result.examples[0]?.text).toBe("a".repeat(VOICE_EXAMPLES_CAP - 1));
   });
+
+  it("adds no empty example when the cut keeps nothing", async () => {
+    await writeFile(join(repo, "notes/a.md"), "a".repeat(VOICE_EXAMPLES_CAP - 1));
+    await writeFile(join(repo, "notes/b.md"), "🪨 rocks");
+    const result = await readVoiceExamples(repo, ["notes/a.md", "notes/b.md"]);
+    expect(result.examples.map((example) => example.path)).toEqual(["notes/a.md"]);
+    expect(result.warnings).toEqual([
+      'Voice examples are capped at 8000 characters: "notes/b.md" was cut.',
+    ]);
+  });
 });
