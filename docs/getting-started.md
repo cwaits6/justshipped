@@ -2,7 +2,7 @@
 
 This page takes you from nothing to a release bundle, then to AI-written text, the studio, and CI. The examples use the invented habit tracker **Pebble** (`example/pebble`, `https://pebble.example.com`).
 
-> **Status: in development.** The `justshipped` package on npm is not a working version yet. Until the first release, build it from a checkout of this repository (`bun install`, then `bun run build`) and, wherever this page says `npx justshipped` or `justshipped`, run `node <checkout>/packages/cli/dist/justshipped.js` in your own repository. See [Contributing](../README.md#contributing).
+> **Status: in development.** Just Shipped is not published to npm yet: today `npx justshipped` only prints a notice. Until the first release, build the CLI from a checkout of this repository (`bun install`, then `bun run build`) and, wherever this page says `npx justshipped` or `justshipped`, run `node <checkout>/packages/cli/dist/justshipped.js` in your own repository. [Before the first release](../README.md#before-the-first-release) in the README has the exact commands.
 
 ## What you need
 
@@ -91,7 +91,7 @@ model:
 
 **A local model.** `provider: ollama` talks to Ollama on `http://localhost:11434` and needs no key. Set `model.write_model` and `model.classify_model` to models you have pulled.
 
-With no key and no provider, a run is rules-only and says so once. After a run with a model, the CLI prints the tokens each stage used and an estimated cost.
+With no key and no provider, a run is rules-only and says so once. A provider named in the config whose key is missing is an error (exit 5); `--no-ai` always runs rules only. After a run with a model, the CLI prints the tokens each stage used and an estimated cost.
 
 Tell the model how you sound under `voice` (tone, rules, banned words, a glossary, and files of past notes you like): see [`voice`](config.md#voice).
 
@@ -116,7 +116,7 @@ Targets cover forge Releases, a pull request, a folder, a zip, a webhook, a prog
 
 ## Run it in CI
 
-In CI, AI needs a provider key stored as a secret. Without one, runs are rules-only.
+In CI, AI needs a provider key stored as a secret. Without one, and with no `model.provider` in the config, runs are rules-only. A config that names a provider whose key is missing fails with exit 5; pass `--no-ai` for a rules-only run.
 
 - GitHub Actions: [GitHub Action](action.md) and the complete workflows in [`examples/workflows/`](../examples/workflows/).
 - GitLab: [GitLab CI/CD](gitlab.md).

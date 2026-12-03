@@ -13,11 +13,27 @@ Dev notes in. Changelog and social posts out.</p>
 
 Just Shipped turns the commits, pull requests, and tickets in a release into material regular people can read: a plain-language changelog, a longer post for big releases, social posts per channel, App Store and Play "What's New" text, a feed, and branded images. Everything lands in a **release bundle**, a folder of plain files you review before anything goes public. It runs as a CLI, in any CI, and as a local web studio. It is open source (Apache 2.0), you bring your own AI key or use none, and it only ever drafts: it never posts to a social network live.
 
-> **Status: in development.** The `justshipped` package on npm is not a working version yet. Until the first release, run it from a checkout of this repository: see [Contributing](#contributing).
+> **Status: in development.** Just Shipped is not published to npm yet: today `npx justshipped` only prints a notice. Until the first release, use it from source as shown under [Before the first release](#before-the-first-release), and type `justshipped` wherever this page says `npx justshipped`.
 
 ## Quick start
 
 You need Node 22 or newer and a git repository with at least one release tag (`v1.2.0` or `1.2.0`).
+
+### Before the first release
+
+Build the CLI once from this repository (this needs [Bun](https://bun.sh) 1.3 or newer), then make `justshipped` run it:
+
+```sh
+git clone https://github.com/cwaits6/justshipped.git
+cd justshipped
+bun install
+bun run build
+alias justshipped="node $PWD/packages/cli/dist/justshipped.js"
+```
+
+The alias lasts for this shell; the bundle it runs, `packages/cli/dist/justshipped.js`, is the same file `npx justshipped` will run once the package is published. Then `cd` into your own repository and run the steps below with `justshipped` in place of `npx justshipped`.
+
+### Steps
 
 **1. See your latest release, with no AI and no key.** The first command writes nothing; the second writes the bundle.
 
@@ -35,9 +51,9 @@ The run lists every change, who it is for, and what decided that, then writes `r
 ANTHROPIC_API_KEY=... npx justshipped generate
 ```
 
-`OPENAI_API_KEY`, `GOOGLE_GENERATIVE_AI_API_KEY` and `OPENROUTER_API_KEY` work the same way. No key? Set `model.provider: claude-code` in `justshipped.config.yaml` to use the Claude Code CLI on your computer with your own Claude subscription, or `ollama` for a local model. With nothing set, the run uses rules only and says so once.
+`OPENAI_API_KEY`, `GOOGLE_GENERATIVE_AI_API_KEY` and `OPENROUTER_API_KEY` work the same way. No key? Set `model.provider: claude-code` in `justshipped.config.yaml` to use the Claude Code CLI on your computer with your own Claude subscription, or `ollama` for a local model. With no key and no provider set, the run uses rules only and says so once.
 
-**3. Run it in GitHub Actions.** AI in CI needs a provider key stored as a repository secret; without one the run is rules-only.
+**3. Run it in GitHub Actions.** AI in CI needs a provider key stored as a repository secret. Without one, and with no `model.provider` in your config, the run is rules-only; a config that names a provider whose key is missing fails with exit 5 (add `--no-ai` to `args` for a rules-only run).
 
 ```yaml
       - uses: actions/checkout@v7
