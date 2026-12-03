@@ -2,8 +2,11 @@
 import process from "node:process";
 import { ExitCode } from "@justshipped/core";
 import pkg from "../package.json" with { type: "json" };
+import { doctorCommand } from "./doctor";
 import { previewCommand, shipCommand } from "./flow";
 import { type CommandResult, type GenerateEnv, generateCommand } from "./generate";
+import { initCommand } from "./init";
+import { pluginsCommand } from "./plugins";
 import { publishCommand } from "./publish";
 import { renderCommand } from "./render";
 import { studioCommand } from "./studio";
@@ -35,6 +38,9 @@ const BUILT: Partial<
   preview: previewCommand,
   ship: shipCommand,
   publish: publishCommand,
+  init: initCommand,
+  doctor: doctorCommand,
+  plugins: pluginsCommand,
 };
 
 function help(env: ColorEnv): string {
