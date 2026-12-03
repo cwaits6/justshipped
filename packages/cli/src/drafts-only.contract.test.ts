@@ -40,6 +40,11 @@ interface Service {
   origin: string;
   /** Every write the service may be sent, as `METHOD /path`. Anything else fails. */
   writes: RegExp[];
+  /**
+   * Every key a request body (or a write's query) may hold, compared without `_`, `-` or case.
+   * Any other key fails, so a field the service adds is looked at before it is let through.
+   */
+  allowed: string[];
   /** Body keys that publish or schedule on this service, besides the common ones. */
   forbidden?: string[];
   /** What a write must carry to be saved as a draft; services with no such field need none. */
@@ -47,7 +52,7 @@ interface Service {
   respond: (sent: Sent, next: () => number) => unknown;
 }
 
-/** Keys that publish, schedule or queue a post on some service, compared without `_` or case. */
+/** Keys that publish, schedule or queue a post on some service, compared without `_`, `-` or case. */
 const FORBIDDEN = [
   "schedule",
   "scheduled",
@@ -76,6 +81,20 @@ const at = (value: unknown, ...path: string[]): unknown =>
 
 const SERVICES: Record<string, Service> = {
   buffer: {
+    allowed: [
+      "query",
+      "variables",
+      "input",
+      "id",
+      "text",
+      "channelId",
+      "schedulingType",
+      "mode",
+      "saveToDraft",
+      "assets",
+      "image",
+      "url",
+    ],
     settings: { channels: { x: "buffer-x", bluesky: "buffer-bluesky" } },
     keyEnv: "BUFFER_API_KEY",
     origin: "https://api.buffer.com",
@@ -92,6 +111,7 @@ const SERVICES: Record<string, Service> = {
     },
   },
   mixpost: {
+    allowed: ["accounts", "versions", "account_id", "is_original", "content", "body", "media"],
     settings: {
       host: "https://mixpost.pebble.example.com/mixpost",
       workspace: "ws1",
@@ -105,6 +125,21 @@ const SERVICES: Record<string, Service> = {
     respond: (sent, next) => (sent.method === "POST" ? { uuid: `m${next()}` } : {}),
   },
   postiz: {
+    allowed: [
+      "type",
+      "date",
+      "shortLink",
+      "tags",
+      "posts",
+      "integration",
+      "id",
+      "value",
+      "content",
+      "image",
+      "settings",
+      "__type",
+      "who_can_reply_post",
+    ],
     settings: { channels: { x: "int-x", bluesky: "int-bluesky" } },
     keyEnv: "POSTIZ_API_KEY",
     origin: "https://api.postiz.com",
@@ -122,6 +157,20 @@ const SERVICES: Record<string, Service> = {
     },
   },
   publer: {
+    allowed: [
+      "bulk",
+      "state",
+      "posts",
+      "networks",
+      "accounts",
+      "id",
+      "type",
+      "text",
+      "media",
+      "twitter",
+      "bluesky",
+      "post",
+    ],
     settings: { workspace_id: "ws1", channels: { x: "acc-x", bluesky: "acc-bluesky" } },
     keyEnv: "PUBLER_API_KEY",
     origin: "https://app.publer.com",
@@ -143,6 +192,7 @@ const SERVICES: Record<string, Service> = {
     },
   },
   typefully: {
+    allowed: ["platforms", "x", "bluesky", "enabled", "posts", "text", "media_ids", "draft_title"],
     settings: { social_set_id: "set1", channels: { x: "x", bluesky: "bluesky" } },
     keyEnv: "TYPEFULLY_API_KEY",
     origin: "https://api.typefully.com",
@@ -160,14 +210,20 @@ const SERVICES: Record<string, Service> = {
 /** Every way the recorded requests could publish, schedule, or reach somewhere else. */
 function violations(service: Service, requests: readonly Sent[]): string[] {
   const found: string[] = [];
-  const forbidden = new Set([...FORBIDDEN, ...(service.forbidden ?? [])]);
-  const normal = (key: string) => key.replace(/_/g, "").toLowerCase();
+  const normal = (key: string) => key.replace(/[_-]/g, "").toLowerCase();
+  const forbidden = new Set([...FORBIDDEN, ...(service.forbidden ?? [])].map(normal));
+  const allowed = new Set(service.allowed.map(normal));
+  /** A forbidden key, else one the service does not list: a new field fails until it is listed. */
+  const check = (key: string, what: string) => {
+    if (forbidden.has(normal(key))) found.push(`${what} ${key}`);
+    else if (!allowed.has(normal(key))) found.push(`${what} ${key}, which is not listed`);
+  };
   const scan = (value: unknown, where: string): void => {
     if (Array.isArray(value)) {
       for (const entry of value) scan(entry, where);
     } else if (typeof value === "object" && value !== null) {
       for (const [key, entry] of Object.entries(value)) {
-        if (forbidden.has(normal(key))) found.push(`${where}: the key ${key}`);
+        check(key, `${where}: the key`);
         scan(entry, where);
       }
     }
@@ -176,7 +232,8 @@ function violations(service: Service, requests: readonly Sent[]): string[] {
     const name = `${sent.method} ${sent.url.pathname}`;
     if (sent.url.origin !== service.origin) found.push(`${name}: sent to ${sent.url.origin}`);
     for (const key of sent.url.searchParams.keys()) {
-      if (forbidden.has(normal(key))) found.push(`${name}: the query key ${key}`);
+      if (sent.method !== "GET") check(key, `${name}: the query key`);
+      else if (forbidden.has(normal(key))) found.push(`${name}: the query key ${key}`);
     }
     scan(sent.body, name);
     if (sent.method === "GET") continue;
@@ -362,6 +419,9 @@ describe("the drafts-only contract", () => {
     for (const bad of [
       sent("POST", drafts, { ...text, publish_at: "now" }),
       sent("POST", drafts, { ...text, options: [{ scheduledAt: "2026-05-05T09:00:00Z" }] }),
+      sent("POST", drafts, { ...text, "publish-at": "now" }),
+      sent("POST", drafts, { ...text, publish_date: "2026-05-05" }),
+      sent("POST", `${drafts}?go_live=1`, text),
       sent("POST", `${drafts}/d1/publish`, {}),
       sent("POST", `${drafts}?schedule_now=1`, text),
       sent("POST", "https://pebble.example.com/v2/social-sets/set1/drafts", text),
@@ -374,6 +434,13 @@ describe("the drafts-only contract", () => {
     expect(violations(publer, [sent("POST", schedule, { bulk: { state: "scheduled" } })])).toEqual([
       "POST /api/v1/posts/schedule: not marked as a draft",
     ]);
+    // A field no fixture sends fails even when no list names it as publishing.
+    const mixpost = "https://mixpost.pebble.example.com/mixpost/api/ws1/posts";
+    expect(
+      violations(SERVICES.mixpost as Service, [
+        sent("POST", mixpost, { accounts: [1], scheduledFor: "2026-05-05T09:00:00Z" }),
+      ]),
+    ).toEqual(["POST /mixpost/api/ws1/posts: the key scheduledFor, which is not listed"]);
     expect(
       violations(SERVICES.buffer as Service, [
         sent("POST", "https://api.buffer.com", { query: "", variables: { input: { text: "x" } } }),
