@@ -33,7 +33,10 @@ describe("bundles", () => {
     await mkdir(join(studio.cwd, "releases", "notes"));
     await writeFile(
       join(studio.dir, "published.json"),
-      JSON.stringify({ webhook: { at: "2026-03-03T08:00:00.000Z", links: [], ids: {} } }),
+      JSON.stringify({
+        schemaVersion: 1,
+        targets: { webhook: { publishedAt: "2026-03-03T08:00:00.000Z", links: [], ids: {} } },
+      }),
     );
     const response = await studio.app.request("/api/bundles");
     expect(response.status).toBe(200);

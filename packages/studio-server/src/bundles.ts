@@ -6,17 +6,21 @@ import {
   assertNoSecrets,
   bundleFolderName,
   detectEdits,
+  PUBLISHED_JSON,
+  type PublishedTargets,
+  parsePublished,
+  publishedText,
   readBundle,
   safeJoin,
   writeBundle,
 } from "@justshipped/core";
 import type { ReleaseBundle } from "@justshipped/sdk";
-import { z } from "zod";
 import { HttpError } from "./errors";
 import type { Studio } from "./studio";
 
 const RELEASE_JSON = "release.json";
-export const PUBLISHED_JSON = "published.json";
+
+export { PUBLISHED_JSON };
 /** Larger text files are left out of the detail response and refused as an edit. */
 export const MAX_TEXT_BYTES = 2 * 1024 * 1024;
 
@@ -32,16 +36,11 @@ export interface LocatedBundle {
   bundle: ReleaseBundle;
 }
 
-/** What each target last published for this bundle, keyed by target id. */
-export const Published = z.record(
-  z.string(),
-  z.object({
-    at: z.string(),
-    links: z.array(z.object({ label: z.string(), url: z.string() })).default([]),
-    ids: z.record(z.string(), z.string()).default({}),
-  }),
-);
-export type Published = z.infer<typeof Published>;
+/**
+ * What each target last published for this bundle, keyed by target id. The file is the one
+ * `justshipped publish` and `ship` write, so a draft made in either place is updated by both.
+ */
+export type Published = PublishedTargets;
 
 function isMissing(error: unknown): boolean {
   return error instanceof Error && "code" in error && error.code === "ENOENT";
@@ -262,8 +261,7 @@ export async function readPublished(dir: string): Promise<Published> {
   }
   if (!file.exists) return {};
   try {
-    const parsed = Published.safeParse(JSON.parse(await readFile(file.path, "utf8")));
-    return parsed.success ? parsed.data : {};
+    return parsePublished(await readFile(file.path, "utf8"));
   } catch {
     return {};
   }
@@ -277,7 +275,7 @@ export async function writePublished(dir: string, published: Published): Promise
   const { path } = await bundleFile(dir, PUBLISHED_JSON);
   const temp = `${path}.${crypto.randomUUID()}.tmp`;
   try {
-    await writeFile(temp, `${JSON.stringify(published, null, 2)}\n`);
+    await writeFile(temp, publishedText(published));
     await rename(temp, path);
   } catch (error) {
     await rm(temp, { force: true }).catch(() => {});

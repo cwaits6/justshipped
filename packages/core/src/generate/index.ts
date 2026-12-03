@@ -26,9 +26,14 @@ export {
 } from "./preview";
 export {
   PUBLISHED_JSON,
+  type PublishedEntry,
+  type PublishedTargets,
   type PublishTargetsOptions,
+  parsePublished,
+  publishedText,
   publishTargets,
   type TargetOutcome,
+  withoutSecrets,
 } from "./publish";
 export {
   GITHUB_RELEASE_TARGET,

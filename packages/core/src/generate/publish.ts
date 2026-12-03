@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { readFile, writeFile } from "node:fs/promises";
+import { readFile, rename, rm, writeFile } from "node:fs/promises";
 import type { Config, Ctx, TargetPlugin } from "@justshipped/sdk";
 import { readBundle, safeJoin } from "../bundle";
+import { looksLikeSecret } from "../bundle/secrets";
 import { ConfigError } from "../config";
 import { type LoadPlugin, resolvePluginEntry } from "../plugins/resolve";
 import { TargetError } from "./errors";
@@ -45,12 +46,19 @@ export interface TargetOutcome {
   ids?: Record<string, string>;
 }
 
+/** What one target recorded in `published.json`. */
+export interface PublishedEntry {
+  publishedAt: string;
+  links: { label: string; url: string }[];
+  ids: Record<string, string>;
+}
+
+/** The targets `published.json` holds, keyed by target id. */
+export type PublishedTargets = Record<string, PublishedEntry>;
+
 interface PublishedFile {
   schemaVersion: 1;
-  targets: Record<
-    string,
-    { publishedAt: string; links: { label: string; url: string }[]; ids: Record<string, string> }
-  >;
+  targets: PublishedTargets;
 }
 
 /**
@@ -129,10 +137,12 @@ export async function publishTargets(options: PublishTargetsOptions): Promise<Ta
         });
         continue;
       }
-      const { links, ids } = await plugin.publish(ctx, { dir }, settings as never);
+      const { links, ids } = withoutSecrets(await plugin.publish(ctx, { dir }, settings as never));
       outcomes.push({ id, plugin: plugin.id, links, ids });
       // Written after each target, so a later target's failure keeps what was already sent.
-      await record(dir, id, { publishedAt: options.now().toISOString(), links, ids });
+      const targets = await readPublished(dir);
+      targets[id] = { publishedAt: options.now().toISOString(), links, ids };
+      await writeFileAtomic(safeJoin(dir, PUBLISHED_JSON), publishedText(targets));
     } catch (error) {
       const reason = error instanceof Error ? error.message : String(error);
       throw new TargetError(`Target "${id}" failed: ${reason}`, { cause: error });
@@ -145,11 +155,30 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-/** The targets `published.json` holds, each with string ids only; none when it cannot be read. */
-async function readPublished(dir: string): Promise<PublishedFile["targets"]> {
+/**
+ * A target's links and ids without any shaped like a credential: a plugin, an exec program
+ * above all, may hand back a signed URL. Such a value is neither stored nor shown.
+ */
+export function withoutSecrets(result: {
+  links: readonly { label: string; url: string }[];
+  ids: Readonly<Record<string, string>>;
+}): Pick<PublishedEntry, "links" | "ids"> {
+  return {
+    links: result.links.filter((link) => !looksLikeSecret(`${link.label}\n${link.url}`)),
+    ids: Object.fromEntries(
+      Object.entries(result.ids).filter(([key, value]) => !looksLikeSecret(`${key}\n${value}`)),
+    ),
+  };
+}
+
+/**
+ * The targets a `published.json` text holds, each with string ids and well-formed links only;
+ * none when it cannot be read. The CLI and the studio both read the file through this.
+ */
+export function parsePublished(text: string): PublishedTargets {
   let targets: unknown;
   try {
-    const file: unknown = JSON.parse(await readFile(safeJoin(dir, PUBLISHED_JSON), "utf8"));
+    const file: unknown = JSON.parse(text);
     targets = isRecord(file) ? file.targets : undefined;
   } catch {
     return {};
@@ -163,20 +192,39 @@ async function readPublished(dir: string): Promise<PublishedFile["targets"]> {
         Object.entries(isRecord(entry.ids) ? entry.ids : {}).filter(
           ([, value]) => typeof value === "string",
         ),
+      ) as Record<string, string>;
+      const links = (Array.isArray(entry.links) ? entry.links : []).filter(
+        (link): link is PublishedEntry["links"][number] =>
+          isRecord(link) && typeof link.label === "string" && typeof link.url === "string",
       );
-      return [[id, { ...entry, ids }]];
+      const publishedAt = typeof entry.publishedAt === "string" ? entry.publishedAt : "";
+      return [[id, { publishedAt, links, ids }]];
     }),
-  ) as PublishedFile["targets"];
+  );
 }
 
-async function record(
-  dir: string,
-  id: string,
-  entry: PublishedFile["targets"][string],
-): Promise<void> {
-  const path = safeJoin(dir, PUBLISHED_JSON);
-  const targets = await readPublished(dir);
-  targets[id] = entry;
+/** The text of a `published.json` that holds `targets`. */
+export function publishedText(targets: PublishedTargets): string {
   const file: PublishedFile = { schemaVersion: 1, targets };
-  await writeFile(path, `${JSON.stringify(file, null, 2)}\n`);
+  return `${JSON.stringify(file, null, 2)}\n`;
+}
+
+async function readPublished(dir: string): Promise<PublishedTargets> {
+  try {
+    return parsePublished(await readFile(safeJoin(dir, PUBLISHED_JSON), "utf8"));
+  } catch {
+    return {};
+  }
+}
+
+/** Written beside and renamed into place, so a crash never leaves half a file. */
+async function writeFileAtomic(path: string, text: string): Promise<void> {
+  const temp = `${path}.${crypto.randomUUID()}.tmp`;
+  try {
+    await writeFile(temp, text);
+    await rename(temp, path);
+  } catch (error) {
+    await rm(temp, { force: true }).catch(() => {});
+    throw error;
+  }
 }

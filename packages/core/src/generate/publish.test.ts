@@ -204,4 +204,17 @@ describe("publishTargets and the ids of an earlier run", () => {
     await run([{ plugin: "pebble-drafts" }]);
     expect(seen).toEqual([{}]);
   });
+
+  it("keeps a link or id shaped like a secret out of published.json and the outcome", async () => {
+    const token = `ghp_${"a1B2".repeat(6)}`;
+    const outcomes = await publish([{ plugin: "pebble-folder", id: "signed", place: token }]);
+    expect(outcomes).toEqual([{ id: "signed", plugin: "pebble-folder", links: [], ids: {} }]);
+    const file = await readFile(join(dir, PUBLISHED_JSON), "utf8");
+    expect(file).not.toContain(token);
+    expect(JSON.parse(file).targets.signed).toEqual({
+      publishedAt: "2026-05-04T12:00:00.000Z",
+      links: [],
+      ids: {},
+    });
+  });
 });

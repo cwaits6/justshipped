@@ -60,11 +60,15 @@ describe("targets", () => {
       links: [{ label: "Draft", url: "https://pebble.example.com/drafts/7" }],
       ids: { bluesky: "draft-7" },
     });
+    // The same file `justshipped publish` and `ship` read and write.
     expect(JSON.parse(await readFile(join(studio.dir, "published.json"), "utf8"))).toEqual({
-      drafts: {
-        at: "2026-03-03T08:00:00.000Z",
-        links: [{ label: "Draft", url: "https://pebble.example.com/drafts/7" }],
-        ids: { bluesky: "draft-7" },
+      schemaVersion: 1,
+      targets: {
+        drafts: {
+          publishedAt: "2026-03-03T08:00:00.000Z",
+          links: [{ label: "Draft", url: "https://pebble.example.com/drafts/7" }],
+          ids: { bluesky: "draft-7" },
+        },
       },
     });
     // Not a generated file: a regeneration must never remove it as stale.
@@ -109,7 +113,8 @@ describe("targets", () => {
     };
     expect(await published.json()).toEqual(kept);
     expect(JSON.parse(await readFile(join(studio.dir, "published.json"), "utf8"))).toEqual({
-      drafts: { at: "2026-03-03T08:00:00.000Z", ...kept },
+      schemaVersion: 1,
+      targets: { drafts: { publishedAt: "2026-03-03T08:00:00.000Z", ...kept } },
     });
   });
 
