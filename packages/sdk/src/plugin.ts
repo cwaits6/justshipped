@@ -13,7 +13,7 @@ export interface Logger {
 
 export interface Ctx {
   logger: Logger;
-  /** fetch with retry and backoff that honors 429 Retry-After. */
+  /** The fetch to use for every request, so tests can inject a recording one. It does not retry: handle 429 and other failures yourself. */
   fetch: typeof fetch;
   /** Reads an env var by name. Values must never be logged or written to a bundle. */
   env(name: string): string | undefined;

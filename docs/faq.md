@@ -1,0 +1,58 @@
+# FAQ
+
+**Do I need an AI key?**
+No. `--no-ai`, or having no key and no `model.provider` in your config, gives rules-only output: a usable changelog built from your conventional commits. A model adds grouping, plain-language writing in your voice, and the longer post.
+
+**Which models can I use?**
+Anthropic (the default), OpenAI, Google, OpenRouter, Ollama, any endpoint that serves the OpenAI Responses API (`provider: openai` with `base_url`), and `claude-code`, which uses the Claude Code CLI on your computer with your own Claude subscription. See [Getting started](getting-started.md#add-a-model).
+
+**How do I get AI output in GitHub Actions?**
+Store a provider key as a repository secret and pass it as an environment variable, for example `ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}`. Without a key the run is rules-only and exits 0, unless your config names a `model.provider`: then a missing key is an error (exit 5). `claude-code` is for local runs.
+
+**It says "Cannot tell the version".**
+`HEAD` is not on a release tag. Pass `--to <tag>` for a tagged release, `--version <v>` to name one yourself, or set [`release.version_source`](config.md#release).
+
+**Will it post to my social accounts?**
+No. Scheduler targets only create drafts or posts waiting for approval. Nothing is ever posted or scheduled. See [Security](security.md#drafts-only).
+
+**I edited a file. Will the next run overwrite it?**
+No. Edited files are detected by hash and kept, and the run tells you which. `--fresh` discards edits and overrides.
+
+**Does it replace my `CHANGELOG.md` or my release tool?**
+No. release-please, Changesets and semantic-release keep doing what they do. Just Shipped reads their notes as background and writes the public-facing material beside them.
+
+**Does it commit to my default branch?**
+No. During a preview the bundle's text lives on its own branch, `justshipped/<version>`, which is deleted after the ship. To keep bundles in the repository, send them there yourself with a `pull-request` or `folder` target.
+
+**Does it work in a monorepo?**
+Yes. Give each app a config with `release.tag_pattern` (such as `web@*`) and `release.paths`, and pass it with `--config`.
+
+**We deploy continuously and have no tags.**
+Supported: each release covers everything since the last shipped release, and versions are dates. See [Release flow](release-flow.md#untagged-releases).
+
+**What about pre-releases?**
+A pre-release is compared with the previous tag of any kind, is flagged in the bundle, and skips social and store outputs unless you turn them on.
+
+**How are security fixes handled?**
+They are folded into one fixed line and their details are never sent to the writing model. See [Security](security.md#security-changes-and-embargoes).
+
+**How do I hold a change back?**
+Label its pull request `release:embargo`. It stays out of every written output until the label is removed; `release.json` still records it ([Outputs](outputs.md#changes-items-and-lines)). `release:skip` excludes a change for good, and `release:public` forces one in.
+
+**What does a run cost?**
+After a run with a model the CLI prints the tokens each stage used and an estimated cost, and the preview comment shows it too. `model.max_tokens` sets a token budget for a run: it is checked before each model call, and once it is reached the remaining stages run by rules.
+
+**Is my code sent to the model?**
+Not by default. Titles, bodies and paths are sent; diffs only with `model.send_diffs`. See [Security](security.md#what-is-sent-to-a-model).
+
+**Which hosts are supported?**
+GitHub, GitLab, Gitea and Forgejo as sources and Release targets, and Linear for tickets. The preview comment and bundle branch flow is for GitHub; elsewhere use `generate` and `publish`.
+
+**Can I write my own source or target?**
+Yes, in TypeScript or as a program in any language. See the [plugin guide](plugins.md).
+
+**Do I need a browser installed?**
+Only for optional screenshots. Images from templates need nothing extra.
+
+**Something is not working.**
+Run `justshipped doctor`. It checks git, the config, keys, sources, targets and the renderer, and names what is missing.

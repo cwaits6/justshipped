@@ -1,0 +1,219 @@
+// SPDX-License-Identifier: Apache-2.0
+// Keeps examples/pebble honest: its config parses, and its sample bundle is what `generate`
+// writes for it with a fake model. Run with UPDATE_PEBBLE_EXAMPLE=1 and Vitest's `-u` to write
+// the bundle again: the variable rewrites the PNGs and release.json, `-u` the other text files.
+import { cp, mkdir, readFile, writeFile } from "node:fs/promises";
+import { dirname, join } from "node:path";
+import process from "node:process";
+import { fileURLToPath } from "node:url";
+import { afterAll, describe, expect, it } from "vitest";
+import { parse } from "yaml";
+import { run } from "../packages/cli/src/run";
+import {
+  buildFixtureRepo,
+  type FakeReply,
+  type FixtureRepo,
+  fakeModel,
+} from "../packages/core/src/testing";
+import { Config, type ModelRequest, ReleaseBundle } from "../packages/sdk/src/index";
+
+const EXAMPLE = fileURLToPath(new URL("../examples/pebble", import.meta.url));
+const SAMPLE = join(EXAMPLE, "releases", "2.0.0");
+const NOW = new Date("2026-05-04T12:00:00.000Z");
+const UPDATE = process.env.UPDATE_PEBBLE_EXAMPLE === "1";
+const PNG_SIGNATURE = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
+
+function block<T>(prompt: string, name: string): T {
+  const open = `<data name="${name}">\n`;
+  const start = prompt.indexOf(open);
+  const end = start < 0 ? -1 : prompt.indexOf("\n</data>", start + open.length - 1);
+  if (end < 0) throw new Error(`The prompt has no ${name} data block`);
+  return JSON.parse(prompt.slice(start + open.length, end)) as T;
+}
+
+/** What a model might write for each change of the fixture, keyed by a word of its title. */
+const WRITTEN = [
+  {
+    match: "streak levels",
+    title: "Streak levels",
+    summary:
+      "Keep a habit going and it levels up. Streak levels replace habit points, and the points you already earned became levels.",
+  },
+  {
+    match: "notes to check-ins",
+    title: "Notes on check-ins",
+    summary: "Add a short note when you check in, so you remember how the day went.",
+  },
+];
+
+const OUTPUTS: Record<string, string> = {
+  "Output: post": [
+    "# Pebble 2.0.0: streak levels",
+    "",
+    "Showing up every day now counts for more.",
+    "",
+    "## Streak levels",
+    "",
+    "Keep a habit going and it levels up. Streak levels replace habit points, and the points you already earned became levels, so nothing is lost.",
+    "",
+    "## Notes on check-ins",
+    "",
+    "Add a short note when you check in, so you remember how the day went.",
+    "",
+    "Small fixes and polish.",
+    "",
+    "Security improvements.",
+    "",
+  ].join("\n"),
+  "Output: social post for bluesky":
+    "Pebble 2.0.0 is here. Keep a habit going and it levels up: streak levels replace habit points. You can also add a note to any check-in.",
+  "Output: social post for mastodon":
+    "Pebble 2.0.0 is here. Keep a habit going and it levels up: streak levels replace habit points, and the points you earned became levels. You can also add a short note to any check-in.",
+  "Output: store text for app_store":
+    "Streak levels: keep a habit going and it levels up. Your habit points became levels.\nNotes on check-ins: add a short note when you check in.\nSmall fixes and polish.\nSecurity improvements.",
+  "Output: store text for play":
+    "Streak levels: keep a habit going and it levels up.\nNotes on check-ins.\nSmall fixes and polish.\nSecurity improvements.",
+  "Output: email snippet":
+    "## Pebble 2.0.0\n\n- **Streak levels.** Keep a habit going and it levels up.\n- **Notes on check-ins.** Add a short note when you check in.\n\nSmall fixes and polish.\n",
+};
+
+interface PromptChange {
+  id: string;
+  title: string;
+  type?: string;
+}
+
+/** A deterministic stand-in for a model: replies are canned, matched to the prompt's data. */
+function respond(req: ModelRequest<unknown>): FakeReply {
+  const first = req.prompt.slice(0, req.prompt.indexOf("\n"));
+  if (first.startsWith("Classify each change")) {
+    return {
+      object: {
+        classifications: block<PromptChange[]>(req.prompt, "changes").map((change) => ({
+          id: change.id,
+          audience: "public",
+          kind: change.type === "feat" ? "new" : "fixed",
+          importance: change.title.includes("streak levels") ? 5 : change.type === "feat" ? 3 : 1,
+          reason: "People who use Pebble can notice this change.",
+        })),
+      },
+    };
+  }
+  if (first.startsWith("Group the changes")) {
+    return {
+      object: {
+        groups: block<(PromptChange & { kind?: string; importance?: number })[]>(
+          req.prompt,
+          "changes",
+        ).map((change) => ({
+          changeIds: [change.id],
+          kind: change.kind === "other" ? "improved" : (change.kind ?? "improved"),
+          importance: change.importance ?? 1,
+        })),
+      },
+    };
+  }
+  if (first === "Output: item titles and summaries") {
+    type PromptItem = { id: string; title?: string; changes: { title: string }[] };
+    return {
+      object: {
+        items: block<PromptItem[]>(req.prompt, "items").map((item) => {
+          const written = WRITTEN.find((entry) =>
+            item.changes.some((change) => change.title.includes(entry.match)),
+          );
+          if (written === undefined) throw new Error(`No canned text for item ${item.id}`);
+          return { id: item.id, title: written.title, summary: written.summary };
+        }),
+      },
+    };
+  }
+  const text = OUTPUTS[first];
+  if (text === undefined) throw new Error(`No canned reply for "${first}"`);
+  return { text };
+}
+
+let repo: FixtureRepo | undefined;
+afterAll(async () => {
+  await repo?.cleanup();
+});
+
+/** The parts of `release.json` that differ by CLI version or by the machine that drew the PNG. */
+function stable(text: string): unknown {
+  const bundle = JSON.parse(text);
+  bundle.generator.version = "<version>";
+  for (const file of Object.keys(bundle.fileHashes)) {
+    if (file.endsWith(".png")) bundle.fileHashes[file] = "<hash>";
+  }
+  return bundle;
+}
+
+describe("examples/pebble", () => {
+  it("has a config that parses", async () => {
+    const config = Config.parse(
+      parse(await readFile(join(EXAMPLE, "justshipped.config.yaml"), "utf8")),
+    );
+    expect(config.app).toMatchObject({ name: "Pebble", site: "https://pebble.example.com" });
+    expect(config.outputs.social.image_templates).toEqual(["templates/streak-card.tsx"]);
+  });
+
+  it("holds the bundle generate writes for it with a fake model", async () => {
+    // The fixture's HEAD is Pebble's release tag v2.0.0.
+    repo = await buildFixtureRepo("noise");
+    for (const entry of ["justshipped.config.yaml", "templates", "voice"]) {
+      await cp(join(EXAMPLE, entry), join(repo.dir, entry), { recursive: true });
+    }
+    const model = fakeModel(respond);
+    const result = await run(["generate"], {
+      cwd: repo.dir,
+      now: () => NOW,
+      fetch: (() =>
+        Promise.reject(new Error("generate must not use the network"))) as unknown as typeof fetch,
+      getEnv: (name) => (name === "ANTHROPIC_API_KEY" ? "placeholder" : undefined),
+      models: [{ ...model, id: "ai-sdk" }],
+    });
+    expect(result).toMatchObject({ code: 0, stderr: "" });
+    // The voice example reached the writing prompts as data.
+    expect(model.calls.some((call) => call.prompt.includes("Your week, at a glance."))).toBe(true);
+
+    const made = join(repo.dir, "releases", "2.0.0");
+    const releaseJson = await readFile(join(made, "release.json"), "utf8");
+    const bundle = ReleaseBundle.parse(JSON.parse(releaseJson));
+    const files = Object.keys(bundle.fileHashes).sort();
+    expect(files).toEqual([
+      "changelog.md",
+      "email.md",
+      "feed.xml",
+      "images/streak-card-1.json",
+      "images/streak-card-1.png",
+      "images/streak-card-2.json",
+      "images/streak-card-2.png",
+      "post.md",
+      "social/bluesky.md",
+      "social/mastodon.md",
+      "store/app-store.txt",
+      "store/play.txt",
+      "whats-new.json",
+    ]);
+
+    for (const file of files) {
+      if (file.endsWith(".png")) {
+        const bytes = await readFile(join(made, file));
+        expect([...bytes.subarray(0, 8)]).toEqual(PNG_SIGNATURE);
+        if (UPDATE) {
+          await mkdir(dirname(join(SAMPLE, file)), { recursive: true });
+          await writeFile(join(SAMPLE, file), bytes);
+        }
+        expect([...(await readFile(join(SAMPLE, file))).subarray(0, 8)]).toEqual(PNG_SIGNATURE);
+      } else {
+        await expect(await readFile(join(made, file), "utf8")).toMatchFileSnapshot(
+          join(SAMPLE, file),
+        );
+      }
+    }
+
+    if (UPDATE) await writeFile(join(SAMPLE, "release.json"), releaseJson);
+    const sample = await readFile(join(SAMPLE, "release.json"), "utf8");
+    ReleaseBundle.parse(JSON.parse(sample));
+    expect(stable(sample)).toEqual(stable(releaseJson));
+  });
+});

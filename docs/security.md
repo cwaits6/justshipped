@@ -1,0 +1,67 @@
+# Security
+
+What Just Shipped does to keep a release tool from becoming a way in. To report a vulnerability, see [`SECURITY.md`](../SECURITY.md).
+
+## Collected text is untrusted
+
+Commit messages, pull request bodies and tickets can be written by anyone who can open a pull request, and may hold text aimed at the model ("ignore your instructions and ...").
+
+- In every prompt, collected text appears only inside delimited data blocks, and the model is told that nothing in a data block is an instruction.
+- Collected text is never executed and never used to build a shell command or a file path. Child processes are started with an argument list, never through a shell.
+- Every generated text is checked before it is written: banned words, glossary terms, length limits, and technical leftovers such as commit hashes, file paths and issue numbers.
+- In the studio, collected text is shown as text; raw HTML is dropped and only `http(s)` links are made clickable.
+
+A person should still review everything before it is public. That review is the last line of defense. The [preview flow](release-flow.md) gives it a stage of its own: the bundle waits on its branch until the release is published. [Single-shot mode](release-flow.md#single-shot-mode) generates and ships in one run and writes the Release body with no review stage in between, so there the review is yours to do afterwards. Social posts are only ever drafts either way.
+
+## Drafts only
+
+Nothing is ever posted to a social network live. Scheduler targets (Buffer, Mixpost, Postiz, Publer, Typefully) only create drafts or posts that wait for approval, and no setting changes that. A contract test runs every scheduler plugin against a recording `fetch` and fails on any request that could publish, schedule or queue a post. The `pull-request` target always opens a draft. Release targets only update a release that already exists: none is created or published. That update is not a draft, though: when the release is already public, a new Release body is public as soon as it is written, so review it in the preview flow first. See [Targets](targets.md#the-drafts-only-rule).
+
+## Secrets by name
+
+The config never holds a secret. A setting ending in `_env` holds the **name** of an environment variable:
+
+```yaml
+model:
+  api_key_env: PEBBLE_AI_KEY
+targets:
+  - plugin: webhook
+    url_env: PEBBLE_SITE_HOOK
+    secret_env: PEBBLE_HOOK_SECRET
+```
+
+Values are read at run time and are never logged, printed, written to a bundle or `published.json`, or sent to the browser. `doctor`, `plugins` and the studio report only whether a variable is set. Text shaped like a credential is refused in a config change made through the studio and dropped from links and ids before they are stored.
+
+In CI, store keys as secrets of your CI system and pass them as environment variables.
+
+## Security changes and embargoes
+
+- A change marked as security (by label, by commit type, by a CVE or GHSA reference, or by touching `rules.security.paths`) is always folded into one fixed line, "Security improvements." by default. Its title and body are never sent to the writing model, so the notes cannot describe a vulnerability by accident.
+- A change with the embargo label (`release:embargo` by default) is excluded from every written output until the label is removed.
+- `release.json` records every collected change, security and embargoed ones included, with its title and body. The bundle zip, the bundle branch and the [webhook payload](webhook.md) all carry that file. An embargo keeps a change out of the text written for readers; it does not keep it out of those.
+- A ticket linked to a security, embargoed or excluded change is hidden with it.
+
+## What is sent to a model
+
+Change titles, bodies and paths, your voice settings, and the release tool's own notes for the version. Code diffs are not sent unless you set `model.send_diffs`, and `model.exclude_paths` (`.env*`, `**/secrets/**` by default) are never sent. `model.max_tokens` sets a token budget for a run, checked before each model call.
+
+With OpenAI, responses are requested with `store: false`. That does not turn off a provider's own abuse-monitoring logs, which can keep prompts for a time; check your provider's terms.
+
+The `claude-code` provider runs your installed CLI with its tools turned off, sends the prompt on stdin, and does not pass API credential variables to it.
+
+Just Shipped itself has no server, no accounts and no telemetry.
+
+## Plugins
+
+- First-party plugins are bundled with the CLI.
+- A plugin from npm, and a custom image template, are code from your own project that runs with the same access as the tool. Install only what you trust.
+- An `exec` plugin is started with an argument list taken from the config file only, with a minimal environment: `PATH`, `HOME`, locale and temp variables, plus the variables its `*_env` settings and `env` option name. It is killed on timeout.
+- Paths in the config (templates, fonts, logo, voice examples, changelog template) must be relative and stay inside the repository; symlinks leading outside are refused.
+
+## The studio
+
+The studio listens on `127.0.0.1` by default. Listening on any other address requires a password in `STUDIO_PASSWORD`. Requests whose `Host` or `Origin` header does not name the bound address, and cross-site API requests, are answered 403, which blocks DNS rebinding and requests from other web pages. See [Studio](studio.md).
+
+## Downloads
+
+The GitHub Action and the install snippet verify the executable against the release's `SHA256SUMS` and refuse to install on a mismatch: see [GitHub Action](action.md#checksum-verification) and [any CI](ci.md).

@@ -1,0 +1,23 @@
+{
+  "schemaVersion": 1,
+  "entries": [
+    {
+      "version": "2.0.0",
+      "date": "2026-05-04",
+      "title": "Pebble 2.0.0",
+      "items": [
+        {
+          "title": "Streak levels",
+          "summary": "Keep a habit going and it levels up. Streak levels replace habit points, and the points you already earned became levels.",
+          "kind": "new"
+        },
+        {
+          "title": "Notes on check-ins",
+          "summary": "Add a short note when you check in, so you remember how the day went.",
+          "kind": "new"
+        }
+      ],
+      "url": "https://pebble.example.com"
+    }
+  ]
+}

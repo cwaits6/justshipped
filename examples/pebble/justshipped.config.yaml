@@ -1,0 +1,75 @@
+# Pebble, a habit tracker. An invented app: this file shows every section of the config.
+# Reference: docs/config.md
+app:
+  name: Pebble
+  site: https://pebble.example.com
+  audience: >-
+    People building small daily habits. Most are not technical and read the notes on their
+    phone. They care about what they can do now, not how it was built.
+
+voice:
+  tone: Warm, plain and brief. Like a friend who is glad you showed up today.
+  rules:
+    - Say "you", never "users".
+    - Lead with what the reader can do now.
+    - No exclamation marks.
+  banned_words: [leverage, seamless, robust]
+  # Preferred term: alternatives that must not be used.
+  glossary:
+    check-in: [log entry]
+    streak: [chain]
+  # Past notes whose style the model should match.
+  examples:
+    - voice/1.4.0.md
+
+brand:
+  colors:
+    ink: "#1f2a30"
+    paper: "#f7f3ea"
+    accent: "#f2b84b"
+
+model:
+  # No provider here: the first provider key found in the environment picks it, and with
+  # none the run is rules-only. To pin one: provider: anthropic (or claude-code, ollama, ...).
+  max_tokens: 200000
+
+release:
+  tool: release-please
+
+sources:
+  - plugin: git
+  # With GITHUB_TOKEN set, pull requests and their labels are collected too:
+  # - plugin: github
+  #   repo: example/pebble
+  # Tickets such as PEB-88 named in commits and pull requests:
+  # - plugin: linear
+  #   team: PEB
+
+rules:
+  internal_paths: ["tools/**", "docs/internal/**"]
+  internal_authors: ["renovate[bot]", "dependabot[bot]"]
+  security:
+    paths: ["src/auth/**"]
+    line: Security improvements.
+  generic_line: Small fixes and polish.
+
+outputs:
+  post: { min_importance: 4 }
+  social:
+    channels: [bluesky, mastodon]
+    # A custom template from this repository, drawn for each social post.
+    image_templates: [templates/streak-card.tsx]
+  store: { app_store: true, play: true }
+  feed: { json: true, rss: true }
+  email: true
+  credits: { release_body: true, changelog: false, social: false }
+
+targets:
+  # Copies the bundle next to the site's sources.
+  - plugin: folder
+    path: ../pebble-site/releases/latest
+  # In CI, add the Release body and a scheduler (drafts only):
+  # - plugin: github-release
+  # - plugin: typefully
+  #   social_set_id: "12345"
+  #   channels: { bluesky: bluesky, mastodon: mastodon }

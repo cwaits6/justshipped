@@ -1,0 +1,364 @@
+{
+  "schemaVersion": 1,
+  "app": "Pebble",
+  "version": "2.0.0",
+  "prerelease": false,
+  "languages": [
+    "en"
+  ],
+  "range": {
+    "from": "v1.0.0",
+    "to": "v2.0.0"
+  },
+  "generatedAt": "2026-05-04T12:00:00.000Z",
+  "generator": {
+    "name": "justshipped",
+    "version": "0.0.0"
+  },
+  "model": {
+    "provider": "anthropic",
+    "classify": "claude-haiku-5-5",
+    "write": "claude-sonnet-5-5",
+    "tokens": {
+      "input": 4118,
+      "output": 540
+    }
+  },
+  "changes": [
+    {
+      "id": "commit:597f7040f78996e36636411c0c6f0c5823da7e29",
+      "source": "git",
+      "title": "feat: add notes to check-ins",
+      "labels": [],
+      "paths": [
+        "src/checkins.ts"
+      ],
+      "author": "Pebble Maintainer",
+      "type": "feat",
+      "breaking": false,
+      "linked": [],
+      "hints": {
+        "prNumbers": [],
+        "ticketRefs": []
+      },
+      "classification": {
+        "audience": "public",
+        "kind": "new",
+        "importance": 3,
+        "decidedBy": "ai",
+        "reason": "People who use Pebble can notice this change.",
+        "security": false,
+        "embargoed": false,
+        "excluded": false
+      },
+      "itemId": "item:commit:597f7040f78996e36636411c0c6f0c5823da7e29",
+      "folded": false
+    },
+    {
+      "id": "commit:d845d6591fec1b24782df2ba099f51c657417a23",
+      "source": "git",
+      "title": "feat!: replace habit points with streak levels",
+      "body": "Streak levels reward keeping a habit going.\n\nBREAKING CHANGE: habit points are removed; existing points convert to streak levels.",
+      "labels": [],
+      "paths": [
+        "src/levels.ts"
+      ],
+      "author": "Pebble Maintainer",
+      "type": "feat",
+      "breaking": true,
+      "linked": [],
+      "hints": {
+        "prNumbers": [],
+        "ticketRefs": []
+      },
+      "classification": {
+        "audience": "public",
+        "kind": "new",
+        "importance": 5,
+        "decidedBy": "ai",
+        "reason": "People who use Pebble can notice this change.",
+        "security": false,
+        "embargoed": false,
+        "excluded": false
+      },
+      "itemId": "item:commit:d845d6591fec1b24782df2ba099f51c657417a23",
+      "folded": false
+    },
+    {
+      "id": "commit:eaca3f3591ddb7c3f83f3f826a79a47aaae679d9",
+      "source": "git",
+      "title": "fix(auth): patch invite link bypass",
+      "body": "Invite links kept working after they expired.\n\nFixes CVE-2026-1234",
+      "labels": [],
+      "paths": [
+        "src/invites.ts"
+      ],
+      "author": "Pebble Maintainer",
+      "type": "fix",
+      "scope": "auth",
+      "breaking": false,
+      "linked": [],
+      "hints": {
+        "prNumbers": [],
+        "ticketRefs": []
+      },
+      "classification": {
+        "audience": "public",
+        "kind": "fixed",
+        "importance": 3,
+        "decidedBy": "rule",
+        "rule": "security.reference",
+        "reason": "It references a CVE or GHSA advisory, so it is folded into the security line.",
+        "security": true,
+        "embargoed": false,
+        "excluded": false
+      },
+      "folded": true
+    },
+    {
+      "id": "commit:6b95eabee61876d119f010b29bcda091eb248898",
+      "source": "git",
+      "title": "fix(deps): update dependency date-fns to v4.1.1",
+      "labels": [],
+      "paths": [
+        "package.json"
+      ],
+      "author": "renovate[bot]",
+      "type": "fix",
+      "scope": "deps",
+      "breaking": false,
+      "linked": [],
+      "hints": {
+        "prNumbers": [],
+        "ticketRefs": []
+      },
+      "classification": {
+        "audience": "internal",
+        "kind": "fixed",
+        "importance": 1,
+        "decidedBy": "rule",
+        "rule": "internal_authors",
+        "reason": "Its author is configured as internal.",
+        "security": false,
+        "embargoed": false,
+        "excluded": false
+      },
+      "folded": false
+    },
+    {
+      "id": "commit:96e0a30fabfadadd7b8b2ca498a5dcea31f85aa5",
+      "source": "git",
+      "title": "chore(deps): update actions/checkout action to v5",
+      "labels": [],
+      "paths": [
+        ".github/workflows/ci.yml"
+      ],
+      "author": "renovate[bot]",
+      "type": "chore",
+      "scope": "deps",
+      "breaking": false,
+      "linked": [],
+      "hints": {
+        "prNumbers": [],
+        "ticketRefs": []
+      },
+      "classification": {
+        "audience": "internal",
+        "kind": "other",
+        "importance": 1,
+        "decidedBy": "rule",
+        "rule": "internal_commit_types",
+        "reason": "Its commit type is configured as internal.",
+        "security": false,
+        "embargoed": false,
+        "excluded": false
+      },
+      "folded": false
+    },
+    {
+      "id": "commit:88e33bfa77e2f050aeabe92ffb9e5f53542e2a05",
+      "source": "git",
+      "title": "chore(deps): update dependency vitest to v5.1.3",
+      "labels": [],
+      "paths": [
+        "package.json"
+      ],
+      "author": "renovate[bot]",
+      "type": "chore",
+      "scope": "deps",
+      "breaking": false,
+      "linked": [],
+      "hints": {
+        "prNumbers": [],
+        "ticketRefs": []
+      },
+      "classification": {
+        "audience": "internal",
+        "kind": "other",
+        "importance": 1,
+        "decidedBy": "rule",
+        "rule": "internal_commit_types",
+        "reason": "Its commit type is configured as internal.",
+        "security": false,
+        "embargoed": false,
+        "excluded": false
+      },
+      "folded": false
+    },
+    {
+      "id": "commit:d954659cdbbc34a14987de749e7e19b80144bec2",
+      "source": "git",
+      "title": "ci: cache dependencies in workflows",
+      "labels": [],
+      "paths": [
+        ".github/workflows/ci.yml"
+      ],
+      "author": "Pebble Maintainer",
+      "type": "ci",
+      "breaking": false,
+      "linked": [],
+      "hints": {
+        "prNumbers": [],
+        "ticketRefs": []
+      },
+      "classification": {
+        "audience": "internal",
+        "kind": "other",
+        "importance": 1,
+        "decidedBy": "rule",
+        "rule": "internal_commit_types",
+        "reason": "Its commit type is configured as internal.",
+        "security": false,
+        "embargoed": false,
+        "excluded": false
+      },
+      "folded": false
+    },
+    {
+      "id": "commit:31b27167f1e1327e4bd2b6bf9ecef547d7f78587",
+      "source": "git",
+      "title": "test: cover check-ins on leap days",
+      "labels": [],
+      "paths": [
+        "test/checkins.test.ts"
+      ],
+      "author": "Pebble Maintainer",
+      "type": "test",
+      "breaking": false,
+      "linked": [],
+      "hints": {
+        "prNumbers": [],
+        "ticketRefs": []
+      },
+      "classification": {
+        "audience": "internal",
+        "kind": "other",
+        "importance": 1,
+        "decidedBy": "rule",
+        "rule": "internal_commit_types",
+        "reason": "Its commit type is configured as internal.",
+        "security": false,
+        "embargoed": false,
+        "excluded": false
+      },
+      "folded": false
+    }
+  ],
+  "items": [
+    {
+      "id": "item:commit:d845d6591fec1b24782df2ba099f51c657417a23",
+      "title": "Streak levels",
+      "summary": "Keep a habit going and it levels up. Streak levels replace habit points, and the points you already earned became levels.",
+      "kind": "new",
+      "importance": 5,
+      "audience": "public",
+      "changeIds": [
+        "commit:d845d6591fec1b24782df2ba099f51c657417a23"
+      ]
+    },
+    {
+      "id": "item:commit:597f7040f78996e36636411c0c6f0c5823da7e29",
+      "title": "Notes on check-ins",
+      "summary": "Add a short note when you check in, so you remember how the day went.",
+      "kind": "new",
+      "importance": 3,
+      "audience": "public",
+      "changeIds": [
+        "commit:597f7040f78996e36636411c0c6f0c5823da7e29"
+      ]
+    }
+  ],
+  "genericLine": "Small fixes and polish.",
+  "securityLine": "Security improvements.",
+  "outputs": {
+    "changelog": {
+      "path": "changelog.md"
+    },
+    "post": {
+      "path": "post.md"
+    },
+    "social": [
+      {
+        "channel": "bluesky",
+        "path": "social/bluesky.md",
+        "images": [
+          "images/streak-card-1.png"
+        ]
+      },
+      {
+        "channel": "mastodon",
+        "path": "social/mastodon.md",
+        "images": [
+          "images/streak-card-2.png"
+        ]
+      }
+    ],
+    "images": [
+      {
+        "path": "images/streak-card-1.png",
+        "kind": "template",
+        "itemId": "item:commit:d845d6591fec1b24782df2ba099f51c657417a23"
+      },
+      {
+        "path": "images/streak-card-2.png",
+        "kind": "template",
+        "itemId": "item:commit:d845d6591fec1b24782df2ba099f51c657417a23"
+      }
+    ],
+    "store": {
+      "appStore": {
+        "path": "store/app-store.txt"
+      },
+      "play": {
+        "path": "store/play.txt"
+      }
+    },
+    "feed": {
+      "json": {
+        "path": "whats-new.json"
+      },
+      "rss": {
+        "path": "feed.xml"
+      }
+    },
+    "email": {
+      "path": "email.md"
+    }
+  },
+  "fileHashes": {
+    "changelog.md": "bac302c6daaebf282c3b8182d54ec8d97c351c2911563dd7fb188d523f82f2be",
+    "post.md": "0d09f85456840b47c2a8ba39996b280974574ddc10a85261d49c84bea68bc13f",
+    "social/bluesky.md": "c9c59e047a551fd07923cbe5796bc4310e253940bd139be433357f78b634819d",
+    "social/mastodon.md": "db40c90b0f8f420b3fe33ada88807a1a7e4821be5e508f72ff7da51841c432bc",
+    "store/app-store.txt": "a4c12360e2a698733778ec88aa100589d1bd64bb9fe4fcab7cb63a85b113a164",
+    "store/play.txt": "45a982cc8f9f99d1d33d9432fe7f3d5f52a11c9c8f4aec2cb6ba214fab418f95",
+    "email.md": "a34b8e02b39780477f92ba9fad3c1faa7d6a0ed61cfa752ba8f121140a28b82c",
+    "whats-new.json": "3c9697a44d46159edffa5d00731752a6ba779f8400a9748e71d1731c2c742af5",
+    "feed.xml": "9583fcd6d908a1286364d14e8dc022f4152003c717dc29953572b3736ae17915",
+    "images/streak-card-1.json": "14a7d8d7f212bf59c93213863b6afa99ef67fc7487917cfba17fcd480533245e",
+    "images/streak-card-2.json": "14a7d8d7f212bf59c93213863b6afa99ef67fc7487917cfba17fcd480533245e",
+    "images/streak-card-1.png": "5ae24857db9fe067582bdc6ca21858bf4402a1523a839d00419a3bf6539640bb",
+    "images/streak-card-2.png": "5ae24857db9fe067582bdc6ca21858bf4402a1523a839d00419a3bf6539640bb"
+  },
+  "overrides": []
+}

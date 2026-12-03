@@ -1,0 +1,271 @@
+# Plugin guide
+
+Everything that touches the outside world is a plugin. This page shows how to write one, in TypeScript or as a program in any language.
+
+## The four kinds
+
+| Kind | Does | First-party plugins |
+| --- | --- | --- |
+| **source** | Collects the changes of a release | `git`, `github`, `gitlab`, `gitea`, `linear` |
+| **model** | Talks to an AI provider | `ai-sdk` (every API provider), `claude-code` |
+| **renderer** | Makes images | `satori` (templates); screenshots are an optional one |
+| **target** | Sends a bundle somewhere | `github-release`, `gitlab-release`, `gitea-release`, `pull-request`, `webhook`, `folder`, `zip`, `buffer`, `mixpost`, `postiz`, `publer`, `typefully` |
+
+`justshipped plugins` lists the ones your CLI has. A config entry under `sources` or `targets` picks a plugin by name:
+
+- a first-party id (`plugin: folder`),
+- `plugin: exec`, a program of yours in any language ([below](#the-exec-protocol)),
+- any other name, taken as an npm package installed in your project ([below](#loading-a-plugin-from-npm)).
+
+Sources and targets are the kinds you can add from the config today.
+
+## The SDK interfaces
+
+`@justshipped/sdk` holds the interfaces and the Zod schemas. They are in [`packages/sdk/src/plugin.ts`](../packages/sdk/src/plugin.ts); the essentials:
+
+```ts
+interface PluginBase<S extends z.ZodType> {
+  id: string;
+  kind: "source" | "model" | "renderer" | "target";
+  version: string;
+  /** The studio draws a settings form from this schema's JSON Schema. */
+  settings: S;
+}
+
+interface Ctx {
+  logger: Logger; // debug, info, warn, error
+  /** The fetch to use for every request, so tests can inject a recording one. It does not retry: handle 429 and other failures yourself. */
+  fetch: typeof fetch;
+  /** Reads an env var by name. Values must never be logged or written to a bundle. */
+  env(name: string): string | undefined;
+  cwd: string;
+  signal: AbortSignal;
+}
+
+interface SourcePlugin<S> extends PluginBase<S> {
+  kind: "source";
+  collect(ctx: Ctx, range: { from: string | null; to: string }, settings: z.infer<S>): Promise<CollectedChange[]>;
+}
+
+interface ModelPlugin<S> extends PluginBase<S> {
+  kind: "model";
+  complete<T>(
+    ctx: Ctx,
+    req: { model: string; system: string; prompt: string; schema?: z.ZodType<T> },
+    settings: z.infer<S>,
+  ): Promise<{ text?: string; object?: T; usage: { input: number; output: number } }>;
+}
+
+interface RendererPlugin<S> extends PluginBase<S> {
+  kind: "renderer";
+  render(
+    ctx: Ctx,
+    job: { template: string; fields: Record<string, string>; width: number; height: number },
+    settings: z.infer<S>,
+  ): Promise<{ files: { path: string; bytes: Uint8Array }[] }>;
+}
+
+interface TargetPlugin<S> extends PluginBase<S> {
+  kind: "target";
+  capabilities: { drafts: boolean; approval: boolean; media: "upload" | "url" | "none"; channels: string[] };
+  plan(ctx: Ctx, bundle: { dir: string }, settings: z.infer<S>): Promise<{ summary: string; actions: string[] }>;
+  publish(
+    ctx: Ctx,
+    bundle: { dir: string },
+    settings: z.infer<S>,
+  ): Promise<{ links: { label: string; url: string }[]; ids: Record<string, string> }>;
+}
+```
+
+`defineSourcePlugin`, `defineModelPlugin`, `defineRendererPlugin` and `defineTargetPlugin` are identity helpers that type every callback's `settings` from your schema.
+
+Rules every plugin follows:
+
+- **Web-standard APIs and `node:` built-ins only**, so it runs on Node 22+ and on Bun.
+- **Use `ctx.fetch`**, never the global `fetch`: it is what tests replace. It does not retry, so handle a `429` (and its `Retry-After`) yourself where a service rate-limits.
+- **Secrets by name.** A setting ending in `_env` holds the name of an environment variable; read the value with `ctx.env(name)` and never log it, return it, or write it anywhere.
+- **Collected text is untrusted.** Never execute it or build a command or path from it.
+- **`plan` sends nothing that changes anything.** It only says what `publish` would do.
+- **`publish` is idempotent.** Running it twice for the same app and version updates what the first run made. Return the ids of what you made: they are saved in `published.json` and merged into your settings under `existing` on the next run, when your settings schema has that key.
+
+## A worked target in TypeScript
+
+A target that puts Pebble's changelog on its website through an HTTP API. A target gets the bundle's folder and reads the files it needs: `release.json` (parse it with `ReleaseBundle`) and the text files beside it.
+
+```ts
+// src/index.ts
+import { readFile } from "node:fs/promises";
+import { join } from "node:path";
+import { defineTargetPlugin, ReleaseBundle } from "@justshipped/sdk";
+import { z } from "zod";
+
+const Settings = z.object({
+  /** Where the notes are posted. */
+  url: z.url().default("https://pebble.example.com/api/release-notes"),
+  /** The NAME of the variable holding the token, never the token. */
+  token_env: z.string().default("PEBBLE_NOTES_TOKEN"),
+});
+
+async function load(dir: string) {
+  const release = ReleaseBundle.parse(JSON.parse(await readFile(join(dir, "release.json"), "utf8")));
+  const changelog = await readFile(join(dir, "changelog.md"), "utf8");
+  return { release, changelog };
+}
+
+export default defineTargetPlugin({
+  id: "pebble-notes",
+  kind: "target",
+  version: "1.0.0",
+  capabilities: { drafts: false, approval: false, media: "none", channels: [] },
+  settings: Settings,
+
+  // Says what publish would do. Sends nothing.
+  async plan(_ctx, bundle, settings) {
+    const { release } = await load(bundle.dir);
+    return {
+      summary: `Post the ${release.app} ${release.version} changelog to ${new URL(settings.url).origin}`,
+      actions: [`PUT changelog.md for ${release.version}`],
+    };
+  },
+
+  async publish(ctx, bundle, settings) {
+    const token = ctx.env(settings.token_env);
+    if (!token) throw new Error(`${settings.token_env} is not set`);
+    const { release, changelog } = await load(bundle.dir);
+
+    // PUT by version, so a re-run replaces the same entry instead of adding one.
+    const response = await ctx.fetch(`${settings.url}/${encodeURIComponent(release.version)}`, {
+      method: "PUT",
+      headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
+      body: JSON.stringify({ app: release.app, version: release.version, markdown: changelog }),
+      signal: ctx.signal,
+    });
+    if (!response.ok) throw new Error(`The notes endpoint answered ${response.status}`);
+
+    const { id, url } = z.object({ id: z.string(), url: z.url() }).parse(await response.json());
+    ctx.logger.info(`pebble-notes: saved ${release.version}`);
+    return { links: [{ label: "Release notes", url }], ids: { note: id } };
+  },
+});
+```
+
+Things to notice:
+
+- The error names the variable, never its value, and never quotes the response body (it could echo the token).
+- The log line and the plan name the origin only, not a full URL that might carry a credential.
+- The service's answer is validated before it is used.
+- It declares `drafts: false` because it is not a scheduler. Like the `webhook` target, it delivers a bundle a person has already reviewed, to a service you run, when that person runs `publish` or publishes the release. A target that posts to a social scheduler follows [stricter rules](#schedulers-drafts-only).
+
+## Loading a plugin from npm
+
+Publish the package (ESM, with the plugin as its default export or an export named `plugin`), install it in the project, and name it in the config:
+
+```yaml
+targets:
+  - plugin: justshipped-plugin-pebble-notes
+    token_env: PEBBLE_NOTES_TOKEN
+```
+
+This works when `justshipped` runs on Node or Bun beside a `node_modules` folder (`npx justshipped`, or the package installed in the project). The single-file executable has no `node_modules`: there, use the exec protocol. The name must be a package name, not a path or URL. A plugin from npm runs with the same access as the tool itself.
+
+## The exec protocol
+
+An exec plugin is any program. For each call the host starts it once with an argument list (never through a shell), writes one JSON request on stdin, and reads one JSON response from stdout:
+
+```json
+{ "protocol": 1, "kind": "target", "method": "publish", "settings": { "path": "notes.md" }, "payload": { "bundle": { "dir": "/work/releases/2.0.0" } } }
+```
+
+```json
+{ "ok": true, "result": { "links": [], "ids": { "path": "/work/notes.md" } } }
+```
+
+```json
+{ "ok": false, "error": { "message": "settings.path is required", "code": "settings" } }
+```
+
+| kind | method | payload | result |
+| --- | --- | --- | --- |
+| source | `collect` | `{ range: { from, to } }` | a list of changes |
+| model | `complete` | `{ model, system, prompt, schema? }` | `{ text?, object?, usage: { input, output } }` |
+| renderer | `render` | `{ job: { template, fields, width, height } }` | `{ files: [{ path, base64 }] }` |
+| target | `plan` | `{ bundle: { dir } }` | `{ summary, actions }` |
+| target | `publish` | `{ bundle: { dir } }` | `{ links, ids }` |
+
+- Print nothing but the response on stdout. Lines on stderr go to the Just Shipped log.
+- The program gets a minimal environment: `PATH`, `HOME`, locale and temp variables, plus the variables named by its top-level `*_env` settings and by the entry's `env` list. Nothing from the environment is put in the request.
+- It is killed when the timeout passes (120 seconds by default) or the run is cancelled.
+- The schemas are `exec-request.schema.json` and `exec-response.schema.json` in `@justshipped/sdk/schemas`.
+
+[`examples/exec-python-target/`](../examples/exec-python-target/) is a complete target in Python with the standard library only. In the config:
+
+```yaml
+targets:
+  - plugin: exec
+    id: notes-file
+    command: [python3, examples/exec-python-target/target.py]
+    path: notes.md
+```
+
+`command`, `id`, `timeout_ms`, `env`, `max_output_bytes` and `capabilities` configure the host; every other key is handed to the program as its settings. The same entry under `sources` runs a source. See [Targets](targets.md#exec-a-target-in-any-language).
+
+## Testing with a recorded `fetch`
+
+Tests never touch the network and never need a real key. A plugin takes everything from `ctx`, so a test hands it a `fetch` that records each request and answers with a payload saved from the real service:
+
+```ts
+// src/index.test.ts
+import { mkdtemp, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import type { Ctx } from "@justshipped/sdk";
+import { expect, it } from "vitest";
+import target from "./index";
+// A release.json from one of your own runs, saved beside the test.
+import release from "./fixtures/release.json" with { type: "json" };
+
+it("puts the changelog and returns the link", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "pebble-notes-"));
+  await writeFile(join(dir, "release.json"), JSON.stringify(release));
+  await writeFile(join(dir, "changelog.md"), "## New\n\n- Streak levels\n");
+
+  // The recorded exchange: every request is kept, and the reply is one saved from the service.
+  const requests: { url: string; init: RequestInit | undefined }[] = [];
+  const fetch: typeof globalThis.fetch = async (input, init) => {
+    requests.push({ url: String(input), init });
+    return Response.json({ id: "note-7", url: "https://pebble.example.com/notes/2.0.0" });
+  };
+  const ctx: Ctx = {
+    fetch,
+    env: (name) => (name === "PEBBLE_NOTES_TOKEN" ? "test-token" : undefined),
+    logger: { debug() {}, info() {}, warn() {}, error() {} },
+    cwd: dir,
+    signal: new AbortController().signal,
+  };
+
+  const settings = target.settings.parse({});
+  const result = await target.publish(ctx, { dir }, settings);
+
+  expect(result.ids).toEqual({ note: "note-7" });
+  expect(requests).toHaveLength(1);
+  expect(requests[0]?.url).toBe("https://pebble.example.com/api/release-notes/2.0.0");
+  expect(requests[0]?.init?.method).toBe("PUT");
+
+  // plan must never send anything.
+  await target.plan(ctx, { dir }, settings);
+  expect(requests).toHaveLength(1);
+});
+```
+
+Worth a test each: a missing token, a non-2xx answer, an answer of the wrong shape, and that no error message or log line holds the token. For a source, record the forge's JSON pages and assert the changes `collect` returns. [`examples/pebble/releases/2.0.0/release.json`](../examples/pebble/releases/2.0.0/release.json) is a ready-made bundle to test a target against.
+
+## Schedulers: drafts only
+
+A target that reaches a social scheduler, or any other service that posts to an audience on someone's behalf, may only create **drafts** or posts that **wait for approval**. This is the product's central promise: a person reviews everything before it is public.
+
+- Never call an endpoint that publishes, schedules or queues, and never send a field that does (a publish time, a "post now" flag, a queue slot).
+- Set `capabilities.drafts` (or `approval`) to `true`, and list the channels you support in `capabilities.channels`.
+- On a re-run, update the draft you made (its id comes back under `existing`). If a person has since scheduled or published it, leave it alone and warn.
+- Offer no setting that turns any of this off.
+
+First-party schedulers are held to this by a contract test that runs each one against a recording `fetch` and fails on a request to another origin, a write outside the service's draft endpoints, or a body that schedules or publishes. Write the same test for yours. See [Targets](targets.md#the-drafts-only-rule) and [Scheduler keys and ids](schedulers.md).

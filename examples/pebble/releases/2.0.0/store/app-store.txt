@@ -1,0 +1,4 @@
+Streak levels: keep a habit going and it levels up. Your habit points became levels.
+Notes on check-ins: add a short note when you check in.
+Small fixes and polish.
+Security improvements.

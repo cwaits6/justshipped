@@ -1,0 +1,249 @@
+# Config reference
+
+The config file is `justshipped.config.yaml` at the root of the repository, or the file named by `--config`. It is optional, and so is every key in it: with no file, values are inferred from the repository (the app name from `package.json` or the folder, the release tool from its own config files, the forge from the `origin` remote). `justshipped init` writes the inferred values out as a file to edit.
+
+A complete example for the invented habit tracker Pebble is in [`examples/pebble/justshipped.config.yaml`](../examples/pebble/justshipped.config.yaml). A short one:
+
+```yaml
+app:
+  name: Pebble
+  site: https://pebble.example.com
+voice:
+  tone: Warm and plain. Short sentences.
+outputs:
+  social: { channels: [bluesky] }
+  email: true
+```
+
+The tables below are written by `bun run gen:schemas` from the config's JSON Schema ([`packages/sdk/schemas/config.schema.json`](../packages/sdk/schemas/config.schema.json)); `bun run check:schemas` fails when they are stale. Do not edit them by hand. The text around them is written by hand. Point your editor at the schema file to get completion and checking while you type.
+
+`justshipped doctor` reports a config that is not valid, with the path of each problem.
+
+## `app`
+
+Who the notes are about and who reads them.
+
+<!-- generated:app:start -->
+| Key | Type | Default | Allowed |
+| --- | --- | --- | --- |
+| `app` | object | | |
+| `app.name` | string | | not empty |
+| `app.site` | string | | a URL |
+| `app.audience` | string | | |
+| `app.audiences` | list of string | `["public","internal"]` | not empty; at least 1 |
+<!-- generated:app:end -->
+
+- `name` appears in headings, feed titles and image fields. Inferred from the repository when unset.
+- `site` is the link used in feeds and `whats-new.json`.
+- `audience` is one or two sentences describing the readers. It goes to the writing model as part of the voice.
+- `audiences` are the groups a change can be sorted into. Only `public` changes reach the notes; add your own (for example `admins`) to sort changes further in the studio.
+
+## `voice`
+
+How the text should sound. Only used when a model writes.
+
+<!-- generated:voice:start -->
+| Key | Type | Default | Allowed |
+| --- | --- | --- | --- |
+| `voice` | object | | |
+| `voice.tone` | string | | |
+| `voice.rules` | list of string | `[]` | |
+| `voice.banned_words` | list of string | `[]` | |
+| `voice.glossary` | map of string to list of string | `{}` | |
+| `voice.examples` | list of string | `[]` | |
+<!-- generated:voice:end -->
+
+- `tone` and `rules` are plain sentences handed to the model.
+- `banned_words` must not appear in any output. Text that uses one is sent back to the model to rewrite.
+- `glossary` maps a preferred term to the alternatives that must not be used: `check-in: [log, entry]` means "say check-in, never log or entry".
+- `examples` are paths, relative to the repository and inside it, to past notes you like. They are shown to the model as the style to match, up to a total length cap.
+
+## `brand`
+
+The look of generated images. Unset values fall back to a dark default.
+
+<!-- generated:brand:start -->
+| Key | Type | Default | Allowed |
+| --- | --- | --- | --- |
+| `brand` | object | | |
+| `brand.colors` | object | | |
+| `brand.colors.primary` | string | | matches `^#(?:[0-9a-fA-F]{3}\|[0-9a-fA-F]{6})$` |
+| `brand.colors.accent` | string | | matches `^#(?:[0-9a-fA-F]{3}\|[0-9a-fA-F]{6})$` |
+| `brand.colors.ink` | string | | matches `^#(?:[0-9a-fA-F]{3}\|[0-9a-fA-F]{6})$` |
+| `brand.colors.paper` | string | | matches `^#(?:[0-9a-fA-F]{3}\|[0-9a-fA-F]{6})$` |
+| `brand.fonts` | object | | |
+| `brand.fonts.heading` | object | | |
+| `brand.fonts.heading.file` | string | | required |
+| `brand.fonts.heading.name` | string | | required |
+| `brand.fonts.body` | object | | |
+| `brand.fonts.body.file` | string | | required |
+| `brand.fonts.body.name` | string | | required |
+| `brand.logo` | string | | |
+<!-- generated:brand:end -->
+
+- `colors.ink` is the background, `colors.paper` the text, `colors.accent` the highlight. `colors.primary` stands in for `accent` when `accent` is unset.
+- `fonts.heading` and `fonts.body` each name a font file (`file`, a TTF or OTF path inside the repository) and the family `name` templates use.
+- `logo` is an image path inside the repository.
+
+After changing any of these, `justshipped render` draws the images of an existing bundle again.
+
+## `model`
+
+Which AI provider sorts the changes and writes the text. See [Getting started](getting-started.md#add-a-model).
+
+<!-- generated:model:start -->
+| Key | Type | Default | Allowed |
+| --- | --- | --- | --- |
+| `model` | object | | |
+| `model.provider` | string | | `anthropic`, `openai`, `google`, `openrouter`, `ollama`, `claude-code` |
+| `model.classify_model` | string | | |
+| `model.write_model` | string | | |
+| `model.api_key_env` | string | | matches `^[A-Za-z_][A-Za-z0-9_]*$` |
+| `model.base_url` | string or null | | a URL |
+| `model.send_diffs` | boolean | `false` | |
+| `model.exclude_paths` | list of string | `[".env*","**/secrets/**"]` | |
+| `model.max_tokens` | integer | | more than 0 |
+<!-- generated:model:end -->
+
+- `provider`: with none set, the first of `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `GOOGLE_GENERATIVE_AI_API_KEY`, `OPENROUTER_API_KEY` that is set picks it. With no key either, the run uses rules only and says so once. A provider named here whose key is missing is an error (exit 5); pass `--no-ai` for a rules-only run. `claude-code` runs the Claude Code CLI installed on your computer, on your own subscription, with no key. `ollama` talks to `http://localhost:11434` and needs no key.
+- `classify_model` and `write_model` override the provider's default model ids for sorting and for writing.
+- `api_key_env` is the **name** of the environment variable holding the key, never the key itself.
+- `base_url` points `openai` at any endpoint that serves the OpenAI Responses API, or `ollama` at another host.
+- `send_diffs` sends code diffs to the model. Off by default: only titles, bodies and paths are sent. `exclude_paths` are never sent even when it is on.
+- `max_tokens` is the token budget of one run, shared by every stage. It is checked before each model call, not inside one, so the call that crosses it still finishes and the run's total can end a little above it. Once it is reached, the remaining stages run by rules with a warning.
+
+## `release`
+
+How versions and ranges are found.
+
+<!-- generated:release:start -->
+| Key | Type | Default | Allowed |
+| --- | --- | --- | --- |
+| `release` | object | | |
+| `release.tag_pattern` | string | | |
+| `release.paths` | list of string | `[]` | |
+| `release.version_source` | string | | `tag`, `package_json`, `build_number`, `date` |
+| `release.tool` | string | | `release-please`, `changesets`, `semantic-release`, `none` |
+| `release.prerelease` | object | | |
+| `release.prerelease.social` | boolean | `false` | |
+| `release.prerelease.store` | boolean | `false` | |
+| `release.untagged` | object | | |
+| `release.untagged.mode` | string | `"marker"` | `marker`, `bundle`, `explicit` |
+| `release.untagged.marker_ref` | string | `"justshipped/{app}/last"` | |
+| `release.untagged.version_format` | string | `"YYYY.MM.DD"` | |
+<!-- generated:release:end -->
+
+- `tag_pattern` picks this app's tags in a monorepo, such as `web@*` or `api/v*`. By default both `v1.2.3` and `1.2.3` are release tags.
+- `paths` limits the release to changes touching these folders or globs.
+- `version_source` says where the version comes from when the end of the range has no release tag: `package_json` reads `version` from `package.json`, `date` formats the commit date, and `build_number` treats tags as build numbers.
+- `tool` is the release tool that opens your release pull request. Inferred when unset.
+- `prerelease.social` and `prerelease.store` turn those outputs on for pre-release versions, which skip them by default.
+- `untagged` is for continuous deployment with no tags. `mode: marker` starts each release where the last run ended, kept in the git ref `marker_ref` (`{app}` is replaced by the app name); `bundle` starts after the newest bundle on disk; `explicit` requires `--from`. `version_format` builds the version from the commit date.
+
+See [Release flow](release-flow.md).
+
+## `sources`
+
+Where changes are collected from. Each entry names a `plugin` and carries that plugin's own settings.
+
+<!-- generated:sources:start -->
+| Key | Type | Default | Allowed |
+| --- | --- | --- | --- |
+| `sources` | list of object | `[{"plugin":"git"}]` | plus the plugin's own settings |
+| `sources[].plugin` | string | | required; not empty |
+| `sources[].id` | string | | not empty |
+<!-- generated:sources:end -->
+
+First-party sources: `git`, `github`, `gitlab`, `gitea` (also Forgejo), `linear`, and `exec` for a program of your own. With no `sources`, git is used, plus the forge of the `origin` remote when its token is set. `justshipped plugins` lists every plugin and checks the settings of the configured ones.
+
+```yaml
+sources:
+  - plugin: git
+  - plugin: github # the repository comes from the origin remote
+  - plugin: linear
+    team: PEB
+```
+
+## `rules`
+
+How changes are sorted before, or without, a model. The order is: a person's overrides, labels, these rules, then the model.
+
+<!-- generated:rules:start -->
+| Key | Type | Default | Allowed |
+| --- | --- | --- | --- |
+| `rules` | object | | |
+| `rules.internal_commit_types` | list of string | `["chore","ci","test","docs","build","refactor","style"]` | |
+| `rules.internal_paths` | list of string | `[]` | |
+| `rules.internal_authors` | list of string | `["renovate[bot]","dependabot[bot]"]` | |
+| `rules.labels` | object | | |
+| `rules.labels.public` | string | `"release:public"` | |
+| `rules.labels.skip` | string | `"release:skip"` | |
+| `rules.labels.embargo` | string | `"release:embargo"` | |
+| `rules.labels.security` | string | `"security"` | |
+| `rules.security` | object | | |
+| `rules.security.paths` | list of string | `[]` | |
+| `rules.security.line` | string | `"Security improvements."` | |
+| `rules.min_public_importance` | integer | `2` | 1 to 5 |
+| `rules.generic_line` | string | `"Bug fixes and performance improvements."` | |
+<!-- generated:rules:end -->
+
+- `internal_commit_types`, `internal_paths` and `internal_authors` mark a change as internal, so it stays out of the notes.
+- `labels` are the pull request labels that force a decision: `public`, `skip` (excluded), `embargo` (held back from every output until the label is removed) and `security`.
+- `security.paths` marks changes touching those paths as security changes. Every security change is folded into `security.line`, and its details never reach the writing model.
+- `min_public_importance`: a public change the model rates below this is folded into `generic_line` instead of being listed.
+
+## `outputs`
+
+Which files a bundle holds. See [Outputs](outputs.md) for each file.
+
+<!-- generated:outputs:start -->
+| Key | Type | Default | Allowed |
+| --- | --- | --- | --- |
+| `outputs` | object | | |
+| `outputs.bundle_dir` | string | `"releases"` | |
+| `outputs.languages` | list of string | `["en"]` | at least 2 characters; at least 1 |
+| `outputs.changelog_template` | string | | |
+| `outputs.post` | object | | |
+| `outputs.post.min_importance` | integer | `4` | 1 to 5 |
+| `outputs.social` | object | | |
+| `outputs.social.channels` | list of string | `[]` | |
+| `outputs.social.image_templates` | list of string | `[]` | |
+| `outputs.store` | object | | |
+| `outputs.store.app_store` | boolean | `false` | |
+| `outputs.store.play` | boolean | `false` | |
+| `outputs.feed` | object | | |
+| `outputs.feed.json` | boolean | `false` | |
+| `outputs.feed.rss` | boolean | `false` | |
+| `outputs.email` | boolean | `false` | |
+| `outputs.credits` | object | | |
+| `outputs.credits.release_body` | boolean | `true` | |
+| `outputs.credits.changelog` | boolean | `false` | |
+| `outputs.credits.social` | boolean | `false` | |
+| `outputs.screenshots` | object | | plus the plugin's own settings |
+| `outputs.screenshots.plugin` | string | | required; not empty |
+| `outputs.screenshots.id` | string | | not empty |
+<!-- generated:outputs:end -->
+
+- `bundle_dir` is the folder bundles are written under, one sub-folder per version.
+- `changelog_template` is a path inside the repository to your own changelog layout.
+- `post.min_importance`: the longer post is written only when an item is at least this important.
+- `social.channels` lists the channels to write a post for (`x`, `bluesky`, `threads`, `mastodon`, `linkedin`, `facebook`, `instagram`), each kept under the channel's length limit. `social.image_templates` lists template ids or template file paths; the first is used for the image of each post.
+- `store.app_store` and `store.play` write the stores' "What's New" text (4000 and 500 characters).
+- `feed.json` writes `whats-new.json`; `feed.rss` writes `feed.xml`.
+- `email` writes a newsletter snippet.
+- `credits` says where contributors are thanked.
+- `screenshots` names an optional screenshot renderer plugin, which needs a browser. Nothing else depends on it.
+
+## `targets`
+
+Where a bundle is sent by `justshipped publish` and `justshipped ship`. Each entry names a `plugin`, an optional `id` (needed when two entries use the same plugin), and the plugin's own settings.
+
+<!-- generated:targets:start -->
+| Key | Type | Default | Allowed |
+| --- | --- | --- | --- |
+| `targets` | list of object | `[]` | plus the plugin's own settings |
+| `targets[].plugin` | string | | required; not empty |
+| `targets[].id` | string | | not empty |
+<!-- generated:targets:end -->
+
+[Targets](targets.md) lists every target and its settings. Scheduler targets only ever create drafts.
