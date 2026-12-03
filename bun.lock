@@ -142,11 +142,43 @@
         "@types/picomatch": "4.0.3",
       },
     },
+    "plugins/source-linear": {
+      "name": "@justshipped/plugin-source-linear",
+      "version": "0.0.0",
+      "dependencies": {
+        "@justshipped/sdk": "workspace:*",
+        "zod": "4.6.7",
+      },
+    },
+    "plugins/target-buffer": {
+      "name": "@justshipped/plugin-target-buffer",
+      "version": "0.0.0",
+      "dependencies": {
+        "@justshipped/sdk": "workspace:*",
+        "zod": "4.6.7",
+      },
+    },
     "plugins/target-github-release": {
       "name": "@justshipped/plugin-target-github-release",
       "version": "0.0.0",
       "dependencies": {
         "@justshipped/core": "workspace:*",
+        "@justshipped/sdk": "workspace:*",
+        "zod": "4.6.7",
+      },
+    },
+    "plugins/target-postiz": {
+      "name": "@justshipped/plugin-target-postiz",
+      "version": "0.0.0",
+      "dependencies": {
+        "@justshipped/sdk": "workspace:*",
+        "zod": "4.6.7",
+      },
+    },
+    "plugins/target-pull-request": {
+      "name": "@justshipped/plugin-target-pull-request",
+      "version": "0.0.0",
+      "dependencies": {
         "@justshipped/sdk": "workspace:*",
         "zod": "4.6.7",
       },
@@ -217,7 +249,15 @@
 
     "@justshipped/plugin-source-github": ["@justshipped/plugin-source-github@workspace:plugins/source-github"],
 
+    "@justshipped/plugin-source-linear": ["@justshipped/plugin-source-linear@workspace:plugins/source-linear"],
+
+    "@justshipped/plugin-target-buffer": ["@justshipped/plugin-target-buffer@workspace:plugins/target-buffer"],
+
     "@justshipped/plugin-target-github-release": ["@justshipped/plugin-target-github-release@workspace:plugins/target-github-release"],
+
+    "@justshipped/plugin-target-postiz": ["@justshipped/plugin-target-postiz@workspace:plugins/target-postiz"],
+
+    "@justshipped/plugin-target-pull-request": ["@justshipped/plugin-target-pull-request@workspace:plugins/target-pull-request"],
 
     "@justshipped/sdk": ["@justshipped/sdk@workspace:packages/sdk"],
 
