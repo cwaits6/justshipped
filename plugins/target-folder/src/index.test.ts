@@ -127,6 +127,24 @@ describe("folder target", () => {
     await expect(readFile(join(out, "release.json"))).rejects.toThrow();
   });
 
+  it("refuses to write through a symlink in the destination to a file elsewhere", async () => {
+    const out = join(root, "out");
+    await mkdir(join(root, "elsewhere"));
+    await writeFile(join(root, "elsewhere", "notes.md"), "mine\n");
+    await mkdir(out);
+    await symlink(join(root, "elsewhere", "notes.md"), join(out, "changelog.md"));
+    await symlink(join(root, "elsewhere"), join(out, "social"));
+    await expect(folderTarget.plan(ctx(), { dir }, settings(out))).rejects.toThrow(
+      "through a symlink",
+    );
+    await expect(folderTarget.publish(ctx(), { dir }, settings(out))).rejects.toThrow(
+      "through a symlink",
+    );
+    expect(await readFile(join(root, "elsewhere", "notes.md"), "utf8")).toBe("mine\n");
+    await expect(readFile(join(root, "elsewhere", "x.md"))).rejects.toThrow();
+    await expect(readFile(join(out, "release.json"))).rejects.toThrow();
+  });
+
   it("allows a sibling whose name starts with the bundle's name", async () => {
     await folderTarget.publish(ctx(), { dir }, settings("bundle-copy"));
     expect(await readFile(join(root, "bundle-copy", "changelog.md"), "utf8")).toContain("Streak");

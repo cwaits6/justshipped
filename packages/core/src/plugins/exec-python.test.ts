@@ -47,7 +47,8 @@ describe.skipIf(!hasPython)("Python exec target (skipped when python3 is not on 
     return {
       logger: { debug: log, info: log, warn: log, error: log },
       fetch: (() => Promise.reject(new Error("no network in tests"))) as unknown as typeof fetch,
-      env: () => undefined,
+      // The host passes PATH and the like through; python3 is found on PATH.
+      env: (name) => process.env[name],
       cwd: root,
       signal: new AbortController().signal,
     };

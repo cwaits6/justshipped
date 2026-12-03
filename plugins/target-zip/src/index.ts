@@ -47,8 +47,8 @@ function zipName(bundle: ReleaseBundle): string {
 
 /**
  * The zip's path. Refused when the folder is inside the bundle (the zip would be part of the
- * next zip) or when a symlink already at that name leads into it (the write would replace a
- * bundle file).
+ * next zip) or when a symlink is already at that name (the write would replace the file it
+ * points at, in the bundle or anywhere else).
  */
 async function confinedFile(
   ctx: Ctx,
@@ -59,8 +59,12 @@ async function confinedFile(
   const folder = await realDestination(resolve(ctx.cwd, path));
   const bundle = await realpath(bundleDir);
   const file = join(folder, name);
-  if (isInside(bundle, folder) || isInside(bundle, await realDestination(file))) {
+  const real = await realDestination(file);
+  if (isInside(bundle, folder) || isInside(bundle, real)) {
     throw new Error(`Refusing to write the zip to ${path}: it is inside the bundle`);
+  }
+  if (real !== file) {
+    throw new Error(`Refusing to write the zip to ${path}: ${name} there is a symlink`);
   }
   return file;
 }

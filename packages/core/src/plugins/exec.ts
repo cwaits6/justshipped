@@ -20,9 +20,16 @@ import { z } from "zod";
  * The exec host: a plugin in any language, run as a child process.
  *
  * Each method call spawns the command once, writes one `ExecRequest` as a line of JSON on
- * stdin, and reads one `ExecResponse` from stdout. Lines on stderr go to the logger. The
- * child inherits the environment, so it can read the variables its settings name; nothing
- * from the environment is put in the request.
+ * stdin, and reads one `ExecResponse` from stdout. Lines on stderr go to the logger.
+ *
+ * The child does not inherit the whole environment, which holds other plugins' secrets. It
+ * gets a few variables a program needs to run (`PATH`, `HOME`, the locale, the temp folder,
+ * and their Windows equivalents), every variable a top-level `*_env` setting names, and the
+ * names in the `env` option. Nothing from the environment is put in the request.
+ *
+ * Stdout is capped (`max_output_bytes`, default 64 MiB); a child that writes more is killed.
+ * On POSIX the child leads its own process group, and the whole group is killed on timeout,
+ * on abort, and once the call settles, so a program it started cannot outlive it.
  *
  * Methods, their `payload`, and the `result` expected back:
  *
@@ -39,6 +46,40 @@ import { z } from "zod";
  */
 
 const DEFAULT_TIMEOUT_MS = 120_000;
+const DEFAULT_MAX_OUTPUT_BYTES = 64 * 1024 * 1024;
+/** A stderr line longer than this is logged in pieces. */
+const MAX_LOG_LINE = 8 * 1024;
+
+/** What any program needs to start: search path, home, locale, temp folder. */
+const BASE_ENV = [
+  "PATH",
+  "HOME",
+  "USER",
+  "LOGNAME",
+  "SHELL",
+  "LANG",
+  "LANGUAGE",
+  "LC_ALL",
+  "LC_CTYPE",
+  "TZ",
+  "TMPDIR",
+  "TMP",
+  "TEMP",
+  "TERM",
+  // Windows
+  "SYSTEMROOT",
+  "SYSTEMDRIVE",
+  "WINDIR",
+  "COMSPEC",
+  "PATHEXT",
+  "USERPROFILE",
+  "APPDATA",
+  "LOCALAPPDATA",
+  "PROGRAMDATA",
+  "HOMEDRIVE",
+  "HOMEPATH",
+] as const;
+const ENV_NAME = /^[A-Za-z_][A-Za-z0-9_]*$/;
 
 export interface ExecPluginOptions<K extends PluginKind = PluginKind> {
   /** The program and its arguments. Spawned as given, never through a shell. */
@@ -50,6 +91,10 @@ export interface ExecPluginOptions<K extends PluginKind = PluginKind> {
   id?: string;
   /** For a target: what it can do. Everything is off unless stated. */
   capabilities?: Partial<TargetCapabilities>;
+  /** More environment variables, by name, to pass to the child. */
+  env?: readonly string[];
+  /** The most stdout one call may produce before the child is killed. Default 64 MiB. */
+  max_output_bytes?: number;
 }
 
 /** An `ok: false` response from an exec plugin. */
@@ -189,23 +234,38 @@ function call<T>(
       reject(abortReason(ctx.signal, id));
       return;
     }
+    const posix = process.platform !== "win32";
     const child = spawn(program, args, {
       cwd: ctx.cwd,
+      env: childEnv(ctx, options, settings),
       shell: false,
+      // Its own process group on POSIX, so the whole group can be killed.
+      detached: posix,
       stdio: ["pipe", "pipe", "pipe"],
       windowsHide: true,
     });
 
     let settled = false;
+    const killGroup = () => {
+      if (!posix || child.pid === undefined) return;
+      try {
+        process.kill(-child.pid, "SIGKILL");
+      } catch {
+        // The group is already gone.
+      }
+    };
     const finish = (settle: () => void) => {
       if (settled) return;
       settled = true;
       clearTimeout(timer);
       ctx.signal.removeEventListener("abort", onAbort);
+      // Anything the child started and left running goes with it.
+      killGroup();
       settle();
     };
     const fail = (error: unknown) => finish(() => reject(error));
     const kill = () => {
+      killGroup();
       child.kill("SIGKILL");
       // A grandchild may hold the pipes open; nothing more is read from them.
       child.stdout.destroy();
@@ -221,8 +281,19 @@ function call<T>(
     }, timeoutMs);
     ctx.signal.addEventListener("abort", onAbort, { once: true });
 
+    const maxOutput = options.max_output_bytes ?? DEFAULT_MAX_OUTPUT_BYTES;
     const stdout: Buffer[] = [];
-    child.stdout.on("data", (chunk: Buffer) => stdout.push(chunk));
+    let stdoutBytes = 0;
+    child.stdout.on("data", (chunk: Buffer) => {
+      if (settled) return;
+      stdoutBytes += chunk.byteLength;
+      if (stdoutBytes > maxOutput) {
+        kill();
+        fail(new Error(`Exec plugin ${id} wrote more than ${maxOutput} bytes to stdout`));
+        return;
+      }
+      stdout.push(chunk);
+    });
 
     const decoder = new TextDecoder();
     let pending = "";
@@ -230,6 +301,11 @@ function call<T>(
       pending += text;
       const lines = pending.split("\n");
       pending = flush ? "" : (lines.pop() ?? "");
+      // A line that never ends is logged in pieces rather than held without bound.
+      while (pending.length > MAX_LOG_LINE) {
+        lines.push(pending.slice(0, MAX_LOG_LINE));
+        pending = pending.slice(MAX_LOG_LINE);
+      }
       for (const line of lines) {
         const trimmed = line.replace(/\r$/, "");
         if (trimmed !== "") ctx.logger.info(`${id}: ${trimmed}`);
@@ -296,6 +372,27 @@ function call<T>(
       });
     });
   });
+}
+
+/**
+ * The child's environment: the base variables, each variable a top-level `*_env` setting
+ * names, and the `env` option's names. Read through `ctx.env`; unset ones are left out.
+ */
+function childEnv(ctx: Ctx, options: ExecPluginOptions, settings: unknown): Record<string, string> {
+  const names = new Set<string>([...BASE_ENV, ...(options.env ?? [])]);
+  if (settings !== null && typeof settings === "object" && !Array.isArray(settings)) {
+    for (const [key, value] of Object.entries(settings)) {
+      if (key.endsWith("_env") && typeof value === "string" && ENV_NAME.test(value)) {
+        names.add(value);
+      }
+    }
+  }
+  const env: Record<string, string> = {};
+  for (const name of names) {
+    const value = ctx.env(name);
+    if (value !== undefined) env[name] = value;
+  }
+  return env;
 }
 
 function abortReason(signal: AbortSignal, id: string): unknown {

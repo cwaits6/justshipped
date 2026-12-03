@@ -65,9 +65,9 @@ async function confinedDestination(ctx: Ctx, bundleDir: string, path: string): P
 }
 
 /**
- * Where each file lands, refused before any copy when one lands in the bundle: a destination
- * above the bundle can map a nested file onto a bundle file, and a symlink already in the
- * destination can point at one.
+ * Where each file lands, refused before any copy when one lands in the bundle (a destination
+ * above the bundle can map a nested file onto a bundle file) or when the path to it passes
+ * through a symlink already in the destination.
  */
 async function confinedTargets(
   bundle: string,
@@ -77,9 +77,17 @@ async function confinedTargets(
 ): Promise<string[]> {
   const targets = files.map((file) => join(destination, file));
   for (const [index, to] of targets.entries()) {
-    if (isInside(bundle, await realDestination(to))) {
+    const real = await realDestination(to);
+    if (isInside(bundle, real)) {
       throw new Error(
         `Refusing to copy the bundle to ${path}: ${files[index]} would land inside the bundle`,
+      );
+    }
+    // The destination is already resolved, so any difference is a symlink under it: the
+    // copy would replace a file somewhere else.
+    if (real !== to) {
+      throw new Error(
+        `Refusing to copy the bundle to ${path}: ${files[index]} would be written through a symlink`,
       );
     }
   }

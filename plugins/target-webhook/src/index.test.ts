@@ -52,6 +52,7 @@ function ctxFor(env: Record<string, string> = { PEBBLE_HOOK_SECRET: SECRET }, st
   const log = (message: string) => void logged.push(message);
   const fetch = (async (input: string | URL | Request, init: RequestInit = {}) => {
     expect(init.method).toBe("POST");
+    expect(init.redirect).toBe("error");
     sent.push({
       url: String(input),
       headers: new Headers(init.headers),
@@ -177,6 +178,13 @@ describe("webhook target", () => {
     await expect(webhookTarget.publish(ctxFor({}), { dir }, fromEnv)).rejects.toThrow(
       "set the PEBBLE_HOOK_URL environment variable",
     );
+    await expect(
+      webhookTarget.publish(
+        ctxFor({ PEBBLE_HOOK_URL: "http://hooks.example.com/x" }),
+        { dir },
+        fromEnv,
+      ),
+    ).rejects.toThrow("must hold an https URL");
   });
 
   it("sends images as URLs or base64 by setting", async () => {
@@ -218,6 +226,10 @@ describe("webhook target", () => {
     expect(parse({ url: HOOK, url_env: "PEBBLE_HOOK_URL" })).toBe(false);
     expect(parse({ url: "https://river:pw@hooks.example.com/" })).toBe(false);
     expect(parse({ url: "file:///etc/hosts" })).toBe(false);
+    expect(parse({ url: "http://hooks.example.com/catch" })).toBe(false);
+    expect(parse({ url: "http://localhost:8787/catch" })).toBe(true);
+    expect(parse({ url: "http://127.0.0.1:8787/catch" })).toBe(true);
+    expect(parse({ url: "http://[::1]:8787/catch" })).toBe(true);
     expect(parse({ url: HOOK, secret_env: "not a name" })).toBe(false);
     expect(parse({ url: HOOK, images: "url" })).toBe(false);
   });

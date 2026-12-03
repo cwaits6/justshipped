@@ -17,13 +17,16 @@ const READ_STDIN = `
 const reply = (value: unknown) => `process.stdout.write(${JSON.stringify(JSON.stringify(value))});`;
 const PLAN = { summary: "Send Pebble 1.4.0", actions: ["write notes"] };
 
-function ctxFor(signal: AbortSignal = new AbortController().signal) {
+function ctxFor(
+  signal: AbortSignal = new AbortController().signal,
+  env: (name: string) => string | undefined = () => undefined,
+) {
   const logged: string[] = [];
   const log = (message: string) => void logged.push(message);
   const ctx: Ctx = {
     logger: { debug: log, info: log, warn: log, error: log },
     fetch: (() => Promise.reject(new Error("no network in tests"))) as unknown as typeof fetch,
-    env: () => undefined,
+    env,
     cwd: process.cwd(),
     signal,
   };
@@ -114,6 +117,70 @@ describe("execPlugin", () => {
     }
     controller.abort(new Error("stopped by the user"));
     await expect(pending).rejects.toThrow("stopped by the user");
+    expect(await gone(pidFrom(logged))).toBe(true);
+  });
+
+  it.skipIf(process.platform === "win32")(
+    "kills a program the child started, on timeout and after a normal answer",
+    async () => {
+      const spawnGrandchild = `
+        const { spawn } = require("node:child_process");
+        const grandchild = spawn(process.execPath, ["-e", "setInterval(() => {}, 1000)"], {
+          stdio: "ignore",
+        });
+        grandchild.unref();
+        process.stderr.write("pid " + grandchild.pid + "\\n");`;
+      const slow = execPlugin({
+        kind: "target",
+        command: fake(`${spawnGrandchild} setInterval(() => {}, 1000);`),
+        timeout_ms: 1500,
+      });
+      const first = ctxFor();
+      await expect(slow.publish(first.ctx, { dir: "." }, {})).rejects.toThrow("timed out");
+      expect(await gone(pidFrom(first.logged))).toBe(true);
+
+      const quick = execPlugin({
+        kind: "target",
+        command: fake(`${spawnGrandchild} ${reply({ ok: true, result: PLAN })}`),
+      });
+      const second = ctxFor();
+      await expect(quick.plan(second.ctx, { dir: "." }, {})).resolves.toEqual(PLAN);
+      expect(await gone(pidFrom(second.logged))).toBe(true);
+    },
+  );
+
+  it("passes only the base variables and those the settings or options name", async () => {
+    const values: Record<string, string> = {
+      PATH: "/usr/bin",
+      PEBBLE_TOKEN: "named-by-settings",
+      PEBBLE_EXTRA: "named-by-options",
+      PEBBLE_OTHER_SECRET: "never-sent",
+    };
+    const target = execPlugin({
+      kind: "target",
+      env: ["PEBBLE_EXTRA"],
+      command: fake(
+        "process.stdout.write(JSON.stringify({ ok: true, result: { summary: '', actions: Object.keys(process.env).filter((k) => k.startsWith('PEBBLE_') || k === 'PATH').sort() } }));",
+      ),
+    });
+    const { ctx } = ctxFor(undefined, (name) => values[name]);
+    const plan = await target.plan(ctx, { dir: "." }, { token_env: "PEBBLE_TOKEN" });
+    expect(plan.actions).toEqual(["PATH", "PEBBLE_EXTRA", "PEBBLE_TOKEN"]);
+  });
+
+  it("kills the child when stdout passes the cap", async () => {
+    const target = execPlugin({
+      kind: "target",
+      id: "loud",
+      max_output_bytes: 1024,
+      command: fake(
+        'process.stderr.write("pid " + process.pid + "\\n"); const chunk = "x".repeat(4096); setInterval(() => process.stdout.write(chunk), 5);',
+      ),
+    });
+    const { ctx, logged } = ctxFor();
+    await expect(target.plan(ctx, { dir: "." }, {})).rejects.toThrow(
+      "Exec plugin loud wrote more than 1024 bytes to stdout",
+    );
     expect(await gone(pidFrom(logged))).toBe(true);
   });
 

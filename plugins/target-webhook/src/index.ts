@@ -31,13 +31,23 @@ function isPlainHttpUrl(value: string): boolean {
   }
 }
 
+const LOOPBACK = new Set(["localhost", "127.0.0.1", "[::1]"]);
+
+/**
+ * Where the body may go: `https`, or plain `http` only to this machine. The body holds the
+ * whole release, internal changes too, and the signature does not hide it on the wire.
+ */
+function isHookUrl(value: string): boolean {
+  if (!isPlainHttpUrl(value)) return false;
+  const url = new URL(value);
+  return url.protocol === "https:" || LOOPBACK.has(url.hostname);
+}
+const HOOK_URL_RULE = "Expected an https URL (or http to localhost) with no credentials in it";
+
 const WebhookSettings = z
   .object({
     /** Where to POST. Use `url_env` instead when the URL itself is a secret. */
-    url: z
-      .string()
-      .refine(isPlainHttpUrl, "Expected an http(s) URL with no credentials in it")
-      .optional(),
+    url: z.string().refine(isHookUrl, HOOK_URL_RULE).optional(),
     /** Name of the env var holding the URL. */
     url_env: EnvVarName.optional(),
     /** Name of the env var holding the signing secret. With none, the request is unsigned. */
@@ -152,6 +162,8 @@ export const webhookTarget = defineTargetPlugin({
         method: "POST",
         headers,
         body,
+        // A redirect would send the body to a URL nobody checked.
+        redirect: "error",
         signal: ctx.signal,
       });
     } catch (error) {
@@ -171,9 +183,9 @@ function endpoint(ctx: Ctx, settings: Settings): URL {
   const name = settings.url_env as string;
   const value = ctx.env(name);
   if (!value) throw new Error(`The webhook needs a URL: set the ${name} environment variable.`);
-  if (!isPlainHttpUrl(value)) {
+  if (!isHookUrl(value)) {
     throw new Error(
-      `The ${name} environment variable must hold an http(s) URL with no credentials`,
+      `The ${name} environment variable must hold an https URL (or http to localhost) with no credentials`,
     );
   }
   return new URL(value);

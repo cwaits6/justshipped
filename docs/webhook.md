@@ -6,7 +6,7 @@ The `webhook` target sends one `POST` per release with the whole bundle's text a
 
 | Setting | Default | What |
 | --- | --- | --- |
-| `url` | | Where to post. An `http(s)` URL with no credentials in it. |
+| `url` | | Where to post. An `https` URL with no credentials in it; plain `http` only to `localhost`, `127.0.0.1`, or `[::1]`. |
 | `url_env` | | Name of the env var holding the URL, for hook URLs that are secrets themselves. Set exactly one of `url` and `url_env`. |
 | `secret_env` | | Name of the env var holding the signing secret. With none, the request is sent unsigned. |
 | `images` | `none` | `none`, `url`, or `base64`. |
@@ -27,7 +27,7 @@ targets:
 | `Idempotency-Key` | `justshipped-<app>-<version>`, each part URL-encoded. The same on every delivery of one app and version: drop or replace repeats. |
 | `X-Justshipped-Signature` | `sha256=<hex>`: HMAC-SHA256 of the raw request body, keyed with the secret. Sent only when `secret_env` is set. |
 
-Any `2xx` answer counts as delivered. Anything else fails the target.
+Any `2xx` answer counts as delivered. Anything else fails the target, and so does a redirect: the body is never sent on to a URL that was not configured.
 
 ## Body
 
