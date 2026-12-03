@@ -12,7 +12,20 @@ const PostizSettings = z
     /** Name of the env var holding the Postiz API key. */
     api_key_env: z.string().min(1).default("POSTIZ_API_KEY"),
     /** Address of a self-hosted instance. The default is the cloud API. */
-    host: z.url().default(CLOUD_HOST),
+    host: z
+      .url()
+      .refine((value) => {
+        const url = new URL(value);
+        // The API key is sent here, so only over https and never to an address carrying a login.
+        return (
+          url.protocol === "https:" &&
+          url.search === "" &&
+          url.hash === "" &&
+          url.username === "" &&
+          url.password === ""
+        );
+      }, "Expected an https address with no query, fragment, or credentials")
+      .default(CLOUD_HOST),
     /** Bundle channel (`x`, `linkedin`, ...) to Postiz integration id. */
     channels: z.record(z.string(), z.string().min(1)).default({}),
     /** Extra provider settings per bundle channel, merged over the defaults. */

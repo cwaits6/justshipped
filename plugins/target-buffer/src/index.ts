@@ -14,7 +14,20 @@ const BufferSettings = z.object({
   /** Bundle channel (`x`, `linkedin`, ...) to Buffer channel id. */
   channels: z.record(z.string(), z.string().min(1)).default({}),
   /** Public address the bundle's files are served from. Without it, drafts carry no images. */
-  image_base_url: z.url().optional(),
+  image_base_url: z
+    .url()
+    .refine((value) => {
+      const url = new URL(value);
+      // Image paths are appended to it, and the result is public, so it carries no login.
+      return (
+        url.protocol === "https:" &&
+        url.search === "" &&
+        url.hash === "" &&
+        url.username === "" &&
+        url.password === ""
+      );
+    }, "Expected an https address with no query, fragment, or credentials")
+    .optional(),
   /** Bundle channel to the draft id a previous run created, from `published.json`. */
   existing: z.record(z.string(), z.string().min(1)).default({}),
 });

@@ -356,6 +356,22 @@ describe("postiz target", () => {
     }
   });
 
+  it("accepts only an https host with no credentials, query, or fragment", () => {
+    for (const host of [
+      "http://postiz.pebble.example.com",
+      "https://user:pass@postiz.pebble.example.com",
+      "https://token@postiz.pebble.example.com",
+      "https://postiz.pebble.example.com/?x=1",
+      "https://postiz.pebble.example.com/#top",
+      "ftp://postiz.pebble.example.com",
+    ]) {
+      expect(postizTarget.settings.safeParse({ host }).success, host).toBe(false);
+    }
+    expect(postizTarget.settings.parse({ host: "https://postiz.pebble.example.com" }).host).toBe(
+      "https://postiz.pebble.example.com",
+    );
+  });
+
   it("rejects settings that map two channels to one integration", () => {
     expect(() =>
       postizTarget.settings.parse({ channels: { x: "int-x", bluesky: "int-x" } }),

@@ -340,6 +340,23 @@ describe("buffer target", () => {
     ]);
   });
 
+  it("accepts only an https image address with no credentials, query, or fragment", () => {
+    for (const image_base_url of [
+      "http://pebble.example.com/releases",
+      "https://user:pass@pebble.example.com/releases",
+      "https://pebble.example.com/releases?token=1",
+      "https://pebble.example.com/releases#top",
+    ]) {
+      expect(bufferTarget.settings.safeParse({ image_base_url }).success, image_base_url).toBe(
+        false,
+      );
+    }
+    expect(
+      bufferTarget.settings.parse({ image_base_url: "https://pebble.example.com/releases" })
+        .image_base_url,
+    ).toBe("https://pebble.example.com/releases");
+  });
+
   it("rejects a recorded path that leaves the bundle folder", async () => {
     await writeBundle([{ channel: "x", path: "../outside.md", images: [] }], {});
     const { ctx, requests, target } = harness();
