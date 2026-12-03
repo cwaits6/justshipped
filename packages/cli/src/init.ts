@@ -193,6 +193,10 @@ async function askTerminal(question: string): Promise<boolean> {
   }
 }
 
+/**
+ * An existing `.github` directory means GitHub even when origin names another host: a GitHub
+ * Enterprise host is not github.com, and the directory is the only sign of it.
+ */
 async function detectHost(env: InitEnv): Promise<"github" | "gitlab" | undefined> {
   const origin = await originRemote(env.git ?? createGitRunner(env.cwd));
   const host = origin?.host ?? "";

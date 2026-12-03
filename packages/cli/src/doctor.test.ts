@@ -281,6 +281,8 @@ describe("doctor", () => {
       vars: { PEBBLE_PREVIEW_URL: "https://pebble.example.com" },
     });
     expect(allowed.of("preview-url")[0]?.status).toBe("ok");
+    expect(allowed.of("preview-url")[0]?.message).toContain("allow_production allows");
+    expect(allowed.of("preview-url")[0]?.message).not.toContain("is not app.site");
 
     expect((await doctor({ config })).of("preview-url")[0]?.status).toBe("warn");
   });

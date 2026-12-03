@@ -387,7 +387,14 @@ function previewCheck(config: Config, getEnv: GetEnv): Outcome {
   } catch {
     site = undefined;
   }
-  if (site !== undefined && preview === site && shots.allow_production !== true) {
+  if (site !== undefined && preview === site) {
+    if (shots.allow_production === true) {
+      return {
+        id,
+        status: "ok",
+        message: `the URL in ${name} is app.site, which outputs.screenshots.allow_production allows`,
+      };
+    }
     return {
       id,
       status: "fail",
