@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import { spawnSync } from "node:child_process";
-import { mkdtemp, readFile, realpath, rm } from "node:fs/promises";
+import { mkdtemp, readFile, realpath, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -76,6 +76,24 @@ describe.skipIf(!hasPython)("Python exec target (skipped when python3 is not on 
     expect(published).toEqual({ links: [], ids: { path: written } });
     expect(await readFile(written, "utf8")).toBe(CHANGELOG);
     expect(logged).toEqual(["python-notes: wrote the changelog for Pebble 1.4.0"]);
+  });
+
+  it("refuses a changelog that is a symlink to a file outside the bundle", async () => {
+    const dir = join(root, "bundle");
+    await writeBundle(
+      dir,
+      { ...pebble, outputs: { ...pebble.outputs, changelog: { path: "linked.md" } } },
+      {
+        "changelog.md": CHANGELOG,
+      },
+    );
+    await writeFile(join(root, "outside.md"), "private notes\n");
+    await symlink(join(root, "outside.md"), join(dir, "linked.md"));
+
+    await expect(target.publish(ctx(), { dir }, { path: "out/notes.md" })).rejects.toThrow(
+      "leaves the bundle",
+    );
+    await expect(readFile(join(root, "out", "notes.md"))).rejects.toThrow();
   });
 
   it("answers ok: false when the bundle is missing", async () => {

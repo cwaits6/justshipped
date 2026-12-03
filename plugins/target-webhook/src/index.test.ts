@@ -192,8 +192,17 @@ describe("webhook target", () => {
         url: "https://pebble.example.com/releases/1.4.0/images/card%20one.png",
       },
     ]);
+    await webhookTarget.publish(
+      ctxFor(),
+      { dir },
+      settings({ images: "url", image_base_url: "https://pebble.example.com/releases?download=1" }),
+    );
+    expect(payloadOf(sent[1]).images[0]?.url).toBe(
+      "https://pebble.example.com/releases/images/card%20one.png?download=1",
+    );
+    sent.length = 0;
     await webhookTarget.publish(ctxFor(), { dir }, settings({ images: "base64" }));
-    expect(payloadOf(sent[1]).images).toEqual([
+    expect(payloadOf(sent[0]).images).toEqual([
       {
         path: "images/card one.png",
         kind: "template",

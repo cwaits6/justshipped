@@ -26,7 +26,9 @@ export const folderTarget = defineTargetPlugin({
   async plan(ctx, handle, settings) {
     await readBundle(handle.dir);
     const destination = await confinedDestination(ctx, handle.dir, settings.path);
-    const files = await listFiles(await realpath(handle.dir));
+    const root = await realpath(handle.dir);
+    const files = await listFiles(root);
+    await confinedTargets(root, destination, files, settings.path);
     return {
       summary: `Copy the bundle to ${destination}`,
       actions: [`copy ${files.length} file(s)`],
@@ -38,8 +40,9 @@ export const folderTarget = defineTargetPlugin({
     const root = await realpath(handle.dir);
     // Listed in full first, so a symlink anywhere in the bundle copies nothing.
     const files = await listFiles(root);
-    for (const file of files) {
-      const to = join(destination, file);
+    const targets = await confinedTargets(root, destination, files, settings.path);
+    for (const [index, file] of files.entries()) {
+      const to = targets[index] as string;
       await mkdir(dirname(to), { recursive: true });
       await copyFile(join(root, file), to);
     }
@@ -55,11 +58,37 @@ export const folderTarget = defineTargetPlugin({
 async function confinedDestination(ctx: Ctx, bundleDir: string, path: string): Promise<string> {
   const destination = await realDestination(resolve(ctx.cwd, path));
   const bundle = await realpath(bundleDir);
-  const rel = relative(bundle, destination);
-  if (rel === "" || (rel !== ".." && !rel.startsWith(`..${sep}`) && !isAbsolute(rel))) {
+  if (isInside(bundle, destination)) {
     throw new Error(`Refusing to copy the bundle to ${path}: it is inside the bundle`);
   }
   return destination;
+}
+
+/**
+ * Where each file lands, refused before any copy when one lands in the bundle: a destination
+ * above the bundle can map a nested file onto a bundle file, and a symlink already in the
+ * destination can point at one.
+ */
+async function confinedTargets(
+  bundle: string,
+  destination: string,
+  files: string[],
+  path: string,
+): Promise<string[]> {
+  const targets = files.map((file) => join(destination, file));
+  for (const [index, to] of targets.entries()) {
+    if (isInside(bundle, await realDestination(to))) {
+      throw new Error(
+        `Refusing to copy the bundle to ${path}: ${files[index]} would land inside the bundle`,
+      );
+    }
+  }
+  return targets;
+}
+
+function isInside(folder: string, path: string): boolean {
+  const rel = relative(folder, path);
+  return rel === "" || (rel !== ".." && !rel.startsWith(`..${sep}`) && !isAbsolute(rel));
 }
 
 /** Realpath of the deepest folder that exists, plus the part that does not exist yet. */

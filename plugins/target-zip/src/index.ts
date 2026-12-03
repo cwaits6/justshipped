@@ -19,18 +19,17 @@ export const zipTarget = defineTargetPlugin({
   settings: ZipSettings,
   async plan(ctx, handle, settings) {
     const bundle = await readBundle(handle.dir);
-    const folder = await confinedFolder(ctx, handle.dir, settings.path);
+    const file = await confinedFile(ctx, handle.dir, settings.path, zipName(bundle));
     return {
-      summary: `Write ${zipName(bundle)} to ${folder}`,
-      actions: [`write ${join(folder, zipName(bundle))}`],
+      summary: `Write ${zipName(bundle)} to ${dirname(file)}`,
+      actions: [`write ${file}`],
     };
   },
   async publish(ctx, handle, settings) {
     const bundle = await readBundle(handle.dir);
-    const folder = await confinedFolder(ctx, handle.dir, settings.path);
+    const file = await confinedFile(ctx, handle.dir, settings.path, zipName(bundle));
     const zip = await zipBundle(handle.dir);
-    const file = join(folder, zipName(bundle));
-    await mkdir(folder, { recursive: true });
+    await mkdir(dirname(file), { recursive: true });
     await writeFile(file, zip);
     ctx.logger.info(`zip: wrote ${file} (${zip.byteLength} bytes)`);
     return { links: [], ids: { path: file } };
@@ -46,15 +45,29 @@ function zipName(bundle: ReleaseBundle): string {
   return `${part(bundle.app)}-${part(bundle.version)}-bundle.zip`;
 }
 
-/** Refused inside the bundle: the zip would be part of the next zip. */
-async function confinedFolder(ctx: Ctx, bundleDir: string, path: string): Promise<string> {
+/**
+ * The zip's path. Refused when the folder is inside the bundle (the zip would be part of the
+ * next zip) or when a symlink already at that name leads into it (the write would replace a
+ * bundle file).
+ */
+async function confinedFile(
+  ctx: Ctx,
+  bundleDir: string,
+  path: string,
+  name: string,
+): Promise<string> {
   const folder = await realDestination(resolve(ctx.cwd, path));
   const bundle = await realpath(bundleDir);
-  const rel = relative(bundle, folder);
-  if (rel === "" || (rel !== ".." && !rel.startsWith(`..${sep}`) && !isAbsolute(rel))) {
+  const file = join(folder, name);
+  if (isInside(bundle, folder) || isInside(bundle, await realDestination(file))) {
     throw new Error(`Refusing to write the zip to ${path}: it is inside the bundle`);
   }
-  return folder;
+  return file;
+}
+
+function isInside(folder: string, path: string): boolean {
+  const rel = relative(folder, path);
+  return rel === "" || (rel !== ".." && !rel.startsWith(`..${sep}`) && !isAbsolute(rel));
 }
 
 /** Realpath of the deepest folder that exists, plus the part that does not exist yet. */

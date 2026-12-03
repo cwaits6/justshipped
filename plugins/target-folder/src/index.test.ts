@@ -102,6 +102,31 @@ describe("folder target", () => {
     }
   });
 
+  it("refuses a folder above the bundle when a file would land on a bundle file", async () => {
+    await mkdir(join(dir, "bundle"));
+    await writeFile(join(dir, "bundle", "changelog.md"), "nested\n");
+    await expect(folderTarget.plan(ctx(), { dir }, settings(root))).rejects.toThrow(
+      "inside the bundle",
+    );
+    await expect(folderTarget.publish(ctx(), { dir }, settings(root))).rejects.toThrow(
+      "inside the bundle",
+    );
+    expect(await readFile(join(dir, "changelog.md"), "utf8")).toContain("Streak");
+    await expect(readFile(join(root, "changelog.md"))).rejects.toThrow();
+  });
+
+  it("refuses a destination entry that is a symlink into the bundle", async () => {
+    const out = join(root, "out");
+    await mkdir(out);
+    await symlink(join(dir, "release.json"), join(out, "changelog.md"));
+    const manifest = await readFile(join(dir, "release.json"), "utf8");
+    await expect(folderTarget.publish(ctx(), { dir }, settings(out))).rejects.toThrow(
+      "inside the bundle",
+    );
+    expect(await readFile(join(dir, "release.json"), "utf8")).toBe(manifest);
+    await expect(readFile(join(out, "release.json"))).rejects.toThrow();
+  });
+
   it("allows a sibling whose name starts with the bundle's name", async () => {
     await folderTarget.publish(ctx(), { dir }, settings("bundle-copy"));
     expect(await readFile(join(root, "bundle-copy", "changelog.md"), "utf8")).toContain("Streak");

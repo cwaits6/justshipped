@@ -205,7 +205,10 @@ async function readInside(dir: string, rel: string): Promise<Uint8Array> {
   return new Uint8Array(await readFile(real));
 }
 
+/** The image path joins the base's path; a query or fragment on the base stays where it is. */
 function imageUrl(base: string, path: string): string {
   const encoded = path.split("/").map(encodeURIComponent).join("/");
-  return `${base.replace(/\/+$/, "")}/${encoded}`;
+  const url = new URL(base);
+  url.pathname = `${url.pathname.replace(/\/+$/, "")}/${encoded}`;
+  return url.href;
 }

@@ -10,7 +10,7 @@ The `webhook` target sends one `POST` per release with the whole bundle's text a
 | `url_env` | | Name of the env var holding the URL, for hook URLs that are secrets themselves. Set exactly one of `url` and `url_env`. |
 | `secret_env` | | Name of the env var holding the signing secret. With none, the request is sent unsigned. |
 | `images` | `none` | `none`, `url`, or `base64`. |
-| `image_base_url` | | Required for `images: url`. Each image's URL is this plus its bundle path. The target does not upload images; serve them yourself. |
+| `image_base_url` | | Required for `images: url`. Each image's URL is this with the image's bundle path added to its path; a query string on it is kept. The target does not upload images; serve them yourself. |
 
 ```yaml
 targets:

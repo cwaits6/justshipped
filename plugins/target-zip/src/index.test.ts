@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-import { mkdtemp, readdir, readFile, realpath, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, readFile, realpath, rm, symlink } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { writeBundle, zipBundle } from "@justshipped/core";
@@ -81,5 +81,18 @@ describe("zip target", () => {
       );
     }
     expect((await readdir(dir)).sort()).toEqual(["changelog.md", "release.json"]);
+  });
+
+  it("refuses to write through a symlink that leads into the bundle", async () => {
+    await write(pebble);
+    await mkdir(join(root, "dist"));
+    await symlink(join(dir, "changelog.md"), join(root, "dist", "Pebble-1.4.0-bundle.zip"));
+    await expect(zipTarget.plan(ctx(), { dir }, settings("dist"))).rejects.toThrow(
+      "inside the bundle",
+    );
+    await expect(zipTarget.publish(ctx(), { dir }, settings("dist"))).rejects.toThrow(
+      "inside the bundle",
+    );
+    expect(await readFile(join(dir, "changelog.md"), "utf8")).toContain("Streak");
   });
 });

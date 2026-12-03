@@ -24,10 +24,12 @@ def changelog_path(bundle_dir):
     with open(os.path.join(bundle_dir, "release.json"), encoding="utf-8") as handle:
         release = json.load(handle)
     rel = release["outputs"]["changelog"]["path"]
-    # The path comes from a file; keep it inside the bundle.
-    if os.path.isabs(rel) or ".." in rel.replace("\\", "/").split("/"):
+    # The path comes from a file; keep it inside the bundle, symlinks resolved.
+    root = os.path.realpath(bundle_dir)
+    source = os.path.realpath(os.path.join(root, rel))
+    if source == root or os.path.commonpath([root, source]) != root:
         raise ValueError("the changelog path leaves the bundle")
-    return release, os.path.join(bundle_dir, rel)
+    return release, source
 
 
 def handle(request):
