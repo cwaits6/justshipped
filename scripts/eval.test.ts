@@ -1,5 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -129,6 +137,17 @@ describe("plan", () => {
     expect(text).toContain("https://git.example.com/example/pebble -> /cache/pebble-7");
     expect(text).toContain("v1.1.0..v1.2.0  (provider claude-code)");
   });
+
+  it("checks that a commit range's depth reaches from, by ancestry", () => {
+    const [from, to] = ["a".repeat(40), "b".repeat(40)];
+    const repos = pebbleSet().repos.map((r, i) => (i === 0 ? { ...r, from, to, depth: 30 } : r));
+    const step = plan({ ...pebbleSet(), repos }, options)[0];
+    expect(step?.git).toEqual([
+      ["fetch", "--quiet", "--no-tags", "--depth=30", "origin", to],
+      ["merge-base", "--is-ancestor", from, to],
+      ["checkout", "--quiet", "--detach", to],
+    ]);
+  });
 });
 
 describe("generateEnv", () => {
@@ -200,6 +219,34 @@ describe("runEval", () => {
       });
       expect(existsSync(join(temp, "out", "pebble-0"))).toBe(false);
       expect(logs.join("\n")).toContain("failed: git fetch exited with code 128");
+    } finally {
+      rmSync(temp, { recursive: true, force: true });
+    }
+  });
+});
+
+describe("runEval after a failed generate", () => {
+  it("leaves the record of the last successful run in place", async () => {
+    const temp = mkdtempSync(join(tmpdir(), "justshipped-eval-test-"));
+    try {
+      const record = join(temp, "out", "pebble-0", "eval.json");
+      mkdirSync(join(temp, "out", "pebble-0"), { recursive: true });
+      writeFileSync(record, '{"voice":{"tone":"formal"}}\n');
+      const deps: EvalDeps = {
+        run: async (command) => (command === "cli" ? 1 : 0),
+        log: () => {},
+        env: {},
+        cli: { command: "cli", args: ["main.ts"] },
+      };
+      const steps = plan(pebbleSet(), {
+        ...options,
+        cacheDir: join(temp, "cache"),
+        outDir: join(temp, "out"),
+        only: ["pebble-0"],
+      });
+
+      expect(await runEval(steps, deps)).toEqual(["pebble-0"]);
+      expect(readFileSync(record, "utf8")).toBe('{"voice":{"tone":"formal"}}\n');
     } finally {
       rmSync(temp, { recursive: true, force: true });
     }

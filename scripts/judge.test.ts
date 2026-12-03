@@ -163,6 +163,9 @@ describe("findBundles and loadBundle", () => {
   writeFileSync(join(dir, "social", "x.md"), "Pebble 1.2.0 is out.");
   writeFileSync(join(dir, "whats-new.json"), "{}");
   symlinkSync(join(temp, "outside.md"), join(dir, "email.md"));
+  mkdirSync(join(temp, "outside"));
+  writeFileSync(join(temp, "outside", "play.txt"), "outside the bundle");
+  symlinkSync(join(temp, "outside"), join(dir, "store"));
   const hash = "0".repeat(64);
   const change = (title: string, classification: object) => ({
     title,
@@ -184,6 +187,7 @@ describe("findBundles and loadBundle", () => {
         "social/x.md": hash,
         "whats-new.json": hash,
         "email.md": hash,
+        "store/play.txt": hash,
         "../outside.md": hash,
         "post.md": hash,
       },

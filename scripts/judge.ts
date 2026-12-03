@@ -3,7 +3,14 @@
 // trend signal a person reads between runs, not a gate. Never run in CI.
 //
 //   bun --conditions=source scripts/judge.ts [--provider <id>] [--model <id>] [--out <dir>]
-import { existsSync, lstatSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  lstatSync,
+  readdirSync,
+  readFileSync,
+  realpathSync,
+  writeFileSync,
+} from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
@@ -105,6 +112,13 @@ function isProse(path: string): boolean {
   return /^[A-Za-z0-9][A-Za-z0-9._-]*(\/[A-Za-z0-9][A-Za-z0-9._-]*)*\.(md|txt)$/.test(path);
 }
 
+/** A regular file reached through no symlink, neither the file itself nor a folder above it. */
+function isPlainFile(dir: string, path: string): boolean {
+  const file = join(dir, path);
+  if (lstatSync(file, { throwIfNoEntry: false })?.isFile() !== true) return false;
+  return realpathSync(file) === join(realpathSync(dir), path);
+}
+
 export function loadBundle(repo: string, dir: string): EvalBundle {
   const json = BundleJson.parse(JSON.parse(readFileSync(join(dir, "release.json"), "utf8")));
   const record = join(dirname(dir), "eval.json");
@@ -112,7 +126,7 @@ export function loadBundle(repo: string, dir: string): EvalBundle {
   const files = Object.keys(json.fileHashes)
     .filter(isProse)
     .sort()
-    .filter((path) => lstatSync(join(dir, path), { throwIfNoEntry: false })?.isFile() === true)
+    .filter((path) => isPlainFile(dir, path))
     .map((path) => ({
       path,
       text: readFileSync(join(dir, path), "utf8").slice(0, MAX_FILE_CHARS),

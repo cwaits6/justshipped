@@ -11,7 +11,7 @@ Both are run by hand, on your own machine. **Neither ever runs in CI**: no workf
 
 - Bun and git.
 - The `claude` CLI, installed and signed in. Both scripts default to the `claude-code` provider, which runs that CLI on your own subscription. No API key is read, and `ANTHROPIC_API_KEY` and `ANTHROPIC_AUTH_TOKEN` are not passed to it.
-- Network access to clone the repositories (the first run only; later runs reuse the cache).
+- Network access to the repositories' hosts on every run. The first run downloads each pinned range; later runs reuse the cache but still check it against the remote. Only `--dry-run` works offline.
 
 ## The eval set
 

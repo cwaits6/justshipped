@@ -105,8 +105,9 @@ function gitCommands(repo: EvalRepo): string[][] {
   if (repo.depth !== undefined) {
     return [
       [...base, `--depth=${repo.depth}`, "origin", repo.to],
-      // Fails when `depth` does not reach back to `from`.
-      ["rev-parse", "--quiet", "--verify", `${repo.from}^{commit}`],
+      // Fails when `depth` does not reach back to `from`. A cache left by a deeper fetch can
+      // still hold `from` as an object, so this asks for ancestry, not existence.
+      ["merge-base", "--is-ancestor", repo.from, repo.to],
       ["checkout", "--quiet", "--detach", repo.to],
     ];
   }
@@ -213,9 +214,6 @@ async function runStep(step: Step, deps: EvalDeps): Promise<void> {
   await git(["config", "remote.origin.url", step.url]);
   for (const args of step.git) await git(args);
 
-  mkdirSync(step.outDir, { recursive: true });
-  writeFileSync(join(step.outDir, "eval.json"), `${JSON.stringify(step.record, null, 2)}\n`);
-
   const temp = mkdtempSync(join(tmpdir(), "justshipped-eval-"));
   try {
     const file = join(temp, "justshipped.config.yaml");
@@ -230,6 +228,11 @@ async function runStep(step: Step, deps: EvalDeps): Promise<void> {
   } finally {
     rmSync(temp, { recursive: true, force: true });
   }
+
+  // Written only after `generate` succeeds: a failed run leaves the last bundle and the record
+  // of the run that made it together.
+  mkdirSync(step.outDir, { recursive: true });
+  writeFileSync(join(step.outDir, "eval.json"), `${JSON.stringify(step.record, null, 2)}\n`);
 }
 
 /** Runs every step; one failure is reported and the rest still run. Returns the failed names. */
