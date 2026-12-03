@@ -31,8 +31,12 @@ const PullRequestTargetSettings = z.object({
     .url({ protocol: /^https$/ })
     .refine(
       (value) => {
+        // A refinement runs even when the value is not a URL at all.
+        if (!URL.canParse(value)) return false;
         const url = new URL(value);
-        return url.username === "" && url.password === "" && url.search === "" && url.hash === "";
+        // A bare `?` or `#` parses as no query or fragment, yet would swallow the API path
+        // appended to the address, so the characters themselves are refused.
+        return url.username === "" && url.password === "" && !/[?#]/.test(value);
       },
       { message: "api_url must have no credentials, query, or fragment" },
     )

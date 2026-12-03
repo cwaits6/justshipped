@@ -26,12 +26,21 @@ import {
   staleFiles,
   writeBundle,
 } from "../bundle";
-import { classifyByRules, missingRuleAudiences } from "../classify/rules";
-import { COVERED_BY_PR_RULE, linkChanges } from "../collect";
+import { classifyByRules, flagCovered, missingRuleAudiences } from "../classify/rules";
+import {
+  COVERED_BY_PR_RULE,
+  hiddenTicket,
+  hideTickets,
+  isTicket,
+  isTicketResolver,
+  linkChanges,
+  resolveTickets,
+} from "../collect";
 import { ConfigError, loadConfig } from "../config";
 import { createGitRunner, type GitRunner } from "../flow";
 import { collectCredits, renderCredits } from "../outputs/credits";
 import { renderAtom, renderWhatsNewJson } from "../outputs/feed";
+import { type LoadPlugin, resolvePluginEntry } from "../plugins/resolve";
 import {
   ReleaseRangeError,
   type ResolvedRange,
@@ -43,7 +52,7 @@ import { renderChangelog } from "./changelog";
 import { SourceError } from "./errors";
 import { feedEntries } from "./feed";
 import { groupWithoutAi } from "./group";
-import { originRepo, repoFromEnv } from "./origin";
+import { type Origin, originAddress, originRemote, repoFromEnv } from "./origin";
 import { readChangelogTemplate } from "./template";
 
 const CHANGELOG = "changelog.md";
@@ -93,6 +102,8 @@ export interface GenerateOptions {
   regenerate?: readonly string[] | undefined;
   /** Runs git in `cwd`. Defaults to a runner on the process environment. */
   git?: GitRunner | undefined;
+  /** Loads a source the config names that is neither first-party nor `exec`. */
+  loadPlugin?: LoadPlugin | undefined;
 }
 
 export interface GenerateResult {
@@ -169,9 +180,18 @@ export async function generate(options: GenerateOptions): Promise<GenerateResult
   };
   const sources = await resolveSources(config, options);
   const linked = linkChanges(
-    await collect(options.sources, { ...config, sources }, range, ctx, configFile),
+    await collect(
+      options.sources,
+      { ...config, sources },
+      range,
+      ctx,
+      configFile,
+      options.loadPlugin,
+    ),
   );
   const collected = linked.changes;
+  // A covered commit is not classified, but its ticket still hides with a security one.
+  const covered = flagCovered(linked.covered, config.rules);
 
   const budget = new TokenBudget(config.model.max_tokens);
   let session: ModelSession | undefined =
@@ -199,18 +219,32 @@ export async function generate(options: GenerateOptions): Promise<GenerateResult
   });
   let decided: Change[] = byRules.decided;
   if (session !== undefined && model !== undefined && byRules.undecided.length > 0) {
-    const ai = await classifyWithAi(byRules.undecided, { session, model: model.classify, config });
-    for (const warning of ai.warnings) options.warn(warning);
-    // Back into collected order: both halves kept it.
-    const open = new Set<CollectedChange>(byRules.undecided);
+    // The ticket of a change the rules already hid is decided here, before any model sees it.
+    const known = new Map([...byRules.decided, ...covered].map((change) => [change.id, change]));
+    const hidden = new Map<CollectedChange, Change>();
+    for (const change of byRules.undecided) {
+      const ticket = isTicket(change) ? hiddenTicket(change, known) : undefined;
+      if (ticket !== undefined) hidden.set(change, ticket);
+    }
+    const open = byRules.undecided.filter((change) => !hidden.has(change));
+    const fromAi: Change[] = [];
+    if (open.length > 0) {
+      const ai = await classifyWithAi(open, { session, model: model.classify, config });
+      for (const warning of ai.warnings) options.warn(warning);
+      fromAi.push(...ai.changes);
+    }
+    // Back into collected order: every part kept it.
+    const asked = new Set<CollectedChange>(open);
     const fromRules = [...byRules.decided];
-    const fromAi = [...ai.changes];
     decided = collected.flatMap(
-      (change) => (open.has(change) ? fromAi.shift() : fromRules.shift()) ?? [],
+      (change) =>
+        hidden.get(change) ?? (asked.has(change) ? fromAi.shift() : fromRules.shift()) ?? [],
     );
   }
+  // A ticket follows the change it is the ticket of out of the notes, whoever classified it.
+  decided = hideTickets(decided, covered);
   // Commits a collected pull request covers stay in the bundle, out of every output.
-  decided = [...decided, ...linked.covered];
+  decided = [...decided, ...covered];
   const genericLine = genericLineFor(decided, config.rules);
   const { securityLine } = byRules;
 
@@ -336,39 +370,104 @@ export async function generate(options: GenerateOptions): Promise<GenerateResult
 }
 
 const GITHUB = "github";
+const GITLAB = "gitlab";
+const GITEA = "gitea";
 const GITHUB_HOST = "github.com";
+const GITLAB_HOST = "gitlab.com";
+const CODEBERG_HOST = "codeberg.org";
+
+type SourceEntry = Config["sources"][number];
 
 /**
- * The config's sources, with what only the repository knows filled in. A `github` entry with
- * no `repo` gets it from `GITHUB_REPOSITORY` or the `origin` remote. With no sources
- * configured, the GitHub source is added when `origin` is on github.com, the plugin is
- * available and `GITHUB_TOKEN` is set: without a token a keyless local run would spend the
- * small unauthenticated request limit.
+ * The config's sources, with what only the repository knows filled in: a `github` entry's
+ * `repo`, a `gitlab` entry's `project` and `host`, a `gitea` entry's `repo` and `host`, each
+ * from the forge's own CI variables or else the `origin` remote. An entry that names its own
+ * `project` or `repo` is left as it is: its `host` is never guessed, because the token is
+ * sent there. With no sources configured,
+ * one forge source is added when `origin` is recognizably on that forge, its plugin is
+ * available and its token is set: without a token a keyless local run stays off the network.
+ * A self-hosted GitLab or Gitea is recognized only inside its own CI; anywhere else it needs
+ * an entry in the config.
  */
 async function resolveSources(
   config: Config,
   options: GenerateOptions,
 ): Promise<Config["sources"]> {
   const { sources } = config;
+  const { env } = options;
   const only = sources.length === 1 ? sources[0] : undefined;
   const isDefault = only !== undefined && only.plugin === "git" && Object.keys(only).length === 1;
-  const needsRepo = sources.some((entry) => entry.plugin === GITHUB && entry.repo === undefined);
-  if (!isDefault && !needsRepo) return sources;
+  const incomplete = (entry: SourceEntry) =>
+    (entry.plugin === GITHUB && entry.repo === undefined) ||
+    (entry.plugin === GITLAB && entry.project === undefined) ||
+    (entry.plugin === GITEA && entry.repo === undefined);
+  if (!isDefault && !sources.some(incomplete)) return sources;
 
-  const origin = await originRepo(options.git ?? createGitRunner(options.cwd));
+  const origin = await originRemote(options.git ?? createGitRunner(options.cwd));
+  const set = (name: string) => (env(name) ?? "") !== "";
+  const inGitLabCi = env("GITLAB_CI") === "true";
+  const inGiteaActions = env("GITEA_ACTIONS") === "true" || env("FORGEJO_ACTIONS") === "true";
+  const github = (): Record<string, unknown> => {
+    // Gitea and Forgejo Actions set GITHUB_REPOSITORY too, to a repository that is not on GitHub.
+    const repo = (inGiteaActions ? undefined : repoFromEnv(env)) ?? origin?.repo;
+    return repo === undefined ? {} : { repo };
+  };
+  // The token goes to the inferred host, so an origin known to be another forge is never used.
+  const originNotOn = (...hosts: string[]) =>
+    origin === undefined || hosts.includes(origin.host) ? undefined : origin;
+  const gitlab = (): Record<string, unknown> => {
+    const remote = originNotOn(GITHUB_HOST, CODEBERG_HOST);
+    const project = (inGitLabCi ? env("CI_PROJECT_PATH") : undefined) || remote?.path;
+    const host =
+      (inGitLabCi ? env("CI_SERVER_URL") : undefined) ||
+      (remote === undefined || remote.host === GITLAB_HOST ? undefined : originAddress(remote));
+    return { ...(project ? { project } : {}), ...(host ? { host } : {}) };
+  };
+  const gitea = (): Record<string, unknown> => {
+    const remote = originNotOn(GITHUB_HOST, GITLAB_HOST);
+    const repo = (inGiteaActions ? repoFromEnv(env) : undefined) ?? remote?.repo;
+    const host =
+      (inGiteaActions ? env("GITHUB_SERVER_URL") : undefined) ||
+      (remote === undefined ? undefined : originAddress(remote));
+    return { ...(repo ? { repo } : {}), ...(host ? { host } : {}) };
+  };
+
   if (isDefault) {
-    const available = options.sources.some((plugin) => plugin.id === GITHUB);
-    const token = options.env("GITHUB_TOKEN");
-    if (!available || origin?.host !== GITHUB_HOST || token === undefined || token === "") {
-      return sources;
-    }
-    return [...sources, { plugin: GITHUB, repo: origin.repo }];
+    const forge = inferredForge(origin, options, { set, inGitLabCi, inGiteaActions });
+    if (forge === undefined) return sources;
+    const inferred = forge === GITHUB ? github() : forge === GITLAB ? gitlab() : gitea();
+    const complete =
+      forge === GITLAB ? inferred.project !== undefined : inferred.repo !== undefined;
+    return complete ? [...sources, { plugin: forge, ...inferred }] : sources;
   }
-  const repo = repoFromEnv(options.env) ?? origin?.repo;
-  if (repo === undefined) return sources;
-  return sources.map((entry) =>
-    entry.plugin === GITHUB && entry.repo === undefined ? { ...entry, repo } : entry,
-  );
+  // What the entry sets wins; the plugin's own settings check names anything still missing.
+  return sources.map((entry) => {
+    if (!incomplete(entry)) return entry;
+    const inferred =
+      entry.plugin === GITHUB ? github() : entry.plugin === GITLAB ? gitlab() : gitea();
+    return { ...inferred, ...entry };
+  });
+}
+
+/** The forge a run with no `sources` collects from, or `undefined` for git alone. */
+function inferredForge(
+  origin: Origin | undefined,
+  options: GenerateOptions,
+  run: { set: (name: string) => boolean; inGitLabCi: boolean; inGiteaActions: boolean },
+): string | undefined {
+  if (origin === undefined) return undefined;
+  const available = (id: string) => options.sources.some((plugin) => plugin.id === id);
+  if (origin.host === GITHUB_HOST) {
+    return available(GITHUB) && run.set("GITHUB_TOKEN") ? GITHUB : undefined;
+  }
+  const onGitLab =
+    origin.host === GITLAB_HOST ||
+    (run.inGitLabCi && options.env("CI_SERVER_HOST")?.toLowerCase() === origin.host);
+  if (onGitLab) return available(GITLAB) && run.set("GITLAB_TOKEN") ? GITLAB : undefined;
+  if (origin.host === CODEBERG_HOST || run.inGiteaActions) {
+    return available(GITEA) && run.set("GITEA_TOKEN") ? GITEA : undefined;
+  }
+  return undefined;
 }
 
 /** Drops the text override of each file a person asked to have written again. */
@@ -447,8 +546,9 @@ function costOf(
 }
 
 /**
- * Runs every source the config lists, in order. Release paths are each source's default
- * `paths` setting, so a monorepo app only collects its own changes.
+ * Runs every source the config lists, in order, then hands the ticket references found in
+ * what they collected to each source that resolves tickets. Release paths are each source's
+ * default `paths` setting, so a monorepo app only collects its own changes.
  */
 export async function collect(
   plugins: readonly SourcePlugin[],
@@ -456,16 +556,18 @@ export async function collect(
   range: ResolvedRange,
   ctx: Ctx,
   configFile: string,
+  load?: LoadPlugin,
 ): Promise<CollectedChange[]> {
   const changes: CollectedChange[] = [];
+  const resolvers: { plugin: SourcePlugin; settings: unknown }[] = [];
   for (const [index, entry] of config.sources.entries()) {
-    const { plugin: name, id: _id, ...settings } = entry;
-    const plugin = plugins.find((p) => p.id === name);
-    if (plugin === undefined) {
-      throw new ConfigError(configFile, [
-        `sources[${index}].plugin: no source plugin named ${JSON.stringify(name)} is available`,
-      ]);
-    }
+    const where = `sources[${index}]`;
+    const { plugin, settings } = await resolvePluginEntry("source", entry, {
+      available: plugins,
+      load,
+      configFile,
+      where,
+    });
     const parsed = plugin.settings.safeParse({
       ...(range.paths.length > 0 ? { paths: range.paths.flatMap(withContents) } : {}),
       ...settings,
@@ -474,7 +576,7 @@ export async function collect(
       throw new ConfigError(
         configFile,
         parsed.error.issues.map(
-          (issue) => `sources[${index}].${issue.path.join(".") || "(settings)"}: ${issue.message}`,
+          (issue) => `${where}.${issue.path.join(".") || "(settings)"}: ${issue.message}`,
         ),
       );
     }
@@ -483,6 +585,18 @@ export async function collect(
     } catch (error) {
       throw new SourceError(
         `Source "${plugin.id}" could not collect changes: ${messageOf(error)}`,
+        { cause: error },
+      );
+    }
+    if (isTicketResolver(plugin)) resolvers.push({ plugin, settings: parsed.data });
+  }
+  for (const { plugin, settings } of resolvers) {
+    if (!isTicketResolver(plugin)) continue;
+    try {
+      changes.push(...(await resolveTickets(plugin, ctx, changes, settings)));
+    } catch (error) {
+      throw new SourceError(
+        `Source "${plugin.id}" could not look up tickets: ${messageOf(error)}`,
         { cause: error },
       );
     }

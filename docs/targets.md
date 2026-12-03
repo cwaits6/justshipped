@@ -1,0 +1,249 @@
+# Targets
+
+A target sends a finished release bundle somewhere. Targets are listed under `targets` in `justshipped.config.yaml` and run with `justshipped publish` (every target, or the ones `--to` names) and by `justshipped ship` (the Release first, then every other target).
+
+```yaml
+targets:
+  - plugin: github-release
+  - plugin: folder
+    path: ../pebble-site/releases
+  - plugin: typefully
+    social_set_id: "12345"
+    channels: { x: x, bluesky: bluesky }
+```
+
+Each entry names a `plugin`. Everything else in the entry is that plugin's settings. An entry's id is its `id`, or else its plugin name; give two entries of the same plugin different ids:
+
+```yaml
+targets:
+  - plugin: webhook
+    id: site-hook
+    url_env: PEBBLE_SITE_HOOK
+  - plugin: webhook
+    id: chat-hook
+    url_env: PEBBLE_CHAT_HOOK
+```
+
+`justshipped publish --to site-hook,chat-hook` runs those two. `--plan` says what each target would do and changes nothing. A scheduler's plan sends no request at all; a Release target's plan reads the release from its forge, to say what it would replace.
+
+## The drafts-only rule
+
+A person reviews everything before it goes public. A scheduler target (Buffer, Mixpost, Postiz, Publer, Typefully) only ever saves a **draft**, or a post that waits for approval. No setting makes one publish, schedule or queue a post, and a re-run never changes a post a person has already scheduled or published: it is left as it is, with a warning.
+
+A shared contract test discovers every scheduler plugin in the repository and fails if any request one sends could publish or schedule. A new scheduler is under that test without being added to a list.
+
+## Re-runs
+
+After a publish, `published.json` in the bundle records what each target made:
+
+```json
+{
+  "schemaVersion": 1,
+  "targets": {
+    "typefully": {
+      "publishedAt": "2026-05-04T12:00:00.000Z",
+      "links": [{ "label": "Typefully draft for x", "url": "https://typefully.com/?d=101" }],
+      "ids": { "x": "101", "bluesky": "102" }
+    }
+  }
+}
+```
+
+On the next run each target is handed its own `ids` as its `existing` setting, so a scheduler updates the drafts it made and creates none. A target's ids are recorded when it finishes: a scheduler that fails part-way (the draft for one channel saved, the next one refused) leaves no entry, and the next run creates the saved draft a second time. Delete the extra draft in the scheduler, or name the first one under `existing` before the re-run. An `existing` you set in the config wins over the file, channel by channel.
+
+The ids are only known where `published.json` is. `justshipped publish` reads and writes it in the bundle folder on disk, so keep that folder between runs. When a target fails during `justshipped ship`, the bundle is committed to the bundle branch with `published.json` in it (the branch is created if there was none), and the next `ship` run starts from there. After a ship that succeeded the branch is deleted and the file goes with the checkout: shipping the same version again by hand (`workflow_dispatch`) creates new scheduler drafts, unless `existing` in the config names the old ones.
+
+The other targets are idempotent by their nature: a Release body is replaced between its markers, the zip asset is replaced, a pull request is updated, a folder or zip is overwritten, and a webhook carries the same `Idempotency-Key` for one app and version.
+
+## Secrets
+
+A setting ending in `_env` is the **name** of an environment variable. The value is read at run time and is never written to the bundle, the log or `published.json`.
+
+## Forge releases
+
+These write the Release body between `<!-- justshipped:start -->` and `<!-- justshipped:end -->` and attach the bundle zip. They only update a release that already exists; none creates or publishes one.
+
+### `github-release`
+
+| Setting | Default | What |
+| --- | --- | --- |
+| `repo` | `GITHUB_REPOSITORY`, else the `origin` remote | `owner/name` |
+| `token_env` | `GITHUB_TOKEN` | Env var holding a token that can write releases |
+| `api_url` | `https://api.github.com` (`GITHUB_API_URL` in a workflow) | API root; an Enterprise server uses `https://<host>/api/v3`. `https` only, with no credentials, `?` or `#` |
+| `tag` | `v<version>` | The release's tag. `ship` passes the real one |
+| `attach_zip` | `true` | Attach the bundle zip as a release asset |
+| `mode` | `merge` | `merge` keeps a release tool's notes; `replace` writes only ours |
+
+```yaml
+targets:
+  - plugin: github-release
+    repo: example/pebble
+```
+
+### `gitlab-release`
+
+| Setting | Default | What |
+| --- | --- | --- |
+| `project` | (required) | Project path with its groups (`example/pebble`), or the numeric id |
+| `host` | `https://gitlab.com` | Where GitLab is served |
+| `token_env` | `GITLAB_TOKEN` | Env var holding a token that can write releases and packages |
+| `tag`, `attach_zip`, `mode` | as above | The zip is stored as a generic package and linked from the release |
+
+```yaml
+targets:
+  - plugin: gitlab-release
+    project: example/pebble
+```
+
+### `gitea-release`
+
+For Gitea and Forgejo.
+
+| Setting | Default | What |
+| --- | --- | --- |
+| `repo` | (required) | `owner/name` |
+| `host` | (required) | The instance, such as `https://codeberg.org` |
+| `token_env` | `GITEA_TOKEN` | Env var holding a token that can write releases |
+| `tag`, `attach_zip`, `mode` | as above | |
+
+```yaml
+targets:
+  - plugin: gitea-release
+    repo: example/pebble
+    host: https://codeberg.org
+```
+
+## `pull-request`
+
+Commits the bundle to a branch through the host's API and opens a **draft** pull request with the changelog. A re-run updates the same branch and description.
+
+The default `branch` is also the name of the bundle branch that `justshipped preview` writes and `justshipped ship` deletes. When the pull request goes to the repository that is being released, set a `branch` of its own, such as `release-notes/{version}`; `ship` refuses the clash.
+
+| Setting | Default | What |
+| --- | --- | --- |
+| `host` | (required) | `github`, `gitlab` or `gitea` |
+| `repo` | (required) | `owner/name`; on GitLab the full project path |
+| `api_url` | the public GitHub or GitLab API | API root. A Gitea server must set it |
+| `token_env` | `GITHUB_TOKEN`, `GITLAB_TOKEN` or `GITEA_TOKEN` | Env var holding a token |
+| `base` | the default branch | Branch the pull request targets |
+| `branch` | `justshipped/{version}` | Branch the files are committed to |
+| `copy` | | Bundle file to repository path, `{version}` allowed. Without it the whole bundle is committed |
+| `bundle_dir` | `releases/{version}` | Repository folder for the whole bundle when `copy` is not set |
+
+```yaml
+targets:
+  - plugin: pull-request
+    host: github
+    repo: example/pebble-site
+    copy:
+      changelog.md: content/changelog/{version}.md
+```
+
+## `webhook`
+
+One signed `POST` per release. Settings, headers and body are in [`webhook.md`](webhook.md).
+
+```yaml
+targets:
+  - plugin: webhook
+    url_env: PEBBLE_HOOK_URL
+    secret_env: PEBBLE_HOOK_SECRET
+```
+
+## `folder`
+
+Copies the bundle's files into a folder. Files already there are overwritten; files the bundle does not have are left alone.
+
+| Setting | What |
+| --- | --- |
+| `path` | Destination folder, relative to the working directory or absolute. It may not be inside the bundle |
+
+## `zip`
+
+Writes the whole bundle as `<app>-<version>-bundle.zip`, replacing a file of that name.
+
+| Setting | What |
+| --- | --- |
+| `path` | Folder the zip is written to. It may not be inside the bundle |
+
+```yaml
+targets:
+  - plugin: folder
+    path: ../pebble-site/releases/latest
+  - plugin: zip
+    path: dist
+```
+
+## Schedulers
+
+Each makes one draft per social post in the bundle, for the channels its `channels` setting maps. A channel with no mapping is skipped. Where to find each key and id is in [`schedulers.md`](schedulers.md).
+
+| Plugin | Required | Key (`api_key_env` default) | `channels` maps a bundle channel to |
+| --- | --- | --- | --- |
+| `buffer` | | `BUFFER_API_KEY` | a Buffer channel id |
+| `mixpost` | `host`, `workspace` | `MIXPOST_API_KEY` | a Mixpost account id (a number) |
+| `postiz` | | `POSTIZ_API_KEY` | a Postiz integration id |
+| `publer` | `workspace_id` | `PUBLER_API_KEY` | a Publer account id |
+| `typefully` | `social_set_id` | `TYPEFULLY_API_KEY` | a Typefully platform: `x`, `linkedin`, `threads`, `bluesky`, `mastodon` |
+
+Other settings:
+
+| Plugin | Setting | Default | What |
+| --- | --- | --- | --- |
+| `buffer` | `image_base_url` | | Public `https` address the bundle's files are served from. Without it, drafts carry no images |
+| `mixpost` | `host` | | The address the instance's API sits under, such as `https://mixpost.pebble.example.com/mixpost` |
+| `postiz` | `host` | `https://api.postiz.com` | A self-hosted instance's address |
+| `postiz` | `provider_settings` | | Extra provider settings per bundle channel |
+| `publer` | `api_url` | `https://app.publer.com/api/v1` | |
+| `typefully` | `api_url` | `https://api.typefully.com` | |
+| all | `existing` | from `published.json` | Bundle channel to the id of a draft from an earlier run |
+
+```yaml
+outputs:
+  social: { channels: [x, bluesky] }
+targets:
+  - plugin: mixpost
+    host: https://mixpost.pebble.example.com/mixpost
+    workspace: 0d9c8f4e-pebble
+    channels: { x: "1", bluesky: "2" }
+```
+
+## `exec`: a target in any language
+
+`plugin: exec` runs a program of yours as the target. It is started with the `command` array as given, never through a shell, receives one JSON request on stdin and answers with one JSON response on stdout. The protocol's schemas are `exec-request.schema.json` and `exec-response.schema.json` in `@justshipped/sdk/schemas`; [`examples/exec-python-target`](../examples/exec-python-target) is a complete target in Python.
+
+| Setting | Default | What |
+| --- | --- | --- |
+| `command` | (required) | The program and its arguments, as a list |
+| `id` | `exec` | The target's id; needed when there is more than one |
+| `timeout_ms` | `120000` | How long one call may take |
+| `env` | | More environment variables to pass, by name |
+| `max_output_bytes` | 64 MiB | The most the program may print |
+| `capabilities` | all off | For a target: `drafts`, `approval`, `media`, `channels` |
+
+Every other key in the entry is handed to the program as its settings. The program gets a minimal environment plus the variables its top-level `*_env` settings and `env` name.
+
+```yaml
+targets:
+  - plugin: exec
+    id: team-chat
+    command: [python3, tools/pebble_chat.py]
+    room: releases
+    token_env: PEBBLE_CHAT_TOKEN
+```
+
+The same entry works under `sources` for a source in any language.
+
+## Plugins from npm
+
+Any other `plugin` name is taken as an npm package installed in the project. Its default export (or an export named `plugin`) must be a plugin made with `defineTargetPlugin` or `defineSourcePlugin` from `@justshipped/sdk`.
+
+```yaml
+targets:
+  - plugin: justshipped-plugin-pebble
+    room: releases
+```
+
+This works when `justshipped` runs on Node or Bun beside a `node_modules` folder (`npx justshipped`, or the package installed in the project). The single-file executable has no `node_modules` to load from: it stops with an error that says so. There, run the plugin through `plugin: exec` instead.
+
+A plugin from npm is code that runs with the same access as the tool itself. Install only what you trust.

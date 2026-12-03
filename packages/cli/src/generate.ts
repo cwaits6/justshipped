@@ -15,14 +15,13 @@ import {
   SourceError,
   TargetError,
 } from "@justshipped/core";
-import { agentCliModel } from "@justshipped/plugin-model-agent-cli";
-import { aiSdkModel, DEFAULT_MODELS } from "@justshipped/plugin-model-ai-sdk";
-import { gitSource } from "@justshipped/plugin-source-git";
-import { githubSource } from "@justshipped/plugin-source-github";
-import { githubReleaseTarget } from "@justshipped/plugin-target-github-release";
-import type { ModelPlugin, SourcePlugin, TargetPlugin } from "@justshipped/sdk";
+import { DEFAULT_MODELS } from "@justshipped/plugin-model-ai-sdk";
+import type { ModelPlugin } from "@justshipped/sdk";
 import pkg from "../package.json" with { type: "json" };
+import { MODELS, SOURCES, thirdPartyLoader } from "./registry";
 import { type ColorEnv, type Style, style } from "./style";
+
+export { MODELS, SOURCES, TARGETS } from "./registry";
 
 export interface GenerateEnv extends ColorEnv {
   cwd: string;
@@ -54,9 +53,6 @@ export interface Row {
 type Change = GenerateResult["bundle"]["changes"][number];
 type Item = GenerateResult["bundle"]["items"][number];
 
-export const SOURCES: readonly SourcePlugin[] = [gitSource, githubSource];
-export const MODELS: readonly ModelPlugin[] = [aiSdkModel, agentCliModel];
-export const TARGETS: readonly TargetPlugin[] = [githubReleaseTarget];
 const STAGES = ["classify", "group", "write", "rewrite"] as const;
 
 const OPTIONS = {
@@ -118,6 +114,7 @@ export async function generateCommand(
       to: values.to,
       version: values.version,
       sources: SOURCES,
+      loadPlugin: thirdPartyLoader(env.cwd),
       models: { plugins: env.models ?? MODELS, defaults: DEFAULT_MODELS },
       noAi: values["no-ai"] === true,
       now: env.now,

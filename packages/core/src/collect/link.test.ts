@@ -131,4 +131,28 @@ describe("linkChanges", () => {
       expect(change.classification.excluded).toBe(true);
     }
   });
+
+  it("links a ticket to the pull request covering the commit that named it, both ways", () => {
+    const squash = commit("a", "feat: show the current streak, PEB-88 (#14)", [14]);
+    const ticket = CollectedChange.parse({
+      id: "ticket:linear:PEB-88",
+      source: "linear",
+      title: "Streaks on the home screen",
+      linked: [squash.id, "commit:not-collected"],
+    });
+    const { changes, covered } = linkChanges([squash, pr(14), ticket]);
+    expect(changes.map((change) => [change.id, change.linked])).toEqual([
+      ["pr:github:14", [squash.id, ticket.id]],
+      [ticket.id, [squash.id, "commit:not-collected", "pr:github:14"]],
+    ]);
+    expect(covered.map((change) => change.linked)).toEqual([["pr:github:14", ticket.id]]);
+  });
+
+  it("covers a squash commit by the Gitea pull request its subject names", () => {
+    const squash = commit("a", "feat: show the current streak (#14)", [14]);
+    const pull = { ...pr(14), id: "pr:gitea:14", source: "gitea" };
+    const { changes, covered } = linkChanges([squash, pull]);
+    expect(changes.map((change) => change.id)).toEqual(["pr:gitea:14"]);
+    expect(covered.map((change) => change.id)).toEqual([squash.id]);
+  });
 });

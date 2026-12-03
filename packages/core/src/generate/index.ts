@@ -10,7 +10,7 @@ export { MissingCredentialsError, SourceError, TargetError } from "./errors";
 export { readEvent, repoOf } from "./event";
 export { FEED_LENGTH, type FeedOptions, feedEntries } from "./feed";
 export { type Grouped, groupWithoutAi, itemTitle } from "./group";
-export { originRepo, repoFromEnv } from "./origin";
+export { type Origin, originRemote, originRepo, repoFromEnv } from "./origin";
 export {
   collect,
   type GenerateOptions,
@@ -26,13 +26,20 @@ export {
 } from "./preview";
 export {
   PUBLISHED_JSON,
+  type PublishedEntry,
+  type PublishedTargets,
   type PublishTargetsOptions,
+  parsePublished,
+  publishedText,
   publishTargets,
   type TargetOutcome,
+  withoutSecrets,
 } from "./publish";
 export {
   GITHUB_RELEASE_TARGET,
   githubReleaseDefaults,
+  githubReleaseDefaultsById,
+  releaseTargetId,
   type ShipOptions,
   type ShipResult,
   ship,

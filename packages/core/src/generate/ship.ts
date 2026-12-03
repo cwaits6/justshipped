@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
+import { access } from "node:fs/promises";
 import { resolve } from "node:path";
 import type { Config, Ctx, ReleaseBundle, TargetPlugin } from "@justshipped/sdk";
-import { bundleFolderName, readBundle } from "../bundle";
-import { loadConfig } from "../config";
+import { bundleFolderName, readBundle, safeJoin } from "../bundle";
+import { ConfigError, loadConfig } from "../config";
 import {
   bundleBranch,
   createGitRunner,
@@ -10,19 +11,33 @@ import {
   deleteBundleBranch,
   detectRelease,
   type GitRunner,
+  pushBundle,
 } from "../flow";
 import { RELEASE_BODY_START } from "../outputs/release-body";
 import { advanceMarker, markerRef } from "../range";
 import { restoreBundleBranch } from "./branch-read";
+import { TargetError } from "./errors";
 import { repoOf } from "./event";
 import { generate } from "./pipeline";
-import type { FlowOptions } from "./preview";
-import { publishTargets, type TargetOutcome } from "./publish";
+import { botIdentity, DEFAULT_BOT, type FlowOptions } from "./preview";
+import { PUBLISHED_JSON, publishTargets, type TargetOutcome } from "./publish";
 
 export const GITHUB_RELEASE_TARGET = "github-release";
 
+/**
+ * The id of the config's GitHub Release entry: the first `github-release` entry, whatever id
+ * it gives itself, else the plugin id, under which `ship` runs the Release with no entry.
+ */
+export function releaseTargetId(config: Config): string {
+  const entry = config.targets.find((target) => target.plugin === GITHUB_RELEASE_TARGET);
+  return entry?.id ?? GITHUB_RELEASE_TARGET;
+}
+
 export interface ShipOptions extends FlowOptions {
-  /** The target plugins available; the GitHub Release target must be one of them. */
+  /**
+   * The target plugins available; the GitHub Release target must be one of them. Every target
+   * the config lists runs after it.
+   */
   targets: readonly TargetPlugin[];
 }
 
@@ -46,7 +61,8 @@ export type ShipResult =
 /**
  * The ship step: for a published release (or a single-shot event), take the bundle from the
  * bundle branch exactly as it is there, or generate it when there is no branch, write the
- * Release body and attach the zip through the GitHub Release target, then delete the branch.
+ * Release body and attach the zip through the GitHub Release target, run every other
+ * configured target, then delete the branch.
  */
 export async function ship(options: ShipOptions): Promise<ShipResult> {
   const { cwd } = options;
@@ -78,6 +94,7 @@ export async function ship(options: ShipOptions): Promise<ShipResult> {
   }
 
   const branch = bundleBranch(version);
+  assertNoBranchClash(config, loaded.file ?? "config", { repo, version, branch });
   let dir = resolve(cwd, config.outputs.bundle_dir, bundleFolderName(version));
   const restored = await restoreBundleBranch({ git, dir, branch });
   if (
@@ -99,6 +116,7 @@ export async function ship(options: ShipOptions): Promise<ShipResult> {
   if (restored !== undefined) {
     // No regeneration: an edit made after the last preview is what ships.
     bundle = await readBundle(dir);
+    untaggedTo = await checkpointMarker(git, restored.tip);
   } else {
     const made = await generate({
       ...options,
@@ -109,7 +127,9 @@ export async function ship(options: ShipOptions): Promise<ShipResult> {
       fresh: false,
     });
     ({ dir, bundle } = made);
-    if (made.range.mode === "untagged") untaggedTo = made.range.to;
+    if (made.range.mode === "untagged") {
+      untaggedTo = (await git(["rev-parse", "--verify", `${made.range.to}^{commit}`])).trim();
+    }
   }
 
   const ctx: Ctx = {
@@ -120,18 +140,54 @@ export async function ship(options: ShipOptions): Promise<ShipResult> {
     logger: { debug() {}, info() {}, warn: options.warn, error: options.warn },
   };
   const apiUrl = options.env("GITHUB_API_URL");
-  const outcomes = await publishTargets({
-    dir,
-    config,
-    configFile: loaded.file ?? "config",
-    targets: options.targets,
-    ids: [GITHUB_RELEASE_TARGET],
-    plan: false,
-    ctx,
-    defaults: { [GITHUB_RELEASE_TARGET]: githubReleaseDefaults(config, repo, apiUrl) },
-    overrides: { [GITHUB_RELEASE_TARGET]: tag === undefined ? {} : { tag } },
-    now: options.now,
-  });
+  const releaseId = releaseTargetId(config);
+  let outcomes: TargetOutcome[];
+  try {
+    outcomes = await publishTargets({
+      dir,
+      config,
+      configFile: loaded.file ?? "config",
+      targets: options.targets,
+      // The Release first, then every other configured target.
+      ids: [
+        releaseId,
+        ...config.targets
+          .map((target) => target.id ?? target.plugin)
+          .filter((id) => id !== releaseId),
+      ],
+      loadPlugin: options.loadPlugin,
+      plan: false,
+      ctx,
+      defaults: githubReleaseDefaultsById(config, repo, apiUrl),
+      overrides: { [releaseId]: tag === undefined ? {} : { tag } },
+      now: options.now,
+    });
+  } catch (error) {
+    // A CI checkout is thrown away. What the targets before the failed one made is kept on
+    // the bundle branch, created here when there was none, so the next run finds the ids in
+    // `published.json` and updates those drafts instead of making them again. A target that
+    // failed may have done part of its work, such as the Release body without the zip: the
+    // branch then also tells the next run that this ship is not finished.
+    if (error instanceof TargetError || (await exists(safeJoin(dir, PUBLISHED_JSON)))) {
+      await pushBundle({
+        git,
+        dir,
+        branch,
+        // The bundle does not say where the marker goes, and the run that finishes this
+        // ship restores the bundle instead of generating it.
+        message: `chore(release): record what shipped of ${version}${
+          untaggedTo === undefined ? "" : `\n\n${MARKER_TRAILER}: ${untaggedTo}`
+        }`,
+        author: botIdentity(DEFAULT_BOT),
+        expectedTip: restored?.tip ?? null,
+      }).catch((pushError: unknown) => {
+        options.warn(
+          `The bundle could not be saved on ${branch}, so a re-run may skip this release or create scheduler drafts again: ${pushError instanceof Error ? pushError.message : String(pushError)}`,
+        );
+      });
+    }
+    throw error;
+  }
   const branchDeleted = await deleteBundleBranch({ git, branch });
 
   let markerAdvanced = false;
@@ -160,6 +216,75 @@ export async function ship(options: ShipOptions): Promise<ShipResult> {
   };
 }
 
+const MARKER_TRAILER = "Justshipped-Marker";
+
+/**
+ * The commit a failed ship of an untagged release said the marker moves to, read from the
+ * trailer its commit left on the bundle branch. The newest one wins.
+ */
+async function checkpointMarker(git: GitRunner, tip: string): Promise<string | undefined> {
+  const trailers = await git([
+    "log",
+    `--format=%(trailers:key=${MARKER_TRAILER},valueonly)`,
+    tip,
+  ]).catch(() => "");
+  return trailers
+    .split("\n")
+    .map((line) => line.trim())
+    .find((line) => /^[0-9a-f]{40,64}$/.test(line));
+}
+
+async function exists(path: string): Promise<boolean> {
+  return access(path).then(
+    () => true,
+    () => false,
+  );
+}
+
+const PULL_REQUEST_TARGET = "pull-request";
+
+/**
+ * Refuses a pull request target that commits to this repository's bundle branch, which is
+ * that target's default branch name: ship deletes the bundle branch when it is done, and the
+ * pull request opened from it would be closed with it.
+ */
+function assertNoBranchClash(
+  config: Config,
+  configFile: string,
+  release: { repo: string; version: string; branch: string },
+): void {
+  for (const [index, target] of config.targets.entries()) {
+    if (target.plugin !== PULL_REQUEST_TARGET || target.host !== "github") continue;
+    if (String(target.repo).toLowerCase() !== release.repo.toLowerCase()) continue;
+    const name = typeof target.branch === "string" ? target.branch : "justshipped/{version}";
+    if (name.replaceAll("{version}", bundleFolderName(release.version)) !== release.branch) {
+      continue;
+    }
+    throw new ConfigError(configFile, [
+      `targets[${index}].branch: ${JSON.stringify(release.branch)} is the bundle branch, which ship deletes. Give this pull request its own branch, such as release-notes/{version}`,
+    ]);
+  }
+}
+
+/**
+ * `githubReleaseDefaults` keyed by the id of every GitHub Release target the config lists, and
+ * by `releaseTargetId`, so an entry with no `id` beside a named one keeps them too.
+ */
+export function githubReleaseDefaultsById(
+  config: Config,
+  repo: string | undefined,
+  apiUrl?: string | undefined,
+): Record<string, Record<string, unknown>> {
+  const defaults = githubReleaseDefaults(config, repo, apiUrl);
+  const ids = new Set([
+    releaseTargetId(config),
+    ...config.targets
+      .filter((target) => target.plugin === GITHUB_RELEASE_TARGET)
+      .map((target) => target.id ?? target.plugin),
+  ]);
+  return Object.fromEntries([...ids].map((id) => [id, defaults]));
+}
+
 /** What the GitHub Release target takes from the rest of the config when its entry sets none. */
 export function githubReleaseDefaults(
   config: Config,
@@ -185,8 +310,9 @@ async function alreadyShipped(options: {
   repo: string;
   tag: string;
 }): Promise<boolean> {
+  const releaseId = releaseTargetId(options.config);
   const entry = options.config.targets.find(
-    (target) => (target.id ?? target.plugin) === GITHUB_RELEASE_TARGET,
+    (target) => (target.id ?? target.plugin) === releaseId,
   ) as Record<string, unknown> | undefined;
   const tokenEnv = typeof entry?.token_env === "string" ? entry.token_env : "GITHUB_TOKEN";
   const token = options.env(tokenEnv);

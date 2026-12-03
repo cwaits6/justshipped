@@ -29,13 +29,10 @@ const GiteaReleaseSettings = z.object({
     // A refinement runs even when the value is not a URL at all.
     if (!URL.canParse(value)) return false;
     const url = new URL(value);
-    // The token is sent here.
+    // The token is sent here. A bare `?` or `#` parses as no query or fragment, yet would
+    // swallow the API path appended to the address, so the characters themselves are refused.
     return (
-      url.protocol === "https:" &&
-      url.search === "" &&
-      url.hash === "" &&
-      url.username === "" &&
-      url.password === ""
+      url.protocol === "https:" && !/[?#]/.test(value) && url.username === "" && url.password === ""
     );
   }, "Expected an https address with no query, fragment, or credentials"),
   /** Name of the env var holding a token that can write releases. */

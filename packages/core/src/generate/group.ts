@@ -5,6 +5,17 @@ const KIND_ORDER = ItemKind.options;
 // Must recognize exactly what source-git's parseMessage does; a test there binds the two.
 const CONVENTIONAL_PREFIX = /^[A-Za-z][\w-]*(?:\([^()\r\n]+\))?!?: (?=\S)/;
 
+const TICKET_ID = /^ticket:/;
+
+/** A ticket that may join a public item: public itself, and not security, embargoed or excluded. */
+function isShownTicket({ classification: c }: Change): boolean {
+  return c.audience === "public" && !c.security && !c.embargoed && !c.excluded;
+}
+
+export function isTicketChange(change: Pick<Change, "id">): boolean {
+  return TICKET_ID.test(change.id);
+}
+
 export interface Grouped {
   /** Every change, with `itemId` set on those that became an item. */
   changes: Change[];
@@ -13,13 +24,14 @@ export interface Grouped {
 
 /**
  * Grouping without AI: one item per public change that is listed on its own (not folded,
- * security, or excluded). Ordered by importance, then by `ItemKind`'s order; ties keep the
+ * security, or excluded). A ticket never makes an item of its own: it joins the item of the
+ * first listed change it links to, so a feature is not listed twice. Ordered by importance, then by `ItemKind`'s order; ties keep the
  * order the changes were collected in.
  */
 export function groupWithoutAi(changes: readonly Change[]): Grouped {
   const items: Item[] = [];
   const grouped = changes.map((change): Change => {
-    if (!isListed(change)) return change;
+    if (isTicketChange(change) || !isListed(change)) return change;
     const { classification: c } = change;
     const item: Item = {
       id: `item:${change.id}`,
@@ -34,7 +46,29 @@ export function groupWithoutAi(changes: readonly Change[]): Grouped {
     return { ...change, itemId: item.id };
   });
   items.sort(compareItems);
-  return { changes: grouped, items };
+  return { changes: attachTickets(grouped, items), items };
+}
+
+/**
+ * A ticket describes a change that is already listed: a public, shown ticket joins the item of
+ * the first change it links to that has one, and is added to that item's `changeIds`. A ticket
+ * with no such change, or one that is internal, security, embargoed or excluded, joins none.
+ * Both grouping paths use this one rule.
+ */
+export function attachTickets(changes: readonly Change[], items: readonly Item[]): Change[] {
+  const itemOf = new Map(
+    changes.flatMap((c) =>
+      c.itemId === undefined || isTicketChange(c) ? [] : [[c.id, c.itemId] as const],
+    ),
+  );
+  return changes.map((change): Change => {
+    if (!isTicketChange(change) || !isShownTicket(change)) return change;
+    const itemId = change.linked.map((id) => itemOf.get(id)).find((id) => id !== undefined);
+    const item = items.find((candidate) => candidate.id === itemId);
+    if (item === undefined) return change;
+    item.changeIds.push(change.id);
+    return { ...change, itemId: item.id };
+  });
 }
 
 /** Importance first, highest on top, then `ItemKind`'s order. */

@@ -40,6 +40,7 @@ export interface FlowOptions
     | "signal"
     | "warn"
     | "git"
+    | "loadPlugin"
   > {
   event: ReleaseEvent;
 }
@@ -171,7 +172,7 @@ export async function preview(options: PreviewOptions): Promise<PreviewResult> {
 }
 
 /** The identity a bot's commits carry on GitHub. */
-function botIdentity(login: string): { name: string; email: string } {
+export function botIdentity(login: string): { name: string; email: string } {
   if (!/^[A-Za-z0-9-]+(?:\[bot\])?$/.test(login)) {
     throw new Error(`${JSON.stringify(login)} is not a GitHub login.`);
   }

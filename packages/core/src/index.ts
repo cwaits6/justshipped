@@ -4,7 +4,14 @@ export * from "./ai";
 export { brand } from "./brand";
 export * from "./bundle";
 export { type ClassifyContext, classifyByRules, type RulesClassification } from "./classify/rules";
-export { COVERED_BY_PR_RULE, type LinkedChanges, linkChanges } from "./collect";
+export {
+  COVERED_BY_PR_RULE,
+  type LinkedChanges,
+  linkChanges,
+  TICKET_RULE,
+  type TicketResolver,
+  ticketRefs,
+} from "./collect";
 export {
   ConfigError,
   type InferredValue,
@@ -17,6 +24,7 @@ export { ExitCode } from "./exit-codes";
 export * from "./flow";
 export * from "./generate";
 export * from "./outputs";
+export * from "./plugins";
 export {
   type AdvanceMarkerOptions,
   advanceMarker,

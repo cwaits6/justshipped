@@ -239,4 +239,29 @@ describe("githubSource", () => {
       paths: [],
     });
   });
+
+  it("refuses an api_url that could steer the request or leak the token", () => {
+    for (const api_url of [
+      "http://api.github.com",
+      "https://api.github.com?x=1",
+      "https://api.github.com#x",
+      "https://api.github.com?",
+      "https://api.github.com#",
+      "https://user:pass@api.github.com",
+      "https://user@api.github.com",
+      "https://:pass@api.github.com",
+      "file:///etc",
+      "not-a-url",
+    ]) {
+      expect(githubSource.settings.safeParse({ repo: "example/pebble", api_url }).success).toBe(
+        false,
+      );
+    }
+    expect(
+      githubSource.settings.safeParse({
+        repo: "example/pebble",
+        api_url: "https://git.pebble.example.com/api/v3",
+      }).success,
+    ).toBe(true);
+  });
 });

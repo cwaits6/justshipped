@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { readFile, writeFile } from "node:fs/promises";
+import { readFile, rename, rm, writeFile } from "node:fs/promises";
 import type { Config, Ctx, TargetPlugin } from "@justshipped/sdk";
 import { readBundle, safeJoin } from "../bundle";
+import { looksLikeSecret } from "../bundle/secrets";
 import { ConfigError } from "../config";
+import { type LoadPlugin, resolvePluginEntry } from "../plugins/resolve";
 import { TargetError } from "./errors";
 
 export const PUBLISHED_JSON = "published.json";
@@ -30,6 +32,8 @@ export interface PublishTargetsOptions {
    */
   overrides?: Readonly<Record<string, Settings>>;
   now: () => Date;
+  /** Loads a target the config names that is neither first-party nor `exec`. */
+  loadPlugin?: LoadPlugin | undefined;
 }
 
 export interface TargetOutcome {
@@ -42,49 +46,75 @@ export interface TargetOutcome {
   ids?: Record<string, string>;
 }
 
+/** What one target recorded in `published.json`. */
+export interface PublishedEntry {
+  publishedAt: string;
+  links: { label: string; url: string }[];
+  ids: Record<string, string>;
+}
+
+/** The targets `published.json` holds, keyed by target id. */
+export type PublishedTargets = Record<string, PublishedEntry>;
+
 interface PublishedFile {
   schemaVersion: 1;
-  targets: Record<
-    string,
-    { publishedAt: string; links: { label: string; url: string }[]; ids: Record<string, string> }
-  >;
+  targets: PublishedTargets;
 }
 
 /**
  * Runs `plan()` or `publish()` of each requested target on the bundle. After a publish,
  * `published.json` in the bundle records each target's links and ids; a re-run replaces a
- * target's own entry and keeps the others.
+ * target's own entry and keeps the others. The ids a target recorded there on an earlier run
+ * are handed back to it as its `existing` setting, so a re-run updates what it made instead
+ * of making it again; an `existing` the config sets wins, key by key.
  */
 export async function publishTargets(options: PublishTargetsOptions): Promise<TargetOutcome[]> {
   const { config, configFile, ctx, dir } = options;
   await readBundle(dir);
-  const entries = new Map<string, { plugin: string; settings: Settings }>();
-  for (const { plugin, id, ...settings } of config.targets) {
-    entries.set(id ?? plugin, { plugin, settings });
+  const entries = new Map<string, Config["targets"][number]>();
+  for (const [index, entry] of config.targets.entries()) {
+    const id = entry.id ?? entry.plugin;
+    if (entries.has(id)) {
+      throw new ConfigError(configFile, [
+        `targets[${index}]: another target already has the id ${JSON.stringify(id)}; give this one its own id`,
+      ]);
+    }
+    entries.set(id, entry);
   }
   for (const id of Object.keys(options.overrides ?? {})) {
-    if (!entries.has(id)) entries.set(id, { plugin: id, settings: {} });
+    if (!entries.has(id)) entries.set(id, { plugin: id });
   }
   const wanted = options.ids?.length ? [...new Set(options.ids)] : [...entries.keys()];
+  const published = await readPublished(dir);
 
-  const runs = wanted.map((id) => {
+  const runs: { id: string; plugin: TargetPlugin; settings: unknown }[] = [];
+  for (const id of wanted) {
     const entry = entries.get(id);
     if (entry === undefined) {
       throw new ConfigError(configFile, [
         `targets: no target with the id ${JSON.stringify(id)} is configured`,
       ]);
     }
-    const plugin = options.targets.find((target) => target.id === entry.plugin);
-    if (plugin === undefined) {
-      throw new ConfigError(configFile, [
-        `targets: no target plugin named ${JSON.stringify(entry.plugin)} is available`,
-      ]);
-    }
-    const parsed = plugin.settings.safeParse({
-      ...options.defaults?.[id],
-      ...entry.settings,
-      ...options.overrides?.[id],
+    const resolved = await resolvePluginEntry("target", entry, {
+      available: options.targets,
+      load: options.loadPlugin,
+      configFile,
+      where: `targets (${id})`,
     });
+    const { plugin } = resolved;
+    const settings: Record<string, unknown> = {
+      ...options.defaults?.[id],
+      ...resolved.settings,
+      ...options.overrides?.[id],
+    };
+    const earlier = published[id]?.ids;
+    const configured = isRecord(settings.existing) ? settings.existing : undefined;
+    const usable = earlier !== undefined && (settings.existing === undefined || configured);
+    let parsed = plugin.settings.safeParse(
+      usable ? { ...settings, existing: { ...earlier, ...configured } } : settings,
+    );
+    // A target that takes no `existing`, or not in this shape, runs as the config has it.
+    if (!parsed.success && usable) parsed = plugin.settings.safeParse(settings);
     if (!parsed.success) {
       throw new ConfigError(
         configFile,
@@ -93,20 +123,38 @@ export async function publishTargets(options: PublishTargetsOptions): Promise<Ta
         ),
       );
     }
-    return { id, plugin, settings: parsed.data };
-  });
+    runs.push({ id, plugin, settings: parsed.data });
+  }
 
   const outcomes: TargetOutcome[] = [];
   for (const { id, plugin, settings } of runs) {
     try {
       if (options.plan) {
-        outcomes.push({ id, plugin: plugin.id, plan: await plugin.plan(ctx, { dir }, settings) });
+        outcomes.push({
+          id,
+          plugin: plugin.id,
+          plan: await plugin.plan(ctx, { dir }, settings as never),
+        });
         continue;
       }
-      const { links, ids } = await plugin.publish(ctx, { dir }, settings);
+      const result = await plugin.publish(ctx, { dir }, settings as never);
+      const { links, ids } = withoutSecrets(result);
+      const dropped =
+        result.links.length -
+        links.length +
+        Object.keys(result.ids).length -
+        Object.keys(ids).length;
+      if (dropped > 0) {
+        // The count only: the values are what must not be shown.
+        ctx.logger.warn(
+          `Target "${id}" returned ${dropped} link(s) or id(s) shaped like a credential. They are not recorded in ${PUBLISHED_JSON}, so a re-run cannot update what they name and may make it again.`,
+        );
+      }
       outcomes.push({ id, plugin: plugin.id, links, ids });
       // Written after each target, so a later target's failure keeps what was already sent.
-      await record(dir, id, { publishedAt: options.now().toISOString(), links, ids });
+      const targets = await readPublished(dir);
+      targets[id] = { publishedAt: options.now().toISOString(), links, ids };
+      await writeFileAtomic(safeJoin(dir, PUBLISHED_JSON), publishedText(targets));
     } catch (error) {
       const reason = error instanceof Error ? error.message : String(error);
       throw new TargetError(`Target "${id}" failed: ${reason}`, { cause: error });
@@ -115,27 +163,112 @@ export async function publishTargets(options: PublishTargetsOptions): Promise<Ta
   return outcomes;
 }
 
-async function record(
-  dir: string,
-  id: string,
-  entry: PublishedFile["targets"][string],
-): Promise<void> {
-  const path = safeJoin(dir, PUBLISHED_JSON);
-  let targets: PublishedFile["targets"] = {};
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+/**
+ * A target's links and ids without any shaped like a credential: a plugin, an exec program
+ * above all, may hand back a signed URL. Such a value is neither stored nor shown.
+ */
+export function withoutSecrets(result: {
+  links: readonly { label: string; url: string }[];
+  ids: Readonly<Record<string, string>>;
+}): Pick<PublishedEntry, "links" | "ids"> {
+  return {
+    links: result.links.filter((link) => !looksLikeSecret(`${link.label}\n${link.url}`)),
+    ids: Object.fromEntries(
+      Object.entries(result.ids).filter(([key, value]) => !looksLikeSecret(`${key}\n${value}`)),
+    ),
+  };
+}
+
+/**
+ * The targets a `published.json` text holds, each with string ids and well-formed links only;
+ * none when it cannot be read. The CLI and the studio both read the file through this.
+ */
+export function parsePublished(text: string): PublishedTargets {
+  return publishedTargetsOf(text) ?? {};
+}
+
+/**
+ * As `parsePublished`, but `undefined` for a text that is not a `published.json` at all. A file
+ * written before `schemaVersion` 1 holds its targets at the top level, each with `at` for
+ * `publishedAt`: it is read as the same entries, so its recorded ids are kept.
+ */
+function publishedTargetsOf(text: string): PublishedTargets | undefined {
+  let file: unknown;
   try {
-    const previous: unknown = JSON.parse(await readFile(path, "utf8"));
-    const kept =
-      typeof previous === "object" && previous !== null && "targets" in previous
-        ? previous.targets
-        : undefined;
-    // Copied as own entries, so a "__proto__" key in the file stays plain data.
-    if (typeof kept === "object" && kept !== null) {
-      targets = Object.fromEntries(Object.entries(kept)) as PublishedFile["targets"];
-    }
+    file = JSON.parse(text);
   } catch {
-    // Missing or unreadable: start over.
+    return undefined;
   }
-  targets[id] = entry;
+  if (!isRecord(file)) return undefined;
+  const targets = Object.hasOwn(file, "schemaVersion") ? file.targets : file;
+  if (!isRecord(targets)) return undefined;
+  // Copied as own entries, so a "__proto__" key in the file stays plain data.
+  return Object.fromEntries(
+    Object.entries(targets).flatMap(([id, entry]) => {
+      if (!isRecord(entry)) return [];
+      const ids = Object.fromEntries(
+        Object.entries(isRecord(entry.ids) ? entry.ids : {}).filter(
+          ([, value]) => typeof value === "string",
+        ),
+      ) as Record<string, string>;
+      const links = (Array.isArray(entry.links) ? entry.links : []).filter(
+        (link): link is PublishedEntry["links"][number] =>
+          isRecord(link) && typeof link.label === "string" && typeof link.url === "string",
+      );
+      const publishedAt =
+        typeof entry.publishedAt === "string"
+          ? entry.publishedAt
+          : typeof entry.at === "string"
+            ? entry.at
+            : "";
+      return [[id, { publishedAt, links, ids }]];
+    }),
+  );
+}
+
+/** The text of a `published.json` that holds `targets`. */
+export function publishedText(targets: PublishedTargets): string {
   const file: PublishedFile = { schemaVersion: 1, targets };
-  await writeFile(path, `${JSON.stringify(file, null, 2)}\n`);
+  return `${JSON.stringify(file, null, 2)}\n`;
+}
+
+/**
+ * The targets recorded so far; none only when there is no `published.json`. A file that cannot
+ * be read or parsed is an error, not an empty file: writing over it would lose every other
+ * target's recorded ids, and the next run would make their drafts again.
+ */
+async function readPublished(dir: string): Promise<PublishedTargets> {
+  let text: string;
+  try {
+    text = await readFile(safeJoin(dir, PUBLISHED_JSON), "utf8");
+  } catch (error) {
+    if (isRecord(error) && error.code === "ENOENT") return {};
+    const reason = error instanceof Error ? error.message : String(error);
+    throw new TargetError(`${PUBLISHED_JSON} in ${dir} could not be read: ${reason}`, {
+      cause: error,
+    });
+  }
+  const targets = publishedTargetsOf(text);
+  if (targets === undefined) {
+    throw new TargetError(
+      `${PUBLISHED_JSON} in ${dir} is not valid: fix or remove it. It records what each target made, so it is not replaced.`,
+    );
+  }
+  return targets;
+}
+
+/** Written beside and renamed into place, so a crash never leaves half a file. */
+async function writeFileAtomic(path: string, text: string): Promise<void> {
+  const temp = `${path}.${crypto.randomUUID()}.tmp`;
+  try {
+    await writeFile(temp, text);
+    await rename(temp, path);
+  } catch (error) {
+    await rm(temp, { force: true }).catch(() => {});
+    throw error;
+  }
 }

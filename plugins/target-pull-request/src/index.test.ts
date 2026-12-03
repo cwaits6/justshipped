@@ -38,6 +38,15 @@ describe("pullRequestTarget", () => {
     expect(() => parse({ api_url: "https://user:pass@git.pebble.example.com/api/v1" })).toThrow();
     expect(() => parse({ api_url: "https://git.pebble.example.com/api/v1?x=" })).toThrow();
     expect(() => parse({ api_url: "https://git.pebble.example.com/api/v1#x" })).toThrow();
+    // Refused as a settings issue, not thrown from inside the check.
+    for (const api_url of [
+      "not-a-url",
+      "https://git.pebble.example.com/api/v1?",
+      "https://git.pebble.example.com/api/v1#",
+    ]) {
+      const result = pullRequestTarget.settings.safeParse({ repo: "example/pebble", api_url });
+      expect(result.success).toBe(false);
+    }
     expect(parse({ api_url: "https://git.pebble.example.com/api/v1" }).api_url).toBe(
       "https://git.pebble.example.com/api/v1",
     );

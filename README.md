@@ -61,7 +61,7 @@ outputs:
 Two commands run the release flow from a workflow, and each one does nothing on an event that is not its own:
 
 - `justshipped preview`, on a release pull request: generates the bundle, pushes its text files to the `justshipped/<version>` branch, and creates or updates one comment on the pull request with the preview. Edit the files on that branch and your edits are kept on the next run; tick a file's box in the comment to have it written again.
-- `justshipped ship`, when the release is published: takes the bundle from that branch as it is, writes the Release body, attaches the bundle zip, and deletes the branch. With no branch it generates the bundle in the same run; a re-run after the notes shipped does nothing.
+- `justshipped ship`, when the release is published: takes the bundle from that branch as it is, writes the Release body, attaches the bundle zip, runs every other target in the config, and deletes the branch. With no branch it generates the bundle in the same run; a re-run after the notes shipped does nothing.
 
 ```yaml
       - uses: actions/checkout@v7
@@ -86,6 +86,33 @@ Two commands run the release flow from a workflow, and each one does nothing on 
 | [`merge-to-main.yml`](examples/workflows/merge-to-main.yml) | Untagged continuous deployment: notes for everything since the last run |
 
 This repository writes its own release notes the same way: see [`.github/workflows/justshipped.yml`](.github/workflows/justshipped.yml) and [`justshipped.config.yaml`](justshipped.config.yaml).
+
+## Sources and targets
+
+With no config, changes come from git, plus the pull or merge requests of the forge the `origin` remote is on when that forge's token is set: GitHub (`GITHUB_TOKEN`), GitLab on gitlab.com or in GitLab CI (`GITLAB_TOKEN`), Gitea or Forgejo on codeberg.org or in their Actions (`GITEA_TOKEN`). Any other self-hosted address needs a `sources` entry:
+
+```yaml
+sources:
+  - plugin: git
+  - plugin: gitea
+    host: https://git.pebble.example.com # repo comes from the origin remote
+  - plugin: linear
+    team: PEB # tickets such as PEB-88 named in commits and pull requests
+```
+
+A ticket joins the item of the change that names it, and the ticket of a security or embargoed change stays out of the notes with it.
+
+`justshipped publish` sends a bundle to the targets in the config, and `justshipped ship` runs them all after the Release body:
+
+| Kind | Targets |
+| --- | --- |
+| Forge release | `github-release`, `gitlab-release`, `gitea-release` |
+| Repository | `pull-request` (always a draft) |
+| Files | `folder`, `zip` |
+| Automation | `webhook`, `exec` (a program of yours, in any language) |
+| Social schedulers, drafts only | `buffer`, `mixpost`, `postiz`, `publer`, `typefully` |
+
+[`docs/targets.md`](docs/targets.md) has every target's settings, plugins from npm, and the drafts-only rule; [`docs/schedulers.md`](docs/schedulers.md) says where each scheduler's key and ids come from.
 
 ## How it will work
 

@@ -145,6 +145,7 @@ interface World {
   github: ReturnType<typeof fakeGitHub>;
   previewEvent: string;
   shipEvent: string;
+  env: RunEnv;
   cli: (args: string[]) => ReturnType<typeof run>;
 }
 
@@ -239,6 +240,7 @@ async function world(): Promise<World> {
     github,
     previewEvent,
     shipEvent,
+    env,
     cli: (args) => run(args, env),
   };
 }
@@ -437,6 +439,200 @@ describe("preview and ship", () => {
     });
     expect(w.github.release.body).toContain("Add streak reminders");
     expect(w.github.uploads).toHaveLength(1);
+  });
+
+  it("runs the Release target once when its config entry has its own id", async () => {
+    const w = await world();
+    await w.git(["switch", "--quiet", "main"]);
+    await w.git(["merge", "--quiet", "--ff-only", TOOL_BRANCH]);
+    await w.git(["tag", "v1.2.0"]);
+    await writeFile(
+      join(w.work, "justshipped.config.yaml"),
+      CONFIG.replace(
+        "  - plugin: github-release\n",
+        "  - plugin: github-release\n    id: release\n",
+      ),
+    );
+
+    const shipped = await w.cli([
+      "ship",
+      "--event",
+      w.shipEvent,
+      "--event-name",
+      "release",
+      "--no-ai",
+    ]);
+    expect(shipped.stderr).toBe("");
+    expect(shipped.code).toBe(0);
+    expect(w.github.release.body).toContain("Add streak reminders");
+    expect(w.github.uploads).toHaveLength(1);
+  });
+
+  it("finishes a ship whose Release got its notes but not its zip, with no bundle branch", async () => {
+    const w = await world();
+    await w.git(["switch", "--quiet", "main"]);
+    await w.git(["merge", "--quiet", "--ff-only", TOOL_BRANCH]);
+    await w.git(["tag", "v1.2.0"]);
+    await w.git(["push", "--quiet", "origin", "main", "v1.2.0"]);
+    let down = true;
+    const fetch = (async (input: string | URL | Request, init?: RequestInit) => {
+      const url = new URL(input instanceof Request ? input.url : String(input));
+      if (down && url.hostname === "uploads.github.com") return Response.json({}, { status: 500 });
+      return w.github.fetch(input, init);
+    }) as typeof globalThis.fetch;
+    // Each run starts from a checkout with no bundle folder in it, as a workflow run does.
+    const ship = async () => {
+      await rm(join(w.work, "releases"), { recursive: true, force: true });
+      return run(["ship", "--event", w.shipEvent, "--event-name", "release", "--no-ai"], {
+        ...w.env,
+        fetch,
+      });
+    };
+
+    const failed = await ship();
+    expect(failed.code).not.toBe(0);
+    expect(failed.stderr).toContain('Target "github-release" failed');
+    expect(w.github.release.body).toContain("<!-- justshipped:start -->");
+    expect(w.github.uploads).toHaveLength(0);
+
+    down = false;
+    const shipped = await ship();
+    expect(shipped.code).toBe(0);
+    expect(shipped.stdout).toContain(`Took the bundle from ${BRANCH}`);
+    expect(shipped.stdout).toContain(`Deleted ${BRANCH}`);
+    expect(w.github.uploads).toHaveLength(1);
+  });
+
+  it("ships to every configured target after the Release, and keeps the branch when one fails", async () => {
+    const w = await world();
+    const ship = () =>
+      w.cli(["ship", "--event", w.shipEvent, "--event-name", "release", "--no-ai"]);
+    const out = join(w.root, "out");
+    const folder = `  - plugin: folder\n    path: ${JSON.stringify(out)}\n`;
+    // A folder inside the bundle is refused by the folder target.
+    const inside = "  - plugin: folder\n    id: inside\n    path: releases/1.2.0/copy\n";
+    const config = join(w.work, "justshipped.config.yaml");
+    await writeFile(config, CONFIG + folder + inside);
+    expect((await preview(w)).code).toBe(0);
+
+    const failed = await ship();
+    expect(failed.code).not.toBe(0);
+    expect(failed.stderr).toContain('Target "inside" failed');
+    expect(w.github.release.body).toContain("<!-- justshipped:start -->");
+    expect(existsSync(join(out, "changelog.md"))).toBe(true);
+    expect((await w.remote(["for-each-ref", "refs/heads/justshipped"])).trim()).not.toBe("");
+
+    await writeFile(config, CONFIG + folder);
+    const shipped = await ship();
+    expect(shipped.code).toBe(0);
+    expect(shipped.stdout).toContain(`Deleted ${BRANCH}`);
+    expect(w.github.uploads).toHaveLength(2);
+    const published = JSON.parse(
+      await readFile(join(w.work, "releases/1.2.0/published.json"), "utf8"),
+    );
+    expect(Object.keys(published.targets)).toEqual(["github-release", "folder"]);
+    expect((await w.remote(["for-each-ref", "refs/heads/justshipped"])).trim()).toBe("");
+  });
+
+  it.each([
+    ["the bundle branch a preview made", true],
+    ["no bundle branch", false],
+  ])(
+    "re-ships from a fresh checkout after a failure without making a scheduler draft twice, with %s",
+    async (_name, previewed) => {
+      const w = await world();
+      const drafts = "/v2/social-sets/set1/drafts";
+      const sent: string[] = [];
+      const fetch = (async (input: string | URL | Request, init?: RequestInit) => {
+        const url = new URL(input instanceof Request ? input.url : String(input));
+        if (url.origin !== "https://api.typefully.com") return w.github.fetch(input, init);
+        const method = init?.method ?? "GET";
+        sent.push(`${method} ${url.pathname}`);
+        const id = url.pathname === drafts ? `d${sent.length}` : url.pathname.split("/").pop();
+        return Response.json({
+          id,
+          status: "draft",
+          private_url: `https://typefully.com/?d=${id}`,
+        });
+      }) as typeof globalThis.fetch;
+      const getEnv = (name: string) =>
+        name === "TYPEFULLY_API_KEY" ? "pebble-test-key-value" : w.env.getEnv?.(name);
+      // Each run starts from a checkout with no bundle folder in it, as a workflow run does.
+      const ship = async () => {
+        await rm(join(w.work, "releases"), { recursive: true, force: true });
+        return run(["ship", "--event", w.shipEvent, "--event-name", "release", "--no-ai"], {
+          ...w.env,
+          fetch,
+          getEnv,
+        });
+      };
+      const typefully =
+        "  - plugin: typefully\n    social_set_id: set1\n    channels: { bluesky: bluesky }\n";
+      // A folder inside the bundle is refused by the folder target.
+      const inside = "  - plugin: folder\n    id: inside\n    path: releases/1.2.0/copy\n";
+      const config = join(w.work, "justshipped.config.yaml");
+      await writeFile(config, CONFIG + typefully + inside);
+      if (previewed) expect((await preview(w)).code).toBe(0);
+
+      const failed = await ship();
+      expect(failed.code).not.toBe(0);
+      expect(failed.stderr).toContain('Target "inside" failed');
+      expect(sent).toEqual([`POST ${drafts}`]);
+      const kept = JSON.parse(await branchFile(w, "published.json"));
+      expect(kept.targets.typefully.ids).toEqual({ bluesky: "d1" });
+
+      sent.length = 0;
+      await writeFile(config, CONFIG + typefully);
+      const shipped = await ship();
+      expect(shipped.stderr).toBe("");
+      expect(shipped.code).toBe(0);
+      expect(sent.filter((request) => request.startsWith("POST"))).toEqual([]);
+      expect(sent).toContain(`PATCH ${drafts}/d1`);
+      expect(shipped.stdout).toContain(`Deleted ${BRANCH}`);
+    },
+  );
+
+  it("moves the marker of an untagged release when a failed ship is finished by a later run", async () => {
+    const w = await world();
+    await w.git(["tag", "--delete", "v1.1.0"]);
+    await w.remote(["tag", "--delete", "v1.1.0"]);
+    const released = (await w.git(["rev-parse", "HEAD"])).trim();
+    const ship = async () => {
+      await rm(join(w.work, "releases"), { recursive: true, force: true });
+      return w.cli(["ship", "--event", w.shipEvent, "--event-name", "release", "--no-ai"]);
+    };
+    const marker = () => w.remote(["for-each-ref", "--format=%(objectname)", "refs/justshipped"]);
+    // A folder inside the bundle is refused by the folder target.
+    const inside = "  - plugin: folder\n    id: inside\n    path: releases/1.2.0/copy\n";
+    const config = join(w.work, "justshipped.config.yaml");
+    await writeFile(config, CONFIG + inside);
+
+    const failed = await ship();
+    expect(failed.code).not.toBe(0);
+    expect((await marker()).trim()).toBe("");
+
+    await writeFile(config, CONFIG);
+    // The branch moved on since: the marker still goes to the commit the bundle covers.
+    await w.git(["commit", "--quiet", "--allow-empty", "-m", "feat: add habit notes"]);
+    const shipped = await ship();
+    expect(shipped.stderr).toBe("");
+    expect(shipped.code).toBe(0);
+    expect(shipped.stdout).toContain("Took the bundle from");
+    expect(shipped.stdout).toContain('Moved the "since last run" marker');
+    expect((await marker()).trim()).toBe(released);
+  });
+
+  it("refuses a pull request target that would commit to the bundle branch", async () => {
+    const w = await world();
+    const ship = () =>
+      w.cli(["ship", "--event", w.shipEvent, "--event-name", "release", "--no-ai"]);
+    const config = join(w.work, "justshipped.config.yaml");
+    const target = `  - plugin: pull-request\n    host: github\n    repo: ${REPO}\n`;
+    await writeFile(config, CONFIG + target);
+    const clash = await ship();
+    expect(clash.code).not.toBe(0);
+    expect(clash.stderr).toContain("is the bundle branch");
+    expect(w.github.sent("PATCH", /^\/releases\//)).toEqual([]);
   });
 
   it("does nothing, and exits 0, for an event that is not part of the flow", async () => {

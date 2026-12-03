@@ -553,6 +553,7 @@ describe("gitlabReleaseTarget", () => {
       "https://:pass@gitlab.com",
       "https://gitlab.com?",
       "https://gitlab.com/#",
+      "not-a-url",
       "file:///etc",
     ]) {
       expect(

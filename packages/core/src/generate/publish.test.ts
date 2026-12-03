@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import { existsSync } from "node:fs";
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Config, type Ctx, defineTargetPlugin, type ReleaseBundle } from "@justshipped/sdk";
@@ -10,6 +10,7 @@ import { writeBundle } from "../bundle";
 import { ConfigError } from "../config";
 import { TargetError } from "./errors";
 import { PUBLISHED_JSON, publishTargets } from "./publish";
+import { githubReleaseDefaultsById } from "./ship";
 
 const bundle: ReleaseBundle = {
   schemaVersion: 1,
@@ -139,5 +140,161 @@ describe("publishTargets", () => {
     await expect(
       publish([{ plugin: "pebble-folder", place: "drafts", fail: true }]),
     ).rejects.toThrow(TargetError);
+  });
+
+  it("refuses two targets that share an id", async () => {
+    await expect(
+      publish([
+        { plugin: "pebble-folder", place: "drafts" },
+        { plugin: "pebble-folder", place: "site" },
+      ]),
+    ).rejects.toThrow(/already has the id "pebble-folder"/);
+  });
+});
+
+describe("publishTargets with the GitHub Release defaults", () => {
+  it("gives them to an unnamed GitHub Release entry beside a named one", async () => {
+    const seen: unknown[] = [];
+    const release = defineTargetPlugin({
+      id: "github-release",
+      kind: "target",
+      version: "0.0.0",
+      capabilities: { drafts: false, approval: false, media: "none", channels: [] },
+      settings: z.object({
+        repo: z.string(),
+        api_url: z.string().default("https://api.github.com"),
+      }),
+      async plan(_ctx, _bundle, settings) {
+        seen.push(settings);
+        return { summary: "Release", actions: [] };
+      },
+      async publish() {
+        return { links: [], ids: {} };
+      },
+    });
+    const config = Config.parse({
+      app: { name: "Pebble" },
+      targets: [{ plugin: "github-release", id: "gh-main" }, { plugin: "github-release" }],
+    });
+    await publish([], {
+      config,
+      targets: [release],
+      plan: true,
+      defaults: githubReleaseDefaultsById(
+        config,
+        "example/pebble",
+        "https://git.pebble.example.com/api/v3",
+      ),
+    });
+    const shared = { repo: "example/pebble", api_url: "https://git.pebble.example.com/api/v3" };
+    expect(seen).toEqual([expect.objectContaining(shared), expect.objectContaining(shared)]);
+  });
+});
+
+describe("publishTargets and the ids of an earlier run", () => {
+  const seen: unknown[] = [];
+  const drafts = defineTargetPlugin({
+    id: "pebble-drafts",
+    kind: "target",
+    version: "0.0.0",
+    capabilities: { drafts: true, approval: false, media: "none", channels: [] },
+    settings: z.object({ existing: z.record(z.string(), z.string().regex(/^d\d+$/)).default({}) }),
+    async plan(_ctx, _bundle, settings) {
+      return { summary: "Drafts", actions: Object.values(settings.existing) };
+    },
+    async publish(_ctx, _bundle, settings) {
+      seen.push(settings.existing);
+      return { links: [], ids: { x: settings.existing.x ?? "d1", bluesky: "d2" } };
+    },
+  });
+  const strict = defineTargetPlugin({
+    id: "pebble-strict",
+    kind: "target",
+    version: "0.0.0",
+    capabilities: { drafts: false, approval: false, media: "none", channels: [] },
+    settings: z.strictObject({}),
+    async plan() {
+      return { summary: "Strict", actions: [] };
+    },
+    async publish() {
+      return { links: [], ids: { path: "/srv/pebble" } };
+    },
+  });
+  const run = (targets: unknown[], rest: Partial<Parameters<typeof publishTargets>[0]> = {}) =>
+    publish(targets, { targets: [drafts, strict], ...rest });
+
+  it("hands a target the ids it recorded, with the config's own winning", async () => {
+    await run([{ plugin: "pebble-drafts" }]);
+    await run([{ plugin: "pebble-drafts" }]);
+    await run([{ plugin: "pebble-drafts", existing: { x: "d9" } }]);
+    expect(seen).toEqual([{}, { x: "d1", bluesky: "d2" }, { x: "d9", bluesky: "d2" }]);
+    const plan = await run([{ plugin: "pebble-drafts" }], { plan: true });
+    expect(plan[0]?.plan?.actions).toEqual(["d9", "d2"]);
+  });
+
+  it("runs a target that takes no such setting, or not those ids, as the config has it", async () => {
+    await run([{ plugin: "pebble-strict" }]);
+    await expect(run([{ plugin: "pebble-strict" }])).resolves.toHaveLength(1);
+    await run([{ plugin: "pebble-drafts" }]);
+    seen.length = 0;
+    const file = join(dir, PUBLISHED_JSON);
+    const published = JSON.parse(await readFile(file, "utf8"));
+    published.targets["pebble-drafts"].ids = { x: "../../etc", bluesky: 7 };
+    await writeFile(file, JSON.stringify(published));
+    await run([{ plugin: "pebble-drafts" }]);
+    expect(seen).toEqual([{}]);
+  });
+
+  it("keeps a link or id shaped like a secret out of published.json and the outcome", async () => {
+    const token = `ghp_${"a1B2".repeat(6)}`;
+    const warnings: string[] = [];
+    const outcomes = await publish([{ plugin: "pebble-folder", id: "signed", place: token }], {
+      ctx: { ...ctx, logger: { ...ctx.logger, warn: (message) => warnings.push(message) } },
+    });
+    expect(outcomes).toEqual([{ id: "signed", plugin: "pebble-folder", links: [], ids: {} }]);
+    // Said, by count, so a duplicate draft on the next run has a reason; never the value.
+    expect(warnings).toHaveLength(1);
+    expect(warnings[0]).toMatch(/Target "signed" returned 2 link\(s\) or id\(s\)/);
+    expect(warnings.join("\n")).not.toContain(token);
+    const file = await readFile(join(dir, PUBLISHED_JSON), "utf8");
+    expect(file).not.toContain(token);
+    expect(JSON.parse(file).targets.signed).toEqual({
+      publishedAt: "2026-05-04T12:00:00.000Z",
+      links: [],
+      ids: {},
+    });
+  });
+
+  it("reads a published.json written before schemaVersion, keeping its ids", async () => {
+    const file = join(dir, PUBLISHED_JSON);
+    await writeFile(
+      file,
+      JSON.stringify({
+        "pebble-drafts": { at: "2026-03-03T08:00:00.000Z", links: [], ids: { x: "d7" } },
+        studio: { at: "2026-03-03T08:00:00.000Z", links: [], ids: { bluesky: "d8" } },
+      }),
+    );
+    seen.length = 0;
+    await run([{ plugin: "pebble-drafts" }]);
+    expect(seen).toEqual([{ x: "d7" }]);
+    const after = JSON.parse(await readFile(file, "utf8"));
+    expect(after.schemaVersion).toBe(1);
+    expect(after.targets.studio).toEqual({
+      publishedAt: "2026-03-03T08:00:00.000Z",
+      links: [],
+      ids: { bluesky: "d8" },
+    });
+  });
+
+  it("refuses to write over a published.json it cannot parse", async () => {
+    const file = join(dir, PUBLISHED_JSON);
+    const broken = '<<<<<<< HEAD\n{"schemaVersion": 1, "targets": {}}\n=======\n';
+    await writeFile(file, broken);
+    await expect(run([{ plugin: "pebble-drafts" }])).rejects.toThrow(TargetError);
+    await expect(run([{ plugin: "pebble-drafts" }], { plan: true })).rejects.toThrow(
+      /published\.json .* is not valid/,
+    );
+    expect(await readFile(file, "utf8")).toBe(broken);
+    await rm(file);
   });
 });

@@ -27,9 +27,13 @@ const GitHubReleaseSettings = z.object({
   api_url: z
     .url()
     .refine((value) => {
+      // A refinement runs even when the value is not a URL at all.
+      if (!URL.canParse(value)) return false;
       const url = new URL(value);
-      // The token is sent here, and uploads must be https too.
-      return url.protocol === "https:" && url.search === "" && url.hash === "" && !url.username;
+      // The token is sent here, and uploads must be https too. A bare `?` or `#` parses as no
+      // query or fragment, yet would swallow the API path appended to the address, so the
+      // characters themselves are refused.
+      return url.protocol === "https:" && !/[?#]/.test(value) && !url.username && !url.password;
     }, "Expected an https API root with no query, fragment, or credentials")
     .default("https://api.github.com"),
   /** The release's tag. The caller passes the real one; the default is `v<version>`. */
