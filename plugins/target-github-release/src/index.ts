@@ -9,17 +9,29 @@ import {
   deleteAsset,
   type GitHubClient,
   getReleaseByTag,
+  listAssets,
   updateReleaseBody,
   uploadAsset,
 } from "./api";
 
 const GitHubReleaseSettings = z.object({
   /** `owner/name`. */
-  repo: z.string().regex(/^[\w.-]+\/[\w.-]+$/, "Expected owner/name"),
+  repo: z
+    .string()
+    .regex(/^[\w.-]+\/[\w.-]+$/, "Expected owner/name")
+    // `.` and `..` would be resolved away in the request path.
+    .refine((repo) => repo.split("/").every((part) => !/^\.+$/.test(part)), "Expected owner/name"),
   /** Name of the env var holding a token that can write releases. */
   token_env: z.string().min(1).default("GITHUB_TOKEN"),
   /** API root; a GitHub Enterprise server uses `https://<host>/api/v3`. */
-  api_url: z.url().default("https://api.github.com"),
+  api_url: z
+    .url()
+    .refine((value) => {
+      const url = new URL(value);
+      // The token is sent here, and uploads must be https too.
+      return url.protocol === "https:" && url.search === "" && url.hash === "" && !url.username;
+    }, "Expected an https API root with no query, fragment, or credentials")
+    .default("https://api.github.com"),
   /** The release's tag. The caller passes the real one; the default is `v<version>`. */
   tag: z.string().min(1).optional(),
   attach_zip: z.boolean().default(true),
@@ -50,7 +62,8 @@ export const githubReleaseTarget = defineTargetPlugin({
     const actions = [`update the Release body (${settings.mode})`];
     if (settings.attach_zip) {
       const name = assetName(bundle);
-      const exists = release.assets.some((asset) => asset.name === name);
+      const assets = await listAssets(ctx, client, release.id);
+      const exists = assets.some((asset) => asset.name === name);
       actions.push(exists ? `replace ${name}` : `upload ${name} (new)`);
     }
     return { summary: `Update the release ${settings.repo} ${tag}`, actions };
@@ -83,7 +96,8 @@ export const githubReleaseTarget = defineTargetPlugin({
     const ids: Record<string, string> = { release: String(release.id) };
     if (zip !== undefined) {
       const name = assetName(bundle);
-      for (const asset of release.assets.filter((asset) => asset.name === name)) {
+      const assets = await listAssets(ctx, client, release.id);
+      for (const asset of assets.filter((asset) => asset.name === name)) {
         await deleteAsset(ctx, client, asset.id);
       }
       ids.asset = String((await uploadAsset(ctx, client, release, name, zip)).id);

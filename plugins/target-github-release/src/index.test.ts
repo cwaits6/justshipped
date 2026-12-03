@@ -102,7 +102,14 @@ function fakeGitHub(initial: { body: string | null } | null) {
 
     const route = `${method} ${url.host}${url.pathname}`;
     if (route === "GET api.github.com/repos/example/pebble/releases/tags/v1.4.0") {
-      return release === null ? reply(404, { message: "Not Found" }) : reply(200, release);
+      if (release === null) return reply(404, { message: "Not Found" });
+      // The embedded list is not trusted to be complete; only the first page is shown here.
+      return reply(200, { ...release, assets: release.assets.slice(0, 100) });
+    }
+    if (release !== null && route === "GET api.github.com/repos/example/pebble/releases/7/assets") {
+      const perPage = Number(url.searchParams.get("per_page") ?? 30);
+      const page = Number(url.searchParams.get("page") ?? 1);
+      return reply(200, release.assets.slice((page - 1) * perPage, page * perPage));
     }
     if (release !== null && route === "PATCH api.github.com/repos/example/pebble/releases/7") {
       // Only the body is editable here; the plugin must never send anything else.
@@ -220,6 +227,7 @@ describe("githubReleaseTarget", () => {
     expect(github.calls.map((c) => `${c.method} ${new URL(c.url).pathname}`)).toEqual([
       "GET /repos/example/pebble/releases/tags/v1.4.0",
       "PATCH /repos/example/pebble/releases/7",
+      "GET /repos/example/pebble/releases/7/assets",
       "POST /repos/example/pebble/releases/7/assets",
     ]);
     const body = github.release?.body ?? "";
@@ -230,9 +238,9 @@ describe("githubReleaseTarget", () => {
     expect(body).toContain("Thanks to river.");
     expect(body).toContain("Release notes by [Just Shipped](");
     expect(github.release?.assets).toEqual([{ id: 100, name: ASSET }]);
-    expect(github.calls[2]?.url).toContain(`name=${ASSET}`);
+    expect(github.calls[3]?.url).toContain(`name=${ASSET}`);
     expect(
-      Buffer.from(github.calls[2]?.bytes as Uint8Array).equals(Buffer.from(await zipBundle(dir))),
+      Buffer.from(github.calls[3]?.bytes as Uint8Array).equals(Buffer.from(await zipBundle(dir))),
     ).toBe(true);
     expect(result).toEqual({
       links: [{ label: "Release", url: "https://github.com/example/pebble/releases/tag/v1.4.0" }],
@@ -258,6 +266,7 @@ describe("githubReleaseTarget", () => {
     expect(github.calls.slice(first).map((c) => `${c.method} ${new URL(c.url).pathname}`)).toEqual([
       "GET /repos/example/pebble/releases/tags/v1.4.0",
       "PATCH /repos/example/pebble/releases/7",
+      "GET /repos/example/pebble/releases/7/assets",
       "DELETE /repos/example/pebble/releases/assets/100",
       "POST /repos/example/pebble/releases/7/assets",
     ]);
@@ -331,7 +340,7 @@ describe("githubReleaseTarget", () => {
       "update the Release body (merge)",
       `replace ${ASSET}`,
     ]);
-    expect(github.calls.slice(before).map((c) => c.method)).toEqual(["GET"]);
+    expect(github.calls.slice(before).map((c) => c.method)).toEqual(["GET", "GET"]);
     expect(github.calls[0]?.method).toBe("GET");
   });
 
@@ -353,6 +362,68 @@ describe("githubReleaseTarget", () => {
     expect(String(error)).toContain("GITHUB_TOKEN");
     expect(String(error)).not.toContain(TOKEN);
     expect(logged.join("\n")).not.toContain(TOKEN);
+  });
+
+  it("finds and replaces a same-named asset past the first page of assets", async () => {
+    const github = fakeGitHub({ body: "" });
+    const release = github.release;
+    if (release === null) throw new Error("no release");
+    for (let id = 1; id <= 150; id++) release.assets.push({ id, name: `other-${id}.bin` });
+    release.assets.push({ id: 900, name: ASSET });
+
+    expect(
+      (await githubReleaseTarget.plan(ctxFor(github.fetch), { dir }, settings())).actions,
+    ).toContain(`replace ${ASSET}`);
+    await githubReleaseTarget.publish(ctxFor(github.fetch), { dir }, settings());
+    expect(release.assets.filter((a) => a.name === ASSET)).toHaveLength(1);
+    expect(release.assets).toHaveLength(151);
+    expect(github.calls.some((c) => c.method === "DELETE" && c.url.endsWith("/assets/900"))).toBe(
+      true,
+    );
+    expect(github.calls.filter((c) => c.url.includes("page=2")).length).toBeGreaterThan(0);
+    expectNeverCreatesOrPublishes(github.calls);
+  });
+
+  it.each([
+    ["..", undefined],
+    ["v1/../../../releases", undefined],
+    ["v1.4.0?x=1", undefined],
+    ["v 1", undefined],
+    [undefined, "../.."],
+  ])("refuses tag %s or version %s that could steer the request path", async (tag, version) => {
+    if (version !== undefined)
+      await writeBundle(dir, { ...pebble, version }, { "changelog.md": "x\n" });
+    const github = fakeGitHub({ body: "" });
+    const run = githubReleaseTarget.publish(
+      ctxFor(github.fetch),
+      { dir },
+      settings(tag === undefined ? {} : { tag }),
+    );
+    await expect(run).rejects.toThrow();
+    expect(github.calls).toEqual([]);
+  });
+
+  it("refuses repo and api_url settings that could steer the request or leak the token", () => {
+    for (const repo of ["../..", "example/..", "./pebble", "example/pebble/x"]) {
+      expect(githubReleaseTarget.settings.safeParse({ repo }).success).toBe(false);
+    }
+    for (const api_url of [
+      "http://api.github.com",
+      "https://api.github.com?x=1",
+      "https://api.github.com#x",
+      "https://user:pass@api.github.com",
+      "file:///etc",
+    ]) {
+      expect(
+        githubReleaseTarget.settings.safeParse({ repo: "example/pebble", api_url }).success,
+      ).toBe(false);
+    }
+    expect(
+      githubReleaseTarget.settings.safeParse({
+        repo: "example/pebble",
+        api_url: "https://git.pebble.example.com/api/v3",
+      }).success,
+    ).toBe(true);
   });
 
   it("refuses to send the token to an upload address on another host", async () => {

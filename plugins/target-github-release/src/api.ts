@@ -31,11 +31,32 @@ function repoUrl(client: GitHubClient): string {
   return `${client.apiUrl}/repos/${encodeURIComponent(client.owner)}/${encodeURIComponent(client.repo)}`;
 }
 
+/**
+ * Refuses a tag that could not be a git tag, so neither config nor a bundle's version can
+ * steer the request path: `..` segments would be resolved away by the URL parser.
+ */
+export function assertTagName(tag: string): void {
+  const bad =
+    tag === "" ||
+    tag === "@" ||
+    tag.includes("..") ||
+    tag.includes("//") ||
+    tag.includes("@{") ||
+    tag.startsWith("/") ||
+    tag.endsWith("/") ||
+    tag.endsWith(".") ||
+    tag.split("/").some((part) => part.startsWith(".") || part.endsWith(".lock")) ||
+    // biome-ignore lint/suspicious/noControlCharactersInRegex: git refuses these in a ref
+    /[\x00-\x20\x7f~^:?*[\\]/.test(tag);
+  if (bad) throw new Error(`${JSON.stringify(tag)} is not a valid tag name`);
+}
+
 export async function getReleaseByTag(
   ctx: RequestCtx,
   client: GitHubClient,
   tag: string,
 ): Promise<Release> {
+  assertTagName(tag);
   const url = `${repoUrl(client)}/releases/tags/${encodeURIComponent(tag)}`;
   const response = await ctx.fetch(url, { headers: headersFor(client), signal: ctx.signal });
   if (response.status === 404) {
@@ -63,6 +84,33 @@ export async function updateReleaseBody(
   });
   if (!response.ok) throw requestError(response, url, client);
   return Release.parse(await response.json());
+}
+
+const PER_PAGE = 100;
+/** GitHub allows 1000 assets on a release; a page past that means a server misbehaving. */
+const MAX_PAGES = 10;
+
+/**
+ * Every asset on the release, page by page. The release object's own `assets` list is not
+ * relied on to be complete, so a same-named asset is always found and replaced.
+ */
+export async function listAssets(
+  ctx: RequestCtx,
+  client: GitHubClient,
+  releaseId: number,
+): Promise<Asset[]> {
+  const assets: Asset[] = [];
+  for (let page = 1; page <= MAX_PAGES; page++) {
+    const url = `${repoUrl(client)}/releases/${releaseId}/assets?per_page=${PER_PAGE}&page=${page}`;
+    const response = await ctx.fetch(url, { headers: headersFor(client), signal: ctx.signal });
+    if (!response.ok) throw requestError(response, url, client);
+    const batch = z.array(Asset).parse(await response.json());
+    assets.push(...batch);
+    if (batch.length < PER_PAGE) return assets;
+  }
+  throw new Error(
+    `The release lists more than ${PER_PAGE * MAX_PAGES} assets; nothing was changed.`,
+  );
 }
 
 export async function deleteAsset(
