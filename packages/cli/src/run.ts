@@ -8,6 +8,8 @@ import { type CommandResult, type GenerateEnv, generateCommand } from "./generat
 import { initCommand } from "./init";
 import { pluginsCommand } from "./plugins";
 import { publishCommand } from "./publish";
+import { renderCommand } from "./render";
+import { studioCommand } from "./studio";
 import { type ColorEnv, style } from "./style";
 
 export type RunResult = CommandResult;
@@ -31,6 +33,8 @@ const BUILT: Partial<
   Record<string, (args: readonly string[], env: GenerateEnv) => Promise<CommandResult>>
 > = {
   generate: generateCommand,
+  render: renderCommand,
+  studio: studioCommand,
   preview: previewCommand,
   ship: shipCommand,
   publish: publishCommand,

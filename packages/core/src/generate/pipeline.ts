@@ -54,6 +54,13 @@ import { feedEntries } from "./feed";
 import { groupWithoutAi } from "./group";
 import { type Origin, originAddress, originRemote, repoFromEnv } from "./origin";
 import { readChangelogTemplate } from "./template";
+import {
+  type PlannedImage,
+  planVisuals,
+  renderPlanned,
+  type VisualsRenderer,
+  visualOutputs,
+} from "./visuals";
 
 const CHANGELOG = "changelog.md";
 const RELEASE_JSON = "release.json";
@@ -104,6 +111,8 @@ export interface GenerateOptions {
   git?: GitRunner | undefined;
   /** Loads a source the config names that is neither first-party nor `exec`. */
   loadPlugin?: LoadPlugin | undefined;
+  /** Draws the social images. Without it the run warns and writes no image. */
+  renderer?: VisualsRenderer | undefined;
 }
 
 export interface GenerateResult {
@@ -312,7 +321,40 @@ export async function generate(options: GenerateOptions): Promise<GenerateResult
     if (json) generated[FEED_JSON] = renderWhatsNewJson(entries);
     if (rss) generated[FEED_ATOM] = renderAtom(entries, { app, site: config.app.site });
   }
-  const { files, kept } = applyTextOverrides(dir, generated, overrides);
+  // Visuals: one image per social post, drawn from its sidecar after a person's edits apply.
+  const visuals = await planVisuals({
+    config,
+    // An item that still carries a hidden change's text never titles an image.
+    items: written.shownItems,
+    app,
+    version: range.version,
+    channels: Object.keys(written.texts).flatMap((path) => SOCIAL.exec(path)?.[1] ?? []),
+    renderer: options.renderer,
+    cwd,
+    warn: options.warn,
+  });
+  Object.assign(generated, visuals.sidecars);
+  const { files: texts, kept } = applyTextOverrides(dir, generated, overrides);
+  const files: Record<string, string | Uint8Array<ArrayBuffer>> = { ...texts };
+  let images = visuals.images;
+  if (options.renderer !== undefined && images.length > 0) {
+    if (options.dryRun) {
+      // Nothing is drawn: the names stand in for the files a real run writes.
+      for (const image of images) files[image.path] = new Uint8Array();
+    } else {
+      const rendered = await renderPlanned({
+        planned: visuals,
+        sidecars: texts,
+        renderer: options.renderer,
+        config,
+        ctx,
+        warn: options.warn,
+      });
+      Object.assign(files, rendered.files);
+      for (const image of rendered.failed) delete files[image.sidecarPath];
+      images = images.filter((image) => !rendered.failed.includes(image));
+    }
+  }
   // Even with `fresh`, the old bundle's hashes say which files it generated and so may go.
   // A `release.json` that can't be read names none: nothing is deleted.
   const prior = options.fresh ? await readBundle(dir).catch(() => undefined) : previous;
@@ -348,7 +390,7 @@ export async function generate(options: GenerateOptions): Promise<GenerateResult
     items,
     genericLine,
     securityLine,
-    outputs: outputsOf(Object.keys(files)),
+    outputs: outputsOf(Object.keys(files), images),
     fileHashes: Object.fromEntries(
       Object.entries(previous?.fileHashes ?? {}).filter(([rel]) => !gone.has(rel)),
     ),
@@ -500,15 +542,21 @@ function toolNotesFor(
 }
 
 /** The `outputs` record of `release.json` for the files this run produced. */
-function outputsOf(files: readonly string[]): ReleaseBundle["outputs"] {
+function outputsOf(
+  files: readonly string[],
+  planned: readonly PlannedImage[],
+): ReleaseBundle["outputs"] {
+  const visuals = visualOutputs(planned);
   const has = (path: string) => (files.includes(path) ? { path } : undefined);
   const outputs: ReleaseBundle["outputs"] = {
     changelog: { path: CHANGELOG },
     social: files.flatMap((path) => {
       const channel = SOCIAL.exec(path)?.[1];
-      return channel === undefined ? [] : [{ channel, path, images: [] }];
+      return channel === undefined
+        ? []
+        : [{ channel, path, images: visuals.byChannel.get(channel) ?? [] }];
     }),
-    images: [],
+    images: visuals.images,
   };
   const post = has(POST);
   if (post) outputs.post = post;

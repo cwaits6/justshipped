@@ -170,6 +170,71 @@ describe("targets", () => {
     expect(await published.json()).toEqual({ links: [], ids: { bluesky: "draft-7" } });
   });
 
+  it("plans a `plugin: exec` target and one the loader brings, as publish and ship do", async () => {
+    // A plugin in another language stands in as a script run by the current runtime.
+    const child = `
+      let input = "";
+      process.stdin.setEncoding("utf8");
+      process.stdin.on("data", (chunk) => { input += chunk; });
+      process.stdin.on("end", () => {
+        const request = JSON.parse(input);
+        const result = { summary: "Pebble notes: " + request.settings.path, actions: [request.method] };
+        process.stdout.write(JSON.stringify({ ok: true, result }));
+      });
+    `;
+    const { plugin } = draftsTarget();
+    const asked: string[] = [];
+    studio = await testStudio({
+      loadPlugin: async (name, kind) => {
+        asked.push(`${kind} ${name}`);
+        return name === "justshipped-plugin-pebble" ? plugin : undefined;
+      },
+      configInput: {
+        targets: [
+          {
+            plugin: "exec",
+            id: "notes",
+            command: [process.execPath, "-e", child],
+            path: "notes.md",
+          },
+          { plugin: "justshipped-plugin-pebble", id: "npm", token_env: "PEBBLE_DRAFTS_TOKEN" },
+        ],
+      },
+    });
+    const exec = await studio.app.request(`${base}/targets/notes/plan`);
+    expect(await exec.json()).toEqual({ summary: "Pebble notes: notes.md", actions: ["plan"] });
+    const npm = await studio.app.request(`${base}/targets/npm/plan`);
+    expect(await npm.json()).toMatchObject({ actions: ["Create a draft for bluesky"] });
+    expect(asked).toEqual(["target justshipped-plugin-pebble"]);
+  });
+
+  it("fails on a published.json it cannot read, and leaves the file as it is", async () => {
+    const { plugin } = draftsTarget();
+    studio = await testStudio({
+      plugins: [plugin],
+      configInput: {
+        targets: [{ plugin: "pebble-drafts", id: "drafts", token_env: "PEBBLE_DRAFTS_TOKEN" }],
+      },
+    });
+    const file = join(studio.dir, "published.json");
+    await writeFile(file, '{ "schemaVersion": 1, "targets": { "other": { "ids": {"x": "d1"');
+    for (const request of [
+      studio.app.request(`${base}/targets/drafts/plan`),
+      studio.app.request(`${base}/targets/drafts/publish`, { method: "POST" }),
+    ]) {
+      const response = await request;
+      expect(response.status).toBe(409);
+      expect(((await response.json()) as { error: string }).error).toContain("is not valid");
+    }
+    expect(await readFile(file, "utf8")).toBe(
+      '{ "schemaVersion": 1, "targets": { "other": { "ids": {"x": "d1"',
+    );
+    const [summary] = (await (await studio.app.request("/api/bundles")).json()) as {
+      published: boolean;
+    }[];
+    expect(summary?.published).toBe(true);
+  });
+
   it("answers 404 for an unknown target and 400 for settings the plugin refuses", async () => {
     studio = await testStudio({
       plugins: [draftsTarget().plugin],
@@ -219,6 +284,27 @@ describe("render", () => {
     ]);
     expect([...(await readFile(join(studio.dir, "social/loose.png")))]).toEqual([4, 5, 6]);
     expect((await readBundle(studio.dir)).fileHashes).toHaveProperty("social/bluesky.png");
+  });
+
+  it("refuses a sidecar that names a template file the config does not list", async () => {
+    const jobs: RenderJob[] = [];
+    const renderer = defineRendererPlugin({
+      id: "pebble-renderer",
+      kind: "renderer",
+      version: "0.0.0",
+      settings: z.object({}),
+      async render(_ctx, job) {
+        jobs.push(job);
+        return { files: [{ path: "x.png", bytes: new Uint8Array([1]) }] };
+      },
+    });
+    studio = await testStudio({ plugins: [renderer] });
+    const sidecar = { template: "evil/card.tsx", fields: {}, width: 1200, height: 630 };
+    await writeFile(join(studio.dir, "social/bluesky.png"), new Uint8Array([1, 2, 3]));
+    await writeFile(join(studio.dir, "social/bluesky.json"), JSON.stringify(sidecar));
+
+    expect((await studio.app.request(`${base}/render`, { method: "POST" })).status).toBe(400);
+    expect(jobs).toEqual([]);
   });
 
   it("does nothing without a renderer", async () => {

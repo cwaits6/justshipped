@@ -3,9 +3,14 @@ import { readFile, realpath } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { pathToFileURL } from "node:url";
-import type { LoadPlugin } from "@justshipped/core";
+import type { LoadPlugin, VisualsRenderer } from "@justshipped/core";
 import { agentCliModel } from "@justshipped/plugin-model-agent-cli";
 import { aiSdkModel } from "@justshipped/plugin-model-ai-sdk";
+import {
+  defaultTemplates,
+  renderSidecar,
+  satoriRenderer,
+} from "@justshipped/plugin-renderer-satori";
 import { gitSource } from "@justshipped/plugin-source-git";
 import { giteaSource } from "@justshipped/plugin-source-gitea";
 import { githubSource } from "@justshipped/plugin-source-github";
@@ -23,7 +28,13 @@ import { pullRequestTarget } from "@justshipped/plugin-target-pull-request";
 import { typefullyTarget } from "@justshipped/plugin-target-typefully";
 import { webhookTarget } from "@justshipped/plugin-target-webhook";
 import { zipTarget } from "@justshipped/plugin-target-zip";
-import type { ModelPlugin, SourcePlugin, TargetPlugin } from "@justshipped/sdk";
+import type {
+  ModelPlugin,
+  Plugin,
+  RendererPlugin,
+  SourcePlugin,
+  TargetPlugin,
+} from "@justshipped/sdk";
 
 /** Every first-party source, matched to a `sources` entry by id. */
 export const SOURCES: readonly SourcePlugin[] = [
@@ -49,6 +60,17 @@ export const TARGETS: readonly TargetPlugin[] = [
   publerTarget,
   typefullyTarget,
 ];
+/** Every first-party renderer. The first one draws the images. */
+export const RENDERERS: readonly RendererPlugin[] = [satoriRenderer];
+/** Every first-party plugin of any kind, as the studio takes them. */
+export const ALL_PLUGINS: readonly Plugin[] = [...SOURCES, ...MODELS, ...RENDERERS, ...TARGETS];
+
+/** The renderer the commands hand to the pipeline, with its sidecar and each template's size. */
+export const VISUALS: VisualsRenderer = {
+  plugin: satoriRenderer,
+  sidecar: renderSidecar,
+  size: (template) => defaultTemplates().find((meta) => meta.id === template),
+};
 
 const PACKAGE_NAME = /^(?:@[a-z0-9][a-z0-9._~-]*\/)?[a-z0-9][a-z0-9._~-]*$/;
 

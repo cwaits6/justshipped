@@ -1,0 +1,113 @@
+// SPDX-License-Identifier: Apache-2.0
+import { existsSync } from "node:fs";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join, sep } from "node:path";
+import { buildFixtureRepo, type FixtureRepo } from "@justshipped/core/testing";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { type RunEnv, run } from "./run";
+
+const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+const CONFIG = `app:
+  name: Pebble
+  site: https://pebble.example.com
+outputs:
+  social: { channels: [bluesky] }
+`;
+
+describe("generate and render with the bundled renderer", () => {
+  let repo: FixtureRepo;
+  let outside: string;
+  const cli = (args: string[], env: RunEnv = {}) =>
+    run(args, {
+      cwd: repo.dir,
+      now: () => new Date("2026-05-04T12:00:00.000Z"),
+      fetch: () => Promise.reject(new Error("no network in tests")),
+      getEnv: () => undefined,
+      ...env,
+    });
+  const image = () => join(repo.dir, "releases", "1.1.0", "images", "feature-card-1.png");
+
+  beforeAll(async () => {
+    repo = await buildFixtureRepo("v-tags");
+    outside = await mkdtemp(join(tmpdir(), "justshipped-render-"));
+    await writeFile(join(repo.dir, "justshipped.config.yaml"), CONFIG);
+  });
+  afterAll(async () => {
+    await repo.cleanup();
+    await rm(outside, { recursive: true, force: true });
+  });
+
+  it("writes one image and its sidecar per social post and lists them in release.json", async () => {
+    const result = await cli(["generate", "--no-ai", "--to", "v1.1.0"]);
+    expect(result).toMatchObject({ code: 0, stderr: "" });
+    expect(result.stdout).toContain(join("releases", "1.1.0", "images", "feature-card-1.png"));
+    expect((await readFile(image())).subarray(0, 8)).toEqual(PNG);
+    const dir = join(repo.dir, "releases", "1.1.0");
+    const sidecar = JSON.parse(await readFile(join(dir, "images/feature-card-1.json"), "utf8"));
+    expect(sidecar).toMatchObject({
+      template: "feature-card",
+      width: 1080,
+      height: 1080,
+      fields: { app: "Pebble", version: "1.1.0" },
+    });
+    expect(sidecar.brandHash).toMatch(/^[0-9a-f]+$/);
+    const release = JSON.parse(await readFile(join(dir, "release.json"), "utf8"));
+    expect(release.outputs.images).toEqual([
+      { path: "images/feature-card-1.png", kind: "template", itemId: expect.any(String) },
+    ]);
+    expect(release.outputs.social).toEqual([
+      { channel: "bluesky", path: "social/bluesky.md", images: ["images/feature-card-1.png"] },
+    ]);
+  });
+
+  it("draws a deleted image again from its sidecar, named by nothing, a version or a folder", async () => {
+    for (const args of [[], ["1.1.0"], [join("releases", "1.1.0")]]) {
+      await rm(image());
+      const result = await cli(["render", ...args]);
+      expect(result).toMatchObject({ code: 0, stderr: "" });
+      expect(result.stdout).toContain(join("releases", "1.1.0", "images", "feature-card-1.png"));
+      expect((await readFile(image())).subarray(0, 8)).toEqual(PNG);
+    }
+    const json = await cli(["render", "--json"]);
+    expect(JSON.parse(json.stdout)).toEqual({
+      bundle: join("releases", "1.1.0"),
+      files: [join("releases", "1.1.0", "images", "feature-card-1.png")],
+    });
+  });
+
+  it("says so when there is no such bundle or no renderer", async () => {
+    const missing = await cli(["render", "9.9.9"]);
+    expect(missing.code).not.toBe(0);
+    expect(missing.stderr).toContain("No bundle at");
+    const none = await cli(["render"], { renderer: null });
+    expect(none.code).not.toBe(0);
+    expect(none.stderr).toContain("No renderer is available");
+  });
+
+  it("warns and still writes the text when generate has no renderer", async () => {
+    const result = await cli(["generate", "--no-ai", "--to", "v1.1.0", "--dry-run"], {
+      renderer: null,
+    });
+    expect(result.code).toBe(0);
+    expect(result.stderr).toBe(
+      "warning: No renderer is available, so no images were made for the social posts.\n",
+    );
+    expect(result.stdout).toContain(join("social", "bluesky.md"));
+    expect(result.stdout).not.toContain(`  ${join("releases", "1.1.0", "images")}`);
+  });
+
+  it("prints a bundle folder outside the working directory as an absolute path", async () => {
+    await writeFile(
+      join(repo.dir, "outside.yaml"),
+      `${CONFIG}  bundle_dir: ${JSON.stringify(outside)}\n`,
+    );
+    const result = await cli(["generate", "--no-ai", "--to", "v1.1.0", "--config", "outside.yaml"]);
+    expect(result).toMatchObject({ code: 0, stderr: "" });
+    expect(result.stdout).toContain(join(outside, "1.1.0", "changelog.md"));
+    expect(result.stdout).not.toContain(`..${sep}`);
+    expect(existsSync(join(outside, "1.1.0", "images", "feature-card-1.png"))).toBe(true);
+    const rendered = await cli(["render", join(outside, "1.1.0"), "--config", "outside.yaml"]);
+    expect(rendered.stdout).toContain(join(outside, "1.1.0", "images", "feature-card-1.png"));
+  });
+});

@@ -12,7 +12,14 @@ import {
 } from "@justshipped/core";
 import { DEFAULT_MODELS } from "@justshipped/plugin-model-ai-sdk";
 import pkg from "../package.json" with { type: "json" };
-import { type CommandResult, exitCodeOf, type GenerateEnv, messageOf, printable } from "./generate";
+import {
+  type CommandResult,
+  exitCodeOf,
+  type GenerateEnv,
+  messageOf,
+  printable,
+  rendererOf,
+} from "./generate";
 import { MODELS, SOURCES, TARGETS, thirdPartyLoader } from "./registry";
 import { style } from "./style";
 
@@ -122,6 +129,7 @@ async function prepare(
       event,
       sources: SOURCES,
       loadPlugin: thirdPartyLoader(env.cwd),
+      renderer: rendererOf(env),
       models: { plugins: env.models ?? MODELS, defaults: DEFAULT_MODELS },
       noAi: values["no-ai"] === true,
       now: env.now,

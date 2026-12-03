@@ -13,9 +13,10 @@ import {
   fixtureNames,
 } from "@justshipped/core/testing";
 import { DEFAULT_API_KEY_ENV } from "@justshipped/plugin-model-ai-sdk";
-import type { ModelRequest } from "@justshipped/sdk";
+import { defineRendererPlugin, type ModelRequest } from "@justshipped/sdk";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { type Row, table } from "./generate";
+import { z } from "zod";
+import { type Row, shownPath, table } from "./generate";
 import { type RunEnv, run } from "./run";
 
 const NOW = new Date("2026-05-04T12:00:00.000Z");
@@ -143,8 +144,29 @@ function respond(req: ModelRequest<unknown>): FakeReply {
   };
 }
 
+const PNG_SIGNATURE = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
+
+/** Stands in for the renderer, so a golden bundle's image hashes do not hang on a font engine. */
+const fakeRenderer = {
+  plugin: defineRendererPlugin({
+    id: "fake",
+    kind: "renderer",
+    version: "0.0.0",
+    settings: z.object({}),
+    render: async (_ctx, job) => ({
+      files: [
+        {
+          path: "image.png",
+          bytes: new Uint8Array([...PNG_SIGNATURE, ...new TextEncoder().encode(job.fields.title)]),
+        },
+      ],
+    }),
+  }),
+};
+
 function withModel(provider: keyof typeof KEY_ENV = "anthropic"): RunEnv {
   return {
+    renderer: fakeRenderer,
     getEnv: (name) => (name === KEY_ENV[provider] ? "placeholder" : undefined),
     models: [{ ...fakeModel(respond), id: "ai-sdk" }],
   };
@@ -221,6 +243,20 @@ function bundleFile(cwd: string, version: string, file: string): Promise<string>
   return readFile(join(cwd, "releases", version, file), "utf8");
 }
 
+describe("shownPath", () => {
+  it("is relative inside the working directory and absolute outside it", () => {
+    const cwd = join(tmpdir(), "pebble");
+    expect(shownPath(cwd, join(cwd, "releases", "1.2.0", "changelog.md"))).toBe(
+      join("releases", "1.2.0", "changelog.md"),
+    );
+    expect(shownPath(cwd, cwd)).toBe(".");
+    const outside = join(tmpdir(), "pebble-releases", "1.2.0", "changelog.md");
+    expect(shownPath(cwd, outside)).toBe(outside);
+    expect(shownPath(cwd, join(cwd, "..", "notes.md"))).toBe(join(tmpdir(), "notes.md"));
+    expect(shownPath(cwd, join(cwd, "..releases", "a.md"))).toBe(join("..releases", "a.md"));
+  });
+});
+
 describe("generate golden bundles", () => {
   it.each(fixtureNames)("%s", async (name) => {
     const dir = golden.get(name) as string;
@@ -257,6 +293,10 @@ describe("generate AI golden bundles", () => {
       "changelog.md",
       "email.md",
       "feed.xml",
+      "images/feature-card-1.json",
+      "images/feature-card-1.png",
+      "images/feature-card-2.json",
+      "images/feature-card-2.png",
       "post.md",
       "social/bluesky.md",
       "social/x.md",
@@ -264,7 +304,7 @@ describe("generate AI golden bundles", () => {
       "store/play.txt",
       "whats-new.json",
     ]);
-    for (const file of files) {
+    for (const file of files.filter((name) => !name.endsWith(".png"))) {
       await expect(await bundleFile(dir, version as string, file)).toMatchFileSnapshot(
         `__golden__/ai/${name}/${file}`,
       );
