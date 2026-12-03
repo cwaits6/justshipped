@@ -189,6 +189,9 @@ nav a[aria-current="page"] {
   border: 1px solid var(--border);
   border-radius: 8px;
   padding: 0.75rem;
+  /* Grid items default to min-width: auto, which lets a long commit id or
+     button label push a card out over the next column. */
+  min-width: 0;
 }
 
 .column.drag-over {
@@ -223,6 +226,23 @@ nav a[aria-current="page"] {
 
 .cards .card {
   margin-bottom: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.cards .card .mono,
+.cards .card a {
+  display: block;
+  overflow-wrap: anywhere;
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+
+.cards .card .actions button {
+  white-space: normal;
+  text-align: left;
+  font-size: 0.85rem;
+  padding: 0.3rem 0.6rem;
 }
 
 .card[draggable="true"] {
