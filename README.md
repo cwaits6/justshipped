@@ -54,6 +54,39 @@ outputs:
 
 `claude-code` runs the agent CLI installed on your machine, on your own subscription. With no key and no provider, the run uses rules only and says so once. After a run with a model, the CLI prints the tokens each stage used and an estimated cost. Edits you make to any generated file are kept when you run it again; `--fresh` discards them.
 
+## Use it in GitHub Actions
+
+> **Not published yet.** The Action works once the first release with executables is out.
+
+Two commands run the release flow from a workflow, and each one does nothing on an event that is not its own:
+
+- `justshipped preview`, on a release pull request: generates the bundle, pushes its text files to the `justshipped/<version>` branch, and creates or updates one comment on the pull request with the preview. Edit the files on that branch and your edits are kept on the next run; tick a file's box in the comment to have it written again.
+- `justshipped ship`, when the release is published: takes the bundle from that branch as it is, writes the Release body, attaches the bundle zip, and deletes the branch. With no branch it generates the bundle in the same run; a re-run after the notes shipped does nothing.
+
+```yaml
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: cwaits6/justshipped@v1
+        with:
+          args: preview # or: ship
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }} # optional: without a provider key the run is rules-only
+```
+
+[`docs/action.md`](docs/action.md) covers the Action's inputs, permissions and both commands. [`examples/workflows/`](examples/workflows/) has a complete workflow for each way of releasing:
+
+| Workflow | For |
+| --- | --- |
+| [`release-please.yml`](examples/workflows/release-please.yml) | Preview on the release-please PR, ship when the release is published |
+| [`changesets.yml`](examples/workflows/changesets.yml) | Preview on the "Version Packages" PR, ship when the release is published |
+| [`semantic-release.yml`](examples/workflows/semantic-release.yml) | Preview on pull requests to the default branch, with the version from a dry run |
+| [`tag-push.yml`](examples/workflows/tag-push.yml) | One run, no preview, when a version tag is pushed |
+| [`workflow-dispatch.yml`](examples/workflows/workflow-dispatch.yml) | A manual run for a version you name |
+| [`merge-to-main.yml`](examples/workflows/merge-to-main.yml) | Untagged continuous deployment: notes for everything since the last run |
+
+This repository writes its own release notes the same way: see [`.github/workflows/justshipped.yml`](.github/workflows/justshipped.yml) and [`justshipped.config.yaml`](justshipped.config.yaml).
+
 ## How it will work
 
 1. Your release PR opens. Just Shipped writes a preview of the public notes and comments on the PR.

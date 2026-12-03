@@ -33,6 +33,73 @@ jobs:
 
 Pin the action to a tag or, better, a commit SHA. Set `version` to pin the executable as well.
 
+## Preview and ship
+
+The release flow is two commands. Both read the event GitHub gives the run (`GITHUB_EVENT_PATH`, `GITHUB_EVENT_NAME`), and both print why and exit 0 when the event is not theirs, so one workflow can call them on every event it listens to.
+
+```yaml
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, edited]
+  release:
+    types: [published]
+
+permissions: {}
+
+concurrency:
+  group: release-notes-${{ github.event.pull_request.number || github.event.release.tag_name }}
+  cancel-in-progress: false
+
+jobs:
+  preview:
+    if: github.event_name == 'pull_request' && startsWith(github.head_ref, 'release-please--branches--')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: cwaits6/justshipped@v1
+        with:
+          args: preview
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+
+  ship:
+    if: github.event_name == 'release'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: cwaits6/justshipped@v1
+        with:
+          args: ship
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+```
+
+| Command | Runs on | What it does |
+| --- | --- | --- |
+| `preview` | A release pull request: release-please, Changesets, a pull request labeled `release:preview`, or with semantic-release any pull request to the default branch | Generates the bundle, pushes its text files to `justshipped/<version>`, and creates or updates one comment on the pull request. |
+| `ship` | A published release, a pushed release tag when no release tool is configured, or a manual run | Takes the bundle from `justshipped/<version>` as it is (or generates it when there is no such branch), writes the Release body, attaches the bundle zip, and deletes the branch. A re-run for a published release whose notes are already in place and whose branch is gone does nothing, so the notes that shipped are never replaced by a fresh draft. |
+
+Things to know:
+
+- **Edits are kept.** Change any text file on the `justshipped/<version>` branch. The next `preview` keeps your version and lists the file in the comment with a checkbox; tick it to have the file written again on the next run. `ship` uses the branch exactly as it is, so an edit made after the last preview still ships.
+- **The version.** release-please and Changesets pull requests carry it. For a `release:preview` label or semantic-release, pass `--version` (the semantic-release example computes it with a dry run).
+- **The release must exist.** `ship` updates a published release and never creates one. Its part of the body sits between `<!-- justshipped:start -->` and `<!-- justshipped:end -->`, after the release tool's own notes, and is replaced in place on a re-run.
+- **The comment's author.** Only a comment by the token's own login is read and updated, so nobody else's comment can be taken over. The default is `github-actions[bot]`; pass `--bot <login>` when `github-token` belongs to another account or app.
+- **Other workflows.** A pull request or release created with a workflow's own `GITHUB_TOKEN` does not start other workflows. Run your release tool with a personal access token or a GitHub App token so its pull request and release start this one.
+
+Complete workflows for each release tool are in [`examples/workflows/`](../examples/workflows/).
+
+`justshipped publish [bundle] --to <id,...> [--plan]` runs the targets listed under `targets:` in the config on a bundle that is already on disk, and records each target's links in `published.json` in the bundle. `--plan` only says what would be done.
+
 ## Inputs
 
 | Input | Default | What it does |

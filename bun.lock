@@ -25,6 +25,8 @@
         "@justshipped/plugin-model-agent-cli": "workspace:*",
         "@justshipped/plugin-model-ai-sdk": "workspace:*",
         "@justshipped/plugin-source-git": "workspace:*",
+        "@justshipped/plugin-source-github": "workspace:*",
+        "@justshipped/plugin-target-github-release": "workspace:*",
         "@justshipped/sdk": "workspace:*",
       },
     },
