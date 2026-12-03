@@ -49,7 +49,9 @@ After a publish, `published.json` in the bundle records what each target made:
 }
 ```
 
-On the next run each target is handed its own `ids` as its `existing` setting, so a scheduler updates the drafts it made and creates none. Keep `published.json` with the bundle (it is committed with it on the bundle branch) and re-runs are safe everywhere. An `existing` you set in the config wins over the file, channel by channel.
+On the next run each target is handed its own `ids` as its `existing` setting, so a scheduler updates the drafts it made and creates none. An `existing` you set in the config wins over the file, channel by channel.
+
+The ids are only known where `published.json` is. `justshipped publish` reads and writes it in the bundle folder on disk, so keep that folder between runs. When a target fails during `justshipped ship`, the bundle is committed to the bundle branch with `published.json` in it (the branch is created if there was none), and the next `ship` run starts from there. After a ship that succeeded the branch is deleted and the file goes with the checkout: shipping the same version again by hand (`workflow_dispatch`) creates new scheduler drafts, unless `existing` in the config names the old ones.
 
 The other targets are idempotent by their nature: a Release body is replaced between its markers, the zip asset is replaced, a pull request is updated, a folder or zip is overwritten, and a webhook carries the same `Idempotency-Key` for one app and version.
 
@@ -114,6 +116,8 @@ targets:
 ## `pull-request`
 
 Commits the bundle to a branch through the host's API and opens a **draft** pull request with the changelog. A re-run updates the same branch and description.
+
+The default `branch` is also the name of the bundle branch that `justshipped preview` writes and `justshipped ship` deletes. When the pull request goes to the repository that is being released, set a `branch` of its own, such as `release-notes/{version}`; `ship` refuses the clash.
 
 | Setting | Default | What |
 | --- | --- | --- |

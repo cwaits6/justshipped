@@ -145,6 +145,7 @@ interface World {
   github: ReturnType<typeof fakeGitHub>;
   previewEvent: string;
   shipEvent: string;
+  env: RunEnv;
   cli: (args: string[]) => ReturnType<typeof run>;
 }
 
@@ -239,6 +240,7 @@ async function world(): Promise<World> {
     github,
     previewEvent,
     shipEvent,
+    env,
     cli: (args) => run(args, env),
   };
 }
@@ -468,6 +470,77 @@ describe("preview and ship", () => {
     );
     expect(Object.keys(published.targets)).toEqual(["github-release", "folder"]);
     expect((await w.remote(["for-each-ref", "refs/heads/justshipped"])).trim()).toBe("");
+  });
+
+  it.each([
+    ["the bundle branch a preview made", true],
+    ["no bundle branch", false],
+  ])(
+    "re-ships from a fresh checkout after a failure without making a scheduler draft twice, with %s",
+    async (_name, previewed) => {
+      const w = await world();
+      const drafts = "/v2/social-sets/set1/drafts";
+      const sent: string[] = [];
+      const fetch = (async (input: string | URL | Request, init?: RequestInit) => {
+        const url = new URL(input instanceof Request ? input.url : String(input));
+        if (url.origin !== "https://api.typefully.com") return w.github.fetch(input, init);
+        const method = init?.method ?? "GET";
+        sent.push(`${method} ${url.pathname}`);
+        const id = url.pathname === drafts ? `d${sent.length}` : url.pathname.split("/").pop();
+        return Response.json({
+          id,
+          status: "draft",
+          private_url: `https://typefully.com/?d=${id}`,
+        });
+      }) as typeof globalThis.fetch;
+      const getEnv = (name: string) =>
+        name === "TYPEFULLY_API_KEY" ? "pebble-test-key-value" : w.env.getEnv?.(name);
+      // Each run starts from a checkout with no bundle folder in it, as a workflow run does.
+      const ship = async () => {
+        await rm(join(w.work, "releases"), { recursive: true, force: true });
+        return run(["ship", "--event", w.shipEvent, "--event-name", "release", "--no-ai"], {
+          ...w.env,
+          fetch,
+          getEnv,
+        });
+      };
+      const typefully =
+        "  - plugin: typefully\n    social_set_id: set1\n    channels: { bluesky: bluesky }\n";
+      // A folder inside the bundle is refused by the folder target.
+      const inside = "  - plugin: folder\n    id: inside\n    path: releases/1.2.0/copy\n";
+      const config = join(w.work, "justshipped.config.yaml");
+      await writeFile(config, CONFIG + typefully + inside);
+      if (previewed) expect((await preview(w)).code).toBe(0);
+
+      const failed = await ship();
+      expect(failed.code).not.toBe(0);
+      expect(failed.stderr).toContain('Target "inside" failed');
+      expect(sent).toEqual([`POST ${drafts}`]);
+      const kept = JSON.parse(await branchFile(w, "published.json"));
+      expect(kept.targets.typefully.ids).toEqual({ bluesky: "d1" });
+
+      sent.length = 0;
+      await writeFile(config, CONFIG + typefully);
+      const shipped = await ship();
+      expect(shipped.stderr).toBe("");
+      expect(shipped.code).toBe(0);
+      expect(sent.filter((request) => request.startsWith("POST"))).toEqual([]);
+      expect(sent).toContain(`PATCH ${drafts}/d1`);
+      expect(shipped.stdout).toContain(`Deleted ${BRANCH}`);
+    },
+  );
+
+  it("refuses a pull request target that would commit to the bundle branch", async () => {
+    const w = await world();
+    const ship = () =>
+      w.cli(["ship", "--event", w.shipEvent, "--event-name", "release", "--no-ai"]);
+    const config = join(w.work, "justshipped.config.yaml");
+    const target = `  - plugin: pull-request\n    host: github\n    repo: ${REPO}\n`;
+    await writeFile(config, CONFIG + target);
+    const clash = await ship();
+    expect(clash.code).not.toBe(0);
+    expect(clash.stderr).toContain("is the bundle branch");
+    expect(w.github.sent("PATCH", /^\/releases\//)).toEqual([]);
   });
 
   it("does nothing, and exits 0, for an event that is not part of the flow", async () => {
