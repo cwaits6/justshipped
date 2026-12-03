@@ -27,9 +27,11 @@ jobs:
       startsWith(github.head_ref, 'release-please--branches--')
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0 # the full history and tags, so the release range can be resolved
+      # The major tag follows releases. To pin, use a release's commit SHA instead.
+      # nosemgrep: yaml.github-actions.security.github-actions-mutable-action-tag.github-actions-mutable-action-tag
       - uses: cwaits6/justshipped@v1
         with:
           args: preview
@@ -40,9 +42,11 @@ jobs:
     if: github.event_name == 'release'
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
+      # The major tag follows releases. To pin, use a release's commit SHA instead.
+      # nosemgrep: yaml.github-actions.security.github-actions-mutable-action-tag.github-actions-mutable-action-tag
       - uses: cwaits6/justshipped@v1
         with:
           args: ship

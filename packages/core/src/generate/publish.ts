@@ -121,14 +121,17 @@ async function record(
   entry: PublishedFile["targets"][string],
 ): Promise<void> {
   const path = safeJoin(dir, PUBLISHED_JSON);
-  const targets: PublishedFile["targets"] = {};
+  let targets: PublishedFile["targets"] = {};
   try {
     const previous: unknown = JSON.parse(await readFile(path, "utf8"));
     const kept =
       typeof previous === "object" && previous !== null && "targets" in previous
         ? previous.targets
         : undefined;
-    if (typeof kept === "object" && kept !== null) Object.assign(targets, kept);
+    // Copied as own entries, so a "__proto__" key in the file stays plain data.
+    if (typeof kept === "object" && kept !== null) {
+      targets = Object.fromEntries(Object.entries(kept)) as PublishedFile["targets"];
+    }
   } catch {
     // Missing or unreadable: start over.
   }

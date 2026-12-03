@@ -26,11 +26,11 @@ jobs:
       github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.head_ref }} # semantic-release needs a branch, not the merge commit
           fetch-depth: 0 # the full history and tags, so the release range can be resolved
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 24
       - run: npm ci
@@ -46,6 +46,8 @@ jobs:
             | sed -n 's/.*next release version is \([0-9][0-9A-Za-z.+-]*\).*/\1/p' | head -n 1)"
           echo "version=$version" >> "$GITHUB_OUTPUT"
       # With no version, the pull request releases nothing and there is nothing to preview.
+      # The major tag follows releases. To pin, use a release's commit SHA instead.
+      # nosemgrep: yaml.github-actions.security.github-actions-mutable-action-tag.github-actions-mutable-action-tag
       - uses: cwaits6/justshipped@v1
         if: steps.next.outputs.version != ''
         with:
@@ -57,9 +59,11 @@ jobs:
     if: github.event_name == 'release'
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
+      # The major tag follows releases. To pin, use a release's commit SHA instead.
+      # nosemgrep: yaml.github-actions.security.github-actions-mutable-action-tag.github-actions-mutable-action-tag
       - uses: cwaits6/justshipped@v1
         with:
           args: ship

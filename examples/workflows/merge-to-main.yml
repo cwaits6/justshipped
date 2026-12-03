@@ -25,18 +25,20 @@ jobs:
   notes:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0 # the full history, so the range since the marker can be resolved
       - name: Fetch the marker
         # The first run has no marker yet and covers the whole history.
         run: git fetch --quiet origin "+$MARKER_REF:$MARKER_REF" || true
+      # The major tag follows releases. To pin, use a release's commit SHA instead.
+      # nosemgrep: yaml.github-actions.security.github-actions-mutable-action-tag.github-actions-mutable-action-tag
       - uses: cwaits6/justshipped@v1
         with:
           args: generate
         env:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }} # optional: without a provider key the run is rules-only
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: release-notes
           path: releases/
