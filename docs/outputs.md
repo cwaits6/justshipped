@@ -28,7 +28,7 @@ A pre-release bundle skips social and store outputs unless [`release.prerelease`
 - Public changes are grouped into **items**, the entries people read.
 - A public change too minor to list is **folded** into the generic line ("Bug fixes and performance improvements.").
 - Security changes are always folded into the fixed security line. Their details are never sent to the writing model.
-- A change with the embargo label is left out of every output until the label is removed.
+- A change with the embargo label is left out of every written output (the changelog, post, social and store text, email, feeds and images) until the label is removed. `release.json` still records it, title and body included, as it records every change, and the [webhook payload](webhook.md) carries `release.json` in full.
 
 ## Your edits are kept
 

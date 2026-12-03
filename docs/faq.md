@@ -37,7 +37,7 @@ A pre-release is compared with the previous tag of any kind, is flagged in the b
 They are folded into one fixed line and their details are never sent to the writing model. See [Security](security.md#security-changes-and-embargoes).
 
 **How do I hold a change back?**
-Label its pull request `release:embargo`. It stays out of every output until the label is removed. `release:skip` excludes a change for good, and `release:public` forces one in.
+Label its pull request `release:embargo`. It stays out of every written output until the label is removed; `release.json` still records it ([Outputs](outputs.md#changes-items-and-lines)). `release:skip` excludes a change for good, and `release:public` forces one in.
 
 **What does a run cost?**
 After a run with a model the CLI prints the tokens each stage used and an estimated cost, and the preview comment shows it too. `model.max_tokens` caps a run.

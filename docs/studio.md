@@ -44,10 +44,10 @@ The studio runs the same targets as `justshipped publish` and records what they 
 
 ## Reaching it from another computer
 
-By default the studio listens on `127.0.0.1`, this computer only. To listen elsewhere, pass `--host` and set a password; without the password it does not start:
+By default the studio listens on `127.0.0.1`, this computer only. To listen elsewhere, pass `--host` with the address other computers will type to reach this one, and set a password; without the password it does not start:
 
 ```sh
-STUDIO_PASSWORD=... justshipped studio --host 0.0.0.0
+STUDIO_PASSWORD=... justshipped studio --host 192.168.1.20
 ```
 
-The browser then asks for the password (any user name). Requests whose `Host` or `Origin` does not name the address the studio is bound to are refused, which is the guard against other web pages reaching it. See [Security](security.md#the-studio).
+The browser then asks for the password (any user name). Requests whose `Host` or `Origin` does not name the address the studio is bound to are refused, which is the guard against other web pages reaching it. For the same reason `--host 0.0.0.0` listens on every address but answers 403 to a browser on another computer, whose requests name the computer's real address: bind to that address instead. See [Security](security.md#the-studio).

@@ -154,6 +154,7 @@ Things to notice:
 - The error names the variable, never its value, and never quotes the response body (it could echo the token).
 - The log line and the plan name the origin only, not a full URL that might carry a credential.
 - The service's answer is validated before it is used.
+- It declares `drafts: false` because it is not a scheduler. Like the `webhook` target, it delivers a bundle a person has already reviewed, to a service you run, when that person runs `publish` or publishes the release. A target that posts to a social scheduler follows [stricter rules](#schedulers-drafts-only).
 
 ## Loading a plugin from npm
 
@@ -260,7 +261,7 @@ Worth a test each: a missing token, a non-2xx answer, an answer of the wrong sha
 
 ## Schedulers: drafts only
 
-A target that reaches a social scheduler, or anything else that can put words in front of the public, may only create **drafts** or posts that **wait for approval**. This is the product's central promise: a person reviews everything before it is public.
+A target that reaches a social scheduler, or any other service that posts to an audience on someone's behalf, may only create **drafts** or posts that **wait for approval**. This is the product's central promise: a person reviews everything before it is public.
 
 - Never call an endpoint that publishes, schedules or queues, and never send a field that does (a publish time, a "post now" flag, a queue slot).
 - Set `capabilities.drafts` (or `approval`) to `true`, and list the channels you support in `capabilities.channels`.

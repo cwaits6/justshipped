@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Keeps examples/pebble honest: its config parses, and its sample bundle is what `generate`
-// writes for it with a fake model. Run with UPDATE_PEBBLE_EXAMPLE=1 to write the bundle again.
+// writes for it with a fake model. Run with UPDATE_PEBBLE_EXAMPLE=1 and Vitest's `-u` to write
+// the bundle again: the variable rewrites the PNGs and release.json, `-u` the other text files.
 import { cp, mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import process from "node:process";
