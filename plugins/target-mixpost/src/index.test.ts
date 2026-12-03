@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Ctx } from "@justshipped/sdk";
@@ -116,7 +116,7 @@ const settings = (existing: Record<string, string> = {}) =>
     existing,
   });
 
-function server(updateStatus: Record<string, number> = {}) {
+function server(updateStatus: Record<string, unknown> = {}, read: Record<string, unknown> = {}) {
   return recorder((request, earlier) => {
     const route = `${request.method} ${request.path}`;
     if (route === `POST ${ROOT}/media`) return { id: "7" };
@@ -126,6 +126,9 @@ function server(updateStatus: Record<string, number> = {}) {
     }
     if (request.method === "PUT" && request.path.startsWith(`${ROOT}/posts/`)) {
       return updateStatus[request.path.slice(`${ROOT}/posts/`.length)] ?? {};
+    }
+    if (request.method === "GET" && request.path.startsWith(`${ROOT}/posts/`)) {
+      return read[request.path.slice(`${ROOT}/posts/`.length)] ?? 404;
     }
     throw new Error(`Unexpected request: ${route}`);
   });
@@ -190,7 +193,7 @@ describe("mixpost target", () => {
   });
 
   it("creates a new draft when the old one is gone, and keeps one that is no longer a draft", async () => {
-    const api = server({ "gone-1": 404, "sent-2": 422 });
+    const api = server({ "gone-1": 404, "sent-2": 422 }, { "sent-2": { status: "published" } });
     const { ctx, lines } = context(api.fetch);
     const result = await mixpostTarget.publish(
       ctx,
@@ -203,10 +206,48 @@ describe("mixpost target", () => {
       `PUT ${ROOT}/posts/gone-1`,
       `POST ${ROOT}/posts`,
       `PUT ${ROOT}/posts/sent-2`,
+      `GET ${ROOT}/posts/sent-2`,
     ]);
     expectDraftsOnly(api.requests);
     expect(result.ids).toEqual({ x: "post-1", linkedin: "sent-2" });
-    expect(lines.join("\n")).toContain("no longer a draft");
+    expect(lines.join("\n")).toContain("post sent-2 for linkedin is published, no longer a draft");
+  });
+
+  it("reads a wrapped status, and keeps a post that failed to publish", async () => {
+    const api = server({ "fail-1": 422 }, { "fail-1": { data: { status: "FAILED" } } });
+    const { ctx, lines } = context(api.fetch);
+    const result = await mixpostTarget.publish(ctx, { dir }, settings({ x: "fail-1" }));
+    expect(result.ids).toEqual({ x: "fail-1", linkedin: "post-1" });
+    expect(lines.join("\n")).toContain("is failed, no longer a draft");
+    expectDraftsOnly(api.requests);
+  });
+
+  it("fails, rather than reporting success, when a draft update fails validation", async () => {
+    const invalid = {
+      message: "The body is invalid.",
+      errors: { "versions.0.content.0.body": [] },
+    };
+    for (const read of [{ status: "draft" }, { status: "scheduled" }, 404]) {
+      const api = server({ "draft-1": invalid }, { "draft-1": read });
+      // The recorder answers 200 to an object, so a 422 with a body is built here.
+      const fetch422: typeof fetch = async (input, init) => {
+        const res = await api.fetch(input, init);
+        const isUpdate = init?.method === "PUT";
+        return isUpdate ? new Response(await res.text(), { status: 422 }) : res;
+      };
+      const error = await mixpostTarget
+        .publish(context(fetch422).ctx, { dir }, settings({ x: "draft-1" }))
+        .catch((e: Error) => e);
+      expect(String(error)).toContain(
+        "Mixpost PUT /posts/draft-1 failed: 422 (invalid: versions.0.content.0.body)",
+      );
+      expect(String(error)).not.toContain("The body is invalid");
+      expect(calls(api.requests).slice(-2)).toEqual([
+        `PUT ${ROOT}/posts/draft-1`,
+        `GET ${ROOT}/posts/draft-1`,
+      ]);
+      expectDraftsOnly(api.requests);
+    }
   });
 
   it("names the env var, not the key, when the key is missing or a request fails", async () => {
@@ -258,5 +299,56 @@ describe("mixpost target", () => {
       mixpostTarget.publish(context(api.fetch).ctx, { dir }, settings()),
     ).rejects.toThrow("outside the bundle");
     expect(api.requests).toEqual([]);
+  });
+
+  it("refuses a file or folder in the bundle that links outside it", async () => {
+    const outside = await mkdtemp(join(tmpdir(), "justshipped-outside-"));
+    try {
+      await writeFile(join(outside, "private.md"), "private\n");
+      await writeFile(join(outside, "private.png"), new Uint8Array([1]));
+      await symlink(join(outside, "private.md"), join(dir, "social/linked.md"));
+      await symlink(outside, join(dir, "linked"));
+      for (const social of [
+        { channel: "x", path: "social/linked.md", images: [] },
+        { channel: "x", path: "social/x.md", images: ["linked/private.png"] },
+        { channel: "x", path: "linked/private.md", images: [] },
+      ]) {
+        await writeBundle([social]);
+        const api = server();
+        await expect(
+          mixpostTarget.publish(context(api.fetch).ctx, { dir }, settings()),
+        ).rejects.toThrow("leads outside the bundle");
+        expect(api.requests).toEqual([]);
+      }
+      await rm(join(dir, "release.json"));
+      await writeFile(join(outside, "release.json"), "{}");
+      await symlink(join(outside, "release.json"), join(dir, "release.json"));
+      await expect(
+        mixpostTarget.publish(context(server().fetch).ctx, { dir }, settings()),
+      ).rejects.toThrow("leads outside the bundle");
+    } finally {
+      await rm(outside, { recursive: true, force: true });
+    }
+  });
+
+  it("still reads a bundle through a symlinked folder, and links that stay inside it", async () => {
+    await symlink(join(dir, "social/x.md"), join(dir, "social/alias.md"));
+    await writeBundle([{ channel: "x", path: "social/alias.md", images: [] }]);
+    const parent = await mkdtemp(join(tmpdir(), "justshipped-link-"));
+    try {
+      await symlink(dir, join(parent, "bundle"));
+      const api = server();
+      const result = await mixpostTarget.publish(
+        context(api.fetch).ctx,
+        { dir: join(parent, "bundle") },
+        settings(),
+      );
+      expect(result.ids).toEqual({ x: "post-1" });
+      expect(api.requests[0]?.body).toMatchObject({
+        versions: [{ content: [{ body: TEXT.x }] }],
+      });
+    } finally {
+      await rm(parent, { recursive: true, force: true });
+    }
   });
 });

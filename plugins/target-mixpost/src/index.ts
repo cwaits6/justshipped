@@ -26,6 +26,17 @@ const MixpostSettings = z.object({
 
 const MediaResponse = z.object({ id: z.coerce.number().int() });
 const PostResponse = z.object({ uuid: z.string().min(1) });
+const PostStatus = z.object({ status: z.string().optional() });
+/** A post read back after an update was refused; Laravel may wrap a resource in `data`. */
+const PostRead = PostStatus.extend({ data: PostStatus.optional() });
+/** Validation errors are keyed by field name; only the names are shown, never the values. */
+const ValidationBody = z.object({ errors: z.record(z.string(), z.unknown()).optional() });
+
+/**
+ * Mixpost refuses (422) an update to a post that is published, failed, or being published.
+ * It also answers 422 for a body that fails validation, so the status decides which it was.
+ */
+const NOT_EDITABLE = new Set(["published", "failed", "publishing"]);
 
 /**
  * The only post body this plugin sends. Mixpost keeps a post as a draft only while
@@ -68,8 +79,7 @@ export const mixpostTarget = defineTargetPlugin({
     const key = ctx.env(settings.api_key_env);
     if (!key) throw new Error(`Mixpost API key not found in env var ${settings.api_key_env}`);
     const root = `${settings.host.replace(/\/+$/, "")}/api/${encodeURIComponent(settings.workspace)}`;
-    const send = (method: string, path: string, body: FormData | object) =>
-      request(ctx, key, method, root + path, body);
+    const send: Send = (method, path, body) => request(ctx, key, method, root + path, body);
 
     const { posts } = await readSocialPosts(bundle.dir);
     const ids: Record<string, string> = {};
@@ -87,12 +97,19 @@ export const mixpostTarget = defineTargetPlugin({
       if (existing !== undefined) {
         const path = `/posts/${encodeURIComponent(existing)}`;
         const res = await send("PUT", path, body);
-        if (res.ok || res.status === 422) {
-          if (!res.ok) {
-            ctx.logger.warn(
-              `Mixpost: post ${existing} for ${post.channel} is no longer a draft, left as it is`,
-            );
+        if (res.ok) {
+          ids[post.channel] = existing;
+          continue;
+        }
+        if (res.status === 422) {
+          const fields = await invalidFields(res);
+          const status = await statusOf(send, path);
+          if (status === undefined || !NOT_EDITABLE.has(status)) {
+            throw new Error(`Mixpost PUT ${path} failed: 422 (invalid: ${fields})`);
           }
+          ctx.logger.warn(
+            `Mixpost: post ${existing} for ${post.channel} is ${status}, no longer a draft, left as it is`,
+          );
           ids[post.channel] = existing;
           continue;
         }
@@ -106,7 +123,23 @@ export const mixpostTarget = defineTargetPlugin({
   },
 });
 
-type Send = (method: string, path: string, body: FormData | object) => Promise<Response>;
+type Send = (method: string, path: string, body?: FormData | object) => Promise<Response>;
+
+/** The post's status, lower-cased, or undefined when it cannot be read. */
+async function statusOf(send: Send, path: string): Promise<string | undefined> {
+  const res = await send("GET", path);
+  if (!res.ok) return undefined;
+  const parsed = PostRead.safeParse(await res.json().catch(() => undefined));
+  if (!parsed.success) return undefined;
+  return (parsed.data.status ?? parsed.data.data?.status)?.toLowerCase();
+}
+
+/** The names of the fields a 422 refused, for the error message. */
+async function invalidFields(res: Response): Promise<string> {
+  const parsed = ValidationBody.safeParse(await res.json().catch(() => undefined));
+  const names = parsed.success ? Object.keys(parsed.data.errors ?? {}) : [];
+  return names.length > 0 ? names.slice(0, 5).join(", ") : "no field named";
+}
 
 async function upload(send: Send, image: SocialImage): Promise<number> {
   const form = new FormData();
@@ -121,12 +154,13 @@ function request(
   key: string,
   method: string,
   url: string,
-  body: FormData | object,
+  body: FormData | object | undefined,
 ): Promise<Response> {
   const headers: Record<string, string> = {
     Authorization: `Bearer ${key}`,
     Accept: "application/json",
   };
+  if (body === undefined) return ctx.fetch(url, { method, headers, signal: ctx.signal });
   if (body instanceof FormData)
     return ctx.fetch(url, { method, headers, body, signal: ctx.signal });
   headers["Content-Type"] = "application/json";
