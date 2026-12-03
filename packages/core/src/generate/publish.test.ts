@@ -207,8 +207,15 @@ describe("publishTargets and the ids of an earlier run", () => {
 
   it("keeps a link or id shaped like a secret out of published.json and the outcome", async () => {
     const token = `ghp_${"a1B2".repeat(6)}`;
-    const outcomes = await publish([{ plugin: "pebble-folder", id: "signed", place: token }]);
+    const warnings: string[] = [];
+    const outcomes = await publish([{ plugin: "pebble-folder", id: "signed", place: token }], {
+      ctx: { ...ctx, logger: { ...ctx.logger, warn: (message) => warnings.push(message) } },
+    });
     expect(outcomes).toEqual([{ id: "signed", plugin: "pebble-folder", links: [], ids: {} }]);
+    // Said, by count, so a duplicate draft on the next run has a reason; never the value.
+    expect(warnings).toHaveLength(1);
+    expect(warnings[0]).toMatch(/Target "signed" returned 2 link\(s\) or id\(s\)/);
+    expect(warnings.join("\n")).not.toContain(token);
     const file = await readFile(join(dir, PUBLISHED_JSON), "utf8");
     expect(file).not.toContain(token);
     expect(JSON.parse(file).targets.signed).toEqual({
@@ -216,5 +223,38 @@ describe("publishTargets and the ids of an earlier run", () => {
       links: [],
       ids: {},
     });
+  });
+
+  it("reads a published.json written before schemaVersion, keeping its ids", async () => {
+    const file = join(dir, PUBLISHED_JSON);
+    await writeFile(
+      file,
+      JSON.stringify({
+        "pebble-drafts": { at: "2026-03-03T08:00:00.000Z", links: [], ids: { x: "d7" } },
+        studio: { at: "2026-03-03T08:00:00.000Z", links: [], ids: { bluesky: "d8" } },
+      }),
+    );
+    seen.length = 0;
+    await run([{ plugin: "pebble-drafts" }]);
+    expect(seen).toEqual([{ x: "d7" }]);
+    const after = JSON.parse(await readFile(file, "utf8"));
+    expect(after.schemaVersion).toBe(1);
+    expect(after.targets.studio).toEqual({
+      publishedAt: "2026-03-03T08:00:00.000Z",
+      links: [],
+      ids: { bluesky: "d8" },
+    });
+  });
+
+  it("refuses to write over a published.json it cannot parse", async () => {
+    const file = join(dir, PUBLISHED_JSON);
+    const broken = '<<<<<<< HEAD\n{"schemaVersion": 1, "targets": {}}\n=======\n';
+    await writeFile(file, broken);
+    await expect(run([{ plugin: "pebble-drafts" }])).rejects.toThrow(TargetError);
+    await expect(run([{ plugin: "pebble-drafts" }], { plan: true })).rejects.toThrow(
+      /published\.json .* is not valid/,
+    );
+    expect(await readFile(file, "utf8")).toBe(broken);
+    await rm(file);
   });
 });

@@ -86,6 +86,34 @@ describe("targets", () => {
     });
   });
 
+  it("keeps the ids of a published.json written in the studio's earlier shape", async () => {
+    const { plugin, seen } = draftsTarget();
+    studio = await testStudio({
+      plugins: [plugin],
+      configInput: {
+        targets: [{ plugin: "pebble-drafts", id: "drafts", token_env: "PEBBLE_DRAFTS_TOKEN" }],
+      },
+    });
+    const legacy = {
+      links: [{ label: "Draft", url: "https://pebble.example.com/drafts/5" }],
+      ids: { mastodon: "draft-5" },
+    };
+    await writeFile(
+      join(studio.dir, "published.json"),
+      JSON.stringify({
+        drafts: { at: "2026-02-02T08:00:00.000Z", links: [], ids: { bluesky: "draft-6" } },
+        other: { at: "2026-02-02T08:00:00.000Z", ...legacy },
+      }),
+    );
+    await studio.app.request(`${base}/targets/drafts/publish`, { method: "POST" });
+    expect(seen.at(-1)).toEqual({
+      token_env: "PEBBLE_DRAFTS_TOKEN",
+      existing: { bluesky: "draft-6" },
+    });
+    const file = JSON.parse(await readFile(join(studio.dir, "published.json"), "utf8"));
+    expect(file.targets.other).toEqual({ publishedAt: "2026-02-02T08:00:00.000Z", ...legacy });
+  });
+
   it("drops a link or id shaped like a secret from what is stored and shown", async () => {
     const token = `ghp_${"a1B2".repeat(6)}`;
     const plugin = {

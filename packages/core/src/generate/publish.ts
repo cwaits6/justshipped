@@ -137,7 +137,19 @@ export async function publishTargets(options: PublishTargetsOptions): Promise<Ta
         });
         continue;
       }
-      const { links, ids } = withoutSecrets(await plugin.publish(ctx, { dir }, settings as never));
+      const result = await plugin.publish(ctx, { dir }, settings as never);
+      const { links, ids } = withoutSecrets(result);
+      const dropped =
+        result.links.length -
+        links.length +
+        Object.keys(result.ids).length -
+        Object.keys(ids).length;
+      if (dropped > 0) {
+        // The count only: the values are what must not be shown.
+        ctx.logger.warn(
+          `Target "${id}" returned ${dropped} link(s) or id(s) shaped like a credential. They are not recorded in ${PUBLISHED_JSON}, so a re-run cannot update what they name and may make it again.`,
+        );
+      }
       outcomes.push({ id, plugin: plugin.id, links, ids });
       // Written after each target, so a later target's failure keeps what was already sent.
       const targets = await readPublished(dir);
@@ -176,14 +188,24 @@ export function withoutSecrets(result: {
  * none when it cannot be read. The CLI and the studio both read the file through this.
  */
 export function parsePublished(text: string): PublishedTargets {
-  let targets: unknown;
+  return publishedTargetsOf(text) ?? {};
+}
+
+/**
+ * As `parsePublished`, but `undefined` for a text that is not a `published.json` at all. A file
+ * written before `schemaVersion` 1 holds its targets at the top level, each with `at` for
+ * `publishedAt`: it is read as the same entries, so its recorded ids are kept.
+ */
+function publishedTargetsOf(text: string): PublishedTargets | undefined {
+  let file: unknown;
   try {
-    const file: unknown = JSON.parse(text);
-    targets = isRecord(file) ? file.targets : undefined;
+    file = JSON.parse(text);
   } catch {
-    return {};
+    return undefined;
   }
-  if (!isRecord(targets)) return {};
+  if (!isRecord(file)) return undefined;
+  const targets = Object.hasOwn(file, "schemaVersion") ? file.targets : file;
+  if (!isRecord(targets)) return undefined;
   // Copied as own entries, so a "__proto__" key in the file stays plain data.
   return Object.fromEntries(
     Object.entries(targets).flatMap(([id, entry]) => {
@@ -197,7 +219,12 @@ export function parsePublished(text: string): PublishedTargets {
         (link): link is PublishedEntry["links"][number] =>
           isRecord(link) && typeof link.label === "string" && typeof link.url === "string",
       );
-      const publishedAt = typeof entry.publishedAt === "string" ? entry.publishedAt : "";
+      const publishedAt =
+        typeof entry.publishedAt === "string"
+          ? entry.publishedAt
+          : typeof entry.at === "string"
+            ? entry.at
+            : "";
       return [[id, { publishedAt, links, ids }]];
     }),
   );
@@ -209,12 +236,29 @@ export function publishedText(targets: PublishedTargets): string {
   return `${JSON.stringify(file, null, 2)}\n`;
 }
 
+/**
+ * The targets recorded so far; none only when there is no `published.json`. A file that cannot
+ * be read or parsed is an error, not an empty file: writing over it would lose every other
+ * target's recorded ids, and the next run would make their drafts again.
+ */
 async function readPublished(dir: string): Promise<PublishedTargets> {
+  let text: string;
   try {
-    return parsePublished(await readFile(safeJoin(dir, PUBLISHED_JSON), "utf8"));
-  } catch {
-    return {};
+    text = await readFile(safeJoin(dir, PUBLISHED_JSON), "utf8");
+  } catch (error) {
+    if (isRecord(error) && error.code === "ENOENT") return {};
+    const reason = error instanceof Error ? error.message : String(error);
+    throw new TargetError(`${PUBLISHED_JSON} in ${dir} could not be read: ${reason}`, {
+      cause: error,
+    });
   }
+  const targets = publishedTargetsOf(text);
+  if (targets === undefined) {
+    throw new TargetError(
+      `${PUBLISHED_JSON} in ${dir} is not valid: fix or remove it. It records what each target made, so it is not replaced.`,
+    );
+  }
+  return targets;
 }
 
 /** Written beside and renamed into place, so a crash never leaves half a file. */
