@@ -1,0 +1,55 @@
+// SPDX-License-Identifier: Apache-2.0
+import { readFile } from "node:fs/promises";
+import { writeBundle } from "@justshipped/core";
+import { z } from "zod";
+import { bundleFile, type LocatedBundle, walk } from "./bundles";
+import { HttpError } from "./errors";
+import type { Studio } from "./studio";
+
+/** The sidecar beside an image: `social/x.png` is described by `social/x.json`. */
+const Sidecar = z.looseObject({
+  template: z.string().min(1),
+  fields: z.record(z.string(), z.string()),
+  width: z.number(),
+  height: z.number(),
+});
+
+/** Renders every image that has a sidecar again, with no model call. Returns the paths written. */
+export async function renderImages(
+  studio: Studio,
+  { dir, bundle }: LocatedBundle,
+): Promise<string[]> {
+  const renderer = studio.renderers[0];
+  if (renderer === undefined) return [];
+  const images: string[] = [];
+  await walk(dir, "", async (key) => {
+    if (key.toLowerCase().endsWith(".png")) images.push(key);
+  });
+  // The first-party renderer takes the app's brand; a renderer with other settings gets none.
+  const withBrand = renderer.settings.safeParse({ brand: studio.config.brand });
+  const settings = withBrand.success ? withBrand.data : renderer.settings.parse({});
+
+  const files: Record<string, Uint8Array<ArrayBuffer>> = {};
+  for (const image of images.sort()) {
+    const sidecar = await bundleFile(dir, `${image.slice(0, -".png".length)}.json`).catch(
+      () => undefined,
+    );
+    if (!sidecar?.exists) continue;
+    let job: z.infer<typeof Sidecar>;
+    try {
+      job = Sidecar.parse(JSON.parse(await readFile(sidecar.path, "utf8")));
+    } catch {
+      throw new HttpError(400, `The sidecar of ${JSON.stringify(image)} cannot be read.`);
+    }
+    const rendered = await renderer.render(
+      studio.ctx(),
+      { template: job.template, fields: job.fields, width: job.width, height: job.height },
+      settings,
+    );
+    const bytes = rendered.files[0]?.bytes;
+    if (bytes === undefined) continue;
+    files[image] = new Uint8Array(bytes);
+  }
+  if (Object.keys(files).length > 0) await writeBundle(dir, bundle, files);
+  return Object.keys(files);
+}

@@ -1,0 +1,286 @@
+// SPDX-License-Identifier: Apache-2.0
+import type { Dirent } from "node:fs";
+import { lstat, mkdir, readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
+import { basename, dirname, isAbsolute, join, relative, sep } from "node:path";
+import {
+  assertNoSecrets,
+  bundleFolderName,
+  detectEdits,
+  readBundle,
+  safeJoin,
+  writeBundle,
+} from "@justshipped/core";
+import type { ReleaseBundle } from "@justshipped/sdk";
+import { z } from "zod";
+import { HttpError } from "./errors";
+import type { Studio } from "./studio";
+
+const RELEASE_JSON = "release.json";
+export const PUBLISHED_JSON = "published.json";
+/** Larger text files are left out of the detail response and refused as an edit. */
+export const MAX_TEXT_BYTES = 2 * 1024 * 1024;
+
+export interface BundleSummary {
+  version: string;
+  date: string;
+  counts: { changes: number; items: number; public: number; folded: number };
+  published: boolean;
+}
+
+export interface LocatedBundle {
+  dir: string;
+  bundle: ReleaseBundle;
+}
+
+/** What each target last published for this bundle, keyed by target id. */
+export const Published = z.record(
+  z.string(),
+  z.object({
+    at: z.string(),
+    links: z.array(z.object({ label: z.string(), url: z.string() })).default([]),
+    ids: z.record(z.string(), z.string()).default({}),
+  }),
+);
+export type Published = z.infer<typeof Published>;
+
+function isMissing(error: unknown): boolean {
+  return error instanceof Error && "code" in error && error.code === "ENOENT";
+}
+
+/** The bundle folder for a version from the URL. The folder name is rebuilt, never taken as given. */
+export async function locateBundle(studio: Studio, version: string): Promise<LocatedBundle> {
+  let dir: string;
+  try {
+    dir = safeJoin(studio.bundleDir(), bundleFolderName(version));
+  } catch {
+    throw new HttpError(404, "No bundle for that version.");
+  }
+  await refuseLinkedBundle(studio.cwd, dir);
+  try {
+    return { dir, bundle: await readBundle(dir) };
+  } catch (error) {
+    if (error instanceof Error && isMissing(error.cause)) {
+      throw new HttpError(404, "No bundle for that version.");
+    }
+    throw error;
+  }
+}
+
+/**
+ * Refuses a bundle folder reached through a symlink below the repository directory (the
+ * bundle root or the version folder): it would carry reads and writes outside the bundles.
+ */
+async function refuseLinkedBundle(cwd: string, dir: string): Promise<void> {
+  const below = relative(cwd, dir);
+  const inside = below !== ".." && !below.startsWith(`..${sep}`) && !isAbsolute(below);
+  // A bundle root outside the repository is the person's own choice; its version folder is still checked.
+  const segments = inside ? below.split(sep) : [basename(dir)];
+  let at = inside ? cwd : dirname(dir);
+  for (const segment of segments) {
+    at = join(at, segment);
+    try {
+      if ((await lstat(at)).isSymbolicLink()) {
+        throw new HttpError(400, "That bundle folder is a link, so the studio does not open it.");
+      }
+    } catch (error) {
+      if (isMissing(error)) throw new HttpError(404, "No bundle for that version.");
+      throw error;
+    }
+  }
+}
+
+export async function listBundles(studio: Studio): Promise<BundleSummary[]> {
+  const root = studio.bundleDir();
+  let entries: Dirent[];
+  try {
+    entries = await readdir(root, { withFileTypes: true });
+  } catch (error) {
+    if (isMissing(error)) return [];
+    throw error;
+  }
+  const found: { at: number; summary: BundleSummary }[] = [];
+  for (const entry of entries) {
+    // A linked folder is not a directory entry, so it is skipped here.
+    if (!entry.isDirectory()) continue;
+    const dir = join(root, entry.name);
+    const bundle = await readBundle(dir).catch(() => undefined);
+    if (bundle === undefined) continue;
+    const shown = bundle.changes.filter((change) => !change.classification.excluded);
+    found.push({
+      at: Date.parse(bundle.generatedAt),
+      summary: {
+        version: bundle.version,
+        date: bundle.generatedAt.slice(0, 10),
+        counts: {
+          changes: bundle.changes.length,
+          items: bundle.items.length,
+          public: shown.filter((c) => c.classification.audience === "public" && !c.folded).length,
+          folded: shown.filter((c) => c.folded).length,
+        },
+        published: Object.keys(await readPublished(dir)).length > 0,
+      },
+    });
+  }
+  return found.sort((a, b) => b.at - a.at).map((entry) => entry.summary);
+}
+
+/** Whether text is shaped like a credential. Such text is never stored or sent to the browser. */
+export function holdsSecret(text: string): boolean {
+  try {
+    assertNoSecrets(text, "");
+    return false;
+  } catch {
+    return true;
+  }
+}
+
+/**
+ * The same check for a file's bytes. They are read as Latin-1 with NULs dropped, so an ASCII
+ * credential is found in a binary file's metadata and in text stored as UTF-16 too.
+ */
+export function bytesHoldSecret(bytes: Uint8Array): boolean {
+  return holdsSecret(new TextDecoder("latin1").decode(bytes).replaceAll("\0", ""));
+}
+
+/**
+ * The bundle's text files, keyed by bundle-relative path. Links, binary files, and files
+ * whose text or name is shaped like a credential are left out.
+ */
+export async function textFiles(dir: string): Promise<Record<string, string>> {
+  const files = new Map<string, string>();
+  await walk(dir, "", async (key, path) => {
+    if (key === RELEASE_JSON || key === PUBLISHED_JSON || key.startsWith(`.${RELEASE_JSON}.`)) {
+      return;
+    }
+    if ((await lstat(path)).size > MAX_TEXT_BYTES) return;
+    const bytes = await readFile(path);
+    if (bytes.includes(0)) return;
+    let text: string;
+    try {
+      text = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+    } catch {
+      // Not text.
+      return;
+    }
+    if (!holdsSecret(text) && !holdsSecret(key)) files.set(key, text);
+  });
+  return Object.fromEntries([...files].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)));
+}
+
+/** Every regular file under the bundle folder, as `/`-separated keys. Symlinks are not followed. */
+export async function walk(
+  dir: string,
+  prefix: string,
+  visit: (key: string, path: string) => Promise<void>,
+): Promise<void> {
+  const entries = await readdir(prefix === "" ? dir : join(dir, prefix), { withFileTypes: true });
+  for (const entry of entries) {
+    const key = prefix === "" ? entry.name : `${prefix}/${entry.name}`;
+    if (key === "__proto__") continue;
+    if (entry.isDirectory()) await walk(dir, key, visit);
+    else if (entry.isFile()) await visit(key, join(dir, key));
+  }
+}
+
+/**
+ * The path of a bundle file named in a URL. `safeJoin` is lexical, so every folder on the way
+ * is also checked for a symlink that would carry the read or write outside the bundle.
+ */
+export async function bundleFile(
+  dir: string,
+  rel: string,
+): Promise<{ path: string; exists: boolean }> {
+  let path: string;
+  try {
+    path = safeJoin(dir, rel);
+  } catch {
+    throw new HttpError(400, "That is not a path inside the bundle.");
+  }
+  let at = dir;
+  const segments = rel.split("/");
+  for (const [index, segment] of segments.entries()) {
+    at = join(at, segment);
+    let stats: Awaited<ReturnType<typeof lstat>>;
+    try {
+      stats = await lstat(at);
+    } catch (error) {
+      if (isMissing(error)) return { path, exists: false };
+      throw error;
+    }
+    const last = index === segments.length - 1;
+    if (stats.isSymbolicLink() || (last ? !stats.isFile() : !stats.isDirectory())) {
+      throw new HttpError(400, "That is not a file inside the bundle.");
+    }
+  }
+  return { path, exists: true };
+}
+
+/** The key of `fileHashes` a URL path names, or a 404: only generated files can be edited. */
+export function generatedKey(bundle: ReleaseBundle, rel: string): string {
+  if (!Object.hasOwn(bundle.fileHashes, rel)) {
+    throw new HttpError(404, "The bundle has no generated file at that path.");
+  }
+  return rel;
+}
+
+/**
+ * Saves a person's text for a generated file. The file is written, then edit detection turns
+ * the difference from the generated hash into a text override, the same way an edit made in
+ * any editor is found, so `generate` keeps it on a re-run.
+ */
+export async function saveEdits(
+  dir: string,
+  bundle: ReleaseBundle,
+  edits: Readonly<Record<string, string>>,
+): Promise<ReleaseBundle> {
+  const planned: { path: string; text: string }[] = [];
+  for (const [rel, text] of Object.entries(edits)) {
+    const key = generatedKey(bundle, rel);
+    if (new TextEncoder().encode(text).length > MAX_TEXT_BYTES) {
+      throw new HttpError(400, "That text is too long to save.");
+    }
+    try {
+      assertNoSecrets(text, key);
+    } catch (error) {
+      throw new HttpError(400, error instanceof Error ? error.message : "The text was refused.");
+    }
+    planned.push({ path: (await bundleFile(dir, key)).path, text });
+  }
+  for (const { path, text } of planned) {
+    await mkdir(dirname(path), { recursive: true });
+    await writeFile(path, text);
+  }
+  return writeBundle(dir, await detectEdits(dir, bundle), {});
+}
+
+export async function readPublished(dir: string): Promise<Published> {
+  let file: { path: string; exists: boolean };
+  try {
+    file = await bundleFile(dir, PUBLISHED_JSON);
+  } catch {
+    return {};
+  }
+  if (!file.exists) return {};
+  try {
+    const parsed = Published.safeParse(JSON.parse(await readFile(file.path, "utf8")));
+    return parsed.success ? parsed.data : {};
+  } catch {
+    return {};
+  }
+}
+
+/**
+ * `published.json` is not a generated file: it is written beside the bundle's files, not
+ * through `writeBundle`, so it has no hash and a regeneration never removes it as stale.
+ */
+export async function writePublished(dir: string, published: Published): Promise<void> {
+  const { path } = await bundleFile(dir, PUBLISHED_JSON);
+  const temp = `${path}.${crypto.randomUUID()}.tmp`;
+  try {
+    await writeFile(temp, `${JSON.stringify(published, null, 2)}\n`);
+    await rename(temp, path);
+  } catch (error) {
+    await rm(temp, { force: true }).catch(() => {});
+    throw error;
+  }
+}

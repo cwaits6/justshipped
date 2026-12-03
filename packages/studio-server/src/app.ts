@@ -1,0 +1,276 @@
+// SPDX-License-Identifier: Apache-2.0
+import { readFile } from "node:fs/promises";
+import {
+  BudgetExhaustedError,
+  bundleFolderName,
+  ConfigError,
+  ModelConfigError,
+  ModelError,
+  ModelOutputError,
+  ReleaseRangeError,
+  SourceError,
+  zipBundle,
+} from "@justshipped/core";
+import { type Context, Hono } from "hono";
+import { bodyLimit } from "hono/body-limit";
+import { z } from "zod";
+import {
+  bundleFile,
+  bytesHoldSecret,
+  generatedKey,
+  holdsSecret,
+  listBundles,
+  locateBundle,
+  MAX_TEXT_BYTES,
+  saveEdits,
+  textFiles,
+} from "./bundles";
+import { patchConfig } from "./config";
+import { bundleBranch, createGitRunner, pushBundle } from "./core-internals";
+import { HttpError, StudioStartError } from "./errors";
+import { OverridePatch, patchOverrides } from "./overrides";
+import { RegenerateRequest, regenerate } from "./regenerate";
+import { renderImages } from "./render";
+import { crossSiteGuard, hostGuard, isLoopbackHost, passwordGuard } from "./security";
+import { contentType, serveAsset } from "./static";
+import { createStudio, type StudioOptions } from "./studio";
+import { planTarget, publishTarget } from "./targets";
+
+const DEFAULT_HOST = "127.0.0.1";
+/** The largest request body: one edited text file, or an override patch carrying one, JSON-escaped. */
+const MAX_BODY_BYTES = 2 * MAX_TEXT_BYTES + 64 * 1024;
+
+/** A git remote can carry a credential in its URL, and git prints the URL when a push fails. */
+function withoutCredentials(message: string): string {
+  return message.replace(/([a-z][a-z0-9+.-]*:\/\/)[^/@\s]+@/gi, "$1");
+}
+
+async function jsonBody(c: Context): Promise<unknown> {
+  try {
+    return await c.req.json();
+  } catch {
+    throw new HttpError(400, "The request body is not valid JSON.");
+  }
+}
+
+/**
+ * The bundle-relative path after `/files/`. Each segment is decoded on its own, so an encoded
+ * slash or a dot segment cannot stand in for a path separator or a parent folder.
+ */
+function filePath(c: Context): string {
+  const segments = new URL(c.req.url).pathname.split("/").slice(5);
+  const decoded: string[] = [];
+  for (const segment of segments) {
+    let name: string;
+    try {
+      name = decodeURIComponent(segment);
+    } catch {
+      name = "";
+    }
+    if (name === "" || name === "." || name === ".." || /[/\\\0]/.test(name)) {
+      throw new HttpError(400, "That is not a path inside the bundle.");
+    }
+    decoded.push(name);
+  }
+  if (decoded.length === 0) throw new HttpError(400, "That is not a path inside the bundle.");
+  return decoded.join("/");
+}
+
+/**
+ * The studio's HTTP app: the API under `/api`, and the UI's files everywhere else. Every route
+ * reads and writes the bundle folder through the core, so what the studio saves is what
+ * `generate` finds on its next run.
+ *
+ * Throws `StudioStartError` when `host` is not a loopback address and no password is given.
+ */
+export function createStudioApp(options: StudioOptions): Hono {
+  const host = options.host ?? DEFAULT_HOST;
+  const password = options.password ?? "";
+  if (!isLoopbackHost(host) && password === "") {
+    throw new StudioStartError(
+      "The studio only listens beyond this computer with a password. Set STUDIO_PASSWORD, or use a loopback host such as 127.0.0.1.",
+    );
+  }
+  const studio = createStudio(options);
+  const app = new Hono();
+
+  app.use(hostGuard({ host, port: options.port, allowedHosts: options.allowedHosts }));
+  if (password !== "") app.use(passwordGuard(password));
+  app.use("/api/*", crossSiteGuard());
+  app.use(
+    "/api/*",
+    bodyLimit({
+      maxSize: MAX_BODY_BYTES,
+      onError: (c) => c.json({ error: "The request body is too large." }, 413),
+    }),
+  );
+
+  app.onError((error, c) => {
+    if (error instanceof HttpError) return c.json({ error: error.message }, error.status);
+    if (error instanceof z.ZodError) {
+      const problems = error.issues
+        .slice(0, 10)
+        .map((issue) => `${issue.path.join(".") || "(body)"}: ${issue.message}`);
+      return c.json({ error: `The request is not valid: ${problems.join("; ")}` }, 400);
+    }
+    if (error instanceof ConfigError || error instanceof ReleaseRangeError) {
+      return c.json({ error: error.message }, 400);
+    }
+    if (
+      error instanceof ModelConfigError ||
+      error instanceof ModelError ||
+      error instanceof ModelOutputError ||
+      error instanceof BudgetExhaustedError ||
+      error instanceof SourceError
+    ) {
+      return c.json({ error: error.message }, 409);
+    }
+    const message = error instanceof Error ? error.message : "The studio server failed.";
+    return c.json({ error: withoutCredentials(message) }, 500);
+  });
+
+  const bundleOf = (c: Context) => locateBundle(studio, c.req.param("version") ?? "");
+
+  app.get("/api/bundles", async (c) => c.json(await listBundles(studio)));
+
+  app.get("/api/bundles/:version", async (c) => {
+    const { dir, bundle } = await bundleOf(c);
+    // The core checks `release.json` when it writes it; one edited by hand has had no check.
+    if (holdsSecret(JSON.stringify(bundle))) {
+      throw new HttpError(
+        409,
+        "This bundle's release.json holds text shaped like a secret, so it is not shown. Remove it from the file.",
+      );
+    }
+    return c.json({ release: bundle, files: await textFiles(dir) });
+  });
+
+  app.patch("/api/bundles/:version/overrides", async (c) => {
+    const patch = OverridePatch.parse(await jsonBody(c));
+    await studio.exclusive(async () => patchOverrides(studio, await bundleOf(c), patch));
+    return c.body(null, 204);
+  });
+
+  app.put("/api/bundles/:version/files/*", async (c) => {
+    const rel = filePath(c);
+    const text = await c.req.text();
+    await studio.exclusive(async () => {
+      const { dir, bundle } = await bundleOf(c);
+      await saveEdits(dir, bundle, { [generatedKey(bundle, rel)]: text });
+    });
+    return c.body(null, 204);
+  });
+
+  app.get("/api/bundles/:version/files/*", async (c) => {
+    const rel = filePath(c);
+    const { dir } = await bundleOf(c);
+    const file = await bundleFile(dir, rel);
+    if (!file.exists) throw new HttpError(404, "The bundle has no file at that path.");
+    const bytes = await readFile(file.path);
+    if (bytesHoldSecret(bytes)) {
+      throw new HttpError(409, "That file holds text shaped like a secret, so it is not shown.");
+    }
+    return c.body(new Uint8Array(bytes), 200, {
+      "content-type": contentType(rel),
+      "x-content-type-options": "nosniff",
+      // A bundle file can hold collected text; it is shown as a file, never run as a page.
+      "content-security-policy": "default-src 'none'; sandbox",
+      "cache-control": "no-store",
+    });
+  });
+
+  app.post("/api/bundles/:version/regenerate", async (c) => {
+    const request = RegenerateRequest.parse(await jsonBody(c));
+    await studio.exclusive(async () => regenerate(studio, await bundleOf(c), request));
+    return c.body(null, 204);
+  });
+
+  app.post("/api/bundles/:version/render", async (c) => {
+    await studio.exclusive(async () => renderImages(studio, await bundleOf(c)));
+    return c.body(null, 204);
+  });
+
+  app.get("/api/bundles/:version/targets/:id/plan", async (c) =>
+    c.json(await planTarget(studio, await bundleOf(c), c.req.param("id"))),
+  );
+
+  app.post("/api/bundles/:version/targets/:id/publish", async (c) =>
+    c.json(
+      await studio.exclusive(async () =>
+        publishTarget(studio, await bundleOf(c), c.req.param("id")),
+      ),
+    ),
+  );
+
+  app.post("/api/bundles/:version/push", async (c) => {
+    const result = await studio.exclusive(async () => {
+      const { dir, bundle } = await bundleOf(c);
+      return pushBundle({
+        git: createGitRunner(studio.cwd, studio.gitEnv),
+        dir,
+        branch: bundleBranch(bundle.version),
+        message: `chore: refine ${bundle.app} ${bundle.version} in the studio`,
+      });
+    });
+    return c.json({ commit: result.commit, created: result.created, changed: result.changed });
+  });
+
+  app.get("/api/bundles/:version/zip", async (c) => {
+    // Read between saves, so the archive's files and its `release.json` are one state.
+    const { bundle, bytes } = await studio.exclusive(async () => {
+      const located = await bundleOf(c);
+      return { bundle: located.bundle, bytes: await zipBundle(located.dir) };
+    });
+    const name = `${bundleFolderName(bundle.app)}-${bundleFolderName(bundle.version)}.zip`;
+    return c.body(new Uint8Array(bytes), 200, {
+      "content-type": "application/zip",
+      "content-disposition": `attachment; filename="${name}"`,
+      "cache-control": "no-store",
+    });
+  });
+
+  // The config holds env var names only (`*_env`); no value is ever read into it. One with
+  // a credential pasted in by hand (a target's settings take any key) is not shown.
+  app.get("/api/config", (c) => {
+    if (holdsSecret(JSON.stringify(studio.config))) {
+      throw new HttpError(
+        409,
+        "The config file holds text shaped like a secret, so it is not shown. Put the secret in an environment variable and name it in a *_env setting.",
+      );
+    }
+    return c.json(studio.config);
+  });
+
+  app.patch("/api/config", async (c) => {
+    const patch = await jsonBody(c);
+    return c.json(await studio.exclusive(() => patchConfig(studio, patch)));
+  });
+
+  app.get("/api/plugins", (c) =>
+    c.json(
+      studio.plugins.map((plugin) => {
+        let settingsSchema: unknown;
+        try {
+          settingsSchema = z.toJSONSchema(plugin.settings);
+        } catch {
+          // A schema JSON Schema cannot express: the plugin is listed without a form.
+        }
+        return {
+          id: plugin.id,
+          kind: plugin.kind,
+          ...(settingsSchema === undefined ? {} : { settingsSchema }),
+        };
+      }),
+    ),
+  );
+
+  app.all("/api/*", (c) => c.json({ error: "No such API route." }, 404));
+  app.all("/api", (c) => c.json({ error: "No such API route." }, 404));
+
+  app.get("*", (c) => {
+    const response = serveAsset(options.assets, new URL(c.req.url).pathname);
+    return response ?? c.json({ error: "The studio UI is not included in this build." }, 404);
+  });
+
+  return app;
+}

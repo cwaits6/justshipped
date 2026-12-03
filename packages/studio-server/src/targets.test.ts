@@ -1,0 +1,195 @@
+// SPDX-License-Identifier: Apache-2.0
+import { readFile, writeFile } from "node:fs/promises";
+import { join } from "node:path";
+import { readBundle } from "@justshipped/core";
+import { defineRendererPlugin, defineTargetPlugin, type RenderJob } from "@justshipped/sdk";
+import { afterEach, describe, expect, it } from "vitest";
+import { z } from "zod";
+import { type TestStudio, testStudio, VERSION } from "./test-helpers";
+
+let studio: TestStudio;
+afterEach(() => studio.cleanup());
+const base = `/api/bundles/${VERSION}`;
+
+function draftsTarget() {
+  const seen: unknown[] = [];
+  const plugin = defineTargetPlugin({
+    id: "pebble-drafts",
+    kind: "target",
+    version: "0.0.0",
+    settings: z.object({
+      token_env: z.string(),
+      existing: z.record(z.string(), z.string()).default({}),
+    }),
+    capabilities: { drafts: true, approval: false, media: "none", channels: ["bluesky"] },
+    async plan(_ctx, bundle, settings) {
+      seen.push(settings);
+      return { summary: `1 draft from ${bundle.dir}`, actions: ["Create a draft for bluesky"] };
+    },
+    async publish(_ctx, _bundle, settings) {
+      seen.push(settings);
+      return {
+        links: [{ label: "Draft", url: "https://pebble.example.com/drafts/7" }],
+        ids: { bluesky: "draft-7" },
+      };
+    },
+  });
+  return { plugin, seen };
+}
+
+describe("targets", () => {
+  it("plans and publishes a configured target, and records what was published", async () => {
+    const { plugin, seen } = draftsTarget();
+    studio = await testStudio({
+      plugins: [plugin],
+      configInput: {
+        targets: [{ plugin: "pebble-drafts", id: "drafts", token_env: "PEBBLE_DRAFTS_TOKEN" }],
+      },
+    });
+    const plan = await studio.app.request(`${base}/targets/drafts/plan`);
+    expect(await plan.json()).toEqual({
+      summary: `1 draft from ${studio.dir}`,
+      actions: ["Create a draft for bluesky"],
+    });
+    expect(seen[0]).toEqual({ token_env: "PEBBLE_DRAFTS_TOKEN", existing: {} });
+
+    const published = await studio.app.request(`${base}/targets/drafts/publish`, {
+      method: "POST",
+    });
+    expect(await published.json()).toEqual({
+      links: [{ label: "Draft", url: "https://pebble.example.com/drafts/7" }],
+      ids: { bluesky: "draft-7" },
+    });
+    expect(JSON.parse(await readFile(join(studio.dir, "published.json"), "utf8"))).toEqual({
+      drafts: {
+        at: "2026-03-03T08:00:00.000Z",
+        links: [{ label: "Draft", url: "https://pebble.example.com/drafts/7" }],
+        ids: { bluesky: "draft-7" },
+      },
+    });
+    // Not a generated file: a regeneration must never remove it as stale.
+    expect((await readBundle(studio.dir)).fileHashes).not.toHaveProperty("published.json");
+    const [summary] = (await (await studio.app.request("/api/bundles")).json()) as {
+      published: boolean;
+    }[];
+    expect(summary?.published).toBe(true);
+
+    // A second run is handed the ids of the first, so drafts are updated, not duplicated.
+    await studio.app.request(`${base}/targets/drafts/plan`);
+    expect(seen.at(-1)).toEqual({
+      token_env: "PEBBLE_DRAFTS_TOKEN",
+      existing: { bluesky: "draft-7" },
+    });
+  });
+
+  it("drops a link or id shaped like a secret from what is stored and shown", async () => {
+    const token = `ghp_${"a1B2".repeat(6)}`;
+    const plugin = {
+      ...draftsTarget().plugin,
+      publish: async () => ({
+        links: [
+          { label: "Draft", url: "https://pebble.example.com/drafts/7" },
+          { label: "Signed", url: `https://pebble.example.com/drafts/7?token=${token}` },
+        ],
+        ids: { bluesky: "draft-7", mastodon: token },
+      }),
+    };
+    studio = await testStudio({
+      plugins: [plugin],
+      configInput: {
+        targets: [{ plugin: "pebble-drafts", id: "drafts", token_env: "PEBBLE_DRAFTS_TOKEN" }],
+      },
+    });
+    const published = await studio.app.request(`${base}/targets/drafts/publish`, {
+      method: "POST",
+    });
+    const kept = {
+      links: [{ label: "Draft", url: "https://pebble.example.com/drafts/7" }],
+      ids: { bluesky: "draft-7" },
+    };
+    expect(await published.json()).toEqual(kept);
+    expect(JSON.parse(await readFile(join(studio.dir, "published.json"), "utf8"))).toEqual({
+      drafts: { at: "2026-03-03T08:00:00.000Z", ...kept },
+    });
+  });
+
+  it("shows only a plan's and a publish's own fields, without text shaped like a secret", async () => {
+    const token = `ghp_${"a1B2".repeat(6)}`;
+    const plugin = {
+      ...draftsTarget().plugin,
+      plan: async () => ({
+        summary: `1 draft with ${token}`,
+        actions: ["Create a draft for bluesky", `Send ${token}`],
+      }),
+      publish: async () => ({ links: [], ids: { bluesky: "draft-7" }, token }),
+    };
+    studio = await testStudio({
+      plugins: [plugin],
+      configInput: {
+        targets: [{ plugin: "pebble-drafts", id: "drafts", token_env: "PEBBLE_DRAFTS_TOKEN" }],
+      },
+    });
+    const plan = await studio.app.request(`${base}/targets/drafts/plan`);
+    expect(await plan.json()).toEqual({ summary: "", actions: ["Create a draft for bluesky"] });
+    const published = await studio.app.request(`${base}/targets/drafts/publish`, {
+      method: "POST",
+    });
+    expect(await published.json()).toEqual({ links: [], ids: { bluesky: "draft-7" } });
+  });
+
+  it("answers 404 for an unknown target and 400 for settings the plugin refuses", async () => {
+    studio = await testStudio({
+      plugins: [draftsTarget().plugin],
+      configInput: { targets: [{ plugin: "pebble-drafts" }, { plugin: "webhook" }] },
+    });
+    expect((await studio.app.request(`${base}/targets/none/plan`)).status).toBe(404);
+    expect((await studio.app.request(`${base}/targets/webhook/plan`)).status).toBe(404);
+    expect((await studio.app.request(`${base}/targets/pebble-drafts/plan`)).status).toBe(400);
+    const publish = await studio.app.request(`${base}/targets/none/publish`, { method: "POST" });
+    expect(publish.status).toBe(404);
+  });
+});
+
+describe("render", () => {
+  it("renders each image again from the sidecar beside it", async () => {
+    const jobs: RenderJob[] = [];
+    const renderer = defineRendererPlugin({
+      id: "pebble-renderer",
+      kind: "renderer",
+      version: "0.0.0",
+      settings: z.object({}),
+      async render(_ctx, job) {
+        jobs.push(job);
+        return {
+          files: [{ path: `${job.template}.png`, bytes: new Uint8Array([0x89, 0x50, 9, 9]) }],
+        };
+      },
+    });
+    studio = await testStudio({ plugins: [renderer] });
+    const sidecar = {
+      template: "release-card",
+      fields: { title: "Pebble 1.1.0" },
+      width: 1200,
+      height: 630,
+      brandHash: "0f0f",
+    };
+    await writeFile(join(studio.dir, "social/bluesky.png"), new Uint8Array([1, 2, 3]));
+    await writeFile(join(studio.dir, "social/bluesky.json"), JSON.stringify(sidecar));
+    await writeFile(join(studio.dir, "social/loose.png"), new Uint8Array([4, 5, 6]));
+
+    expect((await studio.app.request(`${base}/render`, { method: "POST" })).status).toBe(204);
+    expect(jobs).toEqual([
+      { template: "release-card", fields: { title: "Pebble 1.1.0" }, width: 1200, height: 630 },
+    ]);
+    expect([...(await readFile(join(studio.dir, "social/bluesky.png")))]).toEqual([
+      0x89, 0x50, 9, 9,
+    ]);
+    expect([...(await readFile(join(studio.dir, "social/loose.png")))]).toEqual([4, 5, 6]);
+    expect((await readBundle(studio.dir)).fileHashes).toHaveProperty("social/bluesky.png");
+  });
+
+  it("does nothing without a renderer", async () => {
+    studio = await testStudio();
+    expect((await studio.app.request(`${base}/render`, { method: "POST" })).status).toBe(204);
+  });
+});
