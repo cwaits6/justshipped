@@ -101,6 +101,54 @@ describe("regenerate", () => {
     expect(model.calls.every((call) => call.schema)).toBe(true);
   });
 
+  it("leaves an excluded change's item out of the rewritten changelog", async () => {
+    const model = fakeModel(() => ({ object: { items: [] } }));
+    studio = await withModel(model);
+    const exclude = { add: [{ kind: "exclude", changeId: "commit:aaa1" }] };
+    await studio.app.request(`/api/bundles/${VERSION}/overrides`, json("PATCH", exclude));
+    expect((await regenerate({ target: "changelog" })).status).toBe(204);
+    const text = await readFile(join(studio.dir, "changelog.md"), "utf8");
+    expect(text).not.toContain("Weekly habit summary");
+    expect(text).toContain("Bug fixes and performance improvements.");
+  });
+
+  it("changes nothing when the model's reply fails after the plugin answered", async () => {
+    // Answers every call, but never with what the write stage's schema asks for.
+    const wrongShape = fakeModel(() => ({ text: "Pebble 1.1.0 is here." }));
+    const plugin = {
+      ...wrongShape,
+      id: "ai-sdk",
+      complete: async () => ({ object: { nope: true } as never, usage: { input: 1, output: 1 } }),
+    };
+    studio = await testStudio({
+      plugins: [plugin],
+      configInput: { model: { provider: "ollama" } },
+    });
+    const before = await readFile(join(studio.dir, "release.json"), "utf8");
+    for (const target of ["email", "changelog", "store:play"]) {
+      const response = await regenerate({ target });
+      expect(response.status, target).toBe(409);
+    }
+    expect(await readFile(join(studio.dir, "release.json"), "utf8")).toBe(before);
+    expect(await readFile(join(studio.dir, "email.md"), "utf8")).toBe(
+      "## Pebble 1.1.0\n\n- Weekly habit summary\n",
+    );
+    await studio.cleanup();
+
+    // The token cap is reached by the first call, so the output itself is never asked for.
+    studio = await testStudio({
+      plugins: [
+        {
+          ...fakeModel((req) => (req.schema ? { object: { items: [] } } : { text: "unused" })),
+          id: "ai-sdk",
+        },
+      ],
+      configInput: { model: { provider: "ollama", max_tokens: 1 } },
+    });
+    expect((await regenerate({ target: "email" })).status).toBe(409);
+    expect((await readBundle(studio.dir)).overrides).toEqual([]);
+  });
+
   it("changes nothing when it cannot rewrite", async () => {
     studio = await testStudio();
     const before = await readFile(join(studio.dir, "release.json"), "utf8");

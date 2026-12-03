@@ -173,6 +173,18 @@ describe("overrides", () => {
     expect((await readBundle(studio.dir)).overrides).toEqual([text]);
   });
 
+  it("removes a text override for good, leaving the file as generated text", async () => {
+    const text = { kind: "text", target: "email.md", value: "## Pebble 1.1.0\n\nA better week.\n" };
+    await patch({ add: [text] });
+    expect((await patch({ remove: [text] })).status).toBe(204);
+    expect((await readBundle(studio.dir)).overrides).toEqual([]);
+    // A later save of anything else does not find the old edit again.
+    await patch({ add: [{ kind: "exclude", changeId: "commit:aaa1" }] });
+    expect((await readBundle(studio.dir)).overrides).toEqual([
+      { kind: "exclude", changeId: "commit:aaa1" },
+    ]);
+  });
+
   it("refuses what is not a valid override", async () => {
     const before = await readFile(join(studio.dir, "release.json"), "utf8");
     for (const [body, status] of [

@@ -78,6 +78,22 @@ describe("Host and Origin", () => {
     expect((await request("http://localhost:4680"))?.status).toBe(200);
   });
 
+  it("reads an Origin's port under the Origin's own scheme", async () => {
+    studio = await testStudio({ port: 443 });
+    const request = (origin: string) =>
+      studio?.app.request("/api/bundles", { headers: { host: "localhost:443", origin } });
+    expect((await request("https://localhost:80"))?.status).toBe(403);
+    expect((await request("http://localhost"))?.status).toBe(403);
+    expect((await request("https://localhost"))?.status).toBe(200);
+  });
+
+  it("accepts the loopback address it is bound to", async () => {
+    studio = await testStudio({ host: "127.0.0.2" });
+    const request = (host: string) => studio?.app.request("/api/bundles", { headers: { host } });
+    expect((await request("127.0.0.2:4680"))?.status).toBe(200);
+    expect((await request("127.0.0.3:4680"))?.status).toBe(403);
+  });
+
   it("refuses a foreign Host, which is what a re-pointed DNS name sends", async () => {
     studio = await testStudio();
     const request = (host: string) => studio?.app.request("/api/bundles", { headers: { host } });

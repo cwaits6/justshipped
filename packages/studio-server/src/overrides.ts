@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
+
+import { createHash } from "node:crypto";
+import { readFile } from "node:fs/promises";
 import { type Change, Override, type ReleaseBundle } from "@justshipped/sdk";
 import { z } from "zod";
-import { type LocatedBundle, saveEdits } from "./bundles";
+import { bundleFile, type LocatedBundle, saveEdits } from "./bundles";
 import { HttpError } from "./errors";
 import type { Studio } from "./studio";
 
@@ -34,6 +37,7 @@ export async function patchOverrides(
   let overrides = [...bundle.overrides];
   const touched = new Set<string>();
   const edits: Record<string, string> = {};
+  const fileHashes = { ...bundle.fileHashes };
 
   const touch = (changeId: string): void => {
     const change = byId.get(changeId);
@@ -50,7 +54,17 @@ export async function patchOverrides(
 
   for (const removal of patch.remove ?? []) {
     if (removal.kind === "text") {
+      const before = overrides.length;
       overrides = overrides.filter((o) => !(o.kind === "text" && o.target === removal.target));
+      if (overrides.length === before || !Object.hasOwn(fileHashes, removal.target)) continue;
+      // The file still holds the edit, and edit detection would make the override again.
+      // Its text as it is now becomes what was generated, so the next `generate` replaces it.
+      const file = await bundleFile(dir, removal.target);
+      if (file.exists) {
+        fileHashes[removal.target] = createHash("sha256")
+          .update(await readFile(file.path))
+          .digest("hex");
+      }
       continue;
     }
     const before = overrides.length;
@@ -85,7 +99,7 @@ export async function patchOverrides(
   const changes = bundle.changes.map((change) =>
     touched.has(change.id) ? decided(change, overrides) : change,
   );
-  const next: ReleaseBundle = { ...bundle, overrides, changes };
+  const next: ReleaseBundle = { ...bundle, overrides, changes, fileHashes };
   return saveEdits(dir, next, edits);
 }
 

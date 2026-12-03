@@ -13,7 +13,7 @@ import {
   UNTRUSTED_NOTICE,
   writeRelease,
 } from "@justshipped/core";
-import type { Config, ReleaseBundle } from "@justshipped/sdk";
+import type { Change, Config, Item, ReleaseBundle } from "@justshipped/sdk";
 import { fromMarkdown } from "mdast-util-from-markdown";
 import { gfmFromMarkdown } from "mdast-util-gfm";
 import { gfm } from "micromark-extension-gfm";
@@ -83,8 +83,33 @@ async function regenerateAll(studio: Studio, bundle: ReleaseBundle): Promise<voi
 interface Writer {
   session: ModelSession;
   model: string;
-  /** True once a model call has failed: the write stage then falls back to rules-only text. */
-  failed(): boolean;
+}
+
+// How the write stage's one warning for a model failure ends. It makes that warning for every
+// kind of failure (the plugin, a reply that fails its schema, the token cap) and then writes
+// the rest by rules only; its result says so nowhere else.
+const RULES_ONLY_WARNING = "The text not yet written was made by rules only.";
+
+function isHidden(change: Change): boolean {
+  const { security, excluded, embargoed } = change.classification;
+  return security || excluded || embargoed;
+}
+
+/**
+ * The items the write stage shows in its own outputs: none made only of hidden changes, and
+ * one made partly of them only once the model has rewritten it, since its stored text may
+ * repeat a hidden change.
+ */
+function shownItems(bundle: ReleaseBundle, written: readonly Item[]): Item[] {
+  const hidden = new Set(bundle.changes.filter(isHidden).map((change) => change.id));
+  const stored = new Map(bundle.items.map((item) => [item.id, item]));
+  return written.filter((item) => {
+    const count = item.changeIds.filter((id) => hidden.has(id)).length;
+    if (count === 0) return true;
+    if (count === item.changeIds.length) return false;
+    const was = stored.get(item.id);
+    return was !== undefined && (was.title !== item.title || was.summary !== item.summary);
+  });
 }
 
 function writer(studio: Studio): Writer {
@@ -100,27 +125,14 @@ function writer(studio: Studio): Writer {
       "No AI model is set up, so there is nothing to rewrite with. Set a provider key, or model.provider in the config.",
     );
   }
-  let failed = false;
-  const plugin: ModelSession["plugin"] = {
-    ...selection.plugin,
-    async complete(ctx, req, settings) {
-      try {
-        return await selection.plugin.complete(ctx, req, settings);
-      } catch (error) {
-        failed = true;
-        throw error;
-      }
-    },
-  };
   return {
     session: {
-      plugin,
+      plugin: selection.plugin,
       settings: selection.settings,
       ctx: studio.ctx(),
       budget: new TokenBudget(studio.config.model.max_tokens),
     },
     model: selection.write,
-    failed: () => failed,
   };
 }
 
@@ -174,7 +186,7 @@ async function rewriteOutput(
   const { config } = studio;
   const { path, outputs } = outputTarget(bundle, config, target);
   generatedKey(bundle, path);
-  const { session, model, failed } = writer(studio);
+  const { session, model } = writer(studio);
   const written = await writeRelease({
     items: bundle.items,
     changes: bundle.changes,
@@ -197,7 +209,9 @@ async function rewriteOutput(
     genericLine: bundle.genericLine,
     securityLine: bundle.securityLine,
   });
-  if (failed()) throw new HttpError(409, "The model could not rewrite this. Nothing was changed.");
+  if (written.warnings.some((warning) => warning.endsWith(RULES_ONLY_WARNING))) {
+    throw new HttpError(409, "The model could not rewrite this. Nothing was changed.");
+  }
 
   let text: string | undefined;
   if (target === "changelog") {
@@ -206,7 +220,7 @@ async function rewriteOutput(
       app: bundle.app,
       version: bundle.version,
       date: bundle.generatedAt.slice(0, 10),
-      items: written.items,
+      items: shownItems(bundle, written.items),
       genericLine: bundle.genericLine,
       securityLine: bundle.securityLine,
       credits: config.outputs.credits.changelog

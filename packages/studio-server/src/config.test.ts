@@ -84,6 +84,12 @@ describe("config", () => {
       app: { name: "Pebble" },
       outputs: { email: true },
     });
+    // A `null` removes its key in an object the file does not have yet, too.
+    const nested = { model: { api_key_env: null, provider: "ollama" } };
+    expect((await studio.app.request("/api/config", json("PATCH", nested))).status).toBe(200);
+    expect(
+      JSON.parse(await readFile(join(studio.cwd, "pebble.config.json"), "utf8")).model,
+    ).toEqual({ provider: "ollama" });
     await studio.cleanup();
 
     studio = await testStudio();

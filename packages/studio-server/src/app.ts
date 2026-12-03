@@ -191,8 +191,11 @@ export function createStudioApp(options: StudioOptions): Hono {
   });
 
   app.get("/api/bundles/:version/zip", async (c) => {
-    const { dir, bundle } = await bundleOf(c);
-    const bytes = await zipBundle(dir);
+    // Read between saves, so the archive's files and its `release.json` are one state.
+    const { bundle, bytes } = await studio.exclusive(async () => {
+      const located = await bundleOf(c);
+      return { bundle: located.bundle, bytes: await zipBundle(located.dir) };
+    });
     const name = `${bundleFolderName(bundle.app)}-${bundleFolderName(bundle.version)}.zip`;
     return c.body(new Uint8Array(bytes), 200, {
       "content-type": "application/zip",

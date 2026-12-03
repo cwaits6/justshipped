@@ -12,12 +12,17 @@ export function isLoopbackHost(host: string): boolean {
   );
 }
 
-function hostAndPort(value: string): { hostname: string; port: string } | undefined {
+function hostAndPort(
+  value: string,
+  scheme: string,
+): { hostname: string; port: string } | undefined {
   // A Host header is `name[:port]` and nothing else.
   if (value === "" || /[/\\@?#\s]/.test(value)) return undefined;
+  const https = scheme === "https:";
   try {
-    const url = new URL(`http://${value}`);
-    return { hostname: url.hostname.toLowerCase(), port: url.port };
+    // Parsed under its own scheme: a URL drops only that scheme's default port.
+    const url = new URL(`${https ? "https" : "http"}://${value}`);
+    return { hostname: url.hostname.toLowerCase(), port: url.port || (https ? "443" : "80") };
   } catch {
     return undefined;
   }
@@ -36,14 +41,12 @@ export interface GuardOptions {
  */
 export function hostGuard(options: GuardOptions): MiddlewareHandler {
   const names = new Set(LOOPBACK_NAMES);
-  if (!isLoopbackHost(options.host)) names.add(bracketed(options.host));
+  names.add(bracketed(options.host));
   for (const name of options.allowedHosts ?? []) names.add(bracketed(name));
   const allowed = (value: string, scheme: string): boolean => {
-    const parsed = hostAndPort(value);
+    const parsed = hostAndPort(value, scheme);
     if (parsed === undefined || !names.has(parsed.hostname)) return false;
-    if (options.port === undefined) return true;
-    const port = parsed.port === "" ? (scheme === "https:" ? "443" : "80") : parsed.port;
-    return port === String(options.port);
+    return options.port === undefined || parsed.port === String(options.port);
   };
   return async (c, next) => {
     const url = new URL(c.req.url);

@@ -61,7 +61,8 @@ function mergePlain(base: Plain, patch: Plain): Plain {
     if (key === "__proto__") continue;
     const current = Object.hasOwn(merged, key) ? merged[key] : undefined;
     if (value === null) delete merged[key];
-    else merged[key] = isPlain(value) && isPlain(current) ? mergePlain(current, value) : value;
+    // Merged even into nothing, so a `null` nested in a new object removes rather than is stored.
+    else merged[key] = isPlain(value) ? mergePlain(isPlain(current) ? current : {}, value) : value;
   }
   return merged;
 }
