@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Test data for the invented app Pebble, a habit tracker.
-import type { Change, ReleaseBundle } from "@justshipped/sdk";
-import type { BundleDetail, BundleSummary } from "../api.js";
+import { type Change, Config, type ReleaseBundle } from "@justshipped/sdk";
+import type { BundleDetail, BundleSummary, PluginInfo } from "../api.js";
 
 type ChangeParts = Partial<Omit<Change, "classification">> & {
   classification?: Partial<Change["classification"]>;
@@ -128,3 +128,54 @@ export const SUMMARIES: BundleSummary[] = [
     published: true,
   },
 ];
+
+/** One setting of every kind the settings forms draw, plus one they cannot. */
+export const TICKETS_SCHEMA = {
+  type: "object",
+  properties: {
+    project: { type: "string", minLength: 1 },
+    page_size: { type: "integer", minimum: 1, maximum: 100, default: 50 },
+    include_drafts: { type: "boolean", default: false },
+    state: { type: "string", enum: ["open", "closed", "all"], default: "closed" },
+    labels: { type: "array", items: { type: "string" }, default: [] },
+    token_env: { type: "string", default: "PEBBLE_TICKETS_TOKEN" },
+    retry: {
+      type: "object",
+      properties: { attempts: { type: "integer", minimum: 0 }, backoff: { type: "string" } },
+      required: ["attempts"],
+    },
+    mapping: { type: "object", additionalProperties: { type: "string" } },
+  },
+  required: ["project", "page_size", "include_drafts", "state", "labels", "token_env"],
+};
+
+export const PLUGINS: PluginInfo[] = [
+  { id: "git", kind: "source" },
+  { id: "pebble-tickets", kind: "source", settingsSchema: TICKETS_SCHEMA },
+  {
+    id: "ai-sdk",
+    kind: "model",
+    settingsSchema: {
+      type: "object",
+      properties: {
+        provider: {
+          type: "string",
+          enum: ["anthropic", "openai", "google", "openrouter", "ollama"],
+        },
+        api_key_env: { type: "string", pattern: "^[A-Za-z_][A-Za-z0-9_]*$" },
+        base_url: { type: "string", format: "uri" },
+      },
+      required: ["provider"],
+    },
+  },
+];
+
+/** The config as the server answers with it: defaults filled in. */
+export function config(): Config {
+  return Config.parse({
+    app: { name: "Pebble", site: "https://pebble.example.com" },
+    voice: { tone: "warm", glossary: { habit: ["routine"] } },
+    model: { provider: "anthropic", api_key_env: "PEBBLE_AI_KEY" },
+    sources: [{ plugin: "git" }, { plugin: "pebble-tickets", project: "pebble", page_size: 20 }],
+  });
+}

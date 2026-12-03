@@ -343,3 +343,77 @@ td {
 .status:empty {
   display: none;
 }
+
+.app-header nav {
+  display: flex;
+  gap: 1.25rem;
+}
+
+.settings {
+  max-width: 44rem;
+}
+
+.settings section {
+  margin: 2rem 0;
+}
+
+.settings fieldset {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  margin: 1rem 0;
+  padding: 0.25rem 1rem 0.75rem;
+}
+
+.settings legend {
+  font-weight: 600;
+  padding: 0 0.4rem;
+}
+
+.field {
+  margin: 0.9rem 0;
+}
+
+.field label {
+  display: block;
+  font-weight: 600;
+  margin-bottom: 0.25rem;
+}
+
+.field-check {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.field-check label {
+  margin: 0;
+}
+
+.field p {
+  margin: 0.25rem 0 0;
+  flex-basis: 100%;
+}
+
+.field [aria-invalid="true"] {
+  border-color: var(--error);
+  border-width: 2px;
+}
+
+.badge {
+  border: 1px solid var(--control-border);
+  border-radius: 999px;
+  padding: 0.05rem 0.6rem;
+  color: var(--text);
+  white-space: nowrap;
+}
+
+.badge-unset {
+  border-style: dashed;
+  color: var(--warning);
+}
+
+.warning {
+  color: var(--warning);
+  font-weight: 600;
+}

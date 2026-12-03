@@ -3,8 +3,10 @@ import { afterEach, expect, test, vi } from "vitest";
 import {
   ApiError,
   fileUrl,
+  getEnvStatus,
   getPlan,
   listBundles,
+  patchConfig,
   patchOverrides,
   putFile,
   regenerate,
@@ -55,4 +57,28 @@ test("a failed request becomes an ApiError with the server's message", async () 
   expect(failure).toBeInstanceOf(ApiError);
   expect((failure as ApiError).status).toBe(404);
   expect((failure as ApiError).message).toBe("No bundle 9.9.9");
+});
+
+test("a refused config change carries the server's per-setting problems", async () => {
+  const fetchMock = stubFetch(
+    Response.json(
+      {
+        error: "The config would not be valid",
+        issues: [{ path: "app.site", message: "Invalid URL" }, 7],
+      },
+      { status: 400 },
+    ),
+  );
+  const failure = await patchConfig({ app: { site: "nope" } }).catch((error: unknown) => error);
+  expect(fetchMock).toHaveBeenCalledWith(
+    "api/config",
+    expect.objectContaining({ method: "PATCH", body: '{"app":{"site":"nope"}}' }),
+  );
+  expect((failure as ApiError).issues).toEqual([{ path: "app.site", message: "Invalid URL" }]);
+});
+
+test("env status is read from its own route", async () => {
+  const fetchMock = stubFetch(Response.json({ PEBBLE_AI_KEY: true }));
+  expect(await getEnvStatus()).toEqual({ PEBBLE_AI_KEY: true });
+  expect(fetchMock).toHaveBeenCalledWith("api/env-status", undefined);
 });

@@ -6,6 +6,7 @@ import { type BundleDetail, getBundle } from "./api.js";
 import { ChangelogEditor } from "./changelog/ChangelogEditor.js";
 import { ExportPublish } from "./publish/ExportPublish.js";
 import { ReleasesList, releaseHref } from "./releases/ReleasesList.js";
+import { Settings } from "./settings/Settings.js";
 import { SocialTab } from "./social/SocialTab.js";
 import { SortingBoard } from "./sorting/SortingBoard.js";
 import { type Announce, errorMessage } from "./util.js";
@@ -24,10 +25,12 @@ const THEME_KEY = "justshipped.theme";
 interface Route {
   version?: string;
   tab: TabId;
+  settings?: true;
 }
 
 export function parseRoute(hash: string): Route {
   const [, section, version, tab] = hash.replace(/^#/, "").split("/");
+  if (section === "settings") return { tab: "sorting", settings: true };
   if (section !== "releases" || !version) return { tab: "sorting" };
   let decoded: string;
   try {
@@ -90,8 +93,11 @@ export function App() {
           />
         </a>
         <nav aria-label="Main">
-          <a href="#/" aria-current={route.version ? undefined : "page"}>
+          <a href="#/" aria-current={route.version || route.settings ? undefined : "page"}>
             Releases
+          </a>
+          <a href="#/settings" aria-current={route.settings ? "page" : undefined}>
+            Settings
           </a>
         </nav>
         <button type="button" onClick={() => setTheme(theme === "dark" ? "light" : "dark")}>
@@ -99,7 +105,9 @@ export function App() {
         </button>
       </header>
       <main id="main" tabIndex={-1}>
-        {route.version ? (
+        {route.settings ? (
+          <Settings announce={announce} />
+        ) : route.version ? (
           <ReleaseView
             key={route.version}
             version={route.version}

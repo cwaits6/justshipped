@@ -1,0 +1,451 @@
+// SPDX-License-Identifier: Apache-2.0
+import type { Config } from "@justshipped/sdk";
+import { type FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  ApiError,
+  type FieldIssue,
+  getConfig,
+  getEnvStatus,
+  getPlugins,
+  type PluginInfo,
+  patchConfig,
+} from "../api.js";
+import { type Announce, errorMessage } from "../util.js";
+import { brandWarnings } from "./contrast.js";
+import { SchemaForm } from "./SchemaForm.js";
+import { diff, fieldId, isPlain, type JsonSchema, type Plain, validate } from "./schema.js";
+
+const text = (title: string, more: JsonSchema = {}): JsonSchema => ({
+  type: "string",
+  title,
+  ...more,
+});
+const lines = (title: string, more: JsonSchema = {}): JsonSchema => ({
+  type: "array",
+  items: { type: "string" },
+  title,
+  description: "One per line.",
+  ...more,
+});
+const group = (title: string, properties: Record<string, JsonSchema>, required?: string[]) => ({
+  type: "object",
+  title,
+  properties,
+  ...(required ? { required } : {}),
+});
+
+const HEX = "^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$";
+const color = (title: string) => text(title, { pattern: HEX, description: "A hex color." });
+const font = (title: string) =>
+  group(title, { file: text("Font file"), name: text("Font name") }, ["file", "name"]);
+
+const APP: JsonSchema = group("App", {
+  name: text("App name", { minLength: 1 }),
+  site: text("Site", { format: "uri" }),
+  audience: text("Audience", { description: "Who reads the notes." }),
+  audiences: lines("Audiences", { minItems: 1 }),
+});
+
+const VOICE: JsonSchema = group("Voice", {
+  tone: text("Tone"),
+  rules: lines("Writing rules"),
+  banned_words: lines("Banned words"),
+  examples: lines("Examples", { description: "Paths to past notes you like, one per line." }),
+});
+
+const BRAND: JsonSchema = group("Brand", {
+  colors: group("Colors", {
+    primary: color("Primary"),
+    accent: color("Accent"),
+    ink: color("Ink (background)"),
+    paper: color("Paper (text)"),
+  }),
+  fonts: group("Fonts", { heading: font("Heading font"), body: font("Body font") }),
+  logo: text("Logo", { description: "Path to the logo file in the repository." }),
+});
+
+const RULES: JsonSchema = group("Rules", {
+  internal_commit_types: lines("Internal commit types"),
+  internal_paths: lines("Internal paths"),
+  internal_authors: lines("Internal authors"),
+  labels: group("Labels", {
+    public: text("Public label"),
+    skip: text("Skip label"),
+    embargo: text("Embargo label"),
+    security: text("Security label"),
+  }),
+  security: group("Security", {
+    paths: lines("Security paths"),
+    line: text("Security line"),
+  }),
+  min_public_importance: {
+    type: "integer",
+    title: "Lowest importance listed on its own",
+    minimum: 1,
+    maximum: 5,
+  },
+  generic_line: text("Line for everything else"),
+});
+
+const PROVIDERS = ["anthropic", "openai", "google", "openrouter", "ollama", "claude-code"];
+/** The model plugin settings the config's `model` section has a place for. */
+const MODEL_PLUGIN_KEYS = ["api_key_env", "base_url"];
+const MODEL_PLUGIN_FALLBACK: Record<string, JsonSchema> = {
+  api_key_env: text("Api key env"),
+  base_url: text("Base url", { format: "uri" }),
+};
+
+/** The key variable each provider reads when `api_key_env` is not set. Matches the core's `KEY_ENV`. */
+const KEY_ENV: Record<string, string> = {
+  anthropic: "ANTHROPIC_API_KEY",
+  openai: "OPENAI_API_KEY",
+  google: "GOOGLE_GENERATIVE_AI_API_KEY",
+  openrouter: "OPENROUTER_API_KEY",
+};
+
+function modelSchema(provider: unknown, plugins: PluginInfo[]): JsonSchema {
+  const id = provider === "claude-code" ? "claude-code" : "ai-sdk";
+  const plugin = plugins.find((candidate) => candidate.kind === "model" && candidate.id === id);
+  const schema = plugin?.settingsSchema as JsonSchema | undefined;
+  const offered = schema?.properties ?? (id === "ai-sdk" ? MODEL_PLUGIN_FALLBACK : {});
+  const fromPlugin: Record<string, JsonSchema> = Object.fromEntries(
+    MODEL_PLUGIN_KEYS.flatMap((key) => (offered[key] ? [[key, offered[key]] as const] : [])),
+  );
+  // With no name set the provider's default is read, so its badge is shown for it.
+  const keyEnv = typeof provider === "string" ? KEY_ENV[provider] : undefined;
+  if (fromPlugin.api_key_env && keyEnv !== undefined) {
+    fromPlugin.api_key_env = { ...fromPlugin.api_key_env, default: keyEnv };
+  }
+  return group("Model", {
+    provider: { enum: PROVIDERS, title: "Provider" },
+    ...fromPlugin,
+    classify_model: text("Model for sorting"),
+    write_model: text("Model for writing"),
+    max_tokens: { type: "integer", title: "Token cap per run", exclusiveMinimum: 0 },
+    send_diffs: { type: "boolean", title: "Send diffs to the model" },
+    exclude_paths: lines("Paths never sent to the model"),
+  });
+}
+
+const SECTIONS = ["app", "voice", "brand", "model", "rules"] as const;
+const LISTS = [
+  { key: "sources", kind: "source", title: "Sources" },
+  { key: "targets", kind: "target", title: "Targets" },
+] as const;
+const GLOSSARY = "voice.glossary";
+
+function draftOf(config: Config): Plain {
+  const source = config as unknown as Plain;
+  const keys = [...SECTIONS, ...LISTS.map((list) => list.key)];
+  return structuredClone(Object.fromEntries(keys.map((key) => [key, source[key]])));
+}
+
+function glossaryText(config: Config): string {
+  return Object.entries(config.voice?.glossary ?? {})
+    .map(([term, avoid]) => `${term}: ${avoid.join(", ")}`)
+    .join("\n");
+}
+
+function parseGlossary(source: string): { glossary: Record<string, string[]>; error?: string } {
+  const glossary: Record<string, string[]> = {};
+  for (const [index, raw] of source.split("\n").entries()) {
+    const line = raw.trim();
+    if (line === "") continue;
+    const colon = line.indexOf(":");
+    const term = colon < 0 ? "" : line.slice(0, colon).trim();
+    if (term === "" || term === "__proto__") {
+      return { glossary, error: `Line ${index + 1} needs the form "term: word, word".` };
+    }
+    glossary[term] = line
+      .slice(colon + 1)
+      .split(",")
+      .map((word) => word.trim())
+      .filter((word) => word !== "");
+  }
+  return { glossary };
+}
+
+function plain(value: unknown): Plain {
+  return isPlain(value) ? value : {};
+}
+
+function entries(value: unknown): Plain[] {
+  return Array.isArray(value) ? value.filter(isPlain) : [];
+}
+
+function settingsOf(entry: Plain): Plain {
+  const { plugin: _plugin, id: _id, ...settings } = entry;
+  return settings;
+}
+
+interface Loaded {
+  config: Config;
+  plugins: PluginInfo[];
+  env: Record<string, boolean>;
+}
+
+export function Settings({ announce }: { announce: Announce }) {
+  const [loaded, setLoaded] = useState<Loaded>();
+  const [loadError, setLoadError] = useState<string>();
+  const [draft, setDraft] = useState<Plain>({});
+  const [glossary, setGlossary] = useState("");
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const [summary, setSummary] = useState<string[]>([]);
+  const [saving, setSaving] = useState(false);
+  const [focusFirstError, setFocusFirstError] = useState(0);
+  const form = useRef<HTMLFormElement>(null);
+
+  const load = useCallback(async () => {
+    try {
+      const [config, plugins, env] = await Promise.all([getConfig(), getPlugins(), getEnvStatus()]);
+      setLoaded({ config, plugins, env });
+      setDraft(draftOf(config));
+      setGlossary(glossaryText(config));
+      setLoadError(undefined);
+    } catch (caught) {
+      setLoadError(errorMessage(caught));
+    }
+  }, []);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  // After the messages are on the page, so the first field marked invalid can be found.
+  useEffect(() => {
+    if (focusFirstError === 0) return;
+    form.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
+  }, [focusFirstError]);
+
+  const plugins = loaded?.plugins ?? [];
+  const model = plain(draft.model);
+  const modelForm = useMemo(() => modelSchema(model.provider, plugins), [model.provider, plugins]);
+
+  const schemaFor = (kind: string, entry: Plain) =>
+    plugins.find((plugin) => plugin.kind === kind && plugin.id === entry.plugin)?.settingsSchema as
+      | JsonSchema
+      | undefined;
+
+  const setSection = (key: string, next: unknown) =>
+    setDraft((current) => ({ ...current, [key]: next }));
+
+  function fail(issues: FieldIssue[], message?: string) {
+    const atField: Record<string, string> = {};
+    const elsewhere: string[] = [];
+    for (const issue of issues) {
+      // A problem inside a setting shown as one control (a list, the glossary) belongs to that control.
+      let path = issue.path;
+      while (path !== "" && !document.getElementById(fieldId(path))) {
+        path = path.includes(".") ? path.slice(0, path.lastIndexOf(".")) : "";
+      }
+      if (path === "") elsewhere.push(`${issue.path || "Config"}: ${issue.message}`);
+      else atField[path] ??= issue.message;
+    }
+    const count = Object.keys(atField).length;
+    setErrors(atField);
+    setSummary([
+      ...(count > 0
+        ? [
+            `${count === 1 ? "1 setting needs" : `${count} settings need`} a change. See the message at the field.`,
+          ]
+        : []),
+      ...(issues.length === 0 && message ? [message] : []),
+      ...elsewhere,
+    ]);
+    setFocusFirstError((tick) => tick + 1);
+    announce("Settings were not saved.");
+  }
+
+  async function save(event: FormEvent) {
+    event.preventDefault();
+    if (!loaded || saving) return;
+    const parsed = parseGlossary(glossary);
+    const issues: FieldIssue[] = [
+      ...validate(APP, draft.app, "app"),
+      ...validate(VOICE, draft.voice, "voice"),
+      ...(parsed.error ? [{ path: GLOSSARY, message: parsed.error }] : []),
+      ...validate(BRAND, draft.brand, "brand"),
+      ...validate(modelForm, draft.model, "model"),
+      ...validate(RULES, draft.rules, "rules"),
+      ...LISTS.flatMap(({ key, kind }) =>
+        entries(draft[key]).flatMap((entry, index) =>
+          validate(schemaFor(kind, entry), settingsOf(entry), `${key}.${index}`),
+        ),
+      ),
+    ];
+    if (issues.length > 0) {
+      fail(issues);
+      return;
+    }
+    const next = { ...draft, voice: { ...plain(draft.voice), glossary: parsed.glossary } };
+    const patch = diff(draftOf(loaded.config), next);
+    setErrors({});
+    setSummary([]);
+    if (!isPlain(patch)) {
+      announce("Nothing to save.");
+      return;
+    }
+    setSaving(true);
+    try {
+      const config = await patchConfig(patch);
+      // The names may have changed; a failure here leaves the earlier badges in place.
+      const env = await getEnvStatus().catch(() => loaded.env);
+      setLoaded({ ...loaded, config, env });
+      setDraft(draftOf(config));
+      announce("Settings saved.");
+    } catch (caught) {
+      fail(caught instanceof ApiError ? caught.issues : [], errorMessage(caught));
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  if (!loaded) {
+    return (
+      <>
+        <h1>Settings</h1>
+        {loadError ? (
+          <p className="error">
+            Could not load the settings: {loadError}{" "}
+            <button type="button" onClick={() => void load()}>
+              Try again
+            </button>
+          </p>
+        ) : (
+          <p>Loading…</p>
+        )}
+      </>
+    );
+  }
+
+  const shared = { errors, envStatus: loaded.env };
+  const section = (key: (typeof SECTIONS)[number], schema: JsonSchema) => (
+    <SchemaForm
+      schema={schema}
+      value={plain(draft[key])}
+      onChange={(next) => setSection(key, next)}
+      path={key}
+      {...shared}
+    />
+  );
+  const warnings = brandWarnings(plain(plain(draft.brand).colors));
+  const glossaryId = fieldId(GLOSSARY);
+  const glossaryError = errors[GLOSSARY];
+
+  return (
+    <form ref={form} className="settings" noValidate onSubmit={(event) => void save(event)}>
+      <h1>Settings</h1>
+      <p className="hint">Saved to the config file in the repository.</p>
+      {summary.length > 0 && (
+        <div role="alert" className="error">
+          {summary.map((line) => (
+            <p key={line}>{line}</p>
+          ))}
+        </div>
+      )}
+
+      <section aria-labelledby="settings-app">
+        <h2 id="settings-app">App</h2>
+        {section("app", APP)}
+      </section>
+
+      <section aria-labelledby="settings-voice">
+        <h2 id="settings-voice">Voice</h2>
+        {section("voice", VOICE)}
+        <div className="field">
+          <label htmlFor={glossaryId}>Glossary</label>
+          <textarea
+            id={glossaryId}
+            rows={3}
+            value={glossary}
+            aria-invalid={glossaryError ? true : undefined}
+            aria-describedby={`${glossaryId}-hint${glossaryError ? ` ${glossaryId}-error` : ""}`}
+            onChange={(event) => setGlossary(event.target.value)}
+          />
+          <p id={`${glossaryId}-hint`} className="hint">
+            One term per line, then the words to avoid for it: <code>habit: routine, task</code>
+          </p>
+          {glossaryError && (
+            <p id={`${glossaryId}-error`} className="error">
+              {glossaryError}
+            </p>
+          )}
+        </div>
+      </section>
+
+      <section aria-labelledby="settings-brand">
+        <h2 id="settings-brand">Brand</h2>
+        {section("brand", BRAND)}
+        <div role="status">
+          {warnings.map((warning) => (
+            <p key={warning} className="warning">
+              Warning: {warning}
+            </p>
+          ))}
+        </div>
+      </section>
+
+      <section aria-labelledby="settings-rules">
+        <h2 id="settings-rules">Rules</h2>
+        {section("rules", RULES)}
+      </section>
+
+      <section aria-labelledby="settings-model">
+        <h2 id="settings-model">Model</h2>
+        {section("model", modelForm)}
+      </section>
+
+      {LISTS.map(({ key, kind, title }) => {
+        const list = entries(draft[key]);
+        return (
+          <section key={key} aria-labelledby={`settings-${key}`}>
+            <h2 id={`settings-${key}`}>{title}</h2>
+            {list.length === 0 && <p className="empty">None in the config file.</p>}
+            {list.map((entry, index) => {
+              const schema = schemaFor(kind, entry);
+              const name = `${String(entry.plugin)}${entry.id ? ` (${String(entry.id)})` : ""}`;
+              return (
+                // biome-ignore lint/suspicious/noArrayIndexKey: entries are not added, removed or reordered here
+                <fieldset key={index}>
+                  <legend>{name}</legend>
+                  {schema ? (
+                    <SchemaForm
+                      schema={schema}
+                      value={settingsOf(entry)}
+                      onChange={(next) =>
+                        setSection(
+                          key,
+                          list.map((other, at) =>
+                            at === index
+                              ? {
+                                  plugin: entry.plugin,
+                                  ...(entry.id === undefined ? {} : { id: entry.id }),
+                                  ...next,
+                                }
+                              : other,
+                          ),
+                        )
+                      }
+                      path={`${key}.${index}`}
+                      {...shared}
+                    />
+                  ) : (
+                    <p className="hint">
+                      This plugin has no form. Edit its settings in the config file.
+                    </p>
+                  )}
+                </fieldset>
+              );
+            })}
+          </section>
+        );
+      })}
+
+      <p>
+        <button type="submit" className="primary" disabled={saving}>
+          {saving ? "Saving…" : "Save settings"}
+        </button>
+      </p>
+    </form>
+  );
+}
