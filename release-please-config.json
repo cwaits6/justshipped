@@ -3,6 +3,7 @@
   "bump-minor-pre-major": true,
   "bump-patch-for-minor-pre-major": false,
   "include-component-in-tag": false,
+  "include-v-in-tag": false,
   "pull-request-title-pattern": "chore: release ${version}",
   "pull-request-header": "Release notes below. Merge this PR to tag the release and publish it.",
   "changelog-sections": [

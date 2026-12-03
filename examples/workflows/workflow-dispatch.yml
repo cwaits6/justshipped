@@ -26,7 +26,7 @@ jobs:
       # The version is read from the event's inputs, not passed on the command line.
       # The major tag follows releases. To pin, use a release's commit SHA instead.
       # nosemgrep: yaml.github-actions.security.github-actions-mutable-action-tag.github-actions-mutable-action-tag
-      - uses: cwaits6/justshipped@v1
+      - uses: cwaits6/justshipped@main # pinned to a release commit by each release
         with:
           args: ship
         env:

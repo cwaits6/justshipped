@@ -24,14 +24,14 @@ jobs:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0 # the full history and tags, so the release range can be resolved
-      - uses: cwaits6/justshipped@v1
+      - uses: cwaits6/justshipped@main # pinned to a release commit by each release
         with:
           args: generate
         env:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }} # optional: without a provider key the run is rules-only
 ```
 
-Pin the action to a tag or, better, a commit SHA. Set `version` to pin the executable as well.
+The snippets here are pinned to the latest release's commit, with its version as a comment; each release updates them. Pin to a commit SHA like this rather than a tag, which can be moved. By default the action installs the executable of the release it is pinned to, so the SHA pins both.
 
 ## Preview and ship
 
@@ -61,7 +61,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
-      - uses: cwaits6/justshipped@v1
+      - uses: cwaits6/justshipped@main # pinned to a release commit by each release
         with:
           args: preview
         env:
@@ -76,7 +76,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
-      - uses: cwaits6/justshipped@v1
+      - uses: cwaits6/justshipped@main # pinned to a release commit by each release
         with:
           args: ship
         env:
@@ -105,16 +105,16 @@ Complete workflows for each release tool are in [`examples/workflows/`](../examp
 | Input | Default | What it does |
 | --- | --- | --- |
 | `args` | `generate` | Arguments passed to `justshipped`. Split on whitespace; no shell expansion or globbing is applied. |
-| `version` | `latest` | Release to run: `latest`, `v1.2.3`, or `1.2.3`. Anything else fails before a download. |
+| `version` | the pinned release | Release to run: `latest` or `1.2.3` (a leading `v` is dropped). Unset, it is the release the action is pinned to. Anything else fails before a download. |
 | `working-directory` | `.` | Directory to run in. |
 | `github-token` | `${{ github.token }}` | Token given to the run as `GITHUB_TOKEN`. |
 
 Other settings, such as an AI provider key, are passed as environment variables on the step. Just Shipped reads secrets by environment variable name only.
 
 ```yaml
-      - uses: cwaits6/justshipped@v1
+      - uses: cwaits6/justshipped@main # pinned to a release commit by each release
         with:
-          version: v1.2.3
+          version: 1.2.3
           working-directory: apps/pebble
         env:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
@@ -143,7 +143,7 @@ Any other platform fails with a message naming the supported set. The runner nee
 
 Every release carries the executables and a `SHA256SUMS` file. The action runs [`action/install.sh`](../action/install.sh), which:
 
-1. resolves the version (`latest` follows the release redirect, so no API token is needed);
+1. resolves the version (unset means the release the action is pinned to; `latest` follows the release redirect, so no API token is needed);
 2. downloads the executable for the runner and `SHA256SUMS` from that release;
 3. computes the SHA-256 of the download and compares it with the line for that file.
 
@@ -154,7 +154,7 @@ If the checksums differ, the file has no line in `SHA256SUMS`, or no checksum to
 The same action runs unchanged in Gitea Actions and Forgejo Actions. It is a composite action made of `bash` and `curl` steps plus `actions/cache`, all of which those runners support. Reference it by full URL if your instance does not resolve actions from GitHub by default:
 
 ```yaml
-      - uses: https://github.com/cwaits6/justshipped@v1
+      - uses: https://github.com/cwaits6/justshipped@main # pinned to a release commit by each release
 ```
 
 The executables are still downloaded from the Just Shipped release on GitHub, so the runner needs outbound access to `github.com`. `github-token` defaults to the instance's own job token.

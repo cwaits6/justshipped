@@ -9,7 +9,9 @@
 #   install.sh install   download, verify, and install
 #
 # Settings (environment):
-#   JUSTSHIPPED_VERSION      "latest" (default), "v1.2.3" or "1.2.3"
+#   JUSTSHIPPED_VERSION      "latest" (default), "1.2.3" or "v1.2.3" (the v is dropped)
+#   JUSTSHIPPED_DEFAULT_VERSION_FILE  a package.json whose version is used when
+#                            JUSTSHIPPED_VERSION is empty (the action's own); 0.0.0 means latest
 #   JUSTSHIPPED_OS           Linux | macOS | Windows   (default: from uname)
 #   JUSTSHIPPED_ARCH         X64 | ARM64               (default: from uname)
 #   JUSTSHIPPED_INSTALL_DIR  where the executable goes (required for install)
@@ -27,7 +29,13 @@ fail() {
 }
 
 mode="${1:-install}"
-version="${JUSTSHIPPED_VERSION:-latest}"
+version="${JUSTSHIPPED_VERSION:-}"
+if [ -z "$version" ] && [ -n "${JUSTSHIPPED_DEFAULT_VERSION_FILE:-}" ] && [ -f "$JUSTSHIPPED_DEFAULT_VERSION_FILE" ]; then
+  # The first "version" field of the action's own package.json: the release it was cut from.
+  version="$(sed -n 's/^[[:space:]]*"version":[[:space:]]*"\([^"]*\)".*/\1/p' "$JUSTSHIPPED_DEFAULT_VERSION_FILE" | head -n 1)"
+  [ "$version" = 0.0.0 ] && version=""
+fi
+[ -n "$version" ] || version=latest
 repo="${JUSTSHIPPED_REPO:-cwaits6/justshipped}"
 release_dir="${JUSTSHIPPED_RELEASE_DIR:-}"
 
@@ -66,21 +74,22 @@ elif [ "$version" = latest ]; then
     *) fail "$repo has no published release" ;;
   esac
 else
+  # Releases are tagged without a v; one given out of habit is dropped.
   case "$version" in
-    [0-9]*) tag="v$version" ;;
+    v[0-9]*) tag="${version#v}" ;;
     *) tag="$version" ;;
   esac
 fi
 
-# The tag becomes part of a URL and a cache key: releases are tagged vX.Y.Z,
+# The tag becomes part of a URL and a cache key: releases are tagged X.Y.Z,
 # optionally with a pre-release suffix ("local" is the test folder).
 case "$tag" in
   local) [ -n "$release_dir" ] || fail "invalid version: $tag" ;;
-  v[0-9]*.[0-9]*.[0-9]*) ;;
-  *) fail "invalid version: $tag (use latest, v1.2.3 or 1.2.3)" ;;
+  [0-9]*.[0-9]*.[0-9]*) ;;
+  *) fail "invalid version: $tag (use latest or 1.2.3)" ;;
 esac
 case "$tag" in
-  *[!0-9A-Za-z._-]* | *..*) fail "invalid version: $tag (use latest, v1.2.3 or 1.2.3)" ;;
+  *[!0-9A-Za-z._-]* | *..*) fail "invalid version: $tag (use latest or 1.2.3)" ;;
 esac
 
 if [ "$mode" = resolve ]; then

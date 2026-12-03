@@ -9,8 +9,9 @@ app:
 
 release:
   tool: release-please
-  # One tag for the whole workspace: the CLI, SDK and core are versioned together.
-  tag_pattern: v*
+  # One tag for the whole workspace, such as 0.1.0, with no v prefix: the CLI, SDK and core
+  # are versioned together.
+  tag_pattern: "*"
   untagged:
     # Only read before the first tag exists. The default holds the app name, and a ref name
     # cannot hold its space.

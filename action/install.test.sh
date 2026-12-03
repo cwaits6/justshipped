@@ -79,9 +79,25 @@ for bad in 'v1.2.3/../x' 'v1.2.3;id' 'main' '$(id)' 'v1' 'local'; do
 done
 ok "$case"
 
-case="a plain version gains its v prefix"
-JUSTSHIPPED_VERSION=1.2.3-rc.1 JUSTSHIPPED_OS=Linux JUSTSHIPPED_ARCH=ARM64 \
+case="a v prefix is dropped: releases are tagged without one"
+JUSTSHIPPED_VERSION=v1.2.3-rc.1 JUSTSHIPPED_OS=Linux JUSTSHIPPED_ARCH=ARM64 \
   sh "$here/install.sh" resolve >"$work/out" 2>&1 || die "$case"
-grep -qx 'tag=v1.2.3-rc.1' "$work/out" || die "$case"
+grep -qx 'tag=1.2.3-rc.1' "$work/out" || die "$case"
+
+case="with no version, the action's own package.json version is used"
+printf '{\n  "name": "justshipped",\n  "version": "0.4.2",\n  "dependencies": { "x": { "version": "9.9.9" } }\n}\n' >"$work/package.json"
+JUSTSHIPPED_DEFAULT_VERSION_FILE="$work/package.json" JUSTSHIPPED_OS=Linux JUSTSHIPPED_ARCH=X64 \
+  sh "$here/install.sh" resolve >"$work/out" 2>&1 || die "$case"
+grep -qx 'tag=0.4.2' "$work/out" || die "$case"
+
+case="an explicit version wins over the action's own"
+JUSTSHIPPED_VERSION=1.0.0 JUSTSHIPPED_DEFAULT_VERSION_FILE="$work/package.json" JUSTSHIPPED_OS=Linux JUSTSHIPPED_ARCH=X64 \
+  sh "$here/install.sh" resolve >"$work/out" 2>&1 || die "$case"
+grep -qx 'tag=1.0.0' "$work/out" || die "$case"
+
+case="a plain version is used as it is"
+JUSTSHIPPED_VERSION=1.2.3 JUSTSHIPPED_OS=Linux JUSTSHIPPED_ARCH=ARM64 \
+  sh "$here/install.sh" resolve >"$work/out" 2>&1 || die "$case"
+grep -qx 'tag=1.2.3' "$work/out" || die "$case"
 grep -qx 'asset=justshipped-linux-arm64' "$work/out" || die "$case"
 ok "$case"
