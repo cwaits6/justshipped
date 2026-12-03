@@ -6,7 +6,8 @@ describe("sanitizeScreenshotPath", () => {
   it.each([
     ["/habits/weekly", "/habits/weekly"],
     ["/habits/weekly?tab=1#top", "/habits/weekly?tab=1#top"],
-    ["/habits/../settings", "/settings"],
+    ["/habits/weekly?from=..%2f", "/habits/weekly?from=..%2f"],
+    ["/v1.2/habits", "/v1.2/habits"],
     ["/", "/"],
   ])("accepts %j", (value, path) => {
     expect(sanitizeScreenshotPath(value)).toBe(path);
@@ -19,6 +20,13 @@ describe("sanitizeScreenshotPath", () => {
     "//pebble.example.com/habits",
     "/\\pebble.example.com",
     "/habits/..//pebble.example.com/view",
+    "/habits/../settings",
+    "/..",
+    "/habits/./weekly",
+    "/habits/%2e%2e/settings",
+    "/habits/.%2E/settings",
+    "/habits/..%2fsettings",
+    "/habits/..%5Csettings",
     "/a\\b",
     "/a b",
     "/a\tb",

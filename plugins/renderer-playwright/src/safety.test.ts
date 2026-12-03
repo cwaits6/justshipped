@@ -58,6 +58,11 @@ describe("routeUrl", () => {
 
   it.each([
     "/habits/..//pebble.example.com/view",
+    "/../pr-13/habits",
+    "/habits/./weekly",
+    "/%2e%2e/pr-13",
+    "/..%2Fpr-13/habits",
+    "/..%5cpr-13",
     "habits",
     "",
     "//pebble.example.com/habits",

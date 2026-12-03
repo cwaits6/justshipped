@@ -45,7 +45,9 @@ export function checkNotProduction(
 /**
  * The address of a route on the preview. The route may come from a pull request body, so it
  * must be a path and nothing else: one leading `/`, no scheme, host, backslash, whitespace or
- * control character, and it must resolve to the preview's own origin.
+ * control character, no `.` or `..` segment and no encoded `/`, `\` or `.` (which a server
+ * behind the preview's path could decode to leave it), and it must resolve to the preview's
+ * own origin.
  */
 export function routeUrl(base: URL, route: string): string {
   const refuse = () => new Error("The screenshot route must be a path that starts with one /.");
@@ -53,6 +55,7 @@ export function routeUrl(base: URL, route: string): string {
   if (!route.startsWith("/") || route.startsWith("//") || /[\\\s\u0000-\u001f\u007f]/.test(route)) {
     throw refuse();
   }
+  if (hasDotOrEncodedSeparator(route)) throw refuse();
   let url: URL;
   try {
     url = new URL(route, base.origin);
@@ -63,6 +66,12 @@ export function routeUrl(base: URL, route: string): string {
   // The preview may live under a path of its own (`https://host/pr-12`).
   const prefix = base.pathname.replace(/\/+$/, "");
   return `${base.origin}${prefix}${url.pathname}${url.search}${url.hash}`;
+}
+
+function hasDotOrEncodedSeparator(route: string): boolean {
+  const path = route.split(/[?#]/, 1)[0] ?? "";
+  if (/%(?:2f|5c|2e)/i.test(path)) return true;
+  return path.split("/").some((segment) => segment === "." || segment === "..");
 }
 
 /** `message` with every secret value replaced. Empty values are skipped. */
