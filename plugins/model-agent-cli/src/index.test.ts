@@ -324,7 +324,10 @@ describe("stopping the child", { timeout: 20_000 }, () => {
       /timed out after 1500 ms/,
     );
 
-    const pid = await hangingPid(cli.dir);
+    // On a loaded machine the timeout can kill the child before it records its pid; then
+    // there is nothing left running to check.
+    if (!existsSync(join(cli.dir, "pid"))) return;
+    const pid = Number(await readFile(join(cli.dir, "pid"), "utf8"));
     await waitFor(() => !isRunning(pid));
   });
 

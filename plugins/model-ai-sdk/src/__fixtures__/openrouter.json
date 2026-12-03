@@ -1,0 +1,18 @@
+{
+  "id": "gen-pebblefixture",
+  "object": "chat.completion",
+  "created": 1796169600,
+  "model": "anthropic/claude-haiku-5.5",
+  "provider": "Anthropic",
+  "choices": [
+    {
+      "index": 0,
+      "finish_reason": "stop",
+      "message": {
+        "role": "assistant",
+        "content": "{\"audience\":\"public\",\"reason\":\"Adds streak reminders to Pebble.\"}"
+      }
+    }
+  ],
+  "usage": { "prompt_tokens": 43, "completion_tokens": 18, "total_tokens": 61 }
+}
