@@ -1,0 +1,134 @@
+// SPDX-License-Identifier: Apache-2.0
+import { readFile } from "node:fs/promises";
+import { transform } from "sucrase";
+import { z } from "zod";
+import { defaultTemplateSources } from "./assets";
+import { Fragment, h } from "./h";
+import { confinedPath } from "./paths";
+
+/** What a template's default function receives as `brand`. */
+export interface TemplateBrand {
+  colors: { ink: string; paper: string; accent: string; primary: string };
+  /** Font family names, ready for `fontFamily`. */
+  fonts: { heading: string; body: string };
+  /** The app's logo as a data URL, when the app set one. */
+  logo?: string;
+}
+
+export interface TemplateProps {
+  fields: Record<string, string>;
+  brand: TemplateBrand;
+}
+
+const TemplateMeta = z.object({
+  // The id names the output file, so it stays a plain slug.
+  id: z.string().regex(/^[a-z0-9][a-z0-9-]*$/, "must be lowercase letters, digits and dashes"),
+  width: z.number().int().positive(),
+  height: z.number().int().positive(),
+  fields: z.array(z.string()),
+});
+export type TemplateMeta = z.infer<typeof TemplateMeta>;
+
+export interface Template {
+  meta: TemplateMeta;
+  render(props: TemplateProps): unknown;
+}
+
+/**
+ * Globals a template has no use for: the process, the file system through `require`, and the
+ * network. They are shadowed as `undefined` so a template stays a pure function of its props.
+ */
+const SHADOWED_GLOBALS = [
+  "process",
+  "Buffer",
+  "global",
+  "globalThis",
+  "self",
+  "window",
+  "fetch",
+  "XMLHttpRequest",
+  "WebSocket",
+  "EventSource",
+  "Bun",
+  "Deno",
+] as const;
+
+/**
+ * Transpiles a template and evaluates it with `h`, `Fragment` and a module shell in scope, with
+ * `require` and `import()` refused and the globals in `SHADOWED_GLOBALS` hidden. Templates are
+ * trusted code from the app's own repository: the narrow scope keeps them self-contained, it is
+ * not a sandbox.
+ */
+export function compileTemplate(source: string, filename: string): Template {
+  let code: string;
+  try {
+    code = transform(source, {
+      transforms: ["typescript", "jsx", "imports"],
+      jsxPragma: "h",
+      jsxFragmentPragma: "Fragment",
+      production: true,
+      filePath: filename,
+    }).code;
+  } catch (error) {
+    throw new Error(`Template ${filename} does not parse: ${(error as Error).message}`);
+  }
+  const module: { exports: Record<string, unknown> } = { exports: {} };
+  const noImports = (name: string) => {
+    throw new Error(`Template ${filename} imports "${name}": templates cannot import modules`);
+  };
+  try {
+    new Function("h", "Fragment", "exports", "module", "require", ...SHADOWED_GLOBALS, code)(
+      h,
+      Fragment,
+      module.exports,
+      module,
+      noImports,
+    );
+  } catch (error) {
+    const message = (error as Error).message;
+    throw new Error(
+      message.startsWith("Template ") ? message : `Template ${filename} failed to load: ${message}`,
+    );
+  }
+  const meta = TemplateMeta.safeParse(module.exports.meta);
+  if (!meta.success) {
+    throw new Error(
+      `Template ${filename} must export meta { id, width, height, fields }: ${z.prettifyError(meta.error)}`,
+    );
+  }
+  const render = module.exports.default;
+  if (typeof render !== "function") {
+    throw new Error(`Template ${filename} must export a default function`);
+  }
+  return { meta: meta.data, render: render as Template["render"] };
+}
+
+/** The ids of the templates that ship with the renderer. */
+export const defaultTemplateIds: readonly string[] = Object.keys(defaultTemplateSources);
+
+const compiledDefaults = new Map<string, Template>();
+function loadDefault(id: string): Template {
+  let template = compiledDefaults.get(id);
+  if (!template) {
+    template = compileTemplate(defaultTemplateSources[id] as string, `${id}.tsx`);
+    compiledDefaults.set(id, template);
+  }
+  return template;
+}
+
+/** The `meta` of each shipped template, so a caller can build a job at the intended size. */
+export function defaultTemplates(): TemplateMeta[] {
+  return defaultTemplateIds.map((id) => loadDefault(id).meta);
+}
+
+/** `template` is a shipped template id, or a `.tsx`/`.jsx` path relative to the repository. */
+export async function loadTemplate(cwd: string, template: string): Promise<Template> {
+  if (Object.hasOwn(defaultTemplateSources, template)) return loadDefault(template);
+  if (!/\.[jt]sx$/.test(template)) {
+    throw new Error(
+      `Unknown template ${JSON.stringify(template)}: use one of ${defaultTemplateIds.join(", ")}, or a .tsx or .jsx path inside the repository`,
+    );
+  }
+  const file = await confinedPath(cwd, template, "Template");
+  return compileTemplate(await readFile(file, "utf8"), template);
+}

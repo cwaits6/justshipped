@@ -1,0 +1,555 @@
+// SPDX-License-Identifier: Apache-2.0
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { Change, Config, type ConfigInput, type Ctx, type Item } from "@justshipped/sdk";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { TokenBudget } from "../ai/budget";
+import type { ModelSession } from "../ai/call";
+import { UNTRUSTED_NOTICE } from "../ai/prompt";
+import { renderEmailSnippet } from "../outputs/email";
+import { renderStoreText } from "../outputs/store";
+import { type FakeModel, type FakeReply, fakeModel } from "../testing/fake-model";
+import { type WriteInput, writeRelease } from "./write";
+
+const noop = () => {};
+const ctx: Ctx = {
+  logger: { debug: noop, info: noop, warn: noop, error: noop },
+  fetch: () => {
+    throw new Error("no network in tests");
+  },
+  env: () => undefined,
+  cwd: "/",
+  signal: new AbortController().signal,
+};
+
+function session(plugin: FakeModel, budget = new TokenBudget()): ModelSession {
+  return { plugin, settings: {}, ctx, budget };
+}
+
+interface ChangeSpec {
+  id: string;
+  title: string;
+  body?: string;
+  author?: string;
+  kind?: "new" | "improved" | "fixed" | "other";
+  importance?: number;
+  folded?: boolean;
+  security?: boolean;
+  excluded?: boolean;
+}
+
+function change(spec: ChangeSpec): Change {
+  return Change.parse({
+    id: spec.id,
+    source: "git",
+    title: spec.title,
+    body: spec.body,
+    author: spec.author,
+    folded: spec.folded ?? false,
+    classification: {
+      audience: "public",
+      kind: spec.kind ?? "new",
+      importance: spec.importance ?? 3,
+      decidedBy: "rule",
+      reason: "Decided by a rule.",
+      security: spec.security ?? false,
+      excluded: spec.excluded ?? false,
+    },
+  });
+}
+
+const changes: Change[] = [
+  change({
+    id: "commit:a1",
+    title: "feat: add streak reminders",
+    body: "Remind people in the evening before a streak would break.",
+    author: "Mira Okafor",
+    importance: 4,
+  }),
+  change({
+    id: "commit:b2",
+    title: "fix: count streaks correctly at midnight",
+    author: "Jonas Reed",
+    kind: "fixed",
+  }),
+  change({
+    id: "commit:c3",
+    title: "perf: load habit history faster",
+    author: "renovate[bot]",
+    kind: "improved",
+    importance: 1,
+    folded: true,
+  }),
+];
+
+const items: Item[] = [
+  {
+    id: "item-1",
+    title: "add streak reminders",
+    summary: "",
+    kind: "new",
+    importance: 4,
+    audience: "public",
+    changeIds: ["commit:a1"],
+  },
+  {
+    id: "item-2",
+    title: "count streaks correctly at midnight",
+    summary: "",
+    kind: "fixed",
+    importance: 3,
+    audience: "public",
+    changeIds: ["commit:b2"],
+  },
+];
+
+const GENERIC = "Bug fixes and performance improvements.";
+
+const WRITTEN = [
+  {
+    id: "item-1",
+    title: "Streak reminders",
+    summary: "Get a nudge in the evening before a streak would break.",
+  },
+  {
+    id: "item-2",
+    title: "Streaks count correctly at midnight",
+    summary: "A check-in just before midnight now counts for the right day.",
+  },
+];
+
+const CANNED: Record<string, string> = {
+  "Output: post":
+    "# Pebble 2.4.0: reminders that protect your streak\n\nPebble now nudges you in the evening before a streak would break.",
+  "Output: social post for x":
+    "Pebble 2.4.0 is here: evening reminders so you never lose a streak.",
+  "Output: social post for bluesky":
+    "New in Pebble 2.4.0: a gentle evening nudge before your streak would break.",
+  "Output: store text for app_store":
+    "• Evening reminders before a streak would break\n• Streaks count correctly at midnight\nBug fixes and performance improvements.",
+  "Output: store text for play": "• Evening streak reminders\n• Midnight streak fix",
+  "Output: email snippet":
+    "## Pebble 2.4.0\n\n- **Streak reminders**: a nudge in the evening before a streak would break.",
+};
+
+function marker(prompt: string): string {
+  return prompt.slice(0, prompt.indexOf("\n"));
+}
+
+/** Answers every prompt with its canned reply unless `override` returns one. */
+function model(override?: (marker: string, prompt: string) => FakeReply | undefined): FakeModel {
+  return fakeModel((req) => {
+    const name = marker(req.prompt);
+    const reply = override?.(name, req.prompt);
+    if (reply) return reply;
+    if (name === "Output: item titles and summaries") return { object: { items: WRITTEN } };
+    const text = CANNED[name];
+    if (text === undefined) throw new Error(`No canned reply for ${JSON.stringify(name)}`);
+    return { text };
+  });
+}
+
+const ALL_OUTPUTS: ConfigInput = {
+  app: { site: "https://pebble.example.com", audience: "People building daily habits" },
+  voice: {
+    tone: "Warm and brief",
+    rules: ["Say you, not users"],
+    banned_words: ["leverage"],
+    glossary: { streak: ["chain"] },
+  },
+  outputs: {
+    social: { channels: ["x", "bluesky"] },
+    store: { app_store: true, play: true },
+    email: true,
+  },
+};
+
+let repo: string;
+
+beforeEach(async () => {
+  repo = await mkdtemp(join(tmpdir(), "justshipped-write-"));
+});
+
+afterEach(async () => {
+  await rm(repo, { recursive: true, force: true });
+});
+
+function input(
+  plugin: FakeModel,
+  config: ConfigInput = ALL_OUTPUTS,
+  more: Partial<WriteInput> = {},
+): WriteInput {
+  return {
+    items,
+    changes,
+    app: "Pebble",
+    version: "2.4.0",
+    config: Config.parse(config),
+    session: session(plugin),
+    cwd: repo,
+    genericLine: GENERIC,
+    ...more,
+  };
+}
+
+describe("writeRelease", () => {
+  it("writes every enabled output", async () => {
+    const fake = model();
+    const result = await writeRelease(input(fake));
+    expect(result.warnings).toEqual([]);
+    expect(result.items).toEqual([
+      { ...items[0], title: WRITTEN[0]?.title, summary: WRITTEN[0]?.summary },
+      { ...items[1], title: WRITTEN[1]?.title, summary: WRITTEN[1]?.summary },
+    ]);
+    expect(result.texts).toEqual({
+      "post.md": CANNED["Output: post"],
+      "social/x.md": CANNED["Output: social post for x"],
+      "social/bluesky.md": CANNED["Output: social post for bluesky"],
+      "store/app-store.txt": CANNED["Output: store text for app_store"],
+      "store/play.txt": CANNED["Output: store text for play"],
+      "email.md": CANNED["Output: email snippet"],
+    });
+    expect(fake.calls).toHaveLength(7);
+    // Later prompts are built from the written titles, not the commit subjects.
+    expect(fake.calls[1]?.prompt).toContain("Streak reminders");
+    expect(fake.calls[1]?.prompt).not.toContain("feat: add streak reminders");
+  });
+
+  it("leaves out the post when no item is important enough, and outputs that are off", async () => {
+    const fake = model();
+    const result = await writeRelease(input(fake, { outputs: { post: { min_importance: 5 } } }));
+    expect(result.texts).toEqual({});
+    expect(fake.calls).toHaveLength(1);
+  });
+
+  it("every prompt carries the voice", async () => {
+    await mkdir(join(repo, "notes"));
+    await writeFile(join(repo, "notes/1.0.md"), "Check-ins are here. Tap once a day.");
+    const fake = model((name) =>
+      name === "Output: social post for x" && fake.calls.length === 3
+        ? { text: "We leverage your streak." }
+        : undefined,
+    );
+    await writeRelease(
+      input(fake, { ...ALL_OUTPUTS, voice: { ...ALL_OUTPUTS.voice, examples: ["notes/1.0.md"] } }),
+    );
+    // Seven first prompts and one rewrite.
+    expect(fake.calls).toHaveLength(8);
+    for (const call of fake.calls) {
+      expect(call.system).toContain(UNTRUSTED_NOTICE);
+      for (const part of [
+        "People building daily habits",
+        "Warm and brief",
+        "Say you, not users",
+        '"use": "streak"',
+        '"chain"',
+        '"leverage"',
+        "Check-ins are here. Tap once a day.",
+        "Length limit:",
+        '<data name="items">',
+      ]) {
+        expect(call.prompt).toContain(part);
+      }
+    }
+    const limits: Record<string, string> = {
+      "Output: social post for x": "at most 280 characters",
+      "Output: social post for bluesky": "at most 300 characters",
+      "Output: store text for app_store": "at most 4000 characters",
+      "Output: store text for play": "at most 500 characters",
+    };
+    for (const call of fake.calls) {
+      const limit = limits[marker(call.prompt)];
+      if (limit !== undefined) expect(call.prompt).toContain(limit);
+    }
+  });
+
+  it("rewrites a post that is over the channel limit", async () => {
+    const tooLong = `Pebble 2.4.0 is here. ${"So many reminders. ".repeat(20)}`.trim();
+    const fake = model((name, prompt) =>
+      name === "Output: social post for x" && !prompt.includes("previous_text")
+        ? { text: tooLong }
+        : undefined,
+    );
+    const write = input(fake, { outputs: { social: { channels: ["x"] } } });
+    const result = await writeRelease(write);
+    expect(result.texts["social/x.md"]).toBe(CANNED["Output: social post for x"]);
+    expect(result.warnings).toEqual([]);
+    const rewrite = fake.calls.at(-1)?.prompt ?? "";
+    expect(rewrite).toContain('<data name="previous_text">');
+    expect(rewrite).toContain("So many reminders.");
+    expect(rewrite).toContain("Shorten the text to 280 characters or fewer");
+    const usage = write.session.budget.byStage();
+    expect(usage.rewrite.input).toBeGreaterThan(0);
+    expect(usage.write.input).toBeGreaterThan(0);
+  });
+
+  it("keeps the last text and warns after two rewrites", async () => {
+    let attempt = 0;
+    const fake = model((name) =>
+      name === "Output: email snippet"
+        ? { text: `Attempt ${++attempt}: we leverage your streak.` }
+        : undefined,
+    );
+    const write = input(fake, { ...ALL_OUTPUTS, outputs: { email: true } });
+    const result = await writeRelease(write);
+    const emailCalls = fake.calls.filter((c) => marker(c.prompt) === "Output: email snippet");
+    expect(emailCalls).toHaveLength(3);
+    expect(result.texts["email.md"]).toBe("Attempt 3: we leverage your streak.");
+    expect(result.warnings).toEqual([
+      'email.md was kept with problems the checker found: Remove the word "leverage".',
+    ]);
+  });
+
+  it("sends failing item text back, then keeps it with a warning", async () => {
+    const fake = model((name) =>
+      name === "Output: item titles and summaries"
+        ? {
+            object: {
+              items: [{ id: "item-1", title: "Leverage reminders", summary: "Evening nudges." }],
+            },
+          }
+        : undefined,
+    );
+    const write = input(fake, { voice: { banned_words: ["leverage"] } });
+    const result = await writeRelease(write);
+    // The first call, two rewrites, then the post.
+    expect(fake.calls).toHaveLength(4);
+    expect(fake.calls[1]?.prompt).toContain('<data name="items_to_fix">');
+    expect(fake.calls[2]?.prompt).toContain('<data name="items_to_fix">');
+    expect(write.session.budget.byStage().rewrite.input).toBeGreaterThan(0);
+    expect(result.items[0]?.title).toBe("Leverage reminders");
+    expect(result.warnings).toEqual([
+      'Item "item-1" was kept with problems the checker found: Remove the word "Leverage".',
+    ]);
+  });
+
+  it("never sends a security change's text to the model", async () => {
+    const SECRET_TITLE = "fix: patch token leak in share links";
+    const SECRET_BODY = "CVE-2026-0001 let anyone read private habits.";
+    const EXCLUDED_TITLE = "feat: unreleased mood tracker";
+    const EXCLUDED_BODY = "Hidden until the launch event.";
+    const withHidden = [
+      ...changes,
+      change({ id: "commit:d4", title: SECRET_TITLE, body: SECRET_BODY, security: true }),
+      change({ id: "commit:e5", title: EXCLUDED_TITLE, body: EXCLUDED_BODY, excluded: true }),
+    ];
+    const withHiddenItems: Item[] = [
+      ...items,
+      // Grouped only from hidden changes: never sent, never shown.
+      { ...(items[0] as Item), id: "item-3", title: SECRET_TITLE, changeIds: ["commit:d4"] },
+      // Grouped from a shown and a hidden change, titled after the hidden one.
+      {
+        ...(items[0] as Item),
+        id: "item-4",
+        title: EXCLUDED_TITLE,
+        summary: EXCLUDED_BODY,
+        changeIds: ["commit:c3", "commit:e5"],
+      },
+    ];
+    const fake = model();
+    const result = await writeRelease(
+      input(fake, ALL_OUTPUTS, { changes: withHidden, items: withHiddenItems }),
+    );
+    expect(fake.calls).toHaveLength(7);
+    for (const call of fake.calls) {
+      for (const hidden of [SECRET_TITLE, SECRET_BODY, EXCLUDED_TITLE, EXCLUDED_BODY]) {
+        expect(call.prompt).not.toContain(hidden);
+        expect(call.system).not.toContain(hidden);
+      }
+      expect(call.prompt).not.toContain("token leak");
+      expect(call.prompt).not.toContain("CVE-2026-0001");
+      expect(call.prompt).not.toContain("mood tracker");
+    }
+    // The shown change of the mixed item is still sent; the security line stands in for the rest.
+    expect(fake.calls[0]?.prompt).toContain('"id": "item-4"');
+    expect(fake.calls[0]?.prompt).not.toContain('"id": "item-3"');
+    for (const call of fake.calls.slice(1)) {
+      expect(call.prompt).toContain("Security improvements.");
+    }
+    expect(result.items.map((item) => item.id)).toEqual(["item-1", "item-2", "item-3", "item-4"]);
+  });
+
+  it("keeps hidden text out of rules-only output too", async () => {
+    const SECRET_TITLE = "fix: patch token leak in share links";
+    const fake = fakeModel(() => {
+      throw new Error("provider down");
+    });
+    const result = await writeRelease(
+      input(fake, ALL_OUTPUTS, {
+        changes: [...changes, change({ id: "commit:d4", title: SECRET_TITLE, security: true })],
+        items: [
+          ...items,
+          { ...(items[0] as Item), id: "item-3", title: SECRET_TITLE, changeIds: ["commit:d4"] },
+        ],
+      }),
+    );
+    expect(JSON.stringify(result.texts)).not.toContain("token leak");
+    expect(result.texts["store/play.txt"]).toContain("Security improvements.");
+  });
+
+  it("skips social and store for a prerelease", async () => {
+    const fake = model();
+    const result = await writeRelease(input(fake, ALL_OUTPUTS, { prerelease: true }));
+    expect(Object.keys(result.texts)).toEqual(["post.md", "email.md"]);
+    expect(fake.calls.map((call) => marker(call.prompt))).toEqual([
+      "Output: item titles and summaries",
+      "Output: post",
+      "Output: email snippet",
+    ]);
+
+    const allowed = await writeRelease(
+      input(
+        model(),
+        { ...ALL_OUTPUTS, release: { prerelease: { social: true, store: true } } },
+        { prerelease: true },
+      ),
+    );
+    expect(Object.keys(allowed.texts)).toEqual([
+      "post.md",
+      "social/x.md",
+      "social/bluesky.md",
+      "store/app-store.txt",
+      "store/play.txt",
+      "email.md",
+    ]);
+  });
+
+  it("keeps ids and rules-only titles for missing items", async () => {
+    const fake = model((name) =>
+      name === "Output: item titles and summaries"
+        ? {
+            object: {
+              items: [
+                WRITTEN[0],
+                { id: "item-99", title: "Made up", summary: "Not a real item." },
+                { id: "item-2", title: "  ", summary: "A summary with no title." },
+              ],
+            },
+          }
+        : undefined,
+    );
+    const result = await writeRelease(input(fake, {}));
+    expect(result.items).toEqual([
+      { ...items[0], title: WRITTEN[0]?.title, summary: WRITTEN[0]?.summary },
+      items[1],
+    ]);
+  });
+
+  it("falls back to rules-only text when the budget runs out", async () => {
+    const fake = model();
+    const write = input(fake);
+    // Any cap is spent by the first call, so only the items are written by the model.
+    write.session = session(fake, new TokenBudget(1));
+    const result = await writeRelease(write);
+    expect(fake.calls).toHaveLength(1);
+    expect(result.items.map((item) => item.title)).toEqual(WRITTEN.map((item) => item.title));
+    expect(result.warnings).toEqual([
+      "Token budget exhausted before the write call. The text not yet written was made by rules only.",
+      "post.md was left out: the post has no rules-only version.",
+    ]);
+    expect(result.texts).toEqual({
+      "social/x.md":
+        "Pebble 2.4.0 is out: Streak reminders, Streaks count correctly at midnight. https://pebble.example.com",
+      "social/bluesky.md":
+        "Pebble 2.4.0 is out: Streak reminders, Streaks count correctly at midnight. https://pebble.example.com",
+      "store/app-store.txt": renderStoreText(
+        { items: result.items, genericLine: GENERIC, securityLine: null },
+        4000,
+      ),
+      "store/play.txt": renderStoreText(
+        { items: result.items, genericLine: GENERIC, securityLine: null },
+        500,
+      ),
+      "email.md": renderEmailSnippet({
+        app: "Pebble",
+        version: "2.4.0",
+        items: result.items,
+        genericLine: GENERIC,
+        url: "https://pebble.example.com",
+      }),
+    });
+    expect(result.texts["store/play.txt"]).toContain("• Streak reminders: Get a nudge");
+  });
+
+  it("falls back to rules-only text when the model fails", async () => {
+    const fake = fakeModel(() => {
+      throw new Error("provider down: request id 123");
+    });
+    const result = await writeRelease(input(fake));
+    expect(fake.calls).toHaveLength(1);
+    expect(result.items).toEqual(items);
+    expect(result.warnings).toEqual([
+      'Model plugin "fake" failed during write (model ""). The text not yet written was made by rules only.',
+      "post.md was left out: the post has no rules-only version.",
+    ]);
+    expect(Object.keys(result.texts)).toEqual([
+      "social/x.md",
+      "social/bluesky.md",
+      "store/app-store.txt",
+      "store/play.txt",
+      "email.md",
+    ]);
+    expect(result.texts["social/x.md"]).toBe(
+      "Pebble 2.4.0 is out: add streak reminders, count streaks correctly at midnight. https://pebble.example.com",
+    );
+  });
+
+  it("keeps the last text when a rewrite fails, and stops calling the model", async () => {
+    const fake = model((name, prompt) => {
+      if (name !== "Output: social post for x") return undefined;
+      if (prompt.includes("previous_text")) throw new Error("provider down");
+      return { text: "We leverage your streak." };
+    });
+    const result = await writeRelease(input(fake));
+    expect(result.texts["social/x.md"]).toBe("We leverage your streak.");
+    expect(result.texts["social/bluesky.md"]).toContain("Pebble 2.4.0 is out");
+    expect(result.warnings).toEqual([
+      'Model plugin "fake" failed during rewrite (model ""). The text not yet written was made by rules only.',
+      'social/x.md was kept with problems the checker found: Remove the word "leverage".',
+    ]);
+  });
+
+  it("adds credits to social posts only when turned on", async () => {
+    const social = { social: { channels: ["x"] } };
+    const off = await writeRelease(input(model(), { outputs: social }));
+    expect(off.texts["social/x.md"]).toBe(CANNED["Output: social post for x"]);
+
+    const on = await writeRelease(
+      input(model(), { outputs: { ...social, credits: { social: true } } }),
+    );
+    expect(on.texts["social/x.md"]).toBe(
+      `${CANNED["Output: social post for x"]}\n\nThanks to Mira Okafor and Jonas Reed.`,
+    );
+  });
+
+  it("skips a channel whose name could not be a file name, and warns about an unknown one", async () => {
+    const fake = model((name) =>
+      name === "Output: social post for pebblenet" ? { text: "Pebble 2.4.0 is out." } : undefined,
+    );
+    const result = await writeRelease(
+      input(fake, { outputs: { social: { channels: ["../x", "pebblenet"] } } }),
+    );
+    expect(Object.keys(result.texts)).toEqual(["post.md", "social/pebblenet.md"]);
+    expect(result.warnings).toEqual([
+      'Social channel "../x" was skipped: a channel name is lowercase letters, digits, "-" and "_".',
+      "social/pebblenet.md has no length check: the channel's limit is not known.",
+    ]);
+  });
+
+  it("reports voice example problems and keeps refused files out of prompts", async () => {
+    const outer = await mkdtemp(join(tmpdir(), "justshipped-outside-"));
+    try {
+      await writeFile(join(outer, "private.md"), "Private notes from another folder.");
+      const fake = model();
+      const result = await writeRelease(
+        input(fake, { voice: { examples: [join(outer, "private.md")] } }),
+      );
+      expect(result.warnings).toHaveLength(1);
+      expect(result.warnings[0]).toContain("inside the repo");
+      for (const call of fake.calls) expect(call.prompt).not.toContain("Private notes");
+    } finally {
+      await rm(outer, { recursive: true, force: true });
+    }
+  });
+});

@@ -16,7 +16,7 @@ Dev notes in. Changelog and social posts out.</p>
 Just Shipped turns the commits, pull requests, and tickets in a release into material regular people can read: a plain-language changelog, a longer post for big releases, social posts per channel, App Store and Play "What's New" text, a feed, and branded images. Everything lands in a folder of plain files you review before anything goes public.
 
 - **Open source.** Apache 2.0.
-- **Bring your own AI key**, or use GitHub Models inside GitHub Actions with no secrets at all. Rules-only mode works with no AI.
+- **Bring your own AI key.** Rules-only mode works with no AI.
 - **Any git host.** GitHub, GitLab, Gitea, and Forgejo.
 - **Works with your release tool.** release-please, Changesets, and semantic-release.
 - **You stay in control.** It drafts; a person approves. It never posts to a social network live.

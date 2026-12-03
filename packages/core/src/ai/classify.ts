@@ -1,0 +1,210 @@
+// SPDX-License-Identifier: Apache-2.0
+import {
+  type Change,
+  ChangeKind,
+  type CollectedChange,
+  type Config,
+  Importance,
+} from "@justshipped/sdk";
+import picomatch from "picomatch";
+import { z } from "zod";
+import { classifyByRules, foldedByImportance, kindOf, needsGenericLine } from "../classify/rules";
+import { callModel, type ModelSession } from "./call";
+import { BudgetExhaustedError, ModelError, ModelOutputError } from "./errors";
+import { dataBlock, UNTRUSTED_NOTICE } from "./prompt";
+
+export interface AiStageOptions {
+  session: ModelSession;
+  model: string;
+  config: Config;
+}
+
+export interface AiClassification {
+  /** One classified change per input change, in input order. */
+  changes: Change[];
+  warnings: string[];
+}
+
+export const CLASSIFY_BATCH_SIZE = 30;
+
+const FAILED_REASON = "classification failed";
+const DEFAULT_REASON = "The model classified this change.";
+const MAX_REASON_LENGTH = 200;
+const RULES_ONLY_RULE = "no_ai";
+
+const ClassifyReply = z.object({
+  classifications: z.array(
+    z.object({
+      id: z.string(),
+      // A plain string: an audience the app does not have is repaired per change
+      // instead of failing the whole batch.
+      audience: z.string(),
+      kind: ChangeKind,
+      importance: Importance,
+      reason: z.string(),
+    }),
+  ),
+});
+
+type Verdict = z.infer<typeof ClassifyReply>["classifications"][number];
+type PathMatcher = (path: string) => boolean;
+
+/** True for the failures that mean "the model could not do it", as opposed to a bug here. */
+export function isModelFailure(error: unknown): error is Error {
+  return (
+    error instanceof BudgetExhaustedError ||
+    error instanceof ModelError ||
+    error instanceof ModelOutputError
+  );
+}
+
+/** Matches paths that must never be sent to a model. A pattern without a slash matches at any depth. */
+export function excludedPathMatcher(patterns: readonly string[]): PathMatcher | null {
+  if (patterns.length === 0) return null;
+  const full = picomatch([...patterns], { dot: true });
+  const base = picomatch(
+    patterns.filter((pattern) => !pattern.includes("/")),
+    { dot: true, basename: true },
+  );
+  return (path) => full(path) || base(path);
+}
+
+/** What a model sees of one change: no diff, author, or url, and no excluded paths. */
+export function promptChange(change: CollectedChange, excluded: PathMatcher | null) {
+  return {
+    id: change.id,
+    title: change.title,
+    ...(change.body === undefined ? {} : { body: change.body }),
+    labels: change.labels,
+    ...(change.type === undefined ? {} : { type: change.type }),
+    ...(change.scope === undefined ? {} : { scope: change.scope }),
+    paths: excluded === null ? change.paths : change.paths.filter((path) => !excluded(path)),
+  };
+}
+
+function systemPrompt(config: Config): string {
+  const { audience, audiences } = config.app;
+  return [
+    "You classify the changes in a software release for its release notes.",
+    ...(audience === undefined ? [] : [`Who the app is for: ${audience}`]),
+    `Audiences: ${audiences.join(", ")}. "public" is for changes the app's users can notice; "internal" is for changes only the people building the app care about.`,
+    "Importance is a whole number from 1 to 5: 1 is barely noticeable, 2 is a small fix or tweak, 3 is a clear improvement, 4 is a notable feature, 5 is the headline of the release.",
+    'Kind is one of: "new" (a new capability), "improved" (something existing got better), "fixed" (a bug fix), "other".',
+    "Reply with one classification for every change, using its id, one of the audiences, a kind, an importance, and a reason of exactly one sentence.",
+    UNTRUSTED_NOTICE,
+  ].join("\n");
+}
+
+/** One line, first sentence only, never empty. */
+function oneSentence(reason: string): string {
+  const line = reason.replace(/\s+/g, " ").trim();
+  const sentence = (/^.*?[.!?](?=\s|$)/.exec(line)?.[0] ?? line).slice(0, MAX_REASON_LENGTH);
+  return sentence === "" ? DEFAULT_REASON : sentence;
+}
+
+function aiChange(change: CollectedChange, verdict: Verdict | undefined, config: Config): Change {
+  const ok = verdict !== undefined && config.app.audiences.includes(verdict.audience);
+  const audience = ok ? verdict.audience : "internal";
+  const importance = ok ? verdict.importance : 1;
+  return {
+    ...change,
+    classification: {
+      audience,
+      kind: ok ? verdict.kind : kindOf(change.type),
+      importance,
+      decidedBy: "ai",
+      reason: ok ? oneSentence(verdict.reason) : FAILED_REASON,
+      security: false,
+      embargoed: false,
+      excluded: false,
+    },
+    folded: foldedByImportance(audience, importance, config.rules),
+  };
+}
+
+/**
+ * The AI half of Classify, for the changes the rules left open. Never throws because the
+ * model failed: from the first failed batch on, changes take the rules-only decision.
+ */
+export async function classifyWithAi(
+  undecided: readonly CollectedChange[],
+  { session, model, config }: AiStageOptions,
+): Promise<AiClassification> {
+  const warnings: string[] = [];
+  // The rules-only decision for every change: the fallback, and the guard that keeps
+  // anything the rules decide (security above all) out of the prompt.
+  const byRules = classifyByRules(undecided, {
+    rules: config.rules,
+    audiences: config.app.audiences,
+    overrides: [],
+    noAi: true,
+  }).decided;
+  const results: Change[] = [...byRules];
+  const open: number[] = [];
+  let security = 0;
+  let ruled = 0;
+  byRules.forEach((change, index) => {
+    if (change.classification.rule === RULES_ONLY_RULE) open.push(index);
+    else if (change.classification.security) security++;
+    else ruled++;
+  });
+  if (security > 0) {
+    warnings.push(
+      `${security} security change(s) reached AI classification; they were not sent to the model and stay folded into the security line.`,
+    );
+  }
+  if (ruled > 0) {
+    warnings.push(
+      `${ruled} change(s) the rules decide reached AI classification; they were not sent to the model and keep the rules' decision.`,
+    );
+  }
+
+  const excluded = excludedPathMatcher(config.model.exclude_paths);
+  const system = systemPrompt(config);
+
+  for (let start = 0; start < open.length; start += CLASSIFY_BATCH_SIZE) {
+    const batch = open.slice(start, start + CLASSIFY_BATCH_SIZE);
+    const sent = batch.map((index) => undecided[index] as CollectedChange);
+    let verdicts: Verdict[];
+    try {
+      const reply = await callModel(session, {
+        stage: "classify",
+        model,
+        system,
+        prompt: `Classify each change in the data block.\n${dataBlock(
+          "changes",
+          sent.map((change) => promptChange(change, excluded)),
+        )}`,
+        schema: ClassifyReply,
+      });
+      verdicts = reply.object?.classifications ?? [];
+    } catch (error) {
+      if (!isModelFailure(error)) throw error;
+      // The error's name only: its message and cause can carry provider details.
+      warnings.push(
+        `AI classification stopped (${error.name}); ${open.length - start} change(s) took the rules-only decision.`,
+      );
+      break;
+    }
+
+    const byId = new Map<string, Verdict>();
+    for (const verdict of verdicts) if (!byId.has(verdict.id)) byId.set(verdict.id, verdict);
+    batch.forEach((index, i) => {
+      const change = sent[i] as CollectedChange;
+      const classified = aiChange(change, byId.get(change.id), config);
+      if (classified.classification.reason === FAILED_REASON) {
+        warnings.push(
+          `The model gave no usable classification for ${JSON.stringify(change.id)}; it was marked internal.`,
+        );
+      }
+      results[index] = classified;
+    });
+  }
+
+  return { changes: results, warnings };
+}
+
+/** The generic line after classification: folded changes and internal fixes need it. */
+export function genericLineFor(changes: readonly Change[], rules: Config["rules"]): string | null {
+  return needsGenericLine(changes) ? rules.generic_line : null;
+}

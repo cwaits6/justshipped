@@ -13,10 +13,15 @@
     "./testing": {
       "source": "./src/testing/index.ts",
       "default": "./src/testing/index.ts"
+    },
+    "./release-body": {
+      "source": "./src/outputs/release-body.ts",
+      "default": "./src/outputs/release-body.ts"
     }
   },
   "dependencies": {
     "@justshipped/sdk": "workspace:*",
+    "fflate": "0.8.3",
     "mdast-util-from-markdown": "2.1.0",
     "mdast-util-frontmatter": "2.0.1",
     "mdast-util-gfm": "3.1.0",
@@ -24,13 +29,13 @@
     "micromark-extension-gfm": "3.0.0",
     "picomatch": "4.0.7",
     "semver": "7.8.6",
-    "yaml": "2.9.1"
+    "yaml": "2.9.1",
+    "zod": "4.6.7"
   },
   "devDependencies": {
     "@types/mdast": "4.0.4",
     "@types/picomatch": "4.0.3",
     "@types/semver": "7.8.0",
-    "fast-xml-parser": "5.12.1",
-    "zod": "4.6.7"
+    "fast-xml-parser": "5.12.1"
   }
 }
