@@ -41,7 +41,18 @@ describe("GitLab CI/CD component", () => {
       expect(typeof input.regex).toBe("string");
       const re = new RegExp(input.regex as string);
       expect(re.test(input.default as string)).toBe(true);
-      for (const bad of ["x; id", "x && id", "x | id", "$(id)", "`id`", "x\nid", "'x'", '"x"', "x > y", "*"]) {
+      for (const bad of [
+        "x; id",
+        "x && id",
+        "x | id",
+        "$(id)",
+        "`id`",
+        "x\nid",
+        "'x'",
+        '"x"',
+        "x > y",
+        "*",
+      ]) {
         expect(re.test(bad)).toBe(false);
       }
     }

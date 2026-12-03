@@ -6,11 +6,11 @@ spec:
       description: Arguments passed to justshipped, as letters, digits, spaces, and the characters in ._=/:,@+- only.
       default: generate
       # The value is placed in the job's shell script, so shell metacharacters are refused.
-      regex: '^[A-Za-z0-9 ._=/:,@+-]*$'
+      regex: "^[A-Za-z0-9 ._=/:,@+-]*$"
     image_version:
       description: Tag of the ghcr.io/cwaits6/justshipped image to run, such as 1.2.3.
       default: latest
-      regex: '^[A-Za-z0-9_][A-Za-z0-9._-]{0,127}$'
+      regex: "^[A-Za-z0-9_][A-Za-z0-9._-]{0,127}$"
     stage:
       description: Pipeline stage the job runs in.
       default: deploy
