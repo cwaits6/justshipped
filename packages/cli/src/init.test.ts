@@ -202,6 +202,27 @@ describe("init", () => {
     expect(result.stdout).not.toContain("✓ .gitlab-ci.yml");
   });
 
+  it("keeps a .gitlab-ci.yml that appears while it asks, with or without --force", async () => {
+    const pipeline = "stages: [test]\n";
+    for (const args of [[], ["--force"]]) {
+      const dir = await repo("https://gitlab.com/example/pebble.git");
+      const appears = async () => {
+        await writeFile(join(dir, ".gitlab-ci.yml"), pipeline);
+        return true;
+      };
+      const result = await initCommand(args, {
+        ...envOf(dir),
+        interactive: true,
+        confirm: appears,
+      });
+      expect(result).toMatchObject({ code: ExitCode.Ok, stderr: "" });
+      expect(await read(dir, ".gitlab-ci.yml")).toBe(pipeline);
+      expect(result.stdout).toContain(`✓ ${FILES[0]}`);
+      expect(result.stdout).toContain("include:");
+      expect(result.stdout).not.toContain("✓ .gitlab-ci.yml");
+    }
+  });
+
   it("writes no CI file when the host is unknown, and says so", async () => {
     const dir = await repo();
     // The fixture's history has a workflow, which alone would mean GitHub.

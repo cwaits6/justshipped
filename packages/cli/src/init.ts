@@ -107,8 +107,7 @@ export async function initCommand(args: readonly string[], env: InitEnv): Promis
   } else if (host === "gitlab") {
     if (existsSync(join(env.cwd, GITLAB_CI))) {
       // The file is the repository's whole pipeline, so it is never replaced, even with --force.
-      notes.push(`${GITLAB_CI} is already there and was left as it is. Add this to it:`, "");
-      notes.push(...gitlabInclude().trimEnd().split("\n"), "");
+      notes.push(...gitlabLeftAlone());
     } else {
       planned.push({ path: GITLAB_CI, text: gitlabInclude() });
     }
@@ -147,11 +146,17 @@ export async function initCommand(args: readonly string[], env: InitEnv): Promis
   for (const file of planned) {
     const target = join(env.cwd, file.path);
     await mkdir(dirname(target), { recursive: true });
+    // The pipeline file is created exclusively even with --force, so one that appears while init asks is kept.
+    const replace = values.force === true && file.path !== GITLAB_CI;
     try {
       // Without --force the write itself refuses a file that appeared after the check above.
-      await writeFile(target, file.text, { flag: values.force === true ? "w" : "wx" });
+      await writeFile(target, file.text, { flag: replace ? "w" : "wx" });
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
+      if (file.path === GITLAB_CI) {
+        notes.push(...gitlabLeftAlone());
+        continue;
+      }
       const done = written.length === 0 ? "nothing written" : `only ${written.join(", ")} written`;
       return fail(
         ExitCode.Unexpected,
@@ -162,7 +167,7 @@ export async function initCommand(args: readonly string[], env: InitEnv): Promis
   }
   const { check } = style(env);
   const lines = [
-    ...planned.map((file) => `${check} ${file.path}`),
+    ...written.map((path) => `${check} ${path}`),
     "",
     ...notes,
     "Next: run `justshipped doctor` to see what is still missing.",
@@ -200,6 +205,16 @@ async function detectHost(env: InitEnv): Promise<"github" | "gitlab" | undefined
     return "github";
   }
   return undefined;
+}
+
+/** What init says in place of writing the include into a pipeline that is already there. */
+function gitlabLeftAlone(): string[] {
+  return [
+    `${GITLAB_CI} is already there and was left as it is. Add this to it:`,
+    "",
+    ...gitlabInclude().trimEnd().split("\n"),
+    "",
+  ];
 }
 
 /** The component include, pinned to this CLI's release so the job and the image match. */
