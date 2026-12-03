@@ -188,6 +188,7 @@ function toJson(result: GenerateResult, rows: readonly Row[], shown: (file: stri
     securityLine: bundle.securityLine,
     files: result.files.map(shown),
     kept: result.kept.map(shown),
+    removed: result.removed.map(shown),
     model:
       bundle.model === null
         ? null
@@ -244,6 +245,13 @@ function report(
     lines.push(...result.files.map((file) => `  ${shown(file)}`));
   }
   for (const file of result.kept) lines.push(`Kept a person's edits in ${shown(file)}`);
+  for (const file of result.removed) {
+    lines.push(
+      result.written
+        ? `Removed ${shown(file)}: this run no longer generates it`
+        : `A real run removes ${shown(file)}: it no longer generates it`,
+    );
+  }
   if (result.tokens !== null) {
     const { byStage, total } = result.tokens;
     lines.push("");

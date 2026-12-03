@@ -159,6 +159,7 @@ let overridden: string;
 let plain: string;
 let edited: string;
 let capped: string;
+let pruned: string;
 const ai = new Map<string, string>();
 
 // Builds a dozen git repos: seconds on a loaded machine, past the 10s default.
@@ -188,6 +189,9 @@ beforeAll(async () => {
     }),
     build("squash-merge", AI_CONFIG.replace("model:", "model:\n  max_tokens: 1")).then((dir) => {
       capped = dir;
+    }),
+    build("squash-merge", AI_CONFIG).then((dir) => {
+      pruned = dir;
     }),
     ...AI_FIXTURES.map(async (name) => ai.set(name, await build(name, AI_CONFIG))),
   ]);
@@ -293,6 +297,59 @@ describe("generate with a model", () => {
       original,
     );
     expect(JSON.parse(await bundleFile(edited, "1.1.0", "release.json")).overrides).toEqual([]);
+  });
+
+  it("removes files a regeneration no longer produces, keeping edits unless --fresh and a person's own files always", async () => {
+    const folder = join(pruned, "releases", "1.1.0");
+    expect((await generate(pruned, [], withModel())).code).toBe(0);
+    await writeFile(join(folder, "post.md"), "A person rewrote post.md.\n");
+    await writeFile(join(folder, "notes.md"), "A person's own notes.\n");
+    const generated = (await readdir(folder, { recursive: true })).sort();
+    expect(generated).toContain("post.md");
+
+    // A dry run deletes nothing, but says what a real run would remove.
+    const dry = await generate(pruned, ["--no-ai", "--fresh", "--dry-run"]);
+    expect(dry.code).toBe(0);
+    expect(dry.stdout).toContain(`A real run removes ${join("releases", "1.1.0", "post.md")}`);
+    expect((await readdir(folder, { recursive: true })).sort()).toEqual(generated);
+
+    // Without --fresh, the edited post.md is a person's edit and stays.
+    const again = await generate(pruned, ["--no-ai"]);
+    expect(again.code).toBe(0);
+    expect(await bundleFile(pruned, "1.1.0", "post.md")).toBe("A person rewrote post.md.\n");
+    expect(again.stdout).not.toContain(`Removed ${join("releases", "1.1.0", "post.md")}`);
+
+    // With --fresh, the edit is discarded: the file goes with its hash.
+    const fresh = await generate(pruned, ["--no-ai", "--fresh", "--json"]);
+    expect(fresh.code).toBe(0);
+    const parsed = JSON.parse(fresh.stdout) as { files: string[]; removed: string[] };
+    expect(parsed.removed).toContain(join("releases", "1.1.0", "post.md"));
+    expect(existsSync(join(folder, "post.md"))).toBe(false);
+    expect(await bundleFile(pruned, "1.1.0", "notes.md")).toBe("A person's own notes.\n");
+    const bundle = JSON.parse(await bundleFile(pruned, "1.1.0", "release.json"));
+    expect(bundle.outputs.post).toBeUndefined();
+    expect(Object.keys(bundle.fileHashes).sort()).toEqual(
+      parsed.files
+        .filter((file) => !file.endsWith("release.json"))
+        .map((file) =>
+          file
+            .slice(join("releases", "1.1.0").length + 1)
+            .split("\\")
+            .join("/"),
+        )
+        .sort(),
+    );
+    // Every file left is one this run wrote, release.json, or the person's own.
+    const left = (await readdir(folder, { recursive: true, withFileTypes: true }))
+      .filter((entry) => entry.isFile())
+      .map((entry) => join(entry.parentPath, entry.name).slice(folder.length + 1))
+      .sort();
+    expect(left).toEqual(
+      [
+        ...parsed.files.map((file) => file.slice(join("releases", "1.1.0").length + 1)),
+        "notes.md",
+      ].sort(),
+    );
   });
 
   it("over the token cap, finishes by rules with one cap warning", async () => {

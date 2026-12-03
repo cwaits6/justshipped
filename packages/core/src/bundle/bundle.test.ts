@@ -4,7 +4,14 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { ReleaseBundle } from "@justshipped/sdk";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { detectEdits, newestBundle, readBundle, writeBundle } from "./bundle";
+import {
+  detectEdits,
+  newestBundle,
+  readBundle,
+  removeStaleFiles,
+  staleFiles,
+  writeBundle,
+} from "./bundle";
 import { sha256Hex } from "./hash";
 
 function pebbleBundle(overrides: Partial<ReleaseBundle> = {}): ReleaseBundle {
@@ -712,5 +719,62 @@ describe("newestBundle", () => {
     await writeFile(join(root, "broken", "release.json"), "{");
     await expect(newestBundle(root, { strict: true })).rejects.toThrow(/not valid JSON/);
     expect((await newestBundle(root))?.dir).toBe(join(root, "1.0.0"));
+  });
+});
+
+describe("staleFiles and removeStaleFiles", () => {
+  it("removes generated files this run no longer produces, and their empty folders", async () => {
+    const { fileHashes } = await writeBundle(dir, pebbleBundle(), files);
+    await writeFile(join(dir, "notes.md"), "A person's own notes.\n");
+
+    const stale = await staleFiles(dir, fileHashes, ["changelog.md"], { keepEdited: true });
+    expect(stale.sort()).toEqual(["images/hero.png", "social/x.md"]);
+    await removeStaleFiles(dir, stale);
+    expect((await readdir(dir)).sort()).toEqual(["changelog.md", "notes.md", "release.json"]);
+  });
+
+  it("keeps an edited file when asked to, and returns it otherwise", async () => {
+    const { fileHashes } = await writeBundle(dir, pebbleBundle(), files);
+    await writeFile(join(dir, "social/x.md"), "A person rewrote this.\n");
+
+    const produced = ["changelog.md", "images/hero.png"];
+    expect(await staleFiles(dir, fileHashes, produced, { keepEdited: true })).toEqual([]);
+    expect(await staleFiles(dir, fileHashes, produced, { keepEdited: false })).toEqual([
+      "social/x.md",
+    ]);
+  });
+
+  it("matches produced files case-folded, as the writer does", async () => {
+    const { fileHashes } = await writeBundle(dir, pebbleBundle(), files);
+    const produced = ["Changelog.md", "./social/X.md", "images/hero.png"];
+    expect(await staleFiles(dir, fileHashes, produced, { keepEdited: false })).toEqual([]);
+  });
+
+  it("never returns or deletes a link, a folder, a missing file, or a path outside the bundle", async () => {
+    const outside = join(root, "outside");
+    await mkdir(outside);
+    await writeFile(join(outside, "secret.md"), "outside\n");
+    await mkdir(join(dir, "folder"), { recursive: true });
+    await symlink(join(outside, "secret.md"), join(dir, "linked.md"));
+    await symlink(outside, join(dir, "through"));
+    const hashes = {
+      "linked.md": "0".repeat(64),
+      "through/secret.md": "0".repeat(64),
+      folder: "0".repeat(64),
+      "missing.md": "0".repeat(64),
+      "../outside/secret.md": "0".repeat(64),
+      "release.json": "0".repeat(64),
+    };
+
+    expect(await staleFiles(dir, hashes, [], { keepEdited: false })).toEqual([]);
+    await removeStaleFiles(dir, ["linked.md", "through/secret.md"]);
+    expect(await readFile(join(outside, "secret.md"), "utf8")).toBe("outside\n");
+    expect((await readdir(dir)).sort()).toEqual(["folder", "linked.md", "through"]);
+  });
+
+  it("returns nothing for a bundle folder that does not exist", async () => {
+    expect(await staleFiles(dir, { "post.md": "0".repeat(64) }, [], { keepEdited: false })).toEqual(
+      [],
+    );
   });
 });

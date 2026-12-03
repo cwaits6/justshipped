@@ -16,7 +16,15 @@ import { classifyWithAi, genericLineFor } from "../ai/classify";
 import { estimateCost } from "../ai/cost";
 import { groupWithAi } from "../ai/group";
 import { type ModelDefaults, selectModel } from "../ai/select";
-import { applyTextOverrides, bundleFolderName, existingBundle, writeBundle } from "../bundle";
+import {
+  applyTextOverrides,
+  bundleFolderName,
+  existingBundle,
+  readBundle,
+  removeStaleFiles,
+  staleFiles,
+  writeBundle,
+} from "../bundle";
 import { classifyByRules, missingRuleAudiences } from "../classify/rules";
 import { ConfigError, loadConfig } from "../config";
 import { collectCredits, renderCredits } from "../outputs/credits";
@@ -85,6 +93,11 @@ export interface GenerateResult {
   files: string[];
   /** Files whose text is a person's edit, kept from the existing bundle. */
   kept: string[];
+  /**
+   * Files the existing bundle generated that this run does not, relative to `dir`: deleted,
+   * or with `dryRun`, the files a real run would delete. A person's edit is kept unless `fresh`.
+   */
+  removed: string[];
   written: boolean;
   /** Token usage per stage and in total, or `null` when no model was selected. */
   tokens: { byStage: Record<Stage, Usage>; total: Usage } | null;
@@ -248,6 +261,16 @@ export async function generate(options: GenerateOptions): Promise<GenerateResult
     if (rss) generated[FEED_ATOM] = renderAtom(entries, { app, site: config.app.site });
   }
   const { files, kept } = applyTextOverrides(dir, generated, overrides);
+  // Even with `fresh`, the old bundle's hashes say which files it generated and so may go.
+  // A `release.json` that can't be read names none: nothing is deleted.
+  const prior = options.fresh ? await readBundle(dir).catch(() => undefined) : previous;
+  const removed =
+    prior === undefined
+      ? []
+      : await staleFiles(dir, prior.fileHashes, Object.keys(files), {
+          keepEdited: !options.fresh,
+        });
+  const gone = new Set(removed);
 
   const bundle: ReleaseBundle = ReleaseBundle.parse({
     schemaVersion: 1,
@@ -274,7 +297,9 @@ export async function generate(options: GenerateOptions): Promise<GenerateResult
     genericLine,
     securityLine,
     outputs: outputsOf(Object.keys(files)),
-    fileHashes: previous?.fileHashes ?? {},
+    fileHashes: Object.fromEntries(
+      Object.entries(previous?.fileHashes ?? {}).filter(([rel]) => !gone.has(rel)),
+    ),
     overrides,
   });
 
@@ -283,9 +308,13 @@ export async function generate(options: GenerateOptions): Promise<GenerateResult
     tokens: model === undefined ? null : { byStage: budget.byStage(), total: budget.totals() },
     estimatedCost: model === undefined ? null : costOf(model, budget.byStage()),
   };
-  if (options.dryRun) return { bundle, dir, files: names, kept, written: false, ...usage };
+  if (options.dryRun) {
+    return { bundle, dir, files: names, kept, removed, written: false, ...usage };
+  }
   const saved = await writeBundle(dir, bundle, files);
-  return { bundle: saved, dir, files: names, kept, written: true, ...usage };
+  // After the new release.json is in place, so a failed write leaves the old bundle whole.
+  await removeStaleFiles(dir, removed);
+  return { bundle: saved, dir, files: names, kept, removed, written: true, ...usage };
 }
 
 /** The `outputs` record of `release.json` for the files this run produced. */
