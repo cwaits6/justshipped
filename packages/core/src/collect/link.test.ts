@@ -108,4 +108,27 @@ describe("linkChanges", () => {
     expect(changes[0]?.linked).toEqual([a.id, "issue:github:7"]);
     expect(covered.map((change) => change.id)).toEqual([a.id]);
   });
+
+  it("keeps a GitLab merge request as the listed change and covers its commits", () => {
+    const a = commit("a", "feat: show the current streak");
+    const b = commit("b", "fix: reset the streak after a missed day");
+    const mr = CollectedChange.parse({
+      id: "mr:gitlab:9",
+      source: "gitlab",
+      title: "feat: show streaks on the home screen",
+      url: "https://gitlab.example.com/example/pebble/-/merge_requests/9",
+      type: "feat",
+      linked: [a.id, b.id, "issue:gitlab:3"],
+    });
+
+    const { changes, covered } = linkChanges([a, mr, b]);
+
+    expect(changes.map((change) => change.id)).toEqual(["mr:gitlab:9"]);
+    expect(changes[0]?.linked).toEqual([a.id, b.id, "issue:gitlab:3"]);
+    expect(covered.map((change) => change.id)).toEqual([a.id, b.id]);
+    for (const change of covered) {
+      expect(change.linked).toEqual(["mr:gitlab:9"]);
+      expect(change.classification.excluded).toBe(true);
+    }
+  });
 });

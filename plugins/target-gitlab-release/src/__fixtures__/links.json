@@ -1,0 +1,16 @@
+[
+  {
+    "id": 41,
+    "name": "Pebble for Android",
+    "url": "https://pebble.example.com/downloads/pebble-1.4.0.apk",
+    "direct_asset_url": "https://pebble.example.com/downloads/pebble-1.4.0.apk",
+    "link_type": "other"
+  },
+  {
+    "id": 42,
+    "name": "Install guide",
+    "url": "https://pebble.example.com/docs/install",
+    "direct_asset_url": "https://pebble.example.com/docs/install",
+    "link_type": "runbook"
+  }
+]
