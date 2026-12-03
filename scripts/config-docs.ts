@@ -14,6 +14,7 @@ export interface JsonSchema {
   minimum?: number;
   maximum?: number;
   exclusiveMinimum?: number;
+  exclusiveMaximum?: number;
   minLength?: number;
   minItems?: number;
   additionalProperties?: JsonSchema | boolean;
@@ -38,6 +39,24 @@ function typeOf(schema: JsonSchema): string {
   return schema.type ?? "any";
 }
 
+/** A bound at the edge of the safe integers only says "an integer", so it is not a limit worth printing. */
+const bound = (value: number | undefined) =>
+  value !== undefined && Math.abs(value) < Number.MAX_SAFE_INTEGER ? value : undefined;
+
+function boundsOf(schema: JsonSchema): string {
+  const minimum = bound(schema.minimum);
+  const maximum = bound(schema.maximum);
+  if (minimum !== undefined && maximum !== undefined) return `${minimum} to ${maximum}`;
+  const exclusiveMinimum = bound(schema.exclusiveMinimum);
+  const exclusiveMaximum = bound(schema.exclusiveMaximum);
+  const parts: string[] = [];
+  if (minimum !== undefined) parts.push(`at least ${minimum}`);
+  else if (exclusiveMinimum !== undefined) parts.push(`more than ${exclusiveMinimum}`);
+  if (maximum !== undefined) parts.push(`at most ${maximum}`);
+  else if (exclusiveMaximum !== undefined) parts.push(`less than ${exclusiveMaximum}`);
+  return parts.join(", ");
+}
+
 function allowedOf(schema: JsonSchema, required: boolean): string {
   const value = schema.anyOf?.find((option) => option.type !== "null") ?? schema;
   const scalar = value.type === "array" && value.items ? value.items : value;
@@ -46,11 +65,8 @@ function allowedOf(schema: JsonSchema, required: boolean): string {
   if (scalar.enum) parts.push(scalar.enum.map((entry) => code(String(entry))).join(", "));
   if (scalar.format === "uri") parts.push("a URL");
   if (scalar.pattern) parts.push(`matches ${code(scalar.pattern)}`);
-  if (scalar.minimum !== undefined && scalar.maximum !== undefined) {
-    parts.push(`${scalar.minimum} to ${scalar.maximum}`);
-  } else if (scalar.exclusiveMinimum !== undefined) {
-    parts.push(`more than ${scalar.exclusiveMinimum}`);
-  }
+  const bounds = boundsOf(scalar);
+  if (bounds) parts.push(bounds);
   if (scalar.minLength === 1) parts.push("not empty");
   else if (scalar.minLength !== undefined) parts.push(`at least ${scalar.minLength} characters`);
   if (value.minItems !== undefined) parts.push(`at least ${value.minItems}`);

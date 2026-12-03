@@ -51,6 +51,29 @@ describe("config reference", () => {
     ]);
   });
 
+  it("prints every numeric bound a key declares", () => {
+    const limits: JsonSchema = {
+      type: "object",
+      properties: {
+        floor: { type: "integer", minimum: 1 },
+        ceiling: { type: "integer", maximum: 9 },
+        above: { type: "number", exclusiveMinimum: 0 },
+        below: { type: "number", exclusiveMaximum: 1 },
+        between: { type: "number", exclusiveMinimum: 0, maximum: 9 },
+        whole: { type: "integer", exclusiveMinimum: 0, maximum: Number.MAX_SAFE_INTEGER },
+      },
+    };
+    expect(configRows("limits", limits).map((row) => row.allowed)).toEqual([
+      "",
+      "at least 1",
+      "at most 9",
+      "more than 0",
+      "less than 1",
+      "more than 0, at most 9",
+      "more than 0",
+    ]);
+  });
+
   it("escapes a pipe inside a table cell", () => {
     expect(renderTable("app", small.properties?.app as JsonSchema)).toContain(
       "| `app.color` | string | | matches `^(a\\|b)$` |",

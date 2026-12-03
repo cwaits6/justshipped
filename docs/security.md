@@ -11,7 +11,7 @@ Commit messages, pull request bodies and tickets can be written by anyone who ca
 - Every generated text is checked before it is written: banned words, glossary terms, length limits, and technical leftovers such as commit hashes, file paths and issue numbers.
 - In the studio, collected text is shown as text; raw HTML is dropped and only `http(s)` links are made clickable.
 
-A person still reviews everything before it is public. That review is the last line of defense, and the tool is built so it always happens.
+A person should still review everything before it is public. That review is the last line of defense. The [preview flow](release-flow.md) gives it a stage of its own: the bundle waits on its branch until the release is published. [Single-shot mode](release-flow.md#single-shot-mode) generates and ships in one run and writes the Release body with no review stage in between, so there the review is yours to do afterwards. Social posts are only ever drafts either way.
 
 ## Drafts only
 

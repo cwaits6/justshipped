@@ -23,7 +23,7 @@ The text was written by a fake model with canned replies, so the bundle is the s
 
 ## Use it as a starting point
 
-Copy `justshipped.config.yaml` to the root of your repository, change the app name, site, voice and colors, and remove what you do not need. Every key is optional. Then:
+Copy `justshipped.config.yaml` to the root of your repository, change the app name, site, voice and colors, and remove what you do not need. The config points at two files of this example, `voice/1.4.0.md` and `templates/streak-card.tsx`: copy the `voice/` and `templates/` folders too, or remove `voice.examples` and `outputs.social.image_templates`. Every key is optional. Then:
 
 ```sh
 justshipped doctor

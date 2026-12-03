@@ -1,6 +1,6 @@
 # Studio
 
-The studio is a local web app for refining a bundle. It reads and writes the bundle folder with the same code as `justshipped generate`: there is no database, and nothing leaves your computer unless you publish to a target.
+The studio is a local web app for refining a bundle. It reads and writes the bundle folder with the same code as `justshipped generate`: there is no database, and the bundle stays on your computer. Two things send data out: writing a file again with a cloud model sends release information to that model (see [Security](security.md#what-is-sent-to-a-model)), and publishing sends the bundle to a target.
 
 ```sh
 justshipped studio          # http://127.0.0.1:4800
