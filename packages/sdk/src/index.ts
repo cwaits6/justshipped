@@ -4,4 +4,5 @@ export * from "./schemas/common.js";
 export * from "./schemas/config.js";
 export * from "./schemas/exec.js";
 export * from "./schemas/release.js";
+export * from "./schemas/webhook.js";
 export * from "./schemas/whats-new.js";

@@ -1,0 +1,23 @@
+{
+  "name": "@justshipped/plugin-source-gitea",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Source plugin that collects a release's merged pull requests from Gitea or Forgejo.",
+  "license": "Apache-2.0",
+  "type": "module",
+  "exports": {
+    ".": {
+      "source": "./src/index.ts",
+      "default": "./src/index.ts"
+    }
+  },
+  "dependencies": {
+    "@justshipped/sdk": "workspace:*",
+    "picomatch": "4.0.7",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@justshipped/core": "workspace:*",
+    "@types/picomatch": "4.0.3"
+  }
+}

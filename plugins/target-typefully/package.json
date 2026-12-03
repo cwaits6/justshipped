@@ -1,0 +1,18 @@
+{
+  "name": "@justshipped/plugin-target-typefully",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Target plugin that creates Typefully drafts from a release bundle's social posts.",
+  "license": "Apache-2.0",
+  "type": "module",
+  "exports": {
+    ".": {
+      "source": "./src/index.ts",
+      "default": "./src/index.ts"
+    }
+  },
+  "dependencies": {
+    "@justshipped/sdk": "workspace:*",
+    "zod": "4.6.7"
+  }
+}
