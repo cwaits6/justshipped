@@ -34,7 +34,7 @@ interface PluginBase<S extends z.ZodType> {
 
 interface Ctx {
   logger: Logger; // debug, info, warn, error
-  /** fetch with retry and backoff that honors 429 Retry-After. */
+  /** The fetch to use for every request, so tests can inject a recording one. It does not retry: handle 429 and other failures yourself. */
   fetch: typeof fetch;
   /** Reads an env var by name. Values must never be logged or written to a bundle. */
   env(name: string): string | undefined;
@@ -82,7 +82,7 @@ interface TargetPlugin<S> extends PluginBase<S> {
 Rules every plugin follows:
 
 - **Web-standard APIs and `node:` built-ins only**, so it runs on Node 22+ and on Bun.
-- **Use `ctx.fetch`**, never the global `fetch`: it retries, and it is what tests replace.
+- **Use `ctx.fetch`**, never the global `fetch`: it is what tests replace. It does not retry, so handle a `429` (and its `Retry-After`) yourself where a service rate-limits.
 - **Secrets by name.** A setting ending in `_env` holds the name of an environment variable; read the value with `ctx.env(name)` and never log it, return it, or write it anywhere.
 - **Collected text is untrusted.** Never execute it or build a command or path from it.
 - **`plan` sends nothing that changes anything.** It only says what `publish` would do.
