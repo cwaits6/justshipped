@@ -1,0 +1,46 @@
+# Release notes for an app that deploys on every merge to main, with no tags and no releases.
+#
+# Each run covers the changes since the last run. Where the last run ended is kept in a
+# marker ref on the remote (release.untagged.marker_ref, by default justshipped/<app>/last),
+# and the version is the date of the newest commit. With no release to write to, the bundle
+# is saved as a workflow artifact.
+name: Release notes
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: write # moving the marker ref
+
+concurrency:
+  group: release-notes
+  cancel-in-progress: false
+
+env:
+  # release.untagged.marker_ref with the app name filled in, under refs/.
+  MARKER_REF: refs/justshipped/Pebble/last
+
+jobs:
+  notes:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0 # the full history, so the range since the marker can be resolved
+      - name: Fetch the marker
+        # The first run has no marker yet and covers the whole history.
+        run: git fetch --quiet origin "+$MARKER_REF:$MARKER_REF" || true
+      - uses: cwaits6/justshipped@v1
+        with:
+          args: generate
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }} # optional: without a provider key the run is rules-only
+      - uses: actions/upload-artifact@v7
+        with:
+          name: release-notes
+          path: releases/
+      - name: Move the marker to this commit
+        run: |
+          git update-ref "$MARKER_REF" HEAD
+          git push --quiet origin "$MARKER_REF:$MARKER_REF"

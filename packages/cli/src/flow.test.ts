@@ -1,0 +1,480 @@
+// SPDX-License-Identifier: Apache-2.0
+import { existsSync } from "node:fs";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { createGitRunner, type GitRunner } from "@justshipped/core";
+import { isolatedGitEnv } from "@justshipped/core/testing";
+import { afterEach, describe, expect, it } from "vitest";
+import { type RunEnv, run } from "./run";
+
+const EVENTS = fileURLToPath(new URL("../../core/src/flow/fixtures/events/", import.meta.url));
+const NOW = new Date("2026-05-04T12:00:00.000Z");
+const REPO = "example/pebble";
+const BOT = "github-actions[bot]";
+const TOKEN = "pebble-test-token-value";
+const BRANCH = "justshipped/1.2.0";
+const TOOL_BRANCH = "release-please--branches--main--components--pebble";
+const EDIT = "Reminders now arrive in the evening, when you are most likely to forget.";
+const author = { name: "Pebble Maintainer", email: "maintainer@pebble.example.com" };
+
+const CONFIG = `app:
+  name: Pebble
+  site: https://pebble.example.com
+release:
+  tool: release-please
+sources:
+  - plugin: git
+  - plugin: github
+outputs:
+  social: { channels: [bluesky] }
+targets:
+  - plugin: github-release
+`;
+const TOOL_NOTES = `# Changelog
+
+## [1.2.0](https://github.com/example/pebble/compare/v1.1.0...v1.2.0) (2026-05-04)
+
+### Features
+
+* add streak reminders ([#12](https://github.com/example/pebble/issues/12))
+`;
+
+interface Comment {
+  id: number;
+  body: string;
+  user: { login: string };
+  html_url: string;
+}
+
+interface Sent {
+  method: string;
+  path: string;
+}
+
+/** An in-memory GitHub: one pull request's comments, commit lookups, and one release. */
+function fakeGitHub(pullsBySha: Map<string, unknown[]>) {
+  const requests: Sent[] = [];
+  const comments: Comment[] = [
+    // Someone else's comment that copies the marker must never be read or taken over.
+    {
+      id: 1,
+      body: "<!-- justshipped:preview -->\n- [x] Regenerate `changelog.md`",
+      user: { login: "mallory" },
+      html_url: "https://github.com/example/pebble/pull/41#issuecomment-1",
+    },
+  ];
+  const release = {
+    id: 7001,
+    html_url: "https://github.com/example/pebble/releases/tag/v1.2.0",
+    upload_url: `https://uploads.github.com/repos/${REPO}/releases/7001/assets{?name,label}`,
+    body: "## What's new\n\n- Streak reminders" as string | null,
+    assets: [] as { id: number; name: string }[],
+  };
+  const uploads: { name: string; bytes: number }[] = [];
+  const json = (value: unknown, status = 200) => Response.json(value, { status });
+
+  const fetch = (async (input: string | URL | Request, init?: RequestInit) => {
+    const url = new URL(input instanceof Request ? input.url : String(input));
+    const method = init?.method ?? "GET";
+    const headers = new Headers(init?.headers);
+    if (headers.get("authorization") !== `Bearer ${TOKEN}`) return json({}, 401);
+    const path = url.pathname.replace(`/repos/${REPO}`, "");
+    requests.push({ method, path });
+    const body =
+      typeof init?.body === "string" ? (JSON.parse(init.body) as { body: string }) : null;
+
+    const pulls = /^\/commits\/([0-9a-f]+)\/pulls$/.exec(path);
+    if (pulls) return json(pullsBySha.get(pulls[1] ?? "") ?? []);
+    if (path === "/issues/41/comments" && method === "GET") return json(comments);
+    if (path === "/issues/41/comments" && method === "POST" && body) {
+      const id = comments.length + 1;
+      const comment = {
+        id,
+        body: body.body,
+        user: { login: BOT },
+        html_url: `https://github.com/example/pebble/pull/41#issuecomment-${id}`,
+      };
+      comments.push(comment);
+      return json(comment, 201);
+    }
+    const edited = /^\/issues\/comments\/(\d+)$/.exec(path);
+    if (edited && method === "PATCH" && body) {
+      const comment = comments.find((candidate) => candidate.id === Number(edited[1]));
+      if (comment === undefined) return json({}, 404);
+      comment.body = body.body;
+      return json(comment);
+    }
+    if (path === "/releases/tags/v1.2.0") return json(release);
+    if (path === "/releases/7001" && method === "PATCH" && body) {
+      release.body = body.body;
+      return json(release);
+    }
+    if (path === "/releases/7001/assets" && method === "GET") return json(release.assets);
+    if (url.hostname === "uploads.github.com" && method === "POST") {
+      const asset = { id: 500 + uploads.length, name: url.searchParams.get("name") ?? "" };
+      uploads.push({
+        name: asset.name,
+        bytes: init?.body instanceof Uint8Array ? init.body.byteLength : 0,
+      });
+      release.assets.push(asset);
+      return json(asset, 201);
+    }
+    return json({}, 404);
+  }) as typeof globalThis.fetch;
+
+  return {
+    fetch,
+    requests,
+    comments,
+    release,
+    uploads,
+    ours: () => comments.filter((comment) => comment.user.login === BOT),
+    sent: (method: string, path: RegExp) =>
+      requests.filter((request) => request.method === method && path.test(request.path)),
+  };
+}
+
+interface World {
+  root: string;
+  work: string;
+  git: GitRunner;
+  remote: GitRunner;
+  gitEnv: NodeJS.ProcessEnv;
+  github: ReturnType<typeof fakeGitHub>;
+  previewEvent: string;
+  shipEvent: string;
+  cli: (args: string[]) => ReturnType<typeof run>;
+}
+
+const roots: string[] = [];
+afterEach(async () => {
+  for (const root of roots.splice(0)) await rm(root, { recursive: true, force: true });
+});
+
+/**
+ * The Pebble repository with a bare `origin`: v1.1.0 is out, two squash-merged pull requests
+ * follow, and release-please has pushed its release branch for 1.2.0.
+ */
+async function world(): Promise<World> {
+  const root = await mkdtemp(join(tmpdir(), "justshipped-cli-flow-"));
+  roots.push(root);
+  const gitEnv = await isolatedGitEnv(join(root, "home"));
+  const remoteDir = join(root, "remote.git");
+  const work = join(root, "work");
+  await mkdir(remoteDir);
+  await mkdir(work);
+  const remote = createGitRunner(remoteDir, gitEnv);
+  const git = createGitRunner(work, gitEnv);
+  await remote(["init", "--quiet", "--bare", "--template=", "--initial-branch=main"]);
+  await git(["init", "--quiet", "--template=", "--initial-branch=main"]);
+  await git(["config", "user.name", author.name]);
+  await git(["config", "user.email", author.email]);
+  await git(["config", "commit.gpgsign", "false"]);
+  await git(["config", "tag.gpgsign", "false"]);
+  await git(["remote", "add", "origin", remoteDir]);
+
+  const commit = async (subject: string, files: Record<string, string>) => {
+    for (const [path, text] of Object.entries(files)) await writeFile(join(work, path), text);
+    await git(["add", "--all"]);
+    await git(["commit", "--quiet", "-m", subject]);
+    return (await git(["rev-parse", "HEAD"])).trim();
+  };
+  await commit("feat: add habit streaks", {
+    "justshipped.config.yaml": CONFIG,
+    ".gitignore": "releases/\n",
+    "habits.ts": "streaks\n",
+  });
+  await git(["tag", "v1.1.0"]);
+  const reminders = await commit("feat: add streak reminders (#12)", {
+    "habits.ts": "reminders\n",
+  });
+  const restart = await commit("fix: keep reminders after a restart (#13)", {
+    "habits.ts": "reminders, kept\n",
+  });
+  await git(["switch", "--quiet", "--create", TOOL_BRANCH]);
+  const head = await commit("chore: release 1.2.0", { "CHANGELOG.md": TOOL_NOTES });
+  await git(["push", "--quiet", "origin", "main", TOOL_BRANCH, "v1.1.0"]);
+
+  const pull = (number: number, title: string) => ({
+    number,
+    title,
+    body: null,
+    html_url: `https://github.com/example/pebble/pull/${number}`,
+    merged_at: "2026-05-03T10:00:00Z",
+    user: { login: "river" },
+    labels: [],
+  });
+  const github = fakeGitHub(
+    new Map([
+      [reminders, [pull(12, "feat: add streak reminders")]],
+      [restart, [pull(13, "fix: keep reminders after a restart")]],
+    ]),
+  );
+
+  const payload = JSON.parse(
+    await readFile(join(EVENTS, "pull_request.release-please.json"), "utf8"),
+  );
+  payload.pull_request.head.sha = head;
+  payload.pull_request.merge_commit_sha = head;
+  const previewEvent = join(root, "pull_request.json");
+  await writeFile(previewEvent, JSON.stringify(payload));
+  const shipEvent = join(EVENTS, "release.published.json");
+
+  const values: Record<string, string> = { GITHUB_TOKEN: TOKEN, GITHUB_REPOSITORY: REPO };
+  const env: RunEnv = {
+    cwd: work,
+    now: () => NOW,
+    fetch: github.fetch,
+    getEnv: (name) => values[name],
+    git,
+  };
+  return {
+    root,
+    work,
+    git,
+    remote,
+    gitEnv,
+    github,
+    previewEvent,
+    shipEvent,
+    cli: (args) => run(args, env),
+  };
+}
+
+/** A workflow run starts from a checkout with no bundle folder in it. */
+function preview(w: World) {
+  return rm(join(w.work, "releases"), { recursive: true, force: true }).then(() =>
+    w.cli(["preview", "--event", w.previewEvent, "--event-name", "pull_request", "--no-ai"]),
+  );
+}
+
+const branchFile = (w: World, path: string) =>
+  w.remote(["show", `refs/heads/${BRANCH}:releases/1.2.0/${path}`]);
+const branchCommits = async (w: World) =>
+  Number((await w.remote(["rev-list", "--count", `refs/heads/${BRANCH}`])).trim());
+
+/** A person edits the changelog on the bundle branch from their own clone. */
+async function editOnBranch(w: World, name: string): Promise<void> {
+  const clone = join(w.root, name);
+  await createGitRunner(
+    w.root,
+    w.gitEnv,
+  )(["clone", "--quiet", "--branch", BRANCH, join(w.root, "remote.git"), clone]);
+  const git = createGitRunner(clone, w.gitEnv);
+  const file = join(clone, "releases", "1.2.0", "changelog.md");
+  await writeFile(file, `${await readFile(file, "utf8")}\n${EDIT}\n`);
+  await git([
+    "-c",
+    `user.name=${author.name}`,
+    "-c",
+    `user.email=${author.email}`,
+    "commit",
+    "--quiet",
+    "--all",
+    "-m",
+    "docs: say when reminders arrive",
+  ]);
+  await git(["push", "--quiet", "origin", BRANCH]);
+}
+
+describe("preview and ship", () => {
+  it("previews twice, keeps a person's edit, and ships it in the Release body", async () => {
+    const w = await world();
+
+    const first = await preview(w);
+    expect(first.stderr).toBe("");
+    expect(first.code).toBe(0);
+    expect(first.stdout).toContain(`Created ${BRANCH}`);
+    expect(first.stdout).toContain("Created the preview comment");
+    expect(await branchCommits(w)).toBe(1);
+    expect(w.github.sent("POST", /^\/issues\/41\/comments$/)).toHaveLength(1);
+    expect(w.github.ours()).toHaveLength(1);
+    const changelog = await branchFile(w, "changelog.md");
+    expect(changelog).toContain("Add streak reminders");
+    expect(w.github.ours()[0]?.body).toContain("## Release preview: Pebble 1.2.0");
+    expect(w.github.ours()[0]?.body).toContain("Add streak reminders");
+    // The outsider's ticked box was not honored, and the tool's branch is as it was.
+    expect(w.github.ours()[0]?.body).not.toContain("Regenerate");
+    expect(w.github.comments[0]?.user.login).toBe("mallory");
+
+    // Each pull request is listed once: the commit it covers is kept, out of every output.
+    const bundle = JSON.parse(await branchFile(w, "release.json"));
+    const byId = new Map<string, { classification: { excluded: boolean; rule?: string } }>(
+      bundle.changes.map((change: { id: string }) => [change.id, change]),
+    );
+    expect(byId.get("pr:github:12")?.classification.excluded).toBe(false);
+    expect(
+      bundle.changes.filter(
+        (change: { classification: { rule?: string } }) =>
+          change.classification.rule === "covered-by-pr",
+      ),
+    ).toHaveLength(2);
+    expect(changelog.match(/Add streak reminders/g)).toHaveLength(1);
+
+    await editOnBranch(w, "editor");
+    const second = await preview(w);
+    expect(second.stderr).toBe("");
+    expect(second.code).toBe(0);
+    expect(second.stdout).toContain(`Updated ${BRANCH}`);
+    expect(second.stdout).toContain("Updated the preview comment");
+    expect(second.stdout).toContain("Kept a person's edits in changelog.md");
+    expect(await branchCommits(w)).toBe(3);
+    expect(w.github.sent("POST", /^\/issues\/41\/comments$/)).toHaveLength(1);
+    expect(w.github.sent("PATCH", /^\/issues\/comments\/2$/)).toHaveLength(1);
+    expect(w.github.ours()).toHaveLength(1);
+    expect(await branchFile(w, "changelog.md")).toContain(EDIT);
+    expect(w.github.ours()[0]?.body).toContain("- [ ] Regenerate `changelog.md`");
+    expect(w.github.ours()[0]?.body).toContain(EDIT);
+
+    // release-please's PR is merged and the release published.
+    await w.git(["switch", "--quiet", "main"]);
+    await w.git(["merge", "--quiet", "--ff-only", TOOL_BRANCH]);
+    await w.git(["tag", "v1.2.0"]);
+    await w.git(["push", "--quiet", "origin", "main", "v1.2.0"]);
+    await rm(join(w.work, "releases"), { recursive: true, force: true });
+
+    const shipped = await w.cli([
+      "ship",
+      "--event",
+      w.shipEvent,
+      "--event-name",
+      "release",
+      "--no-ai",
+    ]);
+    expect(shipped.stderr).toBe("");
+    expect(shipped.code).toBe(0);
+    expect(shipped.stdout).toContain(`Took the bundle from ${BRANCH}`);
+    expect(shipped.stdout).toContain("https://github.com/example/pebble/releases/tag/v1.2.0");
+    expect(shipped.stdout).toContain(`Deleted ${BRANCH}`);
+
+    const body = w.github.release.body ?? "";
+    expect(w.github.sent("PATCH", /^\/releases\/7001$/)).toHaveLength(1);
+    expect(body).toContain("## What's new");
+    expect(body).toContain("<!-- justshipped:start -->");
+    expect(body).toContain("Add streak reminders");
+    expect(body).toContain(EDIT);
+    expect(w.github.uploads).toHaveLength(1);
+    expect(w.github.uploads[0]?.name).toBe("Pebble-1.2.0-bundle.zip");
+    expect(w.github.uploads[0]?.bytes).toBeGreaterThan(0);
+    expect((await w.remote(["for-each-ref", "refs/heads/justshipped"])).trim()).toBe("");
+    // The release tool's branch and the default branch were never written to.
+    expect((await w.remote(["rev-parse", `refs/heads/${TOOL_BRANCH}`])).trim()).toBe(
+      (await w.git(["rev-parse", TOOL_BRANCH])).trim(),
+    );
+
+    const published = JSON.parse(
+      await readFile(join(w.work, "releases", "1.2.0", "published.json"), "utf8"),
+    );
+    expect(published.targets["github-release"].links[0].url).toBe(w.github.release.html_url);
+    expect(published.targets["github-release"].publishedAt).toBe(NOW.toISOString());
+    for (const text of [first, second, shipped].flatMap((r) => [r.stdout, r.stderr])) {
+      expect(text).not.toContain(TOKEN);
+    }
+  });
+
+  it("writes a kept file again when its box is ticked in the comment", async () => {
+    const w = await world();
+    await preview(w);
+    await editOnBranch(w, "editor");
+    await preview(w);
+    const comment = w.github.ours()[0];
+    if (comment === undefined) throw new Error("no preview comment");
+    comment.body = comment.body.replace("- [ ] Regenerate", "- [x] Regenerate");
+
+    const third = await preview(w);
+    expect(third.code).toBe(0);
+    expect(third.stdout).toContain("Wrote changelog.md again");
+    expect(await branchFile(w, "changelog.md")).not.toContain(EDIT);
+    expect(comment.body).not.toContain("Regenerate");
+    expect(w.github.ours()).toHaveLength(1);
+  });
+
+  it("generates and ships in one run when there is no bundle branch", async () => {
+    const w = await world();
+    await w.git(["switch", "--quiet", "main"]);
+    await w.git(["merge", "--quiet", "--ff-only", TOOL_BRANCH]);
+    await w.git(["tag", "v1.2.0"]);
+
+    const shipped = await w.cli([
+      "ship",
+      "--event",
+      w.shipEvent,
+      "--event-name",
+      "release",
+      "--no-ai",
+      "--json",
+    ]);
+    expect(shipped.code).toBe(0);
+    expect(JSON.parse(shipped.stdout)).toMatchObject({
+      ran: true,
+      mode: "ship",
+      version: "1.2.0",
+      generated: true,
+      branchDeleted: false,
+      markerAdvanced: false,
+    });
+    expect(w.github.release.body).toContain("Add streak reminders");
+    expect(w.github.uploads).toHaveLength(1);
+  });
+
+  it("does nothing, and exits 0, for an event that is not part of the flow", async () => {
+    const w = await world();
+    const plain = join(EVENTS, "pull_request.plain.json");
+    const previewed = await w.cli(["preview", "--event", plain, "--event-name", "pull_request"]);
+    expect(previewed).toEqual({
+      code: 0,
+      stdout: "Nothing to do: The pull request is not a release PR.\n",
+      stderr: "",
+    });
+    const shipped = await w.cli(["ship", "--event", plain, "--event-name", "pull_request"]);
+    expect(shipped.code).toBe(0);
+    expect(shipped.stdout).toContain("Nothing to do");
+    expect(w.github.requests).toHaveLength(0);
+    expect((await w.remote(["for-each-ref", "refs/heads/justshipped"])).trim()).toBe("");
+  });
+
+  it("fails with the missing-credentials code when there is no token", async () => {
+    const w = await world();
+    const result = await run(
+      ["preview", "--event", w.previewEvent, "--event-name", "pull_request", "--no-ai"],
+      { cwd: w.work, now: () => NOW, fetch: w.github.fetch, getEnv: () => undefined, git: w.git },
+    );
+    expect(result.code).toBe(3);
+    expect(result.stderr).toContain("GITHUB_TOKEN");
+  });
+});
+
+describe("publish", () => {
+  it("plans without sending, then publishes and records the links", async () => {
+    const w = await world();
+    await w.git(["switch", "--quiet", "main"]);
+    await w.git(["merge", "--quiet", "--ff-only", TOOL_BRANCH]);
+    await w.git(["tag", "v1.2.0"]);
+    expect((await w.cli(["generate", "--no-ai"])).code).toBe(0);
+    const recorded = join(w.work, "releases", "1.2.0", "published.json");
+
+    const plan = await w.cli(["publish", "--to", "github-release", "--plan"]);
+    expect(plan.stderr).toBe("");
+    expect(plan.code).toBe(0);
+    expect(plan.stdout).toContain("Update the release example/pebble v1.2.0");
+    expect(plan.stdout).toContain("upload Pebble-1.2.0-bundle.zip (new)");
+    expect(existsSync(recorded)).toBe(false);
+    expect(w.github.sent("PATCH", /^\/releases\/7001$/)).toHaveLength(0);
+
+    const published = await w.cli(["publish"]);
+    expect(published.stderr).toBe("");
+    expect(published.code).toBe(0);
+    expect(published.stdout).toContain("https://github.com/example/pebble/releases/tag/v1.2.0");
+    expect(w.github.sent("PATCH", /^\/releases\/7001$/)).toHaveLength(1);
+    expect(JSON.parse(await readFile(recorded, "utf8"))).toMatchObject({
+      schemaVersion: 1,
+      targets: { "github-release": { ids: { release: "7001" } } },
+    });
+
+    const unknown = await w.cli(["publish", "--to", "pebble-nowhere"]);
+    expect(unknown.code).toBe(2);
+    expect(unknown.stderr).toContain("pebble-nowhere");
+  });
+});

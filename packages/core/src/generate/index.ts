@@ -1,11 +1,39 @@
 // SPDX-License-Identifier: Apache-2.0
+export {
+  type RestoreBundleOptions,
+  type RestoredBundle,
+  restoreBundleBranch,
+} from "./branch-read";
 export { type ChangelogInput, renderChangelog, SECTION_HEADINGS } from "./changelog";
-export { SourceError } from "./errors";
+export { type FindCommentOptions, findComment } from "./comment-read";
+export { MissingCredentialsError, SourceError, TargetError } from "./errors";
+export { readEvent, repoOf } from "./event";
 export { FEED_LENGTH, type FeedOptions, feedEntries } from "./feed";
 export { type Grouped, groupWithoutAi, itemTitle } from "./group";
+export { originRepo, repoFromEnv } from "./origin";
 export {
   collect,
   type GenerateOptions,
   type GenerateResult,
   generate,
 } from "./pipeline";
+export {
+  DEFAULT_BOT,
+  type FlowOptions,
+  type PreviewOptions,
+  type PreviewResult,
+  preview,
+} from "./preview";
+export {
+  PUBLISHED_JSON,
+  type PublishTargetsOptions,
+  publishTargets,
+  type TargetOutcome,
+} from "./publish";
+export {
+  GITHUB_RELEASE_TARGET,
+  githubReleaseDefaults,
+  type ShipOptions,
+  type ShipResult,
+  ship,
+} from "./ship";

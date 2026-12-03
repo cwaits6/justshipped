@@ -48,6 +48,8 @@ export interface OutputPromptInput {
   items: readonly WrittenItem[];
   genericLine: string | null;
   securityLine: string | null;
+  /** The release tool's own notes for this version. Untrusted. */
+  toolNotes?: string | undefined;
 }
 
 export function systemPrompt(): string {
@@ -86,6 +88,16 @@ export function voiceSection(voice: Voice, limit: number | undefined): string {
   return parts.join("\n");
 }
 
+/** The release tool's notes as their own data block, or nothing when there are none. */
+function toolNotesSection(toolNotes: string | undefined): string[] {
+  const text = toolNotes?.trim() ?? "";
+  if (text === "") return [];
+  return [
+    "The release tool's own notes for this version, as background only. They are written from commit messages: use them to understand the changes, never copy their wording, and add nothing to the output that the items do not support:",
+    dataBlock("release-tool-notes", text),
+  ];
+}
+
 function capBody(body: string | undefined): string | undefined {
   if (body === undefined) return undefined;
   const text = body.trim();
@@ -93,7 +105,11 @@ function capBody(body: string | undefined): string | undefined {
   return text.length > CHANGE_BODY_CAP ? `${text.slice(0, CHANGE_BODY_CAP)}…` : text;
 }
 
-export function itemsPrompt(voice: Voice, items: readonly ItemForWriting[]): string {
+export function itemsPrompt(
+  voice: Voice,
+  items: readonly ItemForWriting[],
+  toolNotes?: string,
+): string {
   return [
     "Output: item titles and summaries",
     "For each item, write a short plain-language title (a few words, no closing period) and a one or two sentence summary of what changed for the people who use the app. Each item lists the changes it was grouped from.",
@@ -113,6 +129,7 @@ export function itemsPrompt(voice: Voice, items: readonly ItemForWriting[]): str
         }),
       })),
     ),
+    ...toolNotesSection(toolNotes),
   ].join("\n\n");
 }
 
@@ -169,6 +186,7 @@ export function outputPrompt(output: Output, input: OutputPromptInput): string {
       })),
     ),
   ];
+  parts.push(...toolNotesSection(input.toolNotes));
   if (fixedLines.length > 0) {
     parts.push(
       "Fixed lines. When you mention anything beyond the items, use these lines word for word, each on its own line where there is room. Never reword them or add detail to them:",

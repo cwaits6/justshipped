@@ -53,6 +53,11 @@ export interface WriteInput {
   genericLine?: string | null;
   /** Defaults to `rules.security.line` when a security change is part of the release. */
   securityLine?: string | null;
+  /**
+   * The release tool's own notes for this version, as extra input for the model. Untrusted.
+   * The caller leaves them out when they could repeat a change that must stay hidden.
+   */
+  toolNotes?: string | undefined;
 }
 
 export interface WriteResult {
@@ -165,7 +170,7 @@ export async function writeRelease(input: WriteInput): Promise<WriteResult> {
     });
 
   if (session && forWriting.length > 0) {
-    const prompt = itemsPrompt(voice, forWriting);
+    const prompt = itemsPrompt(voice, forWriting, input.toolNotes);
     try {
       const first = await callModel(session, {
         stage: "write",
@@ -242,6 +247,7 @@ export async function writeRelease(input: WriteInput): Promise<WriteResult> {
       items: promptItems,
       genericLine,
       securityLine,
+      toolNotes: input.toolNotes,
     });
     let text: string;
     try {

@@ -1,0 +1,55 @@
+# Release notes for a repository that releases with Changesets.
+#
+# Preview: on the "Version Packages" pull request (branch changeset-release/<base>), the
+# version is read from the package.json that PR changes.
+# Ship: when the GitHub release is published (changesets/action with createGithubReleases).
+#
+# Changesets tags a package as <name>@<version>. Tell Just Shipped which tags are this app's
+# in justshipped.config.yaml, for example:
+#
+#   release:
+#     tag_pattern: pebble@*
+#
+# changesets/action must run with a personal access token or a GitHub App token: a pull
+# request or release created with the workflow's own GITHUB_TOKEN does not start other workflows.
+name: Release notes
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, edited]
+  release:
+    types: [published]
+
+permissions:
+  contents: write # the bundle branch, the Release body, and the bundle zip
+  pull-requests: write # the preview comment
+
+jobs:
+  preview:
+    if: >-
+      github.event_name == 'pull_request' &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      startsWith(github.head_ref, 'changeset-release/')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0 # the full history and tags, so the release range can be resolved
+      - uses: cwaits6/justshipped@v1
+        with:
+          args: preview
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }} # optional: without a provider key the run is rules-only
+
+  ship:
+    if: github.event_name == 'release'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: cwaits6/justshipped@v1
+        with:
+          args: ship
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}

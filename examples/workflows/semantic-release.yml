@@ -1,0 +1,67 @@
+# Release notes for a repository that releases with semantic-release.
+#
+# semantic-release has no release PR, so every pull request to the default branch gets a
+# preview of the release its merge would make. The version comes from a dry run.
+# Ship: when semantic-release publishes the GitHub release (@semantic-release/github).
+#
+# The release must be published with a personal access token or a GitHub App token: one
+# created with the workflow's own GITHUB_TOKEN does not start other workflows.
+name: Release notes
+
+on:
+  pull_request:
+    branches: [main]
+  release:
+    types: [published]
+
+permissions:
+  contents: write # the bundle branch, the Release body, and the bundle zip
+  pull-requests: write # the preview comment
+
+jobs:
+  preview:
+    # A fork's pull request gets a read-only token, so it has no preview.
+    if: >-
+      github.event_name == 'pull_request' &&
+      github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.head_ref }} # semantic-release needs a branch, not the merge commit
+          fetch-depth: 0 # the full history and tags, so the release range can be resolved
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - run: npm ci
+      - name: Work out the next version
+        id: next
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          HEAD_REF: ${{ github.head_ref }}
+        run: |
+          # The dry run treats the pull request's branch as a release branch and prints
+          # "The next release version is X.Y.Z". Nothing is tagged or published.
+          version="$(npx semantic-release --dry-run --no-ci --branches "$HEAD_REF" \
+            | sed -n 's/.*next release version is \([0-9][0-9A-Za-z.+-]*\).*/\1/p' | head -n 1)"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+      # With no version, the pull request releases nothing and there is nothing to preview.
+      - uses: cwaits6/justshipped@v1
+        if: steps.next.outputs.version != ''
+        with:
+          args: preview --version ${{ steps.next.outputs.version }}
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }} # optional: without a provider key the run is rules-only
+
+  ship:
+    if: github.event_name == 'release'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: cwaits6/justshipped@v1
+        with:
+          args: ship
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
