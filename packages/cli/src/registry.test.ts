@@ -67,6 +67,14 @@ describe("loadThirdParty", () => {
       { "index.js": TARGET.replace("export default", "export const plugin =") },
     );
     await pkg(
+      "justshipped-plugin-nested",
+      {
+        type: "module",
+        exports: { ".": { types: "./plugin.d.ts", import: { default: "./plugin.js" } } },
+      },
+      { "plugin.js": TARGET },
+    );
+    await pkg(
       "justshipped-plugin-empty",
       { type: "module", main: "index.js" },
       { "index.js": "export default 1;" },
@@ -81,13 +89,23 @@ describe("loadThirdParty", () => {
     await rm(cwd, { recursive: true, force: true });
   });
 
-  it.each(["justshipped-plugin-pebble", "@pebble/justshipped-notes"])(
+  it.each(["justshipped-plugin-pebble", "justshipped-plugin-nested", "@pebble/justshipped-notes"])(
     "imports %s from the project's node_modules",
     async (name) => {
       const plugin = await loadThirdParty(name, "target", { cwd, compiled: false });
       expect(plugin).toMatchObject({ id: "pebble-notes", kind: "target" });
     },
   );
+
+  it("finds an import-only package in a node_modules above the project", async () => {
+    const inner = join(cwd, "apps", "pebble");
+    await mkdir(inner, { recursive: true });
+    await writeFile(join(inner, "package.json"), "{}");
+    for (const name of ["justshipped-plugin-pebble", "justshipped-plugin-nested"]) {
+      const plugin = await loadThirdParty(name, "target", { cwd: inner, compiled: false });
+      expect(plugin).toMatchObject({ id: "pebble-notes", kind: "target" });
+    }
+  });
 
   it("refuses a plugin of the wrong kind, one with no plugin in it, and one that is not installed", async () => {
     const load = (name: string, kind: "source" | "target" = "target") =>

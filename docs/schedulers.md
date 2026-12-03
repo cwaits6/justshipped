@@ -41,11 +41,11 @@ Buffer takes images by public address only, so drafts carry images only when `im
 | Workspace uuid | `workspace`. It is the part of the address after `/mixpost/` when the workspace is open |
 | Account id per network | `channels`, bundle channel to the account's numeric id |
 
-The plugin calls `<host>/api/<workspace>/posts`. The same root lists accounts with their ids:
+The plugin calls `<host>/api/<workspace>/posts`. The same root lists accounts with their ids; put your workspace uuid in place of `0d9c8f4e-pebble`:
 
 ```sh
 curl -H "Authorization: Bearer $MIXPOST_API_KEY" -H "Accept: application/json" \
-  https://mixpost.pebble.example.com/mixpost/api/<workspace>/accounts
+  "https://mixpost.pebble.example.com/mixpost/api/0d9c8f4e-pebble/accounts"
 ```
 
 ```yaml

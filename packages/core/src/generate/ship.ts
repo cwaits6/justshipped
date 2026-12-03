@@ -106,6 +106,7 @@ export async function ship(options: ShipOptions): Promise<ShipResult> {
   if (restored !== undefined) {
     // No regeneration: an edit made after the last preview is what ships.
     bundle = await readBundle(dir);
+    untaggedTo = await checkpointMarker(git, restored.tip);
   } else {
     const made = await generate({
       ...options,
@@ -116,7 +117,9 @@ export async function ship(options: ShipOptions): Promise<ShipResult> {
       fresh: false,
     });
     ({ dir, bundle } = made);
-    if (made.range.mode === "untagged") untaggedTo = made.range.to;
+    if (made.range.mode === "untagged") {
+      untaggedTo = (await git(["rev-parse", "--verify", `${made.range.to}^{commit}`])).trim();
+    }
   }
 
   const ctx: Ctx = {
@@ -157,7 +160,11 @@ export async function ship(options: ShipOptions): Promise<ShipResult> {
         git,
         dir,
         branch,
-        message: `chore(release): record what shipped of ${version}`,
+        // The bundle does not say where the marker goes, and the run that finishes this
+        // ship restores the bundle instead of generating it.
+        message: `chore(release): record what shipped of ${version}${
+          untaggedTo === undefined ? "" : `\n\n${MARKER_TRAILER}: ${untaggedTo}`
+        }`,
         author: botIdentity(DEFAULT_BOT),
         expectedTip: restored?.tip ?? null,
       }).catch((pushError: unknown) => {
@@ -194,6 +201,24 @@ export async function ship(options: ShipOptions): Promise<ShipResult> {
     branchDeleted,
     markerAdvanced,
   };
+}
+
+const MARKER_TRAILER = "Justshipped-Marker";
+
+/**
+ * The commit a failed ship of an untagged release said the marker moves to, read from the
+ * trailer its commit left on the bundle branch. The newest one wins.
+ */
+async function checkpointMarker(git: GitRunner, tip: string): Promise<string | undefined> {
+  const trailers = await git([
+    "log",
+    `--format=%(trailers:key=${MARKER_TRAILER},valueonly)`,
+    tip,
+  ]).catch(() => "");
+  return trailers
+    .split("\n")
+    .map((line) => line.trim())
+    .find((line) => /^[0-9a-f]{40,64}$/.test(line));
 }
 
 async function exists(path: string): Promise<boolean> {

@@ -328,6 +328,14 @@ describe("generate across forges and tickets", () => {
       { plugin: "gitea", repo: "example/pebble", host: "https://git.pebble.example.com" },
       { plugin: "gitea", repo: "example/pebble", host: "https://forge.pebble.example.com" },
     ]);
+    await run("https://git.pebble.example.com:8443/example/pebble.git", {}, [
+      { plugin: "gitlab" },
+      { plugin: "gitea" },
+    ]);
+    expect(JSON.parse(JSON.stringify(seen))).toEqual([
+      { plugin: "gitlab", project: "example/pebble", host: "https://git.pebble.example.com:8443" },
+      { plugin: "gitea", repo: "example/pebble", host: "https://git.pebble.example.com:8443" },
+    ]);
   });
 
   it("never guesses the host of an entry that names its own project or repo", async () => {

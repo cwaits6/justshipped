@@ -530,6 +530,36 @@ describe("preview and ship", () => {
     },
   );
 
+  it("moves the marker of an untagged release when a failed ship is finished by a later run", async () => {
+    const w = await world();
+    await w.git(["tag", "--delete", "v1.1.0"]);
+    await w.remote(["tag", "--delete", "v1.1.0"]);
+    const released = (await w.git(["rev-parse", "HEAD"])).trim();
+    const ship = async () => {
+      await rm(join(w.work, "releases"), { recursive: true, force: true });
+      return w.cli(["ship", "--event", w.shipEvent, "--event-name", "release", "--no-ai"]);
+    };
+    const marker = () => w.remote(["for-each-ref", "--format=%(objectname)", "refs/justshipped"]);
+    // A folder inside the bundle is refused by the folder target.
+    const inside = "  - plugin: folder\n    id: inside\n    path: releases/1.2.0/copy\n";
+    const config = join(w.work, "justshipped.config.yaml");
+    await writeFile(config, CONFIG + inside);
+
+    const failed = await ship();
+    expect(failed.code).not.toBe(0);
+    expect((await marker()).trim()).toBe("");
+
+    await writeFile(config, CONFIG);
+    // The branch moved on since: the marker still goes to the commit the bundle covers.
+    await w.git(["commit", "--quiet", "--allow-empty", "-m", "feat: add habit notes"]);
+    const shipped = await ship();
+    expect(shipped.stderr).toBe("");
+    expect(shipped.code).toBe(0);
+    expect(shipped.stdout).toContain("Took the bundle from");
+    expect(shipped.stdout).toContain('Moved the "since last run" marker');
+    expect((await marker()).trim()).toBe(released);
+  });
+
   it("refuses a pull request target that would commit to the bundle branch", async () => {
     const w = await world();
     const ship = () =>

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import { describe, expect, it } from "vitest";
 import type { GitRunner } from "../flow";
-import { originRemote, originRepo, repoFromEnv } from "./origin";
+import { originAddress, originRemote, originRepo, repoFromEnv } from "./origin";
 
 const remote =
   (url: string): GitRunner =>
@@ -42,6 +42,20 @@ describe("originRemote", () => {
       repo: "example/pebble",
     });
     expect(await originRemote(remote("https://gitlab.com/example/../pebble"))).toBeUndefined();
+  });
+
+  it.each([
+    [
+      "https://git.pebble.example.com:8443/example/pebble.git",
+      "https://git.pebble.example.com:8443",
+    ],
+    ["https://git.pebble.example.com/example/pebble.git", "https://git.pebble.example.com"],
+    // An ssh port is not where the web address answers.
+    ["ssh://git@git.pebble.example.com:2222/example/pebble.git", "https://git.pebble.example.com"],
+    ["git@git.pebble.example.com:example/pebble.git", "https://git.pebble.example.com"],
+  ])("expects the forge behind %s at %s", async (url, address) => {
+    const origin = await originRemote(remote(url));
+    expect(origin && originAddress(origin)).toBe(address);
   });
 });
 

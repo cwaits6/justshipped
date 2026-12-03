@@ -290,6 +290,7 @@ describe("gitlabSource", () => {
       expect(gitlabSource.settings.safeParse({ project }).success).toBe(true);
     }
     for (const host of [
+      "not-a-url",
       "http://gitlab.com",
       "https://gitlab.com?x=1",
       "https://gitlab.com#x",

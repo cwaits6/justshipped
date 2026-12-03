@@ -416,6 +416,7 @@ describe("githubReleaseTarget", () => {
       "https://api.github.com?",
       "https://api.github.com#",
       "file:///etc",
+      "not-a-url",
     ]) {
       expect(
         githubReleaseTarget.settings.safeParse({ repo: "example/pebble", api_url }).success,

@@ -52,7 +52,7 @@ import { renderChangelog } from "./changelog";
 import { SourceError } from "./errors";
 import { feedEntries } from "./feed";
 import { groupWithoutAi } from "./group";
-import { type Origin, originRemote, repoFromEnv } from "./origin";
+import { type Origin, originAddress, originRemote, repoFromEnv } from "./origin";
 import { readChangelogTemplate } from "./template";
 
 const CHANGELOG = "changelog.md";
@@ -418,7 +418,7 @@ async function resolveSources(
     const project = (inGitLabCi ? env("CI_PROJECT_PATH") : undefined) || remote?.path;
     const host =
       (inGitLabCi ? env("CI_SERVER_URL") : undefined) ||
-      (remote === undefined || remote.host === GITLAB_HOST ? undefined : `https://${remote.host}`);
+      (remote === undefined || remote.host === GITLAB_HOST ? undefined : originAddress(remote));
     return { ...(project ? { project } : {}), ...(host ? { host } : {}) };
   };
   const gitea = (): Record<string, unknown> => {
@@ -426,7 +426,7 @@ async function resolveSources(
     const repo = (inGiteaActions ? repoFromEnv(env) : undefined) ?? remote?.repo;
     const host =
       (inGiteaActions ? env("GITHUB_SERVER_URL") : undefined) ||
-      (remote === undefined ? undefined : `https://${remote.host}`);
+      (remote === undefined ? undefined : originAddress(remote));
     return { ...(repo ? { repo } : {}), ...(host ? { host } : {}) };
   };
 

@@ -251,6 +251,7 @@ describe("githubSource", () => {
       "https://user@api.github.com",
       "https://:pass@api.github.com",
       "file:///etc",
+      "not-a-url",
     ]) {
       expect(githubSource.settings.safeParse({ repo: "example/pebble", api_url }).success).toBe(
         false,

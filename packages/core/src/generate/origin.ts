@@ -5,6 +5,8 @@ const REPO = /^[\w.-]+\/[\w.-]+$/;
 
 export interface Origin {
   host: string;
+  /** The port of an `https` origin that names one. An ssh port says nothing about the web address. */
+  port?: string;
   /** `owner/name`, or `undefined` when the path has more parts (a GitLab subgroup). */
   repo?: string;
   /** The whole path: two or more parts. */
@@ -21,12 +23,23 @@ export async function originRemote(git: GitRunner): Promise<Origin | undefined> 
   }
   // `git@host:owner/name.git`, or a URL with a scheme (https, ssh, git).
   const match =
-    /^[\w.-]+@([\w.-]+):(.+)$/.exec(url) ??
-    /^[a-z+]+:\/\/(?:[^@/]+@)?([^/:]+)(?::\d+)?\/(.+)$/i.exec(url);
-  const host = match?.[1];
-  const path = match?.[2]?.replace(/\/+$/, "").replace(/\.git$/, "");
+    /^()[\w.-]+@([\w.-]+)():(.+)$/.exec(url) ??
+    /^([a-z+]+):\/\/(?:[^@/]+@)?([^/:]+)(?::(\d+))?\/(.+)$/i.exec(url);
+  const host = match?.[2];
+  const port = match?.[1]?.toLowerCase() === "https" ? match[3] : undefined;
+  const path = match?.[4]?.replace(/\/+$/, "").replace(/\.git$/, "");
   if (host === undefined || path === undefined || !isPath(path)) return undefined;
-  return { host: host.toLowerCase(), path, ...(isRepo(path) ? { repo: path } : {}) };
+  return {
+    host: host.toLowerCase(),
+    ...(port ? { port } : {}),
+    path,
+    ...(isRepo(path) ? { repo: path } : {}),
+  };
+}
+
+/** Where the forge behind `origin` is expected to answer: https on its host, and its https port. */
+export function originAddress(origin: Origin): string {
+  return `https://${origin.host}${origin.port === undefined ? "" : `:${origin.port}`}`;
 }
 
 /** The `origin` remote's host and `owner/name`, or `undefined` when there is none to read. */

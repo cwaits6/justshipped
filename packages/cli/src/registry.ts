@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import { readFile, realpath } from "node:fs/promises";
 import { createRequire } from "node:module";
-import { isAbsolute, join, relative, resolve, sep } from "node:path";
+import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { pathToFileURL } from "node:url";
 import type { LoadPlugin } from "@justshipped/core";
 import { agentCliModel } from "@justshipped/plugin-model-agent-cli";
@@ -126,6 +126,37 @@ function isObject(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null;
 }
 
+/** The nearest `node_modules/<name>` at or above `cwd`, as Node looks a package up. */
+async function installedPackage(
+  name: string,
+  cwd: string,
+): Promise<{ root: string; manifest: unknown }> {
+  for (let dir = resolve(cwd); ; dir = dirname(dir)) {
+    const root = join(dir, "node_modules", name);
+    const text = await readFile(join(root, "package.json"), "utf8").catch(() => undefined);
+    if (text !== undefined) return { root: await realpath(root), manifest: JSON.parse(text) };
+    if (dirname(dir) === dir) throw new Error("The package is not installed");
+  }
+}
+
+const IMPORT_CONDITIONS = new Set(["import", "node", "default"]);
+
+/** The file an `exports` value names for `import`: the first condition that applies, nested or not. */
+function importTarget(value: unknown): string | undefined {
+  if (typeof value === "string") return value;
+  if (!isObject(value)) return undefined;
+  const candidates = Array.isArray(value)
+    ? value
+    : Object.entries(value).flatMap(([condition, target]) =>
+        IMPORT_CONDITIONS.has(condition) ? [target] : [],
+      );
+  for (const candidate of candidates) {
+    const found = importTarget(candidate);
+    if (found !== undefined) return found;
+  }
+  return undefined;
+}
+
 /** The file a package's main entry names, which must lie inside the package. */
 async function entryFile(name: string, cwd: string): Promise<string> {
   try {
@@ -133,12 +164,11 @@ async function entryFile(name: string, cwd: string): Promise<string> {
   } catch {
     // A package with only an `import` export condition has nothing for `require` to resolve.
   }
-  const root = await realpath(join(cwd, "node_modules", name));
-  const manifest: unknown = JSON.parse(await readFile(join(root, "package.json"), "utf8"));
+  const { root, manifest } = await installedPackage(name, cwd);
   const pkg = isObject(manifest) ? manifest : {};
   const main = isObject(pkg.exports) && "." in pkg.exports ? pkg.exports["."] : pkg.exports;
   const entry =
-    [isObject(main) ? (main.import ?? main.default) : main, pkg.module, pkg.main].find(
+    [importTarget(main), pkg.module, pkg.main].find(
       (value): value is string => typeof value === "string",
     ) ?? "index.js";
   const file = await realpath(resolve(root, entry));
