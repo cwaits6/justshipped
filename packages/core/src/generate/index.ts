@@ -37,6 +37,13 @@ export {
   withoutSecrets,
 } from "./publish";
 export {
+  assignScreenshots,
+  type CapturedScreenshots,
+  type CaptureScreenshotsInput,
+  captureScreenshots,
+  MAX_SCREENSHOTS,
+} from "./screenshots";
+export {
   GITHUB_RELEASE_TARGET,
   githubReleaseDefaults,
   githubReleaseDefaultsById,

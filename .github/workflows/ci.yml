@@ -146,8 +146,8 @@ jobs:
       # Opens the studio from the built CLI in Chromium, moves a card, reads release.json.
       - run: node node_modules/vitest/vitest.mjs run --config packages/cli/src/e2e/vitest.config.ts
 
-  docs:
-    name: Docs quick start
+  screenshot-capture:
+    name: Screenshot capture (browser)
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -161,10 +161,10 @@ jobs:
         with:
           node-version: 24
       - run: bun install --frozen-lockfile
-      - run: bun run build
-      # Runs the commands the README and docs/getting-started.md mark as tested, with the built
-      # Node bundle (what npx runs), in a fresh fixture repository.
-      - run: node node_modules/vitest/vitest.mjs run --config scripts/docs.vitest.config.ts
+      - run: bunx playwright-core install --with-deps chromium
+        working-directory: plugins/renderer-playwright
+      # Logs in on a local static server and captures one route with the screenshot renderer.
+      - run: node node_modules/vitest/vitest.mjs run --config plugins/renderer-playwright/src/e2e/vitest.config.ts
 
   install-script:
     name: Install script and workflows
@@ -254,3 +254,23 @@ jobs:
           BASE: ${{ github.event.pull_request.base.sha }}
           HEAD: ${{ github.event.pull_request.head.sha }}
         run: bun scripts/check-conventional.ts --range "$BASE..$HEAD"
+
+  docs:
+    name: Docs quick start
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: 1.4.4
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+      - run: bun install --frozen-lockfile
+      - run: bun run build
+      # Runs the commands the README and docs/getting-started.md mark as tested, with the built
+      # Node bundle (what npx runs), in a fresh fixture repository.
+      - run: node node_modules/vitest/vitest.mjs run --config scripts/docs.vitest.config.ts

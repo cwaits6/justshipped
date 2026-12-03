@@ -91,6 +91,7 @@ export async function renderCommand(
         signal: new AbortController().signal,
         logger: { debug() {}, info() {}, warn, error: warn },
       },
+      warn,
     });
   } catch (error) {
     const failed = fail(exitCodeOf(error), messageOf(error));

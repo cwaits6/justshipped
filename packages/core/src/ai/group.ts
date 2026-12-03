@@ -20,7 +20,14 @@ export interface AiGrouped extends Grouped {
 
 const GroupReply = z.object({
   groups: z.array(
-    z.object({ changeIds: z.array(z.string()), kind: ItemKind, importance: Importance }),
+    z.object({
+      changeIds: z.array(z.string()),
+      kind: ItemKind,
+      importance: Importance,
+      // A default keeps the key required in the schema a provider is sent (some refuse an
+      // optional key) while a reply without it still parses.
+      screenshot: z.object({ route: z.string() }).nullable().default(null),
+    }),
   ),
 });
 
@@ -29,6 +36,7 @@ const SYSTEM = [
   "Changes that describe one user-visible feature or fix belong in one group; a change that stands alone is a group of one.",
   "Put every change id in exactly one group.",
   'Give each group a kind ("new", "improved" or "fixed") and an importance from 1 (barely noticeable) to 5 (the headline of the release).',
+  'Set "screenshot" to null, except for a group of importance 3 or higher whose changes clearly name one page of the app\'s UI: then set its "route" to that page\'s URL path, starting with "/".',
   UNTRUSTED_NOTICE,
 ].join("\n");
 
@@ -74,14 +82,19 @@ export async function groupWithAi(
   const position = new Map(listed.map((change, index) => [change.id, index]));
   const byId = new Map(listed.map((change) => [change.id, change]));
   const placed = new Set<string>();
-  const drafts: { ids: string[]; kind: Item["kind"]; importance: number }[] = [];
+  const drafts: { ids: string[]; kind: Item["kind"]; importance: number; route?: string }[] = [];
   for (const group of groups) {
     const ids = [...new Set(group.changeIds)].filter((id) => byId.has(id) && !placed.has(id));
     if (ids.length === 0) continue;
     for (const id of ids) placed.add(id);
     // Collected order, so the item id does not depend on the order the model listed members in.
     ids.sort((a, b) => (position.get(a) ?? 0) - (position.get(b) ?? 0));
-    drafts.push({ ids, kind: group.kind, importance: group.importance });
+    drafts.push({
+      ids,
+      kind: group.kind,
+      importance: group.importance,
+      ...(group.screenshot ? { route: group.screenshot.route } : {}),
+    });
   }
   for (const change of listed) {
     if (placed.has(change.id)) continue;
@@ -91,7 +104,7 @@ export async function groupWithAi(
   drafts.sort((a, b) => (position.get(a.ids[0] ?? "") ?? 0) - (position.get(b.ids[0] ?? "") ?? 0));
 
   const itemIdOf = new Map<string, string>();
-  const items = drafts.map(({ ids, kind, importance }): Item => {
+  const items = drafts.map(({ ids, kind, importance, route }): Item => {
     const first = byId.get(ids[0] ?? "") as Change;
     const id = `item:${first.id}`;
     for (const changeId of ids) itemIdOf.set(changeId, id);
@@ -103,6 +116,8 @@ export async function groupWithAi(
       importance,
       audience: first.classification.audience,
       changeIds: ids,
+      // Checked again by `assignScreenshots`, whatever the model says.
+      ...(route === undefined ? {} : { screenshot: { route } }),
     };
   });
   items.sort(compareItems);
