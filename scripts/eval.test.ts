@@ -1,0 +1,227 @@
+// SPDX-License-Identifier: Apache-2.0
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { describe, expect, it } from "vitest";
+import { parse } from "yaml";
+import {
+  DEFAULT_PROVIDER,
+  type EvalDeps,
+  EvalRepo,
+  EvalSet,
+  formatPlan,
+  generateEnv,
+  loadEvalSet,
+  plan,
+  runEval,
+} from "./eval";
+
+const root = fileURLToPath(new URL("..", import.meta.url));
+const set = loadEvalSet(join(root, "eval", "repos.yaml"));
+
+const pebble = {
+  name: "pebble",
+  url: "https://git.example.com/example/pebble",
+  license: "MIT",
+  shape: "squash merges",
+  from: "v1.1.0",
+  to: "v1.2.0",
+  note: "The invented habit tracker.",
+};
+const options = {
+  provider: DEFAULT_PROVIDER,
+  cacheDir: "/cache",
+  outDir: "/out",
+  only: [],
+  noAi: false,
+};
+const pebbleSet = (count = 8): EvalSet =>
+  EvalSet.parse({
+    voice: { tone: "friendly" },
+    repos: Array.from({ length: count }, (_, i) => ({ ...pebble, name: `pebble-${i}` })),
+  });
+
+describe("the pinned eval set", () => {
+  it("has 8 to 12 uniquely named repositories, each pinned at both ends with a license and a note", () => {
+    expect(set.repos.length).toBeGreaterThanOrEqual(8);
+    expect(set.repos.length).toBeLessThanOrEqual(12);
+    expect(new Set(set.repos.map((r) => r.name)).size).toBe(set.repos.length);
+    for (const repo of set.repos) {
+      expect(repo.from).not.toBe(repo.to);
+      expect(repo.license).not.toBe("");
+      expect(repo.note.length).toBeGreaterThan(20);
+      expect(repo.url.startsWith("https://")).toBe(true);
+    }
+  });
+
+  it("covers monorepo tags, a pre-release and an untagged commit range", () => {
+    const shapes = set.repos.map((r) => r.shape).join("\n");
+    expect(shapes).toMatch(/squash/);
+    expect(shapes).toMatch(/merge commits/);
+    expect(shapes).toMatch(/monorepo/);
+    expect(shapes).toMatch(/pre-release/);
+    expect(set.repos.some((r) => r.depth !== undefined)).toBe(true);
+  });
+});
+
+describe("EvalRepo", () => {
+  it("accepts tags and a commit range with a depth", () => {
+    expect(EvalRepo.safeParse(pebble).success).toBe(true);
+    expect(EvalRepo.safeParse({ ...pebble, from: "web@1.1.0", to: "web@1.2.0" }).success).toBe(
+      true,
+    );
+    const range = { ...pebble, from: "a".repeat(40), to: "b".repeat(40) };
+    expect(EvalRepo.safeParse({ ...range, depth: 30 }).success).toBe(true);
+    expect(EvalRepo.safeParse(range).success).toBe(false);
+    expect(EvalRepo.safeParse({ ...pebble, depth: 30 }).success).toBe(false);
+  });
+
+  it.each([
+    ["a ref that looks like an option", { from: "--upload-pack=x" }],
+    ["a ref holding a range", { to: "v1.0.0..v1.2.0" }],
+    ["a ref with a space", { to: "v1.2.0 x" }],
+    ["a URL that is not https", { url: "git@git.example.com:example/pebble" }],
+    ["an http URL", { url: "http://git.example.com/example/pebble" }],
+    ["a name that is a path", { name: "../pebble" }],
+    ["an unknown key", { branch: "main" }],
+  ])("rejects %s", (_, change) => {
+    expect(EvalRepo.safeParse({ ...pebble, ...change }).success).toBe(false);
+  });
+
+  it("rejects a set with a repeated name or too few repositories", () => {
+    expect(EvalSet.safeParse({ repos: Array(8).fill(pebble) }).success).toBe(false);
+    expect(EvalSet.safeParse({ repos: [pebble] }).success).toBe(false);
+  });
+});
+
+describe("plan", () => {
+  it("gives one step per repository, with the provider, the range and the bundle folder", () => {
+    const steps = plan(pebbleSet(), options);
+    expect(steps).toHaveLength(8);
+    const step = steps[0];
+    expect(step?.range).toBe("v1.1.0..v1.2.0");
+    expect(step?.provider).toBe("claude-code");
+    expect(step?.cloneDir).toBe("/cache/pebble-0");
+    expect(step?.config).toMatchObject({
+      voice: { tone: "friendly" },
+      model: { provider: "claude-code" },
+      outputs: { bundle_dir: "/out/pebble-0", email: true },
+    });
+  });
+
+  it("uses claude-code for every repository in the real set by default", () => {
+    for (const step of plan(set, options)) {
+      expect(step.config.model).toEqual({ provider: "claude-code" });
+    }
+  });
+
+  it("keeps only the named repositories and refuses an unknown name", () => {
+    expect(plan(pebbleSet(), { ...options, only: ["pebble-3"] }).map((s) => s.name)).toEqual([
+      "pebble-3",
+    ]);
+    expect(() => plan(pebbleSet(), { ...options, only: ["pebble-web"] })).toThrow(/pebble-web/);
+  });
+
+  it("prints every repository of the plan", () => {
+    const text = formatPlan(plan(pebbleSet(), options));
+    expect(text).toContain("Would run 8 repositories");
+    expect(text).toContain("https://git.example.com/example/pebble -> /cache/pebble-7");
+    expect(text).toContain("v1.1.0..v1.2.0  (provider claude-code)");
+  });
+});
+
+describe("generateEnv", () => {
+  const env = { PATH: "/bin", ANTHROPIC_API_KEY: "x", ANTHROPIC_AUTH_TOKEN: "y" };
+
+  it("passes no API credential on to the local agent CLI", () => {
+    expect(generateEnv(env, "claude-code")).toEqual({ PATH: "/bin" });
+  });
+
+  it("leaves the environment alone for a keyed provider", () => {
+    expect(generateEnv(env, "anthropic")).toEqual(env);
+  });
+});
+
+describe("runEval", () => {
+  it("runs git and the CLI from argv arrays, records the run, and carries on after a failure", async () => {
+    const temp = mkdtempSync(join(tmpdir(), "justshipped-eval-test-"));
+    try {
+      const calls: { command: string; args: string[]; cwd: string }[] = [];
+      const logs: string[] = [];
+      let config: unknown;
+      const deps: EvalDeps = {
+        async run(command, args, { cwd }) {
+          calls.push({ command, args, cwd });
+          if (command === "cli") config = parse(readFileSync(args.at(-1) as string, "utf8"));
+          return cwd.endsWith("pebble-0") && args[0] === "fetch" ? 128 : 0;
+        },
+        log: (line) => logs.push(line),
+        env: {},
+        cli: { command: "cli", args: ["main.ts"] },
+      };
+      const steps = plan(pebbleSet(), {
+        ...options,
+        cacheDir: join(temp, "cache"),
+        outDir: join(temp, "out"),
+        only: ["pebble-0", "pebble-1"],
+      });
+
+      expect(await runEval(steps, deps)).toEqual(["pebble-0"]);
+
+      const second = calls.filter((c) => c.cwd === join(temp, "cache", "pebble-1"));
+      expect(second.map((c) => [c.command, c.args[0]])).toEqual([
+        ["git", "init"],
+        ["git", "config"],
+        ["git", "fetch"],
+        ["git", "fetch"],
+        ["git", "fetch"],
+        ["git", "checkout"],
+        ["cli", "main.ts"],
+      ]);
+      expect(second[2]?.args).toContain("--shallow-exclude=v1.1.0");
+      expect(second.at(-1)?.args.slice(0, 4)).toEqual([
+        "main.ts",
+        "generate",
+        "v1.1.0..v1.2.0",
+        "--config",
+      ]);
+      expect(config).toMatchObject({
+        model: { provider: "claude-code" },
+        outputs: { bundle_dir: join(temp, "out", "pebble-1") },
+      });
+      expect(JSON.parse(readFileSync(join(temp, "out", "pebble-1", "eval.json"), "utf8"))).toEqual({
+        name: "pebble-1",
+        url: pebble.url,
+        from: "v1.1.0",
+        to: "v1.2.0",
+        provider: "claude-code",
+        voice: { tone: "friendly" },
+      });
+      expect(existsSync(join(temp, "out", "pebble-0"))).toBe(false);
+      expect(logs.join("\n")).toContain("failed: git fetch exited with code 128");
+    } finally {
+      rmSync(temp, { recursive: true, force: true });
+    }
+  });
+});
+
+describe("CI", () => {
+  it("never runs the eval or the judge script", () => {
+    const files = [
+      ...readdirSync(join(root, ".github", "workflows")).map((f) =>
+        join(".github", "workflows", f),
+      ),
+      ...readdirSync(join(root, "templates", "gitlab")).map((f) => join("templates", "gitlab", f)),
+      ...readdirSync(join(root, "action")).map((f) => join("action", f)),
+      "action.yml",
+      "Dockerfile",
+      "package.json",
+    ];
+    expect(files.length).toBeGreaterThan(5);
+    for (const file of files) {
+      const text = readFileSync(join(root, file), "utf8");
+      expect(text, file).not.toMatch(/scripts\/(eval|judge)|\b(eval|judge)\.ts\b/);
+    }
+  });
+});
