@@ -1,0 +1,389 @@
+// SPDX-License-Identifier: Apache-2.0
+import { existsSync } from "node:fs";
+import { lstat, mkdir, readFile, writeFile } from "node:fs/promises";
+import { dirname, join } from "node:path";
+import process from "node:process";
+import { createInterface } from "node:readline/promises";
+import { parseArgs } from "node:util";
+import {
+  ConfigError,
+  createGitRunner,
+  ExitCode,
+  KEY_ENV,
+  type LoadedConfig,
+  loadConfig,
+  originRemote,
+} from "@justshipped/core";
+import type { Config } from "@justshipped/sdk";
+import { Document, isMap, isScalar, parse, type YAMLMap } from "yaml";
+import pkg from "../package.json" with { type: "json" };
+import { type CommandResult, type GenerateEnv, messageOf } from "./generate";
+import { featureCardSource, workflowSources } from "./init-assets.generated";
+import { style } from "./style";
+
+export interface InitEnv extends GenerateEnv {
+  /** Asks one yes/no question. Default: the terminal. Tests pass a fake here. */
+  confirm?: (question: string) => Promise<boolean>;
+  /** Whether a person can answer. Default: stdin is a terminal. */
+  interactive?: boolean;
+}
+
+const CONFIG_FILE = "justshipped.config.yaml";
+/** Every name the config is read from: any of them is in the way of a new one. */
+const CONFIG_FILES = [CONFIG_FILE, "justshipped.config.yml", "justshipped.config.json"];
+const TEMPLATE_FILE = "templates/feature-card.tsx";
+const GITHUB_WORKFLOW = ".github/workflows/justshipped.yml";
+const GITLAB_CI = ".gitlab-ci.yml";
+
+const WORKFLOW_FOR: Record<NonNullable<Config["release"]["tool"]>, keyof typeof workflowSources> = {
+  "release-please": "release-please",
+  changesets: "changesets",
+  "semantic-release": "semantic-release",
+  none: "tag-push",
+};
+
+const HELP = `Usage: justshipped init [options]
+
+Write a starter setup from what the repository already says:
+  ${CONFIG_FILE}       the inferred config, made explicit
+  ${TEMPLATE_FILE}        the default image template, to edit
+  a CI example for the detected host (GitHub Actions or GitLab CI)
+
+Nothing that exists is replaced unless --force is given.
+
+Options:
+  --force        Replace files that already exist
+  --yes          Do not ask before writing
+  -h, --help     Show this help
+`;
+
+interface Planned {
+  path: string;
+  text: string;
+}
+
+export async function initCommand(args: readonly string[], env: InitEnv): Promise<CommandResult> {
+  let values: { force?: boolean; yes?: boolean; help?: boolean };
+  try {
+    ({ values } = parseArgs({
+      args: [...args],
+      options: {
+        force: { type: "boolean" },
+        yes: { type: "boolean" },
+        help: { type: "boolean", short: "h" },
+      },
+      strict: true,
+    }));
+  } catch (error) {
+    return fail(ExitCode.Unexpected, `${messageOf(error)}\nRun "justshipped init --help".`);
+  }
+  if (values.help) return { code: ExitCode.Ok, stdout: HELP, stderr: "" };
+
+  let loaded: LoadedConfig;
+  try {
+    loaded = await loadConfig({ cwd: env.cwd });
+  } catch (error) {
+    if (error instanceof ConfigError) return fail(ExitCode.ConfigInvalid, error.message);
+    return fail(ExitCode.Unexpected, messageOf(error));
+  }
+
+  let existing: unknown;
+  try {
+    // The same options as the loader: the library's warnings go to process.emitWarning and its
+    // pretty errors quote the source, either of which could print a pasted secret.
+    existing =
+      loaded.file === undefined
+        ? undefined
+        : parse(await readFile(loaded.file, "utf8"), { logLevel: "error", prettyErrors: false });
+  } catch {
+    // No detail: the parser's message can quote the file, which may hold a pasted secret.
+    return fail(ExitCode.Unexpected, "cannot read the config that is already here");
+  }
+
+  const notes: string[] = [];
+  const planned: Planned[] = [
+    { path: CONFIG_FILE, text: configText(loaded, existing) },
+    { path: TEMPLATE_FILE, text: featureCardSource },
+  ];
+  const host = await detectHost(env);
+  if (host === "github") {
+    const tool = loaded.config.release.tool ?? "none";
+    planned.push({ path: GITHUB_WORKFLOW, text: workflowSources[WORKFLOW_FOR[tool]] });
+  } else if (host === "gitlab") {
+    if (existsSync(join(env.cwd, GITLAB_CI))) {
+      // The file is the repository's whole pipeline, so it is never replaced, even with --force.
+      notes.push(...gitlabLeftAlone());
+    } else {
+      planned.push({ path: GITLAB_CI, text: gitlabInclude() });
+    }
+  } else {
+    notes.push(
+      "No CI example written: the host is neither GitHub nor GitLab. See the docs for other CI.",
+    );
+  }
+
+  for (const file of planned) {
+    const linked = await symlinkOn(env.cwd, file.path);
+    if (linked !== undefined) return refuseLink(linked, []);
+  }
+
+  const exists = (path: string) => existsSync(join(env.cwd, path));
+  const inTheWay = [
+    ...CONFIG_FILES.filter(exists),
+    ...planned
+      .slice(1)
+      .filter((file) => exists(file.path))
+      .map((file) => file.path),
+  ];
+  if (inTheWay.length > 0 && values.force !== true) {
+    return fail(
+      ExitCode.Unexpected,
+      `nothing written, because these files already exist:\n${inTheWay
+        .map((path) => `  ${path}`)
+        .join("\n")}\nPass --force to replace them.`,
+    );
+  }
+
+  if (shouldAsk(values.yes === true, env)) {
+    const confirm = env.confirm ?? askTerminal;
+    const question = `Write ${planned.map((file) => file.path).join(", ")}? [y/N] `;
+    if (!(await confirm(question))) {
+      return { code: ExitCode.Ok, stdout: "Nothing written.\n", stderr: "" };
+    }
+  }
+
+  // A config under any name that appeared while init asked was not read, so its settings would
+  // be lost or shadowed by the new file: leave everything as it is, even with --force.
+  const appeared = CONFIG_FILES.filter(exists).filter((path) => !inTheWay.includes(path));
+  if (appeared.length > 0) {
+    return fail(
+      ExitCode.Unexpected,
+      `nothing written, because this config appeared while init asked:\n${appeared
+        .map((path) => `  ${path}`)
+        .join("\n")}\nRun init again to include its settings.`,
+    );
+  }
+
+  const written: string[] = [];
+  for (const file of planned) {
+    const target = join(env.cwd, file.path);
+    const done = () =>
+      written.length === 0 ? "nothing written" : `only ${written.join(", ")} written`;
+    // Checked again just before the write: a link made while init asked is refused too.
+    const linked = await symlinkOn(env.cwd, file.path);
+    if (linked !== undefined) return refuseLink(linked, written);
+    // The pipeline file is created exclusively even with --force, so one that appears while init asks is kept.
+    const replace = values.force === true && file.path !== GITLAB_CI;
+    try {
+      await mkdir(dirname(target), { recursive: true });
+    } catch (error) {
+      return cannotWrite(done(), file.path, error);
+    }
+    try {
+      // Without --force the write itself refuses a file that appeared after the check above.
+      await writeFile(target, file.text, { flag: replace ? "w" : "wx" });
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "EEXIST") {
+        return cannotWrite(done(), file.path, error);
+      }
+      if (file.path === GITLAB_CI) {
+        notes.push(...gitlabLeftAlone());
+        continue;
+      }
+      return fail(
+        ExitCode.Unexpected,
+        `${done()}, because this file already exists:\n  ${file.path}\nPass --force to replace it.`,
+      );
+    }
+    written.push(file.path);
+  }
+  const { check } = style(env);
+  const lines = [
+    ...written.map((path) => `${check} ${path}`),
+    "",
+    ...notes,
+    "Next: run `justshipped doctor` to see what is still missing.",
+  ];
+  return { code: ExitCode.Ok, stdout: `${lines.join("\n")}\n`, stderr: "" };
+}
+
+/** Asks only when a person is there to answer: a terminal, outside CI, without --yes. */
+function shouldAsk(yes: boolean, env: InitEnv): boolean {
+  if (yes) return false;
+  const ci = env.CI ?? env.getEnv("CI");
+  // The same rule as color: only unset, "" or "false" mean not CI.
+  if (ci !== undefined && ci !== "" && ci.toLowerCase() !== "false") return false;
+  return env.interactive ?? process.stdin.isTTY === true;
+}
+
+async function askTerminal(question: string): Promise<boolean> {
+  const readline = createInterface({ input: process.stdin, output: process.stdout });
+  try {
+    return /^y(es)?$/i.test((await readline.question(question)).trim());
+  } finally {
+    readline.close();
+  }
+}
+
+/**
+ * An existing `.github` directory means GitHub even when origin names another host: a GitHub
+ * Enterprise host is not github.com, and the directory is the only sign of it.
+ */
+async function detectHost(env: InitEnv): Promise<"github" | "gitlab" | undefined> {
+  const origin = await originRemote(env.git ?? createGitRunner(env.cwd));
+  const host = origin?.host ?? "";
+  if (env.getEnv("GITLAB_CI") === "true" || /(^|\.)gitlab\./.test(host)) return "gitlab";
+  if (
+    host === "github.com" ||
+    env.getEnv("GITHUB_ACTIONS") === "true" ||
+    existsSync(join(env.cwd, ".github"))
+  ) {
+    return "github";
+  }
+  return undefined;
+}
+
+/** What init says in place of writing the include into a pipeline that is already there. */
+function gitlabLeftAlone(): string[] {
+  return [
+    `${GITLAB_CI} is already there and was left as it is. Add this to it:`,
+    "",
+    ...gitlabInclude().trimEnd().split("\n"),
+    "",
+  ];
+}
+
+/** The component include, pinned to this CLI's release so the job and the image match. */
+function gitlabInclude(): string {
+  const raw = pkg.homepage.replace("https://github.com/", "https://raw.githubusercontent.com/");
+  return [
+    "include:",
+    `  - remote: ${raw}/v${pkg.version}/templates/gitlab/justshipped.yml`,
+    "    inputs:",
+    `      image_version: "${pkg.version}"`,
+    "",
+  ].join("\n");
+}
+
+/**
+ * The config as YAML, each value under a comment saying where it came from. Values are
+ * serialized by the YAML library and never pasted in: the name and audience can come from a
+ * README, which is collected text. Settings of the config being replaced that init does not
+ * write itself (a model, targets) are carried over as they were.
+ */
+function configText({ config, inferred }: LoadedConfig, existing: unknown): string {
+  const from = (path: string, fallback: string) => {
+    const source = inferred.find((value) => value.path === path)?.source;
+    return source === undefined ? fallback : source === "default" ? "default" : `from ${source}`;
+  };
+  const kept = "kept from the config that was here";
+  const explicit = {
+    app: {
+      name: config.app.name,
+      ...(config.app.site === undefined ? {} : { site: config.app.site }),
+      audience: config.app.audience,
+    },
+    release: { tool: config.release.tool ?? "none" },
+    sources: config.sources,
+    rules: { generic_line: config.rules.generic_line },
+    outputs: {
+      bundle_dir: config.outputs.bundle_dir,
+      social: { channels: config.outputs.social.channels },
+    },
+  };
+  const doc = new Document(withTheRest(explicit, existing));
+  const comment = (path: string, text: string) => {
+    const keys = path.split(".");
+    let map = doc.contents as YAMLMap;
+    for (const key of keys.slice(0, -1)) {
+      const next = map.get(key, true);
+      if (!isMap(next)) return;
+      map = next;
+    }
+    const pair = map.items.find((item) => isScalar(item.key) && item.key.value === keys.at(-1));
+    if (pair !== undefined && isScalar(pair.key)) pair.key.commentBefore = ` ${text}`;
+  };
+  comment("app.name", from("app.name", kept));
+  comment("app.site", from("app.site", kept));
+  comment("app.audience", `${from("app.audience", kept)}. Who the notes are written for`);
+  comment("release.tool", `${from("release.tool", kept)}. The tool that prepares a release`);
+  comment("sources", "Where changes are collected from. git needs no token");
+  comment("rules.generic_line", "The one line that stands for changes too small to list");
+  comment("outputs.bundle_dir", "The folder each release bundle is written under");
+  comment("outputs.social.channels", "One post per channel, such as x, linkedin or bluesky");
+  doc.commentBefore = [
+    " Just Shipped config. Values the repository already implied are written out here so they",
+    " can be seen and changed. Every key is optional.",
+  ].join("\n");
+  doc.comment = [
+    " Images use the template init wrote. Add it under outputs.social to turn it on:",
+    `   image_templates: [${TEMPLATE_FILE}]`,
+    ...(isRecord(existing) && "model" in existing
+      ? []
+      : [
+          "",
+          " AI writing turns on when a provider key is set in the environment. The config holds",
+          " the variable's name only, never the key:",
+          " model:",
+          "   provider: anthropic",
+          `   api_key_env: ${KEY_ENV.anthropic}`,
+        ]),
+  ].join("\n");
+  return doc.toString({ lineWidth: 0 });
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+/** `base` plus every key only `rest` has, at any depth. Where both have a value, `base` wins. */
+function withTheRest(base: Record<string, unknown>, rest: unknown): Record<string, unknown> {
+  if (!isRecord(rest)) return base;
+  const merged: Record<string, unknown> = { ...base };
+  for (const [key, value] of Object.entries(rest)) {
+    const mine = merged[key];
+    if (!(key in merged)) merged[key] = value;
+    else if (isRecord(mine)) merged[key] = withTheRest(mine, value);
+  }
+  return merged;
+}
+
+/**
+ * The first part of `path` under `cwd` that is a symbolic link, or `undefined`. Init writes only
+ * real files inside the repository: a link could point anywhere, and --force would follow it.
+ */
+async function symlinkOn(cwd: string, path: string): Promise<string | undefined> {
+  const parts = path.split("/");
+  for (let end = 1; end <= parts.length; end++) {
+    const prefix = parts.slice(0, end).join("/");
+    try {
+      if ((await lstat(join(cwd, prefix))).isSymbolicLink()) return prefix;
+    } catch {
+      // Missing: nothing below it exists either.
+      return undefined;
+    }
+  }
+  return undefined;
+}
+
+function refuseLink(path: string, written: readonly string[]): CommandResult {
+  const done = written.length === 0 ? "nothing written" : `only ${written.join(", ")} written`;
+  return fail(
+    ExitCode.Unexpected,
+    `${done}, because this path is a symbolic link, which init never writes through:\n  ${path}`,
+  );
+}
+
+/** A write that failed for another reason than an existing file: says what is already on disk. */
+function cannotWrite(done: string, path: string, error: unknown): CommandResult {
+  // The code only: the message repeats the absolute path.
+  const code = (error as NodeJS.ErrnoException).code ?? "unknown error";
+  return fail(
+    ExitCode.Unexpected,
+    `${done}, because this file could not be written (${code}):\n  ${path}`,
+  );
+}
+
+function fail(code: ExitCode, message: string): CommandResult {
+  return { code, stdout: "", stderr: `justshipped init: ${message}\n` };
+}

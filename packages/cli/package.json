@@ -27,6 +27,9 @@
     "cli",
     "github-actions"
   ],
+  "scripts": {
+    "gen:assets": "node --experimental-strip-types scripts/gen-init-assets.ts"
+  },
   "devDependencies": {
     "@hono/node-server": "2.1.11",
     "@justshipped/core": "workspace:*",
@@ -54,6 +57,7 @@
     "@justshipped/sdk": "workspace:*",
     "@justshipped/studio-server": "workspace:*",
     "@justshipped/studio-ui": "workspace:*",
-    "playwright": "1.65.2"
+    "playwright": "1.65.2",
+    "yaml": "2.9.1"
   }
 }
