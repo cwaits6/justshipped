@@ -42,8 +42,8 @@ function repoUrl(client: GiteaClient): string {
 
 /**
  * The pull request whose merge commit (a squash commit or a real merge) is `sha`. Null on 404,
- * which means either "none" or a server too old to have this endpoint: the caller cannot tell
- * the two apart and falls back to `listClosedPulls`.
+ * which means either "none" or a server too old to have this endpoint. The caller falls back to
+ * `listClosedPulls` only when no lookup in the run found a pull request.
  */
 export async function fetchCommitPull(
   ctx: RequestCtx,

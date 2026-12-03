@@ -249,13 +249,10 @@ describe("giteaSource", () => {
     async (forge) => {
       const run = replay("merge-commits", { forge, pages: CLOSED_PAGES });
       expectMergeHistory(run, await collect(run));
-      // Six lookups; the commit made straight on main has no pull request, which reads the same
-      // as a server without the lookup, so the closed list is walked back to the range's age.
-      expect(run.requests.map((request) => request.url.replace(API, "")).slice(6)).toEqual([
-        "/pulls?state=closed&sort=recentupdate&limit=50&page=1",
-        "/pulls?state=closed&sort=recentupdate&limit=50&page=2",
-      ]);
-      expect(run.requests).toHaveLength(8);
+      // Six lookups. The commit made straight on main has no pull request; the server answered
+      // other lookups, so its 404 is final and the closed list is never read.
+      expect(run.requests).toHaveLength(6);
+      expect(run.requests.every((request) => request.url.includes("/commits/"))).toBe(true);
     },
   );
 

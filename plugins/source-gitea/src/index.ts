@@ -86,9 +86,13 @@ export const giteaSource = defineSourcePlugin({
     for (const sha of pulls.keys()) {
       for (const commit of coveredBy(bySha.get(sha), bySha)) covered.add(commit.sha);
     }
-    const unresolved = candidates.filter(
-      (commit, index) => found[index] === null && !covered.has(commit.sha),
-    );
+    // A 404 from a server that answered another lookup means "no pull request", which the
+    // closed list can't change: it matches the same `merge_commit_sha`. Only a server that
+    // answered none may lack the lookup, and only then is the list walked.
+    const hasLookup = found.some((pull) => pull !== null);
+    const unresolved = hasLookup
+      ? []
+      : candidates.filter((commit, index) => found[index] === null && !covered.has(commit.sha));
     if (unresolved.length > 0) {
       for (const [sha, pull] of await matchClosedPulls(ctx, client, unresolved)) {
         pulls.set(sha, pull);
