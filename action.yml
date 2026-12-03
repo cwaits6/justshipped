@@ -1,0 +1,73 @@
+# SPDX-License-Identifier: Apache-2.0
+name: Just Shipped
+description: Turn a release's commits, pull requests, and tickets into plain-language release material you review.
+author: Just Shipped
+branding:
+  icon: package
+  color: blue
+
+inputs:
+  args:
+    description: Arguments passed to the justshipped executable.
+    required: false
+    default: generate
+  version:
+    description: Release to run, such as v1.2.3, or "latest".
+    required: false
+    default: latest
+  working-directory:
+    description: Directory to run in.
+    required: false
+    default: .
+  github-token:
+    description: Token given to the run as GITHUB_TOKEN.
+    required: false
+    default: ${{ github.token }}
+
+runs:
+  using: composite
+  steps:
+    # Inputs reach the scripts through env only, never through expressions inside run.
+    - name: Resolve version
+      id: resolve
+      shell: bash
+      env:
+        JUSTSHIPPED_VERSION: ${{ inputs.version }}
+        JUSTSHIPPED_OS: ${{ runner.os }}
+        JUSTSHIPPED_ARCH: ${{ runner.arch }}
+      run: sh "$GITHUB_ACTION_PATH/action/install.sh" resolve >> "$GITHUB_OUTPUT"
+
+    # Only checksum-verified executables are ever saved to the cache.
+    - name: Restore executable
+      id: cache
+      if: env.JUSTSHIPPED_RELEASE_DIR == ''
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ${{ runner.temp }}/justshipped-bin
+        key: justshipped-${{ steps.resolve.outputs.tag }}-${{ runner.os }}-${{ runner.arch }}
+
+    - name: Download and verify executable
+      if: steps.cache.outputs.cache-hit != 'true'
+      shell: bash
+      env:
+        JUSTSHIPPED_VERSION: ${{ steps.resolve.outputs.tag }}
+        JUSTSHIPPED_OS: ${{ runner.os }}
+        JUSTSHIPPED_ARCH: ${{ runner.arch }}
+        JUSTSHIPPED_INSTALL_DIR: ${{ runner.temp }}/justshipped-bin
+      run: sh "$GITHUB_ACTION_PATH/action/install.sh" install
+
+    - name: Run justshipped
+      shell: bash
+      env:
+        JUSTSHIPPED_BIN_DIR: ${{ runner.temp }}/justshipped-bin
+        JUSTSHIPPED_ARGS: ${{ inputs.args }}
+        JUSTSHIPPED_WORKDIR: ${{ inputs.working-directory }}
+        GITHUB_TOKEN: ${{ inputs.github-token }}
+      run: |
+        bin="$JUSTSHIPPED_BIN_DIR/justshipped"
+        if [ "$RUNNER_OS" = Windows ]; then bin="$bin.exe"; fi
+        cd "$JUSTSHIPPED_WORKDIR"
+        # Split args on whitespace only: no globbing, no eval.
+        set -f
+        # shellcheck disable=SC2086
+        "$bin" $JUSTSHIPPED_ARGS

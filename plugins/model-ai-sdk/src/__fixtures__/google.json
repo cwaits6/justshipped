@@ -1,0 +1,17 @@
+{
+  "candidates": [
+    {
+      "content": {
+        "role": "model",
+        "parts": [
+          { "text": "{\"audience\":\"public\",\"reason\":\"Adds streak reminders to Pebble.\"}" }
+        ]
+      },
+      "finishReason": "STOP",
+      "index": 0
+    }
+  ],
+  "usageMetadata": { "promptTokenCount": 35, "candidatesTokenCount": 15, "totalTokenCount": 50 },
+  "modelVersion": "gemini-3.5-flash-lite",
+  "responseId": "pebble-fixture"
+}
