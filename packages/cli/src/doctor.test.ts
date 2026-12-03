@@ -1,0 +1,325 @@
+// SPDX-License-Identifier: Apache-2.0
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { ExitCode } from "@justshipped/core";
+import { buildFixtureRepo, type FixtureRepo } from "@justshipped/core/testing";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { type Check, type DoctorEnv, type DoctorProbes, doctorCommand } from "./doctor";
+import { envOf, pebbleRepo, SENTINEL } from "./health-fixtures";
+import { run } from "./run";
+
+const PASTED = "pasted-secret/abc123+def456==";
+
+let repo: FixtureRepo;
+let untagged: FixtureRepo;
+let plain: string;
+const scratch: string[] = [];
+beforeAll(async () => {
+  [repo, untagged] = await Promise.all([pebbleRepo(), buildFixtureRepo("untagged")]);
+  plain = await mkdtemp(join(tmpdir(), "justshipped-doctor-"));
+});
+afterAll(async () => {
+  await repo.cleanup();
+  await untagged.cleanup();
+  for (const dir of [plain, ...scratch]) await rm(dir, { recursive: true, force: true });
+});
+
+/** Every probe passing, so each test fails exactly the one it is about. */
+const PASSING: DoctorProbes = {
+  claude: () => Promise.resolve(true),
+  render: () => Promise.resolve(),
+  browser: () => Promise.resolve(true),
+};
+
+interface Setup {
+  config?: string;
+  vars?: Record<string, string>;
+  probes?: Partial<DoctorProbes>;
+  env?: Partial<DoctorEnv>;
+  dir?: string;
+}
+
+async function doctor(setup: Setup = {}, args: string[] = []) {
+  let dir = setup.dir ?? repo.dir;
+  if (setup.config !== undefined) {
+    // A folder of its own inside the repository: git still answers, and configs do not collide.
+    dir = await mkdtemp(join(repo.dir, "case-"));
+    await writeFile(join(dir, "justshipped.config.yaml"), setup.config);
+  }
+  const result = await doctorCommand(["--json", ...args], {
+    ...envOf(dir, setup.vars),
+    probes: { ...PASSING, ...setup.probes },
+    ...setup.env,
+  });
+  const parsed = JSON.parse(result.stdout) as { code: number; checks: Check[] };
+  expect(parsed.code).toBe(result.code);
+  const of = (id: string) => parsed.checks.filter((check) => check.id.startsWith(id));
+  return { ...result, checks: parsed.checks, of };
+}
+
+describe("doctor", () => {
+  it("passes every check in a ready repository", async () => {
+    const { code, checks } = await doctor({ vars: { ANTHROPIC_API_KEY: SENTINEL } });
+    expect(code).toBe(ExitCode.Ok);
+    expect(checks.filter((check) => check.status === "fail" || check.status === "warn")).toEqual(
+      [],
+    );
+    expect(checks.map((check) => check.id)).toEqual([
+      "git",
+      "repository",
+      "tags",
+      "config",
+      "model",
+      "sources[0] (git)",
+      "targets",
+      "renderer",
+      "browser",
+      "preview-url",
+    ]);
+    expect(checks.find((check) => check.id === "model")?.message).toBe(
+      "provider anthropic: ANTHROPIC_API_KEY is set",
+    );
+  });
+
+  it("fails the git check when git is missing", async () => {
+    const git = () => Promise.reject(new Error("spawn git ENOENT"));
+    const { code, of } = await doctor({ env: { git } });
+    expect(of("git")[0]).toMatchObject({ status: "fail" });
+    expect(of("repository")[0]?.status).toBe("skip");
+    expect(of("tags")[0]?.status).toBe("skip");
+    expect(code).toBe(ExitCode.Ok);
+  });
+
+  it("fails the repository check outside a git repository", async () => {
+    const { of } = await doctor({ dir: plain });
+    expect(of("git")[0]?.status).toBe("ok");
+    expect(of("repository")[0]).toMatchObject({
+      status: "fail",
+      message: "this folder is not a git repository",
+    });
+    expect(of("tags")[0]?.status).toBe("skip");
+  });
+
+  it("warns when the repository has no tags", async () => {
+    const { code, of } = await doctor({ dir: untagged.dir });
+    expect(of("tags")[0]?.status).toBe("warn");
+    expect(code).toBe(ExitCode.Ok);
+  });
+
+  it("names the exact key of an invalid config and exits 2", async () => {
+    const { code, of } = await doctor({
+      config: "app:\n  name: Pebble\nrules:\n  min_public_importance: 9\n",
+    });
+    expect(code).toBe(ExitCode.ConfigInvalid);
+    const [problem] = of("config");
+    expect(problem?.status).toBe("fail");
+    expect(problem?.message).toMatch(/^rules\.min_public_importance: .+\(line 4, column 26\)$/);
+    for (const id of ["model", "sources", "targets", "preview-url"]) {
+      expect(of(id)[0]?.status).toBe("skip");
+    }
+  });
+
+  it("exits 3 when the configured provider's key is not set", async () => {
+    const { code, of } = await doctor({ config: "model:\n  provider: openai\n" });
+    expect(code).toBe(ExitCode.MissingCredentials);
+    expect(of("model")[0]).toMatchObject({ status: "fail" });
+    expect(of("model")[0]?.message).toContain("OPENAI_API_KEY is not set");
+  });
+
+  it("checks the variable api_key_env names", async () => {
+    const config = "model:\n  provider: openai\n  api_key_env: PEBBLE_AI_KEY\n";
+    const missing = await doctor({ config, vars: { OPENAI_API_KEY: SENTINEL } });
+    expect(missing.code).toBe(ExitCode.MissingCredentials);
+    expect(missing.of("model")[0]?.message).toContain("PEBBLE_AI_KEY is not set");
+    const set = await doctor({ config, vars: { PEBBLE_AI_KEY: SENTINEL } });
+    expect(set.of("model")[0]).toMatchObject({
+      status: "ok",
+      message: "provider openai: PEBBLE_AI_KEY is set",
+    });
+  });
+
+  it("exits 3 when claude-code is configured and the CLI is missing", async () => {
+    const config = "model:\n  provider: claude-code\n";
+    const missing = await doctor({ config, probes: { claude: () => Promise.resolve(false) } });
+    expect(missing.code).toBe(ExitCode.MissingCredentials);
+    expect(missing.of("model")[0]?.message).toContain("the claude CLI was not found");
+    const found = await doctor({ config });
+    expect(found.of("model")[0]?.status).toBe("ok");
+    expect(found.code).toBe(ExitCode.Ok);
+  });
+
+  it("says the run will be rules-only with no provider and no key, and exits 0", async () => {
+    const { code, of } = await doctor();
+    expect(code).toBe(ExitCode.Ok);
+    expect(of("model")[0]?.status).toBe("warn");
+    expect(of("model")[0]?.message).toContain("rules-only");
+    expect(of("model")[0]?.message).toContain("ANTHROPIC_API_KEY");
+  });
+
+  it("needs no key for ollama", async () => {
+    const { code, of } = await doctor({ config: "model:\n  provider: ollama\n" });
+    expect(of("model")[0]?.status).toBe("ok");
+    expect(code).toBe(ExitCode.Ok);
+  });
+
+  it("fails a source or target whose settings are not valid, by setting path", async () => {
+    const { code, of } = await doctor({
+      config:
+        "sources:\n  - plugin: git\n  - plugin: github\n    repo: not a repo\ntargets:\n  - plugin: webhook\n    url: not a url\n",
+      vars: { GITHUB_TOKEN: SENTINEL },
+    });
+    expect(code).toBe(ExitCode.ConfigInvalid);
+    expect(of("sources[1] (github)")[0]).toMatchObject({ status: "fail" });
+    expect(of("sources[1] (github)")[0]?.message).toMatch(/^sources\[1\]\.repo: /);
+    expect(of("targets[0] (webhook)")[0]?.message).toMatch(/^targets\[0\]\.url: /);
+    expect(of("sources[0] (git)")[0]?.status).toBe("ok");
+  });
+
+  it("does not fail a forge source whose repo the run infers", async () => {
+    const { code, of } = await doctor({
+      config: "sources:\n  - plugin: git\n  - plugin: github\n",
+      vars: { GITHUB_TOKEN: SENTINEL },
+    });
+    expect(of("sources[1] (github)")[0]).toMatchObject({
+      status: "ok",
+      message: "settings valid; GITHUB_TOKEN set",
+    });
+    expect(code).toBe(ExitCode.Ok);
+  });
+
+  it("exits 3 when a variable a source or target names is not set", async () => {
+    const config =
+      "sources:\n  - plugin: git\n  - plugin: github\n    repo: example/pebble\ntargets:\n  - plugin: webhook\n    url: https://hooks.pebble.example.com/release\n    secret_env: PEBBLE_WEBHOOK_SECRET\n";
+    const { code, of } = await doctor({ config });
+    expect(code).toBe(ExitCode.MissingCredentials);
+    expect(of("sources[1] (github)")[0]).toMatchObject({
+      status: "fail",
+      message: "GITHUB_TOKEN is not set",
+    });
+    expect(of("targets[0] (webhook)")[0]?.message).toBe("PEBBLE_WEBHOOK_SECRET is not set");
+    const set = await doctor({
+      config,
+      vars: { GITHUB_TOKEN: SENTINEL, PEBBLE_WEBHOOK_SECRET: SENTINEL },
+    });
+    expect(set.code).toBe(ExitCode.Ok);
+  });
+
+  it("puts an invalid config ahead of missing credentials", async () => {
+    const { code } = await doctor({
+      config:
+        "model:\n  provider: openai\ntargets:\n  - plugin: webhook\n    url: not a url\n    secret_env: PEBBLE_WEBHOOK_SECRET\n",
+    });
+    expect(code).toBe(ExitCode.ConfigInvalid);
+  });
+
+  it("fails the renderer check when a render throws, without changing the exit code", async () => {
+    const render = () => Promise.reject(new Error(`could not compile ${SENTINEL}`));
+    const { code, of, stdout } = await doctor({ probes: { render } });
+    expect(of("renderer")[0]?.status).toBe("fail");
+    expect(stdout).not.toContain(SENTINEL);
+    expect(code).toBe(ExitCode.Ok);
+  });
+
+  it("loads the real renderer", async () => {
+    const result = await doctorCommand(["--json"], {
+      ...envOf(repo.dir),
+      probes: { claude: PASSING.claude, browser: PASSING.browser },
+    });
+    const { checks } = JSON.parse(result.stdout) as { checks: Check[] };
+    expect(checks.find((check) => check.id === "renderer")).toMatchObject({ status: "ok" });
+  });
+
+  it("notes a missing browser without failing", async () => {
+    const { code, of } = await doctor({ probes: { browser: () => Promise.resolve(false) } });
+    expect(of("browser")[0]?.status).toBe("skip");
+    expect(of("browser")[0]?.message).toContain("Only screenshots need them");
+    expect(code).toBe(ExitCode.Ok);
+  });
+
+  it("fails when the preview URL is the live site", async () => {
+    const config =
+      "app:\n  name: Pebble\n  site: https://pebble.example.com\noutputs:\n  screenshots:\n    plugin: playwright\n    base_url_env: PEBBLE_PREVIEW_URL\n";
+    const live = await doctor({
+      config,
+      vars: { PEBBLE_PREVIEW_URL: "https://pebble.example.com/home?token=sentinel-in-url" },
+    });
+    expect(live.of("preview-url")[0]).toMatchObject({ status: "fail" });
+    expect(live.of("preview-url")[0]?.message).toContain("PEBBLE_PREVIEW_URL");
+    expect(live.stdout).not.toContain("sentinel-in-url");
+
+    const preview = await doctor({
+      config,
+      vars: { PEBBLE_PREVIEW_URL: "https://preview.pebble.example.com" },
+    });
+    expect(preview.of("preview-url")[0]?.status).toBe("ok");
+
+    const allowed = await doctor({
+      config: `${config}    allow_production: true\n`,
+      vars: { PEBBLE_PREVIEW_URL: "https://pebble.example.com" },
+    });
+    expect(allowed.of("preview-url")[0]?.status).toBe("ok");
+
+    expect((await doctor({ config })).of("preview-url")[0]?.status).toBe("warn");
+  });
+
+  it("never prints a variable's value or a pasted secret", async () => {
+    const dir = await mkdtemp(join(repo.dir, "sentinel-"));
+    await writeFile(
+      join(dir, "justshipped.config.yaml"),
+      `model:
+  provider: openai
+  api_key_env: PEBBLE_AI_KEY
+sources:
+  - plugin: git
+  - plugin: github
+    repo: example/pebble
+  - plugin: linear
+    team: PEB
+targets:
+  - plugin: webhook
+    url: https://hooks.pebble.example.com/release
+    secret_env: PEBBLE_WEBHOOK_SECRET
+  - plugin: typefully
+    api_key_env: "${PASTED}"
+outputs:
+  screenshots:
+    plugin: playwright
+    base_url_env: PEBBLE_PREVIEW_URL
+`,
+    );
+    const vars = Object.fromEntries(
+      [
+        "PEBBLE_AI_KEY",
+        "OPENAI_API_KEY",
+        "ANTHROPIC_API_KEY",
+        "GITHUB_TOKEN",
+        "LINEAR_API_KEY",
+        "PEBBLE_WEBHOOK_SECRET",
+        "TYPEFULLY_API_KEY",
+        "PEBBLE_PREVIEW_URL",
+      ].map((name) => [name, SENTINEL]),
+    );
+    for (const env of [envOf(dir, vars), envOf(dir, { PEBBLE_PREVIEW_URL: SENTINEL })]) {
+      for (const args of [[], ["--json"]]) {
+        const result = await doctorCommand(args, { ...env, probes: PASSING });
+        const output = result.stdout + result.stderr;
+        expect(output).toContain("PEBBLE_WEBHOOK_SECRET");
+        expect(output).not.toContain(SENTINEL);
+        expect(output).not.toContain(PASTED);
+      }
+    }
+    // The pasted value is a config problem, reported without quoting it.
+    const pasted = await doctorCommand(["--json"], { ...envOf(dir, vars), probes: PASSING });
+    expect(pasted.code).toBe(ExitCode.ConfigInvalid);
+    expect(pasted.stdout).toContain("not its value");
+  });
+
+  it("prints a checklist through the command table", async () => {
+    const result = await run(["doctor"], envOf(repo.dir));
+    expect(result.code).toBe(ExitCode.Ok);
+    expect(result.stdout).toMatch(/^✓ git: git version /);
+    expect(result.stdout).toContain("\n! model: no provider key is set");
+    expect(result.stdout).toMatch(/\n\nReady\.\n$/);
+  });
+});

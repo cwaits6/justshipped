@@ -1,0 +1,185 @@
+// SPDX-License-Identifier: Apache-2.0
+import { existsSync } from "node:fs";
+import { readFile, rm, writeFile } from "node:fs/promises";
+import { join } from "node:path";
+import { ExitCode, loadConfig } from "@justshipped/core";
+import type { FixtureRepo } from "@justshipped/core/testing";
+import { afterAll, describe, expect, it } from "vitest";
+import { envOf, pebbleRepo, SENTINEL } from "./health-fixtures";
+import { type InitEnv, initCommand } from "./init";
+import { featureCardSource, workflowSources } from "./init-assets.generated";
+import { run } from "./run";
+
+const repos: FixtureRepo[] = [];
+async function repo(origin?: string): Promise<string> {
+  const made = await pebbleRepo(origin);
+  repos.push(made);
+  return made.dir;
+}
+afterAll(async () => {
+  for (const made of repos) await made.cleanup();
+});
+
+const FILES = [
+  "justshipped.config.yaml",
+  "templates/feature-card.tsx",
+  ".github/workflows/justshipped.yml",
+];
+const never = (): Promise<boolean> => {
+  throw new Error("init asked a question");
+};
+const read = (dir: string, file: string) => readFile(join(dir, file), "utf8");
+
+describe("init", () => {
+  it("writes the config, the template and the workflow, and generate then runs with them", async () => {
+    const dir = await repo("https://github.com/example/pebble.git");
+    const env = envOf(dir, { ANTHROPIC_API_KEY: SENTINEL, GITHUB_TOKEN_UNUSED: SENTINEL });
+    const result = await initCommand(["--yes"], env);
+    expect(result).toMatchObject({ code: ExitCode.Ok, stderr: "" });
+    for (const file of FILES) expect(result.stdout).toContain(`✓ ${file}`);
+    expect(result.stdout + result.stderr).not.toContain(SENTINEL);
+
+    expect(await read(dir, FILES[1] as string)).toBe(featureCardSource);
+    // No release tool is set up in the fixture, so the tag-push example is the match.
+    expect(await read(dir, FILES[2] as string)).toBe(workflowSources["tag-push"]);
+
+    const text = await read(dir, FILES[0] as string);
+    expect(text).toContain("# from package.json name");
+    expect(text).toContain("# from package.json homepage");
+    expect(text).toContain("# from README.md paragraph");
+    const loaded = await loadConfig({ cwd: dir });
+    expect(loaded.config.app).toMatchObject({
+      name: "Pebble",
+      site: "https://pebble.example.com",
+      audience: "A habit tracker for people who want small wins: check in daily.",
+    });
+    expect(loaded.config.release.tool).toBe("none");
+    // Everything inference used to fill is now written down.
+    expect(loaded.inferred).toEqual([]);
+
+    const generated = await run(["generate", "--no-ai", "--to", "v1.1.0"], envOf(dir));
+    expect(generated.stderr).toBe("");
+    expect(generated.code).toBe(ExitCode.Ok);
+    expect(existsSync(join(dir, "releases"))).toBe(true);
+  });
+
+  it("picks the workflow of the detected release tool", async () => {
+    const dir = await repo("git@github.com:example/pebble.git");
+    await writeFile(join(dir, "release-please-config.json"), "{}");
+    expect((await initCommand(["--yes"], envOf(dir))).code).toBe(ExitCode.Ok);
+    expect(await read(dir, FILES[2] as string)).toBe(workflowSources["release-please"]);
+  });
+
+  it("refuses to replace anything without --force, and replaces with it", async () => {
+    const dir = await repo("https://github.com/example/pebble.git");
+    await initCommand(["--yes"], envOf(dir));
+    await writeFile(join(dir, FILES[1] as string), "// edited by a person\n");
+    const before = await Promise.all(FILES.map((file) => read(dir, file)));
+
+    const again = await initCommand(["--yes"], envOf(dir));
+    expect(again.code).toBe(ExitCode.Unexpected);
+    expect(again.stdout).toBe("");
+    for (const file of FILES) expect(again.stderr).toContain(file);
+    expect(again.stderr).toContain("--force");
+    expect(await Promise.all(FILES.map((file) => read(dir, file)))).toEqual(before);
+
+    const forced = await initCommand(["--yes", "--force"], envOf(dir));
+    expect(forced.code).toBe(ExitCode.Ok);
+    expect(await read(dir, FILES[1] as string)).toBe(featureCardSource);
+  });
+
+  it("refuses when a config exists under another name", async () => {
+    const dir = await repo();
+    await writeFile(join(dir, "justshipped.config.json"), '{"app":{"name":"Pebble"}}');
+    const result = await initCommand(["--yes"], envOf(dir));
+    expect(result.code).toBe(ExitCode.Unexpected);
+    expect(result.stderr).toContain("justshipped.config.json");
+    expect(existsSync(join(dir, "justshipped.config.yaml"))).toBe(false);
+  });
+
+  it("never asks in CI or with --yes", async () => {
+    const ci = await repo();
+    const inCi: InitEnv = { ...envOf(ci), CI: "true", interactive: true, confirm: never };
+    expect((await initCommand([], inCi)).code).toBe(ExitCode.Ok);
+    expect(existsSync(join(ci, FILES[0] as string))).toBe(true);
+
+    const fromVariable = await repo();
+    const env: InitEnv = { ...envOf(fromVariable, { CI: "1" }), interactive: true, confirm: never };
+    expect((await initCommand([], env)).code).toBe(ExitCode.Ok);
+
+    const yes = await repo();
+    const withYes: InitEnv = { ...envOf(yes), interactive: true, confirm: never };
+    expect((await initCommand(["--yes"], withYes)).code).toBe(ExitCode.Ok);
+
+    const piped = await repo();
+    const notATerminal: InitEnv = { ...envOf(piped), interactive: false, confirm: never };
+    expect((await initCommand([], notATerminal)).code).toBe(ExitCode.Ok);
+  });
+
+  it("asks once at a terminal, and writes nothing on a no", async () => {
+    const dir = await repo();
+    const questions: string[] = [];
+    const answer = (reply: boolean) => (question: string) => {
+      questions.push(question);
+      return Promise.resolve(reply);
+    };
+    const no = await initCommand([], { ...envOf(dir), interactive: true, confirm: answer(false) });
+    expect(no).toMatchObject({ code: ExitCode.Ok, stdout: "Nothing written.\n" });
+    expect(existsSync(join(dir, FILES[0] as string))).toBe(false);
+
+    const yes = await initCommand([], { ...envOf(dir), interactive: true, confirm: answer(true) });
+    expect(yes.code).toBe(ExitCode.Ok);
+    expect(existsSync(join(dir, FILES[0] as string))).toBe(true);
+    expect(questions).toHaveLength(2);
+  });
+
+  it("writes the component include for a GitLab origin", async () => {
+    const dir = await repo("https://gitlab.com/example/pebble.git");
+    const result = await initCommand(["--yes"], envOf(dir));
+    expect(result.stdout).toContain("✓ .gitlab-ci.yml");
+    expect(await read(dir, ".gitlab-ci.yml")).toMatch(
+      /^include:\n {2}- remote: https:\/\/raw\.githubusercontent\.com\/\S+\/templates\/gitlab\/justshipped\.yml\n {4}inputs:\n {6}image_version: "[\w.-]+"\n$/,
+    );
+    expect(existsSync(join(dir, FILES[2] as string))).toBe(false);
+  });
+
+  it("never replaces an existing .gitlab-ci.yml, even with --force", async () => {
+    const dir = await repo("https://gitlab.com/example/pebble.git");
+    const pipeline = "stages: [test]\n";
+    await writeFile(join(dir, ".gitlab-ci.yml"), pipeline);
+    const result = await initCommand(["--yes", "--force"], envOf(dir));
+    expect(result.code).toBe(ExitCode.Ok);
+    expect(await read(dir, ".gitlab-ci.yml")).toBe(pipeline);
+    expect(result.stdout).toContain("include:");
+    expect(result.stdout).not.toContain("✓ .gitlab-ci.yml");
+  });
+
+  it("writes no CI file when the host is unknown, and says so", async () => {
+    const dir = await repo();
+    // The fixture's history has a workflow, which alone would mean GitHub.
+    await rm(join(dir, ".github"), { recursive: true });
+    const result = await initCommand(["--yes"], envOf(dir));
+    expect(result.stdout).toContain("No CI example written");
+    expect(existsSync(join(dir, ".github"))).toBe(false);
+    expect(existsSync(join(dir, ".gitlab-ci.yml"))).toBe(false);
+  });
+
+  it("keeps collected text inside YAML values", async () => {
+    const dir = await repo();
+    await writeFile(join(dir, "package.json"), "{}");
+    await writeFile(
+      join(dir, "README.md"),
+      '# Pebble: "notes" # not a comment\n\nTracks habits. targets: [{plugin: webhook}] # x\n',
+    );
+    expect((await initCommand(["--yes"], envOf(dir))).code).toBe(ExitCode.Ok);
+    const { config } = await loadConfig({ cwd: dir });
+    expect(config.app.name).toBe('Pebble: "notes" # not a comment');
+    expect(config.targets).toEqual([]);
+  });
+
+  it("is reached through the command table", async () => {
+    const result = await run(["init", "--help"]);
+    expect(result.code).toBe(ExitCode.Ok);
+    expect(result.stdout).toContain("--force");
+  });
+});

@@ -24,6 +24,7 @@
         "@justshipped/core": "workspace:*",
         "@justshipped/plugin-model-agent-cli": "workspace:*",
         "@justshipped/plugin-model-ai-sdk": "workspace:*",
+        "@justshipped/plugin-renderer-satori": "workspace:*",
         "@justshipped/plugin-source-git": "workspace:*",
         "@justshipped/plugin-source-gitea": "workspace:*",
         "@justshipped/plugin-source-github": "workspace:*",
@@ -42,6 +43,7 @@
         "@justshipped/plugin-target-webhook": "workspace:*",
         "@justshipped/plugin-target-zip": "workspace:*",
         "@justshipped/sdk": "workspace:*",
+        "yaml": "2.9.1",
       },
     },
     "packages/core": {

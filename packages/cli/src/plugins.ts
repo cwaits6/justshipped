@@ -1,0 +1,230 @@
+// SPDX-License-Identifier: Apache-2.0
+import { parseArgs } from "node:util";
+import { ConfigError, ExitCode, KEY_ENV, type LoadedConfig, loadConfig } from "@justshipped/core";
+import { satoriRenderer } from "@justshipped/plugin-renderer-satori";
+import type { Config, Plugin, PluginKind } from "@justshipped/sdk";
+import { type EnvStatus, envStatus, type GetEnv, isSet } from "./env-names";
+import { type CommandResult, type GenerateEnv, messageOf } from "./generate";
+import { MODELS, SOURCES, TARGETS } from "./registry";
+
+export interface PluginRow {
+  id: string;
+  kind: PluginKind;
+  /** `-` for a plugin that is not first-party: it is named by the config and never loaded here. */
+  version: string;
+  configured: boolean;
+  /** Where the config names it, such as `sources[1]`. Only for configured plugins. */
+  where?: string;
+  settings?: { valid: boolean; issues: string[] };
+  env?: EnvStatus[];
+}
+
+/**
+ * Settings a run fills in itself when the entry leaves them out (from the `origin` remote, the
+ * CI variables or the release being shipped), so their absence is not a problem with the config.
+ */
+const FILLED_AT_RUN_TIME = new Set(["repo", "project", "host", "tag"]);
+
+const AGENT_CLI = "claude-code";
+const AI_SDK = "ai-sdk";
+
+function check(
+  plugin: Plugin,
+  where: string,
+  settings: Record<string, unknown>,
+  getEnv: GetEnv,
+): Pick<PluginRow, "settings" | "env"> {
+  const parsed = plugin.settings.safeParse(settings);
+  if (parsed.success) {
+    return { settings: { valid: true, issues: [] }, env: envStatus(parsed.data, getEnv) };
+  }
+  const issues = parsed.error.issues
+    .filter((issue) => {
+      const [key] = issue.path;
+      return !(
+        issue.path.length === 1 &&
+        typeof key === "string" &&
+        FILLED_AT_RUN_TIME.has(key) &&
+        settings[key] === undefined
+      );
+    })
+    .map((issue) => `${where}.${issue.path.join(".") || "(settings)"}: ${issue.message}`);
+  return {
+    settings: { valid: issues.length === 0, issues },
+    env: envStatus(withDefaults(plugin, settings), getEnv),
+  };
+}
+
+/** The `*_env` defaults of a plugin whose settings did not parse as a whole. */
+function withDefaults(plugin: Plugin, settings: Record<string, unknown>): Record<string, unknown> {
+  const defaults: Record<string, unknown> = {};
+  const shape = (plugin.settings as { shape?: Record<string, { safeParse(v: unknown): unknown }> })
+    .shape;
+  for (const [key, schema] of Object.entries(shape ?? {})) {
+    if (!key.endsWith("_env")) continue;
+    const parsed = schema.safeParse(undefined) as { success: boolean; data?: unknown };
+    if (parsed.success && typeof parsed.data === "string") defaults[key] = parsed.data;
+  }
+  return { ...defaults, ...settings };
+}
+
+function entryRows(
+  kind: "source" | "target",
+  entries: Config["sources"],
+  available: readonly Plugin[],
+  getEnv: GetEnv,
+): PluginRow[] {
+  const rows: PluginRow[] = [];
+  const used = new Set<string>();
+  for (const [index, entry] of entries.entries()) {
+    const where = `${kind}s[${index}]`;
+    const { plugin: name, id, ...settings } = entry;
+    const plugin = available.find((candidate) => candidate.id === name);
+    if (plugin === undefined) {
+      rows.push({
+        id: id ?? name,
+        kind,
+        version: "-",
+        configured: true,
+        where,
+        env: envStatus(settings, getEnv),
+      });
+      continue;
+    }
+    used.add(plugin.id);
+    rows.push({
+      id: plugin.id,
+      kind,
+      version: plugin.version,
+      configured: true,
+      where,
+      ...check(plugin, where, settings, getEnv),
+    });
+  }
+  for (const plugin of available) {
+    if (!used.has(plugin.id)) {
+      rows.push({ id: plugin.id, kind, version: plugin.version, configured: false });
+    }
+  }
+  return rows;
+}
+
+function modelRows(config: Config, getEnv: GetEnv): PluginRow[] {
+  const { model } = config;
+  const keyed = Object.values(KEY_ENV) as string[];
+  let active: string | undefined;
+  let env: EnvStatus[] = [];
+  if (model.provider === AGENT_CLI) {
+    active = AGENT_CLI;
+  } else if (model.provider !== undefined) {
+    active = AI_SDK;
+    const name =
+      model.provider === "ollama" ? undefined : (model.api_key_env ?? KEY_ENV[model.provider]);
+    env = name === undefined ? [] : envStatus({ api_key_env: name }, getEnv);
+  } else {
+    const names = model.api_key_env === undefined ? keyed : [model.api_key_env, ...keyed];
+    const found = names.find((name) => isSet(getEnv, name));
+    if (found !== undefined) {
+      active = AI_SDK;
+      env = envStatus({ api_key_env: found }, getEnv);
+    }
+  }
+  return MODELS.map((plugin) => ({
+    id: plugin.id,
+    kind: "model" as const,
+    version: plugin.version,
+    configured: plugin.id === active,
+    ...(plugin.id === active ? { where: "model", settings: { valid: true, issues: [] }, env } : {}),
+  }));
+}
+
+/** One row per first-party plugin and per configured entry, with settings and env checks. */
+export function inspectPlugins(config: Config, getEnv: GetEnv): PluginRow[] {
+  const images = config.outputs.social.image_templates.length > 0;
+  const renderer: PluginRow = {
+    id: satoriRenderer.id,
+    kind: "renderer",
+    version: satoriRenderer.version,
+    configured: images,
+    ...(images
+      ? { where: "brand", ...check(satoriRenderer, "brand", { brand: config.brand }, getEnv) }
+      : {}),
+  };
+  return [
+    ...entryRows("source", config.sources, SOURCES, getEnv),
+    ...modelRows(config, getEnv),
+    renderer,
+    ...entryRows("target", config.targets, TARGETS, getEnv),
+  ];
+}
+
+const HELP = `Usage: justshipped plugins [options]
+
+List every plugin, whether the config uses it, and whether its settings are valid and the
+environment variables it names are set. Values of variables are never read out.
+
+Options:
+  --config <path>    Config file (default: justshipped.config.yaml if present)
+  --json             Print one JSON object on stdout
+  -h, --help         Show this help
+`;
+
+export async function pluginsCommand(
+  args: readonly string[],
+  env: GenerateEnv,
+): Promise<CommandResult> {
+  let values: { config?: string; json?: boolean; help?: boolean };
+  try {
+    ({ values } = parseArgs({
+      args: [...args],
+      options: {
+        config: { type: "string" },
+        json: { type: "boolean" },
+        help: { type: "boolean", short: "h" },
+      },
+      strict: true,
+    }));
+  } catch (error) {
+    return fail(ExitCode.Unexpected, `${messageOf(error)}\nRun "justshipped plugins --help".`);
+  }
+  if (values.help) return { code: ExitCode.Ok, stdout: HELP, stderr: "" };
+
+  let loaded: LoadedConfig;
+  try {
+    loaded = await loadConfig({ cwd: env.cwd, ...(values.config ? { path: values.config } : {}) });
+  } catch (error) {
+    if (error instanceof ConfigError) return fail(ExitCode.ConfigInvalid, error.message);
+    return fail(ExitCode.Unexpected, messageOf(error));
+  }
+  const rows = inspectPlugins(loaded.config, env.getEnv);
+  if (values.json) {
+    return { code: ExitCode.Ok, stdout: `${JSON.stringify({ plugins: rows })}\n`, stderr: "" };
+  }
+  return { code: ExitCode.Ok, stdout: report(rows), stderr: "" };
+}
+
+function report(rows: readonly PluginRow[]): string {
+  const cells = [
+    ["ID", "KIND", "VERSION", "CONFIGURED"],
+    ...rows.map((row) => [row.id, row.kind, row.version, row.configured ? "yes" : "no"]),
+  ];
+  const widths = [0, 1, 2].map((i) => Math.max(...cells.map((line) => (line[i] ?? "").length)));
+  const lines: string[] = [];
+  for (const [index, line] of cells.entries()) {
+    lines.push(
+      line
+        .map((cell, i) => (i === line.length - 1 ? cell : cell.padEnd(widths[i] ?? 0)))
+        .join("  "),
+    );
+    const row = index === 0 ? undefined : rows[index - 1];
+    for (const issue of row?.settings?.issues ?? []) lines.push(`    settings: ${issue}`);
+    for (const { name, set } of row?.env ?? []) {
+      lines.push(`    env: ${name} is ${set ? "set" : "not set"}`);
+    }
+  }
+  return `${lines.join("\n")}\n`;
+}
+
+function fail(code: ExitCode, message: string): CommandResult {
+  return { code, stdout: "", stderr: `justshipped plugins: ${message}\n` };
+}

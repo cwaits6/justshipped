@@ -1,0 +1,260 @@
+// SPDX-License-Identifier: Apache-2.0
+import { existsSync } from "node:fs";
+import { mkdir, writeFile } from "node:fs/promises";
+import { dirname, join } from "node:path";
+import process from "node:process";
+import { createInterface } from "node:readline/promises";
+import { parseArgs } from "node:util";
+import {
+  ConfigError,
+  createGitRunner,
+  ExitCode,
+  KEY_ENV,
+  type LoadedConfig,
+  loadConfig,
+  originRemote,
+} from "@justshipped/core";
+import type { Config } from "@justshipped/sdk";
+import { Document, isMap, isScalar, type YAMLMap } from "yaml";
+import pkg from "../package.json" with { type: "json" };
+import { type CommandResult, type GenerateEnv, messageOf } from "./generate";
+import { featureCardSource, workflowSources } from "./init-assets.generated";
+import { style } from "./style";
+
+export interface InitEnv extends GenerateEnv {
+  /** Asks one yes/no question. Default: the terminal. Tests pass a fake here. */
+  confirm?: (question: string) => Promise<boolean>;
+  /** Whether a person can answer. Default: stdin is a terminal. */
+  interactive?: boolean;
+}
+
+const CONFIG_FILE = "justshipped.config.yaml";
+/** Every name the config is read from: any of them is in the way of a new one. */
+const CONFIG_FILES = [CONFIG_FILE, "justshipped.config.yml", "justshipped.config.json"];
+const TEMPLATE_FILE = "templates/feature-card.tsx";
+const GITHUB_WORKFLOW = ".github/workflows/justshipped.yml";
+const GITLAB_CI = ".gitlab-ci.yml";
+
+const WORKFLOW_FOR: Record<NonNullable<Config["release"]["tool"]>, keyof typeof workflowSources> = {
+  "release-please": "release-please",
+  changesets: "changesets",
+  "semantic-release": "semantic-release",
+  none: "tag-push",
+};
+
+const HELP = `Usage: justshipped init [options]
+
+Write a starter setup from what the repository already says:
+  ${CONFIG_FILE}       the inferred config, made explicit
+  ${TEMPLATE_FILE}        the default image template, to edit
+  a CI example for the detected host (GitHub Actions or GitLab CI)
+
+Nothing that exists is replaced unless --force is given.
+
+Options:
+  --force        Replace files that already exist
+  --yes          Do not ask before writing
+  -h, --help     Show this help
+`;
+
+interface Planned {
+  path: string;
+  text: string;
+}
+
+export async function initCommand(args: readonly string[], env: InitEnv): Promise<CommandResult> {
+  let values: { force?: boolean; yes?: boolean; help?: boolean };
+  try {
+    ({ values } = parseArgs({
+      args: [...args],
+      options: {
+        force: { type: "boolean" },
+        yes: { type: "boolean" },
+        help: { type: "boolean", short: "h" },
+      },
+      strict: true,
+    }));
+  } catch (error) {
+    return fail(ExitCode.Unexpected, `${messageOf(error)}\nRun "justshipped init --help".`);
+  }
+  if (values.help) return { code: ExitCode.Ok, stdout: HELP, stderr: "" };
+
+  let loaded: LoadedConfig;
+  try {
+    loaded = await loadConfig({ cwd: env.cwd });
+  } catch (error) {
+    if (error instanceof ConfigError) return fail(ExitCode.ConfigInvalid, error.message);
+    return fail(ExitCode.Unexpected, messageOf(error));
+  }
+
+  const notes: string[] = [];
+  const planned: Planned[] = [
+    { path: CONFIG_FILE, text: configText(loaded) },
+    { path: TEMPLATE_FILE, text: featureCardSource },
+  ];
+  const host = await detectHost(env);
+  if (host === "github") {
+    const tool = loaded.config.release.tool ?? "none";
+    planned.push({ path: GITHUB_WORKFLOW, text: workflowSources[WORKFLOW_FOR[tool]] });
+  } else if (host === "gitlab") {
+    if (existsSync(join(env.cwd, GITLAB_CI))) {
+      // The file is the repository's whole pipeline, so it is never replaced, even with --force.
+      notes.push(`${GITLAB_CI} is already there and was left as it is. Add this to it:`, "");
+      notes.push(...gitlabInclude().trimEnd().split("\n"), "");
+    } else {
+      planned.push({ path: GITLAB_CI, text: gitlabInclude() });
+    }
+  } else {
+    notes.push(
+      "No CI example written: the host is neither GitHub nor GitLab. See the docs for other CI.",
+    );
+  }
+
+  const exists = (path: string) => existsSync(join(env.cwd, path));
+  const inTheWay = [
+    ...CONFIG_FILES.filter(exists),
+    ...planned
+      .slice(1)
+      .filter((file) => exists(file.path))
+      .map((file) => file.path),
+  ];
+  if (inTheWay.length > 0 && values.force !== true) {
+    return fail(
+      ExitCode.Unexpected,
+      `nothing written, because these files already exist:\n${inTheWay
+        .map((path) => `  ${path}`)
+        .join("\n")}\nPass --force to replace them.`,
+    );
+  }
+
+  if (shouldAsk(values.yes === true, env)) {
+    const confirm = env.confirm ?? askTerminal;
+    const question = `Write ${planned.map((file) => file.path).join(", ")}? [y/N] `;
+    if (!(await confirm(question))) {
+      return { code: ExitCode.Ok, stdout: "Nothing written.\n", stderr: "" };
+    }
+  }
+
+  for (const file of planned) {
+    const target = join(env.cwd, file.path);
+    await mkdir(dirname(target), { recursive: true });
+    await writeFile(target, file.text);
+  }
+  const { check } = style(env);
+  const lines = [
+    ...planned.map((file) => `${check} ${file.path}`),
+    "",
+    ...notes,
+    "Next: run `justshipped doctor` to see what is still missing.",
+  ];
+  return { code: ExitCode.Ok, stdout: `${lines.join("\n")}\n`, stderr: "" };
+}
+
+/** Asks only when a person is there to answer: a terminal, outside CI, without --yes. */
+function shouldAsk(yes: boolean, env: InitEnv): boolean {
+  if (yes) return false;
+  const ci = env.CI ?? env.getEnv("CI");
+  // The same rule as color: only unset, "" or "false" mean not CI.
+  if (ci !== undefined && ci !== "" && ci.toLowerCase() !== "false") return false;
+  return env.interactive ?? process.stdin.isTTY === true;
+}
+
+async function askTerminal(question: string): Promise<boolean> {
+  const readline = createInterface({ input: process.stdin, output: process.stdout });
+  try {
+    return /^y(es)?$/i.test((await readline.question(question)).trim());
+  } finally {
+    readline.close();
+  }
+}
+
+async function detectHost(env: InitEnv): Promise<"github" | "gitlab" | undefined> {
+  const origin = await originRemote(env.git ?? createGitRunner(env.cwd));
+  const host = origin?.host ?? "";
+  if (env.getEnv("GITLAB_CI") === "true" || /(^|\.)gitlab\./.test(host)) return "gitlab";
+  if (
+    host === "github.com" ||
+    env.getEnv("GITHUB_ACTIONS") === "true" ||
+    existsSync(join(env.cwd, ".github"))
+  ) {
+    return "github";
+  }
+  return undefined;
+}
+
+/** The component include, pinned to this CLI's release so the job and the image match. */
+function gitlabInclude(): string {
+  const raw = pkg.homepage.replace("https://github.com/", "https://raw.githubusercontent.com/");
+  return [
+    "include:",
+    `  - remote: ${raw}/v${pkg.version}/templates/gitlab/justshipped.yml`,
+    "    inputs:",
+    `      image_version: "${pkg.version}"`,
+    "",
+  ].join("\n");
+}
+
+/**
+ * The config as YAML, each value under a comment saying where it came from. Values are
+ * serialized by the YAML library and never pasted in: the name and audience can come from a
+ * README, which is collected text.
+ */
+function configText({ config, inferred }: LoadedConfig): string {
+  const from = (path: string, fallback: string) => {
+    const source = inferred.find((value) => value.path === path)?.source;
+    return source === undefined ? fallback : source === "default" ? "default" : `from ${source}`;
+  };
+  const kept = "kept from the config that was here";
+  const doc = new Document({
+    app: {
+      name: config.app.name,
+      ...(config.app.site === undefined ? {} : { site: config.app.site }),
+      audience: config.app.audience,
+    },
+    release: { tool: config.release.tool ?? "none" },
+    sources: config.sources,
+    rules: { generic_line: config.rules.generic_line },
+    outputs: {
+      bundle_dir: config.outputs.bundle_dir,
+      social: { channels: config.outputs.social.channels },
+    },
+  });
+  const comment = (path: string, text: string) => {
+    const keys = path.split(".");
+    let map = doc.contents as YAMLMap;
+    for (const key of keys.slice(0, -1)) {
+      const next = map.get(key, true);
+      if (!isMap(next)) return;
+      map = next;
+    }
+    const pair = map.items.find((item) => isScalar(item.key) && item.key.value === keys.at(-1));
+    if (pair !== undefined && isScalar(pair.key)) pair.key.commentBefore = ` ${text}`;
+  };
+  comment("app.name", from("app.name", kept));
+  comment("app.site", from("app.site", kept));
+  comment("app.audience", `${from("app.audience", kept)}. Who the notes are written for`);
+  comment("release.tool", `${from("release.tool", kept)}. The tool that prepares a release`);
+  comment("sources", "Where changes are collected from. git needs no token");
+  comment("rules.generic_line", "The one line that stands for changes too small to list");
+  comment("outputs.bundle_dir", "The folder each release bundle is written under");
+  comment("outputs.social.channels", "One post per channel, such as x, linkedin or bluesky");
+  doc.commentBefore = [
+    " Just Shipped config. Values the repository already implied are written out here so they",
+    " can be seen and changed. Every key is optional.",
+  ].join("\n");
+  doc.comment = [
+    " Images use the template init wrote. Add it under outputs.social to turn it on:",
+    `   image_templates: [${TEMPLATE_FILE}]`,
+    "",
+    " AI writing turns on when a provider key is set in the environment. The config holds",
+    " the variable's name only, never the key:",
+    " model:",
+    "   provider: anthropic",
+    `   api_key_env: ${KEY_ENV.anthropic}`,
+  ].join("\n");
+  return doc.toString({ lineWidth: 0 });
+}
+
+function fail(code: ExitCode, message: string): CommandResult {
+  return { code, stdout: "", stderr: `justshipped init: ${message}\n` };
+}
