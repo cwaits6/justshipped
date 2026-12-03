@@ -379,7 +379,9 @@ type SourceEntry = Config["sources"][number];
 /**
  * The config's sources, with what only the repository knows filled in: a `github` entry's
  * `repo`, a `gitlab` entry's `project` and `host`, a `gitea` entry's `repo` and `host`, each
- * from the forge's own CI variables or else the `origin` remote. With no sources configured,
+ * from the forge's own CI variables or else the `origin` remote. An entry that names its own
+ * `project` or `repo` is left as it is: its `host` is never guessed, because the token is
+ * sent there. With no sources configured,
  * one forge source is added when `origin` is recognizably on that forge, its plugin is
  * available and its token is set: without a token a keyless local run stays off the network.
  * A self-hosted GitLab or Gitea is recognized only inside its own CI; anywhere else it needs
@@ -395,8 +397,8 @@ async function resolveSources(
   const isDefault = only !== undefined && only.plugin === "git" && Object.keys(only).length === 1;
   const incomplete = (entry: SourceEntry) =>
     (entry.plugin === GITHUB && entry.repo === undefined) ||
-    (entry.plugin === GITLAB && (entry.project === undefined || entry.host === undefined)) ||
-    (entry.plugin === GITEA && (entry.repo === undefined || entry.host === undefined));
+    (entry.plugin === GITLAB && entry.project === undefined) ||
+    (entry.plugin === GITEA && entry.repo === undefined);
   if (!isDefault && !sources.some(incomplete)) return sources;
 
   const origin = await originRemote(options.git ?? createGitRunner(options.cwd));
@@ -408,18 +410,23 @@ async function resolveSources(
     const repo = (inGiteaActions ? undefined : repoFromEnv(env)) ?? origin?.repo;
     return repo === undefined ? {} : { repo };
   };
+  // The token goes to the inferred host, so an origin known to be another forge is never used.
+  const originNotOn = (...hosts: string[]) =>
+    origin === undefined || hosts.includes(origin.host) ? undefined : origin;
   const gitlab = (): Record<string, unknown> => {
-    const project = (inGitLabCi ? env("CI_PROJECT_PATH") : undefined) || origin?.path;
+    const remote = originNotOn(GITHUB_HOST, CODEBERG_HOST);
+    const project = (inGitLabCi ? env("CI_PROJECT_PATH") : undefined) || remote?.path;
     const host =
       (inGitLabCi ? env("CI_SERVER_URL") : undefined) ||
-      (origin === undefined || origin.host === GITLAB_HOST ? undefined : `https://${origin.host}`);
+      (remote === undefined || remote.host === GITLAB_HOST ? undefined : `https://${remote.host}`);
     return { ...(project ? { project } : {}), ...(host ? { host } : {}) };
   };
   const gitea = (): Record<string, unknown> => {
-    const repo = (inGiteaActions ? repoFromEnv(env) : undefined) ?? origin?.repo;
+    const remote = originNotOn(GITHUB_HOST, GITLAB_HOST);
+    const repo = (inGiteaActions ? repoFromEnv(env) : undefined) ?? remote?.repo;
     const host =
       (inGiteaActions ? env("GITHUB_SERVER_URL") : undefined) ||
-      (origin === undefined ? undefined : `https://${origin.host}`);
+      (remote === undefined ? undefined : `https://${remote.host}`);
     return { ...(repo ? { repo } : {}), ...(host ? { host } : {}) };
   };
 

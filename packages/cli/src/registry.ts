@@ -91,7 +91,10 @@ export async function loadThirdParty(
   try {
     file = await entryFile(name, options.cwd);
   } catch {
-    throw fail(`not found. Install it in this project (npm install ${name}).`);
+    const ids = (kind === "source" ? SOURCES : TARGETS).map((plugin) => plugin.id).join(", ");
+    throw fail(
+      `not found. The first-party ${kind} plugins are ${ids}; an npm plugin must be installed in this project (npm install ${name}).`,
+    );
   }
   let loaded: unknown;
   try {

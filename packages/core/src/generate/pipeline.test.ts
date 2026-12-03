@@ -315,13 +315,53 @@ describe("generate across forges and tickets", () => {
       { plugin: "git" },
       { plugin: "gitlab" },
       { plugin: "gitlab", project: "example/other", host: "https://gitlab.pebble.example.com" },
-      { plugin: "gitea", repo: "example/pebble" },
     ]);
     expect(JSON.parse(JSON.stringify(seen))).toEqual([
       { plugin: "gitlab", project: "example/apps/pebble", host: "https://git.pebble.example.com" },
       { plugin: "gitlab", project: "example/other", host: "https://gitlab.pebble.example.com" },
-      { plugin: "gitea", repo: "example/pebble", host: "https://git.pebble.example.com" },
     ]);
+    await run("git@git.pebble.example.com:example/pebble.git", {}, [
+      { plugin: "gitea" },
+      { plugin: "gitea", host: "https://forge.pebble.example.com" },
+    ]);
+    expect(JSON.parse(JSON.stringify(seen))).toEqual([
+      { plugin: "gitea", repo: "example/pebble", host: "https://git.pebble.example.com" },
+      { plugin: "gitea", repo: "example/pebble", host: "https://forge.pebble.example.com" },
+    ]);
+  });
+
+  it("never guesses the host of an entry that names its own project or repo", async () => {
+    const env = {
+      GITLAB_CI: "true",
+      CI_SERVER_URL: "https://git.pebble.example.com",
+      CI_PROJECT_PATH: "example/ci",
+      FORGEJO_ACTIONS: "true",
+      GITHUB_REPOSITORY: "example/ci",
+      GITHUB_SERVER_URL: "https://git.pebble.example.com",
+    };
+    for (const origin of [
+      "https://git.pebble.example.com/example/pebble.git",
+      "git@github.com:example/pebble.git",
+    ]) {
+      await run(origin, env, [
+        { plugin: "git" },
+        { plugin: "gitlab", project: "example/pebble" },
+        { plugin: "gitea", repo: "example/pebble" },
+      ]);
+      expect(JSON.parse(JSON.stringify(seen))).toEqual([
+        { plugin: "gitlab", project: "example/pebble" },
+        { plugin: "gitea", repo: "example/pebble" },
+      ]);
+    }
+  });
+
+  it("takes nothing for GitLab or Gitea from an origin on another forge", async () => {
+    await run("git@github.com:example/pebble.git", {}, [{ plugin: "gitlab" }, { plugin: "gitea" }]);
+    expect(JSON.parse(JSON.stringify(seen))).toEqual([{ plugin: "gitlab" }, { plugin: "gitea" }]);
+    await run("https://codeberg.org/example/pebble.git", {}, [{ plugin: "gitlab" }]);
+    expect(JSON.parse(JSON.stringify(seen))).toEqual([{ plugin: "gitlab" }]);
+    await run("git@gitlab.com:example/pebble.git", {}, [{ plugin: "gitea" }]);
+    expect(JSON.parse(JSON.stringify(seen))).toEqual([{ plugin: "gitea" }]);
   });
 
   it("looks up the tickets the collected changes name, and hides a hidden change's ticket", async () => {
