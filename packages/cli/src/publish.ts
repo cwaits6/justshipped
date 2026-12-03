@@ -5,12 +5,12 @@ import {
   ConfigError,
   createGitRunner,
   ExitCode,
-  GITHUB_RELEASE_TARGET,
   githubReleaseDefaults,
   loadConfig,
   newestBundle,
   PUBLISHED_JSON,
   publishTargets,
+  releaseTargetId,
   repoOf,
   type TargetOutcome,
 } from "@justshipped/core";
@@ -110,7 +110,11 @@ export async function publishCommand(
         logger: { debug() {}, info() {}, warn, error: warn },
       },
       defaults: {
-        [GITHUB_RELEASE_TARGET]: githubReleaseDefaults(config, repo, env.getEnv("GITHUB_API_URL")),
+        [releaseTargetId(config)]: githubReleaseDefaults(
+          config,
+          repo,
+          env.getEnv("GITHUB_API_URL"),
+        ),
       },
       now: env.now,
       loadPlugin: thirdPartyLoader(env.cwd),

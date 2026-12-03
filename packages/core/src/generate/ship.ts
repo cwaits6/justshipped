@@ -24,6 +24,15 @@ import { PUBLISHED_JSON, publishTargets, type TargetOutcome } from "./publish";
 
 export const GITHUB_RELEASE_TARGET = "github-release";
 
+/**
+ * The id of the config's GitHub Release entry: the first `github-release` entry, whatever id
+ * it gives itself, else the plugin id, under which `ship` runs the Release with no entry.
+ */
+export function releaseTargetId(config: Config): string {
+  const entry = config.targets.find((target) => target.plugin === GITHUB_RELEASE_TARGET);
+  return entry?.id ?? GITHUB_RELEASE_TARGET;
+}
+
 export interface ShipOptions extends FlowOptions {
   /**
    * The target plugins available; the GitHub Release target must be one of them. Every target
@@ -131,6 +140,7 @@ export async function ship(options: ShipOptions): Promise<ShipResult> {
     logger: { debug() {}, info() {}, warn: options.warn, error: options.warn },
   };
   const apiUrl = options.env("GITHUB_API_URL");
+  const releaseId = releaseTargetId(config);
   let outcomes: TargetOutcome[];
   try {
     outcomes = await publishTargets({
@@ -140,16 +150,16 @@ export async function ship(options: ShipOptions): Promise<ShipResult> {
       targets: options.targets,
       // The Release first, then every other configured target.
       ids: [
-        GITHUB_RELEASE_TARGET,
+        releaseId,
         ...config.targets
           .map((target) => target.id ?? target.plugin)
-          .filter((id) => id !== GITHUB_RELEASE_TARGET),
+          .filter((id) => id !== releaseId),
       ],
       loadPlugin: options.loadPlugin,
       plan: false,
       ctx,
-      defaults: { [GITHUB_RELEASE_TARGET]: githubReleaseDefaults(config, repo, apiUrl) },
-      overrides: { [GITHUB_RELEASE_TARGET]: tag === undefined ? {} : { tag } },
+      defaults: { [releaseId]: githubReleaseDefaults(config, repo, apiUrl) },
+      overrides: { [releaseId]: tag === undefined ? {} : { tag } },
       now: options.now,
     });
   } catch (error) {
@@ -281,8 +291,9 @@ async function alreadyShipped(options: {
   repo: string;
   tag: string;
 }): Promise<boolean> {
+  const releaseId = releaseTargetId(options.config);
   const entry = options.config.targets.find(
-    (target) => (target.id ?? target.plugin) === GITHUB_RELEASE_TARGET,
+    (target) => (target.id ?? target.plugin) === releaseId,
   ) as Record<string, unknown> | undefined;
   const tokenEnv = typeof entry?.token_env === "string" ? entry.token_env : "GITHUB_TOKEN";
   const token = options.env(tokenEnv);

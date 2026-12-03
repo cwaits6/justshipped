@@ -441,6 +441,33 @@ describe("preview and ship", () => {
     expect(w.github.uploads).toHaveLength(1);
   });
 
+  it("runs the Release target once when its config entry has its own id", async () => {
+    const w = await world();
+    await w.git(["switch", "--quiet", "main"]);
+    await w.git(["merge", "--quiet", "--ff-only", TOOL_BRANCH]);
+    await w.git(["tag", "v1.2.0"]);
+    await writeFile(
+      join(w.work, "justshipped.config.yaml"),
+      CONFIG.replace(
+        "  - plugin: github-release\n",
+        "  - plugin: github-release\n    id: release\n",
+      ),
+    );
+
+    const shipped = await w.cli([
+      "ship",
+      "--event",
+      w.shipEvent,
+      "--event-name",
+      "release",
+      "--no-ai",
+    ]);
+    expect(shipped.stderr).toBe("");
+    expect(shipped.code).toBe(0);
+    expect(w.github.release.body).toContain("Add streak reminders");
+    expect(w.github.uploads).toHaveLength(1);
+  });
+
   it("finishes a ship whose Release got its notes but not its zip, with no bundle branch", async () => {
     const w = await world();
     await w.git(["switch", "--quiet", "main"]);
