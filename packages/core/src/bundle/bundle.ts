@@ -185,7 +185,7 @@ async function refuseFolderConflicts(dir: string, key: string): Promise<void> {
  * down to the bundle folder is checked; a bundle folder outside it is checked alone, since
  * system paths above it (such as macOS's `/tmp`) are often links. Returns whether it exists.
  */
-async function refuseLinkedFolder(dir: string): Promise<boolean> {
+export async function refuseLinkedFolder(dir: string): Promise<boolean> {
   const target = resolve(dir);
   const boundary = resolve(process.cwd());
   const below = relative(boundary, target);

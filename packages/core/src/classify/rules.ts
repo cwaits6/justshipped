@@ -300,12 +300,15 @@ function isFolded(classification: Classification, decision: Decision, rules: Rul
   if (classification.excluded) return false;
   if (classification.security) return true;
   if (decision.folded !== undefined) return decision.folded;
-  return (
-    classification.audience === PUBLIC && classification.importance < rules.min_public_importance
-  );
+  return foldedByImportance(classification.audience, classification.importance, rules);
 }
 
-function kindOf(type: string | undefined): Classification["kind"] {
+/** A public change below `min_public_importance` is too minor to list on its own. */
+export function foldedByImportance(audience: string, importance: number, rules: Rules): boolean {
+  return audience === PUBLIC && importance < rules.min_public_importance;
+}
+
+export function kindOf(type: string | undefined): Classification["kind"] {
   switch (type) {
     case "feat":
       return "new";
@@ -318,7 +321,8 @@ function kindOf(type: string | undefined): Classification["kind"] {
   }
 }
 
-function needsGenericLine(decided: readonly Change[]): boolean {
+/** True when a folded change, or an internal fix or perf change, needs the generic line. */
+export function needsGenericLine(decided: readonly Change[]): boolean {
   return decided.some(
     ({ classification: c, folded, type }) =>
       !c.excluded &&

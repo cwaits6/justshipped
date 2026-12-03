@@ -14,5 +14,11 @@ export default defineConfig({
       "plugins/*/src/**/*.test.ts",
       "scripts/**/*.test.ts",
     ],
+    // A dependency of the AI SDK (eventsource-parser) also publishes a "source" condition,
+    // pointing at TypeScript that Node will not load from node_modules. Inlining the chain that
+    // leads to it lets Vite resolve and transform it instead.
+    server: {
+      deps: { inline: [/\/ai\//, /@ai-sdk\//, /@openrouter\//, /eventsource-parser/] },
+    },
   },
 });
