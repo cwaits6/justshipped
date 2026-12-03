@@ -44,14 +44,19 @@ on:
   release:
     types: [published]
 
-permissions:
-  contents: write
-  pull-requests: write
+permissions: {}
+
+concurrency:
+  group: release-notes-${{ github.event.pull_request.number || github.event.release.tag_name }}
+  cancel-in-progress: false
 
 jobs:
   preview:
     if: github.event_name == 'pull_request' && startsWith(github.head_ref, 'release-please--branches--')
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
     steps:
       - uses: actions/checkout@v7
         with:
@@ -65,6 +70,8 @@ jobs:
   ship:
     if: github.event_name == 'release'
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v7
         with:
@@ -79,7 +86,7 @@ jobs:
 | Command | Runs on | What it does |
 | --- | --- | --- |
 | `preview` | A release pull request: release-please, Changesets, a pull request labeled `release:preview`, or with semantic-release any pull request to the default branch | Generates the bundle, pushes its text files to `justshipped/<version>`, and creates or updates one comment on the pull request. |
-| `ship` | A published release, a pushed release tag when no release tool is configured, or a manual run | Takes the bundle from `justshipped/<version>` as it is (or generates it when there is no such branch), writes the Release body, attaches the bundle zip, and deletes the branch. |
+| `ship` | A published release, a pushed release tag when no release tool is configured, or a manual run | Takes the bundle from `justshipped/<version>` as it is (or generates it when there is no such branch), writes the Release body, attaches the bundle zip, and deletes the branch. A re-run for a published release whose notes are already in place and whose branch is gone does nothing, so the notes that shipped are never replaced by a fresh draft. |
 
 Things to know:
 

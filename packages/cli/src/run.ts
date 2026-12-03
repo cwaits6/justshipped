@@ -61,7 +61,8 @@ export async function run(argv: readonly string[], env: RunEnv = {}): Promise<Ru
   if (first === "-v" || first === "--version") {
     return { code: ExitCode.Ok, stdout: `${pkg.version}\n`, stderr: "" };
   }
-  const command = BUILT[first];
+  // Own keys only: "constructor" or "toString" must not reach Object.prototype.
+  const command = Object.hasOwn(BUILT, first) ? BUILT[first] : undefined;
   if (command !== undefined) {
     return command(rest, {
       ...env,

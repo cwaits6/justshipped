@@ -61,7 +61,7 @@ outputs:
 Two commands run the release flow from a workflow, and each one does nothing on an event that is not its own:
 
 - `justshipped preview`, on a release pull request: generates the bundle, pushes its text files to the `justshipped/<version>` branch, and creates or updates one comment on the pull request with the preview. Edit the files on that branch and your edits are kept on the next run; tick a file's box in the comment to have it written again.
-- `justshipped ship`, when the release is published: takes the bundle from that branch as it is, writes the Release body, attaches the bundle zip, and deletes the branch. With no branch it generates the bundle in the same run.
+- `justshipped ship`, when the release is published: takes the bundle from that branch as it is, writes the Release body, attaches the bundle zip, and deletes the branch. With no branch it generates the bundle in the same run; a re-run after the notes shipped does nothing.
 
 ```yaml
       - uses: actions/checkout@v7

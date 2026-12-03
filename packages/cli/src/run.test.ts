@@ -28,4 +28,13 @@ describe("cli", () => {
     expect(result.code).toBe(1);
     expect(result.stderr).toContain("Unknown command: nope");
   });
+
+  it.each(["constructor", "toString", "__proto__"])(
+    "treats %s as an unknown command, not an object property",
+    async (name) => {
+      const result = await run([name]);
+      expect(result.code).toBe(1);
+      expect(result.stderr).toContain(`Unknown command: ${name}`);
+    },
+  );
 });

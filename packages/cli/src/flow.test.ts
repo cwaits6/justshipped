@@ -369,7 +369,27 @@ describe("preview and ship", () => {
     );
     expect(published.targets["github-release"].links[0].url).toBe(w.github.release.html_url);
     expect(published.targets["github-release"].publishedAt).toBe(NOW.toISOString());
-    for (const text of [first, second, shipped].flatMap((r) => [r.stdout, r.stderr])) {
+
+    // A re-run finds the branch gone and the notes in place: it must not write a fresh draft
+    // over the notes that shipped.
+    await rm(join(w.work, "releases"), { recursive: true, force: true });
+    const again = await w.cli([
+      "ship",
+      "--event",
+      w.shipEvent,
+      "--event-name",
+      "release",
+      "--no-ai",
+    ]);
+    expect(again.stderr).toBe("");
+    expect(again.code).toBe(0);
+    expect(again.stdout).toContain("Nothing to do");
+    expect(again.stdout).toContain("shipped before");
+    expect(w.github.sent("PATCH", /^\/releases\/7001$/)).toHaveLength(1);
+    expect(w.github.uploads).toHaveLength(1);
+    expect(w.github.release.body).toContain(EDIT);
+
+    for (const text of [first, second, shipped, again].flatMap((r) => [r.stdout, r.stderr])) {
       expect(text).not.toContain(TOKEN);
     }
   });

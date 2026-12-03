@@ -58,6 +58,21 @@ describe("example workflows", () => {
     expect(workflow.permissions).toBeDefined();
     expect(Object.values(workflow.permissions ?? {})).not.toContain("write-all");
   });
+
+  it.each(
+    examples.filter((name) => "preview" in (parse(read(join(EXAMPLES, name))) as Workflow).jobs),
+  )("%s gives each job only its own permissions, one run at a time", (name) => {
+    const workflow = parse(read(join(EXAMPLES, name))) as Workflow & {
+      concurrency?: { group?: string };
+    };
+    expect(workflow.permissions).toEqual({});
+    expect(workflow.concurrency?.group).toBeTruthy();
+    expect(workflow.jobs.preview?.permissions).toEqual({
+      contents: "write",
+      "pull-requests": "write",
+    });
+    expect(workflow.jobs.ship?.permissions).toEqual({ contents: "write" });
+  });
 });
 
 describe("this repository's own workflow", () => {

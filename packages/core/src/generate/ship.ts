@@ -11,6 +11,7 @@ import {
   detectRelease,
   type GitRunner,
 } from "../flow";
+import { RELEASE_BODY_START } from "../outputs/release-body";
 import { advanceMarker, markerRef } from "../range";
 import { restoreBundleBranch } from "./branch-read";
 import { repoOf } from "./event";
@@ -79,6 +80,20 @@ export async function ship(options: ShipOptions): Promise<ShipResult> {
   const branch = bundleBranch(version);
   let dir = resolve(cwd, config.outputs.bundle_dir, bundleFolderName(version));
   const restored = await restoreBundleBranch({ git, dir, branch });
+  if (
+    restored === undefined &&
+    detection.mode === "ship" &&
+    tag !== undefined &&
+    (await alreadyShipped({ config, env: options.env, fetch: options.fetch, repo, tag }))
+  ) {
+    // The branch is deleted only after a ship succeeded. Generating again would replace the
+    // notes a person reviewed, and maybe edited, with a fresh draft.
+    return {
+      ran: false,
+      detection,
+      reason: `The release ${tag} already has its notes and ${branch} is gone: it was shipped before. To write the notes again, run ship by hand (workflow_dispatch) or use justshipped publish.`,
+    };
+  }
   let bundle: ReleaseBundle;
   let untaggedTo: string | undefined;
   if (restored !== undefined) {
@@ -157,6 +172,48 @@ export function githubReleaseDefaults(
     credits: config.outputs.credits.release_body,
     internal_authors: config.rules.internal_authors,
   };
+}
+
+/**
+ * True when the published release's body already holds our section. A missing release or
+ * token answers false: the target then says what is wrong.
+ */
+async function alreadyShipped(options: {
+  config: Config;
+  env: (name: string) => string | undefined;
+  fetch: typeof fetch;
+  repo: string;
+  tag: string;
+}): Promise<boolean> {
+  const entry = options.config.targets.find(
+    (target) => (target.id ?? target.plugin) === GITHUB_RELEASE_TARGET,
+  ) as Record<string, unknown> | undefined;
+  const tokenEnv = typeof entry?.token_env === "string" ? entry.token_env : "GITHUB_TOKEN";
+  const token = options.env(tokenEnv);
+  if (token === undefined || token === "") return false;
+  const configured = typeof entry?.api_url === "string" ? entry.api_url : undefined;
+  const api = new URL(configured || options.env("GITHUB_API_URL") || "https://api.github.com");
+  if (api.protocol !== "https:") return false;
+  const url = `${api.origin}${api.pathname.replace(/\/+$/, "")}/repos/${options.repo}/releases/tags/${encodeURIComponent(options.tag)}`;
+  const response = await options.fetch(url, {
+    headers: {
+      Accept: "application/vnd.github+json",
+      Authorization: `Bearer ${token}`,
+      "X-GitHub-Api-Version": "2022-11-28",
+      "User-Agent": "justshipped",
+    },
+  });
+  if (response.status === 404) return false;
+  if (!response.ok) {
+    // Status and endpoint only: a response body or header could echo the credential.
+    throw new Error(`GitHub GET ${new URL(url).pathname} failed with ${response.status}`);
+  }
+  const release: unknown = await response.json();
+  const body =
+    typeof release === "object" && release !== null && "body" in release
+      ? release.body
+      : undefined;
+  return typeof body === "string" && body.includes(RELEASE_BODY_START);
 }
 
 async function tagExists(git: GitRunner, tag: string): Promise<boolean> {
