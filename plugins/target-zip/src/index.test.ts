@@ -80,6 +80,6 @@ describe("zip target", () => {
         "inside the bundle",
       );
     }
-    expect(await readdir(dir)).toEqual(["changelog.md", "release.json"]);
+    expect((await readdir(dir)).sort()).toEqual(["changelog.md", "release.json"]);
   });
 });

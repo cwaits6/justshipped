@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-import { createHmac } from "node:crypto";
+import { createHmac, randomUUID } from "node:crypto";
 import { mkdtemp, realpath, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -8,7 +8,8 @@ import { type Ctx, type ReleaseBundle, WebhookPayload } from "@justshipped/sdk";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { signBody, webhookTarget } from "./index";
 
-const SECRET = "pebble-webhook-secret-value";
+// Made up per run: a test needs no fixed signing key, and none belongs in the repo.
+const SECRET = `pebble-webhook-secret-${randomUUID()}`;
 const HOOK = "https://hooks.example.com/catch/pebble-hook-path";
 const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 1, 2, 3]);
 
