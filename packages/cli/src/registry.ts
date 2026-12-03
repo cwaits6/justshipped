@@ -6,6 +6,7 @@ import { pathToFileURL } from "node:url";
 import type { LoadPlugin, VisualsRenderer } from "@justshipped/core";
 import { agentCliModel } from "@justshipped/plugin-model-agent-cli";
 import { aiSdkModel } from "@justshipped/plugin-model-ai-sdk";
+import { playwrightRenderer } from "@justshipped/plugin-renderer-playwright";
 import {
   defaultTemplates,
   renderSidecar,
@@ -61,7 +62,9 @@ export const TARGETS: readonly TargetPlugin[] = [
   typefullyTarget,
 ];
 /** Every first-party renderer. The first one draws the images. */
-export const RENDERERS: readonly RendererPlugin[] = [satoriRenderer];
+export const RENDERERS: readonly RendererPlugin[] = [satoriRenderer, playwrightRenderer];
+/** The renderers `outputs.screenshots` may name. */
+export const SCREENSHOTS: readonly RendererPlugin[] = [playwrightRenderer];
 /** Every first-party plugin of any kind, as the studio takes them. */
 export const ALL_PLUGINS: readonly Plugin[] = [...SOURCES, ...MODELS, ...RENDERERS, ...TARGETS];
 

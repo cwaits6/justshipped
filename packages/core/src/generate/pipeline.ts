@@ -8,6 +8,7 @@ import {
   type ModelPlugin,
   type Override,
   ReleaseBundle,
+  type RendererPlugin,
   type SourcePlugin,
   type Usage,
 } from "@justshipped/sdk";
@@ -53,6 +54,7 @@ import { SourceError } from "./errors";
 import { feedEntries } from "./feed";
 import { groupWithoutAi } from "./group";
 import { type Origin, originAddress, originRemote, repoFromEnv } from "./origin";
+import { assignScreenshots, captureScreenshots } from "./screenshots";
 import { readChangelogTemplate } from "./template";
 import {
   type PlannedImage,
@@ -113,6 +115,8 @@ export interface GenerateOptions {
   loadPlugin?: LoadPlugin | undefined;
   /** Draws the social images. Without it the run warns and writes no image. */
   renderer?: VisualsRenderer | undefined;
+  /** The screenshot renderers `outputs.screenshots` may name, matched by id. */
+  screenshots?: readonly RendererPlugin[] | undefined;
 }
 
 export interface GenerateResult {
@@ -290,7 +294,7 @@ export async function generate(options: GenerateOptions): Promise<GenerateResult
     ...(toolNotesFor(options.toolNotes, changes) ?? {}),
   });
   for (const warning of written.warnings) options.warn(warning);
-  const { items } = written;
+  const items = assignScreenshots(written.items, changes);
   const generatedAt = options.now().toISOString();
 
   const template = await readChangelogTemplate(cwd, config.outputs.changelog_template);
@@ -355,6 +359,19 @@ export async function generate(options: GenerateOptions): Promise<GenerateResult
       images = images.filter((image) => !rendered.failed.includes(image));
     }
   }
+  // Screenshots: only for items that are shown, and never a reason for the run to fail.
+  const shownIds = new Set(written.shownItems.map((item) => item.id));
+  const screenshots = await captureScreenshots({
+    config,
+    configFile,
+    items: items.filter((item) => shownIds.has(item.id)),
+    renderers: options.screenshots ?? [],
+    frameRenderer: options.renderer,
+    ctx,
+    dryRun: options.dryRun,
+    warn: options.warn,
+  });
+  Object.assign(files, screenshots.files);
   // Even with `fresh`, the old bundle's hashes say which files it generated and so may go.
   // A `release.json` that can't be read names none: nothing is deleted.
   const prior = options.fresh ? await readBundle(dir).catch(() => undefined) : previous;
@@ -390,7 +407,7 @@ export async function generate(options: GenerateOptions): Promise<GenerateResult
     items,
     genericLine,
     securityLine,
-    outputs: outputsOf(Object.keys(files), images),
+    outputs: outputsOf(Object.keys(files), images, screenshots.images),
     fileHashes: Object.fromEntries(
       Object.entries(previous?.fileHashes ?? {}).filter(([rel]) => !gone.has(rel)),
     ),
@@ -545,6 +562,7 @@ function toolNotesFor(
 function outputsOf(
   files: readonly string[],
   planned: readonly PlannedImage[],
+  screenshots: ReleaseBundle["outputs"]["images"],
 ): ReleaseBundle["outputs"] {
   const visuals = visualOutputs(planned);
   const has = (path: string) => (files.includes(path) ? { path } : undefined);
@@ -556,7 +574,7 @@ function outputsOf(
         ? []
         : [{ channel, path, images: visuals.byChannel.get(channel) ?? [] }];
     }),
-    images: visuals.images,
+    images: [...visuals.images, ...screenshots],
   };
   const post = has(POST);
   if (post) outputs.post = post;

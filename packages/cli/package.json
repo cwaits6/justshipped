@@ -35,6 +35,7 @@
     "@justshipped/core": "workspace:*",
     "@justshipped/plugin-model-agent-cli": "workspace:*",
     "@justshipped/plugin-model-ai-sdk": "workspace:*",
+    "@justshipped/plugin-renderer-playwright": "workspace:*",
     "@justshipped/plugin-renderer-satori": "workspace:*",
     "@justshipped/plugin-source-git": "workspace:*",
     "@justshipped/plugin-source-gitea": "workspace:*",

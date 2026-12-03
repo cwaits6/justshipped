@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-import { writeFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { Config, type Ctx, defineSourcePlugin } from "@justshipped/sdk";
+import { Config, type Ctx, defineRendererPlugin, defineSourcePlugin } from "@justshipped/sdk";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { z } from "zod";
 import { ConfigError } from "../config";
@@ -448,5 +448,115 @@ describe("generate across forges and tickets", () => {
     await expect(
       collect([gitSource, broken], config, range, ctx, "justshipped.config.yaml"),
     ).rejects.toThrow(/Source "linear" could not look up tickets: tracker down/);
+  });
+});
+
+describe("generate with screenshots", () => {
+  const NOW = new Date("2026-05-04T12:00:00.000Z");
+  let repo: FixtureRepo;
+  const github = defineSourcePlugin({
+    id: "github",
+    kind: "source",
+    version: "0.0.0",
+    settings: z.looseObject({}),
+    async collect() {
+      return [
+        {
+          id: "pr:github:12",
+          source: "github",
+          title: "feat: add a weekly habit summary",
+          body: "Shows the week at a glance.\n\nscreenshot: /habits/weekly\n",
+          labels: [],
+          paths: [],
+          breaking: false,
+          type: "feat",
+          linked: [],
+          hints: { prNumbers: [], ticketRefs: [] },
+        },
+      ];
+    },
+  });
+  const renderer = (render: () => Promise<Uint8Array>) =>
+    defineRendererPlugin({
+      id: "playwright",
+      kind: "renderer",
+      version: "0.0.0",
+      settings: z.object({ base_url_env: z.string() }),
+      async render() {
+        return { files: [{ path: "screenshot.png", bytes: await render() }] };
+      },
+    });
+
+  beforeAll(async () => {
+    repo = await buildFixtureRepo("squash-merge");
+    writeFileSync(
+      join(repo.dir, "justshipped.config.yaml"),
+      [
+        "app: { name: Pebble, site: 'https://pebble.example.com' }",
+        "sources: [{ plugin: github, repo: example/pebble }]",
+        "outputs:",
+        "  screenshots: { plugin: playwright, base_url_env: PREVIEW_URL }",
+        "",
+      ].join("\n"),
+    );
+  });
+  afterAll(async () => {
+    await repo.cleanup();
+  });
+
+  function run(version: string, extra: Partial<GenerateOptions>, warnings: string[]) {
+    return generate({
+      cwd: repo.dir,
+      version,
+      sources: [github],
+      models: { plugins: [], defaults: {} },
+      noAi: true,
+      now: () => NOW,
+      generatorVersion: "0.0.0",
+      dryRun: false,
+      fresh: false,
+      fetch: () => Promise.reject(new Error("no network in tests")),
+      env: () => undefined,
+      warn: (message) => void warnings.push(message),
+      ...extra,
+    });
+  }
+
+  it("writes the screenshot of a pull request's route into the bundle", async () => {
+    const warnings: string[] = [];
+    const shot = new TextEncoder().encode("shot");
+    const result = await run("1.1.0", { screenshots: [renderer(async () => shot)] }, warnings);
+    expect(warnings).toEqual([]);
+    expect(result.bundle.items[0]?.screenshot).toEqual({ route: "/habits/weekly" });
+    expect(result.bundle.outputs.images).toEqual([
+      { path: "images/screenshot-1.png", kind: "screenshot", itemId: result.bundle.items[0]?.id },
+    ]);
+    expect(readFileSync(join(result.dir, "images/screenshot-1.png"), "utf8")).toBe("shot");
+  });
+
+  it.each([
+    "Screenshots need the optional package playwright-core, which is not installed.",
+    "The browser for screenshots could not be started.",
+  ])("warns and still writes the bundle when: %s", async (message) => {
+    const warnings: string[] = [];
+    const missing = renderer(() =>
+      Promise.reject(Object.assign(new Error(message), { name: "ScreenshotsUnavailable" })),
+    );
+    const result = await run("1.2.0", { screenshots: [missing], fresh: true }, warnings);
+    expect(warnings).toEqual([message]);
+    expect(result.written).toBe(true);
+    expect(result.bundle.outputs.images).toEqual([]);
+    expect(existsSync(join(result.dir, "release.json"))).toBe(true);
+    expect(readFileSync(join(result.dir, "changelog.md"), "utf8")).toContain(
+      "weekly habit summary",
+    );
+    expect(existsSync(join(result.dir, "images/screenshot-1.png"))).toBe(false);
+  });
+
+  it("warns and still writes the bundle with no screenshot renderer at all", async () => {
+    const warnings: string[] = [];
+    const result = await run("1.3.0", {}, warnings);
+    expect(warnings).toEqual([expect.stringContaining("not available")]);
+    expect(result.written).toBe(true);
   });
 });
