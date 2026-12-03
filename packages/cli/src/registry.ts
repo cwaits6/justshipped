@@ -103,8 +103,12 @@ export async function loadThirdParty(
     throw fail(`could not be loaded: ${error instanceof Error ? error.message : String(error)}`);
   }
   const exported = isObject(loaded) ? loaded : {};
-  const plugin = [exported.default, exported.plugin].find(isObject);
-  if (plugin === undefined || typeof plugin.id !== "string" || !isObject(plugin.settings)) {
+  // A CommonJS package's `default` is its whole `module.exports`, so the first object is not
+  // always the plugin: take the first export that has a plugin's shape.
+  const plugin = [exported.default, exported.plugin]
+    .filter(isObject)
+    .find((candidate) => typeof candidate.id === "string" && isObject(candidate.settings));
+  if (plugin === undefined || !isObject(plugin.settings)) {
     throw fail(
       "its default export is not a plugin (see defineSourcePlugin and defineTargetPlugin in @justshipped/sdk).",
     );

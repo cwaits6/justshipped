@@ -24,7 +24,7 @@ targets:
     url_env: PEBBLE_CHAT_HOOK
 ```
 
-`justshipped publish --to site-hook,chat-hook` runs those two. `--plan` says what each target would do and sends nothing.
+`justshipped publish --to site-hook,chat-hook` runs those two. `--plan` says what each target would do and changes nothing. A scheduler's plan sends no request at all; a Release target's plan reads the release from its forge, to say what it would replace.
 
 ## The drafts-only rule
 
@@ -49,7 +49,7 @@ After a publish, `published.json` in the bundle records what each target made:
 }
 ```
 
-On the next run each target is handed its own `ids` as its `existing` setting, so a scheduler updates the drafts it made and creates none. An `existing` you set in the config wins over the file, channel by channel.
+On the next run each target is handed its own `ids` as its `existing` setting, so a scheduler updates the drafts it made and creates none. A target's ids are recorded when it finishes: a scheduler that fails part-way (the draft for one channel saved, the next one refused) leaves no entry, and the next run creates the saved draft a second time. Delete the extra draft in the scheduler, or name the first one under `existing` before the re-run. An `existing` you set in the config wins over the file, channel by channel.
 
 The ids are only known where `published.json` is. `justshipped publish` reads and writes it in the bundle folder on disk, so keep that folder between runs. When a target fails during `justshipped ship`, the bundle is committed to the bundle branch with `published.json` in it (the branch is created if there was none), and the next `ship` run starts from there. After a ship that succeeded the branch is deleted and the file goes with the checkout: shipping the same version again by hand (`workflow_dispatch`) creates new scheduler drafts, unless `existing` in the config names the old ones.
 

@@ -247,17 +247,15 @@ function record(service: Service) {
   const requests: Sent[] = [];
   let count = 0;
   const fetch = (async (input: string | URL | Request, init?: RequestInit) => {
+    // Read through a Request, so a call that passes one is recorded with its own method and body.
+    const request = new Request(input, init);
     let body: unknown;
     try {
-      body = typeof init?.body === "string" ? JSON.parse(init.body) : undefined;
+      body = JSON.parse(await request.text());
     } catch {
       body = undefined;
     }
-    const sent: Sent = {
-      method: (init?.method ?? "GET").toUpperCase(),
-      url: new URL(input instanceof Request ? input.url : String(input)),
-      body,
-    };
+    const sent: Sent = { method: request.method.toUpperCase(), url: new URL(request.url), body };
     requests.push(sent);
     return Response.json(service.respond(sent, () => ++count));
   }) as typeof globalThis.fetch;
@@ -311,6 +309,26 @@ describe("the drafts-only contract", () => {
       expect(requests.some((sent) => sent.method !== "GET")).toBe(true);
       expect(violations(service, requests)).toEqual([]);
     });
+  });
+
+  it("records a write sent as a Request, so it cannot hide behind a draft write", async () => {
+    const service = SERVICES.typefully as Service;
+    const drafts = "https://api.typefully.com/v2/social-sets/set1/drafts";
+    const text = { platforms: { x: { enabled: true, posts: [{ text: "Pebble 1.2.0" }] } } };
+    const { ctx, requests } = record(service);
+    await ctx.fetch(drafts, { method: "POST", body: JSON.stringify(text) });
+    expect(violations(service, requests)).toEqual([]);
+    await ctx.fetch(
+      new Request(`${drafts}/d1/publish`, { method: "POST", body: JSON.stringify({}) }),
+    );
+    await ctx.fetch(
+      new Request(drafts, { method: "POST", body: JSON.stringify({ ...text, publish_at: "now" }) }),
+    );
+    expect(requests.map((sent) => sent.method)).toEqual(["POST", "POST", "POST"]);
+    expect(violations(service, requests)).toEqual([
+      "POST /v2/social-sets/set1/drafts/d1/publish: not a draft write",
+      "POST /v2/social-sets/set1/drafts: the key publish_at",
+    ]);
   });
 
   it("fails a request that publishes, schedules, or goes elsewhere", () => {

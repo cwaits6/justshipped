@@ -80,6 +80,11 @@ describe("loadThirdParty", () => {
       { "plugin.mjs": TARGET, "plugin.cjs": "exports.default = { id: 'pebble-cjs' };" },
     );
     await pkg(
+      "justshipped-plugin-commonjs",
+      { main: "index.js" },
+      { "index.js": TARGET.replace("export default", "exports.plugin =") },
+    );
+    await pkg(
       "justshipped-plugin-empty",
       { type: "module", main: "index.js" },
       { "index.js": "export default 1;" },
@@ -98,6 +103,7 @@ describe("loadThirdParty", () => {
     "justshipped-plugin-pebble",
     "justshipped-plugin-nested",
     "justshipped-plugin-dual",
+    "justshipped-plugin-commonjs",
     "@pebble/justshipped-notes",
   ])("imports %s from the project's node_modules", async (name) => {
     const plugin = await loadThirdParty(name, "target", { cwd, compiled: false });
