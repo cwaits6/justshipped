@@ -210,9 +210,7 @@ async function alreadyShipped(options: {
   }
   const release: unknown = await response.json();
   const body =
-    typeof release === "object" && release !== null && "body" in release
-      ? release.body
-      : undefined;
+    typeof release === "object" && release !== null && "body" in release ? release.body : undefined;
   return typeof body === "string" && body.includes(RELEASE_BODY_START);
 }
 
