@@ -195,6 +195,7 @@ describe("publishTargets and the ids of an earlier run", () => {
   it("runs a target that takes no such setting, or not those ids, as the config has it", async () => {
     await run([{ plugin: "pebble-strict" }]);
     await expect(run([{ plugin: "pebble-strict" }])).resolves.toHaveLength(1);
+    await run([{ plugin: "pebble-drafts" }]);
     seen.length = 0;
     const file = join(dir, PUBLISHED_JSON);
     const published = JSON.parse(await readFile(file, "utf8"));

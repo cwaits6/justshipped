@@ -157,20 +157,31 @@ function importTarget(value: unknown): string | undefined {
   return undefined;
 }
 
-/** The file a package's main entry names, which must lie inside the package. */
+/**
+ * The file `import` of the package loads. Its `import` export condition is read from the
+ * manifest, because `require.resolve` answers with the `require` entry of a package that
+ * has both, and that build's default export is not the plugin.
+ */
 async function entryFile(name: string, cwd: string): Promise<string> {
+  const installed = await installedPackage(name, cwd).catch(() => undefined);
+  const pkg = isObject(installed?.manifest) ? installed.manifest : {};
+  const main = isObject(pkg.exports) && "." in pkg.exports ? pkg.exports["."] : pkg.exports;
+  const exported = importTarget(main);
+  if (installed !== undefined && exported !== undefined) return inside(installed.root, exported);
   try {
     return createRequire(join(cwd, "package.json")).resolve(name);
   } catch {
-    // A package with only an `import` export condition has nothing for `require` to resolve.
+    // Left to the manifest's `module` and `main` below.
   }
-  const { root, manifest } = await installedPackage(name, cwd);
-  const pkg = isObject(manifest) ? manifest : {};
-  const main = isObject(pkg.exports) && "." in pkg.exports ? pkg.exports["."] : pkg.exports;
+  if (installed === undefined) throw new Error("The package is not installed");
   const entry =
-    [importTarget(main), pkg.module, pkg.main].find(
-      (value): value is string => typeof value === "string",
-    ) ?? "index.js";
+    [pkg.module, pkg.main].find((value): value is string => typeof value === "string") ??
+    "index.js";
+  return inside(installed.root, entry);
+}
+
+/** The entry's real path, which must lie inside the package. */
+async function inside(root: string, entry: string): Promise<string> {
   const file = await realpath(resolve(root, entry));
   const rel = relative(root, file);
   if (rel === "" || rel === ".." || rel.startsWith(`..${sep}`) || isAbsolute(rel)) {

@@ -167,6 +167,7 @@ process.stdin.on("end", () => {
     });
     await config([exec("team-chat", "team"), exec("beta-chat", "beta")]);
     const world = services();
+    expect((await cli(["generate", "--no-ai", "--json"], world.fetch)).code).toBe(0);
     const result = await cli(["publish", "--json"], world.fetch);
     expect(result.stderr).toBe("");
     expect(result.code).toBe(0);

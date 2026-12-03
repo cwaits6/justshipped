@@ -441,6 +441,41 @@ describe("preview and ship", () => {
     expect(w.github.uploads).toHaveLength(1);
   });
 
+  it("finishes a ship whose Release got its notes but not its zip, with no bundle branch", async () => {
+    const w = await world();
+    await w.git(["switch", "--quiet", "main"]);
+    await w.git(["merge", "--quiet", "--ff-only", TOOL_BRANCH]);
+    await w.git(["tag", "v1.2.0"]);
+    await w.git(["push", "--quiet", "origin", "main", "v1.2.0"]);
+    let down = true;
+    const fetch = (async (input: string | URL | Request, init?: RequestInit) => {
+      const url = new URL(input instanceof Request ? input.url : String(input));
+      if (down && url.hostname === "uploads.github.com") return Response.json({}, { status: 500 });
+      return w.github.fetch(input, init);
+    }) as typeof globalThis.fetch;
+    // Each run starts from a checkout with no bundle folder in it, as a workflow run does.
+    const ship = async () => {
+      await rm(join(w.work, "releases"), { recursive: true, force: true });
+      return run(["ship", "--event", w.shipEvent, "--event-name", "release", "--no-ai"], {
+        ...w.env,
+        fetch,
+      });
+    };
+
+    const failed = await ship();
+    expect(failed.code).not.toBe(0);
+    expect(failed.stderr).toContain('Target "github-release" failed');
+    expect(w.github.release.body).toContain("<!-- justshipped:start -->");
+    expect(w.github.uploads).toHaveLength(0);
+
+    down = false;
+    const shipped = await ship();
+    expect(shipped.code).toBe(0);
+    expect(shipped.stdout).toContain(`Took the bundle from ${BRANCH}`);
+    expect(shipped.stdout).toContain(`Deleted ${BRANCH}`);
+    expect(w.github.uploads).toHaveLength(1);
+  });
+
   it("ships to every configured target after the Release, and keeps the branch when one fails", async () => {
     const w = await world();
     const ship = () =>

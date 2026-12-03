@@ -16,6 +16,7 @@ import {
 import { RELEASE_BODY_START } from "../outputs/release-body";
 import { advanceMarker, markerRef } from "../range";
 import { restoreBundleBranch } from "./branch-read";
+import { TargetError } from "./errors";
 import { repoOf } from "./event";
 import { generate } from "./pipeline";
 import { botIdentity, DEFAULT_BOT, type FlowOptions } from "./preview";
@@ -154,8 +155,10 @@ export async function ship(options: ShipOptions): Promise<ShipResult> {
   } catch (error) {
     // A CI checkout is thrown away. What the targets before the failed one made is kept on
     // the bundle branch, created here when there was none, so the next run finds the ids in
-    // `published.json` and updates those drafts instead of making them again.
-    if (await exists(safeJoin(dir, PUBLISHED_JSON))) {
+    // `published.json` and updates those drafts instead of making them again. A target that
+    // failed may have done part of its work, such as the Release body without the zip: the
+    // branch then also tells the next run that this ship is not finished.
+    if (error instanceof TargetError || (await exists(safeJoin(dir, PUBLISHED_JSON)))) {
       await pushBundle({
         git,
         dir,
@@ -169,7 +172,7 @@ export async function ship(options: ShipOptions): Promise<ShipResult> {
         expectedTip: restored?.tip ?? null,
       }).catch((pushError: unknown) => {
         options.warn(
-          `${PUBLISHED_JSON} could not be saved on ${branch}, so a re-run may create scheduler drafts again: ${pushError instanceof Error ? pushError.message : String(pushError)}`,
+          `The bundle could not be saved on ${branch}, so a re-run may skip this release or create scheduler drafts again: ${pushError instanceof Error ? pushError.message : String(pushError)}`,
         );
       });
     }
