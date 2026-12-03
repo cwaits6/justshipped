@@ -28,7 +28,7 @@ No. During a preview the bundle's text lives on its own branch, `justshipped/<ve
 Yes. Give each app a config with `release.tag_pattern` (such as `web@*`) and `release.paths`, and pass it with `--config`.
 
 **We deploy continuously and have no tags.**
-Supported: each run covers everything since the last one, and versions are dates. See [Release flow](release-flow.md#untagged-releases).
+Supported: each release covers everything since the last shipped release, and versions are dates. See [Release flow](release-flow.md#untagged-releases).
 
 **What about pre-releases?**
 A pre-release is compared with the previous tag of any kind, is flagged in the bundle, and skips social and store outputs unless you turn them on.
@@ -40,7 +40,7 @@ They are folded into one fixed line and their details are never sent to the writ
 Label its pull request `release:embargo`. It stays out of every written output until the label is removed; `release.json` still records it ([Outputs](outputs.md#changes-items-and-lines)). `release:skip` excludes a change for good, and `release:public` forces one in.
 
 **What does a run cost?**
-After a run with a model the CLI prints the tokens each stage used and an estimated cost, and the preview comment shows it too. `model.max_tokens` caps a run.
+After a run with a model the CLI prints the tokens each stage used and an estimated cost, and the preview comment shows it too. `model.max_tokens` sets a token budget for a run: it is checked before each model call, and once it is reached the remaining stages run by rules.
 
 **Is my code sent to the model?**
 Not by default. Titles, bodies and paths are sent; diffs only with `model.send_diffs`. See [Security](security.md#what-is-sent-to-a-model).

@@ -18,7 +18,7 @@ Both commands read the GitHub event and do nothing, with exit 0, on an event tha
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
 ```
 
-AI in CI needs a provider key secret; without one the run is rules-only. [GitHub Action](action.md) has the inputs and permissions.
+AI in CI needs a provider key secret. Without one, and with no `model.provider` in the config, the run is rules-only; a provider named in the config whose key is missing fails with exit 5. Add `--no-ai` to `args` for a rules-only run. [GitHub Action](action.md) has the inputs and permissions.
 
 ## What counts as a release pull request
 
@@ -56,7 +56,7 @@ justshipped generate --version 2.0.0      # name the version yourself
 
 ## Untagged releases
 
-For continuous deployment with no tags, each run covers everything since the last one. The end of the last shipped release is kept in a git ref, `justshipped/<app>/last` by default, and versions are dates such as `2026.11.30`. See [`merge-to-main.yml`](../examples/workflows/merge-to-main.yml) and [`release.untagged`](config.md#release).
+For continuous deployment with no tags, each run covers everything since the last shipped release. The end of the last shipped release is kept in a git ref, `justshipped/<app>/last` by default, and versions are dates such as `2026.11.30`. See [`merge-to-main.yml`](../examples/workflows/merge-to-main.yml) and [`release.untagged`](config.md#release).
 
 ## Other hosts
 

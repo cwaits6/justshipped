@@ -18,7 +18,7 @@ A run writes one **release bundle**: a folder of plain files, `releases/<version
 | `images/<template>-<n>.json` | social channels | The image's **sidecar**: the template and the text it was drawn from. |
 | `published.json` | a publish | What each target made: links and ids. Not a generated file; a regeneration leaves it alone. |
 
-With rules only (`--no-ai`, or no key), every enabled output except the post is still written, from the conventional commit descriptions.
+With rules only (`--no-ai`, or no key and no `model.provider` in the config), every enabled output except the post is still written, from the conventional commit descriptions.
 
 A pre-release bundle skips social and store outputs unless [`release.prerelease`](config.md#release) turns them on.
 

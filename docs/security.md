@@ -15,7 +15,7 @@ A person should still review everything before it is public. That review is the 
 
 ## Drafts only
 
-Nothing is ever posted live. Scheduler targets (Buffer, Mixpost, Postiz, Publer, Typefully) only create drafts or posts that wait for approval, and no setting changes that. A contract test runs every scheduler plugin against a recording `fetch` and fails on any request that could publish, schedule or queue a post. The `pull-request` target always opens a draft. Release targets only update a release that already exists: none is created or published. See [Targets](targets.md#the-drafts-only-rule).
+Nothing is ever posted to a social network live. Scheduler targets (Buffer, Mixpost, Postiz, Publer, Typefully) only create drafts or posts that wait for approval, and no setting changes that. A contract test runs every scheduler plugin against a recording `fetch` and fails on any request that could publish, schedule or queue a post. The `pull-request` target always opens a draft. Release targets only update a release that already exists: none is created or published. That update is not a draft, though: when the release is already public, a new Release body is public as soon as it is written, so review it in the preview flow first. See [Targets](targets.md#the-drafts-only-rule).
 
 ## Secrets by name
 
@@ -43,7 +43,7 @@ In CI, store keys as secrets of your CI system and pass them as environment vari
 
 ## What is sent to a model
 
-Change titles, bodies and paths, your voice settings, and the release tool's own notes for the version. Code diffs are not sent unless you set `model.send_diffs`, and `model.exclude_paths` (`.env*`, `**/secrets/**` by default) are never sent. `model.max_tokens` caps a run.
+Change titles, bodies and paths, your voice settings, and the release tool's own notes for the version. Code diffs are not sent unless you set `model.send_diffs`, and `model.exclude_paths` (`.env*`, `**/secrets/**` by default) are never sent. `model.max_tokens` sets a token budget for a run, checked before each model call.
 
 With OpenAI, responses are requested with `store: false`. That does not turn off a provider's own abuse-monitoring logs, which can keep prompts for a time; check your provider's terms.
 
