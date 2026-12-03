@@ -1,0 +1,1 @@
+email snippet, Pebble 1.8.0: Restore archived habits with their history; Leave archived habits out of reminders.

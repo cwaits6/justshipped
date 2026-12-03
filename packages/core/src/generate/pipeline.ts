@@ -1,27 +1,50 @@
 // SPDX-License-Identifier: Apache-2.0
 import { resolve } from "node:path";
 import {
+  type Change,
   type CollectedChange,
   type Config,
   type Ctx,
+  type ModelPlugin,
   ReleaseBundle,
   type SourcePlugin,
+  type Usage,
 } from "@justshipped/sdk";
+import { type Stage, TokenBudget } from "../ai/budget";
+import type { ModelSession } from "../ai/call";
+import { classifyWithAi, genericLineFor } from "../ai/classify";
+import { estimateCost } from "../ai/cost";
+import { groupWithAi } from "../ai/group";
+import { type ModelDefaults, selectModel } from "../ai/select";
 import { applyTextOverrides, bundleFolderName, existingBundle, writeBundle } from "../bundle";
 import { classifyByRules, missingRuleAudiences } from "../classify/rules";
 import { ConfigError, loadConfig } from "../config";
+import { collectCredits, renderCredits } from "../outputs/credits";
+import { renderAtom, renderWhatsNewJson } from "../outputs/feed";
 import {
   ReleaseRangeError,
   type ResolvedRange,
   type ResolveRangeOptions,
   resolveRange,
 } from "../range";
+import { writeRelease } from "../write/write";
 import { renderChangelog } from "./changelog";
 import { SourceError } from "./errors";
+import { feedEntries } from "./feed";
 import { groupWithoutAi } from "./group";
+import { readChangelogTemplate } from "./template";
 
 const CHANGELOG = "changelog.md";
 const RELEASE_JSON = "release.json";
+const POST = "post.md";
+const EMAIL = "email.md";
+const APP_STORE = "store/app-store.txt";
+const PLAY = "store/play.txt";
+const FEED_JSON = "whats-new.json";
+const FEED_ATOM = "feed.xml";
+const SOCIAL = /^social\/(.+)\.md$/;
+/** Recorded in `release.json` when the plugin picks the model itself. */
+const PLUGIN_DEFAULT_MODEL = "default";
 
 export interface GenerateOptions {
   /** The repository directory: config, git, and the bundle folder are all relative to it. */
@@ -35,6 +58,10 @@ export interface GenerateOptions {
   version?: string | undefined;
   /** The source plugins available to the config's `sources`, matched by id. */
   sources: readonly SourcePlugin[];
+  /** The model plugins available to `model.provider`, and each provider's default model ids. */
+  models: { plugins: readonly ModelPlugin[]; defaults: ModelDefaults };
+  /** Rules only: no model is selected or called. */
+  noAi: boolean;
   /** Fixes `generatedAt` and the changelog date. */
   now: () => Date;
   /** Recorded as the generator version in `release.json`. */
@@ -59,9 +86,17 @@ export interface GenerateResult {
   /** Files whose text is a person's edit, kept from the existing bundle. */
   kept: string[];
   written: boolean;
+  /** Token usage per stage and in total, or `null` when no model was selected. */
+  tokens: { byStage: Record<Stage, Usage>; total: Usage } | null;
+  /** In USD. `null` when no model was selected or a model that used tokens has no known price. */
+  estimatedCost: number | null;
 }
 
-/** Rules-only generation: load config, resolve the range, collect, classify, group, render, write. */
+/**
+ * Load config, resolve the range, collect, classify, group, write, render, write the bundle.
+ * With a model, the rules run first and the model decides what they leave open; without one
+ * (`noAi`, or no key set) every stage takes its rules-only path.
+ */
 export async function generate(options: GenerateOptions): Promise<GenerateResult> {
   const { cwd } = options;
   const loaded = await loadConfig({
@@ -79,6 +114,17 @@ export async function generate(options: GenerateOptions): Promise<GenerateResult
   }
   const app = config.app.name ?? "Untitled";
 
+  const selection = options.noAi
+    ? undefined
+    : selectModel({
+        config,
+        env: options.env,
+        plugins: options.models.plugins,
+        defaults: options.models.defaults,
+      });
+  if (selection?.kind === "none") options.warn(selection.warning);
+  const model = selection?.kind === "model" ? selection : undefined;
+
   const range = await resolveRange({ cwd, config, app, ...requestedRange(options) }).catch(
     (error: unknown) => {
       // Anything else resolveRange throws is git itself failing: no repository, no git.
@@ -86,7 +132,8 @@ export async function generate(options: GenerateOptions): Promise<GenerateResult
       throw new SourceError(`Reading the repository failed: ${messageOf(error)}`, { cause: error });
     },
   );
-  const dir = resolve(cwd, config.outputs.bundle_dir, bundleFolderName(range.version));
+  const bundleDir = resolve(cwd, config.outputs.bundle_dir);
+  const dir = resolve(bundleDir, bundleFolderName(range.version));
   const previous = options.fresh ? undefined : await existingBundle(dir);
 
   const ctx: Ctx = {
@@ -98,31 +145,108 @@ export async function generate(options: GenerateOptions): Promise<GenerateResult
   };
   const collected = await collect(options.sources, config, range, ctx, configFile);
 
+  const budget = new TokenBudget(config.model.max_tokens);
+  let session: ModelSession | undefined =
+    model === undefined
+      ? undefined
+      : { plugin: model.plugin, settings: model.settings, ctx, budget };
+  /** The session while there is budget left. Once the cap is reached, the rest of the run is rules only. */
+  const liveSession = (): ModelSession | undefined => {
+    if (session !== undefined && budget.exhausted()) {
+      options.warn(
+        `The token cap of ${budget.cap} (model.max_tokens) was reached; the rest of this run used rules only.`,
+      );
+      session = undefined;
+    }
+    return session;
+  };
+
+  // Classify: rules first, then the model for what they leave open.
   const overrides = previous?.overrides ?? [];
-  const classified = classifyByRules(collected, {
+  const byRules = classifyByRules(collected, {
     rules: config.rules,
     audiences: config.app.audiences,
     overrides,
-    noAi: true,
+    noAi: session === undefined,
   });
-  const { changes, items } = groupWithoutAi(classified.decided);
-  const generatedAt = options.now().toISOString();
-
-  if (config.outputs.changelog_template !== undefined) {
-    options.warn(
-      "outputs.changelog_template is not supported yet; the built-in changelog template is used.",
+  let decided: Change[] = byRules.decided;
+  if (session !== undefined && model !== undefined && byRules.undecided.length > 0) {
+    const ai = await classifyWithAi(byRules.undecided, { session, model: model.classify, config });
+    for (const warning of ai.warnings) options.warn(warning);
+    // Back into collected order: both halves kept it.
+    const open = new Set<CollectedChange>(byRules.undecided);
+    const fromRules = [...byRules.decided];
+    const fromAi = [...ai.changes];
+    decided = collected.flatMap(
+      (change) => (open.has(change) ? fromAi.shift() : fromRules.shift()) ?? [],
     );
   }
+  const genericLine = genericLineFor(decided, config.rules);
+  const { securityLine } = byRules;
+
+  // Group.
+  const groupSession = liveSession();
+  let grouped = groupWithoutAi(decided);
+  if (groupSession !== undefined && model !== undefined) {
+    const ai = await groupWithAi(decided, {
+      session: groupSession,
+      model: model.classify,
+      config,
+    });
+    for (const warning of ai.warnings) options.warn(warning);
+    grouped = ai;
+  }
+  const { changes } = grouped;
+
+  // Write: item text, post, social, store, email.
+  const written = await writeRelease({
+    items: grouped.items,
+    changes,
+    app,
+    version: range.version,
+    // The write stage reads its model id from the config.
+    config:
+      model === undefined
+        ? config
+        : { ...config, model: { ...config.model, write_model: model.write } },
+    session: liveSession(),
+    cwd,
+    prerelease: range.prerelease,
+    genericLine,
+    securityLine,
+  });
+  for (const warning of written.warnings) options.warn(warning);
+  const { items } = written;
+  const generatedAt = options.now().toISOString();
+
+  const template = await readChangelogTemplate(cwd, config.outputs.changelog_template);
+  for (const warning of template.warnings) options.warn(warning);
   const generated: Record<string, string> = {
     [CHANGELOG]: renderChangelog({
       app,
       version: range.version,
       date: generatedAt.slice(0, 10),
       items,
-      genericLine: classified.genericLine,
-      securityLine: classified.securityLine,
+      genericLine,
+      securityLine,
+      credits: config.outputs.credits.changelog
+        ? renderCredits(collectCredits(changes, { internalAuthors: config.rules.internal_authors }))
+        : null,
+      template: template.template,
     }),
+    ...written.texts,
   };
+  const { json, rss } = config.outputs.feed;
+  if (json || rss) {
+    const entries = await feedEntries(
+      bundleDir,
+      dir,
+      { app, version: range.version, generatedAt, items },
+      { site: config.app.site },
+    );
+    if (json) generated[FEED_JSON] = renderWhatsNewJson(entries);
+    if (rss) generated[FEED_ATOM] = renderAtom(entries, { app, site: config.app.site });
+  }
   const { files, kept } = applyTextOverrides(dir, generated, overrides);
 
   const bundle: ReleaseBundle = ReleaseBundle.parse({
@@ -135,20 +259,79 @@ export async function generate(options: GenerateOptions): Promise<GenerateResult
     range: { from: range.from, to: range.to },
     generatedAt,
     generator: { name: "justshipped", version: options.generatorVersion },
-    model: null,
+    // Recorded even when the run fell back to rules partway: the tokens were still spent.
+    model:
+      model === undefined
+        ? null
+        : {
+            provider: model.provider,
+            classify: model.classify || PLUGIN_DEFAULT_MODEL,
+            write: model.write || PLUGIN_DEFAULT_MODEL,
+            tokens: budget.totals(),
+          },
     changes,
     items,
-    genericLine: classified.genericLine,
-    securityLine: classified.securityLine,
-    outputs: { changelog: { path: CHANGELOG } },
+    genericLine,
+    securityLine,
+    outputs: outputsOf(Object.keys(files)),
     fileHashes: previous?.fileHashes ?? {},
     overrides,
   });
 
   const names = [...Object.keys(files), RELEASE_JSON];
-  if (options.dryRun) return { bundle, dir, files: names, kept, written: false };
-  const written = await writeBundle(dir, bundle, files);
-  return { bundle: written, dir, files: names, kept, written: true };
+  const usage = {
+    tokens: model === undefined ? null : { byStage: budget.byStage(), total: budget.totals() },
+    estimatedCost: model === undefined ? null : costOf(model, budget.byStage()),
+  };
+  if (options.dryRun) return { bundle, dir, files: names, kept, written: false, ...usage };
+  const saved = await writeBundle(dir, bundle, files);
+  return { bundle: saved, dir, files: names, kept, written: true, ...usage };
+}
+
+/** The `outputs` record of `release.json` for the files this run produced. */
+function outputsOf(files: readonly string[]): ReleaseBundle["outputs"] {
+  const has = (path: string) => (files.includes(path) ? { path } : undefined);
+  const outputs: ReleaseBundle["outputs"] = {
+    changelog: { path: CHANGELOG },
+    social: files.flatMap((path) => {
+      const channel = SOCIAL.exec(path)?.[1];
+      return channel === undefined ? [] : [{ channel, path, images: [] }];
+    }),
+    images: [],
+  };
+  const post = has(POST);
+  if (post) outputs.post = post;
+  const appStore = has(APP_STORE);
+  const play = has(PLAY);
+  if (appStore || play) outputs.store = { ...(appStore && { appStore }), ...(play && { play }) };
+  const json = has(FEED_JSON);
+  const rss = has(FEED_ATOM);
+  if (json || rss) outputs.feed = { ...(json && { json }), ...(rss && { rss }) };
+  const email = has(EMAIL);
+  if (email) outputs.email = email;
+  return outputs;
+}
+
+/** Classify and group run on the classify model, write and rewrite on the write model. */
+function costOf(
+  model: { provider: string; classify: string; write: string },
+  byStage: Record<Stage, Usage>,
+): number | null {
+  const sum = (a: Usage, b: Usage): Usage => ({
+    input: a.input + b.input,
+    output: a.output + b.output,
+  });
+  let total = 0;
+  for (const [id, usage] of [
+    [model.classify, sum(byStage.classify, byStage.group)],
+    [model.write, sum(byStage.write, byStage.rewrite)],
+  ] as const) {
+    if (usage.input + usage.output === 0) continue;
+    const cost = estimateCost(model.provider, id, usage);
+    if (cost === null) return null;
+    total += cost;
+  }
+  return total;
 }
 
 /**

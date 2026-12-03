@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "entries": [
+    {
+      "version": "1.1.0",
+      "date": "2026-05-04",
+      "title": "Pebble 1.1.0",
+      "items": [
+        {
+          "title": "Stop duplicate reminder notifications",
+          "summary": "Stop duplicate reminder notifications, now in Pebble.",
+          "kind": "fixed"
+        }
+      ],
+      "url": "https://pebble.example.com"
+    }
+  ]
+}

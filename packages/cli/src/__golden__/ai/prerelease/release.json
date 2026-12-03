@@ -1,0 +1,195 @@
+{
+  "schemaVersion": 1,
+  "app": "Pebble",
+  "version": "1.8.0",
+  "prerelease": false,
+  "languages": [
+    "en"
+  ],
+  "range": {
+    "from": "v1.7.0",
+    "to": "v1.8.0"
+  },
+  "generatedAt": "2026-05-04T12:00:00.000Z",
+  "generator": {
+    "name": "justshipped",
+    "version": "<version>"
+  },
+  "model": {
+    "provider": "anthropic",
+    "classify": "claude-haiku-5-5",
+    "write": "claude-sonnet-5-5",
+    "tokens": {
+      "input": 2190,
+      "output": 465
+    }
+  },
+  "changes": [
+    {
+      "id": "commit:595c0d818eb74887ba70d46253a7fc450fcf1c6c",
+      "source": "git",
+      "title": "fix: restore archived habits with their history",
+      "labels": [],
+      "paths": [
+        "src/archive.ts"
+      ],
+      "author": "Pebble Maintainer",
+      "type": "fix",
+      "breaking": false,
+      "linked": [],
+      "hints": {
+        "prNumbers": [],
+        "ticketRefs": []
+      },
+      "classification": {
+        "audience": "public",
+        "kind": "fixed",
+        "importance": 3,
+        "decidedBy": "ai",
+        "reason": "People who use Pebble can notice this change.",
+        "security": false,
+        "embargoed": false,
+        "excluded": false
+      },
+      "itemId": "item:commit:595c0d818eb74887ba70d46253a7fc450fcf1c6c",
+      "folded": false
+    },
+    {
+      "id": "commit:1a9b9325942adc60a0d195072f7c270dec602c79",
+      "source": "git",
+      "title": "fix: leave archived habits out of reminders",
+      "labels": [],
+      "paths": [
+        "src/reminders.ts"
+      ],
+      "author": "Pebble Maintainer",
+      "type": "fix",
+      "breaking": false,
+      "linked": [],
+      "hints": {
+        "prNumbers": [],
+        "ticketRefs": []
+      },
+      "classification": {
+        "audience": "public",
+        "kind": "fixed",
+        "importance": 3,
+        "decidedBy": "ai",
+        "reason": "People who use Pebble can notice this change.",
+        "security": false,
+        "embargoed": false,
+        "excluded": false
+      },
+      "itemId": "item:commit:1a9b9325942adc60a0d195072f7c270dec602c79",
+      "folded": false
+    },
+    {
+      "id": "commit:0c1b4b7363a1aaabebde48e8d7aeb10966828144",
+      "source": "git",
+      "title": "feat: archive habits you no longer track",
+      "labels": [],
+      "paths": [
+        "src/archive.ts"
+      ],
+      "author": "Pebble Maintainer",
+      "type": "feat",
+      "breaking": false,
+      "linked": [],
+      "hints": {
+        "prNumbers": [],
+        "ticketRefs": []
+      },
+      "classification": {
+        "audience": "public",
+        "kind": "new",
+        "importance": 4,
+        "decidedBy": "ai",
+        "reason": "People who use Pebble can notice this change.",
+        "security": false,
+        "embargoed": false,
+        "excluded": false
+      },
+      "itemId": "item:commit:595c0d818eb74887ba70d46253a7fc450fcf1c6c",
+      "folded": false
+    }
+  ],
+  "items": [
+    {
+      "id": "item:commit:595c0d818eb74887ba70d46253a7fc450fcf1c6c",
+      "title": "Restore archived habits with their history",
+      "summary": "Restore archived habits with their history, now in Pebble.",
+      "kind": "fixed",
+      "importance": 4,
+      "audience": "public",
+      "changeIds": [
+        "commit:595c0d818eb74887ba70d46253a7fc450fcf1c6c",
+        "commit:0c1b4b7363a1aaabebde48e8d7aeb10966828144"
+      ]
+    },
+    {
+      "id": "item:commit:1a9b9325942adc60a0d195072f7c270dec602c79",
+      "title": "Leave archived habits out of reminders",
+      "summary": "Leave archived habits out of reminders, now in Pebble.",
+      "kind": "fixed",
+      "importance": 3,
+      "audience": "public",
+      "changeIds": [
+        "commit:1a9b9325942adc60a0d195072f7c270dec602c79"
+      ]
+    }
+  ],
+  "genericLine": null,
+  "securityLine": null,
+  "outputs": {
+    "changelog": {
+      "path": "changelog.md"
+    },
+    "post": {
+      "path": "post.md"
+    },
+    "social": [
+      {
+        "channel": "x",
+        "path": "social/x.md",
+        "images": []
+      },
+      {
+        "channel": "bluesky",
+        "path": "social/bluesky.md",
+        "images": []
+      }
+    ],
+    "images": [],
+    "store": {
+      "appStore": {
+        "path": "store/app-store.txt"
+      },
+      "play": {
+        "path": "store/play.txt"
+      }
+    },
+    "feed": {
+      "json": {
+        "path": "whats-new.json"
+      },
+      "rss": {
+        "path": "feed.xml"
+      }
+    },
+    "email": {
+      "path": "email.md"
+    }
+  },
+  "fileHashes": {
+    "changelog.md": "51297af13c5aa490a239dba0ff2bb649096c14dbb6a8be25fde2f7dc1d7073fa",
+    "post.md": "8fa9b7bd718d675c3d53bc72516474b0fdff6995d319be813be3b8e89ef00c49",
+    "social/x.md": "513047166af9b7036e4a1998a52510fff31f5dbde5d565049266cac8ac0976e9",
+    "social/bluesky.md": "af29aee2defd66c7d35fdf0b312eeaee4a6653b6386f6be79146127c16fbb079",
+    "store/app-store.txt": "434555824f681cb13ee17c194d2f0151e50c6d61bb53ca1cf5b8ee1808f8ded9",
+    "store/play.txt": "afbd47d5eb178852efd5e06ad5dd345923ad7af44c33ad256107d825e2d86e80",
+    "email.md": "8744e0c01e51a825bb63fb96bfb2283a1911a08d7d9ff3f8a3c8f3c223d23e93",
+    "whats-new.json": "46d4e4a34e4e0eb70a34c5ab549cfe3facad574ed358ddaf2dca5db3920d081a",
+    "feed.xml": "7f690523d9422fc4e74144c991ad62f377f7f57d8bbc62375749b6d7f1fa6a1a"
+  },
+  "overrides": []
+}

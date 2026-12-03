@@ -10,6 +10,7 @@
         "@types/node": "26.6.11",
         "typescript": "7.0.2",
         "vitest": "5.1.2",
+        "yaml": "2.9.1",
         "zod": "4.6.7",
       },
     },
@@ -21,7 +22,10 @@
       },
       "devDependencies": {
         "@justshipped/core": "workspace:*",
+        "@justshipped/plugin-model-agent-cli": "workspace:*",
+        "@justshipped/plugin-model-ai-sdk": "workspace:*",
         "@justshipped/plugin-source-git": "workspace:*",
+        "@justshipped/sdk": "workspace:*",
       },
     },
     "packages/core": {

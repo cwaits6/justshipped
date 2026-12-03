@@ -3,12 +3,17 @@ import { existsSync } from "node:fs";
 import { mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { KEY_ENV } from "@justshipped/core";
 import {
   buildFixtureRepo,
+  type FakeReply,
   type FixtureName,
   type FixtureRepo,
+  fakeModel,
   fixtureNames,
 } from "@justshipped/core/testing";
+import { DEFAULT_API_KEY_ENV } from "@justshipped/plugin-model-ai-sdk";
+import type { ModelRequest } from "@justshipped/sdk";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { type Row, table } from "./generate";
 import { type RunEnv, run } from "./run";
@@ -33,19 +38,113 @@ const CASES: Record<FixtureName, { config?: string; args?: string[] }> = {
   "unusual-text": {},
 };
 
+const AI_FIXTURES = ["noise", "squash-merge", "prerelease"] as const;
+const AI_CONFIG = `app:
+  name: Pebble
+  site: https://pebble.example.com
+model:
+  provider: anthropic
+release:
+  prerelease: { social: true, store: true }
+outputs:
+  post: { min_importance: 3 }
+  social: { channels: [x, bluesky] }
+  store: { app_store: true, play: true }
+  feed: { json: true, rss: true }
+  email: true
+  credits: { changelog: true }
+`;
+
+function block<T>(prompt: string, name: string): T {
+  const found = new RegExp(`<data name="${name}">\\n([\\s\\S]*?)\\n</data>`).exec(prompt);
+  if (!found) throw new Error(`The prompt has no ${name} data block`);
+  return JSON.parse(found[1] as string) as T;
+}
+
+interface PromptChange {
+  id: string;
+  title: string;
+  type?: string;
+  paths: string[];
+  kind?: "new" | "improved" | "fixed" | "other";
+  importance?: number;
+}
+
+/** A deterministic stand-in for a model: every reply is derived from the prompt's data blocks. */
+function respond(req: ModelRequest<unknown>): FakeReply {
+  const first = req.prompt.slice(0, req.prompt.indexOf("\n"));
+  if (first.startsWith("Classify each change")) {
+    return {
+      object: {
+        classifications: block<PromptChange[]>(req.prompt, "changes").map((change) => ({
+          id: change.id,
+          audience: "public",
+          kind: change.type === "feat" ? "new" : change.type === "fix" ? "fixed" : "improved",
+          importance: change.type === "feat" ? 4 : 3,
+          reason: "People who use Pebble can notice this change.",
+        })),
+      },
+    };
+  }
+  if (first.startsWith("Group the changes")) {
+    // Changes to the same file describe one feature.
+    const groups = new Map<string, PromptChange[]>();
+    for (const change of block<PromptChange[]>(req.prompt, "changes")) {
+      const key = change.paths[0] ?? change.id;
+      groups.set(key, [...(groups.get(key) ?? []), change]);
+    }
+    return {
+      object: {
+        groups: [...groups.values()].map((members) => ({
+          changeIds: members.map((change) => change.id),
+          kind: members[0]?.kind === "other" ? "improved" : (members[0]?.kind ?? "improved"),
+          importance: Math.max(...members.map((change) => change.importance ?? 1)),
+        })),
+      },
+    };
+  }
+  if (first === "Output: item titles and summaries") {
+    return {
+      object: {
+        items: block<{ id: string; title?: string }[]>(req.prompt, "items").map((item) => {
+          const title = (item.title ?? "A change").replace(/ \(#\d+\)$/, "");
+          return { id: item.id, title, summary: `${title}, now in Pebble.` };
+        }),
+      },
+    };
+  }
+  const release = block<{ app: string; version: string }>(req.prompt, "release");
+  const titles = block<{ title: string }[]>(req.prompt, "items").map((item) => item.title);
+  return {
+    // Underscores read as identifiers to the checker.
+    text: `${first.replace("Output: ", "").replaceAll("_", " ")}, ${release.app} ${release.version}: ${titles.join("; ")}.`,
+  };
+}
+
+function withModel(provider: keyof typeof KEY_ENV = "anthropic"): RunEnv {
+  return {
+    getEnv: (name) => (name === KEY_ENV[provider] ? "placeholder" : undefined),
+    models: [{ ...fakeModel(respond), id: "ai-sdk" }],
+  };
+}
+
 const repos: FixtureRepo[] = [];
 const scratch: string[] = [];
 const golden = new Map<FixtureName, string>();
 let noise: string;
 let squash: string;
 let overridden: string;
+let plain: string;
+let edited: string;
+let capped: string;
+const ai = new Map<string, string>();
 
 // Builds a dozen git repos: seconds on a loaded machine, past the 10s default.
 beforeAll(async () => {
-  const build = async (name: FixtureName) => {
+  const build = async (name: FixtureName, config = APP + (CASES[name].config ?? "")) => {
     const repo = await buildFixtureRepo(name);
     repos.push(repo);
-    await writeFile(join(repo.dir, "justshipped.config.yaml"), APP + (CASES[name].config ?? ""));
+    await writeFile(join(repo.dir, "justshipped.config.yaml"), config);
     return repo.dir;
   };
   await Promise.all([
@@ -59,6 +158,16 @@ beforeAll(async () => {
     build("squash-merge").then((dir) => {
       overridden = dir;
     }),
+    build("noise").then((dir) => {
+      plain = dir;
+    }),
+    build("squash-merge", AI_CONFIG).then((dir) => {
+      edited = dir;
+    }),
+    build("squash-merge", AI_CONFIG.replace("model:", "model:\n  max_tokens: 1")).then((dir) => {
+      capped = dir;
+    }),
+    ...AI_FIXTURES.map(async (name) => ai.set(name, await build(name, AI_CONFIG))),
   ]);
 }, 60_000);
 afterAll(async () => {
@@ -105,6 +214,157 @@ describe("generate golden bundles", () => {
   });
 });
 
+describe("generate AI golden bundles", () => {
+  it.each(AI_FIXTURES)("%s", async (name) => {
+    const dir = ai.get(name) as string;
+    const result = await generate(dir, [], withModel());
+    expect(result).toMatchObject({ code: 0, stderr: "" });
+
+    const [version] = await readdir(join(dir, "releases"));
+    const bundle = JSON.parse(await bundleFile(dir, version as string, "release.json"));
+    bundle.generator.version = "<version>";
+    await expect(`${JSON.stringify(bundle, null, 2)}\n`).toMatchFileSnapshot(
+      `__golden__/ai/${name}/release.json`,
+    );
+    const files = Object.keys(bundle.fileHashes).sort();
+    expect(files).toEqual([
+      "changelog.md",
+      "email.md",
+      "feed.xml",
+      "post.md",
+      "social/bluesky.md",
+      "social/x.md",
+      "store/app-store.txt",
+      "store/play.txt",
+      "whats-new.json",
+    ]);
+    for (const file of files) {
+      await expect(await bundleFile(dir, version as string, file)).toMatchFileSnapshot(
+        `__golden__/ai/${name}/${file}`,
+      );
+    }
+  });
+});
+
+describe("generate with a model", () => {
+  it("keeps a person's edits to post.md and a social file, and discards them with --fresh", async () => {
+    expect((await generate(edited, [], withModel())).code).toBe(0);
+    const files = ["post.md", "social/x.md"];
+    const original = await Promise.all(files.map((file) => bundleFile(edited, "1.1.0", file)));
+    for (const file of files) {
+      await writeFile(join(edited, "releases", "1.1.0", file), `A person rewrote ${file}.\n`);
+    }
+
+    const again = await generate(edited, [], withModel());
+    expect(again.code).toBe(0);
+    for (const file of files) {
+      expect(again.stdout).toContain(`Kept a person's edits in ${join("releases", "1.1.0", file)}`);
+      expect(await bundleFile(edited, "1.1.0", file)).toBe(`A person rewrote ${file}.\n`);
+    }
+    const kept = JSON.parse(await bundleFile(edited, "1.1.0", "release.json"));
+    expect(kept.overrides.map((o: { target: string }) => o.target).sort()).toEqual(files);
+
+    const fresh = await generate(edited, ["--fresh"], withModel());
+    expect(fresh.code).toBe(0);
+    expect(fresh.stdout).not.toContain("Kept");
+    expect(await Promise.all(files.map((file) => bundleFile(edited, "1.1.0", file)))).toEqual(
+      original,
+    );
+    expect(JSON.parse(await bundleFile(edited, "1.1.0", "release.json")).overrides).toEqual([]);
+  });
+
+  it("over the token cap, finishes by rules with one cap warning", async () => {
+    const result = await generate(capped, [], withModel());
+    expect(result.code).toBe(0);
+    expect(result.stderr.match(/token cap of 1 /g)).toHaveLength(1);
+    expect(result.stderr).toContain("the rest of this run used rules only");
+
+    const bundle = JSON.parse(await bundleFile(capped, "1.1.0", "release.json"));
+    // The one classify call ran; grouping and writing did not.
+    expect(bundle.model.tokens.input).toBeGreaterThan(0);
+    expect(bundle.items.map((item: { title: string }) => item.title)).toEqual([
+      "Add streak reminders (#12)",
+      "Stop duplicate reminder notifications (#13)",
+    ]);
+    expect(bundle.outputs.post).toBeUndefined();
+    expect(await bundleFile(capped, "1.1.0", "social/x.md")).toContain("Add streak reminders");
+    expect(result.stdout).toContain("Tokens, classify:");
+    expect(result.stdout).not.toContain("Tokens, write:");
+  });
+
+  it("with no key set, runs by rules with one warning and exits 0", async () => {
+    const result = await generate(plain);
+    expect(result.code).toBe(0);
+    expect(result.stderr.match(/^warning: /gm)).toHaveLength(1);
+    expect(result.stderr).toContain("ANTHROPIC_API_KEY");
+    expect(result.stdout).not.toContain("Tokens");
+
+    const bundle = JSON.parse(await bundleFile(plain, "2.0.0", "release.json"));
+    expect(bundle.model).toBeNull();
+    bundle.generator.version = "<version>";
+    const goldenFile = (file: string) =>
+      readFile(join(import.meta.dirname, "__golden__", "noise", file), "utf8");
+    expect(`${JSON.stringify(bundle, null, 2)}\n`).toBe(await goldenFile("release.json"));
+    expect(await bundleFile(plain, "2.0.0", "changelog.md")).toBe(await goldenFile("changelog.md"));
+  });
+
+  it("prints token totals per stage and the estimated cost", async () => {
+    const dir = ai.get("noise") as string;
+    const text = await generate(dir, ["--dry-run"], withModel());
+    expect(text.code).toBe(0);
+    for (const stage of ["classify", "group", "write", "total"]) {
+      expect(text.stdout).toMatch(new RegExp(`Tokens, ${stage}: \\d+ in, \\d+ out`));
+    }
+    expect(text.stdout).toMatch(/Estimated cost: <?\$\d/);
+
+    const json = await generate(dir, ["--dry-run", "--json"], withModel());
+    expect(json.stdout.trim().split("\n")).toHaveLength(1);
+    const parsed = JSON.parse(json.stdout);
+    expect(parsed.model).toEqual({
+      provider: "anthropic",
+      classify: "claude-haiku-5-5",
+      write: "claude-sonnet-5-5",
+    });
+    expect(parsed.tokens.classify.input).toBeGreaterThan(0);
+    expect(parsed.tokens.total.input).toBe(
+      parsed.tokens.classify.input +
+        parsed.tokens.group.input +
+        parsed.tokens.write.input +
+        parsed.tokens.rewrite.input,
+    );
+    expect(parsed.estimatedCostUsd).toBeGreaterThan(0);
+  });
+
+  it("prints an unknown cost for a provider without a price list", async () => {
+    const dir = await scratchDir();
+    const config = join(dir, "openrouter.yaml");
+    await writeFile(config, AI_CONFIG.replace("provider: anthropic", "provider: openrouter"));
+    const env = withModel("openrouter");
+
+    const text = await generate(noise, ["--config", config, "--dry-run"], env);
+    expect(text.stdout).toContain("Estimated cost: unknown");
+    const json = await generate(noise, ["--config", config, "--dry-run", "--json"], env);
+    expect(JSON.parse(json.stdout).estimatedCostUsd).toBeNull();
+  });
+
+  it("exits 5 when a configured provider's key is missing, unless --no-ai", async () => {
+    const dir = await scratchDir();
+    const config = join(dir, "openai.yaml");
+    await writeFile(config, `${APP}model:\n  provider: openai\n`);
+
+    const result = await generate(noise, ["--config", config, "--dry-run"]);
+    expect(result).toMatchObject({ code: 5, stdout: "" });
+    expect(result.stderr).toContain("OPENAI_API_KEY");
+
+    const rules = await generate(noise, ["--config", config, "--dry-run", "--no-ai"]);
+    expect(rules).toMatchObject({ code: 0, stderr: "" });
+  });
+
+  it("knows the same key variables as the AI SDK plugin", () => {
+    expect(KEY_ENV).toEqual(DEFAULT_API_KEY_ENV);
+  });
+});
+
 describe("generate", () => {
   it("writes nothing on a dry run", async () => {
     const before = await readdir(noise);
@@ -121,7 +381,7 @@ describe("generate", () => {
     expect(json.code).toBe(0);
     expect(json.stdout.endsWith("}\n")).toBe(true);
     expect(json.stdout.trim().split("\n")).toHaveLength(1);
-    expect(json.stderr).toContain("AI classification isn't available yet");
+    expect(json.stderr).toContain("this run used rules only");
     const parsed = JSON.parse(json.stdout) as { changes: Row[] };
 
     const text = await generate(noise, ["--dry-run", "--no-ai"]);

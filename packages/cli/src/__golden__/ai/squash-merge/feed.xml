@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<feed xmlns="http://www.w3.org/2005/Atom">
+  <title>Pebble</title>
+  <id>tag:pebble.example.com,2026-01-01:whats-new</id>
+  <updated>2026-05-04T00:00:00Z</updated>
+  <author><name>Pebble</name></author>
+  <link rel="alternate" href="https://pebble.example.com"/>
+  <entry>
+    <title>Pebble 1.1.0</title>
+    <id>tag:pebble.example.com,2026-01-01:whats-new:1.1.0</id>
+    <updated>2026-05-04T00:00:00Z</updated>
+    <link rel="alternate" href="https://pebble.example.com"/>
+    <content type="text">- Stop duplicate reminder notifications: Stop duplicate reminder notifications, now in Pebble.</content>
+  </entry>
+</feed>
