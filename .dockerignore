@@ -8,6 +8,9 @@ dist
 local
 .env
 .env.*
+**/.env
+**/.env.*
+**/.npmrc
 coverage
 *.tsbuildinfo
 *.bun-build

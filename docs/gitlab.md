@@ -24,14 +24,14 @@ include:
       image_version: "1.2.3"
 ```
 
-The catalog entry does not exist yet; use `include: remote:` until it does.
+The catalog entry does not exist yet; use `include: remote:` until it does. GitLab names a catalog component after its file directly in the project's `templates/` folder, so the GitLab project carries this file as `templates/justshipped.yml`.
 
 ## Inputs
 
 | Input | Default | What it does |
 | --- | --- | --- |
-| `args` | `generate` | Arguments passed to `justshipped`. |
-| `image_version` | `latest` | Tag of the `ghcr.io/cwaits6/justshipped` image to run. |
+| `args` | `generate` | Arguments passed to `justshipped`. Only letters, digits, spaces, and `._=/:,@+-` are accepted, because the value is placed in the job's shell script. |
+| `image_version` | `latest` | Tag of the `ghcr.io/cwaits6/justshipped` image to run. Must be a valid image tag. |
 | `stage` | `deploy` | Pipeline stage the job runs in. Use a stage your pipeline defines. |
 
 ## Running only on tags

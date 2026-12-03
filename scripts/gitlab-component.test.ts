@@ -6,7 +6,7 @@ import { parseAllDocuments } from "yaml";
 const text = readFileSync(new URL("../templates/gitlab/justshipped.yml", import.meta.url), "utf8");
 const docs = parseAllDocuments(text);
 
-type Input = { default?: unknown; description?: unknown };
+type Input = { default?: unknown; description?: unknown; regex?: unknown };
 type Job = {
   stage: string;
   image: { name: string; entrypoint: string[] };
@@ -33,6 +33,22 @@ describe("GitLab CI/CD component", () => {
       expect(typeof input.description).toBe("string");
     }
     expect(spec.spec.inputs.args?.default).toBe("generate");
+  });
+
+  it("refuses shell metacharacters in the inputs placed in the script or the image name", () => {
+    for (const name of ["args", "image_version"]) {
+      const input = spec.spec.inputs[name] as Input;
+      expect(typeof input.regex).toBe("string");
+      const re = new RegExp(input.regex as string);
+      expect(re.test(input.default as string)).toBe(true);
+      for (const bad of ["x; id", "x && id", "x | id", "$(id)", "`id`", "x\nid", "'x'", '"x"', "x > y", "*"]) {
+        expect(re.test(bad)).toBe(false);
+      }
+    }
+    const args = new RegExp(spec.spec.inputs.args?.regex as string);
+    expect(args.test("generate --dry-run --no-ai --range=v1.2.0..v1.3.0")).toBe(true);
+    const tag = new RegExp(spec.spec.inputs.image_version?.regex as string);
+    expect(tag.test("1.2.3")).toBe(true);
   });
 
   it("only refers to inputs it declares", () => {
