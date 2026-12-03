@@ -1,0 +1,121 @@
+// SPDX-License-Identifier: Apache-2.0
+import { readFile, writeFile } from "node:fs/promises";
+import { resolve } from "node:path";
+import { loadConfig } from "@justshipped/core";
+import { Config } from "@justshipped/sdk";
+import { type Document, parseDocument } from "yaml";
+import { holdsSecret } from "./bundles";
+import { HttpError } from "./errors";
+import type { Studio } from "./studio";
+
+const DEFAULT_NAMES = [
+  "justshipped.config.yaml",
+  "justshipped.config.yml",
+  "justshipped.config.json",
+] as const;
+
+type Plain = { [key: string]: unknown };
+
+function isPlain(value: unknown): value is Plain {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+async function readIfExists(file: string): Promise<string | undefined> {
+  try {
+    return await readFile(file, "utf8");
+  } catch (error) {
+    if (error instanceof Error && "code" in error && error.code === "ENOENT") return undefined;
+    throw error;
+  }
+}
+
+async function configFile(studio: Studio): Promise<{ file: string; text: string }> {
+  if (studio.configPath !== undefined) {
+    const file = resolve(studio.cwd, studio.configPath);
+    return { file, text: (await readIfExists(file)) ?? "" };
+  }
+  for (const name of DEFAULT_NAMES) {
+    const file = resolve(studio.cwd, name);
+    const text = await readIfExists(file);
+    if (text !== undefined) return { file, text };
+  }
+  return { file: resolve(studio.cwd, DEFAULT_NAMES[0]), text: "" };
+}
+
+/** Sets each leaf of `patch` in the document, leaving every other node and its comments alone. `null` removes a key. */
+function mergeInto(doc: Document, path: string[], patch: unknown): void {
+  if (isPlain(patch)) {
+    for (const [key, value] of Object.entries(patch)) mergeInto(doc, [...path, key], value);
+    return;
+  }
+  if (patch === null) {
+    if (doc.hasIn(path)) doc.deleteIn(path);
+    return;
+  }
+  // A scalar is set as a plain value so an existing scalar node, and its comment, is kept.
+  doc.setIn(path, typeof patch === "object" ? doc.createNode(patch) : patch);
+}
+
+function mergePlain(base: Plain, patch: Plain): Plain {
+  const merged: Plain = { ...base };
+  for (const [key, value] of Object.entries(patch)) {
+    if (key === "__proto__") continue;
+    const current = Object.hasOwn(merged, key) ? merged[key] : undefined;
+    if (value === null) delete merged[key];
+    // Merged even into nothing, so a `null` nested in a new object removes rather than is stored.
+    else merged[key] = isPlain(value) ? mergePlain(isPlain(current) ? current : {}, value) : value;
+  }
+  return merged;
+}
+
+/**
+ * Merges `patch` into the config file, checks the result against the config schema, and only
+ * then writes it. YAML is edited through its document, so comments stay where they were.
+ */
+export async function patchConfig(studio: Studio, patch: unknown): Promise<Config> {
+  if (!isPlain(patch)) throw new HttpError(400, "The config change must be a JSON object.");
+  // The config names env vars (`*_env`) and never holds a secret's value.
+  if (holdsSecret(JSON.stringify(patch))) {
+    throw new HttpError(
+      400,
+      "The config change holds text shaped like a secret. Put the secret in an environment variable and name it in a *_env setting.",
+    );
+  }
+  const { file, text } = await configFile(studio);
+  const json = file.toLowerCase().endsWith(".json");
+
+  let next: unknown;
+  let output: string;
+  if (json) {
+    let base: unknown;
+    try {
+      base = text.trim() === "" ? {} : JSON.parse(text);
+    } catch {
+      throw new HttpError(400, "The config file is not valid JSON.");
+    }
+    next = mergePlain(isPlain(base) ? base : {}, patch);
+    output = `${JSON.stringify(next, null, 2)}\n`;
+  } else {
+    const doc = parseDocument(text, { prettyErrors: false, logLevel: "error" });
+    if (doc.errors.length > 0) throw new HttpError(400, "The config file is not valid YAML.");
+    try {
+      mergeInto(doc, [], patch);
+    } catch {
+      throw new HttpError(400, "That change does not fit the config file's structure.");
+    }
+    next = doc.toJS() ?? {};
+    output = String(doc);
+  }
+
+  const parsed = Config.safeParse(next);
+  if (!parsed.success) {
+    const problems = parsed.error.issues
+      .slice(0, 10)
+      .map((issue) => `${issue.path.join(".") || "(root)"}: ${issue.message}`);
+    throw new HttpError(400, `The config would not be valid: ${problems.join("; ")}`);
+  }
+  await writeFile(file, output);
+  // Loaded again so inferred values are filled in exactly as they are for `generate`.
+  studio.config = (await loadConfig({ cwd: studio.cwd, path: file })).config;
+  return studio.config;
+}

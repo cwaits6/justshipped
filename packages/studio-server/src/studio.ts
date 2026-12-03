@@ -1,0 +1,100 @@
+// SPDX-License-Identifier: Apache-2.0
+import { resolve } from "node:path";
+import type { ModelDefaults } from "@justshipped/core";
+import type {
+  Config,
+  Ctx,
+  ModelPlugin,
+  Plugin,
+  RendererPlugin,
+  SourcePlugin,
+  TargetPlugin,
+} from "@justshipped/sdk";
+
+export interface StudioOptions {
+  /** The repository directory: the config, git, and the bundle folder are relative to it. */
+  cwd: string;
+  config: Config;
+  /** Every plugin the studio may use, of any kind. */
+  plugins: readonly Plugin[];
+  /** The built UI: path (`index.html`, `assets/app.js`) to content. */
+  assets: Readonly<Record<string, Uint8Array | string>>;
+  /** Required on every request when set. Required to be set when `host` is not loopback. */
+  password?: string | undefined;
+  /** The address the server is bound to. Defaults to `127.0.0.1`. */
+  host?: string | undefined;
+  /** The port the server listens on. When given, `Host` and `Origin` must name it. */
+  port?: number | undefined;
+  /** More names the studio is reached under, such as a LAN host name. */
+  allowedHosts?: readonly string[] | undefined;
+  /** The config file, relative to `cwd`. Without it the default file names are used. */
+  configPath?: string | undefined;
+  /** Each provider's default model ids, as `generate` takes them. */
+  modelDefaults?: ModelDefaults | undefined;
+  env?: ((name: string) => string | undefined) | undefined;
+  fetch?: typeof fetch | undefined;
+  now?: (() => Date) | undefined;
+  generatorVersion?: string | undefined;
+  /** The environment git runs in. Defaults to the process environment. */
+  gitEnv?: NodeJS.ProcessEnv | undefined;
+}
+
+/** What every route works from. `config` changes when the config file is patched. */
+export interface Studio {
+  readonly cwd: string;
+  config: Config;
+  readonly sources: readonly SourcePlugin[];
+  readonly models: readonly ModelPlugin[];
+  readonly renderers: readonly RendererPlugin[];
+  readonly targets: readonly TargetPlugin[];
+  readonly plugins: readonly Plugin[];
+  readonly configPath: string | undefined;
+  readonly modelDefaults: ModelDefaults;
+  readonly env: (name: string) => string | undefined;
+  readonly fetch: typeof fetch;
+  readonly now: () => Date;
+  readonly generatorVersion: string;
+  readonly gitEnv: NodeJS.ProcessEnv | undefined;
+  /** The folder that holds one bundle folder per version, absolute. */
+  bundleDir(): string;
+  ctx(): Ctx;
+  /** Runs `work` after every earlier one has finished: a bundle folder has one writer at a time. */
+  exclusive<T>(work: () => Promise<T>): Promise<T>;
+}
+
+export function createStudio(options: StudioOptions): Studio {
+  const { plugins } = options;
+  const env = options.env ?? ((name: string) => process.env[name]);
+  const fetcher = options.fetch ?? ((...args: Parameters<typeof fetch>) => fetch(...args));
+  let queue: Promise<unknown> = Promise.resolve();
+  const studio: Studio = {
+    cwd: resolve(options.cwd),
+    config: options.config,
+    plugins,
+    sources: plugins.filter((p): p is SourcePlugin => p.kind === "source"),
+    models: plugins.filter((p): p is ModelPlugin => p.kind === "model"),
+    renderers: plugins.filter((p): p is RendererPlugin => p.kind === "renderer"),
+    targets: plugins.filter((p): p is TargetPlugin => p.kind === "target"),
+    configPath: options.configPath,
+    modelDefaults: options.modelDefaults ?? {},
+    env,
+    fetch: fetcher as typeof fetch,
+    now: options.now ?? (() => new Date()),
+    generatorVersion: options.generatorVersion ?? "0.0.0",
+    gitEnv: options.gitEnv,
+    bundleDir: () => resolve(studio.cwd, studio.config.outputs.bundle_dir),
+    ctx: () => ({
+      cwd: studio.cwd,
+      fetch: studio.fetch,
+      env,
+      signal: new AbortController().signal,
+      logger: { debug() {}, info() {}, warn() {}, error() {} },
+    }),
+    exclusive<T>(work: () => Promise<T>): Promise<T> {
+      const run = queue.then(work, work);
+      queue = run.catch(() => {});
+      return run;
+    },
+  };
+  return studio;
+}

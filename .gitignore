@@ -19,3 +19,7 @@ coverage/
 
 # Bun compile temp files
 *.bun-build
+
+# Eval runs: cloned repositories and generated bundles
+eval/out/
+eval/.cache/

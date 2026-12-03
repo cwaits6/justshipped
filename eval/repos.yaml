@@ -1,0 +1,111 @@
+# The pinned eval set: public, permissively licensed repositories with different release
+# shapes. `bun scripts/eval.ts` generates a bundle for each pinned range and
+# `bun --conditions=source scripts/judge.ts` scores them. Neither ever runs in CI.
+#
+# Each entry is pinned at both ends, by two tags or by two full commit SHAs (with `depth`, the
+# number of commits to fetch back from `to`). `config` is a partial Just Shipped config for
+# the repositories that need a tag pattern or path filters.
+
+# The same voice for every repository, so the judge has rules to score against.
+voice:
+  tone: friendly and plain
+  rules:
+    - Write for people who use the software, not for the people who build it.
+    - Use short sentences and everyday words.
+    - Say what changed for the reader, not how the code changed.
+  banned_words:
+    - leverage
+    - seamless
+    - robust
+
+repos:
+  - name: ky
+    url: https://github.com/sindresorhus/ky
+    license: MIT
+    shape: squash merges, v-prefixed tags
+    from: v1.7.4
+    to: v1.7.5
+    note: A tiny patch release with one real fix; shows whether a small release stays small.
+
+  - name: express
+    url: https://github.com/expressjs/express
+    license: MIT
+    shape: bare semver tags
+    from: 4.21.1
+    to: 4.21.2
+    note: Bare tags and a maintenance release that is mostly dependency and housekeeping work.
+
+  - name: flask
+    url: https://github.com/pallets/flask
+    license: BSD-3-Clause
+    shape: merge commits, bare semver tags
+    from: 3.1.0
+    to: 3.1.1
+    note: Merge-commit history where each fix arrives as a merge plus its branch commits.
+
+  - name: prettier
+    url: https://github.com/prettier/prettier
+    license: MIT
+    shape: larger release with many automated dependency commits
+    from: 3.4.1
+    to: 3.4.2
+    note: A noisy range where most commits should be folded and only a few fixes listed.
+
+  - name: ripgrep
+    url: https://github.com/BurntSushi/ripgrep
+    license: Unlicense OR MIT
+    shape: plain commits with no pull request flow
+    from: 14.1.0
+    to: 14.1.1
+    note: Terse, technical commit subjects with no pull request text to lean on.
+
+  - name: fastify
+    url: https://github.com/fastify/fastify
+    license: MIT
+    shape: squash merges, minor release
+    from: v5.1.0
+    to: v5.2.0
+    note: A minor release mixing features, fixes, docs and chores.
+
+  - name: vite-beta
+    url: https://github.com/vitejs/vite
+    license: MIT
+    shape: pre-release tags
+    from: v6.0.0-beta.9
+    to: v6.0.0-beta.10
+    note: A pre-release that diffs against the previous beta and should be flagged as one.
+
+  - name: changesets-cli
+    url: https://github.com/changesets/changesets
+    license: MIT
+    shape: monorepo with name@version tags
+    from: "@changesets/cli@2.27.11"
+    to: "@changesets/cli@2.27.12"
+    note: Monorepo tags of the form name@version, with path filters for one package.
+    config:
+      release:
+        tag_pattern: "@changesets/cli@*"
+        paths:
+          - packages/cli
+
+  - name: otel-go-sdk-log
+    url: https://github.com/open-telemetry/opentelemetry-go
+    license: Apache-2.0
+    shape: monorepo with path-prefixed tags
+    from: sdk/log/v0.9.0
+    to: sdk/log/v0.10.0
+    note: Monorepo tags of the form path/vX.Y.Z, where most commits belong to other modules.
+    config:
+      release:
+        tag_pattern: sdk/log/v*
+        paths:
+          - sdk/log
+
+  - name: gitignore
+    url: https://github.com/github/gitignore
+    license: CC0-1.0
+    shape: untagged, pinned by commit range
+    from: 1ea85c292d618e512727df55e64bb6bb0e2100b5
+    to: 4f5f531823580419fef9d607e3984ef4c9e9c13b
+    depth: 50
+    note: No tags at all; the range is pinned by two commits and the version falls back to a date.

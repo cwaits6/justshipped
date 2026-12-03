@@ -1,0 +1,126 @@
+// SPDX-License-Identifier: Apache-2.0
+import { readFile, writeFile } from "node:fs/promises";
+import { join } from "node:path";
+import { afterEach, describe, expect, it } from "vitest";
+import { json, type TestStudio, testStudio } from "./test-helpers";
+
+let studio: TestStudio;
+afterEach(() => studio.cleanup());
+
+const YAML = [
+  "# Pebble's release notes",
+  "app:",
+  "  name: Pebble # shown in every heading",
+  "voice:",
+  "  tone: warm",
+  "  # words we never use",
+  "  banned_words: [exciting]",
+  "model:",
+  "  api_key_env: PEBBLE_AI_KEY",
+  "",
+].join("\n");
+
+describe("config", () => {
+  it("returns the config with env var names and never their values", async () => {
+    studio = await testStudio({
+      configInput: { model: { api_key_env: "PEBBLE_AI_KEY" } },
+      env: (name) => (name === "PEBBLE_AI_KEY" ? "pebble-key-value-123" : undefined),
+    });
+    const response = await studio.app.request("/api/config");
+    const text = await response.text();
+    expect(JSON.parse(text).model.api_key_env).toBe("PEBBLE_AI_KEY");
+    expect(JSON.parse(text).app.name).toBe("Pebble");
+    expect(text).not.toContain("pebble-key-value-123");
+  });
+
+  it("patches the YAML file, keeping its comments", async () => {
+    studio = await testStudio({ configPath: "justshipped.config.yaml" });
+    const file = join(studio.cwd, "justshipped.config.yaml");
+    await writeFile(file, YAML);
+    const response = await studio.app.request(
+      "/api/config",
+      json("PATCH", {
+        voice: { tone: "plain", rules: ["No exclamation marks."] },
+        outputs: { email: true },
+        model: { api_key_env: null },
+      }),
+    );
+    expect(response.status).toBe(200);
+    const config = (await response.json()) as {
+      voice: { tone: string };
+      outputs: { email: boolean };
+    };
+    expect(config.voice.tone).toBe("plain");
+    expect(config.outputs.email).toBe(true);
+
+    const written = await readFile(file, "utf8");
+    expect(written).toContain("# Pebble's release notes");
+    expect(written).toContain("name: Pebble # shown in every heading");
+    expect(written).toContain("# words we never use");
+    expect(written).toContain("tone: plain");
+    expect(written).toContain("- No exclamation marks.");
+    expect(written).not.toContain("api_key_env");
+
+    const after = (await (await studio.app.request("/api/config")).json()) as typeof config;
+    expect(after.voice.tone).toBe("plain");
+  });
+
+  it("refuses a change that would make the config invalid, and writes nothing", async () => {
+    studio = await testStudio({ configPath: "justshipped.config.yaml" });
+    const file = join(studio.cwd, "justshipped.config.yaml");
+    await writeFile(file, YAML);
+    for (const body of [{ outputs: { email: "yes" } }, { app: { site: "not a url" } }, ["x"]]) {
+      const response = await studio.app.request("/api/config", json("PATCH", body));
+      expect(response.status, JSON.stringify(body)).toBe(400);
+    }
+    expect(await readFile(file, "utf8")).toBe(YAML);
+  });
+
+  it("writes a JSON config file as JSON, and creates the default file when there is none", async () => {
+    studio = await testStudio({ configPath: "pebble.config.json" });
+    await writeFile(join(studio.cwd, "pebble.config.json"), '{"app":{"name":"Pebble"}}');
+    await studio.app.request("/api/config", json("PATCH", { outputs: { email: true } }));
+    expect(JSON.parse(await readFile(join(studio.cwd, "pebble.config.json"), "utf8"))).toEqual({
+      app: { name: "Pebble" },
+      outputs: { email: true },
+    });
+    // A `null` removes its key in an object the file does not have yet, too.
+    const nested = { model: { api_key_env: null, provider: "ollama" } };
+    expect((await studio.app.request("/api/config", json("PATCH", nested))).status).toBe(200);
+    expect(
+      JSON.parse(await readFile(join(studio.cwd, "pebble.config.json"), "utf8")).model,
+    ).toEqual({ provider: "ollama" });
+    await studio.cleanup();
+
+    studio = await testStudio();
+    await studio.app.request("/api/config", json("PATCH", { app: { name: "Pebble" } }));
+    expect(await readFile(join(studio.cwd, "justshipped.config.yaml"), "utf8")).toBe(
+      "app:\n  name: Pebble\n",
+    );
+  });
+
+  it("never writes a secret's value into the config file, nor shows one", async () => {
+    // Built at run time so no scanner mistakes the fixture for a real key.
+    const pasted = `ghp_${"Pebble0123456789".repeat(2)}`;
+    studio = await testStudio({ configPath: "justshipped.config.yaml" });
+    const file = join(studio.cwd, "justshipped.config.yaml");
+    await writeFile(file, YAML);
+    for (const body of [
+      { targets: [{ plugin: "webhook", token: pasted }] },
+      { model: { api_key_env: pasted } },
+    ]) {
+      const response = await studio.app.request("/api/config", json("PATCH", body));
+      expect(response.status).toBe(400);
+      expect(await response.text()).not.toContain(pasted);
+    }
+    expect(await readFile(file, "utf8")).toBe(YAML);
+    await studio.cleanup();
+
+    studio = await testStudio({
+      configInput: { targets: [{ plugin: "webhook", token: pasted }] },
+    });
+    const shown = await studio.app.request("/api/config");
+    expect(shown.status).toBe(409);
+    expect(await shown.text()).not.toContain(pasted);
+  });
+});
