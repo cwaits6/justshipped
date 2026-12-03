@@ -1,0 +1,1 @@
+social post for x, Pebble 1.8.0: Archive habits you no longer track; Leave archived habits out of reminders.

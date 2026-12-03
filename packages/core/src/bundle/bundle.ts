@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import type { Dirent } from "node:fs";
-import { lstat, mkdir, readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
+import { lstat, mkdir, readdir, readFile, rename, rm, rmdir, writeFile } from "node:fs/promises";
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { type Override, ReleaseBundle } from "@justshipped/sdk";
 import { sha256Hex } from "./hash";
@@ -273,6 +273,87 @@ export async function detectEdits(dir: string, bundle: ReleaseBundle): Promise<R
     return !(key !== undefined && generated.has(key) && generated.get(key) !== o.value);
   });
   return { ...bundle, overrides: mergeTextOverrides(dir, kept, edits) };
+}
+
+export interface StaleFilesOptions {
+  /** Keep a file whose bytes no longer match its recorded hash: a person's edit. */
+  keepEdited: boolean;
+}
+
+/**
+ * Files an earlier run generated (keys of its `fileHashes`, returned as spelled there) that
+ * this run does not produce, and that are safe to delete: a regular file inside the bundle, reached through no symlink.
+ * A key that is unsafe, reserved, a link, a folder, or already gone is never returned.
+ * Names are matched case-folded, as `writeBundle` folds them.
+ */
+export async function staleFiles(
+  dir: string,
+  previous: Readonly<Record<string, string>>,
+  produced: readonly string[],
+  options: StaleFilesOptions,
+): Promise<string[]> {
+  if (!(await refuseLinkedFolder(dir))) return [];
+  const made = new Set<string>();
+  for (const rel of produced) {
+    const key = matchKey(dir, rel);
+    if (key !== undefined) made.add(key);
+  }
+  const stale: string[] = [];
+  for (const [rel, hash] of Object.entries(previous)) {
+    let path: string;
+    let key: string;
+    try {
+      ({ path, key } = locate(dir, rel));
+    } catch {
+      continue;
+    }
+    if (made.has(key.toLowerCase())) continue;
+    if (!(await isPlainFile(dir, key))) continue;
+    if (options.keepEdited && (await sha256Hex(await readFile(path))) !== hash) continue;
+    stale.push(rel);
+  }
+  return stale;
+}
+
+/**
+ * Deletes files `staleFiles` returned, then any folder of theirs left empty. Each path is
+ * checked again just before its delete, so a link put in its place meanwhile is left alone.
+ */
+export async function removeStaleFiles(dir: string, keys: readonly string[]): Promise<void> {
+  for (const rel of keys) {
+    const { path, key } = locate(dir, rel);
+    if (!(await isPlainFile(dir, key))) continue;
+    await rm(path, { force: true });
+    // Empty folders the file leaves behind go too; `rmdir` refuses one with anything in it.
+    const segments = key.split("/").slice(0, -1);
+    for (let i = segments.length; i > 0; i--) {
+      try {
+        await rmdir(safeJoin(dir, segments.slice(0, i).join("/")));
+      } catch {
+        break;
+      }
+    }
+  }
+}
+
+/** Whether `key` is a regular file in the bundle, with no symlink from the bundle folder to it. */
+async function isPlainFile(dir: string, key: string): Promise<boolean> {
+  let path = resolve(dir);
+  const segments = key.split("/");
+  for (const [i, segment] of segments.entries()) {
+    path = join(path, segment);
+    let stats: Awaited<ReturnType<typeof lstat>>;
+    try {
+      stats = await lstat(path);
+    } catch (error) {
+      if (isMissing(error) || hasCode(error, "ENOTDIR")) return false;
+      throw error;
+    }
+    if (stats.isSymbolicLink()) return false;
+    const last = i === segments.length - 1;
+    if (last ? !stats.isFile() : !stats.isDirectory()) return false;
+  }
+  return true;
 }
 
 /** The bundle already written in `dir`, with a person's edits turned into overrides. */
