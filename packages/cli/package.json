@@ -29,6 +29,9 @@
   ],
   "devDependencies": {
     "@justshipped/core": "workspace:*",
-    "@justshipped/plugin-source-git": "workspace:*"
+    "@justshipped/plugin-model-agent-cli": "workspace:*",
+    "@justshipped/plugin-model-ai-sdk": "workspace:*",
+    "@justshipped/plugin-source-git": "workspace:*",
+    "@justshipped/sdk": "workspace:*"
   }
 }

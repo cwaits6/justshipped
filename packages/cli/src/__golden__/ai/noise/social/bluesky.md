@@ -1,0 +1,1 @@
+social post for bluesky, Pebble 2.0.0: Add notes to check-ins; Replace habit points with streak levels.

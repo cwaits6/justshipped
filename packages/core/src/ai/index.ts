@@ -1,6 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
 export { type Stage, TokenBudget } from "./budget";
 export { callModel, type ModelCall, type ModelCallResult, type ModelSession } from "./call";
+export {
+  type AiClassification,
+  type AiStageOptions,
+  classifyWithAi,
+  genericLineFor,
+} from "./classify";
 export { estimateCost, formatCost, PRICES, type Price } from "./cost";
-export { BudgetExhaustedError, ModelError, ModelOutputError } from "./errors";
+export { BudgetExhaustedError, ModelConfigError, ModelError, ModelOutputError } from "./errors";
+export { type AiGrouped, groupWithAi } from "./group";
 export { dataBlock, UNTRUSTED_NOTICE } from "./prompt";
+export {
+  KEY_ENV,
+  type ModelDefaults,
+  type ModelSelection,
+  type SelectModelOptions,
+  selectModel,
+} from "./select";
