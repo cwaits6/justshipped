@@ -42,13 +42,27 @@ export interface PluginInfo {
   settingsSchema?: unknown;
 }
 
+/** One problem with one setting: `path` is the setting's dot path in the config. */
+export interface FieldIssue {
+  path: string;
+  message: string;
+}
+
 export class ApiError extends Error {
   readonly status: number;
-  constructor(status: number, message: string) {
+  readonly issues: FieldIssue[];
+  constructor(status: number, message: string, issues: FieldIssue[] = []) {
     super(message);
     this.name = "ApiError";
     this.status = status;
+    this.issues = issues;
   }
+}
+
+function isIssue(value: unknown): value is FieldIssue {
+  if (typeof value !== "object" || value === null) return false;
+  const { path, message } = value as { path?: unknown; message?: unknown };
+  return typeof path === "string" && typeof message === "string";
 }
 
 const segment = encodeURIComponent;
@@ -59,17 +73,23 @@ async function request(path: string, init?: RequestInit): Promise<Response> {
   const response = await fetch(path, init);
   if (response.ok) return response;
   let message = `${response.status} ${response.statusText}`.trim();
+  let issues: FieldIssue[] = [];
   try {
     const body: unknown = await response.json();
     if (body && typeof body === "object") {
-      const { error, message: text } = body as { error?: unknown; message?: unknown };
+      const {
+        error,
+        message: text,
+        issues: list,
+      } = body as { error?: unknown; message?: unknown; issues?: unknown };
       if (typeof error === "string") message = error;
       else if (typeof text === "string") message = text;
+      if (Array.isArray(list)) issues = list.filter(isIssue);
     }
   } catch {
     // Not JSON: keep the status line.
   }
-  throw new ApiError(response.status, message);
+  throw new ApiError(response.status, message, issues);
 }
 
 async function json<T>(path: string, init?: RequestInit): Promise<T> {
@@ -136,4 +156,14 @@ export function getConfig(): Promise<Config> {
 
 export function getPlugins(): Promise<PluginInfo[]> {
   return json("api/plugins");
+}
+
+/** Merges `patch` into the config file; `null` removes a key. Answers with the config as it then is. */
+export function patchConfig(patch: Record<string, unknown>): Promise<Config> {
+  return json("api/config", send("PATCH", patch));
+}
+
+/** Whether each environment variable the config names is set. Never a value. */
+export function getEnvStatus(): Promise<Record<string, boolean>> {
+  return json("api/env-status");
 }

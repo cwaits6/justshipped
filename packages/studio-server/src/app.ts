@@ -27,6 +27,7 @@ import {
 } from "./bundles";
 import { patchConfig } from "./config";
 import { bundleBranch, createGitRunner, pushBundle } from "./core-internals";
+import { envStatus } from "./env-status";
 import { HttpError, StudioStartError } from "./errors";
 import { OverridePatch, patchOverrides } from "./overrides";
 import { RegenerateRequest, regenerate } from "./regenerate";
@@ -106,7 +107,10 @@ export function createStudioApp(options: StudioOptions): Hono {
   );
 
   app.onError((error, c) => {
-    if (error instanceof HttpError) return c.json({ error: error.message }, error.status);
+    if (error instanceof HttpError) {
+      const issues = error.issues === undefined ? {} : { issues: error.issues };
+      return c.json({ error: error.message, ...issues }, error.status);
+    }
     if (error instanceof z.ZodError) {
       const problems = error.issues
         .slice(0, 10)
@@ -263,6 +267,9 @@ export function createStudioApp(options: StudioOptions): Hono {
       }),
     ),
   );
+
+  // Names and booleans only: the settings screen shows "set" or "not set", never a value.
+  app.get("/api/env-status", (c) => c.json(envStatus(studio)));
 
   app.all("/api/*", (c) => c.json({ error: "No such API route." }, 404));
   app.all("/api", (c) => c.json({ error: "No such API route." }, 404));

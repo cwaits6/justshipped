@@ -5,7 +5,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, expect, test, vi } from "vitest";
 import { App, parseRoute } from "./App.js";
 import * as api from "./api.js";
-import { CHANGELOG, release } from "./testing/fixtures.js";
+import { CHANGELOG, config, release } from "./testing/fixtures.js";
 
 vi.mock("./api.js");
 
@@ -22,6 +22,19 @@ test("reads the release and tab from the hash", () => {
     tab: "sorting",
   });
   expect(parseRoute("#/")).toEqual({ tab: "sorting" });
+});
+
+test("the settings route shows the settings screen and marks its link", async () => {
+  expect(parseRoute("#/settings")).toEqual({ tab: "sorting", settings: true });
+  window.location.hash = "#/settings";
+  vi.mocked(api.getConfig).mockResolvedValue(config());
+  vi.mocked(api.getPlugins).mockResolvedValue([]);
+  vi.mocked(api.getEnvStatus).mockResolvedValue({});
+  render(<App />);
+  expect(await screen.findByRole("heading", { name: "Settings", level: 1 })).toBeTruthy();
+  expect(await screen.findByRole("textbox", { name: "App name" })).toBeTruthy();
+  expect(screen.getByRole("link", { name: "Settings" }).getAttribute("aria-current")).toBe("page");
+  expect(screen.getByRole("link", { name: "Releases" }).getAttribute("aria-current")).toBeNull();
 });
 
 test("a malformed escape in the hash shows the releases list", () => {
