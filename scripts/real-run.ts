@@ -28,9 +28,16 @@ const out = resolve(values.out);
 const own = join(repo, "justshipped.config.yaml");
 const config = (existsSync(own) ? parse(readFileSync(own, "utf8")) : null) ?? {};
 const outputs = config.outputs ?? {};
+// Model ids written for another provider mean nothing to the agent CLI, which would reject them
+// and leave the run on rules, so they are kept only when the repo already uses the agent CLI.
+const sameProvider = config.model?.provider === "claude-code";
 config.model = { ...config.model, provider: "claude-code" };
 delete config.model.api_key_env;
 delete config.model.base_url;
+if (!sameProvider) {
+  delete config.model.classify_model;
+  delete config.model.write_model;
+}
 config.outputs = {
   ...outputs,
   bundle_dir: out,
