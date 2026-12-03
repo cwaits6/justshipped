@@ -112,7 +112,11 @@ export async function patchConfig(studio: Studio, patch: unknown): Promise<Confi
     const problems = parsed.error.issues
       .slice(0, 10)
       .map((issue) => `${issue.path.join(".") || "(root)"}: ${issue.message}`);
-    throw new HttpError(400, `The config would not be valid: ${problems.join("; ")}`);
+    throw new HttpError(
+      400,
+      `The config would not be valid: ${problems.join("; ")}`,
+      parsed.error.issues.map((issue) => ({ path: issue.path.join("."), message: issue.message })),
+    );
   }
   await writeFile(file, output);
   // Loaded again so inferred values are filled in exactly as they are for `generate`.

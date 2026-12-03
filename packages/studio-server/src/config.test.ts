@@ -76,6 +76,18 @@ describe("config", () => {
     expect(await readFile(file, "utf8")).toBe(YAML);
   });
 
+  it("names the setting each problem belongs to", async () => {
+    studio = await testStudio();
+    const response = await studio.app.request(
+      "/api/config",
+      json("PATCH", { app: { site: "not a url" } }),
+    );
+    expect(response.status).toBe(400);
+    const body = (await response.json()) as { issues: { path: string; message: string }[] };
+    expect(body.issues.map((issue) => issue.path)).toEqual(["app.site"]);
+    expect(body.issues[0]?.message).toBeTruthy();
+  });
+
   it("writes a JSON config file as JSON, and creates the default file when there is none", async () => {
     studio = await testStudio({ configPath: "pebble.config.json" });
     await writeFile(join(studio.cwd, "pebble.config.json"), '{"app":{"name":"Pebble"}}');
