@@ -13,7 +13,9 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { parse } from "yaml";
+import { Config } from "../packages/sdk/src/index";
 import {
+  cutCommits,
   DEFAULT_PROVIDER,
   type EvalDeps,
   EvalRepo,
@@ -118,6 +120,27 @@ describe("plan", () => {
     });
   });
 
+  it("gives generate a valid config for every repository in the real set", () => {
+    for (const step of plan(set, options)) {
+      expect(Config.safeParse(step.config).success, step.name).toBe(true);
+    }
+  });
+
+  it("lists the range with tags fully qualified and SHAs as they are", () => {
+    expect(plan(pebbleSet(), options)[0]?.revList).toEqual([
+      "rev-list",
+      "refs/tags/v1.2.0",
+      "^refs/tags/v1.1.0",
+    ]);
+    const [from, to] = ["a".repeat(40), "b".repeat(40)];
+    const repos = pebbleSet().repos.map((r, i) => (i === 0 ? { ...r, from, to, depth: 30 } : r));
+    expect(plan({ ...pebbleSet(), repos }, options)[0]?.revList).toEqual([
+      "rev-list",
+      to,
+      `^${from}`,
+    ]);
+  });
+
   it("uses claude-code for every repository in the real set by default", () => {
     for (const step of plan(set, options)) {
       expect(step.config.model).toEqual({ provider: "claude-code" });
@@ -175,6 +198,7 @@ describe("runEval", () => {
           if (command === "cli") config = parse(readFileSync(args.at(-1) as string, "utf8"));
           return cwd.endsWith("pebble-0") && args[0] === "fetch" ? 128 : 0;
         },
+        capture: async () => "",
         log: (line) => logs.push(line),
         env: {},
         cli: { command: "cli", args: ["main.ts"] },
@@ -225,6 +249,59 @@ describe("runEval", () => {
   });
 });
 
+describe("cutCommits", () => {
+  const [a, b, c] = ["a".repeat(40), "b".repeat(40), "c".repeat(40)];
+
+  it("finds commits in the range whose parents were not fetched", () => {
+    expect(cutCommits(`${a}\n${b}\n`, `${b}\n${c}\n`)).toEqual([b]);
+  });
+
+  it("is empty for a complete range or a full clone", () => {
+    expect(cutCommits(`${a}\n${b}\n`, `${c}\n`)).toEqual([]);
+    expect(cutCommits(`${a}\n`, "")).toEqual([]);
+  });
+});
+
+describe("runEval with a cut-off range", () => {
+  it("fails the repository before generate runs", async () => {
+    const temp = mkdtempSync(join(tmpdir(), "justshipped-eval-test-"));
+    try {
+      const sha = "c".repeat(40);
+      const commands: string[] = [];
+      const logs: string[] = [];
+      const deps: EvalDeps = {
+        async run(command, _args, { cwd }) {
+          commands.push(command);
+          if (command === "git") {
+            mkdirSync(join(cwd, ".git"), { recursive: true });
+            writeFileSync(join(cwd, ".git", "shallow"), `${sha}\n`);
+          }
+          return 0;
+        },
+        capture: async (_command, args) => {
+          expect(args).toEqual(["rev-list", "refs/tags/v1.2.0", "^refs/tags/v1.1.0"]);
+          return `${"d".repeat(40)}\n${sha}\n`;
+        },
+        log: (line) => logs.push(line),
+        env: {},
+        cli: { command: "cli", args: ["main.ts"] },
+      };
+      const steps = plan(pebbleSet(), {
+        ...options,
+        cacheDir: join(temp, "cache"),
+        outDir: join(temp, "out"),
+        only: ["pebble-0"],
+      });
+
+      expect(await runEval(steps, deps)).toEqual(["pebble-0"]);
+      expect(commands).not.toContain("cli");
+      expect(logs.join("\n")).toContain("missing the parents of 1 commit(s)");
+    } finally {
+      rmSync(temp, { recursive: true, force: true });
+    }
+  });
+});
+
 describe("runEval after a failed generate", () => {
   it("leaves the record of the last successful run in place", async () => {
     const temp = mkdtempSync(join(tmpdir(), "justshipped-eval-test-"));
@@ -234,6 +311,7 @@ describe("runEval after a failed generate", () => {
       writeFileSync(record, '{"voice":{"tone":"formal"}}\n');
       const deps: EvalDeps = {
         run: async (command) => (command === "cli" ? 1 : 0),
+        capture: async () => "",
         log: () => {},
         env: {},
         cli: { command: "cli", args: ["main.ts"] },

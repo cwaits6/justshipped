@@ -5,7 +5,7 @@
 //   bun scripts/eval.ts --dry-run
 //   bun scripts/eval.ts [--provider <id>] [--only <name>]... [--cache <dir>] [--out <dir>] [--no-ai]
 import { spawn } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -94,10 +94,28 @@ export interface Step {
   noAi: boolean;
   /** The git commands, in order, that bring the pinned range into `cloneDir`. */
   git: string[][];
+  /** Lists every commit in the range, for the check that none of them was cut off. */
+  revList: string[];
   /** The config `generate` runs with. The cloned repository's own config is never read. */
   config: Record<string, unknown>;
   /** Written next to the bundle so the judge knows what the run was asked for. */
   record: Record<string, unknown>;
+}
+
+/** The range as `git rev-list` arguments: tags fully qualified, so no name is read as anything else. */
+function revListArgs(repo: EvalRepo): string[] {
+  const rev = (ref: string) => (repo.depth !== undefined ? ref : `refs/tags/${ref}`);
+  return ["rev-list", rev(repo.to), `^${rev(repo.from)}`];
+}
+
+/**
+ * Commits in the range whose parents were not fetched. A shallow fetch can reach `from` along
+ * one path while cutting off a side branch merged in between, and a cut commit looks like it
+ * added every file; the range is complete only when this is empty.
+ */
+export function cutCommits(rangeCommits: string, shallow: string): string[] {
+  const cut = new Set(shallow.split(/\s+/).filter(Boolean));
+  return rangeCommits.split(/\s+/).filter((sha) => cut.has(sha));
 }
 
 function gitCommands(repo: EvalRepo): string[][] {
@@ -142,6 +160,7 @@ export function plan(set: EvalSet, options: PlanOptions): Step[] {
         provider: options.provider,
         noAi: options.noAi,
         git: gitCommands(repo),
+        revList: revListArgs(repo),
         config: {
           ...repo.config,
           voice: set.voice,
@@ -189,6 +208,8 @@ export interface RunOptions {
 export interface EvalDeps {
   /** Runs one child process from an argv array and resolves with its exit code. */
   run(command: string, args: string[], options: RunOptions): Promise<number>;
+  /** Runs one child process from an argv array and resolves with its stdout; rejects on failure. */
+  capture(command: string, args: string[], options: RunOptions): Promise<string>;
   log(line: string): void;
   env: NodeJS.ProcessEnv;
   /** The runtime and the CLI entry file `generate` is run with. */
@@ -213,6 +234,15 @@ async function runStep(step: Step, deps: EvalDeps): Promise<void> {
   await git(["init", "--quiet"]);
   await git(["config", "remote.origin.url", step.url]);
   for (const args of step.git) await git(args);
+  const shallowFile = join(step.cloneDir, ".git", "shallow");
+  const shallow = existsSync(shallowFile) ? readFileSync(shallowFile, "utf8") : "";
+  const commits = await deps.capture("git", step.revList, { cwd: step.cloneDir, env: gitEnv });
+  const cut = cutCommits(commits, shallow);
+  if (cut.length > 0) {
+    throw new Error(
+      `the fetched history is missing the parents of ${cut.length} commit(s) in ${step.range}; raise depth`,
+    );
+  }
 
   const temp = mkdtempSync(join(tmpdir(), "justshipped-eval-"));
   try {
@@ -259,6 +289,23 @@ function spawnRun(command: string, args: string[], options: RunOptions): Promise
   });
 }
 
+function spawnCapture(command: string, args: string[], options: RunOptions): Promise<string> {
+  return new Promise((done, reject) => {
+    const child = spawn(command, args, {
+      ...options,
+      shell: false,
+      stdio: ["ignore", "pipe", "inherit"],
+    });
+    const chunks: Buffer[] = [];
+    child.stdout.on("data", (chunk: Buffer) => chunks.push(chunk));
+    child.on("error", reject);
+    child.on("close", (code) => {
+      if (code === 0) done(Buffer.concat(chunks).toString("utf8"));
+      else reject(new Error(`${command} ${args[0] ?? ""} exited with code ${code ?? "unknown"}`));
+    });
+  });
+}
+
 async function main(): Promise<void> {
   const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
   const { values } = parseArgs({
@@ -286,6 +333,7 @@ async function main(): Promise<void> {
   }
   const failed = await runEval(steps, {
     run: spawnRun,
+    capture: spawnCapture,
     log: (line) => console.error(line),
     env: process.env,
     cli: {

@@ -108,4 +108,4 @@ repos:
     from: 1ea85c292d618e512727df55e64bb6bb0e2100b5
     to: 4f5f531823580419fef9d607e3984ef4c9e9c13b
     depth: 50
-    note: No tags at all; the range is two commits and the version falls back to a date.
+    note: No tags at all; the range is pinned by two commits and the version falls back to a date.

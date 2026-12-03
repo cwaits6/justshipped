@@ -31,7 +31,7 @@ Both are run by hand, on your own machine. **Neither ever runs in CI**: no workf
       paths: [apps/web]
 ```
 
-For a commit range, `from` and `to` are full 40-character SHAs and `depth` is how many commits back from `to` to fetch; it must reach `from`.
+For a commit range, `from` and `to` are full 40-character SHAs and `depth` is how many commits back from `to` to fetch. It must reach `from` along every path, including branches merged in between: a run fails if any commit in the range was fetched without its parents.
 
 The top-level `voice` is applied to every repository and is what the judge scores voice against. A repository's own `justshipped.config.yaml`, if it has one, is never read.
 
@@ -61,6 +61,7 @@ For each repository this fetches only the pinned range into `eval/.cache/<name>/
 | `--no-ai` | off | Rules-only output: a quick check of the clones and ranges that uses no model. |
 | `--cache <dir>` | `eval/.cache` | Where repositories are cloned. |
 | `--out <dir>` | `eval/out` | Where bundles are written. |
+| `--set <file>` | `eval/repos.yaml` | The eval set to read. |
 
 ## Judge the bundles
 
