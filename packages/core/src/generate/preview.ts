@@ -41,6 +41,7 @@ export interface FlowOptions
     | "warn"
     | "git"
     | "loadPlugin"
+    | "renderer"
   > {
   event: ReleaseEvent;
 }

@@ -1,0 +1,11 @@
+{
+  "template": "feature-card",
+  "fields": {
+    "title": "Add notes to check-ins",
+    "summary": "Add notes to check-ins, now in Pebble.",
+    "version": "2.0.0",
+    "app": "Pebble"
+  },
+  "width": 1080,
+  "height": 1080
+}

@@ -152,15 +152,30 @@
       {
         "channel": "x",
         "path": "social/x.md",
-        "images": []
+        "images": [
+          "images/feature-card-1.png"
+        ]
       },
       {
         "channel": "bluesky",
         "path": "social/bluesky.md",
-        "images": []
+        "images": [
+          "images/feature-card-2.png"
+        ]
       }
     ],
-    "images": [],
+    "images": [
+      {
+        "path": "images/feature-card-1.png",
+        "kind": "template",
+        "itemId": "item:commit:888bea6bd8f8e53313236e908d9e8500918caff2"
+      },
+      {
+        "path": "images/feature-card-2.png",
+        "kind": "template",
+        "itemId": "item:commit:888bea6bd8f8e53313236e908d9e8500918caff2"
+      }
+    ],
     "store": {
       "appStore": {
         "path": "store/app-store.txt"
@@ -190,7 +205,11 @@
     "store/play.txt": "c769caab2c55a9544b32a80c55b8c441898d3f2c5220e81bffea64607803c7e5",
     "email.md": "3e32171b01e9f777c204fc6e0fd07c5ef7c2f881751d96121c733dd1ecc7e551",
     "whats-new.json": "a5b25281c82007f31b3ac63d6bea9d8184ab195cfbac8627f8930007d8c95265",
-    "feed.xml": "9cb479e5704f9d495651dfee0a9d3c3f7be9fd42d43990c7b7ea95648f7e0f5c"
+    "feed.xml": "9cb479e5704f9d495651dfee0a9d3c3f7be9fd42d43990c7b7ea95648f7e0f5c",
+    "images/feature-card-1.json": "88808df870a718992de6a48f2ac6f6f502c12085e0086e07e187b9fb9ca8a27e",
+    "images/feature-card-2.json": "88808df870a718992de6a48f2ac6f6f502c12085e0086e07e187b9fb9ca8a27e",
+    "images/feature-card-1.png": "64545503e70f4993ad86cf9cc541957615fc6cd3e8c4227703afca399200196c",
+    "images/feature-card-2.png": "64545503e70f4993ad86cf9cc541957615fc6cd3e8c4227703afca399200196c"
   },
   "overrides": []
 }

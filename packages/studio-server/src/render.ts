@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import { readFile } from "node:fs/promises";
-import { writeBundle } from "@justshipped/core";
+import { sidecarTemplateAllowed, writeBundle } from "@justshipped/core";
 import { z } from "zod";
 import { bundleFile, type LocatedBundle, walk } from "./bundles";
 import { HttpError } from "./errors";
@@ -40,6 +40,13 @@ export async function renderImages(
       job = Sidecar.parse(JSON.parse(await readFile(sidecar.path, "utf8")));
     } catch {
       throw new HttpError(400, `The sidecar of ${JSON.stringify(image)} cannot be read.`);
+    }
+    // A template file is code the renderer runs: only one the config lists is drawn.
+    if (!sidecarTemplateAllowed(studio.config, job.template)) {
+      throw new HttpError(
+        400,
+        `The sidecar of ${JSON.stringify(image)} names a template that is not listed in outputs.social.image_templates.`,
+      );
     }
     const rendered = await renderer.render(
       studio.ctx(),

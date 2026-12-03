@@ -63,6 +63,8 @@ describe("publish", () => {
       now: () => NOW,
       fetch,
       getEnv: (name) => (name === "TYPEFULLY_API_KEY" ? KEY : undefined),
+      // These bundles carry text only: the in-memory Typefully account takes no media.
+      renderer: null,
     };
     return run(args, env);
   };

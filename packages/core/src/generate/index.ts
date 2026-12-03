@@ -32,6 +32,7 @@ export {
   parsePublished,
   publishedText,
   publishTargets,
+  readPublished,
   type TargetOutcome,
   withoutSecrets,
 } from "./publish";
@@ -44,3 +45,10 @@ export {
   type ShipResult,
   ship,
 } from "./ship";
+export {
+  type RenderBundleOptions,
+  renderBundle,
+  rendererSettings,
+  sidecarTemplateAllowed,
+  type VisualsRenderer,
+} from "./visuals";

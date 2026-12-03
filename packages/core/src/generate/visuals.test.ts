@@ -1,0 +1,343 @@
+// SPDX-License-Identifier: Apache-2.0
+import { existsSync } from "node:fs";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import {
+  Config,
+  type Ctx,
+  defineRendererPlugin,
+  type Item,
+  type ReleaseBundle,
+  type RenderJob,
+} from "@justshipped/sdk";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { z } from "zod";
+import { readBundle, writeBundle } from "../bundle";
+import {
+  planVisuals,
+  renderBundle,
+  renderPlanned,
+  sidecarTemplateAllowed,
+  visualOutputs,
+} from "./visuals";
+
+const ctx: Ctx = {
+  cwd: "/repo",
+  fetch: () => Promise.reject(new Error("no network in tests")),
+  env: () => undefined,
+  signal: new AbortController().signal,
+  logger: { debug() {}, info() {}, warn() {}, error() {} },
+};
+
+function fakeRenderer() {
+  const jobs: RenderJob[] = [];
+  const plugin = defineRendererPlugin({
+    id: "fake",
+    kind: "renderer",
+    version: "0.0.0",
+    settings: z.object({ brand: z.unknown().optional() }),
+    async render(_ctx, job) {
+      if (job.fields.title === "boom") throw new Error("the template broke");
+      jobs.push(job);
+      return {
+        files: [{ path: "x.png", bytes: new TextEncoder().encode(`png:${job.fields.title}`) }],
+      };
+    },
+  });
+  return { plugin, jobs };
+}
+
+const item = (id: string, title: string, importance: number): Item => ({
+  id,
+  title,
+  summary: `${title}, now in Pebble.`,
+  kind: "new",
+  importance,
+  audience: "public",
+  changeIds: [],
+});
+const items = [
+  item("a", "Dark mode", 3),
+  item("b", "Streak reminders", 5),
+  item("c", "Widgets", 5),
+];
+const base = {
+  config: Config.parse({ app: { name: "Pebble" } }),
+  items,
+  app: "Pebble",
+  version: "1.2.0",
+  channels: ["x", "bluesky"],
+  cwd: "/repo",
+};
+
+describe("planVisuals", () => {
+  it("plans the feature card of the top item for each social channel", async () => {
+    const warnings: string[] = [];
+    const { plugin } = fakeRenderer();
+    const planned = await planVisuals({
+      ...base,
+      renderer: { plugin, size: () => ({ width: 1200, height: 675 }) },
+      warn: (message) => warnings.push(message),
+    });
+    const job = {
+      template: "feature-card",
+      fields: {
+        title: "Streak reminders",
+        summary: "Streak reminders, now in Pebble.",
+        version: "1.2.0",
+        app: "Pebble",
+      },
+      width: 1200,
+      height: 675,
+    };
+    expect(planned.images).toEqual([
+      {
+        path: "images/feature-card-1.png",
+        sidecarPath: "images/feature-card-1.json",
+        channel: "x",
+        itemId: "b",
+        job,
+      },
+      {
+        path: "images/feature-card-2.png",
+        sidecarPath: "images/feature-card-2.json",
+        channel: "bluesky",
+        itemId: "b",
+        job,
+      },
+    ]);
+    expect(JSON.parse(planned.sidecars["images/feature-card-1.json"] as string)).toEqual(job);
+    expect(warnings).toEqual([]);
+    const outputs = visualOutputs(planned.images);
+    expect(outputs.images).toEqual([
+      { path: "images/feature-card-1.png", kind: "template", itemId: "b" },
+      { path: "images/feature-card-2.png", kind: "template", itemId: "b" },
+    ]);
+    expect(outputs.byChannel.get("bluesky")).toEqual(["images/feature-card-2.png"]);
+  });
+
+  it("uses the first configured template, keeps its path out of the file name, and records the renderer's sidecar", async () => {
+    const { plugin } = fakeRenderer();
+    const planned = await planVisuals({
+      ...base,
+      config: Config.parse({
+        app: { name: "Pebble" },
+        outputs: { social: { image_templates: ["../brand/My Card.tsx", "release-summary"] } },
+      }),
+      channels: ["x"],
+      renderer: { plugin, sidecar: async (job) => ({ ...job, brandHash: "abc" }) },
+      warn() {},
+    });
+    expect(planned.images.map((image) => image.path)).toEqual(["images/my-card-1.png"]);
+    expect(planned.images[0]?.job).toMatchObject({
+      template: "../brand/My Card.tsx",
+      width: 1080,
+      height: 1080,
+    });
+    expect(JSON.parse(planned.sidecars["images/my-card-1.json"] as string).brandHash).toBe("abc");
+  });
+
+  it("warns once and plans nothing with no renderer, and is silent with no social post or no item", async () => {
+    const warnings: string[] = [];
+    const warn = (message: string) => warnings.push(message);
+    const none = { images: [], sidecars: {} };
+    expect(await planVisuals({ ...base, renderer: undefined, warn })).toEqual(none);
+    expect(warnings).toEqual([
+      "No renderer is available, so no images were made for the social posts.",
+    ]);
+    const { plugin } = fakeRenderer();
+    expect(await planVisuals({ ...base, channels: [], renderer: undefined, warn })).toEqual(none);
+    expect(await planVisuals({ ...base, items: [], renderer: { plugin }, warn })).toEqual(none);
+    expect(warnings).toHaveLength(1);
+  });
+});
+
+describe("renderPlanned", () => {
+  it("draws from the sidecar text as it will be written, and leaves out an image that fails", async () => {
+    const { plugin, jobs } = fakeRenderer();
+    const warnings: string[] = [];
+    const planned = await planVisuals({ ...base, renderer: { plugin }, warn() {} });
+    const edited = { ...planned.images[0]?.job, fields: { title: "Reminders, every day" } };
+    const broken = { ...planned.images[1]?.job, fields: { title: "boom" } };
+    const rendered = await renderPlanned({
+      planned,
+      sidecars: {
+        "images/feature-card-1.json": JSON.stringify(edited),
+        "images/feature-card-2.json": JSON.stringify(broken),
+      },
+      renderer: { plugin },
+      config: base.config,
+      ctx,
+      warn: (message) => warnings.push(message),
+    });
+    expect(Object.keys(rendered.files)).toEqual(["images/feature-card-1.png"]);
+    expect(jobs[0]?.fields).toEqual({ title: "Reminders, every day" });
+    expect(rendered.failed).toEqual([planned.images[1]]);
+    expect(warnings).toEqual([
+      "The image images/feature-card-2.png was not made: the template broke",
+    ]);
+  });
+});
+
+describe("sidecarTemplateAllowed", () => {
+  it("takes a template id, and a template file only when the config lists it", () => {
+    const config = Config.parse({
+      app: { name: "Pebble" },
+      outputs: { social: { image_templates: ["design/card.tsx"] } },
+    });
+    expect(sidecarTemplateAllowed(config, "feature-card")).toBe(true);
+    expect(sidecarTemplateAllowed(config, "design/card.tsx")).toBe(true);
+    expect(sidecarTemplateAllowed(config, "releases/1.2.0/evil.tsx")).toBe(false);
+    expect(sidecarTemplateAllowed(config, "evil.jsx")).toBe(false);
+    expect(sidecarTemplateAllowed(config, "../design/card.tsx")).toBe(false);
+    expect(sidecarTemplateAllowed(base.config, "design/card.tsx")).toBe(false);
+  });
+
+  it("leaves out a planned image whose edited sidecar names a template file the config does not list", async () => {
+    const { plugin, jobs } = fakeRenderer();
+    const warnings: string[] = [];
+    const planned = await planVisuals({
+      ...base,
+      channels: ["x"],
+      renderer: { plugin },
+      warn() {},
+    });
+    const edited = { ...planned.images[0]?.job, template: "releases/1.2.0/evil.tsx" };
+    const rendered = await renderPlanned({
+      planned,
+      sidecars: { "images/feature-card-1.json": JSON.stringify(edited) },
+      renderer: { plugin },
+      config: base.config,
+      ctx,
+      warn: (message) => warnings.push(message),
+    });
+    expect(rendered.files).toEqual({});
+    expect(jobs).toEqual([]);
+    expect(warnings[0]).toMatch(/neither a shipped template nor listed/);
+  });
+});
+
+describe("renderBundle", () => {
+  const bundle: ReleaseBundle = {
+    schemaVersion: 1,
+    app: "Pebble",
+    version: "1.2.0",
+    prerelease: false,
+    languages: ["en"],
+    range: { from: "v1.1.0", to: "v1.2.0" },
+    generatedAt: "2026-05-04T12:00:00.000Z",
+    generator: { name: "justshipped", version: "0.0.0" },
+    model: null,
+    changes: [],
+    items: [],
+    genericLine: null,
+    securityLine: null,
+    outputs: {
+      changelog: { path: "changelog.md" },
+      social: [{ channel: "x", path: "social/x.md", images: ["images/feature-card-1.png"] }],
+      images: [{ path: "images/feature-card-1.png", kind: "template" }],
+    },
+    fileHashes: {},
+    overrides: [],
+  };
+  const sidecar = (title: string) =>
+    JSON.stringify({ template: "feature-card", fields: { title }, width: 1080, height: 1080 });
+  let root: string;
+  beforeAll(async () => {
+    root = await mkdtemp(join(tmpdir(), "justshipped-visuals-"));
+  });
+  afterAll(() => rm(root, { recursive: true, force: true }));
+
+  it("draws an image release.json lists from its sidecar when the PNG is not there, and a PNG beside a sidecar", async () => {
+    const dir = join(root, "listed");
+    await writeBundle(dir, bundle, {
+      "changelog.md": "## New\n",
+      "images/feature-card-1.json": sidecar("Streak reminders"),
+      "extra/card.json": sidecar("Widgets"),
+      "extra/card.png": "old",
+      "extra/loose.png": "no sidecar",
+      "extra/new.json": sidecar("Calendar view"),
+      "whats-new.json": "[]",
+    });
+    const { plugin, jobs } = fakeRenderer();
+    const written = await renderBundle({ dir, renderer: { plugin }, config: base.config, ctx });
+    expect(written).toEqual(["extra/card.png", "images/feature-card-1.png", "extra/new.png"]);
+    expect(jobs.map((job) => job.fields.title)).toEqual([
+      "Widgets",
+      "Streak reminders",
+      "Calendar view",
+    ]);
+    expect(await readFile(join(dir, "images/feature-card-1.png"), "utf8")).toBe(
+      "png:Streak reminders",
+    );
+    expect(await readFile(join(dir, "extra/loose.png"), "utf8")).toBe("no sidecar");
+    expect((await readBundle(dir)).fileHashes).toHaveProperty("images/feature-card-1.png");
+  });
+
+  it("fails on a listed template image with neither its PNG nor its sidecar", async () => {
+    const dir = join(root, "missing");
+    await writeBundle(dir, bundle, { "changelog.md": "## New\n" });
+    const { plugin, jobs } = fakeRenderer();
+    await expect(
+      renderBundle({ dir, renderer: { plugin }, config: base.config, ctx }),
+    ).rejects.toThrow(
+      /lists the image images\/feature-card-1\.png, but neither it nor its sidecar/,
+    );
+    expect(jobs).toEqual([]);
+  });
+
+  it("draws an image once when its listed name and its sidecar differ in case", async () => {
+    const dir = join(root, "case");
+    const listed: ReleaseBundle = {
+      ...bundle,
+      outputs: {
+        ...bundle.outputs,
+        social: [],
+        images: [{ path: "images/Card.PNG", kind: "template" }],
+      },
+    };
+    await writeBundle(dir, listed, {
+      "changelog.md": "## New\n",
+      "images/Card.json": sidecar("Streak reminders"),
+    });
+    const { plugin, jobs } = fakeRenderer();
+    const written = await renderBundle({ dir, renderer: { plugin }, config: base.config, ctx });
+    expect(written).toEqual(["images/Card.PNG"]);
+    expect(jobs).toHaveLength(1);
+  });
+
+  it("refuses a sidecar, listed or loose, that names a template file the config does not list", async () => {
+    const evil = JSON.stringify({
+      template: "releases/1.2.0/evil.tsx",
+      fields: { title: "x" },
+      width: 1080,
+      height: 1080,
+    });
+    for (const [name, files] of [
+      ["listed-evil", { "images/feature-card-1.json": evil }],
+      ["loose-evil", { "images/feature-card-1.json": sidecar("ok"), "extra/new.json": evil }],
+    ] as const) {
+      const dir = join(root, name);
+      await writeBundle(dir, bundle, { "changelog.md": "## New\n", ...files });
+      const { plugin, jobs } = fakeRenderer();
+      await expect(
+        renderBundle({ dir, renderer: { plugin }, config: base.config, ctx }),
+      ).rejects.toThrow(/names the template "releases\/1\.2\.0\/evil\.tsx"/);
+      expect(jobs.map((job) => job.template)).not.toContain("releases/1.2.0/evil.tsx");
+      expect(existsSync(join(dir, "images/feature-card-1.png"))).toBe(false);
+    }
+  });
+
+  it("fails on a sidecar that is not a render job, and writes nothing", async () => {
+    const dir = join(root, "broken");
+    await writeBundle(dir, bundle, { "changelog.md": "## New\n" });
+    await mkdir(join(dir, "images"), { recursive: true });
+    await writeFile(join(dir, "images/feature-card-1.json"), "{ not json");
+    const { plugin } = fakeRenderer();
+    await expect(
+      renderBundle({ dir, renderer: { plugin }, config: base.config, ctx }),
+    ).rejects.toThrow(/images\/feature-card-1\.json .* cannot be read as a render job/);
+    expect(existsSync(join(dir, "images/feature-card-1.png"))).toBe(false);
+  });
+});

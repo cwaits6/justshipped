@@ -28,9 +28,11 @@
     "github-actions"
   ],
   "devDependencies": {
+    "@hono/node-server": "2.1.11",
     "@justshipped/core": "workspace:*",
     "@justshipped/plugin-model-agent-cli": "workspace:*",
     "@justshipped/plugin-model-ai-sdk": "workspace:*",
+    "@justshipped/plugin-renderer-satori": "workspace:*",
     "@justshipped/plugin-source-git": "workspace:*",
     "@justshipped/plugin-source-gitea": "workspace:*",
     "@justshipped/plugin-source-github": "workspace:*",
@@ -48,6 +50,9 @@
     "@justshipped/plugin-target-typefully": "workspace:*",
     "@justshipped/plugin-target-webhook": "workspace:*",
     "@justshipped/plugin-target-zip": "workspace:*",
-    "@justshipped/sdk": "workspace:*"
+    "@justshipped/sdk": "workspace:*",
+    "@justshipped/studio-server": "workspace:*",
+    "@justshipped/studio-ui": "workspace:*",
+    "playwright": "1.65.2"
   }
 }

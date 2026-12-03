@@ -407,6 +407,8 @@ describe("writeRelease", () => {
     );
     expect(JSON.stringify(result.texts)).not.toContain("token leak");
     expect(result.texts["store/play.txt"]).toContain("Security improvements.");
+    expect(result.items.map((item) => item.id)).toContain("item-3");
+    expect(result.shownItems.map((item) => item.id)).toEqual(items.map((item) => item.id));
   });
 
   it("skips social and store for a prerelease", async () => {

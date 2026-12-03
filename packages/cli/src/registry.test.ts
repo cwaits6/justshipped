@@ -5,16 +5,27 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { isCompiled, loadThirdParty, MODELS, SOURCES, TARGETS } from "./registry";
+import {
+  ALL_PLUGINS,
+  isCompiled,
+  loadThirdParty,
+  MODELS,
+  RENDERERS,
+  SOURCES,
+  TARGETS,
+} from "./registry";
 
 const PLUGINS = fileURLToPath(new URL("../../../plugins/", import.meta.url));
 
 describe("the plugin registry", () => {
-  it("holds every source, model and target package under plugins/", () => {
-    const folders = readdirSync(PLUGINS).filter((name) => /^(source|model|target)-/.test(name));
+  it("holds every source, model, renderer and target package under plugins/", () => {
+    const folders = readdirSync(PLUGINS).filter((name) =>
+      /^(source|model|renderer|target)-/.test(name),
+    );
     const registered = new Map<string, readonly { id: string; kind: string }[]>([
       ["source", SOURCES],
       ["model", MODELS],
+      ["renderer", RENDERERS],
       ["target", TARGETS],
     ]);
     const missing = folders.filter((folder) => {
@@ -24,7 +35,7 @@ describe("the plugin registry", () => {
       return !registered.get(kind)?.some((plugin) => source.includes(`id: "${plugin.id}"`));
     });
     expect(missing).toEqual([]);
-    expect(SOURCES.length + MODELS.length + TARGETS.length).toBe(folders.length);
+    expect(ALL_PLUGINS.length).toBe(folders.length);
     for (const [kind, plugins] of registered) {
       expect(plugins.every((plugin) => plugin.kind === kind)).toBe(true);
       expect(new Set(plugins.map((plugin) => plugin.id)).size).toBe(plugins.length);

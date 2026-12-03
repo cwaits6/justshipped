@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import { resolve } from "node:path";
-import type { ModelDefaults } from "@justshipped/core";
+import type { LoadPlugin, ModelDefaults } from "@justshipped/core";
 import type {
   Config,
   Ctx,
@@ -17,6 +17,8 @@ export interface StudioOptions {
   config: Config;
   /** Every plugin the studio may use, of any kind. */
   plugins: readonly Plugin[];
+  /** Loads a target the config names that is neither first-party nor `exec`. */
+  loadPlugin?: LoadPlugin | undefined;
   /** The built UI: path (`index.html`, `assets/app.js`) to content. */
   assets: Readonly<Record<string, Uint8Array | string>>;
   /** Required on every request when set. Required to be set when `host` is not loopback. */
@@ -48,6 +50,7 @@ export interface Studio {
   readonly renderers: readonly RendererPlugin[];
   readonly targets: readonly TargetPlugin[];
   readonly plugins: readonly Plugin[];
+  readonly loadPlugin: LoadPlugin | undefined;
   readonly configPath: string | undefined;
   readonly modelDefaults: ModelDefaults;
   readonly env: (name: string) => string | undefined;
@@ -71,6 +74,7 @@ export function createStudio(options: StudioOptions): Studio {
     cwd: resolve(options.cwd),
     config: options.config,
     plugins,
+    loadPlugin: options.loadPlugin,
     sources: plugins.filter((p): p is SourcePlugin => p.kind === "source"),
     models: plugins.filter((p): p is ModelPlugin => p.kind === "model"),
     renderers: plugins.filter((p): p is RendererPlugin => p.kind === "renderer"),

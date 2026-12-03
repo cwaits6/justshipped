@@ -543,10 +543,22 @@ describe("preview and ship", () => {
       const w = await world();
       const drafts = "/v2/social-sets/set1/drafts";
       const sent: string[] = [];
+      const uploads = "https://uploads.pebble.example.com";
+      const media: string[] = [];
       const fetch = (async (input: string | URL | Request, init?: RequestInit) => {
         const url = new URL(input instanceof Request ? input.url : String(input));
-        if (url.origin !== "https://api.typefully.com") return w.github.fetch(input, init);
         const method = init?.method ?? "GET";
+        // The post's image: ship drew it again from its sidecar, and the draft carries it.
+        if (url.origin === uploads) {
+          const bytes = new Uint8Array((init?.body ?? new Uint8Array()) as Uint8Array);
+          media.push(new TextDecoder("latin1").decode(bytes.slice(1, 4)));
+          return new Response(null, { status: 200 });
+        }
+        if (url.origin !== "https://api.typefully.com") return w.github.fetch(input, init);
+        if (url.pathname.endsWith("/media/upload")) {
+          return Response.json({ media_id: "m1", upload_url: `${uploads}/m1` });
+        }
+        if (url.pathname.includes("/media/")) return Response.json({ status: "ready" });
         sent.push(`${method} ${url.pathname}`);
         const id = url.pathname === drafts ? `d${sent.length}` : url.pathname.split("/").pop();
         return Response.json({
@@ -588,6 +600,7 @@ describe("preview and ship", () => {
       expect(shipped.code).toBe(0);
       expect(sent.filter((request) => request.startsWith("POST"))).toEqual([]);
       expect(sent).toContain(`PATCH ${drafts}/d1`);
+      expect(media).toEqual(["PNG", "PNG"]);
       expect(shipped.stdout).toContain(`Deleted ${BRANCH}`);
     },
   );
