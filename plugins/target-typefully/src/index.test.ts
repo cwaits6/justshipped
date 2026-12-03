@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Ctx } from "@justshipped/sdk";
@@ -306,5 +306,35 @@ describe("typefully target", () => {
     const plan = await target.plan(context(api.fetch).ctx, { dir }, settings({ x: "101" }));
     expect(plan.actions).toEqual(["Update draft 101 for x", "Create draft for linkedin"]);
     expect(api.requests).toEqual([]);
+  });
+
+  it("refuses a file or folder in the bundle that links outside it", async () => {
+    const outside = await mkdtemp(join(tmpdir(), "justshipped-outside-"));
+    try {
+      await writeFile(join(outside, "private.md"), "private\n");
+      await writeFile(join(outside, "private.png"), new Uint8Array([1]));
+      await writeFile(join(outside, "release.json"), "{}");
+      await symlink(join(outside, "private.md"), join(dir, "social/linked.md"));
+      await symlink(outside, join(dir, "linked"));
+      for (const social of [
+        { channel: "x", path: "social/linked.md", images: [] },
+        { channel: "x", path: "social/x.md", images: ["linked/private.png"] },
+        { channel: "x", path: "linked/private.md", images: [] },
+      ]) {
+        await writeBundle([social]);
+        const api = server();
+        await expect(target.publish(context(api.fetch).ctx, { dir }, settings())).rejects.toThrow(
+          "leads outside the bundle",
+        );
+        expect(api.requests).toEqual([]);
+      }
+      await rm(join(dir, "release.json"));
+      await symlink(join(outside, "release.json"), join(dir, "release.json"));
+      await expect(
+        target.publish(context(server().fetch).ctx, { dir }, settings()),
+      ).rejects.toThrow("leads outside the bundle");
+    } finally {
+      await rm(outside, { recursive: true, force: true });
+    }
   });
 });
