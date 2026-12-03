@@ -1,1 +1,1 @@
-post, Pebble 1.1.0: Stop duplicate reminder notifications.
+post, Pebble 1.1.0: Add streak reminders.

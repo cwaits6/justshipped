@@ -7,9 +7,9 @@
       "title": "Pebble 1.8.0",
       "items": [
         {
-          "title": "Restore archived habits with their history",
-          "summary": "Restore archived habits with their history, now in Pebble.",
-          "kind": "fixed"
+          "title": "Archive habits you no longer track",
+          "summary": "Archive habits you no longer track, now in Pebble.",
+          "kind": "new"
         },
         {
           "title": "Leave archived habits out of reminders",

@@ -20,8 +20,8 @@
     "classify": "claude-haiku-5-5",
     "write": "claude-sonnet-5-5",
     "tokens": {
-      "input": 1878,
-      "output": 285
+      "input": 1823,
+      "output": 250
     }
   },
   "changes": [
@@ -128,9 +128,9 @@
   "items": [
     {
       "id": "item:commit:888bea6bd8f8e53313236e908d9e8500918caff2",
-      "title": "Stop duplicate reminder notifications",
-      "summary": "Stop duplicate reminder notifications, now in Pebble.",
-      "kind": "fixed",
+      "title": "Add streak reminders",
+      "summary": "Add streak reminders, now in Pebble.",
+      "kind": "new",
       "importance": 4,
       "audience": "public",
       "changeIds": [
@@ -182,15 +182,15 @@
     }
   },
   "fileHashes": {
-    "changelog.md": "e4e2e760651622850ad5ceb91d71f71e646f77181a9e883f3f48ae91b6a6c363",
-    "post.md": "40ce88dc8f7e2201fc6409dc3ab3174c0eefa1baabab40750b608637ce719dde",
-    "social/x.md": "6ef491deee3af24c0fe4176dec8d2aaefe399761f3965a9a4894c1cbcfc80fb9",
-    "social/bluesky.md": "d64d775c2d1863b583d93256a3f67ea253756be148b4b061767fd900adbade73",
-    "store/app-store.txt": "23e976c7dd2dfbb50a3eec3bf2ad94be8b8442840effe011f6d9c5c6cc0be54a",
-    "store/play.txt": "910f9095e8581b662378031d92d5047fe8802719de770cffa920f6198fb61253",
-    "email.md": "bb509b995205e3b7fc4e93b5ea0c4972f855fe31b02530c46a6d586873d507bc",
-    "whats-new.json": "ae80b1031119cf3809b6ecc58d6138067a16bec81a32f7dcb737cd465f1d4a0a",
-    "feed.xml": "3f73ae30f07cbfed896f5b977d3ffaf43bb7d13e798cbe74387b88702ec99fe2"
+    "changelog.md": "6e6c83c150278db20ac00c79c2e4a130361b8066b07215996ddb7d0d93a8ec60",
+    "post.md": "9ff7501d627185b21ce34f3838c4fb7d2126f38c8132c1a2e170d9f2c33d3ae1",
+    "social/x.md": "b015fd6259af6d25708a7065db48aae44d5b83cdedc2c17e3efedae8cc80c0f2",
+    "social/bluesky.md": "80a5fae486bd82dbb42d990e3d2a51e96f9410098c6a5fc3f5684297d379535e",
+    "store/app-store.txt": "60ef23ef906f96c263b2df072d3182c6f9e44a633232e6f906917b0bf29bea84",
+    "store/play.txt": "c769caab2c55a9544b32a80c55b8c441898d3f2c5220e81bffea64607803c7e5",
+    "email.md": "3e32171b01e9f777c204fc6e0fd07c5ef7c2f881751d96121c733dd1ecc7e551",
+    "whats-new.json": "a5b25281c82007f31b3ac63d6bea9d8184ab195cfbac8627f8930007d8c95265",
+    "feed.xml": "9cb479e5704f9d495651dfee0a9d3c3f7be9fd42d43990c7b7ea95648f7e0f5c"
   },
   "overrides": []
 }

@@ -1,1 +1,1 @@
-post, Pebble 1.8.0: Restore archived habits with their history; Leave archived habits out of reminders.
+post, Pebble 1.8.0: Archive habits you no longer track; Leave archived habits out of reminders.

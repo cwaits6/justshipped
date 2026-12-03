@@ -7,9 +7,9 @@
       "title": "Pebble 1.1.0",
       "items": [
         {
-          "title": "Stop duplicate reminder notifications",
-          "summary": "Stop duplicate reminder notifications, now in Pebble.",
-          "kind": "fixed"
+          "title": "Add streak reminders",
+          "summary": "Add streak reminders, now in Pebble.",
+          "kind": "new"
         }
       ],
       "url": "https://pebble.example.com"

@@ -10,6 +10,6 @@
     <id>tag:pebble.example.com,2026-01-01:whats-new:1.1.0</id>
     <updated>2026-05-04T00:00:00Z</updated>
     <link rel="alternate" href="https://pebble.example.com"/>
-    <content type="text">- Stop duplicate reminder notifications: Stop duplicate reminder notifications, now in Pebble.</content>
+    <content type="text">- Add streak reminders: Add streak reminders, now in Pebble.</content>
   </entry>
 </feed>

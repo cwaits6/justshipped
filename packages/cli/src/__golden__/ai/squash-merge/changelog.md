@@ -4,10 +4,10 @@ version: 1.1.0
 date: 2026-05-04
 ---
 
-## Fixed
+## New
 
-- Stop duplicate reminder notifications
+- Add streak reminders
 
-  Stop duplicate reminder notifications, now in Pebble.
+  Add streak reminders, now in Pebble.
 
 Thanks to Pebble Maintainer.

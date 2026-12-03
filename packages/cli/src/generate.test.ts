@@ -72,6 +72,20 @@ interface PromptChange {
   importance?: number;
 }
 
+interface PromptItem {
+  id: string;
+  title?: string;
+  changes: { title: string }[];
+}
+
+const isFeature = (change: { title: string }) => /^feat[(!:]/.test(change.title);
+
+/** A conventional commit title without its prefix, capitalized. */
+function plainTitle(title: string): string {
+  const text = title.slice(title.indexOf(": ") + 2);
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
 /** A deterministic stand-in for a model: every reply is derived from the prompt's data blocks. */
 function respond(req: ModelRequest<unknown>): FakeReply {
   const first = req.prompt.slice(0, req.prompt.indexOf("\n"));
@@ -89,7 +103,7 @@ function respond(req: ModelRequest<unknown>): FakeReply {
     };
   }
   if (first.startsWith("Group the changes")) {
-    // Changes to the same file describe one feature.
+    // A fix to a file a feature of the same release added is part of that feature.
     const groups = new Map<string, PromptChange[]>();
     for (const change of block<PromptChange[]>(req.prompt, "changes")) {
       const key = change.paths[0] ?? change.id;
@@ -97,19 +111,25 @@ function respond(req: ModelRequest<unknown>): FakeReply {
     }
     return {
       object: {
-        groups: [...groups.values()].map((members) => ({
-          changeIds: members.map((change) => change.id),
-          kind: members[0]?.kind === "other" ? "improved" : (members[0]?.kind ?? "improved"),
-          importance: Math.max(...members.map((change) => change.importance ?? 1)),
-        })),
+        groups: [...groups.values()].map((members) => {
+          const lead = members.find(isFeature) ?? members[0];
+          return {
+            changeIds: members.map((change) => change.id),
+            kind: lead?.kind === "other" ? "improved" : (lead?.kind ?? "improved"),
+            importance: Math.max(...members.map((change) => change.importance ?? 1)),
+          };
+        }),
       },
     };
   }
   if (first === "Output: item titles and summaries") {
     return {
       object: {
-        items: block<{ id: string; title?: string }[]>(req.prompt, "items").map((item) => {
-          const title = (item.title ?? "A change").replace(/ \(#\d+\)$/, "");
+        items: block<PromptItem[]>(req.prompt, "items").map((item) => {
+          // The item arrives titled after its newest change; a group is named for its feature.
+          const lead = item.changes.find(isFeature);
+          const given = lead === undefined ? item.title : plainTitle(lead.title);
+          const title = (given ?? "A change").replace(/ \(#\d+\)$/, "");
           return { id: item.id, title, summary: `${title}, now in Pebble.` };
         }),
       },

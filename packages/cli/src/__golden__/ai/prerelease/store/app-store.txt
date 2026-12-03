@@ -1,1 +1,1 @@
-store text for app store, Pebble 1.8.0: Restore archived habits with their history; Leave archived habits out of reminders.
+store text for app store, Pebble 1.8.0: Archive habits you no longer track; Leave archived habits out of reminders.
