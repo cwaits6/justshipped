@@ -13,7 +13,8 @@ export const NOT_A_NAME = "<not a variable name>";
 
 export type GetEnv = (name: string) => string | undefined;
 
-function isName(value: string): boolean {
+/** Whether a `*_env` setting holds a variable name rather than a pasted value. */
+export function isName(value: string): boolean {
   if (!EnvVarName.safeParse(value).success) return false;
   try {
     // A pasted token can be shaped like a name (letters, digits, underscores).

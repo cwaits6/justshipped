@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
+import { execFile } from "node:child_process";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { promisify } from "node:util";
 import { ExitCode } from "@justshipped/core";
 import { buildFixtureRepo, type FixtureRepo } from "@justshipped/core/testing";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -137,6 +139,26 @@ describe("doctor", () => {
       status: "ok",
       message: "provider openai: PEBBLE_AI_KEY is set",
     });
+  });
+
+  it("does not echo an api_key_env that holds a token instead of a name", async () => {
+    const token = `ghp_${"a".repeat(36)}`;
+    const config = `model:\n  provider: openai\n  api_key_env: ${token}\n`;
+    for (const vars of [{}, { [token]: SENTINEL }]) {
+      const result = await doctor({ config, vars });
+      expect(result.code).toBe(ExitCode.ConfigInvalid);
+      expect(result.of("model")[0]).toMatchObject({ status: "fail" });
+      expect(result.stdout).not.toContain(token);
+    }
+  });
+
+  it("fails the repository check in a bare repository", async () => {
+    const bare = await mkdtemp(join(tmpdir(), "justshipped-doctor-bare-"));
+    scratch.push(bare);
+    await promisify(execFile)("git", ["init", "--bare", bare]);
+    const { of } = await doctor({ dir: bare });
+    expect(of("repository")[0]).toMatchObject({ status: "fail" });
+    expect(of("tags")[0]).toMatchObject({ status: "skip" });
   });
 
   it("exits 3 when claude-code is configured and the CLI is missing", async () => {

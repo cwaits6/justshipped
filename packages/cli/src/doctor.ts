@@ -19,7 +19,7 @@ import {
 import { DEFAULT_MODELS } from "@justshipped/plugin-model-ai-sdk";
 import { satoriRenderer } from "@justshipped/plugin-renderer-satori";
 import type { Config } from "@justshipped/sdk";
-import { type GetEnv, isSet, NOT_A_NAME, originOfEnv } from "./env-names";
+import { type GetEnv, isName, isSet, NOT_A_NAME, originOfEnv } from "./env-names";
 import { type CommandResult, type GenerateEnv, messageOf } from "./generate";
 import { inspectPlugins } from "./plugins";
 import { MODELS } from "./registry";
@@ -226,9 +226,9 @@ async function gitChecks(git: GitRunner): Promise<Outcome[]> {
     // Only the shape git prints; anything else stays out of the output.
     message: /^git version [\w.() -]+$/.test(version) ? version : "git is installed",
   };
-  try {
-    await git(["rev-parse", "--is-inside-work-tree"]);
-  } catch {
+  // In a bare repository the command succeeds and prints "false".
+  const inside = await git(["rev-parse", "--is-inside-work-tree"]).catch(() => "");
+  if (inside.trim() !== "true") {
     return [
       installed,
       { id: "repository", status: "fail", message: "this folder is not a git repository" },
@@ -253,6 +253,15 @@ async function gitChecks(git: GitRunner): Promise<Outcome[]> {
 async function modelCheck(config: Config, env: DoctorEnv, probes: DoctorProbes): Promise<Outcome> {
   const { provider } = config.model;
   const id = "model";
+  const custom = config.model.api_key_env;
+  if (custom !== undefined && !isName(custom)) {
+    return {
+      id,
+      status: "fail",
+      blame: "config",
+      message: `model.api_key_env is ${NOT_A_NAME}. It must hold the name of an environment variable, not its value`,
+    };
+  }
   if (provider === "claude-code") {
     return (await probes.claude().catch(() => false))
       ? { id, status: "ok", message: "provider claude-code: the claude CLI was found" }
