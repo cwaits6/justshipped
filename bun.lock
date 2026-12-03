@@ -138,6 +138,14 @@
         "@types/picomatch": "4.0.3",
       },
     },
+    "plugins/source-linear": {
+      "name": "@justshipped/plugin-source-linear",
+      "version": "0.0.0",
+      "dependencies": {
+        "@justshipped/sdk": "workspace:*",
+        "zod": "4.6.7",
+      },
+    },
     "plugins/target-buffer": {
       "name": "@justshipped/plugin-target-buffer",
       "version": "0.0.0",
@@ -228,6 +236,8 @@
     "@justshipped/plugin-source-git": ["@justshipped/plugin-source-git@workspace:plugins/source-git"],
 
     "@justshipped/plugin-source-github": ["@justshipped/plugin-source-github@workspace:plugins/source-github"],
+
+    "@justshipped/plugin-source-linear": ["@justshipped/plugin-source-linear@workspace:plugins/source-linear"],
 
     "@justshipped/plugin-target-buffer": ["@justshipped/plugin-target-buffer@workspace:plugins/target-buffer"],
 

@@ -1,0 +1,29 @@
+{
+  "data": {
+    "issues": {
+      "nodes": [
+        {
+          "identifier": "PEB-88",
+          "title": "Show the current streak on the home screen",
+          "description": "People open Pebble to see how long their streak is.",
+          "url": "https://linear.app/pebble/issue/PEB-88/show-the-current-streak-on-the-home-screen",
+          "labels": { "nodes": [{ "name": "feature" }] }
+        },
+        {
+          "identifier": "WEB-7",
+          "title": "Streak badge on the web dashboard",
+          "description": "Match the home screen badge on https://pebble.example.com.",
+          "url": "https://linear.app/pebble/issue/WEB-7/streak-badge-on-the-web-dashboard",
+          "labels": { "nodes": [] }
+        },
+        {
+          "identifier": "WEB-12",
+          "title": "Dark mode for the web dashboard",
+          "description": null,
+          "url": "https://linear.app/pebble/issue/WEB-12/dark-mode-for-the-web-dashboard",
+          "labels": { "nodes": [{ "name": "design" }] }
+        }
+      ]
+    }
+  }
+}
