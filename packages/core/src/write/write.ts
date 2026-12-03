@@ -40,7 +40,11 @@ export interface WriteInput {
   app: string;
   version: string;
   config: Config;
-  session: ModelSession;
+  /**
+   * Left out for a rules-only run: every text comes from the rules-only renderers, voice
+   * examples are not read, and the post, which has no rules-only version, is left out.
+   */
+  session?: ModelSession | undefined;
   /** The repo root: `voice.examples` paths are read relative to it and confined to it. */
   cwd: string;
   /** Prerelease bundles skip social and store unless `release.prerelease` says otherwise. */
@@ -94,7 +98,9 @@ export async function writeRelease(input: WriteInput): Promise<WriteResult> {
         ? config.rules.security.line
         : null;
 
-  const read = await readVoiceExamples(input.cwd, config.voice.examples);
+  const read = session
+    ? await readVoiceExamples(input.cwd, config.voice.examples)
+    : { examples: [], warnings: [] };
   warnings.push(...read.warnings);
   const voice: Voice = {
     audience: config.app.audience,
@@ -111,7 +117,7 @@ export async function writeRelease(input: WriteInput): Promise<WriteResult> {
     ...(limit === undefined ? {} : { maxLength: limit }),
   });
 
-  let rulesOnly = false;
+  let rulesOnly = session === undefined;
   const fail = (error: Error) => {
     if (rulesOnly) return;
     rulesOnly = true;
@@ -158,7 +164,7 @@ export async function writeRelease(input: WriteInput): Promise<WriteResult> {
       return problems.length > 0 ? [{ id, ...text, problems }] : [];
     });
 
-  if (forWriting.length > 0) {
+  if (session && forWriting.length > 0) {
     const prompt = itemsPrompt(voice, forWriting);
     try {
       const first = await callModel(session, {
@@ -211,6 +217,7 @@ export async function writeRelease(input: WriteInput): Promise<WriteResult> {
   const nothingToSay = promptItems.length === 0 && genericLine === null && securityLine === null;
 
   const ask = async (stage: Stage, prompt: string): Promise<string> => {
+    if (!session) throw new ModelError(`No model session for the ${stage} call.`);
     const reply = await callModel(session, { stage, model, system, prompt });
     const text = reply.text?.trim() ?? "";
     if (text === "") {
@@ -267,7 +274,7 @@ export async function writeRelease(input: WriteInput): Promise<WriteResult> {
   if (promptItems.some((item) => item.importance >= config.outputs.post.min_importance)) {
     const text = await checkedText("post.md", { kind: "post" }, undefined);
     if (text !== null) texts["post.md"] = text;
-    else warnings.push("post.md was left out: the post has no rules-only version.");
+    else if (session) warnings.push("post.md was left out: the post has no rules-only version.");
   }
 
   // Social posts.

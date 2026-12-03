@@ -194,6 +194,27 @@ function input(
 }
 
 describe("writeRelease", () => {
+  it("without a session, writes every output by rules with no warning and no post", async () => {
+    const fake = model();
+    await writeFile(join(repo, "voice.md"), "A past note.");
+    const config = { ...ALL_OUTPUTS, voice: { examples: ["voice.md", "missing.md"] } };
+    const result = await writeRelease(input(fake, config, { session: undefined }));
+
+    expect(fake.calls).toEqual([]);
+    expect(result.warnings).toEqual([]);
+    expect(result.items).toEqual(items);
+    expect(Object.keys(result.texts)).toEqual([
+      "social/x.md",
+      "social/bluesky.md",
+      "store/app-store.txt",
+      "store/play.txt",
+      "email.md",
+    ]);
+    expect(result.texts["store/play.txt"]).toBe(
+      renderStoreText({ items, genericLine: GENERIC, securityLine: null }, 500),
+    );
+  });
+
   it("writes every enabled output", async () => {
     const fake = model();
     const result = await writeRelease(input(fake));
@@ -279,9 +300,9 @@ describe("writeRelease", () => {
     expect(rewrite).toContain('<data name="previous_text">');
     expect(rewrite).toContain("So many reminders.");
     expect(rewrite).toContain("Shorten the text to 280 characters or fewer");
-    const usage = write.session.budget.byStage();
-    expect(usage.rewrite.input).toBeGreaterThan(0);
-    expect(usage.write.input).toBeGreaterThan(0);
+    const usage = write.session?.budget.byStage();
+    expect(usage?.rewrite.input).toBeGreaterThan(0);
+    expect(usage?.write.input).toBeGreaterThan(0);
   });
 
   it("keeps the last text and warns after two rewrites", async () => {
@@ -317,7 +338,7 @@ describe("writeRelease", () => {
     expect(fake.calls).toHaveLength(4);
     expect(fake.calls[1]?.prompt).toContain('<data name="items_to_fix">');
     expect(fake.calls[2]?.prompt).toContain('<data name="items_to_fix">');
-    expect(write.session.budget.byStage().rewrite.input).toBeGreaterThan(0);
+    expect(write.session?.budget.byStage().rewrite.input).toBeGreaterThan(0);
     expect(result.items[0]?.title).toBe("Leverage reminders");
     expect(result.warnings).toEqual([
       'Item "item-1" was kept with problems the checker found: Remove the word "Leverage".',

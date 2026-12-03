@@ -1,0 +1,23 @@
+{
+  "schemaVersion": 1,
+  "entries": [
+    {
+      "version": "1.8.0",
+      "date": "2026-05-04",
+      "title": "Pebble 1.8.0",
+      "items": [
+        {
+          "title": "Archive habits you no longer track",
+          "summary": "Archive habits you no longer track, now in Pebble.",
+          "kind": "new"
+        },
+        {
+          "title": "Leave archived habits out of reminders",
+          "summary": "Leave archived habits out of reminders, now in Pebble.",
+          "kind": "fixed"
+        }
+      ],
+      "url": "https://pebble.example.com"
+    }
+  ]
+}
