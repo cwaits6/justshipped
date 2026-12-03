@@ -8,6 +8,10 @@ export default defineConfig({
   resolve: { conditions },
   ssr: { resolve: { conditions, externalConditions: ["source"] } },
   test: {
+    // Git-fixture and child-process tests run real git and Node children; on a busy machine
+    // or CI runner they outlast the 5 s default without being wrong.
+    testTimeout: 60_000,
+    hookTimeout: 60_000,
     include: [
       "packages/*/src/**/*.test.ts",
       "packages/*/src/**/*.test.tsx",

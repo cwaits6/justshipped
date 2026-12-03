@@ -322,20 +322,20 @@ describe("technical tokens", () => {
 });
 
 describe("untrusted input", () => {
-  // Each regular expression must stay linear on hostile text; a quadratic one
-  // takes seconds at this size.
+  // Each regular expression must stay linear on hostile text: linear runs take tens of
+  // milliseconds here (a second or two on a saturated machine), a quadratic one several seconds.
   it.each([
-    ["open brackets", "[".repeat(50_000)],
-    ["inline code spans", "`a".repeat(50_000)],
-    ["unclosed fences", "```a ".repeat(20_000)],
-    ["dotted runs", "a.".repeat(50_000)],
-    ["underscore runs", `${"a_".repeat(50_000)}é`],
-    ["slash runs", "a/".repeat(50_000)],
-    ["reference-like runs", "a/b#".repeat(30_000)],
+    ["open brackets", "[".repeat(100_000)],
+    ["inline code spans", "`a".repeat(100_000)],
+    ["unclosed fences", "```a ".repeat(40_000)],
+    ["dotted runs", "a.".repeat(100_000)],
+    ["underscore runs", `${"a_".repeat(100_000)}é`],
+    ["slash runs", "a/".repeat(100_000)],
+    ["reference-like runs", "a/b#".repeat(60_000)],
   ])("stays fast on %s", (_name, text) => {
     const start = performance.now();
     checkText(text, rules({ bannedWords: ["game changer"], glossary: { habit: ["routine"] } }));
-    expect(performance.now() - start).toBeLessThan(1_000);
+    expect(performance.now() - start).toBeLessThan(3_000);
   });
 });
 

@@ -1,0 +1,18 @@
+{
+  "name": "@justshipped/plugin-target-pull-request",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Target plugin that commits a release bundle to a branch and opens a draft pull request on GitHub, GitLab, or Gitea.",
+  "license": "Apache-2.0",
+  "type": "module",
+  "exports": {
+    ".": {
+      "source": "./src/index.ts",
+      "default": "./src/index.ts"
+    }
+  },
+  "dependencies": {
+    "@justshipped/sdk": "workspace:*",
+    "zod": "4.6.7"
+  }
+}
