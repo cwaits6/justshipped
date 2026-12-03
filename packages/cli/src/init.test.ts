@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 import { existsSync } from "node:fs";
-import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { ExitCode, loadConfig } from "@justshipped/core";
 import type { FixtureRepo } from "@justshipped/core/testing";
-import { afterAll, describe, expect, it } from "vitest";
+import process from "node:process";
+import { afterAll, describe, expect, it, vi } from "vitest";
 import { envOf, pebbleRepo, SENTINEL } from "./health-fixtures";
 import { type InitEnv, initCommand } from "./init";
 import { featureCardSource, workflowSources } from "./init-assets.generated";
@@ -143,6 +144,71 @@ describe("init", () => {
     expect(result.code).toBe(ExitCode.Unexpected);
     expect(result.stderr).toContain("justshipped.config.json");
     expect(existsSync(join(dir, "justshipped.config.yaml"))).toBe(false);
+  });
+
+  it("refuses a config that appears under another name while it asks, even with --force", async () => {
+    for (const args of [[], ["--force"]]) {
+      const dir = await repo("https://github.com/example/pebble.git");
+      const appears = async () => {
+        await writeFile(join(dir, "justshipped.config.json"), '{"app":{"name":"Pebble"}}');
+        return true;
+      };
+      const result = await initCommand(args, { ...envOf(dir), interactive: true, confirm: appears });
+      expect(result.code).toBe(ExitCode.Unexpected);
+      expect(result.stderr).toContain("nothing written");
+      expect(result.stderr).toContain("  justshipped.config.json");
+      for (const file of FILES) expect(existsSync(join(dir, file))).toBe(false);
+    }
+  });
+
+  it("says what it wrote when a later file cannot be written", async () => {
+    const dir = await repo("https://github.com/example/pebble.git");
+    // A file where the template's folder belongs: making the folder fails.
+    await writeFile(join(dir, "templates"), "not a folder\n");
+    const result = await initCommand(["--yes"], envOf(dir));
+    expect(result.code).toBe(ExitCode.Unexpected);
+    expect(result.stdout).toBe("");
+    expect(result.stderr).toContain(`only ${FILES[0]} written`);
+    expect(result.stderr).toContain("could not be written");
+    expect(result.stderr).toContain(`  ${FILES[1]}`);
+    expect(result.stderr).not.toContain(dir);
+  });
+
+  it("never writes through a symbolic link, even with --force", async () => {
+    const outside = await repo();
+    for (const [link, to] of [
+      ["templates", outside],
+      [FILES[0] as string, join(outside, "elsewhere.yaml")],
+    ] as const) {
+      const dir = await repo("https://github.com/example/pebble.git");
+      await symlink(to, join(dir, link));
+      const result = await initCommand(["--yes", "--force"], envOf(dir));
+      expect(result.code).toBe(ExitCode.Unexpected);
+      expect(result.stderr).toContain("nothing written");
+      expect(result.stderr).toContain(`symbolic link, which init never writes through:\n  ${link}`);
+      expect(existsSync(join(dir, FILES[2] as string))).toBe(false);
+    }
+    expect(existsSync(join(outside, "feature-card.tsx"))).toBe(false);
+    expect(existsSync(join(outside, "elsewhere.yaml"))).toBe(false);
+  });
+
+  it("never lets the YAML library print a pasted secret from the old config", async () => {
+    const dir = await repo("https://github.com/example/pebble.git");
+    await writeFile(
+      join(dir, FILES[0] as string),
+      `app: !custom {name: Pebble, audience: ${SENTINEL}}\n`,
+    );
+    const warnings = vi.spyOn(process, "emitWarning").mockImplementation(() => undefined);
+    const logged = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    try {
+      const result = await initCommand(["--yes", "--force"], envOf(dir));
+      expect(result.stdout + result.stderr).not.toContain(SENTINEL);
+      expect(warnings).not.toHaveBeenCalled();
+      expect(logged).not.toHaveBeenCalled();
+    } finally {
+      warnings.mockRestore();
+      logged.mockRestore();
+    }
   });
 
   it("never asks in CI or with --yes", async () => {
