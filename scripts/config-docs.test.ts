@@ -99,9 +99,17 @@ describe("config reference", () => {
     expect(updateDoc(text, small).text).toBe(text);
   });
 
+  it("reports a key with two blocks and leaves both alone", () => {
+    const block = ["<!-- generated:app:start -->", "old", "<!-- generated:app:end -->"];
+    const doc = ["# Config", ...block, ...block, ""].join("\n");
+    const { text, duplicate } = updateDoc(doc, small);
+    expect(duplicate).toEqual(["app"]);
+    expect(text).toBe(doc);
+  });
+
   it("docs/config.md has an up-to-date table for every top-level key", () => {
     const schema = JSON.parse(read("packages/sdk/schemas/config.schema.json")) as JsonSchema;
     const doc = read("docs/config.md");
-    expect(updateDoc(doc, schema)).toEqual({ text: doc, missing: [], unknown: [] });
+    expect(updateDoc(doc, schema)).toEqual({ text: doc, missing: [], unknown: [], duplicate: [] });
   });
 });

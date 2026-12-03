@@ -116,16 +116,22 @@ const end = (key: string) => `<!-- generated:${key}:end -->`;
 
 /**
  * The document with each `<!-- generated:<key>:start -->` block replaced by that key's table.
- * `missing` names the top-level schema keys with no block, `unknown` the blocks with no key.
+ * `missing` names the top-level schema keys with no block, `unknown` the blocks with no key,
+ * and `duplicate` the keys with more than one block, which are left as they are.
  */
 export function updateDoc(
   doc: string,
   schema: JsonSchema,
-): { text: string; missing: string[]; unknown: string[] } {
+): { text: string; missing: string[]; unknown: string[]; duplicate: string[] } {
   const properties = schema.properties ?? {};
   const missing: string[] = [];
+  const duplicate: string[] = [];
   let text = doc;
   for (const [key, child] of Object.entries(properties)) {
+    if (doc.split(start(key)).length > 2 || doc.split(end(key)).length > 2) {
+      duplicate.push(key);
+      continue;
+    }
     const from = text.indexOf(start(key));
     const to = text.indexOf(end(key));
     if (from < 0 || to < from) {
@@ -137,5 +143,5 @@ export function updateDoc(
   const unknown = [...doc.matchAll(/<!-- generated:([^:]+):start -->/g)]
     .map((match) => match[1] as string)
     .filter((key) => !(key in properties));
-  return { text, missing, unknown };
+  return { text, missing, unknown, duplicate };
 }

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Writes the generated tables of docs/config.md from the config JSON Schema. `--check` fails
-// when they are stale or when a top-level config key has no table.
+// when they are stale or when a top-level config key has no table or more than one.
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { type JsonSchema, updateDoc } from "./config-docs";
@@ -12,11 +12,12 @@ const schema = JSON.parse(
 ) as JsonSchema;
 
 const current = readFileSync(docPath, "utf8");
-const { text, missing, unknown } = updateDoc(current, schema);
+const { text, missing, unknown, duplicate } = updateDoc(current, schema);
 
 for (const key of missing) console.error(`docs/config.md has no generated block for "${key}"`);
 for (const key of unknown) console.error(`docs/config.md has a block for unknown key "${key}"`);
-if (missing.length > 0 || unknown.length > 0) process.exit(1);
+for (const key of duplicate) console.error(`docs/config.md has more than one block for "${key}"`);
+if (missing.length > 0 || unknown.length > 0 || duplicate.length > 0) process.exit(1);
 
 if (process.argv.includes("--check")) {
   if (text !== current) {
