@@ -1,0 +1,19 @@
+{
+  "name": "@justshipped/plugin-target-webhook",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Target plugin that posts the release bundle as one signed JSON payload.",
+  "license": "Apache-2.0",
+  "type": "module",
+  "exports": {
+    ".": {
+      "source": "./src/index.ts",
+      "default": "./src/index.ts"
+    }
+  },
+  "dependencies": {
+    "@justshipped/core": "workspace:*",
+    "@justshipped/sdk": "workspace:*",
+    "zod": "4.6.7"
+  }
+}

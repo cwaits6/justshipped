@@ -138,8 +138,35 @@
         "@types/picomatch": "4.0.3",
       },
     },
+    "plugins/target-folder": {
+      "name": "@justshipped/plugin-target-folder",
+      "version": "0.0.0",
+      "dependencies": {
+        "@justshipped/core": "workspace:*",
+        "@justshipped/sdk": "workspace:*",
+        "zod": "4.6.7",
+      },
+    },
     "plugins/target-github-release": {
       "name": "@justshipped/plugin-target-github-release",
+      "version": "0.0.0",
+      "dependencies": {
+        "@justshipped/core": "workspace:*",
+        "@justshipped/sdk": "workspace:*",
+        "zod": "4.6.7",
+      },
+    },
+    "plugins/target-webhook": {
+      "name": "@justshipped/plugin-target-webhook",
+      "version": "0.0.0",
+      "dependencies": {
+        "@justshipped/core": "workspace:*",
+        "@justshipped/sdk": "workspace:*",
+        "zod": "4.6.7",
+      },
+    },
+    "plugins/target-zip": {
+      "name": "@justshipped/plugin-target-zip",
       "version": "0.0.0",
       "dependencies": {
         "@justshipped/core": "workspace:*",
@@ -213,7 +240,13 @@
 
     "@justshipped/plugin-source-github": ["@justshipped/plugin-source-github@workspace:plugins/source-github"],
 
+    "@justshipped/plugin-target-folder": ["@justshipped/plugin-target-folder@workspace:plugins/target-folder"],
+
     "@justshipped/plugin-target-github-release": ["@justshipped/plugin-target-github-release@workspace:plugins/target-github-release"],
+
+    "@justshipped/plugin-target-webhook": ["@justshipped/plugin-target-webhook@workspace:plugins/target-webhook"],
+
+    "@justshipped/plugin-target-zip": ["@justshipped/plugin-target-zip@workspace:plugins/target-zip"],
 
     "@justshipped/sdk": ["@justshipped/sdk@workspace:packages/sdk"],
 

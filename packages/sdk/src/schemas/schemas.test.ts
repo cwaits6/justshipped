@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { Config } from "./config";
 import { ExecRequest, ExecResponse } from "./exec";
 import { Classification, ReleaseBundle } from "./release";
+import { WebhookPayload } from "./webhook";
 
 describe("Config", () => {
   it("accepts an empty config and fills defaults (zero-config)", () => {
@@ -92,5 +93,42 @@ describe("exec protocol", () => {
     ).toBe("publish");
     expect(ExecResponse.parse({ ok: true, result: 1 }).ok).toBe(true);
     expect(ExecResponse.parse({ ok: false, error: { message: "nope" } }).ok).toBe(false);
+  });
+});
+
+describe("WebhookPayload", () => {
+  const release = {
+    schemaVersion: 1,
+    app: "Pebble",
+    version: "1.8.0",
+    range: { from: "v1.7.0", to: "v1.8.0" },
+    generatedAt: "2026-12-01T00:00:00Z",
+    generator: { name: "justshipped", version: "0.0.0" },
+    model: null,
+    changes: [],
+    items: [],
+    genericLine: null,
+    outputs: { changelog: { path: "changelog.md" } },
+  };
+  const payload = {
+    schemaVersion: 1,
+    event: "release",
+    app: "Pebble",
+    version: "1.8.0",
+    idempotencyKey: "justshipped-Pebble-1.8.0",
+    release,
+    files: [{ path: "changelog.md", text: "## New\n" }],
+    images: [
+      { path: "images/card.png", kind: "template", url: "https://pebble.example.com/card.png" },
+    ],
+  };
+
+  it("accepts a release payload", () => {
+    expect(WebhookPayload.parse(payload).release.app).toBe("Pebble");
+  });
+
+  it("rejects another event or a missing idempotency key", () => {
+    expect(WebhookPayload.safeParse({ ...payload, event: "preview" }).success).toBe(false);
+    expect(WebhookPayload.safeParse({ ...payload, idempotencyKey: "" }).success).toBe(false);
   });
 });
