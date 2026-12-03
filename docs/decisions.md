@@ -52,7 +52,8 @@ Order, first decision wins: human overrides, labels, rules, AI. Security changes
 ## AI
 
 - Vercel AI SDK with structured output and Zod schemas
-- Providers: Anthropic (default), OpenAI, Google, OpenRouter, Ollama, and GitHub Models inside Actions with no extra secrets
+- Providers: Anthropic (default), OpenAI, Google, OpenRouter, Ollama. `openai` with `base_url` covers any endpoint that serves the OpenAI Responses API (Azure AI Foundry, self-hosted gateways). Ollama defaults to `http://localhost:11434` and needs no key.
+- In CI, AI needs a provider key secret. With no key, the run falls back to rules-only output with one warning.
 - A local agent CLI provider, `claude-code`, ships in milestone 2: it runs the user's installed CLI on their own subscription with no API key (API credential variables are not passed to it), sends prompts on stdin, and turns the CLI's tools off. Other agent CLIs come later.
 - `--no-ai` produces usable rules-only output
 - Per-run token cap; estimated cost reported in the preview comment
@@ -94,7 +95,7 @@ Order, first decision wins: human overrides, labels, rules, AI. Security changes
 ## Milestones
 
 1. **Foundation.** Skeleton, schemas, git source, every tag and release shape, rules including security and embargo, zero-config inference, `--no-ai`, bundle IO.
-2. **AI writing.** Model plugin including GitHub Models, classify, group, write, checker, overrides with hashes, token cap, all text outputs.
+2. **AI writing.** Model plugin, classify, group, write, checker, overrides with hashes, token cap, all text outputs.
 3. **GitHub release flow.** Binaries, GitHub Action, release-PR detection, preview comment, bundle branch, Release body, bundle zip. Dogfooding and first public 0.x.
 4. **Studio and images.** All screens, Push to release, templates, `render`.
 5. **Reach.** GitLab, Gitea/Forgejo, Linear, Docker, GitLab component, generic targets, tier 1 schedulers.
@@ -116,6 +117,7 @@ Order, first decision wins: human overrides, labels, rules, AI. Security changes
 | Rules-only output | With no AI, each public change that is not folded, security, or excluded becomes its own item, titled with its conventional description. `release.paths`, each a folder or a glob, is each source's default `paths` setting. |
 | Bundle branch commits | The bundle branch is a history of its own (its first commit has no parent). Each commit is built with git plumbing against a temporary index and pushed without force, so the working tree, the index, `HEAD`, and every other branch are never touched, and a concurrent human edit is never overwritten. Only the bundle's text files are committed. |
 | Linking | When a pull request and the commits it covers are both collected, the pull request is the change that is classified and listed. Each covered commit stays in the bundle, excluded from every output, with rule `covered-by-pr`. A commit is covered when the pull request links it or its squash subject names the pull request. |
+| AI SDK model plugin | One plugin, `ai-sdk`, serves every API provider. Ollama is reached through its OpenAI-compatible `/v1` endpoint; OpenAI through the Responses API. `ctx.fetch` owns retries, so the AI SDK's own retries are off. Provider errors are rebuilt from redacted text and never carry the original error, which holds request headers. |
 | Agent guide | `AGENTS.md` (and `CLAUDE.md` pointing at it). Archon runs can't see `local/`, so tickets and these docs must be self-contained. |
 
 ## Studio UI

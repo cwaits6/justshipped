@@ -33,14 +33,17 @@ export function groupWithoutAi(changes: readonly Change[]): Grouped {
     items.push(item);
     return { ...change, itemId: item.id };
   });
-  items.sort(
-    (a, b) =>
-      b.importance - a.importance || KIND_ORDER.indexOf(a.kind) - KIND_ORDER.indexOf(b.kind),
-  );
+  items.sort(compareItems);
   return { changes: grouped, items };
 }
 
-function isListed({ classification: c, folded }: Change): boolean {
+/** Importance first, highest on top, then `ItemKind`'s order. */
+export function compareItems(a: Item, b: Item): number {
+  return b.importance - a.importance || KIND_ORDER.indexOf(a.kind) - KIND_ORDER.indexOf(b.kind);
+}
+
+/** A public change that is listed on its own: not folded, security, or excluded. */
+export function isListed({ classification: c, folded }: Change): boolean {
   return c.audience === "public" && !folded && !c.security && !c.excluded;
 }
 
