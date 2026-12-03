@@ -38,8 +38,9 @@ const GitLabReleaseSettings = z.object({
     .url()
     .refine((value) => {
       const url = new URL(value);
-      // The token and the zip are sent here.
-      return url.protocol === "https:" && url.search === "" && url.hash === "" && !url.username;
+      // The token and the zip are sent here. A bare `?` or `#` parses as no query or fragment,
+      // yet would swallow the API path appended to the address, so the characters are refused.
+      return url.protocol === "https:" && !/[?#]/.test(value) && !url.username && !url.password;
     }, "Expected an https address with no query, fragment, or credentials")
     .default("https://gitlab.com"),
   /** Name of the env var holding a token that can write releases and packages. */

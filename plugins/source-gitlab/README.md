@@ -7,7 +7,7 @@ Each commit in the range is looked up with `GET /projects/:id/repository/commits
 | Setting | Default | What |
 | --- | --- | --- |
 | `project` | (required) | Project path such as `example/pebble`, or the numeric project id |
-| `host` | `https://gitlab.com` | Where GitLab is served, for example `https://gitlab.pebble.example.com` |
+| `host` | `https://gitlab.com` | Where GitLab is served, for example `https://gitlab.pebble.example.com`; https only |
 | `token_env` | `GITLAB_TOKEN` | Name of the env var holding the token. Unset or empty means unauthenticated requests |
 | `paths` | `[]` | Globs; only commits touching a matching path are looked up |
 

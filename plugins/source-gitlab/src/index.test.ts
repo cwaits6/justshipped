@@ -281,7 +281,7 @@ describe("gitlabSource", () => {
     }
   });
 
-  it("requires project as a path or an id, and a plain host address", () => {
+  it("requires project as a path or an id, and a plain https host address", () => {
     expect(gitlabSource.settings.safeParse({}).success).toBe(false);
     for (const project of ["pebble", "../..", "example/..", "example/pebble?x=1", "/example"]) {
       expect(gitlabSource.settings.safeParse({ project }).success).toBe(false);
@@ -290,9 +290,13 @@ describe("gitlabSource", () => {
       expect(gitlabSource.settings.safeParse({ project }).success).toBe(true);
     }
     for (const host of [
+      "http://gitlab.com",
       "https://gitlab.com?x=1",
       "https://gitlab.com#x",
       "https://user:pass@gitlab.com",
+      "https://:pass@gitlab.com",
+      "https://gitlab.com?",
+      "https://gitlab.com/#",
       "file:///etc",
     ]) {
       expect(gitlabSource.settings.safeParse({ project: "example/pebble", host }).success).toBe(

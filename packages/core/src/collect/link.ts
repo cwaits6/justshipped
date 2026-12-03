@@ -11,7 +11,8 @@ export interface LinkedChanges {
 }
 
 const COMMIT_ID = /^commit:/;
-const PR_ID = /^pr:/;
+/** A forge pull request (`pr:github:12`) or GitLab merge request (`mr:gitlab:12`). */
+const PR_ID = /^(?:pr|mr):/;
 
 /**
  * Links pull requests and commits collected by different sources. A commit is covered by a pull

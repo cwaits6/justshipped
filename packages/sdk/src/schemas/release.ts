@@ -29,7 +29,7 @@ export const Classification = z
 
 /** What a source plugin returns: a change before it is classified. */
 export const CollectedChange = z.object({
-  /** Stable id: `pr:github:123`, `commit:<sha>`, `ticket:linear:ABC-88`. */
+  /** Stable id: `pr:github:123`, `mr:gitlab:12`, `commit:<sha>`, `ticket:linear:ABC-88`. */
   id: z.string().min(1),
   source: z.string(),
   title: z.string(),

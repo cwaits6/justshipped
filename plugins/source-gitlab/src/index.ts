@@ -23,10 +23,10 @@ const GitLabSourceSettings = z.object({
     .url()
     .refine((value) => {
       const url = new URL(value);
-      return (
-        /^https?:$/.test(url.protocol) && url.search === "" && url.hash === "" && !url.username
-      );
-    }, "Expected an http(s) address with no query, fragment, or credentials")
+      // The token is sent here. A bare `?` or `#` parses as no query or fragment, yet would
+      // swallow the API path appended to the address, so the characters themselves are refused.
+      return url.protocol === "https:" && !/[?#]/.test(value) && !url.username && !url.password;
+    }, "Expected an https address with no query, fragment, or credentials")
     .default("https://gitlab.com"),
   /** Name of the env var holding a token. Unset or empty means unauthenticated requests. */
   token_env: z.string().min(1).default("GITLAB_TOKEN"),
