@@ -15,6 +15,7 @@ import { type Context, Hono } from "hono";
 import { z } from "zod";
 import {
   bundleFile,
+  bytesHoldSecret,
   generatedKey,
   holdsSecret,
   listBundles,
@@ -122,6 +123,13 @@ export function createStudioApp(options: StudioOptions): Hono {
 
   app.get("/api/bundles/:version", async (c) => {
     const { dir, bundle } = await bundleOf(c);
+    // The core checks `release.json` when it writes it; one edited by hand has had no check.
+    if (holdsSecret(JSON.stringify(bundle))) {
+      throw new HttpError(
+        409,
+        "This bundle's release.json holds text shaped like a secret, so it is not shown. Remove it from the file.",
+      );
+    }
     return c.json({ release: bundle, files: await textFiles(dir) });
   });
 
@@ -147,7 +155,7 @@ export function createStudioApp(options: StudioOptions): Hono {
     const file = await bundleFile(dir, rel);
     if (!file.exists) throw new HttpError(404, "The bundle has no file at that path.");
     const bytes = await readFile(file.path);
-    if (!bytes.includes(0) && holdsSecret(new TextDecoder().decode(bytes))) {
+    if (bytesHoldSecret(bytes)) {
       throw new HttpError(409, "That file holds text shaped like a secret, so it is not shown.");
     }
     return c.body(new Uint8Array(bytes), 200, {

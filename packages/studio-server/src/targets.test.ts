@@ -113,6 +113,30 @@ describe("targets", () => {
     });
   });
 
+  it("shows only a plan's and a publish's own fields, without text shaped like a secret", async () => {
+    const token = `ghp_${"a1B2".repeat(6)}`;
+    const plugin = {
+      ...draftsTarget().plugin,
+      plan: async () => ({
+        summary: `1 draft with ${token}`,
+        actions: ["Create a draft for bluesky", `Send ${token}`],
+      }),
+      publish: async () => ({ links: [], ids: { bluesky: "draft-7" }, token }),
+    };
+    studio = await testStudio({
+      plugins: [plugin],
+      configInput: {
+        targets: [{ plugin: "pebble-drafts", id: "drafts", token_env: "PEBBLE_DRAFTS_TOKEN" }],
+      },
+    });
+    const plan = await studio.app.request(`${base}/targets/drafts/plan`);
+    expect(await plan.json()).toEqual({ summary: "", actions: ["Create a draft for bluesky"] });
+    const published = await studio.app.request(`${base}/targets/drafts/publish`, {
+      method: "POST",
+    });
+    expect(await published.json()).toEqual({ links: [], ids: { bluesky: "draft-7" } });
+  });
+
   it("answers 404 for an unknown target and 400 for settings the plugin refuses", async () => {
     studio = await testStudio({
       plugins: [draftsTarget().plugin],

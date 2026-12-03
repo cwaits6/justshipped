@@ -48,9 +48,14 @@ export function hostGuard(options: GuardOptions): MiddlewareHandler {
     if (parsed === undefined || !names.has(parsed.hostname)) return false;
     return options.port === undefined || parsed.port === String(options.port);
   };
+  // Another server on this computer has an allowed name too; only its port tells it apart.
+  // `Host` is read under the Origin's scheme: with no port it means that scheme's default.
+  const samePort = (host: string, origin: URL): boolean =>
+    hostAndPort(host, origin.protocol)?.port === hostAndPort(origin.host, origin.protocol)?.port;
   return async (c, next) => {
     const url = new URL(c.req.url);
-    if (!allowed(c.req.header("host") ?? url.host, url.protocol)) {
+    const host = c.req.header("host") ?? url.host;
+    if (!allowed(host, url.protocol)) {
       return c.json({ error: "This address is not the studio's own." }, 403);
     }
     const origin = c.req.header("origin");
@@ -58,7 +63,10 @@ export function hostGuard(options: GuardOptions): MiddlewareHandler {
       let ok = false;
       try {
         const from = new URL(origin);
-        ok = /^https?:$/.test(from.protocol) && allowed(from.host, from.protocol);
+        ok =
+          /^https?:$/.test(from.protocol) &&
+          allowed(from.host, from.protocol) &&
+          (options.port !== undefined || samePort(host, from));
       } catch {
         ok = false;
       }

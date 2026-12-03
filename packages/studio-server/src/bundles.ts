@@ -111,8 +111,16 @@ export function holdsSecret(text: string): boolean {
 }
 
 /**
+ * The same check for a file's bytes. They are read as Latin-1 with NULs dropped, so an ASCII
+ * credential is found in a binary file's metadata and in text stored as UTF-16 too.
+ */
+export function bytesHoldSecret(bytes: Uint8Array): boolean {
+  return holdsSecret(new TextDecoder("latin1").decode(bytes).replaceAll("\0", ""));
+}
+
+/**
  * The bundle's text files, keyed by bundle-relative path. Links, binary files, and files
- * holding text shaped like a credential are left out.
+ * whose text or name is shaped like a credential are left out.
  */
 export async function textFiles(dir: string): Promise<Record<string, string>> {
   const files = new Map<string, string>();
@@ -130,7 +138,7 @@ export async function textFiles(dir: string): Promise<Record<string, string>> {
       // Not text.
       return;
     }
-    if (!holdsSecret(text)) files.set(key, text);
+    if (!holdsSecret(text) && !holdsSecret(key)) files.set(key, text);
   });
   return Object.fromEntries([...files].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)));
 }

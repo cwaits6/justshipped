@@ -75,6 +75,34 @@ describe("bundles", () => {
     expect((await studio.app.request(`${base}/files/plain.txt`)).status).toBe(200);
   });
 
+  it("leaves out a file whose name is shaped like a secret", async () => {
+    const token = `ghp_${"a1B2".repeat(6)}`;
+    await writeFile(join(studio.dir, `${token}.txt`), "Ship on Monday.\n");
+    const response = await studio.app.request(base);
+    expect(await response.text()).not.toContain(token);
+    expect(response.status).toBe(200);
+  });
+
+  it("finds a secret in a binary file and in UTF-16 text", async () => {
+    const token = `ghp_${"a1B2".repeat(6)}`;
+    const ascii = new TextEncoder().encode(`comment: ${token}`);
+    await writeFile(join(studio.dir, "card.png"), new Uint8Array([0x89, 0x50, 0, ...ascii]));
+    const utf16 = [0xff, 0xfe, ...[...ascii].flatMap((byte) => [byte, 0])];
+    await writeFile(join(studio.dir, "notes.txt"), new Uint8Array(utf16));
+    expect((await studio.app.request(`${base}/files/card.png`)).status).toBe(409);
+    expect((await studio.app.request(`${base}/files/notes.txt`)).status).toBe(409);
+  });
+
+  it("does not show a release.json a person put a secret in", async () => {
+    const token = `ghp_${"a1B2".repeat(6)}`;
+    const path = join(studio.dir, "release.json");
+    const release = JSON.parse(await readFile(path, "utf8")) as Record<string, unknown>;
+    await writeFile(path, JSON.stringify({ ...release, genericLine: `Fixes. ${token}` }));
+    const response = await studio.app.request(base);
+    expect(response.status).toBe(409);
+    expect(await response.text()).not.toContain(token);
+  });
+
   it("saves an edited file as a text override", async () => {
     const edited = CHANGELOG.replace("at a glance", "in one look");
     const response = await studio.app.request(`${base}/files/changelog.md`, {

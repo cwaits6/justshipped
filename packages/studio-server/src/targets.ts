@@ -38,7 +38,12 @@ async function resolveTarget(studio: Studio, dir: string, id: string): Promise<R
 
 export async function planTarget(studio: Studio, { dir }: LocatedBundle, id: string) {
   const target = await resolveTarget(studio, dir, id);
-  return target.plugin.plan(studio.ctx(), { dir }, target.settings);
+  const plan = await target.plugin.plan(studio.ctx(), { dir }, target.settings);
+  // As with a publish result: text shaped like a credential is not shown.
+  return {
+    summary: holdsSecret(plan.summary) ? "" : plan.summary,
+    actions: plan.actions.filter((action) => !holdsSecret(action)),
+  };
 }
 
 export async function publishTarget(studio: Studio, { dir }: LocatedBundle, id: string) {
@@ -52,5 +57,5 @@ export async function publishTarget(studio: Studio, { dir }: LocatedBundle, id: 
   const published = new Map(Object.entries(await readPublished(dir)));
   published.set(id, { at: studio.now().toISOString(), links, ids });
   await writePublished(dir, Object.fromEntries(published));
-  return { ...result, links, ids };
+  return { links, ids };
 }

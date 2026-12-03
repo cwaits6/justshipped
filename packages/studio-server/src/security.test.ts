@@ -78,6 +78,17 @@ describe("Host and Origin", () => {
     expect((await request("http://localhost:4680"))?.status).toBe(200);
   });
 
+  it("refuses an Origin on another port when no port is given", async () => {
+    studio = await testStudio();
+    const request = (host: string, origin: string) =>
+      studio?.app.request("/api/bundles", { headers: { host, origin } });
+    expect((await request("127.0.0.1:4680", "http://localhost:9999"))?.status).toBe(403);
+    expect((await request("127.0.0.1:4680", "http://localhost"))?.status).toBe(403);
+    expect((await request("127.0.0.1:4680", "http://localhost:4680"))?.status).toBe(200);
+    // Behind a proxy that ends TLS, `Host` has no port and means the Origin's default.
+    expect((await request("localhost", "https://localhost"))?.status).toBe(200);
+  });
+
   it("reads an Origin's port under the Origin's own scheme", async () => {
     studio = await testStudio({ port: 443 });
     const request = (origin: string) =>
