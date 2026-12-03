@@ -52,7 +52,8 @@ Order, first decision wins: human overrides, labels, rules, AI. Security changes
 ## AI
 
 - Vercel AI SDK with structured output and Zod schemas
-- Providers: Anthropic (default), OpenAI, Google, OpenRouter, Ollama, and GitHub Models inside Actions with no extra secrets
+- Providers: Anthropic (default), OpenAI, Google, OpenRouter, Ollama. `openai` with `base_url` covers any endpoint that serves the OpenAI Responses API (Azure AI Foundry, self-hosted gateways). Ollama defaults to `http://localhost:11434` and needs no key.
+- In CI, AI needs a provider key secret. With no key, the run falls back to rules-only output with one warning.
 - A local agent CLI provider, `claude-code`, ships in milestone 2: it runs the user's installed CLI on their own subscription with no API key (API credential variables are not passed to it), sends prompts on stdin, and turns the CLI's tools off. Other agent CLIs come later.
 - `--no-ai` produces usable rules-only output
 - Per-run token cap; estimated cost reported in the preview comment
@@ -67,6 +68,7 @@ Order, first decision wins: human overrides, labels, rules, AI. Security changes
 | Language | TypeScript, strict |
 | Runtime | Bun for development and packaging; the core, SDK, plugins, and CLI source also run on Node 22+ (Node 20 reached end of life in April 2026) with web-standard APIs only. Enforced by `check:boundaries`. |
 | Distribution | Single-file executables (linux x64/arm64, darwin x64/arm64, windows x64), npm `justshipped` (with `npx`), Docker image with Chromium |
+| Executables and Action | `binaries.yml` builds the executables when a release is published and uploads them with `SHA256SUMS` to that existing release; it never creates or publishes one. The composite action at the repo root installs them through `action/install.sh`, which refuses to install on a checksum mismatch. |
 | Config | Optional `justshipped.config.yaml`; with no config, values are inferred from the repo |
 | Validation | Zod, with exported JSON Schema for config, `release.json`, and the exec plugin protocol |
 | Studio | Small HTTP server in the CLI plus a React SPA embedded in the executable; no database |
@@ -79,10 +81,21 @@ Order, first decision wins: human overrides, labels, rules, AI. Security changes
 | Quality checks | A pinned set of public repos as an eval set, and a manual LLM-judge script. Neither runs in CI. |
 | npm | `justshipped` plus the `@justshipped` scope. `just-shipped` needs no reservation: npm blocks names that differ only by punctuation. |
 
+## Images
+
+| Topic | Decision |
+| --- | --- |
+| Rendering | `plugins/renderer-satori`: Satori turns a template's element tree into SVG with text drawn as paths, and `@resvg/resvg-wasm` turns the SVG into PNG. WASM only, no native add-ons. |
+| Embedded assets | The resvg WASM, the vendored fonts (Inter and JetBrains Mono, static TTF, SIL OFL) and the default template sources are string constants in `src/assets.generated.ts`, written by `bun run gen:assets` in the package and checked in. The renderer loads everything from those bytes and never from a file beside the program, so it works the same on Node, on Bun and inside a single-file executable. A test fails when the generated file is stale. |
+| Templates | `.tsx`/`.jsx` files exporting `meta` (`{ id, width, height, fields }`) and a default function `({ fields, brand }) => JSX`. They are transpiled with sucrase (classic pragma `h`) and evaluated with `h`, `Fragment` and a module shell in scope: `require` and `import()` throw, and `process`, `globalThis`, `fetch` and the other I/O globals are shadowed as `undefined`, so a template cannot import modules or reach the network. Templates are trusted code from the app's own repo: the narrow scope keeps them self-contained and is not a sandbox. |
+| Paths | A custom template, brand font or logo path is relative to the repo and confined to it: absolute paths, `..` and symlinks that lead outside are refused before the file is read. |
+| Network | A render never fetches. Image fields, `<img>` sources, inline-SVG `<image>` hrefs and `url()` in styles or `tw` classes must be data URLs, checked before Satori runs (Satori would otherwise do its own DNS lookup and fetch). Characters no bundled font covers, such as emoji, draw as the missing glyph. |
+| Brand | Defaults come from the core's brand module (Ink background, Paper text, Mint accent); an app's `brand` config (colors, fonts, logo) replaces them. The sidecar's `brandHash` covers colors, font names and the bytes of font and logo files. |
+
 ## Milestones
 
 1. **Foundation.** Skeleton, schemas, git source, every tag and release shape, rules including security and embargo, zero-config inference, `--no-ai`, bundle IO.
-2. **AI writing.** Model plugin including GitHub Models, classify, group, write, checker, overrides with hashes, token cap, all text outputs.
+2. **AI writing.** Model plugin, classify, group, write, checker, overrides with hashes, token cap, all text outputs.
 3. **GitHub release flow.** Binaries, GitHub Action, release-PR detection, preview comment, bundle branch, Release body, bundle zip. Dogfooding and first public 0.x.
 4. **Studio and images.** All screens, Push to release, templates, `render`.
 5. **Reach.** GitLab, Gitea/Forgejo, Linear, Docker, GitLab component, generic targets, tier 1 schedulers.
@@ -104,6 +117,8 @@ Order, first decision wins: human overrides, labels, rules, AI. Security changes
 | Rules-only output | With no AI, each public change that is not folded, security, or excluded becomes its own item, titled with its conventional description. `release.paths`, each a folder or a glob, is each source's default `paths` setting. |
 | Bundle branch commits | The bundle branch is a history of its own (its first commit has no parent). Each commit is built with git plumbing against a temporary index and pushed without force, so the working tree, the index, `HEAD`, and every other branch are never touched, and a concurrent human edit is never overwritten. Only the bundle's text files are committed. |
 | Linking | When a pull request and the commits it covers are both collected, the pull request is the change that is classified and listed. Each covered commit stays in the bundle, excluded from every output, with rule `covered-by-pr`. A commit is covered when the pull request links it or its squash subject names the pull request. |
+| Release target | The GitHub Release target only updates a release that already exists (body and one zip asset); it never creates or publishes one. Its part of the body sits between `<!-- justshipped:start -->` and `<!-- justshipped:end -->` markers, replaced in place on a re-run. A first-party target plugin may import the core (bundle reading, zip, Release body); the core still never imports a plugin package. |
+| AI SDK model plugin | One plugin, `ai-sdk`, serves every API provider. Ollama is reached through its OpenAI-compatible `/v1` endpoint; OpenAI through the Responses API. `ctx.fetch` owns retries, so the AI SDK's own retries are off. Provider errors are rebuilt from redacted text and never carry the original error, which holds request headers. |
 | Agent guide | `AGENTS.md` (and `CLAUDE.md` pointing at it). Archon runs can't see `local/`, so tickets and these docs must be self-contained. |
 
 ## Studio UI

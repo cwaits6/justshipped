@@ -1,0 +1,200 @@
+// SPDX-License-Identifier: Apache-2.0
+import { dataBlock, UNTRUSTED_NOTICE } from "../ai/prompt";
+
+/** The most text of one change's body that goes into a prompt. */
+export const CHANGE_BODY_CAP = 2000;
+
+export interface Voice {
+  audience?: string | undefined;
+  tone?: string | undefined;
+  rules: readonly string[];
+  /** Preferred term -> alternatives that must not be used. */
+  glossary: Readonly<Record<string, readonly string[]>>;
+  bannedWords: readonly string[];
+  /** Past notes in the app's voice. */
+  examples: readonly { text: string }[];
+}
+
+/** An item as the item-writing prompt sees it. Only changes that may be shown are listed. */
+export interface ItemForWriting {
+  id: string;
+  /** Left out when the current title may come from a change that must not be shown. */
+  title?: string | undefined;
+  kind: string;
+  importance: number;
+  changes: readonly { title: string; body?: string | undefined }[];
+}
+
+export interface WrittenItem {
+  title: string;
+  summary: string;
+  kind: string;
+  importance: number;
+}
+
+export type Output =
+  | { kind: "post" }
+  | { kind: "social"; channel: string }
+  | { kind: "store"; store: "app_store" | "play" }
+  | { kind: "email" };
+
+export interface OutputPromptInput {
+  voice: Voice;
+  /** In user-perceived characters; `undefined` when the output has no limit. */
+  limit: number | undefined;
+  app: string;
+  version: string;
+  site?: string | undefined;
+  items: readonly WrittenItem[];
+  genericLine: string | null;
+  securityLine: string | null;
+}
+
+export function systemPrompt(): string {
+  return [
+    "You write release notes for the people who use an app, in plain language and in the app's own voice.",
+    "Describe only what the given data supports. Never mention commits, pull requests, tickets, file names, or code.",
+    'The "voice" data block holds the app owner\'s style settings: write for that audience, in that tone, by those rules, with those terms, and without the banned words. The "voice_examples" data block shows the style to match; never reuse its content.',
+    UNTRUSTED_NOTICE,
+  ].join("\n");
+}
+
+/** The block every writing prompt carries: audience, tone, rules, glossary, banned words, limit, examples. */
+export function voiceSection(voice: Voice, limit: number | undefined): string {
+  const parts = [
+    "Voice:",
+    dataBlock("voice", {
+      audience: voice.audience ?? null,
+      tone: voice.tone ?? null,
+      rules: voice.rules,
+      glossary: Object.entries(voice.glossary).map(([use, avoid]) => ({ use, avoid })),
+      banned_words: voice.bannedWords,
+    }),
+    limit === undefined
+      ? "Length limit: none, but stay brief."
+      : `Length limit: at most ${limit} characters, counting everything in your reply.`,
+  ];
+  if (voice.examples.length > 0) {
+    parts.push(
+      "Past notes in this voice:",
+      dataBlock(
+        "voice_examples",
+        voice.examples.map((example) => example.text),
+      ),
+    );
+  }
+  return parts.join("\n");
+}
+
+function capBody(body: string | undefined): string | undefined {
+  if (body === undefined) return undefined;
+  const text = body.trim();
+  if (text === "") return undefined;
+  return text.length > CHANGE_BODY_CAP ? `${text.slice(0, CHANGE_BODY_CAP)}…` : text;
+}
+
+export function itemsPrompt(voice: Voice, items: readonly ItemForWriting[]): string {
+  return [
+    "Output: item titles and summaries",
+    "For each item, write a short plain-language title (a few words, no closing period) and a one or two sentence summary of what changed for the people who use the app. Each item lists the changes it was grouped from.",
+    "Return every item with the id exactly as given. Do not add, merge, or drop items.",
+    voiceSection(voice, undefined),
+    "Items:",
+    dataBlock(
+      "items",
+      items.map((item) => ({
+        id: item.id,
+        ...(item.title === undefined ? {} : { title: item.title }),
+        kind: item.kind,
+        importance: item.importance,
+        changes: item.changes.map((change) => {
+          const body = capBody(change.body);
+          return { title: change.title, ...(body === undefined ? {} : { body }) };
+        }),
+      })),
+    ),
+  ].join("\n\n");
+}
+
+/** The first line of an output's prompt. Channel names are validated before they get here. */
+export function outputMarker(output: Output): string {
+  switch (output.kind) {
+    case "post":
+      return "Output: post";
+    case "social":
+      return `Output: social post for ${output.channel}`;
+    case "store":
+      return `Output: store text for ${output.store}`;
+    case "email":
+      return "Output: email snippet";
+  }
+}
+
+function outputTask(output: Output): string {
+  switch (output.kind) {
+    case "post":
+      return "Write the longer post announcing this release, in Markdown: a heading, a short opening, then the most important items in order of importance with what each one means for the reader.";
+    case "social":
+      return `Write one social post announcing this release on the channel "${output.channel}". Plain text, no Markdown, no hashtags unless the voice rules ask for them. Lead with the most important item.`;
+    case "store":
+      return "Write the \"What's New\" text for the app's store listing. Plain text, no Markdown, one short line per item, most important first.";
+    case "email":
+      return "Write a short newsletter snippet for this release, in Markdown: a heading with the app and version, then the most important items as a short list.";
+  }
+}
+
+export function outputPrompt(output: Output, input: OutputPromptInput): string {
+  const fixedLines = [input.genericLine, input.securityLine].filter(
+    (line): line is string => line !== null && line.trim() !== "",
+  );
+  const parts = [
+    outputMarker(output),
+    outputTask(output),
+    "Reply with the text only: no preamble, no notes about what you did.",
+    voiceSection(input.voice, input.limit),
+    "Release:",
+    dataBlock("release", {
+      app: input.app,
+      version: input.version,
+      ...(input.site === undefined ? {} : { site: input.site }),
+    }),
+    "Items:",
+    dataBlock(
+      "items",
+      input.items.map((item) => ({
+        title: item.title,
+        summary: item.summary,
+        kind: item.kind,
+        importance: item.importance,
+      })),
+    ),
+  ];
+  if (fixedLines.length > 0) {
+    parts.push(
+      "Fixed lines. When you mention anything beyond the items, use these lines word for word, each on its own line where there is room. Never reword them or add detail to them:",
+      dataBlock("fixed_lines", fixedLines),
+    );
+  }
+  return parts.join("\n\n");
+}
+
+/** The original prompt, the text that failed the checker, and what to fix. */
+export function rewritePrompt(original: string, lastText: string, violations: string): string {
+  return [
+    original,
+    "Your previous text did not pass the checks. Here it is:",
+    dataBlock("previous_text", lastText),
+    violations,
+  ].join("\n\n");
+}
+
+export function itemsRewritePrompt(
+  original: string,
+  failing: readonly { id: string; title: string; summary: string; problems: readonly string[] }[],
+): string {
+  return [
+    original,
+    "Some of your titles and summaries did not pass the checks. Fix the problems listed for each one and return those items again, with the same ids. Return only these items:",
+    dataBlock("items_to_fix", failing),
+  ].join("\n\n");
+}
