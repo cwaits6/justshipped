@@ -172,6 +172,14 @@
         "zod": "4.6.7",
       },
     },
+    "plugins/target-pull-request": {
+      "name": "@justshipped/plugin-target-pull-request",
+      "version": "0.0.0",
+      "dependencies": {
+        "@justshipped/sdk": "workspace:*",
+        "zod": "4.6.7",
+      },
+    },
   },
   "packages": {
     "@ai-sdk/anthropic": ["@ai-sdk/anthropic@4.0.113", "", { "dependencies": { "@ai-sdk/provider": "4.0.40", "@ai-sdk/provider-utils": "5.0.87" }, "peerDependencies": { "zod": "^3.25.76 || ^4.1.8" } }, "sha512-suUNIYg845/2cFPp2iHZLZWTwdYyB5poipxIPJVEIEh2Li/Ps1s0DtQkc8QZLoqgOXg7nEltVl7zlmdPryLG0Q=="],
@@ -245,6 +253,8 @@
     "@justshipped/plugin-target-github-release": ["@justshipped/plugin-target-github-release@workspace:plugins/target-github-release"],
 
     "@justshipped/plugin-target-postiz": ["@justshipped/plugin-target-postiz@workspace:plugins/target-postiz"],
+
+    "@justshipped/plugin-target-pull-request": ["@justshipped/plugin-target-pull-request@workspace:plugins/target-pull-request"],
 
     "@justshipped/sdk": ["@justshipped/sdk@workspace:packages/sdk"],
 

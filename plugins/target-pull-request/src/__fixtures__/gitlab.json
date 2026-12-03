@@ -1,0 +1,20 @@
+{
+  "project": { "id": 7, "path_with_namespace": "example/pebble", "default_branch": "main" },
+  "branch": {
+    "name": "justshipped/1.4.0",
+    "commit": { "id": "3333333333333333333333333333333333333333" }
+  },
+  "missing": { "message": "404 Not Found" },
+  "commit": { "id": "3333333333333333333333333333333333333333" },
+  "mergeRequest": {
+    "iid": 12,
+    "state": "opened",
+    "title": "Draft: docs: release notes for Pebble 1.4.0",
+    "draft": true,
+    "web_url": "https://gitlab.com/example/pebble/-/merge_requests/12",
+    "source_branch": "justshipped/1.4.0",
+    "target_branch": "main",
+    "source_project_id": 7,
+    "target_project_id": 7
+  }
+}
