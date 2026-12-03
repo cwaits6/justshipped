@@ -62,6 +62,19 @@ describe("bundles", () => {
     expect((await studio.app.request("/api/bundles/9.9.9")).status).toBe(404);
   });
 
+  it("never sends a file holding text shaped like a secret", async () => {
+    const token = `ghp_${"a1B2".repeat(6)}`;
+    await writeFile(join(studio.dir, "notes.txt"), `token: ${token}\n`);
+    await writeFile(join(studio.dir, "plain.txt"), "Ship on Monday.\n");
+    const response = await studio.app.request(base);
+    const body = (await response.json()) as { files: Record<string, string> };
+    expect(body.files).toEqual({ ...FILES, "plain.txt": "Ship on Monday.\n" });
+    const file = await studio.app.request(`${base}/files/notes.txt`);
+    expect(file.status).toBe(409);
+    expect(await file.text()).not.toContain(token);
+    expect((await studio.app.request(`${base}/files/plain.txt`)).status).toBe(200);
+  });
+
   it("saves an edited file as a text override", async () => {
     const edited = CHANGELOG.replace("at a glance", "in one look");
     const response = await studio.app.request(`${base}/files/changelog.md`, {

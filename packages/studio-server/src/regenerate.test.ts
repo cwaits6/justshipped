@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-import { readFile } from "node:fs/promises";
+import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { readBundle } from "@justshipped/core";
 import { type FakeModel, fakeModel } from "@justshipped/core/testing";
@@ -110,6 +110,50 @@ describe("regenerate", () => {
     const text = await readFile(join(studio.dir, "changelog.md"), "utf8");
     expect(text).not.toContain("Weekly habit summary");
     expect(text).toContain("Bug fixes and performance improvements.");
+  });
+
+  it("leaves out an item whose change a person moved off the public column", async () => {
+    for (const classification of [{ audience: "internal" }, { folded: true }]) {
+      const model = fakeModel((req) =>
+        req.schema ? { object: { items: [] } } : { text: "## Pebble 1.1.0\n\nSmall fixes.\n" },
+      );
+      studio = await withModel(model);
+      const move = {
+        add: [{ kind: "classification", changeId: "commit:aaa1", ...classification }],
+      };
+      await studio.app.request(`/api/bundles/${VERSION}/overrides`, json("PATCH", move));
+      expect((await regenerate({ target: "email" })).status).toBe(204);
+      expect(JSON.stringify(model.calls)).not.toMatch(/weekly habit summary/i);
+      expect((await regenerate({ target: "changelog" })).status).toBe(204);
+      expect(await readFile(join(studio.dir, "changelog.md"), "utf8")).not.toContain(
+        "Weekly habit summary",
+      );
+      await studio.cleanup();
+    }
+  });
+
+  it("keeps a partly hidden item the model wrote again, even in the stored words", async () => {
+    const stored = { title: "Weekly habit summary", summary: "See how the week went at a glance." };
+    const model = fakeModel(() => ({ object: { items: [{ id: "item-1", ...stored }] } }));
+    studio = await withModel(model);
+    const path = join(studio.dir, "release.json");
+    const release = JSON.parse(await readFile(path, "utf8"));
+    release.items[0].changeIds.push("commit:ddd4");
+    await writeFile(path, JSON.stringify(release));
+    expect((await regenerate({ target: "changelog" })).status).toBe(204);
+    expect(await readFile(join(studio.dir, "changelog.md"), "utf8")).toContain(
+      "- Weekly habit summary",
+    );
+    expect(JSON.stringify(model.calls)).not.toContain("sign-in");
+    await studio.cleanup();
+
+    // Not written again: its stored text may repeat the hidden change, so it is left out.
+    studio = await withModel(fakeModel(() => ({ object: { items: [] } })));
+    await writeFile(join(studio.dir, "release.json"), JSON.stringify(release));
+    expect((await regenerate({ target: "changelog" })).status).toBe(204);
+    expect(await readFile(join(studio.dir, "changelog.md"), "utf8")).not.toContain(
+      "Weekly habit summary",
+    );
   });
 
   it("changes nothing when the model's reply fails after the plugin answered", async () => {

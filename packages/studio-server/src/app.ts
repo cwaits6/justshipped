@@ -16,6 +16,7 @@ import { z } from "zod";
 import {
   bundleFile,
   generatedKey,
+  holdsSecret,
   listBundles,
   locateBundle,
   saveEdits,
@@ -145,7 +146,11 @@ export function createStudioApp(options: StudioOptions): Hono {
     const { dir } = await bundleOf(c);
     const file = await bundleFile(dir, rel);
     if (!file.exists) throw new HttpError(404, "The bundle has no file at that path.");
-    return c.body(new Uint8Array(await readFile(file.path)), 200, {
+    const bytes = await readFile(file.path);
+    if (!bytes.includes(0) && holdsSecret(new TextDecoder().decode(bytes))) {
+      throw new HttpError(409, "That file holds text shaped like a secret, so it is not shown.");
+    }
+    return c.body(new Uint8Array(bytes), 200, {
       "content-type": contentType(rel),
       "x-content-type-options": "nosniff",
       // A bundle file can hold collected text; it is shown as a file, never run as a page.

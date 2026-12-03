@@ -96,20 +96,26 @@ function isHidden(change: Change): boolean {
 }
 
 /**
- * The items the write stage shows in its own outputs: none made only of hidden changes, and
- * one made partly of them only once the model has rewritten it, since its stored text may
- * repeat a hidden change.
+ * What the write stage is given for one output. A change moved off the board's public column
+ * (to another audience, or folded) after its item was made is passed as excluded, so the write
+ * stage treats it as it does any hidden change. An item made partly of hidden changes loses
+ * its stored text, which may repeat one of them, and is shown only once the model has
+ * written it again: an empty title marks one it did not.
  */
-function shownItems(bundle: ReleaseBundle, written: readonly Item[]): Item[] {
-  const hidden = new Set(bundle.changes.filter(isHidden).map((change) => change.id));
-  const stored = new Map(bundle.items.map((item) => [item.id, item]));
-  return written.filter((item) => {
-    const count = item.changeIds.filter((id) => hidden.has(id)).length;
-    if (count === 0) return true;
-    if (count === item.changeIds.length) return false;
-    const was = stored.get(item.id);
-    return was !== undefined && (was.title !== item.title || was.summary !== item.summary);
+function forRewrite(bundle: ReleaseBundle): { changes: Change[]; items: Item[] } {
+  const inItem = new Set(bundle.items.flatMap((item) => item.changeIds));
+  const changes = bundle.changes.map((change) => {
+    const listed = change.classification.audience === "public" && !change.folded;
+    if (listed || !inItem.has(change.id) || isHidden(change)) return change;
+    return { ...change, classification: { ...change.classification, excluded: true } };
   });
+  const hidden = new Set(changes.filter(isHidden).map((change) => change.id));
+  const items = bundle.items.flatMap((item) => {
+    const count = item.changeIds.filter((id) => hidden.has(id)).length;
+    if (count === 0) return [item];
+    return count === item.changeIds.length ? [] : [{ ...item, title: "", summary: "" }];
+  });
+  return { changes, items };
 }
 
 function writer(studio: Studio): Writer {
@@ -187,9 +193,10 @@ async function rewriteOutput(
   const { path, outputs } = outputTarget(bundle, config, target);
   generatedKey(bundle, path);
   const { session, model } = writer(studio);
+  const { changes, items } = forRewrite(bundle);
   const written = await writeRelease({
-    items: bundle.items,
-    changes: bundle.changes,
+    items,
+    changes,
     app: bundle.app,
     version: bundle.version,
     config: {
@@ -220,7 +227,7 @@ async function rewriteOutput(
       app: bundle.app,
       version: bundle.version,
       date: bundle.generatedAt.slice(0, 10),
-      items: shownItems(bundle, written.items),
+      items: written.items.filter((item) => item.title !== ""),
       genericLine: bundle.genericLine,
       securityLine: bundle.securityLine,
       credits: config.outputs.credits.changelog

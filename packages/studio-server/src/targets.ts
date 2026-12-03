@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import type { TargetPlugin } from "@justshipped/sdk";
-import { type LocatedBundle, readPublished, writePublished } from "./bundles";
+import { holdsSecret, type LocatedBundle, readPublished, writePublished } from "./bundles";
 import { HttpError } from "./errors";
 import type { Studio } from "./studio";
 
@@ -44,8 +44,13 @@ export async function planTarget(studio: Studio, { dir }: LocatedBundle, id: str
 export async function publishTarget(studio: Studio, { dir }: LocatedBundle, id: string) {
   const target = await resolveTarget(studio, dir, id);
   const result = await target.plugin.publish(studio.ctx(), { dir }, target.settings);
+  // A link or id shaped like a credential is dropped: it is neither stored nor shown.
+  const links = result.links.filter((link) => !holdsSecret(`${link.label}\n${link.url}`));
+  const ids = Object.fromEntries(
+    Object.entries(result.ids).filter(([key, value]) => !holdsSecret(`${key}\n${value}`)),
+  );
   const published = new Map(Object.entries(await readPublished(dir)));
-  published.set(id, { at: studio.now().toISOString(), links: result.links, ids: result.ids });
+  published.set(id, { at: studio.now().toISOString(), links, ids });
   await writePublished(dir, Object.fromEntries(published));
-  return result;
+  return { ...result, links, ids };
 }

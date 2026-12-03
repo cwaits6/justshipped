@@ -82,6 +82,37 @@ describe("targets", () => {
     });
   });
 
+  it("drops a link or id shaped like a secret from what is stored and shown", async () => {
+    const token = `ghp_${"a1B2".repeat(6)}`;
+    const plugin = {
+      ...draftsTarget().plugin,
+      publish: async () => ({
+        links: [
+          { label: "Draft", url: "https://pebble.example.com/drafts/7" },
+          { label: "Signed", url: `https://pebble.example.com/drafts/7?token=${token}` },
+        ],
+        ids: { bluesky: "draft-7", mastodon: token },
+      }),
+    };
+    studio = await testStudio({
+      plugins: [plugin],
+      configInput: {
+        targets: [{ plugin: "pebble-drafts", id: "drafts", token_env: "PEBBLE_DRAFTS_TOKEN" }],
+      },
+    });
+    const published = await studio.app.request(`${base}/targets/drafts/publish`, {
+      method: "POST",
+    });
+    const kept = {
+      links: [{ label: "Draft", url: "https://pebble.example.com/drafts/7" }],
+      ids: { bluesky: "draft-7" },
+    };
+    expect(await published.json()).toEqual(kept);
+    expect(JSON.parse(await readFile(join(studio.dir, "published.json"), "utf8"))).toEqual({
+      drafts: { at: "2026-03-03T08:00:00.000Z", ...kept },
+    });
+  });
+
   it("answers 404 for an unknown target and 400 for settings the plugin refuses", async () => {
     studio = await testStudio({
       plugins: [draftsTarget().plugin],

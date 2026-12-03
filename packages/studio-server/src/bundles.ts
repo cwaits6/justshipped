@@ -100,7 +100,20 @@ export async function listBundles(studio: Studio): Promise<BundleSummary[]> {
   return found.sort((a, b) => b.at - a.at).map((entry) => entry.summary);
 }
 
-/** The bundle's text files, keyed by bundle-relative path. Links and binary files are left out. */
+/** Whether text is shaped like a credential. Such text is never stored or sent to the browser. */
+export function holdsSecret(text: string): boolean {
+  try {
+    assertNoSecrets(text, "");
+    return false;
+  } catch {
+    return true;
+  }
+}
+
+/**
+ * The bundle's text files, keyed by bundle-relative path. Links, binary files, and files
+ * holding text shaped like a credential are left out.
+ */
 export async function textFiles(dir: string): Promise<Record<string, string>> {
   const files = new Map<string, string>();
   await walk(dir, "", async (key, path) => {
@@ -110,11 +123,14 @@ export async function textFiles(dir: string): Promise<Record<string, string>> {
     if ((await lstat(path)).size > MAX_TEXT_BYTES) return;
     const bytes = await readFile(path);
     if (bytes.includes(0)) return;
+    let text: string;
     try {
-      files.set(key, new TextDecoder("utf-8", { fatal: true }).decode(bytes));
+      text = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
     } catch {
       // Not text.
+      return;
     }
+    if (!holdsSecret(text)) files.set(key, text);
   });
   return Object.fromEntries([...files].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)));
 }
