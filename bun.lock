@@ -138,8 +138,30 @@
         "@types/picomatch": "4.0.3",
       },
     },
+    "plugins/source-gitlab": {
+      "name": "@justshipped/plugin-source-gitlab",
+      "version": "0.0.0",
+      "dependencies": {
+        "@justshipped/sdk": "workspace:*",
+        "picomatch": "4.0.7",
+        "zod": "4.6.7",
+      },
+      "devDependencies": {
+        "@justshipped/core": "workspace:*",
+        "@types/picomatch": "4.0.3",
+      },
+    },
     "plugins/target-github-release": {
       "name": "@justshipped/plugin-target-github-release",
+      "version": "0.0.0",
+      "dependencies": {
+        "@justshipped/core": "workspace:*",
+        "@justshipped/sdk": "workspace:*",
+        "zod": "4.6.7",
+      },
+    },
+    "plugins/target-gitlab-release": {
+      "name": "@justshipped/plugin-target-gitlab-release",
       "version": "0.0.0",
       "dependencies": {
         "@justshipped/core": "workspace:*",
@@ -213,7 +235,11 @@
 
     "@justshipped/plugin-source-github": ["@justshipped/plugin-source-github@workspace:plugins/source-github"],
 
+    "@justshipped/plugin-source-gitlab": ["@justshipped/plugin-source-gitlab@workspace:plugins/source-gitlab"],
+
     "@justshipped/plugin-target-github-release": ["@justshipped/plugin-target-github-release@workspace:plugins/target-github-release"],
+
+    "@justshipped/plugin-target-gitlab-release": ["@justshipped/plugin-target-gitlab-release@workspace:plugins/target-gitlab-release"],
 
     "@justshipped/sdk": ["@justshipped/sdk@workspace:packages/sdk"],
 
