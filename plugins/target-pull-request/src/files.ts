@@ -26,6 +26,10 @@ export function repoPath(value: string): string {
   if (/^[\\/]/.test(value) || /^[A-Za-z]:/.test(value)) {
     throw new Error(`Refusing an absolute path: ${shown}`);
   }
+  // Percent-encoded dots and slashes are refused too, in case a host decodes a path it is given.
+  if (/%(2e|2f|5c)/i.test(value)) {
+    throw new Error(`Refusing a path with a percent-encoded dot or slash: ${shown}`);
+  }
   const segments = value.split(/[\\/]/).filter((segment) => segment !== "" && segment !== ".");
   if (segments.includes("..")) throw new Error(`Refusing a path with a ".." segment: ${shown}`);
   if (segments.some((segment) => segment.toLowerCase() === ".git")) {

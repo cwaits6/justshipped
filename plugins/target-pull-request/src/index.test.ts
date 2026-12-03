@@ -33,6 +33,17 @@ describe("pullRequestTarget", () => {
     expect(() => parse({ repo: "pebble" })).toThrow();
     expect(() => parse({ token_env: "not a name" })).toThrow();
     expect(() => parse({ api_url: "file:///etc" })).toThrow();
+    // The token goes to api_url, so it must be https and carry nothing but a path.
+    expect(() => parse({ api_url: "http://git.pebble.example.com/api/v1" })).toThrow();
+    expect(() => parse({ api_url: "https://user:pass@git.pebble.example.com/api/v1" })).toThrow();
+    expect(() => parse({ api_url: "https://git.pebble.example.com/api/v1?x=" })).toThrow();
+    expect(() => parse({ api_url: "https://git.pebble.example.com/api/v1#x" })).toThrow();
+    expect(parse({ api_url: "https://git.pebble.example.com/api/v1" }).api_url).toBe(
+      "https://git.pebble.example.com/api/v1",
+    );
+    for (const repo of ["../pebble", "example/..", "./pebble", "example/pebble/.."]) {
+      expect(() => parse({ repo })).toThrow();
+    }
   });
 
   it("plans without a request or a token", async () => {
@@ -98,6 +109,7 @@ describe("pullRequestTarget", () => {
     const data = await fixture("github");
     const api = "https://api.github.com/repos/example/pebble";
     const host = recorder({
+      [`GET ${api}`]: { body: data.repo },
       [`GET ${api}/git/ref/heads/justshipped/1.4.0`]: { status: 404, body: {} },
       [`GET ${api}/git/ref/heads/site`]: { body: data.baseRef },
       [`GET ${api}/git/commits/1111111111111111111111111111111111111111`]: {
@@ -115,7 +127,22 @@ describe("pullRequestTarget", () => {
     );
     expect(String(error)).not.toContain("pebble-test-token");
     expect(logs.join("\n")).not.toContain("pebble-test-token");
-    expect(host.calls()).not.toContain(`GET ${api}`);
+    expect(host.calls()).not.toContain(`GET ${api}/git/ref/heads/main`);
+  });
+
+  it("never commits to the default branch, even with another base", async () => {
+    const data = await fixture("github");
+    const api = "https://api.github.com/repos/example/pebble";
+    const host = recorder({ [`GET ${api}`]: { body: data.repo } });
+    const dir = await pebbleBundle();
+    const { ctx } = testCtx(host.fetch, env);
+    await expect(
+      pullRequestTarget.publish(ctx, { dir }, parse({ base: "site", branch: "main" })),
+    ).rejects.toThrow(/default branch/);
+    await expect(
+      pullRequestTarget.publish(ctx, { dir }, parse({ branch: "main" })),
+    ).rejects.toThrow(/default branch/);
+    expect(host.calls()).toEqual([`GET ${api}`, `GET ${api}`]);
   });
 
   it("opens nothing when the base already has the files", async () => {

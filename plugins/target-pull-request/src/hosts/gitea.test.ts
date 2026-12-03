@@ -116,6 +116,31 @@ describe("Gitea", () => {
     expect(Object.keys(updates[0]?.body as object)).toEqual(["body"]);
   });
 
+  it("finds its own pull request when the repo setting differs in case", async () => {
+    const data = await fixture("gitea");
+    const api = "https://git.pebble.example.com/api/v1/repos/Example/Pebble";
+    const ref = "justshipped%2F1.4.0";
+    const host = recorder({
+      [`GET ${api}`]: { body: data.repo },
+      [`GET ${api}/branches/justshipped/1.4.0`]: { body: data.branch },
+      [`GET ${api}/contents/releases/1.4.0/changelog.md?ref=${ref}`]: {
+        body: { sha: blobSha(CHANGELOG) },
+      },
+      [`GET ${api}/contents/releases/1.4.0/release.json?ref=${ref}`]: {
+        body: { sha: blobSha(releaseJson()) },
+      },
+      [`GET ${api}/pulls?state=open&page=1&limit=50`]: { body: [data.pull] },
+      [`PATCH ${api}/pulls/12`]: { status: 201, body: data.pull },
+    });
+    const dir = await pebbleBundle();
+    const upper = pullRequestTarget.settings.parse({ ...settings, repo: "Example/Pebble" });
+
+    await pullRequestTarget.publish(testCtx(host.fetch, env).ctx, { dir }, upper);
+
+    expect(host.calls()).not.toContain(`POST ${api}/pulls`);
+    expect(host.sent("PATCH", `${api}/pulls/12`)).toHaveLength(1);
+  });
+
   it("makes no commit when the branch already has the same files", async () => {
     const data = await fixture("gitea");
     const ref = "justshipped%2F1.4.0";

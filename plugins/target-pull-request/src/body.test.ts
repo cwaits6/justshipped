@@ -51,6 +51,16 @@ describe("renderBody", () => {
   });
 });
 
+describe("renderBody and GitLab quick actions", () => {
+  it("keeps a changelog or title line from running as a quick action", () => {
+    const hostile = "/ready\n  /merge\n> /assign @pebblefan\n- a/b stays";
+    const body = renderBody(bundle(), hostile);
+    expect(body).not.toMatch(/^[ \t>]*\//m);
+    expect(body).toContain("\u200b/ready");
+    expect(body).toContain("- a/b stays");
+  });
+});
+
 describe("releaseTitle", () => {
   it("is one bounded line", () => {
     expect(releaseTitle(bundle())).toBe("docs: release notes for Pebble 1.4.0");

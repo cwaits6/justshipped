@@ -105,7 +105,8 @@ export function giteaAdapter(client: Client, repo: string): HostAdapter {
             pull.head?.ref === branch &&
             pull.base?.ref === base &&
             // A fork can have a branch of the same name; that pull request is someone else's.
-            (pull.head.repo?.full_name ?? repo) === repo,
+            // Gitea answers with the repository's own casing, which the setting may not match.
+            (pull.head.repo?.full_name ?? repo).toLowerCase() === repo.toLowerCase(),
         );
         if (found !== undefined) return toRef(found);
       }

@@ -17,9 +17,26 @@ import type { Client, HostAdapter, RepoFile } from "./hosts/types";
 const PullRequestTargetSettings = z.object({
   host: z.enum(["github", "gitlab", "gitea"]),
   /** `owner/name`; on GitLab the full project path, such as `group/subgroup/name`. */
-  repo: z.string().regex(/^[\w.-]+(\/[\w.-]+)+$/, "Expected owner/name"),
-  /** API root. Defaults to the public GitHub or GitLab API; a Gitea server must set it. */
-  api_url: z.url({ protocol: /^https?$/ }).optional(),
+  repo: z
+    .string()
+    .regex(/^[\w.-]+(\/[\w.-]+)+$/, "Expected owner/name")
+    .refine((repo) => repo.split("/").every((part) => !/^\.+$/.test(part)), {
+      message: "Expected owner/name without . or .. parts",
+    }),
+  /**
+   * API root. Defaults to the public GitHub or GitLab API; a Gitea server must set it. The token
+   * is sent there, so it must be https, with no credentials, query, or fragment.
+   */
+  api_url: z
+    .url({ protocol: /^https$/ })
+    .refine(
+      (value) => {
+        const url = new URL(value);
+        return url.username === "" && url.password === "" && url.search === "" && url.hash === "";
+      },
+      { message: "api_url must have no credentials, query, or fragment" },
+    )
+    .optional(),
   /** Name of the env var holding a token. Defaults to GITHUB_TOKEN, GITLAB_TOKEN or GITEA_TOKEN. */
   token_env: EnvVarName.optional(),
   /** Branch the pull request targets. Defaults to the repository's default branch. */
@@ -79,10 +96,18 @@ export const pullRequestTarget = defineTargetPlugin({
   async publish(ctx, bundle, settings) {
     // Everything local happens first, so a refused path or a missing token sends nothing.
     const prepared = await prepare(bundle, settings);
+    if (prepared.base === prepared.branch) {
+      throw new Error(`branch and base are both ${JSON.stringify(prepared.base)}`);
+    }
     const host = adapterFor(ctx, settings, prepared);
-    const base = prepared.base ?? branchName(await host.defaultBranch());
-    if (base === prepared.branch) {
-      throw new Error(`branch and base are both ${JSON.stringify(base)}`);
+    // The default branch is always looked up, so a branch setting that names it is refused
+    // even when the pull request targets another base.
+    const defaultBranch = branchName(await host.defaultBranch());
+    const base = prepared.base ?? defaultBranch;
+    if (prepared.branch === defaultBranch) {
+      throw new Error(
+        `branch ${JSON.stringify(prepared.branch)} is the default branch; the target only commits to its own branch`,
+      );
     }
 
     const result = await host.commit(prepared.branch, base, prepared.files, prepared.title);

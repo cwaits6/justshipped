@@ -98,5 +98,8 @@ function neutralise(value: string): string {
       .replace(/<(\/?)(details|summary|pre|script|style|textarea)/gi, "&lt;$1$2")
       // A zero-width space keeps `@name` from notifying anyone.
       .replace(/@(?=[A-Za-z0-9])/g, "@​")
+      // GitLab runs a line that starts with `/` as a quick action (`/ready`, `/merge`, `/assign`)
+      // when a description is created or edited; a zero-width space keeps it plain text.
+      .replace(/^([ \t>]*)\//gm, "$1\u200b/")
   );
 }

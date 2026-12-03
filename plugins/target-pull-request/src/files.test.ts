@@ -26,6 +26,9 @@ describe("repoPath", () => {
     "a\nb",
     ".",
     "./",
+    "%2e%2e/x",
+    "docs/%2E%2E%2Fx",
+    "docs%5c..%5cx",
   ])("refuses %j", (value) => {
     expect(() => repoPath(value)).toThrow();
   });
