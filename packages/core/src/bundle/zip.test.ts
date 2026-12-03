@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-import { mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { ReleaseBundle } from "@justshipped/sdk";
@@ -88,6 +88,28 @@ describe("zipBundle", () => {
 
   it("refuses a symlinked bundle folder", async () => {
     await symlink(dir, join(root, "alias"));
-    await expect(zipBundle(join(root, "alias"))).rejects.toThrow(/it is a symlink/);
+    await expect(zipBundle(join(root, "alias"))).rejects.toThrow(/folder on its path is a symlink/);
+  });
+
+  it("refuses a bundle folder below a linked folder inside the working directory", async () => {
+    const outside = join(root, "elsewhere");
+    await mkdir(outside);
+    await writeBundle(join(outside, "1.2.0"), bundle, files);
+    const checkout = join(root, "checkout");
+    await mkdir(checkout);
+    await symlink(outside, join(checkout, "bundles"));
+    const cwd = process.cwd();
+    process.chdir(checkout);
+    try {
+      await expect(zipBundle("bundles/1.2.0")).rejects.toThrow(/folder on its path is a symlink/);
+    } finally {
+      process.chdir(cwd);
+    }
+    expect(await readdir(outside)).toEqual(["1.2.0"]);
+  });
+
+  it("refuses a file named __proto__ rather than dropping it or zipping junk", async () => {
+    await writeFile(join(dir, "__proto__"), "odd");
+    await expect(zipBundle(dir)).rejects.toThrow(/"__proto__" is not a usable file name/);
   });
 });

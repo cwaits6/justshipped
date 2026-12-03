@@ -2,6 +2,7 @@
 import { lstat, readdir, readFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { zipSync } from "fflate";
+import { refuseLinkedFolder } from "./bundle";
 import { shownPath } from "./paths";
 
 /** The names `writeBundle` gives its `release.json` temp files. */
@@ -20,6 +21,8 @@ const FIXED_TIME = new Date(1980, 0, 1, 0, 0, 0);
  */
 export async function zipBundle(dir: string): Promise<Uint8Array> {
   const root = resolve(dir);
+  // Every folder from the working directory down, as `writeBundle` checks them.
+  await refuseLinkedFolder(dir);
   if ((await lstat(root)).isSymbolicLink()) {
     throw new Error(`Refusing bundle ${dir}: it is a symlink`);
   }
@@ -43,6 +46,9 @@ async function walk(root: string, prefix: string, files: Map<string, Uint8Array>
       await walk(root, key, files);
     } else if (entry.isFile()) {
       if (prefix === "" && TEMP_FILE.test(entry.name)) continue;
+      // Assigning `__proto__` on a plain object (here and in fflate) sets its prototype, so
+      // the file would be lost or the zip filled with junk; `writeBundle` refuses the name too.
+      if (key === "__proto__") throw new Error(`${shownPath(key)} is not a usable file name`);
       files.set(key, new Uint8Array(await readFile(join(root, key))));
     }
   }

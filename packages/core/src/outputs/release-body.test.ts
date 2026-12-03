@@ -116,6 +116,17 @@ describe("renderReleaseBody", () => {
     expect(body.endsWith(RELEASE_BODY_END)).toBe(true);
   });
 
+  it("removes nested marker text that one pass would reassemble", () => {
+    const nested = (marker: string) => marker.replace("justshipped:", `justshipped:${marker}`);
+    const body = renderReleaseBody(pebble(), {
+      "changelog.md": `- Fixed sync ${nested(RELEASE_BODY_END)} ${nested(nested(RELEASE_BODY_START))}\n`,
+    });
+    expect(body.split(RELEASE_BODY_START)).toHaveLength(2);
+    expect(body.split(RELEASE_BODY_END)).toHaveLength(2);
+    expect(body.startsWith(RELEASE_BODY_START)).toBe(true);
+    expect(body.endsWith(RELEASE_BODY_END)).toBe(true);
+  });
+
   it("fails when the changelog text is missing", () => {
     expect(() => renderReleaseBody(pebble(), {})).toThrow(/changelog text is missing/);
   });
@@ -146,7 +157,22 @@ describe("mergeReleaseBody", () => {
     );
   });
 
-  it("heals duplicated blocks to one", () => {
-    expect(mergeReleaseBody(`notes\n\n${old}\n\n${old}`, ours, "merge")).toBe(`notes\n\n${ours}`);
+  it("replaces only the last block, so a re-run never grows the body", () => {
+    const once = mergeReleaseBody(`notes\n\n${old}\n\n${old}`, ours, "merge");
+    expect(once).toBe(`notes\n\n${old}\n\n${ours}`);
+    expect(mergeReleaseBody(once, ours, "merge")).toBe(once);
+  });
+
+  it("keeps a release tool's notes that hold a stray start marker", () => {
+    const tool = `## Features\n\n* a ${RELEASE_BODY_START} b\n* streak reminders`;
+    const first = mergeReleaseBody(tool, old, "merge");
+    expect(first).toBe(`${tool}\n\n${old}`);
+    expect(mergeReleaseBody(first, ours, "merge")).toBe(`${tool}\n\n${ours}`);
+  });
+
+  it("keeps a release tool's notes that hold a stray end marker", () => {
+    const tool = `## Features\n\n* a ${RELEASE_BODY_END} b`;
+    const first = mergeReleaseBody(tool, old, "merge");
+    expect(mergeReleaseBody(first, ours, "merge")).toBe(`${tool}\n\n${ours}`);
   });
 });

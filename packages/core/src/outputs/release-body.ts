@@ -31,10 +31,7 @@ export function renderReleaseBody(
   const changelog = Object.hasOwn(texts, path) ? texts[path] : undefined;
   if (changelog === undefined) throw new Error("The bundle's changelog text is missing");
   // The changelog derives from collected text; a marker inside it would break re-runs.
-  const notes = withoutFrontMatter(changelog)
-    .replaceAll(RELEASE_BODY_START, "")
-    .replaceAll(RELEASE_BODY_END, "")
-    .trim();
+  const notes = withoutMarkers(withoutFrontMatter(changelog)).trim();
   const blocks = notes === "" ? [] : [notes];
   if (options.credits !== false) {
     const credits = renderCredits(
@@ -45,6 +42,19 @@ export function renderReleaseBody(
   }
   blocks.push(FOOTER);
   return `${RELEASE_BODY_START}\n${blocks.join("\n\n")}\n${RELEASE_BODY_END}`;
+}
+
+/**
+ * Removes marker text until none is left: one pass is not enough, since removing an inner
+ * marker from `<!-- justshipped:<!-- justshipped:end -->end -->` leaves a whole one.
+ */
+function withoutMarkers(text: string): string {
+  let current = text;
+  for (;;) {
+    const next = current.replaceAll(RELEASE_BODY_START, "").replaceAll(RELEASE_BODY_END, "");
+    if (next === current) return current;
+    current = next;
+  }
 }
 
 function withoutFrontMatter(markdown: string): string {
@@ -58,9 +68,11 @@ function withoutFrontMatter(markdown: string): string {
 
 /**
  * Puts our marker-wrapped body into a release's existing body. `replace` writes only ours.
- * `merge` replaces the marked span when there is one (first start marker to last end
- * marker, so a body damaged into duplicates heals to one), and otherwise appends ours
- * after the existing notes, which stay as they are.
+ * `merge` replaces our block when there is one, and otherwise appends ours after the
+ * existing notes, which stay as they are. Our block is taken as the last end marker and the
+ * last start marker before it: our own text never holds a marker, while a release tool's
+ * notes above it are collected text and may, so a stray start marker there can't make a
+ * re-run delete the notes between it and our block.
  */
 export function mergeReleaseBody(
   existing: string | null | undefined,
@@ -69,9 +81,9 @@ export function mergeReleaseBody(
 ): string {
   const current = existing ?? "";
   if (mode === "replace" || current.trim() === "") return ours;
-  const start = current.indexOf(RELEASE_BODY_START);
-  const end = start === -1 ? -1 : current.lastIndexOf(RELEASE_BODY_END);
-  if (start !== -1 && end > start) {
+  const end = current.lastIndexOf(RELEASE_BODY_END);
+  const start = end === -1 ? -1 : current.lastIndexOf(RELEASE_BODY_START, end);
+  if (start !== -1) {
     return current.slice(0, start) + ours + current.slice(end + RELEASE_BODY_END.length);
   }
   return `${current.trimEnd()}\n\n${ours}`;
