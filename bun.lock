@@ -184,6 +184,15 @@
         "zod": "4.6.7",
       },
     },
+    "plugins/target-folder": {
+      "name": "@justshipped/plugin-target-folder",
+      "version": "0.0.0",
+      "dependencies": {
+        "@justshipped/core": "workspace:*",
+        "@justshipped/sdk": "workspace:*",
+        "zod": "4.6.7",
+      },
+    },
     "plugins/target-gitea-release": {
       "name": "@justshipped/plugin-target-gitea-release",
       "version": "0.0.0",
@@ -247,6 +256,24 @@
       "name": "@justshipped/plugin-target-typefully",
       "version": "0.0.0",
       "dependencies": {
+        "@justshipped/sdk": "workspace:*",
+        "zod": "4.6.7",
+      },
+    },
+    "plugins/target-webhook": {
+      "name": "@justshipped/plugin-target-webhook",
+      "version": "0.0.0",
+      "dependencies": {
+        "@justshipped/core": "workspace:*",
+        "@justshipped/sdk": "workspace:*",
+        "zod": "4.6.7",
+      },
+    },
+    "plugins/target-zip": {
+      "name": "@justshipped/plugin-target-zip",
+      "version": "0.0.0",
+      "dependencies": {
+        "@justshipped/core": "workspace:*",
         "@justshipped/sdk": "workspace:*",
         "zod": "4.6.7",
       },
@@ -325,6 +352,8 @@
 
     "@justshipped/plugin-target-buffer": ["@justshipped/plugin-target-buffer@workspace:plugins/target-buffer"],
 
+    "@justshipped/plugin-target-folder": ["@justshipped/plugin-target-folder@workspace:plugins/target-folder"],
+
     "@justshipped/plugin-target-gitea-release": ["@justshipped/plugin-target-gitea-release@workspace:plugins/target-gitea-release"],
 
     "@justshipped/plugin-target-github-release": ["@justshipped/plugin-target-github-release@workspace:plugins/target-github-release"],
@@ -340,6 +369,10 @@
     "@justshipped/plugin-target-pull-request": ["@justshipped/plugin-target-pull-request@workspace:plugins/target-pull-request"],
 
     "@justshipped/plugin-target-typefully": ["@justshipped/plugin-target-typefully@workspace:plugins/target-typefully"],
+
+    "@justshipped/plugin-target-webhook": ["@justshipped/plugin-target-webhook@workspace:plugins/target-webhook"],
+
+    "@justshipped/plugin-target-zip": ["@justshipped/plugin-target-zip@workspace:plugins/target-zip"],
 
     "@justshipped/sdk": ["@justshipped/sdk@workspace:packages/sdk"],
 
