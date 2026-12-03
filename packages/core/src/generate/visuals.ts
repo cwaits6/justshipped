@@ -132,6 +132,26 @@ function jobOf(text: string): RenderJob {
   return { template, fields, width, height };
 }
 
+/**
+ * Whether a sidecar may name `template`. A template file is code the renderer runs, and a
+ * sidecar is a bundle file anyone editing the bundle (or its branch) can change, so a path is
+ * drawn only when the config lists it in `outputs.social.image_templates`. A plain id names one
+ * of the renderer's own templates.
+ */
+export function sidecarTemplateAllowed(config: Config, template: string): boolean {
+  const isPath = /[\\/]/.test(template) || /\.[jt]sx$/i.test(template);
+  return !isPath || config.outputs.social.image_templates.includes(template);
+}
+
+/** Refuses a job whose template is a file the config does not list. */
+export function checkSidecarTemplate(config: Config, job: RenderJob, sidecar: string): void {
+  if (!sidecarTemplateAllowed(config, job.template)) {
+    throw new Error(
+      `The sidecar ${sidecar} names the template ${JSON.stringify(job.template)}, which is neither a shipped template nor listed in outputs.social.image_templates.`,
+    );
+  }
+}
+
 async function renderOne(
   plugin: RendererPlugin,
   ctx: Ctx,
@@ -169,6 +189,7 @@ export async function renderPlanned(
     try {
       const text = input.sidecars[image.sidecarPath];
       const job = text === undefined ? image.job : jobOf(text);
+      checkSidecarTemplate(input.config, job, image.sidecarPath);
       files[image.path] = await renderOne(plugin, input.ctx, job, settings);
     } catch (error) {
       input.warn(`The image ${image.path} was not made: ${messageOf(error)}`);
@@ -253,6 +274,7 @@ export async function renderBundle(options: RenderBundleOptions): Promise<string
     } catch {
       throw new Error(`The sidecar ${sidecar} in ${dir} cannot be read as a render job.`);
     }
+    checkSidecarTemplate(options.config, job, sidecar);
     files[image] = await draw(image, job);
   }
   // A sidecar with no image yet, and none listed: any other JSON file is left alone.
@@ -265,6 +287,7 @@ export async function renderBundle(options: RenderBundleOptions): Promise<string
     } catch {
       continue;
     }
+    checkSidecarTemplate(options.config, job, sidecar);
     files[image] = await draw(image, job);
   }
   if (Object.keys(files).length > 0) await writeBundle(dir, bundle, files);

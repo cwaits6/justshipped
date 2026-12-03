@@ -14,7 +14,13 @@ import {
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { z } from "zod";
 import { readBundle, writeBundle } from "../bundle";
-import { planVisuals, renderBundle, renderPlanned, visualOutputs } from "./visuals";
+import {
+  planVisuals,
+  renderBundle,
+  renderPlanned,
+  sidecarTemplateAllowed,
+  visualOutputs,
+} from "./visuals";
 
 const ctx: Ctx = {
   cwd: "/repo",
@@ -174,6 +180,44 @@ describe("renderPlanned", () => {
   });
 });
 
+describe("sidecarTemplateAllowed", () => {
+  it("takes a template id, and a template file only when the config lists it", () => {
+    const config = Config.parse({
+      app: { name: "Pebble" },
+      outputs: { social: { image_templates: ["design/card.tsx"] } },
+    });
+    expect(sidecarTemplateAllowed(config, "feature-card")).toBe(true);
+    expect(sidecarTemplateAllowed(config, "design/card.tsx")).toBe(true);
+    expect(sidecarTemplateAllowed(config, "releases/1.2.0/evil.tsx")).toBe(false);
+    expect(sidecarTemplateAllowed(config, "evil.jsx")).toBe(false);
+    expect(sidecarTemplateAllowed(config, "../design/card.tsx")).toBe(false);
+    expect(sidecarTemplateAllowed(base.config, "design/card.tsx")).toBe(false);
+  });
+
+  it("leaves out a planned image whose edited sidecar names a template file the config does not list", async () => {
+    const { plugin, jobs } = fakeRenderer();
+    const warnings: string[] = [];
+    const planned = await planVisuals({
+      ...base,
+      channels: ["x"],
+      renderer: { plugin },
+      warn() {},
+    });
+    const edited = { ...planned.images[0]?.job, template: "releases/1.2.0/evil.tsx" };
+    const rendered = await renderPlanned({
+      planned,
+      sidecars: { "images/feature-card-1.json": JSON.stringify(edited) },
+      renderer: { plugin },
+      config: base.config,
+      ctx,
+      warn: (message) => warnings.push(message),
+    });
+    expect(rendered.files).toEqual({});
+    expect(jobs).toEqual([]);
+    expect(warnings[0]).toMatch(/neither a shipped template nor listed/);
+  });
+});
+
 describe("renderBundle", () => {
   const bundle: ReleaseBundle = {
     schemaVersion: 1,
@@ -261,6 +305,28 @@ describe("renderBundle", () => {
     const written = await renderBundle({ dir, renderer: { plugin }, config: base.config, ctx });
     expect(written).toEqual(["images/Card.PNG"]);
     expect(jobs).toHaveLength(1);
+  });
+
+  it("refuses a sidecar, listed or loose, that names a template file the config does not list", async () => {
+    const evil = JSON.stringify({
+      template: "releases/1.2.0/evil.tsx",
+      fields: { title: "x" },
+      width: 1080,
+      height: 1080,
+    });
+    for (const [name, files] of [
+      ["listed-evil", { "images/feature-card-1.json": evil }],
+      ["loose-evil", { "images/feature-card-1.json": sidecar("ok"), "extra/new.json": evil }],
+    ] as const) {
+      const dir = join(root, name);
+      await writeBundle(dir, bundle, { "changelog.md": "## New\n", ...files });
+      const { plugin, jobs } = fakeRenderer();
+      await expect(
+        renderBundle({ dir, renderer: { plugin }, config: base.config, ctx }),
+      ).rejects.toThrow(/names the template "releases\/1\.2\.0\/evil\.tsx"/);
+      expect(jobs.map((job) => job.template)).not.toContain("releases/1.2.0/evil.tsx");
+      expect(existsSync(join(dir, "images/feature-card-1.png"))).toBe(false);
+    }
   });
 
   it("fails on a sidecar that is not a render job, and writes nothing", async () => {

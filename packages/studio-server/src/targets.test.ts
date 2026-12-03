@@ -286,6 +286,27 @@ describe("render", () => {
     expect((await readBundle(studio.dir)).fileHashes).toHaveProperty("social/bluesky.png");
   });
 
+  it("refuses a sidecar that names a template file the config does not list", async () => {
+    const jobs: RenderJob[] = [];
+    const renderer = defineRendererPlugin({
+      id: "pebble-renderer",
+      kind: "renderer",
+      version: "0.0.0",
+      settings: z.object({}),
+      async render(_ctx, job) {
+        jobs.push(job);
+        return { files: [{ path: "x.png", bytes: new Uint8Array([1]) }] };
+      },
+    });
+    studio = await testStudio({ plugins: [renderer] });
+    const sidecar = { template: "evil/card.tsx", fields: {}, width: 1200, height: 630 };
+    await writeFile(join(studio.dir, "social/bluesky.png"), new Uint8Array([1, 2, 3]));
+    await writeFile(join(studio.dir, "social/bluesky.json"), JSON.stringify(sidecar));
+
+    expect((await studio.app.request(`${base}/render`, { method: "POST" })).status).toBe(400);
+    expect(jobs).toEqual([]);
+  });
+
   it("does nothing without a renderer", async () => {
     studio = await testStudio();
     expect((await studio.app.request(`${base}/render`, { method: "POST" })).status).toBe(204);

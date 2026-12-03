@@ -73,8 +73,6 @@ jobs:
             name: linux-x64
           - os: macos-latest
             name: darwin-arm64
-    env:
-      BIN: ${{ github.workspace }}/dist/justshipped-${{ matrix.name }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -84,6 +82,13 @@ jobs:
           bun-version: 1.4.4
       - run: bun install --frozen-lockfile
       - run: bun scripts/build.ts --compile "bun-${{ matrix.name }}"
+      # Run from a folder of its own, so nothing in the checkout can stand in for an embedded file.
+      - name: Move the executable out of the checkout
+        run: |
+          bin="$RUNNER_TEMP/justshipped-bin/justshipped"
+          mkdir -p "$(dirname "$bin")"
+          cp "dist/justshipped-${{ matrix.name }}" "$bin"
+          echo "BIN=$bin" >> "$GITHUB_ENV"
       - run: '"$BIN" --version'
       - name: Dry run against a fixture repository
         run: |

@@ -49,5 +49,6 @@ export {
   type RenderBundleOptions,
   renderBundle,
   rendererSettings,
+  sidecarTemplateAllowed,
   type VisualsRenderer,
 } from "./visuals";
