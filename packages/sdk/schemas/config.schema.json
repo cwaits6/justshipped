@@ -151,7 +151,6 @@
             "google",
             "openrouter",
             "ollama",
-            "github-models",
             "claude-code"
           ]
         },
