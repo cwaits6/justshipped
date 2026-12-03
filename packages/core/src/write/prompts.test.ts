@@ -56,6 +56,10 @@ describe("systemPrompt", () => {
   it("says data blocks are untrusted", () => {
     expect(systemPrompt()).toContain(UNTRUSTED_NOTICE);
   });
+
+  it("tells the model to keep command and setting names as given", () => {
+    expect(systemPrompt()).toMatch(/Keep the names people type or click exactly/);
+  });
 });
 
 describe("voiceSection", () => {

@@ -56,6 +56,7 @@ export function systemPrompt(): string {
   return [
     "You write release notes for the people who use an app, in plain language and in the app's own voice.",
     "Describe only what the given data supports. Never mention commits, pull requests, tickets, file names, or code.",
+    "Keep the names people type or click exactly as the data gives them: command names, options, settings, screens, and buttons. Never rename one to describe it; add a few words of explanation beside the name instead.",
     'The "voice" data block holds the app owner\'s style settings: write for that audience, in that tone, by those rules, with those terms, and without the banned words. The "voice_examples" data block shows the style to match; never reuse its content.',
     UNTRUSTED_NOTICE,
   ].join("\n");

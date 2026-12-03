@@ -36,6 +36,19 @@ export interface PreviewCommentOptions {
   files?: Readonly<Record<string, string>>;
 }
 
+type Bucket = "public" | "internal" | "folded" | "security" | "excluded";
+
+/**
+ * The one count a change falls in, so the counts add up to the number of changes. An excluded
+ * change keeps its audience, and a security change is also public, so order matters.
+ */
+function bucket(change: ReleaseBundle["changes"][number]): Bucket {
+  if (change.classification.excluded) return "excluded";
+  if (change.classification.security) return "security";
+  if (change.classification.audience !== "public") return "internal";
+  return change.folded ? "folded" : "public";
+}
+
 /**
  * The sticky preview comment for the release PR. Text from the bundle is written from commit
  * and PR text, so it is untrusted: it cannot forge the marker or the checklist, close a
@@ -59,11 +72,11 @@ export function renderPreviewComment(
     `## Release preview: ${inline(bundle.app)} ${inline(bundle.version)}${bundle.prerelease ? " (pre-release)" : ""}`,
     [
       `**${changes.length}** changes became **${bundle.items.length}** items:`,
-      `${count((c) => c.classification.audience === "public")} public,`,
-      `${count((c) => c.classification.audience === "internal")} internal,`,
-      `${count((c) => c.folded)} folded,`,
-      `${count((c) => c.classification.security)} security,`,
-      `${count((c) => c.classification.excluded)} excluded.`,
+      `${count((c) => bucket(c) === "public")} public,`,
+      `${count((c) => bucket(c) === "internal")} internal,`,
+      `${count((c) => bucket(c) === "folded")} folded,`,
+      `${count((c) => bucket(c) === "security")} security,`,
+      `${count((c) => bucket(c) === "excluded")} excluded.`,
     ].join(" "),
   ];
 

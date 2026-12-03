@@ -76,7 +76,7 @@ describe("renderPreviewComment", () => {
   it("starts with the marker and shows every section", () => {
     expect(body.startsWith(`${PREVIEW_MARKER}\n`)).toBe(true);
     expect(body).toContain(
-      "**5** changes became **1** items: 4 public, 1 internal, 1 folded, 1 security, 1 excluded.",
+      "**5** changes became **1** items: 1 public, 1 internal, 1 folded, 1 security, 1 excluded.",
     );
     expect(body).toContain("### Changelog\n\n## Pebble 1.2.0\n\n- Streak reminders");
     expect(body).toContain(
