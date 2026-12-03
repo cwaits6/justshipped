@@ -13,7 +13,7 @@ export interface Logger {
 
 export interface Ctx {
   logger: Logger;
-  /** The fetch to use for every request, so tests can inject a recording one. It does not retry: handle 429 and other failures yourself. */
+  /** The fetch to use for every request, so tests can inject a recording one. It retries a 429 (any method) or a 503 (GET, HEAD, PUT, DELETE, OPTIONS only) up to three times, honoring `Retry-After` (waits over a minute are not made: the response comes back), and a network error for GET, HEAD, PUT, DELETE and OPTIONS. A streamed body is never sent twice. */
   fetch: typeof fetch;
   /** Reads an env var by name. Values must never be logged or written to a bundle. */
   env(name: string): string | undefined;

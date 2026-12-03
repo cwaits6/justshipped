@@ -11,6 +11,7 @@ import {
   PUBLISHED_JSON,
   publishTargets,
   repoOf,
+  retryingFetch,
   type TargetOutcome,
 } from "@justshipped/core";
 import { type CommandResult, exitCodeOf, type GenerateEnv, messageOf, printable } from "./generate";
@@ -103,7 +104,7 @@ export async function publishCommand(
       plan: values.plan === true,
       ctx: {
         cwd: env.cwd,
-        fetch: env.fetch,
+        fetch: retryingFetch(env.fetch),
         env: env.getEnv,
         signal: new AbortController().signal,
         logger: { debug() {}, info() {}, warn, error: warn },

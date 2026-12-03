@@ -282,7 +282,7 @@ describe("postiz target", () => {
     await expect(target.publish(ctx, { dir }, target.settings.parse({ channels }))).rejects.toThrow(
       /still rate limiting/,
     );
-    expect(sleeps).toEqual([1000, 1000, 1000]);
+    expect(sleeps).toEqual([1000]);
   });
 
   it("names the env var, never the key, when the key is missing or rejected", async () => {

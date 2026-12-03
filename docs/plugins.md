@@ -34,7 +34,7 @@ interface PluginBase<S extends z.ZodType> {
 
 interface Ctx {
   logger: Logger; // debug, info, warn, error
-  /** The fetch to use for every request, so tests can inject a recording one. It does not retry: handle 429 and other failures yourself. */
+  /** The fetch to use for every request, so tests can inject a recording one. It retries a 429 (any method) or a 503 (GET, HEAD, PUT, DELETE, OPTIONS only) up to three times, honoring `Retry-After` (waits over a minute are not made: the response comes back), and a network error for GET, HEAD, PUT, DELETE and OPTIONS. A streamed body is never sent twice. */
   fetch: typeof fetch;
   /** Reads an env var by name. Values must never be logged or written to a bundle. */
   env(name: string): string | undefined;
@@ -82,7 +82,7 @@ interface TargetPlugin<S> extends PluginBase<S> {
 Rules every plugin follows:
 
 - **Web-standard APIs and `node:` built-ins only**, so it runs on Node 22+ and on Bun.
-- **Use `ctx.fetch`**, never the global `fetch`: it is what tests replace. It does not retry, so handle a `429` (and its `Retry-After`) yourself where a service rate-limits.
+- **Use `ctx.fetch`**, never the global `fetch`: it is what tests replace, and it retries a `429` (any method) or a `503` (idempotent methods only) up to three times, waiting as long as `Retry-After` says (or backing off with jitter when it says nothing). A wait over a minute is not made: the `429` comes back to you, to report or to wait out yourself. A network error is retried only for GET, HEAD, PUT, DELETE and OPTIONS, and a request with a streamed body is never retried. Don't add a retry loop of your own on top for the same cases: the attempts multiply.
 - **Secrets by name.** A setting ending in `_env` holds the name of an environment variable; read the value with `ctx.env(name)` and never log it, return it, or write it anywhere.
 - **Collected text is untrusted.** Never execute it or build a command or path from it.
 - **`plan` sends nothing that changes anything.** It only says what `publish` would do.

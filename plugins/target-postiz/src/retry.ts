@@ -3,7 +3,12 @@ import type { Ctx } from "@justshipped/sdk";
 
 export type Sleep = (ms: number, signal: AbortSignal) => Promise<void>;
 
-const MAX_RETRIES = 3;
+/**
+ * `ctx.fetch` already retries a 429 up to three times for waits of up to a minute, so a 429 that
+ * reaches this loop is one it gave up on. One more try, after a wait of up to MAX_WAIT_MS, covers a
+ * longer `Retry-After` without multiplying the attempts.
+ */
+const MAX_RETRIES = 1;
 const DEFAULT_WAIT_MS = 1_000;
 /** A longer wait than this fails the run with the wait named, rather than holding a CI job open. */
 const MAX_WAIT_MS = 5 * 60_000;
@@ -40,7 +45,7 @@ export async function discard(response: Response): Promise<void> {
   await response.body?.cancel().catch(() => undefined);
 }
 
-/** `ctx.fetch` that waits out a 429 for as long as `Retry-After` says, a bounded number of times. */
+/** `ctx.fetch` that waits out a 429 `ctx.fetch` gave up on, for as long as `Retry-After` says, once. */
 export async function fetchWithRetry(
   ctx: Ctx,
   sleep: Sleep,
@@ -53,7 +58,7 @@ export async function fetchWithRetry(
     if (response.status !== 429) return response;
     await discard(response);
     if (attempt >= MAX_RETRIES) {
-      throw new Error(`${service} is still rate limiting after ${MAX_RETRIES} retries`);
+      throw new Error(`${service} is still rate limiting after retrying`);
     }
     const wait = retryAfterMs(response.headers.get("retry-after"), Date.now());
     if (wait > MAX_WAIT_MS) {

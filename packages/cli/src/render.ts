@@ -8,6 +8,7 @@ import {
   loadConfig,
   newestBundle,
   renderBundle,
+  retryingFetch,
 } from "@justshipped/core";
 import {
   type CommandResult,
@@ -86,7 +87,7 @@ export async function renderCommand(
       config,
       ctx: {
         cwd: env.cwd,
-        fetch: env.fetch,
+        fetch: retryingFetch(env.fetch),
         env: env.getEnv,
         signal: new AbortController().signal,
         logger: { debug() {}, info() {}, warn, error: warn },

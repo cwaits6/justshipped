@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import { resolve } from "node:path";
-import type { LoadPlugin, ModelDefaults } from "@justshipped/core";
+import { type LoadPlugin, type ModelDefaults, retryingFetch } from "@justshipped/core";
 import type {
   Config,
   Ctx,
@@ -87,13 +87,16 @@ export function createStudio(options: StudioOptions): Studio {
     generatorVersion: options.generatorVersion ?? "0.0.0",
     gitEnv: options.gitEnv,
     bundleDir: () => resolve(studio.cwd, studio.config.outputs.bundle_dir),
-    ctx: () => ({
-      cwd: studio.cwd,
-      fetch: studio.fetch,
-      env,
-      signal: new AbortController().signal,
-      logger: { debug() {}, info() {}, warn() {}, error() {} },
-    }),
+    ctx: () => {
+      const signal = new AbortController().signal;
+      return {
+        cwd: studio.cwd,
+        fetch: retryingFetch(studio.fetch, { signal }),
+        env,
+        signal,
+        logger: { debug() {}, info() {}, warn() {}, error() {} },
+      };
+    },
     exclusive<T>(work: () => Promise<T>): Promise<T> {
       const run = queue.then(work, work);
       queue = run.catch(() => {});

@@ -14,6 +14,7 @@ import {
   type LoadedConfig,
   loadConfig,
   ModelConfigError,
+  retryingFetch,
   selectModel,
 } from "@justshipped/core";
 import { DEFAULT_MODELS } from "@justshipped/plugin-model-ai-sdk";
@@ -61,7 +62,7 @@ const PROBES: DoctorProbes = {
       {
         logger: { debug: silent, info: silent, warn: silent, error: silent },
         // A render never fetches: the renderer refuses anything but data URLs.
-        fetch: globalThis.fetch,
+        fetch: retryingFetch(globalThis.fetch),
         env: () => undefined,
         cwd,
         signal: controller.signal,
