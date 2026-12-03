@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Ctx } from "@justshipped/sdk";
@@ -117,15 +117,22 @@ const settings = (existing: Record<string, string> = {}) =>
   });
 
 interface Bulk {
-  bulk: { state: string; posts: { networks: Record<string, { text: string }> }[] };
+  bulk: { state: string; posts: { accounts: { id: string }[] }[] };
 }
+
+const TEXT_OF: Record<string, string> = { "acc-x": TEXT.x, "acc-li": TEXT.linkedin };
 
 function server(
   options: {
     states?: Record<string, string | number>;
     job?: (payload: unknown) => unknown;
     jobPayload?: unknown;
-    listed?: boolean;
+    /** false: a created draft never shows up in the list; 2: each creation shows up twice. */
+    listed?: boolean | 2;
+    /** Drafts per page of the post list; all on one page when absent. */
+    perPage?: number;
+    /** An older draft with the same text is already there, listed first. */
+    twin?: boolean;
   } = {},
 ) {
   return recorder((request, earlier) => {
@@ -140,14 +147,32 @@ function server(
     }
     if (route === `GET ${ROOT}/posts`) {
       expect(request.url.searchParams.get("state")).toBe("draft");
-      const account = request.url.searchParams.get("account_ids[]");
-      const created = earlier.findLast((r) => r.path === `${ROOT}/posts/schedule`)?.body as Bulk;
-      const text = Object.values(created.bulk.posts[0]?.networks ?? {})[0]?.text;
-      const posts = [
-        { id: "other", text: "An older draft" },
-        { id: `draft-${account}`, text },
+      const account = request.url.searchParams.get("account_ids[]") ?? "";
+      const text = TEXT_OF[account];
+      const posts: { id: string; text: string | undefined; account_id: string }[] = [
+        { id: "other", text: "An older draft", account_id: account },
       ];
-      return { posts: options.listed === false ? [] : posts };
+      if (options.twin) posts.unshift({ id: `older-${account}`, text, account_id: account });
+      const made = earlier.filter(
+        (r) =>
+          r.path === `${ROOT}/posts/schedule` &&
+          (r.body as Bulk).bulk.posts[0]?.accounts[0]?.id === account,
+      ).length;
+      const copies = options.listed === false ? 0 : options.listed === 2 ? 2 : 1;
+      for (let n = 0; n < made * copies; n++) {
+        posts.push({
+          id: n === 0 ? `draft-${account}` : `draft-${account}-${n}`,
+          text,
+          account_id: account,
+        });
+      }
+      const size = options.perPage ?? posts.length;
+      const page = Number(request.url.searchParams.get("page") ?? 0);
+      return {
+        posts: posts.slice(page * size, (page + 1) * size),
+        page,
+        total_pages: Math.max(1, Math.ceil(posts.length / size)),
+      };
     }
     if (request.method === "GET" && request.path.startsWith(`${ROOT}/posts/`)) {
       const id = request.path.slice(`${ROOT}/posts/`.length);
@@ -185,9 +210,11 @@ describe("publer target", () => {
 
     expect(calls(api.requests)).toEqual([
       `POST ${ROOT}/media`,
+      `GET ${ROOT}/posts`,
       `POST ${ROOT}/posts/schedule`,
       `GET ${ROOT}/job_status/job-1`,
       `GET ${ROOT}/job_status/job-1`,
+      `GET ${ROOT}/posts`,
       `GET ${ROOT}/posts`,
       `POST ${ROOT}/posts/schedule`,
       `GET ${ROOT}/job_status/job-2`,
@@ -196,7 +223,7 @@ describe("publer target", () => {
     ]);
     expectDraftsOnly(api.requests);
     expect(api.requests[0]?.body).toEqual({ form: ["file"] });
-    expect(api.requests[1]?.body).toEqual({
+    expect(api.requests[2]?.body).toEqual({
       bulk: {
         state: "draft",
         posts: [
@@ -209,7 +236,7 @@ describe("publer target", () => {
         ],
       },
     });
-    expect(api.requests[5]?.body).toEqual({
+    expect(api.requests[7]?.body).toEqual({
       bulk: {
         state: "draft",
         posts: [
@@ -250,8 +277,9 @@ describe("publer target", () => {
       settings({ linkedin: "gone" }),
     );
 
-    expect(calls(api.requests).slice(-5)).toEqual([
+    expect(calls(api.requests).slice(-6)).toEqual([
       `GET ${ROOT}/posts/gone`,
+      `GET ${ROOT}/posts`,
       `POST ${ROOT}/posts/schedule`,
       `GET ${ROOT}/job_status/job-2`,
       `GET ${ROOT}/job_status/job-2`,
@@ -282,6 +310,59 @@ describe("publer target", () => {
     );
   });
 
+  it("reads the documented data.result.payload job shape, for failures and success", async () => {
+    const documented = (payload: unknown) => ({
+      success: true,
+      data: { status: "complete", result: { status: "complete", payload, plan: {} } },
+    });
+    const rejected = server({ jobPayload: { failures: { "acc-x": "rejected" } }, job: documented });
+    await expect(target.publish(context(rejected.fetch).ctx, { dir }, settings())).rejects.toThrow(
+      "Publer could not create the draft",
+    );
+    // The rejection is reported, not passed over for a draft lookup.
+    expect(calls(rejected.requests).at(-1)).toBe(`GET ${ROOT}/job_status/job-1`);
+
+    const failed = server({
+      job: () => ({ data: { status: "complete", result: { status: "failed", payload: {} } } }),
+    });
+    await expect(target.publish(context(failed.fetch).ctx, { dir }, settings())).rejects.toThrow(
+      "Publer could not create the draft",
+    );
+
+    const fine = server({ jobPayload: { failures: {}, posts: [{ id: 77 }] }, job: documented });
+    const result = await target.publish(context(fine.fetch).ctx, { dir }, settings());
+    expect(result.ids).toEqual({ x: "77", linkedin: "77" });
+    expectDraftsOnly(fine.requests);
+  });
+
+  it("finds the new draft on a later page of the post list", async () => {
+    const api = server({ perPage: 1 });
+    const result = await target.publish(context(api.fetch).ctx, { dir }, settings());
+    expect(result.ids).toEqual({ x: "draft-acc-x", linkedin: "draft-acc-li" });
+    const pages = api.requests
+      .filter((r) => r.path === `${ROOT}/posts`)
+      .map((r) => r.url.searchParams.get("page"));
+    // Per channel: one page before the draft exists, two after.
+    expect(pages).toEqual(["0", "0", "1", "0", "0", "1"]);
+    expectDraftsOnly(api.requests);
+  });
+
+  it("never takes an older draft with the same text for the new one", async () => {
+    const api = server({ twin: true, perPage: 2 });
+    const result = await target.publish(context(api.fetch).ctx, { dir }, settings());
+    expect(result.ids).toEqual({ x: "draft-acc-x", linkedin: "draft-acc-li" });
+    expectDraftsOnly(api.requests);
+  });
+
+  it("keeps no id when two new drafts share the text", async () => {
+    const api = server({ listed: 2 });
+    const { ctx, lines } = context(api.fetch);
+    const result = await target.publish(ctx, { dir }, settings());
+    expect(result.ids).toEqual({});
+    expect(lines.join("\n")).toContain("its id could not be found");
+    expectDraftsOnly(api.requests);
+  });
+
   it("rejects an api_url or ids that could leak the key or change the path", () => {
     const parse = (over: Record<string, unknown>) =>
       target.settings.safeParse({ workspace_id: "ws-1", ...over }).success;
@@ -296,7 +377,8 @@ describe("publer target", () => {
   it("uses the post id from the job result when there is one", async () => {
     const api = server({ jobPayload: { failures: {}, posts: [{ id: 501 }] } });
     const result = await target.publish(context(api.fetch).ctx, { dir }, settings());
-    expect(calls(api.requests)).not.toContain(`GET ${ROOT}/posts`);
+    // Only the list read before each draft is created; none is needed after.
+    expect(calls(api.requests).filter((c) => c === `GET ${ROOT}/posts`)).toHaveLength(2);
     expectDraftsOnly(api.requests);
     expect(result.ids).toEqual({ x: "501", linkedin: "501" });
   });
@@ -337,5 +419,35 @@ describe("publer target", () => {
     const plan = await target.plan(context(api.fetch).ctx, { dir }, settings({ x: "p-1" }));
     expect(plan.actions).toEqual(["Update draft p-1 for x", "Create draft for linkedin"]);
     expect(api.requests).toEqual([]);
+  });
+
+  it("refuses a file or folder in the bundle that links outside it", async () => {
+    const outside = await mkdtemp(join(tmpdir(), "justshipped-outside-"));
+    try {
+      await writeFile(join(outside, "private.md"), "private\n");
+      await writeFile(join(outside, "private.png"), new Uint8Array([1]));
+      await writeFile(join(outside, "release.json"), "{}");
+      await symlink(join(outside, "private.md"), join(dir, "social/linked.md"));
+      await symlink(outside, join(dir, "linked"));
+      for (const social of [
+        { channel: "x", path: "social/linked.md", images: [] },
+        { channel: "x", path: "social/x.md", images: ["linked/private.png"] },
+        { channel: "x", path: "linked/private.md", images: [] },
+      ]) {
+        await writeBundle([social]);
+        const api = server();
+        await expect(target.publish(context(api.fetch).ctx, { dir }, settings())).rejects.toThrow(
+          "leads outside the bundle",
+        );
+        expect(api.requests).toEqual([]);
+      }
+      await rm(join(dir, "release.json"));
+      await symlink(join(outside, "release.json"), join(dir, "release.json"));
+      await expect(
+        target.publish(context(server().fetch).ctx, { dir }, settings()),
+      ).rejects.toThrow("leads outside the bundle");
+    } finally {
+      await rm(outside, { recursive: true, force: true });
+    }
   });
 });

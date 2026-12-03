@@ -33,17 +33,29 @@ const JobFields = z.object({
   payload: z.unknown().optional(),
   result: z.unknown().optional(),
 });
+/** The documented job result: `data.result` holds its own `status` and a `payload`. */
+const JobResult = z.object({ status: z.string().optional(), payload: z.unknown().optional() });
 /**
- * Publer wraps some responses in `data` and not others, and its docs name the finished
- * job's details both `payload` and `result`.
+ * Publer wraps some responses in `data` and not others. The documented finished job is
+ * `data.result.payload`; a flat `payload`, or a `result` that is itself the payload, is read too.
  */
 const JobResponse = JobFields.extend({ data: JobFields.optional() }).transform((r) => {
   const merged = { ...r, ...r.data };
+  const nested = JobResult.safeParse(merged.result);
+  if (isRecord(merged.result) && nested.success && "payload" in merged.result) {
+    const failed = nested.data.status === "failed" ? "failed" : merged.status;
+    return { ...merged, status: failed, payload: nested.data.payload };
+  }
   return { ...merged, payload: merged.payload ?? merged.result };
 });
 const PostList = z.object({
-  posts: z.array(z.object({ id: Id, text: z.string().optional() })).default([]),
+  posts: z
+    .array(z.object({ id: Id, text: z.string().nullish(), account_id: Id.nullish() }))
+    .default([]),
+  total_pages: z.coerce.number().int().nonnegative().optional(),
 });
+/** A bound on draft-list pages read, so a miscounting server cannot keep the run looping. */
+const MAX_LIST_PAGES = 50;
 
 const POLL_ATTEMPTS = 30;
 const POLL_DELAY_MS = 2000;
@@ -163,6 +175,9 @@ async function createDraft(
   const mediaIds: string[] = [];
   for (const image of post.images) mediaIds.push(await upload(send, image));
   const network = post.channel === "x" ? "twitter" : post.channel;
+  // Publer's job does not reliably name the post it made, so the drafts that already carry
+  // this text are noted first: the new draft is the one that was not there before.
+  const before = new Set((await draftsWithText(send, account, post.text)).map((p) => p.id));
 
   const res = await send(
     "POST",
@@ -177,11 +192,31 @@ async function createDraft(
   const fromJob = postIdIn(payload);
   if (fromJob !== undefined) return fromJob;
 
-  const query = new URLSearchParams({ state: "draft" });
-  query.append("account_ids[]", account);
-  const list = await send("GET", `/posts?${query}`);
-  if (!list.ok) throw failure("GET", "/posts", list);
-  return PostList.parse(await list.json()).posts.find((p) => p.text?.trim() === post.text)?.id;
+  const added = (await draftsWithText(send, account, post.text)).filter((p) => !before.has(p.id));
+  // Two new drafts with the same text cannot be told apart: keep neither rather than guess.
+  return added.length === 1 ? added[0]?.id : undefined;
+}
+
+/** Every draft of `account` whose text is `text`, across all pages of Publer's post list. */
+async function draftsWithText(
+  send: Send,
+  account: string,
+  text: string,
+): Promise<{ id: string }[]> {
+  const found: { id: string }[] = [];
+  for (let page = 0; page < MAX_LIST_PAGES; page++) {
+    const query = new URLSearchParams({ state: "draft", page: String(page) });
+    query.append("account_ids[]", account);
+    const res = await send("GET", `/posts?${query}`);
+    if (!res.ok) throw failure("GET", "/posts", res);
+    const list = PostList.parse(await res.json());
+    for (const p of list.posts) {
+      const sameAccount = p.account_id == null || p.account_id === account;
+      if (sameAccount && p.text?.trim() === text) found.push({ id: p.id });
+    }
+    if (list.posts.length === 0 || page + 1 >= (list.total_pages ?? 1)) break;
+  }
+  return found;
 }
 
 async function waitForJob(ctx: Ctx, send: Send, sleep: Sleep, jobId: string): Promise<unknown> {
