@@ -22,7 +22,10 @@ import { publishTargets, type TargetOutcome } from "./publish";
 export const GITHUB_RELEASE_TARGET = "github-release";
 
 export interface ShipOptions extends FlowOptions {
-  /** The target plugins available; the GitHub Release target must be one of them. */
+  /**
+   * The target plugins available; the GitHub Release target must be one of them. Every target
+   * the config lists runs after it.
+   */
   targets: readonly TargetPlugin[];
 }
 
@@ -46,7 +49,8 @@ export type ShipResult =
 /**
  * The ship step: for a published release (or a single-shot event), take the bundle from the
  * bundle branch exactly as it is there, or generate it when there is no branch, write the
- * Release body and attach the zip through the GitHub Release target, then delete the branch.
+ * Release body and attach the zip through the GitHub Release target, run every other
+ * configured target, then delete the branch.
  */
 export async function ship(options: ShipOptions): Promise<ShipResult> {
   const { cwd } = options;
@@ -125,7 +129,15 @@ export async function ship(options: ShipOptions): Promise<ShipResult> {
     config,
     configFile: loaded.file ?? "config",
     targets: options.targets,
-    ids: [GITHUB_RELEASE_TARGET],
+    // The Release first, then every other configured target: a re-run after a failure is safe,
+    // because each target finds what it already made through `published.json`.
+    ids: [
+      GITHUB_RELEASE_TARGET,
+      ...config.targets
+        .map((target) => target.id ?? target.plugin)
+        .filter((id) => id !== GITHUB_RELEASE_TARGET),
+    ],
+    loadPlugin: options.loadPlugin,
     plan: false,
     ctx,
     defaults: { [GITHUB_RELEASE_TARGET]: githubReleaseDefaults(config, repo, apiUrl) },

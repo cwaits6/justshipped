@@ -14,14 +14,8 @@ import {
   repoOf,
   type TargetOutcome,
 } from "@justshipped/core";
-import {
-  type CommandResult,
-  exitCodeOf,
-  type GenerateEnv,
-  messageOf,
-  printable,
-  TARGETS,
-} from "./generate";
+import { type CommandResult, exitCodeOf, type GenerateEnv, messageOf, printable } from "./generate";
+import { TARGETS, thirdPartyLoader } from "./registry";
 import { style } from "./style";
 
 const OPTIONS = {
@@ -46,7 +40,8 @@ Options:
   --json             Print one JSON object on stdout
   -h, --help         Show this help
 
-After a publish, ${PUBLISHED_JSON} in the bundle records each target's links.
+After a publish, ${PUBLISHED_JSON} in the bundle records each target's links and ids.
+A later run hands those ids back to the target, so it updates what it made.
 `;
 
 export async function publishCommand(
@@ -118,6 +113,7 @@ export async function publishCommand(
         [GITHUB_RELEASE_TARGET]: githubReleaseDefaults(config, repo, env.getEnv("GITHUB_API_URL")),
       },
       now: env.now,
+      loadPlugin: thirdPartyLoader(env.cwd),
     });
   } catch (error) {
     const failedResult = fail(exitCodeOf(error), messageOf(error));

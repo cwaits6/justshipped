@@ -5,6 +5,12 @@ const KIND_ORDER = ItemKind.options;
 // Must recognize exactly what source-git's parseMessage does; a test there binds the two.
 const CONVENTIONAL_PREFIX = /^[A-Za-z][\w-]*(?:\([^()\r\n]+\))?!?: (?=\S)/;
 
+const TICKET_ID = /^ticket:/;
+
+function isShown({ classification: c }: Change): boolean {
+  return !c.security && !c.embargoed && !c.excluded;
+}
+
 export interface Grouped {
   /** Every change, with `itemId` set on those that became an item. */
   changes: Change[];
@@ -13,13 +19,14 @@ export interface Grouped {
 
 /**
  * Grouping without AI: one item per public change that is listed on its own (not folded,
- * security, or excluded). Ordered by importance, then by `ItemKind`'s order; ties keep the
+ * security, or excluded). A ticket never makes an item of its own: it joins the item of the
+ * first listed change it links to, so a feature is not listed twice. Ordered by importance, then by `ItemKind`'s order; ties keep the
  * order the changes were collected in.
  */
 export function groupWithoutAi(changes: readonly Change[]): Grouped {
   const items: Item[] = [];
   const grouped = changes.map((change): Change => {
-    if (!isListed(change)) return change;
+    if (TICKET_ID.test(change.id) || !isListed(change)) return change;
     const { classification: c } = change;
     const item: Item = {
       id: `item:${change.id}`,
@@ -33,8 +40,20 @@ export function groupWithoutAi(changes: readonly Change[]): Grouped {
     items.push(item);
     return { ...change, itemId: item.id };
   });
+  // A ticket describes a change that is already listed: it joins that change's item.
+  const itemOf = new Map(
+    grouped.flatMap((c) => (c.itemId === undefined ? [] : [[c.id, c.itemId]])),
+  );
+  const withTickets = grouped.map((change): Change => {
+    if (!TICKET_ID.test(change.id) || !isShown(change)) return change;
+    const itemId = change.linked.map((id) => itemOf.get(id)).find((id) => id !== undefined);
+    const item = items.find((candidate) => candidate.id === itemId);
+    if (item === undefined) return change;
+    item.changeIds.push(change.id);
+    return { ...change, itemId: item.id };
+  });
   items.sort(compareItems);
-  return { changes: grouped, items };
+  return { changes: withTickets, items };
 }
 
 /** Importance first, highest on top, then `ItemKind`'s order. */

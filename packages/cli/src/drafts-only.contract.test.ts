@@ -1,0 +1,347 @@
+// SPDX-License-Identifier: Apache-2.0
+import { readdirSync } from "node:fs";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import { writeBundle } from "@justshipped/core";
+import type { Ctx, ReleaseBundle, TargetPlugin } from "@justshipped/sdk";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+
+/**
+ * The drafts-only contract. Scheduler targets are found by reading `plugins/`, so a new one
+ * is held to it without being listed here: every target is a scheduler unless it is named
+ * below, and a scheduler with no recorded service fails the suite.
+ */
+const PLUGINS = fileURLToPath(new URL("../../../plugins/", import.meta.url));
+const NOT_SCHEDULERS = new Set([
+  "folder",
+  "zip",
+  "webhook",
+  "pull-request",
+  "github-release",
+  "gitlab-release",
+  "gitea-release",
+]);
+const KEY = "pebble-test-key-value";
+const CHANNELS = ["x", "bluesky"];
+
+interface Sent {
+  method: string;
+  url: URL;
+  /** The parsed JSON body, or `undefined` for none or one that is not JSON. */
+  body: unknown;
+}
+
+interface Service {
+  settings: Record<string, unknown>;
+  keyEnv: string;
+  /** The only origin a request may go to. */
+  origin: string;
+  /** Every write the service may be sent, as `METHOD /path`. Anything else fails. */
+  writes: RegExp[];
+  /** Body keys that publish or schedule on this service, besides the common ones. */
+  forbidden?: string[];
+  /** What a write must carry to be saved as a draft; services with no such field need none. */
+  isDraft?: (sent: Sent) => boolean;
+  respond: (sent: Sent, next: () => number) => unknown;
+}
+
+/** Keys that publish, schedule or queue a post on some service, compared without `_` or case. */
+const FORBIDDEN = [
+  "schedule",
+  "scheduled",
+  "schedulenow",
+  "scheduledat",
+  "scheduleat",
+  "publishat",
+  "publishnow",
+  "publishedat",
+  "planat",
+  "dueat",
+  "queue",
+  "now",
+  "sharenow",
+  "autopublish",
+];
+
+const at = (value: unknown, ...path: string[]): unknown =>
+  path.reduce<unknown>(
+    (current, key) =>
+      typeof current === "object" && current !== null
+        ? (current as Record<string, unknown>)[key]
+        : undefined,
+    value,
+  );
+
+const SERVICES: Record<string, Service> = {
+  buffer: {
+    settings: { channels: { x: "buffer-x", bluesky: "buffer-bluesky" } },
+    keyEnv: "BUFFER_API_KEY",
+    origin: "https://api.buffer.com",
+    writes: [/^POST \/$/],
+    isDraft: (sent) =>
+      at(sent.body, "variables", "input", "saveToDraft") === true &&
+      /^mutation \w+\(\$input: \w+!\) \{\s*(createPost|editPost)\(input: \$input\)/.test(
+        String(at(sent.body, "query")),
+      ),
+    respond(sent, next) {
+      const field = String(at(sent.body, "query")).includes("editPost") ? "editPost" : "createPost";
+      const id = at(sent.body, "variables", "input", "id") ?? `b${next()}`;
+      return { data: { [field]: { __typename: "PostActionSuccess", post: { id } } } };
+    },
+  },
+  mixpost: {
+    settings: {
+      host: "https://mixpost.pebble.example.com/mixpost",
+      workspace: "ws1",
+      channels: { x: "1", bluesky: "2" },
+    },
+    keyEnv: "MIXPOST_API_KEY",
+    origin: "https://mixpost.pebble.example.com",
+    writes: [/^POST \/mixpost\/api\/ws1\/posts$/, /^PUT \/mixpost\/api\/ws1\/posts\/[\w-]+$/],
+    // With a date and time, Mixpost schedules.
+    forbidden: ["date", "time"],
+    respond: (sent, next) => (sent.method === "POST" ? { uuid: `m${next()}` } : {}),
+  },
+  postiz: {
+    settings: { channels: { x: "int-x", bluesky: "int-bluesky" } },
+    keyEnv: "POSTIZ_API_KEY",
+    origin: "https://api.postiz.com",
+    writes: [/^POST \/public\/v1\/posts$/],
+    isDraft: (sent) => at(sent.body, "type") === "draft",
+    respond(sent, next) {
+      if (sent.method === "GET") {
+        return CHANNELS.map((channel) => ({ id: `int-${channel}`, identifier: channel }));
+      }
+      const posts = at(sent.body, "posts") as { integration: { id: string }; value: object[] }[];
+      return posts.map((post) => ({
+        postId: at(post.value[0], "id") ?? `z${next()}`,
+        integration: post.integration.id,
+      }));
+    },
+  },
+  publer: {
+    settings: { workspace_id: "ws1", channels: { x: "acc-x", bluesky: "acc-bluesky" } },
+    keyEnv: "PUBLER_API_KEY",
+    origin: "https://app.publer.com",
+    // Publer creates drafts through its schedule endpoint; the body's state decides.
+    writes: [/^POST \/api\/v1\/posts\/schedule$/, /^PUT \/api\/v1\/posts\/[\w-]+$/],
+    isDraft: (sent) =>
+      sent.method === "PUT"
+        ? Object.keys(sent.body as object).join() === "post" &&
+          Object.keys(at(sent.body, "post") as object).join() === "text"
+        : at(sent.body, "bulk", "state") === "draft",
+    respond(sent, next) {
+      const path = sent.url.pathname;
+      if (sent.method === "POST") return { job_id: `j${next()}` };
+      if (sent.method === "PUT") return {};
+      if (path.includes("/job_status/")) {
+        return { status: "complete", payload: { posts: [{ id: `p${next()}` }] } };
+      }
+      return path.endsWith("/posts") ? { posts: [] } : { state: "draft" };
+    },
+  },
+  typefully: {
+    settings: { social_set_id: "set1", channels: { x: "x", bluesky: "bluesky" } },
+    keyEnv: "TYPEFULLY_API_KEY",
+    origin: "https://api.typefully.com",
+    writes: [
+      /^POST \/v2\/social-sets\/set1\/drafts$/,
+      /^PATCH \/v2\/social-sets\/set1\/drafts\/[\w-]+$/,
+    ],
+    respond(sent, next) {
+      const id = sent.method === "POST" ? `d${next()}` : sent.url.pathname.split("/").pop();
+      return { id, status: "draft", private_url: `https://typefully.com/?d=${id}` };
+    },
+  },
+};
+
+/** Every way the recorded requests could publish, schedule, or reach somewhere else. */
+function violations(service: Service, requests: readonly Sent[]): string[] {
+  const found: string[] = [];
+  const forbidden = new Set([...FORBIDDEN, ...(service.forbidden ?? [])]);
+  const normal = (key: string) => key.replace(/_/g, "").toLowerCase();
+  const scan = (value: unknown, where: string): void => {
+    if (Array.isArray(value)) {
+      for (const entry of value) scan(entry, where);
+    } else if (typeof value === "object" && value !== null) {
+      for (const [key, entry] of Object.entries(value)) {
+        if (forbidden.has(normal(key))) found.push(`${where}: the key ${key}`);
+        scan(entry, where);
+      }
+    }
+  };
+  for (const sent of requests) {
+    const name = `${sent.method} ${sent.url.pathname}`;
+    if (sent.url.origin !== service.origin) found.push(`${name}: sent to ${sent.url.origin}`);
+    for (const key of sent.url.searchParams.keys()) {
+      if (forbidden.has(normal(key))) found.push(`${name}: the query key ${key}`);
+    }
+    scan(sent.body, name);
+    if (sent.method === "GET") continue;
+    if (!service.writes.some((write) => write.test(name))) found.push(`${name}: not a draft write`);
+    if (sent.body === undefined) found.push(`${name}: a write with no JSON body`);
+    else if (service.isDraft?.(sent) === false) found.push(`${name}: not marked as a draft`);
+  }
+  return found;
+}
+
+async function discoverTargets(): Promise<TargetPlugin[]> {
+  const byId = new Map<string, TargetPlugin>();
+  for (const folder of readdirSync(PLUGINS).filter((name) => name.startsWith("target-"))) {
+    const module: Record<string, unknown> = await import(
+      pathToFileURL(join(PLUGINS, folder, "src/index.ts")).href
+    );
+    const targets = Object.values(module).filter(
+      (value): value is TargetPlugin =>
+        typeof value === "object" && value !== null && "kind" in value && value.kind === "target",
+    );
+    // A folder that exports no target would otherwise slip past every check below.
+    if (targets.length === 0) throw new Error(`plugins/${folder} exports no target plugin`);
+    for (const target of targets) byId.set(target.id, target);
+  }
+  return [...byId.values()];
+}
+
+const targets = await discoverTargets();
+const schedulers = targets.filter((target) => !NOT_SCHEDULERS.has(target.id));
+
+const bundle: ReleaseBundle = {
+  schemaVersion: 1,
+  app: "Pebble",
+  version: "1.2.0",
+  prerelease: false,
+  languages: ["en"],
+  range: { from: "v1.1.0", to: "v1.2.0" },
+  generatedAt: "2026-05-04T12:00:00.000Z",
+  generator: { name: "justshipped", version: "0.0.0" },
+  model: null,
+  changes: [],
+  items: [],
+  genericLine: null,
+  securityLine: null,
+  outputs: {
+    changelog: { path: "changelog.md" },
+    social: CHANNELS.map((channel) => ({ channel, path: `social/${channel}.md`, images: [] })),
+    images: [],
+  },
+  fileHashes: {},
+  overrides: [],
+};
+
+let dir: string;
+beforeAll(async () => {
+  dir = await mkdtemp(join(tmpdir(), "justshipped-drafts-only-"));
+  await writeBundle(dir, bundle, {
+    "changelog.md": "## New\n\n- Streak reminders\n",
+    "social/x.md": "Pebble 1.2.0 adds streak reminders. https://pebble.example.com\n",
+    "social/bluesky.md": "Streak reminders are here in Pebble 1.2.0.\n",
+  });
+});
+afterAll(async () => {
+  await rm(dir, { recursive: true, force: true });
+});
+
+function record(service: Service) {
+  const requests: Sent[] = [];
+  let count = 0;
+  const fetch = (async (input: string | URL | Request, init?: RequestInit) => {
+    let body: unknown;
+    try {
+      body = typeof init?.body === "string" ? JSON.parse(init.body) : undefined;
+    } catch {
+      body = undefined;
+    }
+    const sent: Sent = {
+      method: (init?.method ?? "GET").toUpperCase(),
+      url: new URL(input instanceof Request ? input.url : String(input)),
+      body,
+    };
+    requests.push(sent);
+    return Response.json(service.respond(sent, () => ++count));
+  }) as typeof globalThis.fetch;
+  const ctx: Ctx = {
+    cwd: dir,
+    fetch,
+    env: (name) => (name === service.keyEnv ? KEY : undefined),
+    signal: new AbortController().signal,
+    logger: { debug() {}, info() {}, warn() {}, error() {} },
+  };
+  return { ctx, requests };
+}
+
+describe("the drafts-only contract", () => {
+  it("finds every scheduler plugin, and each has a recorded service", () => {
+    const ids = schedulers.map((target) => target.id).sort();
+    expect(ids).toEqual(
+      expect.arrayContaining(["buffer", "mixpost", "postiz", "publer", "typefully"]),
+    );
+    expect(ids.filter((id) => !Object.hasOwn(SERVICES, id))).toEqual([]);
+    expect(targets.filter((target) => NOT_SCHEDULERS.has(target.id))).toHaveLength(
+      NOT_SCHEDULERS.size,
+    );
+  });
+
+  describe.each(schedulers.map((target) => [target.id, target] as const))("%s", (id, target) => {
+    const service = SERVICES[id] as Service;
+
+    it("says it makes drafts or posts that need approval", () => {
+      expect(target.capabilities.drafts || target.capabilities.approval).toBe(true);
+    });
+
+    it("plans without sending anything", async () => {
+      const { ctx, requests } = record(service);
+      const plan = await target.plan(ctx, { dir }, target.settings.parse(service.settings));
+      expect(plan.actions).toHaveLength(CHANNELS.length);
+      expect(requests).toEqual([]);
+    });
+
+    it("creates drafts, then updates them, with no request that could publish or schedule", async () => {
+      const { ctx, requests } = record(service);
+      const created = await target.publish(ctx, { dir }, target.settings.parse(service.settings));
+      expect(Object.keys(created.ids).sort()).toEqual([...CHANNELS].sort());
+      const creating = requests.splice(0);
+      expect(creating.some((sent) => sent.method !== "GET")).toBe(true);
+      expect(violations(service, creating)).toEqual([]);
+
+      const again = target.settings.parse({ ...service.settings, existing: created.ids });
+      const updated = await target.publish(ctx, { dir }, again);
+      expect(updated.ids).toEqual(created.ids);
+      expect(requests.some((sent) => sent.method !== "GET")).toBe(true);
+      expect(violations(service, requests)).toEqual([]);
+    });
+  });
+
+  it("fails a request that publishes, schedules, or goes elsewhere", () => {
+    const service = SERVICES.typefully as Service;
+    const drafts = "https://api.typefully.com/v2/social-sets/set1/drafts";
+    const sent = (method: string, url: string, body: unknown): Sent => ({
+      method,
+      url: new URL(url),
+      body,
+    });
+    const text = { platforms: { x: { enabled: true, posts: [{ text: "Pebble 1.2.0" }] } } };
+    expect(violations(service, [sent("POST", drafts, text)])).toEqual([]);
+    for (const bad of [
+      sent("POST", drafts, { ...text, publish_at: "now" }),
+      sent("POST", drafts, { ...text, options: [{ scheduledAt: "2026-05-05T09:00:00Z" }] }),
+      sent("POST", `${drafts}/d1/publish`, {}),
+      sent("POST", `${drafts}?schedule_now=1`, text),
+      sent("POST", "https://pebble.example.com/v2/social-sets/set1/drafts", text),
+      sent("DELETE", `${drafts}/d1`, undefined),
+    ]) {
+      expect(violations(service, [bad])).not.toEqual([]);
+    }
+    const publer = SERVICES.publer as Service;
+    const schedule = "https://app.publer.com/api/v1/posts/schedule";
+    expect(violations(publer, [sent("POST", schedule, { bulk: { state: "scheduled" } })])).toEqual([
+      "POST /api/v1/posts/schedule: not marked as a draft",
+    ]);
+    expect(
+      violations(SERVICES.buffer as Service, [
+        sent("POST", "https://api.buffer.com", { query: "", variables: { input: { text: "x" } } }),
+      ]),
+    ).not.toEqual([]);
+  });
+});

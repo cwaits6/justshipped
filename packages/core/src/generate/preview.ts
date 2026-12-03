@@ -40,6 +40,7 @@ export interface FlowOptions
     | "signal"
     | "warn"
     | "git"
+    | "loadPlugin"
   > {
   event: ReleaseEvent;
 }

@@ -12,7 +12,15 @@ const GitHubSourceSettings = z.object({
   /** Name of the env var holding a token. Unset or empty means unauthenticated requests. */
   token_env: z.string().min(1).default("GITHUB_TOKEN"),
   /** API root; a GitHub Enterprise server uses `https://<host>/api/v3`. */
-  api_url: z.url().default("https://api.github.com"),
+  api_url: z
+    .url()
+    .refine((value) => {
+      const url = new URL(value);
+      // The token is sent here. A bare `?` or `#` parses as no query or fragment, yet would
+      // swallow the API path appended to the address, so the characters themselves are refused.
+      return url.protocol === "https:" && !/[?#]/.test(value) && !url.username && !url.password;
+    }, "Expected an https API root with no query, fragment, or credentials")
+    .default("https://api.github.com"),
   /**
    * Globs relative to the repository root. When set, only commits touching a matching path are
    * looked up, and each pull request keeps only matching paths (monorepos).

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import { describe, expect, it } from "vitest";
 import type { GitRunner } from "../flow";
-import { originRepo, repoFromEnv } from "./origin";
+import { originRemote, originRepo, repoFromEnv } from "./origin";
 
 const remote =
   (url: string): GitRunner =>
@@ -27,6 +27,21 @@ describe("originRepo", () => {
 
   it("has no answer when there is no origin remote", async () => {
     expect(await originRepo(() => Promise.reject(new Error("No such remote")))).toBeUndefined();
+  });
+});
+
+describe("originRemote", () => {
+  it("keeps a path with subgroups, which is not an owner/name", async () => {
+    expect(await originRemote(remote("git@gitlab.com:example/apps/pebble.git"))).toEqual({
+      host: "gitlab.com",
+      path: "example/apps/pebble",
+    });
+    expect(await originRemote(remote("https://codeberg.org/example/pebble.git"))).toEqual({
+      host: "codeberg.org",
+      path: "example/pebble",
+      repo: "example/pebble",
+    });
+    expect(await originRemote(remote("https://gitlab.com/example/../pebble"))).toBeUndefined();
   });
 });
 

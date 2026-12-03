@@ -412,6 +412,9 @@ describe("githubReleaseTarget", () => {
       "https://api.github.com?x=1",
       "https://api.github.com#x",
       "https://user:pass@api.github.com",
+      "https://:pass@api.github.com",
+      "https://api.github.com?",
+      "https://api.github.com#",
       "file:///etc",
     ]) {
       expect(

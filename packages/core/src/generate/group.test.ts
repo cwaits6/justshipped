@@ -34,6 +34,26 @@ function change(
 }
 
 describe("groupWithoutAi", () => {
+  it("puts a ticket in the item of the change it links to, never in one of its own", () => {
+    const linked = (id: string, to: string[], rest: Partial<Change["classification"]> = {}) => ({
+      ...change(id, "Streak reminders", rest),
+      linked: to,
+    });
+    const { items, changes } = groupWithoutAi([
+      change("pr:github:12", "feat: add streak reminders", { kind: "new" }),
+      linked("ticket:linear:PEB-88", ["commit:abc", "pr:github:12"]),
+      linked("ticket:linear:PEB-90", ["pr:github:99"]),
+      linked("ticket:linear:PEB-91", ["pr:github:12"], { security: true }),
+    ]);
+    expect(items.map((item) => item.changeIds)).toEqual([["pr:github:12", "ticket:linear:PEB-88"]]);
+    expect(changes.map((c) => c.itemId)).toEqual([
+      "item:pr:github:12",
+      "item:pr:github:12",
+      undefined,
+      undefined,
+    ]);
+  });
+
   it("makes one item per listed public change, ordered by importance then kind", () => {
     const { items, changes } = groupWithoutAi([
       change("a", "fix: keep check-ins after a restart", { kind: "fixed" }),

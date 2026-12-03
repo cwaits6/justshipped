@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
+import { writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { Config, type Ctx, defineSourcePlugin } from "@justshipped/sdk";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { z } from "zod";
@@ -152,5 +154,213 @@ describe("generate with a GitHub source", () => {
     const pr = changes.find((change) => change.id === "pr:github:12");
     expect(items.some((item) => item.id === pr?.itemId)).toBe(true);
     expect(result.range.version).toBe(result.bundle.version);
+  });
+});
+
+describe("generate across forges and tickets", () => {
+  const NOW = new Date("2026-05-04T12:00:00.000Z");
+  let repo: FixtureRepo;
+  let realGit: GitRunner;
+  const seen: Record<string, unknown>[] = [];
+  const asked: { ref: string; changeId: string }[] = [];
+
+  const commit = (id: string, title: string, rest: object = {}) => ({
+    id,
+    source: "git",
+    title,
+    labels: [],
+    paths: [],
+    breaking: false,
+    linked: [],
+    hints: { prNumbers: [], ticketRefs: [] },
+    ...rest,
+  });
+  const gitSource = defineSourcePlugin({
+    id: "git",
+    kind: "source",
+    version: "0.0.0",
+    settings: z.object({ paths: z.array(z.string()).default([]) }),
+    async collect() {
+      return [
+        commit("commit:a1", "feat: add streak reminders (PEB-88)", { type: "feat" }),
+        commit("commit:b2", "fix: harden the login check, peb-89", {
+          type: "fix",
+          scope: "security",
+        }),
+        commit("commit:c3", "chore: read UTF-8 and OTHER-7 names", { type: "chore" }),
+      ];
+    },
+  });
+  const forge = (id: string) =>
+    defineSourcePlugin({
+      id,
+      kind: "source",
+      version: "0.0.0",
+      settings: z.looseObject({}),
+      async collect(_ctx, _range, settings) {
+        seen.push({ plugin: id, ...settings, paths: undefined });
+        return [];
+      },
+    });
+  const linear = defineSourcePlugin({
+    id: "linear",
+    kind: "source",
+    version: "0.0.0",
+    settings: z.object({ team: z.union([z.string(), z.array(z.string())]) }),
+    collect: async () => [],
+    async resolveTickets(
+      _ctx: Ctx,
+      refs: readonly { ref: string; changeId: string }[],
+      _settings: unknown,
+    ) {
+      asked.push(...refs);
+      return refs.map(({ ref, changeId }) =>
+        commit(`ticket:linear:${ref}`, `Ticket text of ${ref}`, {
+          source: "linear",
+          linked: [changeId],
+        }),
+      );
+    },
+  });
+
+  beforeAll(async () => {
+    repo = await buildFixtureRepo("squash-merge");
+    realGit = createGitRunner(repo.dir);
+  });
+  afterAll(async () => {
+    await repo.cleanup();
+  });
+
+  function run(origin: string | undefined, env: Record<string, string>, sources?: unknown[]) {
+    seen.length = 0;
+    asked.length = 0;
+    const git: GitRunner = (args) => {
+      if (args[0] !== "remote") return realGit(args);
+      return origin === undefined
+        ? Promise.reject(new Error("No such remote"))
+        : Promise.resolve(origin);
+    };
+    return generate({
+      cwd: repo.dir,
+      version: "1.1.0",
+      sources: [gitSource, forge("github"), forge("gitlab"), forge("gitea"), linear],
+      models: { plugins: [], defaults: {} },
+      noAi: true,
+      now: () => NOW,
+      generatorVersion: "0.0.0",
+      dryRun: true,
+      fresh: false,
+      fetch: () => Promise.reject(new Error("no network in tests")),
+      env: (name) => env[name],
+      warn() {},
+      git,
+      ...(sources === undefined ? {} : { configPath: writeConfig(sources) }),
+    });
+  }
+  function writeConfig(sources: unknown[]): string {
+    const path = join(repo.dir, "justshipped.test.json");
+    writeFileSync(path, JSON.stringify({ app: { name: "Pebble" }, sources }));
+    return path;
+  }
+
+  it.each([
+    [
+      "git@gitlab.com:example/apps/pebble.git",
+      { GITLAB_TOKEN: "placeholder" },
+      [{ plugin: "gitlab", project: "example/apps/pebble" }],
+    ],
+    [
+      "https://git.pebble.example.com/example/pebble.git",
+      {
+        GITLAB_TOKEN: "placeholder",
+        GITLAB_CI: "true",
+        CI_SERVER_HOST: "git.pebble.example.com",
+        CI_SERVER_URL: "https://git.pebble.example.com",
+        CI_PROJECT_PATH: "example/pebble",
+      },
+      [{ plugin: "gitlab", project: "example/pebble", host: "https://git.pebble.example.com" }],
+    ],
+    [
+      "https://codeberg.org/example/pebble.git",
+      { GITEA_TOKEN: "placeholder" },
+      [{ plugin: "gitea", repo: "example/pebble", host: "https://codeberg.org" }],
+    ],
+    [
+      "https://git.pebble.example.com/example/pebble.git",
+      {
+        GITEA_TOKEN: "placeholder",
+        FORGEJO_ACTIONS: "true",
+        GITHUB_REPOSITORY: "example/pebble",
+        GITHUB_SERVER_URL: "https://git.pebble.example.com",
+        GITHUB_TOKEN: "placeholder",
+      },
+      [{ plugin: "gitea", repo: "example/pebble", host: "https://git.pebble.example.com" }],
+    ],
+    // No token, or a host nothing vouches for: git alone, and no request.
+    ["git@gitlab.com:example/pebble.git", {}, []],
+    ["https://codeberg.org/example/pebble.git", { GITLAB_TOKEN: "placeholder" }, []],
+    [
+      "https://git.pebble.example.com/example/pebble.git",
+      { GITLAB_TOKEN: "placeholder", GITEA_TOKEN: "placeholder" },
+      [],
+    ],
+    [undefined, { GITLAB_TOKEN: "placeholder", GITEA_TOKEN: "placeholder" }, []],
+  ])("with no sources configured and origin %s, env %o", async (origin, env, expected) => {
+    await run(origin, env);
+    expect(JSON.parse(JSON.stringify(seen))).toEqual(expected);
+  });
+
+  it("fills in what a configured forge entry leaves out, and keeps what it sets", async () => {
+    await run("git@git.pebble.example.com:example/apps/pebble.git", {}, [
+      { plugin: "git" },
+      { plugin: "gitlab" },
+      { plugin: "gitlab", project: "example/other", host: "https://gitlab.pebble.example.com" },
+      { plugin: "gitea", repo: "example/pebble" },
+    ]);
+    expect(JSON.parse(JSON.stringify(seen))).toEqual([
+      { plugin: "gitlab", project: "example/apps/pebble", host: "https://git.pebble.example.com" },
+      { plugin: "gitlab", project: "example/other", host: "https://gitlab.pebble.example.com" },
+      { plugin: "gitea", repo: "example/pebble", host: "https://git.pebble.example.com" },
+    ]);
+  });
+
+  it("looks up the tickets the collected changes name, and hides a hidden change's ticket", async () => {
+    const result = await run(undefined, {}, [{ plugin: "git" }, { plugin: "linear", team: "PEB" }]);
+    expect(asked).toEqual([
+      { ref: "PEB-88", changeId: "commit:a1" },
+      { ref: "PEB-89", changeId: "commit:b2" },
+    ]);
+    const { changes, items } = result.bundle;
+    const byId = new Map(changes.map((change) => [change.id, change]));
+    const feature = byId.get("commit:a1");
+    const ticket = byId.get("ticket:linear:PEB-88");
+    expect(feature?.linked).toEqual(["ticket:linear:PEB-88"]);
+    expect(ticket?.itemId).toBe(feature?.itemId);
+    expect(items.find((item) => item.id === feature?.itemId)?.changeIds).toEqual([
+      "commit:a1",
+      "ticket:linear:PEB-88",
+    ]);
+    expect(items.some((item) => item.id.includes("ticket"))).toBe(false);
+
+    const fix = byId.get("commit:b2");
+    const hidden = byId.get("ticket:linear:PEB-89");
+    expect(fix?.classification.security).toBe(true);
+    expect(hidden?.classification).toMatchObject({
+      security: true,
+      decidedBy: "rule",
+      rule: "ticket-of-change",
+    });
+    expect(hidden?.folded).toBe(fix?.folded);
+    expect(hidden?.itemId).toBeUndefined();
+  });
+
+  it("reports a ticket lookup that fails as a source error", async () => {
+    const config = Config.parse({
+      sources: [{ plugin: "git" }, { plugin: "linear", team: "PEB" }],
+    });
+    const broken = { ...linear, resolveTickets: () => Promise.reject(new Error("tracker down")) };
+    await expect(
+      collect([gitSource, broken], config, range, ctx, "justshipped.config.yaml"),
+    ).rejects.toThrow(/Source "linear" could not look up tickets: tracker down/);
   });
 });

@@ -439,6 +439,37 @@ describe("preview and ship", () => {
     expect(w.github.uploads).toHaveLength(1);
   });
 
+  it("ships to every configured target after the Release, and keeps the branch when one fails", async () => {
+    const w = await world();
+    const ship = () =>
+      w.cli(["ship", "--event", w.shipEvent, "--event-name", "release", "--no-ai"]);
+    const out = join(w.root, "out");
+    const folder = `  - plugin: folder\n    path: ${JSON.stringify(out)}\n`;
+    // A folder inside the bundle is refused by the folder target.
+    const inside = "  - plugin: folder\n    id: inside\n    path: releases/1.2.0/copy\n";
+    const config = join(w.work, "justshipped.config.yaml");
+    await writeFile(config, CONFIG + folder + inside);
+    expect((await preview(w)).code).toBe(0);
+
+    const failed = await ship();
+    expect(failed.code).not.toBe(0);
+    expect(failed.stderr).toContain('Target "inside" failed');
+    expect(w.github.release.body).toContain("<!-- justshipped:start -->");
+    expect(existsSync(join(out, "changelog.md"))).toBe(true);
+    expect((await w.remote(["for-each-ref", "refs/heads/justshipped"])).trim()).not.toBe("");
+
+    await writeFile(config, CONFIG + folder);
+    const shipped = await ship();
+    expect(shipped.code).toBe(0);
+    expect(shipped.stdout).toContain(`Deleted ${BRANCH}`);
+    expect(w.github.uploads).toHaveLength(2);
+    const published = JSON.parse(
+      await readFile(join(w.work, "releases/1.2.0/published.json"), "utf8"),
+    );
+    expect(Object.keys(published.targets)).toEqual(["github-release", "folder"]);
+    expect((await w.remote(["for-each-ref", "refs/heads/justshipped"])).trim()).toBe("");
+  });
+
   it("does nothing, and exits 0, for an event that is not part of the flow", async () => {
     const w = await world();
     const plain = join(EVENTS, "pull_request.plain.json");

@@ -12,16 +12,8 @@ import {
 } from "@justshipped/core";
 import { DEFAULT_MODELS } from "@justshipped/plugin-model-ai-sdk";
 import pkg from "../package.json" with { type: "json" };
-import {
-  type CommandResult,
-  exitCodeOf,
-  type GenerateEnv,
-  MODELS,
-  messageOf,
-  printable,
-  SOURCES,
-  TARGETS,
-} from "./generate";
+import { type CommandResult, exitCodeOf, type GenerateEnv, messageOf, printable } from "./generate";
+import { MODELS, SOURCES, TARGETS, thirdPartyLoader } from "./registry";
 import { style } from "./style";
 
 const OPTIONS = {
@@ -60,8 +52,9 @@ const SHIP_HELP = `Usage: justshipped ship [options]
 
 For a published release, a release tag push, or a manual run: take the bundle
 from the justshipped/<version> branch (or generate it), write the Release body,
-attach the bundle zip, and delete the branch. Any other event does nothing and
-exits 0. The release must already exist: none is ever created.
+attach the bundle zip, run every other target in the config, and delete the
+branch. Scheduler targets only ever create drafts. Any other event does nothing
+and exits 0. The release must already exist: none is ever created.
 
 Options:
 ${SHARED_HELP}
@@ -128,6 +121,7 @@ async function prepare(
       version: values.version,
       event,
       sources: SOURCES,
+      loadPlugin: thirdPartyLoader(env.cwd),
       models: { plugins: env.models ?? MODELS, defaults: DEFAULT_MODELS },
       noAi: values["no-ai"] === true,
       now: env.now,
