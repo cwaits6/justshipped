@@ -14,7 +14,7 @@ export const DEFAULT_MODELS: Record<Provider, RoleModels> = {
   anthropic: { classify: "claude-haiku-5-5", write: "claude-sonnet-5-5" },
   // https://developers.openai.com/api/docs/models
   openai: { classify: "gpt-6-luna", write: "gpt-6.2-sol" },
-  // https://ai.google.dev/gemini-api/docs/models
+  // https://aistudio.google.com/docs/models
   // No Pro model is listed as stable (only a preview), so `write` is the strongest stable model.
   google: { classify: "gemini-3.5-flash-lite", write: "gemini-3.8-flash" },
   // https://openrouter.ai/anthropic

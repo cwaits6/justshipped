@@ -26,7 +26,7 @@ const AiSdkSettings = z.object({
   /** Name of the env var holding the key. Ollama needs none. */
   api_key_env: EnvVarName.optional(),
   /** With `openai`, any endpoint that serves the OpenAI Responses API. */
-  base_url: z.url().optional(),
+  base_url: z.url({ protocol: /^https?$/ }).optional(),
 });
 
 type AiSdkSettings = z.infer<typeof AiSdkSettings>;

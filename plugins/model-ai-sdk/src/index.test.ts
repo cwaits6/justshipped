@@ -205,6 +205,16 @@ describe("aiSdkModel", () => {
     expect(ollama.calls[0]?.url).toBe("http://ollama.pebble.example.com:11434/v1/chat/completions");
   });
 
+  it("accepts only http and https base URLs", () => {
+    const parse = (base_url: string) =>
+      aiSdkModel.settings.safeParse({ provider: "ollama", base_url }).success;
+
+    expect(parse("http://ollama.pebble.example.com:11434")).toBe(true);
+    expect(parse("https://ai.pebble.example.com/v1")).toBe(true);
+    expect(parse("file:///etc/pebble")).toBe(false);
+    expect(parse("ftp://ai.pebble.example.com")).toBe(false);
+  });
+
   it("passes ctx.signal through", async () => {
     const controller = new AbortController();
     const { ctx, calls } = harness(
