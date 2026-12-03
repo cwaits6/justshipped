@@ -25,6 +25,7 @@
         "@justshipped/core": "workspace:*",
         "@justshipped/plugin-model-agent-cli": "workspace:*",
         "@justshipped/plugin-model-ai-sdk": "workspace:*",
+        "@justshipped/plugin-renderer-playwright": "workspace:*",
         "@justshipped/plugin-renderer-satori": "workspace:*",
         "@justshipped/plugin-source-git": "workspace:*",
         "@justshipped/plugin-source-gitea": "workspace:*",
@@ -140,6 +141,17 @@
         "@openrouter/ai-sdk-provider": "3.1.0",
         "ai": "7.0.187",
         "zod": "4.6.7",
+      },
+    },
+    "plugins/renderer-playwright": {
+      "name": "@justshipped/plugin-renderer-playwright",
+      "version": "0.0.0",
+      "dependencies": {
+        "@justshipped/sdk": "workspace:*",
+        "zod": "4.6.7",
+      },
+      "optionalDependencies": {
+        "playwright-core": "1.65.2",
       },
     },
     "plugins/renderer-satori": {
@@ -377,6 +389,8 @@
     "@justshipped/plugin-model-agent-cli": ["@justshipped/plugin-model-agent-cli@workspace:plugins/model-agent-cli"],
 
     "@justshipped/plugin-model-ai-sdk": ["@justshipped/plugin-model-ai-sdk@workspace:plugins/model-ai-sdk"],
+
+    "@justshipped/plugin-renderer-playwright": ["@justshipped/plugin-renderer-playwright@workspace:plugins/renderer-playwright"],
 
     "@justshipped/plugin-renderer-satori": ["@justshipped/plugin-renderer-satori@workspace:plugins/renderer-satori"],
 

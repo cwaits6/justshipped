@@ -220,6 +220,7 @@ export interface RenderBundleOptions {
   renderer: VisualsRenderer;
   config: Config;
   ctx: Ctx;
+  warn?: ((message: string) => void) | undefined;
 }
 
 /**
@@ -227,7 +228,9 @@ export interface RenderBundleOptions {
  * may be missing, as it is in a bundle taken from the bundle branch: an image is one
  * `release.json` lists, a PNG in the folder, or any `.json` file that holds a render job.
  * The sidecar of an image the bundle lists or holds must be readable, and a template image
- * the bundle lists must have its PNG or its sidecar. Returns the bundle-relative paths written.
+ * the bundle lists must have its PNG or its sidecar. A screenshot has no sidecar (it would
+ * hold the capture itself), so a listed screenshot whose PNG is gone is taken off the list with
+ * a warning. Returns the bundle-relative paths written.
  */
 export async function renderBundle(options: RenderBundleOptions): Promise<string[]> {
   const { dir, renderer } = options;
@@ -235,11 +238,13 @@ export async function renderBundle(options: RenderBundleOptions): Promise<string
   // Keyed without case, as `writeBundle` compares paths: one image is never drawn under two names.
   const candidates = new Map<string, string>();
   const templates = new Set<string>();
+  const screenshots = new Set<string>();
   for (const image of bundle.outputs.images) {
     if (!/\.png$/i.test(image.path)) continue;
     const folded = image.path.toLowerCase();
     if (!candidates.has(folded)) candidates.set(folded, image.path);
     if (image.kind === "template") templates.add(folded);
+    else screenshots.add(folded);
   }
   const onDisk = new Set<string>();
   const loose: string[] = [];
@@ -252,6 +257,7 @@ export async function renderBundle(options: RenderBundleOptions): Promise<string
   });
   const settings = rendererSettings(renderer.plugin, options.config);
   const files: Record<string, Uint8Array<ArrayBuffer>> = {};
+  const lost = new Set<string>();
   const draw = (image: string, job: RenderJob) =>
     renderOne(renderer.plugin, options.ctx, job, settings).catch((error: unknown) => {
       throw new Error(`Rendering ${image} failed: ${messageOf(error)}`, { cause: error });
@@ -264,6 +270,12 @@ export async function renderBundle(options: RenderBundleOptions): Promise<string
       if (templates.has(folded) && !onDisk.has(folded)) {
         throw new Error(
           `The bundle in ${dir} lists the image ${image}, but neither it nor its sidecar ${sidecar} is there.`,
+        );
+      }
+      if (screenshots.has(folded) && !onDisk.has(folded)) {
+        lost.add(folded);
+        options.warn?.(
+          `The screenshot ${image} is not in the bundle (the bundle branch carries no images), so it was left out.`,
         );
       }
       continue;
@@ -290,7 +302,17 @@ export async function renderBundle(options: RenderBundleOptions): Promise<string
     checkSidecarTemplate(options.config, job, sidecar);
     files[image] = await draw(image, job);
   }
-  if (Object.keys(files).length > 0) await writeBundle(dir, bundle, files);
+  const kept =
+    lost.size === 0
+      ? bundle
+      : {
+          ...bundle,
+          outputs: {
+            ...bundle.outputs,
+            images: bundle.outputs.images.filter((image) => !lost.has(image.path.toLowerCase())),
+          },
+        };
+  if (Object.keys(files).length > 0 || lost.size > 0) await writeBundle(dir, kept, files);
   return Object.keys(files);
 }
 

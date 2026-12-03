@@ -74,7 +74,12 @@ const changes: Change[] = [
 ];
 const listedIds = ["commit:a", "commit:b", "commit:c", "commit:g"];
 
-type Group = { changeIds: string[]; kind: string; importance: number };
+type Group = {
+  changeIds: string[];
+  kind: string;
+  importance: number;
+  screenshot?: { route: string } | null;
+};
 
 async function run(groups: Group[], input: readonly Change[] = changes) {
   const fake = fakeModel(() => ({ object: { groups } }));
@@ -101,6 +106,25 @@ function expectExactlyOnce(result: {
 }
 
 describe("groupWithAi", () => {
+  it("carries a route the model names onto the item", async () => {
+    const result = await run([
+      {
+        changeIds: ["commit:a", "commit:c"],
+        kind: "new",
+        importance: 4,
+        screenshot: { route: "/streaks" },
+      },
+      { changeIds: ["commit:b"], kind: "fixed", importance: 2, screenshot: null },
+      { changeIds: ["commit:g"], kind: "improved", importance: 2 },
+    ]);
+    expect(result.items.map((item) => item.screenshot)).toEqual([
+      { route: "/streaks" },
+      undefined,
+      undefined,
+    ]);
+    expect(result.fake.calls[0]?.system).toContain('"screenshot"');
+  });
+
   it("groups listed public changes into items and sends nothing else", async () => {
     const result = await run([
       { changeIds: ["commit:a", "commit:c"], kind: "new", importance: 4 },

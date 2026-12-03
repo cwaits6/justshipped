@@ -1,0 +1,21 @@
+{
+  "name": "@justshipped/plugin-renderer-playwright",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Renderer plugin that captures screenshots of a preview deployment with Playwright.",
+  "license": "Apache-2.0",
+  "type": "module",
+  "exports": {
+    ".": {
+      "source": "./src/index.ts",
+      "default": "./src/index.ts"
+    }
+  },
+  "dependencies": {
+    "@justshipped/sdk": "workspace:*",
+    "zod": "4.6.7"
+  },
+  "optionalDependencies": {
+    "playwright-core": "1.65.2"
+  }
+}

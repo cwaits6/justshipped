@@ -144,7 +144,7 @@ export async function ship(options: ShipOptions): Promise<ShipResult> {
     // The bundle branch holds text only: the images are drawn again from their sidecars, so
     // the zip a target attaches is the whole bundle.
     if (options.renderer !== undefined) {
-      await renderBundle({ dir, renderer: options.renderer, config, ctx });
+      await renderBundle({ dir, renderer: options.renderer, config, ctx, warn: options.warn });
       bundle = await readBundle(dir);
     } else if (bundle.outputs.images.length > 0) {
       options.warn("No renderer is available, so the bundle ships without its images.");

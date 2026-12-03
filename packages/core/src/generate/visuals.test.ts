@@ -287,6 +287,38 @@ describe("renderBundle", () => {
     expect(jobs).toEqual([]);
   });
 
+  it("takes a listed screenshot whose PNG is gone off the list, with a warning", async () => {
+    const dir = join(root, "screenshots");
+    const listed: ReleaseBundle = {
+      ...bundle,
+      outputs: {
+        ...bundle.outputs,
+        social: [],
+        images: [
+          { path: "images/screenshot-1.png", kind: "screenshot" },
+          { path: "images/screenshot-2.png", kind: "screenshot" },
+        ],
+      },
+    };
+    await writeBundle(dir, listed, {
+      "changelog.md": "## New\n",
+      "images/screenshot-2.png": "shot",
+    });
+    const warnings: string[] = [];
+    const written = await renderBundle({
+      dir,
+      renderer: { plugin: fakeRenderer().plugin },
+      config: base.config,
+      ctx,
+      warn: (message) => void warnings.push(message),
+    });
+    expect(written).toEqual([]);
+    expect(warnings).toEqual([expect.stringContaining("images/screenshot-1.png")]);
+    const after = await readBundle(dir);
+    expect(after.outputs.images).toEqual([{ path: "images/screenshot-2.png", kind: "screenshot" }]);
+    expect(after.fileHashes).toHaveProperty("changelog.md");
+  });
+
   it("draws an image once when its listed name and its sidecar differ in case", async () => {
     const dir = join(root, "case");
     const listed: ReleaseBundle = {
