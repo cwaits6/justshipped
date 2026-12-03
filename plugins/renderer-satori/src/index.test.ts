@@ -1,0 +1,217 @@
+// SPDX-License-Identifier: Apache-2.0
+import { mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import type { Ctx } from "@justshipped/sdk";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { defaultTemplates, renderSidecar, satoriRenderer } from "./index";
+
+const noNetwork = (() => {
+  throw new Error("tests must not touch the network");
+}) as unknown as typeof fetch;
+
+function ctxAt(cwd: string): Ctx {
+  const quiet = () => {};
+  return {
+    logger: { debug: quiet, info: quiet, warn: quiet, error: quiet },
+    fetch: noNetwork,
+    env: () => undefined,
+    cwd,
+    signal: new AbortController().signal,
+  };
+}
+
+const PNG_SIGNATURE = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
+
+/** Width and height from the IHDR chunk, after checking the PNG signature. */
+function pngSize(bytes: Uint8Array): { width: number; height: number } {
+  expect(Array.from(bytes.subarray(0, 8))).toEqual(PNG_SIGNATURE);
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  return { width: view.getUint32(16), height: view.getUint32(20) };
+}
+
+const ONE_PIXEL =
+  "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGNgYPj/HwADAgH/eL9GtQAAAABJRU5ErkJggg==";
+
+const FIELDS: Record<string, Record<string, string>> = {
+  "feature-card": {
+    title: "Streaks that forgive a missed day",
+    summary: "Pebble now keeps your streak alive when you skip a single day.",
+    version: "v2.4.0",
+    app: "Pebble",
+  },
+  "release-summary": {
+    version: "Pebble 2.4",
+    item1: "Streaks that forgive a missed day",
+    item2: "Reminders that follow your time zone",
+    item3: "Faster sync on slow connections",
+  },
+  "screenshot-frame": { image: ONE_PIXEL, caption: "The new streak view" },
+};
+
+const CUSTOM_TEMPLATE = `// SPDX-License-Identifier: Apache-2.0
+type Props = { fields: Record<string, string>; brand: { colors: { ink: string; paper: string } } };
+export const meta = { id: "pebble-card", width: 400, height: 200, fields: ["title"] };
+const Title = ({ children }: { children?: unknown }) => <div style={{ display: "flex" }}>{children}</div>;
+export default ({ fields, brand }: Props) => (
+  <div style={{ width: "100%", height: "100%", display: "flex", backgroundColor: brand.colors.ink, color: brand.colors.paper }}>
+    <>
+      <Title>{fields.title}</Title>
+    </>
+  </div>
+);
+`;
+
+// The first render also compiles the WASM, which is slow on a busy machine.
+vi.setConfig({ testTimeout: 30_000 });
+
+let repo: string;
+let outside: string;
+
+beforeAll(async () => {
+  vi.stubGlobal("fetch", noNetwork);
+  outside = await mkdtemp(join(tmpdir(), "justshipped-outside-"));
+  repo = await mkdtemp(join(tmpdir(), "justshipped-repo-"));
+  await mkdir(join(repo, "templates"));
+  await writeFile(join(repo, "templates", "card.tsx"), CUSTOM_TEMPLATE);
+  await writeFile(join(outside, "outside.tsx"), CUSTOM_TEMPLATE);
+  await symlink(join(outside, "outside.tsx"), join(repo, "templates", "linked.tsx"));
+});
+
+afterAll(async () => {
+  vi.unstubAllGlobals();
+  await rm(repo, { recursive: true, force: true });
+  await rm(outside, { recursive: true, force: true });
+});
+
+describe("default templates", () => {
+  it("lists the three shipped templates with their sizes", () => {
+    expect(defaultTemplates().map(({ id, width, height }) => [id, width, height])).toEqual([
+      ["feature-card", 1080, 1080],
+      ["release-summary", 1200, 675],
+      ["screenshot-frame", 1280, 800],
+    ]);
+  });
+
+  for (const id of Object.keys(FIELDS)) {
+    it(`renders ${id} as a PNG of its own size`, async () => {
+      const meta = defaultTemplates().find((template) => template.id === id);
+      if (!meta) throw new Error(`no template ${id}`);
+      const { files } = await satoriRenderer.render(
+        ctxAt(repo),
+        { template: id, fields: FIELDS[id] ?? {}, width: meta.width, height: meta.height },
+        {},
+      );
+      expect(files).toHaveLength(1);
+      expect(files[0]?.path).toBe(`${id}.png`);
+      expect(pngSize(files[0]?.bytes as Uint8Array)).toEqual({
+        width: meta.width,
+        height: meta.height,
+      });
+    });
+  }
+
+  it("renders long titles, CJK, combining marks and emoji without failing", async () => {
+    const title = `${"Pebble remembers every habit you ever tracked ".repeat(12)}習慣を続けよう é 🎉🚀 ${"x".repeat(80)}`;
+    expect(title.length).toBeGreaterThan(600);
+    const { files } = await satoriRenderer.render(
+      ctxAt(repo),
+      {
+        template: "feature-card",
+        fields: { title, summary: "🎉 ".repeat(200), version: "v2.4.0 ✨", app: "Pebble 🪨" },
+        width: 1080,
+        height: 1080,
+      },
+      {},
+    );
+    expect(pngSize(files[0]?.bytes as Uint8Array)).toEqual({ width: 1080, height: 1080 });
+  });
+
+  it("refuses an image field that is not a data URL", async () => {
+    await expect(
+      satoriRenderer.render(
+        ctxAt(repo),
+        {
+          template: "screenshot-frame",
+          fields: { image: "https://pebble.example.com/shot.png" },
+          width: 1280,
+          height: 800,
+        },
+        {},
+      ),
+    ).rejects.toThrow(/data URLs/);
+  });
+
+  it("refuses a size that is not whole pixels", async () => {
+    await expect(
+      satoriRenderer.render(
+        ctxAt(repo),
+        { template: "feature-card", fields: {}, width: 0, height: 1080 },
+        {},
+      ),
+    ).rejects.toThrow(/Image size/);
+  });
+});
+
+describe("custom templates", () => {
+  const job = (template: string) => ({
+    template,
+    fields: { title: "Pebble" },
+    width: 400,
+    height: 200,
+  });
+
+  it("renders a template from the repository", async () => {
+    const { files } = await satoriRenderer.render(ctxAt(repo), job("templates/card.tsx"), {});
+    expect(files[0]?.path).toBe("pebble-card.png");
+    expect(pngSize(files[0]?.bytes as Uint8Array)).toEqual({ width: 400, height: 200 });
+  });
+
+  it("refuses a template outside the repository", async () => {
+    const render = (template: string) => satoriRenderer.render(ctxAt(repo), job(template), {});
+    await expect(render("../outside.tsx")).rejects.toThrow(/inside the repository/);
+    await expect(render("templates/../../outside.tsx")).rejects.toThrow(/inside the repository/);
+    await expect(render(join(outside, "outside.tsx"))).rejects.toThrow(/inside the repository/);
+    await expect(render("templates/linked.tsx")).rejects.toThrow(/inside the repository/);
+  });
+
+  it("names a template that does not exist or is not a template file", async () => {
+    const render = (template: string) => satoriRenderer.render(ctxAt(repo), job(template), {});
+    await expect(render("templates/missing.tsx")).rejects.toThrow(/not found/);
+    await expect(render("no-such-template")).rejects.toThrow(/Unknown template/);
+  });
+});
+
+describe("brand", () => {
+  const job = {
+    template: "feature-card",
+    fields: FIELDS["feature-card"] ?? {},
+    width: 1080,
+    height: 1080,
+  };
+
+  it("renders with an app's colors and logo", async () => {
+    await writeFile(
+      join(repo, "logo.svg"),
+      '<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8"/>',
+    );
+    const { files } = await satoriRenderer.render(ctxAt(repo), job, {
+      brand: { colors: { accent: "#ff8800", ink: "#000000" }, logo: "logo.svg" },
+    });
+    expect(pngSize(files[0]?.bytes as Uint8Array)).toEqual({ width: 1080, height: 1080 });
+  });
+
+  it("refuses a logo outside the repository", async () => {
+    await expect(
+      satoriRenderer.render(ctxAt(repo), job, { brand: { logo: "../logo.png" } }),
+    ).rejects.toThrow(/inside the repository/);
+  });
+
+  it("writes a sidecar whose brand hash follows the brand", async () => {
+    const plain = await renderSidecar(job);
+    expect(plain).toEqual({ ...job, brandHash: expect.stringMatching(/^[0-9a-f]{64}$/) });
+    expect((await renderSidecar(job)).brandHash).toBe(plain.brandHash);
+    const recolored = await renderSidecar(job, { brand: { colors: { accent: "#ff8800" } } });
+    expect(recolored.brandHash).not.toBe(plain.brandHash);
+  });
+});

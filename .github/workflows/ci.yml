@@ -82,6 +82,76 @@ jobs:
           "$GITHUB_WORKSPACE/dist/justshipped-linux-x64" generate --dry-run --no-ai
           test ! -e releases
 
+  install-script:
+    name: Install script and workflows
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: shellcheck action/install.sh action/install.test.sh
+      # Fake release folder, no network: a matching checksum installs, a mismatch is refused.
+      - run: sh action/install.test.sh
+      - name: binaries.yml only uploads to an existing release
+        run: |
+          if grep -nE 'gh release (create|edit|delete)|gh api|action-gh-release|create-release' .github/workflows/binaries.yml; then
+            echo "binaries.yml must not create, edit or publish a release" >&2
+            exit 1
+          fi
+          grep -q 'gh release upload' .github/workflows/binaries.yml
+      - name: actionlint
+        env:
+          ACTIONLINT_VERSION: 1.7.12
+          ACTIONLINT_SHA256: 8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8
+        run: |
+          file="actionlint_${ACTIONLINT_VERSION}_linux_amd64.tar.gz"
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/$file" "https://github.com/rhysd/actionlint/releases/download/v${ACTIONLINT_VERSION}/$file"
+          echo "$ACTIONLINT_SHA256  $RUNNER_TEMP/$file" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/$file" -C "$RUNNER_TEMP" actionlint
+          "$RUNNER_TEMP/actionlint" -color
+
+  action:
+    name: Action (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            target: bun-linux-x64
+          - os: macos-latest
+            target: bun-darwin-arm64
+          - os: windows-latest
+            target: bun-windows-x64
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: 1.4.4
+      - run: bun install --frozen-lockfile
+      - name: Build a local release folder for this runner
+        shell: bash
+        env:
+          TARGET: ${{ matrix.target }}
+        run: |
+          bun scripts/build.ts --compile "$TARGET"
+          cd dist
+          if command -v sha256sum > /dev/null; then
+            sha256sum justshipped-* > SHA256SUMS
+          else
+            shasum -a 256 justshipped-* > SHA256SUMS
+          fi
+      # Runs action.yml itself; the release folder stands in for a published release.
+      - uses: ./
+        with:
+          args: --version
+        env:
+          JUSTSHIPPED_RELEASE_DIR: ${{ github.workspace }}/dist
+
   commits:
     name: Conventional commits
     if: github.event_name == 'pull_request'
