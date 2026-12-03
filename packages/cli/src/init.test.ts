@@ -2,9 +2,9 @@
 import { existsSync } from "node:fs";
 import { mkdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import process from "node:process";
 import { ExitCode, loadConfig } from "@justshipped/core";
 import type { FixtureRepo } from "@justshipped/core/testing";
-import process from "node:process";
 import { afterAll, describe, expect, it, vi } from "vitest";
 import { envOf, pebbleRepo, SENTINEL } from "./health-fixtures";
 import { type InitEnv, initCommand } from "./init";
@@ -153,7 +153,11 @@ describe("init", () => {
         await writeFile(join(dir, "justshipped.config.json"), '{"app":{"name":"Pebble"}}');
         return true;
       };
-      const result = await initCommand(args, { ...envOf(dir), interactive: true, confirm: appears });
+      const result = await initCommand(args, {
+        ...envOf(dir),
+        interactive: true,
+        confirm: appears,
+      });
       expect(result.code).toBe(ExitCode.Unexpected);
       expect(result.stderr).toContain("nothing written");
       expect(result.stderr).toContain("  justshipped.config.json");

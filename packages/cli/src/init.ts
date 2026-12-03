@@ -378,7 +378,10 @@ function refuseLink(path: string, written: readonly string[]): CommandResult {
 function cannotWrite(done: string, path: string, error: unknown): CommandResult {
   // The code only: the message repeats the absolute path.
   const code = (error as NodeJS.ErrnoException).code ?? "unknown error";
-  return fail(ExitCode.Unexpected, `${done}, because this file could not be written (${code}):\n  ${path}`);
+  return fail(
+    ExitCode.Unexpected,
+    `${done}, because this file could not be written (${code}):\n  ${path}`,
+  );
 }
 
 function fail(code: ExitCode, message: string): CommandResult {
