@@ -10,3 +10,4 @@ export {
 } from "./bundle";
 export { bundleFolderName, localizedPath, safeJoin } from "./paths";
 export { assertNoSecrets } from "./secrets";
+export { zipBundle } from "./zip";
