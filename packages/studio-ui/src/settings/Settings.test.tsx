@@ -213,3 +213,11 @@ test("says so when the settings cannot be loaded, and loads them on a retry", as
   await user.click(screen.getByRole("button", { name: "Try again" }));
   expect(await screen.findByRole("textbox", { name: "App name" })).toBeTruthy();
 });
+
+test("an unset model key name shows the provider's default name and its badge", async () => {
+  vi.mocked(api.getEnvStatus).mockResolvedValue({ ANTHROPIC_API_KEY: false });
+  const user = await open();
+  const model = within(screen.getByRole("region", { name: "Model" }));
+  await user.clear(model.getByRole("textbox", { name: "Api key env" }));
+  expect(model.getByText(/: not set$/).textContent).toBe("ANTHROPIC_API_KEY: not set");
+});

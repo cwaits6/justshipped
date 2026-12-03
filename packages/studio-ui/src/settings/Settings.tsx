@@ -95,14 +95,27 @@ const MODEL_PLUGIN_FALLBACK: Record<string, JsonSchema> = {
   base_url: text("Base url", { format: "uri" }),
 };
 
+/** The key variable each provider reads when `api_key_env` is not set. Matches the core's `KEY_ENV`. */
+const KEY_ENV: Record<string, string> = {
+  anthropic: "ANTHROPIC_API_KEY",
+  openai: "OPENAI_API_KEY",
+  google: "GOOGLE_GENERATIVE_AI_API_KEY",
+  openrouter: "OPENROUTER_API_KEY",
+};
+
 function modelSchema(provider: unknown, plugins: PluginInfo[]): JsonSchema {
   const id = provider === "claude-code" ? "claude-code" : "ai-sdk";
   const plugin = plugins.find((candidate) => candidate.kind === "model" && candidate.id === id);
   const schema = plugin?.settingsSchema as JsonSchema | undefined;
   const offered = schema?.properties ?? (id === "ai-sdk" ? MODEL_PLUGIN_FALLBACK : {});
-  const fromPlugin = Object.fromEntries(
+  const fromPlugin: Record<string, JsonSchema> = Object.fromEntries(
     MODEL_PLUGIN_KEYS.flatMap((key) => (offered[key] ? [[key, offered[key]] as const] : [])),
   );
+  // With no name set the provider's default is read, so its badge is shown for it.
+  const keyEnv = typeof provider === "string" ? KEY_ENV[provider] : undefined;
+  if (fromPlugin.api_key_env && keyEnv !== undefined) {
+    fromPlugin.api_key_env = { ...fromPlugin.api_key_env, default: keyEnv };
+  }
   return group("Model", {
     provider: { enum: PROVIDERS, title: "Provider" },
     ...fromPlugin,
