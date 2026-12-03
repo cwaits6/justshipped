@@ -257,6 +257,7 @@ describe("giteaReleaseTarget settings", () => {
       `${HOST}?x=1`,
       `${HOST}#x`,
       "https://user:pass@git.pebble.example.com",
+      "https://:pass@git.pebble.example.com",
       "file:///etc",
     ]) {
       expect(parse({ repo: "example/pebble", host }).success).toBe(false);
@@ -314,8 +315,8 @@ describe.each(["gitea", "forgejo"] as const)("giteaReleaseTarget on %s", (forge)
       "GET /releases/tags/v1.4.0",
       "PATCH /releases/7",
       "GET /releases/7/assets",
-      "DELETE /releases/7/assets/100",
       "POST /releases/7/assets",
+      "DELETE /releases/7/assets/100",
     ]);
     expect(result.ids).toEqual({ release: "7", asset: "101" });
     expectNeverCreatesOrPublishes(server.calls);
@@ -336,6 +337,40 @@ describe.each(["gitea", "forgejo"] as const)("giteaReleaseTarget on %s", (forge)
       [100, ASSET],
     ]);
     expectNeverCreatesOrPublishes(server.calls);
+  });
+
+  it("keeps the attachment already there when the upload is refused", async () => {
+    const server = fakeForge(forge, { body: "" });
+    await giteaReleaseTarget.publish(ctxFor(server.fetch), { dir }, settings());
+    const refusing = (async (input: string | URL | Request, init: RequestInit = {}) =>
+      init.method === "POST"
+        ? new Response("{}", { status: 413 })
+        : server.fetch(input, init)) as typeof globalThis.fetch;
+    await expect(giteaReleaseTarget.publish(ctxFor(refusing), { dir }, settings())).rejects.toThrow(
+      "HTTP 413",
+    );
+    expect(server.release?.assets.map((a) => [a.id, a.name])).toEqual([[100, ASSET]]);
+    expect(server.calls.some((c) => c.method === "DELETE")).toBe(false);
+  });
+
+  it("uses the listed name for an attachment renamed since the release was read", async () => {
+    const server = fakeForge(forge, { body: "" });
+    const release = server.release;
+    if (release === null) throw new Error("no release");
+    release.assets.push(server.attachment(1, ASSET));
+    const renaming = (async (input: string | URL | Request, init: RequestInit = {}) => {
+      const response = await server.fetch(input, init);
+      // Renamed by someone else right after the release is read.
+      if (String(input).endsWith("/releases/tags/v1.4.0")) {
+        release.assets = [server.attachment(1, "Pebble-1.4.0-previous-bundle.zip")];
+      }
+      return response;
+    }) as typeof globalThis.fetch;
+    await giteaReleaseTarget.publish(ctxFor(renaming), { dir }, settings());
+    expect(release.assets.map((a) => [a.id, a.name])).toEqual([
+      [1, "Pebble-1.4.0-previous-bundle.zip"],
+      [100, ASSET],
+    ]);
   });
 
   it("merge mode keeps a release tool's notes across runs", async () => {

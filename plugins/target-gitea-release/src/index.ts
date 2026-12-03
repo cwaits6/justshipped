@@ -30,7 +30,13 @@ const GiteaReleaseSettings = z.object({
     if (!URL.canParse(value)) return false;
     const url = new URL(value);
     // The token is sent here.
-    return url.protocol === "https:" && url.search === "" && url.hash === "" && !url.username;
+    return (
+      url.protocol === "https:" &&
+      url.search === "" &&
+      url.hash === "" &&
+      url.username === "" &&
+      url.password === ""
+    );
   }, "Expected an https address with no query, fragment, or credentials"),
   /** Name of the env var holding a token that can write releases. */
   token_env: z.string().min(1).default("GITEA_TOKEN"),
@@ -98,11 +104,13 @@ export const giteaReleaseTarget = defineTargetPlugin({
     const ids: Record<string, string> = { release: String(release.id) };
     if (zip !== undefined) {
       const name = assetName(bundle);
-      const assets = await listAssets(ctx, client, release);
-      for (const asset of assets.filter((asset) => asset.name === name)) {
-        await deleteAsset(ctx, client, release.id, asset.id);
-      }
+      const previous = (await listAssets(ctx, client, release)).filter(
+        (asset) => asset.name === name,
+      );
+      // Uploaded first: the server accepts a second attachment of a name, and a refused upload
+      // then leaves the download that was there.
       ids.asset = String((await uploadAsset(ctx, client, release.id, name, zip)).id);
+      for (const asset of previous) await deleteAsset(ctx, client, release.id, asset.id);
     }
     return { links: [{ label: "Release", url: updated.html_url }], ids };
   },

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-import { type CollectedChange, defineSourcePlugin } from "@justshipped/sdk";
+import { type CollectedChange, type Ctx, defineSourcePlugin } from "@justshipped/sdk";
 import picomatch from "picomatch";
 import { z } from "zod";
 import { fetchCommitPull, type GiteaClient, listClosedPulls, type PullRequest } from "./api";
@@ -23,7 +23,13 @@ const GiteaSourceSettings = z.object({
     if (!URL.canParse(value)) return false;
     const url = new URL(value);
     // The token is sent here.
-    return url.protocol === "https:" && url.search === "" && url.hash === "" && !url.username;
+    return (
+      url.protocol === "https:" &&
+      url.search === "" &&
+      url.hash === "" &&
+      url.username === "" &&
+      url.password === ""
+    );
   }, "Expected an https address with no query, fragment, or credentials"),
   /** Name of the env var holding a token. Unset or empty means unauthenticated requests. */
   token_env: z.string().min(1).default("GITEA_TOKEN"),
@@ -115,17 +121,24 @@ function coveredBy(commit: Commit | undefined, bySha: ReadonlyMap<string, Commit
 /**
  * For servers without the commit lookup: walks closed pull requests, most recently updated
  * first, and matches `merge_commit_sha`. Stops once every commit is matched, the list ends, or
- * a page reaches back past the oldest commit still unmatched.
+ * a page reaches back past the oldest commit still unmatched. Running out of pages first is
+ * warned about: a pull request further back would be missing from the result.
  */
 async function matchClosedPulls(
-  ctx: Parameters<typeof listClosedPulls>[0],
+  ctx: Pick<Ctx, "fetch" | "signal" | "logger">,
   client: GiteaClient,
   commits: readonly Commit[],
 ): Promise<Map<string, PullRequest>> {
   const wanted = new Set(commits.map((commit) => commit.sha));
   const oldest = Math.min(...commits.map((commit) => commit.committedAt)) - DAY;
   const matched = new Map<string, PullRequest>();
-  for (let page = 1; page <= MAX_PAGES && wanted.size > 0; page++) {
+  for (let page = 1; wanted.size > 0; page++) {
+    if (page > MAX_PAGES) {
+      ctx.logger.warn(
+        `Gitea: stopped after ${MAX_PAGES} pages of closed pull requests without reaching the start of the range. Merged pull requests may be missing.`,
+      );
+      break;
+    }
     const batch = await listClosedPulls(ctx, client, page);
     // An empty page, not a short one: an instance may cap pages below the size asked for.
     if (batch.length === 0) break;

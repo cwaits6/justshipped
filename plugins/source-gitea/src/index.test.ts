@@ -278,6 +278,24 @@ describe("giteaSource", () => {
     expect(changes.map((change) => change.id)).toEqual(["pr:gitea:16"]);
   });
 
+  it("warns when the fallback runs out of pages before the start of the range", async () => {
+    const run = replay("merge-commits", { forge: null, pages: ["closed-pulls-page-1"] });
+    const first = fixture<Pull[]>("closed-pulls-page-1");
+    const lists: string[] = [];
+    run.ctx.fetch = ((inner) =>
+      (async (input: string | URL | Request, init?: RequestInit) => {
+        const url = String(input);
+        if (!url.includes("/pulls?") || url.endsWith("page=1")) return inner(input, init);
+        lists.push(url);
+        // Recently updated pull requests that match nothing, on every later page.
+        return Response.json(first.map((pull) => ({ ...pull, merge_commit_sha: "0".repeat(40) })));
+      }) as typeof globalThis.fetch)(run.ctx.fetch);
+    const changes = await collect(run);
+    expect(changes.map((change) => change.id)).toEqual(["pr:gitea:16"]);
+    expect(lists).toHaveLength(39);
+    expect(run.logged.join("\n")).toMatch(/stopped after 40 pages .* may be missing/);
+  });
+
   it("looks up only commits touching the path globs", async () => {
     const squash = replay("squash-merge");
     const changes = await collect(squash, { paths: ["README.md"] });
@@ -342,6 +360,7 @@ describe("giteaSource", () => {
       `${HOST}?x=1`,
       `${HOST}#x`,
       "https://user:pass@git.pebble.example.com",
+      "https://:pass@git.pebble.example.com",
       "git.pebble.example.com",
     ]) {
       expect(parse({ repo: "example/pebble", host }).success).toBe(false);

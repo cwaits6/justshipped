@@ -101,7 +101,8 @@ export async function listAssets(
   const response = await ctx.fetch(url, { headers: headersFor(client), signal: ctx.signal });
   if (!response.ok) throw requestError(response, url, client);
   const byId = new Map<number, Asset>();
-  for (const asset of [...z.array(Asset).parse(await response.json()), ...release.assets]) {
+  // The list is the later read, so its name wins for an attachment both show.
+  for (const asset of [...release.assets, ...z.array(Asset).parse(await response.json())]) {
     byId.set(asset.id, asset);
   }
   return [...byId.values()];
