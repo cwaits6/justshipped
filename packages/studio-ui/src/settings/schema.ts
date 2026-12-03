@@ -127,6 +127,10 @@ function problemWith(field: Field, value: unknown): string | undefined {
       if (schema.pattern !== undefined) {
         let pattern: RegExp | undefined;
         try {
+          // The pattern is from the settings schema of a plugin the person installed, which
+          // already runs as code on their machine. It is never built from collected text, and
+          // it is only tested against what the person types into their own form.
+          // nosemgrep: javascript.lang.security.audit.detect-non-literal-regexp.detect-non-literal-regexp
           pattern = new RegExp(schema.pattern);
         } catch {
           // A pattern this engine cannot read is left for the server to check.
