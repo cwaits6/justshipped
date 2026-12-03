@@ -1,0 +1,18 @@
+{
+  "name": "@justshipped/plugin-source-linear",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Source plugin that resolves the Linear tickets a release's changes reference.",
+  "license": "Apache-2.0",
+  "type": "module",
+  "exports": {
+    ".": {
+      "source": "./src/index.ts",
+      "default": "./src/index.ts"
+    }
+  },
+  "dependencies": {
+    "@justshipped/sdk": "workspace:*",
+    "zod": "4.6.7"
+  }
+}
