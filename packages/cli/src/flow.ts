@@ -1,0 +1,258 @@
+// SPDX-License-Identifier: Apache-2.0
+import { relative } from "node:path";
+import { parseArgs } from "node:util";
+import {
+  DEFAULT_BOT,
+  ExitCode,
+  type FlowOptions,
+  preview,
+  type ReleaseEvent,
+  readEvent,
+  ship,
+} from "@justshipped/core";
+import { DEFAULT_MODELS } from "@justshipped/plugin-model-ai-sdk";
+import pkg from "../package.json" with { type: "json" };
+import {
+  type CommandResult,
+  exitCodeOf,
+  type GenerateEnv,
+  MODELS,
+  messageOf,
+  printable,
+  SOURCES,
+  TARGETS,
+} from "./generate";
+import { style } from "./style";
+
+const OPTIONS = {
+  event: { type: "string" },
+  "event-name": { type: "string" },
+  version: { type: "string" },
+  config: { type: "string" },
+  "no-ai": { type: "boolean" },
+  bot: { type: "string" },
+  json: { type: "boolean" },
+  help: { type: "boolean", short: "h" },
+} as const;
+
+const SHARED_HELP = `  --event <path>       The event payload file (default: GITHUB_EVENT_PATH)
+  --event-name <name>  The event's name (default: GITHUB_EVENT_NAME)
+  --version <v>        The release version, when the event does not carry one
+  --config <path>      Config file (default: justshipped.config.yaml if present)
+  --no-ai              Use rules only: no AI model is called`;
+
+const PREVIEW_HELP = `Usage: justshipped preview [options]
+
+For a release pull request: generate the bundle, push its text files to the
+justshipped/<version> branch, and create or update the preview comment. Edits
+made on that branch are kept. Any other event does nothing and exits 0.
+
+Options:
+${SHARED_HELP}
+  --bot <login>        The login the token comments as (default: ${DEFAULT_BOT})
+  --json               Print one JSON object on stdout
+  -h, --help           Show this help
+
+Reads the token from GITHUB_TOKEN.
+`;
+
+const SHIP_HELP = `Usage: justshipped ship [options]
+
+For a published release, a release tag push, or a manual run: take the bundle
+from the justshipped/<version> branch (or generate it), write the Release body,
+attach the bundle zip, and delete the branch. Any other event does nothing and
+exits 0. The release must already exist: none is ever created.
+
+Options:
+${SHARED_HELP}
+  --json               Print one JSON object on stdout
+  -h, --help           Show this help
+
+Reads the token from GITHUB_TOKEN.
+`;
+
+type Values = ReturnType<typeof parse>;
+
+function parse(args: readonly string[]) {
+  return parseArgs({ args: [...args], options: OPTIONS, allowPositionals: false, strict: true })
+    .values;
+}
+
+interface Prepared {
+  values: Values;
+  flow: FlowOptions;
+  warnings: () => string;
+}
+
+/** Parses the arguments and reads the event; a `CommandResult` means the command is over. */
+async function prepare(
+  name: "preview" | "ship",
+  help: string,
+  args: readonly string[],
+  env: GenerateEnv,
+): Promise<Prepared | CommandResult> {
+  const fail = (code: ExitCode, message: string): CommandResult => ({
+    code,
+    stdout: "",
+    stderr: `justshipped ${name}: ${message}\n`,
+  });
+  let values: Values;
+  try {
+    values = parse(args);
+  } catch (error) {
+    return fail(ExitCode.Unexpected, `${messageOf(error)}\nRun "justshipped ${name} --help".`);
+  }
+  if (values.help) return { code: ExitCode.Ok, stdout: help, stderr: "" };
+
+  const path = values.event ?? env.getEnv("GITHUB_EVENT_PATH");
+  const eventName = values["event-name"] ?? env.getEnv("GITHUB_EVENT_NAME");
+  if (!path || !eventName) {
+    return fail(
+      ExitCode.Unexpected,
+      "No event to read: pass --event and --event-name, or run in a workflow, which sets GITHUB_EVENT_PATH and GITHUB_EVENT_NAME.",
+    );
+  }
+  let event: ReleaseEvent;
+  try {
+    event = await readEvent({ path, name: eventName });
+  } catch (error) {
+    return fail(ExitCode.Unexpected, messageOf(error));
+  }
+  let stderr = "";
+  return {
+    values,
+    warnings: () => stderr,
+    flow: {
+      cwd: env.cwd,
+      configPath: values.config,
+      version: values.version,
+      event,
+      sources: SOURCES,
+      models: { plugins: env.models ?? MODELS, defaults: DEFAULT_MODELS },
+      noAi: values["no-ai"] === true,
+      now: env.now,
+      generatorVersion: pkg.version,
+      fetch: env.fetch,
+      env: env.getEnv,
+      warn: (message) => {
+        stderr += `warning: ${message}\n`;
+      },
+      git: env.git,
+    },
+  };
+}
+
+function failed(name: string, error: unknown, warnings: string): CommandResult {
+  return {
+    code: exitCodeOf(error),
+    stdout: "",
+    stderr: `${warnings}justshipped ${name}: ${messageOf(error)}\n`,
+  };
+}
+
+function nothingToDo(json: boolean | undefined, mode: string, reason: string): string {
+  return json
+    ? `${JSON.stringify({ ran: false, mode, reason })}\n`
+    : `Nothing to do: ${printable(reason)}\n`;
+}
+
+export async function previewCommand(
+  args: readonly string[],
+  env: GenerateEnv,
+): Promise<CommandResult> {
+  const prepared = await prepare("preview", PREVIEW_HELP, args, env);
+  if ("code" in prepared) return prepared;
+  const { values, flow, warnings } = prepared;
+  let result: Awaited<ReturnType<typeof preview>>;
+  try {
+    result = await preview({ ...flow, bot: values.bot ?? DEFAULT_BOT });
+  } catch (error) {
+    return failed("preview", error, warnings());
+  }
+  if (!result.ran) {
+    return {
+      code: ExitCode.Ok,
+      stdout: nothingToDo(values.json, result.detection.mode, result.reason),
+      stderr: warnings(),
+    };
+  }
+  const { generated, push, comment, branch, version } = result;
+  if (values.json) {
+    const json = {
+      ran: true,
+      mode: result.detection.mode,
+      version,
+      branch,
+      commit: push.commit,
+      branchCreated: push.created,
+      branchChanged: push.changed,
+      commentCreated: comment.created,
+      commentUrl: comment.url ?? null,
+      kept: generated.kept,
+      regenerated: result.regenerated,
+    };
+    return { code: ExitCode.Ok, stdout: `${JSON.stringify(json)}\n`, stderr: warnings() };
+  }
+  const { prompt, check } = style(env);
+  const folder = relative(env.cwd, generated.dir);
+  const lines = [
+    `${prompt} ${printable(generated.bundle.app)} ${printable(version)}: ${printable(result.detection.reason)}`,
+    push.changed
+      ? `${check} ${push.created ? "Created" : "Updated"} ${branch} from ${folder}`
+      : `${check} ${branch} already matches ${folder}`,
+    `${check} ${comment.created ? "Created" : "Updated"} the preview comment${comment.url ? `: ${comment.url}` : ""}`,
+    ...generated.kept.map((file) => `Kept a person's edits in ${file}`),
+    ...result.regenerated.map((file) => `Wrote ${file} again: its box was ticked`),
+  ];
+  return { code: ExitCode.Ok, stdout: `${lines.join("\n")}\n`, stderr: warnings() };
+}
+
+export async function shipCommand(
+  args: readonly string[],
+  env: GenerateEnv,
+): Promise<CommandResult> {
+  const prepared = await prepare("ship", SHIP_HELP, args, env);
+  if ("code" in prepared) return prepared;
+  const { values, flow, warnings } = prepared;
+  if (values.bot !== undefined) {
+    return failed("ship", new Error('Unknown option "--bot"'), warnings());
+  }
+  let result: Awaited<ReturnType<typeof ship>>;
+  try {
+    result = await ship({ ...flow, targets: TARGETS });
+  } catch (error) {
+    return failed("ship", error, warnings());
+  }
+  if (!result.ran) {
+    return {
+      code: ExitCode.Ok,
+      stdout: nothingToDo(values.json, result.detection.mode, result.reason),
+      stderr: warnings(),
+    };
+  }
+  const links = result.outcomes.flatMap((outcome) => outcome.links ?? []);
+  if (values.json) {
+    const json = {
+      ran: true,
+      mode: result.detection.mode,
+      version: result.version,
+      generated: result.generated,
+      links,
+      branch: result.branch,
+      branchDeleted: result.branchDeleted,
+      markerAdvanced: result.markerAdvanced,
+    };
+    return { code: ExitCode.Ok, stdout: `${JSON.stringify(json)}\n`, stderr: warnings() };
+  }
+  const { prompt, check } = style(env);
+  const lines = [
+    `${prompt} ${printable(result.bundle.app)} ${printable(result.version)}: ${printable(result.detection.reason)}`,
+    result.generated
+      ? `${check} Generated the bundle: no ${result.branch} branch to take it from`
+      : `${check} Took the bundle from ${result.branch}`,
+    ...links.map((link) => `${check} ${printable(link.label)}: ${printable(link.url)}`),
+    result.branchDeleted ? `${check} Deleted ${result.branch}` : undefined,
+    result.markerAdvanced ? `${check} Moved the "since last run" marker` : undefined,
+  ].filter((line) => line !== undefined);
+  return { code: ExitCode.Ok, stdout: `${lines.join("\n")}\n`, stderr: warnings() };
+}

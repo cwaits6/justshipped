@@ -1,0 +1,25 @@
+# Just Shipped's own release notes, written by Just Shipped.
+app:
+  name: Just Shipped
+  site: https://github.com/cwaits6/justshipped
+  audience: >-
+    Developers who maintain apps and open source projects. They know git, release tools and
+    CI, and want to know what changed for them when they run the tool. Use plain words and
+    short sentences.
+
+release:
+  tool: release-please
+  # One tag for the whole workspace: the CLI, SDK and core are versioned together.
+  tag_pattern: v*
+  untagged:
+    # Only read before the first tag exists. The default holds the app name, and a ref name
+    # cannot hold its space.
+    marker_ref: justshipped/justshipped/last
+
+sources:
+  - plugin: git
+  # The repository is read from the origin remote.
+  - plugin: github
+
+targets:
+  - plugin: github-release

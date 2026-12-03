@@ -6,6 +6,7 @@ import {
   type Config,
   type Ctx,
   type ModelPlugin,
+  type Override,
   ReleaseBundle,
   type SourcePlugin,
   type Usage,
@@ -26,7 +27,9 @@ import {
   writeBundle,
 } from "../bundle";
 import { classifyByRules, missingRuleAudiences } from "../classify/rules";
+import { COVERED_BY_PR_RULE, linkChanges } from "../collect";
 import { ConfigError, loadConfig } from "../config";
+import { createGitRunner, type GitRunner } from "../flow";
 import { collectCredits, renderCredits } from "../outputs/credits";
 import { renderAtom, renderWhatsNewJson } from "../outputs/feed";
 import {
@@ -40,6 +43,7 @@ import { renderChangelog } from "./changelog";
 import { SourceError } from "./errors";
 import { feedEntries } from "./feed";
 import { groupWithoutAi } from "./group";
+import { originRepo, repoFromEnv } from "./origin";
 import { readChangelogTemplate } from "./template";
 
 const CHANGELOG = "changelog.md";
@@ -83,6 +87,12 @@ export interface GenerateOptions {
   signal?: AbortSignal;
   /** Inference and plugin warnings, as they happen. */
   warn: (message: string) => void;
+  /** The release tool's own notes for this version. Untrusted: they only reach a data block. */
+  toolNotes?: string | undefined;
+  /** Bundle files to write again even though a person edited them: their text override is dropped. */
+  regenerate?: readonly string[] | undefined;
+  /** Runs git in `cwd`. Defaults to a runner on the process environment. */
+  git?: GitRunner | undefined;
 }
 
 export interface GenerateResult {
@@ -103,6 +113,7 @@ export interface GenerateResult {
   tokens: { byStage: Record<Stage, Usage>; total: Usage } | null;
   /** In USD. `null` when no model was selected or a model that used tokens has no known price. */
   estimatedCost: number | null;
+  range: ResolvedRange;
 }
 
 /**
@@ -156,7 +167,11 @@ export async function generate(options: GenerateOptions): Promise<GenerateResult
     signal: options.signal ?? new AbortController().signal,
     logger: { debug() {}, info() {}, warn: options.warn, error: options.warn },
   };
-  const collected = await collect(options.sources, config, range, ctx, configFile);
+  const sources = await resolveSources(config, options);
+  const linked = linkChanges(
+    await collect(options.sources, { ...config, sources }, range, ctx, configFile),
+  );
+  const collected = linked.changes;
 
   const budget = new TokenBudget(config.model.max_tokens);
   let session: ModelSession | undefined =
@@ -175,7 +190,7 @@ export async function generate(options: GenerateOptions): Promise<GenerateResult
   };
 
   // Classify: rules first, then the model for what they leave open.
-  const overrides = previous?.overrides ?? [];
+  const overrides = withoutRegenerated(previous?.overrides ?? [], options.regenerate ?? []);
   const byRules = classifyByRules(collected, {
     rules: config.rules,
     audiences: config.app.audiences,
@@ -194,6 +209,8 @@ export async function generate(options: GenerateOptions): Promise<GenerateResult
       (change) => (open.has(change) ? fromAi.shift() : fromRules.shift()) ?? [],
     );
   }
+  // Commits a collected pull request covers stay in the bundle, out of every output.
+  decided = [...decided, ...linked.covered];
   const genericLine = genericLineFor(decided, config.rules);
   const { securityLine } = byRules;
 
@@ -227,6 +244,7 @@ export async function generate(options: GenerateOptions): Promise<GenerateResult
     prerelease: range.prerelease,
     genericLine,
     securityLine,
+    ...(toolNotesFor(options.toolNotes, changes) ?? {}),
   });
   for (const warning of written.warnings) options.warn(warning);
   const { items } = written;
@@ -309,12 +327,77 @@ export async function generate(options: GenerateOptions): Promise<GenerateResult
     estimatedCost: model === undefined ? null : costOf(model, budget.byStage()),
   };
   if (options.dryRun) {
-    return { bundle, dir, files: names, kept, removed, written: false, ...usage };
+    return { bundle, dir, files: names, kept, removed, written: false, ...usage, range };
   }
   const saved = await writeBundle(dir, bundle, files);
   // After the new release.json is in place, so a failed write leaves the old bundle whole.
   await removeStaleFiles(dir, removed);
-  return { bundle: saved, dir, files: names, kept, removed, written: true, ...usage };
+  return { bundle: saved, dir, files: names, kept, removed, written: true, ...usage, range };
+}
+
+const GITHUB = "github";
+const GITHUB_HOST = "github.com";
+
+/**
+ * The config's sources, with what only the repository knows filled in. A `github` entry with
+ * no `repo` gets it from `GITHUB_REPOSITORY` or the `origin` remote. With no sources
+ * configured, the GitHub source is added when `origin` is on github.com, the plugin is
+ * available and `GITHUB_TOKEN` is set: without a token a keyless local run would spend the
+ * small unauthenticated request limit.
+ */
+async function resolveSources(
+  config: Config,
+  options: GenerateOptions,
+): Promise<Config["sources"]> {
+  const { sources } = config;
+  const only = sources.length === 1 ? sources[0] : undefined;
+  const isDefault = only !== undefined && only.plugin === "git" && Object.keys(only).length === 1;
+  const needsRepo = sources.some((entry) => entry.plugin === GITHUB && entry.repo === undefined);
+  if (!isDefault && !needsRepo) return sources;
+
+  const origin = await originRepo(options.git ?? createGitRunner(options.cwd));
+  if (isDefault) {
+    const available = options.sources.some((plugin) => plugin.id === GITHUB);
+    const token = options.env("GITHUB_TOKEN");
+    if (!available || origin?.host !== GITHUB_HOST || token === undefined || token === "") {
+      return sources;
+    }
+    return [...sources, { plugin: GITHUB, repo: origin.repo }];
+  }
+  const repo = repoFromEnv(options.env) ?? origin?.repo;
+  if (repo === undefined) return sources;
+  return sources.map((entry) =>
+    entry.plugin === GITHUB && entry.repo === undefined ? { ...entry, repo } : entry,
+  );
+}
+
+/** Drops the text override of each file a person asked to have written again. */
+function withoutRegenerated(
+  overrides: readonly Override[],
+  regenerate: readonly string[],
+): Override[] {
+  const key = (path: string) => path.replace(/^(?:\.\/)+/, "").toLowerCase();
+  const again = new Set(regenerate.map(key));
+  return overrides.filter(
+    (override) => !(override.kind === "text" && again.has(key(override.target))),
+  );
+}
+
+/**
+ * A release tool's notes repeat every commit subject, hidden ones included. They are left out
+ * when the release has a security, embargoed or skipped change, whose text must never reach
+ * the writing model.
+ */
+function toolNotesFor(
+  toolNotes: string | undefined,
+  changes: readonly Change[],
+): { toolNotes: string } | undefined {
+  if (toolNotes === undefined || toolNotes.trim() === "") return undefined;
+  const hidden = changes.some(
+    ({ classification: c }) =>
+      c.security || c.embargoed || (c.excluded && c.rule !== COVERED_BY_PR_RULE),
+  );
+  return hidden ? undefined : { toolNotes };
 }
 
 /** The `outputs` record of `release.json` for the files this run produced. */

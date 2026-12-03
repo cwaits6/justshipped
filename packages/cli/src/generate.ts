@@ -6,16 +6,21 @@ import {
   ExitCode,
   formatCost,
   type GenerateResult,
+  type GitRunner,
   generate,
+  MissingCredentialsError,
   ModelConfigError,
   ReleaseRangeError,
   SECTION_HEADINGS,
   SourceError,
+  TargetError,
 } from "@justshipped/core";
 import { agentCliModel } from "@justshipped/plugin-model-agent-cli";
 import { aiSdkModel, DEFAULT_MODELS } from "@justshipped/plugin-model-ai-sdk";
 import { gitSource } from "@justshipped/plugin-source-git";
-import type { ModelPlugin } from "@justshipped/sdk";
+import { githubSource } from "@justshipped/plugin-source-github";
+import { githubReleaseTarget } from "@justshipped/plugin-target-github-release";
+import type { ModelPlugin, SourcePlugin, TargetPlugin } from "@justshipped/sdk";
 import pkg from "../package.json" with { type: "json" };
 import { type ColorEnv, type Style, style } from "./style";
 
@@ -26,6 +31,8 @@ export interface GenerateEnv extends ColorEnv {
   getEnv: (name: string) => string | undefined;
   /** Replaces the bundled model plugins. Tests pass a fake here. */
   models?: readonly ModelPlugin[];
+  /** Replaces the git runner of the release flow commands. Tests pass an isolated one. */
+  git?: GitRunner;
 }
 
 export interface CommandResult {
@@ -47,8 +54,9 @@ export interface Row {
 type Change = GenerateResult["bundle"]["changes"][number];
 type Item = GenerateResult["bundle"]["items"][number];
 
-const SOURCES = [gitSource];
-const MODELS: readonly ModelPlugin[] = [aiSdkModel, agentCliModel];
+export const SOURCES: readonly SourcePlugin[] = [gitSource, githubSource];
+export const MODELS: readonly ModelPlugin[] = [aiSdkModel, agentCliModel];
+export const TARGETS: readonly TargetPlugin[] = [githubReleaseTarget];
 const STAGES = ["classify", "group", "write", "rewrite"] as const;
 
 const OPTIONS = {
@@ -119,6 +127,7 @@ export async function generateCommand(
       fetch: env.fetch,
       env: env.getEnv,
       warn,
+      git: env.git,
     });
   } catch (error) {
     const failed = failure(exitCodeOf(error), messageOf(error));
@@ -171,7 +180,7 @@ function inNotes(change: Change, items: ReadonlyMap<string, Item>): string {
  * Collected text is untrusted: control characters (terminal escapes) and bidirectional
  * overrides could rewrite what the terminal shows, so each becomes a space.
  */
-function printable(text: string): string {
+export function printable(text: string): string {
   return text.replace(/[\p{Cc}\u202A-\u202E\u2066-\u2069]/gu, " ");
 }
 
@@ -265,15 +274,17 @@ function report(
   return `${lines.join("\n")}\n`;
 }
 
-function exitCodeOf(error: unknown): ExitCode {
+export function exitCodeOf(error: unknown): ExitCode {
   if (error instanceof ConfigError) return ExitCode.ConfigInvalid;
+  if (error instanceof MissingCredentialsError) return ExitCode.MissingCredentials;
+  if (error instanceof TargetError) return ExitCode.TargetError;
   if (error instanceof ModelConfigError) return ExitCode.ModelError;
   if (error instanceof ReleaseRangeError || error instanceof SourceError)
     return ExitCode.SourceError;
   return ExitCode.Unexpected;
 }
 
-function messageOf(error: unknown): string {
+export function messageOf(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
