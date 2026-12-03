@@ -59,6 +59,16 @@ describe("retryingFetch", () => {
     expect(sleeps).toEqual([12_000]);
   });
 
+  it("sends a POST again after a 429 but not after a 503", async () => {
+    const limitedPost = harness([limited("1"), ok()]);
+    expect((await limitedPost.fetch(URL_, { method: "POST", body: "{}" })).status).toBe(200);
+    expect(limitedPost.calls).toHaveLength(2);
+
+    const unavailablePost = harness([limited("1", 503), ok()]);
+    expect((await unavailablePost.fetch(URL_, { method: "POST", body: "{}" })).status).toBe(503);
+    expect(unavailablePost.calls).toHaveLength(1);
+  });
+
   it("backs off exponentially with jitter when there is no Retry-After", async () => {
     const { fetch, calls, sleeps } = harness([limited(), limited(), limited(), limited()]);
     const response = await fetch(URL_);

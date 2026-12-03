@@ -20,7 +20,6 @@ export interface RetryOptions {
 
 type FetchInput = Parameters<typeof fetch>[0];
 
-const RETRY_STATUSES = new Set([429, 503]);
 const IDEMPOTENT = new Set(["GET", "HEAD", "PUT", "DELETE", "OPTIONS"]);
 const BASE_DELAY_MS = 500;
 
@@ -129,7 +128,10 @@ export function retryingFetch(baseFetch: typeof fetch, options: RetryOptions = {
         await sleep(backoff(attempt), signal);
         continue;
       }
-      if (!RETRY_STATUSES.has(response.status) || attempt >= retries) return response;
+      // A 503 may come after the service acted, so only an idempotent request is sent again;
+      // a 429 means it was refused unprocessed, so any method is.
+      const retryable = response.status === 429 || (response.status === 503 && idempotent);
+      if (!retryable || attempt >= retries) return response;
       const asked = parseRetryAfter(response.headers.get("retry-after"), now());
       const wait = asked ?? backoff(attempt);
       if (wait > maxWaitMs) return response;
