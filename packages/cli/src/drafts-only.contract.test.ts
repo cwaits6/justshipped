@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { writeBundle } from "@justshipped/core";
 import type { Ctx, ReleaseBundle, TargetPlugin } from "@justshipped/sdk";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
 /**
  * The drafts-only contract. Scheduler targets are found by reading `plugins/`, so a new one
@@ -231,7 +231,13 @@ const bundle: ReleaseBundle = {
 };
 
 let dir: string;
+/** Requests sent around `ctx.fetch`, which the recorder would not see. */
+const bypassed: string[] = [];
 beforeAll(async () => {
+  vi.stubGlobal("fetch", async (input: string | URL | Request) => {
+    bypassed.push(input instanceof Request ? input.url : String(input));
+    throw new Error("A target must send its requests through ctx.fetch");
+  });
   dir = await mkdtemp(join(tmpdir(), "justshipped-drafts-only-"));
   await writeBundle(dir, bundle, {
     "changelog.md": "## New\n\n- Streak reminders\n",
@@ -240,7 +246,12 @@ beforeAll(async () => {
   });
 });
 afterAll(async () => {
+  vi.unstubAllGlobals();
   await rm(dir, { recursive: true, force: true });
+});
+afterEach(() => {
+  // A plugin that catches the error would otherwise hide a request the contract never checked.
+  expect(bypassed.splice(0)).toEqual([]);
 });
 
 function record(service: Service) {
@@ -329,6 +340,13 @@ describe("the drafts-only contract", () => {
       "POST /v2/social-sets/set1/drafts/d1/publish: not a draft write",
       "POST /v2/social-sets/set1/drafts: the key publish_at",
     ]);
+  });
+
+  it("refuses and notes a request sent around ctx.fetch", async () => {
+    await expect(fetch("https://api.typefully.com/v2/social-sets/set1/drafts")).rejects.toThrow(
+      /ctx\.fetch/,
+    );
+    expect(bypassed.splice(0)).toEqual(["https://api.typefully.com/v2/social-sets/set1/drafts"]);
   });
 
   it("fails a request that publishes, schedules, or goes elsewhere", () => {

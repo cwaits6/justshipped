@@ -37,6 +37,8 @@ const GitLabReleaseSettings = z.object({
   host: z
     .url()
     .refine((value) => {
+      // A refinement runs even when the value is not a URL at all.
+      if (!URL.canParse(value)) return false;
       const url = new URL(value);
       // The token and the zip are sent here. A bare `?` or `#` parses as no query or fragment,
       // yet would swallow the API path appended to the address, so the characters are refused.
