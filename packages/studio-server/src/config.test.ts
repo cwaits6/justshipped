@@ -98,4 +98,29 @@ describe("config", () => {
       "app:\n  name: Pebble\n",
     );
   });
+
+  it("never writes a secret's value into the config file, nor shows one", async () => {
+    // Built at run time so no scanner mistakes the fixture for a real key.
+    const pasted = `ghp_${"Pebble0123456789".repeat(2)}`;
+    studio = await testStudio({ configPath: "justshipped.config.yaml" });
+    const file = join(studio.cwd, "justshipped.config.yaml");
+    await writeFile(file, YAML);
+    for (const body of [
+      { targets: [{ plugin: "webhook", token: pasted }] },
+      { model: { api_key_env: pasted } },
+    ]) {
+      const response = await studio.app.request("/api/config", json("PATCH", body));
+      expect(response.status).toBe(400);
+      expect(await response.text()).not.toContain(pasted);
+    }
+    expect(await readFile(file, "utf8")).toBe(YAML);
+    await studio.cleanup();
+
+    studio = await testStudio({
+      configInput: { targets: [{ plugin: "webhook", token: pasted }] },
+    });
+    const shown = await studio.app.request("/api/config");
+    expect(shown.status).toBe(409);
+    expect(await shown.text()).not.toContain(pasted);
+  });
 });

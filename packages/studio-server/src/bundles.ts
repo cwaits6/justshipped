@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import type { Dirent } from "node:fs";
 import { lstat, mkdir, readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
-import { dirname, join } from "node:path";
+import { basename, dirname, isAbsolute, join, relative, sep } from "node:path";
 import {
   assertNoSecrets,
   bundleFolderName,
@@ -55,6 +55,7 @@ export async function locateBundle(studio: Studio, version: string): Promise<Loc
   } catch {
     throw new HttpError(404, "No bundle for that version.");
   }
+  await refuseLinkedBundle(studio.cwd, dir);
   try {
     return { dir, bundle: await readBundle(dir) };
   } catch (error) {
@@ -62,6 +63,29 @@ export async function locateBundle(studio: Studio, version: string): Promise<Loc
       throw new HttpError(404, "No bundle for that version.");
     }
     throw error;
+  }
+}
+
+/**
+ * Refuses a bundle folder reached through a symlink below the repository directory (the
+ * bundle root or the version folder): it would carry reads and writes outside the bundles.
+ */
+async function refuseLinkedBundle(cwd: string, dir: string): Promise<void> {
+  const below = relative(cwd, dir);
+  const inside = below !== ".." && !below.startsWith(`..${sep}`) && !isAbsolute(below);
+  // A bundle root outside the repository is the person's own choice; its version folder is still checked.
+  const segments = inside ? below.split(sep) : [basename(dir)];
+  let at = inside ? cwd : dirname(dir);
+  for (const segment of segments) {
+    at = join(at, segment);
+    try {
+      if ((await lstat(at)).isSymbolicLink()) {
+        throw new HttpError(400, "That bundle folder is a link, so the studio does not open it.");
+      }
+    } catch (error) {
+      if (isMissing(error)) throw new HttpError(404, "No bundle for that version.");
+      throw error;
+    }
   }
 }
 

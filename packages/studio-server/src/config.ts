@@ -4,6 +4,7 @@ import { resolve } from "node:path";
 import { loadConfig } from "@justshipped/core";
 import { Config } from "@justshipped/sdk";
 import { type Document, parseDocument } from "yaml";
+import { holdsSecret } from "./bundles";
 import { HttpError } from "./errors";
 import type { Studio } from "./studio";
 
@@ -73,6 +74,13 @@ function mergePlain(base: Plain, patch: Plain): Plain {
  */
 export async function patchConfig(studio: Studio, patch: unknown): Promise<Config> {
   if (!isPlain(patch)) throw new HttpError(400, "The config change must be a JSON object.");
+  // The config names env vars (`*_env`) and never holds a secret's value.
+  if (holdsSecret(JSON.stringify(patch))) {
+    throw new HttpError(
+      400,
+      "The config change holds text shaped like a secret. Put the secret in an environment variable and name it in a *_env setting.",
+    );
+  }
   const { file, text } = await configFile(studio);
   const json = file.toLowerCase().endsWith(".json");
 

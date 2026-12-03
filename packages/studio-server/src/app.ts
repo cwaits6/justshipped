@@ -12,6 +12,7 @@ import {
   zipBundle,
 } from "@justshipped/core";
 import { type Context, Hono } from "hono";
+import { bodyLimit } from "hono/body-limit";
 import { z } from "zod";
 import {
   bundleFile,
@@ -20,6 +21,7 @@ import {
   holdsSecret,
   listBundles,
   locateBundle,
+  MAX_TEXT_BYTES,
   saveEdits,
   textFiles,
 } from "./bundles";
@@ -29,12 +31,14 @@ import { HttpError, StudioStartError } from "./errors";
 import { OverridePatch, patchOverrides } from "./overrides";
 import { RegenerateRequest, regenerate } from "./regenerate";
 import { renderImages } from "./render";
-import { hostGuard, isLoopbackHost, passwordGuard } from "./security";
+import { crossSiteGuard, hostGuard, isLoopbackHost, passwordGuard } from "./security";
 import { contentType, serveAsset } from "./static";
 import { createStudio, type StudioOptions } from "./studio";
 import { planTarget, publishTarget } from "./targets";
 
 const DEFAULT_HOST = "127.0.0.1";
+/** The largest request body: one edited text file, or an override patch carrying one, JSON-escaped. */
+const MAX_BODY_BYTES = 2 * MAX_TEXT_BYTES + 64 * 1024;
 
 /** A git remote can carry a credential in its URL, and git prints the URL when a push fails. */
 function withoutCredentials(message: string): string {
@@ -92,6 +96,14 @@ export function createStudioApp(options: StudioOptions): Hono {
 
   app.use(hostGuard({ host, port: options.port, allowedHosts: options.allowedHosts }));
   if (password !== "") app.use(passwordGuard(password));
+  app.use("/api/*", crossSiteGuard());
+  app.use(
+    "/api/*",
+    bodyLimit({
+      maxSize: MAX_BODY_BYTES,
+      onError: (c) => c.json({ error: "The request body is too large." }, 413),
+    }),
+  );
 
   app.onError((error, c) => {
     if (error instanceof HttpError) return c.json({ error: error.message }, error.status);
@@ -217,8 +229,17 @@ export function createStudioApp(options: StudioOptions): Hono {
     });
   });
 
-  // The config holds env var names only (`*_env`); no value is ever read into it.
-  app.get("/api/config", (c) => c.json(studio.config));
+  // The config holds env var names only (`*_env`); no value is ever read into it. One with
+  // a credential pasted in by hand (a target's settings take any key) is not shown.
+  app.get("/api/config", (c) => {
+    if (holdsSecret(JSON.stringify(studio.config))) {
+      throw new HttpError(
+        409,
+        "The config file holds text shaped like a secret, so it is not shown. Put the secret in an environment variable and name it in a *_env setting.",
+      );
+    }
+    return c.json(studio.config);
+  });
 
   app.patch("/api/config", async (c) => {
     const patch = await jsonBody(c);

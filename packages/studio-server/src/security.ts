@@ -76,6 +76,22 @@ export function hostGuard(options: GuardOptions): MiddlewareHandler {
   };
 }
 
+/**
+ * Refuses an API request the browser marks as made by another site. A cross-site `<img>`,
+ * `<script>` or `<link>` sends no `Origin`, so this is what keeps such a request from reading
+ * bundle text through a page the person has open. Clients that are not browsers send no
+ * `Sec-Fetch-Site` and are judged by the other checks.
+ */
+export function crossSiteGuard(): MiddlewareHandler {
+  return async (c, next) => {
+    const site = c.req.header("sec-fetch-site");
+    if (site !== undefined && site !== "same-origin" && site !== "none") {
+      return c.json({ error: "Requests from another site are refused." }, 403);
+    }
+    return next();
+  };
+}
+
 function bracketed(host: string): string {
   const name = host.toLowerCase();
   return name.includes(":") && !name.startsWith("[") ? `[${name}]` : name;

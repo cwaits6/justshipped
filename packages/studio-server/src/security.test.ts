@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-import { symlink, writeFile } from "node:fs/promises";
+import { mkdir, rename, symlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { Config } from "@justshipped/sdk";
 import { afterEach, describe, expect, it } from "vitest";
 import { createStudioApp } from "./app";
 import { StudioStartError } from "./errors";
 import { isLoopbackHost } from "./security";
-import { type TestStudio, testStudio, VERSION } from "./test-helpers";
+import { json, type TestStudio, testStudio, VERSION } from "./test-helpers";
 
 let studio: TestStudio | undefined;
 afterEach(async () => {
@@ -149,5 +149,54 @@ describe("bundle paths", () => {
     // Dot segments are resolved by the URL itself, so this never reaches a bundle route.
     expect((await studio.app.request(`${files}/../../../secret.txt`)).status).toBe(404);
     expect((await studio.app.request("/api/bundles/..%2F..")).status).toBe(404);
+  });
+});
+
+describe("cross-site requests and body size", () => {
+  it("refuses an API request the browser marks as from another site", async () => {
+    studio = await testStudio();
+    const request = (site: string) =>
+      studio?.app.request(`/api/bundles/${VERSION}/files/changelog.md`, {
+        headers: { "sec-fetch-site": site },
+      });
+    expect((await request("cross-site"))?.status).toBe(403);
+    expect((await request("same-site"))?.status).toBe(403);
+    expect((await request("same-origin"))?.status).toBe(200);
+    expect((await request("none"))?.status).toBe(200);
+    // A link from another site still opens the UI itself.
+    const page = await studio.app.request("/", { headers: { "sec-fetch-site": "cross-site" } });
+    expect(page.status).toBe(200);
+  });
+
+  it("refuses a request body over the limit before reading it all", async () => {
+    studio = await testStudio();
+    const big = "x".repeat(5 * 1024 * 1024);
+    const put = await studio.app.request(`/api/bundles/${VERSION}/files/changelog.md`, {
+      method: "PUT",
+      body: big,
+    });
+    expect(put.status).toBe(413);
+    const patch = await studio.app.request(
+      `/api/bundles/${VERSION}/overrides`,
+      json("PATCH", { add: [{ kind: "text", target: "post.md", value: big }] }),
+    );
+    expect(patch.status).toBe(413);
+  });
+});
+
+describe("bundle folders", () => {
+  it("refuses a version folder that is a symlink", async () => {
+    studio = await testStudio();
+    const outside = `${studio.cwd}/elsewhere`;
+    await mkdir(outside);
+    await rename(studio.dir, join(outside, VERSION));
+    await symlink(join(outside, VERSION), studio.dir);
+    const read = await studio.app.request(`/api/bundles/${VERSION}`);
+    expect(read.status).toBe(400);
+    const write = await studio.app.request(`/api/bundles/${VERSION}/files/post.md`, {
+      method: "PUT",
+      body: "changed",
+    });
+    expect(write.status).toBe(400);
   });
 });
