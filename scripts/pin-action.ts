@@ -13,11 +13,15 @@ import { fileURLToPath } from "node:url";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
 
-/** The action reference and an optional trailing comment on the same line. */
-const USES = /(cwaits6\/justshipped)@[^\s#]+(?:[ \t]+#[^\n]*)?/g;
+/**
+ * A `uses:` line naming the action, with an optional trailing comment. Only `uses:` lines:
+ * prose that mentions the action, such as an inline code span, is left alone.
+ */
+const USES =
+  /(uses:[ \t]*(?:https:\/\/github\.com\/)?cwaits6\/justshipped)@[^\s#`]+(?:[ \t]+#[^\n]*)?/g;
 
 export function pinText(text: string, version: string, sha: string): string {
-  return text.replace(USES, (_match, action: string) => `${action}@${sha} # ${version}`);
+  return text.replace(USES, (_match, uses: string) => `${uses}@${sha} # ${version}`);
 }
 
 export function pinnedFiles(root = ROOT): string[] {

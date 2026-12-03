@@ -55,7 +55,12 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git switch -c "$branch"
           git commit -am "docs: pin the action to $version"
-          git push origin "$branch"
+          # The branch is this workflow's own: a re-run replaces it, and an open PR picks it up.
+          git push --force origin "$branch"
+          if [ -n "$(gh pr list --head "$branch" --state open --json number --jq '.[].number')" ]; then
+            echo "The pull request for $branch is already open; its branch was updated."
+            exit 0
+          fi
           gh pr create --base main --head "$branch" \
             --title "docs: pin the action to $version" \
             --body "Points every \`uses: cwaits6/justshipped@...\` in the docs, examples and \`init\` templates at the $version release commit (\`$sha\`). Opened by the pin-action workflow."

@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: Tag of an existing release, such as v1.2.3
+        description: Tag of an existing release, such as 1.2.3
         required: true
         type: string
 

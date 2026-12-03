@@ -32,6 +32,13 @@ describe("pinText", () => {
   });
 });
 
+describe("pinText outside uses lines", () => {
+  it("leaves prose and inline code that mention the action alone", () => {
+    const text = "rewrites every `cwaits6/justshipped@...` in the docs # see below";
+    expect(pinText(text, "1.2.3", SHA)).toBe(text);
+  });
+});
+
 describe("pinnedFiles", () => {
   it("covers every file that references the action", () => {
     const files = pinnedFiles();

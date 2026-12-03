@@ -15,7 +15,7 @@ Secrets are read by environment variable name only. For AI, give the job a provi
 
 ```sh
 set -eu
-version=v1.2.3
+version=1.2.3
 asset=justshipped-linux-x64   # or justshipped-linux-arm64
 base="https://github.com/cwaits6/justshipped/releases/download/$version"
 

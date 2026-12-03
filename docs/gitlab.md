@@ -8,7 +8,7 @@ In the `.gitlab-ci.yml` of the Pebble repository (`example/pebble`):
 
 ```yaml
 include:
-  - remote: https://raw.githubusercontent.com/cwaits6/justshipped/v1.2.3/templates/gitlab/justshipped.yml
+  - remote: https://raw.githubusercontent.com/cwaits6/justshipped/1.2.3/templates/gitlab/justshipped.yml
     inputs:
       image_version: "1.2.3"
 ```
@@ -40,7 +40,7 @@ The job is named `justshipped`. Add keys to it in your own `.gitlab-ci.yml`, suc
 
 ```yaml
 include:
-  - remote: https://raw.githubusercontent.com/cwaits6/justshipped/v1.2.3/templates/gitlab/justshipped.yml
+  - remote: https://raw.githubusercontent.com/cwaits6/justshipped/1.2.3/templates/gitlab/justshipped.yml
     inputs:
       image_version: "1.2.3"
 
