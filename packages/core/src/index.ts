@@ -23,6 +23,13 @@ export {
 export { ExitCode } from "./exit-codes";
 export * from "./flow";
 export * from "./generate";
+export {
+  parseRetryAfter,
+  type RetryOptions,
+  retryingFetch,
+  type Sleep,
+  timerSleep,
+} from "./http/retry";
 export * from "./outputs";
 export * from "./plugins";
 export {

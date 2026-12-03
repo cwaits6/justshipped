@@ -75,6 +75,7 @@ Order, first decision wins: human overrides, labels, rules, AI. Security changes
 | Images | Satori plus `@resvg/resvg-wasm` |
 | Screenshots | Playwright, as an optional renderer |
 | Tests | Vitest; no network, no real keys |
+| Ctx fetch | Every `Ctx` the core, CLI and studio build gets `retryingFetch` from `packages/core/src/http/retry.ts` around the injected fetch: a 429 or 503 is sent again up to 3 times, after the `Retry-After` delay (seconds or HTTP date) or an exponential backoff with jitter. A wait over 60 seconds is not made; the response is returned. Network errors are retried only for GET, HEAD, PUT, DELETE and OPTIONS. Only a request with no body or an in-memory one (string, `ArrayBuffer`, typed array, `URLSearchParams`, `FormData`, `Blob`) is sent again, never a stream. Waits end when the run's signal or the request's aborts. Nothing is logged, so no header can leak. Buffer and Postiz keep one retry of their own for a 429 `ctx.fetch` gave up on, with waits up to 5 minutes. |
 | CI | GitHub Actions on a public repo |
 | Commits | Conventional commits from the first commit, enforced in CI on the PR title and every commit. Squash merges only; the PR title becomes the commit on main. release-please writes this repo's `CHANGELOG.md` and versions the CLI, SDK, and core together under one `vX.Y.Z` tag. |
 | Dogfooding | Just Shipped writes its own public release notes starting at milestone 3 |

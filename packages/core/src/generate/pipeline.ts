@@ -39,6 +39,7 @@ import {
 } from "../collect";
 import { ConfigError, loadConfig } from "../config";
 import { createGitRunner, type GitRunner } from "../flow";
+import { retryingFetch } from "../http/retry";
 import { collectCredits, renderCredits } from "../outputs/credits";
 import { renderAtom, renderWhatsNewJson } from "../outputs/feed";
 import { type LoadPlugin, resolvePluginEntry } from "../plugins/resolve";
@@ -184,11 +185,12 @@ export async function generate(options: GenerateOptions): Promise<GenerateResult
   const dir = resolve(bundleDir, bundleFolderName(range.version));
   const previous = options.fresh ? undefined : await existingBundle(dir);
 
+  const signal = options.signal ?? new AbortController().signal;
   const ctx: Ctx = {
     cwd,
-    fetch: options.fetch,
+    fetch: retryingFetch(options.fetch, { signal }),
     env: options.env,
-    signal: options.signal ?? new AbortController().signal,
+    signal,
     logger: { debug() {}, info() {}, warn: options.warn, error: options.warn },
   };
   const sources = await resolveSources(config, options);

@@ -275,8 +275,8 @@ describe("buffer target", () => {
     );
     const settings = target.settings.parse({ channels: { linkedin: "chan-li" } });
     await expect(target.publish(ctx, { dir }, settings)).rejects.toThrow(/still rate limiting/);
-    expect(sleeps).toEqual([2000, 2000, 2000]);
-    expect(requests).toHaveLength(4);
+    expect(sleeps).toEqual([2000]);
+    expect(requests).toHaveLength(2);
   });
 
   it("fails without waiting when asked to wait longer than a run should", async () => {

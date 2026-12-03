@@ -13,6 +13,7 @@ import {
   type GitRunner,
   pushBundle,
 } from "../flow";
+import { retryingFetch } from "../http/retry";
 import { RELEASE_BODY_START } from "../outputs/release-body";
 import { advanceMarker, markerRef } from "../range";
 import { restoreBundleBranch } from "./branch-read";
@@ -133,11 +134,12 @@ export async function ship(options: ShipOptions): Promise<ShipResult> {
     }
   }
 
+  const signal = options.signal ?? new AbortController().signal;
   const ctx: Ctx = {
     cwd,
-    fetch: options.fetch,
+    fetch: retryingFetch(options.fetch, { signal }),
     env: options.env,
-    signal: options.signal ?? new AbortController().signal,
+    signal,
     logger: { debug() {}, info() {}, warn: options.warn, error: options.warn },
   };
   if (restored !== undefined) {
