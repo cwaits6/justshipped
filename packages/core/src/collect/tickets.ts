@@ -90,7 +90,8 @@ export async function resolveTickets(
 /**
  * A ticket takes the whole classification of a security, embargoed or excluded change it
  * links to, so the ticket's text of a hidden change is hidden with it. A commit covered by
- * its pull request does not count: the ticket is linked to that pull request as well.
+ * its pull request counts only when it is itself security or embargoed (see `flagCovered`):
+ * otherwise the ticket is linked to that pull request as well, and follows it.
  * `known` holds the changes decided so far; a ticket linked to none that is hidden comes back
  * `undefined`. The reason is a fixed sentence: collected text is never interpolated.
  */
@@ -102,7 +103,7 @@ export function hiddenTicket(
     const other = known.get(id);
     if (other === undefined || isTicket(other)) continue;
     const { classification: c } = other;
-    if (c.rule === COVERED_BY_PR_RULE) continue;
+    if (c.rule === COVERED_BY_PR_RULE && !c.security && !c.embargoed) continue;
     if (c.security || c.embargoed || c.excluded) {
       return {
         ...ticket,

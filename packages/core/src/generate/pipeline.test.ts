@@ -202,6 +202,22 @@ describe("generate across forges and tickets", () => {
         return [];
       },
     });
+  // A neutral pull request that covers the security commit b2.
+  const prs = defineSourcePlugin({
+    id: "pebble-prs",
+    kind: "source",
+    version: "0.0.0",
+    settings: z.object({}),
+    async collect() {
+      return [
+        commit("pr:github:5", "fix: tidy the sign-in screen", {
+          source: "pebble-prs",
+          type: "fix",
+          linked: ["commit:b2"],
+        }),
+      ];
+    },
+  });
   const linear = defineSourcePlugin({
     id: "linear",
     kind: "source",
@@ -243,7 +259,7 @@ describe("generate across forges and tickets", () => {
     return generate({
       cwd: repo.dir,
       version: "1.1.0",
-      sources: [gitSource, forge("github"), forge("gitlab"), forge("gitea"), linear],
+      sources: [gitSource, forge("github"), forge("gitlab"), forge("gitea"), prs, linear],
       models: { plugins: [], defaults: {} },
       noAi: true,
       now: () => NOW,
@@ -400,6 +416,28 @@ describe("generate across forges and tickets", () => {
     });
     expect(hidden?.folded).toBe(fix?.folded);
     expect(hidden?.itemId).toBeUndefined();
+  });
+
+  it("hides the ticket of a security commit that a neutral pull request covers", async () => {
+    const result = await run(undefined, {}, [
+      { plugin: "git" },
+      { plugin: "pebble-prs" },
+      { plugin: "linear", team: "PEB" },
+    ]);
+    const byId = new Map(result.bundle.changes.map((change) => [change.id, change]));
+    expect(byId.get("commit:b2")?.classification).toMatchObject({
+      rule: "covered-by-pr",
+      excluded: true,
+      security: true,
+    });
+    expect(byId.get("pr:github:5")?.classification.security).toBe(false);
+    const ticket = byId.get("ticket:linear:PEB-89");
+    expect(ticket?.linked).toContain("pr:github:5");
+    expect(ticket?.classification).toMatchObject({ security: true, rule: "ticket-of-change" });
+    expect(ticket?.itemId).toBeUndefined();
+    expect(result.bundle.items.flatMap((item) => item.changeIds)).not.toContain(
+      "ticket:linear:PEB-89",
+    );
   });
 
   it("reports a ticket lookup that fails as a source error", async () => {

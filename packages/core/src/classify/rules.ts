@@ -102,6 +102,32 @@ export function classifyByRules(
   };
 }
 
+/**
+ * A commit its pull request covers is never classified, so its own security signal and
+ * embargo label are read here by the same rules. It stays excluded and out of every output;
+ * the flags keep a ticket linked to it hidden with it, whatever the pull request says.
+ */
+export function flagCovered(covered: readonly Change[], rules: Rules): Change[] {
+  const matchers: Matchers = {
+    securityPath: compileGlobs(rules.security.paths),
+    internalPath: null,
+  };
+  return covered.map((change) => {
+    const security = securitySignal(change, rules, matchers) !== undefined;
+    const embargoed = change.labels.includes(rules.labels.embargo);
+    if (!security && !embargoed) return change;
+    const { classification: c } = change;
+    return {
+      ...change,
+      classification: {
+        ...c,
+        security: c.security || security,
+        embargoed: c.embargoed || embargoed,
+      },
+    };
+  });
+}
+
 function decide(
   change: CollectedChange,
   override: HumanOverride | undefined,

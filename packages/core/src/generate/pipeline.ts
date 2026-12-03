@@ -26,7 +26,7 @@ import {
   staleFiles,
   writeBundle,
 } from "../bundle";
-import { classifyByRules, missingRuleAudiences } from "../classify/rules";
+import { classifyByRules, flagCovered, missingRuleAudiences } from "../classify/rules";
 import {
   COVERED_BY_PR_RULE,
   hiddenTicket,
@@ -190,6 +190,8 @@ export async function generate(options: GenerateOptions): Promise<GenerateResult
     ),
   );
   const collected = linked.changes;
+  // A covered commit is not classified, but its ticket still hides with a security one.
+  const covered = flagCovered(linked.covered, config.rules);
 
   const budget = new TokenBudget(config.model.max_tokens);
   let session: ModelSession | undefined =
@@ -218,7 +220,7 @@ export async function generate(options: GenerateOptions): Promise<GenerateResult
   let decided: Change[] = byRules.decided;
   if (session !== undefined && model !== undefined && byRules.undecided.length > 0) {
     // The ticket of a change the rules already hid is decided here, before any model sees it.
-    const known = new Map(byRules.decided.map((change) => [change.id, change]));
+    const known = new Map([...byRules.decided, ...covered].map((change) => [change.id, change]));
     const hidden = new Map<CollectedChange, Change>();
     for (const change of byRules.undecided) {
       const ticket = isTicket(change) ? hiddenTicket(change, known) : undefined;
@@ -240,9 +242,9 @@ export async function generate(options: GenerateOptions): Promise<GenerateResult
     );
   }
   // A ticket follows the change it is the ticket of out of the notes, whoever classified it.
-  decided = hideTickets(decided);
+  decided = hideTickets(decided, covered);
   // Commits a collected pull request covers stay in the bundle, out of every output.
-  decided = [...decided, ...linked.covered];
+  decided = [...decided, ...covered];
   const genericLine = genericLineFor(decided, config.rules);
   const { securityLine } = byRules;
 
