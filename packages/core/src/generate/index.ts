@@ -8,6 +8,7 @@ export {
   checkBackdropPrompt,
   isBackdropPath,
   isPng,
+  MAX_BACKDROP_BYTES,
   MAX_BACKDROP_PROMPT,
   type MadeBackdrops,
   makeBackdrops,

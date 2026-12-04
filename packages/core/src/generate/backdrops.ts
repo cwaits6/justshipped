@@ -226,10 +226,10 @@ export async function makeBackdrops(input: MakeBackdropsInput): Promise<MadeBack
   const result: MadeBackdrops = { files: {}, byImage: new Map(), made: 0 };
   const selected = selectImagePlugin(input.config, input.plugins);
   if (selected === undefined) return result;
-  if ("problem" in selected) {
-    input.warn(selected.problem);
-    return result;
-  }
+  // With the plugin unusable (a typo, settings that do not parse) nothing new is painted, but
+  // the pictures already paid for are kept, so the run does not delete them as stale.
+  const usable = "problem" in selected ? undefined : selected;
+  if ("problem" in selected) input.warn(selected.problem);
   const palette = backdropPalette(input.config);
   let skipped = 0;
   let stopped = false;
@@ -242,20 +242,20 @@ export async function makeBackdrops(input: MakeBackdropsInput): Promise<MadeBack
       result.byImage.set(candidate.image, path);
       continue;
     }
-    if (candidate.prompt === undefined || input.dryRun || stopped) continue;
-    if (result.made >= selected.max) {
+    if (usable === undefined || candidate.prompt === undefined || input.dryRun || stopped) continue;
+    if (result.made >= usable.max) {
       skipped++;
       continue;
     }
     try {
-      const picture = await selected.plugin.generate(
+      const picture = await usable.plugin.generate(
         input.ctx,
         {
           prompt: providerPrompt(candidate.prompt, palette),
           width: candidate.width,
           height: candidate.height,
         },
-        selected.settings as never,
+        usable.settings as never,
       );
       if (!isPng(picture.png) || picture.png.length > MAX_BACKDROP_BYTES) {
         throw new Error("the image model did not answer with a PNG");
@@ -272,7 +272,7 @@ export async function makeBackdrops(input: MakeBackdropsInput): Promise<MadeBack
   }
   if (skipped > 0) {
     input.warn(
-      `${skipped} ${skipped === 1 ? "image was" : "images were"} drawn without a picture behind the words: outputs.images.backdrop.max_per_run allows ${selected.max} new ${selected.max === 1 ? "picture" : "pictures"} per run.`,
+      `${skipped} ${skipped === 1 ? "image was" : "images were"} drawn without a picture behind the words: outputs.images.backdrop.max_per_run allows ${usable?.max} new ${usable?.max === 1 ? "picture" : "pictures"} per run.`,
     );
   }
   return result;

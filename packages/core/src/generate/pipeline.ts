@@ -354,14 +354,28 @@ export async function generate(options: GenerateOptions): Promise<GenerateResult
   });
   // One picture per image from the image model, at most `max_per_run` new ones; a picture
   // the bundle already has is used again. Its sidecar names it, so it is drawn behind the words.
+  // A sidecar a person edited is kept as it is: one that no longer names a picture asks for
+  // none, so no picture is paid for that would never be drawn.
+  const editedSidecars = applyTextOverrides(dir, visuals.sidecars, overrides);
+  const wantsPicture = (sidecarPath: string): boolean => {
+    if (!editedSidecars.kept.includes(sidecarPath)) return true;
+    try {
+      const kept = JSON.parse(editedSidecars.files[sidecarPath] ?? "") as { backdrop?: unknown };
+      return typeof kept.backdrop === "string" && kept.backdrop !== "";
+    } catch {
+      return false;
+    }
+  };
   const backdrops = await makeBackdrops({
     config,
-    candidates: visuals.images.map((image) => ({
-      image: image.path,
-      width: image.job.width,
-      height: image.job.height,
-      prompt: image.backdropPrompt,
-    })),
+    candidates: visuals.images
+      .filter((image) => wantsPicture(image.sidecarPath))
+      .map((image) => ({
+        image: image.path,
+        width: image.job.width,
+        height: image.job.height,
+        prompt: image.backdropPrompt,
+      })),
     plugins: options.imageModels ?? [],
     dir,
     ctx,

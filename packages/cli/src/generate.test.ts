@@ -855,3 +855,135 @@ describe("generate with pictures behind the words", () => {
     expect(existsSync(join(dir, "releases", "1.1.0", "images", "backdrops"))).toBe(false);
   });
 });
+
+describe("generate with pictures behind the words, kept choices", () => {
+  const SUBJECT = "Soft mint hills under a calm morning sky";
+  const withConfig = (extra: string) =>
+    AI_CONFIG.replace(
+      "outputs:\n",
+      `outputs:\n  images:\n${extra}    backdrop:\n      plugin: openai\n      max_per_run: 2\n`,
+    );
+  const describing =
+    (headline?: string) =>
+    (req: ModelRequest<unknown>): FakeReply => {
+      const reply = respond(req);
+      if (!req.prompt.startsWith("Propose")) return reply;
+      const object = reply.object as { images: { variations: Record<string, unknown>[] }[] };
+      return {
+        object: {
+          images: object.images.map((image) => ({
+            ...image,
+            variations: image.variations.map((variation) => ({
+              ...variation,
+              ...(headline === undefined ? {} : { headline }),
+              backdrop: SUBJECT,
+            })),
+          })),
+        },
+      };
+    };
+  const PICTURE = new Uint8Array([...PNG_SIGNATURE, ...new Array(32).fill(7)]);
+  function painter() {
+    const requests: string[] = [];
+    const plugin = defineImagePlugin({
+      id: "openai",
+      kind: "image",
+      version: "0.0.0",
+      settings: z.object({}),
+      async generate(_ctx, req) {
+        requests.push(req.prompt);
+        return { png: PICTURE, width: 1024, height: 1024, model: "fake", usage: { images: 1 } };
+      },
+    });
+    return { plugin, requests };
+  }
+  async function repo(text: string): Promise<string> {
+    const made = await buildFixtureRepo("squash-merge");
+    repos.push(made);
+    await writeFile(join(made.dir, "justshipped.config.yaml"), text);
+    return made.dir;
+  }
+  const sidecarOf = async (dir: string, name: string) =>
+    JSON.parse(await readFile(join(dir, "releases", "1.1.0", "images", name), "utf8"));
+
+  it("with one design, keeps the design made by rule and takes only the picture's description", async () => {
+    const one = await repo(withConfig("    variations: 1\n"));
+    const plain = await repo(
+      AI_CONFIG.replace("outputs:\n", "outputs:\n  images:\n    variations: 1\n"),
+    );
+    const { plugin } = painter();
+    const env = (headline?: string): RunEnv => ({
+      ...withModel(),
+      models: [{ ...fakeModel(describing(headline)), id: "ai-sdk" }],
+      imageModels: [plugin],
+    });
+    expect((await generate(one, [], env("An art-directed headline"))).code).toBe(0);
+    expect((await generate(plain, [], env())).code).toBe(0);
+    const pictured = await sidecarOf(one, "feature-card-x.json");
+    const before = await sidecarOf(plain, "feature-card-x.json");
+    expect(pictured.fields).toEqual(before.fields);
+    expect(pictured.template).toBe(before.template);
+    expect(pictured.fields.title).not.toBe("An art-directed headline");
+    expect(pictured.variations).toBeUndefined();
+    expect(pictured.backdropPrompt).toBe(SUBJECT);
+    expect(pictured.backdrop).toBe("images/backdrops/feature-card-x.png");
+  });
+
+  it("pays for no picture for an image whose edited sidecar names none", async () => {
+    const dir = await repo(withConfig(""));
+    const env = (plugin: ImagePlugin): RunEnv => ({
+      ...withModel(),
+      models: [{ ...fakeModel(describing()), id: "ai-sdk" }],
+      imageModels: [plugin],
+    });
+    const first = painter();
+    expect((await generate(dir, [], env(first.plugin))).code).toBe(0);
+    // x and bluesky got the two pictures the cap allows; a person edits the blog image's words.
+    expect(first.requests).toHaveLength(2);
+    const blog = await sidecarOf(dir, "feature-card-blog.json");
+    expect(blog.backdrop).toBeUndefined();
+    await writeFile(
+      join(dir, "releases", "1.1.0", "images", "feature-card-blog.json"),
+      `${JSON.stringify({ ...blog, fields: { ...blog.fields, title: "Rest days count" } }, null, 2)}\n`,
+    );
+    const second = painter();
+    const result = await generate(dir, [], env(second.plugin));
+    expect(result.code).toBe(0);
+    // Only the newsletter is painted: the edited blog sidecar asks for no picture.
+    expect(second.requests).toHaveLength(1);
+    const pictures = await readdir(join(dir, "releases", "1.1.0", "images", "backdrops"));
+    expect(pictures.sort()).toEqual([
+      "feature-card-bluesky.png",
+      "feature-card-newsletter.png",
+      "feature-card-x.png",
+    ]);
+    expect((await sidecarOf(dir, "feature-card-blog.json")).fields.title).toBe("Rest days count");
+  });
+
+  it("keeps the pictures already made when the image plugin is misnamed", async () => {
+    const dir = await repo(withConfig(""));
+    const { plugin } = painter();
+    const env: RunEnv = {
+      ...withModel(),
+      models: [{ ...fakeModel(describing()), id: "ai-sdk" }],
+      imageModels: [plugin],
+    };
+    expect((await generate(dir, [], env)).code).toBe(0);
+    const backdrops = join(dir, "releases", "1.1.0", "images", "backdrops");
+    expect(await readdir(backdrops)).toHaveLength(2);
+    await writeFile(
+      join(dir, "justshipped.config.yaml"),
+      withConfig("").replace("plugin: openai", "plugin: opneai"),
+    );
+    const typo = await generate(dir, [], env);
+    expect(typo.code).toBe(0);
+    expect(typo.stderr).toContain('"opneai", which is not available');
+    expect((await readdir(backdrops)).sort()).toEqual([
+      "feature-card-bluesky.png",
+      "feature-card-x.png",
+    ]);
+    expect((await sidecarOf(dir, "feature-card-x.json")).backdrop).toBe(
+      "images/backdrops/feature-card-x.png",
+    );
+  });
+});

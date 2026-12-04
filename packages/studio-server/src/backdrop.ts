@@ -9,6 +9,7 @@ import {
   backdropPathFor,
   checkBackdropPrompt,
   isPng,
+  MAX_BACKDROP_BYTES,
   providerPrompt,
   readBackdrop,
   selectImagePlugin,
@@ -135,6 +136,12 @@ export async function makeBackdrop(
     );
   }
   if (!isPng(png)) throw new HttpError(409, "The image model did not answer with a PNG.");
+  if (png.length > MAX_BACKDROP_BYTES) {
+    throw new HttpError(
+      409,
+      "The image model's picture is larger than 25 MiB, so it was not saved.",
+    );
+  }
   let bundle = await writeBundle(dir, located.bundle, { [paths.backdrop]: new Uint8Array(png) });
   const next = { ...sidecar, backdrop: paths.backdrop };
   bundle = await saveEdits(dir, bundle, {

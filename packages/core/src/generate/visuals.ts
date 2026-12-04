@@ -407,7 +407,9 @@ async function designsFor(
     }
     return variations;
   });
-  return { variations, prompts };
+  // With one design asked for, the art director ran only to describe the picture: the image
+  // keeps the design made by rule, exactly as without backdrops.
+  return { variations: count <= 1 ? variations.map(() => []) : variations, prompts };
 }
 
 const SLUG = /^[a-z0-9][a-z0-9-]*$/;
