@@ -1,0 +1,55 @@
+# Changelog
+
+## 0.1.0 (2026-12-04)
+
+
+### Features
+
+* AI-directed image variations to pick from and edit ([#96](https://github.com/cwaits6/justshipped/issues/96)) ([ebc4158](https://github.com/cwaits6/justshipped/commit/ebc4158bb08d2867e2d7eb9cf7f7cebebbf7dc12))
+* choose the platforms you make, with images sized for each ([#94](https://github.com/cwaits6/justshipped/issues/94)) ([1b311b8](https://github.com/cwaits6/justshipped/commit/1b311b80b93d8f26dea16d1246b2a1e9e48e60f2))
+* **cli:** AI generate with every text output ([#72](https://github.com/cwaits6/justshipped/issues/72)) ([487cb13](https://github.com/cwaits6/justshipped/commit/487cb13aa2fd8a22fdc09c0cb4dd22fac8e2bf7f))
+* **cli:** init, doctor, and plugins commands ([#79](https://github.com/cwaits6/justshipped/issues/79)) ([e3baab6](https://github.com/cwaits6/justshipped/commit/e3baab62723345721eed209c42a033d1fd6291cf))
+* **cli:** load every source and target from config, publish everywhere ([#77](https://github.com/cwaits6/justshipped/issues/77)) ([e1238b9](https://github.com/cwaits6/justshipped/commit/e1238b9f6b9474ebfa9019d87565937d2af7b747))
+* **cli:** preview and ship commands, example workflows, and dogfooding ([#75](https://github.com/cwaits6/justshipped/issues/75)) ([c4bdefc](https://github.com/cwaits6/justshipped/commit/c4bdefc603b170819544d0f5462ecaf0a8673907))
+* **cli:** rules-only generate command ([#16](https://github.com/cwaits6/justshipped/issues/16)) ([f32e98d](https://github.com/cwaits6/justshipped/commit/f32e98d564dde8ceb9ab7dd29fd8103a5bc80dce))
+* **cli:** visuals stage, render and studio commands, embedded assets ([#80](https://github.com/cwaits6/justshipped/issues/80)) ([5f3ac52](https://github.com/cwaits6/justshipped/commit/5f3ac52654b8eb6f96918b9668637a25f8bf70d6))
+* **core:** AI classification and grouping ([#59](https://github.com/cwaits6/justshipped/issues/59)) ([e66140a](https://github.com/cwaits6/justshipped/commit/e66140a9c06adafc0a8adde248bde3daaa97440a))
+* **core:** budgeted model calls, prompt data blocks, and the fake model ([#55](https://github.com/cwaits6/justshipped/issues/55)) ([b46b806](https://github.com/cwaits6/justshipped/commit/b46b8061b3bf66d8baed954e54d848d506048d8b))
+* **core:** classify changes by rules with security and embargo handling ([#9](https://github.com/cwaits6/justshipped/issues/9)) ([e1be8be](https://github.com/cwaits6/justshipped/commit/e1be8bef1ce691644d24fe758ec35d3814897840))
+* **core:** deterministic text checker ([#50](https://github.com/cwaits6/justshipped/issues/50)) ([e3b6ad0](https://github.com/cwaits6/justshipped/commit/e3b6ad0f436adebf8b8169903272d8e8194c890a))
+* **core:** load config with zero-config inference ([#11](https://github.com/cwaits6/justshipped/issues/11)) ([7909fbb](https://github.com/cwaits6/justshipped/commit/7909fbbc80e14186f97a4e7b853aa93d120ec616))
+* **core:** read and write release bundles with edit detection and path safety ([#10](https://github.com/cwaits6/justshipped/issues/10)) ([5273060](https://github.com/cwaits6/justshipped/commit/5273060c4cdd92aa33dfd85f435c952851335351))
+* **core:** release-PR detection, bundle branch, and preview comment ([#51](https://github.com/cwaits6/justshipped/issues/51)) ([8b54776](https://github.com/cwaits6/justshipped/commit/8b5477611bfa390dd236f16f3ee543d0cf7f6de7))
+* **core:** resolve release ranges and versions for every tag and release shape ([#14](https://github.com/cwaits6/justshipped/issues/14)) ([9f01742](https://github.com/cwaits6/justshipped/commit/9f017421ae0c976ad3dc755363d8a4413e6e4889))
+* **core:** retry ctx.fetch on 429 and 503, honoring Retry-After ([#83](https://github.com/cwaits6/justshipped/issues/83)) ([ca86710](https://github.com/cwaits6/justshipped/commit/ca86710e287da04c25e7c063b152e2f19938ae1a))
+* **core:** rules-only renderers for store text, feed, email, credits, and social ([#56](https://github.com/cwaits6/justshipped/issues/56)) ([733f849](https://github.com/cwaits6/justshipped/commit/733f849b8c6ddcd8b6813d2d59e9bf5212475c48))
+* **core:** write stage with voice, checker, and rewrite loop ([#62](https://github.com/cwaits6/justshipped/issues/62)) ([a3cfcb8](https://github.com/cwaits6/justshipped/commit/a3cfcb80dfd02e44e751c87da54e4f79ede115da))
+* **eval:** pinned eval set and LLM-judge script ([#76](https://github.com/cwaits6/justshipped/issues/76)) ([a3fcf59](https://github.com/cwaits6/justshipped/commit/a3fcf59a715f65ef0cb53d40dde40c8d2973b069))
+* find the app's brand in its repository ([#95](https://github.com/cwaits6/justshipped/issues/95)) ([fa78916](https://github.com/cwaits6/justshipped/commit/fa7891661e5b31b57bb5923199f9adcbd7e3c01d))
+* **gitea:** Gitea and Forgejo pull request source and Release target ([#73](https://github.com/cwaits6/justshipped/issues/73)) ([a22e58f](https://github.com/cwaits6/justshipped/commit/a22e58fce13ead98ef419edb88302f1ce3a00181))
+* **gitlab:** merge request source and GitLab Release target ([#70](https://github.com/cwaits6/justshipped/issues/70)) ([500ceb2](https://github.com/cwaits6/justshipped/commit/500ceb2bd93a0f70329268afc3e0f57d56880257))
+* **model-agent-cli:** local agent CLI model provider ([#48](https://github.com/cwaits6/justshipped/issues/48)) ([e7cfae9](https://github.com/cwaits6/justshipped/commit/e7cfae9d8018337b989f86f88cda5e67bcb30d80))
+* **model-agent-cli:** run the Codex CLI on a ChatGPT plan ([#93](https://github.com/cwaits6/justshipped/issues/93)) ([f319f7d](https://github.com/cwaits6/justshipped/commit/f319f7d373cb140a94336748d79fc10d667b1513))
+* **model-ai-sdk:** model plugin for every provider ([#57](https://github.com/cwaits6/justshipped/issues/57)) ([f1cd011](https://github.com/cwaits6/justshipped/commit/f1cd011823096397dccc720151e47f0613e6e974))
+* optional picture backdrops from an image model ([#97](https://github.com/cwaits6/justshipped/issues/97)) ([507f59a](https://github.com/cwaits6/justshipped/commit/507f59abf9bf620bec56a724f00621debe1e8f20))
+* **renderer-playwright:** optional screenshots of new features ([#81](https://github.com/cwaits6/justshipped/issues/81)) ([faeda43](https://github.com/cwaits6/justshipped/commit/faeda43434cd513be0419459fc440336871c854f))
+* **renderer-satori:** template images with Satori and resvg ([#54](https://github.com/cwaits6/justshipped/issues/54)) ([18317e0](https://github.com/cwaits6/justshipped/commit/18317e07cb9ec2169373a4886e748087c6348b4e))
+* **schedulers:** Buffer and Postiz draft targets ([#63](https://github.com/cwaits6/justshipped/issues/63)) ([a41275b](https://github.com/cwaits6/justshipped/commit/a41275b956aab3488347abdd8b79b93ae4617452))
+* **schedulers:** Mixpost, Typefully, and Publer draft targets ([#64](https://github.com/cwaits6/justshipped/issues/64)) ([253424f](https://github.com/cwaits6/justshipped/commit/253424f9f44ff66f1fadc6e7cc24ceba895e9cf1))
+* **source-git:** collect commits as changes ([dcf7a41](https://github.com/cwaits6/justshipped/commit/dcf7a414759554e854b428b895f2a49cc4da5bf4))
+* **source-github:** collect merged pull requests and link them to commits ([#53](https://github.com/cwaits6/justshipped/issues/53)) ([ccb9141](https://github.com/cwaits6/justshipped/commit/ccb9141839cb67e13f5f6f7d405880eb20a21059))
+* **source-linear:** resolve Linear tickets referenced by changes ([#61](https://github.com/cwaits6/justshipped/issues/61)) ([5e03fd7](https://github.com/cwaits6/justshipped/commit/5e03fd73271462f6cb83174a3b294d3fab5edb82))
+* **studio-server:** studio API over bundle folders ([#74](https://github.com/cwaits6/justshipped/issues/74)) ([ce23e75](https://github.com/cwaits6/justshipped/commit/ce23e75f68eedbd9f55dff9ea2ad3f1ffeb67dbb))
+* **studio-ui:** launch kit home with refine and review screens ([#90](https://github.com/cwaits6/justshipped/issues/90)) ([d001ffb](https://github.com/cwaits6/justshipped/commit/d001ffb2bbd3699881570c742f59b98384b6f600))
+* **studio-ui:** studio screens for sorting, editing, and publishing ([#52](https://github.com/cwaits6/justshipped/issues/52)) ([11dc6db](https://github.com/cwaits6/justshipped/commit/11dc6dbc78734e8544bd8aee2111de0b7be9f3a6))
+* **studio:** settings screen from plugin schemas ([#78](https://github.com/cwaits6/justshipped/issues/78)) ([804c77e](https://github.com/cwaits6/justshipped/commit/804c77e92e93b60fb152ecd9d6e84e96e5683ca4))
+* **target-github-release:** write the Release body and attach the bundle zip ([#60](https://github.com/cwaits6/justshipped/issues/60)) ([cce63ff](https://github.com/cwaits6/justshipped/commit/cce63ffdeff6a9bc3002a352c358975d3d9a0ce6))
+* **target-pull-request:** draft pull request target for GitHub, GitLab, and Gitea ([#65](https://github.com/cwaits6/justshipped/issues/65)) ([f147d89](https://github.com/cwaits6/justshipped/commit/f147d894e847541588a98bd0f5bd0e96cca066dd))
+* **targets:** webhook, folder, zip, and exec plugins with a Python example ([#71](https://github.com/cwaits6/justshipped/issues/71)) ([84bb8c3](https://github.com/cwaits6/justshipped/commit/84bb8c392e28f0c4ad5e48522db91b0f9f908533))
+
+
+### Bug Fixes
+
+* **core:** add up preview counts and keep command names in AI text ([#85](https://github.com/cwaits6/justshipped/issues/85)) ([6c5af8d](https://github.com/cwaits6/justshipped/commit/6c5af8d32c2d96c808e8841d05b23795f7166541))
+* **studio-ui:** keep sorting cards inside their columns ([#84](https://github.com/cwaits6/justshipped/issues/84)) ([45fd071](https://github.com/cwaits6/justshipped/commit/45fd0713567c9b2d52ca1217f29a59822c92d87d))
+* **studio-ui:** show unlisted fixes with the small fixes they are covered by ([#91](https://github.com/cwaits6/justshipped/issues/91)) ([01fbc99](https://github.com/cwaits6/justshipped/commit/01fbc99a8eafa94e2fc9ff6b48fe0d4df93ae211))
