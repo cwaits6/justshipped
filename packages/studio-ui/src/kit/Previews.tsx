@@ -19,6 +19,8 @@ export interface AppInfo {
   accent?: string;
   /** The configured AI provider, when one is named. */
   provider?: string;
+  /** Whether the config sets any brand value (logo, color or font). */
+  brandSet?: boolean;
 }
 
 const HEX = /^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i;

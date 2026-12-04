@@ -2,6 +2,7 @@
 import process from "node:process";
 import { ExitCode } from "@justshipped/core";
 import pkg from "../package.json" with { type: "json" };
+import { brandCommand } from "./brand";
 import { doctorCommand } from "./doctor";
 import { previewCommand, shipCommand } from "./flow";
 import { type CommandResult, type GenerateEnv, generateCommand } from "./generate";
@@ -19,6 +20,7 @@ export type RunEnv = ColorEnv & Partial<Omit<GenerateEnv, keyof ColorEnv>>;
 
 const COMMANDS = [
   ["init", "Write a starter config from what the repo already says"],
+  ["brand", "Find the app's logo, colors and fonts in the repo"],
   ["generate [range]", "Collect, classify, and write a release bundle"],
   ["render [bundle]", "Re-render images from their sidecars"],
   ["studio", "Open the local web app to refine a bundle"],
@@ -39,6 +41,7 @@ const BUILT: Partial<
   ship: shipCommand,
   publish: publishCommand,
   init: initCommand,
+  brand: brandCommand,
   doctor: doctorCommand,
   plugins: pluginsCommand,
 };

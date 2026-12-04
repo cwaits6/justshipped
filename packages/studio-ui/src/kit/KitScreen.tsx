@@ -2,7 +2,7 @@
 // The release's home: everything made for it, each piece previewed as its platform shows it.
 import type { ReleaseBundle } from "@justshipped/sdk";
 import { useEffect, useRef, useState } from "react";
-import { fileUrl, zipUrl } from "../api.js";
+import { type FoundBrand, fileUrl, findBrand, zipUrl } from "../api.js";
 import {
   AlertIcon,
   CheckIcon,
@@ -58,6 +58,7 @@ export function KitScreen({
   const pieces = piecesOf(release, files);
   const counts = countGroups(release);
   const app = info.name ?? release.app;
+  const brandNote = useBrandNote(info.brandSet);
 
   // A click outside the share box closes it.
   useEffect(() => {
@@ -175,6 +176,12 @@ export function KitScreen({
           </a>
         </span>
       </div>
+      {brandNote !== undefined && (
+        <p className="kit-brand-note">
+          {brandNote}{" "}
+          <a href={routeHref({ view: "settings", section: "brand" })}>Settings → Brand</a>.
+        </p>
+      )}
 
       <ul className="grid" aria-label="Pieces">
         {pieces.map((piece) => (
@@ -192,6 +199,48 @@ export function KitScreen({
       </ul>
     </div>
   );
+}
+
+/** What was found in the project, in a few words: "your logo and colors". */
+function foundWords(found: FoundBrand): string {
+  const parts = [
+    found.logo !== undefined ? "logo" : "",
+    Object.values(found.colors).some(Boolean) ? "colors" : "",
+    Object.values(found.fonts).some(Boolean) ? "fonts" : "",
+  ].filter(Boolean);
+  if (parts.length === 0) return "";
+  const last = parts.pop();
+  return `your ${parts.length > 0 ? `${parts.join(", ")} and ${last}` : last}`;
+}
+
+/**
+ * One quiet line when the app has no brand set: where to add one, or that one was found in the
+ * project and is waiting in Settings. Nothing is shown while that is being looked up.
+ */
+function useBrandNote(brandSet: boolean | undefined): string | undefined {
+  const [note, setNote] = useState<string>();
+  useEffect(() => {
+    setNote(undefined);
+    if (brandSet !== false) return;
+    let current = true;
+    findBrand()
+      .then((found) => {
+        if (!current) return;
+        const words = found ? foundWords(found) : "";
+        setNote(
+          words === ""
+            ? "Images use the default look. Add your logo and colors in"
+            : `We found ${words} in your project. Check them in`,
+        );
+      })
+      .catch(() => {
+        // The line is a hint; without the lookup it is left out.
+      });
+    return () => {
+      current = false;
+    };
+  }, [brandSet]);
+  return note;
 }
 
 interface CardProps {

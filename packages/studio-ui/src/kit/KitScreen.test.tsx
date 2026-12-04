@@ -317,3 +317,50 @@ test("an image is shown in the shape it was drawn at, ahead of the platform's ow
   const x = card("X post").getByRole<HTMLImageElement>("img");
   expect(x.style.aspectRatio).toBe("16 / 9");
 });
+
+function renderKitWith(info: Parameters<typeof KitScreen>[0]["info"]) {
+  const { release, files } = detail();
+  render(
+    <KitScreen
+      version="1.4.0"
+      release={release}
+      files={files}
+      edited={new Set()}
+      published={false}
+      info={info}
+      onShared={vi.fn()}
+      announce={announce}
+    />,
+  );
+}
+
+test("with no brand set and none found, one quiet line points to Settings → Brand", async () => {
+  vi.mocked(api.findBrand).mockResolvedValue({ colors: {}, fonts: {}, evidence: {}, notes: [] });
+  renderKitWith({ name: "Pebble", brandSet: false });
+  const line = await screen.findByText(/Images use the default look/);
+  expect(line.textContent).toBe(
+    "Images use the default look. Add your logo and colors in Settings → Brand.",
+  );
+  expect(within(line).getByRole("link").getAttribute("href")).toBe("#/settings/brand");
+});
+
+test("with no brand set but one found in the project, the line says what was found", async () => {
+  vi.mocked(api.findBrand).mockResolvedValue({
+    logo: "public/brand/logo.svg",
+    colors: { primary: "#6c4cf5" },
+    fonts: {},
+    evidence: {},
+    notes: [],
+  });
+  renderKitWith({ name: "Pebble", brandSet: false });
+  const line = await screen.findByText(/We found your logo and colors in your project/);
+  expect(line.textContent).toBe(
+    "We found your logo and colors in your project. Check them in Settings → Brand.",
+  );
+});
+
+test("with a brand set, the kit does not look for one", () => {
+  renderKitWith({ name: "Pebble", brandSet: true });
+  expect(api.findBrand).not.toHaveBeenCalled();
+  expect(screen.queryByText(/Settings → Brand/)).toBeNull();
+});

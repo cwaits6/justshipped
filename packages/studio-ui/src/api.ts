@@ -201,3 +201,32 @@ export function patchConfig(patch: Record<string, unknown>): Promise<Config> {
 export function getEnvStatus(): Promise<Record<string, boolean>> {
   return json("api/env-status");
 }
+
+/** Where a found brand value came from. `file` is relative to the project; a value made to fit has none. */
+export interface BrandEvidence {
+  file?: string;
+  note: string;
+}
+
+export interface BrandFont {
+  file: string;
+  name: string;
+}
+
+/** The app's own logo, colors and fonts, as found in its project. */
+export interface FoundBrand {
+  logo?: string;
+  colors: { primary?: string; accent?: string; ink?: string; paper?: string };
+  fonts: { heading?: BrandFont; body?: BrandFont };
+  /** Keyed by the setting's path under `brand`: `logo`, `colors.primary`, `fonts.body`. */
+  evidence: Partial<Record<string, BrandEvidence>>;
+  /** Things found that cannot be used as they are, in plain words. */
+  notes: string[];
+  /** The found logo as a `data:` URL. */
+  logoPreview?: string;
+}
+
+/** Looks through the project for the app's brand. Saves nothing. */
+export function findBrand(): Promise<FoundBrand> {
+  return json("api/brand/detect");
+}
