@@ -12,18 +12,25 @@ export type Destination = (typeof DESTINATIONS)[number];
 /** Importance from which a listed change is a highlight. */
 export const HIGHLIGHT = 4;
 
+/**
+ * Change types the generic line covers when they are not listed: a reader still feels a fix or
+ * a speed-up, so the notes say "small fixes" for them. Matches the rule in core.
+ */
+const USER_VISIBLE_TYPES = new Set(["fix", "perf"]);
+
+function userVisible(change: Change): boolean {
+  return change.type !== undefined && USER_VISIBLE_TYPES.has(change.type);
+}
+
 export function groupOf(change: Change): Group {
   const { classification } = change;
   // A security change is never listed; its line in the notes covers it.
   if (classification.security && !classification.excluded) return "security";
-  if (
-    classification.security ||
-    classification.embargoed ||
-    classification.excluded ||
-    classification.audience !== "public"
-  ) {
+  if (classification.security || classification.embargoed || classification.excluded) {
     return "unlisted";
   }
+  // An unlisted fix still sits behind the generic line, so the notes cover it.
+  if (classification.audience !== "public") return userVisible(change) ? "small" : "unlisted";
   if (change.folded) return "small";
   return classification.importance >= HIGHLIGHT ? "highlights" : "more";
 }
@@ -92,8 +99,11 @@ export function patchForGroup(change: Change, to: Destination): OverridePatch {
   const changeId = change.id;
   const { importance } = change.classification;
   let add: Override;
-  if (to === "unlisted") add = { kind: "classification", changeId, audience: "internal" };
-  else if (to === "small") {
+  if (to === "unlisted") {
+    // A fix kept internal is still covered by the generic line; only leaving it out hides it.
+    if (userVisible(change)) return { add: [{ kind: "exclude", changeId }] };
+    add = { kind: "classification", changeId, audience: "internal" };
+  } else if (to === "small") {
     add = { kind: "classification", changeId, audience: "public", folded: true };
   } else {
     add = { kind: "classification", changeId, audience: "public", folded: false };
