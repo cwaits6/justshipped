@@ -23,3 +23,7 @@ coverage/
 # Eval runs: cloned repositories and generated bundles
 eval/out/
 eval/.cache/
+
+# Impeccable design scratch (decision sketches, prototypes, review captures)
+.impeccable/mocks/
+.impeccable/review/
