@@ -6,6 +6,6 @@
     "version": "2.0.0",
     "app": "Pebble"
   },
-  "width": 1080,
-  "height": 1080
+  "width": 1200,
+  "height": 630
 }

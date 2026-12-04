@@ -14,6 +14,7 @@ export {
   type TemplateBrand,
   type TemplateMeta,
   type TemplateProps,
+  templateMeta,
 } from "./template";
 
 const SatoriSettings = z.object({
@@ -44,7 +45,12 @@ export const satoriRenderer = defineRendererPlugin({
     checkSize(job);
     const template = await loadTemplate(ctx.cwd, job.template);
     const brand = await resolveBrand(ctx.cwd, settings.brand);
-    const element = template.render({ fields: job.fields, brand: brand.props });
+    const element = template.render({
+      fields: job.fields,
+      brand: brand.props,
+      width: job.width,
+      height: job.height,
+    });
     const bytes = await renderPng(element, job.width, job.height, [...brand.fonts, ...fonts()]);
     return { files: [{ path: `${template.meta.id}.png`, bytes }] };
   },

@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Ctx } from "@justshipped/sdk";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { defaultTemplates, renderSidecar, satoriRenderer } from "./index";
+import { defaultTemplates, renderSidecar, satoriRenderer, templateMeta } from "./index";
 
 const noNetwork = (() => {
   throw new Error("tests must not touch the network");
@@ -91,6 +91,26 @@ describe("default templates", () => {
       ["release-summary", 1200, 675],
       ["screenshot-frame", 1280, 800],
     ]);
+  });
+
+  it("says which templates lay themselves out for any size, custom files included", async () => {
+    expect(defaultTemplates().map(({ id, responsive }) => [id, responsive === true])).toEqual([
+      ["feature-card", true],
+      ["release-summary", true],
+      ["screenshot-frame", false],
+    ]);
+    await mkdir(join(repo, "design"), { recursive: true });
+    await writeFile(
+      join(repo, "design", "fixed.tsx"),
+      'export const meta = { id: "fixed", width: 1200, height: 630, fields: [] };\nexport default () => <div />;\n',
+    );
+    expect(await templateMeta(repo, "design/fixed.tsx")).toEqual({
+      id: "fixed",
+      width: 1200,
+      height: 630,
+      fields: [],
+    });
+    expect((await templateMeta(repo, "feature-card")).responsive).toBe(true);
   });
 
   for (const id of Object.keys(FIELDS)) {

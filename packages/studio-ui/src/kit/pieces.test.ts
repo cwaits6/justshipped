@@ -73,3 +73,29 @@ test("each social piece says its platform's limit and its image size", () => {
   expect(x?.meta).toBe("Up to 280 characters and a 1080×1080 image");
   expect(linkedin?.meta).toBe("Up to 3,000 characters");
 });
+
+test("the blog post and the newsletter carry their header images", () => {
+  const { release: bundle, files } = detail();
+  bundle.outputs.post = { path: "en/post.md", images: ["en/images/blog.png"] };
+  bundle.outputs.email = { path: "en/email.md", images: ["en/images/newsletter.png"] };
+  const withSidecars = {
+    ...files,
+    "en/images/blog.json": JSON.stringify({
+      template: "feature-card",
+      fields: {},
+      width: 1200,
+      height: 630,
+    }),
+  };
+  const pieces = piecesOf(bundle, withSidecars);
+  const post = pieces.find((piece) => piece.id === "post");
+  const email = pieces.find((piece) => piece.id === "email");
+  expect(post).toMatchObject({
+    images: ["en/images/blog.png"],
+    meta: "A longer post for your site and a 1200×630 image",
+  });
+  expect(email).toMatchObject({
+    images: ["en/images/newsletter.png"],
+    meta: "An email for your subscribers and an image",
+  });
+});

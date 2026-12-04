@@ -169,7 +169,12 @@ export function KitScreen({
 
       <div className="section-h">
         <h2>Your kit</h2>
-        <span>Written in {app}'s voice</span>
+        <span>
+          Written in {app}'s voice ·{" "}
+          <a className="quiet" href={routeHref({ view: "settings", section: "outputs" })}>
+            Choose platforms
+          </a>
+        </span>
       </div>
       {brandNote !== undefined && (
         <p className="kit-brand-note">

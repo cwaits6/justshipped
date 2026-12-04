@@ -30,7 +30,7 @@ brand:
 
 model:
   # No provider here: the first provider key found in the environment picks it, and with
-  # none the run is rules-only. To pin one: provider: anthropic (or claude-code, ollama, ...).
+  # none the run is rules-only. To pin one: provider: anthropic (or claude-code, codex, ollama, ...).
   max_tokens: 200000
 
 release:
@@ -54,11 +54,15 @@ rules:
   generic_line: Small fixes and polish.
 
 outputs:
-  post: { min_importance: 4 }
+  # The blog post, written when an item reaches this importance.
+  post: { enabled: true, min_importance: 4 }
   social:
-    channels: [bluesky, mastodon]
-    # A custom template from this repository, drawn for each social post.
+    # The platforms Pebble posts to: one post each. Leave a platform out and nothing is made for it.
+    channels: [linkedin, instagram, bluesky, mastodon, producthunt]
+    # A custom template from this repository, drawn for each post at its platform's size.
     image_templates: [templates/streak-card.tsx]
+  # One image per social post, plus a header for the blog post and the newsletter.
+  images: { enabled: true }
   store: { app_store: true, play: true }
   feed: { json: true, rss: true }
   email: true

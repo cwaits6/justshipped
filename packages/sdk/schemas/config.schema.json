@@ -151,7 +151,8 @@
             "google",
             "openrouter",
             "ollama",
-            "claude-code"
+            "claude-code",
+            "codex"
           ]
         },
         "classify_model": {
@@ -405,6 +406,10 @@
           "default": {},
           "type": "object",
           "properties": {
+            "enabled": {
+              "default": true,
+              "type": "boolean"
+            },
             "min_importance": {
               "default": 4,
               "type": "integer",
@@ -464,6 +469,16 @@
         "email": {
           "default": false,
           "type": "boolean"
+        },
+        "images": {
+          "default": {},
+          "type": "object",
+          "properties": {
+            "enabled": {
+              "default": true,
+              "type": "boolean"
+            }
+          }
         },
         "credits": {
           "default": {},

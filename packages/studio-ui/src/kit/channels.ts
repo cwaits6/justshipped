@@ -9,6 +9,7 @@ const LIMITS: Record<string, number> = {
   linkedin: 3000,
   instagram: 2200,
   facebook: 63206,
+  producthunt: 260,
 };
 
 /** How each channel writes its own name. */
@@ -20,6 +21,7 @@ const NAMES: Record<string, string> = {
   linkedin: "LinkedIn",
   instagram: "Instagram",
   facebook: "Facebook",
+  producthunt: "Product Hunt",
   reddit: "Reddit",
   discord: "Discord",
   slack: "Slack",

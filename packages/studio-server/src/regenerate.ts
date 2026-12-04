@@ -151,13 +151,17 @@ interface OutputTarget {
 
 function outputTarget(bundle: ReleaseBundle, config: Config, target: string): OutputTarget {
   const off = {
-    post: { min_importance: Number.POSITIVE_INFINITY },
+    post: { enabled: false, min_importance: Number.POSITIVE_INFINITY },
     social: { ...config.outputs.social, channels: [] },
     store: { app_store: false, play: false },
     email: false,
   };
   if (target === "changelog") return { path: bundle.outputs.changelog.path, outputs: off };
-  if (target === "post") return { path: "post.md", outputs: { ...off, post: config.outputs.post } };
+  if (target === "post")
+    return {
+      path: "post.md",
+      outputs: { ...off, post: { ...config.outputs.post, enabled: true } },
+    };
   if (target === "email") return { path: "email.md", outputs: { ...off, email: true } };
   if (target === "store:app_store") {
     return {

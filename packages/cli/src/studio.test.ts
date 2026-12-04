@@ -93,7 +93,7 @@ describe("justshipped studio", () => {
     ).toMatchObject({ excluded: true, decidedBy: "human" });
     expect(await readFile(join(bundle, "changelog.md"), "utf8")).toBe(edited);
     expect(second.outputs.images.map((image: { path: string }) => image.path)).toEqual([
-      "images/feature-card-1.png",
+      "images/feature-card-bluesky.png",
     ]);
   });
 

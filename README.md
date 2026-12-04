@@ -51,7 +51,7 @@ The run lists every change, who it is for, and what decided that, then writes `r
 ANTHROPIC_API_KEY=... npx justshipped generate
 ```
 
-`OPENAI_API_KEY`, `GOOGLE_GENERATIVE_AI_API_KEY` and `OPENROUTER_API_KEY` work the same way. No key? Set `model.provider: claude-code` in `justshipped.config.yaml` to use the Claude Code CLI on your computer with your own Claude subscription, or `ollama` for a local model. With no key and no provider set, the run uses rules only and says so once.
+`OPENAI_API_KEY`, `GOOGLE_GENERATIVE_AI_API_KEY` and `OPENROUTER_API_KEY` work the same way. No key? Set `model.provider: claude-code` in `justshipped.config.yaml` to use the Claude Code CLI on your computer with your own Claude subscription, `codex` for the Codex CLI with your ChatGPT plan, or `ollama` for a local model. With no key and no provider set, the run uses rules only and says so once.
 
 **3. Run it in GitHub Actions.** AI in CI needs a provider key stored as a repository secret. Without one, and with no `model.provider` in your config, the run is rules-only; a config that names a provider whose key is missing fails with exit 5 (add `--no-ai` to `args` for a rules-only run).
 

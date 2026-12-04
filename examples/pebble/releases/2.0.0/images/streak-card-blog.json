@@ -1,0 +1,12 @@
+{
+  "template": "templates/streak-card.tsx",
+  "fields": {
+    "title": "Streak levels",
+    "summary": "Keep a habit going and it levels up. Streak levels replace habit points, and the points you already earned became levels.",
+    "version": "2.0.0",
+    "app": "Pebble"
+  },
+  "width": 1200,
+  "height": 630,
+  "brandHash": "1dcb0cd161b2b2b8540afa210aa18002f91b66dd2bb08ac2dc7edaebc8eb89c3"
+}

@@ -89,6 +89,13 @@ model:
   provider: claude-code
 ```
 
+**Your ChatGPT plan, with no key.** The `codex` provider runs the Codex CLI installed on your computer, signed in with your ChatGPT account (`codex login`). Just Shipped never sees the login; Codex keeps it. It is for local runs, not CI:
+
+```yaml
+model:
+  provider: codex
+```
+
 **A local model.** `provider: ollama` talks to Ollama on `http://localhost:11434` and needs no key. Set `model.write_model` and `model.classify_model` to models you have pulled.
 
 With no key and no provider, a run is rules-only and says so once. A provider named in the config whose key is missing is an error (exit 5); `--no-ai` always runs rules only. After a run with a model, the CLI prints the tokens each stage used and an estimated cost.

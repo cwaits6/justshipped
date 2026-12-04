@@ -229,6 +229,95 @@ test("each social medium has its own frame", () => {
   expect(linkedin.getByText("Up to 3,000 characters")).toBeTruthy();
 });
 
+test("a quiet link leads to choosing the platforms", () => {
+  renderKit();
+  const link = screen.getByRole<HTMLAnchorElement>("link", { name: "Choose platforms" });
+  expect(link.getAttribute("href")).toBe("#/settings/outputs");
+});
+
+test("the blog post and the newsletter show their header images", () => {
+  const { release, files } = detail();
+  release.outputs.post = { path: "en/post.md", images: ["en/images/blog.png"] };
+  release.outputs.email = { path: "en/email.md", images: ["en/images/newsletter.png"] };
+  render(
+    <KitScreen
+      version="1.4.0"
+      release={release}
+      files={files}
+      edited={new Set()}
+      published={false}
+      info={{ name: "Pebble" }}
+      onShared={vi.fn()}
+      announce={announce}
+    />,
+  );
+  const blog = card("Blog post");
+  expect(
+    blog.getByRole<HTMLImageElement>("img", { name: "Share image for the blog post" }).src,
+  ).toMatch(/api\/files\/en\/images\/blog\.png$/);
+  expect(blog.getByRole("link", { name: "Download image: Blog post" })).toBeTruthy();
+  const email = card("Newsletter");
+  expect(email.getByRole("img", { name: "Header image for the newsletter" })).toBeTruthy();
+});
+
+test("a Product Hunt post has its own frame", () => {
+  const { release, files } = detail();
+  release.outputs.social = [
+    { channel: "producthunt", path: "en/social/producthunt.md", images: [] },
+  ];
+  render(
+    <KitScreen
+      version="1.4.0"
+      release={release}
+      files={{ ...files, "en/social/producthunt.md": "Rest days keep your streak alive." }}
+      edited={new Set()}
+      published={false}
+      info={{ name: "Pebble" }}
+      onShared={vi.fn()}
+      announce={announce}
+    />,
+  );
+  const launch = card("Product Hunt post");
+  expect(launch.getByText("Launching today")).toBeTruthy();
+  expect(launch.getByText("Upvote")).toBeTruthy();
+  expect(launch.getByText("Up to 260 characters")).toBeTruthy();
+});
+
+test("an image is shown in the shape it was drawn at, ahead of the platform's own crop", () => {
+  const { release, files } = detail();
+  release.outputs.social = [
+    { channel: "instagram", path: "en/social/instagram.md", images: ["en/images/ig.png"] },
+    { channel: "x", path: "en/social/x.md", images: ["en/images/x-none.png"] },
+  ];
+  render(
+    <KitScreen
+      version="1.4.0"
+      release={release}
+      files={{
+        ...files,
+        "en/social/instagram.md": "Rest days keep your streak alive.",
+        // An older bundle: its Instagram image is square.
+        "en/images/ig.json": JSON.stringify({
+          template: "feature-card",
+          fields: {},
+          width: 1080,
+          height: 1080,
+        }),
+      }}
+      edited={new Set()}
+      published={false}
+      info={{ name: "Pebble" }}
+      onShared={vi.fn()}
+      announce={announce}
+    />,
+  );
+  const instagram = card("Instagram post").getByRole<HTMLImageElement>("img");
+  expect(instagram.style.aspectRatio).toBe("1080 / 1080");
+  // No sidecar: the platform's crop.
+  const x = card("X post").getByRole<HTMLImageElement>("img");
+  expect(x.style.aspectRatio).toBe("16 / 9");
+});
+
 function renderKitWith(info: Parameters<typeof KitScreen>[0]["info"]) {
   const { release, files } = detail();
   render(

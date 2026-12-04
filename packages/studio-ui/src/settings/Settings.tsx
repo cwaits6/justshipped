@@ -15,6 +15,7 @@ import { BrandFinder } from "./BrandFinder.js";
 import { brandWarnings } from "./contrast.js";
 import { SchemaForm } from "./SchemaForm.js";
 import { diff, fieldId, isPlain, type JsonSchema, type Plain, validate } from "./schema.js";
+import { outputsDraft, ownChannels, WhatToMake } from "./WhatToMake.js";
 
 const text = (title: string, more: JsonSchema = {}): JsonSchema => ({
   type: "string",
@@ -92,7 +93,7 @@ const RULES: JsonSchema = group("Rules", {
   generic_line: text("Line that covers small fixes"),
 });
 
-const PROVIDERS = ["anthropic", "openai", "google", "openrouter", "ollama", "claude-code"];
+const PROVIDERS = ["anthropic", "openai", "google", "openrouter", "ollama", "claude-code", "codex"];
 /** The model plugin settings the config's `model` section has a place for. */
 const MODEL_PLUGIN_KEYS = ["api_key_env", "base_url"];
 const MODEL_PLUGIN_FALLBACK: Record<string, JsonSchema> = {
@@ -109,7 +110,7 @@ const KEY_ENV: Record<string, string> = {
 };
 
 function modelSchema(provider: unknown, plugins: PluginInfo[]): JsonSchema {
-  const id = provider === "claude-code" ? "claude-code" : "ai-sdk";
+  const id = provider === "claude-code" || provider === "codex" ? provider : "ai-sdk";
   const plugin = plugins.find((candidate) => candidate.kind === "model" && candidate.id === id);
   const schema = plugin?.settingsSchema as JsonSchema | undefined;
   const offered = schema?.properties ?? (id === "ai-sdk" ? MODEL_PLUGIN_FALLBACK : {});
@@ -142,7 +143,10 @@ const GLOSSARY = "voice.glossary";
 function draftOf(config: Config): Plain {
   const source = config as unknown as Plain;
   const keys = [...SECTIONS, ...LISTS.map((list) => list.key)];
-  return structuredClone(Object.fromEntries(keys.map((key) => [key, source[key]])));
+  return {
+    ...structuredClone(Object.fromEntries(keys.map((key) => [key, source[key]]))),
+    outputs: outputsDraft(config),
+  };
 }
 
 function glossaryText(config: Config): string {
@@ -205,6 +209,8 @@ export function Settings({ announce, section: focusSection, onSaved }: SettingsP
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [summary, setSummary] = useState<string[]>([]);
   const [saving, setSaving] = useState(false);
+  // A channel of the person's own stays listed for the visit, even once it is turned off.
+  const [own, setOwn] = useState<string[]>([]);
   const [focusFirstError, setFocusFirstError] = useState(0);
   const form = useRef<HTMLFormElement>(null);
 
@@ -213,6 +219,7 @@ export function Settings({ announce, section: focusSection, onSaved }: SettingsP
       const [config, plugins, env] = await Promise.all([getConfig(), getPlugins(), getEnvStatus()]);
       setLoaded({ config, plugins, env });
       setDraft(draftOf(config));
+      setOwn(ownChannels(config));
       setGlossary(glossaryText(config));
       setLoadError(undefined);
     } catch (caught) {
@@ -311,6 +318,7 @@ export function Settings({ announce, section: focusSection, onSaved }: SettingsP
       const env = await getEnvStatus().catch(() => loaded.env);
       setLoaded({ ...loaded, config, env });
       setDraft(draftOf(config));
+      setOwn((seen) => [...new Set([...seen, ...ownChannels(config)])]);
       onSaved?.(config);
       announce("Settings saved.");
     } catch (caught) {
@@ -363,6 +371,15 @@ export function Settings({ announce, section: focusSection, onSaved }: SettingsP
           ))}
         </div>
       )}
+
+      <section aria-labelledby="settings-outputs">
+        <h2 id="settings-outputs">What to make</h2>
+        <WhatToMake
+          value={plain(draft.outputs)}
+          own={own}
+          onChange={(next) => setSection("outputs", next)}
+        />
+      </section>
 
       <section aria-labelledby="settings-app">
         <h2 id="settings-app">App</h2>

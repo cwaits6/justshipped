@@ -1,0 +1,11 @@
+{
+  "template": "feature-card",
+  "fields": {
+    "title": "Archive habits you no longer track",
+    "summary": "Archive habits you no longer track, now in Pebble.",
+    "version": "1.8.0",
+    "app": "Pebble"
+  },
+  "width": 1200,
+  "height": 630
+}

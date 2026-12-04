@@ -23,3 +23,8 @@ test("channels are shown by their own names", () => {
   expect(channelName("LinkedIn")).toBe("LinkedIn");
   expect(channelName("pebble-forum")).toBe("Pebble forum");
 });
+
+test("Product Hunt is a channel with its own name and limit", () => {
+  expect(channelName("producthunt")).toBe("Product Hunt");
+  expect(channelLimit("producthunt")).toBe(260);
+});
