@@ -1,4 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
+
+export {
+  type ArtBrief,
+  artPrompt,
+  checkDirections,
+  type Direction,
+  directArt,
+  EMPHASES,
+  ruleDirections,
+} from "./art";
 export { type Stage, TokenBudget } from "./budget";
 export { callModel, type ModelCall, type ModelCallResult, type ModelSession } from "./call";
 export {

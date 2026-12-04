@@ -6,11 +6,13 @@ Renderer plugin (id `satori`) that turns a template and text fields into a PNG, 
 
 | Id | Size | Fields |
 | --- | --- | --- |
-| `feature-card` | 1080 × 1080 | `title`, `summary`, `version`, `app` |
-| `release-summary` | 1200 × 675 | `version`, `item1`, `item2`, `item3` (else `title` and `summary`), `app` |
+| `feature-card` | 1080 × 1080 | `title`, `summary`, `version`, `app`, `variant` (`panel`, `poster`, `minimal`), `emphasis` (`bold`, `quiet`) |
+| `release-summary` | 1200 × 675 | `version`, `item1`, `item2`, `item3` (else `title` and `summary`), `title` as a headline, `app`, `variant` (`list`, `spotlight`, `cards`), `emphasis` |
 | `screenshot-frame` | 1280 × 800 | `image` (a data URL), `caption` |
 
 The size in `meta` is the template's own; a job sets the size it is drawn at. A template whose `meta` has `responsive: true` reads `width` and `height` and lays itself out for them, so the core draws it at each platform's size; any other template is drawn at its own `meta` size everywhere. `feature-card` and `release-summary` are responsive: side by side on a wide image (1.91:1, 16:9), stacked on a tall one (4:5), led by the words on a square. `templateMeta(cwd, template)` returns a shipped or custom template's `meta`.
+
+A template may list layouts in `meta.variants` and read the chosen one from `fields.variant` (the first is the default); the core's art director picks among them. An element that shows a field can carry `data-field="<field>"`: `render` then returns `regions`, where each such field was drawn, so the studio can put a click target over the words.
 
 ## Custom templates
 

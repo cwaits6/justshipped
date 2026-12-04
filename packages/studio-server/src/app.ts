@@ -30,6 +30,7 @@ import { bundleBranch, createGitRunner, pushBundle } from "./core-internals";
 import { envStatus } from "./env-status";
 import { HttpError, StudioStartError } from "./errors";
 import { OverridePatch, patchOverrides } from "./overrides";
+import { ImagePreviewRequest, previewImage } from "./preview";
 import { RegenerateRequest, regenerate } from "./regenerate";
 import { renderImages } from "./render";
 import { crossSiteGuard, hostGuard, isLoopbackHost, passwordGuard } from "./security";
@@ -53,6 +54,26 @@ async function jsonBody(c: Context): Promise<unknown> {
     throw new HttpError(400, "The request body is not valid JSON.");
   }
 }
+
+function parseJson(text: string): unknown {
+  try {
+    return JSON.parse(text);
+  } catch {
+    throw new HttpError(400, "The request body is not valid JSON.");
+  }
+}
+
+const RenderRequest = z.object({
+  images: z
+    .array(
+      z
+        .string()
+        .max(512)
+        .regex(/\.png$/i),
+    )
+    .max(64)
+    .optional(),
+});
 
 /**
  * The bundle-relative path after `/files/`. Each segment is decoded on its own, so an encoded
@@ -190,8 +211,19 @@ export function createStudioApp(options: StudioOptions): Hono {
   });
 
   app.post("/api/bundles/:version/render", async (c) => {
-    await studio.exclusive(async () => renderImages(studio, await bundleOf(c)));
+    // No body draws every image; `{ images: [...] }` draws only those.
+    const text = await c.req.text();
+    const { images } = RenderRequest.parse(text.trim() === "" ? {} : parseJson(text));
+    await studio.exclusive(async () => renderImages(studio, await bundleOf(c), images));
     return c.body(null, 204);
+  });
+
+  // Draws one design of an image, or the chosen one with unsaved words, and saves nothing.
+  app.post("/api/bundles/:version/images/preview", async (c) => {
+    const request = ImagePreviewRequest.parse(await jsonBody(c));
+    return c.json(await previewImage(studio, await bundleOf(c), request), 200, {
+      "cache-control": "no-store",
+    });
   });
 
   app.get("/api/bundles/:version/targets/:id/plan", async (c) =>

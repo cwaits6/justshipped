@@ -16,7 +16,7 @@ A run writes one **release bundle**: a folder of plain files, `releases/<version
 | `feed.xml` | `outputs.feed.rss` | An Atom feed of this release and the other bundles in the bundle folder, newest 20. |
 | `images/<template>-<channel>.png` | `outputs.images.enabled` and a social post | One image per social post, at its platform's size. |
 | `images/<template>-blog.png`, `images/<template>-newsletter.png` | `outputs.images.enabled` and the post or the email | The blog post's share image and the newsletter's header. |
-| `images/<template>-<name>.json` | the image beside it | The image's **sidecar**: the template, the size and the text it was drawn from. |
+| `images/<template>-<name>.json` | the image beside it | The image's **sidecar**: the template, the size and the text it was drawn from, and the other designs it was offered in. |
 | `published.json` | a publish | What each target made: links and ids. Not a generated file; a regeneration leaves it alone. |
 
 With rules only (`--no-ai`, or no key and no `model.provider` in the config), every enabled output except the post is still written, from the conventional commit descriptions.
@@ -60,6 +60,14 @@ Images are made by default (`outputs.images.enabled`). Each social post gets an 
 A channel of your own is drawn at the template's own size, else 1080 × 1080. The table lives in the core (`packages/core/src/outputs/sizes.ts`), with a source for each size.
 
 Every image is drawn from one template: the first entry of `outputs.social.image_templates`, else the built-in `feature-card`. These sizes apply to a template whose `meta` says `responsive: true`: it gets the image's `width` and `height` and lays itself out for them. The built-in `feature-card` and `release-summary` do; they put the words beside a version panel on a wide image, stack them on a tall one, and lead with the words on a square. A template without `responsive: true` is drawn at its own `meta` size for every piece, as before, so an older custom template is never squeezed into a shape it was not made for.
+
+### Designs to pick from
+
+Each image is offered in a few designs (`outputs.images.variations`, default 3; `1` turns this off). With a model, one call per release acts as art director: given your brand, the release's items and the list of images, it proposes for every image a template and one of its layouts, a short headline, a supporting line, the item to feature, and how much of your accent color to use. Templates still draw everything, so the text stays sharp and editable. Anything the reply gets wrong (a template or item it was not offered, a headline over 80 characters) is replaced by a design made by rule, and with `--no-ai`, no provider, or a failed call, every design is made by rule from the templates' layouts and your most important items. The call's tokens are counted as the `art` stage.
+
+The choices are your own template (the first `image_templates` entry), any other responsive template you list, and the built-in `feature-card` (layouts `panel`, `poster`, `minimal`) and `release-summary` (`list`, `spotlight`, `cards`). A template offers layouts with `variants` in its `meta` and reads the chosen one from the `variant` field, and `emphasis` (`bold` or `quiet`) from the field of that name.
+
+The first design is the one drawn. The others are kept in the image's sidecar under `variations`, with `variation` naming the one in use, so the studio can show them without asking the model again. `render`, `ship` and the zip draw only the design in use. Picking another design, in the studio or by editing the sidecar, is an edit like any other and is kept when the bundle is made again.
 
 A `templates/feature-card.tsx` that an earlier `justshipped init` wrote is a copy of the old template and has no `responsive` flag. To have it drawn at each platform's size, add `responsive: true` to its `meta` and read `width` and `height` beside `fields` and `brand` to scale its type and spacing, or replace the file with the new [`feature-card.tsx`](../plugins/renderer-satori/templates/feature-card.tsx), which does both.
 

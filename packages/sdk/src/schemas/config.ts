@@ -147,7 +147,18 @@ export const OutputsConfig = z.object({
    * One image per social post, the blog post and the newsletter, each at its platform's size.
    * The template is the first `social.image_templates` entry, else the shipped feature card.
    */
-  images: z.prefault(z.object({ enabled: z.boolean().default(true) }), {}),
+  images: z.prefault(
+    z.object({
+      enabled: z.boolean().default(true),
+      /**
+       * How many designs each image is offered in, to pick from in the studio. The model, as art
+       * director, proposes them; without one they come from the templates' layouts. 1 turns
+       * variations off: each image is drawn once, as before.
+       */
+      variations: z.number().int().min(1).max(6).default(3),
+    }),
+    {},
+  ),
   credits: z.prefault(
     z.object({
       release_body: z.boolean().default(true),

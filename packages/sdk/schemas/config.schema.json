@@ -477,6 +477,12 @@
             "enabled": {
               "default": true,
               "type": "boolean"
+            },
+            "variations": {
+              "default": 3,
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 6
             }
           }
         },

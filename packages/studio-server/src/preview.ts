@@ -1,0 +1,138 @@
+// SPDX-License-Identifier: Apache-2.0
+// Draws an image from its sidecar without saving anything: one of the designs the sidecar
+// offers, or the chosen one with words a person is still typing. The studio shows the result
+// while they pick and edit; nothing reaches the bundle until they save.
+import { Buffer } from "node:buffer";
+import { readFile } from "node:fs/promises";
+import { sidecarTemplateAllowed } from "@justshipped/core";
+import type { RenderJob, RenderRegion } from "@justshipped/sdk";
+import { z } from "zod";
+import { bundleFile, type LocatedBundle, MAX_TEXT_BYTES } from "./bundles";
+import { HttpError } from "./errors";
+import type { Studio } from "./studio";
+
+/** A field name a template reads: never used as a path or a key outside the job. */
+const FIELD_NAME = /^[A-Za-z][A-Za-z0-9_-]{0,39}$/;
+
+export const ImagePreviewRequest = z.object({
+  /** The image, bundle-relative: `images/<name>.png`. */
+  image: z
+    .string()
+    .min(1)
+    .max(512)
+    .regex(/\.png$/i, "must be a .png image"),
+  /** One of the designs the sidecar offers; without it, the one drawn now. */
+  variation: z.number().int().min(0).max(31).optional(),
+  /** Words to draw in place of the sidecar's, for this preview only. */
+  fields: z
+    .record(z.string().regex(FIELD_NAME), z.string().max(4000))
+    .refine((fields) => Object.keys(fields).length <= 32, "too many fields")
+    .optional(),
+});
+export type ImagePreviewRequest = z.infer<typeof ImagePreviewRequest>;
+
+export interface ImagePreview {
+  /** The PNG as a data URL, so the page shows it with no further request. */
+  src: string;
+  width: number;
+  height: number;
+  /** Where each field's text was drawn, in pixels, when the renderer tells. */
+  regions: RenderRegion[];
+}
+
+const Sidecar = z.looseObject({
+  template: z.string().min(1),
+  fields: z.record(z.string(), z.string()),
+  width: z.number().int().min(1).max(8192),
+  height: z.number().int().min(1).max(8192),
+  variations: z
+    .array(
+      z.looseObject({
+        template: z.string().min(1),
+        fields: z.record(z.string(), z.string()),
+      }),
+    )
+    .optional(),
+});
+
+/** Drawn previews, newest last; a few dozen cover a strip of designs and the typing on top. */
+const CACHE_SIZE = 48;
+const cache = new Map<string, ImagePreview>();
+
+function remember(key: string, preview: ImagePreview): void {
+  cache.delete(key);
+  cache.set(key, preview);
+  while (cache.size > CACHE_SIZE) {
+    const oldest = cache.keys().next().value;
+    if (oldest === undefined) break;
+    cache.delete(oldest);
+  }
+}
+
+/**
+ * Draws the image a request describes. The sidecar is read through the same checks as every
+ * bundle file; a template file the config does not list is refused, as when rendering.
+ */
+export async function previewImage(
+  studio: Studio,
+  { dir }: LocatedBundle,
+  request: ImagePreviewRequest,
+): Promise<ImagePreview> {
+  const renderer = studio.renderers[0];
+  if (renderer === undefined) throw new HttpError(409, "No renderer is available to draw images.");
+  const sidecarPath = `${request.image.slice(0, -".png".length)}.json`;
+  const sidecar = await bundleFile(dir, sidecarPath);
+  if (!sidecar.exists) throw new HttpError(404, "This image has no details to draw it from.");
+  let parsed: z.infer<typeof Sidecar>;
+  try {
+    const text = await readFile(sidecar.path, "utf8");
+    if (text.length > MAX_TEXT_BYTES) throw new Error("too large");
+    parsed = Sidecar.parse(JSON.parse(text));
+  } catch {
+    throw new HttpError(400, "The details of this image cannot be read.");
+  }
+  let template = parsed.template;
+  let fields = parsed.fields;
+  if (request.variation !== undefined) {
+    const variation = parsed.variations?.[request.variation];
+    if (variation === undefined) throw new HttpError(404, "This image has no such design.");
+    template = variation.template;
+    fields = variation.fields;
+  }
+  if (!sidecarTemplateAllowed(studio.config, template)) {
+    throw new HttpError(
+      400,
+      "This design names a template that is not listed in outputs.social.image_templates.",
+    );
+  }
+  const job: RenderJob = {
+    template,
+    fields: { ...fields, ...request.fields },
+    width: parsed.width,
+    height: parsed.height,
+  };
+  const withBrand = renderer.settings.safeParse({ brand: studio.config.brand });
+  const settings = withBrand.success ? withBrand.data : renderer.settings.parse({});
+  // The brand is part of the key: a changed color draws anew.
+  const key = JSON.stringify([studio.cwd, renderer.id, settings, job]);
+  const known = cache.get(key);
+  if (known !== undefined) {
+    remember(key, known);
+    return known;
+  }
+  const rendered = await renderer.render(studio.ctx(), job, settings);
+  const bytes = rendered.files[0]?.bytes;
+  if (bytes === undefined) throw new HttpError(409, "The renderer returned no image.");
+  const preview: ImagePreview = {
+    src: `data:image/png;base64,${Buffer.from(bytes).toString("base64")}`,
+    width: job.width,
+    height: job.height,
+    regions: (rendered.regions ?? []).filter(
+      (region) =>
+        FIELD_NAME.test(region.field) &&
+        [region.x, region.y, region.width, region.height].every(Number.isFinite),
+    ),
+  };
+  remember(key, preview);
+  return preview;
+}

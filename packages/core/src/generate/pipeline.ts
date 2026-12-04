@@ -340,6 +340,8 @@ export async function generate(options: GenerateOptions): Promise<GenerateResult
     email: Object.hasOwn(written.texts, EMAIL),
     previous: previous?.outputs,
     renderer: options.renderer,
+    // One art-direction call for every image, on the write model, while there is budget.
+    ...(model === undefined ? {} : { art: { session: liveSession(), model: model.write } }),
     cwd,
     warn: options.warn,
   });
@@ -609,7 +611,7 @@ function costOf(
   let total = 0;
   for (const [id, usage] of [
     [model.classify, sum(byStage.classify, byStage.group)],
-    [model.write, sum(byStage.write, byStage.rewrite)],
+    [model.write, sum(sum(byStage.write, byStage.rewrite), byStage.art)],
   ] as const) {
     if (usage.input + usage.output === 0) continue;
     const cost = estimateCost(model.provider, id, usage);

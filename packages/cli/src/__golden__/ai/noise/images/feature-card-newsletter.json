@@ -4,8 +4,51 @@
     "title": "Add notes to check-ins",
     "summary": "Add notes to check-ins, now in Pebble.",
     "version": "2.0.0",
-    "app": "Pebble"
+    "app": "Pebble",
+    "variant": "poster",
+    "emphasis": "bold"
   },
   "width": 1200,
-  "height": 600
+  "height": 600,
+  "variation": 0,
+  "variations": [
+    {
+      "template": "feature-card",
+      "fields": {
+        "title": "Add notes to check-ins",
+        "summary": "Add notes to check-ins, now in Pebble.",
+        "version": "2.0.0",
+        "app": "Pebble",
+        "variant": "poster",
+        "emphasis": "bold"
+      },
+      "itemId": "item:commit:597f7040f78996e36636411c0c6f0c5823da7e29"
+    },
+    {
+      "template": "release-summary",
+      "fields": {
+        "title": "Add notes to check-ins",
+        "summary": "Add notes to check-ins, now in Pebble.",
+        "version": "2.0.0",
+        "app": "Pebble",
+        "item1": "Add notes to check-ins",
+        "item2": "Replace habit points with streak levels",
+        "variant": "spotlight",
+        "emphasis": "quiet"
+      },
+      "itemId": "item:commit:597f7040f78996e36636411c0c6f0c5823da7e29"
+    },
+    {
+      "template": "feature-card",
+      "fields": {
+        "title": "Add notes to check-ins",
+        "summary": "Add notes to check-ins, now in Pebble.",
+        "version": "2.0.0",
+        "app": "Pebble",
+        "variant": "minimal",
+        "emphasis": "quiet"
+      },
+      "itemId": "item:commit:597f7040f78996e36636411c0c6f0c5823da7e29"
+    }
+  ]
 }

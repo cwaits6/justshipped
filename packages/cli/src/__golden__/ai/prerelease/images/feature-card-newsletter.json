@@ -4,8 +4,51 @@
     "title": "Archive habits you no longer track",
     "summary": "Archive habits you no longer track, now in Pebble.",
     "version": "1.8.0",
-    "app": "Pebble"
+    "app": "Pebble",
+    "variant": "poster",
+    "emphasis": "bold"
   },
   "width": 1200,
-  "height": 600
+  "height": 600,
+  "variation": 0,
+  "variations": [
+    {
+      "template": "feature-card",
+      "fields": {
+        "title": "Archive habits you no longer track",
+        "summary": "Archive habits you no longer track, now in Pebble.",
+        "version": "1.8.0",
+        "app": "Pebble",
+        "variant": "poster",
+        "emphasis": "bold"
+      },
+      "itemId": "item:commit:595c0d818eb74887ba70d46253a7fc450fcf1c6c"
+    },
+    {
+      "template": "release-summary",
+      "fields": {
+        "title": "Archive habits you no longer track",
+        "summary": "Archive habits you no longer track, now in Pebble.",
+        "version": "1.8.0",
+        "app": "Pebble",
+        "item1": "Archive habits you no longer track",
+        "item2": "Leave archived habits out of reminders",
+        "variant": "spotlight",
+        "emphasis": "quiet"
+      },
+      "itemId": "item:commit:595c0d818eb74887ba70d46253a7fc450fcf1c6c"
+    },
+    {
+      "template": "feature-card",
+      "fields": {
+        "title": "Archive habits you no longer track",
+        "summary": "Archive habits you no longer track, now in Pebble.",
+        "version": "1.8.0",
+        "app": "Pebble",
+        "variant": "minimal",
+        "emphasis": "quiet"
+      },
+      "itemId": "item:commit:595c0d818eb74887ba70d46253a7fc450fcf1c6c"
+    }
+  ]
 }

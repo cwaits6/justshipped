@@ -2,7 +2,7 @@
 // One piece at a time: its platform preview on the left, its text and image on the right.
 import type { ReleaseBundle } from "@justshipped/sdk";
 import { type FormEvent, useEffect, useId, useRef, useState } from "react";
-import { putFile, type RegenerateInstruction, regenerate } from "../api.js";
+import { type ImagePreview, putFile, type RegenerateInstruction, regenerate } from "../api.js";
 import { ChangelogEditor } from "../changelog/ChangelogEditor.js";
 import { BackIcon, SparkIcon } from "../icons.js";
 import { countCharacters } from "../kit/channels.js";
@@ -11,6 +11,7 @@ import { type AppInfo, LimitBar, PiecePreview } from "../kit/Previews.js";
 import { type Piece, pieceStatus, piecesOf, sidecarOf } from "../kit/pieces.js";
 import { kitHref } from "../routes.js";
 import { type Announce, errorMessage } from "../util.js";
+import { type FrameId, framesOf, ImageFrame } from "./ImageFrames.js";
 import { ImagePanel } from "./ImagePanel.js";
 
 /** The rewrite presets. "Warmer" has no preset on the server, so it is sent as words. */
@@ -105,6 +106,12 @@ function TextRefine({
   const [confirmReset, setConfirmReset] = useState(false);
   const [imageIndex, setImageIndex] = useState(0);
   const [imageStamp, setImageStamp] = useState(0);
+  // The image as it is being edited, the place it is seen in, and a field clicked on it.
+  const [live, setLive] = useState<ImagePreview | undefined>(undefined);
+  const [frame, setFrame] = useState<FrameId>("post");
+  const [focusRequest, setFocusRequest] = useState<{ field: string; count: number }>();
+  const onField = (field: string) =>
+    setFocusRequest((current) => ({ field, count: (current?.count ?? 0) + 1 }));
   const countId = useId();
   const textId = useId();
   const dirty = draft !== saved;
@@ -199,7 +206,10 @@ function TextRefine({
                       key={image}
                       type="button"
                       aria-pressed={index === imageIndex}
-                      onClick={() => setImageIndex(index)}
+                      onClick={() => {
+                        setImageIndex(index);
+                        setLive(undefined);
+                      }}
                     >
                       Image {index + 1}
                     </button>
@@ -207,8 +217,39 @@ function TextRefine({
                 </fieldset>
               )}
             </div>
+            {!changelog && image !== undefined && (
+              <div className="see-on">
+                <span aria-hidden="true">See it on</span>
+                <fieldset className="seg">
+                  <legend className="visually-hidden">See it on</legend>
+                  {framesOf(piece).map(({ id, label }) => (
+                    <button
+                      key={id}
+                      type="button"
+                      aria-pressed={frame === id}
+                      onClick={() => setFrame(id)}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </fieldset>
+              </div>
+            )}
             <div className="stage-body">
-              {changelog ? (
+              {!changelog && image !== undefined && frame !== "post" ? (
+                <ImageFrame
+                  frame={frame}
+                  piece={piece}
+                  release={release}
+                  version={version}
+                  text={draft}
+                  info={info}
+                  image={image}
+                  imageStamp={imageStamp}
+                  live={live}
+                  onField={onField}
+                />
+              ) : changelog ? (
                 <div className="pv-doc full">
                   <ChangelogEditor
                     version={version}
@@ -229,6 +270,8 @@ function TextRefine({
                   full
                   imageIndex={imageIndex}
                   imageStamp={imageStamp}
+                  live={live}
+                  onField={onField}
                 />
               )}
             </div>
@@ -317,6 +360,8 @@ function TextRefine({
                 stale={stale}
                 onChanged={onChanged}
                 onRendered={() => setImageStamp((stamp) => stamp + 1)}
+                onLive={setLive}
+                focusRequest={focusRequest}
                 announce={announce}
               />
             )}

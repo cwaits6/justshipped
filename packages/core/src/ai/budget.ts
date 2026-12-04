@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 import type { Usage } from "@justshipped/sdk";
 
-export type Stage = "classify" | "group" | "write" | "rewrite";
+export type Stage = "classify" | "group" | "write" | "rewrite" | "art";
 
-const STAGES: readonly Stage[] = ["classify", "group", "write", "rewrite"];
+const STAGES: readonly Stage[] = ["classify", "group", "write", "rewrite", "art"];
 
 /** True when both counts are non-negative finite numbers. A NaN total would never reach a cap. */
 export function isValidUsage(usage: unknown): usage is Usage {
@@ -27,6 +27,7 @@ export class TokenBudget {
     group: { input: 0, output: 0 },
     write: { input: 0, output: 0 },
     rewrite: { input: 0, output: 0 },
+    art: { input: 0, output: 0 },
   };
 
   constructor(cap?: number) {
@@ -60,6 +61,7 @@ export class TokenBudget {
       group: { ...this.#stages.group },
       write: { ...this.#stages.write },
       rewrite: { ...this.#stages.rewrite },
+      art: { ...this.#stages.art },
     };
   }
 

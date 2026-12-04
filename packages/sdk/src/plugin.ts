@@ -69,13 +69,25 @@ export interface RenderJob {
   height: number;
 }
 
+/**
+ * Where one field's text was drawn, in pixels of the image. A template marks the element that
+ * shows a field, so a preview can point at it; a renderer that cannot tell leaves them out.
+ */
+export interface RenderRegion {
+  field: string;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
 export interface RendererPlugin<S extends z.ZodType = z.ZodType> extends PluginBase<S> {
   kind: "renderer";
   render(
     ctx: Ctx,
     job: RenderJob,
     settings: z.infer<S>,
-  ): Promise<{ files: { path: string; bytes: Uint8Array }[] }>;
+  ): Promise<{ files: { path: string; bytes: Uint8Array }[]; regions?: RenderRegion[] }>;
 }
 
 export interface BundleHandle {

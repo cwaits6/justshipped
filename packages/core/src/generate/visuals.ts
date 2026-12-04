@@ -3,6 +3,9 @@ import { lstat, readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { Config, Ctx, Item, ReleaseBundle, RendererPlugin, RenderJob } from "@justshipped/sdk";
 import { z } from "zod";
+import { type ArtBrief, type ArtTemplate, type Direction, directArt } from "../ai/art";
+import type { ModelSession } from "../ai/call";
+import { brand as coreBrand } from "../brand";
 import { readBundle, safeJoin, writeBundle } from "../bundle";
 import { EMAIL_IMAGE_SIZE, type ImageSize, imageSizeFor, POST_IMAGE_SIZE } from "../outputs/sizes";
 
@@ -34,6 +37,18 @@ export interface TemplateSize {
   height: number;
   /** The template reads `width` and `height` and fits itself to them: drawn at each platform's size. */
   responsive?: boolean | undefined;
+  /** The layouts it draws, chosen with the `variant` field; the first is its default. */
+  variants?: readonly string[] | undefined;
+  /** The fields it reads. */
+  fields?: readonly string[] | undefined;
+}
+
+/** A design an image can be drawn in, kept in its sidecar so the studio can offer it. */
+export interface ImageVariation {
+  template: string;
+  fields: Record<string, string>;
+  /** The item it features. */
+  itemId: string;
 }
 
 /** What an image belongs to: a social post, the blog post, or the newsletter. */
@@ -47,6 +62,8 @@ export interface PlannedImage {
   owner: ImageOwner;
   itemId: string;
   job: RenderJob;
+  /** Every design offered for it, the drawn one first; empty when variations are off. */
+  variations: ImageVariation[];
 }
 
 export interface PlanVisualsInput {
@@ -66,6 +83,11 @@ export interface PlanVisualsInput {
    */
   previous?: ReleaseBundle["outputs"] | undefined;
   renderer: VisualsRenderer | undefined;
+  /**
+   * The model that art-directs the variations, while there is budget. Without it they come
+   * from the templates' layouts by rule.
+   */
+  art?: { session: ModelSession | undefined; model: string } | undefined;
   cwd: string;
   warn: (message: string) => void;
 }
@@ -208,11 +230,23 @@ export async function planVisuals(input: PlanVisualsInput): Promise<PlannedVisua
     taken.add(name);
     names.set(owner, name);
   }
-  for (const owner of owners) {
+  const designs = await designsFor(input, {
+    template,
+    own,
+    owners: owners.map((owner) => ({ owner, size: sizeOf(owner) })),
+  });
+  for (const [index, owner] of owners.entries()) {
     const { width, height } = sizeOf(owner);
+    const variations = designs?.[index] ?? [];
+    const first = variations[0];
     const job: RenderJob = {
-      template,
-      fields: { title: top.title, summary: top.summary, version: input.version, app: input.app },
+      template: first?.template ?? template,
+      fields: first?.fields ?? {
+        title: top.title,
+        summary: top.summary,
+        version: input.version,
+        app: input.app,
+      },
       width,
       height,
     };
@@ -225,17 +259,165 @@ export async function planVisuals(input: PlanVisualsInput): Promise<PlannedVisua
         continue;
       }
     }
+    // The alternatives ride in the sidecar: the studio shows them with no model call, and
+    // picking one rewrites the sidecar, a person's edit kept like any other.
+    if (variations.length > 1) sidecar = { ...sidecar, variation: 0, variations };
     const name = names.get(owner) as string;
     planned.images.push({
       path: `${name}.png`,
       sidecarPath: `${name}.json`,
       owner,
-      itemId: top.id,
+      itemId: first?.itemId ?? top.id,
       job,
+      variations: variations.length > 1 ? variations : [],
     });
     planned.sidecars[`${name}.json`] = `${JSON.stringify(sidecar, null, 2)}\n`;
   }
   return planned;
+}
+
+/** The shipped templates that lay themselves out for any size, offered beside the app's own. */
+export const VARIATION_TEMPLATES: readonly string[] = ["feature-card", "release-summary"];
+
+/** The platform an image is for, as the art director reads it. */
+function platformOf(owner: ImageOwner): string {
+  return owner.kind === "social"
+    ? owner.channel
+    : owner.kind === "post"
+      ? "blog post share image"
+      : "newsletter header";
+}
+
+/**
+ * Each image's designs, in `owners` order, or `undefined` when variations are off
+ * (`outputs.images.variations` of 1) or no template fits: then every image is drawn once from
+ * the app's template, as before. The choices are the app's template, any other responsive
+ * template the config lists, and the shipped responsive ones; a non-responsive app template
+ * keeps variations off, since its size is its own.
+ */
+async function designsFor(
+  input: PlanVisualsInput,
+  plan: {
+    template: string;
+    own: TemplateSize | undefined;
+    owners: { owner: ImageOwner; size: ImageSize }[];
+  },
+): Promise<ImageVariation[][] | undefined> {
+  const { config, renderer } = input;
+  const count = config.outputs.images.variations;
+  if (count <= 1 || renderer === undefined || plan.own?.responsive !== true) return undefined;
+  const metas = new Map<string, TemplateSize>([[plan.template, plan.own]]);
+  for (const id of [...config.outputs.social.image_templates.slice(1), ...VARIATION_TEMPLATES]) {
+    if (metas.has(id)) continue;
+    try {
+      const meta = await renderer.size?.(id, input.cwd);
+      if (meta?.responsive === true) metas.set(id, meta);
+    } catch {
+      // A template that cannot be read is simply not offered.
+    }
+  }
+  const templates: ArtTemplate[] = [...metas].map(([id, meta]) => ({
+    id,
+    variants: (meta.variants ?? []).filter((variant) => SLUG.test(variant)),
+  }));
+  const items = input.items.map((item) => ({
+    id: item.id,
+    title: item.title,
+    summary: item.summary,
+    kind: item.kind,
+    importance: item.importance,
+  }));
+  const colors = config.brand.colors ?? {};
+  const brief: ArtBrief = {
+    app: input.app,
+    version: input.version,
+    brand: {
+      colors: {
+        ink: colors.ink ?? coreBrand.colors.ink,
+        paper: colors.paper ?? coreBrand.colors.paper,
+        accent: colors.accent ?? colors.primary ?? coreBrand.colors.mint,
+        ...(colors.primary === undefined ? {} : { primary: colors.primary }),
+      },
+      fonts: {
+        heading: config.brand.fonts?.heading?.name ?? coreBrand.fonts.mono.family,
+        body: config.brand.fonts?.body?.name ?? coreBrand.fonts.body.family,
+      },
+      logo: config.brand.logo !== undefined,
+    },
+    voice: { tone: config.voice.tone, bannedWords: config.voice.banned_words },
+    items,
+    images: plan.owners.map(({ owner, size }, index) => ({
+      key: `image-${index + 1}`,
+      platform: platformOf(owner),
+      width: size.width,
+      height: size.height,
+    })),
+    templates,
+    count,
+  };
+  const art = await directArt(brief, {
+    session: input.art?.session,
+    model: input.art?.model ?? "",
+  });
+  for (const warning of art.warnings) input.warn(warning);
+  const byId = new Map(items.map((item) => [item.id, item]));
+  return brief.images.map((image) => {
+    const seen = new Set<string>();
+    const variations: ImageVariation[] = [];
+    for (const direction of art.directions.get(image.key) ?? []) {
+      const meta = metas.get(direction.template);
+      if (meta === undefined) continue;
+      const variation = {
+        template: direction.template,
+        fields: fieldsOf(direction, meta, input, byId),
+        itemId: direction.itemId,
+      };
+      // A template that ignores a choice draws two designs the same: offer it once.
+      const key = JSON.stringify([variation.template, variation.fields]);
+      if (seen.has(key)) continue;
+      seen.add(key);
+      variations.push(variation);
+    }
+    return variations;
+  });
+}
+
+const SLUG = /^[a-z0-9][a-z0-9-]*$/;
+
+/**
+ * A design's fields. Every template gets the headline as `title`, the supporting line as
+ * `summary`, and the version and app; one that reads `item1` gets the top items, the featured
+ * one first; one with layouts gets `variant` and `emphasis`, and any other that reads
+ * `emphasis` gets that.
+ */
+function fieldsOf(
+  direction: Direction,
+  meta: TemplateSize,
+  input: PlanVisualsInput,
+  items: ReadonlyMap<string, { title: string; importance: number }>,
+): Record<string, string> {
+  const fields: Record<string, string> = {
+    title: direction.headline,
+    summary: direction.subline,
+    version: input.version,
+    app: input.app,
+  };
+  const reads = new Set(meta.fields ?? []);
+  if (reads.has("item1")) {
+    const featured = items.get(direction.itemId);
+    const others = input.items
+      .filter((item) => item.id !== direction.itemId)
+      .map((item, index) => ({ item, index }))
+      .sort((a, b) => b.item.importance - a.item.importance || a.index - b.index)
+      .map(({ item }) => item);
+    const titles = [...(featured ? [featured] : []), ...others].map((item) => item.title);
+    for (const [index, title] of titles.slice(0, 3).entries()) fields[`item${index + 1}`] = title;
+  }
+  if (direction.variant !== undefined) fields.variant = direction.variant;
+  if (direction.variant !== undefined || reads.has("emphasis")) {
+    fields.emphasis = direction.emphasis;
+  }
+  return fields;
 }
 
 /** What a sidecar must hold to render its image again. */

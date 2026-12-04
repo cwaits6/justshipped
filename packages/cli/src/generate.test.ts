@@ -124,6 +124,31 @@ function respond(req: ModelRequest<unknown>): FakeReply {
       },
     };
   }
+  if (first.startsWith("Propose")) {
+    // The art director: the top item as a bold poster, then a quiet spotlight and a light card.
+    const items = block<{ id: string; title: string; summary: string }[]>(req.prompt, "items");
+    const [lead] = items;
+    const design = (template: string, variant: string, emphasis: string) => ({
+      template,
+      variant,
+      headline: lead?.title ?? "What's new",
+      subline: lead?.summary ?? "",
+      item: lead?.id ?? "item-1",
+      emphasis,
+    });
+    return {
+      object: {
+        images: block<{ id: string }[]>(req.prompt, "images").map((image) => ({
+          image: image.id,
+          variations: [
+            design("feature-card", "poster", "bold"),
+            design("release-summary", "spotlight", "quiet"),
+            design("feature-card", "minimal", "quiet"),
+          ],
+        })),
+      },
+    };
+  }
   if (first === "Output: item titles and summaries") {
     return {
       object: {
@@ -438,7 +463,7 @@ describe("generate with a model", () => {
     const dir = ai.get("noise") as string;
     const text = await generate(dir, ["--dry-run"], withModel());
     expect(text.code).toBe(0);
-    for (const stage of ["classify", "group", "write", "total"]) {
+    for (const stage of ["classify", "group", "write", "art", "total"]) {
       expect(text.stdout).toMatch(new RegExp(`Tokens, ${stage}: \\d+ in, \\d+ out`));
     }
     expect(text.stdout).toMatch(/Estimated cost: <?\$\d/);
@@ -456,8 +481,10 @@ describe("generate with a model", () => {
       parsed.tokens.classify.input +
         parsed.tokens.group.input +
         parsed.tokens.write.input +
-        parsed.tokens.rewrite.input,
+        parsed.tokens.rewrite.input +
+        parsed.tokens.art.input,
     );
+    expect(parsed.tokens.art.input).toBeGreaterThan(0);
     expect(parsed.estimatedCostUsd).toBeGreaterThan(0);
   });
 

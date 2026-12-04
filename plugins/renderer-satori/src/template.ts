@@ -34,6 +34,13 @@ const TemplateMeta = z.object({
    * platform's size. Without it, it is drawn at its own `width` and `height` everywhere.
    */
   responsive: z.boolean().optional(),
+  /**
+   * The layouts the template draws, chosen with the `variant` field; the first is the default.
+   * The art director picks from them, so each is a plain slug.
+   */
+  variants: z
+    .array(z.string().regex(/^[a-z0-9][a-z0-9-]*$/, "must be lowercase letters, digits and dashes"))
+    .optional(),
 });
 export type TemplateMeta = z.infer<typeof TemplateMeta>;
 

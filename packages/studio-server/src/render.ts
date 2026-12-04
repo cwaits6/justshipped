@@ -14,16 +14,23 @@ const Sidecar = z.looseObject({
   height: z.number(),
 });
 
-/** Renders every image that has a sidecar again, with no model call. Returns the paths written. */
+/**
+ * Renders every image that has a sidecar again, with no model call, or only those `only`
+ * names. Returns the paths written. The sidecar's top-level job is what is drawn: the designs
+ * it offers beside it are not.
+ */
 export async function renderImages(
   studio: Studio,
   { dir, bundle }: LocatedBundle,
+  only?: readonly string[],
 ): Promise<string[]> {
   const renderer = studio.renderers[0];
   if (renderer === undefined) return [];
+  const wanted = only === undefined ? undefined : new Set(only.map((path) => path.toLowerCase()));
   const images: string[] = [];
   await walk(dir, "", async (key) => {
-    if (key.toLowerCase().endsWith(".png")) images.push(key);
+    if (!key.toLowerCase().endsWith(".png")) return;
+    if (wanted === undefined || wanted.has(key.toLowerCase())) images.push(key);
   });
   // The first-party renderer takes the app's brand; a renderer with other settings gets none.
   const withBrand = renderer.settings.safeParse({ brand: studio.config.brand });

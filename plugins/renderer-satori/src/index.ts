@@ -3,7 +3,7 @@ import { BrandConfig, defineRendererPlugin, type RenderJob } from "@justshipped/
 import { z } from "zod";
 import { fonts } from "./assets";
 import { resolveBrand } from "./brand";
-import { renderPng } from "./render";
+import { type FieldRegion, renderPng } from "./render";
 import { loadTemplate } from "./template";
 
 export {
@@ -51,8 +51,15 @@ export const satoriRenderer = defineRendererPlugin({
       width: job.width,
       height: job.height,
     });
-    const bytes = await renderPng(element, job.width, job.height, [...brand.fonts, ...fonts()]);
-    return { files: [{ path: `${template.meta.id}.png`, bytes }] };
+    const regions: FieldRegion[] = [];
+    const bytes = await renderPng(
+      element,
+      job.width,
+      job.height,
+      [...brand.fonts, ...fonts()],
+      regions,
+    );
+    return { files: [{ path: `${template.meta.id}.png`, bytes }], regions };
   },
 });
 
