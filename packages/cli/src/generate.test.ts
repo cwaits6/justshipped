@@ -17,6 +17,7 @@ import { defineRendererPlugin, type ModelRequest } from "@justshipped/sdk";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { z } from "zod";
 import { type Row, shownPath, table } from "./generate";
+import { VISUALS } from "./registry";
 import { type RunEnv, run } from "./run";
 
 const NOW = new Date("2026-05-04T12:00:00.000Z");
@@ -162,6 +163,8 @@ const fakeRenderer = {
       ],
     }),
   }),
+  // The real templates' sizes, so each platform's image is planned at its own size.
+  size: VISUALS.size,
 };
 
 function withModel(provider: keyof typeof KEY_ENV = "anthropic"): RunEnv {

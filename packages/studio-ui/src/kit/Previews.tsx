@@ -109,6 +109,8 @@ function SocialPreview({
   const platform = platformOf(channel);
   const host = siteHost(info.site)?.replace(/^www\./, "");
   const image = piece.images[imageIndex];
+  // The image's own shape when its sidecar says it, so one drawn at an older size is not cut.
+  const crop = piece.aspects?.[imageIndex] ?? platform.crop;
   const caption = <p className={`pv-post-t${full ? "" : " clamp-3"}`}>{text}</p>;
   const igName = app.toLowerCase().replace(/[^a-z0-9.]+/g, "");
   return (
@@ -133,7 +135,7 @@ function SocialPreview({
             src={imageSrc(version, image, imageStamp)}
             alt={`Graphic for the ${name} post`}
             loading="lazy"
-            style={platform.crop ? { aspectRatio: platform.crop, objectFit: "cover" } : undefined}
+            style={crop ? { aspectRatio: crop, objectFit: "cover" } : undefined}
           />
         </div>
       )}

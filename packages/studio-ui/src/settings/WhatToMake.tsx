@@ -110,7 +110,8 @@ export function WhatToMake({ value, own, onChange }: Props) {
           {[...PLATFORMS, ...own].map((channel) => (
             <Check
               key={channel}
-              id={`make-${channel}`}
+              // Namespaced: a channel of your own may be named like a fixed choice (`post`).
+              id={`make-channel-${channel}`}
               label={`${channelName(channel)}${own.includes(channel) ? " (your own)" : ""}`}
               checked={on.has(channel)}
               onChange={(checked) => toggleChannel(channel, checked)}

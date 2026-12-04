@@ -316,3 +316,22 @@ test("opening settings at what to make scrolls to that section", async () => {
   await waitFor(() => expect(scroll).toHaveBeenCalled());
   expect(scroll.mock.contexts[0]).toBe(document.getElementById("settings-outputs"));
 });
+
+test("a channel of your own named like a fixed choice gets its own control", async () => {
+  const own = config();
+  own.outputs.social.channels = ["post", "email", "feed", "images"];
+  vi.mocked(api.getConfig).mockResolvedValue(own);
+  const user = await open();
+  const make = screen.getByRole("region", { name: "What to make" });
+  const ids = [...make.querySelectorAll("[id]")].map((element) => element.id);
+  expect(new Set(ids).size).toBe(ids.length);
+  const blog = within(make).getByRole<HTMLInputElement>("checkbox", { name: "Blog post" });
+  const ownPost = within(make).getByRole<HTMLInputElement>("checkbox", {
+    name: "Post (your own)",
+  });
+  expect(blog.checked).toBe(true);
+  expect(ownPost.checked).toBe(true);
+  await user.click(ownPost);
+  expect(ownPost.checked).toBe(false);
+  expect(blog.checked).toBe(true);
+});

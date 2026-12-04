@@ -77,7 +77,7 @@ describe("planVisuals", () => {
     const { plugin } = fakeRenderer();
     const planned = await planVisuals({
       ...base,
-      renderer: { plugin, size: () => ({ width: 1200, height: 675 }) },
+      renderer: { plugin, size: () => ({ width: 1200, height: 675, responsive: true }) },
       warn: (message) => warnings.push(message),
     });
     const fields = {
@@ -128,7 +128,7 @@ describe("planVisuals", () => {
     const planned = await planVisuals({
       ...base,
       channels,
-      renderer: { plugin, size: () => ({ width: 1280, height: 800 }) },
+      renderer: { plugin, size: () => ({ width: 1280, height: 800, responsive: true }) },
       warn() {},
     });
     expect(planned.images.map(({ job }) => `${job.width}x${job.height}`)).toEqual([
@@ -156,7 +156,7 @@ describe("planVisuals", () => {
       channels: [],
       post: true,
       email: true,
-      renderer: { plugin },
+      renderer: { plugin, size: async () => ({ width: 1080, height: 1080, responsive: true }) },
       warn() {},
     });
     expect(
@@ -170,19 +170,79 @@ describe("planVisuals", () => {
     expect(outputs.email).toEqual(["images/feature-card-newsletter.png"]);
   });
 
-  it("numbers a custom channel that shares its name with another piece's image", async () => {
+  it("keeps the blog post's and the newsletter's names fixed, and numbers a custom channel that shares one", async () => {
     const { plugin } = fakeRenderer();
     const planned = await planVisuals({
       ...base,
-      channels: ["blog"],
+      channels: ["blog", "newsletter"],
       post: true,
+      email: true,
+      renderer: { plugin },
+      warn() {},
+    });
+    expect(planned.images.map(({ path, owner }) => [path, owner.kind])).toEqual([
+      ["images/feature-card-blog-2.png", "social"],
+      ["images/feature-card-newsletter-2.png", "social"],
+      ["images/feature-card-blog.png", "post"],
+      ["images/feature-card-newsletter.png", "email"],
+    ]);
+  });
+
+  it("keeps the image name each channel had in the bundle it replaces, so an edit of its sidecar still applies", async () => {
+    const { plugin } = fakeRenderer();
+    const previous: ReleaseBundle["outputs"] = {
+      changelog: { path: "changelog.md" },
+      social: [
+        { channel: "x", path: "social/x.md", images: ["images/feature-card-1.png"] },
+        // Not reused: another template's name, and a path that leaves the images folder.
+        { channel: "bluesky", path: "social/bluesky.md", images: ["images/my-card-2.png"] },
+        { channel: "mastodon", path: "social/mastodon.md", images: ["../evil-1.png"] },
+      ],
+      images: [],
+    };
+    const planned = await planVisuals({
+      ...base,
+      channels: ["x", "bluesky", "mastodon", "threads"],
+      post: true,
+      previous,
       renderer: { plugin },
       warn() {},
     });
     expect(planned.images.map((image) => image.path)).toEqual([
+      "images/feature-card-1.png",
+      "images/feature-card-bluesky.png",
+      "images/feature-card-mastodon.png",
+      "images/feature-card-threads.png",
       "images/feature-card-blog.png",
-      "images/feature-card-blog-2.png",
     ]);
+  });
+
+  it("draws a template that does not say it fits any size at its own size, everywhere", async () => {
+    const { plugin } = fakeRenderer();
+    const planned = await planVisuals({
+      ...base,
+      channels: ["x", "instagram"],
+      post: true,
+      renderer: { plugin, size: async () => ({ width: 1200, height: 630 }) },
+      warn() {},
+    });
+    expect(planned.images.map(({ job }) => `${job.width}x${job.height}`)).toEqual([
+      "1200x630",
+      "1200x630",
+      "1200x630",
+    ]);
+    const unreadable = await planVisuals({
+      ...base,
+      channels: ["x"],
+      renderer: {
+        plugin,
+        size: () => {
+          throw new Error("no such template");
+        },
+      },
+      warn() {},
+    });
+    expect(unreadable.images[0]?.job).toMatchObject({ width: 1080, height: 1080 });
   });
 
   it("makes no image when images are turned off", async () => {
@@ -215,8 +275,8 @@ describe("planVisuals", () => {
     expect(planned.images.map((image) => image.path)).toEqual(["images/my-card-x.png"]);
     expect(planned.images[0]?.job).toMatchObject({
       template: "../brand/My Card.tsx",
-      width: 1600,
-      height: 900,
+      width: 1080,
+      height: 1080,
     });
     expect(JSON.parse(planned.sidecars["images/my-card-x.json"] as string).brandHash).toBe("abc");
   });

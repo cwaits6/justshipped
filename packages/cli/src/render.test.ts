@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import { existsSync } from "node:fs";
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, sep } from "node:path";
 import { buildFixtureRepo, type FixtureRepo } from "@justshipped/core/testing";
@@ -117,5 +117,64 @@ describe("generate and render with the bundled renderer", () => {
     expect(existsSync(join(outside, "1.1.0", "images", "feature-card-bluesky.png"))).toBe(true);
     const rendered = await cli(["render", join(outside, "1.1.0"), "--config", "outside.yaml"]);
     expect(rendered.stdout).toContain(join(outside, "1.1.0", "images", "feature-card-bluesky.png"));
+  });
+});
+
+describe("regenerating a bundle made before images were named by channel", () => {
+  let repo: FixtureRepo;
+  const cli = (args: string[]) =>
+    run(args, {
+      cwd: repo.dir,
+      now: () => new Date("2026-05-04T12:00:00.000Z"),
+      fetch: () => Promise.reject(new Error("no network in tests")),
+      getEnv: () => undefined,
+    });
+
+  beforeAll(async () => {
+    repo = await buildFixtureRepo("v-tags");
+    await writeFile(join(repo.dir, "justshipped.config.yaml"), CONFIG);
+  });
+  afterAll(async () => {
+    await repo.cleanup();
+  });
+
+  it("keeps the old image name, so an edit of its sidecar is kept and drawn", async () => {
+    expect(await cli(["generate", "--no-ai", "--to", "v1.1.0"])).toMatchObject({ code: 0 });
+    const dir = join(repo.dir, "releases", "1.1.0");
+    // Turn it into a bundle of the earlier naming: `images/feature-card-1.*`.
+    for (const ext of ["png", "json"]) {
+      await rename(
+        join(dir, `images/feature-card-bluesky.${ext}`),
+        join(dir, `images/feature-card-1.${ext}`),
+      );
+    }
+    const releaseJson = join(dir, "release.json");
+    await writeFile(
+      releaseJson,
+      (await readFile(releaseJson, "utf8")).replaceAll("feature-card-bluesky", "feature-card-1"),
+    );
+    // A person changes the words on the image.
+    const sidecarPath = join(dir, "images/feature-card-1.json");
+    const sidecar = JSON.parse(await readFile(sidecarPath, "utf8"));
+    sidecar.fields.title = "Your week, at a glance";
+    await writeFile(sidecarPath, `${JSON.stringify(sidecar, null, 2)}\n`);
+
+    expect(await cli(["generate", "--no-ai", "--to", "v1.1.0"])).toMatchObject({
+      code: 0,
+      stderr: "",
+    });
+    const release = JSON.parse(await readFile(releaseJson, "utf8"));
+    expect(release.outputs.social[0].images).toEqual(["images/feature-card-1.png"]);
+    expect(release.outputs.images.map((image: { path: string }) => image.path)).toEqual([
+      "images/feature-card-1.png",
+    ]);
+    expect(release.overrides).toContainEqual(
+      expect.objectContaining({ kind: "text", target: "images/feature-card-1.json" }),
+    );
+    expect(JSON.parse(await readFile(sidecarPath, "utf8")).fields.title).toBe(
+      "Your week, at a glance",
+    );
+    expect(existsSync(join(dir, "images/feature-card-bluesky.json"))).toBe(false);
+    expect((await readFile(join(dir, "images/feature-card-1.png"))).subarray(0, 8)).toEqual(PNG);
   });
 });

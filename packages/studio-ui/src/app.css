@@ -1675,20 +1675,32 @@ a.quiet:focus-visible {
 .make-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
-  gap: var(--s-2) var(--s-4);
+  align-items: start;
+  gap: var(--s-3) var(--s-4);
   margin: var(--s-2) 0 var(--s-3);
 }
 
+/* Box, then label; a line of help sits under the label, so every row starts level. */
 .make-check {
   display: grid;
-  grid-template-columns: auto 1fr;
-  align-items: center;
+  grid-template-columns: 16px 1fr;
+  grid-template-rows: auto auto;
+  align-items: start;
   column-gap: var(--s-2);
+}
+
+.make-check input {
+  margin: 3px 0 0;
+}
+
+.make-check label {
+  line-height: 1.4;
 }
 
 .make-check .hint {
   grid-column: 2;
-  margin: 0;
+  margin: 2px 0 0;
+  line-height: 1.4;
 }
 
 .settings section > p.hint:first-of-type {

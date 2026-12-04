@@ -282,3 +282,38 @@ test("a Product Hunt post has its own frame", () => {
   expect(launch.getByText("Upvote")).toBeTruthy();
   expect(launch.getByText("Up to 260 characters")).toBeTruthy();
 });
+
+test("an image is shown in the shape it was drawn at, ahead of the platform's own crop", () => {
+  const { release, files } = detail();
+  release.outputs.social = [
+    { channel: "instagram", path: "en/social/instagram.md", images: ["en/images/ig.png"] },
+    { channel: "x", path: "en/social/x.md", images: ["en/images/x-none.png"] },
+  ];
+  render(
+    <KitScreen
+      version="1.4.0"
+      release={release}
+      files={{
+        ...files,
+        "en/social/instagram.md": "Rest days keep your streak alive.",
+        // An older bundle: its Instagram image is square.
+        "en/images/ig.json": JSON.stringify({
+          template: "feature-card",
+          fields: {},
+          width: 1080,
+          height: 1080,
+        }),
+      }}
+      edited={new Set()}
+      published={false}
+      info={{ name: "Pebble" }}
+      onShared={vi.fn()}
+      announce={announce}
+    />,
+  );
+  const instagram = card("Instagram post").getByRole<HTMLImageElement>("img");
+  expect(instagram.style.aspectRatio).toBe("1080 / 1080");
+  // No sidecar: the platform's crop.
+  const x = card("X post").getByRole<HTMLImageElement>("img");
+  expect(x.style.aspectRatio).toBe("16 / 9");
+});

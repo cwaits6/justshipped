@@ -338,6 +338,7 @@ export async function generate(options: GenerateOptions): Promise<GenerateResult
     channels: Object.keys(written.texts).flatMap((path) => SOCIAL.exec(path)?.[1] ?? []),
     post: Object.hasOwn(written.texts, POST),
     email: Object.hasOwn(written.texts, EMAIL),
+    previous: previous?.outputs,
     renderer: options.renderer,
     cwd,
     warn: options.warn,

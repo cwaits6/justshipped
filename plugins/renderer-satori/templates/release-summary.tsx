@@ -7,6 +7,8 @@ export const meta = {
   width: 1200,
   height: 675,
   fields: ["version", "item1", "item2", "item3"],
+  // Reads `width` and `height` and lays itself out for them: drawn at each platform's size.
+  responsive: true,
 };
 
 /** A hex color with an alpha, for tints of the brand's colors. */

@@ -6,7 +6,10 @@ export interface Platform {
   /** The line under the name: a handle in the platform's own format. */
   handle: (app: string, host: string | undefined) => string;
   avatar: "round" | "square";
-  /** How the feed crops an image, as a CSS aspect ratio; undefined shows it whole. */
+  /**
+   * How the feed crops an image, as a CSS aspect ratio; undefined shows it whole. An image whose
+   * sidecar gives its size is shown in that shape instead.
+   */
   crop?: string;
   /** Instagram puts the caption under the image, after the name. */
   captionBelow?: boolean;

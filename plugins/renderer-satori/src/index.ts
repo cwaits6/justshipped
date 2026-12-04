@@ -14,6 +14,7 @@ export {
   type TemplateBrand,
   type TemplateMeta,
   type TemplateProps,
+  templateMeta,
 } from "./template";
 
 const SatoriSettings = z.object({

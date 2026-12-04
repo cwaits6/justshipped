@@ -16,8 +16,24 @@ export interface VisualsRenderer {
   plugin: RendererPlugin;
   /** The sidecar for a job. Without it the sidecar holds the job alone. */
   sidecar?: ((job: RenderJob, settings: never, cwd: string) => Promise<object>) | undefined;
-  /** The size a template is meant to be drawn at. Without an answer the image is square. */
-  size?: ((template: string) => { width: number; height: number } | undefined) | undefined;
+  /**
+   * The size a template is meant to be drawn at, and whether it lays itself out for any size
+   * (`responsive`). Without an answer the image is square and drawn at that one size.
+   */
+  size?:
+    | ((
+        template: string,
+        cwd: string,
+      ) => TemplateSize | undefined | Promise<TemplateSize | undefined>)
+    | undefined;
+}
+
+/** What a renderer says about a template's size. */
+export interface TemplateSize {
+  width: number;
+  height: number;
+  /** The template reads `width` and `height` and fits itself to them: drawn at each platform's size. */
+  responsive?: boolean | undefined;
 }
 
 /** What an image belongs to: a social post, the blog post, or the newsletter. */
@@ -44,6 +60,11 @@ export interface PlanVisualsInput {
   post?: boolean | undefined;
   /** Whether this run wrote the newsletter. */
   email?: boolean | undefined;
+  /**
+   * The outputs of the bundle this run replaces. An image it already had keeps its file name,
+   * so a person's edit of its sidecar (a text override on that path) still applies.
+   */
+  previous?: ReleaseBundle["outputs"] | undefined;
   renderer: VisualsRenderer | undefined;
   cwd: string;
   warn: (message: string) => void;
@@ -81,6 +102,29 @@ function ownerKey(owner: ImageOwner): string {
   return owner.kind === "social" ? owner.channel : owner.kind === "post" ? "blog" : "newsletter";
 }
 
+/** An image's path without `.png`: `images/<template stem>-<owner>`. */
+function baseName(stem: string, owner: ImageOwner): string {
+  return `${IMAGES_DIR}/${stem}-${ownerKey(owner)}`;
+}
+
+/**
+ * Each channel's image name in the bundle being replaced, without `.png`. Only a plain
+ * `images/<stem>-<letters, digits, dashes>.png` of the same template is kept: `release.json`
+ * is a file anyone editing the bundle can change, so its paths are checked before reuse.
+ */
+function earlierNames(
+  previous: ReleaseBundle["outputs"] | undefined,
+  stem: string,
+): Map<string, string> {
+  const names = new Map<string, string>();
+  const shape = new RegExp(`^${IMAGES_DIR}/${stem}-[a-z0-9][a-z0-9-]*\\.png$`);
+  for (const post of previous?.social ?? []) {
+    const [image] = post.images;
+    if (image !== undefined && shape.test(image)) names.set(post.channel, image.slice(0, -4));
+  }
+  return names;
+}
+
 /**
  * One image per piece that carries one, each at its platform's size (`outputs/sizes`): every
  * social post, the blog post and the newsletter. A channel the size table does not know gets
@@ -111,19 +155,53 @@ export async function planVisuals(input: PlanVisualsInput): Promise<PlannedVisua
   }
   const template = config.outputs.social.image_templates[0] ?? DEFAULT_TEMPLATE;
   const stem = stemOf(template);
+  let own: TemplateSize | undefined;
+  try {
+    own = await renderer.size?.(template, input.cwd);
+  } catch {
+    // A template that cannot be read fails when it is drawn, with its own message.
+    own = undefined;
+  }
   // Only the two numbers: what answers may carry more than a size.
-  const own = renderer.size?.(template);
   const fallback: ImageSize = own ? { width: own.width, height: own.height } : DEFAULT_SIZE;
+  // A template that does not say it fits any size is drawn at its own size everywhere, as before.
   const sizeOf = (owner: ImageOwner): ImageSize =>
-    owner.kind === "post"
-      ? POST_IMAGE_SIZE
-      : owner.kind === "email"
-        ? EMAIL_IMAGE_SIZE
-        : (imageSizeFor(owner.channel) ?? fallback);
+    own?.responsive !== true
+      ? fallback
+      : owner.kind === "post"
+        ? POST_IMAGE_SIZE
+        : owner.kind === "email"
+          ? EMAIL_IMAGE_SIZE
+          : (imageSizeFor(owner.channel) ?? fallback);
   const settings = rendererSettings(renderer.plugin, config);
   const planned: PlannedVisuals = { images: [], sidecars: {} };
-  // A custom channel may share a name with another piece's image: the later one is numbered.
-  const taken = new Set<string>();
+  const earlier = earlierNames(input.previous, stem);
+  // The blog post's and the newsletter's names are fixed and taken first. A custom channel may
+  // share one of them: it is numbered. An image the replaced bundle had keeps its name, unless
+  // a fixed name is already there.
+  const taken = new Set<string>(
+    owners.flatMap((owner) => (owner.kind === "social" ? [] : [baseName(stem, owner)])),
+  );
+  const names = new Map<ImageOwner, string>();
+  for (const owner of owners) {
+    if (owner.kind !== "social") {
+      names.set(owner, baseName(stem, owner));
+      continue;
+    }
+    const kept = earlier.get(owner.channel);
+    if (kept !== undefined && !taken.has(kept)) {
+      names.set(owner, kept);
+      taken.add(kept);
+    }
+  }
+  for (const owner of owners) {
+    if (names.has(owner)) continue;
+    const base = baseName(stem, owner);
+    let name = base;
+    for (let n = 2; taken.has(name); n++) name = `${base}-${n}`;
+    taken.add(name);
+    names.set(owner, name);
+  }
   for (const owner of owners) {
     const { width, height } = sizeOf(owner);
     const job: RenderJob = {
@@ -141,10 +219,7 @@ export async function planVisuals(input: PlanVisualsInput): Promise<PlannedVisua
         continue;
       }
     }
-    const base = `${IMAGES_DIR}/${stem}-${ownerKey(owner)}`;
-    let name = base;
-    for (let n = 2; taken.has(name); n++) name = `${base}-${n}`;
-    taken.add(name);
+    const name = names.get(owner) as string;
     planned.images.push({
       path: `${name}.png`,
       sidecarPath: `${name}.json`,
