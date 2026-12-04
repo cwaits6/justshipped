@@ -107,6 +107,9 @@ function baseName(stem: string, owner: ImageOwner): string {
   return `${IMAGES_DIR}/${stem}-${ownerKey(owner)}`;
 }
 
+/** What may follow the template stem in a reused image name. */
+const OWNER_NAME = /^[a-z0-9][a-z0-9-]*$/;
+
 /**
  * Each channel's image name in the bundle being replaced, without `.png`. Only a plain
  * `images/<stem>-<letters, digits, dashes>.png` of the same template is kept: `release.json`
@@ -117,10 +120,13 @@ function earlierNames(
   stem: string,
 ): Map<string, string> {
   const names = new Map<string, string>();
-  const shape = new RegExp(`^${IMAGES_DIR}/${stem}-[a-z0-9][a-z0-9-]*\\.png$`);
+  const prefix = `${IMAGES_DIR}/${stem}-`;
   for (const post of previous?.social ?? []) {
     const [image] = post.images;
-    if (image !== undefined && shape.test(image)) names.set(post.channel, image.slice(0, -4));
+    if (image === undefined || !image.startsWith(prefix) || !image.endsWith(".png")) continue;
+    if (OWNER_NAME.test(image.slice(prefix.length, -4))) {
+      names.set(post.channel, image.slice(0, -4));
+    }
   }
   return names;
 }
