@@ -127,6 +127,27 @@ describe("image designs", () => {
       (await app.request(`${base}/images/preview`, json("POST", { image: "../../etc/passwd.png" })))
         .status,
     ).toBe(400);
+    // A field name the sidecar itself uses is fine, whatever its shape; any other odd one is not.
+    const odd = { ...sidecar, fields: { ...sidecar.fields, "Big title!": "Hi" } };
+    await writeFile(join(first.dir, SIDECAR), JSON.stringify(odd));
+    expect(
+      (
+        await app.request(
+          `${base}/images/preview`,
+          json("POST", { image: IMAGE, fields: { "Big title!": "Hello" } }),
+        )
+      ).status,
+    ).toBe(200);
+    expect(
+      (
+        await app.request(
+          `${base}/images/preview`,
+          json("POST", { image: IMAGE, fields: { "../x": "Hello" } }),
+        )
+      ).status,
+    ).toBe(400);
+    await writeFile(join(first.dir, SIDECAR), `${JSON.stringify(sidecar, null, 2)}\n`);
+    jobs.length = 0;
 
     // Picking the second design is an edit of the sidecar, drawn for that image alone.
     const picked = {
@@ -145,12 +166,22 @@ describe("image designs", () => {
       204,
     );
     expect(jobs.map((job) => job.template)).toEqual(["release-summary"]);
+    const listed = async (dir: string) =>
+      (
+        JSON.parse(await readFile(join(dir, "release.json"), "utf8")) as {
+          outputs: { images: { path: string; itemId?: string }[] };
+        }
+      ).outputs.images.find((image) => image.path === IMAGE)?.itemId;
+    expect(await listed(first.dir)).toBe(picked.variations[1].itemId);
 
     // A re-run keeps the pick, and draws the image from it.
     jobs.length = 0;
     const second = await generate(options);
     expect(second.kept).toContain(SIDECAR);
     expect(JSON.parse(await readFile(join(second.dir, SIDECAR), "utf8"))).toEqual(picked);
+    expect(second.bundle.outputs.images.find((image) => image.path === IMAGE)?.itemId).toBe(
+      picked.variations[1].itemId,
+    );
     expect(jobs).toEqual([
       { template: "release-summary", fields: picked.fields, width: 1200, height: 675 },
     ]);

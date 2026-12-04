@@ -87,7 +87,7 @@ export interface PlanVisualsInput {
    * The model that art-directs the variations, while there is budget. Without it they come
    * from the templates' layouts by rule.
    */
-  art?: { session: ModelSession | undefined; model: string } | undefined;
+  art?: { session: () => ModelSession | undefined; model: string } | undefined;
   cwd: string;
   warn: (message: string) => void;
 }
@@ -345,6 +345,11 @@ async function designsFor(
       logo: config.brand.logo !== undefined,
     },
     voice: { tone: config.voice.tone, bannedWords: config.voice.banned_words },
+    check: {
+      bannedWords: config.voice.banned_words,
+      glossary: config.voice.glossary,
+      allowTokens: [input.app],
+    },
     items,
     images: plan.owners.map(({ owner, size }, index) => ({
       key: `image-${index + 1}`,
@@ -356,7 +361,8 @@ async function designsFor(
     count,
   };
   const art = await directArt(brief, {
-    session: input.art?.session,
+    // Asked only now, so a run with variations off never touches the budget or warns.
+    session: input.art?.session(),
     model: input.art?.model ?? "",
   });
   for (const warning of art.warnings) input.warn(warning);
@@ -418,6 +424,30 @@ function fieldsOf(
     fields.emphasis = direction.emphasis;
   }
   return fields;
+}
+
+/**
+ * The item a sidecar's design in use features: `variations[variation].itemId` when the sidecar
+ * offers designs and that item is one of `known`, else `fallback`. A kept or picked design can
+ * feature another item than the first design did.
+ */
+export function chosenItemId(
+  text: string | undefined,
+  fallback: string | undefined,
+  known: ReadonlySet<string>,
+): string | undefined {
+  if (text === undefined) return fallback;
+  try {
+    const { variation, variations } = JSON.parse(text) as {
+      variation?: unknown;
+      variations?: unknown;
+    };
+    if (typeof variation !== "number" || !Array.isArray(variations)) return fallback;
+    const itemId = (variations[variation] as { itemId?: unknown } | undefined)?.itemId;
+    return typeof itemId === "string" && known.has(itemId) ? itemId : fallback;
+  } catch {
+    return fallback;
+  }
 }
 
 /** What a sidecar must hold to render its image again. */

@@ -17,6 +17,7 @@ import { TokenBudget } from "../ai/budget";
 import { readBundle, writeBundle } from "../bundle";
 import { fakeModel } from "../testing/fake-model";
 import {
+  chosenItemId,
   planVisuals,
   renderBundle,
   renderPlanned,
@@ -352,7 +353,7 @@ describe("planVisuals", () => {
         plugin,
         size: (template) => ({ width: 1080, height: 1080, responsive: true, ...metas[template] }),
       },
-      art: { session: { plugin: model, settings: {}, ctx, budget }, model: "m" },
+      art: { session: () => ({ plugin: model, settings: {}, ctx, budget }), model: "m" },
       warn() {},
     });
     expect(model.calls).toHaveLength(1);
@@ -384,6 +385,41 @@ describe("planVisuals", () => {
     const sidecar = JSON.parse(planned.sidecars["images/feature-card-x.json"] as string);
     expect(sidecar).toMatchObject({ template: "release-summary", variation: 0 });
     expect(sidecar.variations).toEqual(x?.variations);
+  });
+});
+
+describe("variations off and kept designs", () => {
+  it("never asks for the model session when variations are off", async () => {
+    const { plugin } = fakeRenderer();
+    let asked = 0;
+    const planned = await planVisuals({
+      ...base,
+      config: Config.parse({ app: { name: "Pebble" }, outputs: { images: { variations: 1 } } }),
+      renderer: { plugin, size: () => ({ width: 1080, height: 1080, responsive: true }) },
+      art: {
+        session: () => {
+          asked++;
+          return undefined;
+        },
+        model: "m",
+      },
+      warn() {},
+    });
+    expect(asked).toBe(0);
+    expect(planned.images.every((image) => image.variations.length === 0)).toBe(true);
+  });
+
+  it("reads the item a kept sidecar's design in use features", () => {
+    const known = new Set(["a", "b"]);
+    const text = (variation: unknown, itemId: unknown) =>
+      JSON.stringify({ variation, variations: [{ itemId: "a" }, { itemId }] });
+    expect(chosenItemId(text(1, "b"), "a", known)).toBe("b");
+    // An item the release does not have, a bad index or no designs: the planned one.
+    expect(chosenItemId(text(1, "zzz"), "a", known)).toBe("a");
+    expect(chosenItemId(text(5, "b"), "a", known)).toBe("a");
+    expect(chosenItemId("{}", "a", known)).toBe("a");
+    expect(chosenItemId("not json", "a", known)).toBe("a");
+    expect(chosenItemId(undefined, "a", known)).toBe("a");
   });
 });
 

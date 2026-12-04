@@ -191,6 +191,44 @@ describe("directArt", () => {
     expect(result.directions.get("image-2")).toEqual(ruleDirections(brief));
   });
 
+  it("drops designs whose words break the voice's rules, and fills them by rule", async () => {
+    const checked: ArtBrief = {
+      ...brief,
+      images: [brief.images[0] as ArtBrief["images"][0]],
+      check: {
+        bannedWords: ["seamless"],
+        glossary: { "check-in": ["log entry"] },
+        allowTokens: ["Pebble"],
+      },
+    };
+    const { live } = session(() => ({
+      object: {
+        images: [
+          {
+            image: "image-1",
+            variations: [
+              variation({ headline: "A seamless streak" }),
+              variation({ headline: "Streaks, from PR #123" }),
+              variation({ subline: "Add a log entry each day." }),
+              variation({ headline: "Your streaks level up" }),
+            ],
+          },
+        ],
+      },
+    }));
+    const result = await directArt(checked, { session: live, model: "m" });
+    const designs = result.directions.get("image-1") ?? [];
+    expect(designs.map((design) => design.headline)).toEqual([
+      "Your streaks level up",
+      ...ruleDirections(checked)
+        .slice(0, 2)
+        .map((design) => design.headline),
+    ]);
+    expect(
+      designs.some((design) => /seamless|#123|log entry/.test(design.headline + design.subline)),
+    ).toBe(false);
+  });
+
   it("falls back to the rules when the reply does not fit the schema", async () => {
     const { plugin, live } = session(() => ({ object: { images: "no" } }));
     // The fake model refuses a canned object that fails the schema: that is a model failure.

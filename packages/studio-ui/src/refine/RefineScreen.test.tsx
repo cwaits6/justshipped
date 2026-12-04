@@ -360,3 +360,11 @@ test("shows the image in each place it is seen", async () => {
     "Whole image",
   ]);
 });
+
+test("says so when the image preview cannot be drawn", async () => {
+  vi.mocked(api.previewImage).mockRejectedValue(new Error("That is not a field this image has."));
+  renderRefine("social-x");
+  expect(
+    await screen.findByText("The preview could not be drawn: That is not a field this image has."),
+  ).toBeTruthy();
+});

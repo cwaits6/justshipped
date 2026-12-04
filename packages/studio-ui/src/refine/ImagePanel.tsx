@@ -63,6 +63,7 @@ export function ImagePanel({
     setBase(sidecar);
   }, [sidecar, base]);
   const [busy, setBusy] = useState(false);
+  const [previewError, setPreviewError] = useState<string | undefined>(undefined);
   const [thumbs, setThumbs] = useState<Record<number, string | "error">>({});
   const heading = useId();
   const baseId = useId();
@@ -121,11 +122,15 @@ export function ImagePanel({
         fields,
       })
         .then((drawn) => {
-          if (live) onLiveRef.current?.(drawn);
+          if (!live) return;
+          setPreviewError(undefined);
+          onLiveRef.current?.(drawn);
         })
-        .catch(() => {
-          // The saved image stays in view.
-          if (live) onLiveRef.current?.(undefined);
+        .catch((error: unknown) => {
+          // The saved image stays in view, with a word on why.
+          if (!live) return;
+          setPreviewError(errorMessage(error));
+          onLiveRef.current?.(undefined);
         });
     }, wait);
     return () => {
@@ -269,7 +274,13 @@ export function ImagePanel({
                 {more.map(box)}
               </details>
             )}
-            <p className="muted small">Click the words on the image to edit them here.</p>
+            {previewError === undefined ? (
+              <p className="muted small">Click the words on the image to edit them here.</p>
+            ) : (
+              <p className="error small" role="status">
+                The preview could not be drawn: {previewError}
+              </p>
+            )}
             <div className="panel-actions">
               <span className="muted small">
                 {dirty ? "Not saved yet" : "Kept when the kit is made again"}

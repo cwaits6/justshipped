@@ -53,6 +53,7 @@ export {
   ship,
 } from "./ship";
 export {
+  chosenItemId,
   type ImageVariation,
   type RenderBundleOptions,
   renderBundle,

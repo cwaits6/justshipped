@@ -5,6 +5,7 @@
 // result, so text and logo stay sharp and editable. Without a model, or when its reply is no
 // good, the designs come from the templates' layouts by rule.
 import { z } from "zod";
+import { type CheckRules, checkText } from "../write/check";
 import { callModel, type ModelSession } from "./call";
 import { isModelFailure } from "./classify";
 import { dataBlock, UNTRUSTED_NOTICE } from "./prompt";
@@ -49,6 +50,8 @@ export interface ArtBrief {
     logo: boolean;
   };
   voice?: { tone?: string | undefined; bannedWords: readonly string[] } | undefined;
+  /** The rules model-written words must pass, as the write stage checks them. */
+  check?: CheckRules | undefined;
   /** Shown items, in release order. */
   items: readonly ArtItem[];
   images: readonly ArtImage[];
@@ -245,6 +248,12 @@ export function checkDirections(brief: ArtBrief, reply: ArtReply): Map<string, D
       if (template === undefined || item === undefined) continue;
       if (headline === "" || [...headline].length > MAX_HEADLINE) continue;
       if ([...subline].length > MAX_SUBLINE) continue;
+      // The same check every other public text passes: banned words, glossary, technical refs.
+      if (
+        brief.check !== undefined &&
+        [headline, subline].some((text) => checkText(text, brief.check as CheckRules).length > 0)
+      )
+        continue;
       const variant =
         template.variants.length === 0
           ? undefined

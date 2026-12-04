@@ -381,8 +381,9 @@ function Poster({ title, summary, app, version, brand, width, height, bold }) {
   const size = titleSize(title, base);
   // The watermark fits the space it sits in: mono digits are about 0.6 of the size wide.
   const digits = Math.max([...version].length, 3);
-  const room = wide ? width * 0.5 : width - pad * 2;
-  const mark = Math.min(height * 0.34, room / (digits * 0.56));
+  // Wide: the right third, beside a headline that keeps to the left. Otherwise: above the words.
+  const room = wide ? width * 0.3 : width - pad * 2;
+  const mark = Math.min(wide ? height * 0.5 : height * 0.3, room / (digits * 0.62));
   return (
     <div
       style={{
@@ -404,8 +405,8 @@ function Poster({ title, summary, app, version, brand, width, height, bold }) {
         <div
           style={{
             position: "absolute",
-            right: pad * (wide ? 0.6 : 1),
-            top: pad * (wide ? 1.5 : 2.1),
+            right: pad,
+            top: wide ? (height - mark) / 2 : pad * 2.1,
             display: "flex",
             fontFamily: brand.fonts.heading,
             fontWeight: 700,
@@ -442,7 +443,7 @@ function Poster({ title, summary, app, version, brand, width, height, bold }) {
           </div>
         ) : null}
       </div>
-      <div style={{ display: "flex", flexDirection: "column", width: wide ? "82%" : "100%" }}>
+      <div style={{ display: "flex", flexDirection: "column", width: wide ? "60%" : "100%" }}>
         <div
           style={{
             display: "flex",
@@ -569,9 +570,10 @@ function Minimal({ title, summary, app, version, brand, width, height, bold }) {
             alignItems: "center",
             marginBottom: 30 * s,
             fontFamily: brand.fonts.heading,
-            fontSize: 22 * s,
+            fontWeight: 700,
+            fontSize: (wide ? 24 : 30) * s,
             letterSpacing: 1 * s,
-            color: tint(ink, 0.7),
+            color: tint(ink, 0.82),
           }}
         >
           {version ? `${app} ${version}` : app}
