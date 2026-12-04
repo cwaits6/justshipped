@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
+import { Buffer } from "node:buffer";
 import { type DetectedBrand, detectBrand, logoDataUrl } from "@justshipped/core";
-import { holdsSecret } from "./bundles";
+import { bytesHoldSecret, holdsSecret } from "./bundles";
 import { HttpError } from "./errors";
 import type { Studio } from "./studio";
 
@@ -25,5 +26,8 @@ export async function findBrand(studio: Studio): Promise<FoundBrand> {
   }
   const logoPreview =
     found.logo === undefined ? undefined : await logoDataUrl(studio.cwd, found.logo);
-  return logoPreview === undefined ? found : { ...found, logoPreview };
+  if (logoPreview === undefined) return found;
+  // The logo's own bytes are checked as every bundle file is: an SVG is text and could hold one.
+  const bytes = Buffer.from(logoPreview.slice(logoPreview.indexOf(",") + 1), "base64");
+  return bytesHoldSecret(new Uint8Array(bytes)) ? found : { ...found, logoPreview };
 }

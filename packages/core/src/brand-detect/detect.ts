@@ -100,8 +100,51 @@ function localRef(from: string, ref: string, roots: readonly string[] = []): str
 }
 
 /** Text with comments removed: `/* *\/` everywhere, and `//` line comments that are not in a URL. */
-function withoutComments(text: string): string {
-  return text.replace(/\/\*[\s\S]*?\*\//g, " ").replace(/(^|[\s;{}])\/\/[^\n]*/g, "$1");
+export function withoutComments(text: string): string {
+  // One linear pass: a regex with a lazy `[\s\S]*?` is quadratic on an unclosed `/*`.
+  const parts: string[] = [];
+  let start = 0;
+  let at = text.indexOf("/", 0);
+  while (at >= 0 && at < text.length - 1) {
+    const next = text[at + 1];
+    if (next === "*") {
+      parts.push(text.slice(start, at), " ");
+      const close = text.indexOf("*/", at + 2);
+      // An unclosed comment runs to the end of the file.
+      if (close < 0) return parts.join("");
+      start = close + 2;
+      at = text.indexOf("/", start);
+      continue;
+    }
+    const before = at === 0 ? "" : (text[at - 1] as string);
+    if (next === "/" && (before === "" || /[\s;{}]/.test(before))) {
+      parts.push(text.slice(start, at));
+      const end = text.indexOf("\n", at + 2);
+      if (end < 0) return parts.join("");
+      start = end;
+      at = text.indexOf("/", start);
+      continue;
+    }
+    at = text.indexOf("/", at + 1);
+  }
+  parts.push(text.slice(start));
+  return parts.join("");
+}
+
+/** XML text with `<!-- -->` comments removed, in one linear pass; an unclosed one runs to the end. */
+export function withoutXmlComments(text: string): string {
+  const parts: string[] = [];
+  let start = 0;
+  let open = text.indexOf("<!--");
+  while (open >= 0) {
+    parts.push(text.slice(start, open), " ");
+    const close = text.indexOf("-->", open + 4);
+    if (close < 0) return parts.join("");
+    start = close + 3;
+    open = text.indexOf("<!--", start);
+  }
+  parts.push(text.slice(start));
+  return parts.join("");
 }
 
 /** A font family name of ordinary characters, or `undefined`. */
@@ -645,7 +688,7 @@ export async function detectBrand(
   for (const file of androidValues.slice(0, 20)) {
     const body = await text(file.path);
     if (body === undefined) continue;
-    const source = body.replace(/<!--[\s\S]*?-->/g, " ");
+    const source = withoutXmlComments(body);
     for (const match of source.matchAll(
       /<color\s+name\s*=\s*"([^"]{1,80})"\s*>\s*([^<\s]{1,40})\s*<\/color>/g,
     )) {
@@ -1085,12 +1128,15 @@ function chooseInkAndPaper(
   dark: Found<string> | undefined,
   light: Found<string> | undefined,
 ): void {
-  const primary = result.colors.primary;
+  // The color drawn on the background decides it: the primary, or the accent when it is alone.
+  const primary = result.colors.primary ?? result.colors.accent;
   if (primary === undefined && dark === undefined && light === undefined) return;
   const base = primary ?? dark?.value ?? light?.value ?? "#000000";
-  const derivedNote = primary
+  const derivedNote = result.colors.primary
     ? "Derived from the primary color, so text on it meets WCAG AA contrast"
-    : "Derived from the other neutral color found, so text on it meets WCAG AA contrast";
+    : primary
+      ? "Derived from the accent color, so text on it meets WCAG AA contrast"
+      : "Derived from the other neutral color found, so text on it meets WCAG AA contrast";
   const darkPick: Found<string> = dark ?? { value: tint(base, "dark"), note: derivedNote, rank: 0 };
   const lightPick: Found<string> = light ?? {
     value: tint(base, "light"),
@@ -1114,4 +1160,14 @@ function chooseInkAndPaper(
   result.colors.paper = paper.value;
   result.evidence["colors.ink"] = evidence(ink);
   result.evidence["colors.paper"] = evidence(paper);
+  // The accent is drawn on the background as text and marks, so it must meet AA there too.
+  const accent = result.colors.accent;
+  if (accent !== undefined && contrast(accent, ink.value) < AA) {
+    const from = result.evidence["colors.accent"]?.file;
+    result.notes.push(
+      `The accent color ${accent}${from === undefined ? "" : ` (from ${from})`} has a contrast of ${contrast(accent, ink.value).toFixed(1)}:1 on the background ${ink.value}, below the 4.5:1 WCAG AA needs, so it was left out.`,
+    );
+    delete result.colors.accent;
+    delete result.evidence["colors.accent"];
+  }
 }

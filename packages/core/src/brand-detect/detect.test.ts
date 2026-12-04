@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { contrast } from "./color";
-import { detectBrand, MAX_TEXT_BYTES } from "./detect";
+import { detectBrand, MAX_TEXT_BYTES, withoutComments, withoutXmlComments } from "./detect";
 import { logoDataUrl } from "./preview";
 import { repoReader } from "./repo";
 
@@ -93,7 +93,6 @@ describe("detectBrand", () => {
     expect(found.evidence.logo).toEqual({ file: "public/brand/logo.svg", note: "A logo file" });
     expect(found.colors).toEqual({
       primary: "#6c4cf5",
-      accent: expect.stringMatching(/^#[0-9a-f]{6}$/),
       // The violet reads better on the light background than on the dark text color, so the
       // light one is the image background.
       ink: "#fffdf8",
@@ -114,6 +113,11 @@ describe("detectBrand", () => {
     expect(found.fonts.heading).toEqual(found.fonts.body);
     expect(found.evidence["fonts.heading"]?.note).toMatch(/also used for headings/);
     expect(found.notes.join("\n")).toMatch(/heading font "Fraunces".*TTF or OTF/);
+    // The orange accent is hard to read on the light background, so it is left out and said so.
+    expect(found.evidence["colors.accent"]).toBeUndefined();
+    expect(found.notes.join("\n")).toMatch(
+      /accent color #[0-9a-f]{6} \(from src\/styles\/globals\.css\) has a contrast of .*left out/,
+    );
   });
 
   it("reads a Tailwind config as text and a theme-color meta tag", async () => {
@@ -189,7 +193,7 @@ describe("detectBrand", () => {
       [`${res}/values/colors.xml`]: [
         "<resources>",
         '  <color name="pebble_violet">#FF6C4CF5</color>',
-        '  <color name="pebble_orange">#F5A623</color>',
+        '  <color name="pebble_orange">#FF9A3412</color>',
         "</resources>",
       ].join("\n"),
       [`${res}/values/themes.xml`]: [
@@ -210,7 +214,7 @@ describe("detectBrand", () => {
       file: `${res}/values/themes.xml`,
       note: "colorPrimary in the Android resources",
     });
-    expect(found.colors.accent).toBe("#f5a623");
+    expect(found.colors.accent).toBe("#9a3412");
   });
 
   it("finds nothing in a repository with no brand", async () => {
@@ -247,6 +251,25 @@ describe("detectBrand", () => {
     });
     const found = await detectBrand(cwd);
     expect(found.colors.primary).toBeUndefined();
+  });
+
+  it("reads a large stylesheet with an unclosed comment quickly", async () => {
+    const big = `:root { --brand: #6c4cf5; }\n/* never closed ${"a * b / c /* ".repeat(20_000)}`;
+    const xml = `<resources><color name="colorPrimary">#6c4cf5</color><!-- ${"<!-- x ".repeat(20_000)}`;
+    expect(big.length).toBeLessThan(MAX_TEXT_BYTES);
+    expect(withoutComments(big)).toBe(":root { --brand: #6c4cf5; }\n ");
+    expect(withoutXmlComments(xml)).toBe('<resources><color name="colorPrimary">#6c4cf5</color> ');
+    expect(withoutComments("a { b: url(http://x/y); } // gone\nc")).toBe(
+      "a { b: url(http://x/y); } \nc",
+    );
+    const cwd = await repo({
+      "src/app.css": big,
+      "android/app/src/main/res/values/colors.xml": xml,
+    });
+    const started = performance.now();
+    const found = await detectBrand(cwd);
+    expect(performance.now() - started).toBeLessThan(1000);
+    expect(found.colors.primary).toBe("#6c4cf5");
   });
 
   it("reports a font that is only here as WOFF2", async () => {

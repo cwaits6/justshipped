@@ -28,7 +28,7 @@ Options:
   --write          Save what was found in the config's brand section. Values
                    already set there are kept.
   --force          With --write, replace values that are already set
-  --json           Print what was found as JSON
+  --json           Print what was found as JSON (not with --write)
   --config <path>  Config file (default: justshipped.config.yaml if present)
   -h, --help       Show this help
 `;
@@ -150,6 +150,12 @@ export async function brandCommand(
   if (values.help) return { code: ExitCode.Ok, stdout: HELP, stderr: "" };
   if (values.force && !values.write) {
     return fail(ExitCode.Unexpected, "--force only works with --write.");
+  }
+  if (values.json && values.write) {
+    return fail(
+      ExitCode.Unexpected,
+      "--json only prints what was found; it does not work with --write.",
+    );
   }
 
   let loaded: LoadedConfig;

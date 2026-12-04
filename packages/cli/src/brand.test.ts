@@ -111,6 +111,14 @@ describe("brand", () => {
     expect(result.stderr).toContain("--force only works with --write");
   });
 
+  it("refuses --json with --write, writing nothing", async () => {
+    const dir = await brandedRepo();
+    const result = await run(["brand", "--write", "--json"], envOf(dir));
+    expect(result.code).toBe(ExitCode.Unexpected);
+    expect(result.stderr).toContain("does not work with --write");
+    await expect(config(dir)).rejects.toThrow();
+  });
+
   it("fills brand in the config init writes, naming each source", async () => {
     const dir = await brandedRepo();
     expect((await initCommand(["--yes"], envOf(dir))).code).toBe(ExitCode.Ok);

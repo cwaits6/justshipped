@@ -41,6 +41,20 @@ describe("brand detection", () => {
     ).toBe(configBefore);
   });
 
+  it("leaves out the preview of a logo that holds text shaped like a secret", async () => {
+    studio = await testStudio();
+    await mkdir(join(studio.cwd, "brand"));
+    const token = ["ghp", "_", "A1b2C3d4E5f6G7h8I9j0K1l2M3n4"].join("");
+    await writeFile(join(studio.cwd, "brand", "logo.svg"), `<svg><!-- ${token} --></svg>`);
+    const response = await studio.app.request("/api/brand/detect");
+    expect(response.status).toBe(200);
+    const text = await response.text();
+    expect(JSON.parse(text)).toMatchObject({ logo: "brand/logo.svg" });
+    expect(JSON.parse(text).logoPreview).toBeUndefined();
+    expect(text).not.toContain(token);
+    expect(text).not.toContain(btoa(token).slice(0, 12));
+  });
+
   it("answers with nothing found in a repository with no brand", async () => {
     studio = await testStudio();
     const response = await studio.app.request("/api/brand/detect");
