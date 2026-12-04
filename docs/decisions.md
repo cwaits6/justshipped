@@ -24,6 +24,22 @@ Settled design decisions. Change one only on purpose, and record the change here
 - Branded images from templates; optional screenshots
 - Languages: English at launch; the schema carries `languages` and bundle files are keyed by language from the start.
 
+## Launch kit (agreed 2026-12-03; being built)
+
+The owner reset the studio's direction after the first AI runs: the studio is a launch kit for a release a solo developer just cut, not a review board. These rows say where it is going; rows elsewhere in this file describe what is built today and change as each part lands.
+
+| Topic | Decision |
+| --- | --- |
+| Flow | One pass generates everything, images included, then the person refines and shares (creates drafts or publishes) or downloads a zip. The studio opens on the release's launch kit: every medium previewed as it will look on its platform, each with copy, download and refine. |
+| Images by default | Images are made on the first pass whether or not social channels are configured; a config setting turns them off. (Today images are tied to social posts.) |
+| Mediums first | LinkedIn (link image 1200×627, square 1080×1080, carousel pages 1080×1350), Instagram (square, 1080×1350 portrait, 1080×1920 story; caption and carousel), Product Hunt (1270×760 gallery, tagline, first comment), blog post with a 1200×630 share image, newsletter header 600 px wide. |
+| AI images, layer 1 | The model is the art director, not the painter: per release it picks the headline, highlights and lead, a layout from a template library, and emphasis within the brand, and proposes 3 to 4 variations per medium. Text, logo and layout are always drawn by templates, so they stay sharp and editable. Works with any text model. |
+| AI images, layer 2 | A brand kit is detected from the repository (logo files, site CSS colors and fonts, README) on first run, confirmed by the person, and saved to config. |
+| AI images, layer 3 | Optional picture generation through an image-model plugin with its own key paints a background or illustration only; templates lay text and logo over it. Off unless configured. Screenshots of the app remain an image source for any layout. |
+| Editing images | Pick a variation, then edit on the image: text, layout, colors and picture, previewed inside each platform's post. Edits are kept across re-runs like text edits. |
+| What's in this release | The four-column sorting board is replaced by a plain list behind a "Review" side door: Highlights, Also new, Bundled as "Bug fixes and improvements", and Not mentioned (with why). Each change has a toggle and a "Why?"; security changes read "Kept private on purpose" and stay locked. The classification underneath is unchanged. |
+| Words | The studio never shows internal terms (public, folded, internal, excluded, bundle, sidecar, target) to the person. |
+
 ## Release flow
 
 1. **Preview** when a release PR opens or updates: release-please, Changesets, semantic-release (via `--dry-run` on PRs to the default branch), or a `release:preview` label. The bundle's text goes on its own branch, `justshipped/<version>`, never on the release tool's branch. A sticky comment on the release PR shows the preview.
