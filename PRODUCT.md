@@ -20,7 +20,7 @@ Open source, local-first and bring-your-own-key: no hosted service, accounts or 
 - Started with `justshipped studio` from the CLI; served on 127.0.0.1 (password required off loopback). Works from the single-file executable.
 - Used around a release: a release PR has a preview; the person refines the bundle, then pushes edits back to the bundle branch or exports.
 - Screens today: releases list; per release, Sorting, Changelog, Social, Export and publish; Settings. Agreed direction (docs/decisions.md, Launch kit): launch kit home per release, refine one piece (image variations and on-image editing, platform previews), a plain-language "What's in this release" review, a brand kit, and share or download.
-- The owner did not understand the board's terms (public, folded, internal, excluded): the studio speaks plain words only.
+- The owner did not understand the board's terms (public, folded, internal, excluded), which the sorting board and releases list still show today. The redesign replaces them: the studio is to speak plain words only.
 
 ## Capabilities and Constraints
 - React + Vite in `packages/studio-ui`, plain CSS; no external requests at runtime (fonts are committed; a test fails on outside URLs).
@@ -36,7 +36,7 @@ Open source, local-first and bring-your-own-key: no hosted service, accounts or 
 - The user's own brand comes first in what the tool makes; the Just Shipped brand is for the tool itself.
 
 ## Evidence on Hand
-- Real bundles to design against: this repo's own 0.1.0 preview (bundle branch `justshipped/0.1.0`) and an AI run on a habit-tracker-style demo (`examples/pebble/releases/2.0.0/`).
+- The bundle to design against is the invented example app Pebble: `examples/pebble/releases/2.0.0/` (text, images and `release.json`).
 - No testimonials, customers, usage numbers or press exist. Do not fabricate them.
 
 ## Product Principles
