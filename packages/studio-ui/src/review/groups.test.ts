@@ -16,6 +16,10 @@ test("each change falls in one plain group", () => {
   expect(groupOf(change("a", "A", { folded: true }))).toBe("small");
   expect(groupOf(change("a", "A", { classification: { audience: "internal" } }))).toBe("unlisted");
   expect(groupOf(change("a", "A", { classification: { excluded: true } }))).toBe("unlisted");
+  // An internal fix is what the generic line stands for, so it shows with the small fixes.
+  const internalFix = { type: "fix", classification: { audience: "internal" } } as const;
+  expect(groupOf(change("a", "A", internalFix))).toBe("small");
+  expect(groupOf(change("a", "A", { ...internalFix, type: "chore" }))).toBe("unlisted");
   // Security changes are covered by the security line, never listed one by one.
   expect(groupOf(change("a", "A", { folded: true, classification: { security: true } }))).toBe(
     "security",
@@ -54,6 +58,10 @@ test("moves keep the classification semantics of the earlier board", () => {
   });
   expect(patchForGroup(listed, "unlisted")).toEqual({
     add: [{ kind: "classification", changeId: "a", audience: "internal" }],
+  });
+  // Keeping a fix internal would leave it behind the generic line, so it is left out instead.
+  expect(patchForGroup(change("f", "F", { type: "fix" }), "unlisted")).toEqual({
+    add: [{ kind: "exclude", changeId: "f" }],
   });
   const excluded = change("b", "B", { classification: { excluded: true } });
   expect(patchForGroup(excluded, "small")).toEqual({
