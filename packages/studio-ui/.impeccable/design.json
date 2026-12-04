@@ -1,0 +1,1064 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-04T05:31:37.912Z",
+  "title": "Design System: Just Shipped studio",
+  "extensions": {
+    "colorMeta": {
+      "canvas": {
+        "role": "neutral",
+        "displayName": "Warm Canvas",
+        "canonical": "#f5f3ef",
+        "tonalRamp": [
+          "#0b0b0b",
+          "#262524",
+          "#43423f",
+          "#63615e",
+          "#84827e",
+          "#a6a5a2",
+          "#cac9c7",
+          "#efeeee"
+        ]
+      },
+      "surface": {
+        "role": "neutral",
+        "displayName": "Card White",
+        "canonical": "#ffffff",
+        "tonalRamp": [
+          "#0b0b0b",
+          "#252525",
+          "#424242",
+          "#616161",
+          "#828282",
+          "#a5a5a5",
+          "#c9c9c9",
+          "#eeeeee"
+        ]
+      },
+      "surface-2": {
+        "role": "neutral",
+        "displayName": "Soft Paper",
+        "canonical": "#faf9f6",
+        "tonalRamp": [
+          "#0b0b0b",
+          "#252524",
+          "#434240",
+          "#62615f",
+          "#838280",
+          "#a6a5a3",
+          "#c9c9c8",
+          "#eeeeee"
+        ]
+      },
+      "sunken": {
+        "role": "neutral",
+        "displayName": "Sunken Stone",
+        "canonical": "#eeebe5",
+        "tonalRamp": [
+          "#0b0b0a",
+          "#262523",
+          "#44423e",
+          "#63615c",
+          "#85827d",
+          "#a7a5a0",
+          "#cac9c6",
+          "#efeeed"
+        ]
+      },
+      "line": {
+        "role": "neutral",
+        "displayName": "Hairline",
+        "canonical": "#e3dfd7",
+        "tonalRamp": [
+          "#0b0b0a",
+          "#262522",
+          "#44423d",
+          "#64615a",
+          "#86827b",
+          "#a8a59f",
+          "#cbc9c5",
+          "#efeeed"
+        ]
+      },
+      "line-strong": {
+        "role": "neutral",
+        "displayName": "Firm Line",
+        "canonical": "#cfcac0",
+        "tonalRamp": [
+          "#0c0b0a",
+          "#272521",
+          "#45423b",
+          "#656158",
+          "#868279",
+          "#a8a59d",
+          "#cbc9c4",
+          "#efeeed"
+        ]
+      },
+      "control-line": {
+        "role": "neutral",
+        "displayName": "Control Line",
+        "canonical": "#8d877b",
+        "tonalRamp": [
+          "#0c0b0a",
+          "#272520",
+          "#464139",
+          "#666155",
+          "#888276",
+          "#a9a49b",
+          "#ccc9c3",
+          "#efeeec"
+        ]
+      },
+      "hover": {
+        "role": "neutral",
+        "displayName": "Hover Wash",
+        "canonical": "#f4f1ec",
+        "tonalRamp": [
+          "#0b0b0b",
+          "#262523",
+          "#44423e",
+          "#63615d",
+          "#85827d",
+          "#a7a5a1",
+          "#cac9c7",
+          "#efeeee"
+        ]
+      },
+      "text": {
+        "role": "neutral",
+        "displayName": "Ink Text",
+        "canonical": "#191b1d",
+        "tonalRamp": [
+          "#0b0b0b",
+          "#242526",
+          "#404244",
+          "#5f6164",
+          "#808385",
+          "#a3a5a7",
+          "#c8c9ca",
+          "#eeeeef"
+        ]
+      },
+      "muted": {
+        "role": "neutral",
+        "displayName": "Muted",
+        "canonical": "#5b5e5a",
+        "tonalRamp": [
+          "#0b0b0b",
+          "#242524",
+          "#404340",
+          "#5f625e",
+          "#80837f",
+          "#a3a6a2",
+          "#c8cac7",
+          "#eeeeee"
+        ]
+      },
+      "faint": {
+        "role": "neutral",
+        "displayName": "Faint",
+        "canonical": "#6b6e6a",
+        "tonalRamp": [
+          "#0b0b0b",
+          "#242524",
+          "#404340",
+          "#5f625e",
+          "#80837f",
+          "#a3a6a2",
+          "#c8cac7",
+          "#eeeeee"
+        ]
+      },
+      "deep-mint": {
+        "role": "primary",
+        "displayName": "Deep Mint",
+        "canonical": "#0a7f4a",
+        "tonalRamp": [
+          "#050e08",
+          "#052d18",
+          "#00512a",
+          "#007541",
+          "#339861",
+          "#6eb88a",
+          "#abd5b9",
+          "#e5f2e9"
+        ]
+      },
+      "deep-mint-hover": {
+        "role": "primary",
+        "displayName": "Deep Mint Hover",
+        "canonical": "#086b3e",
+        "tonalRamp": [
+          "#060d08",
+          "#0b2c1a",
+          "#084f2d",
+          "#187346",
+          "#429666",
+          "#76b68e",
+          "#afd4bb",
+          "#e6f2ea"
+        ]
+      },
+      "on-accent": {
+        "role": "primary",
+        "displayName": "On Accent",
+        "canonical": "#ffffff",
+        "tonalRamp": [
+          "#0b0b0b",
+          "#252525",
+          "#424242",
+          "#616161",
+          "#828282",
+          "#a5a5a5",
+          "#c9c9c9",
+          "#eeeeee"
+        ]
+      },
+      "selection": {
+        "role": "primary",
+        "displayName": "Selection Wash",
+        "canonical": "#cfe8d9",
+        "tonalRamp": [
+          "#090c0a",
+          "#1f2722",
+          "#36463d",
+          "#51675b",
+          "#72897b",
+          "#98aa9f",
+          "#c1ccc5",
+          "#ecefed"
+        ]
+      },
+      "rail-ink": {
+        "role": "neutral",
+        "displayName": "Rail Ink",
+        "canonical": "#101214",
+        "tonalRamp": [
+          "#0b0b0b",
+          "#242526",
+          "#404244",
+          "#5f6164",
+          "#808385",
+          "#a3a5a7",
+          "#c8c9cb",
+          "#eeeeef"
+        ]
+      },
+      "rail-hover": {
+        "role": "neutral",
+        "displayName": "Rail Hover",
+        "canonical": "#1a1e21",
+        "tonalRamp": [
+          "#0b0b0c",
+          "#232527",
+          "#3f4245",
+          "#5d6266",
+          "#7e8387",
+          "#a1a6a9",
+          "#c7c9cb",
+          "#eeeeef"
+        ]
+      },
+      "rail-on": {
+        "role": "neutral",
+        "displayName": "Rail On",
+        "canonical": "#23292d",
+        "tonalRamp": [
+          "#0a0b0c",
+          "#232527",
+          "#3e4346",
+          "#5b6267",
+          "#7c8388",
+          "#a0a6aa",
+          "#c6cacc",
+          "#edefef"
+        ]
+      },
+      "rail-line": {
+        "role": "neutral",
+        "displayName": "Rail Line",
+        "canonical": "#262c30",
+        "tonalRamp": [
+          "#0a0b0c",
+          "#232527",
+          "#3e4346",
+          "#5c6267",
+          "#7c8388",
+          "#a0a6aa",
+          "#c6cacc",
+          "#edefef"
+        ]
+      },
+      "rail-text": {
+        "role": "neutral",
+        "displayName": "Rail Text",
+        "canonical": "#c1c6cb",
+        "tonalRamp": [
+          "#0b0b0c",
+          "#232527",
+          "#3f4246",
+          "#5d6266",
+          "#7e8388",
+          "#a2a5a9",
+          "#c7c9cc",
+          "#eeeeef"
+        ]
+      },
+      "rail-muted": {
+        "role": "neutral",
+        "displayName": "Rail Muted",
+        "canonical": "#9aa2a8",
+        "tonalRamp": [
+          "#0a0b0c",
+          "#232528",
+          "#3d4347",
+          "#5b6268",
+          "#7c8489",
+          "#a0a6ab",
+          "#c6cacd",
+          "#edefef"
+        ]
+      },
+      "rail-strong": {
+        "role": "neutral",
+        "displayName": "Rail Strong",
+        "canonical": "#f5f6f7",
+        "tonalRamp": [
+          "#0b0b0b",
+          "#252525",
+          "#414243",
+          "#606162",
+          "#818283",
+          "#a4a5a6",
+          "#c9c9c9",
+          "#eeeeee"
+        ]
+      },
+      "mint": {
+        "role": "primary",
+        "displayName": "Mint",
+        "canonical": "#3ee08f",
+        "tonalRamp": [
+          "#030e07",
+          "#003013",
+          "#00561e",
+          "#007c32",
+          "#009f53",
+          "#4bbf80",
+          "#9ddab3",
+          "#e1f4e7"
+        ]
+      },
+      "ok-bg": {
+        "role": "status",
+        "displayName": "Ready Tint",
+        "canonical": "#e5eee7",
+        "tonalRamp": [
+          "#0b0b0b",
+          "#232624",
+          "#3e443f",
+          "#5c645e",
+          "#7d857e",
+          "#a0a7a2",
+          "#c6cac7",
+          "#edefee"
+        ]
+      },
+      "ok-text": {
+        "role": "status",
+        "displayName": "Ready Text",
+        "canonical": "#24503a",
+        "tonalRamp": [
+          "#080c0a",
+          "#182920",
+          "#294a39",
+          "#406c55",
+          "#618e75",
+          "#8baf9a",
+          "#bacfc3",
+          "#e9f0ec"
+        ]
+      },
+      "edited-bg": {
+        "role": "status",
+        "displayName": "Edited Tint",
+        "canonical": "#e5edf8",
+        "tonalRamp": [
+          "#0a0b0c",
+          "#232529",
+          "#3d4249",
+          "#5b626b",
+          "#7c838d",
+          "#a0a6ae",
+          "#c6c9ce",
+          "#edeef0"
+        ]
+      },
+      "edited-text": {
+        "role": "status",
+        "displayName": "Edited Text",
+        "canonical": "#23476e",
+        "tonalRamp": [
+          "#080c10",
+          "#182637",
+          "#284462",
+          "#3f648d",
+          "#5f85b0",
+          "#89a8cc",
+          "#b8cbe1",
+          "#e9eff6"
+        ]
+      },
+      "look-bg": {
+        "role": "status",
+        "displayName": "Needs-a-look Tint",
+        "canonical": "#fbefd6",
+        "tonalRamp": [
+          "#0c0b09",
+          "#29251c",
+          "#494131",
+          "#6a604a",
+          "#8c816b",
+          "#ada492",
+          "#cec9bd",
+          "#f0eeea"
+        ]
+      },
+      "look-text": {
+        "role": "status",
+        "displayName": "Needs-a-look Text",
+        "canonical": "#6f4500",
+        "tonalRamp": [
+          "#0f0a05",
+          "#32210b",
+          "#5a3a0c",
+          "#82571c",
+          "#a67840",
+          "#c39d72",
+          "#dcc5ab",
+          "#f5ede5"
+        ]
+      },
+      "error": {
+        "role": "status",
+        "displayName": "Error",
+        "canonical": "#b3261e",
+        "tonalRamp": [
+          "#150705",
+          "#450f0b",
+          "#7c110c",
+          "#b0221b",
+          "#d84c3f",
+          "#f17f71",
+          "#fbb5aa",
+          "#ffe8e4"
+        ]
+      },
+      "bar-1": {
+        "role": "neutral",
+        "displayName": "Bar 1",
+        "canonical": "#2b2f31",
+        "tonalRamp": [
+          "#0b0b0b",
+          "#242526",
+          "#3f4344",
+          "#5d6264",
+          "#7e8385",
+          "#a2a6a8",
+          "#c7c9cb",
+          "#eeeeef"
+        ]
+      },
+      "bar-2": {
+        "role": "neutral",
+        "displayName": "Bar 2",
+        "canonical": "#7b8084",
+        "tonalRamp": [
+          "#0b0b0c",
+          "#232527",
+          "#3f4245",
+          "#5d6266",
+          "#7e8387",
+          "#a1a6a9",
+          "#c7c9cb",
+          "#eeeeef"
+        ]
+      },
+      "bar-3": {
+        "role": "neutral",
+        "displayName": "Bar 3",
+        "canonical": "#b9bcbc",
+        "tonalRamp": [
+          "#0b0b0b",
+          "#242525",
+          "#404242",
+          "#5f6262",
+          "#808383",
+          "#a3a5a5",
+          "#c8c9c9",
+          "#eeeeee"
+        ]
+      },
+      "bar-4": {
+        "role": "neutral",
+        "displayName": "Bar 4",
+        "canonical": "#dedad2",
+        "tonalRamp": [
+          "#0b0b0a",
+          "#262522",
+          "#44423c",
+          "#64615a",
+          "#86827b",
+          "#a8a59f",
+          "#cbc9c5",
+          "#efeeed"
+        ]
+      },
+      "pv-frame": {
+        "role": "neutral",
+        "displayName": "Preview Frame",
+        "canonical": "#efede8",
+        "tonalRamp": [
+          "#0b0b0b",
+          "#262523",
+          "#43423f",
+          "#63615d",
+          "#84827e",
+          "#a6a5a1",
+          "#cac9c7",
+          "#efeeee"
+        ]
+      },
+      "pv-bg": {
+        "role": "neutral",
+        "displayName": "Preview Page",
+        "canonical": "#ffffff",
+        "tonalRamp": [
+          "#0b0b0b",
+          "#252525",
+          "#424242",
+          "#616161",
+          "#828282",
+          "#a5a5a5",
+          "#c9c9c9",
+          "#eeeeee"
+        ]
+      },
+      "pv-line": {
+        "role": "neutral",
+        "displayName": "Pv Line",
+        "canonical": "#e2dfd8",
+        "tonalRamp": [
+          "#0b0b0a",
+          "#262522",
+          "#44423d",
+          "#64615b",
+          "#85827c",
+          "#a7a59f",
+          "#cac9c6",
+          "#efeeed"
+        ]
+      },
+      "pv-text": {
+        "role": "neutral",
+        "displayName": "Pv Text",
+        "canonical": "#1d1d1d",
+        "tonalRamp": [
+          "#0b0b0b",
+          "#252525",
+          "#424242",
+          "#616161",
+          "#828282",
+          "#a5a5a5",
+          "#c9c9c9",
+          "#eeeeee"
+        ]
+      },
+      "pv-muted": {
+        "role": "neutral",
+        "displayName": "Pv Muted",
+        "canonical": "#5e5e5e",
+        "tonalRamp": [
+          "#0b0b0b",
+          "#252525",
+          "#424242",
+          "#616161",
+          "#828282",
+          "#a5a5a5",
+          "#c9c9c9",
+          "#eeeeee"
+        ]
+      },
+      "canvas-dark": {
+        "role": "neutral",
+        "displayName": "Canvas Dark",
+        "canonical": "#121416",
+        "tonalRamp": [
+          "#0b0b0b",
+          "#242526",
+          "#404244",
+          "#5f6164",
+          "#808385",
+          "#a3a5a7",
+          "#c8c9cb",
+          "#eeeeef"
+        ]
+      },
+      "surface-dark": {
+        "role": "neutral",
+        "displayName": "Surface Dark",
+        "canonical": "#1a1d20",
+        "tonalRamp": [
+          "#0b0b0c",
+          "#242527",
+          "#404245",
+          "#5e6265",
+          "#7f8387",
+          "#a2a5a9",
+          "#c7c9cb",
+          "#eeeeef"
+        ]
+      },
+      "surface-2-dark": {
+        "role": "neutral",
+        "displayName": "Surface 2 Dark",
+        "canonical": "#16191c",
+        "tonalRamp": [
+          "#0b0b0c",
+          "#242527",
+          "#404245",
+          "#5e6265",
+          "#7f8387",
+          "#a2a5a9",
+          "#c7c9cb",
+          "#eeeeef"
+        ]
+      },
+      "sunken-dark": {
+        "role": "neutral",
+        "displayName": "Sunken Dark",
+        "canonical": "#0f1113",
+        "tonalRamp": [
+          "#0b0b0b",
+          "#242526",
+          "#404244",
+          "#5f6164",
+          "#808385",
+          "#a3a5a7",
+          "#c8c9cb",
+          "#eeeeef"
+        ]
+      },
+      "line-dark": {
+        "role": "neutral",
+        "displayName": "Line Dark",
+        "canonical": "#2a2f33",
+        "tonalRamp": [
+          "#0b0b0c",
+          "#232527",
+          "#3e4346",
+          "#5c6267",
+          "#7d8388",
+          "#a1a6aa",
+          "#c6c9cc",
+          "#edeeef"
+        ]
+      },
+      "line-strong-dark": {
+        "role": "neutral",
+        "displayName": "Line Strong Dark",
+        "canonical": "#3a4045",
+        "tonalRamp": [
+          "#0a0b0c",
+          "#232528",
+          "#3e4347",
+          "#5c6268",
+          "#7d8389",
+          "#a0a6ab",
+          "#c6cacc",
+          "#edeeef"
+        ]
+      },
+      "text-dark": {
+        "role": "neutral",
+        "displayName": "Text Dark",
+        "canonical": "#eef0f1",
+        "tonalRamp": [
+          "#0b0b0b",
+          "#242525",
+          "#414243",
+          "#606162",
+          "#818383",
+          "#a4a5a6",
+          "#c8c9ca",
+          "#eeeeef"
+        ]
+      },
+      "muted-dark": {
+        "role": "neutral",
+        "displayName": "Muted Dark",
+        "canonical": "#a9b0b5",
+        "tonalRamp": [
+          "#0b0b0c",
+          "#232527",
+          "#3e4346",
+          "#5c6267",
+          "#7d8388",
+          "#a0a6aa",
+          "#c6cacc",
+          "#edeeef"
+        ]
+      },
+      "accent-dark-hover": {
+        "role": "primary",
+        "displayName": "Accent Dark Hover",
+        "canonical": "#66e8a6",
+        "tonalRamp": [
+          "#040e08",
+          "#002f18",
+          "#005428",
+          "#00793f",
+          "#009c5f",
+          "#5bbc89",
+          "#a3d8b8",
+          "#e3f3e9"
+        ]
+      },
+      "on-accent-dark": {
+        "role": "primary",
+        "displayName": "On Accent Dark",
+        "canonical": "#0b0d0e",
+        "tonalRamp": [
+          "#0b0b0b",
+          "#242526",
+          "#404243",
+          "#5f6263",
+          "#808384",
+          "#a3a5a6",
+          "#c8c9ca",
+          "#eeeeef"
+        ]
+      },
+      "rail-ink-dark": {
+        "role": "neutral",
+        "displayName": "Rail Ink Dark",
+        "canonical": "#0b0c0e",
+        "tonalRamp": [
+          "#0b0b0b",
+          "#242526",
+          "#414244",
+          "#606164",
+          "#818285",
+          "#a4a5a7",
+          "#c8c9ca",
+          "#eeeeef"
+        ]
+      },
+      "ok-text-dark": {
+        "role": "status",
+        "displayName": "Ok Text Dark",
+        "canonical": "#8fd9ad",
+        "tonalRamp": [
+          "#060d09",
+          "#0f2c1c",
+          "#144e31",
+          "#26714b",
+          "#4b946b",
+          "#7cb492",
+          "#b2d3be",
+          "#e7f2eb"
+        ]
+      },
+      "edited-text-dark": {
+        "role": "status",
+        "displayName": "Edited Text Dark",
+        "canonical": "#a3c6ef",
+        "tonalRamp": [
+          "#080b0f",
+          "#192635",
+          "#2c445f",
+          "#446488",
+          "#6485ab",
+          "#8da8c7",
+          "#bbcbde",
+          "#eaeff5"
+        ]
+      },
+      "look-text-dark": {
+        "role": "status",
+        "displayName": "Look Text Dark",
+        "canonical": "#f0c46a",
+        "tonalRamp": [
+          "#0f0a04",
+          "#322200",
+          "#5a3c00",
+          "#815900",
+          "#a47b13",
+          "#c2a05c",
+          "#dbc7a0",
+          "#f4eee1"
+        ]
+      },
+      "error-dark": {
+        "role": "status",
+        "displayName": "Error Dark",
+        "canonical": "#ff8a80",
+        "tonalRamp": [
+          "#130807",
+          "#401513",
+          "#73221f",
+          "#a33733",
+          "#ca5b53",
+          "#e4887f",
+          "#f2b9b2",
+          "#fde9e7"
+        ]
+      },
+      "pv-frame-dark": {
+        "role": "neutral",
+        "displayName": "Pv Frame Dark",
+        "canonical": "#0f1113",
+        "tonalRamp": [
+          "#0b0b0b",
+          "#242526",
+          "#404244",
+          "#5f6164",
+          "#808385",
+          "#a3a5a7",
+          "#c8c9cb",
+          "#eeeeef"
+        ]
+      },
+      "pv-bg-dark": {
+        "role": "neutral",
+        "displayName": "Pv Bg Dark",
+        "canonical": "#1e2226",
+        "tonalRamp": [
+          "#0b0b0c",
+          "#232527",
+          "#3f4246",
+          "#5d6267",
+          "#7e8388",
+          "#a1a5aa",
+          "#c7c9cc",
+          "#eeeeef"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "display": {
+        "displayName": "Display",
+        "purpose": "The one page title per screen; 26px under 760px."
+      },
+      "headline": {
+        "displayName": "Headline",
+        "purpose": "The refine screen's title bar."
+      },
+      "title": {
+        "displayName": "Title",
+        "purpose": "Section headings: review groups, settings sections, the kit heading."
+      },
+      "title-sm": {
+        "displayName": "Title Small",
+        "purpose": "Card names, panel and popover headings, settings legends."
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "Running text."
+      },
+      "control": {
+        "displayName": "Control",
+        "purpose": "Buttons, inputs, rail items, summary lines."
+      },
+      "small": {
+        "displayName": "Small",
+        "purpose": "Platform previews, hints, metadata, field labels at 600."
+      },
+      "label": {
+        "displayName": "Label",
+        "purpose": "Chips, badges, counts. Sentence case, no tracking."
+      },
+      "version": {
+        "displayName": "Version",
+        "purpose": "Every version number, inline in an Onest line."
+      },
+      "mark": {
+        "displayName": "Mark",
+        "purpose": "The > justshipped_ mark in the rail."
+      }
+    },
+    "shadows": [
+      {
+        "name": "resting",
+        "value": "0 1px 2px rgba(25, 27, 29, 0.05), 0 6px 20px -8px rgba(25, 27, 29, 0.12)",
+        "purpose": "Every card-like container at rest. Dark: 0 1px 2px rgba(0, 0, 0, 0.3), 0 6px 20px -8px rgba(0, 0, 0, 0.5)."
+      },
+      {
+        "name": "lifted",
+        "value": "0 18px 50px -12px rgba(25, 27, 29, 0.28)",
+        "purpose": "Popovers and the status toast only. Dark: 0 18px 50px -12px rgba(0, 0, 0, 0.65)."
+      },
+      {
+        "name": "focus",
+        "value": "outline: 2px solid var(--focus); outline-offset: 2px",
+        "purpose": "Global keyboard focus; Mint inside the rail."
+      }
+    ],
+    "motion": [
+      {
+        "name": "control-state",
+        "value": "background 0.12s, border-color 0.12s",
+        "purpose": "Button hover; no transform, no lift."
+      },
+      {
+        "name": "disclosure",
+        "value": "transform 0.15s",
+        "purpose": "Review group chevron rotation, only under prefers-reduced-motion: no-preference."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "wide",
+        "value": "1340px",
+        "purpose": "Pages tighten; refine panel to 340px."
+      },
+      {
+        "name": "medium",
+        "value": "1100px",
+        "purpose": "Kit to two columns; refine panel stacks."
+      },
+      {
+        "name": "narrow",
+        "value": "760px",
+        "purpose": "Rail becomes a top bar; one column; header rows stack."
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "Default Button",
+      "kind": "button",
+      "refersTo": "button",
+      "description": "The everyday bordered button, with a line icon.",
+      "html": "<button class=\"ds-btn\"><svg width=\"15\" height=\"15\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M12 4v11\"/><path d=\"m7 10 5 5 5-5\"/><path d=\"M5 20h14\"/></svg>Download all (.zip)</button>",
+      "css": ".ds-btn { display: inline-flex; align-items: center; gap: 8px; font: inherit; font-family: var(--font-ui); font-size: 14px; font-weight: 500; line-height: 1.3; color: var(--text); background: var(--surface); border: 1px solid var(--line-strong); border-radius: 10px; padding: 9px 15px; cursor: pointer; transition: background 0.12s, border-color 0.12s; } .ds-btn:hover { background: var(--hover); border-color: var(--control-line); } .ds-btn:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }"
+    },
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "The one main action per view.",
+      "html": "<button class=\"ds-btn-primary\">Share…</button>",
+      "css": ".ds-btn-primary { display: inline-flex; align-items: center; gap: 8px; font-family: var(--font-ui); font-size: 14px; font-weight: 600; line-height: 1.3; color: var(--on-accent); background: var(--accent); border: 1px solid var(--accent); border-radius: 10px; padding: 9px 15px; cursor: pointer; transition: background 0.12s, border-color 0.12s; } .ds-btn-primary:hover { background: var(--accent-hover); border-color: var(--accent-hover); } .ds-btn-primary:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }"
+    },
+    {
+      "name": "Ghost Button",
+      "kind": "button",
+      "refersTo": "button-ghost",
+      "description": "Card-footer actions; transparent until hovered.",
+      "html": "<button class=\"ds-btn-ghost\"><svg width=\"15\" height=\"15\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><rect x=\"9\" y=\"9\" width=\"11\" height=\"11\" rx=\"2\"/><path d=\"M5 15V6a2 2 0 0 1 2-2h8\"/></svg>Copy text</button>",
+      "css": ".ds-btn-ghost { display: inline-flex; align-items: center; gap: 8px; font-family: var(--font-ui); font-size: 14px; font-weight: 500; color: var(--text); background: transparent; border: 1px solid transparent; border-radius: 10px; padding: 9px 15px; cursor: pointer; transition: background 0.12s; } .ds-btn-ghost:hover { background: var(--hover); } .ds-btn-ghost:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }"
+    },
+    {
+      "name": "Text Field",
+      "kind": "input",
+      "refersTo": "input",
+      "description": "Labelled input with control-line border.",
+      "html": "<label class=\"ds-field\"><span>Headline</span><input class=\"ds-input\" value=\"Streak levels\"></label>",
+      "css": ".ds-field { display: grid; gap: 6px; font-family: var(--font-ui); } .ds-field span { font-size: 13px; font-weight: 600; color: var(--text); } .ds-input { font: inherit; font-size: 14px; color: var(--text); background: var(--surface); border: 1px solid var(--control-line); border-radius: 8px; padding: 8px 11px; caret-color: var(--caret); } .ds-input:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }"
+    },
+    {
+      "name": "Status Chips",
+      "kind": "chip",
+      "refersTo": "chip-ready",
+      "description": "Dot plus word on a tinted pill; never interactive.",
+      "html": "<span class=\"ds-chip ds-ready\">Ready</span> <span class=\"ds-chip ds-edited\">Edited</span> <span class=\"ds-chip ds-look\">Needs a look</span>",
+      "css": ".ds-chip { display: inline-flex; align-items: center; gap: 6px; font-family: var(--font-ui); font-size: 12px; font-weight: 600; padding: 3px 9px 3px 8px; border-radius: 999px; white-space: nowrap; } .ds-chip::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: currentColor; } .ds-ready { background: var(--ok-bg); color: var(--ok-text); } .ds-edited { background: var(--edited-bg); color: var(--edited-text); } .ds-look { background: var(--look-bg); color: var(--look-text); }"
+    },
+    {
+      "name": "Rail",
+      "kind": "nav",
+      "refersTo": "rail",
+      "description": "Ink rail with the mark, releases and tools.",
+      "html": "<nav class=\"ds-rail\"><a class=\"ds-logo\"><span class=\"ds-m\">&gt;</span> justshipped<span class=\"ds-m\">_</span></a><div class=\"ds-rail-label\">Releases</div><a class=\"ds-rail-item ds-on\"><b>Pebble <span class=\"ds-mono\">2.0.0</span></b><small><i class=\"ds-dot\"></i>Ready to share · Dec 4</small></a><a class=\"ds-rail-item\">Settings</a></nav>",
+      "css": ".ds-rail { background: var(--rail); color: var(--rail-text); padding: 22px 14px 18px; width: 232px; display: flex; flex-direction: column; gap: 4px; font-family: var(--font-ui); } .ds-logo { font-family: var(--font-mono); font-weight: 700; font-size: 17px; letter-spacing: -0.02em; color: var(--rail-strong); padding: 2px 10px 22px; white-space: pre; } .ds-m { color: var(--rail-mint); } .ds-rail-label { font-size: 12px; font-weight: 500; color: var(--rail-muted); padding: 10px 10px 6px; } .ds-rail-item { display: flex; flex-direction: column; gap: 1px; border-radius: 9px; padding: 9px 10px; font-size: 14px; color: var(--rail-text); text-decoration: none; cursor: pointer; } .ds-rail-item:hover { background: var(--rail-2); color: var(--rail-strong); } .ds-rail-item.ds-on { background: var(--rail-on); color: var(--rail-strong); } .ds-rail-item b { font-weight: 600; } .ds-rail-item small { font-size: 12px; color: var(--rail-text); } .ds-mono { font-family: var(--font-mono); font-size: 0.92em; } .ds-dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--rail-mint); margin-right: 6px; } .ds-rail-item:focus-visible { outline: 2px solid var(--rail-mint); outline-offset: 2px; }"
+    },
+    {
+      "name": "Kit Card with Platform Preview",
+      "kind": "card",
+      "refersTo": "card",
+      "description": "Signature: one card per medium, its piece inside the platform's own frame.",
+      "html": "<article class=\"ds-card\"><header class=\"ds-card-h\"><span class=\"ds-pico\">X</span><div><div class=\"ds-card-t\">X post</div><div class=\"ds-meta\">Up to 280 characters</div></div><span class=\"ds-chip-r\">Ready</span></header><div class=\"ds-pv\"><div class=\"ds-post\"><div class=\"ds-post-h\"><span class=\"ds-av\">P</span><div><b>Pebble</b><small>@pebble · now</small></div></div><p>Pebble 2.0.0 is out: add notes to check-ins.</p></div></div><footer class=\"ds-card-f\"><button class=\"ds-gb\">Copy text</button><button class=\"ds-sb\">Refine</button></footer></article>",
+      "css": ".ds-card { width: 340px; background: var(--surface); border: 1px solid var(--line); border-radius: 14px; box-shadow: var(--shadow); overflow: hidden; font-family: var(--font-ui); color: var(--text); } .ds-card-h { display: flex; align-items: center; gap: 11px; padding: 13px 14px 12px; } .ds-card-h > div { flex: 1; } .ds-card-t { font-size: 15px; font-weight: 600; } .ds-meta { font-size: 12px; color: var(--muted); } .ds-pico { width: 30px; height: 30px; border-radius: 8px; background: var(--sunken); display: grid; place-items: center; font-size: 13px; font-weight: 700; } .ds-chip-r { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; padding: 3px 9px 3px 8px; border-radius: 999px; background: var(--ok-bg); color: var(--ok-text); } .ds-chip-r::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: currentColor; } .ds-pv { margin: 0 12px; border-radius: 10px; background: var(--pv-frame); padding: 10px; } .ds-post { background: var(--pv-bg); color: var(--pv-text); border: 1px solid var(--pv-line); border-radius: 8px; font-size: 13px; line-height: 1.45; } .ds-post-h { display: flex; gap: 8px; align-items: center; padding: 9px 10px 6px; } .ds-post-h b, .ds-post-h small { display: block; } .ds-post-h small { font-size: 12px; color: var(--pv-muted); } .ds-av { width: 30px; height: 30px; border-radius: 50%; background: #1f2a30; color: #fff; display: grid; place-items: center; font-weight: 700; } .ds-post p { margin: 0; padding: 0 10px 9px; } .ds-card-f { display: flex; align-items: center; padding: 10px 8px; } .ds-gb, .ds-sb { font-family: var(--font-ui); font-size: 14px; color: var(--text); background: transparent; border: 1px solid transparent; border-radius: 10px; padding: 9px 15px; cursor: pointer; } .ds-gb:hover { background: var(--hover); } .ds-sb { margin-left: auto; font-size: 13px; font-weight: 600; padding: 6px 10px; border-radius: 8px; background: var(--surface); border-color: var(--line-strong); } .ds-sb:hover { background: var(--hover); border-color: var(--control-line); } .ds-gb:focus-visible, .ds-sb:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }"
+    },
+    {
+      "name": "Segmented Control",
+      "kind": "custom",
+      "refersTo": "",
+      "description": "Switches one preview's view; pressed option gets a 1px accent ring.",
+      "html": "<div class=\"ds-seg\"><button aria-pressed=\"true\">Image 1</button><button aria-pressed=\"false\">Image 2</button></div>",
+      "css": ".ds-seg { display: inline-flex; background: var(--sunken); border-radius: 10px; padding: 3px; gap: 2px; } .ds-seg button { font-family: var(--font-ui); border: 0; background: transparent; border-radius: 8px; padding: 6px 11px; font-size: 13px; color: var(--muted); cursor: pointer; } .ds-seg button[aria-pressed='true'] { background: var(--surface); color: var(--text); box-shadow: 0 0 0 1px var(--accent); } .ds-seg button:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Launch Kit on the Desk",
+    "overview": "The studio lays a release out as finished material: a warm off-white desk with a dark ink rail down its left side, and on it one white card per medium, each holding its piece drawn inside the platform's own frame. The person's branded content is the hero. The chrome stays quiet: hairline borders, one soft step of depth, plain words, and a single deep-mint action per view. It reads as a calm work surface for someone who has just cut a release, not a dashboard watching one.\n\nDensity is moderate. Cards pack into masonry columns so pieces of different lengths sit without holes, and screens that need focus (refine, review, settings) narrow to a readable column or a stage-and-panel split. Light is the opening theme; dark keeps the same structure and token names on ink, with the accent brightening to mint. The rail is ink in both.\n\nThe world rejects the category default of a dark developer dashboard organized as tabs and a kanban board. It keeps the tool's terminal heritage in exactly two places: the `> justshipped_` mark and version numbers set in JetBrains Mono.",
+    "keyCharacteristics": [
+      "Warm-neutral canvas, white cards, ink rail carrying the mark.",
+      "Deep mint (mint on dark) only for the primary action, selection, focus and the mark.",
+      "Onest for every word of interface; JetBrains Mono only for versions, code and the mark.",
+      "Every piece previewed faithfully inside its own platform frame.",
+      "Status always shown as a dot plus a word on a tinted pill.",
+      "Flat-adjacent depth: one soft resting shadow, one lifted shadow for floating things."
+    ],
+    "rules": [
+      {
+        "name": "The Mint Is Earned Rule",
+        "body": "The accent marks the main action, selection and focus, and nothing else. One primary button per view; status, decoration and success never borrow it.",
+        "section": "colors"
+      },
+      {
+        "name": "The Ink Rail Rule",
+        "body": "The rail is ink in both themes and is the only place the mark appears. Its focus rings switch to Mint.",
+        "section": "colors"
+      },
+      {
+        "name": "The Their Brand Leads Rule",
+        "body": "Inside a platform frame, only `pv-*` tokens and the user's own brand values paint. Studio chrome colors never enter a preview.",
+        "section": "colors"
+      },
+      {
+        "name": "The Two Voices Rule",
+        "body": "Onest says everything. JetBrains Mono appears only for version numbers, code and the mark; a mono heading, button or label is off-system.",
+        "section": "typography"
+      },
+      {
+        "name": "The Sentence Case Rule",
+        "body": "Every label, chip and heading is sentence case at its natural tracking. Small text gets weight, not capitals.",
+        "section": "typography"
+      },
+      {
+        "name": "The One-Step Depth Rule",
+        "body": "A surface is either resting or floating. No third level, no hover lift, no shadow on buttons or chips.",
+        "section": "elevation"
+      }
+    ],
+    "dos": [
+      "Do take every color, type size, radius and shadow from a `theme.css` custom property, and give each new token a dark-theme value in the same change.",
+      "Do keep one primary (deep mint) button per view; everything else is default or ghost.",
+      "Do show status as a dot plus a word on a tinted pill (Ready, Edited, Needs a look); never color alone.",
+      "Do set every version number in JetBrains Mono 700, inline with its Onest line.",
+      "Do draw a new medium inside its own platform frame with `pv-*` tokens, so the kit reads as the launch itself.",
+      "Do head and space groups inside a settings section with a legend; never box them.",
+      "Do use inline line icons (24px grid, 1.8 stroke, round caps) beside words, decorative and `aria-hidden`."
+    ],
+    "donts": [
+      "Don't organize the studio as a tabbed dark dashboard or a kanban board; a segmented control that switches one preview's view is fine.",
+      "Don't use the accent for status, decoration or success chips; Ready uses its own muted green.",
+      "Don't put Mint text on white or the light canvas (1.7:1); use Deep Mint on light.",
+      "Don't let studio chrome colors or shadows into a platform preview.",
+      "Don't add a third elevation, a hover lift, or shadows on buttons and chips.",
+      "Don't set headings, buttons or labels in JetBrains Mono, or set small labels in tracked capitals."
+    ]
+  }
+}
