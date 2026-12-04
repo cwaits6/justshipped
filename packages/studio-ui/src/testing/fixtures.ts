@@ -97,11 +97,23 @@ export function release(): ReleaseBundle {
         { channel: "linkedin", path: "en/social/linkedin.md", images: [] },
       ],
       images: [{ path: "en/images/x.png", kind: "template" }],
+      post: { path: "en/post.md" },
+      email: { path: "en/email.md" },
+      store: { appStore: { path: "en/store/app-store.txt" }, play: { path: "en/store/play.txt" } },
+      feed: { rss: { path: "en/feed.xml" }, json: { path: "en/whats-new.json" } },
     },
     fileHashes: {},
     overrides: [],
   };
 }
+
+/** The sidecar beside the X post's image: how it was drawn. */
+export const SIDECAR = JSON.stringify({
+  template: "templates/streak-card.tsx",
+  fields: { title: "Rest days", summary: "Streaks survive a rest day.", version: "1.4.0" },
+  width: 1080,
+  height: 1080,
+});
 
 export function detail(): BundleDetail {
   return {
@@ -110,6 +122,13 @@ export function detail(): BundleDetail {
       "en/changelog.md": CHANGELOG,
       "en/social/x.md": "Pebble 1.4.0 is out: rest days keep your streak alive.",
       "en/social/linkedin.md": "Pebble 1.4.0 adds rest days and a weekly summary.",
+      "en/images/x.json": SIDECAR,
+      "en/post.md": "# Pebble 1.4.0: rest days\n\nTake a day off and keep your streak.\n",
+      "en/email.md": "## Pebble 1.4.0\n\n- **Rest days.** Keep your streak on a day off.\n",
+      "en/store/app-store.txt": "Rest days: keep your streak on a day off.",
+      "en/store/play.txt": "Rest days keep your streak alive.",
+      "en/feed.xml": "<feed></feed>",
+      "en/whats-new.json": "{}",
     },
   };
 }

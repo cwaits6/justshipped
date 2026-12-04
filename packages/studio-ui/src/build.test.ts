@@ -48,7 +48,7 @@ afterAll(() => {
 
 test("the build is a static page with its fonts and icon beside it", () => {
   expect(files).toContain("index.html");
-  expect(files.filter((file) => file.endsWith(".woff2"))).toHaveLength(3);
+  expect(files.filter((file) => file.endsWith(".woff2"))).toHaveLength(4);
   const html = readFileSync(join(outDir, "index.html"), "utf8");
   const refs = [...html.matchAll(/(?:src|href)="([^"]+)"/g)].map((match) => match[1] as string);
   expect(refs.length).toBeGreaterThanOrEqual(3);

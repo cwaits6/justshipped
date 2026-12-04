@@ -1,66 +1,55 @@
 // SPDX-License-Identifier: Apache-2.0
-import { useCallback, useEffect, useState } from "react";
-import logoOnDark from "../../../brand/logo-on-dark.svg";
-import logoOnLight from "../../../brand/logo-on-light.svg";
-import { type BundleDetail, getBundle } from "./api.js";
-import { ChangelogEditor } from "./changelog/ChangelogEditor.js";
-import { ExportPublish } from "./publish/ExportPublish.js";
-import { ReleasesList, releaseHref } from "./releases/ReleasesList.js";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { type BundleDetail, type BundleSummary, getBundle, getConfig, listBundles } from "./api.js";
+import { KitScreen } from "./kit/KitScreen.js";
+import type { AppInfo } from "./kit/Previews.js";
+import { editedPaths } from "./kit/pieces.js";
+import { RefineScreen } from "./refine/RefineScreen.js";
+import { ReviewScreen } from "./review/ReviewScreen.js";
+import { parseRoute, type Route, routeHref } from "./routes.js";
 import { Settings } from "./settings/Settings.js";
-import { SocialTab } from "./social/SocialTab.js";
-import { SortingBoard } from "./sorting/SortingBoard.js";
+import { Rail, type Theme } from "./shell/Rail.js";
 import { type Announce, errorMessage } from "./util.js";
 
-const TABS = [
-  { id: "sorting", label: "Sorting" },
-  { id: "changelog", label: "Changelog" },
-  { id: "social", label: "Social" },
-  { id: "export", label: "Export and publish" },
-] as const;
-type TabId = (typeof TABS)[number]["id"];
+export { parseRoute };
 
-type Theme = "dark" | "light";
 const THEME_KEY = "justshipped.theme";
-
-interface Route {
-  version?: string;
-  tab: TabId;
-  settings?: true;
-}
-
-export function parseRoute(hash: string): Route {
-  const [, section, version, tab] = hash.replace(/^#/, "").split("/");
-  if (section === "settings") return { tab: "sorting", settings: true };
-  if (section !== "releases" || !version) return { tab: "sorting" };
-  let decoded: string;
-  try {
-    decoded = decodeURIComponent(version);
-  } catch {
-    // A malformed percent escape names no release: show the list.
-    return { tab: "sorting" };
-  }
-  return {
-    version: decoded,
-    tab: TABS.find((candidate) => candidate.id === tab)?.id ?? "sorting",
-  };
-}
 
 function storedTheme(): Theme {
   try {
-    return localStorage.getItem(THEME_KEY) === "light" ? "light" : "dark";
+    return localStorage.getItem(THEME_KEY) === "dark" ? "dark" : "light";
   } catch {
-    return "dark";
+    return "light";
   }
 }
 
+/** The route the hash names, written back in its current form when it used an older one. */
+function currentRoute(): Route {
+  const route = parseRoute(window.location.hash);
+  const canonical = routeHref(route);
+  const hash = window.location.hash || "#/";
+  if (route.view !== "home" && hash !== canonical) {
+    window.history.replaceState(null, "", canonical);
+  }
+  return route;
+}
+
 export function App() {
-  const [route, setRoute] = useState(() => parseRoute(window.location.hash));
+  const [route, setRoute] = useState(currentRoute);
   const [theme, setTheme] = useState<Theme>(storedTheme);
   const [status, setStatus] = useState("");
-  const announce = useCallback<Announce>((message) => setStatus(message), []);
+  const [bundles, setBundles] = useState<BundleSummary[]>();
+  const [bundlesError, setBundlesError] = useState<string>();
+  const [info, setInfo] = useState<AppInfo>({});
+  const clear = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const announce = useCallback<Announce>((message) => {
+    setStatus(message);
+    clearTimeout(clear.current);
+    clear.current = setTimeout(() => setStatus(""), 6000);
+  }, []);
 
   useEffect(() => {
-    const onHashChange = () => setRoute(parseRoute(window.location.hash));
+    const onHashChange = () => setRoute(currentRoute());
     window.addEventListener("hashchange", onHashChange);
     return () => window.removeEventListener("hashchange", onHashChange);
   }, []);
@@ -74,8 +63,53 @@ export function App() {
     }
   }, [theme]);
 
+  const loadBundles = useCallback(async () => {
+    try {
+      setBundles(await listBundles());
+      setBundlesError(undefined);
+    } catch (error) {
+      setBundlesError(errorMessage(error));
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadBundles();
+    let current = true;
+    getConfig()
+      .then((config) => {
+        if (!current) return;
+        const colors = config.brand?.colors ?? {};
+        setInfo({
+          ...(config.app.name ? { name: config.app.name } : {}),
+          ...(config.app.site ? { site: config.app.site } : {}),
+          ...(colors.ink ? { ink: colors.ink } : {}),
+          ...(colors.accent ? { accent: colors.accent } : {}),
+        });
+      })
+      .catch(() => {
+        // The release's own app name is used instead.
+      });
+    return () => {
+      current = false;
+    };
+  }, [loadBundles]);
+
+  useEffect(() => () => clearTimeout(clear.current), []);
+
+  // The home route opens the newest release's kit.
+  const first = bundles?.[0]?.version;
+  useEffect(() => {
+    if (route.view !== "home" || first === undefined) return;
+    const next: Route = { view: "kit", version: first };
+    window.history.replaceState(null, "", routeHref(next));
+    setRoute(next);
+  }, [route.view, first]);
+
+  const version = "version" in route ? route.version : undefined;
+  const published = bundles?.find((bundle) => bundle.version === version)?.published ?? false;
+
   return (
-    <>
+    <div className="app">
       {/* A button, not a link to #main: the hash is the route, and changing it would leave the release. */}
       <button
         type="button"
@@ -84,57 +118,81 @@ export function App() {
       >
         Skip to content
       </button>
-      <header className="app-header">
-        <a href="#/" className="logo-link">
-          <img
-            src={theme === "dark" ? logoOnDark : logoOnLight}
-            alt="Just Shipped studio"
-            height="28"
-          />
-        </a>
-        <nav aria-label="Main">
-          <a href="#/" aria-current={route.version || route.settings ? undefined : "page"}>
-            Releases
-          </a>
-          <a href="#/settings" aria-current={route.settings ? "page" : undefined}>
-            Settings
-          </a>
-        </nav>
-        <button type="button" onClick={() => setTheme(theme === "dark" ? "light" : "dark")}>
-          {theme === "dark" ? "Light mode" : "Dark mode"}
-        </button>
-      </header>
-      <main id="main" tabIndex={-1}>
-        {route.settings ? (
-          <Settings announce={announce} />
-        ) : route.version ? (
+      <Rail
+        route={route}
+        bundles={bundles}
+        bundlesError={bundlesError}
+        appName={info.name}
+        theme={theme}
+        onTheme={setTheme}
+      />
+      <main id="main" tabIndex={-1} className="main">
+        {route.view === "settings" ? (
+          <Settings announce={announce} {...(route.section ? { section: route.section } : {})} />
+        ) : version !== undefined ? (
           <ReleaseView
-            key={route.version}
-            version={route.version}
-            tab={route.tab}
+            key={version}
+            version={version}
+            route={route}
+            published={published}
+            info={info}
+            onShared={() => void loadBundles()}
             announce={announce}
           />
         ) : (
-          <ReleasesList />
+          <Home bundles={bundles} error={bundlesError} />
         )}
       </main>
       <output className="status" aria-live="polite">
         {status}
       </output>
-    </>
+    </div>
+  );
+}
+
+function Home({
+  bundles,
+  error,
+}: {
+  bundles: BundleSummary[] | undefined;
+  error: string | undefined;
+}) {
+  return (
+    <div className="page">
+      {error ? (
+        <>
+          <h1>Could not load the releases</h1>
+          <p className="error">{error}</p>
+        </>
+      ) : bundles === undefined ? (
+        <p className="muted">Loading…</p>
+      ) : (
+        <>
+          <h1>No releases yet</h1>
+          <p className="sub">
+            Run <code>justshipped generate</code> in your repository. Each release shows up here
+            with its launch kit.
+          </p>
+        </>
+      )}
+    </div>
   );
 }
 
 interface ReleaseViewProps {
   version: string;
-  tab: TabId;
+  route: Route;
+  published: boolean;
+  info: AppInfo;
+  onShared: () => void;
   announce: Announce;
 }
 
-function ReleaseView({ version, tab, announce }: ReleaseViewProps) {
+function ReleaseView({ version, route, published, info, onShared, announce }: ReleaseViewProps) {
   const [detail, setDetail] = useState<BundleDetail>();
   const [error, setError] = useState<string>();
-  // Lives here, not in the board, so it survives a visit to another tab.
+  const [edited, setEdited] = useState<ReadonlySet<string>>(new Set());
+  // Lives here, not in the review screen, so it survives a visit to the kit.
   const [pendingRewrite, setPendingRewrite] = useState(false);
 
   const reload = useCallback(async () => {
@@ -150,64 +208,79 @@ function ReleaseView({ version, tab, announce }: ReleaseViewProps) {
     void reload();
   }, [reload]);
 
-  const changelogPath = detail?.release.outputs.changelog.path;
+  useEffect(() => {
+    if (!detail) return;
+    let current = true;
+    void editedPaths(detail.release, detail.files).then((paths) => {
+      if (current) setEdited(paths);
+    });
+    return () => {
+      current = false;
+    };
+  }, [detail]);
 
+  // A new screen starts at the top.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: runs when the screen changes
+  useEffect(() => {
+    if (document.scrollingElement) document.scrollingElement.scrollTop = 0;
+  }, [route.view, route.view === "refine" ? route.piece : ""]);
+
+  const failed = error && (
+    <p className="error banner">
+      Could not load this release: {error}{" "}
+      <button type="button" className="sm" onClick={() => void reload()}>
+        Try again
+      </button>
+    </p>
+  );
+
+  if (!detail) {
+    return (
+      <div className="page">
+        {failed}
+        {!error && <p className="muted">Loading…</p>}
+      </div>
+    );
+  }
+
+  const { release, files } = detail;
   return (
     <>
-      <h1>
-        {detail?.release.app ? `${detail.release.app} ` : ""}
-        <span className="mono">{version}</span>
-      </h1>
-      <nav aria-label="Release" className="tabs">
-        {TABS.map(({ id, label }) => (
-          <a
-            key={id}
-            href={releaseHref(version, id)}
-            aria-current={tab === id ? "page" : undefined}
-          >
-            {label}
-          </a>
-        ))}
-      </nav>
-      {error && (
-        <p className="error">
-          Could not load this release: {error}{" "}
-          <button type="button" onClick={() => void reload()}>
-            Try again
-          </button>
-        </p>
-      )}
-      {!detail && !error && <p>Loading…</p>}
-      {detail && tab === "sorting" && (
-        <SortingBoard
+      {failed}
+      {route.view === "review" ? (
+        <ReviewScreen
           version={version}
-          release={detail.release}
+          release={release}
+          info={info}
           pendingRewrite={pendingRewrite}
           onPendingRewrite={setPendingRewrite}
           onChanged={reload}
           announce={announce}
         />
-      )}
-      {detail && tab === "changelog" && changelogPath !== undefined && (
-        <ChangelogEditor
+      ) : route.view === "refine" ? (
+        <RefineScreen
           version={version}
-          path={changelogPath}
-          source={detail.files[changelogPath] ?? ""}
+          pieceId={route.piece}
+          release={release}
+          files={files}
+          edited={edited}
           stale={error !== undefined}
+          info={info}
           onChanged={reload}
           announce={announce}
         />
-      )}
-      {detail && tab === "social" && (
-        <SocialTab
+      ) : (
+        <KitScreen
           version={version}
-          release={detail.release}
-          files={detail.files}
-          onChanged={reload}
+          release={release}
+          files={files}
+          edited={edited}
+          published={published}
+          info={info}
+          onShared={onShared}
           announce={announce}
         />
       )}
-      {tab === "export" && <ExportPublish version={version} announce={announce} />}
     </>
   );
 }

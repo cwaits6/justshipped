@@ -1,0 +1,346 @@
+// SPDX-License-Identifier: Apache-2.0
+// One piece at a time: its platform preview on the left, its text and image on the right.
+import type { ReleaseBundle } from "@justshipped/sdk";
+import { type FormEvent, useId, useState } from "react";
+import { putFile, type RegenerateInstruction, regenerate } from "../api.js";
+import { ChangelogEditor } from "../changelog/ChangelogEditor.js";
+import { BackIcon, SparkIcon } from "../icons.js";
+import { countCharacters } from "../kit/channels.js";
+import { StatusChip } from "../kit/KitScreen.js";
+import { type AppInfo, LimitBar, PiecePreview } from "../kit/Previews.js";
+import { type Piece, pieceStatus, piecesOf, sidecarOf } from "../kit/pieces.js";
+import { kitHref } from "../routes.js";
+import { type Announce, errorMessage } from "../util.js";
+import { ImagePanel } from "./ImagePanel.js";
+
+/** The rewrite presets. "Warmer" has no preset on the server, so it is sent as words. */
+const PRESETS: { label: string; instruction: RegenerateInstruction }[] = [
+  { label: "Shorter", instruction: "shorter" },
+  { label: "Warmer", instruction: "Make it warmer and friendlier, in the same voice." },
+  { label: "More detail", instruction: "more-detail" },
+];
+
+interface Props {
+  version: string;
+  pieceId: string;
+  release: ReleaseBundle;
+  files: Record<string, string>;
+  edited: ReadonlySet<string>;
+  /** True when the files may be older than those on the server; saving is then held back. */
+  stale: boolean;
+  info: AppInfo;
+  onChanged: () => Promise<void> | void;
+  announce: Announce;
+}
+
+export function RefineScreen(props: Props) {
+  const { version, pieceId, release, info } = props;
+  const piece = piecesOf(release).find((candidate) => candidate.id === pieceId);
+  const app = info.name ?? release.app;
+
+  if (!piece || piece.path === undefined) {
+    return (
+      <div className="page">
+        <a className="back" href={kitHref(version)}>
+          <BackIcon />
+          Launch kit
+        </a>
+        <h1>Nothing to refine here</h1>
+        <p className="muted">
+          {piece
+            ? "This piece is made from the notes. Refine the changelog to change it."
+            : "This release has no piece by that name."}
+        </p>
+      </div>
+    );
+  }
+
+  const { path } = piece;
+  const text = props.files[path] ?? "";
+  return (
+    <TextRefine
+      // A fresh editor when the saved text changes, so the draft starts from it.
+      key={`${piece.id}\u0000${text}`}
+      {...props}
+      piece={{ ...piece, path }}
+      saved={text}
+      app={app}
+    />
+  );
+}
+
+interface TextProps extends Props {
+  piece: Piece & { path: string };
+  saved: string;
+  app: string;
+}
+
+function TextRefine({
+  version,
+  piece,
+  release,
+  files,
+  edited,
+  stale,
+  info,
+  saved,
+  app,
+  onChanged,
+  announce,
+}: TextProps) {
+  const [draft, setDraft] = useState(saved);
+  const [busy, setBusy] = useState(false);
+  const [ask, setAsk] = useState("");
+  const [confirmReset, setConfirmReset] = useState(false);
+  const [imageIndex, setImageIndex] = useState(0);
+  const [imageStamp, setImageStamp] = useState(0);
+  const countId = useId();
+  const textId = useId();
+  const dirty = draft !== saved;
+  const changelog = piece.kind === "changelog";
+  const { status } = pieceStatus(piece, changelog ? saved : draft, edited);
+  const count = countCharacters(draft);
+  const image = piece.images[imageIndex];
+  const sidecar = image === undefined ? undefined : files[sidecarOf(image)];
+
+  async function run(action: () => Promise<void>, done: string): Promise<boolean> {
+    setBusy(true);
+    try {
+      await action();
+      announce(done);
+      await onChanged();
+      return true;
+    } catch (error) {
+      announce(`Could not do that: ${errorMessage(error)}`);
+      return false;
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const save = () => run(() => putFile(version, piece.path, draft), "Saved.");
+  const rewrite = (instruction: RegenerateInstruction) =>
+    run(
+      () => regenerate(version, { target: piece.rewrite ?? piece.id, instruction }),
+      "Rewrote the text.",
+    );
+  const reset = async () => {
+    setConfirmReset(false);
+    await run(
+      () => regenerate(version, { target: piece.rewrite ?? piece.id }),
+      "Wrote a fresh AI version.",
+    );
+  };
+
+  function submitAsk(event: FormEvent) {
+    event.preventDefault();
+    const instruction = ask.trim();
+    if (!instruction) return;
+    void rewrite(instruction).then((done) => {
+      if (done) setAsk("");
+    });
+  }
+
+  return (
+    <div className="refine-screen">
+      <div className="page">
+        <a className="back" href={kitHref(version)}>
+          <BackIcon />
+          Launch kit
+        </a>
+        <div className="titlebar">
+          <h1>{piece.title}</h1>
+          <StatusChip status={status} />
+          <span className="ctx">
+            {app} <span className="mono">{release.version}</span> · nothing is posted until you
+            share
+          </span>
+        </div>
+        {stale && (
+          <p className="error">
+            This text may be out of date. Load the release again before saving or rewriting.
+          </p>
+        )}
+
+        <div className={`work${changelog ? " wide" : ""}`}>
+          <section className="stage" aria-label="Preview">
+            <div className="stage-top">
+              <span className="lbl">
+                {changelog
+                  ? "Click a paragraph, or press Enter on it, to edit it"
+                  : "How it looks when it's out"}
+              </span>
+              {piece.images.length > 1 && (
+                <fieldset className="seg">
+                  <legend className="visually-hidden">Image to show</legend>
+                  {piece.images.map((image, index) => (
+                    <button
+                      key={image}
+                      type="button"
+                      aria-pressed={index === imageIndex}
+                      onClick={() => setImageIndex(index)}
+                    >
+                      Image {index + 1}
+                    </button>
+                  ))}
+                </fieldset>
+              )}
+            </div>
+            <div className="stage-body">
+              {changelog ? (
+                <div className="pv-doc full">
+                  <ChangelogEditor
+                    version={version}
+                    path={piece.path}
+                    source={saved}
+                    stale={stale}
+                    onChanged={onChanged}
+                    announce={announce}
+                  />
+                </div>
+              ) : (
+                <PiecePreview
+                  piece={piece}
+                  release={release}
+                  version={version}
+                  text={draft}
+                  info={info}
+                  full
+                  imageIndex={imageIndex}
+                  imageStamp={imageStamp}
+                />
+              )}
+            </div>
+          </section>
+
+          <div className="side">
+            {changelog ? (
+              <section className="panel" aria-labelledby={textId}>
+                <div className="panel-h">
+                  <h2 id={textId}>Changelog</h2>
+                </div>
+                <div className="panel-b">
+                  <p className="muted">
+                    Each paragraph can be edited or rewritten on its own: shorter, simpler, with
+                    more detail, or in your own words.
+                  </p>
+                  <p className="muted">Your edits are kept when the notes are made again.</p>
+                </div>
+              </section>
+            ) : (
+              <section className="panel" aria-labelledby={textId}>
+                <div className="panel-h">
+                  <h2 id={textId}>Text</h2>
+                  <div className="rewrite">
+                    <span>Rewrite</span>
+                    {PRESETS.map(({ label, instruction }) => (
+                      <button
+                        key={label}
+                        type="button"
+                        className="sm"
+                        disabled={busy || stale}
+                        aria-label={`Rewrite: ${label}`}
+                        onClick={() => void rewrite(instruction)}
+                      >
+                        {label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                <div className="panel-b">
+                  <textarea
+                    className="post-text"
+                    aria-label={`${piece.title} text`}
+                    aria-describedby={countId}
+                    aria-invalid={piece.limit !== undefined && count > piece.limit}
+                    value={draft}
+                    rows={10}
+                    spellCheck
+                    onChange={(event) => setDraft(event.target.value)}
+                  />
+                  {piece.limit !== undefined ? (
+                    <LimitBar count={count} limit={piece.limit} id={countId} />
+                  ) : (
+                    <p className="count" id={countId}>
+                      {count.toLocaleString("en")} characters
+                    </p>
+                  )}
+                  <form className="ask" onSubmit={submitAsk}>
+                    <SparkIcon />
+                    <input
+                      type="text"
+                      aria-label="Ask for a change"
+                      placeholder="Ask for a change"
+                      value={ask}
+                      onChange={(event) => setAsk(event.target.value)}
+                    />
+                    <button type="submit" className="sm" disabled={busy || stale || !ask.trim()}>
+                      Rewrite
+                    </button>
+                  </form>
+                  {dirty && (
+                    <p className="muted small">
+                      Rewriting starts from the notes, not from unsaved text.
+                    </p>
+                  )}
+                </div>
+              </section>
+            )}
+            {image !== undefined && (
+              <ImagePanel
+                // A fresh form when the image or its saved details change.
+                key={`${image}\u0000${sidecar ?? ""}`}
+                version={version}
+                image={image}
+                sidecar={sidecar}
+                stale={stale}
+                onChanged={onChanged}
+                onRendered={() => setImageStamp((stamp) => stamp + 1)}
+                announce={announce}
+              />
+            )}
+          </div>
+        </div>
+      </div>
+
+      <footer className="refine-foot">
+        <span className={`state${dirty ? " dirty" : ""}`}>
+          <i aria-hidden="true" />
+          {dirty ? "Unsaved changes" : "No unsaved changes"}
+        </span>
+        {piece.rewrite !== undefined &&
+          (confirmReset ? (
+            <fieldset className="confirm">
+              <legend className="visually-hidden">Reset to AI version</legend>
+              <span>Replace this text with a fresh AI version?</span>
+              <button type="button" className="sm" disabled={busy} onClick={() => void reset()}>
+                Reset
+              </button>
+              <button type="button" className="ghost sm" onClick={() => setConfirmReset(false)}>
+                Keep mine
+              </button>
+            </fieldset>
+          ) : (
+            <button
+              type="button"
+              className="ghost"
+              disabled={busy || stale}
+              onClick={() => setConfirmReset(true)}
+            >
+              Reset to AI version
+            </button>
+          ))}
+        {!changelog && (
+          <button
+            type="button"
+            className="primary"
+            disabled={busy || stale || !dirty}
+            onClick={() => void save()}
+          >
+            Save
+          </button>
+        )}
+      </footer>
+    </div>
+  );
+}

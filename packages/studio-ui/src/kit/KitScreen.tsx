@@ -1,0 +1,264 @@
+// SPDX-License-Identifier: Apache-2.0
+// The release's home: everything made for it, each piece previewed as its platform shows it.
+import type { ReleaseBundle } from "@justshipped/sdk";
+import { useEffect, useRef, useState } from "react";
+import { fileUrl, zipUrl } from "../api.js";
+import {
+  AlertIcon,
+  CheckIcon,
+  CopyIcon,
+  DownloadIcon,
+  PieceIcon,
+  RefineIcon,
+  ShareIcon,
+} from "../icons.js";
+import { countGroups, smallLine } from "../review/groups.js";
+import { refineHref, reviewHref } from "../routes.js";
+import { type Announce, errorMessage } from "../util.js";
+import { type AppInfo, PiecePreview, shortDate } from "./Previews.js";
+import { type Piece, type PieceStatus, pieceStatus, piecesOf, STATUS_LABELS } from "./pieces.js";
+import { ShareDialog } from "./ShareDialog.js";
+
+export function StatusChip({ status }: { status: PieceStatus }) {
+  return <span className={`chip ${status}`}>{STATUS_LABELS[status]}</span>;
+}
+
+const plural = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`;
+
+export function releaseTitle(release: ReleaseBundle, info: AppInfo): string {
+  return `${info.name ?? release.app} ${release.version}`;
+}
+
+interface Props {
+  version: string;
+  release: ReleaseBundle;
+  files: Record<string, string>;
+  edited: ReadonlySet<string>;
+  published: boolean;
+  info: AppInfo;
+  onShared: () => void;
+  announce: Announce;
+}
+
+export function KitScreen({
+  version,
+  release,
+  files,
+  edited,
+  published,
+  info,
+  onShared,
+  announce,
+}: Props) {
+  const [sharing, setSharing] = useState(false);
+  const shareButton = useRef<HTMLButtonElement>(null);
+  const shareArea = useRef<HTMLDivElement>(null);
+  const pieces = piecesOf(release);
+  const counts = countGroups(release);
+  const app = info.name ?? release.app;
+
+  // A click outside the share box closes it.
+  useEffect(() => {
+    if (!sharing) return;
+    const onClick = (event: MouseEvent) => {
+      if (event.target instanceof Node && !shareArea.current?.contains(event.target)) {
+        setSharing(false);
+      }
+    };
+    document.addEventListener("mousedown", onClick);
+    return () => document.removeEventListener("mousedown", onClick);
+  }, [sharing]);
+
+  function closeShare() {
+    setSharing(false);
+    shareButton.current?.focus();
+  }
+
+  const total = counts.highlights + counts.more + counts.small + counts.unlisted;
+
+  return (
+    <div className="page">
+      <header className="kit-head">
+        <div>
+          <h1>
+            {app} <span className="mono">{release.version}</span> launch kit
+          </h1>
+          <p className="sub">
+            Made from {plural(release.changes.length, "change", "changes")} on{" "}
+            {shortDate(release.generatedAt)} ·{" "}
+            {plural(counts.highlights, "highlight", "highlights")}
+          </p>
+          <p className="safe">
+            <CheckIcon />
+            {published
+              ? "Shared as drafts — nothing is posted until you say so"
+              : "Ready to share — nothing is posted until you say so"}
+          </p>
+        </div>
+        <div className="head-actions" ref={shareArea}>
+          <a className="btn" href={zipUrl(version)} download>
+            <DownloadIcon size={16} />
+            Download all (.zip)
+          </a>
+          <button
+            ref={shareButton}
+            type="button"
+            className="primary"
+            aria-expanded={sharing}
+            aria-haspopup="dialog"
+            onClick={() => setSharing((open) => !open)}
+          >
+            <ShareIcon />
+            Share…
+          </button>
+          {sharing && (
+            <ShareDialog
+              version={version}
+              title={releaseTitle(release, info)}
+              onClose={closeShare}
+              onShared={onShared}
+              announce={announce}
+            />
+          )}
+        </div>
+      </header>
+
+      <section className="whats" aria-label="What's in this release">
+        {total > 0 && (
+          <span className="bar" aria-hidden="true">
+            <span className="b1" style={{ flex: counts.highlights }} />
+            <span className="b2" style={{ flex: counts.more }} />
+            <span className="b3" style={{ flex: counts.small }} />
+            <span className="b4" style={{ flex: counts.unlisted }} />
+          </span>
+        )}
+        <p>
+          What's in this release: <b>{plural(counts.highlights, "highlight", "highlights")}</b>,{" "}
+          {counts.more} more in the notes, {counts.small} bundled as {smallLine(release)},{" "}
+          {counts.unlisted} not mentioned.
+        </p>
+        <a href={reviewHref(version)}>
+          Review <span aria-hidden="true">→</span>
+        </a>
+      </section>
+
+      <div className="section-h">
+        <h2>Your kit</h2>
+        <span>Written in {app}'s voice</span>
+      </div>
+
+      <ul className="grid" aria-label="Pieces">
+        {pieces.map((piece) => (
+          <PieceCard
+            key={piece.id}
+            version={version}
+            piece={piece}
+            release={release}
+            files={files}
+            edited={edited}
+            info={info}
+            announce={announce}
+          />
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+interface CardProps {
+  version: string;
+  piece: Piece;
+  release: ReleaseBundle;
+  files: Record<string, string>;
+  edited: ReadonlySet<string>;
+  info: AppInfo;
+  announce: Announce;
+}
+
+function PieceCard({ version, piece, release, files, edited, info, announce }: CardProps) {
+  const text = piece.path === undefined ? "" : (files[piece.path] ?? "");
+  const { status, note } = pieceStatus(piece, text, edited);
+  const titleId = `piece-${piece.id}`;
+
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(text);
+      announce(`Copied the ${piece.title}.`);
+    } catch (error) {
+      announce(`Could not copy: ${errorMessage(error)}`);
+    }
+  }
+
+  return (
+    <li className="card">
+      <article aria-labelledby={titleId}>
+        <header className="card-h">
+          <span className="pico" aria-hidden="true">
+            <PieceIcon kind={piece.kind} {...(piece.channel ? { channel: piece.channel } : {})} />
+          </span>
+          <div>
+            <h3 id={titleId}>{piece.title}</h3>
+            <p className="meta">{piece.meta}</p>
+          </div>
+          <StatusChip status={status} />
+        </header>
+        <div className="pv">
+          <PiecePreview piece={piece} release={release} version={version} text={text} info={info} />
+        </div>
+        {note && (
+          <p className="note">
+            <AlertIcon />
+            {note}
+          </p>
+        )}
+        <footer className="card-f">
+          {piece.path !== undefined && (
+            <button
+              type="button"
+              className="ghost sm"
+              aria-label={`Copy text: ${piece.title}`}
+              onClick={() => void copy()}
+            >
+              <CopyIcon />
+              Copy text
+            </button>
+          )}
+          {piece.images.map((image, index) => (
+            <a
+              key={image}
+              className="btn ghost sm"
+              href={fileUrl(version, image)}
+              download={image.split("/").pop()}
+              aria-label={`Download image${piece.images.length > 1 ? ` ${index + 1}` : ""}: ${piece.title}`}
+            >
+              <DownloadIcon />
+              {piece.images.length > 1 ? `Image ${index + 1}` : "Image"}
+            </a>
+          ))}
+          {piece.downloads.map((path) => (
+            <a
+              key={path}
+              className="btn ghost sm"
+              href={fileUrl(version, path)}
+              download={path.split("/").pop()}
+            >
+              <DownloadIcon />
+              {path.toLowerCase().endsWith(".json") ? "JSON" : "RSS"}
+            </a>
+          ))}
+          <span className="grow" />
+          {piece.path !== undefined && (
+            <a
+              className="btn sm refine"
+              href={refineHref(version, piece.id)}
+              aria-label={`Refine: ${piece.title}`}
+            >
+              <RefineIcon />
+              Refine
+            </a>
+          )}
+        </footer>
+      </article>
+    </li>
+  );
+}

@@ -1,0 +1,265 @@
+// SPDX-License-Identifier: Apache-2.0
+// "What's in this release": every change in one of four plain groups, each with its reason
+// and a way to move it. Moves are overrides, kept when the notes are made again.
+import type { Change, ReleaseBundle } from "@justshipped/sdk";
+import { useEffect, useId, useRef, useState } from "react";
+import { type OverridePatch, patchOverrides, regenerate } from "../api.js";
+import { BackIcon, ChevronIcon, LockIcon } from "../icons.js";
+import type { AppInfo } from "../kit/Previews.js";
+import { kitHref } from "../routes.js";
+import { type Announce, errorMessage, httpUrl } from "../util.js";
+import {
+  decidedByText,
+  GROUPS,
+  type Group,
+  groupOf,
+  groupTitle,
+  lockReason,
+  MOVE_LABELS,
+  patchForGroup,
+} from "./groups.js";
+
+const GROUP_HINTS: Record<Group, string> = {
+  highlights: "Lead the notes and the posts.",
+  more: "Listed in the notes, after the highlights.",
+  small: "Too small to list one by one; covered by one line.",
+  unlisted: "Kept out of everything people read.",
+};
+
+interface Props {
+  version: string;
+  release: ReleaseBundle;
+  info: AppInfo;
+  /** True when a change was moved and the text has not been rewritten since. */
+  pendingRewrite: boolean;
+  onPendingRewrite: (pending: boolean) => void;
+  onChanged: () => Promise<void> | void;
+  announce: Announce;
+}
+
+export function ReviewScreen({
+  version,
+  release,
+  info,
+  pendingRewrite,
+  onPendingRewrite,
+  onChanged,
+  announce,
+}: Props) {
+  const [open, setOpen] = useState<Record<Group, boolean>>({
+    highlights: true,
+    more: true,
+    small: false,
+    unlisted: false,
+  });
+  const [busy, setBusy] = useState(false);
+  const [focusId, setFocusId] = useState<string>();
+  const moveButtons = useRef(new Map<string, HTMLButtonElement>());
+  // Set before the first await, so a second click during a save cannot send a second patch.
+  const saving = useRef(false);
+  const app = info.name ?? release.app;
+
+  // Keep focus on the change that was moved, so a keyboard user can keep going.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: re-run when the reloaded release arrives
+  useEffect(() => {
+    if (focusId === undefined) return;
+    moveButtons.current.get(focusId)?.focus();
+  }, [focusId, release]);
+
+  async function move(change: Change, to: Group) {
+    if (saving.current || lockReason(change, release.overrides) || groupOf(change) === to) return;
+    saving.current = true;
+    setBusy(true);
+    setOpen((current) => ({ ...current, [to]: true }));
+    try {
+      const patch: OverridePatch = patchForGroup(change, to);
+      await patchOverrides(version, patch);
+      onPendingRewrite(true);
+      setFocusId(change.id);
+      await onChanged();
+      announce(`Moved “${change.title}” to ${groupTitle(to, release)}.`);
+    } catch (error) {
+      announce(`Could not save: ${errorMessage(error)}`);
+    } finally {
+      saving.current = false;
+      setBusy(false);
+    }
+  }
+
+  async function rewrite() {
+    if (saving.current) return;
+    saving.current = true;
+    setBusy(true);
+    try {
+      await regenerate(version, { target: "all" });
+      onPendingRewrite(false);
+      await onChanged();
+      announce("Rewrote the kit with your choices.");
+    } catch (error) {
+      announce(`Could not rewrite: ${errorMessage(error)}`);
+    } finally {
+      saving.current = false;
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="page review">
+      <a className="back" href={kitHref(version)}>
+        <BackIcon />
+        Launch kit
+      </a>
+      <h1>What's in this release</h1>
+      <p className="sub">
+        Every change in {app} <span className="mono">{release.version}</span>, and where it goes.
+        Move one and the kit follows when you rewrite it.
+      </p>
+
+      {GROUPS.map((group) => {
+        const changes = release.changes.filter((change) => groupOf(change) === group);
+        const listId = `group-${group}`;
+        return (
+          <section key={group} className="group" aria-labelledby={`${listId}-h`}>
+            <h2 id={`${listId}-h`}>
+              <button
+                type="button"
+                className="group-toggle"
+                aria-expanded={open[group]}
+                aria-controls={listId}
+                onClick={() => setOpen((current) => ({ ...current, [group]: !current[group] }))}
+              >
+                <ChevronIcon />
+                <span>{groupTitle(group, release)}</span>
+                <span className="count">{changes.length}</span>
+              </button>
+            </h2>
+            <p className="muted group-hint">{GROUP_HINTS[group]}</p>
+            <ul id={listId} className="changes" hidden={!open[group]}>
+              {changes.map((change) => (
+                <ChangeRow
+                  key={change.id}
+                  change={change}
+                  group={group}
+                  release={release}
+                  busy={busy}
+                  buttonRef={(element) => {
+                    if (element) moveButtons.current.set(change.id, element);
+                    else moveButtons.current.delete(change.id);
+                  }}
+                  onMove={(to) => void move(change, to)}
+                />
+              ))}
+              {changes.length === 0 && <li className="empty muted">Nothing here.</li>}
+            </ul>
+          </section>
+        );
+      })}
+
+      <div className={`rewrite-bar${pendingRewrite ? " pending" : ""}`}>
+        <p>
+          {pendingRewrite
+            ? "Your choices are saved. The kit still has the old text until you rewrite it."
+            : "Rewrite the kit when you have moved what you want."}
+        </p>
+        <button
+          type="button"
+          className={pendingRewrite ? "primary" : undefined}
+          disabled={busy}
+          onClick={() => void rewrite()}
+        >
+          Rewrite with these choices
+        </button>
+      </div>
+    </div>
+  );
+}
+
+interface RowProps {
+  change: Change;
+  group: Group;
+  release: ReleaseBundle;
+  busy: boolean;
+  buttonRef: (element: HTMLButtonElement | null) => void;
+  onMove: (to: Group) => void;
+}
+
+function ChangeRow({ change, group, release, busy, buttonRef, onMove }: RowProps) {
+  const [menu, setMenu] = useState(false);
+  const [why, setWhy] = useState(false);
+  const locked = lockReason(change, release.overrides);
+  const url = httpUrl(change.url);
+  const id = useId();
+
+  return (
+    <li className="change" data-change-id={change.id}>
+      <div className="change-main">
+        <p className="change-title">{change.title}</p>
+        <div className="change-tools">
+          <button
+            type="button"
+            className="ghost sm"
+            aria-expanded={why}
+            aria-controls={`${id}-why`}
+            onClick={() => setWhy((open) => !open)}
+          >
+            Why?
+          </button>
+          {locked ? (
+            <span className="locked">
+              <LockIcon />
+              {locked}
+            </span>
+          ) : (
+            <button
+              ref={buttonRef}
+              type="button"
+              className="sm"
+              aria-expanded={menu}
+              aria-controls={`${id}-menu`}
+              aria-label={`Move “${change.title}”, now in ${groupTitle(group, release)}`}
+              disabled={busy}
+              onClick={() => setMenu((open) => !open)}
+            >
+              Move
+            </button>
+          )}
+        </div>
+      </div>
+      {why && (
+        <div id={`${id}-why`} className="why">
+          <p>{change.classification.reason}</p>
+          <p className="muted">
+            {decidedByText(change)}
+            {url && (
+              <>
+                {" "}
+                <a href={url} target="_blank" rel="noreferrer noopener">
+                  See the change
+                </a>
+              </>
+            )}
+          </p>
+        </div>
+      )}
+      {menu && !locked && (
+        <fieldset id={`${id}-menu`} className="move-menu">
+          <legend className="visually-hidden">Move “{change.title}”</legend>
+          {GROUPS.filter((to) => to !== group).map((to) => (
+            <button
+              key={to}
+              type="button"
+              className="sm"
+              disabled={busy}
+              onClick={() => {
+                setMenu(false);
+                onMove(to);
+              }}
+            >
+              {MOVE_LABELS[to]}
+            </button>
+          ))}
+        </fieldset>
+      )}
+    </li>
+  );
+}

@@ -1,0 +1,169 @@
+// SPDX-License-Identifier: Apache-2.0
+// @vitest-environment jsdom
+import { cleanup, render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import * as api from "../api.js";
+import { release } from "../testing/fixtures.js";
+import { ReviewScreen } from "./ReviewScreen.js";
+
+vi.mock("../api.js");
+
+const onChanged = vi.fn();
+const onPendingRewrite = vi.fn();
+const announce = vi.fn();
+
+function renderReview(pendingRewrite = false, bundle = release()) {
+  render(
+    <ReviewScreen
+      version="1.4.0"
+      release={bundle}
+      info={{ name: "Pebble" }}
+      pendingRewrite={pendingRewrite}
+      onPendingRewrite={onPendingRewrite}
+      onChanged={onChanged}
+      announce={announce}
+    />,
+  );
+}
+
+beforeEach(() => {
+  vi.mocked(api.patchOverrides).mockResolvedValue();
+  vi.mocked(api.regenerate).mockResolvedValue();
+});
+
+afterEach(() => {
+  cleanup();
+  vi.resetAllMocks();
+});
+
+const group = (name: RegExp) => within(screen.getByRole("region", { name }));
+
+test("lists every change in one of four plain groups", async () => {
+  const user = userEvent.setup();
+  renderReview();
+  expect(screen.getByRole("heading", { name: "What's in this release", level: 1 })).toBeTruthy();
+  expect(group(/^Highlights/).getByText("Nothing here.")).toBeTruthy();
+  expect(group(/^Also new/).getByText("Add rest days to streaks")).toBeTruthy();
+
+  // Small fixes and the changes left out start folded away.
+  const small = screen.getByRole("button", {
+    name: /Bundled as “Bug fixes and performance improvements”/,
+  });
+  expect(small.getAttribute("aria-expanded")).toBe("false");
+  await user.click(small);
+  expect(group(/^Bundled as/).getByText("Fix a typo in the settings screen")).toBeTruthy();
+
+  await user.click(screen.getByRole("button", { name: /^Not mentioned/ }));
+  const unlisted = group(/^Not mentioned/);
+  expect(unlisted.getByText("Bump the build tooling")).toBeTruthy();
+  expect(unlisted.getByText("Draft of the new onboarding")).toBeTruthy();
+  expect(unlisted.getByText("Fix a token check")).toBeTruthy();
+});
+
+test("Why? shows the reason the change is where it is", async () => {
+  const user = userEvent.setup();
+  renderReview();
+  const row = group(/^Also new/);
+  await user.click(row.getByRole("button", { name: "Why?" }));
+  expect(row.getByText("A feat commit is public by default.")).toBeTruthy();
+  expect(row.getByText(/Set by a rule in your settings\./)).toBeTruthy();
+});
+
+test("moving a change saves an override and asks for a rewrite", async () => {
+  const user = userEvent.setup();
+  renderReview();
+  await user.click(
+    screen.getByRole("button", { name: "Move “Add rest days to streaks”, now in Also new" }),
+  );
+  await user.click(screen.getByRole("button", { name: "Put it with the small fixes" }));
+  expect(api.patchOverrides).toHaveBeenCalledWith("1.4.0", {
+    add: [{ kind: "classification", changeId: "commit:a1", audience: "public", folded: true }],
+  });
+  expect(onPendingRewrite).toHaveBeenCalledWith(true);
+  expect(onChanged).toHaveBeenCalled();
+  expect(announce).toHaveBeenCalledWith(
+    "Moved “Add rest days to streaks” to Bundled as “Bug fixes and performance improvements”.",
+  );
+});
+
+test("making a change a highlight raises its importance", async () => {
+  const user = userEvent.setup();
+  renderReview();
+  await user.click(
+    screen.getByRole("button", { name: "Move “Add rest days to streaks”, now in Also new" }),
+  );
+  await user.click(screen.getByRole("button", { name: "Make it a highlight" }));
+  expect(api.patchOverrides).toHaveBeenCalledWith("1.4.0", {
+    add: [
+      {
+        kind: "classification",
+        changeId: "commit:a1",
+        audience: "public",
+        folded: false,
+        importance: 4,
+      },
+    ],
+  });
+});
+
+test("a person's own exclusion can be undone; a rule's and security cannot", async () => {
+  const user = userEvent.setup();
+  const bundle = release();
+  bundle.overrides = [{ kind: "exclude", changeId: "commit:d4" }];
+  renderReview(false, bundle);
+  await user.click(screen.getByRole("button", { name: /^Not mentioned/ }));
+  const unlisted = group(/^Not mentioned/);
+
+  // Security changes are kept private and offer no move.
+  const security = within(unlisted.getByText("Fix a token check").closest("li") as HTMLElement);
+  expect(security.getByText("Kept private on purpose")).toBeTruthy();
+  expect(security.queryByRole("button", { name: /^Move/ })).toBeNull();
+
+  await user.click(
+    unlisted.getByRole("button", {
+      name: "Move “Draft of the new onboarding”, now in Not mentioned",
+    }),
+  );
+  await user.click(unlisted.getByRole("button", { name: "List it under Also new" }));
+  expect(api.patchOverrides).toHaveBeenCalledWith("1.4.0", {
+    add: [{ kind: "classification", changeId: "commit:d4", audience: "public", folded: false }],
+    remove: [{ kind: "exclude", changeId: "commit:d4" }],
+  });
+});
+
+test("an exclusion by a label or rule is locked", async () => {
+  const user = userEvent.setup();
+  renderReview();
+  await user.click(screen.getByRole("button", { name: /^Not mentioned/ }));
+  const row = within(
+    group(/^Not mentioned/)
+      .getByText("Draft of the new onboarding")
+      .closest("li") as HTMLElement,
+  );
+  expect(row.getByText("Left out by a label or a rule in your settings")).toBeTruthy();
+});
+
+test("rewrite with these choices regenerates everything", async () => {
+  const user = userEvent.setup();
+  renderReview(true);
+  expect(screen.getByText(/Your choices are saved/)).toBeTruthy();
+  await user.click(screen.getByRole("button", { name: "Rewrite with these choices" }));
+  expect(api.regenerate).toHaveBeenCalledWith("1.4.0", { target: "all" });
+  expect(onPendingRewrite).toHaveBeenCalledWith(false);
+});
+
+test("the review never shows the internal words", async () => {
+  const user = userEvent.setup();
+  renderReview(true);
+  for (const toggle of screen.getAllByRole("button", { expanded: false })) {
+    if (toggle.classList.contains("group-toggle")) await user.click(toggle);
+  }
+  // Reasons are the classifier's own sentences; the screen's words are checked.
+  const text = [
+    ...document.querySelectorAll("h1, h2, button, .group-hint, .locked, .rewrite-bar p"),
+  ]
+    .map((element) => element.textContent)
+    .join(" ");
+  expect(text).not.toMatch(/\b(public|folded|internal|excluded|bundle|sidecar|target)\b/i);
+});

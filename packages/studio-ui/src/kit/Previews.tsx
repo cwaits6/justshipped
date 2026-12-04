@@ -1,0 +1,257 @@
+// SPDX-License-Identifier: Apache-2.0
+// Each piece drawn as its platform shows it. The text is collected and written text, so it is
+// rendered as text or through the sanitized Markdown tree, never as HTML.
+import type { ReleaseBundle } from "@justshipped/sdk";
+import type { CSSProperties } from "react";
+import { fileUrl } from "../api.js";
+import { renderMarkdown, titleAndLead } from "../markdown.js";
+import { contrastRatio } from "../settings/contrast.js";
+import { channelName, countCharacters } from "./channels.js";
+import type { Piece } from "./pieces.js";
+
+/** What the previews know about the app: its name, site and brand colors. */
+export interface AppInfo {
+  name?: string;
+  site?: string;
+  ink?: string;
+  accent?: string;
+}
+
+const HEX = /^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i;
+
+export function shortDate(iso: string, year = false): string {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return iso;
+  return date.toLocaleDateString("en-US", {
+    month: "short",
+    day: "numeric",
+    ...(year ? { year: "numeric" } : {}),
+    timeZone: "UTC",
+  });
+}
+
+export function siteHost(site: string | undefined): string | undefined {
+  if (!site) return undefined;
+  try {
+    return new URL(site).host;
+  } catch {
+    return undefined;
+  }
+}
+
+function Avatar({ app, info, round }: { app: string; info: AppInfo; round?: boolean }) {
+  const ink = info.ink && HEX.test(info.ink) ? info.ink : "#1f2a30";
+  const light = "#ffffff";
+  const fg = (contrastRatio(light, ink) ?? 0) >= 4.5 ? light : "#101214";
+  return (
+    <span
+      className={`pv-avatar${round ? " round" : ""}`}
+      style={{ background: ink, color: fg }}
+      aria-hidden="true"
+    >
+      {app.trim().charAt(0).toUpperCase() || "?"}
+    </span>
+  );
+}
+
+interface PreviewProps {
+  piece: Piece;
+  release: ReleaseBundle;
+  version: string;
+  /** The piece's text: the saved file, or the draft being edited. */
+  text: string;
+  info: AppInfo;
+  /** The whole piece, as on the refine screen; the kit shows the start of it. */
+  full?: boolean;
+  /** Which of the piece's images to show. */
+  imageIndex?: number;
+  /** Changes when an image was drawn again, so the browser loads it anew. */
+  imageStamp?: number;
+}
+
+export function PiecePreview(props: PreviewProps) {
+  switch (props.piece.kind) {
+    case "social":
+      return <SocialPreview {...props} />;
+    case "post":
+      return <BlogPreview {...props} />;
+    case "email":
+      return <EmailPreview {...props} />;
+    case "store":
+      return <StorePreview {...props} />;
+    case "feed":
+      return <FeedPreview {...props} />;
+    default:
+      return <ChangelogPreview {...props} />;
+  }
+}
+
+export function imageSrc(version: string, path: string, stamp = 0): string {
+  return stamp === 0 ? fileUrl(version, path) : `${fileUrl(version, path)}?v=${stamp}`;
+}
+
+function SocialPreview({
+  piece,
+  release,
+  version,
+  text,
+  info,
+  full,
+  imageIndex = 0,
+  imageStamp,
+}: PreviewProps) {
+  const app = info.name ?? release.app;
+  const channel = piece.channel ?? "";
+  const name = channelName(channel);
+  const host = siteHost(info.site);
+  const handle = host ? host.replace(/^www\./, "") : app.toLowerCase().replace(/\s+/g, "");
+  const image = piece.images[imageIndex];
+  const square = channel.toLowerCase() === "linkedin";
+  return (
+    <div className={`pv-post${full ? " full" : ""}`} data-channel={channel.toLowerCase()}>
+      <div className="pv-post-h">
+        <Avatar app={app} info={info} round={!square} />
+        <div>
+          <b>{app}</b>
+          <small>{square ? "Company page · Now" : `@${handle} · Now`}</small>
+        </div>
+      </div>
+      <p className={`pv-post-t${full ? "" : " clamp-3"}`}>{text}</p>
+      {image && (
+        <div className="pv-post-img">
+          {piece.images.length > 1 && (
+            <span className="pv-badge">
+              {imageIndex + 1}/{piece.images.length}
+            </span>
+          )}
+          <img
+            src={imageSrc(version, image, imageStamp)}
+            alt={`Graphic for the ${name} post`}
+            loading="lazy"
+          />
+        </div>
+      )}
+      {full && (
+        <div className="pv-post-f" aria-hidden="true">
+          <span>Reply</span>
+          <span>Repost</span>
+          <span>Like</span>
+          <span className="grow" />
+          <span>Draft</span>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function minutes(text: string): number {
+  return Math.max(1, Math.round(text.split(/\s+/).filter(Boolean).length / 200));
+}
+
+function BlogPreview({ release, text, info, full }: PreviewProps) {
+  const { title, lead } = titleAndLead(text);
+  const host = siteHost(info.site) ?? "Your site";
+  return (
+    <article className={`pv-blog${full ? " full" : ""}`}>
+      <small>
+        {host} · {minutes(text)} min read
+      </small>
+      {full ? (
+        <div className="pv-md">{renderMarkdown(text)}</div>
+      ) : (
+        <>
+          <b>{title ?? `${release.app} ${release.version}`}</b>
+          {lead && <p className="clamp-3">{lead}</p>}
+        </>
+      )}
+    </article>
+  );
+}
+
+function EmailPreview({ release, text, info, full }: PreviewProps) {
+  const app = info.name ?? release.app;
+  const { title } = titleAndLead(text);
+  return (
+    <div className={`pv-mail${full ? " full" : ""}`}>
+      <div className="pv-mail-env">
+        <b>{title ?? `${app} ${release.version}`}</b>
+        <span>From {app} · to your subscribers</span>
+      </div>
+      <div className={`pv-md pv-mail-body${full ? "" : " cut"}`}>{renderMarkdown(text)}</div>
+    </div>
+  );
+}
+
+function ChangelogPreview({ release, text, full }: PreviewProps) {
+  return (
+    <div className={`pv-doc${full ? " full" : ""}`}>
+      <div className="pv-doc-h">
+        <b className="mono">{release.version}</b>
+        <span>{shortDate(release.generatedAt, true)}</span>
+      </div>
+      <div className={`pv-md${full ? "" : " cut"}`}>{renderMarkdown(text)}</div>
+    </div>
+  );
+}
+
+export function LimitBar({ count, limit, id }: { count: number; limit: number; id?: string }) {
+  const share = Math.min(1, count / limit);
+  const over = count > limit;
+  return (
+    <div className={`limit${over ? " over" : ""}`} id={id}>
+      <span className="limit-bar" aria-hidden="true">
+        <i style={{ "--fill": `${Math.max(share * 100, count > 0 ? 2 : 0)}%` } as CSSProperties} />
+      </span>
+      <span>
+        {count.toLocaleString("en")} of {limit.toLocaleString("en")}
+        {over ? `, ${(count - limit).toLocaleString("en")} over` : ""}
+      </span>
+    </div>
+  );
+}
+
+function StorePreview({ piece, release, text, full }: PreviewProps) {
+  const apple = piece.id === "app-store";
+  const lines = text.split(/\r?\n/).filter((line) => line.trim() !== "");
+  return (
+    <div className={`pv-store${full ? " full" : ""}`}>
+      <div className="pv-store-h">
+        <b>{apple ? "What's New" : "What's new"}</b>
+        <span>
+          {apple ? "App Store · Version " : "Google Play · "}
+          <span className="mono">{release.version}</span>
+        </span>
+      </div>
+      <div className={full ? undefined : "cut"}>
+        {lines.map((line, index) => (
+          // biome-ignore lint/suspicious/noArrayIndexKey: lines are identified by their position
+          <p key={index}>{line}</p>
+        ))}
+      </div>
+      {piece.limit !== undefined && <LimitBar count={countCharacters(text)} limit={piece.limit} />}
+    </div>
+  );
+}
+
+function FeedPreview({ release, info }: PreviewProps) {
+  const app = info.name ?? release.app;
+  const items = release.items.filter((item) => item.audience === "public" && item.title !== "");
+  return (
+    <div className="pv-feed">
+      <div className="pv-feed-h">
+        <b>
+          {app} <span className="mono">{release.version}</span>
+        </b>
+        <span>{shortDate(release.generatedAt, true)}</span>
+      </div>
+      <ul>
+        {items.slice(0, 4).map((item) => (
+          <li key={item.id}>
+            <b>{item.title}</b> <span>{item.summary}</span>
+          </li>
+        ))}
+      </ul>
+      {items.length === 0 && <p>One entry for this release.</p>}
+    </div>
+  );
+}

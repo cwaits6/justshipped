@@ -1,11 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { toJsxRuntime } from "hast-util-to-jsx-runtime";
 import type { Definition } from "mdast";
-import { toHast } from "mdast-util-to-hast";
-import { type FormEvent, type ReactNode, useMemo, useState } from "react";
-import { Fragment, jsx, jsxs } from "react/jsx-runtime";
+import { type FormEvent, useMemo, useState } from "react";
 import { putFile, type RegenerateInstruction, regenerate } from "../api.js";
-import { type Announce, errorMessage, httpUrl } from "../util.js";
+import { isFrontMatter, renderBlock } from "../markdown.js";
+import { type Announce, errorMessage } from "../util.js";
 import { type Block, replaceBlock, splitBlocks } from "./blocks.js";
 
 const PRESETS: { label: string; instruction: RegenerateInstruction }[] = [
@@ -13,34 +11,6 @@ const PRESETS: { label: string; instruction: RegenerateInstruction }[] = [
   { label: "Simpler", instruction: "simpler" },
   { label: "More detail", instruction: "more-detail" },
 ];
-
-/**
- * A block as React elements. Raw HTML in the Markdown is dropped, links are limited to
- * http(s), and images are shown as their alt text so the page never loads from another host.
- * `definitions` are the document's link definitions, so a reference link in one block resolves
- * against a definition that sits in another.
- */
-function preview(block: Block, definitions: Definition[]): ReactNode {
-  const children = block.node.type === "definition" ? [block.node] : [block.node, ...definitions];
-  return toJsxRuntime(toHast({ type: "root", children }), {
-    Fragment,
-    jsx,
-    jsxs,
-    components: {
-      a: ({ href, children }) => {
-        const url = httpUrl(href);
-        return url ? (
-          <a href={url} target="_blank" rel="noreferrer noopener">
-            {children}
-          </a>
-        ) : (
-          <span>{children}</span>
-        );
-      },
-      img: ({ alt }) => <span>{alt}</span>,
-    },
-  });
-}
 
 interface EditorProps {
   version: string;
@@ -63,7 +33,10 @@ export function ChangelogEditor({
 }: EditorProps) {
   const blocks = useMemo(() => splitBlocks(source), [source]);
   const definitions = useMemo(
-    () => blocks.map((block) => block.node).filter((node) => node.type === "definition"),
+    () =>
+      blocks
+        .map((block) => block.node)
+        .filter((node): node is Definition => node.type === "definition"),
     [blocks],
   );
   const [editing, setEditing] = useState<number>();
@@ -122,9 +95,7 @@ export function ChangelogEditor({
   }
 
   return (
-    <section aria-labelledby="changelog-title">
-      <h2 id="changelog-title">Changelog</h2>
-      <p className="hint">Click a paragraph, or press Enter on it, to edit it.</p>
+    <section aria-label="Changelog text" className="changelog-editor">
       {stale && (
         <p className="error">
           This text may be out of date. Load the release again before saving or rewriting.
@@ -133,6 +104,8 @@ export function ChangelogEditor({
       {blocks.length === 0 && <p className="empty">The changelog is empty.</p>}
       <ol className="blocks">
         {blocks.map((block, index) => {
+          // The front matter (app, version, date) is for tools, not for reading or rewriting.
+          if (isFrontMatter(source, block)) return null;
           const label = `paragraph ${index + 1}`;
           return (
             // biome-ignore lint/suspicious/noArrayIndexKey: a block is identified by its position in the file
@@ -182,14 +155,15 @@ export function ChangelogEditor({
                     startEditing(index, block);
                   }}
                 >
-                  {preview(block, definitions)}
+                  {renderBlock(block, definitions)}
                 </div>
               )}
-              <div className="actions">
+              <div className="actions block-tools">
                 {PRESETS.map(({ label: name, instruction }) => (
                   <button
                     key={instruction}
                     type="button"
+                    className="sm"
                     disabled={busy || stale}
                     aria-label={`${name}: ${label}`}
                     onClick={() => void rewrite(index, instruction)}
@@ -201,13 +175,18 @@ export function ChangelogEditor({
                   <input
                     type="text"
                     aria-label={`Custom instruction for ${label}`}
-                    placeholder="Custom instruction"
+                    placeholder="Or ask for a change"
                     value={custom[index] ?? ""}
                     onChange={(event) =>
                       setCustom((current) => ({ ...current, [index]: event.target.value }))
                     }
                   />
-                  <button type="submit" disabled={busy || stale} aria-label={`Rewrite ${label}`}>
+                  <button
+                    type="submit"
+                    className="sm"
+                    disabled={busy || stale}
+                    aria-label={`Rewrite ${label}`}
+                  >
                     Rewrite
                   </button>
                 </form>

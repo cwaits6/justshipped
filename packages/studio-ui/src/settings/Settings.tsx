@@ -184,7 +184,13 @@ interface Loaded {
   env: Record<string, boolean>;
 }
 
-export function Settings({ announce }: { announce: Announce }) {
+interface SettingsProps {
+  announce: Announce;
+  /** A section to scroll to once the settings are loaded, such as `brand`. */
+  section?: string;
+}
+
+export function Settings({ announce, section: focusSection }: SettingsProps) {
   const [loaded, setLoaded] = useState<Loaded>();
   const [loadError, setLoadError] = useState<string>();
   const [draft, setDraft] = useState<Plain>({});
@@ -210,6 +216,12 @@ export function Settings({ announce }: { announce: Announce }) {
   useEffect(() => {
     void load();
   }, [load]);
+
+  const ready = loaded !== undefined;
+  useEffect(() => {
+    if (!ready || focusSection === undefined) return;
+    document.getElementById(`settings-${focusSection}`)?.scrollIntoView?.({ block: "start" });
+  }, [ready, focusSection]);
 
   // After the messages are on the page, so the first field marked invalid can be found.
   useEffect(() => {
@@ -302,7 +314,7 @@ export function Settings({ announce }: { announce: Announce }) {
 
   if (!loaded) {
     return (
-      <>
+      <div className="page settings">
         <h1>Settings</h1>
         {loadError ? (
           <p className="error">
@@ -314,7 +326,7 @@ export function Settings({ announce }: { announce: Announce }) {
         ) : (
           <p>Loading…</p>
         )}
-      </>
+      </div>
     );
   }
 
@@ -333,9 +345,9 @@ export function Settings({ announce }: { announce: Announce }) {
   const glossaryError = errors[GLOSSARY];
 
   return (
-    <form ref={form} className="settings" noValidate onSubmit={(event) => void save(event)}>
+    <form ref={form} className="page settings" noValidate onSubmit={(event) => void save(event)}>
       <h1>Settings</h1>
-      <p className="hint">Saved to the config file in the repository.</p>
+      <p className="sub">Saved to the config file in the repository.</p>
       {summary.length > 0 && (
         <div role="alert" className="error">
           {summary.map((line) => (
@@ -441,7 +453,7 @@ export function Settings({ announce }: { announce: Announce }) {
         );
       })}
 
-      <p>
+      <p className="settings-save">
         <button type="submit" className="primary" disabled={saving}>
           {saving ? "Saving…" : "Save settings"}
         </button>

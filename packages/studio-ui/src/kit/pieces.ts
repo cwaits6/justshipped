@@ -1,0 +1,206 @@
+// SPDX-License-Identifier: Apache-2.0
+// The kit's pieces: one per output the release has, in the order the kit shows them.
+import type { ReleaseBundle } from "@justshipped/sdk";
+import { channelLimit, channelName, countCharacters, STORE_LIMITS } from "./channels.js";
+
+export type PieceKind = "social" | "post" | "email" | "changelog" | "store" | "feed";
+
+export interface Piece {
+  /** Used in the refine route: `changelog`, `post`, `email`, `app-store`, `play`, `feed`, `social-<channel>`. */
+  id: string;
+  kind: PieceKind;
+  title: string;
+  /** One line under the title: what the piece is made of. */
+  meta: string;
+  /** The text file a person edits; the feed has none of its own. */
+  path?: string;
+  /** Every file to offer as a download (the feed's JSON and RSS). */
+  downloads: string[];
+  images: string[];
+  /** The platform's length limit, in characters. */
+  limit?: number;
+  /** Where the limit is set, for the note when the text is over it. */
+  limitOwner?: string;
+  /** The output key the regenerate route takes, when the piece can be rewritten. */
+  rewrite?: string;
+  channel?: string;
+}
+
+export function piecesOf(release: ReleaseBundle): Piece[] {
+  const { outputs } = release;
+  const pieces: Piece[] = [];
+  for (const post of outputs.social) {
+    const name = channelName(post.channel);
+    const limit = channelLimit(post.channel);
+    const images = post.images.length;
+    pieces.push({
+      id: `social-${post.channel}`,
+      kind: "social",
+      title: `${name} post`,
+      meta:
+        images === 0
+          ? "Post text"
+          : images === 1
+            ? "Post text and an image"
+            : `Post text and ${images} images`,
+      path: post.path,
+      downloads: [],
+      images: post.images,
+      ...(limit === undefined ? {} : { limit, limitOwner: name }),
+      rewrite: `social:${post.channel}`,
+      channel: post.channel,
+    });
+  }
+  if (outputs.post) {
+    pieces.push({
+      id: "post",
+      kind: "post",
+      title: "Blog post",
+      meta: "A longer post for your site",
+      path: outputs.post.path,
+      downloads: [],
+      images: [],
+      rewrite: "post",
+    });
+  }
+  if (outputs.email) {
+    pieces.push({
+      id: "email",
+      kind: "email",
+      title: "Newsletter",
+      meta: "An email for your subscribers",
+      path: outputs.email.path,
+      downloads: [],
+      images: [],
+      rewrite: "email",
+    });
+  }
+  pieces.push({
+    id: "changelog",
+    kind: "changelog",
+    title: "Changelog",
+    meta: "For your site and the release page",
+    path: outputs.changelog.path,
+    downloads: [],
+    images: [],
+    rewrite: "changelog",
+  });
+  if (outputs.store?.appStore) {
+    pieces.push({
+      id: "app-store",
+      kind: "store",
+      title: "App Store",
+      meta: "“What's New” text",
+      path: outputs.store.appStore.path,
+      downloads: [],
+      images: [],
+      limit: STORE_LIMITS.appStore,
+      limitOwner: "The App Store",
+      rewrite: "store:app_store",
+    });
+  }
+  if (outputs.store?.play) {
+    pieces.push({
+      id: "play",
+      kind: "store",
+      title: "Google Play",
+      meta: "“What's new” text",
+      path: outputs.store.play.path,
+      downloads: [],
+      images: [],
+      limit: STORE_LIMITS.play,
+      limitOwner: "Google Play",
+      rewrite: "store:play",
+    });
+  }
+  const feed = [outputs.feed?.rss?.path, outputs.feed?.json?.path].filter(
+    (path): path is string => path !== undefined,
+  );
+  if (feed.length > 0) {
+    pieces.push({
+      id: "feed",
+      kind: "feed",
+      title: "Site feed",
+      meta: feed.length === 2 ? "RSS and JSON, ready for your site" : "Ready for your site",
+      downloads: feed,
+      images: [],
+    });
+  }
+  return pieces;
+}
+
+export type PieceStatus = "ready" | "edited" | "look";
+
+export const STATUS_LABELS: Record<PieceStatus, string> = {
+  ready: "Ready",
+  edited: "Edited",
+  look: "Needs a look",
+};
+
+export interface StatusInfo {
+  status: PieceStatus;
+  /** Why it needs a look. */
+  note?: string;
+}
+
+/** The sidecar of `<name>.png`: `<name>.json` beside it. */
+export function sidecarOf(image: string): string {
+  return `${image.replace(/\.png$/i, "")}.json`;
+}
+
+/**
+ * Ready, Edited (a person changed the text or an image's details, and the change is kept), or
+ * Needs a look (empty, or over the platform's limit). `edited` holds lower-cased paths.
+ */
+export function pieceStatus(piece: Piece, text: string, edited: ReadonlySet<string>): StatusInfo {
+  if (piece.path !== undefined) {
+    if (text.trim() === "") return { status: "look", note: "This text is empty." };
+    if (piece.limit !== undefined) {
+      const count = countCharacters(text);
+      if (count > piece.limit) {
+        return {
+          status: "look",
+          note: `${count.toLocaleString("en")} characters. ${piece.limitOwner ?? "The platform"} allows ${piece.limit.toLocaleString("en")}.`,
+        };
+      }
+    }
+  }
+  const files = [piece.path, ...piece.images.map(sidecarOf)].filter(
+    (path): path is string => path !== undefined,
+  );
+  if (files.some((path) => edited.has(path.toLowerCase()))) return { status: "edited" };
+  return { status: "ready" };
+}
+
+async function sha256(text: string): Promise<string | undefined> {
+  const subtle = globalThis.crypto?.subtle;
+  if (subtle === undefined) return undefined;
+  try {
+    const digest = await subtle.digest("SHA-256", new TextEncoder().encode(text));
+    return [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * The lower-cased paths of files a person edited: those with a text edit kept in the release,
+ * and those whose text no longer matches the hash recorded when it was generated. The hash is
+ * only checked where the browser can compute one (a secure page).
+ */
+export async function editedPaths(
+  release: ReleaseBundle,
+  files: Readonly<Record<string, string>>,
+): Promise<Set<string>> {
+  const edited = new Set<string>();
+  for (const override of release.overrides) {
+    if (override.kind === "text") edited.add(override.target.toLowerCase());
+  }
+  for (const [path, hash] of Object.entries(release.fileHashes)) {
+    const text = files[path];
+    if (text === undefined || edited.has(path.toLowerCase())) continue;
+    const now = await sha256(text);
+    if (now !== undefined && now !== hash) edited.add(path.toLowerCase());
+  }
+  return edited;
+}
