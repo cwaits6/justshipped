@@ -82,14 +82,35 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
+/** Keys that would reach an object's prototype instead of a setting. */
+function unsafeKey(key: string): boolean {
+  return key === "__proto__" || key === "constructor" || key === "prototype";
+}
+
 /** Whether `config` (plain data, as parsed) has a value at `path`. */
 export function isSet(config: unknown, path: readonly string[]): boolean {
-  let node: unknown = config;
-  for (const key of path) {
-    if (!isRecord(node) || !Object.hasOwn(node, key)) return false;
-    node = node[key];
+  const [key, ...rest] = path;
+  if (key === undefined) return config !== undefined && config !== null;
+  if (unsafeKey(key) || !isRecord(config) || !Object.hasOwn(config, key)) return false;
+  return isSet(config[key], rest);
+}
+
+/** Sets `value` at `path` in plain data, making the objects on the way. */
+export function setPlain(
+  target: Record<string, unknown>,
+  path: readonly string[],
+  value: unknown,
+): void {
+  const [key, ...rest] = path;
+  if (key === undefined || unsafeKey(key)) return;
+  if (rest.length === 0) {
+    target[key] = value;
+    return;
   }
-  return node !== undefined && node !== null;
+  const child = Object.hasOwn(target, key) ? target[key] : undefined;
+  const next: Record<string, unknown> = isRecord(child) ? child : {};
+  target[key] = next;
+  setPlain(next, rest, value);
 }
 
 function display(value: unknown): string {
@@ -293,16 +314,6 @@ async function writeBrand(
     written.length > 0 ? `Saved in ${name}.` : "Nothing changed.",
   ];
   return { code: ExitCode.Ok, stdout: `${report}\n${lines.join("\n")}\n`, stderr: "" };
-}
-
-function setPlain(target: Record<string, unknown>, path: readonly string[], value: unknown): void {
-  let node = target;
-  for (const key of path.slice(0, -1)) {
-    const child = node[key];
-    if (!isRecord(child)) node[key] = {};
-    node = node[key] as Record<string, unknown>;
-  }
-  node[path.at(-1) as string] = value;
 }
 
 /** Puts `comment` above `key` in `map`, making the key a node that can carry one. */

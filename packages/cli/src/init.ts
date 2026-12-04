@@ -19,7 +19,7 @@ import {
 import type { Config } from "@justshipped/sdk";
 import { Document, isMap, isScalar, parse, type YAMLMap } from "yaml";
 import pkg from "../package.json" with { type: "json" };
-import { brandSettings, isSet } from "./brand";
+import { brandSettings, isSet, setPlain } from "./brand";
 import { type CommandResult, type GenerateEnv, messageOf } from "./generate";
 import { featureCardSource, workflowSources } from "./init-assets.generated";
 import { style } from "./style";
@@ -294,14 +294,7 @@ function configText(
     (setting) => !isSet(existing, setting.path),
   );
   const brandObject: Record<string, unknown> = {};
-  for (const setting of brand) {
-    let node = brandObject;
-    for (const key of setting.path.slice(1, -1)) {
-      node[key] ??= {};
-      node = node[key] as Record<string, unknown>;
-    }
-    node[setting.path.at(-1) as string] = setting.value;
-  }
+  for (const setting of brand) setPlain(brandObject, setting.path.slice(1), setting.value);
   const explicit = {
     app: {
       name: config.app.name,
