@@ -16,7 +16,7 @@ describe("compileTemplate", () => {
       colors: { ink: "#000000", paper: "#ffffff", accent: "#00ff00", primary: "#00ff00" },
       fonts: { heading: "JetBrains Mono", body: "Inter" },
     };
-    expect(template.render({ fields: { a: "hi" }, brand })).toEqual({
+    expect(template.render({ fields: { a: "hi" }, brand, width: 1080, height: 1080 })).toEqual({
       type: "div",
       props: { id: "root", children: { type: "span", props: { children: "hi" } } },
     });
@@ -45,7 +45,7 @@ describe("compileTemplate", () => {
       colors: { ink: "#000000", paper: "#ffffff", accent: "#00ff00", primary: "#00ff00" },
       fonts: { heading: "JetBrains Mono", body: "Inter" },
     };
-    expect(template.render({ fields: {}, brand })).toEqual([
+    expect(template.render({ fields: {}, brand, width: 1080, height: 1080 })).toEqual([
       "undefined",
       "undefined",
       "undefined",
@@ -63,7 +63,9 @@ describe("compileTemplate", () => {
       colors: { ink: "#000000", paper: "#ffffff", accent: "#00ff00", primary: "#00ff00" },
       fonts: { heading: "JetBrains Mono", body: "Inter" },
     };
-    await expect(template.render({ fields: {}, brand })).rejects.toThrow(/cannot import modules/);
+    await expect(template.render({ fields: {}, brand, width: 1080, height: 1080 })).rejects.toThrow(
+      /cannot import modules/,
+    );
   });
 
   it("explains a missing or malformed meta, default export, or syntax error", () => {

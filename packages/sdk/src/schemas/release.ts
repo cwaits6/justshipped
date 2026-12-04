@@ -86,6 +86,8 @@ export const Override = z.discriminatedUnion("kind", [
 ]);
 
 const OutputFile = z.object({ path: z.string(), title: z.string().optional() });
+/** A text output that may carry images of its own: the blog post's and the newsletter's header. */
+const OutputWithImages = OutputFile.extend({ images: z.array(z.string()).optional() });
 
 export const ReleaseBundle = z.object({
   schemaVersion: z.literal(1),
@@ -114,7 +116,7 @@ export const ReleaseBundle = z.object({
   securityLine: z.string().nullable().default(null),
   outputs: z.object({
     changelog: OutputFile,
-    post: OutputFile.optional(),
+    post: OutputWithImages.optional(),
     social: z
       .array(z.object({ channel: z.string(), path: z.string(), images: z.array(z.string()) }))
       .default([]),
@@ -129,7 +131,7 @@ export const ReleaseBundle = z.object({
       .default([]),
     store: z.object({ appStore: OutputFile.optional(), play: OutputFile.optional() }).optional(),
     feed: z.object({ json: OutputFile.optional(), rss: OutputFile.optional() }).optional(),
-    email: OutputFile.optional(),
+    email: OutputWithImages.optional(),
   }),
   /** sha256 of each generated file as written. A mismatch means a person edited it. */
   fileHashes: z.record(z.string(), z.string().regex(/^[0-9a-f]{64}$/)).default({}),

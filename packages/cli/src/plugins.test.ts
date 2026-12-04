@@ -63,7 +63,7 @@ describe("plugins", () => {
       expected.map((plugin) => `${plugin.kind} ${plugin.id}`).sort(),
     );
     for (const row of list) expect(row.version).toMatch(/^\d+\.\d+\.\d+/);
-    expect(list.filter((row) => row.configured).map((row) => row.id)).toEqual(["git"]);
+    expect(list.filter((row) => row.configured).map((row) => row.id)).toEqual(["git", "satori"]);
     expect(list.find((row) => row.id === "git")).toMatchObject({
       where: "sources[0]",
       settings: { valid: true, issues: [] },

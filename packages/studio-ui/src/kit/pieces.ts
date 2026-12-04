@@ -17,6 +17,12 @@ export interface Piece {
   /** Every file to offer as a download (the feed's JSON and RSS). */
   downloads: string[];
   images: string[];
+  /**
+   * Each image's shape from its sidecar, as a CSS aspect ratio such as `1080 / 1350`, or
+   * undefined when it has none. A preview crops to it ahead of the platform's own crop, so an
+   * image drawn at an older size is shown whole.
+   */
+  aspects?: (string | undefined)[];
   /** The platform's length limit, in characters. */
   limit?: number;
   /** Where the limit is set, for the note when the text is over it. */
@@ -26,16 +32,46 @@ export interface Piece {
   channel?: string;
 }
 
-/** An image's size from its sidecar, such as `1080×1080`. */
-function imageSize(files: Readonly<Record<string, string>>, image: string | undefined): string {
+/** An image's width and height from its sidecar, when it has a readable one. */
+function sidecarSize(
+  files: Readonly<Record<string, string>>,
+  image: string | undefined,
+): { width: number; height: number } | undefined {
   const text = image === undefined ? undefined : files[sidecarOf(image)];
-  if (text === undefined) return "";
+  if (text === undefined) return undefined;
   try {
     const { width, height } = JSON.parse(text) as { width?: unknown; height?: unknown };
-    return typeof width === "number" && typeof height === "number" ? `${width}×${height}` : "";
+    const whole = (side: unknown): side is number =>
+      typeof side === "number" && Number.isFinite(side) && side > 0;
+    return whole(width) && whole(height) ? { width, height } : undefined;
   } catch {
-    return "";
+    return undefined;
   }
+}
+
+/** An image's size from its sidecar, such as `1080×1080`. */
+function imageSize(files: Readonly<Record<string, string>>, image: string | undefined): string {
+  const size = sidecarSize(files, image);
+  return size === undefined ? "" : `${size.width}×${size.height}`;
+}
+
+/** Each image's shape from its sidecar, as a CSS aspect ratio. */
+function aspectsOf(
+  files: Readonly<Record<string, string>>,
+  images: readonly string[],
+): (string | undefined)[] {
+  return images.map((image) => {
+    const size = sidecarSize(files, image);
+    return size === undefined ? undefined : `${size.width} / ${size.height}`;
+  });
+}
+
+/** " and a 1200×630 image", for a piece's line under its title. */
+function picturesOf(files: Readonly<Record<string, string>>, images: readonly string[]): string {
+  const size = imageSize(files, images[0]);
+  if (images.length === 0) return "";
+  if (images.length === 1) return ` and ${size ? `a ${size}` : "an"} image`;
+  return ` and ${images.length}${size ? ` ${size}` : ""} images`;
 }
 
 export function piecesOf(
@@ -47,14 +83,7 @@ export function piecesOf(
   for (const post of outputs.social) {
     const name = channelName(post.channel);
     const limit = channelLimit(post.channel);
-    const images = post.images.length;
-    const size = imageSize(files, post.images[0]);
-    const pictures =
-      images === 0
-        ? ""
-        : images === 1
-          ? ` and ${size ? `a ${size}` : "an"} image`
-          : ` and ${images}${size ? ` ${size}` : ""} images`;
+    const pictures = picturesOf(files, post.images);
     pieces.push({
       id: `social-${post.channel}`,
       kind: "social",
@@ -66,32 +95,35 @@ export function piecesOf(
       path: post.path,
       downloads: [],
       images: post.images,
+      aspects: aspectsOf(files, post.images),
       ...(limit === undefined ? {} : { limit, limitOwner: name }),
       rewrite: `social:${post.channel}`,
       channel: post.channel,
     });
   }
   if (outputs.post) {
+    const images = outputs.post.images ?? [];
     pieces.push({
       id: "post",
       kind: "post",
       title: "Blog post",
-      meta: "A longer post for your site",
+      meta: `A longer post for your site${picturesOf(files, images)}`,
       path: outputs.post.path,
       downloads: [],
-      images: [],
+      images,
       rewrite: "post",
     });
   }
   if (outputs.email) {
+    const images = outputs.email.images ?? [];
     pieces.push({
       id: "email",
       kind: "email",
       title: "Newsletter",
-      meta: "An email for your subscribers",
+      meta: `An email for your subscribers${picturesOf(files, images)}`,
       path: outputs.email.path,
       downloads: [],
-      images: [],
+      images,
       rewrite: "email",
     });
   }

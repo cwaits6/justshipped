@@ -23,6 +23,9 @@ export const SOCIAL_LIMITS = {
   facebook: 63206,
   // https://developers.facebook.com/docs/instagram-platform/instagram-graph-api/reference/ig-user/media (`caption`)
   instagram: 2200,
+  // The launch's description. Product Hunt's submission form caps it at 260 characters; its
+  // help pages were not checked, and one guide reports 500 there, so the lower one is used.
+  producthunt: 260,
 } as const;
 
 export const STORE_LIMITS = {

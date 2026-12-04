@@ -18,6 +18,9 @@ export interface TemplateBrand {
 export interface TemplateProps {
   fields: Record<string, string>;
   brand: TemplateBrand;
+  /** The size the image is drawn at, in pixels, so a template can lay itself out for it. */
+  width: number;
+  height: number;
 }
 
 const TemplateMeta = z.object({
@@ -26,6 +29,11 @@ const TemplateMeta = z.object({
   width: z.number().int().positive(),
   height: z.number().int().positive(),
   fields: z.array(z.string()),
+  /**
+   * The template reads `width` and `height` and lays itself out for them, so it is drawn at each
+   * platform's size. Without it, it is drawn at its own `width` and `height` everywhere.
+   */
+  responsive: z.boolean().optional(),
 });
 export type TemplateMeta = z.infer<typeof TemplateMeta>;
 
@@ -131,4 +139,12 @@ export async function loadTemplate(cwd: string, template: string): Promise<Templ
   }
   const file = await confinedPath(cwd, template, "Template");
   return compileTemplate(await readFile(file, "utf8"), template);
+}
+
+/**
+ * The `meta` of a shipped template or a template file in the repository, so a caller can tell
+ * the size it is drawn at and whether it fits any size.
+ */
+export async function templateMeta(cwd: string, template: string): Promise<TemplateMeta> {
+  return (await loadTemplate(cwd, template)).meta;
 }

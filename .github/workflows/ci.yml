@@ -107,10 +107,10 @@ jobs:
           pixel='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=='
           printf '%s\n' '{"template":"release-summary","fields":{"version":"1.1.0","item1":"Weekly habit summary","item2":"Faster habit history"},"width":1200,"height":675}' > "$images/release-summary-1.json"
           printf '{"template":"screenshot-frame","fields":{"image":"%s","caption":"The week at a glance"},"width":1280,"height":800}\n' "$pixel" > "$images/screenshot-frame-1.json"
-          rm "$images/feature-card-1.png"
+          rm "$images/feature-card-bluesky.png"
           "$BIN" render
-          for template in feature-card release-summary screenshot-frame; do
-            signature="$(head -c 8 "$images/$template-1.png" | od -An -tx1 | tr -d ' \n')"
+          for image in feature-card-bluesky release-summary-1 screenshot-frame-1; do
+            signature="$(head -c 8 "$images/$image.png" | od -An -tx1 | tr -d ' \n')"
             test "$signature" = 89504e470d0a1a0a
           done
       - name: Serve the embedded studio UI from the executable

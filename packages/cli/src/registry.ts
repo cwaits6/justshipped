@@ -7,11 +7,7 @@ import type { LoadPlugin, VisualsRenderer } from "@justshipped/core";
 import { agentCliModel, codexModel } from "@justshipped/plugin-model-agent-cli";
 import { aiSdkModel } from "@justshipped/plugin-model-ai-sdk";
 import { playwrightRenderer } from "@justshipped/plugin-renderer-playwright";
-import {
-  defaultTemplates,
-  renderSidecar,
-  satoriRenderer,
-} from "@justshipped/plugin-renderer-satori";
+import { renderSidecar, satoriRenderer, templateMeta } from "@justshipped/plugin-renderer-satori";
 import { gitSource } from "@justshipped/plugin-source-git";
 import { giteaSource } from "@justshipped/plugin-source-gitea";
 import { githubSource } from "@justshipped/plugin-source-github";
@@ -72,7 +68,7 @@ export const ALL_PLUGINS: readonly Plugin[] = [...SOURCES, ...MODELS, ...RENDERE
 export const VISUALS: VisualsRenderer = {
   plugin: satoriRenderer,
   sidecar: renderSidecar,
-  size: (template) => defaultTemplates().find((meta) => meta.id === template),
+  size: (template, cwd) => templateMeta(cwd, template),
 };
 
 const PACKAGE_NAME = /^(?:@[a-z0-9][a-z0-9._~-]*\/)?[a-z0-9][a-z0-9._~-]*$/;

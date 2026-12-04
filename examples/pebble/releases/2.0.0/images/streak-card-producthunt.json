@@ -6,7 +6,7 @@
     "version": "2.0.0",
     "app": "Pebble"
   },
-  "width": 1080,
-  "height": 1080,
+  "width": 1270,
+  "height": 760,
   "brandHash": "1dcb0cd161b2b2b8540afa210aa18002f91b66dd2bb08ac2dc7edaebc8eb89c3"
 }

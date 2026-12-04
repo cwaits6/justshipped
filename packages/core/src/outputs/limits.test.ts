@@ -12,6 +12,7 @@ describe("limits", () => {
       linkedin: 3000,
       facebook: 63206,
       instagram: 2200,
+      producthunt: 260,
       app_store: 4000,
       play: 500,
     });

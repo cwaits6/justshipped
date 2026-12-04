@@ -109,6 +109,8 @@ function SocialPreview({
   const platform = platformOf(channel);
   const host = siteHost(info.site)?.replace(/^www\./, "");
   const image = piece.images[imageIndex];
+  // The image's own shape when its sidecar says it, so one drawn at an older size is not cut.
+  const crop = piece.aspects?.[imageIndex] ?? platform.crop;
   const caption = <p className={`pv-post-t${full ? "" : " clamp-3"}`}>{text}</p>;
   const igName = app.toLowerCase().replace(/[^a-z0-9.]+/g, "");
   return (
@@ -133,7 +135,7 @@ function SocialPreview({
             src={imageSrc(version, image, imageStamp)}
             alt={`Graphic for the ${name} post`}
             loading="lazy"
-            style={platform.crop ? { aspectRatio: platform.crop, objectFit: "cover" } : undefined}
+            style={crop ? { aspectRatio: crop, objectFit: "cover" } : undefined}
           />
         </div>
       )}
@@ -157,11 +159,30 @@ function minutes(text: string): number {
   return Math.max(1, Math.round(text.split(/\s+/).filter(Boolean).length / 200));
 }
 
-function BlogPreview({ release, text, info, full }: PreviewProps) {
+/** A blog post's share image or a newsletter's header, shown whole above the text. */
+function HeaderImage({
+  piece,
+  version,
+  imageIndex = 0,
+  imageStamp,
+  alt,
+}: PreviewProps & { alt: string }) {
+  const image = piece.images[imageIndex];
+  if (image === undefined) return null;
+  return (
+    <div className="pv-head-img">
+      <img src={imageSrc(version, image, imageStamp)} alt={alt} loading="lazy" />
+    </div>
+  );
+}
+
+function BlogPreview(props: PreviewProps) {
+  const { release, text, info, full } = props;
   const { title, lead } = titleAndLead(text);
   const host = siteHost(info.site) ?? "Your site";
   return (
     <article className={`pv-blog${full ? " full" : ""}`}>
+      <HeaderImage {...props} alt="Share image for the blog post" />
       <small>
         {host} · {minutes(text)} min read
       </small>
@@ -177,7 +198,8 @@ function BlogPreview({ release, text, info, full }: PreviewProps) {
   );
 }
 
-function EmailPreview({ release, text, info, full }: PreviewProps) {
+function EmailPreview(props: PreviewProps) {
+  const { release, text, info, full } = props;
   const app = info.name ?? release.app;
   const { title } = titleAndLead(text);
   return (
@@ -186,6 +208,7 @@ function EmailPreview({ release, text, info, full }: PreviewProps) {
         <b>{title ?? `${app} ${release.version}`}</b>
         <span>From {app} · to your subscribers</span>
       </div>
+      <HeaderImage {...props} alt="Header image for the newsletter" />
       <div className={`pv-md pv-mail-body${full ? "" : " cut"}`}>{renderMarkdown(text)}</div>
     </div>
   );

@@ -72,49 +72,192 @@ const base = {
 };
 
 describe("planVisuals", () => {
-  it("plans the feature card of the top item for each social channel", async () => {
+  it("plans the feature card of the top item for each social channel, at each platform's size", async () => {
     const warnings: string[] = [];
     const { plugin } = fakeRenderer();
     const planned = await planVisuals({
       ...base,
-      renderer: { plugin, size: () => ({ width: 1200, height: 675 }) },
+      renderer: { plugin, size: () => ({ width: 1200, height: 675, responsive: true }) },
       warn: (message) => warnings.push(message),
     });
-    const job = {
-      template: "feature-card",
-      fields: {
-        title: "Streak reminders",
-        summary: "Streak reminders, now in Pebble.",
-        version: "1.2.0",
-        app: "Pebble",
-      },
-      width: 1200,
-      height: 675,
+    const fields = {
+      title: "Streak reminders",
+      summary: "Streak reminders, now in Pebble.",
+      version: "1.2.0",
+      app: "Pebble",
     };
+    const x = { template: "feature-card", fields, width: 1600, height: 900 };
+    const bluesky = { template: "feature-card", fields, width: 1200, height: 675 };
     expect(planned.images).toEqual([
       {
-        path: "images/feature-card-1.png",
-        sidecarPath: "images/feature-card-1.json",
-        channel: "x",
+        path: "images/feature-card-x.png",
+        sidecarPath: "images/feature-card-x.json",
+        owner: { kind: "social", channel: "x" },
         itemId: "b",
-        job,
+        job: x,
       },
       {
-        path: "images/feature-card-2.png",
-        sidecarPath: "images/feature-card-2.json",
-        channel: "bluesky",
+        path: "images/feature-card-bluesky.png",
+        sidecarPath: "images/feature-card-bluesky.json",
+        owner: { kind: "social", channel: "bluesky" },
         itemId: "b",
-        job,
+        job: bluesky,
       },
     ]);
-    expect(JSON.parse(planned.sidecars["images/feature-card-1.json"] as string)).toEqual(job);
+    expect(JSON.parse(planned.sidecars["images/feature-card-x.json"] as string)).toEqual(x);
     expect(warnings).toEqual([]);
     const outputs = visualOutputs(planned.images);
     expect(outputs.images).toEqual([
-      { path: "images/feature-card-1.png", kind: "template", itemId: "b" },
-      { path: "images/feature-card-2.png", kind: "template", itemId: "b" },
+      { path: "images/feature-card-x.png", kind: "template", itemId: "b" },
+      { path: "images/feature-card-bluesky.png", kind: "template", itemId: "b" },
     ]);
-    expect(outputs.byChannel.get("bluesky")).toEqual(["images/feature-card-2.png"]);
+    expect(outputs.byChannel.get("bluesky")).toEqual(["images/feature-card-bluesky.png"]);
+  });
+
+  it("sizes every known platform from the one table, and an unknown channel by its template", async () => {
+    const { plugin } = fakeRenderer();
+    const channels = [
+      "linkedin",
+      "instagram",
+      "threads",
+      "facebook",
+      "producthunt",
+      "mastodon",
+      "forum",
+    ];
+    const planned = await planVisuals({
+      ...base,
+      channels,
+      renderer: { plugin, size: () => ({ width: 1280, height: 800, responsive: true }) },
+      warn() {},
+    });
+    expect(planned.images.map(({ job }) => `${job.width}x${job.height}`)).toEqual([
+      "1200x627",
+      "1080x1350",
+      "1080x1350",
+      "1200x630",
+      "1270x760",
+      "1200x675",
+      "1280x800",
+    ]);
+    const square = await planVisuals({
+      ...base,
+      channels: ["forum"],
+      renderer: { plugin },
+      warn() {},
+    });
+    expect(square.images[0]?.job).toMatchObject({ width: 1080, height: 1080 });
+  });
+
+  it("plans a header image for the blog post and the newsletter, with no social post at all", async () => {
+    const { plugin } = fakeRenderer();
+    const planned = await planVisuals({
+      ...base,
+      channels: [],
+      post: true,
+      email: true,
+      renderer: { plugin, size: async () => ({ width: 1080, height: 1080, responsive: true }) },
+      warn() {},
+    });
+    expect(
+      planned.images.map(({ path, owner, job }) => [path, owner.kind, job.width, job.height]),
+    ).toEqual([
+      ["images/feature-card-blog.png", "post", 1200, 630],
+      ["images/feature-card-newsletter.png", "email", 1200, 600],
+    ]);
+    const outputs = visualOutputs(planned.images);
+    expect(outputs.post).toEqual(["images/feature-card-blog.png"]);
+    expect(outputs.email).toEqual(["images/feature-card-newsletter.png"]);
+  });
+
+  it("keeps the blog post's and the newsletter's names fixed, and numbers a custom channel that shares one", async () => {
+    const { plugin } = fakeRenderer();
+    const planned = await planVisuals({
+      ...base,
+      channels: ["blog", "newsletter"],
+      post: true,
+      email: true,
+      renderer: { plugin },
+      warn() {},
+    });
+    expect(planned.images.map(({ path, owner }) => [path, owner.kind])).toEqual([
+      ["images/feature-card-blog-2.png", "social"],
+      ["images/feature-card-newsletter-2.png", "social"],
+      ["images/feature-card-blog.png", "post"],
+      ["images/feature-card-newsletter.png", "email"],
+    ]);
+  });
+
+  it("keeps the image name each channel had in the bundle it replaces, so an edit of its sidecar still applies", async () => {
+    const { plugin } = fakeRenderer();
+    const previous: ReleaseBundle["outputs"] = {
+      changelog: { path: "changelog.md" },
+      social: [
+        { channel: "x", path: "social/x.md", images: ["images/feature-card-1.png"] },
+        // Not reused: another template's name, and a path that leaves the images folder.
+        { channel: "bluesky", path: "social/bluesky.md", images: ["images/my-card-2.png"] },
+        { channel: "mastodon", path: "social/mastodon.md", images: ["../evil-1.png"] },
+      ],
+      images: [],
+    };
+    const planned = await planVisuals({
+      ...base,
+      channels: ["x", "bluesky", "mastodon", "threads"],
+      post: true,
+      previous,
+      renderer: { plugin },
+      warn() {},
+    });
+    expect(planned.images.map((image) => image.path)).toEqual([
+      "images/feature-card-1.png",
+      "images/feature-card-bluesky.png",
+      "images/feature-card-mastodon.png",
+      "images/feature-card-threads.png",
+      "images/feature-card-blog.png",
+    ]);
+  });
+
+  it("draws a template that does not say it fits any size at its own size, everywhere", async () => {
+    const { plugin } = fakeRenderer();
+    const planned = await planVisuals({
+      ...base,
+      channels: ["x", "instagram"],
+      post: true,
+      renderer: { plugin, size: async () => ({ width: 1200, height: 630 }) },
+      warn() {},
+    });
+    expect(planned.images.map(({ job }) => `${job.width}x${job.height}`)).toEqual([
+      "1200x630",
+      "1200x630",
+      "1200x630",
+    ]);
+    const unreadable = await planVisuals({
+      ...base,
+      channels: ["x"],
+      renderer: {
+        plugin,
+        size: () => {
+          throw new Error("no such template");
+        },
+      },
+      warn() {},
+    });
+    expect(unreadable.images[0]?.job).toMatchObject({ width: 1080, height: 1080 });
+  });
+
+  it("makes no image when images are turned off", async () => {
+    const { plugin } = fakeRenderer();
+    const warnings: string[] = [];
+    const planned = await planVisuals({
+      ...base,
+      config: Config.parse({ outputs: { images: { enabled: false } } }),
+      post: true,
+      renderer: undefined,
+      warn: (message) => warnings.push(message),
+    });
+    expect(planned).toEqual({ images: [], sidecars: {} });
+    expect(warnings).toEqual([]);
+    expect(plugin).toBeDefined();
   });
 
   it("uses the first configured template, keeps its path out of the file name, and records the renderer's sidecar", async () => {
@@ -129,13 +272,13 @@ describe("planVisuals", () => {
       renderer: { plugin, sidecar: async (job) => ({ ...job, brandHash: "abc" }) },
       warn() {},
     });
-    expect(planned.images.map((image) => image.path)).toEqual(["images/my-card-1.png"]);
+    expect(planned.images.map((image) => image.path)).toEqual(["images/my-card-x.png"]);
     expect(planned.images[0]?.job).toMatchObject({
       template: "../brand/My Card.tsx",
       width: 1080,
       height: 1080,
     });
-    expect(JSON.parse(planned.sidecars["images/my-card-1.json"] as string).brandHash).toBe("abc");
+    expect(JSON.parse(planned.sidecars["images/my-card-x.json"] as string).brandHash).toBe("abc");
   });
 
   it("keeps a template named screenshot off the screenshots' file names", async () => {
@@ -150,17 +293,15 @@ describe("planVisuals", () => {
       renderer: { plugin },
       warn() {},
     });
-    expect(planned.images.map((image) => image.path)).toEqual(["images/screenshot-template-1.png"]);
+    expect(planned.images.map((image) => image.path)).toEqual(["images/screenshot-template-x.png"]);
   });
 
-  it("warns once and plans nothing with no renderer, and is silent with no social post or no item", async () => {
+  it("warns once and plans nothing with no renderer, and is silent with nothing to illustrate or no item", async () => {
     const warnings: string[] = [];
     const warn = (message: string) => warnings.push(message);
     const none = { images: [], sidecars: {} };
     expect(await planVisuals({ ...base, renderer: undefined, warn })).toEqual(none);
-    expect(warnings).toEqual([
-      "No renderer is available, so no images were made for the social posts.",
-    ]);
+    expect(warnings).toEqual(["No renderer is available, so no images were made."]);
     const { plugin } = fakeRenderer();
     expect(await planVisuals({ ...base, channels: [], renderer: undefined, warn })).toEqual(none);
     expect(await planVisuals({ ...base, items: [], renderer: { plugin }, warn })).toEqual(none);
@@ -178,19 +319,19 @@ describe("renderPlanned", () => {
     const rendered = await renderPlanned({
       planned,
       sidecars: {
-        "images/feature-card-1.json": JSON.stringify(edited),
-        "images/feature-card-2.json": JSON.stringify(broken),
+        "images/feature-card-x.json": JSON.stringify(edited),
+        "images/feature-card-bluesky.json": JSON.stringify(broken),
       },
       renderer: { plugin },
       config: base.config,
       ctx,
       warn: (message) => warnings.push(message),
     });
-    expect(Object.keys(rendered.files)).toEqual(["images/feature-card-1.png"]);
+    expect(Object.keys(rendered.files)).toEqual(["images/feature-card-x.png"]);
     expect(jobs[0]?.fields).toEqual({ title: "Reminders, every day" });
     expect(rendered.failed).toEqual([planned.images[1]]);
     expect(warnings).toEqual([
-      "The image images/feature-card-2.png was not made: the template broke",
+      "The image images/feature-card-bluesky.png was not made: the template broke",
     ]);
   });
 });
@@ -221,7 +362,7 @@ describe("sidecarTemplateAllowed", () => {
     const edited = { ...planned.images[0]?.job, template: "releases/1.2.0/evil.tsx" };
     const rendered = await renderPlanned({
       planned,
-      sidecars: { "images/feature-card-1.json": JSON.stringify(edited) },
+      sidecars: { "images/feature-card-x.json": JSON.stringify(edited) },
       renderer: { plugin },
       config: base.config,
       ctx,

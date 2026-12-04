@@ -17,6 +17,7 @@ import { defineRendererPlugin, type ModelRequest } from "@justshipped/sdk";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { z } from "zod";
 import { type Row, shownPath, table } from "./generate";
+import { VISUALS } from "./registry";
 import { type RunEnv, run } from "./run";
 
 const NOW = new Date("2026-05-04T12:00:00.000Z");
@@ -162,6 +163,8 @@ const fakeRenderer = {
       ],
     }),
   }),
+  // The real templates' sizes, so each platform's image is planned at its own size.
+  size: VISUALS.size,
 };
 
 function withModel(provider: keyof typeof KEY_ENV = "anthropic"): RunEnv {
@@ -293,10 +296,14 @@ describe("generate AI golden bundles", () => {
       "changelog.md",
       "email.md",
       "feed.xml",
-      "images/feature-card-1.json",
-      "images/feature-card-1.png",
-      "images/feature-card-2.json",
-      "images/feature-card-2.png",
+      "images/feature-card-blog.json",
+      "images/feature-card-blog.png",
+      "images/feature-card-bluesky.json",
+      "images/feature-card-bluesky.png",
+      "images/feature-card-newsletter.json",
+      "images/feature-card-newsletter.png",
+      "images/feature-card-x.json",
+      "images/feature-card-x.png",
       "post.md",
       "social/bluesky.md",
       "social/x.md",

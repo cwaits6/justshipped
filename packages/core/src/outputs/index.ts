@@ -3,6 +3,7 @@ export * from "./credits";
 export * from "./email";
 export * from "./feed";
 export * from "./limits";
+export * from "./sizes";
 export * from "./social";
 export * from "./store";
 export * from "./text";

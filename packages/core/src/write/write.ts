@@ -282,7 +282,10 @@ export async function writeRelease(input: WriteInput): Promise<WriteResult> {
   };
 
   // The post.
-  if (promptItems.some((item) => item.importance >= config.outputs.post.min_importance)) {
+  if (
+    config.outputs.post.enabled &&
+    promptItems.some((item) => item.importance >= config.outputs.post.min_importance)
+  ) {
     const text = await checkedText("post.md", { kind: "post" }, undefined);
     if (text !== null) texts["post.md"] = text;
     else if (session) warnings.push("post.md was left out: the post has no rules-only version.");

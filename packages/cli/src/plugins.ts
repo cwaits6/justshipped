@@ -168,7 +168,7 @@ function modelRows(config: Config, getEnv: GetEnv): PluginRow[] {
 
 /** One row per first-party plugin and per configured entry, with settings and env checks. */
 export function inspectPlugins(config: Config, getEnv: GetEnv): PluginRow[] {
-  const images = config.outputs.social.image_templates.length > 0;
+  const images = config.outputs.images.enabled;
   const renderer: PluginRow = {
     id: satoriRenderer.id,
     kind: "renderer",
