@@ -47,7 +47,12 @@ function filledAtRunTime(
   return new Set();
 }
 
-const AGENT_CLI = "claude-code";
+/** Providers that run the user's local agent CLI; each is its own plugin of the same id. */
+const AGENT_CLIS = ["claude-code", "codex"] as const;
+
+function isAgentCli(provider: string | undefined): provider is (typeof AGENT_CLIS)[number] {
+  return (AGENT_CLIS as readonly (string | undefined)[]).includes(provider);
+}
 const AI_SDK = "ai-sdk";
 
 function check(
@@ -137,8 +142,8 @@ function modelRows(config: Config, getEnv: GetEnv): PluginRow[] {
   const keyed = Object.values(KEY_ENV) as string[];
   let active: string | undefined;
   let env: EnvStatus[] = [];
-  if (model.provider === AGENT_CLI) {
-    active = AGENT_CLI;
+  if (isAgentCli(model.provider)) {
+    active = model.provider;
   } else if (model.provider !== undefined) {
     active = AI_SDK;
     const name =

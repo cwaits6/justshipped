@@ -4,10 +4,10 @@
 No. `--no-ai`, or having no key and no `model.provider` in your config, gives rules-only output: a usable changelog built from your conventional commits. A model adds grouping, plain-language writing in your voice, and the longer post.
 
 **Which models can I use?**
-Anthropic (the default), OpenAI, Google, OpenRouter, Ollama, any endpoint that serves the OpenAI Responses API (`provider: openai` with `base_url`), and `claude-code`, which uses the Claude Code CLI on your computer with your own Claude subscription. See [Getting started](getting-started.md#add-a-model).
+Anthropic (the default), OpenAI, Google, OpenRouter, Ollama, any endpoint that serves the OpenAI Responses API (`provider: openai` with `base_url`), `claude-code`, which uses the Claude Code CLI on your computer with your own Claude subscription, and `codex`, which uses the Codex CLI with your ChatGPT plan. See [Getting started](getting-started.md#add-a-model).
 
 **How do I get AI output in GitHub Actions?**
-Store a provider key as a repository secret and pass it as an environment variable, for example `ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}`. Without a key the run is rules-only and exits 0, unless your config names a `model.provider`: then a missing key is an error (exit 5). `claude-code` is for local runs.
+Store a provider key as a repository secret and pass it as an environment variable, for example `ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}`. Without a key the run is rules-only and exits 0, unless your config names a `model.provider`: then a missing key is an error (exit 5). `claude-code` and `codex` are for local runs.
 
 **It says "Cannot tell the version".**
 `HEAD` is not on a release tag. Pass `--to <tag>` for a tagged release, `--version <v>` to name one yourself, or set [`release.version_source`](config.md#release).

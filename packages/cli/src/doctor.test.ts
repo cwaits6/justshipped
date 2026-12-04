@@ -29,6 +29,7 @@ afterAll(async () => {
 
 /** Every probe passing, so each test fails exactly the one it is about. */
 const PASSING: DoctorProbes = {
+  codex: () => Promise.resolve(true),
   claude: () => Promise.resolve(true),
   render: () => Promise.resolve(),
   browser: () => Promise.resolve(true),
@@ -166,6 +167,16 @@ describe("doctor", () => {
     const missing = await doctor({ config, probes: { claude: () => Promise.resolve(false) } });
     expect(missing.code).toBe(ExitCode.MissingCredentials);
     expect(missing.of("model")[0]?.message).toContain("the claude CLI was not found");
+    const found = await doctor({ config });
+    expect(found.of("model")[0]?.status).toBe("ok");
+    expect(found.code).toBe(ExitCode.Ok);
+  });
+
+  it("exits 3 when codex is configured and the CLI is missing or signed out", async () => {
+    const config = "model:\n  provider: codex\n";
+    const missing = await doctor({ config, probes: { codex: () => Promise.resolve(false) } });
+    expect(missing.code).toBe(ExitCode.MissingCredentials);
+    expect(missing.of("model")[0]?.message).toContain("run `codex login`");
     const found = await doctor({ config });
     expect(found.of("model")[0]?.status).toBe("ok");
     expect(found.code).toBe(ExitCode.Ok);

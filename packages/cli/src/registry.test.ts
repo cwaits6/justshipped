@@ -35,7 +35,9 @@ describe("the plugin registry", () => {
       return !registered.get(kind)?.some((plugin) => source.includes(`id: "${plugin.id}"`));
     });
     expect(missing).toEqual([]);
-    expect(ALL_PLUGINS.length).toBe(folders.length);
+    // One plugin per folder, except the agent CLI folder, which holds claude-code and codex.
+    expect(ALL_PLUGINS.length).toBe(folders.length + 1);
+    expect(MODELS.map((plugin) => plugin.id)).toContain("codex");
     for (const [kind, plugins] of registered) {
       expect(plugins.every((plugin) => plugin.kind === kind)).toBe(true);
       expect(new Set(plugins.map((plugin) => plugin.id)).size).toBe(plugins.length);

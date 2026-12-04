@@ -30,7 +30,7 @@ brand:
 
 model:
   # No provider here: the first provider key found in the environment picks it, and with
-  # none the run is rules-only. To pin one: provider: anthropic (or claude-code, ollama, ...).
+  # none the run is rules-only. To pin one: provider: anthropic (or claude-code, codex, ollama, ...).
   max_tokens: 200000
 
 release:

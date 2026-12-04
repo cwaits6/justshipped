@@ -17,7 +17,7 @@ export interface Price {
  * Where a model is priced by prompt size, this is the lowest tier (claude-haiku-5-5 up to
  * 100K prompt tokens, the OpenAI models up to 272K), so a long prompt is underestimated.
  * gemini-3.8-flash is listed at this price through 2026-12-31 and doubles after that.
- * Providers without a fixed price list (openrouter, ollama, claude-code) have no entries.
+ * Providers without a fixed price list (openrouter, ollama, claude-code, codex) have no entries.
  */
 export const PRICES: Readonly<Record<string, Readonly<Record<string, Price>>>> = {
   anthropic: {

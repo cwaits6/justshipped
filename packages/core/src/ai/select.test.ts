@@ -15,7 +15,7 @@ function plugin(id: string, settings: z.ZodType = z.looseObject({})): ModelPlugi
   };
 }
 
-const plugins = [plugin("ai-sdk"), plugin("claude-code")];
+const plugins = [plugin("ai-sdk"), plugin("claude-code"), plugin("codex")];
 const defaults = {
   anthropic: { classify: "small", write: "large" },
   openai: { classify: "o-small", write: "o-large" },
@@ -87,6 +87,10 @@ describe("selectModel", () => {
     const cli = select({ provider: "claude-code", write_model: "sonnet" });
     expect(cli).toMatchObject({ provider: "claude-code", classify: "", write: "sonnet" });
     expect(cli.kind === "model" && cli.plugin.id).toBe("claude-code");
+    // Codex runs on the ChatGPT plan: no key is read, even with one set.
+    const codex = select({ provider: "codex" }, { OPENAI_API_KEY: "k" });
+    expect(codex).toMatchObject({ provider: "codex", classify: "", write: "" });
+    expect(codex.kind === "model" && codex.plugin.id).toBe("codex");
   });
 
   it("refuses a provider whose plugin is missing or rejects the settings", () => {
