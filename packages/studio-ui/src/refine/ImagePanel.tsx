@@ -2,9 +2,18 @@
 // The image's design and words. The designs it was offered in are drawn as thumbnails to pick
 // from; the words redraw the preview as they are typed. Nothing is saved until "Update image":
 // then the choice and the words go in the small file beside the image, kept when the kit is
-// made again, and the image is drawn anew with no AI.
+// made again, and the image is drawn anew with no AI. When the image has a picture behind its
+// words, it can be turned off and on; with an image model set up, a new picture can be made.
 import { useEffect, useId, useRef, useState } from "react";
-import { type ImagePreview, previewImage, putFile, render } from "../api.js";
+import {
+  type BackdropStatus,
+  getBackdrop,
+  type ImagePreview,
+  makeBackdrop,
+  previewImage,
+  putFile,
+  render,
+} from "../api.js";
 import { sidecarOf } from "../kit/pieces.js";
 import { type Announce, errorMessage } from "../util.js";
 import {
@@ -63,6 +72,29 @@ export function ImagePanel({
     setBase(sidecar);
   }, [sidecar, base]);
   const [busy, setBusy] = useState(false);
+  // The picture behind the words: whether there is one, whether it is drawn, and making a new one.
+  const [picture, setPicture] = useState<BackdropStatus | undefined>(undefined);
+  const [pictureOn, setPictureOn] = useState<boolean | undefined>(undefined);
+  const [making, setMaking] = useState(false);
+  const [makeError, setMakeError] = useState<string | undefined>(undefined);
+  const savedOn = typeof details?.raw.backdrop === "string" && details.raw.backdrop !== "";
+  // biome-ignore lint/correctness/useExhaustiveDependencies: asked again when the saved file changes
+  useEffect(() => {
+    let live = true;
+    getBackdrop(version, image)
+      .then((status) => {
+        if (live) setPicture(status);
+      })
+      .catch(() => {
+        if (live) setPicture(undefined);
+      });
+    return () => {
+      live = false;
+    };
+  }, [version, image, sidecar]);
+  // The toggle follows the saved file until the person flips it.
+  const showPicture = pictureOn ?? savedOn;
+  const pictureChanged = picture?.picture === true && showPicture !== savedOn;
   const [thumbs, setThumbs] = useState<Record<number, string | "error">>({});
   const heading = useId();
   const baseId = useId();
@@ -79,7 +111,10 @@ export function ImagePanel({
   };
   const dirty =
     details !== undefined &&
-    (designChanged || template !== details.template || !sameFields(target, details.fields));
+    (designChanged ||
+      template !== details.template ||
+      !sameFields(target, details.fields) ||
+      pictureChanged);
 
   // Thumbnails of every design, drawn once per saved file.
   const thumbKey = `${image}\n${sidecar ?? ""}`;
@@ -104,7 +139,7 @@ export function ImagePanel({
   }, [thumbKey, version]);
 
   // The live preview: drawn again a moment after the design or the words change.
-  const liveKey = JSON.stringify([image, design, designChanged, fields, sidecar]);
+  const liveKey = JSON.stringify([image, design, designChanged, fields, sidecar, pictureChanged]);
   const onLiveRef = useRef(onLive);
   onLiveRef.current = onLive;
   const first = useRef(true);
@@ -119,6 +154,7 @@ export function ImagePanel({
         image,
         ...(designChanged && design !== undefined ? { variation: design } : {}),
         fields,
+        ...(pictureChanged ? { backdrop: showPicture } : {}),
       })
         .then((drawn) => {
           if (live) onLiveRef.current?.(drawn);
@@ -159,14 +195,25 @@ export function ImagePanel({
     if (!details) return;
     setBusy(true);
     try {
+      const { backdrop: saved, ...rest } = details.raw;
+      const path = picture?.path;
       const next = {
-        ...details.raw,
+        ...rest,
         template,
         fields: target,
         ...(design === undefined ? {} : { variation: design }),
+        // Turned on here: the image's own picture; left alone: whatever the file named.
+        ...(pictureChanged
+          ? showPicture && path !== undefined
+            ? { backdrop: path }
+            : {}
+          : saved === undefined
+            ? {}
+            : { backdrop: saved }),
       };
       await putFile(version, sidecarOf(image), `${JSON.stringify(next, null, 2)}\n`);
       await render(version, [image]);
+      setPictureOn(undefined);
       onRendered();
       announce("Updated the image.");
       await onChanged();
@@ -180,6 +227,26 @@ export function ImagePanel({
   function reset() {
     setDesign(details?.variation);
     setFields(wordsOf(details?.fields ?? {}));
+    setPictureOn(undefined);
+  }
+
+  async function makePicture() {
+    setMaking(true);
+    setMakeError(undefined);
+    announce("Making a new picture…");
+    try {
+      setPicture(await makeBackdrop(version, image));
+      setPictureOn(undefined);
+      onRendered();
+      announce("Made a new picture behind the words.");
+      await onChanged();
+    } catch (error) {
+      const message = errorMessage(error);
+      setMakeError(message);
+      announce(`Could not make a picture: ${message}`);
+    } finally {
+      setMaking(false);
+    }
   }
 
   const keys = Object.keys(fields).filter((key) => !CHOICE_FIELDS.has(key));
@@ -262,6 +329,46 @@ export function ImagePanel({
                 </div>
               </fieldset>
             )}
+            {(picture?.picture || picture?.model) && (
+              <fieldset className="picture">
+                <legend>Picture</legend>
+                {picture.picture && (
+                  <div className="make-check">
+                    <input
+                      id={fieldId("backdrop")}
+                      type="checkbox"
+                      role="switch"
+                      aria-checked={showPicture}
+                      checked={showPicture}
+                      disabled={making}
+                      onChange={(event) => setPictureOn(event.target.checked)}
+                    />
+                    <label htmlFor={fieldId("backdrop")}>Picture behind the words</label>
+                  </div>
+                )}
+                {picture.model && (
+                  <div className="picture-make">
+                    <button
+                      type="button"
+                      className="sm"
+                      disabled={making || busy || stale}
+                      aria-describedby={fieldId("make-note")}
+                      onClick={() => void makePicture()}
+                    >
+                      {making ? "Making a picture…" : "Make a new picture"}
+                    </button>
+                    <p id={fieldId("make-note")} className="muted small">
+                      Uses your image model, which may cost money.
+                    </p>
+                    {makeError !== undefined && (
+                      <p className="error small" role="alert">
+                        {makeError}
+                      </p>
+                    )}
+                  </div>
+                )}
+              </fieldset>
+            )}
             {main.map(box)}
             {more.length > 0 && (
               <details className="more-words">
@@ -279,7 +386,7 @@ export function ImagePanel({
                   Undo
                 </button>
               )}
-              <button type="submit" disabled={busy || stale || !dirty}>
+              <button type="submit" disabled={busy || making || stale || !dirty}>
                 {busy ? "Drawing…" : "Update image"}
               </button>
             </div>

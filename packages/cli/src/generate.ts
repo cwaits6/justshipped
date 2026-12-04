@@ -17,9 +17,9 @@ import {
   type VisualsRenderer,
 } from "@justshipped/core";
 import { DEFAULT_MODELS } from "@justshipped/plugin-model-ai-sdk";
-import type { ModelPlugin, RendererPlugin } from "@justshipped/sdk";
+import type { ImagePlugin, ModelPlugin, RendererPlugin } from "@justshipped/sdk";
 import pkg from "../package.json" with { type: "json" };
-import { MODELS, SCREENSHOTS, SOURCES, thirdPartyLoader, VISUALS } from "./registry";
+import { IMAGES, MODELS, SCREENSHOTS, SOURCES, thirdPartyLoader, VISUALS } from "./registry";
 import { type ColorEnv, type Style, style } from "./style";
 
 export { MODELS, SOURCES, TARGETS } from "./registry";
@@ -35,6 +35,8 @@ export interface GenerateEnv extends ColorEnv {
   renderer?: VisualsRenderer | null;
   /** Replaces the bundled screenshot renderers. Tests pass a fake here. */
   screenshots?: readonly RendererPlugin[];
+  /** Replaces the bundled image models. Tests pass a fake here. */
+  imageModels?: readonly ImagePlugin[];
   /** Replaces the git runner of the release flow commands. Tests pass an isolated one. */
   git?: GitRunner;
 }
@@ -122,6 +124,7 @@ export async function generateCommand(
       loadPlugin: thirdPartyLoader(env.cwd),
       renderer: rendererOf(env),
       screenshots: env.screenshots ?? SCREENSHOTS,
+      imageModels: env.imageModels ?? IMAGES,
       models: { plugins: env.models ?? MODELS, defaults: DEFAULT_MODELS },
       noAi: values["no-ai"] === true,
       now: env.now,

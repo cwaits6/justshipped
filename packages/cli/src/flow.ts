@@ -20,7 +20,7 @@ import {
   printable,
   rendererOf,
 } from "./generate";
-import { MODELS, SCREENSHOTS, SOURCES, TARGETS, thirdPartyLoader } from "./registry";
+import { IMAGES, MODELS, SCREENSHOTS, SOURCES, TARGETS, thirdPartyLoader } from "./registry";
 import { style } from "./style";
 
 const OPTIONS = {
@@ -131,6 +131,7 @@ async function prepare(
       loadPlugin: thirdPartyLoader(env.cwd),
       renderer: rendererOf(env),
       screenshots: env.screenshots ?? SCREENSHOTS,
+      imageModels: env.imageModels ?? IMAGES,
       models: { plugins: env.models ?? MODELS, defaults: DEFAULT_MODELS },
       noAi: values["no-ai"] === true,
       now: env.now,

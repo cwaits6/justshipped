@@ -200,6 +200,58 @@ describe("default templates", () => {
     ).rejects.toThrow(/data URLs/);
   });
 
+  it("draws a picture behind the words only when the job has one", async () => {
+    for (const template of ["feature-card", "release-summary"]) {
+      const meta = await templateMeta(repo, template);
+      for (const variant of meta.variants ?? []) {
+        for (const emphasis of ["quiet", "bold"]) {
+          const job = {
+            template,
+            fields: { ...FIELDS[template], variant, emphasis },
+            width: 1200,
+            height: 627,
+          };
+          const plain = await satoriRenderer.render(ctxAt(repo), job, {});
+          const unset = await satoriRenderer.render(
+            ctxAt(repo),
+            { ...job, backdrop: undefined },
+            {},
+          );
+          const pictured = await satoriRenderer.render(
+            ctxAt(repo),
+            { ...job, backdrop: ONE_PIXEL },
+            {},
+          );
+          const name = `${template} ${variant} ${emphasis}`;
+          expect(unset.files[0]?.bytes, name).toEqual(plain.files[0]?.bytes);
+          expect(pictured.files[0]?.bytes, name).not.toEqual(plain.files[0]?.bytes);
+          expect(pngSize(pictured.files[0]?.bytes as Uint8Array)).toEqual({
+            width: 1200,
+            height: 627,
+          });
+          // The words are drawn where they were: the picture only sits behind them.
+          expect(pictured.regions, name).toEqual(plain.regions);
+        }
+      }
+    }
+  });
+
+  it("refuses a picture behind the words that is not a PNG data URL", async () => {
+    for (const backdrop of [
+      "https://pebble.example.com/picture.png",
+      "data:image/svg+xml;base64,PHN2Zy8+",
+      "data:image/png;base64,not base64!",
+    ]) {
+      await expect(
+        satoriRenderer.render(
+          ctxAt(repo),
+          { template: "feature-card", fields: {}, width: 1080, height: 1080, backdrop },
+          {},
+        ),
+      ).rejects.toThrow(/PNG data URL/);
+    }
+  });
+
   it("refuses a size that is not whole pixels", async () => {
     await expect(
       satoriRenderer.render(

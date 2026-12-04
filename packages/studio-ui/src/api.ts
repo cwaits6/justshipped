@@ -156,11 +156,33 @@ export interface ImagePreviewRequest {
   variation?: number;
   /** Words to draw instead of the saved ones. Nothing is saved. */
   fields?: Record<string, string>;
+  /** Draw the image's picture behind the words (`true`) or none (`false`); without it, as saved. */
+  backdrop?: boolean;
 }
 
 /** Draws an image without saving it: a design to pick from, or unsaved words. */
 export function previewImage(version: string, body: ImagePreviewRequest): Promise<ImagePreview> {
   return json(bundlePath(version, "/images/preview"), send("POST", body));
+}
+
+export interface BackdropStatus {
+  /** The image has a picture that can go behind its words. */
+  picture: boolean;
+  /** The saved image draws it. */
+  on: boolean;
+  /** An image model is set up, so a new picture can be made. */
+  model: boolean;
+  /** Where the image's picture is kept, as its details name it. */
+  path: string;
+}
+
+export function getBackdrop(version: string, image: string): Promise<BackdropStatus> {
+  return json(bundlePath(version, `/images/backdrop?image=${encodeURIComponent(image)}`));
+}
+
+/** Asks the image model for a new picture behind the image's words. It may cost money. */
+export function makeBackdrop(version: string, image: string): Promise<BackdropStatus> {
+  return json(bundlePath(version, "/images/backdrop"), send("POST", { image }));
 }
 
 export function getPlan(version: string, targetId: string): Promise<TargetPlan> {

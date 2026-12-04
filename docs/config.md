@@ -219,6 +219,10 @@ Which files a bundle holds. See [Outputs](outputs.md) for each file.
 | `outputs.images` | object | | |
 | `outputs.images.enabled` | boolean | `true` | |
 | `outputs.images.variations` | integer | `3` | 1 to 6 |
+| `outputs.images.backdrop` | object | | |
+| `outputs.images.backdrop.plugin` | string | | required; not empty |
+| `outputs.images.backdrop.settings` | map of string to any | `{}` | |
+| `outputs.images.backdrop.max_per_run` | integer | `4` | 1 to 20 |
 | `outputs.credits` | object | | |
 | `outputs.credits.release_body` | boolean | `true` | |
 | `outputs.credits.changelog` | boolean | `false` | |
@@ -233,6 +237,8 @@ Which files a bundle holds. See [Outputs](outputs.md) for each file.
 - `post.enabled` turns the blog post off; `post.min_importance`: it is written only when an item is at least this important.
 - `social.channels` lists the platforms to write a post for (`linkedin`, `instagram`, `x`, `bluesky`, `mastodon`, `threads`, `facebook`, `producthunt`), each kept under the platform's length limit. A platform that is not listed gets nothing: no post and no image. A name of your own (lowercase letters, digits, `-` and `_`) is written too, with no length check. `social.image_templates` lists template ids or template file paths; the first is used for every image.
 - `images.enabled` (on by default) makes one image per social post at its platform's size, plus a 1200×630 share image for the blog post and a 1200×600 header for the newsletter when those are made. See [Images](outputs.md#images) for the sizes.
+- `images.variations` is how many designs each image is offered in, to pick from in the studio (1 turns this off).
+- `images.backdrop` turns on a picture painted behind each image's words by an image model plugin (`plugin: openai`), with the plugin's own `settings` (`api_key_env`, `model`, `quality`, `moderation`) and `max_per_run`, the most new pictures one run makes (default 4). Absent, nothing is painted and nothing is sent. Each picture is a paid call. See [A picture behind the words](outputs.md#a-picture-behind-the-words).
 - `store.app_store` and `store.play` write the stores' "What's New" text (4000 and 500 characters).
 - `feed.json` writes `whats-new.json`; `feed.rss` writes `feed.xml`.
 - `email` writes a newsletter snippet.

@@ -81,7 +81,10 @@ const BASE_ENV = [
 ] as const;
 const ENV_NAME = /^[A-Za-z_][A-Za-z0-9_]*$/;
 
-export interface ExecPluginOptions<K extends PluginKind = PluginKind> {
+/** The kinds the exec protocol carries. Image plugins are first-party only for now. */
+type ExecKind = Exclude<PluginKind, "image">;
+
+export interface ExecPluginOptions<K extends ExecKind = ExecKind> {
   /** The program and its arguments. Spawned as given, never through a shell. */
   command: readonly [string, ...string[]];
   kind: K;

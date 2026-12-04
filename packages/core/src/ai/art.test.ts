@@ -214,3 +214,49 @@ describe("directArt", () => {
     expect(result.warnings[0]).toMatch(/^AI art direction failed \(BudgetExhaustedError\)/);
   });
 });
+
+describe("directArt with pictures behind the words", () => {
+  it("asks for a picture per design only when backdrops are on, and keeps only safe ones", async () => {
+    const { plugin, live } = session((req) => {
+      expect(req.system).toContain("backdrop");
+      return {
+        object: {
+          images: [
+            {
+              image: "image-1",
+              variations: [
+                variation({ backdrop: "Soft amber hills at dawn" }),
+                variation({ variant: "minimal", backdrop: "A sign that says Pebble 2.0.0" }),
+                variation({ variant: "panel", backdrop: "" }),
+              ],
+            },
+          ],
+        },
+      };
+    });
+    const result = await directArt({ ...brief, backdrops: true }, { session: live, model: "m" });
+    const designs = result.directions.get("image-1") ?? [];
+    expect(designs.map((design) => design.backdrop)).toEqual([
+      "Soft amber hills at dawn",
+      undefined,
+      undefined,
+    ]);
+    // A design whose picture was refused is kept: only the picture is dropped.
+    expect(designs).toHaveLength(3);
+    // The reply must carry a backdrop for every design.
+    expect(
+      plugin.calls[0]?.schema?.safeParse({ images: [{ image: "x", variations: [variation()] }] })
+        .success,
+    ).toBe(false);
+  });
+
+  it("asks exactly as before when backdrops are off", async () => {
+    const { plugin, live } = session(() => ({ object: { images: [] } }));
+    await directArt(brief, { session: live, model: "m" });
+    expect(plugin.calls[0]?.system).not.toContain("backdrop");
+    expect(
+      plugin.calls[0]?.schema?.safeParse({ images: [{ image: "x", variations: [variation()] }] })
+        .success,
+    ).toBe(true);
+  });
+});

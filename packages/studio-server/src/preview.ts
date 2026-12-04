@@ -3,8 +3,14 @@
 // offers, or the chosen one with words a person is still typing. The studio shows the result
 // while they pick and edit; nothing reaches the bundle until they save.
 import { Buffer } from "node:buffer";
-import { readFile } from "node:fs/promises";
-import { sidecarTemplateAllowed } from "@justshipped/core";
+import { readFile, stat } from "node:fs/promises";
+import {
+  backdropPathFor,
+  isBackdropPath,
+  safeJoin,
+  sidecarTemplateAllowed,
+  withBackdrop,
+} from "@justshipped/core";
 import type { RenderJob, RenderRegion } from "@justshipped/sdk";
 import { z } from "zod";
 import { bundleFile, type LocatedBundle, MAX_TEXT_BYTES } from "./bundles";
@@ -28,6 +34,11 @@ export const ImagePreviewRequest = z.object({
     .record(z.string().regex(FIELD_NAME), z.string().max(4000))
     .refine((fields) => Object.keys(fields).length <= 32, "too many fields")
     .optional(),
+  /**
+   * The picture behind the words: `true` draws the image's own picture (from
+   * `images/backdrops/`), `false` draws none; without it, as the sidecar says.
+   */
+  backdrop: z.boolean().optional(),
 });
 export type ImagePreviewRequest = z.infer<typeof ImagePreviewRequest>;
 
@@ -45,6 +56,7 @@ const Sidecar = z.looseObject({
   fields: z.record(z.string(), z.string()),
   width: z.number().int().min(1).max(8192),
   height: z.number().int().min(1).max(8192),
+  backdrop: z.string().optional(),
   variations: z
     .array(
       z.looseObject({
@@ -105,7 +117,21 @@ export async function previewImage(
       "This design names a template that is not listed in outputs.social.image_templates.",
     );
   }
-  const job: RenderJob = {
+  const backdrop =
+    request.backdrop === undefined
+      ? parsed.backdrop
+      : request.backdrop
+        ? backdropPathFor(request.image)
+        : undefined;
+  // The picture's size and time stand in for its bytes in the cache key.
+  const picture =
+    backdrop === undefined || !isBackdropPath(backdrop)
+      ? null
+      : await stat(safeJoin(dir, backdrop)).then(
+          (info) => [backdrop, info.size, info.mtimeMs],
+          () => null,
+        );
+  const plain: RenderJob = {
     template,
     fields: { ...fields, ...request.fields },
     width: parsed.width,
@@ -114,12 +140,13 @@ export async function previewImage(
   const withBrand = renderer.settings.safeParse({ brand: studio.config.brand });
   const settings = withBrand.success ? withBrand.data : renderer.settings.parse({});
   // The brand is part of the key: a changed color draws anew.
-  const key = JSON.stringify([studio.cwd, renderer.id, settings, job]);
+  const key = JSON.stringify([studio.cwd, renderer.id, settings, plain, picture]);
   const known = cache.get(key);
   if (known !== undefined) {
     remember(key, known);
     return known;
   }
+  const job = await withBackdrop(plain, backdrop, { dir, sidecar: sidecarPath });
   const rendered = await renderer.render(studio.ctx(), job, settings);
   const bytes = rendered.files[0]?.bytes;
   if (bytes === undefined) throw new HttpError(409, "The renderer returned no image.");

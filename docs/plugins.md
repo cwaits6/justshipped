@@ -2,7 +2,7 @@
 
 Everything that touches the outside world is a plugin. This page shows how to write one, in TypeScript or as a program in any language.
 
-## The four kinds
+## The kinds
 
 | Kind | Does | First-party plugins |
 | --- | --- | --- |
@@ -10,6 +10,7 @@ Everything that touches the outside world is a plugin. This page shows how to wr
 | **model** | Talks to an AI provider | `ai-sdk` (every API provider), `claude-code`, `codex` |
 | **renderer** | Makes images | `satori` (templates); screenshots are an optional one |
 | **target** | Sends a bundle somewhere | `github-release`, `gitlab-release`, `gitea-release`, `pull-request`, `webhook`, `folder`, `zip`, `buffer`, `mixpost`, `postiz`, `publer`, `typefully` |
+| **image** | Paints a picture behind an image's words, from a prompt | `openai`; optional, named by `outputs.images.backdrop` |
 
 `justshipped plugins` lists the ones your CLI has. A config entry under `sources` or `targets` picks a plugin by name:
 
@@ -17,7 +18,7 @@ Everything that touches the outside world is a plugin. This page shows how to wr
 - `plugin: exec`, a program of yours in any language ([below](#the-exec-protocol)),
 - any other name, taken as an npm package installed in your project ([below](#loading-a-plugin-from-npm)).
 
-Sources and targets are the kinds you can add from the config today.
+Sources and targets are the kinds you can add from the config today. Image plugins are first-party only for now: `outputs.images.backdrop.plugin` names one by id, and the exec protocol does not carry them yet.
 
 ## The SDK interfaces
 
@@ -26,7 +27,7 @@ Sources and targets are the kinds you can add from the config today.
 ```ts
 interface PluginBase<S extends z.ZodType> {
   id: string;
-  kind: "source" | "model" | "renderer" | "target";
+  kind: "source" | "model" | "renderer" | "target" | "image";
   version: string;
   /** The studio draws a settings form from this schema's JSON Schema. */
   settings: S;
@@ -60,9 +61,27 @@ interface RendererPlugin<S> extends PluginBase<S> {
   kind: "renderer";
   render(
     ctx: Ctx,
-    job: { template: string; fields: Record<string, string>; width: number; height: number },
+    // `backdrop`: a PNG data URL to draw behind the content, read by the core from the bundle.
+    job: { template: string; fields: Record<string, string>; width: number; height: number; backdrop?: string },
     settings: z.infer<S>,
   ): Promise<{ files: { path: string; bytes: Uint8Array }[] }>;
+}
+
+interface ImagePlugin<S> extends PluginBase<S> {
+  kind: "image";
+  // The prompt never holds collected text. Ask for the nearest size the provider supports;
+  // the template crops the picture to fill. Rebuild a provider error as plain text with no key.
+  generate(
+    ctx: Ctx,
+    req: { prompt: string; width: number; height: number },
+    settings: z.infer<S>,
+  ): Promise<{
+    png: Uint8Array;
+    width: number;
+    height: number;
+    model: string;
+    usage: { images: number; input?: number; output?: number };
+  }>;
 }
 
 interface TargetPlugin<S> extends PluginBase<S> {
@@ -77,7 +96,7 @@ interface TargetPlugin<S> extends PluginBase<S> {
 }
 ```
 
-`defineSourcePlugin`, `defineModelPlugin`, `defineRendererPlugin` and `defineTargetPlugin` are identity helpers that type every callback's `settings` from your schema.
+`defineSourcePlugin`, `defineModelPlugin`, `defineRendererPlugin`, `defineTargetPlugin` and `defineImagePlugin` are identity helpers that type every callback's `settings` from your schema.
 
 Rules every plugin follows:
 

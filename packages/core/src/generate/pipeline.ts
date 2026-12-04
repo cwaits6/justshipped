@@ -5,6 +5,7 @@ import {
   type CollectedChange,
   type Config,
   type Ctx,
+  type ImagePlugin,
   type ModelPlugin,
   type Override,
   ReleaseBundle,
@@ -50,6 +51,7 @@ import {
   resolveRange,
 } from "../range";
 import { writeRelease } from "../write/write";
+import { makeBackdrops, selectImagePlugin } from "./backdrops";
 import { renderChangelog } from "./changelog";
 import { SourceError } from "./errors";
 import { feedEntries } from "./feed";
@@ -118,6 +120,8 @@ export interface GenerateOptions {
   renderer?: VisualsRenderer | undefined;
   /** The screenshot renderers `outputs.screenshots` may name, matched by id. */
   screenshots?: readonly RendererPlugin[] | undefined;
+  /** The image plugins `outputs.images.backdrop` may name, matched by id. */
+  imageModels?: readonly ImagePlugin[] | undefined;
 }
 
 export interface GenerateResult {
@@ -342,12 +346,48 @@ export async function generate(options: GenerateOptions): Promise<GenerateResult
     renderer: options.renderer,
     // One art-direction call for every image, on the write model, while there is budget.
     ...(model === undefined ? {} : { art: { session: liveSession(), model: model.write } }),
+    // Pictures behind the words only when an image plugin is configured and can be used.
+    backdrops: "plugin" in (selectImagePlugin(config, options.imageModels ?? []) ?? {}),
     cwd,
     warn: options.warn,
   });
+  // One picture per image from the image model, at most `max_per_run` new ones; a picture
+  // the bundle already has is used again. Its sidecar names it, so it is drawn behind the words.
+  const backdrops = await makeBackdrops({
+    config,
+    candidates: visuals.images.map((image) => ({
+      image: image.path,
+      width: image.job.width,
+      height: image.job.height,
+      prompt: image.backdropPrompt,
+    })),
+    plugins: options.imageModels ?? [],
+    dir,
+    ctx,
+    dryRun: options.dryRun,
+    warn: options.warn,
+  });
+  for (const image of visuals.images) {
+    const backdrop = backdrops.byImage.get(image.path);
+    const text = visuals.sidecars[image.sidecarPath];
+    if (backdrop === undefined || text === undefined) continue;
+    const sidecar = JSON.parse(text) as Record<string, unknown>;
+    visuals.sidecars[image.sidecarPath] = `${JSON.stringify(
+      {
+        ...sidecar,
+        backdrop,
+        ...(image.backdropPrompt === undefined ? {} : { backdropPrompt: image.backdropPrompt }),
+      },
+      null,
+      2,
+    )}\n`;
+  }
   Object.assign(generated, visuals.sidecars);
   const { files: texts, kept } = applyTextOverrides(dir, generated, overrides);
-  const files: Record<string, string | Uint8Array<ArrayBuffer>> = { ...texts };
+  const files: Record<string, string | Uint8Array<ArrayBuffer>> = {
+    ...texts,
+    ...backdrops.files,
+  };
   let images = visuals.images;
   if (options.renderer !== undefined && images.length > 0) {
     if (options.dryRun) {
@@ -356,6 +396,8 @@ export async function generate(options: GenerateOptions): Promise<GenerateResult
     } else {
       const rendered = await renderPlanned({
         planned: visuals,
+        dir,
+        backdrops: backdrops.files,
         sidecars: texts,
         renderer: options.renderer,
         config,

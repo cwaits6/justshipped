@@ -43,6 +43,7 @@ export interface FlowOptions
     | "loadPlugin"
     | "renderer"
     | "screenshots"
+    | "imageModels"
   > {
   event: ReleaseEvent;
 }

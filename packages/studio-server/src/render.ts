@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import { readFile } from "node:fs/promises";
-import { sidecarTemplateAllowed, writeBundle } from "@justshipped/core";
+import { sidecarTemplateAllowed, withBackdrop, writeBundle } from "@justshipped/core";
 import { z } from "zod";
 import { bundleFile, type LocatedBundle, walk } from "./bundles";
 import { HttpError } from "./errors";
@@ -12,6 +12,7 @@ const Sidecar = z.looseObject({
   fields: z.record(z.string(), z.string()),
   width: z.number(),
   height: z.number(),
+  backdrop: z.string().optional(),
 });
 
 /**
@@ -55,11 +56,13 @@ export async function renderImages(
         `The sidecar of ${JSON.stringify(image)} names a template that is not listed in outputs.social.image_templates.`,
       );
     }
-    const rendered = await renderer.render(
-      studio.ctx(),
+    // The picture behind the words comes only from the bundle's images/backdrops folder.
+    const drawn = await withBackdrop(
       { template: job.template, fields: job.fields, width: job.width, height: job.height },
-      settings,
+      job.backdrop,
+      { dir, sidecar: `${image.slice(0, -".png".length)}.json` },
     );
+    const rendered = await renderer.render(studio.ctx(), drawn, settings);
     const bytes = rendered.files[0]?.bytes;
     if (bytes === undefined) continue;
     files[image] = new Uint8Array(bytes);

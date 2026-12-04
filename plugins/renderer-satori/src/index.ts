@@ -43,6 +43,12 @@ export const satoriRenderer = defineRendererPlugin({
   settings: SatoriSettings,
   async render(ctx, job, settings) {
     checkSize(job);
+    if (
+      job.backdrop !== undefined &&
+      !/^data:image\/png;base64,[A-Za-z0-9+/]+=*$/.test(job.backdrop)
+    ) {
+      throw new Error("A picture behind the words must be a PNG data URL");
+    }
     const template = await loadTemplate(ctx.cwd, job.template);
     const brand = await resolveBrand(ctx.cwd, settings.brand);
     const element = template.render({
@@ -50,6 +56,7 @@ export const satoriRenderer = defineRendererPlugin({
       brand: brand.props,
       width: job.width,
       height: job.height,
+      ...(job.backdrop === undefined ? {} : { backdrop: job.backdrop }),
     });
     const regions: FieldRegion[] = [];
     const bytes = await renderPng(

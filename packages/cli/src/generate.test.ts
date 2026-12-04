@@ -13,7 +13,13 @@ import {
   fixtureNames,
 } from "@justshipped/core/testing";
 import { DEFAULT_API_KEY_ENV } from "@justshipped/plugin-model-ai-sdk";
-import { defineRendererPlugin, type ModelRequest } from "@justshipped/sdk";
+import {
+  defineImagePlugin,
+  defineRendererPlugin,
+  type ImagePlugin,
+  type ModelRequest,
+  type RenderJob,
+} from "@justshipped/sdk";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { z } from "zod";
 import { type Row, shownPath, table } from "./generate";
@@ -689,5 +695,163 @@ describe("generate", () => {
     const two = await generate(noise, ["v1.0.0..v2.0.0", "extra"]);
     expect(two.code).toBe(1);
     expect(two.stderr).toContain("at most one range");
+  });
+});
+
+describe("generate with pictures behind the words", () => {
+  const BACKDROP = "  images:\n    backdrop:\n      plugin: openai\n      max_per_run: 2\n";
+  const config = AI_CONFIG.replace("outputs:\n", `outputs:\n${BACKDROP}`);
+  const SUBJECT = "Soft mint hills under a calm morning sky";
+  // The art director also describes a picture, for the first design of every image.
+  const withPictures = (req: ModelRequest<unknown>): FakeReply => {
+    const reply = respond(req);
+    if (!req.prompt.startsWith("Propose")) return reply;
+    const object = reply.object as { images: { variations: object[] }[] };
+    return {
+      object: {
+        images: object.images.map((image) => ({
+          ...image,
+          variations: image.variations.map((variation, index) => ({
+            ...variation,
+            backdrop: index === 0 ? SUBJECT : "",
+          })),
+        })),
+      },
+    };
+  };
+  const PICTURE = new Uint8Array([...PNG_SIGNATURE, ...new Array(32).fill(7)]);
+  function painter() {
+    const requests: { prompt: string; width: number; height: number }[] = [];
+    const plugin = defineImagePlugin({
+      id: "openai",
+      kind: "image",
+      version: "0.0.0",
+      settings: z.object({ api_key_env: z.string().default("OPENAI_API_KEY") }),
+      async generate(_ctx, req) {
+        requests.push(req);
+        return { png: PICTURE, width: 1536, height: 1024, model: "fake", usage: { images: 1 } };
+      },
+    });
+    return { plugin, requests };
+  }
+  function drawing() {
+    const backdrops: (string | undefined)[] = [];
+    const renderer = {
+      ...fakeRenderer,
+      plugin: defineRendererPlugin({
+        ...fakeRenderer.plugin,
+        async render(ctx, job: RenderJob, settings) {
+          backdrops.push(job.backdrop);
+          return fakeRenderer.plugin.render(ctx, job, settings);
+        },
+      }),
+    };
+    return { renderer, backdrops };
+  }
+  const pictureEnv = (plugin: ImagePlugin): RunEnv => ({
+    ...withModel(),
+    models: [{ ...fakeModel(withPictures), id: "ai-sdk" }],
+    imageModels: [plugin],
+  });
+  async function repo(text: string): Promise<string> {
+    const made = await buildFixtureRepo("squash-merge");
+    repos.push(made);
+    await writeFile(join(made.dir, "justshipped.config.yaml"), text);
+    return made.dir;
+  }
+
+  it("paints one picture per image up to max_per_run, names it in the sidecar and draws it", async () => {
+    const dir = await repo(config);
+    const { plugin, requests } = painter();
+    const { renderer, backdrops } = drawing();
+    const result = await generate(dir, [], { ...pictureEnv(plugin), renderer });
+    expect(result.code).toBe(0);
+    // Four images (x, bluesky, the blog post, the newsletter), two allowed: one warning.
+    expect(requests).toHaveLength(2);
+    expect(result.stderr.match(/max_per_run allows 2 new pictures/g)).toHaveLength(1);
+    for (const { prompt } of requests) {
+      expect(prompt).toContain(`Subject: ${SUBJECT}`);
+      expect(prompt).toContain("no text");
+      // Nothing collected reaches the image model: no app name, no commit subject.
+      expect(prompt).not.toMatch(/Pebble|feat|fix\(|1\.1\.0/);
+    }
+    const bundle = join(dir, "releases", "1.1.0");
+    expect(await readdir(join(bundle, "images", "backdrops"))).toHaveLength(2);
+    const named: string[] = [];
+    for (const name of await readdir(join(bundle, "images"))) {
+      if (!name.endsWith(".json")) continue;
+      const sidecar = JSON.parse(await readFile(join(bundle, "images", name), "utf8"));
+      if (sidecar.backdrop === undefined) continue;
+      named.push(sidecar.backdrop);
+      expect(sidecar.backdrop).toBe(`images/backdrops/${name.replace(/\.json$/, ".png")}`);
+      expect(sidecar.backdropPrompt).toBe(SUBJECT);
+    }
+    expect(named).toHaveLength(2);
+    expect(backdrops.filter((url) => url?.startsWith("data:image/png;base64,"))).toHaveLength(2);
+    expect(backdrops.filter((url) => url === undefined)).toHaveLength(2);
+
+    // Made again: the two pictures there are used again, at no cost, and two more are painted.
+    const again = painter();
+    const second = await generate(dir, [], { ...pictureEnv(again.plugin), renderer });
+    expect(second.code).toBe(0);
+    expect(again.requests).toHaveLength(2);
+    expect(second.stderr).not.toContain("max_per_run");
+    expect(await readdir(join(bundle, "images", "backdrops"))).toHaveLength(4);
+  });
+
+  it("makes no picture and asks the art director as before when the backdrop is not set", async () => {
+    const dir = await repo(AI_CONFIG);
+    const { plugin, requests } = painter();
+    const art: ModelRequest<unknown>[] = [];
+    const model = fakeModel((req) => {
+      if (req.prompt.startsWith("Propose")) art.push(req);
+      return respond(req);
+    });
+    const result = await generate(dir, [], {
+      ...withModel(),
+      models: [{ ...model, id: "ai-sdk" }],
+      imageModels: [plugin],
+    });
+    expect(result).toMatchObject({ code: 0, stderr: "" });
+    expect(requests).toHaveLength(0);
+    expect(art).toHaveLength(1);
+    expect(art[0]?.system).not.toContain("backdrop");
+    const bundle = join(dir, "releases", "1.1.0");
+    expect(existsSync(join(bundle, "images", "backdrops"))).toBe(false);
+    expect(await readFile(join(bundle, "images", "feature-card-x.json"), "utf8")).not.toContain(
+      "backdrop",
+    );
+  });
+
+  it("calls no image model on a rules-only run", async () => {
+    const dir = await repo(config);
+    const { plugin, requests } = painter();
+    const result = await generate(dir, ["--no-ai"], {
+      renderer: fakeRenderer,
+      imageModels: [plugin],
+    });
+    expect(result.code).toBe(0);
+    expect(requests).toHaveLength(0);
+    expect(existsSync(join(dir, "releases", "1.1.0", "images", "backdrops"))).toBe(false);
+  });
+
+  it("warns once, asks no more and draws without a picture when the image model fails", async () => {
+    const dir = await repo(config);
+    let calls = 0;
+    const failing = defineImagePlugin({
+      id: "openai",
+      kind: "image",
+      version: "0.0.0",
+      settings: z.object({}),
+      async generate() {
+        calls++;
+        throw new Error("OPENAI_API_KEY is not set");
+      },
+    });
+    const result = await generate(dir, [], pictureEnv(failing));
+    expect(result.code).toBe(0);
+    expect(calls).toBe(1);
+    expect(result.stderr.match(/OPENAI_API_KEY is not set/g)).toHaveLength(1);
+    expect(existsSync(join(dir, "releases", "1.1.0", "images", "backdrops"))).toBe(false);
   });
 });

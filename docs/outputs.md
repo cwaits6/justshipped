@@ -69,6 +69,32 @@ The choices are your own template (the first `image_templates` entry), any other
 
 The first design is the one drawn. The others are kept in the image's sidecar under `variations`, with `variation` naming the one in use, so the studio can show them without asking the model again. `render`, `ship` and the zip draw only the design in use. Picking another design, in the studio or by editing the sidecar, is an edit like any other and is kept when the bundle is made again.
 
+### A picture behind the words
+
+With an image model set up, an image can have a picture painted behind its words. It is off unless you turn it on, because each picture is a paid call to the image provider:
+
+```yaml
+outputs:
+  images:
+    backdrop:
+      plugin: openai            # the image model plugin
+      settings:
+        api_key_env: OPENAI_API_KEY   # the default; the key's name, never its value
+        model: gpt-image-2            # the default
+        quality: medium               # low, medium, high or auto
+      max_per_run: 4            # the default: at most this many new pictures per run
+```
+
+When it is on, the art director also writes, for each design, a short description of a picture to paint: abstract shapes or a calm scene in your brand's colors that suit the featured item. The description is checked before it is sent (one line, 300 characters at most, and refused if it asks for writing, a logo, an address, a version, your app's name or anything unsafe) and wrapped in fixed instructions: no text, letters, numbers, logos, watermarks or recognizable people, and your brand palette. Only that prompt goes to the image provider; see [What is sent to an image model](security.md#what-is-sent-to-an-image-model).
+
+One picture is made per image, not per design, to keep the cost down, and a run makes at most `max_per_run` new ones. When there are more images, the rest are drawn without a picture and the run warns once. A picture the bundle already has is used again at no cost, so making the bundle again only pays for images that have none; delete a picture, or make a new one in the studio, to replace it. A failed call (a missing key, a refused prompt) warns once, asks for no more pictures in that run, and every image is still drawn. With `--no-ai`, no text model, or a failed art-direction call there is no description, so no picture is asked for.
+
+A picture is saved as `images/backdrops/<image name>.png` and the image's sidecar names it in a `backdrop` field (and keeps the description as `backdropPrompt`). Removing the field draws the image without it. Only a file inside the bundle's `images/backdrops/` folder is ever drawn: a sidecar that names any other path is drawn without a picture, with a warning. The provider's picture is at its nearest supported size (1024×1024, 1536×1024 or 1024×1536 for OpenAI); the template crops it to fill the image.
+
+The built-in `feature-card` and `release-summary` draw the picture full-bleed under a veil of the layout's own background color, deepest toward the words. The veil is worked out so every word keeps WCAG AA contrast (4.5:1) over any picture, even pure black or white, so pictures read as a tinted, atmospheric backdrop rather than a photo. Without a picture they look exactly as before. A custom template gets the picture as a `backdrop` prop (a PNG data URL) beside `fields` and `brand`, and may ignore it.
+
+The bundle branch carries text files only, so a picture does not travel through it: `ship` from a bundle branch draws images without their pictures unless the bundle folder it runs on has them. Single-shot runs and bundles refined and published from the studio keep them, and the zip includes them.
+
 A `templates/feature-card.tsx` that an earlier `justshipped init` wrote is a copy of the old template and has no `responsive` flag. To have it drawn at each platform's size, add `responsive: true` to its `meta` and read `width` and `height` beside `fields` and `brand` to scale its type and spacing, or replace the file with the new [`feature-card.tsx`](../plugins/renderer-satori/templates/feature-card.tsx), which does both.
 
 When a bundle is made again, each image keeps the file name it already had (an older bundle's `images/<template>-<n>.png`), so a change you made to its sidecar still applies. Built-in templates are `feature-card`, `release-summary` and `screenshot-frame`. A custom template is a `.tsx` file in your repository that exports `meta` and a default function returning JSX; `justshipped init` writes one to start from, and [`examples/pebble/templates/streak-card.tsx`](../examples/pebble/templates/streak-card.tsx) is another. Colors, fonts and logo come from [`brand`](config.md#brand).

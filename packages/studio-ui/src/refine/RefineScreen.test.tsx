@@ -43,6 +43,12 @@ beforeEach(() => {
     ],
   }));
   vi.mocked(api.fileUrl).mockImplementation((_version, path) => `api/files/${path}`);
+  vi.mocked(api.getBackdrop).mockResolvedValue({
+    picture: false,
+    on: false,
+    model: false,
+    path: "images/backdrops/x.png",
+  });
 });
 
 afterEach(() => {
@@ -359,4 +365,104 @@ test("shows the image in each place it is seen", async () => {
     "Shared link",
     "Whole image",
   ]);
+});
+
+test("turns the picture behind the words off and on, and saves the choice beside the image", async () => {
+  const user = userEvent.setup();
+  vi.mocked(api.getBackdrop).mockResolvedValue({
+    picture: true,
+    on: true,
+    model: false,
+    path: "images/backdrops/x.png",
+  });
+  const files = withDesigns();
+  const sidecar = JSON.parse(files["en/images/x.json"] ?? "{}");
+  renderRefine("social-x", {
+    ...files,
+    "en/images/x.json": JSON.stringify({ ...sidecar, backdrop: "images/backdrops/x.png" }),
+  });
+  const panel = within(screen.getByRole("region", { name: "Edit this image" }));
+  const toggle = await panel.findByRole<HTMLInputElement>("switch", {
+    name: "Picture behind the words",
+  });
+  expect(toggle.checked).toBe(true);
+  // No image model: nothing offers to make a picture.
+  expect(panel.queryByRole("button", { name: "Make a new picture" })).toBeNull();
+
+  await user.click(toggle);
+  expect(toggle.checked).toBe(false);
+  await waitFor(() =>
+    expect(api.previewImage).toHaveBeenLastCalledWith(
+      "1.4.0",
+      expect.objectContaining({ image: "en/images/x.png", backdrop: false }),
+    ),
+  );
+  await user.click(panel.getByRole("button", { name: "Update image" }));
+  const [, path, text] = vi.mocked(api.putFile).mock.calls[0] ?? [];
+  expect(path).toBe("en/images/x.json");
+  expect(JSON.parse(text ?? "").backdrop).toBeUndefined();
+  expect(api.render).toHaveBeenCalledWith("1.4.0", ["en/images/x.png"]);
+});
+
+test("turns a picture on with the keyboard", async () => {
+  const user = userEvent.setup();
+  vi.mocked(api.getBackdrop).mockResolvedValue({
+    picture: true,
+    on: false,
+    model: false,
+    path: "images/backdrops/x.png",
+  });
+  renderRefine("social-x", withDesigns());
+  const panel = within(screen.getByRole("region", { name: "Edit this image" }));
+  const toggle = await panel.findByRole<HTMLInputElement>("switch", {
+    name: "Picture behind the words",
+  });
+  expect(toggle.checked).toBe(false);
+  toggle.focus();
+  await user.keyboard(" ");
+  expect(toggle.checked).toBe(true);
+  await user.click(panel.getByRole("button", { name: "Update image" }));
+  const [, , text] = vi.mocked(api.putFile).mock.calls[0] ?? [];
+  expect(JSON.parse(text ?? "").backdrop).toBe("images/backdrops/x.png");
+});
+
+test("makes a new picture with the image model, says it may cost money, and shows a failure plainly", async () => {
+  const user = userEvent.setup();
+  vi.mocked(api.getBackdrop).mockResolvedValue({
+    picture: false,
+    on: false,
+    model: true,
+    path: "images/backdrops/x.png",
+  });
+  let finish: (value: api.BackdropStatus) => void = () => {};
+  vi.mocked(api.makeBackdrop).mockImplementationOnce(
+    () =>
+      new Promise((resolve) => {
+        finish = resolve;
+      }),
+  );
+  renderRefine("social-x", withDesigns());
+  const panel = within(screen.getByRole("region", { name: "Edit this image" }));
+  const make = await panel.findByRole<HTMLButtonElement>("button", { name: "Make a new picture" });
+  expect(make.getAttribute("aria-describedby")).toBeTruthy();
+  expect(panel.getByText("Uses your image model, which may cost money.")).toBeTruthy();
+
+  await user.click(make);
+  // One request at a time: the button waits while the picture is made.
+  const waiting = panel.getByRole<HTMLButtonElement>("button", { name: "Making a picture…" });
+  expect(waiting.disabled).toBe(true);
+  expect(api.makeBackdrop).toHaveBeenCalledTimes(1);
+  expect(api.makeBackdrop).toHaveBeenCalledWith("1.4.0", "en/images/x.png");
+  finish({ picture: true, on: true, model: true, path: "images/backdrops/x.png" });
+  await waitFor(() => expect(onChanged).toHaveBeenCalled());
+  expect(announce).toHaveBeenCalledWith("Made a new picture behind the words.");
+  expect(
+    await panel.findByRole<HTMLInputElement>("switch", { name: "Picture behind the words" }),
+  ).toBeTruthy();
+
+  vi.mocked(api.makeBackdrop).mockRejectedValueOnce(
+    new Error("The image model did not make a picture: OPENAI_API_KEY is not set"),
+  );
+  await user.click(panel.getByRole("button", { name: "Make a new picture" }));
+  expect((await panel.findByRole("alert")).textContent).toContain("OPENAI_API_KEY is not set");
 });

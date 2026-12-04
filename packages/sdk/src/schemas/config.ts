@@ -156,6 +156,18 @@ export const OutputsConfig = z.object({
        * variations off: each image is drawn once, as before.
        */
       variations: z.number().int().min(1).max(6).default(3),
+      /**
+       * A picture behind the template's words, painted by an image-model plugin with its own
+       * key. Off unless set: each image gets at most one, and a run makes at most
+       * `max_per_run` new ones.
+       */
+      backdrop: z
+        .object({
+          plugin: z.string().min(1),
+          settings: z.record(z.string(), z.unknown()).default({}),
+          max_per_run: z.number().int().min(1).max(20).default(4),
+        })
+        .optional(),
     }),
     {},
   ),

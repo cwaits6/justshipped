@@ -1955,6 +1955,32 @@ a.quiet:focus-visible {
   color: var(--faint);
 }
 
+/* The picture behind an image's words: a switch, and a quiet button to make a new one. */
+.picture {
+  display: grid;
+  gap: var(--s-2);
+  border: 0;
+  margin: 0 0 var(--s-3);
+  padding: 0;
+}
+
+.picture legend {
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  margin-bottom: 6px;
+  padding: 0;
+}
+
+.picture-make {
+  display: grid;
+  justify-items: start;
+  gap: 4px;
+}
+
+.picture-make p {
+  margin: 0;
+}
+
 .more-words {
   margin-bottom: var(--s-3);
 }

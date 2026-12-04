@@ -1,4 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
+
+export {
+  BACKDROPS_DIR,
+  type BackdropCandidate,
+  backdropPalette,
+  backdropPathFor,
+  checkBackdropPrompt,
+  isBackdropPath,
+  isPng,
+  MAX_BACKDROP_PROMPT,
+  type MadeBackdrops,
+  makeBackdrops,
+  providerPrompt,
+  readBackdrop,
+  selectImagePlugin,
+} from "./backdrops";
 export {
   type RestoreBundleOptions,
   type RestoredBundle,
@@ -59,4 +75,5 @@ export {
   rendererSettings,
   sidecarTemplateAllowed,
   type VisualsRenderer,
+  withBackdrop,
 } from "./visuals";
