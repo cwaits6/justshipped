@@ -204,6 +204,7 @@ Which files a bundle holds. See [Outputs](outputs.md) for each file.
 | `outputs.languages` | list of string | `["en"]` | at least 2 characters; at least 1 |
 | `outputs.changelog_template` | string | | |
 | `outputs.post` | object | | |
+| `outputs.post.enabled` | boolean | `true` | |
 | `outputs.post.min_importance` | integer | `4` | 1 to 5 |
 | `outputs.social` | object | | |
 | `outputs.social.channels` | list of string | `[]` | |
@@ -215,6 +216,8 @@ Which files a bundle holds. See [Outputs](outputs.md) for each file.
 | `outputs.feed.json` | boolean | `false` | |
 | `outputs.feed.rss` | boolean | `false` | |
 | `outputs.email` | boolean | `false` | |
+| `outputs.images` | object | | |
+| `outputs.images.enabled` | boolean | `true` | |
 | `outputs.credits` | object | | |
 | `outputs.credits.release_body` | boolean | `true` | |
 | `outputs.credits.changelog` | boolean | `false` | |
@@ -226,11 +229,14 @@ Which files a bundle holds. See [Outputs](outputs.md) for each file.
 
 - `bundle_dir` is the folder bundles are written under, one sub-folder per version.
 - `changelog_template` is a path inside the repository to your own changelog layout.
-- `post.min_importance`: the longer post is written only when an item is at least this important.
-- `social.channels` lists the channels to write a post for (`x`, `bluesky`, `threads`, `mastodon`, `linkedin`, `facebook`, `instagram`), each kept under the channel's length limit. `social.image_templates` lists template ids or template file paths; the first is used for the image of each post.
+- `post.enabled` turns the blog post off; `post.min_importance`: it is written only when an item is at least this important.
+- `social.channels` lists the platforms to write a post for (`linkedin`, `instagram`, `x`, `bluesky`, `mastodon`, `threads`, `facebook`, `producthunt`), each kept under the platform's length limit. A platform that is not listed gets nothing: no post and no image. A name of your own (lowercase letters, digits, `-` and `_`) is written too, with no length check. `social.image_templates` lists template ids or template file paths; the first is used for every image.
+- `images.enabled` (on by default) makes one image per social post at its platform's size, plus a 1200×630 share image for the blog post and a 1200×600 header for the newsletter when those are made. See [Images](outputs.md#images) for the sizes.
 - `store.app_store` and `store.play` write the stores' "What's New" text (4000 and 500 characters).
 - `feed.json` writes `whats-new.json`; `feed.rss` writes `feed.xml`.
 - `email` writes a newsletter snippet.
+
+The studio's **Settings → What to make** turns each of these on and off: every platform, the blog post, the newsletter, the store text, the site feed and images. It writes these same keys, so the command line and CI make the same pieces.
 - `credits` says where contributors are thanked.
 - `screenshots` names an optional screenshot renderer plugin, which needs a browser. Nothing else depends on it.
 

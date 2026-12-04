@@ -327,7 +327,8 @@ export async function generate(options: GenerateOptions): Promise<GenerateResult
     if (json) generated[FEED_JSON] = renderWhatsNewJson(entries);
     if (rss) generated[FEED_ATOM] = renderAtom(entries, { app, site: config.app.site });
   }
-  // Visuals: one image per social post, drawn from its sidecar after a person's edits apply.
+  // Visuals: one image per social post, the blog post and the newsletter, each at its
+  // platform's size, drawn from its sidecar after a person's edits apply.
   const visuals = await planVisuals({
     config,
     // An item that still carries a hidden change's text never titles an image.
@@ -335,6 +336,8 @@ export async function generate(options: GenerateOptions): Promise<GenerateResult
     app,
     version: range.version,
     channels: Object.keys(written.texts).flatMap((path) => SOCIAL.exec(path)?.[1] ?? []),
+    post: Object.hasOwn(written.texts, POST),
+    email: Object.hasOwn(written.texts, EMAIL),
     renderer: options.renderer,
     cwd,
     warn: options.warn,
@@ -578,7 +581,9 @@ function outputsOf(
     }),
     images: [...visuals.images, ...screenshots],
   };
-  const post = has(POST);
+  const withImages = (file: { path: string } | undefined, images: string[]) =>
+    file && (images.length > 0 ? { ...file, images } : file);
+  const post = withImages(has(POST), visuals.post);
   if (post) outputs.post = post;
   const appStore = has(APP_STORE);
   const play = has(PLAY);
@@ -586,7 +591,7 @@ function outputsOf(
   const json = has(FEED_JSON);
   const rss = has(FEED_ATOM);
   if (json || rss) outputs.feed = { ...(json && { json }), ...(rss && { rss }) };
-  const email = has(EMAIL);
+  const email = withImages(has(EMAIL), visuals.email);
   if (email) outputs.email = email;
   return outputs;
 }

@@ -228,3 +228,57 @@ test("each social medium has its own frame", () => {
   expect(linkedin.getByText("Send")).toBeTruthy();
   expect(linkedin.getByText("Up to 3,000 characters")).toBeTruthy();
 });
+
+test("a quiet link leads to choosing the platforms", () => {
+  renderKit();
+  const link = screen.getByRole<HTMLAnchorElement>("link", { name: "Choose platforms" });
+  expect(link.getAttribute("href")).toBe("#/settings/outputs");
+});
+
+test("the blog post and the newsletter show their header images", () => {
+  const { release, files } = detail();
+  release.outputs.post = { path: "en/post.md", images: ["en/images/blog.png"] };
+  release.outputs.email = { path: "en/email.md", images: ["en/images/newsletter.png"] };
+  render(
+    <KitScreen
+      version="1.4.0"
+      release={release}
+      files={files}
+      edited={new Set()}
+      published={false}
+      info={{ name: "Pebble" }}
+      onShared={vi.fn()}
+      announce={announce}
+    />,
+  );
+  const blog = card("Blog post");
+  expect(
+    blog.getByRole<HTMLImageElement>("img", { name: "Share image for the blog post" }).src,
+  ).toMatch(/api\/files\/en\/images\/blog\.png$/);
+  expect(blog.getByRole("link", { name: "Download image: Blog post" })).toBeTruthy();
+  const email = card("Newsletter");
+  expect(email.getByRole("img", { name: "Header image for the newsletter" })).toBeTruthy();
+});
+
+test("a Product Hunt post has its own frame", () => {
+  const { release, files } = detail();
+  release.outputs.social = [
+    { channel: "producthunt", path: "en/social/producthunt.md", images: [] },
+  ];
+  render(
+    <KitScreen
+      version="1.4.0"
+      release={release}
+      files={{ ...files, "en/social/producthunt.md": "Rest days keep your streak alive." }}
+      edited={new Set()}
+      published={false}
+      info={{ name: "Pebble" }}
+      onShared={vi.fn()}
+      announce={announce}
+    />,
+  );
+  const launch = card("Product Hunt post");
+  expect(launch.getByText("Launching today")).toBeTruthy();
+  expect(launch.getByText("Upvote")).toBeTruthy();
+  expect(launch.getByText("Up to 260 characters")).toBeTruthy();
+});

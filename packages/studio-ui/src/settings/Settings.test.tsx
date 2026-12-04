@@ -250,3 +250,69 @@ test("the groups of readers can be edited in plain words", async () => {
   expect(groups.value).toBe("public\ninternal");
   expect(screen.queryByText("Audiences")).toBeNull();
 });
+
+test("what to make lists every platform and saves the chosen ones to the config", async () => {
+  const user = await open();
+  const make = within(screen.getByRole("region", { name: "What to make" }));
+  for (const name of [
+    "LinkedIn",
+    "Instagram",
+    "X",
+    "Bluesky",
+    "Mastodon",
+    "Threads",
+    "Facebook",
+    "Product Hunt",
+  ]) {
+    expect(make.getByRole<HTMLInputElement>("checkbox", { name }).checked).toBe(false);
+  }
+  // Defaults: the blog post and images are on, the rest is off.
+  expect(make.getByRole<HTMLInputElement>("checkbox", { name: "Blog post" }).checked).toBe(true);
+  expect(make.getByRole<HTMLInputElement>("checkbox", { name: "Make images" }).checked).toBe(true);
+  expect(make.getByRole<HTMLInputElement>("checkbox", { name: "Newsletter" }).checked).toBe(false);
+
+  await user.click(make.getByRole("checkbox", { name: "LinkedIn" }));
+  await user.click(make.getByRole("checkbox", { name: "Product Hunt" }));
+  await user.click(make.getByRole("checkbox", { name: "Site feed" }));
+  await user.click(make.getByRole("checkbox", { name: "Make images" }));
+  await user.click(save());
+  await waitFor(() => expect(api.patchConfig).toHaveBeenCalledTimes(1));
+  expect(vi.mocked(api.patchConfig).mock.calls[0]?.[0]).toEqual({
+    outputs: {
+      social: { channels: ["linkedin", "producthunt"] },
+      feed: { json: true, rss: true },
+      images: { enabled: false },
+    },
+  });
+});
+
+test("a channel of your own from the config stays listed and can be turned off", async () => {
+  const own = config();
+  own.outputs.social.channels = ["x", "pebble-forum"];
+  vi.mocked(api.getConfig).mockResolvedValue(own);
+  const user = await open();
+  const make = within(screen.getByRole("region", { name: "What to make" }));
+  const forum = make.getByRole<HTMLInputElement>("checkbox", { name: "Pebble forum (your own)" });
+  expect(forum.checked).toBe(true);
+  expect(make.getByRole<HTMLInputElement>("checkbox", { name: "X" }).checked).toBe(true);
+  await user.click(forum);
+  expect(forum.checked).toBe(false);
+  await user.click(save());
+  await waitFor(() => expect(api.patchConfig).toHaveBeenCalledTimes(1));
+  expect(vi.mocked(api.patchConfig).mock.calls[0]?.[0]).toEqual({
+    outputs: { social: { channels: ["x"] } },
+  });
+  // Still offered after the save, so it can be turned back on.
+  expect(
+    make.getByRole<HTMLInputElement>("checkbox", { name: "Pebble forum (your own)" }),
+  ).toBeTruthy();
+});
+
+test("opening settings at what to make scrolls to that section", async () => {
+  const scroll = vi.fn();
+  Element.prototype.scrollIntoView = scroll;
+  render(<Settings announce={announce} section="outputs" />);
+  await screen.findByRole("region", { name: "What to make" });
+  await waitFor(() => expect(scroll).toHaveBeenCalled());
+  expect(scroll.mock.contexts[0]).toBe(document.getElementById("settings-outputs"));
+});

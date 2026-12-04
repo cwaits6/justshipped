@@ -38,6 +38,14 @@ function imageSize(files: Readonly<Record<string, string>>, image: string | unde
   }
 }
 
+/** " and a 1200×630 image", for a piece's line under its title. */
+function picturesOf(files: Readonly<Record<string, string>>, images: readonly string[]): string {
+  const size = imageSize(files, images[0]);
+  if (images.length === 0) return "";
+  if (images.length === 1) return ` and ${size ? `a ${size}` : "an"} image`;
+  return ` and ${images.length}${size ? ` ${size}` : ""} images`;
+}
+
 export function piecesOf(
   release: ReleaseBundle,
   files: Readonly<Record<string, string>> = {},
@@ -47,14 +55,7 @@ export function piecesOf(
   for (const post of outputs.social) {
     const name = channelName(post.channel);
     const limit = channelLimit(post.channel);
-    const images = post.images.length;
-    const size = imageSize(files, post.images[0]);
-    const pictures =
-      images === 0
-        ? ""
-        : images === 1
-          ? ` and ${size ? `a ${size}` : "an"} image`
-          : ` and ${images}${size ? ` ${size}` : ""} images`;
+    const pictures = picturesOf(files, post.images);
     pieces.push({
       id: `social-${post.channel}`,
       kind: "social",
@@ -72,26 +73,28 @@ export function piecesOf(
     });
   }
   if (outputs.post) {
+    const images = outputs.post.images ?? [];
     pieces.push({
       id: "post",
       kind: "post",
       title: "Blog post",
-      meta: "A longer post for your site",
+      meta: `A longer post for your site${picturesOf(files, images)}`,
       path: outputs.post.path,
       downloads: [],
-      images: [],
+      images,
       rewrite: "post",
     });
   }
   if (outputs.email) {
+    const images = outputs.email.images ?? [];
     pieces.push({
       id: "email",
       kind: "email",
       title: "Newsletter",
-      meta: "An email for your subscribers",
+      meta: `An email for your subscribers${picturesOf(files, images)}`,
       path: outputs.email.path,
       downloads: [],
-      images: [],
+      images,
       rewrite: "email",
     });
   }

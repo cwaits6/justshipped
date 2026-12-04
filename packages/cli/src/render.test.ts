@@ -26,7 +26,7 @@ describe("generate and render with the bundled renderer", () => {
       getEnv: () => undefined,
       ...env,
     });
-  const image = () => join(repo.dir, "releases", "1.1.0", "images", "feature-card-1.png");
+  const image = () => join(repo.dir, "releases", "1.1.0", "images", "feature-card-bluesky.png");
 
   beforeAll(async () => {
     repo = await buildFixtureRepo("v-tags");
@@ -41,23 +41,31 @@ describe("generate and render with the bundled renderer", () => {
   it("writes one image and its sidecar per social post and lists them in release.json", async () => {
     const result = await cli(["generate", "--no-ai", "--to", "v1.1.0"]);
     expect(result).toMatchObject({ code: 0, stderr: "" });
-    expect(result.stdout).toContain(join("releases", "1.1.0", "images", "feature-card-1.png"));
+    expect(result.stdout).toContain(
+      join("releases", "1.1.0", "images", "feature-card-bluesky.png"),
+    );
     expect((await readFile(image())).subarray(0, 8)).toEqual(PNG);
     const dir = join(repo.dir, "releases", "1.1.0");
-    const sidecar = JSON.parse(await readFile(join(dir, "images/feature-card-1.json"), "utf8"));
+    const sidecar = JSON.parse(
+      await readFile(join(dir, "images/feature-card-bluesky.json"), "utf8"),
+    );
     expect(sidecar).toMatchObject({
       template: "feature-card",
-      width: 1080,
-      height: 1080,
+      width: 1200,
+      height: 675,
       fields: { app: "Pebble", version: "1.1.0" },
     });
     expect(sidecar.brandHash).toMatch(/^[0-9a-f]+$/);
     const release = JSON.parse(await readFile(join(dir, "release.json"), "utf8"));
     expect(release.outputs.images).toEqual([
-      { path: "images/feature-card-1.png", kind: "template", itemId: expect.any(String) },
+      { path: "images/feature-card-bluesky.png", kind: "template", itemId: expect.any(String) },
     ]);
     expect(release.outputs.social).toEqual([
-      { channel: "bluesky", path: "social/bluesky.md", images: ["images/feature-card-1.png"] },
+      {
+        channel: "bluesky",
+        path: "social/bluesky.md",
+        images: ["images/feature-card-bluesky.png"],
+      },
     ]);
   });
 
@@ -66,13 +74,15 @@ describe("generate and render with the bundled renderer", () => {
       await rm(image());
       const result = await cli(["render", ...args]);
       expect(result).toMatchObject({ code: 0, stderr: "" });
-      expect(result.stdout).toContain(join("releases", "1.1.0", "images", "feature-card-1.png"));
+      expect(result.stdout).toContain(
+        join("releases", "1.1.0", "images", "feature-card-bluesky.png"),
+      );
       expect((await readFile(image())).subarray(0, 8)).toEqual(PNG);
     }
     const json = await cli(["render", "--json"]);
     expect(JSON.parse(json.stdout)).toEqual({
       bundle: join("releases", "1.1.0"),
-      files: [join("releases", "1.1.0", "images", "feature-card-1.png")],
+      files: [join("releases", "1.1.0", "images", "feature-card-bluesky.png")],
     });
   });
 
@@ -90,9 +100,7 @@ describe("generate and render with the bundled renderer", () => {
       renderer: null,
     });
     expect(result.code).toBe(0);
-    expect(result.stderr).toBe(
-      "warning: No renderer is available, so no images were made for the social posts.\n",
-    );
+    expect(result.stderr).toBe("warning: No renderer is available, so no images were made.\n");
     expect(result.stdout).toContain(join("social", "bluesky.md"));
     expect(result.stdout).not.toContain(`  ${join("releases", "1.1.0", "images")}`);
   });
@@ -106,8 +114,8 @@ describe("generate and render with the bundled renderer", () => {
     expect(result).toMatchObject({ code: 0, stderr: "" });
     expect(result.stdout).toContain(join(outside, "1.1.0", "changelog.md"));
     expect(result.stdout).not.toContain(`..${sep}`);
-    expect(existsSync(join(outside, "1.1.0", "images", "feature-card-1.png"))).toBe(true);
+    expect(existsSync(join(outside, "1.1.0", "images", "feature-card-bluesky.png"))).toBe(true);
     const rendered = await cli(["render", join(outside, "1.1.0"), "--config", "outside.yaml"]);
-    expect(rendered.stdout).toContain(join(outside, "1.1.0", "images", "feature-card-1.png"));
+    expect(rendered.stdout).toContain(join(outside, "1.1.0", "images", "feature-card-bluesky.png"));
   });
 });

@@ -13,7 +13,7 @@ import {
   ShareIcon,
 } from "../icons.js";
 import { countGroups, securityLine, smallLine } from "../review/groups.js";
-import { refineHref, reviewHref } from "../routes.js";
+import { refineHref, reviewHref, routeHref } from "../routes.js";
 import { type Announce, errorMessage } from "../util.js";
 import { type AppInfo, PiecePreview, shortDate } from "./Previews.js";
 import { type Piece, type PieceStatus, pieceStatus, piecesOf, STATUS_LABELS } from "./pieces.js";
@@ -168,7 +168,12 @@ export function KitScreen({
 
       <div className="section-h">
         <h2>Your kit</h2>
-        <span>Written in {app}'s voice</span>
+        <span>
+          Written in {app}'s voice ·{" "}
+          <a className="quiet" href={routeHref({ view: "settings", section: "outputs" })}>
+            Choose platforms
+          </a>
+        </span>
       </div>
 
       <ul className="grid" aria-label="Pieces">

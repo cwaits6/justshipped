@@ -4,6 +4,7 @@ import { join } from "node:path";
 import type { Config, Ctx, Item, ReleaseBundle, RendererPlugin, RenderJob } from "@justshipped/sdk";
 import { z } from "zod";
 import { readBundle, safeJoin, writeBundle } from "../bundle";
+import { EMAIL_IMAGE_SIZE, type ImageSize, imageSizeFor, POST_IMAGE_SIZE } from "../outputs/sizes";
 
 const DEFAULT_TEMPLATE = "feature-card";
 const DEFAULT_SIZE = { width: 1080, height: 1080 };
@@ -19,12 +20,15 @@ export interface VisualsRenderer {
   size?: ((template: string) => { width: number; height: number } | undefined) | undefined;
 }
 
+/** What an image belongs to: a social post, the blog post, or the newsletter. */
+export type ImageOwner = { kind: "social"; channel: string } | { kind: "post" } | { kind: "email" };
+
 export interface PlannedImage {
   /** Bundle-relative path of the PNG. */
   path: string;
   /** Bundle-relative path of its sidecar. */
   sidecarPath: string;
-  channel: string;
+  owner: ImageOwner;
   itemId: string;
   job: RenderJob;
 }
@@ -36,6 +40,10 @@ export interface PlanVisualsInput {
   version: string;
   /** The social channels this run wrote a post for. */
   channels: readonly string[];
+  /** Whether this run wrote the blog post. */
+  post?: boolean | undefined;
+  /** Whether this run wrote the newsletter. */
+  email?: boolean | undefined;
   renderer: VisualsRenderer | undefined;
   cwd: string;
   warn: (message: string) => void;
@@ -68,31 +76,56 @@ function stemOf(template: string): string {
   return stem === "screenshot" ? "screenshot-template" : stem;
 }
 
+/** The name stem of an image, after the template stem: the channel, or the piece it heads. */
+function ownerKey(owner: ImageOwner): string {
+  return owner.kind === "social" ? owner.channel : owner.kind === "post" ? "blog" : "newsletter";
+}
+
 /**
- * One image per social channel: the first `outputs.social.image_templates` entry (else the
- * feature card) for the release's top item. Item text is model- or commit-derived, so it only
- * ever goes into the job's fields, never into a path. Nothing is rendered here.
+ * One image per piece that carries one, each at its platform's size (`outputs/sizes`): every
+ * social post, the blog post and the newsletter. A channel the size table does not know gets
+ * the template's own size, else a square. The template is the first
+ * `outputs.social.image_templates` entry, else the feature card; each image shows the
+ * release's top item. Item text is model- or commit-derived, so it only ever goes into the
+ * job's fields, never into a path: a file name is the template's stem and the channel name,
+ * which the write stage has already checked. Nothing is rendered here.
  */
 export async function planVisuals(input: PlanVisualsInput): Promise<PlannedVisuals> {
   const { config, renderer } = input;
   const none: PlannedVisuals = { images: [], sidecars: {} };
+  if (!config.outputs.images.enabled) return none;
   // The highest importance, the first listed on a tie.
   const top = input.items.reduce<Item | undefined>(
     (best, item) => (best === undefined || item.importance > best.importance ? item : best),
     undefined,
   );
-  if (input.channels.length === 0 || top === undefined) return none;
+  const owners: ImageOwner[] = [
+    ...input.channels.map((channel): ImageOwner => ({ kind: "social", channel })),
+    ...(input.post ? [{ kind: "post" } as const] : []),
+    ...(input.email ? [{ kind: "email" } as const] : []),
+  ];
+  if (owners.length === 0 || top === undefined) return none;
   if (renderer === undefined) {
-    input.warn("No renderer is available, so no images were made for the social posts.");
+    input.warn("No renderer is available, so no images were made.");
     return none;
   }
   const template = config.outputs.social.image_templates[0] ?? DEFAULT_TEMPLATE;
   const stem = stemOf(template);
   // Only the two numbers: what answers may carry more than a size.
-  const { width, height } = renderer.size?.(template) ?? DEFAULT_SIZE;
+  const own = renderer.size?.(template);
+  const fallback: ImageSize = own ? { width: own.width, height: own.height } : DEFAULT_SIZE;
+  const sizeOf = (owner: ImageOwner): ImageSize =>
+    owner.kind === "post"
+      ? POST_IMAGE_SIZE
+      : owner.kind === "email"
+        ? EMAIL_IMAGE_SIZE
+        : (imageSizeFor(owner.channel) ?? fallback);
   const settings = rendererSettings(renderer.plugin, config);
   const planned: PlannedVisuals = { images: [], sidecars: {} };
-  for (const [index, channel] of input.channels.entries()) {
+  // A custom channel may share a name with another piece's image: the later one is numbered.
+  const taken = new Set<string>();
+  for (const owner of owners) {
+    const { width, height } = sizeOf(owner);
     const job: RenderJob = {
       template,
       fields: { title: top.title, summary: top.summary, version: input.version, app: input.app },
@@ -104,15 +137,18 @@ export async function planVisuals(input: PlanVisualsInput): Promise<PlannedVisua
       try {
         sidecar = await renderer.sidecar(job, settings as never, input.cwd);
       } catch (error) {
-        input.warn(`The image for ${channel} was not made: ${messageOf(error)}`);
+        input.warn(`The image for ${ownerKey(owner)} was not made: ${messageOf(error)}`);
         continue;
       }
     }
-    const name = `${IMAGES_DIR}/${stem}-${index + 1}`;
+    const base = `${IMAGES_DIR}/${stem}-${ownerKey(owner)}`;
+    let name = base;
+    for (let n = 2; taken.has(name); n++) name = `${base}-${n}`;
+    taken.add(name);
     planned.images.push({
       path: `${name}.png`,
       sidecarPath: `${name}.json`,
-      channel,
+      owner,
       itemId: top.id,
       job,
     });
@@ -201,18 +237,30 @@ export async function renderPlanned(
   return { files, failed };
 }
 
-/** The `outputs.images` entries and each channel's image paths for the images that were made. */
+/**
+ * The `outputs.images` entries, each channel's image paths, and the blog post's and the
+ * newsletter's, for the images that were made.
+ */
 export function visualOutputs(images: readonly PlannedImage[]): {
   images: ReleaseBundle["outputs"]["images"];
   byChannel: Map<string, string[]>;
+  post: string[];
+  email: string[];
 } {
   const byChannel = new Map<string, string[]>();
+  const post: string[] = [];
+  const email: string[] = [];
   for (const image of images) {
-    byChannel.set(image.channel, [...(byChannel.get(image.channel) ?? []), image.path]);
+    const { owner } = image;
+    if (owner.kind === "post") post.push(image.path);
+    else if (owner.kind === "email") email.push(image.path);
+    else byChannel.set(owner.channel, [...(byChannel.get(owner.channel) ?? []), image.path]);
   }
   return {
     images: images.map((image) => ({ path: image.path, kind: "template", itemId: image.itemId })),
     byChannel,
+    post,
+    email,
   };
 }
 

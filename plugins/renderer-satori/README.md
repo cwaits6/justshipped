@@ -7,8 +7,10 @@ Renderer plugin (id `satori`) that turns a template and text fields into a PNG, 
 | Id | Size | Fields |
 | --- | --- | --- |
 | `feature-card` | 1080 × 1080 | `title`, `summary`, `version`, `app` |
-| `release-summary` | 1200 × 675 | `version`, `item1`, `item2`, `item3` |
+| `release-summary` | 1200 × 675 | `version`, `item1`, `item2`, `item3` (else `title` and `summary`), `app` |
 | `screenshot-frame` | 1280 × 800 | `image` (a data URL), `caption` |
+
+The size in `meta` is the template's own; a job sets the size it is drawn at, and the core draws each platform's image at that platform's size. `feature-card` and `release-summary` lay themselves out for any size: side by side on a wide image (1.91:1, 16:9), stacked on a tall one (4:5), led by the words on a square.
 
 ## Custom templates
 
@@ -17,7 +19,7 @@ Renderer plugin (id `satori`) that turns a template and text fields into a PNG, 
 ```tsx
 export const meta = { id: "pebble-card", width: 1200, height: 630, fields: ["title"] };
 
-export default ({ fields, brand }) => (
+export default ({ fields, brand, width, height }) => (
   <div
     style={{
       width: "100%",
@@ -28,7 +30,8 @@ export default ({ fields, brand }) => (
       backgroundColor: brand.colors.ink,
       color: brand.colors.paper,
       fontFamily: brand.fonts.heading,
-      fontSize: 64,
+      // `width` and `height` are the size the image is drawn at: scale to them.
+      fontSize: Math.round(64 * Math.sqrt(width * height) / 1080),
     }}
   >
     {fields.title}

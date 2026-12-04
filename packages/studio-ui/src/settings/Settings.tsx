@@ -14,6 +14,7 @@ import { type Announce, errorMessage } from "../util.js";
 import { brandWarnings } from "./contrast.js";
 import { SchemaForm } from "./SchemaForm.js";
 import { diff, fieldId, isPlain, type JsonSchema, type Plain, validate } from "./schema.js";
+import { outputsDraft, ownChannels, WhatToMake } from "./WhatToMake.js";
 
 const text = (title: string, more: JsonSchema = {}): JsonSchema => ({
   type: "string",
@@ -141,7 +142,10 @@ const GLOSSARY = "voice.glossary";
 function draftOf(config: Config): Plain {
   const source = config as unknown as Plain;
   const keys = [...SECTIONS, ...LISTS.map((list) => list.key)];
-  return structuredClone(Object.fromEntries(keys.map((key) => [key, source[key]])));
+  return {
+    ...structuredClone(Object.fromEntries(keys.map((key) => [key, source[key]]))),
+    outputs: outputsDraft(config),
+  };
 }
 
 function glossaryText(config: Config): string {
@@ -204,6 +208,8 @@ export function Settings({ announce, section: focusSection, onSaved }: SettingsP
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [summary, setSummary] = useState<string[]>([]);
   const [saving, setSaving] = useState(false);
+  // A channel of the person's own stays listed for the visit, even once it is turned off.
+  const [own, setOwn] = useState<string[]>([]);
   const [focusFirstError, setFocusFirstError] = useState(0);
   const form = useRef<HTMLFormElement>(null);
 
@@ -212,6 +218,7 @@ export function Settings({ announce, section: focusSection, onSaved }: SettingsP
       const [config, plugins, env] = await Promise.all([getConfig(), getPlugins(), getEnvStatus()]);
       setLoaded({ config, plugins, env });
       setDraft(draftOf(config));
+      setOwn(ownChannels(config));
       setGlossary(glossaryText(config));
       setLoadError(undefined);
     } catch (caught) {
@@ -310,6 +317,7 @@ export function Settings({ announce, section: focusSection, onSaved }: SettingsP
       const env = await getEnvStatus().catch(() => loaded.env);
       setLoaded({ ...loaded, config, env });
       setDraft(draftOf(config));
+      setOwn((seen) => [...new Set([...seen, ...ownChannels(config)])]);
       onSaved?.(config);
       announce("Settings saved.");
     } catch (caught) {
@@ -362,6 +370,15 @@ export function Settings({ announce, section: focusSection, onSaved }: SettingsP
           ))}
         </div>
       )}
+
+      <section aria-labelledby="settings-outputs">
+        <h2 id="settings-outputs">What to make</h2>
+        <WhatToMake
+          value={plain(draft.outputs)}
+          own={own}
+          onChange={(next) => setSection("outputs", next)}
+        />
+      </section>
 
       <section aria-labelledby="settings-app">
         <h2 id="settings-app">App</h2>

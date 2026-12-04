@@ -121,7 +121,11 @@ export const OutputsConfig = z.object({
   bundle_dir: z.string().default("releases"),
   languages: z.array(z.string().min(2)).min(1).default(["en"]),
   changelog_template: z.string().optional(),
-  post: z.prefault(z.object({ min_importance: Importance.default(4) }), {}),
+  /** The blog post, written when an item reaches `min_importance`. */
+  post: z.prefault(
+    z.object({ enabled: z.boolean().default(true), min_importance: Importance.default(4) }),
+    {},
+  ),
   social: z.prefault(
     z.object({
       channels: z.array(z.string()).default([]),
@@ -138,6 +142,11 @@ export const OutputsConfig = z.object({
     {},
   ),
   email: z.boolean().default(false),
+  /**
+   * One image per social post, the blog post and the newsletter, each at its platform's size.
+   * The template is the first `social.image_templates` entry, else the shipped feature card.
+   */
+  images: z.prefault(z.object({ enabled: z.boolean().default(true) }), {}),
   credits: z.prefault(
     z.object({
       release_body: z.boolean().default(true),

@@ -46,7 +46,7 @@ const PLATFORMS: Record<string, Platform> = {
   instagram: {
     handle: () => "Original post",
     avatar: "round",
-    crop: "1 / 1",
+    crop: "4 / 5",
     captionBelow: true,
     actions: ["Like", "Comment", "Share", "Save"],
   },
@@ -54,6 +54,13 @@ const PLATFORMS: Record<string, Platform> = {
     handle: () => "Just now",
     avatar: "round",
     actions: ["Like", "Comment", "Share"],
+  },
+  // A launch: the description under the name, the gallery image below it.
+  producthunt: {
+    handle: () => "Launching today",
+    avatar: "square",
+    crop: "127 / 76",
+    actions: ["Upvote", "Comment", "Share"],
   },
 };
 

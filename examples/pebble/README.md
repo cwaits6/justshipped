@@ -17,7 +17,7 @@ A complete setup for **Pebble**, an invented habit tracker (`example/pebble`, `h
 - [`changelog.md`](releases/2.0.0/changelog.md): the two features as items. The security fix appears only as "Security improvements."; the internal changes do not appear.
 - [`post.md`](releases/2.0.0/post.md), [`social/`](releases/2.0.0/social/), [`store/`](releases/2.0.0/store/), [`email.md`](releases/2.0.0/email.md): the same release for each place it is announced.
 - [`whats-new.json`](releases/2.0.0/whats-new.json) and [`feed.xml`](releases/2.0.0/feed.xml): for the site and the app.
-- [`images/`](releases/2.0.0/images/): one image per social post, drawn from the custom template in Pebble's colors, each with its sidecar.
+- [`images/`](releases/2.0.0/images/): one image per social post at its platform's size (LinkedIn 1200×627, Instagram 1080×1350, Bluesky and Mastodon 1200×675, Product Hunt 1270×760), plus a header for the blog post and the newsletter, all drawn from the custom template in Pebble's colors, each with its sidecar.
 
 The text was written by a fake model with canned replies, so the bundle is the same on every run and needs no key. A test (`scripts/pebble-example.test.ts`) generates it again on every test run and fails when it differs from these files. With a real model the wording would differ; the files and their shape would not.
 

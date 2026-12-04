@@ -8,14 +8,15 @@ A run writes one **release bundle**: a folder of plain files, `releases/<version
 | --- | --- | --- |
 | `release.json` | always | Every collected change with its classification and one-sentence reason, the items, the generic and security lines, the model and tokens used, your overrides, and a hash of each generated file. Schema: `release.schema.json` in `@justshipped/sdk/schemas`. |
 | `changelog.md` | always | The public changelog entry: items under New, Improved and Fixed, then the generic line and the security line. `outputs.changelog_template` swaps in your own layout. |
-| `post.md` | a model, and an item of at least `outputs.post.min_importance` | A longer post for an important release. It has no rules-only version. |
-| `social/<channel>.md` | `outputs.social.channels` | One post per channel, kept within the channel's limit: `x` 280, `bluesky` 300, `threads` 500, `mastodon` 500, `instagram` 2200, `linkedin` 3000. |
+| `post.md` | `outputs.post.enabled`, a model, and an item of at least `outputs.post.min_importance` | A longer post for an important release. It has no rules-only version. |
+| `social/<channel>.md` | `outputs.social.channels` | One post per channel, kept within the channel's limit: `x` 280, `bluesky` 300, `producthunt` 260, `threads` 500, `mastodon` 500, `instagram` 2200, `linkedin` 3000, `facebook` 63206. |
 | `store/app-store.txt`, `store/play.txt` | `outputs.store` | "What's New" text, within 4000 and 500 characters. |
 | `email.md` | `outputs.email` | A newsletter snippet. |
 | `whats-new.json` | `outputs.feed.json` | The release as JSON for an in-app "What's New" screen. Schema: `whats-new.schema.json`. |
 | `feed.xml` | `outputs.feed.rss` | An Atom feed of this release and the other bundles in the bundle folder, newest 20. |
-| `images/<template>-<n>.png` | social channels | One image per social post. |
-| `images/<template>-<n>.json` | social channels | The image's **sidecar**: the template and the text it was drawn from. |
+| `images/<template>-<channel>.png` | `outputs.images.enabled` and a social post | One image per social post, at its platform's size. |
+| `images/<template>-blog.png`, `images/<template>-newsletter.png` | `outputs.images.enabled` and the post or the email | The blog post's share image and the newsletter's header. |
+| `images/<template>-<name>.json` | the image beside it | The image's **sidecar**: the template, the size and the text it was drawn from. |
 | `published.json` | a publish | What each target made: links and ids. Not a generated file; a regeneration leaves it alone. |
 
 With rules only (`--no-ai`, or no key and no `model.provider` in the config), every enabled output except the post is still written, from the conventional commit descriptions.
@@ -43,7 +44,22 @@ A file an earlier run generated and the new run no longer produces (say you remo
 
 ## Images
 
-Each social post gets an image of the release's most important item, drawn from a template: the first entry of `outputs.social.image_templates`, else the built-in `feature-card`. Built-in templates are `feature-card`, `release-summary` and `screenshot-frame`. A custom template is a `.tsx` file in your repository that exports `meta` and a default function returning JSX; `justshipped init` writes one to start from, and [`examples/pebble/templates/streak-card.tsx`](../examples/pebble/templates/streak-card.tsx) is another. Colors, fonts and logo come from [`brand`](config.md#brand).
+Images are made by default (`outputs.images.enabled`). Each social post gets an image of the release's most important item at its platform's size, and the blog post and the newsletter each get a header when they are made:
+
+| Piece | Size | Shape |
+| --- | --- | --- |
+| X | 1600 × 900 | 16:9 |
+| Bluesky, Mastodon | 1200 × 675 | 16:9 |
+| LinkedIn | 1200 × 627 | 1.91:1 |
+| Facebook | 1200 × 630 | 1.91:1 |
+| Instagram, Threads | 1080 × 1350 | 4:5 portrait |
+| Product Hunt | 1270 × 760 | gallery |
+| Blog post | 1200 × 630 | share image |
+| Newsletter | 1200 × 600 | header |
+
+A channel of your own is drawn at the template's own size, else 1080 × 1080. The table lives in the core (`packages/core/src/outputs/sizes.ts`), with a source for each size.
+
+Every image is drawn from one template: the first entry of `outputs.social.image_templates`, else the built-in `feature-card`. A template gets the image's `width` and `height` and lays itself out for them; the built-in ones put the words beside a version panel on a wide image, stack them on a tall one, and lead with the words on a square. Built-in templates are `feature-card`, `release-summary` and `screenshot-frame`. A custom template is a `.tsx` file in your repository that exports `meta` and a default function returning JSX; `justshipped init` writes one to start from, and [`examples/pebble/templates/streak-card.tsx`](../examples/pebble/templates/streak-card.tsx) is another. Colors, fonts and logo come from [`brand`](config.md#brand).
 
 Templates cannot import modules, and a render never loads anything from the network: images inside a template must be data URLs.
 

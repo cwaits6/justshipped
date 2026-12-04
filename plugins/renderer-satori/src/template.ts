@@ -18,6 +18,9 @@ export interface TemplateBrand {
 export interface TemplateProps {
   fields: Record<string, string>;
   brand: TemplateBrand;
+  /** The size the image is drawn at, in pixels, so a template can lay itself out for it. */
+  width: number;
+  height: number;
 }
 
 const TemplateMeta = z.object({
