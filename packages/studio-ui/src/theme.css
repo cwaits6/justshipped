@@ -1,29 +1,151 @@
 /* SPDX-License-Identifier: Apache-2.0 */
-/* Colors from brand/BRAND.md. Every color in the app is one of these variables. */
+/*
+ * The studio's design tokens. Every color, size and depth in app.css is one of these.
+ * Light is a warm-neutral canvas with a dark ink rail; dark keeps the same system on ink.
+ * The accent (deep mint on light, mint on dark) marks the main action, selection and focus only.
+ */
 :root {
-  color-scheme: dark;
-  --bg: #101214;
-  --surface: #181b1f;
-  --border: #2c3137;
-  --control-border: #7a828b;
-  --text: #f5f6f7;
-  --muted: #b4bac1;
-  --accent: #3ee08f;
-  --on-accent: #101214;
-  --error: #ff8a80;
-  --warning: #ffc857;
+  color-scheme: light;
+
+  /* Neutrals */
+  --canvas: #f5f3ef;
+  --surface: #ffffff;
+  --surface-2: #faf9f6;
+  --sunken: #eeebe5;
+  --line: #e3dfd7;
+  --line-strong: #cfcac0;
+  --control-line: #8d877b;
+  --hover: #f4f1ec;
+  --text: #191b1d;
+  --muted: #5b5e5a;
+  --faint: #6b6e6a;
+
+  /* Accent: the main action, selection and focus */
+  --accent: #0a7f4a;
+  --accent-hover: #086b3e;
+  --on-accent: #ffffff;
+  --accent-text: #0a7f4a;
+  --accent-ring: rgba(10, 127, 74, 0.2);
+  --focus: #0a7f4a;
+  --selection: #cfe8d9;
+  --caret: #0a7f4a;
+  --scroll-thumb: #c4beb3;
+
+  /* The rail is ink in both themes */
+  --rail: #101214;
+  --rail-2: #1a1e21;
+  --rail-on: #23292d;
+  --rail-line: #262c30;
+  --rail-text: #c1c6cb;
+  --rail-muted: #9aa2a8;
+  --rail-strong: #f5f6f7;
+  --rail-mint: #3ee08f;
+
+  /* Status */
+  --ok-bg: #e5eee7;
+  --ok-text: #24503a;
+  --edited-bg: #e5edf8;
+  --edited-text: #23476e;
+  --look-bg: #fbefd6;
+  --look-text: #6f4500;
+  --error: #b3261e;
+
+  /* The proportion bar, darkest first */
+  --bar-1: #2b2f31;
+  --bar-2: #7b8084;
+  --bar-3: #b9bcbc;
+  --bar-4: #dedad2;
+
+  /* Platform previews */
+  --pv-frame: #efede8;
+  --pv-bg: #ffffff;
+  --pv-line: #e2dfd8;
+  --pv-soft: #f5f4f1;
+  --pv-text: #1d1d1d;
+  --pv-muted: #5e5e5e;
+  --badge-bg: rgba(16, 18, 20, 0.78);
+  --badge-text: #ffffff;
+
+  /* Type */
+  --font-ui: "Onest", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  --fs-xs: 12px;
+  --fs-sm: 13px;
+  --fs-md: 14px;
+  --fs-base: 15px;
+  --fs-lg: 17px;
+  --fs-xl: 26px;
+  --fs-2xl: 30px;
+
+  /* Space */
+  --s-1: 4px;
+  --s-2: 8px;
+  --s-3: 12px;
+  --s-4: 16px;
+  --s-5: 20px;
+  --s-6: 24px;
+  --s-7: 32px;
+  --s-8: 40px;
+
+  /* Shape and depth */
+  --r-sm: 8px;
+  --r: 10px;
+  --r-lg: 14px;
+  --r-pill: 999px;
+  --shadow: 0 1px 2px rgba(25, 27, 29, 0.05), 0 6px 20px -8px rgba(25, 27, 29, 0.12);
+  --shadow-pop: 0 18px 50px -12px rgba(25, 27, 29, 0.28);
 }
 
-[data-theme="light"] {
-  color-scheme: light;
-  --bg: #f5f6f7;
-  --surface: #ffffff;
-  --border: #d0d4d9;
-  --control-border: #6b737c;
-  --text: #101214;
-  --muted: #4a5158;
-  --accent: #0a7f4a;
-  --on-accent: #ffffff;
-  --error: #b3261e;
-  --warning: #8a5a00;
+[data-theme="dark"] {
+  color-scheme: dark;
+
+  --canvas: #121416;
+  --surface: #1a1d20;
+  --surface-2: #16191c;
+  --sunken: #0f1113;
+  --line: #2a2f33;
+  --line-strong: #3a4045;
+  --control-line: #6f777e;
+  --hover: #22272b;
+  --text: #eef0f1;
+  --muted: #a9b0b5;
+  --faint: #959da3;
+
+  --accent: #3ee08f;
+  --accent-hover: #66e8a6;
+  --on-accent: #0b0d0e;
+  --accent-text: #3ee08f;
+  --accent-ring: rgba(62, 224, 143, 0.22);
+  --focus: #3ee08f;
+  --selection: #1f4a33;
+  --caret: #3ee08f;
+  --scroll-thumb: #3a4045;
+
+  --rail: #0b0c0e;
+  --rail-2: #16191c;
+  --rail-on: #20252a;
+  --rail-line: #1f2428;
+
+  --ok-bg: #1b2d23;
+  --ok-text: #8fd9ad;
+  --edited-bg: #1c2836;
+  --edited-text: #a3c6ef;
+  --look-bg: #33280f;
+  --look-text: #f0c46a;
+  --error: #ff8a80;
+
+  --bar-1: #e6e8e9;
+  --bar-2: #9aa1a6;
+  --bar-3: #5b6267;
+  --bar-4: #33393d;
+
+  --pv-frame: #0f1113;
+  --pv-bg: #1e2226;
+  --pv-line: #30363b;
+  --pv-soft: #24292d;
+  --pv-text: #e8eaeb;
+  --pv-muted: #a3aaaf;
+
+  --shadow: 0 1px 2px rgba(0, 0, 0, 0.3), 0 6px 20px -8px rgba(0, 0, 0, 0.5);
+  --shadow-pop: 0 18px 50px -12px rgba(0, 0, 0, 0.65);
 }

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import { expect, test } from "vitest";
-import { channelLimit, countCharacters } from "./channels.js";
+import { channelLimit, channelName, countCharacters } from "./channels.js";
 
 test("characters are counted as a reader sees them", () => {
   expect(countCharacters("")).toBe(0);
@@ -16,4 +16,10 @@ test("limits are looked up by channel name in any case", () => {
   expect(channelLimit("X")).toBe(280);
   expect(channelLimit("bluesky")).toBe(300);
   expect(channelLimit("pebble-forum")).toBeUndefined();
+});
+
+test("channels are shown by their own names", () => {
+  expect(channelName("x")).toBe("X");
+  expect(channelName("LinkedIn")).toBe("LinkedIn");
+  expect(channelName("pebble-forum")).toBe("Pebble forum");
 });

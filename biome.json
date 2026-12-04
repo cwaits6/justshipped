@@ -12,7 +12,7 @@
       "!.release-please-manifest.json",
       "!plugins/renderer-satori/src/assets.generated.ts",
       "!.claude",
-      "!.impeccable"
+      "!**/.impeccable"
     ]
   },
   "formatter": { "enabled": true, "indentStyle": "space", "indentWidth": 2, "lineWidth": 100 },

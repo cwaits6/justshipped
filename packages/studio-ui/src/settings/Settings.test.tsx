@@ -46,7 +46,15 @@ const save = () => screen.getByRole("button", { name: "Save settings" });
 
 test("shows a section for the app, voice, brand, rules, model, and each configured plugin", async () => {
   await open();
-  for (const name of ["App", "Voice", "Brand", "Rules", "Model", "Sources", "Targets"]) {
+  for (const name of [
+    "App",
+    "Voice",
+    "Brand",
+    "Rules",
+    "Model",
+    "Where changes come from",
+    "Places to share",
+  ]) {
     expect(screen.getByRole("region", { name })).toBeTruthy();
   }
   expect(screen.getByRole<HTMLInputElement>("textbox", { name: "Site" }).value).toBe(
@@ -58,13 +66,15 @@ test("shows a section for the app, voice, brand, rules, model, and each configur
   expect(screen.getByRole<HTMLSelectElement>("combobox", { name: "Provider" }).value).toBe(
     "anthropic",
   );
-  const sources = within(screen.getByRole("region", { name: "Sources" }));
+  const sources = within(screen.getByRole("region", { name: "Where changes come from" }));
   expect(within(sources.getByRole("group", { name: "git" })).getByText(/has no form/)).toBeTruthy();
   const tickets = within(sources.getByRole("group", { name: "pebble-tickets" }));
   expect(tickets.getByRole<HTMLInputElement>("textbox", { name: "Project (required)" }).value).toBe(
     "pebble",
   );
-  expect(within(screen.getByRole("region", { name: "Targets" })).getByText(/None/)).toBeTruthy();
+  expect(
+    within(screen.getByRole("region", { name: "Places to share" })).getByText(/None/),
+  ).toBeTruthy();
 });
 
 test("env settings show names and a set or not set badge", async () => {
@@ -74,7 +84,7 @@ test("env settings show names and a set or not set badge", async () => {
     "PEBBLE_AI_KEY",
   );
   expect(model.getByText(/: set$/).textContent).toBe("PEBBLE_AI_KEY: set");
-  const sources = within(screen.getByRole("region", { name: "Sources" }));
+  const sources = within(screen.getByRole("region", { name: "Where changes come from" }));
   expect(sources.getByText(/: not set$/).textContent).toBe("PEBBLE_TICKETS_TOKEN: not set");
 });
 
@@ -145,7 +155,10 @@ test("a problem the server reports is shown at its field", async () => {
       { path: "outputs.languages", message: "Too small" },
     ]),
   );
-  await user.type(screen.getByRole("textbox", { name: "Audience" }), "People building habits");
+  await user.type(
+    screen.getByRole("textbox", { name: "Who reads the notes" }),
+    "People building habits",
+  );
   await user.click(save());
 
   const site = await screen.findByRole("textbox", { name: "Site" });
@@ -189,7 +202,7 @@ test("the form works from the keyboard", async () => {
   await user.tab();
   expect(document.activeElement).toBe(screen.getByRole("textbox", { name: "Site" }));
   await user.tab();
-  expect(document.activeElement).toBe(screen.getByRole("textbox", { name: "Audience" }));
+  expect(document.activeElement).toBe(screen.getByRole("textbox", { name: "Who reads the notes" }));
 
   // Every control is a tab stop, and the last one is Save.
   const controls = document.querySelectorAll("form input, form select, form textarea");
@@ -220,4 +233,20 @@ test("an unset model key name shows the provider's default name and its badge", 
   const model = within(screen.getByRole("region", { name: "Model" }));
   await user.clear(model.getByRole("textbox", { name: "Api key env" }));
   expect(model.getByText(/: not set$/).textContent).toBe("ANTHROPIC_API_KEY: not set");
+});
+
+test("brand colors have a color picker beside their hex text", async () => {
+  const user = await open();
+  const picker = screen.getByLabelText<HTMLInputElement>("Accent: pick a color");
+  expect(picker.type).toBe("color");
+  await user.type(screen.getByRole("textbox", { name: "Accent" }), "#3ee08f");
+  expect(picker.value).toBe("#3ee08f");
+  expect(screen.queryByText("A hex color.")).toBeNull();
+});
+
+test("the groups of readers can be edited in plain words", async () => {
+  await open();
+  const groups = screen.getByRole<HTMLTextAreaElement>("textbox", { name: "Groups of readers" });
+  expect(groups.value).toBe("public\ninternal");
+  expect(screen.queryByText("Audiences")).toBeNull();
 });

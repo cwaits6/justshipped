@@ -1,0 +1,230 @@
+// SPDX-License-Identifier: Apache-2.0
+// @vitest-environment jsdom
+import type { Config } from "@justshipped/sdk";
+import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import * as api from "../api.js";
+import { detail } from "../testing/fixtures.js";
+import { KitScreen } from "./KitScreen.js";
+
+vi.mock("../api.js");
+
+const announce = vi.fn();
+
+function renderKit(edited: ReadonlySet<string> = new Set(), files = detail().files) {
+  const { release } = detail();
+  render(
+    <KitScreen
+      version="1.4.0"
+      release={release}
+      files={files}
+      edited={edited}
+      published={false}
+      info={{ name: "Pebble", site: "https://pebble.example.com" }}
+      onShared={vi.fn()}
+      announce={announce}
+    />,
+  );
+}
+
+beforeEach(() => {
+  vi.mocked(api.zipUrl).mockReturnValue("api/bundles/1.4.0/zip");
+  vi.mocked(api.fileUrl).mockImplementation((_version, path) => `api/files/${path}`);
+});
+
+afterEach(() => {
+  cleanup();
+  vi.resetAllMocks();
+});
+
+const card = (name: string) => within(screen.getByRole("article", { name }));
+
+test("shows one card per output, each with its preview, status and actions", () => {
+  renderKit();
+  expect(screen.getByRole("heading", { name: "Pebble 1.4.0 launch kit", level: 1 })).toBeTruthy();
+  expect(screen.getByText("Made from 5 changes on Nov 30")).toBeTruthy();
+  const titles = screen.getAllByRole("heading", { level: 3 }).map((h) => h.textContent);
+  expect(titles).toEqual([
+    "X post",
+    "LinkedIn post",
+    "Blog post",
+    "Newsletter",
+    "Changelog",
+    "App Store",
+    "Google Play",
+    "Site feed",
+  ]);
+
+  const x = card("X post");
+  expect(x.getByText("Pebble 1.4.0 is out: rest days keep your streak alive.")).toBeTruthy();
+  expect(x.getByRole("img", { name: "Graphic for the X post" }).getAttribute("src")).toBe(
+    "api/files/en/images/x.png",
+  );
+  expect(x.getByText("Ready")).toBeTruthy();
+  expect(x.getByRole("link", { name: "Download image: X post" }).getAttribute("href")).toBe(
+    "api/files/en/images/x.png",
+  );
+  expect(x.getByRole("link", { name: "Refine: X post" }).getAttribute("href")).toBe(
+    "#/releases/1.4.0/refine/social-x",
+  );
+
+  expect(card("Blog post").getByText("Pebble 1.4.0: rest days")).toBeTruthy();
+  expect(card("App Store").getByText("41 of 4,000")).toBeTruthy();
+  // The feed is made from the notes: it has downloads and no refine.
+  const feed = card("Site feed");
+  expect(feed.getByRole("link", { name: "RSS" })).toBeTruthy();
+  expect(feed.queryByRole("link", { name: /Refine/ })).toBeNull();
+
+  expect(screen.getByRole("link", { name: /Download all/ }).getAttribute("href")).toBe(
+    "api/bundles/1.4.0/zip",
+  );
+});
+
+test("an edited piece says so, and one over its limit says why it needs a look", () => {
+  const files = { ...detail().files, "en/store/play.txt": "a".repeat(510) };
+  renderKit(new Set(["en/changelog.md"]), files);
+  expect(card("Changelog").getByText("Edited")).toBeTruthy();
+  const play = card("Google Play");
+  expect(play.getByText("Needs a look")).toBeTruthy();
+  expect(play.getByText("510 characters. Google Play allows 500.")).toBeTruthy();
+});
+
+test("the summary says what's in the release in plain words and links to the review", () => {
+  renderKit();
+  const summary = within(screen.getByRole("region", { name: "What's in this release" }));
+  expect(
+    summary.getByText(
+      (_, element) =>
+        element?.tagName === "P" &&
+        element.textContent ===
+          "What's in this release: 1 more in the notes, 1 bundled as “Bug fixes and performance improvements”, 1 covered by security improvements, 2 not mentioned.",
+    ),
+  ).toBeTruthy();
+  expect(summary.getByRole("link", { name: /Review/ }).getAttribute("href")).toBe(
+    "#/releases/1.4.0/review",
+  );
+});
+
+test("copy puts the piece's text on the clipboard", async () => {
+  const user = userEvent.setup();
+  renderKit();
+  await user.click(screen.getByRole("button", { name: "Copy text: LinkedIn post" }));
+  expect(await navigator.clipboard.readText()).toBe(
+    "Pebble 1.4.0 adds rest days and a weekly summary.",
+  );
+  expect(announce).toHaveBeenCalledWith("Copied the LinkedIn post.");
+});
+
+test("share lists each place with its plan, shares to the chosen ones and pushes", async () => {
+  const user = userEvent.setup();
+  vi.mocked(api.getConfig).mockResolvedValue({
+    targets: [
+      { plugin: "github-release" },
+      { plugin: "webhook", id: "site" },
+      { plugin: "typefully" },
+    ],
+  } as Config);
+  vi.mocked(api.getPlan).mockImplementation(async (_version, id) => ({
+    summary: `Plan for ${id}`,
+    actions: ["Update the Release body for v1.4.0"],
+  }));
+  vi.mocked(api.publish).mockResolvedValue({
+    links: [{ label: "Release v1.4.0", url: "https://pebble.example.com/releases/v1.4.0" }],
+    ids: {},
+  });
+  vi.mocked(api.push).mockResolvedValue({ commit: "abc1234" });
+  renderKit();
+
+  await user.click(screen.getByRole("button", { name: "Share…" }));
+  const dialog = within(screen.getByRole("dialog", { name: "Share Pebble 1.4.0" }));
+  expect(await dialog.findByText("Plan for github-release")).toBeTruthy();
+  expect(await dialog.findByText("Plan for site")).toBeTruthy();
+
+  // Each place says what sharing does there. Places that change what people see are marked
+  // Live and are not picked to start with; draft places are.
+  const release = dialog.getByRole<HTMLInputElement>("checkbox", { name: /^GitHub Release/ });
+  expect(release.checked).toBe(false);
+  expect(dialog.getByText(/Updates the Release's notes and zip\. Live at once/)).toBeTruthy();
+  expect(dialog.getByRole<HTMLInputElement>("checkbox", { name: /^Site/ }).checked).toBe(false);
+  const drafts = dialog.getByRole<HTMLInputElement>("checkbox", { name: /^Typefully/ });
+  expect(drafts.checked).toBe(true);
+  expect(dialog.getByText("Saves the posts as drafts. You publish them there.")).toBeTruthy();
+  expect(dialog.queryByText(/Nothing is posted live/)).toBeNull();
+
+  // Pick the Release, leave the scheduler out.
+  await user.click(release);
+  await user.click(drafts);
+  await user.click(dialog.getByRole("button", { name: "Share to 1 place" }));
+  expect(api.publish).toHaveBeenCalledTimes(1);
+  expect(api.publish).toHaveBeenCalledWith("1.4.0", "github-release");
+  const link = await dialog.findByRole("link", { name: "Release v1.4.0" });
+  expect(link.getAttribute("href")).toBe("https://pebble.example.com/releases/v1.4.0");
+
+  await user.click(dialog.getByRole("button", { name: "Push to release" }));
+  expect(api.push).toHaveBeenCalledWith("1.4.0");
+  expect(await dialog.findByText("abc1234")).toBeTruthy();
+
+  await user.keyboard("{Escape}");
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(document.activeElement).toBe(screen.getByRole("button", { name: "Share…" }));
+});
+
+test("while a share runs the box stays open and no place is published twice", async () => {
+  const user = userEvent.setup();
+  vi.mocked(api.getConfig).mockResolvedValue({ targets: [{ plugin: "typefully" }] } as Config);
+  vi.mocked(api.getPlan).mockResolvedValue({ summary: "Drafts", actions: [] });
+  let finish: (value: api.PublishResult) => void = () => {};
+  vi.mocked(api.publish).mockImplementation(
+    () =>
+      new Promise((resolve) => {
+        finish = resolve;
+      }),
+  );
+  renderKit();
+  const share = screen.getByRole("button", { name: "Share…" });
+  await user.click(share);
+  const dialog = within(screen.getByRole("dialog"));
+  await dialog.findByText("Drafts");
+  await user.click(dialog.getByRole("button", { name: "Share to 1 place" }));
+  expect(dialog.getByRole<HTMLButtonElement>("button", { name: "Close" }).disabled).toBe(true);
+  await user.keyboard("{Escape}");
+  await user.click(share);
+  expect(screen.getByRole("dialog")).toBeTruthy();
+  expect(dialog.getByRole<HTMLButtonElement>("button", { name: /^Share to|^Pick/ }).disabled).toBe(
+    true,
+  );
+  expect(api.publish).toHaveBeenCalledTimes(1);
+
+  finish({ links: [], ids: {} });
+  await waitFor(() =>
+    expect(dialog.getByRole<HTMLButtonElement>("button", { name: "Close" }).disabled).toBe(false),
+  );
+});
+
+test("share says so when the places cannot be loaded", async () => {
+  const user = userEvent.setup();
+  vi.mocked(api.getConfig).mockRejectedValue(new Error("config is unreadable"));
+  renderKit();
+  await user.click(screen.getByRole("button", { name: "Share…" }));
+  expect(
+    await screen.findByText("Could not load your places to share: config is unreadable"),
+  ).toBeTruthy();
+});
+
+test("the kit never shows the internal words", () => {
+  renderKit();
+  const text = document.body.textContent ?? "";
+  expect(text).not.toMatch(/\b(public|folded|internal|excluded|bundle|sidecar|target)\b/i);
+});
+
+test("each social medium has its own frame", () => {
+  renderKit();
+  const x = card("X post");
+  expect(x.getByText("@pebble · now")).toBeTruthy();
+  expect(x.getByText("Repost")).toBeTruthy();
+  const linkedin = card("LinkedIn post");
+  expect(linkedin.getByText("Company page · Now")).toBeTruthy();
+  expect(linkedin.getByText("Send")).toBeTruthy();
+  expect(linkedin.getByText("Up to 3,000 characters")).toBeTruthy();
+});

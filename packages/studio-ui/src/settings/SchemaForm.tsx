@@ -73,7 +73,7 @@ function FieldRow({ field, value, onChange, path, errors, envStatus }: FieldRowP
     );
   }
   if (field.kind === "unsupported") {
-    return <p className="hint">{label}: edit this setting in the config file.</p>;
+    return <p className="hint">{label}: change this in the settings file.</p>;
   }
 
   const envName =
@@ -156,6 +156,38 @@ function FieldRow({ field, value, onChange, path, errors, envStatus }: FieldRowP
       );
       break;
     default:
+      if (schema.format === "color") {
+        const colorShown =
+          typeof value === "string" && value !== ""
+            ? value
+            : typeof fallback === "string" && fallback !== ""
+              ? fallback
+              : undefined;
+        control = (
+          <span className="color-field" data-unset={colorShown === undefined ? "" : undefined}>
+            <input
+              type="color"
+              aria-label={`${label}: pick a color`}
+              title={colorShown === undefined ? "Not set" : undefined}
+              value={fullHex(colorShown ?? "#ffffff")}
+              onChange={(event) => onChange(event.target.value)}
+            />
+            <input
+              {...common}
+              type="text"
+              className="mono"
+              autoComplete="off"
+              spellCheck={false}
+              placeholder="#rrggbb"
+              value={typeof value === "string" ? value : ""}
+              onChange={(event) =>
+                onChange(event.target.value === "" ? undefined : event.target.value)
+              }
+            />
+          </span>
+        );
+        break;
+      }
       control = (
         <input
           {...common}
@@ -193,6 +225,15 @@ function FieldRow({ field, value, onChange, path, errors, envStatus }: FieldRowP
       )}
     </div>
   );
+}
+
+/** A hex color as the color picker takes it (`#rrggbb`); grey when unset or not a color. */
+function fullHex(value: unknown): string {
+  if (typeof value !== "string") return "#808080";
+  const short = /^#([0-9a-f])([0-9a-f])([0-9a-f])$/i.exec(value);
+  if (short)
+    return `#${short[1]}${short[1]}${short[2]}${short[2]}${short[3]}${short[3]}`.toLowerCase();
+  return /^#[0-9a-f]{6}$/i.test(value) ? value.toLowerCase() : "#808080";
 }
 
 function EnvBadge({ name, status }: { name: string; status: boolean | undefined }) {

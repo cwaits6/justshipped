@@ -1,0 +1,75 @@
+// SPDX-License-Identifier: Apache-2.0
+import { expect, test } from "vitest";
+import { detail, release } from "../testing/fixtures.js";
+import { editedPaths, pieceStatus, piecesOf, sidecarOf } from "./pieces.js";
+
+test("one piece per output the release has, social posts first", () => {
+  const pieces = piecesOf(release());
+  expect(pieces.map((piece) => piece.id)).toEqual([
+    "social-x",
+    "social-linkedin",
+    "post",
+    "email",
+    "changelog",
+    "app-store",
+    "play",
+    "feed",
+  ]);
+  const x = pieces[0];
+  expect(x).toMatchObject({
+    title: "X post",
+    path: "en/social/x.md",
+    images: ["en/images/x.png"],
+    limit: 280,
+    rewrite: "social:x",
+  });
+  expect(pieces.find((piece) => piece.id === "play")).toMatchObject({
+    limit: 500,
+    rewrite: "store:play",
+  });
+  expect(pieces.find((piece) => piece.id === "feed")).toMatchObject({
+    downloads: ["en/feed.xml", "en/whats-new.json"],
+  });
+  expect(pieces.find((piece) => piece.id === "feed")?.path).toBeUndefined();
+});
+
+test("a release with only a changelog has one piece", () => {
+  const bundle = release();
+  bundle.outputs = { changelog: { path: "changelog.md" }, social: [], images: [] };
+  expect(piecesOf(bundle).map((piece) => piece.id)).toEqual(["changelog"]);
+});
+
+test("status: over the limit or empty needs a look, a kept edit is edited", () => {
+  const [x] = piecesOf(release());
+  if (!x) throw new Error("no X piece");
+  expect(pieceStatus(x, "Short and sweet.", new Set())).toEqual({ status: "ready" });
+  expect(pieceStatus(x, "a".repeat(300), new Set())).toEqual({
+    status: "look",
+    note: "300 characters. X allows 280.",
+  });
+  expect(pieceStatus(x, "  ", new Set()).status).toBe("look");
+  expect(pieceStatus(x, "Short.", new Set(["en/social/x.md"])).status).toBe("edited");
+  // Changing the words on its image counts as an edit too.
+  expect(pieceStatus(x, "Short.", new Set([sidecarOf("en/images/x.png")])).status).toBe("edited");
+});
+
+test("a text edit kept in the release, or a file that no longer matches its hash, is edited", async () => {
+  const { release: bundle, files } = detail();
+  bundle.overrides = [{ kind: "text", target: "en/Changelog.md", value: "x" }];
+  const text = files["en/social/x.md"] ?? "";
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
+  const hash = [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("");
+  bundle.fileHashes = {
+    "en/social/x.md": hash,
+    "en/social/linkedin.md": "0".repeat(64),
+  };
+  const edited = await editedPaths(bundle, files);
+  expect([...edited].sort()).toEqual(["en/changelog.md", "en/social/linkedin.md"]);
+});
+
+test("each social piece says its platform's limit and its image size", () => {
+  const { release: bundle, files } = detail();
+  const [x, linkedin] = piecesOf(bundle, files);
+  expect(x?.meta).toBe("Up to 280 characters and a 1080×1080 image");
+  expect(linkedin?.meta).toBe("Up to 3,000 characters");
+});

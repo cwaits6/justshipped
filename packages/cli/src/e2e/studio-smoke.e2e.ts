@@ -11,7 +11,6 @@ import { type Browser, chromium } from "playwright";
 import { afterAll, beforeAll, expect, it } from "vitest";
 
 const CLI = fileURLToPath(new URL("../../dist/justshipped.js", import.meta.url));
-const TITLE = "feat: add a weekly habit summary";
 
 let repo: FixtureRepo;
 let studio: ChildProcess | undefined;
@@ -54,18 +53,22 @@ function startStudio(): Promise<string> {
   });
 }
 
-it("moves a card in the browser, and the override lands in release.json", async () => {
+it("moves a change on the review in the browser, and the override lands in release.json", async () => {
   const url = await startStudio();
   browser = await chromium.launch();
   const page = await browser.newPage();
+  // The earlier sorting route leads to the review.
   await page.goto(`${url}#/releases/1.1.0/sorting`);
 
-  const card = page.locator("li.card", { hasText: TITLE });
-  const changeId = await card.getAttribute("data-change-id");
+  // The review names a change in plain words, without its commit prefix.
+  const row = page.locator("li.change", { hasText: /weekly habit summary/i });
+  const changeId = await row.getAttribute("data-change-id");
   expect(changeId).toBeTruthy();
-  // The keyboard control: the card starts in Public, and Right moves it to Folded.
-  await card.locator("button.handle").focus();
-  await page.keyboard.press("ArrowRight");
+  // Keyboard only: open the row's move choices and put it with the small fixes.
+  await row.getByRole("button", { name: /^Move/ }).focus();
+  await page.keyboard.press("Enter");
+  await row.getByRole("button", { name: "Put it with the small fixes" }).focus();
+  await page.keyboard.press("Enter");
 
   const overrides = async () =>
     JSON.parse(await readFile(join(repo.dir, "releases", "1.1.0", "release.json"), "utf8"))

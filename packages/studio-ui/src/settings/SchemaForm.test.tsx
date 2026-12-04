@@ -67,7 +67,7 @@ test("every kind of field shows its value under its label", () => {
   expect(
     retry.getByRole<HTMLInputElement>("spinbutton", { name: "Attempts (required)" }).value,
   ).toBe("2");
-  expect(screen.getByText("Mapping: edit this setting in the config file.")).toBeTruthy();
+  expect(screen.getByText("Mapping: change this in the settings file.")).toBeTruthy();
 });
 
 test("editing each kind of field gives back the edited settings", async () => {

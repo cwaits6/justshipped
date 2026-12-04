@@ -143,7 +143,7 @@ jobs:
       - run: bun run build
       - run: bunx playwright install --with-deps chromium
         working-directory: packages/cli
-      # Opens the studio from the built CLI in Chromium, moves a card, reads release.json.
+      # Opens the studio from the built CLI in Chromium, moves a change on the review, reads release.json.
       - run: node node_modules/vitest/vitest.mjs run --config packages/cli/src/e2e/vitest.config.ts
 
   screenshot-capture:

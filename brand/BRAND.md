@@ -36,7 +36,7 @@ The palette is called **Terminal**: near-black, off-white and mint. This is the 
 
 Contrast: Paper on Ink 17.3:1, Mint on Ink 11.0:1, Deep mint on white 5.1:1. Never put Mint text on a white or Paper background (1.7:1).
 
-Dark is the default look: Ink background, Paper text, Mint accent. Use the light version where a light page is expected, such as docs.
+Dark is the default look: Ink background, Paper text, Mint accent. Use the light version where a light page is expected, such as docs. The studio is the exception: it opens light (a warm off-white canvas with an Ink rail carrying the mark) so a person's own branded content leads, and keeps a dark theme on the same tokens.
 
 Use the accent sparingly: one or two things per screen or image. Success states can use Mint. Errors and warnings use the usual red and amber, not a brand color.
 
@@ -44,7 +44,8 @@ Use the accent sparingly: one or two things per screen or image. Success states 
 
 - **JetBrains Mono**, Bold (700), for the logo and for headings, commands and code. Regular (400) for code blocks.
 - **Inter** for body text and the web app's interface.
-- Both are free under the SIL Open Font License, and both are on Google Fonts. Fallbacks: `ui-monospace, SFMono-Regular, Menlo, monospace` and `system-ui, sans-serif`.
+- **Onest** for the studio's interface (the local web app), replacing Inter there. Inter stays for the docs and the default image templates.
+- All three are free under the SIL Open Font License, and all are on Google Fonts. Fallbacks: `ui-monospace, SFMono-Regular, Menlo, monospace` and `system-ui, sans-serif`.
 
 ## Voice
 

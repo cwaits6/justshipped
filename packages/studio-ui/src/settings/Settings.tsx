@@ -35,15 +35,19 @@ const group = (title: string, properties: Record<string, JsonSchema>, required?:
 });
 
 const HEX = "^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$";
-const color = (title: string) => text(title, { pattern: HEX, description: "A hex color." });
+const color = (title: string) => text(title, { pattern: HEX, format: "color" });
 const font = (title: string) =>
   group(title, { file: text("Font file"), name: text("Font name") }, ["file", "name"]);
 
 const APP: JsonSchema = group("App", {
   name: text("App name", { minLength: 1 }),
   site: text("Site", { format: "uri" }),
-  audience: text("Audience", { description: "Who reads the notes." }),
-  audiences: lines("Audiences", { minItems: 1 }),
+  audience: text("Who reads the notes", { description: "A sentence or two about them." }),
+  audiences: lines("Groups of readers", {
+    minItems: 1,
+    description:
+      "One per line. Changes for the group named “public” go in the notes; add your own groups, such as admins, to sort changes for them.",
+  }),
 });
 
 const VOICE: JsonSchema = group("Voice", {
@@ -61,22 +65,22 @@ const BRAND: JsonSchema = group("Brand", {
     paper: color("Paper (text)"),
   }),
   fonts: group("Fonts", { heading: font("Heading font"), body: font("Body font") }),
-  logo: text("Logo", { description: "Path to the logo file in the repository." }),
+  logo: text("Logo", { description: "Where the logo file is in your project." }),
 });
 
 const RULES: JsonSchema = group("Rules", {
-  internal_commit_types: lines("Internal commit types"),
-  internal_paths: lines("Internal paths"),
-  internal_authors: lines("Internal authors"),
+  internal_commit_types: lines("Commit types kept out of the notes"),
+  internal_paths: lines("Folders kept out of the notes"),
+  internal_authors: lines("Authors kept out of the notes"),
   labels: group("Labels", {
-    public: text("Public label"),
-    skip: text("Skip label"),
-    embargo: text("Embargo label"),
-    security: text("Security label"),
+    public: text("Label that lists a change"),
+    skip: text("Label that leaves a change out"),
+    embargo: text("Label that holds a change back"),
+    security: text("Label for security fixes"),
   }),
   security: group("Security", {
-    paths: lines("Security paths"),
-    line: text("Security line"),
+    paths: lines("Folders with security code"),
+    line: text("Line that covers security fixes"),
   }),
   min_public_importance: {
     type: "integer",
@@ -84,7 +88,7 @@ const RULES: JsonSchema = group("Rules", {
     minimum: 1,
     maximum: 5,
   },
-  generic_line: text("Line for everything else"),
+  generic_line: text("Line that covers small fixes"),
 });
 
 const PROVIDERS = ["anthropic", "openai", "google", "openrouter", "ollama", "claude-code"];
@@ -129,8 +133,8 @@ function modelSchema(provider: unknown, plugins: PluginInfo[]): JsonSchema {
 
 const SECTIONS = ["app", "voice", "brand", "model", "rules"] as const;
 const LISTS = [
-  { key: "sources", kind: "source", title: "Sources" },
-  { key: "targets", kind: "target", title: "Targets" },
+  { key: "sources", kind: "source", title: "Where changes come from" },
+  { key: "targets", kind: "target", title: "Places to share" },
 ] as const;
 const GLOSSARY = "voice.glossary";
 
@@ -184,7 +188,15 @@ interface Loaded {
   env: Record<string, boolean>;
 }
 
-export function Settings({ announce }: { announce: Announce }) {
+interface SettingsProps {
+  announce: Announce;
+  /** A section to scroll to once the settings are loaded, such as `brand`. */
+  section?: string;
+  /** Called with the config as it is after a save, so the rest of the studio can follow. */
+  onSaved?: (config: Config) => void;
+}
+
+export function Settings({ announce, section: focusSection, onSaved }: SettingsProps) {
   const [loaded, setLoaded] = useState<Loaded>();
   const [loadError, setLoadError] = useState<string>();
   const [draft, setDraft] = useState<Plain>({});
@@ -210,6 +222,12 @@ export function Settings({ announce }: { announce: Announce }) {
   useEffect(() => {
     void load();
   }, [load]);
+
+  const ready = loaded !== undefined;
+  useEffect(() => {
+    if (!ready || focusSection === undefined) return;
+    document.getElementById(`settings-${focusSection}`)?.scrollIntoView?.({ block: "start" });
+  }, [ready, focusSection]);
 
   // After the messages are on the page, so the first field marked invalid can be found.
   useEffect(() => {
@@ -292,6 +310,7 @@ export function Settings({ announce }: { announce: Announce }) {
       const env = await getEnvStatus().catch(() => loaded.env);
       setLoaded({ ...loaded, config, env });
       setDraft(draftOf(config));
+      onSaved?.(config);
       announce("Settings saved.");
     } catch (caught) {
       fail(caught instanceof ApiError ? caught.issues : [], errorMessage(caught));
@@ -302,7 +321,7 @@ export function Settings({ announce }: { announce: Announce }) {
 
   if (!loaded) {
     return (
-      <>
+      <div className="page settings">
         <h1>Settings</h1>
         {loadError ? (
           <p className="error">
@@ -314,7 +333,7 @@ export function Settings({ announce }: { announce: Announce }) {
         ) : (
           <p>Loading…</p>
         )}
-      </>
+      </div>
     );
   }
 
@@ -333,9 +352,9 @@ export function Settings({ announce }: { announce: Announce }) {
   const glossaryError = errors[GLOSSARY];
 
   return (
-    <form ref={form} className="settings" noValidate onSubmit={(event) => void save(event)}>
+    <form ref={form} className="page settings" noValidate onSubmit={(event) => void save(event)}>
       <h1>Settings</h1>
-      <p className="hint">Saved to the config file in the repository.</p>
+      <p className="sub">Saved in your project's settings file.</p>
       {summary.length > 0 && (
         <div role="alert" className="error">
           {summary.map((line) => (
@@ -400,7 +419,7 @@ export function Settings({ announce }: { announce: Announce }) {
         return (
           <section key={key} aria-labelledby={`settings-${key}`}>
             <h2 id={`settings-${key}`}>{title}</h2>
-            {list.length === 0 && <p className="empty">None in the config file.</p>}
+            {list.length === 0 && <p className="empty">None yet.</p>}
             {list.map((entry, index) => {
               const schema = schemaFor(kind, entry);
               const name = `${String(entry.plugin)}${entry.id ? ` (${String(entry.id)})` : ""}`;
@@ -431,7 +450,7 @@ export function Settings({ announce }: { announce: Announce }) {
                     />
                   ) : (
                     <p className="hint">
-                      This plugin has no form. Edit its settings in the config file.
+                      This one has no form here. Change it in the settings file.
                     </p>
                   )}
                 </fieldset>
@@ -441,7 +460,7 @@ export function Settings({ announce }: { announce: Announce }) {
         );
       })}
 
-      <p>
+      <p className="settings-save">
         <button type="submit" className="primary" disabled={saving}>
           {saving ? "Saving…" : "Save settings"}
         </button>
