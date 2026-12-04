@@ -14,6 +14,7 @@ describe("TokenBudget", () => {
       group: { input: 0, output: 0 },
       write: { input: 300, output: 125 },
       rewrite: { input: 0, output: 0 },
+      art: { input: 0, output: 0 },
     });
     expect(budget.totals()).toEqual({ input: 450, output: 150 });
     expect(budget.remaining()).toBe(400);

@@ -141,6 +141,46 @@ function respond(req: ModelRequest<unknown>): FakeReply {
       },
     };
   }
+  if (first.startsWith("Propose")) {
+    // The art director: Pebble's own card, a bold poster and a quiet spotlight for every image.
+    type PromptImage = { id: string; shape: string };
+    type PromptArtItem = { id: string; title: string; summary: string };
+    const [lead, next] = block<PromptArtItem[]>(req.prompt, "items");
+    if (lead === undefined) throw new Error("The art prompt lists no items");
+    return {
+      object: {
+        images: block<PromptImage[]>(req.prompt, "images").map((image) => ({
+          image: image.id,
+          variations: [
+            {
+              template: "templates/streak-card.tsx",
+              variant: "",
+              headline: lead.title,
+              subline: image.shape === "tall" ? "" : lead.summary,
+              item: lead.id,
+              emphasis: "quiet",
+            },
+            {
+              template: "feature-card",
+              variant: "poster",
+              headline: "Your streaks level up",
+              subline: "Points became levels. Keep going.",
+              item: lead.id,
+              emphasis: "bold",
+            },
+            {
+              template: "release-summary",
+              variant: "spotlight",
+              headline: next?.title ?? lead.title,
+              subline: next?.summary ?? "",
+              item: next?.id ?? lead.id,
+              emphasis: "quiet",
+            },
+          ],
+        })),
+      },
+    };
+  }
   const text = OUTPUTS[first];
   if (text === undefined) throw new Error(`No canned reply for "${first}"`);
   return { text };

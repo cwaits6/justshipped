@@ -2,11 +2,50 @@
   "template": "templates/streak-card.tsx",
   "fields": {
     "title": "Streak levels",
-    "summary": "Keep a habit going and it levels up. Streak levels replace habit points, and the points you already earned became levels.",
+    "summary": "",
     "version": "2.0.0",
     "app": "Pebble"
   },
   "width": 1080,
   "height": 1350,
-  "brandHash": "1dcb0cd161b2b2b8540afa210aa18002f91b66dd2bb08ac2dc7edaebc8eb89c3"
+  "brandHash": "1dcb0cd161b2b2b8540afa210aa18002f91b66dd2bb08ac2dc7edaebc8eb89c3",
+  "variation": 0,
+  "variations": [
+    {
+      "template": "templates/streak-card.tsx",
+      "fields": {
+        "title": "Streak levels",
+        "summary": "",
+        "version": "2.0.0",
+        "app": "Pebble"
+      },
+      "itemId": "item:commit:d845d6591fec1b24782df2ba099f51c657417a23"
+    },
+    {
+      "template": "feature-card",
+      "fields": {
+        "title": "Your streaks level up",
+        "summary": "Points became levels. Keep going.",
+        "version": "2.0.0",
+        "app": "Pebble",
+        "variant": "poster",
+        "emphasis": "bold"
+      },
+      "itemId": "item:commit:d845d6591fec1b24782df2ba099f51c657417a23"
+    },
+    {
+      "template": "release-summary",
+      "fields": {
+        "title": "Notes on check-ins",
+        "summary": "Add a short note when you check in, so you remember how the day went.",
+        "version": "2.0.0",
+        "app": "Pebble",
+        "item1": "Notes on check-ins",
+        "item2": "Streak levels",
+        "variant": "spotlight",
+        "emphasis": "quiet"
+      },
+      "itemId": "item:commit:597f7040f78996e36636411c0c6f0c5823da7e29"
+    }
+  ]
 }

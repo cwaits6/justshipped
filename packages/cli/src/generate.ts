@@ -58,7 +58,7 @@ export interface Row {
 type Change = GenerateResult["bundle"]["changes"][number];
 type Item = GenerateResult["bundle"]["items"][number];
 
-const STAGES = ["classify", "group", "write", "rewrite"] as const;
+const STAGES = ["classify", "group", "write", "rewrite", "art"] as const;
 
 const OPTIONS = {
   from: { type: "string" },

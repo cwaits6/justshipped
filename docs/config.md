@@ -242,6 +242,7 @@ Which files a bundle holds. See [Outputs](outputs.md) for each file.
 | `outputs.email` | boolean | `false` | |
 | `outputs.images` | object | | |
 | `outputs.images.enabled` | boolean | `true` | |
+| `outputs.images.variations` | integer | `3` | 1 to 6 |
 | `outputs.credits` | object | | |
 | `outputs.credits.release_body` | boolean | `true` | |
 | `outputs.credits.changelog` | boolean | `false` | |

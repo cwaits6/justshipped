@@ -13,8 +13,11 @@ import {
 } from "@justshipped/sdk";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { z } from "zod";
+import { TokenBudget } from "../ai/budget";
 import { readBundle, writeBundle } from "../bundle";
+import { fakeModel } from "../testing/fake-model";
 import {
+  chosenItemId,
   planVisuals,
   renderBundle,
   renderPlanned,
@@ -77,6 +80,8 @@ describe("planVisuals", () => {
     const { plugin } = fakeRenderer();
     const planned = await planVisuals({
       ...base,
+      // One design per image: variations off, as before they existed.
+      config: Config.parse({ app: { name: "Pebble" }, outputs: { images: { variations: 1 } } }),
       renderer: { plugin, size: () => ({ width: 1200, height: 675, responsive: true }) },
       warn: (message) => warnings.push(message),
     });
@@ -95,6 +100,7 @@ describe("planVisuals", () => {
         owner: { kind: "social", channel: "x" },
         itemId: "b",
         job: x,
+        variations: [],
       },
       {
         path: "images/feature-card-bluesky.png",
@@ -102,6 +108,7 @@ describe("planVisuals", () => {
         owner: { kind: "social", channel: "bluesky" },
         itemId: "b",
         job: bluesky,
+        variations: [],
       },
     ]);
     expect(JSON.parse(planned.sidecars["images/feature-card-x.json"] as string)).toEqual(x);
@@ -307,7 +314,121 @@ describe("planVisuals", () => {
     expect(await planVisuals({ ...base, items: [], renderer: { plugin }, warn })).toEqual(none);
     expect(warnings).toHaveLength(1);
   });
+
+  it("asks the model once for every image's designs and keeps them in the sidecar", async () => {
+    const { plugin } = fakeRenderer();
+    const metas: Record<string, object> = {
+      "feature-card": { variants: ["panel", "poster"], fields: ["title"] },
+      "release-summary": { variants: ["list"], fields: ["item1", "title"] },
+    };
+    const model = fakeModel((req) => ({
+      object: {
+        images: block<{ id: string }[]>(req.prompt, "images").map((image) => ({
+          image: image.id,
+          variations: [
+            {
+              template: "release-summary",
+              variant: "list",
+              headline: "Three new things",
+              subline: "",
+              item: "item-3",
+              emphasis: "bold",
+            },
+            {
+              template: "feature-card",
+              variant: "poster",
+              headline: "Widgets",
+              subline: "On your home screen.",
+              item: "item-3",
+              emphasis: "quiet",
+            },
+          ],
+        })),
+      },
+    }));
+    const budget = new TokenBudget();
+    const planned = await planVisuals({
+      ...base,
+      renderer: {
+        plugin,
+        size: (template) => ({ width: 1080, height: 1080, responsive: true, ...metas[template] }),
+      },
+      art: { session: () => ({ plugin: model, settings: {}, ctx, budget }), model: "m" },
+      warn() {},
+    });
+    expect(model.calls).toHaveLength(1);
+    expect(budget.byStage().art.output).toBeGreaterThan(0);
+    const [x] = planned.images;
+    // The model's first design is the one drawn; the third comes from the rules.
+    expect(x?.job).toEqual({
+      template: "release-summary",
+      fields: {
+        title: "Three new things",
+        summary: "",
+        version: "1.2.0",
+        app: "Pebble",
+        item1: "Widgets",
+        item2: "Streak reminders",
+        item3: "Dark mode",
+        variant: "list",
+        emphasis: "bold",
+      },
+      width: 1600,
+      height: 900,
+    });
+    expect(x?.itemId).toBe("c");
+    expect(x?.variations.map((variation) => variation.template)).toEqual([
+      "release-summary",
+      "feature-card",
+      "feature-card",
+    ]);
+    const sidecar = JSON.parse(planned.sidecars["images/feature-card-x.json"] as string);
+    expect(sidecar).toMatchObject({ template: "release-summary", variation: 0 });
+    expect(sidecar.variations).toEqual(x?.variations);
+  });
 });
+
+describe("variations off and kept designs", () => {
+  it("never asks for the model session when variations are off", async () => {
+    const { plugin } = fakeRenderer();
+    let asked = 0;
+    const planned = await planVisuals({
+      ...base,
+      config: Config.parse({ app: { name: "Pebble" }, outputs: { images: { variations: 1 } } }),
+      renderer: { plugin, size: () => ({ width: 1080, height: 1080, responsive: true }) },
+      art: {
+        session: () => {
+          asked++;
+          return undefined;
+        },
+        model: "m",
+      },
+      warn() {},
+    });
+    expect(asked).toBe(0);
+    expect(planned.images.every((image) => image.variations.length === 0)).toBe(true);
+  });
+
+  it("reads the item a kept sidecar's design in use features", () => {
+    const known = new Set(["a", "b"]);
+    const text = (variation: unknown, itemId: unknown) =>
+      JSON.stringify({ variation, variations: [{ itemId: "a" }, { itemId }] });
+    expect(chosenItemId(text(1, "b"), "a", known)).toBe("b");
+    // An item the release does not have, a bad index or no designs: the planned one.
+    expect(chosenItemId(text(1, "zzz"), "a", known)).toBe("a");
+    expect(chosenItemId(text(5, "b"), "a", known)).toBe("a");
+    expect(chosenItemId("{}", "a", known)).toBe("a");
+    expect(chosenItemId("not json", "a", known)).toBe("a");
+    expect(chosenItemId(undefined, "a", known)).toBe("a");
+  });
+});
+
+/** The JSON inside one data block of a prompt. */
+function block<T>(prompt: string, name: string): T {
+  const start = prompt.indexOf(`<data name="${name}">`);
+  const end = prompt.indexOf("</data>", start);
+  return JSON.parse(prompt.slice(prompt.indexOf("\n", start) + 1, end)) as T;
+}
 
 describe("renderPlanned", () => {
   it("draws from the sidecar text as it will be written, and leaves out an image that fails", async () => {

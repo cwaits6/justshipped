@@ -101,5 +101,8 @@ test("the accent is used only for the main action, selection and focus", () => {
     'input[type="checkbox"]',
     '.seg button[aria-pressed="true"]',
     ".rewrite-bar.pending",
+    // The chosen image design (selection) and the one the keyboard is on (focus).
+    ".design input:checked + .design-thumb",
+    ".design input:focus-visible + .design-thumb",
   ]);
 });

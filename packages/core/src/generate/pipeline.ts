@@ -58,6 +58,7 @@ import { type Origin, originAddress, originRemote, repoFromEnv } from "./origin"
 import { assignScreenshots, captureScreenshots } from "./screenshots";
 import { readChangelogTemplate } from "./template";
 import {
+  chosenItemId,
   type PlannedImage,
   planVisuals,
   renderPlanned,
@@ -340,13 +341,20 @@ export async function generate(options: GenerateOptions): Promise<GenerateResult
     email: Object.hasOwn(written.texts, EMAIL),
     previous: previous?.outputs,
     renderer: options.renderer,
+    // One art-direction call for every image, on the write model, while there is budget.
+    ...(model === undefined ? {} : { art: { session: () => liveSession(), model: model.write } }),
     cwd,
     warn: options.warn,
   });
   Object.assign(generated, visuals.sidecars);
   const { files: texts, kept } = applyTextOverrides(dir, generated, overrides);
   const files: Record<string, string | Uint8Array<ArrayBuffer>> = { ...texts };
-  let images = visuals.images;
+  // A kept sidecar may draw another design than the first, featuring another item.
+  const listedIds = new Set(written.shownItems.map((item) => item.id));
+  let images = visuals.images.map((image) => ({
+    ...image,
+    itemId: chosenItemId(texts[image.sidecarPath], image.itemId, listedIds) ?? image.itemId,
+  }));
   if (options.renderer !== undefined && images.length > 0) {
     if (options.dryRun) {
       // Nothing is drawn: the names stand in for the files a real run writes.
@@ -609,7 +617,7 @@ function costOf(
   let total = 0;
   for (const [id, usage] of [
     [model.classify, sum(byStage.classify, byStage.group)],
-    [model.write, sum(byStage.write, byStage.rewrite)],
+    [model.write, sum(sum(byStage.write, byStage.rewrite), byStage.art)],
   ] as const) {
     if (usage.input + usage.output === 0) continue;
     const cost = estimateCost(model.provider, id, usage);

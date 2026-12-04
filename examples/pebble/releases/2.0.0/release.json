@@ -20,8 +20,8 @@
     "classify": "claude-haiku-5-5",
     "write": "claude-sonnet-5-5",
     "tokens": {
-      "input": 5780,
-      "output": 726
+      "input": 6323,
+      "output": 1835
     }
   },
   "changes": [
@@ -410,15 +410,15 @@
     "email.md": "a34b8e02b39780477f92ba9fad3c1faa7d6a0ed61cfa752ba8f121140a28b82c",
     "whats-new.json": "3c9697a44d46159edffa5d00731752a6ba779f8400a9748e71d1731c2c742af5",
     "feed.xml": "9583fcd6d908a1286364d14e8dc022f4152003c717dc29953572b3736ae17915",
-    "images/streak-card-linkedin.json": "0b67515dd389ea5da3797415cc1b38dfc8635bd3db0a5e5e9432aae9faf82f6e",
-    "images/streak-card-instagram.json": "82df13cbc16b1b33b8f36aec8020be1fdfb3b826cde1541f8e8c2ed5b5de97a8",
-    "images/streak-card-bluesky.json": "86f2c0ff62c202cd5b6161092ba57055465af3dbe03d09f310fe6152ff32a7c1",
-    "images/streak-card-mastodon.json": "86f2c0ff62c202cd5b6161092ba57055465af3dbe03d09f310fe6152ff32a7c1",
-    "images/streak-card-producthunt.json": "de1ec0659d9b3e80239bcad875e1d6b4d885b3d6badd73a393389b2cc915ba75",
-    "images/streak-card-blog.json": "9d5eae0706eba6af3a745e971e00cd9693cf176310166881407a24e890a18607",
-    "images/streak-card-newsletter.json": "54eae60197872886753a1df0feaa42a5e4fc44e93c9b524d57b72a1f6fd1d7e3",
+    "images/streak-card-linkedin.json": "5f8b77bc490a3ec3cc7e3fe58ebb73ce88f9e653d19e2ffeea3a6244206dd66c",
+    "images/streak-card-instagram.json": "e8464427fd140daa6062aa0bcd09802779064fe9fd1f67e54625cbf94c24f0bd",
+    "images/streak-card-bluesky.json": "54edb61c741a8981d43869e2fecac62ad14e838c9cb48f427872108ed31d2357",
+    "images/streak-card-mastodon.json": "54edb61c741a8981d43869e2fecac62ad14e838c9cb48f427872108ed31d2357",
+    "images/streak-card-producthunt.json": "b29016dfb55339cca4ecb28e2a5880fa078b170601068bd9a85eb0c0cf5af82a",
+    "images/streak-card-blog.json": "2eccc0df4ceae9c01b710681c4979b3f415a1bb68e494a0b961af7e7dc4925cc",
+    "images/streak-card-newsletter.json": "312ad27d536b860d70ffcfaa7170551a638f09b39f1cf24d25de756ade4e2d36",
     "images/streak-card-linkedin.png": "08b8496b148675150f539fbb491c2362de2037ce96c163849cc9eadfc2a5f65a",
-    "images/streak-card-instagram.png": "ce9869f65a8b9de9ec5b5b044e76b9048ce25c6a55ee5e05d69e528683473522",
+    "images/streak-card-instagram.png": "fa2145ba3cc4084aafe3d3abe64890b583c3f3a96c1a4d26a16837e70220abac",
     "images/streak-card-bluesky.png": "b211af91f4a07ff3fc47d6e4495e786b893d167079518280e6f4b55c211136ad",
     "images/streak-card-mastodon.png": "b211af91f4a07ff3fc47d6e4495e786b893d167079518280e6f4b55c211136ad",
     "images/streak-card-producthunt.png": "5603df294adb17824fcd74d61905557c98861c4fa4dd9e477e1b78e2385df829",

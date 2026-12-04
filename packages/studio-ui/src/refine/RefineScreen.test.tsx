@@ -5,6 +5,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import * as api from "../api.js";
 import { detail } from "../testing/fixtures.js";
+import { framesOf } from "./ImageFrames.js";
 import { RefineScreen } from "./RefineScreen.js";
 
 vi.mock("../api.js");
@@ -32,6 +33,15 @@ beforeEach(() => {
   vi.mocked(api.putFile).mockResolvedValue();
   vi.mocked(api.regenerate).mockResolvedValue();
   vi.mocked(api.render).mockResolvedValue();
+  vi.mocked(api.previewImage).mockImplementation(async (_version, request) => ({
+    src: `data:image/png;base64,${btoa(JSON.stringify(request))}`,
+    width: 1080,
+    height: 1080,
+    regions: [
+      { field: "title", x: 80, y: 600, width: 900, height: 120 },
+      { field: "summary", x: 80, y: 740, width: 900, height: 80 },
+    ],
+  }));
   vi.mocked(api.fileUrl).mockImplementation((_version, path) => `api/files/${path}`);
 });
 
@@ -120,7 +130,7 @@ test("edits the words on the image, saves them beside it and draws it again", as
     width: 1080,
     height: 1080,
   });
-  expect(api.render).toHaveBeenCalledWith("1.4.0");
+  expect(api.render).toHaveBeenCalledWith("1.4.0", ["en/images/x.png"]);
   // The preview loads the image again.
   await waitFor(() =>
     expect(screen.getByRole("img", { name: "Graphic for the X post" }).getAttribute("src")).toBe(
@@ -213,4 +223,202 @@ test("the reset confirmation cannot run once the text may be out of date", async
   const reset = screen.getByRole<HTMLButtonElement>("button", { name: "Reset" });
   expect(reset.disabled).toBe(true);
   expect(api.regenerate).not.toHaveBeenCalled();
+});
+
+/** The X image offered in three designs, the one at `variation` drawn now. */
+function withDesigns(variation = 0) {
+  const fields = (title: string, variant: string, emphasis: string) => ({
+    title,
+    summary: "Streaks survive a rest day.",
+    version: "1.4.0",
+    app: "Pebble",
+    variant,
+    emphasis,
+  });
+  const variations = [
+    { template: "feature-card", fields: fields("Rest days", "panel", "quiet"), itemId: "a" },
+    { template: "feature-card", fields: fields("Take a day off", "poster", "bold"), itemId: "a" },
+    { template: "release-summary", fields: fields("Rest days", "spotlight", "quiet"), itemId: "a" },
+  ];
+  const chosen = variations[variation] ?? variations[0];
+  const sidecar = JSON.stringify({
+    template: chosen?.template,
+    fields: chosen?.fields,
+    width: 1080,
+    height: 1080,
+    variation,
+    variations,
+  });
+  return { ...detail().files, "en/images/x.json": sidecar };
+}
+
+test("offers the image's designs as thumbnails, and saves the one picked", async () => {
+  const user = userEvent.setup();
+  renderRefine("social-x", withDesigns());
+  const panel = within(screen.getByRole("region", { name: "Edit this image" }));
+  const designs = within(panel.getByRole("group", { name: "Designs" }));
+  const radios = designs.getAllByRole<HTMLInputElement>("radio");
+  expect(radios.map((radio) => radio.getAttribute("aria-label"))).toEqual([
+    "Design 1: Card, quiet",
+    "Design 2: Poster, bold color",
+    "Design 3: Spotlight, quiet",
+  ]);
+  expect(radios[0]?.checked).toBe(true);
+  // Every design is drawn once, with no AI.
+  await waitFor(() =>
+    expect(api.previewImage).toHaveBeenCalledWith("1.4.0", {
+      image: "en/images/x.png",
+      variation: 2,
+    }),
+  );
+  expect(panel.getByRole<HTMLButtonElement>("button", { name: "Update image" }).disabled).toBe(
+    true,
+  );
+
+  await user.click(radios[1] as HTMLInputElement);
+  expect(panel.getByRole<HTMLInputElement>("textbox", { name: "Headline" }).value).toBe(
+    "Take a day off",
+  );
+  expect(panel.queryByRole("textbox", { name: "Variant" })).toBeNull();
+  // The stage shows the picked design before it is saved.
+  await waitFor(() =>
+    expect(api.previewImage).toHaveBeenLastCalledWith("1.4.0", {
+      image: "en/images/x.png",
+      variation: 1,
+      fields: {
+        title: "Take a day off",
+        summary: "Streaks survive a rest day.",
+        version: "1.4.0",
+        app: "Pebble",
+      },
+    }),
+  );
+  await user.click(panel.getByRole("button", { name: "Update image" }));
+  const [, path, text] = vi.mocked(api.putFile).mock.calls[0] ?? [];
+  expect(path).toBe("en/images/x.json");
+  const saved = JSON.parse(text ?? "");
+  expect(saved).toMatchObject({
+    template: "feature-card",
+    fields: { title: "Take a day off", variant: "poster", emphasis: "bold" },
+    variation: 1,
+  });
+  // The designs stay, so another can be picked later.
+  expect(saved.variations).toHaveLength(3);
+  expect(api.render).toHaveBeenCalledWith("1.4.0", ["en/images/x.png"]);
+});
+
+test("redraws the image as the headline is typed, and clicking the words edits them", async () => {
+  const user = userEvent.setup();
+  renderRefine("social-x", withDesigns(2));
+  const panel = within(screen.getByRole("region", { name: "Edit this image" }));
+  const headline = panel.getByRole<HTMLInputElement>("textbox", { name: "Headline" });
+  await user.clear(headline);
+  await user.type(headline, "Breaks count");
+  await waitFor(() =>
+    expect(api.previewImage).toHaveBeenLastCalledWith("1.4.0", {
+      image: "en/images/x.png",
+      fields: expect.objectContaining({ title: "Breaks count" }),
+    }),
+  );
+  const stage = within(screen.getByRole("region", { name: "Preview" }));
+  await waitFor(() =>
+    expect(stage.getByRole("img", { name: "Graphic for the X post" }).getAttribute("src")).toMatch(
+      /^data:image\/png/,
+    ),
+  );
+  await user.click(stage.getByRole("button", { name: "Edit the supporting line" }));
+  expect(document.activeElement).toBe(panel.getByRole("textbox", { name: "Supporting line" }));
+  await user.click(stage.getByRole("button", { name: "Edit the headline" }));
+  expect(document.activeElement).toBe(headline);
+  expect(panel.getByText("Not saved yet")).toBeTruthy();
+  await user.click(panel.getByRole("button", { name: "Undo" }));
+  expect(headline.value).toBe("Rest days");
+});
+
+test("shows the image in each place it is seen", async () => {
+  const user = userEvent.setup();
+  renderRefine("social-x");
+  const places = within(screen.getByRole("group", { name: "See it on" }));
+  expect(places.getAllByRole("button").map((button) => button.textContent)).toEqual([
+    "X post",
+    "Whole image",
+  ]);
+  await user.click(places.getByRole("button", { name: "Whole image" }));
+  expect(screen.getByRole("img", { name: "All of the graphic for the x post" })).toBeTruthy();
+  await user.click(places.getByRole("button", { name: "X post" }));
+  expect(screen.getByRole("img", { name: "Graphic for the X post" })).toBeTruthy();
+  // Instagram adds its profile grid; a blog post the card its link unfurls into.
+  const labels = (piece: Parameters<typeof framesOf>[0]) =>
+    framesOf(piece).map((frame) => frame.label);
+  const base = { title: "", meta: "", downloads: [], images: ["a.png"] };
+  expect(labels({ ...base, id: "social-instagram", kind: "social", channel: "instagram" })).toEqual(
+    ["Instagram post", "Profile grid", "Whole image"],
+  );
+  expect(labels({ ...base, id: "post", kind: "post" })).toEqual([
+    "Blog post",
+    "Shared link",
+    "Whole image",
+  ]);
+});
+
+test("says so when the image preview cannot be drawn", async () => {
+  vi.mocked(api.previewImage).mockRejectedValue(new Error("That is not a field this image has."));
+  renderRefine("social-x");
+  expect(
+    await screen.findByText("The preview could not be drawn: That is not a field this image has."),
+  ).toBeTruthy();
+});
+
+test("the design and the words hold still while an update is saving", async () => {
+  const user = userEvent.setup();
+  let finish: () => void = () => {};
+  vi.mocked(api.putFile).mockImplementation(
+    () => new Promise<void>((resolve) => (finish = resolve)),
+  );
+  renderRefine("social-x", withDesigns());
+  const panel = within(screen.getByRole("region", { name: "Edit this image" }));
+  const radios = panel.getAllByRole<HTMLInputElement>("radio");
+  await user.click(radios[1] as HTMLInputElement);
+  await user.click(panel.getByRole("button", { name: "Update image" }));
+  await waitFor(() => expect(radios[0]?.disabled).toBe(true));
+  expect(panel.getByRole<HTMLInputElement>("textbox", { name: "Headline" }).readOnly).toBe(true);
+  finish();
+  await waitFor(() => expect(radios[0]?.disabled).toBe(false));
+});
+
+test("switching images drops the old image's pending focus; the same image keeps its preview", async () => {
+  const user = userEvent.setup();
+  const base = detail();
+  const release = {
+    ...base.release,
+    outputs: {
+      ...base.release.outputs,
+      social: base.release.outputs.social.map((post) =>
+        post.channel === "x" ? { ...post, images: ["en/images/x.png", "en/images/x2.png"] } : post,
+      ),
+    },
+  };
+  const files = { ...withDesigns(), "en/images/x2.json": base.files["en/images/x.json"] as string };
+  render(
+    <RefineScreen
+      version="1.4.0"
+      pieceId="social-x"
+      release={release}
+      files={files}
+      edited={new Set()}
+      stale={false}
+      info={{ name: "Pebble" }}
+      onChanged={onChanged}
+      announce={announce}
+    />,
+  );
+  const stage = within(screen.getByRole("region", { name: "Preview" }));
+  const hot = await stage.findByRole("button", { name: "Edit the headline" });
+  await user.click(hot);
+  // Clicking the image already shown keeps the drawn preview and its click targets.
+  await user.click(screen.getByRole("button", { name: "Image 1" }));
+  expect(stage.getByRole("button", { name: "Edit the headline" })).toBeTruthy();
+  const second = screen.getByRole("button", { name: "Image 2" });
+  await user.click(second);
+  expect(document.activeElement).toBe(second);
 });

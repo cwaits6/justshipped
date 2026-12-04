@@ -64,11 +64,23 @@ export function assertNoRemoteImages(node: unknown): void {
   assertNoRemoteImages(children);
 }
 
+/** Where a field's text was drawn: an element a template marked with `data-field`. */
+export interface FieldRegion {
+  field: string;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+const FIELD_NAME = /^[A-Za-z][A-Za-z0-9_-]{0,39}$/;
+
 export async function renderPng(
   element: unknown,
   width: number,
   height: number,
   fonts: RenderFont[],
+  regions?: FieldRegion[],
 ): Promise<Uint8Array> {
   assertNoRemoteImages(element);
   const svg = await satori(element as Parameters<typeof satori>[0], {
@@ -77,6 +89,29 @@ export async function renderPng(
     fonts: fonts.map((font) => ({ ...font, data: font.data.buffer as ArrayBuffer })),
     // Characters no font covers (emoji, for one) draw as the missing glyph. Nothing is fetched.
     loadAdditionalAsset: async () => [],
+    ...(regions === undefined
+      ? {}
+      : {
+          onNodeDetected: (node: {
+            left: number;
+            top: number;
+            width: number;
+            height: number;
+            props: Record<string, unknown>;
+          }) => {
+            const field = node.props?.["data-field"];
+            if (typeof field !== "string" || !FIELD_NAME.test(field)) return;
+            // The first box drawn for a field is its element; text inside it is reported too.
+            if (regions.some((region) => region.field === field)) return;
+            regions.push({
+              field,
+              x: Math.round(node.left),
+              y: Math.round(node.top),
+              width: Math.round(node.width),
+              height: Math.round(node.height),
+            });
+          },
+        }),
   });
   await resvgReady();
   const resvg = new Resvg(svg, { fitTo: { mode: "width", value: width } });

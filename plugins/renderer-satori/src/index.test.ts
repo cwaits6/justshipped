@@ -113,6 +113,80 @@ describe("default templates", () => {
     expect((await templateMeta(repo, "feature-card")).responsive).toBe(true);
   });
 
+  it("draws every layout of the responsive templates at every shape, and says where the words went", async () => {
+    const layouts = defaultTemplates()
+      .filter((meta) => meta.responsive)
+      .map(({ id, variants }) => [id, variants]);
+    expect(layouts).toEqual([
+      ["feature-card", ["panel", "poster", "minimal"]],
+      ["release-summary", ["list", "spotlight", "cards"]],
+    ]);
+    for (const [id, variants] of layouts as [string, string[]][]) {
+      for (const variant of variants) {
+        for (const emphasis of ["bold", "quiet"]) {
+          for (const [width, height] of [
+            [1200, 627],
+            [1080, 1080],
+            [1080, 1350],
+          ] as const) {
+            const fields = {
+              ...FIELDS["feature-card"],
+              ...FIELDS["release-summary"],
+              variant,
+              emphasis,
+            };
+            const { files, regions } = await satoriRenderer.render(
+              ctxAt(repo),
+              { template: id, fields, width, height },
+              {},
+            );
+            expect(pngSize(files[0]?.bytes as Uint8Array)).toEqual({ width, height });
+            const title = regions?.find((region) => region.field === "title");
+            expect(title, `${id} ${variant} ${width}x${height}`).toBeDefined();
+            expect(title?.x).toBeGreaterThanOrEqual(0);
+            expect((title?.y ?? 0) + (title?.height ?? 0)).toBeLessThanOrEqual(height);
+          }
+        }
+      }
+    }
+  }, 120_000);
+
+  it("marks each text with the field it came from when an earlier field is empty", async () => {
+    for (const variant of ["list", "spotlight", "cards"]) {
+      const { regions } = await satoriRenderer.render(
+        ctxAt(repo),
+        {
+          template: "release-summary",
+          fields: {
+            version: "2.0.0",
+            app: "Pebble",
+            item1: "",
+            item2: "Widgets",
+            item3: "Notes",
+            variant,
+          },
+          width: 1080,
+          height: 1080,
+        },
+        {},
+      );
+      const fields = (regions ?? []).map((region) => region.field);
+      expect(fields, variant).not.toContain("item1");
+      expect(fields, variant).toContain(variant === "spotlight" ? "item3" : "item2");
+    }
+    const { regions } = await satoriRenderer.render(
+      ctxAt(repo),
+      {
+        template: "release-summary",
+        fields: { version: "2.0.0", title: "", summary: "Small fixes", variant: "list" },
+        width: 1080,
+        height: 1080,
+      },
+      {},
+    );
+    expect((regions ?? []).map((region) => region.field)).toEqual(["summary"]);
+  });
+
   for (const id of Object.keys(FIELDS)) {
     it(`renders ${id} as a PNG of its own size`, async () => {
       const meta = defaultTemplates().find((template) => template.id === id);

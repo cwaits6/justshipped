@@ -125,8 +125,42 @@ export async function regenerate(version: string, body: RegenerateRequest): Prom
   await request(bundlePath(version, "/regenerate"), send("POST", body));
 }
 
-export async function render(version: string): Promise<void> {
-  await request(bundlePath(version, "/render"), send("POST"));
+/** Draws the images again from their details: every one, or only those named. */
+export async function render(version: string, images?: string[]): Promise<void> {
+  await request(
+    bundlePath(version, "/render"),
+    send("POST", images === undefined ? undefined : { images }),
+  );
+}
+
+/** Where one field's words were drawn on an image, in its pixels. */
+export interface ImageRegion {
+  field: string;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+export interface ImagePreview {
+  /** The drawn image as a data URL. */
+  src: string;
+  width: number;
+  height: number;
+  regions: ImageRegion[];
+}
+
+export interface ImagePreviewRequest {
+  image: string;
+  /** One of the designs the image offers; without it, the one it is drawn in now. */
+  variation?: number;
+  /** Words to draw instead of the saved ones. Nothing is saved. */
+  fields?: Record<string, string>;
+}
+
+/** Draws an image without saving it: a design to pick from, or unsaved words. */
+export function previewImage(version: string, body: ImagePreviewRequest): Promise<ImagePreview> {
+  return json(bundlePath(version, "/images/preview"), send("POST", body));
 }
 
 export function getPlan(version: string, targetId: string): Promise<TargetPlan> {

@@ -1135,6 +1135,8 @@ a.quiet:focus-visible {
 
 /* ---------- Refine ---------- */
 .refine-screen {
+  /* The sticky save bar's height: the page and the side panel keep clear of it. */
+  --refine-foot-h: 68px;
   display: flex;
   flex-direction: column;
   min-height: 100vh;
@@ -1142,7 +1144,7 @@ a.quiet:focus-visible {
 
 .refine-screen > .page {
   flex: 1;
-  padding: 22px 32px 28px;
+  padding: 22px 32px calc(28px + var(--refine-foot-h));
   max-width: 1320px;
 }
 
@@ -1995,4 +1997,206 @@ a.quiet:focus-visible {
     flex-direction: column;
     align-items: flex-start;
   }
+}
+
+/* Image designs: a strip of thumbnails to pick one from. The radio is hidden; its label is the
+   thumbnail, outlined in the accent when chosen and ringed when it has the keyboard's focus. */
+.designs {
+  border: 0;
+  margin: 0 0 var(--s-3);
+  padding: 0;
+}
+
+.designs legend {
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  margin-bottom: 6px;
+  padding: 0;
+}
+
+.design-strip {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
+  gap: var(--s-2);
+}
+
+.design {
+  display: grid;
+  gap: 5px;
+  cursor: pointer;
+  font-size: var(--fs-xs);
+  color: var(--muted);
+}
+
+.design-thumb {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  aspect-ratio: 1 / 1;
+  background: var(--pv-frame);
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  overflow: hidden;
+  transition: border-color 0.12s;
+}
+
+.design-thumb img {
+  display: block;
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+}
+
+.design:hover .design-thumb {
+  border-color: var(--control-line);
+}
+
+.design input:checked + .design-thumb {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+}
+
+.design input:checked ~ .design-name {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.design input:focus-visible + .design-thumb {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.design-wait {
+  font-size: var(--fs-xs);
+  color: var(--faint);
+}
+
+.more-words {
+  margin-bottom: var(--s-3);
+}
+
+.more-words summary {
+  cursor: pointer;
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  margin-bottom: var(--s-2);
+}
+
+/* The words drawn on an image: invisible until hovered or focused, then outlined. */
+.pv-hot {
+  position: absolute;
+  padding: 0;
+  margin: 0;
+  border: 1px dashed transparent;
+  border-radius: 4px;
+  background: transparent;
+  cursor: text;
+}
+
+.pv-hot:hover,
+.pv-hot:focus-visible {
+  border-color: var(--badge-text);
+  box-shadow: 0 0 0 1px var(--badge-bg);
+  outline: none;
+}
+
+.pv-head-img {
+  position: relative;
+}
+
+/* "See it on": the image in the places it is seen. */
+.see-on {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--s-3);
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--line);
+  font-size: var(--fs-sm);
+  color: var(--muted);
+}
+
+.pv-whole {
+  max-width: 640px;
+  margin: 0 auto;
+}
+
+.pv-whole-img {
+  position: relative;
+  border-radius: var(--r-sm);
+  overflow: hidden;
+  border: 1px solid var(--pv-line);
+}
+
+.pv-whole-img img {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.pv-grid {
+  max-width: 420px;
+  margin: 0 auto;
+  background: var(--pv-bg);
+  border: 1px solid var(--pv-line);
+  border-radius: var(--r-sm);
+  color: var(--pv-text);
+}
+
+.pv-grid-h {
+  display: flex;
+  justify-content: space-between;
+  padding: 10px 12px;
+  font-size: var(--fs-sm);
+}
+
+.pv-grid-h span {
+  color: var(--pv-muted);
+}
+
+.pv-grid-tiles {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 2px;
+}
+
+.pv-grid-tiles > * {
+  aspect-ratio: 1 / 1;
+  width: 100%;
+  background: var(--pv-soft);
+}
+
+.pv-grid-tiles img {
+  display: block;
+  object-fit: cover;
+}
+
+.pv-link {
+  max-width: 520px;
+  margin: 0 auto;
+  background: var(--pv-bg);
+  border: 1px solid var(--pv-line);
+  border-radius: var(--r-sm);
+  overflow: hidden;
+  color: var(--pv-text);
+}
+
+.pv-link img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 1.91 / 1;
+  object-fit: cover;
+  border-bottom: 1px solid var(--pv-line);
+}
+
+.pv-link-t {
+  display: grid;
+  gap: 3px;
+  padding: 10px 12px 12px;
+  font-size: var(--fs-sm);
+}
+
+.pv-link-t small {
+  color: var(--pv-muted);
+  font-size: var(--fs-xs);
 }

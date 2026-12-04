@@ -3,8 +3,9 @@
 // rendered as text or through the sanitized Markdown tree, never as HTML.
 import type { ReleaseBundle } from "@justshipped/sdk";
 import type { CSSProperties } from "react";
-import { fileUrl } from "../api.js";
+import { fileUrl, type ImagePreview } from "../api.js";
 import { renderMarkdown, titleAndLead } from "../markdown.js";
+import { fieldLabel } from "../refine/imageDetails.js";
 import { contrastRatio } from "../settings/contrast.js";
 import { channelName, countCharacters } from "./channels.js";
 import type { Piece } from "./pieces.js";
@@ -72,6 +73,44 @@ interface PreviewProps {
   imageIndex?: number;
   /** Changes when an image was drawn again, so the browser loads it anew. */
   imageStamp?: number;
+  /** The shown image as it is being edited, drawn but not saved. */
+  live?: ImagePreview | undefined;
+  /** Clicking the words on the shown image asks to edit that field. */
+  onField?: ((field: string) => void) | undefined;
+}
+
+/**
+ * Buttons laid over the words drawn on an image, each opening its field. The regions are the
+ * renderer's, in the image's pixels; the image is shown in its own shape, so they scale.
+ */
+export function Hotspots({
+  live,
+  onField,
+}: {
+  live: ImagePreview | undefined;
+  onField: ((field: string) => void) | undefined;
+}) {
+  if (live === undefined || onField === undefined) return null;
+  return (
+    <>
+      {live.regions.map((region) => (
+        <button
+          key={region.field}
+          type="button"
+          className="pv-hot"
+          aria-label={`Edit the ${fieldLabel(region.field).toLowerCase()}`}
+          title={`Edit the ${fieldLabel(region.field).toLowerCase()}`}
+          style={{
+            left: `${(region.x / live.width) * 100}%`,
+            top: `${(region.y / live.height) * 100}%`,
+            width: `${(region.width / live.width) * 100}%`,
+            height: `${(region.height / live.height) * 100}%`,
+          }}
+          onClick={() => onField(region.field)}
+        />
+      ))}
+    </>
+  );
 }
 
 export function PiecePreview(props: PreviewProps) {
@@ -104,6 +143,8 @@ function SocialPreview({
   full,
   imageIndex = 0,
   imageStamp,
+  live,
+  onField,
 }: PreviewProps) {
   const app = info.name ?? release.app;
   const channel = (piece.channel ?? "").toLowerCase();
@@ -134,11 +175,18 @@ function SocialPreview({
             </span>
           )}
           <img
-            src={imageSrc(version, image, imageStamp)}
+            src={live?.src ?? imageSrc(version, image, imageStamp)}
             alt={`Graphic for the ${name} post`}
             loading="lazy"
-            style={crop ? { aspectRatio: crop, objectFit: "cover" } : undefined}
+            style={
+              live
+                ? { aspectRatio: `${live.width} / ${live.height}` }
+                : crop
+                  ? { aspectRatio: crop, objectFit: "cover" }
+                  : undefined
+            }
           />
+          <Hotspots live={live} onField={onField} />
         </div>
       )}
       <div className="pv-post-f" aria-hidden="true">
@@ -167,13 +215,16 @@ function HeaderImage({
   version,
   imageIndex = 0,
   imageStamp,
+  live,
+  onField,
   alt,
 }: PreviewProps & { alt: string }) {
   const image = piece.images[imageIndex];
   if (image === undefined) return null;
   return (
     <div className="pv-head-img">
-      <img src={imageSrc(version, image, imageStamp)} alt={alt} loading="lazy" />
+      <img src={live?.src ?? imageSrc(version, image, imageStamp)} alt={alt} loading="lazy" />
+      <Hotspots live={live} onField={onField} />
     </div>
   );
 }

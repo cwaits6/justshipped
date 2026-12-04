@@ -20,8 +20,8 @@
     "classify": "claude-haiku-5-5",
     "write": "claude-sonnet-5-5",
     "tokens": {
-      "input": 1823,
-      "output": 250
+      "input": 2163,
+      "output": 789
     }
   },
   "changes": [
@@ -222,10 +222,10 @@
     "email.md": "3e32171b01e9f777c204fc6e0fd07c5ef7c2f881751d96121c733dd1ecc7e551",
     "whats-new.json": "a5b25281c82007f31b3ac63d6bea9d8184ab195cfbac8627f8930007d8c95265",
     "feed.xml": "9cb479e5704f9d495651dfee0a9d3c3f7be9fd42d43990c7b7ea95648f7e0f5c",
-    "images/feature-card-x.json": "80e11c8a8dfe90a813aa5a31fba28325c8247e5b449c379450455de436d98736",
-    "images/feature-card-bluesky.json": "04002847b3be7d530a22e5029060c9b072bcecc2363c0243346f6f3df41842bd",
-    "images/feature-card-blog.json": "a45482219a41a380b9cdb1cff8798c3424c4ca78d172ee189e55c30242762567",
-    "images/feature-card-newsletter.json": "f01a08c2c0749da0a99914864dd6e2b39cf5ed91fa3f5fcdb7821cd82c7a0b20",
+    "images/feature-card-x.json": "d0563c8ed9ffd5ba355d04f2f35f130b819e90295dc0411cd7cf5b109569c921",
+    "images/feature-card-bluesky.json": "6f5204265e9b8204476cc83f03cca97fc549b67a6ed28c3356fe6d54d9fc8b03",
+    "images/feature-card-blog.json": "ea905dcf994d1aecf8e10dcc204a94f8f50115cb6ce6e6af53df0c6c4008ebd4",
+    "images/feature-card-newsletter.json": "5296314944a200e829c41c9c416318c2586ed30a002ede746f1d1b01767aa5ab",
     "images/feature-card-x.png": "64545503e70f4993ad86cf9cc541957615fc6cd3e8c4227703afca399200196c",
     "images/feature-card-bluesky.png": "64545503e70f4993ad86cf9cc541957615fc6cd3e8c4227703afca399200196c",
     "images/feature-card-blog.png": "64545503e70f4993ad86cf9cc541957615fc6cd3e8c4227703afca399200196c",

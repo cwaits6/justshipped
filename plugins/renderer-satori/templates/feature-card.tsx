@@ -1,15 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
-// The release's top item on a branded card. It lays itself out for the size it is drawn at:
-// side by side on a wide image (1.91:1, 16:9), stacked on a tall one (4:5), and text-led on a
-// square. Everything comes from the fields and the brand, so the same job always draws the
-// same image.
+// The release's top item on a branded card, in one of three layouts (`fields.variant`):
+//   panel   - the words beside (or above) a large version panel; the default.
+//   poster  - the headline set huge, like a poster, with the version as a watermark.
+//   minimal - a quiet, light card: small type, wide margins, one accent shape.
+// Each lays itself out for the size it is drawn at: wide (1.91:1, 16:9), square and tall (4:5).
+// `fields.emphasis` is `bold` (accent-heavy) or `quiet` (the default). Everything comes from
+// the fields and the brand, so the same job always draws the same image. Text a person can
+// edit carries `data-field`, so a preview can tell where it was drawn.
 export const meta = {
   id: "feature-card",
   width: 1080,
   height: 1080,
-  fields: ["title", "summary", "version", "app"],
+  fields: ["title", "summary", "version", "app", "variant", "emphasis"],
   // Reads `width` and `height` and lays itself out for them: drawn at each platform's size.
   responsive: true,
+  variants: ["panel", "poster", "minimal"],
 };
 
 /** A hex color with an alpha, for tints of the brand's colors. */
@@ -31,7 +36,7 @@ function titleSize(title, base) {
   return base * 0.48;
 }
 
-function Mark({ brand, app, size }) {
+function Mark({ brand, app, size, fill, color }) {
   if (brand.logo) {
     return (
       <img src={brand.logo} alt="" width={size} height={size} style={{ objectFit: "contain" }} />
@@ -47,8 +52,8 @@ function Mark({ brand, app, size }) {
         width: size,
         height: size,
         borderRadius: size * 0.28,
-        backgroundColor: brand.colors.accent,
-        color: brand.colors.ink,
+        backgroundColor: fill ?? brand.colors.accent,
+        color: color ?? brand.colors.ink,
         fontFamily: brand.fonts.heading,
         fontWeight: 700,
         fontSize: size * 0.56,
@@ -59,8 +64,31 @@ function Mark({ brand, app, size }) {
   );
 }
 
-/** The large version panel: the release number, set big in the accent color. */
-function VersionPanel({ brand, version, width, height, s }) {
+/** The mark and the app's name, in a row. */
+function Brandline({ brand, app, s, color, markFill, markColor }) {
+  return (
+    <div style={{ display: "flex", alignItems: "center" }}>
+      <Mark brand={brand} app={app} size={Math.round(52 * s)} fill={markFill} color={markColor} />
+      <div
+        style={{
+          display: "flex",
+          marginLeft: 18 * s,
+          fontFamily: brand.fonts.heading,
+          fontWeight: 700,
+          fontSize: 32 * s,
+          letterSpacing: -0.5 * s,
+          color,
+        }}
+      >
+        {app}
+      </div>
+    </div>
+  );
+}
+
+/** The large version panel: the release number, set big in the accent color, or on it. */
+function VersionPanel({ brand, version, width, height, s, bold }) {
+  const line = bold ? brand.colors.ink : brand.colors.accent;
   const ring = (size, opacity) => (
     <div
       style={{
@@ -70,7 +98,7 @@ function VersionPanel({ brand, version, width, height, s }) {
         width: size,
         height: size,
         borderRadius: size,
-        border: `${Math.max(2, Math.round(2 * s))}px solid ${tint(brand.colors.accent, opacity)}`,
+        border: `${Math.max(2, Math.round(2 * s))}px solid ${tint(line, opacity)}`,
       }}
     />
   );
@@ -90,20 +118,25 @@ function VersionPanel({ brand, version, width, height, s }) {
         padding: 36 * s,
         borderRadius: 32 * s,
         overflow: "hidden",
-        backgroundImage: `linear-gradient(145deg, ${tint(brand.colors.accent, 0.24)}, ${tint(brand.colors.accent, 0.06)})`,
-        border: `${Math.max(1, Math.round(1.5 * s))}px solid ${tint(brand.colors.accent, 0.4)}`,
+        backgroundColor: bold ? brand.colors.accent : undefined,
+        backgroundImage: bold
+          ? undefined
+          : `linear-gradient(145deg, ${tint(brand.colors.accent, 0.24)}, ${tint(brand.colors.accent, 0.06)})`,
+        border: bold
+          ? "none"
+          : `${Math.max(1, Math.round(1.5 * s))}px solid ${tint(brand.colors.accent, 0.4)}`,
       }}
     >
-      {ring(Math.max(width, height) * 1.1, 0.16)}
-      {ring(Math.max(width, height) * 0.75, 0.22)}
-      {ring(Math.max(width, height) * 0.42, 0.3)}
+      {ring(Math.max(width, height) * 1.1, bold ? 0.12 : 0.16)}
+      {ring(Math.max(width, height) * 0.75, bold ? 0.16 : 0.22)}
+      {ring(Math.max(width, height) * 0.42, bold ? 0.22 : 0.3)}
       <div
         style={{
           display: "flex",
           fontFamily: brand.fonts.heading,
           fontSize: 22 * s,
           letterSpacing: 4 * s,
-          color: brand.colors.accent,
+          color: line,
         }}
       >
         RELEASE
@@ -116,7 +149,7 @@ function VersionPanel({ brand, version, width, height, s }) {
           fontSize: fit,
           lineHeight: 1,
           letterSpacing: -fit * 0.04,
-          color: brand.colors.accent,
+          color: line,
         }}
       >
         {version}
@@ -125,11 +158,8 @@ function VersionPanel({ brand, version, width, height, s }) {
   );
 }
 
-export default function FeatureCard({ fields, brand, width = 1080, height = 1080 }) {
-  const title = fields.title ?? "";
-  const summary = fields.summary ?? "";
-  const app = fields.app ?? "";
-  const version = fields.version ?? "";
+/** The panel layout: words beside the version panel when wide, above it when tall. */
+function Panel({ title, summary, app, version, brand, width, height, bold }) {
   const ratio = width / height;
   const wide = ratio >= 1.4;
   const tall = ratio <= 0.9;
@@ -141,31 +171,21 @@ export default function FeatureCard({ fields, brand, width = 1080, height = 1080
 
   const header = (
     <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
-      <div style={{ display: "flex", alignItems: "center" }}>
-        <Mark brand={brand} app={app} size={Math.round(52 * s)} />
-        <div
-          style={{
-            display: "flex",
-            marginLeft: 18 * s,
-            fontFamily: brand.fonts.heading,
-            fontWeight: 700,
-            fontSize: 32 * s,
-            letterSpacing: -0.5 * s,
-          }}
-        >
-          {app}
-        </div>
-      </div>
+      <Brandline brand={brand} app={app} s={s} />
       {wide || tall || !version ? null : (
         <div
           style={{
             display: "flex",
             padding: `${10 * s}px ${20 * s}px`,
             borderRadius: 999,
-            border: `${Math.max(1, Math.round(1.5 * s))}px solid ${tint(brand.colors.paper, 0.28)}`,
+            border: bold
+              ? "none"
+              : `${Math.max(1, Math.round(1.5 * s))}px solid ${tint(brand.colors.paper, 0.28)}`,
+            backgroundColor: bold ? brand.colors.accent : undefined,
             fontFamily: brand.fonts.heading,
+            fontWeight: bold ? 700 : 400,
             fontSize: 24 * s,
-            color: tint(brand.colors.paper, 0.85),
+            color: bold ? brand.colors.ink : tint(brand.colors.paper, 0.85),
           }}
         >
           {version}
@@ -174,6 +194,7 @@ export default function FeatureCard({ fields, brand, width = 1080, height = 1080
     </div>
   );
 
+  const size = titleSize(title, titleBase);
   const words = (
     <div style={{ display: "flex", flexDirection: "column", width: "100%" }}>
       <div
@@ -199,6 +220,7 @@ export default function FeatureCard({ fields, brand, width = 1080, height = 1080
         NEW IN {app.toUpperCase()}
       </div>
       <div
+        data-field="title"
         style={{
           display: "block",
           width: "100%",
@@ -206,15 +228,17 @@ export default function FeatureCard({ fields, brand, width = 1080, height = 1080
           wordBreak: "break-word",
           fontFamily: brand.fonts.heading,
           fontWeight: 700,
-          fontSize: titleSize(title, titleBase),
+          fontSize: size,
           lineHeight: 1.08,
-          letterSpacing: -titleSize(title, titleBase) * 0.025,
+          letterSpacing: -size * 0.025,
+          color: bold && !wide && !tall ? brand.colors.accent : undefined,
         }}
       >
         {title}
       </div>
       {summary ? (
         <div
+          data-field="summary"
           style={{
             display: "block",
             width: "100%",
@@ -241,7 +265,7 @@ export default function FeatureCard({ fields, brand, width = 1080, height = 1080
     padding: pad,
     overflow: "hidden",
     backgroundColor: brand.colors.ink,
-    backgroundImage: `radial-gradient(circle at ${wide ? "100% 0%" : "100% 0%"}, ${tint(brand.colors.accent, 0.16)}, ${tint(brand.colors.ink, 0)} 55%)`,
+    backgroundImage: `radial-gradient(circle at 100% 0%, ${tint(brand.colors.accent, bold ? 0.26 : 0.16)}, ${tint(brand.colors.ink, 0)} 55%)`,
     color: brand.colors.paper,
     fontFamily: brand.fonts.body,
   };
@@ -253,7 +277,7 @@ export default function FeatureCard({ fields, brand, width = 1080, height = 1080
         left: 0,
         bottom: 0,
         width: "100%",
-        height: Math.max(4, Math.round(8 * s)),
+        height: Math.max(4, Math.round((bold ? 14 : 8) * s)),
         backgroundColor: brand.colors.accent,
       }}
     />
@@ -284,6 +308,7 @@ export default function FeatureCard({ fields, brand, width = 1080, height = 1080
             width={panelWidth}
             height={panelHeight}
             s={s}
+            bold={bold}
           />
         ) : null}
         {rule}
@@ -303,6 +328,7 @@ export default function FeatureCard({ fields, brand, width = 1080, height = 1080
             width={width - pad * 2}
             height={panelHeight}
             s={s}
+            bold={bold}
           />
         ) : null}
         {words}
@@ -321,18 +347,296 @@ export default function FeatureCard({ fields, brand, width = 1080, height = 1080
         width: size,
         height: size,
         borderRadius: size,
-        border: `${Math.max(2, Math.round(2 * s))}px solid ${tint(brand.colors.accent, opacity)}`,
+        border: `${Math.max(2, Math.round((bold ? 3 : 2) * s))}px solid ${tint(brand.colors.accent, opacity)}`,
       }}
     />
   );
   return (
     <div style={{ ...frame, flexDirection: "column", justifyContent: "space-between" }}>
-      {ring(width * 1.15, 0.12)}
-      {ring(width * 0.85, 0.18)}
-      {ring(width * 0.55, 0.26)}
+      {ring(width * 1.15, bold ? 0.2 : 0.12)}
+      {ring(width * 0.85, bold ? 0.28 : 0.18)}
+      {ring(width * 0.55, bold ? 0.4 : 0.26)}
       {header}
       {words}
       {rule}
     </div>
   );
+}
+
+/**
+ * The poster layout: the headline as large as it fits, anchored to the bottom, with the
+ * version set huge and faint behind it. Bold fills the card with the accent; quiet keeps it ink.
+ */
+function Poster({ title, summary, app, version, brand, width, height, bold }) {
+  const ratio = width / height;
+  const wide = ratio >= 1.4;
+  const tall = ratio <= 0.9;
+  const s = Math.sqrt(width * height) / 1080;
+  const pad = Math.round((wide ? 72 : 88) * s);
+  const background = bold ? brand.colors.accent : brand.colors.ink;
+  const text = bold ? brand.colors.ink : brand.colors.paper;
+  const headline = bold ? brand.colors.ink : brand.colors.accent;
+  // Big: the headline is the image. Mono glyphs are wide, so the base allows for it.
+  const base = (wide ? 116 : tall ? 140 : 132) * s;
+  const size = titleSize(title, base);
+  // The watermark fits the space it sits in: mono digits are about 0.6 of the size wide.
+  const digits = Math.max([...version].length, 3);
+  // Wide: the right third, beside a headline that keeps to the left. Otherwise: above the words.
+  const room = wide ? width * 0.3 : width - pad * 2;
+  const mark = Math.min(wide ? height * 0.5 : height * 0.3, room / (digits * 0.62));
+  return (
+    <div
+      style={{
+        position: "relative",
+        width: "100%",
+        height: "100%",
+        boxSizing: "border-box",
+        display: "flex",
+        flexDirection: "column",
+        justifyContent: "space-between",
+        padding: pad,
+        overflow: "hidden",
+        backgroundColor: background,
+        color: text,
+        fontFamily: brand.fonts.body,
+      }}
+    >
+      {version ? (
+        <div
+          style={{
+            position: "absolute",
+            right: pad,
+            top: wide ? (height - mark) / 2 : pad * 2.1,
+            display: "flex",
+            fontFamily: brand.fonts.heading,
+            fontWeight: 700,
+            fontSize: mark,
+            lineHeight: 1,
+            letterSpacing: -mark * 0.06,
+            color: tint(bold ? brand.colors.ink : brand.colors.accent, bold ? 0.09 : 0.1),
+          }}
+        >
+          {version}
+        </div>
+      ) : null}
+      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+        <Brandline
+          brand={brand}
+          app={app}
+          s={s}
+          color={text}
+          markFill={bold ? brand.colors.ink : brand.colors.accent}
+          markColor={bold ? brand.colors.accent : brand.colors.ink}
+        />
+        {version ? (
+          <div
+            style={{
+              display: "flex",
+              fontFamily: brand.fonts.heading,
+              fontWeight: 700,
+              fontSize: 26 * s,
+              letterSpacing: 2 * s,
+              color: text,
+            }}
+          >
+            {`v${version}`}
+          </div>
+        ) : null}
+      </div>
+      <div style={{ display: "flex", flexDirection: "column", width: wide ? "60%" : "100%" }}>
+        <div
+          style={{
+            display: "flex",
+            width: 96 * s,
+            height: Math.max(4, Math.round(10 * s)),
+            marginBottom: 36 * s,
+            backgroundColor: bold ? brand.colors.ink : brand.colors.accent,
+          }}
+        />
+        <div
+          data-field="title"
+          style={{
+            display: "block",
+            width: "100%",
+            lineClamp: wide ? 3 : 5,
+            wordBreak: "break-word",
+            fontFamily: brand.fonts.heading,
+            fontWeight: 700,
+            fontSize: size,
+            lineHeight: 1.02,
+            letterSpacing: -size * 0.045,
+            color: headline,
+          }}
+        >
+          {title}
+        </div>
+        {summary ? (
+          <div
+            data-field="summary"
+            style={{
+              display: "block",
+              width: wide ? "88%" : "92%",
+              lineClamp: wide ? 2 : 3,
+              wordBreak: "break-word",
+              marginTop: 32 * s,
+              fontSize: (wide ? 28 : 32) * s,
+              lineHeight: 1.4,
+              color: tint(text, bold ? 0.82 : 0.72),
+            }}
+          >
+            {summary}
+          </div>
+        ) : null}
+      </div>
+    </div>
+  );
+}
+
+/**
+ * The minimal layout: a light card in the brand's paper color with ink type, generous space
+ * and one accent shape. Bold makes the shape a large disc; quiet keeps it a short rule.
+ */
+function Minimal({ title, summary, app, version, brand, width, height, bold }) {
+  const ratio = width / height;
+  const wide = ratio >= 1.4;
+  const tall = ratio <= 0.9;
+  const s = Math.sqrt(width * height) / 1080;
+  const pad = Math.round((wide ? 80 : 104) * s);
+  const ink = brand.colors.ink;
+  const base = (wide ? 80 : tall ? 104 : 96) * s;
+  const size = titleSize(title, base);
+  const disc = wide ? height * 1.15 : width * (tall ? 0.95 : 0.8);
+  return (
+    <div
+      style={{
+        position: "relative",
+        width: "100%",
+        height: "100%",
+        boxSizing: "border-box",
+        display: "flex",
+        flexDirection: "column",
+        justifyContent: "space-between",
+        padding: pad,
+        overflow: "hidden",
+        backgroundColor: brand.colors.paper,
+        color: ink,
+        fontFamily: brand.fonts.body,
+      }}
+    >
+      {bold ? (
+        <div
+          style={{
+            position: "absolute",
+            right: -disc * (wide ? 0.42 : 0.38),
+            top: -disc * (wide ? 0.3 : 0.38),
+            width: disc,
+            height: disc,
+            borderRadius: disc,
+            backgroundColor: brand.colors.accent,
+          }}
+        />
+      ) : (
+        <div
+          style={{
+            position: "absolute",
+            right: 0,
+            top: 0,
+            width: Math.max(6, Math.round(14 * s)),
+            height: "100%",
+            backgroundColor: brand.colors.accent,
+          }}
+        />
+      )}
+      <div style={{ display: "flex", alignItems: "center" }}>
+        <Brandline
+          brand={brand}
+          app={app}
+          s={s * 0.9}
+          color={ink}
+          markFill={ink}
+          markColor={brand.colors.paper}
+        />
+      </div>
+      <div
+        style={{
+          display: "flex",
+          flexDirection: "column",
+          width: wide ? "62%" : bold ? "86%" : "92%",
+        }}
+      >
+        <div
+          style={{
+            display: "flex",
+            alignItems: "center",
+            marginBottom: 30 * s,
+            fontFamily: brand.fonts.heading,
+            fontWeight: 700,
+            fontSize: (wide ? 24 : 30) * s,
+            letterSpacing: 1 * s,
+            color: tint(ink, 0.82),
+          }}
+        >
+          {version ? `${app} ${version}` : app}
+          <div
+            style={{
+              display: "flex",
+              flex: 1,
+              height: Math.max(1, Math.round(1.5 * s)),
+              marginLeft: 20 * s,
+              backgroundColor: tint(ink, 0.2),
+            }}
+          />
+        </div>
+        <div
+          data-field="title"
+          style={{
+            display: "block",
+            width: "100%",
+            lineClamp: tall ? 5 : 4,
+            wordBreak: "break-word",
+            fontFamily: brand.fonts.heading,
+            fontWeight: 700,
+            fontSize: size,
+            lineHeight: 1.1,
+            letterSpacing: -size * 0.03,
+          }}
+        >
+          {title}
+        </div>
+        {summary ? (
+          <div
+            data-field="summary"
+            style={{
+              display: "block",
+              width: "100%",
+              lineClamp: wide ? 3 : 4,
+              wordBreak: "break-word",
+              marginTop: 28 * s,
+              fontSize: (wide ? 26 : 30) * s,
+              lineHeight: 1.5,
+              color: tint(ink, 0.74),
+            }}
+          >
+            {summary}
+          </div>
+        ) : null}
+      </div>
+    </div>
+  );
+}
+
+export default function FeatureCard({ fields, brand, width = 1080, height = 1080 }) {
+  const props = {
+    title: fields.title ?? "",
+    summary: fields.summary ?? "",
+    app: fields.app ?? "",
+    version: fields.version ?? "",
+    brand,
+    width,
+    height,
+    bold: fields.emphasis === "bold",
+  };
+  if (fields.variant === "poster") return <Poster {...props} />;
+  if (fields.variant === "minimal") return <Minimal {...props} />;
+  return <Panel {...props} />;
 }
