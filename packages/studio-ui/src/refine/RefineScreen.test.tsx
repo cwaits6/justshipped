@@ -466,3 +466,65 @@ test("makes a new picture with the image model, says it may cost money, and show
   await user.click(panel.getByRole("button", { name: "Make a new picture" }));
   expect((await panel.findByRole("alert")).textContent).toContain("OPENAI_API_KEY is not set");
 });
+
+test("says so when the image preview cannot be drawn", async () => {
+  vi.mocked(api.previewImage).mockRejectedValue(new Error("That is not a field this image has."));
+  renderRefine("social-x");
+  expect(
+    await screen.findByText("The preview could not be drawn: That is not a field this image has."),
+  ).toBeTruthy();
+});
+
+test("the design and the words hold still while an update is saving", async () => {
+  const user = userEvent.setup();
+  let finish: () => void = () => {};
+  vi.mocked(api.putFile).mockImplementation(
+    () => new Promise<void>((resolve) => (finish = resolve)),
+  );
+  renderRefine("social-x", withDesigns());
+  const panel = within(screen.getByRole("region", { name: "Edit this image" }));
+  const radios = panel.getAllByRole<HTMLInputElement>("radio");
+  await user.click(radios[1] as HTMLInputElement);
+  await user.click(panel.getByRole("button", { name: "Update image" }));
+  await waitFor(() => expect(radios[0]?.disabled).toBe(true));
+  expect(panel.getByRole<HTMLInputElement>("textbox", { name: "Headline" }).readOnly).toBe(true);
+  finish();
+  await waitFor(() => expect(radios[0]?.disabled).toBe(false));
+});
+
+test("switching images drops the old image's pending focus; the same image keeps its preview", async () => {
+  const user = userEvent.setup();
+  const base = detail();
+  const release = {
+    ...base.release,
+    outputs: {
+      ...base.release.outputs,
+      social: base.release.outputs.social.map((post) =>
+        post.channel === "x" ? { ...post, images: ["en/images/x.png", "en/images/x2.png"] } : post,
+      ),
+    },
+  };
+  const files = { ...withDesigns(), "en/images/x2.json": base.files["en/images/x.json"] as string };
+  render(
+    <RefineScreen
+      version="1.4.0"
+      pieceId="social-x"
+      release={release}
+      files={files}
+      edited={new Set()}
+      stale={false}
+      info={{ name: "Pebble" }}
+      onChanged={onChanged}
+      announce={announce}
+    />,
+  );
+  const stage = within(screen.getByRole("region", { name: "Preview" }));
+  const hot = await stage.findByRole("button", { name: "Edit the headline" });
+  await user.click(hot);
+  // Clicking the image already shown keeps the drawn preview and its click targets.
+  await user.click(screen.getByRole("button", { name: "Image 1" }));
+  expect(stage.getByRole("button", { name: "Edit the headline" })).toBeTruthy();
+  const second = screen.getByRole("button", { name: "Image 2" });
+  await user.click(second);
+  expect(document.activeElement).toBe(second);
+});

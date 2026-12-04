@@ -17,8 +17,9 @@ const LABELS: Record<string, string> = {
 
 /** A field's name in plain words. */
 export function fieldLabel(key: string): string {
-  const known = LABELS[key.toLowerCase()];
-  if (known) return known;
+  const lower = key.toLowerCase();
+  // Own keys only: a field named `constructor` is not the object's constructor.
+  if (Object.hasOwn(LABELS, lower)) return LABELS[lower] as string;
   const words = key
     .replace(/([a-z])([A-Z])/g, "$1 $2")
     .replace(/[-_]+/g, " ")

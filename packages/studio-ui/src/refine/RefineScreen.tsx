@@ -207,8 +207,12 @@ function TextRefine({
                       type="button"
                       aria-pressed={index === imageIndex}
                       onClick={() => {
+                        // The same image keeps its unsaved preview; another one starts clean,
+                        // with no click on the old image's words still waiting to take focus.
+                        if (index === imageIndex) return;
                         setImageIndex(index);
                         setLive(undefined);
+                        setFocusRequest(undefined);
                       }}
                     >
                       Image {index + 1}

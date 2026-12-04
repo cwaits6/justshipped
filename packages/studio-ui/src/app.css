@@ -1135,6 +1135,8 @@ a.quiet:focus-visible {
 
 /* ---------- Refine ---------- */
 .refine-screen {
+  /* The sticky save bar's height: the page and the side panel keep clear of it. */
+  --refine-foot-h: 68px;
   display: flex;
   flex-direction: column;
   min-height: 100vh;
@@ -1142,7 +1144,7 @@ a.quiet:focus-visible {
 
 .refine-screen > .page {
   flex: 1;
-  padding: 22px 32px 28px;
+  padding: 22px 32px calc(28px + var(--refine-foot-h));
   max-width: 1320px;
 }
 
@@ -1737,6 +1739,120 @@ a.quiet:focus-visible {
 .badge-unset {
   background: var(--look-bg);
   color: var(--look-text);
+}
+
+/* "Find my brand": what was found in the project, each with a sample and where it came from. */
+.brand-finder {
+  margin-bottom: var(--s-4);
+}
+
+.brand-finder-head,
+.brand-finder-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-3);
+}
+
+.brand-finder-head p {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--fs-md);
+}
+
+.brand-finder-bar {
+  margin-top: var(--s-4);
+  padding: var(--s-2) var(--s-3);
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+}
+
+.brand-finder-bar p {
+  margin: 0;
+}
+
+.brand-found {
+  list-style: none;
+  margin: var(--s-2) 0 0;
+  padding: 0;
+}
+
+.brand-found li {
+  display: flex;
+  align-items: center;
+  gap: var(--s-3);
+  padding: 10px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.brand-found li:last-child {
+  border-bottom: 0;
+}
+
+.brand-found-text {
+  flex: 1;
+  min-width: 0;
+}
+
+.brand-found-text p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.brand-found-text b {
+  font-weight: 600;
+}
+
+.brand-found-value {
+  color: var(--muted);
+  margin-left: var(--s-1);
+}
+
+/* A sunken tile: the logo on it, a color filling it, or a font sample. */
+.brand-sample {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: var(--r-sm);
+  background: var(--sunken);
+  border: 1px solid var(--line-strong);
+  overflow: hidden;
+}
+
+.brand-sample img {
+  max-width: 32px;
+  max-height: 32px;
+  object-fit: contain;
+}
+
+.brand-font {
+  font-size: var(--fs-lg);
+  font-weight: 600;
+  color: var(--text);
+}
+
+.brand-finder-notes {
+  margin-top: var(--s-3);
+}
+
+.brand-finder-notes p,
+.brand-finder-notes ul {
+  margin: 0;
+}
+
+.brand-finder-notes ul {
+  padding-left: var(--s-5);
+}
+
+/* The kit's one quiet line when the app has no brand set. */
+.kit-brand-note {
+  margin: -4px 0 14px;
+  color: var(--muted);
+  font-size: var(--fs-sm);
 }
 
 .settings-save {

@@ -6,6 +6,7 @@
 // good, the designs come from the templates' layouts by rule.
 import { z } from "zod";
 import { checkBackdropPrompt, MAX_BACKDROP_PROMPT } from "../generate/backdrops";
+import { type CheckRules, checkText } from "../write/check";
 import { callModel, type ModelSession } from "./call";
 import { isModelFailure } from "./classify";
 import { dataBlock, UNTRUSTED_NOTICE } from "./prompt";
@@ -50,6 +51,8 @@ export interface ArtBrief {
     logo: boolean;
   };
   voice?: { tone?: string | undefined; bannedWords: readonly string[] } | undefined;
+  /** The rules model-written words must pass, as the write stage checks them. */
+  check?: CheckRules | undefined;
   /** Shown items, in release order. */
   items: readonly ArtItem[];
   images: readonly ArtImage[];
@@ -112,6 +115,7 @@ const keyOf = (direction: Direction) =>
     direction.template,
     direction.variant ?? "",
     direction.headline,
+    direction.subline,
     direction.itemId,
     direction.emphasis,
   ]);
@@ -233,8 +237,8 @@ function shapeOf({ width, height }: { width: number; height: number }): string {
 
 /**
  * Keeps what the reply proposes that the templates and items allow, and fills the rest by
- * rule. A template must be one the brief lists, a variant one that template draws (else its
- * first), an item one the brief lists, and a headline one plain line within the limit.
+ * rule. A template must be one the brief lists, a variant one that template draws (none for a
+ * template without layouts), an item one the brief lists, and a headline one plain line within the limit.
  */
 export function checkDirections(brief: ArtBrief, reply: ArtReply): Map<string, Direction[]> {
   const templates = new Map(brief.templates.map((template) => [template.id, template]));
@@ -262,12 +266,17 @@ export function checkDirections(brief: ArtBrief, reply: ArtReply): Map<string, D
       if (template === undefined || item === undefined) continue;
       if (headline === "" || [...headline].length > MAX_HEADLINE) continue;
       if ([...subline].length > MAX_SUBLINE) continue;
-      const variant =
-        template.variants.length === 0
-          ? undefined
-          : template.variants.includes(variation.variant)
-            ? variation.variant
-            : template.variants[0];
+      // The same check every other public text passes: banned words, glossary, technical refs.
+      if (
+        brief.check !== undefined &&
+        [headline, subline].some((text) => checkText(text, brief.check as CheckRules).length > 0)
+      )
+        continue;
+      // A layout the template does not draw is not remapped: the design is dropped and a
+      // rule-made one fills its place. A template with no layouts takes an empty one.
+      if (template.variants.length > 0 && !template.variants.includes(variation.variant)) continue;
+      if (template.variants.length === 0 && variation.variant.trim() !== "") continue;
+      const variant = template.variants.length === 0 ? undefined : variation.variant;
       const direction: Direction = {
         template: template.id,
         ...(variant === undefined ? {} : { variant }),

@@ -144,7 +144,7 @@ describe("directArt", () => {
                 variation(),
                 // A template it was not offered: dropped.
                 variation({ template: "templates/../../evil.tsx" }),
-                // A variant the template does not draw: its first.
+                // A layout the template does not draw: dropped, not remapped.
                 variation({ template: "release-summary", variant: "hologram", emphasis: "quiet" }),
                 // An item it was not given: dropped.
                 variation({ item: "item-9", headline: "Nope" }),
@@ -171,14 +171,6 @@ describe("directArt", () => {
         emphasis: "bold",
       },
       {
-        template: "release-summary",
-        variant: "list",
-        headline: "Your streaks level up",
-        subline: "Points became levels.",
-        itemId: "item:b",
-        emphasis: "quiet",
-      },
-      {
         template: "feature-card",
         variant: "minimal",
         headline: "Dark mode",
@@ -186,9 +178,74 @@ describe("directArt", () => {
         itemId: "item:a",
         emphasis: "bold",
       },
+      // The dropped designs' place is filled by rule.
+      ruleDirections(brief)[0],
     ]);
+    expect(result.directions.get("image-1")?.some((d) => d.template === "release-summary")).toBe(
+      false,
+    );
     // An image the reply left out gets the designs by rule.
     expect(result.directions.get("image-2")).toEqual(ruleDirections(brief));
+  });
+
+  it("keeps two designs that differ only in their supporting line", async () => {
+    const { live } = session(() => ({
+      object: {
+        images: [
+          {
+            image: "image-1",
+            variations: [
+              variation({ subline: "Points became levels." }),
+              variation({ subline: "Keep going." }),
+              variation({ subline: "Keep going." }),
+            ],
+          },
+        ],
+      },
+    }));
+    const result = await directArt(brief, { session: live, model: "m" });
+    const sublines = result.directions.get("image-1")?.map((design) => design.subline);
+    expect(sublines?.slice(0, 2)).toEqual(["Points became levels.", "Keep going."]);
+    // The exact repeat is dropped and filled by rule.
+    expect(sublines?.[2]).toBe(ruleDirections(brief)[0]?.subline);
+  });
+
+  it("drops designs whose words break the voice's rules, and fills them by rule", async () => {
+    const checked: ArtBrief = {
+      ...brief,
+      images: [brief.images[0] as ArtBrief["images"][0]],
+      check: {
+        bannedWords: ["seamless"],
+        glossary: { "check-in": ["log entry"] },
+        allowTokens: ["Pebble"],
+      },
+    };
+    const { live } = session(() => ({
+      object: {
+        images: [
+          {
+            image: "image-1",
+            variations: [
+              variation({ headline: "A seamless streak" }),
+              variation({ headline: "Streaks, from PR #123" }),
+              variation({ subline: "Add a log entry each day." }),
+              variation({ headline: "Your streaks level up" }),
+            ],
+          },
+        ],
+      },
+    }));
+    const result = await directArt(checked, { session: live, model: "m" });
+    const designs = result.directions.get("image-1") ?? [];
+    expect(designs.map((design) => design.headline)).toEqual([
+      "Your streaks level up",
+      ...ruleDirections(checked)
+        .slice(0, 2)
+        .map((design) => design.headline),
+    ]);
+    expect(
+      designs.some((design) => /seamless|#123|log entry/.test(design.headline + design.subline)),
+    ).toBe(false);
   });
 
   it("falls back to the rules when the reply does not fit the schema", async () => {

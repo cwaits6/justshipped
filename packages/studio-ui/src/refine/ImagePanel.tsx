@@ -72,6 +72,7 @@ export function ImagePanel({
     setBase(sidecar);
   }, [sidecar, base]);
   const [busy, setBusy] = useState(false);
+  const [previewError, setPreviewError] = useState<string | undefined>(undefined);
   // The picture behind the words: whether there is one, whether it is drawn, and making a new one.
   const [picture, setPicture] = useState<BackdropStatus | undefined>(undefined);
   const [pictureOn, setPictureOn] = useState<boolean | undefined>(undefined);
@@ -157,11 +158,15 @@ export function ImagePanel({
         ...(pictureChanged ? { backdrop: showPicture } : {}),
       })
         .then((drawn) => {
-          if (live) onLiveRef.current?.(drawn);
+          if (!live) return;
+          setPreviewError(undefined);
+          onLiveRef.current?.(drawn);
         })
-        .catch(() => {
-          // The saved image stays in view.
-          if (live) onLiveRef.current?.(undefined);
+        .catch((error: unknown) => {
+          // The saved image stays in view, with a word on why.
+          if (!live) return;
+          setPreviewError(errorMessage(error));
+          onLiveRef.current?.(undefined);
         });
     }, wait);
     return () => {
@@ -262,6 +267,7 @@ export function ImagePanel({
         {long ? (
           <textarea
             id={fieldId(key)}
+            readOnly={busy}
             rows={3}
             value={value}
             onChange={(event) => change(event.target.value)}
@@ -269,6 +275,7 @@ export function ImagePanel({
         ) : (
           <input
             id={fieldId(key)}
+            readOnly={busy}
             type="text"
             value={value}
             onChange={(event) => change(event.target.value)}
@@ -308,6 +315,7 @@ export function ImagePanel({
                           className="visually-hidden"
                           name={`${baseId}-design`}
                           checked={design === index}
+                          disabled={busy}
                           onChange={() => pick(index)}
                           aria-label={name}
                         />
@@ -340,7 +348,7 @@ export function ImagePanel({
                       role="switch"
                       aria-checked={showPicture}
                       checked={showPicture}
-                      disabled={making}
+                      disabled={making || busy}
                       onChange={(event) => setPictureOn(event.target.checked)}
                     />
                     <label htmlFor={fieldId("backdrop")}>Picture behind the words</label>
@@ -376,7 +384,13 @@ export function ImagePanel({
                 {more.map(box)}
               </details>
             )}
-            <p className="muted small">Click the words on the image to edit them here.</p>
+            {previewError === undefined ? (
+              <p className="muted small">Click the words on the image to edit them here.</p>
+            ) : (
+              <p className="error small" role="status">
+                The preview could not be drawn: {previewError}
+              </p>
+            )}
             <div className="panel-actions">
               <span className="muted small">
                 {dirty ? "Not saved yet" : "Kept when the kit is made again"}

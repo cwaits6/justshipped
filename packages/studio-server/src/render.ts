@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import { readFile } from "node:fs/promises";
-import { sidecarTemplateAllowed, withBackdrop, writeBundle } from "@justshipped/core";
+import { chosenItemId, sidecarTemplateAllowed, withBackdrop, writeBundle } from "@justshipped/core";
 import { z } from "zod";
 import { bundleFile, type LocatedBundle, walk } from "./bundles";
 import { HttpError } from "./errors";
@@ -38,14 +38,18 @@ export async function renderImages(
   const settings = withBrand.success ? withBrand.data : renderer.settings.parse({});
 
   const files: Record<string, Uint8Array<ArrayBuffer>> = {};
+  const listed = bundle.outputs.images.map((entry) => ({ ...entry }));
+  const items = new Set(bundle.items.map((item) => item.id));
   for (const image of images.sort()) {
     const sidecar = await bundleFile(dir, `${image.slice(0, -".png".length)}.json`).catch(
       () => undefined,
     );
     if (!sidecar?.exists) continue;
     let job: z.infer<typeof Sidecar>;
+    let text: string;
     try {
-      job = Sidecar.parse(JSON.parse(await readFile(sidecar.path, "utf8")));
+      text = await readFile(sidecar.path, "utf8");
+      job = Sidecar.parse(JSON.parse(text));
     } catch {
       throw new HttpError(400, `The sidecar of ${JSON.stringify(image)} cannot be read.`);
     }
@@ -66,7 +70,14 @@ export async function renderImages(
     const bytes = rendered.files[0]?.bytes;
     if (bytes === undefined) continue;
     files[image] = new Uint8Array(bytes);
+    // The design in use may feature another item than the one the image was made for.
+    const entry = listed.find((candidate) => candidate.path.toLowerCase() === image.toLowerCase());
+    if (entry !== undefined) {
+      const itemId = chosenItemId(text, entry.itemId, items);
+      if (itemId !== undefined) entry.itemId = itemId;
+    }
   }
-  if (Object.keys(files).length > 0) await writeBundle(dir, bundle, files);
+  const updated = { ...bundle, outputs: { ...bundle.outputs, images: listed } };
+  if (Object.keys(files).length > 0) await writeBundle(dir, updated, files);
   return Object.keys(files);
 }

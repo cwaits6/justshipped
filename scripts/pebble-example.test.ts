@@ -9,6 +9,7 @@ import { fileURLToPath } from "node:url";
 import { afterAll, describe, expect, it } from "vitest";
 import { parse } from "yaml";
 import { run } from "../packages/cli/src/run";
+import { detectBrand } from "../packages/core/src/brand-detect";
 import {
   buildFixtureRepo,
   type FakeReply,
@@ -207,6 +208,19 @@ describe("examples/pebble", () => {
     );
     expect(config.app).toMatchObject({ name: "Pebble", site: "https://pebble.example.com" });
     expect(config.outputs.social.image_templates).toEqual(["templates/streak-card.tsx"]);
+  });
+
+  it("has a web manifest whose colors brand detection finds, matching the config", async () => {
+    const config = Config.parse(
+      parse(await readFile(join(EXAMPLE, "justshipped.config.yaml"), "utf8")),
+    );
+    const found = await detectBrand(EXAMPLE, { appName: "Pebble" });
+    expect(found.colors.primary).toBe(config.brand.colors?.accent);
+    expect(found.colors.paper).toBe(config.brand.colors?.paper);
+    expect(found.evidence["colors.primary"]).toEqual({
+      file: "public/manifest.json",
+      note: "theme_color in the web manifest",
+    });
   });
 
   it("holds the bundle generate writes for it with a fake model", async () => {

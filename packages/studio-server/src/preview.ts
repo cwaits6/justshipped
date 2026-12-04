@@ -4,6 +4,7 @@
 // while they pick and edit; nothing reaches the bundle until they save.
 import { Buffer } from "node:buffer";
 import { readFile, stat } from "node:fs/promises";
+import { resolve } from "node:path";
 import {
   backdropPathFor,
   isBackdropPath,
@@ -13,12 +14,16 @@ import {
 } from "@justshipped/core";
 import type { RenderJob, RenderRegion } from "@justshipped/sdk";
 import { z } from "zod";
-import { bundleFile, type LocatedBundle, MAX_TEXT_BYTES } from "./bundles";
+import { bundleFile, holdsSecret, type LocatedBundle, MAX_TEXT_BYTES } from "./bundles";
 import { HttpError } from "./errors";
 import type { Studio } from "./studio";
 
 /** A field name a template reads: never used as a path or a key outside the job. */
 const FIELD_NAME = /^[A-Za-z][A-Za-z0-9_-]{0,39}$/;
+/** The longest words one field may carry in a preview. */
+const MAX_FIELD_CHARS = 20_000;
+/** Previews drawn at once; more wait their turn, so typing never floods the renderer. */
+const MAX_DRAWING = 2;
 
 export const ImagePreviewRequest = z.object({
   /** The image, bundle-relative: `images/<name>.png`. */
@@ -31,7 +36,9 @@ export const ImagePreviewRequest = z.object({
   variation: z.number().int().min(0).max(31).optional(),
   /** Words to draw in place of the sidecar's, for this preview only. */
   fields: z
-    .record(z.string().regex(FIELD_NAME), z.string().max(4000))
+    // A name the sidecar itself uses is accepted too (a custom template may name fields its own
+    // way); it is checked against the sidecar below.
+    .record(z.string().min(1).max(512), z.string().max(MAX_FIELD_CHARS))
     .refine((fields) => Object.keys(fields).length <= 32, "too many fields")
     .optional(),
   /**
@@ -117,6 +124,15 @@ export async function previewImage(
       "This design names a template that is not listed in outputs.social.image_templates.",
     );
   }
+  const sidecarKeys = new Set([
+    ...Object.keys(parsed.fields),
+    ...(parsed.variations ?? []).flatMap((variation) => Object.keys(variation.fields)),
+  ]);
+  for (const name of Object.keys(request.fields ?? {})) {
+    if (!FIELD_NAME.test(name) && !sidecarKeys.has(name)) {
+      throw new HttpError(400, "That is not a field this image has.");
+    }
+  }
   const backdrop =
     request.backdrop === undefined
       ? parsed.backdrop
@@ -137,17 +153,35 @@ export async function previewImage(
     width: parsed.width,
     height: parsed.height,
   };
+  // The words are drawn into an image the browser sees: the same check the file route runs on
+  // a bundle file refuses one holding text shaped like a credential. A check of the PNG's bytes
+  // would not find text drawn as pixels.
+  if (holdsSecret(JSON.stringify(plain.fields))) {
+    throw new HttpError(
+      409,
+      "This image's words hold text shaped like a secret, so it is not drawn. Remove it from the words.",
+    );
+  }
   const withBrand = renderer.settings.safeParse({ brand: studio.config.brand });
   const settings = withBrand.success ? withBrand.data : renderer.settings.parse({});
-  // The brand is part of the key: a changed color draws anew.
-  const key = JSON.stringify([studio.cwd, renderer.id, settings, plain, picture]);
+  // The brand is part of the key, and so are the template file, the brand's files and the
+  // picture behind the words as they are now: a changed color, template, logo or picture draws
+  // anew.
+  const key = JSON.stringify([
+    studio.cwd,
+    renderer.id,
+    settings,
+    plain,
+    picture,
+    await fileStamps(studio, template),
+  ]);
   const known = cache.get(key);
   if (known !== undefined) {
     remember(key, known);
     return known;
   }
   const job = await withBackdrop(plain, backdrop, { dir, sidecar: sidecarPath });
-  const rendered = await renderer.render(studio.ctx(), job, settings);
+  const rendered = await drawing(() => renderer.render(studio.ctx(), job, settings));
   const bytes = rendered.files[0]?.bytes;
   if (bytes === undefined) throw new HttpError(409, "The renderer returned no image.");
   const preview: ImagePreview = {
@@ -162,4 +196,41 @@ export async function previewImage(
   };
   remember(key, preview);
   return preview;
+}
+
+/** The size and change time of the files a preview reads: a template file, the logo, fonts. */
+async function fileStamps(studio: Studio, template: string): Promise<string[]> {
+  const { brand } = studio.config;
+  const paths = [
+    ...(/[\\/]/.test(template) || /\.[jt]sx$/i.test(template) ? [template] : []),
+    ...(brand.logo === undefined ? [] : [brand.logo]),
+    ...[brand.fonts?.heading?.file, brand.fonts?.body?.file].filter(
+      (file): file is string => file !== undefined,
+    ),
+  ];
+  return Promise.all(
+    paths.map(async (path) => {
+      try {
+        const info = await stat(resolve(studio.cwd, path));
+        return `${path}:${info.size}:${info.mtimeMs}`;
+      } catch {
+        return `${path}:missing`;
+      }
+    }),
+  );
+}
+
+let active = 0;
+const waiting: (() => void)[] = [];
+
+/** Runs `work` when fewer than `MAX_DRAWING` previews are being drawn. */
+async function drawing<T>(work: () => Promise<T>): Promise<T> {
+  if (active >= MAX_DRAWING) await new Promise<void>((release) => waiting.push(release));
+  active++;
+  try {
+    return await work();
+  } finally {
+    active--;
+    waiting.shift()?.();
+  }
 }

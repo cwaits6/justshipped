@@ -116,6 +116,28 @@ test("copy puts the piece's text on the clipboard", async () => {
   expect(announce).toHaveBeenCalledWith("Copied the LinkedIn post.");
 });
 
+test("after a push that takes a moment, the focus is back in the dialog and Escape closes it", async () => {
+  const user = userEvent.setup();
+  vi.mocked(api.getConfig).mockResolvedValue({ targets: [] } as unknown as Config);
+  let finish: (value: { commit: string }) => void = () => {};
+  vi.mocked(api.push).mockImplementation(() => new Promise((resolve) => (finish = resolve)));
+  renderKit();
+  await user.click(screen.getByRole("button", { name: "Share…" }));
+  const dialog = within(screen.getByRole("dialog"));
+  const pushButton = dialog.getByRole<HTMLButtonElement>("button", { name: "Push to release" });
+  await user.click(pushButton);
+  await waitFor(() => expect(pushButton.disabled).toBe(true));
+  // While it runs the button is disabled; take the focus off it, as a browser does.
+  pushButton.blur();
+  finish({ commit: "abc1234" });
+  expect(await dialog.findByText("abc1234")).toBeTruthy();
+  await waitFor(() =>
+    expect(screen.getByRole("dialog").contains(document.activeElement)).toBe(true),
+  );
+  await user.keyboard("{Escape}");
+  expect(screen.queryByRole("dialog")).toBeNull();
+});
+
 test("share lists each place with its plan, shares to the chosen ones and pushes", async () => {
   const user = userEvent.setup();
   vi.mocked(api.getConfig).mockResolvedValue({
@@ -316,4 +338,51 @@ test("an image is shown in the shape it was drawn at, ahead of the platform's ow
   // No sidecar: the platform's crop.
   const x = card("X post").getByRole<HTMLImageElement>("img");
   expect(x.style.aspectRatio).toBe("16 / 9");
+});
+
+function renderKitWith(info: Parameters<typeof KitScreen>[0]["info"]) {
+  const { release, files } = detail();
+  render(
+    <KitScreen
+      version="1.4.0"
+      release={release}
+      files={files}
+      edited={new Set()}
+      published={false}
+      info={info}
+      onShared={vi.fn()}
+      announce={announce}
+    />,
+  );
+}
+
+test("with no brand set and none found, one quiet line points to Settings → Brand", async () => {
+  vi.mocked(api.findBrand).mockResolvedValue({ colors: {}, fonts: {}, evidence: {}, notes: [] });
+  renderKitWith({ name: "Pebble", brandSet: false });
+  const line = await screen.findByText(/Images use the default look/);
+  expect(line.textContent).toBe(
+    "Images use the default look. Add your logo and colors in Settings → Brand.",
+  );
+  expect(within(line).getByRole("link").getAttribute("href")).toBe("#/settings/brand");
+});
+
+test("with no brand set but one found in the project, the line says what was found", async () => {
+  vi.mocked(api.findBrand).mockResolvedValue({
+    logo: "public/brand/logo.svg",
+    colors: { primary: "#6c4cf5" },
+    fonts: {},
+    evidence: {},
+    notes: [],
+  });
+  renderKitWith({ name: "Pebble", brandSet: false });
+  const line = await screen.findByText(/We found your logo and colors in your project/);
+  expect(line.textContent).toBe(
+    "We found your logo and colors in your project. Check them in Settings → Brand.",
+  );
+});
+
+test("with a brand set, the kit does not look for one", () => {
+  renderKitWith({ name: "Pebble", brandSet: true });
+  expect(api.findBrand).not.toHaveBeenCalled();
+  expect(screen.queryByText(/Settings → Brand/)).toBeNull();
 });

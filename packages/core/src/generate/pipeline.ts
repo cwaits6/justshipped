@@ -60,6 +60,7 @@ import { type Origin, originAddress, originRemote, repoFromEnv } from "./origin"
 import { assignScreenshots, captureScreenshots } from "./screenshots";
 import { readChangelogTemplate } from "./template";
 import {
+  chosenItemId,
   type PlannedImage,
   planVisuals,
   renderPlanned,
@@ -345,7 +346,7 @@ export async function generate(options: GenerateOptions): Promise<GenerateResult
     previous: previous?.outputs,
     renderer: options.renderer,
     // One art-direction call for every image, on the write model, while there is budget.
-    ...(model === undefined ? {} : { art: { session: liveSession(), model: model.write } }),
+    ...(model === undefined ? {} : { art: { session: () => liveSession(), model: model.write } }),
     // Pictures behind the words only when an image plugin is configured and can be used.
     backdrops: "plugin" in (selectImagePlugin(config, options.imageModels ?? []) ?? {}),
     cwd,
@@ -388,7 +389,12 @@ export async function generate(options: GenerateOptions): Promise<GenerateResult
     ...texts,
     ...backdrops.files,
   };
-  let images = visuals.images;
+  // A kept sidecar may draw another design than the first, featuring another item.
+  const listedIds = new Set(written.shownItems.map((item) => item.id));
+  let images = visuals.images.map((image) => ({
+    ...image,
+    itemId: chosenItemId(texts[image.sidecarPath], image.itemId, listedIds) ?? image.itemId,
+  }));
   if (options.renderer !== undefined && images.length > 0) {
     if (options.dryRun) {
       // Nothing is drawn: the names stand in for the files a real run writes.

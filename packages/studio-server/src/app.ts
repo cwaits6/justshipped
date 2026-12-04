@@ -15,6 +15,7 @@ import { type Context, Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { z } from "zod";
 import { BackdropRequest, backdropStatus, makeBackdrop } from "./backdrop";
+import { findBrand } from "./brand";
 import {
   bundleFile,
   bytesHoldSecret,
@@ -299,6 +300,9 @@ export function createStudioApp(options: StudioOptions): Hono {
     const patch = await jsonBody(c);
     return c.json(await studio.exclusive(() => patchConfig(studio, patch)));
   });
+
+  // The app's own logo, colors and fonts found in the repository. Read only: nothing is saved.
+  app.get("/api/brand/detect", async (c) => c.json(await findBrand(studio)));
 
   app.get("/api/plugins", (c) =>
     c.json(

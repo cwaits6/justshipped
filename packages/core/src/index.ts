@@ -2,6 +2,7 @@
 // The core must stay runtime-agnostic: no Bun APIs. `bun run check:boundaries` enforces it.
 export * from "./ai";
 export { brand } from "./brand";
+export * from "./brand-detect";
 export * from "./bundle";
 export { type ClassifyContext, classifyByRules, type RulesClassification } from "./classify/rules";
 export {

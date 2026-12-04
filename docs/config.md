@@ -87,6 +87,30 @@ The look of generated images. Unset values fall back to a dark default.
 
 After changing any of these, `justshipped render` draws the images of an existing bundle again.
 
+### Finding the brand in the repository
+
+`justshipped brand` looks through the repository for the app's own logo, colors and fonts and prints each value with the file it came from. `justshipped init` fills `brand` the same way, and the studio's **Find my brand** in Settings → Brand shows the same values to pick from.
+
+```sh
+justshipped brand                  # print what was found, and where
+justshipped brand --write          # save it under brand in the config
+justshipped brand --write --force  # also replace values already set
+justshipped brand --json           # what was found, as JSON
+```
+
+`--write` keeps every value the config already sets unless `--force` is given, keeps the comments already in a YAML config, and puts a comment naming the source above each value it writes. With no config file it creates `justshipped.config.yaml`.
+
+Where it looks:
+
+| Value | Places |
+| --- | --- |
+| `logo` | Files named `logo*`, `wordmark*`, `mark*` or `icon*` (SVG and PNG first) in `brand/`, `assets/`, `public/`, `static/`, `docs/`, `.github/` and similar folders; the first local image at the top of the README; the largest icon of a web manifest; favicons and Apple touch icons; the largest icon of an iOS `AppIcon.appiconset`; the largest Android `ic_launcher`. |
+| `colors.primary`, `colors.accent` | CSS, Sass and Less variables such as `--brand`, `--primary`, `--accent` (light theme first); `primary`, `brand`, `accent` and `secondary` in a Tailwind config; a web manifest's `theme_color`; `<meta name="theme-color">`; an iOS `AccentColor.colorset`; Android `colorPrimary` and `colorAccent` or `colorSecondary`. Grays are not taken as a brand color. |
+| `colors.ink`, `colors.paper` | `--background` and `--foreground` style variables and a web manifest's `background_color`. They are chosen so text on the background meets WCAG AA contrast. When only a primary color is found, both are derived from it, and the output says so. |
+| `fonts.heading`, `fonts.body` | The families used on headings and on the page in CSS, `--font-heading` and `--font-sans` style variables, and Tailwind's `fontFamily`, matched to a local TTF, OTF or WOFF file through `@font-face` or the file name. Images cannot use WOFF2 or a web font: when that is all there is, the family is reported with a note that a TTF or OTF file is needed. |
+
+Only local files are read, and nothing is fetched. A Tailwind config is read as text, never imported or run. Dependency, build, cache and vendored folders (`node_modules`, `dist`, `build`, `vendor`, hidden folders other than `.github`, and the like) are skipped, symbolic links are never followed, and the walk stops after a fixed number of folders, files and bytes per file.
+
 ## `model`
 
 Which AI provider sorts the changes and writes the text. See [Getting started](getting-started.md#add-a-model).
