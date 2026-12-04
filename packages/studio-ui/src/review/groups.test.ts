@@ -34,6 +34,17 @@ test("the generic line is quoted without its full stop", () => {
   expect(smallLine({ ...release(), genericLine: null })).toBe("small fixes");
 });
 
+test("a move to the highlights always writes an importance a later run keeps", () => {
+  const top = change("t", "T", { classification: { importance: 5 }, folded: true });
+  expect(patchForGroup(top, "highlights")).toEqual({
+    add: [
+      { kind: "classification", changeId: "t", audience: "public", folded: false, importance: 5 },
+    ],
+  });
+  const low = change("l", "L", { classification: { importance: 2 } });
+  expect(patchForGroup(low, "highlights").add?.[0]).toMatchObject({ importance: 4 });
+});
+
 test("moves keep the classification semantics of the earlier board", () => {
   const listed = change("a", "A", { classification: { importance: 5 } });
   expect(patchForGroup(listed, "more")).toEqual({

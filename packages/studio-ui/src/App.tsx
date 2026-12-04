@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
+import type { Config } from "@justshipped/sdk";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { type BundleDetail, type BundleSummary, getBundle, getConfig, listBundles } from "./api.js";
 import { KitScreen } from "./kit/KitScreen.js";
@@ -14,6 +15,18 @@ import { type Announce, errorMessage } from "./util.js";
 export { parseRoute };
 
 const THEME_KEY = "justshipped.theme";
+
+/** What the shell shows about the app, from the config. */
+function infoFrom(config: Config): AppInfo {
+  const colors = config.brand?.colors ?? {};
+  return {
+    ...(config.app.name ? { name: config.app.name } : {}),
+    ...(config.app.site ? { site: config.app.site } : {}),
+    ...(colors.ink ? { ink: colors.ink } : {}),
+    ...(colors.accent ? { accent: colors.accent } : {}),
+    ...(config.model.provider ? { provider: config.model.provider } : {}),
+  };
+}
 
 function storedTheme(): Theme {
   try {
@@ -77,14 +90,7 @@ export function App() {
     let current = true;
     getConfig()
       .then((config) => {
-        if (!current) return;
-        const colors = config.brand?.colors ?? {};
-        setInfo({
-          ...(config.app.name ? { name: config.app.name } : {}),
-          ...(config.app.site ? { site: config.app.site } : {}),
-          ...(colors.ink ? { ink: colors.ink } : {}),
-          ...(colors.accent ? { accent: colors.accent } : {}),
-        });
+        if (current) setInfo(infoFrom(config));
       })
       .catch(() => {
         // The release's own app name is used instead.
@@ -123,12 +129,17 @@ export function App() {
         bundles={bundles}
         bundlesError={bundlesError}
         appName={info.name}
+        provider={info.provider}
         theme={theme}
         onTheme={setTheme}
       />
       <main id="main" tabIndex={-1} className="main">
         {route.view === "settings" ? (
-          <Settings announce={announce} {...(route.section ? { section: route.section } : {})} />
+          <Settings
+            announce={announce}
+            onSaved={(config) => setInfo(infoFrom(config))}
+            {...(route.section ? { section: route.section } : {})}
+          />
         ) : version !== undefined ? (
           <ReleaseView
             key={version}

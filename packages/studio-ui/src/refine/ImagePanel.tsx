@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // The words on an image. They live in the small file beside it, which records how the image
 // was drawn; saving them and drawing the image again needs no AI.
-import { useId, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { putFile, render } from "../api.js";
 import { sidecarOf } from "../kit/pieces.js";
 import { type Announce, errorMessage } from "../util.js";
@@ -49,6 +49,11 @@ export function readDetails(text: string | undefined): Details | undefined {
   }
 }
 
+function sameFields(a: Record<string, string>, b: Record<string, string>): boolean {
+  const keys = new Set([...Object.keys(a), ...Object.keys(b)]);
+  return [...keys].every((key) => a[key] === b[key]);
+}
+
 interface Props {
   version: string;
   image: string;
@@ -71,6 +76,16 @@ export function ImagePanel({
 }: Props) {
   const details = readDetails(sidecar);
   const [fields, setFields] = useState(details?.fields ?? {});
+  // The saved words the form started from; new saved words replace the form's only when it
+  // holds no newer typing.
+  const [base, setBase] = useState(sidecar);
+  useEffect(() => {
+    if (sidecar === base) return;
+    const before = readDetails(base)?.fields ?? {};
+    const after = readDetails(sidecar)?.fields ?? {};
+    setFields((current) => (sameFields(current, before) ? after : current));
+    setBase(sidecar);
+  }, [sidecar, base]);
   const [busy, setBusy] = useState(false);
   const heading = useId();
   const baseId = useId();

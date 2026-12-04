@@ -12,11 +12,22 @@ interface Props {
   bundles: BundleSummary[] | undefined;
   bundlesError: string | undefined;
   appName: string | undefined;
+  provider: string | undefined;
   theme: Theme;
   onTheme: (theme: Theme) => void;
 }
 
-export function Rail({ route, bundles, bundlesError, appName, theme, onTheme }: Props) {
+/**
+ * What leaves the computer, said plainly. Only Ollama keeps the AI's work here; every other
+ * provider, Claude Code included, sends the text it writes from to that provider.
+ */
+export function localNote(provider: string | undefined): string {
+  return provider === "ollama"
+    ? "Runs on this computer, AI included. Nothing is posted until you share."
+    : "Runs on this computer. Text goes to your AI provider only when it writes or rewrites; nothing is posted until you share.";
+}
+
+export function Rail({ route, bundles, bundlesError, appName, provider, theme, onTheme }: Props) {
   const current = "version" in route ? route.version : undefined;
   const settings = route.view === "settings";
   return (
@@ -88,7 +99,7 @@ export function Rail({ route, bundles, bundlesError, appName, theme, onTheme }: 
           {theme === "dark" ? "Light mode" : "Dark mode"}
         </button>
       </nav>
-      <p className="local">Runs on this computer. Nothing leaves it until you share.</p>
+      <p className="local">{localNote(provider)}</p>
     </aside>
   );
 }

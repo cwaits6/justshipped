@@ -130,3 +130,23 @@ test("a move on the review survives a visit to the kit", async () => {
   window.location.hash = "#/releases/1.4.0/review";
   expect(await screen.findByText(/Your choices are saved/)).toBeTruthy();
 });
+
+test("a saved app name shows in the rail at once; a failed save keeps the old one", async () => {
+  const user = userEvent.setup();
+  window.location.hash = "#/settings";
+  const renamed = config();
+  renamed.app.name = "Pebble Notes";
+  vi.mocked(api.patchConfig).mockRejectedValueOnce(new Error("disk is full"));
+  render(<App />);
+  const releases = within(await screen.findByRole("navigation", { name: "Releases" }));
+  await releases.findByRole("link", { name: /^Pebble 1\.4\.0/ });
+  const name = await screen.findByRole("textbox", { name: "App name" });
+  await user.clear(name);
+  await user.type(name, "Pebble Notes");
+  await user.click(screen.getByRole("button", { name: "Save settings" }));
+  expect(releases.getByRole("link", { name: /^Pebble 1\.4\.0/ })).toBeTruthy();
+
+  vi.mocked(api.patchConfig).mockResolvedValueOnce(renamed);
+  await user.click(screen.getByRole("button", { name: "Save settings" }));
+  expect(await releases.findByRole("link", { name: /^Pebble Notes 1\.4\.0/ })).toBeTruthy();
+});

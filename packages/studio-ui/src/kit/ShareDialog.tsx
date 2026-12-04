@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Share: each configured place makes its own plan, and gets the release only when the person
-// says so. Scheduler places make drafts; nothing is posted live from here.
+// says so. Each place says what sharing does there; only places that make drafts or copies are
+// picked to start with, so nothing people can see changes without a deliberate choice.
 import { useEffect, useId, useRef, useState } from "react";
 import { getConfig, getPlan, type PublishResult, publish, push, type TargetPlan } from "../api.js";
 import { type Announce, errorMessage, httpUrl } from "../util.js";
@@ -18,9 +19,52 @@ const PLACE_NAMES: Record<string, string> = {
   zip: "Zip file",
 };
 
+/** What sharing does at a place, and whether it changes what people can already see. */
+interface Effect {
+  text: string;
+  live: boolean;
+}
+
+const SCHEDULERS = new Set(["typefully", "buffer"]);
+const RELEASES = new Set(["github-release", "gitlab-release", "gitea-release", "forgejo-release"]);
+
+export function effectOf(plugin: string): Effect {
+  if (SCHEDULERS.has(plugin)) {
+    return { text: "Saves the posts as drafts. You publish them there.", live: false };
+  }
+  if (RELEASES.has(plugin)) {
+    return {
+      text: "Updates the Release's notes and zip. Live at once if the Release is already published.",
+      live: true,
+    };
+  }
+  if (plugin === "folder" || plugin === "zip") {
+    return { text: "Copies the files to a folder on this computer.", live: false };
+  }
+  if (plugin === "pull-request") {
+    return { text: "Adds the notes to the pull request, where its readers see them.", live: true };
+  }
+  if (plugin === "webhook") {
+    return { text: "Sends the notes to your web address, which may publish them.", live: true };
+  }
+  return { text: "Sends the release there. Check what that place does with it.", live: true };
+}
+
 interface Place {
   id: string;
   name: string;
+  effect: Effect;
+}
+
+/**
+ * Publishes running now, by version and place, kept outside the dialog: closing and opening it
+ * again never starts a second publish to a place that is still being published.
+ */
+const running = new Set<string>();
+const runKey = (version: string, id: string) => `${version}\u0000${id}`;
+
+export function isSharing(version: string): boolean {
+  return [...running].some((key) => key.startsWith(`${version}\u0000`));
 }
 
 function humanize(name: string): string {
@@ -39,14 +83,20 @@ interface Props {
   title: string;
   onClose: () => void;
   onShared: () => void;
+  /** Told when a share starts and ends, so the dialog stays open while one runs. */
+  onBusy?: (busy: boolean) => void;
   announce: Announce;
 }
 
-export function ShareDialog({ version, title, onClose, onShared, announce }: Props) {
+export function ShareDialog({ version, title, onClose, onShared, onBusy, announce }: Props) {
   const [places, setPlaces] = useState<Place[]>();
   const [loadError, setLoadError] = useState<string>();
   const [chosen, setChosen] = useState<Set<string>>(new Set());
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusyState] = useState(() => isSharing(version));
+  const setBusy = (next: boolean) => {
+    setBusyState(next);
+    onBusy?.(next);
+  };
   const [results, setResults] = useState<Record<string, PublishResult | string>>({});
   const [commit, setCommit] = useState<string>();
   const heading = useId();
@@ -59,10 +109,11 @@ export function ShareDialog({ version, title, onClose, onShared, announce }: Pro
         if (!current) return;
         const loaded = config.targets.map((target) => {
           const id = target.id ?? target.plugin;
-          return { id, name: placeName(target.plugin, id) };
+          return { id, name: placeName(target.plugin, id), effect: effectOf(target.plugin) };
         });
         setPlaces(loaded);
-        setChosen(new Set(loaded.map((place) => place.id)));
+        // Places that change what people already see are picked only on purpose.
+        setChosen(new Set(loaded.filter((place) => !place.effect.live).map((place) => place.id)));
       })
       .catch((error: unknown) => {
         if (current) setLoadError(errorMessage(error));
@@ -77,19 +128,27 @@ export function ShareDialog({ version, title, onClose, onShared, announce }: Pro
   }, []);
 
   async function share() {
+    if (isSharing(version)) return;
+    const picked = (places ?? []).filter((place) => chosen.has(place.id));
+    for (const place of picked) running.add(runKey(version, place.id));
     setBusy(true);
     let done = 0;
-    for (const place of places ?? []) {
-      if (!chosen.has(place.id)) continue;
-      try {
-        const result = await publish(version, place.id);
-        setResults((current) => ({ ...current, [place.id]: result }));
-        done++;
-      } catch (error) {
-        setResults((current) => ({ ...current, [place.id]: errorMessage(error) }));
+    try {
+      for (const place of picked) {
+        try {
+          const result = await publish(version, place.id);
+          setResults((current) => ({ ...current, [place.id]: result }));
+          done++;
+        } catch (error) {
+          setResults((current) => ({ ...current, [place.id]: errorMessage(error) }));
+        } finally {
+          running.delete(runKey(version, place.id));
+        }
       }
+    } finally {
+      for (const place of picked) running.delete(runKey(version, place.id));
+      setBusy(false);
     }
-    setBusy(false);
     if (done > 0) onShared();
     announce(
       done === 0
@@ -120,7 +179,7 @@ export function ShareDialog({ version, title, onClose, onShared, announce }: Pro
       role="dialog"
       aria-labelledby={heading}
       onKeyDown={(event) => {
-        if (event.key === "Escape") {
+        if (event.key === "Escape" && !busy) {
           event.stopPropagation();
           onClose();
         }
@@ -129,9 +188,7 @@ export function ShareDialog({ version, title, onClose, onShared, announce }: Pro
       <h2 id={heading} tabIndex={-1}>
         Share {title}
       </h2>
-      <p className="muted">
-        Each place gets a draft or a copy. You publish it there, when you're ready.
-      </p>
+      <p className="muted">Each place says what sharing does there. Pick the ones you want.</p>
       {loadError && <p className="error">Could not load your places to share: {loadError}</p>}
       {!places && !loadError && <p className="muted">Loading…</p>}
       {places?.length === 0 && (
@@ -147,6 +204,7 @@ export function ShareDialog({ version, title, onClose, onShared, announce }: Pro
               version={version}
               place={place}
               checked={chosen.has(place.id)}
+              disabled={busy}
               result={results[place.id]}
               onToggle={(on) =>
                 setChosen((current) => {
@@ -161,7 +219,11 @@ export function ShareDialog({ version, title, onClose, onShared, announce }: Pro
         </ul>
       )}
       <div className="pop-row">
-        <small className="muted">Nothing is posted live from here.</small>
+        <small className="muted" aria-live="polite">
+          {busy
+            ? "Sharing… keep this open until it is done."
+            : "Social posts are only ever drafts. Places marked Live change what people see."}
+        </small>
         <button
           type="button"
           className="primary"
@@ -187,7 +249,7 @@ export function ShareDialog({ version, title, onClose, onShared, announce }: Pro
           Push to release
         </button>
       </div>
-      <button type="button" className="ghost sm pop-close" onClick={onClose}>
+      <button type="button" className="ghost sm pop-close" disabled={busy} onClick={onClose}>
         Close
       </button>
     </div>
@@ -198,11 +260,12 @@ interface RowProps {
   version: string;
   place: Place;
   checked: boolean;
+  disabled: boolean;
   result: PublishResult | string | undefined;
   onToggle: (on: boolean) => void;
 }
 
-function PlaceRow({ version, place, checked, result, onToggle }: RowProps) {
+function PlaceRow({ version, place, checked, disabled, result, onToggle }: RowProps) {
   const [plan, setPlan] = useState<TargetPlan>();
   const [planError, setPlanError] = useState<string>();
   const id = useId();
@@ -227,13 +290,18 @@ function PlaceRow({ version, place, checked, result, onToggle }: RowProps) {
         id={id}
         type="checkbox"
         checked={checked}
+        disabled={disabled}
         onChange={(event) => onToggle(event.target.checked)}
-        aria-describedby={`${id}-plan`}
+        aria-describedby={`${id}-effect ${id}-plan`}
       />
       <div>
         <label htmlFor={id}>
           <b>{place.name}</b>
+          {place.effect.live && <span className="chip look live">Live</span>}
         </label>
+        <p id={`${id}-effect`} className="effect">
+          {place.effect.text}
+        </p>
         <div id={`${id}-plan`} className="muted">
           {planError && <span className="error">Could not check this place: {planError}</span>}
           {!plan && !planError && "Checking…"}

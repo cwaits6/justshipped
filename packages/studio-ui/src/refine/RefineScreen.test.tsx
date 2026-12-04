@@ -152,3 +152,65 @@ test("a piece that is not in the release says so", () => {
     "#/releases/1.4.0",
   );
 });
+
+test("typing during a save is kept when the saved text comes back", async () => {
+  const user = userEvent.setup();
+  let finish: () => void = () => {};
+  vi.mocked(api.putFile).mockImplementation(
+    () =>
+      new Promise<void>((resolve) => {
+        finish = resolve;
+      }),
+  );
+  const view = renderRefine("social-x");
+  const box = screen.getByRole<HTMLTextAreaElement>("textbox", { name: "X post text" });
+  await user.clear(box);
+  await user.type(box, "Rest days.");
+  await user.click(screen.getByRole("button", { name: "Save" }));
+  await user.type(box, " More soon.");
+  finish();
+  // The reload brings back the text that was saved; the newer typing stays.
+  const files = { ...detail().files, "en/social/x.md": "Rest days." };
+  view.rerender(
+    <RefineScreen
+      version="1.4.0"
+      pieceId="social-x"
+      release={detail().release}
+      files={files}
+      edited={new Set()}
+      stale={false}
+      info={{ name: "Pebble" }}
+      onChanged={onChanged}
+      announce={announce}
+    />,
+  );
+  await waitFor(() => expect(box.value).toBe("Rest days. More soon."));
+  expect(screen.getByRole("textbox", { name: "X post text" })).toBe(box);
+  expect(screen.getByText("Unsaved changes")).toBeTruthy();
+  // Rewriting waits until the newer text is saved.
+  expect(screen.getByRole<HTMLButtonElement>("button", { name: "Rewrite: Shorter" }).disabled).toBe(
+    true,
+  );
+});
+
+test("the reset confirmation cannot run once the text may be out of date", async () => {
+  const user = userEvent.setup();
+  const view = renderRefine("app-store");
+  await user.click(screen.getByRole("button", { name: "Reset to AI version" }));
+  view.rerender(
+    <RefineScreen
+      version="1.4.0"
+      pieceId="app-store"
+      release={detail().release}
+      files={detail().files}
+      edited={new Set()}
+      stale
+      info={{ name: "Pebble" }}
+      onChanged={onChanged}
+      announce={announce}
+    />,
+  );
+  const reset = screen.getByRole<HTMLButtonElement>("button", { name: "Reset" });
+  expect(reset.disabled).toBe(true);
+  expect(api.regenerate).not.toHaveBeenCalled();
+});

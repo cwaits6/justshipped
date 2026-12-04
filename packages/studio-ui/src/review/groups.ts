@@ -97,7 +97,8 @@ export function patchForGroup(change: Change, to: Destination): OverridePatch {
     add = { kind: "classification", changeId, audience: "public", folded: true };
   } else {
     add = { kind: "classification", changeId, audience: "public", folded: false };
-    if (to === "highlights" && importance < HIGHLIGHT) add.importance = HIGHLIGHT;
+    // Always written, so a later run keeps it a highlight whatever importance the rules give.
+    if (to === "highlights") add.importance = Math.max(importance, HIGHLIGHT);
     if (to === "more" && importance >= HIGHLIGHT) add.importance = HIGHLIGHT - 1;
   }
   if (change.classification.excluded && to !== "unlisted") {

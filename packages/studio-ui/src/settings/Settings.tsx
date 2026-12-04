@@ -43,6 +43,11 @@ const APP: JsonSchema = group("App", {
   name: text("App name", { minLength: 1 }),
   site: text("Site", { format: "uri" }),
   audience: text("Who reads the notes", { description: "A sentence or two about them." }),
+  audiences: lines("Groups of readers", {
+    minItems: 1,
+    description:
+      "One per line. Changes for the group named “public” go in the notes; add your own groups, such as admins, to sort changes for them.",
+  }),
 });
 
 const VOICE: JsonSchema = group("Voice", {
@@ -187,9 +192,11 @@ interface SettingsProps {
   announce: Announce;
   /** A section to scroll to once the settings are loaded, such as `brand`. */
   section?: string;
+  /** Called with the config as it is after a save, so the rest of the studio can follow. */
+  onSaved?: (config: Config) => void;
 }
 
-export function Settings({ announce, section: focusSection }: SettingsProps) {
+export function Settings({ announce, section: focusSection, onSaved }: SettingsProps) {
   const [loaded, setLoaded] = useState<Loaded>();
   const [loadError, setLoadError] = useState<string>();
   const [draft, setDraft] = useState<Plain>({});
@@ -303,6 +310,7 @@ export function Settings({ announce, section: focusSection }: SettingsProps) {
       const env = await getEnvStatus().catch(() => loaded.env);
       setLoaded({ ...loaded, config, env });
       setDraft(draftOf(config));
+      onSaved?.(config);
       announce("Settings saved.");
     } catch (caught) {
       fail(caught instanceof ApiError ? caught.issues : [], errorMessage(caught));

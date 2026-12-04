@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // @vitest-environment jsdom
 import type { Config } from "@justshipped/sdk";
-import { cleanup, render, screen, within } from "@testing-library/react";
+import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import * as api from "../api.js";
@@ -119,7 +119,11 @@ test("copy puts the piece's text on the clipboard", async () => {
 test("share lists each place with its plan, shares to the chosen ones and pushes", async () => {
   const user = userEvent.setup();
   vi.mocked(api.getConfig).mockResolvedValue({
-    targets: [{ plugin: "github-release" }, { plugin: "webhook", id: "site" }],
+    targets: [
+      { plugin: "github-release" },
+      { plugin: "webhook", id: "site" },
+      { plugin: "typefully" },
+    ],
   } as Config);
   vi.mocked(api.getPlan).mockImplementation(async (_version, id) => ({
     summary: `Plan for ${id}`,
@@ -137,8 +141,20 @@ test("share lists each place with its plan, shares to the chosen ones and pushes
   expect(await dialog.findByText("Plan for github-release")).toBeTruthy();
   expect(await dialog.findByText("Plan for site")).toBeTruthy();
 
-  // Leave the webhook out.
-  await user.click(dialog.getByRole("checkbox", { name: "Site (Webhook)" }));
+  // Each place says what sharing does there. Places that change what people see are marked
+  // Live and are not picked to start with; draft places are.
+  const release = dialog.getByRole<HTMLInputElement>("checkbox", { name: /^GitHub Release/ });
+  expect(release.checked).toBe(false);
+  expect(dialog.getByText(/Updates the Release's notes and zip\. Live at once/)).toBeTruthy();
+  expect(dialog.getByRole<HTMLInputElement>("checkbox", { name: /^Site/ }).checked).toBe(false);
+  const drafts = dialog.getByRole<HTMLInputElement>("checkbox", { name: /^Typefully/ });
+  expect(drafts.checked).toBe(true);
+  expect(dialog.getByText("Saves the posts as drafts. You publish them there.")).toBeTruthy();
+  expect(dialog.queryByText(/Nothing is posted live/)).toBeNull();
+
+  // Pick the Release, leave the scheduler out.
+  await user.click(release);
+  await user.click(drafts);
   await user.click(dialog.getByRole("button", { name: "Share to 1 place" }));
   expect(api.publish).toHaveBeenCalledTimes(1);
   expect(api.publish).toHaveBeenCalledWith("1.4.0", "github-release");
@@ -152,6 +168,38 @@ test("share lists each place with its plan, shares to the chosen ones and pushes
   await user.keyboard("{Escape}");
   expect(screen.queryByRole("dialog")).toBeNull();
   expect(document.activeElement).toBe(screen.getByRole("button", { name: "Share…" }));
+});
+
+test("while a share runs the box stays open and no place is published twice", async () => {
+  const user = userEvent.setup();
+  vi.mocked(api.getConfig).mockResolvedValue({ targets: [{ plugin: "typefully" }] } as Config);
+  vi.mocked(api.getPlan).mockResolvedValue({ summary: "Drafts", actions: [] });
+  let finish: (value: api.PublishResult) => void = () => {};
+  vi.mocked(api.publish).mockImplementation(
+    () =>
+      new Promise((resolve) => {
+        finish = resolve;
+      }),
+  );
+  renderKit();
+  const share = screen.getByRole("button", { name: "Share…" });
+  await user.click(share);
+  const dialog = within(screen.getByRole("dialog"));
+  await dialog.findByText("Drafts");
+  await user.click(dialog.getByRole("button", { name: "Share to 1 place" }));
+  expect(dialog.getByRole<HTMLButtonElement>("button", { name: "Close" }).disabled).toBe(true);
+  await user.keyboard("{Escape}");
+  await user.click(share);
+  expect(screen.getByRole("dialog")).toBeTruthy();
+  expect(dialog.getByRole<HTMLButtonElement>("button", { name: /^Share to|^Pick/ }).disabled).toBe(
+    true,
+  );
+  expect(api.publish).toHaveBeenCalledTimes(1);
+
+  finish({ links: [], ids: {} });
+  await waitFor(() =>
+    expect(dialog.getByRole<HTMLButtonElement>("button", { name: "Close" }).disabled).toBe(false),
+  );
 });
 
 test("share says so when the places cannot be loaded", async () => {

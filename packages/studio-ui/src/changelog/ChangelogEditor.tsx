@@ -110,6 +110,8 @@ export function ChangelogEditor({
           // The front matter (app, version, date) is for tools, not for reading or rewriting.
           if (isFrontMatter(source, block)) return null;
           const label = `paragraph ${index + 1}`;
+          // A rewrite starts from the saved paragraph, so it waits until an edit is saved or dropped.
+          const unsaved = editing === index && draft !== block.text;
           return (
             // biome-ignore lint/suspicious/noArrayIndexKey: a block is identified by its position in the file
             <li key={index} className="block">
@@ -144,7 +146,7 @@ export function ChangelogEditor({
                         key={instruction}
                         type="button"
                         className="sm"
-                        disabled={busy || stale}
+                        disabled={busy || stale || unsaved}
                         aria-label={`${name}: ${label}`}
                         onClick={() => void rewrite(index, instruction)}
                       >
@@ -164,13 +166,16 @@ export function ChangelogEditor({
                       <button
                         type="submit"
                         className="sm"
-                        disabled={busy || stale}
+                        disabled={busy || stale || unsaved}
                         aria-label={`Rewrite ${label}`}
                       >
                         Rewrite
                       </button>
                     </form>
                   </div>
+                  {unsaved && (
+                    <p className="hint">Save or cancel your edit to rewrite this paragraph.</p>
+                  )}
                 </div>
               ) : (
                 // biome-ignore lint/a11y/useSemanticElements: the preview holds headings and lists, which a button element cannot contain

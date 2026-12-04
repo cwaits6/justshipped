@@ -16,6 +16,8 @@ export interface AppInfo {
   site?: string;
   ink?: string;
   accent?: string;
+  /** The configured AI provider, when one is named. */
+  provider?: string;
 }
 
 const HEX = /^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i;

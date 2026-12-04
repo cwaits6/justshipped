@@ -574,6 +574,16 @@ textarea {
   margin-top: 3px;
 }
 
+.dest .effect {
+  margin: 2px 0;
+  color: var(--text);
+}
+
+.chip.live {
+  margin-left: var(--s-2);
+  vertical-align: 1px;
+}
+
 .dest label {
   cursor: pointer;
   font-size: var(--fs-md);
@@ -1768,6 +1778,14 @@ textarea {
   .kit-head {
     flex-direction: column;
     gap: var(--s-4);
+  }
+
+  /* The actions start at the page's left edge here, so the share box opens from it and fits
+     the screen's width. */
+  .pop {
+    left: 0;
+    right: auto;
+    width: calc(100vw - 32px);
   }
 
   .whats {

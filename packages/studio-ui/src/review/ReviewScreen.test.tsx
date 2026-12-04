@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // @vitest-environment jsdom
-import { cleanup, render, screen, within } from "@testing-library/react";
+import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import * as api from "../api.js";
@@ -193,4 +193,17 @@ test("the review never shows the internal words", async () => {
     .map((element) => element.textContent)
     .join(" ");
   expect(text).not.toMatch(/\b(public|folded|internal|excluded|bundle|sidecar|target)\b/i);
+});
+
+test("focus returns to the moved change's Move button, even when the reload fails", async () => {
+  const user = userEvent.setup();
+  onChanged.mockResolvedValue(undefined);
+  renderReview();
+  const move = screen.getByRole("button", {
+    name: "Move “Add rest days to streaks”, now in Also new",
+  });
+  await user.click(move);
+  await user.click(screen.getByRole("button", { name: "Don't mention it" }));
+  // The parent's reload failed: the release is unchanged and the row stays where it was.
+  await waitFor(() => expect(document.activeElement).toBe(move));
 });

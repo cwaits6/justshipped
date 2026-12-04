@@ -243,3 +243,10 @@ test("brand colors have a color picker beside their hex text", async () => {
   expect(picker.value).toBe("#3ee08f");
   expect(screen.queryByText("A hex color.")).toBeNull();
 });
+
+test("the groups of readers can be edited in plain words", async () => {
+  await open();
+  const groups = screen.getByRole<HTMLTextAreaElement>("textbox", { name: "Groups of readers" });
+  expect(groups.value).toBe("public\ninternal");
+  expect(screen.queryByText("Audiences")).toBeNull();
+});

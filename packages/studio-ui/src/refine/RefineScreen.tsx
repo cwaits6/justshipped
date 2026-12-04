@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // One piece at a time: its platform preview on the left, its text and image on the right.
 import type { ReleaseBundle } from "@justshipped/sdk";
-import { type FormEvent, useId, useState } from "react";
+import { type FormEvent, useEffect, useId, useRef, useState } from "react";
 import { putFile, type RegenerateInstruction, regenerate } from "../api.js";
 import { ChangelogEditor } from "../changelog/ChangelogEditor.js";
 import { BackIcon, SparkIcon } from "../icons.js";
@@ -59,8 +59,8 @@ export function RefineScreen(props: Props) {
   const text = props.files[path] ?? "";
   return (
     <TextRefine
-      // A fresh editor when the saved text changes, so the draft starts from it.
-      key={`${piece.id}\u0000${text}`}
+      // One editor per piece: a save or a reload never resets what is being typed.
+      key={piece.id}
       {...props}
       piece={{ ...piece, path }}
       saved={text}
@@ -89,6 +89,17 @@ function TextRefine({
   announce,
 }: TextProps) {
   const [draft, setDraft] = useState(saved);
+  // The saved text the draft was started from. When the saved text changes, the draft follows
+  // it unless it holds newer typing; a rewrite or reset always replaces it.
+  const [base, setBase] = useState(saved);
+  const adopt = useRef(false);
+  useEffect(() => {
+    if (saved === base) return;
+    const replace = adopt.current;
+    setDraft((current) => (replace || current === base ? saved : current));
+    adopt.current = false;
+    setBase(saved);
+  }, [saved, base]);
   const [busy, setBusy] = useState(false);
   const [ask, setAsk] = useState("");
   const [confirmReset, setConfirmReset] = useState(false);
@@ -103,7 +114,12 @@ function TextRefine({
   const image = piece.images[imageIndex];
   const sidecar = image === undefined ? undefined : files[sidecarOf(image)];
 
-  async function run(action: () => Promise<void>, done: string): Promise<boolean> {
+  async function run(
+    action: () => Promise<void>,
+    done: string,
+    replaceDraft = false,
+  ): Promise<boolean> {
+    adopt.current = replaceDraft;
     setBusy(true);
     try {
       await action();
@@ -111,6 +127,7 @@ function TextRefine({
       await onChanged();
       return true;
     } catch (error) {
+      adopt.current = false;
       announce(`Could not do that: ${errorMessage(error)}`);
       return false;
     } finally {
@@ -123,12 +140,16 @@ function TextRefine({
     run(
       () => regenerate(version, { target: piece.rewrite ?? piece.id, instruction }),
       "Rewrote the text.",
+      true,
     );
   const reset = async () => {
     setConfirmReset(false);
+    // Text that may be out of date is never replaced.
+    if (stale) return;
     await run(
       () => regenerate(version, { target: piece.rewrite ?? piece.id }),
       "Wrote a fresh AI version.",
+      true,
     );
   };
 
@@ -238,7 +259,7 @@ function TextRefine({
                         key={label}
                         type="button"
                         className="sm"
-                        disabled={busy || stale}
+                        disabled={busy || stale || dirty}
                         aria-label={`Rewrite: ${label}`}
                         onClick={() => void rewrite(instruction)}
                       >
@@ -274,22 +295,22 @@ function TextRefine({
                       value={ask}
                       onChange={(event) => setAsk(event.target.value)}
                     />
-                    <button type="submit" className="sm" disabled={busy || stale || !ask.trim()}>
+                    <button
+                      type="submit"
+                      className="sm"
+                      disabled={busy || stale || dirty || !ask.trim()}
+                    >
                       Rewrite
                     </button>
                   </form>
-                  {dirty && (
-                    <p className="muted small">
-                      Rewriting starts from the notes, not from unsaved text.
-                    </p>
-                  )}
+                  {dirty && <p className="muted small">Save or reset your edit to rewrite it.</p>}
                 </div>
               </section>
             )}
             {image !== undefined && (
               <ImagePanel
-                // A fresh form when the image or its saved details change.
-                key={`${image}\u0000${sidecar ?? ""}`}
+                // One form per image: drawing it again never resets what is being typed.
+                key={image}
                 version={version}
                 image={image}
                 sidecar={sidecar}
@@ -313,7 +334,12 @@ function TextRefine({
             <fieldset className="confirm">
               <legend className="visually-hidden">Reset to AI version</legend>
               <span>Replace this text with a fresh AI version?</span>
-              <button type="button" className="sm" disabled={busy} onClick={() => void reset()}>
+              <button
+                type="button"
+                className="sm"
+                disabled={busy || stale}
+                onClick={() => void reset()}
+              >
                 Reset
               </button>
               <button type="button" className="ghost sm" onClick={() => setConfirmReset(false)}>

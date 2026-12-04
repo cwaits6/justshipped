@@ -51,6 +51,8 @@ export function KitScreen({
   announce,
 }: Props) {
   const [sharing, setSharing] = useState(false);
+  // While a share runs the box stays open, so it cannot be started again over itself.
+  const shareBusy = useRef(false);
   const shareButton = useRef<HTMLButtonElement>(null);
   const shareArea = useRef<HTMLDivElement>(null);
   const pieces = piecesOf(release, files);
@@ -61,7 +63,11 @@ export function KitScreen({
   useEffect(() => {
     if (!sharing) return;
     const onClick = (event: MouseEvent) => {
-      if (event.target instanceof Node && !shareArea.current?.contains(event.target)) {
+      if (
+        !shareBusy.current &&
+        event.target instanceof Node &&
+        !shareArea.current?.contains(event.target)
+      ) {
         setSharing(false);
       }
     };
@@ -70,6 +76,7 @@ export function KitScreen({
   }, [sharing]);
 
   function closeShare() {
+    if (shareBusy.current) return;
     setSharing(false);
     shareButton.current?.focus();
   }
@@ -113,7 +120,9 @@ export function KitScreen({
             className="primary"
             aria-expanded={sharing}
             aria-haspopup="dialog"
-            onClick={() => setSharing((open) => !open)}
+            onClick={() => {
+              if (!shareBusy.current) setSharing((open) => !open);
+            }}
           >
             <ShareIcon />
             Share…
@@ -124,6 +133,9 @@ export function KitScreen({
               title={releaseTitle(release, info)}
               onClose={closeShare}
               onShared={onShared}
+              onBusy={(busy) => {
+                shareBusy.current = busy;
+              }}
               announce={announce}
             />
           )}

@@ -74,12 +74,14 @@ export function ReviewScreen({
   const saving = useRef(false);
   const app = info.name ?? release.app;
 
-  // Keep focus on the change that was moved, so a keyboard user can keep going.
+  // Keep focus on the change that was moved, so a keyboard user can keep going. Its Move button
+  // is disabled while saving, so focus waits until the save is over, whether the reload worked.
   // biome-ignore lint/correctness/useExhaustiveDependencies: re-run when the reloaded release arrives
   useEffect(() => {
-    if (focusId === undefined) return;
+    if (focusId === undefined || busy) return;
     moveButtons.current.get(focusId)?.focus();
-  }, [focusId, release]);
+    setFocusId(undefined);
+  }, [focusId, busy, release]);
 
   async function move(change: Change, to: Destination) {
     if (saving.current || lockReason(change, release.overrides) || groupOf(change) === to) return;

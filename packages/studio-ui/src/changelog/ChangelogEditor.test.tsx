@@ -162,3 +162,17 @@ test("following a link in the preview does not open the editor", async () => {
   await user.click(screen.getByText(/for rest days/));
   expect(screen.getByRole("textbox", { name: "Edit paragraph 1" })).toBeTruthy();
 });
+
+test("a paragraph with an unsaved edit cannot be rewritten until it is saved or dropped", async () => {
+  const user = userEvent.setup();
+  renderEditor();
+  await user.click(screen.getByRole("button", { name: "Edit paragraph 2" }));
+  const shorter = screen.getByRole<HTMLButtonElement>("button", { name: "Shorter: paragraph 2" });
+  expect(shorter.disabled).toBe(false);
+  await user.type(screen.getByRole("textbox", { name: "Edit paragraph 2" }), " Also notes.");
+  expect(shorter.disabled).toBe(true);
+  expect(
+    screen.getByRole<HTMLButtonElement>("button", { name: "Rewrite paragraph 2" }).disabled,
+  ).toBe(true);
+  expect(screen.getByText("Save or cancel your edit to rewrite this paragraph.")).toBeTruthy();
+});
