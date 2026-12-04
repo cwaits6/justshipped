@@ -31,7 +31,7 @@ function groupHint(group: Group, count: number): string {
       return "Listed in the notes, after the highlights.";
     case "small":
       return count === 0
-        ? "No change is folded in here. The notes still end with this line."
+        ? "No change sits here yet. The notes still end with this line."
         : "Too small to list one by one; this line in the notes covers them.";
     case "security":
       return "The details stay private; the notes print only this line.";

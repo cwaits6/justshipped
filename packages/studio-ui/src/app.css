@@ -1594,6 +1594,24 @@ textarea {
   max-width: 160px;
 }
 
+/* No color set: an empty swatch with a slash, never the picker's default grey. */
+.color-field[data-unset] input[type="color"] {
+  background: linear-gradient(
+    to top right,
+    transparent calc(50% - 1px),
+    var(--muted) calc(50% - 1px) calc(50% + 1px),
+    transparent calc(50% + 1px)
+  );
+}
+
+.color-field[data-unset] input[type="color"]::-webkit-color-swatch {
+  background: transparent;
+}
+
+.color-field[data-unset] input[type="color"]::-moz-color-swatch {
+  background: transparent;
+}
+
 .settings .field {
   margin: 14px 0;
 }

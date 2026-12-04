@@ -157,12 +157,19 @@ function FieldRow({ field, value, onChange, path, errors, envStatus }: FieldRowP
       break;
     default:
       if (schema.format === "color") {
+        const colorShown =
+          typeof value === "string" && value !== ""
+            ? value
+            : typeof fallback === "string" && fallback !== ""
+              ? fallback
+              : undefined;
         control = (
-          <span className="color-field">
+          <span className="color-field" data-unset={colorShown === undefined ? "" : undefined}>
             <input
               type="color"
               aria-label={`${label}: pick a color`}
-              value={fullHex(typeof value === "string" ? value : fallback)}
+              title={colorShown === undefined ? "Not set" : undefined}
+              value={fullHex(colorShown ?? "#ffffff")}
               onChange={(event) => onChange(event.target.value)}
             />
             <input

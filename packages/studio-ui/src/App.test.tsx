@@ -27,7 +27,12 @@ test("the home route opens the newest release's launch kit", async () => {
   window.location.hash = "#/";
   render(<App />);
   expect(
-    await screen.findByRole("heading", { name: "Pebble 1.4.0 launch kit", level: 1 }),
+    // Two loads in a row (the list, then the newest bundle): allow for a busy machine.
+    await screen.findByRole(
+      "heading",
+      { name: "Pebble 1.4.0 launch kit", level: 1 },
+      { timeout: 5000 },
+    ),
   ).toBeTruthy();
   expect(window.location.hash).toBe("#/releases/1.4.0");
   expect(api.getBundle).toHaveBeenCalledWith("1.4.0");

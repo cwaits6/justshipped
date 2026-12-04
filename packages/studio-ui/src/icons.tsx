@@ -123,6 +123,15 @@ export function PieceIcon({ kind, channel }: { kind: string; channel?: string })
     const name = channel?.toLowerCase();
     if (name === "linkedin") return <span className="pico-text">in</span>;
     if (name === "x") return <span className="pico-text">X</span>;
+    if (name === "instagram") {
+      return (
+        <Icon>
+          <rect x="4" y="4" width="16" height="16" rx="4.5" />
+          <circle cx="12" cy="12" r="3.6" />
+          <circle cx="16.8" cy="7.2" r="0.6" />
+        </Icon>
+      );
+    }
     if (name === "bluesky") {
       return (
         <Icon>
