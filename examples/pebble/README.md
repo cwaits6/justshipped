@@ -7,6 +7,7 @@ A complete setup for **Pebble**, an invented habit tracker (`example/pebble`, `h
 | [`justshipped.config.yaml`](justshipped.config.yaml) | Every section of the config: app, voice, brand, model, release, sources, rules, outputs, targets |
 | [`voice/1.4.0.md`](voice/1.4.0.md) | A past note, listed under `voice.examples` as the style to match |
 | [`templates/streak-card.tsx`](templates/streak-card.tsx) | A custom image template, listed under `outputs.social.image_templates` |
+| [`public/manifest.json`](public/manifest.json) | Pebble's web manifest. `justshipped brand` finds Pebble's colors in it |
 | [`releases/2.0.0/`](releases/2.0.0/) | The sample bundle |
 
 ## The sample bundle

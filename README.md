@@ -90,6 +90,7 @@ A run with no config writes `release.json` and `changelog.md`; the rest is turne
 | Command | What |
 | --- | --- |
 | `justshipped init` | Write a starter config, an image template and a CI example |
+| `justshipped brand` | Find the app's logo, colors and fonts in the repository; `--write` saves them to the config |
 | `justshipped generate [range]` | Collect, classify, and write a bundle |
 | `justshipped studio` | Refine a bundle in a local web app |
 | `justshipped render [bundle]` | Draw a bundle's images again from their sidecars |

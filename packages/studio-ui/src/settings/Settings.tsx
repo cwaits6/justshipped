@@ -11,6 +11,7 @@ import {
   patchConfig,
 } from "../api.js";
 import { type Announce, errorMessage } from "../util.js";
+import { BrandFinder } from "./BrandFinder.js";
 import { brandWarnings } from "./contrast.js";
 import { SchemaForm } from "./SchemaForm.js";
 import { diff, fieldId, isPlain, type JsonSchema, type Plain, validate } from "./schema.js";
@@ -394,6 +395,11 @@ export function Settings({ announce, section: focusSection, onSaved }: SettingsP
 
       <section aria-labelledby="settings-brand">
         <h2 id="settings-brand">Brand</h2>
+        <BrandFinder
+          value={plain(draft.brand)}
+          onChange={(next) => setSection("brand", next)}
+          announce={announce}
+        />
         {section("brand", BRAND)}
         <div role="status">
           {warnings.map((warning) => (

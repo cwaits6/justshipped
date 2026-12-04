@@ -22,6 +22,8 @@ The studio opens on the newest release's **launch kit**. The rail on the left li
 
 **Settings** edits the config file: app, voice, brand, rules, and each configured plugin's settings, drawn from the plugin's own schema. Comments in the YAML file are kept. A setting ending in `_env` shows whether that environment variable is set, never its value.
 
+In Settings → Brand, **Find my brand** looks through your project for your logo, colors and fonts (the same search as [`justshipped brand`](config.md#finding-the-brand-in-the-repository)). Each value found is shown with a sample and where it was found ("Found in public/manifest.json"), with **Use this** for one value and **Use all** for every one. Picking a value only fills the form: nothing is saved until you save settings. When no brand is set, the launch kit shows one quiet line under "Your kit" pointing to Settings → Brand, saying whether a brand was found in the project.
+
 ## What is saved, and where
 
 Everything you change is saved in the bundle itself:

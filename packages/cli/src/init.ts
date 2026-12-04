@@ -8,6 +8,8 @@ import { parseArgs } from "node:util";
 import {
   ConfigError,
   createGitRunner,
+  type DetectedBrand,
+  detectBrand,
   ExitCode,
   KEY_ENV,
   type LoadedConfig,
@@ -17,6 +19,7 @@ import {
 import type { Config } from "@justshipped/sdk";
 import { Document, isMap, isScalar, parse, type YAMLMap } from "yaml";
 import pkg from "../package.json" with { type: "json" };
+import { brandSettings, isSet } from "./brand";
 import { type CommandResult, type GenerateEnv, messageOf } from "./generate";
 import { featureCardSource, workflowSources } from "./init-assets.generated";
 import { style } from "./style";
@@ -100,9 +103,14 @@ export async function initCommand(args: readonly string[], env: InitEnv): Promis
     return fail(ExitCode.Unexpected, "cannot read the config that is already here");
   }
 
+  // The app's own logo, colors and fonts, from local files only. Detection never stops init.
+  const found = await detectBrand(env.cwd, {
+    ...(loaded.config.app.name === undefined ? {} : { appName: loaded.config.app.name }),
+  }).catch(() => undefined);
+
   const notes: string[] = [];
   const planned: Planned[] = [
-    { path: CONFIG_FILE, text: configText(loaded, existing) },
+    { path: CONFIG_FILE, text: configText(loaded, existing, found) },
     { path: TEMPLATE_FILE, text: featureCardSource },
   ];
   const host = await detectHost(env);
@@ -271,12 +279,29 @@ function gitlabInclude(): string {
  * README, which is collected text. Settings of the config being replaced that init does not
  * write itself (a model, targets) are carried over as they were.
  */
-function configText({ config, inferred }: LoadedConfig, existing: unknown): string {
+function configText(
+  { config, inferred }: LoadedConfig,
+  existing: unknown,
+  found?: DetectedBrand,
+): string {
   const from = (path: string, fallback: string) => {
     const source = inferred.find((value) => value.path === path)?.source;
     return source === undefined ? fallback : source === "default" ? "default" : `from ${source}`;
   };
   const kept = "kept from the config that was here";
+  // Found brand values fill only what the config that was here leaves unset.
+  const brand = (found === undefined ? [] : brandSettings(found)).filter(
+    (setting) => !isSet(existing, setting.path),
+  );
+  const brandObject: Record<string, unknown> = {};
+  for (const setting of brand) {
+    let node = brandObject;
+    for (const key of setting.path.slice(1, -1)) {
+      node[key] ??= {};
+      node = node[key] as Record<string, unknown>;
+    }
+    node[setting.path.at(-1) as string] = setting.value;
+  }
   const explicit = {
     app: {
       name: config.app.name,
@@ -285,6 +310,7 @@ function configText({ config, inferred }: LoadedConfig, existing: unknown): stri
     },
     release: { tool: config.release.tool ?? "none" },
     sources: config.sources,
+    ...(brand.length === 0 ? {} : { brand: brandObject }),
     rules: { generic_line: config.rules.generic_line },
     outputs: {
       bundle_dir: config.outputs.bundle_dir,
@@ -308,6 +334,10 @@ function configText({ config, inferred }: LoadedConfig, existing: unknown): stri
   comment("app.audience", `${from("app.audience", kept)}. Who the notes are written for`);
   comment("release.tool", `${from("release.tool", kept)}. The tool that prepares a release`);
   comment("sources", "Where changes are collected from. git needs no token");
+  if (brand.length > 0) {
+    comment("brand", "The look of images. Found in this repository; change any value");
+  }
+  for (const setting of brand) comment(setting.path.join("."), setting.source);
   comment("rules.generic_line", "The one line that stands for changes too small to list");
   comment("outputs.bundle_dir", "The folder each release bundle is written under");
   comment("outputs.social.channels", "One post per channel, such as x, linkedin or bluesky");

@@ -1,0 +1,8 @@
+{
+  "name": "Pebble",
+  "short_name": "Pebble",
+  "start_url": "/",
+  "display": "standalone",
+  "theme_color": "#f2b84b",
+  "background_color": "#f7f3ea"
+}
