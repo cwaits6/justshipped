@@ -12,14 +12,13 @@ Generate a bundle first (`justshipped generate`). Stop the studio with Ctrl+C.
 
 ## Screens
 
-Each release has four tabs:
+The studio opens on the newest release's **launch kit**. The rail on the left lists every release with its state ("Ready to share" or "Shared"), then Brand kit and Settings.
 
-| Tab | What you do there |
+| Screen | What you do there |
 | --- | --- |
-| Sorting | Move each change between public, folded, internal and excluded, with the mouse or the arrow keys, and see what decided each one and why. Security and embargoed changes cannot be moved. |
-| Changelog | Click a paragraph to edit it, or have it written again: shorter, simpler, more detail, or by an instruction of your own. |
-| Social | Edit each channel's post against its length limit, and re-render the images. |
-| Export and publish | Download the bundle as a zip, see what each target would do, send drafts to your targets, and **Push to release**. |
+| Launch kit | See every piece made for the release, each drawn the way its platform shows it: social posts with their images, the blog post, the newsletter, the changelog, App Store and Google Play text against their limits, and the site feed. Each card says Ready, Edited (you changed it, and the change is kept) or Needs a look (empty or over its limit), with Copy text, Download image and Refine. **Download all (.zip)** downloads the bundle; **Share…** shows what each target would do, sends drafts to the ones you pick, and has **Push to release**. |
+| Refine | One piece at a time: its live preview on the left, its text on the right with a character count, **Rewrite** (shorter, warmer, more detail, or your own words), **Save** and **Reset to AI version**. A piece with an image has **Edit this image**: change the words on it and draw it again, no AI needed. The changelog is edited paragraph by paragraph. |
+| What's in this release | Behind **Review →** on the kit: every change in one of four groups (Highlights, Also new, Bundled as the generic line, Not mentioned), each with **Why?** and **Move**. Security and embargoed changes stay put ("Kept private on purpose"). **Rewrite with these choices** writes the kit again. |
 
 **Settings** edits the config file: app, voice, brand, rules, and each configured plugin's settings, drawn from the plugin's own schema. Comments in the YAML file are kept. A setting ending in `_env` shows whether that environment variable is set, never its value.
 
@@ -36,7 +35,7 @@ Writing a file again needs a model. With no model, one output or one block is le
 
 ## Push to release
 
-On the Export and publish tab, **Push to release** commits the bundle's text files to the bundle branch `justshipped/<version>` and pushes with plain git and your own credentials. That is the branch `justshipped ship` publishes from: see [Release flow](release-flow.md).
+In the **Share…** box on the launch kit, **Push to release** commits the bundle's text files to the bundle branch `justshipped/<version>` and pushes with plain git and your own credentials. That is the branch `justshipped ship` publishes from: see [Release flow](release-flow.md).
 
 ## Publishing from the studio
 
