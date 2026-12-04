@@ -25,6 +25,10 @@ function infoFrom(config: Config): AppInfo {
     ...(colors.ink ? { ink: colors.ink } : {}),
     ...(colors.accent ? { accent: colors.accent } : {}),
     ...(config.model.provider ? { provider: config.model.provider } : {}),
+    brandSet:
+      config.brand?.logo !== undefined ||
+      Object.values(colors).some((value) => value !== undefined) ||
+      Object.values(config.brand?.fonts ?? {}).some((value) => value !== undefined),
   };
 }
 

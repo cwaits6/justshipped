@@ -15,6 +15,7 @@ beforeEach(() => {
   vi.mocked(api.getBundle).mockResolvedValue(detail());
   vi.mocked(api.getPlugins).mockResolvedValue([]);
   vi.mocked(api.getEnvStatus).mockResolvedValue({});
+  vi.mocked(api.findBrand).mockResolvedValue({ colors: {}, fonts: {}, evidence: {}, notes: [] });
 });
 
 afterEach(() => {
