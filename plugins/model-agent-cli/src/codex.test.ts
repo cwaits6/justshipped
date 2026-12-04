@@ -88,7 +88,8 @@ describe("defaults", () => {
     }
     expect(args.join(" ")).toContain("--sandbox read-only");
     expect(args.join(" ")).toContain('web_search="disabled"');
-    for (const feature of ["shell_tool", "unified_exec", "apps", "plugins", "computer_use"]) {
+    expect(args.join(" ")).toContain('forced_login_method="chatgpt"');
+    for (const feature of ["shell_tool", "unified_exec", "multi_agent", "hooks", "plugins"]) {
       expect(args.join(" ")).toContain(`--disable ${feature}`);
     }
   });
@@ -109,6 +110,12 @@ describe("parseEvents", () => {
     );
   });
 
+  it("keeps a reply after a recoverable error and a warning item", () => {
+    const retry = { type: "error", message: "Reconnecting... 1/5" };
+    const warning = { type: "item.completed", item: { type: "error", message: "A notice." } };
+    expect(parseEvents(lines(retry, warning, message("Pebble."), done(1, 1))).text).toBe("Pebble.");
+  });
+
   it("reports a failed turn", () => {
     const failed = { type: "turn.failed", error: { message: "You are not signed in." } };
     expect(() => parseEvents(lines(failed))).toThrow("You are not signed in.");
@@ -117,6 +124,9 @@ describe("parseEvents", () => {
   it("rejects output that is not JSON events, and a turn with no reply", () => {
     expect(() => parseEvents("Not signed in\n")).toThrow("did not print JSON events");
     expect(() => parseEvents(lines(done()))).toThrow("without a reply");
+    // An error with no completed turn is the reason given.
+    const stuck = { type: "error", message: "stream disconnected" };
+    expect(() => parseEvents(lines(stuck, message("partial")))).toThrow("stream disconnected");
   });
 });
 
@@ -124,6 +134,7 @@ describe("complete", () => {
   it("sends the prompt on stdin from a fresh folder it removes, without API keys", async () => {
     vi.stubEnv("OPENAI_API_KEY", "sk-test-not-real");
     vi.stubEnv("CODEX_API_KEY", "not-real");
+    vi.stubEnv("OPENAI_BASE_URL", "https://proxy.example.com");
     const cli = await fake("ok", lines(message("Pebble now syncs streaks."), done(40, 6)));
 
     const out = await codexModel.complete(ctx(), request, cli.settings);

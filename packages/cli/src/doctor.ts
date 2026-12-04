@@ -40,7 +40,7 @@ type Outcome = Check & { blame?: Blame };
 export interface DoctorProbes {
   /** Whether the `claude` CLI answers on `PATH`. */
   claude(): Promise<boolean>;
-  /** Whether the `codex` CLI is on `PATH` and signed in (`codex login status` succeeds). */
+  /** Whether the `codex` CLI is on `PATH` and signed in with ChatGPT (not an API key). */
   codex(): Promise<boolean>;
   /** Renders the default template once, which loads the WASM. Throws when it cannot. */
   render(cwd: string): Promise<void>;
@@ -59,7 +59,9 @@ const PROBES: DoctorProbes = {
     }),
   codex: () =>
     new Promise((resolve) => {
-      execFile("codex", ["login", "status"], { timeout: 10_000 }, (error) => resolve(!error));
+      execFile("codex", ["login", "status"], { timeout: 10_000 }, (error, stdout, stderr) =>
+        resolve(!error && /chatgpt/i.test(`${stdout}${stderr}`)),
+      );
     }),
   async render(cwd) {
     const controller = new AbortController();
@@ -282,13 +284,13 @@ async function modelCheck(config: Config, env: DoctorEnv, probes: DoctorProbes):
   }
   if (provider === "codex") {
     return (await probes.codex().catch(() => false))
-      ? { id, status: "ok", message: "provider codex: the codex CLI is signed in" }
+      ? { id, status: "ok", message: "provider codex: the codex CLI is signed in with ChatGPT" }
       : {
           id,
           status: "fail",
           blame: "credentials",
           message:
-            "model.provider is codex, but the codex CLI was not found on PATH or is not signed in. Install it and run `codex login`, or pass --no-ai",
+            "model.provider is codex, but the codex CLI was not found on PATH or is not signed in with ChatGPT. Install it and run `codex login`, or pass --no-ai",
         };
   }
   if (provider !== undefined && provider !== "ollama") {

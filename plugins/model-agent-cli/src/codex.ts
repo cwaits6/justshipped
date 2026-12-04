@@ -7,12 +7,24 @@ import { z } from "zod";
 import { extractJson } from "./extract-json";
 import { describeIssues, run, stdinFor } from "./process";
 
-/** With one of these set, Codex bills the API account instead of the ChatGPT plan. */
-const API_CREDENTIAL_VARS = ["OPENAI_API_KEY", "CODEX_API_KEY"];
+/**
+ * Kept from the child: API keys and other credentials would bill another account, and a base
+ * URL would send the ChatGPT login to another host.
+ */
+const API_CREDENTIAL_VARS = [
+  "OPENAI_API_KEY",
+  "CODEX_API_KEY",
+  "CODEX_ACCESS_TOKEN",
+  "OPENAI_BASE_URL",
+  "OPENAI_IDENTITY_TOKEN_FILE",
+  "OPENAI_WORKLOAD_IDENTITY_CONTEXT",
+  "OPENAI_FEDERATION_RULE_ID",
+  "CODEX_EXEC_SERVER_URL",
+];
 
 /**
- * Everything that lets the model act is switched off: the shell, apps, plugins, the browser,
- * computer use and image tools. Codex refuses a feature name it does not know, so a renamed
+ * Everything that lets the model act is switched off: the shell, apps, plugins, sub-agents,
+ * hooks, the browser, computer use, image tools and code mode. Codex refuses a feature name it does not know, so a renamed
  * feature stops the run instead of leaving a tool on.
  */
 const NO_TOOLS = [
@@ -26,14 +38,23 @@ const NO_TOOLS = [
   "computer_use",
   "image_generation",
   "view_image",
+  "multi_agent",
+  "hooks",
+  "goals",
+  "sleep_tool",
+  "tool_suggest",
+  "skill_search",
+  "skill_mcp_dependency_install",
+  "workspace_dependencies",
+  "code_mode_host",
 ].flatMap((feature) => ["--disable", feature]);
 
 const CodexSettings = z.object({
   command: z.string().min(1).default("codex"),
   /**
-   * Non-interactive mode with JSON events, no saved session, no user config (so no MCP servers
-   * or hooks), no exec rules, a read-only sandbox, no web search and no tools. The prompt is
-   * read from stdin.
+   * Non-interactive mode with JSON events, no saved session, no user config (so no MCP servers),
+   * no exec rules, a read-only sandbox, no web search, no tools, and the ChatGPT login only (an
+   * API key saved by `codex login --with-api-key` is not used). The prompt is read from stdin.
    */
   args: z
     .array(z.string())
@@ -50,6 +71,8 @@ const CodexSettings = z.object({
       "never",
       "-c",
       'web_search="disabled"',
+      "-c",
+      'forced_login_method="chatgpt"',
       ...NO_TOOLS,
     ]),
   timeout_ms: z.number().int().positive().default(180_000),
@@ -94,8 +117,11 @@ function argvFor<T>(req: ModelRequest<T>, settings: CodexSettings): string[] {
   return [...settings.args, ...model, "-"];
 }
 
-/** Items that only carry the model's own words and plan. Anything else means a tool ran. */
-const TEXT_ITEMS = new Set(["agent_message", "reasoning", "todo_list"]);
+/**
+ * Items that only carry the model's own words, its plan, or a Codex warning. Anything else
+ * means a tool ran.
+ */
+const TEXT_ITEMS = new Set(["agent_message", "reasoning", "todo_list", "error"]);
 
 /**
  * Reads `codex exec --json` output: one JSON event per line. The reply is the last agent
@@ -105,7 +131,9 @@ const TEXT_ITEMS = new Set(["agent_message", "reasoning", "todo_list"]);
 export function parseEvents(stdout: string): { text: string; usage: Usage } {
   let text: string | undefined;
   let usage: Usage = { input: 0, output: 0 };
-  let failure: string | undefined;
+  let failed: string | undefined;
+  let lastError: string | undefined;
+  let completed = false;
   let any = false;
   for (const line of stdout.split(/\r?\n/)) {
     if (line.trim() === "") continue;
@@ -131,14 +159,21 @@ export function parseEvents(stdout: string): { text: string; usage: Usage } {
         text = item.text;
       }
     } else if (event.type === "turn.completed") {
+      completed = true;
       usage = readUsage(event.usage);
-    } else if (event.type === "turn.failed" || event.type === "error") {
-      failure = messageOf(event) ?? failure ?? "unknown error";
+    } else if (event.type === "turn.failed") {
+      failed = messageOf(event) ?? "unknown error";
+    } else if (event.type === "error") {
+      // Often recoverable, such as a stream retry: only the reason when no reply follows.
+      lastError = messageOf(event) ?? lastError;
     }
   }
   if (!any) throw new Error(`Codex did not print JSON events: ${excerpt(stdout)}`);
-  if (failure !== undefined) throw new Error(`Codex reported an error: ${excerpt(failure)}`);
-  if (text === undefined) throw new Error("Codex finished without a reply");
+  if (failed !== undefined) throw new Error(`Codex reported an error: ${excerpt(failed)}`);
+  if (!completed || text === undefined) {
+    const reason = lastError === undefined ? "" : `: ${excerpt(lastError)}`;
+    throw new Error(`Codex finished without a reply${reason}`);
+  }
   return { text, usage };
 }
 
