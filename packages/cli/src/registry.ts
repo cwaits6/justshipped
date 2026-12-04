@@ -4,7 +4,7 @@ import { createRequire } from "node:module";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { pathToFileURL } from "node:url";
 import type { LoadPlugin, VisualsRenderer } from "@justshipped/core";
-import { agentCliModel } from "@justshipped/plugin-model-agent-cli";
+import { agentCliModel, codexModel } from "@justshipped/plugin-model-agent-cli";
 import { aiSdkModel } from "@justshipped/plugin-model-ai-sdk";
 import { playwrightRenderer } from "@justshipped/plugin-renderer-playwright";
 import {
@@ -45,7 +45,7 @@ export const SOURCES: readonly SourcePlugin[] = [
   giteaSource,
   linearSource,
 ];
-export const MODELS: readonly ModelPlugin[] = [aiSdkModel, agentCliModel];
+export const MODELS: readonly ModelPlugin[] = [aiSdkModel, agentCliModel, codexModel];
 /** Every first-party target, matched to a `targets` entry by id. */
 export const TARGETS: readonly TargetPlugin[] = [
   githubReleaseTarget,

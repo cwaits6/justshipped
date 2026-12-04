@@ -47,7 +47,7 @@ Change titles, bodies and paths, your voice settings, and the release tool's own
 
 With OpenAI, responses are requested with `store: false`. That does not turn off a provider's own abuse-monitoring logs, which can keep prompts for a time; check your provider's terms.
 
-The `claude-code` provider runs your installed CLI with its tools turned off, sends the prompt on stdin, and does not pass API credential variables to it.
+The `claude-code` and `codex` providers run your installed CLI with its tools turned off, send the prompt on stdin, and do not pass API credential variables to it. `codex` also runs from a fresh private folder without your Codex config, and refuses any reply from a run in which a tool ran. Your ChatGPT login stays inside Codex.
 
 Just Shipped itself has no server, no accounts and no telemetry.
 
