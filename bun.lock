@@ -23,6 +23,7 @@
       "devDependencies": {
         "@hono/node-server": "2.1.11",
         "@justshipped/core": "workspace:*",
+        "@justshipped/plugin-image-openai": "workspace:*",
         "@justshipped/plugin-model-agent-cli": "workspace:*",
         "@justshipped/plugin-model-ai-sdk": "workspace:*",
         "@justshipped/plugin-renderer-playwright": "workspace:*",
@@ -120,6 +121,14 @@
         "@vitejs/plugin-react": "6.3.1",
         "jsdom": "31.0.1",
         "vite": "8.4.1",
+      },
+    },
+    "plugins/image-openai": {
+      "name": "@justshipped/plugin-image-openai",
+      "version": "0.0.0",
+      "dependencies": {
+        "@justshipped/sdk": "workspace:*",
+        "zod": "4.6.7",
       },
     },
     "plugins/model-agent-cli": {
@@ -386,6 +395,8 @@
     "@jridgewell/trace-mapping": ["@jridgewell/trace-mapping@0.3.31", "", { "dependencies": { "@jridgewell/resolve-uri": "^3.1.0", "@jridgewell/sourcemap-codec": "^1.4.14" } }, "sha512-zzNR+SdQSDJzc8joaeP8QQoCQr8NuYx2dIIytl1QeBEZHJ9uW6hebsrYgbz8hJwUQao3TWCMtmfV8Nu1twOLAw=="],
 
     "@justshipped/core": ["@justshipped/core@workspace:packages/core"],
+
+    "@justshipped/plugin-image-openai": ["@justshipped/plugin-image-openai@workspace:plugins/image-openai"],
 
     "@justshipped/plugin-model-agent-cli": ["@justshipped/plugin-model-agent-cli@workspace:plugins/model-agent-cli"],
 

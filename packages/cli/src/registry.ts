@@ -4,6 +4,7 @@ import { createRequire } from "node:module";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { pathToFileURL } from "node:url";
 import type { LoadPlugin, VisualsRenderer } from "@justshipped/core";
+import { openaiImage } from "@justshipped/plugin-image-openai";
 import { agentCliModel, codexModel } from "@justshipped/plugin-model-agent-cli";
 import { aiSdkModel } from "@justshipped/plugin-model-ai-sdk";
 import { playwrightRenderer } from "@justshipped/plugin-renderer-playwright";
@@ -26,6 +27,7 @@ import { typefullyTarget } from "@justshipped/plugin-target-typefully";
 import { webhookTarget } from "@justshipped/plugin-target-webhook";
 import { zipTarget } from "@justshipped/plugin-target-zip";
 import type {
+  ImagePlugin,
   ModelPlugin,
   Plugin,
   RendererPlugin,
@@ -61,8 +63,16 @@ export const TARGETS: readonly TargetPlugin[] = [
 export const RENDERERS: readonly RendererPlugin[] = [satoriRenderer, playwrightRenderer];
 /** The renderers `outputs.screenshots` may name. */
 export const SCREENSHOTS: readonly RendererPlugin[] = [playwrightRenderer];
+/** The image models `outputs.images.backdrop` may name, matched by id. */
+export const IMAGES: readonly ImagePlugin[] = [openaiImage];
 /** Every first-party plugin of any kind, as the studio takes them. */
-export const ALL_PLUGINS: readonly Plugin[] = [...SOURCES, ...MODELS, ...RENDERERS, ...TARGETS];
+export const ALL_PLUGINS: readonly Plugin[] = [
+  ...SOURCES,
+  ...MODELS,
+  ...RENDERERS,
+  ...TARGETS,
+  ...IMAGES,
+];
 
 /** The renderer the commands hand to the pipeline, with its sidecar and each template's size. */
 export const VISUALS: VisualsRenderer = {

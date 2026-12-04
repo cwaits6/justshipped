@@ -5,7 +5,13 @@
 import { Buffer } from "node:buffer";
 import { readFile, stat } from "node:fs/promises";
 import { resolve } from "node:path";
-import { sidecarTemplateAllowed } from "@justshipped/core";
+import {
+  backdropPathFor,
+  isBackdropPath,
+  safeJoin,
+  sidecarTemplateAllowed,
+  withBackdrop,
+} from "@justshipped/core";
 import type { RenderJob, RenderRegion } from "@justshipped/sdk";
 import { z } from "zod";
 import { bundleFile, holdsSecret, type LocatedBundle, MAX_TEXT_BYTES } from "./bundles";
@@ -35,6 +41,11 @@ export const ImagePreviewRequest = z.object({
     .record(z.string().min(1).max(512), z.string().max(MAX_FIELD_CHARS))
     .refine((fields) => Object.keys(fields).length <= 32, "too many fields")
     .optional(),
+  /**
+   * The picture behind the words: `true` draws the image's own picture (from
+   * `images/backdrops/`), `false` draws none; without it, as the sidecar says.
+   */
+  backdrop: z.boolean().optional(),
 });
 export type ImagePreviewRequest = z.infer<typeof ImagePreviewRequest>;
 
@@ -52,6 +63,7 @@ const Sidecar = z.looseObject({
   fields: z.record(z.string(), z.string()),
   width: z.number().int().min(1).max(8192),
   height: z.number().int().min(1).max(8192),
+  backdrop: z.string().optional(),
   variations: z
     .array(
       z.looseObject({
@@ -121,7 +133,21 @@ export async function previewImage(
       throw new HttpError(400, "That is not a field this image has.");
     }
   }
-  const job: RenderJob = {
+  const backdrop =
+    request.backdrop === undefined
+      ? parsed.backdrop
+      : request.backdrop
+        ? backdropPathFor(request.image)
+        : undefined;
+  // The picture's size and time stand in for its bytes in the cache key.
+  const picture =
+    backdrop === undefined || !isBackdropPath(backdrop)
+      ? null
+      : await stat(safeJoin(dir, backdrop)).then(
+          (info) => [backdrop, info.size, info.mtimeMs],
+          () => null,
+        );
+  const plain: RenderJob = {
     template,
     fields: { ...fields, ...request.fields },
     width: parsed.width,
@@ -130,7 +156,7 @@ export async function previewImage(
   // The words are drawn into an image the browser sees: the same check the file route runs on
   // a bundle file refuses one holding text shaped like a credential. A check of the PNG's bytes
   // would not find text drawn as pixels.
-  if (holdsSecret(JSON.stringify(job.fields))) {
+  if (holdsSecret(JSON.stringify(plain.fields))) {
     throw new HttpError(
       409,
       "This image's words hold text shaped like a secret, so it is not drawn. Remove it from the words.",
@@ -138,13 +164,15 @@ export async function previewImage(
   }
   const withBrand = renderer.settings.safeParse({ brand: studio.config.brand });
   const settings = withBrand.success ? withBrand.data : renderer.settings.parse({});
-  // The brand is part of the key, and so are the template file and the brand's files as they
-  // are now: a changed color, template or logo draws anew.
+  // The brand is part of the key, and so are the template file, the brand's files and the
+  // picture behind the words as they are now: a changed color, template, logo or picture draws
+  // anew.
   const key = JSON.stringify([
     studio.cwd,
     renderer.id,
     settings,
-    job,
+    plain,
+    picture,
     await fileStamps(studio, template),
   ]);
   const known = cache.get(key);
@@ -152,6 +180,7 @@ export async function previewImage(
     remember(key, known);
     return known;
   }
+  const job = await withBackdrop(plain, backdrop, { dir, sidecar: sidecarPath });
   const rendered = await drawing(() => renderer.render(studio.ctx(), job, settings));
   const bytes = rendered.files[0]?.bytes;
   if (bytes === undefined) throw new HttpError(409, "The renderer returned no image.");

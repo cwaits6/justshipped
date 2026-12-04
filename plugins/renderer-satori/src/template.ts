@@ -21,6 +21,11 @@ export interface TemplateProps {
   /** The size the image is drawn at, in pixels, so a template can lay itself out for it. */
   width: number;
   height: number;
+  /**
+   * A picture to draw full-bleed behind the content, as a PNG data URL, when the image has one.
+   * A template that ignores it draws as it always did.
+   */
+  backdrop?: string | undefined;
 }
 
 const TemplateMeta = z.object({

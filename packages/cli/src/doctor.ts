@@ -340,11 +340,13 @@ async function modelCheck(config: Config, env: DoctorEnv, probes: DoctorProbes):
 function pluginChecks(config: Config, getEnv: GetEnv): Outcome[] {
   const outcomes: Outcome[] = [];
   const rows = inspectPlugins(config, getEnv).filter(
-    (row) => row.configured && (row.kind === "source" || row.kind === "target"),
+    (row) =>
+      row.configured && (row.kind === "source" || row.kind === "target" || row.kind === "image"),
   );
-  for (const kind of ["source", "target"] as const) {
+  for (const kind of ["source", "target", "image"] as const) {
     const mine = rows.filter((row) => row.kind === kind);
-    if (mine.length === 0) {
+    // Pictures behind the words are optional: nothing to report when they are off.
+    if (mine.length === 0 && kind !== "image") {
       outcomes.push({ id: `${kind}s`, status: "skip", message: `no ${kind}s configured` });
     }
     for (const row of mine) {

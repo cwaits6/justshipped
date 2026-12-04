@@ -6,7 +6,9 @@
 // Each lays itself out for the size it is drawn at: wide (1.91:1, 16:9), square and tall (4:5).
 // `fields.emphasis` is `bold` (accent-heavy) or `quiet` (the default). Everything comes from
 // the fields and the brand, so the same job always draws the same image. Text a person can
-// edit carries `data-field`, so a preview can tell where it was drawn.
+// edit carries `data-field`, so a preview can tell where it was drawn. With a `backdrop`
+// picture, it fills the image behind everything under a veil of the background color, strong
+// enough that every word keeps WCAG AA contrast; without one nothing changes.
 export const meta = {
   id: "feature-card",
   width: 1080,
@@ -24,6 +26,84 @@ function tint(hex, alpha) {
   if (!/^[0-9a-fA-F]{6}$/.test(digits)) return hex;
   const value = Math.round(Math.max(0, Math.min(1, alpha)) * 255);
   return `#${digits}${value.toString(16).padStart(2, "0")}`;
+}
+
+/** A hex color's sRGB channels, 0 to 255. */
+function rgb(hex) {
+  let digits = String(hex).replace("#", "");
+  if (digits.length === 3) digits = [...digits].map((d) => d + d).join("");
+  if (!/^[0-9a-fA-F]{6}/.test(digits)) return [0, 0, 0];
+  return [0, 2, 4].map((at) => Number.parseInt(digits.slice(at, at + 2), 16));
+}
+
+/** `top` at `alpha` laid over `under`, as a renderer blends them. */
+function over(top, alpha, under) {
+  return top.map((channel, index) => channel * alpha + under[index] * (1 - alpha));
+}
+
+/** WCAG relative luminance. */
+function luminance(color) {
+  const [r, g, b] = color.map((channel) => {
+    const c = channel / 255;
+    return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+  });
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+
+function contrast(a, b) {
+  const [light, dark] = [luminance(a), luminance(b)].sort((x, y) => y - x);
+  return (light + 0.05) / (dark + 0.05);
+}
+
+/**
+ * The least opacity of `base` laid over a picture that keeps every text color (`[hex, alpha]`,
+ * blended as it is drawn) at WCAG AA, 4.5:1, or at the contrast it already has on plain `base`
+ * when that is lower. Pure black and pure white are the worst pictures, so any picture passes.
+ */
+function veilFor(base, texts) {
+  const plain = rgb(base);
+  for (let alpha = 0.5; alpha < 0.97; alpha += 0.01) {
+    const passes = [
+      [0, 0, 0],
+      [255, 255, 255],
+    ].every((picture) => {
+      const under = over(plain, alpha, picture);
+      return texts.every(([color, opacity]) => {
+        const text = rgb(color);
+        const wanted = Math.min(4.5, contrast(over(text, opacity, plain), plain));
+        return contrast(over(text, opacity, under), under) >= wanted - 0.01;
+      });
+    });
+    if (passes) return alpha;
+  }
+  return 0.97;
+}
+
+/**
+ * A layout's background layers. Without a picture, only `glow` (a gradient of its own, or
+ * none), exactly as before. With one, the picture is cropped to fill the image, under a veil of
+ * the layout's background color that is deepest toward the words (`angle` points at them),
+ * with `glow` on top.
+ */
+function backdropFill(backdrop, { base, texts, angle, glow }) {
+  if (!backdrop) return glow === undefined ? {} : { backgroundImage: glow };
+  const light = veilFor(base, texts);
+  const deep = Math.min(0.97, light + 0.14);
+  const layers = [
+    ...(glow === undefined ? [] : [glow]),
+    `linear-gradient(${angle}deg, ${tint(base, light)}, ${tint(base, deep)})`,
+    `url(${backdrop})`,
+  ];
+  return {
+    backgroundImage: layers.join(", "),
+    backgroundSize: layers
+      .map((_, index) => (index === layers.length - 1 ? "cover" : "100% 100%"))
+      .join(", "),
+    backgroundPosition: layers
+      .map((_, index) => (index === layers.length - 1 ? "center" : "0px 0px"))
+      .join(", "),
+    backgroundRepeat: "no-repeat",
+  };
 }
 
 /** The title's size: big for a short title, stepping down so a long one still fits. */
@@ -159,7 +239,7 @@ function VersionPanel({ brand, version, width, height, s, bold }) {
 }
 
 /** The panel layout: words beside the version panel when wide, above it when tall. */
-function Panel({ title, summary, app, version, brand, width, height, bold }) {
+function Panel({ title, summary, app, version, brand, width, height, bold, backdrop }) {
   const ratio = width / height;
   const wide = ratio >= 1.4;
   const tall = ratio <= 0.9;
@@ -265,7 +345,17 @@ function Panel({ title, summary, app, version, brand, width, height, bold }) {
     padding: pad,
     overflow: "hidden",
     backgroundColor: brand.colors.ink,
-    backgroundImage: `radial-gradient(circle at 100% 0%, ${tint(brand.colors.accent, bold ? 0.26 : 0.16)}, ${tint(brand.colors.ink, 0)} 55%)`,
+    ...backdropFill(backdrop, {
+      base: brand.colors.ink,
+      texts: [
+        [brand.colors.paper, 1],
+        [brand.colors.paper, 0.72],
+        [brand.colors.accent, 1],
+      ],
+      // When wide, the words sit on the left.
+      angle: wide ? 270 : 180,
+      glow: `radial-gradient(circle at 100% 0%, ${tint(brand.colors.accent, bold ? 0.26 : 0.16)}, ${tint(brand.colors.ink, 0)} 55%)`,
+    }),
     color: brand.colors.paper,
     fontFamily: brand.fonts.body,
   };
@@ -367,7 +457,7 @@ function Panel({ title, summary, app, version, brand, width, height, bold }) {
  * The poster layout: the headline as large as it fits, anchored to the bottom, with the
  * version set huge and faint behind it. Bold fills the card with the accent; quiet keeps it ink.
  */
-function Poster({ title, summary, app, version, brand, width, height, bold }) {
+function Poster({ title, summary, app, version, brand, width, height, bold, backdrop }) {
   const ratio = width / height;
   const wide = ratio >= 1.4;
   const tall = ratio <= 0.9;
@@ -397,6 +487,16 @@ function Poster({ title, summary, app, version, brand, width, height, bold }) {
         padding: pad,
         overflow: "hidden",
         backgroundColor: background,
+        // Bold sets ink words on the accent; quiet, paper and accent words on ink.
+        ...backdropFill(backdrop, {
+          base: background,
+          texts: [
+            [text, 1],
+            [headline, 1],
+            [text, bold ? 0.82 : 0.72],
+          ],
+          angle: 180,
+        }),
         color: text,
         fontFamily: brand.fonts.body,
       }}
@@ -496,7 +596,7 @@ function Poster({ title, summary, app, version, brand, width, height, bold }) {
  * The minimal layout: a light card in the brand's paper color with ink type, generous space
  * and one accent shape. Bold makes the shape a large disc; quiet keeps it a short rule.
  */
-function Minimal({ title, summary, app, version, brand, width, height, bold }) {
+function Minimal({ title, summary, app, version, brand, width, height, bold, backdrop }) {
   const ratio = width / height;
   const wide = ratio >= 1.4;
   const tall = ratio <= 0.9;
@@ -519,6 +619,14 @@ function Minimal({ title, summary, app, version, brand, width, height, bold }) {
         padding: pad,
         overflow: "hidden",
         backgroundColor: brand.colors.paper,
+        ...backdropFill(backdrop, {
+          base: brand.colors.paper,
+          texts: [
+            [ink, 1],
+            [ink, 0.7],
+          ],
+          angle: 180,
+        }),
         color: ink,
         fontFamily: brand.fonts.body,
       }}
@@ -625,7 +733,7 @@ function Minimal({ title, summary, app, version, brand, width, height, bold }) {
   );
 }
 
-export default function FeatureCard({ fields, brand, width = 1080, height = 1080 }) {
+export default function FeatureCard({ fields, brand, width = 1080, height = 1080, backdrop }) {
   const props = {
     title: fields.title ?? "",
     summary: fields.summary ?? "",
@@ -635,6 +743,7 @@ export default function FeatureCard({ fields, brand, width = 1080, height = 1080
     width,
     height,
     bold: fields.emphasis === "bold",
+    backdrop,
   };
   if (fields.variant === "poster") return <Poster {...props} />;
   if (fields.variant === "minimal") return <Minimal {...props} />;

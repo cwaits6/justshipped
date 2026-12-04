@@ -438,6 +438,7 @@ describe("renderPlanned", () => {
     const edited = { ...planned.images[0]?.job, fields: { title: "Reminders, every day" } };
     const broken = { ...planned.images[1]?.job, fields: { title: "boom" } };
     const rendered = await renderPlanned({
+      dir: "/nonexistent-bundle",
       planned,
       sidecars: {
         "images/feature-card-x.json": JSON.stringify(edited),
@@ -482,6 +483,7 @@ describe("sidecarTemplateAllowed", () => {
     });
     const edited = { ...planned.images[0]?.job, template: "releases/1.2.0/evil.tsx" };
     const rendered = await renderPlanned({
+      dir: "/nonexistent-bundle",
       planned,
       sidecars: { "images/feature-card-x.json": JSON.stringify(edited) },
       renderer: { plugin },

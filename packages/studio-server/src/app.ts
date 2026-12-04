@@ -14,6 +14,7 @@ import {
 import { type Context, Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { z } from "zod";
+import { BackdropRequest, backdropStatus, makeBackdrop } from "./backdrop";
 import { findBrand } from "./brand";
 import {
   bundleFile,
@@ -225,6 +226,23 @@ export function createStudioApp(options: StudioOptions): Hono {
     return c.json(await previewImage(studio, await bundleOf(c), request), 200, {
       "cache-control": "no-store",
     });
+  });
+
+  // Whether an image has a picture behind its words, and whether a new one can be made.
+  app.get("/api/bundles/:version/images/backdrop", async (c) => {
+    const { image } = BackdropRequest.parse({ image: c.req.query("image") });
+    return c.json(await backdropStatus(studio, await bundleOf(c), image), 200, {
+      "cache-control": "no-store",
+    });
+  });
+
+  // Asks the image model for one new picture: it may cost money, so only on this request.
+  app.post("/api/bundles/:version/images/backdrop", async (c) => {
+    const { image } = BackdropRequest.parse(await jsonBody(c));
+    const status = await studio.exclusive(async () =>
+      makeBackdrop(studio, await bundleOf(c), image),
+    );
+    return c.json(status);
   });
 
   app.get("/api/bundles/:version/targets/:id/plan", async (c) =>

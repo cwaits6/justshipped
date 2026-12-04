@@ -209,6 +209,36 @@ describe("doctor", () => {
     expect(of("sources[0] (git)")[0]?.status).toBe("ok");
   });
 
+  it("reports a missing image model key, an unknown image plugin, and nothing when pictures are off", async () => {
+    const config = "outputs:\n  images:\n    backdrop:\n      plugin: openai\n";
+    const missing = await doctor({ config, vars: { ANTHROPIC_API_KEY: SENTINEL } });
+    expect(missing.code).toBe(ExitCode.MissingCredentials);
+    expect(missing.of("outputs.images.backdrop (openai)")[0]).toMatchObject({
+      status: "fail",
+      message: "OPENAI_API_KEY is not set",
+    });
+    const set = await doctor({
+      config: `${config}      settings: { api_key_env: PEBBLE_IMAGE_KEY }\n`,
+      vars: { ANTHROPIC_API_KEY: SENTINEL, PEBBLE_IMAGE_KEY: SENTINEL },
+    });
+    expect(set.code).toBe(ExitCode.Ok);
+    expect(set.of("outputs.images.backdrop (openai)")[0]).toMatchObject({
+      status: "ok",
+      message: "settings valid; PEBBLE_IMAGE_KEY set",
+    });
+    expect(JSON.stringify(set.checks)).not.toContain(SENTINEL);
+    const unknown = await doctor({
+      config: "outputs:\n  images:\n    backdrop: { plugin: pebble-paint }\n",
+      vars: { ANTHROPIC_API_KEY: SENTINEL },
+    });
+    expect(unknown.code).toBe(ExitCode.ConfigInvalid);
+    expect(unknown.of("outputs.images.backdrop (pebble-paint)")[0]?.message).toContain(
+      "no image plugin named",
+    );
+    const off = await doctor({ vars: { ANTHROPIC_API_KEY: SENTINEL } });
+    expect(off.checks.some((check) => check.id.startsWith("outputs.images"))).toBe(false);
+  });
+
   it("does not fail a forge source whose repo the run infers", async () => {
     const { code, of } = await doctor({
       config: "sources:\n  - plugin: git\n  - plugin: github\n",

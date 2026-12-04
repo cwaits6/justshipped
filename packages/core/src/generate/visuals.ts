@@ -8,6 +8,7 @@ import type { ModelSession } from "../ai/call";
 import { brand as coreBrand } from "../brand";
 import { readBundle, safeJoin, writeBundle } from "../bundle";
 import { EMAIL_IMAGE_SIZE, type ImageSize, imageSizeFor, POST_IMAGE_SIZE } from "../outputs/sizes";
+import { isBackdropPath, loadBackdrop } from "./backdrops";
 
 const DEFAULT_TEMPLATE = "feature-card";
 const DEFAULT_SIZE = { width: 1080, height: 1080 };
@@ -64,6 +65,8 @@ export interface PlannedImage {
   job: RenderJob;
   /** Every design offered for it, the drawn one first; empty when variations are off. */
   variations: ImageVariation[];
+  /** What the art director would paint behind it, checked; only when backdrops are on. */
+  backdropPrompt?: string | undefined;
 }
 
 export interface PlanVisualsInput {
@@ -88,6 +91,11 @@ export interface PlanVisualsInput {
    * from the templates' layouts by rule.
    */
   art?: { session: () => ModelSession | undefined; model: string } | undefined;
+  /**
+   * An image model will paint a picture behind the words: the art director also describes
+   * one per design. Off unless `outputs.images.backdrop` is set.
+   */
+  backdrops?: boolean | undefined;
   cwd: string;
   warn: (message: string) => void;
 }
@@ -237,7 +245,8 @@ export async function planVisuals(input: PlanVisualsInput): Promise<PlannedVisua
   });
   for (const [index, owner] of owners.entries()) {
     const { width, height } = sizeOf(owner);
-    const variations = designs?.[index] ?? [];
+    const variations = designs?.variations[index] ?? [];
+    const backdropPrompt = designs?.prompts[index];
     const first = variations[0];
     const job: RenderJob = {
       template: first?.template ?? template,
@@ -270,6 +279,7 @@ export async function planVisuals(input: PlanVisualsInput): Promise<PlannedVisua
       itemId: first?.itemId ?? top.id,
       job,
       variations: variations.length > 1 ? variations : [],
+      ...(backdropPrompt === undefined ? {} : { backdropPrompt }),
     });
     planned.sidecars[`${name}.json`] = `${JSON.stringify(sidecar, null, 2)}\n`;
   }
@@ -302,10 +312,14 @@ async function designsFor(
     own: TemplateSize | undefined;
     owners: { owner: ImageOwner; size: ImageSize }[];
   },
-): Promise<ImageVariation[][] | undefined> {
+): Promise<{ variations: ImageVariation[][]; prompts: (string | undefined)[] } | undefined> {
   const { config, renderer } = input;
   const count = config.outputs.images.variations;
-  if (count <= 1 || renderer === undefined || plan.own?.responsive !== true) return undefined;
+  const backdrops = input.backdrops === true && input.art !== undefined;
+  // With backdrops on, the art director runs even for one design: it describes the picture.
+  if ((count <= 1 && !backdrops) || renderer === undefined || plan.own?.responsive !== true) {
+    return undefined;
+  }
   const metas = new Map<string, TemplateSize>([[plan.template, plan.own]]);
   for (const id of [...config.outputs.social.image_templates.slice(1), ...VARIATION_TEMPLATES]) {
     if (metas.has(id)) continue;
@@ -359,6 +373,7 @@ async function designsFor(
     })),
     templates,
     count,
+    ...(backdrops ? { backdrops: true } : {}),
   };
   const art = await directArt(brief, {
     // Asked only now, so a run with variations off never touches the budget or warns.
@@ -367,7 +382,13 @@ async function designsFor(
   });
   for (const warning of art.warnings) input.warn(warning);
   const byId = new Map(items.map((item) => [item.id, item]));
-  return brief.images.map((image) => {
+  // One picture per image, not per design, to bound the cost: the drawn design's description,
+  // else the first design that has one.
+  const prompts = brief.images.map((image) => {
+    const designs = art.directions.get(image.key) ?? [];
+    return designs.find((direction) => direction.backdrop !== undefined)?.backdrop;
+  });
+  const variations = brief.images.map((image) => {
     const seen = new Set<string>();
     const variations: ImageVariation[] = [];
     for (const direction of art.directions.get(image.key) ?? []) {
@@ -386,6 +407,9 @@ async function designsFor(
     }
     return variations;
   });
+  // With one design asked for, the art director ran only to describe the picture: the image
+  // keeps the design made by rule, exactly as without backdrops.
+  return { variations: count <= 1 ? variations.map(() => []) : variations, prompts };
 }
 
 const SLUG = /^[a-z0-9][a-z0-9-]*$/;
@@ -456,11 +480,46 @@ const Sidecar = z.looseObject({
   fields: z.record(z.string(), z.string()),
   width: z.number(),
   height: z.number(),
+  /** `images/backdrops/<name>.png`: the picture drawn behind the words. */
+  backdrop: z.string().optional(),
 });
 
-function jobOf(text: string): RenderJob {
-  const { template, fields, width, height } = Sidecar.parse(JSON.parse(text));
-  return { template, fields, width, height };
+/** A sidecar's job, and the picture it names behind the words (unchecked: see `withBackdrop`). */
+function jobOf(text: string): { job: RenderJob; backdrop: string | undefined } {
+  const { template, fields, width, height, backdrop } = Sidecar.parse(JSON.parse(text));
+  return { job: { template, fields, width, height }, backdrop };
+}
+
+/**
+ * The job with its picture behind the words, read only from the bundle's `images/backdrops`
+ * folder (or the pictures this run just made). A sidecar that names any other path, or a
+ * picture that is missing, draws without one, with a warning.
+ */
+export async function withBackdrop(
+  job: RenderJob,
+  backdrop: string | undefined,
+  options: {
+    dir: string;
+    pending?: Readonly<Record<string, Uint8Array>> | undefined;
+    sidecar: string;
+    warn?: ((message: string) => void) | undefined;
+  },
+): Promise<RenderJob> {
+  if (backdrop === undefined || backdrop === "") return job;
+  if (!isBackdropPath(backdrop)) {
+    options.warn?.(
+      `The sidecar ${options.sidecar} names a picture outside images/backdrops/, so it was drawn without one.`,
+    );
+    return job;
+  }
+  const url = await loadBackdrop(options.dir, backdrop, options.pending);
+  if (url === undefined) {
+    options.warn?.(
+      `The picture ${backdrop} is not in the bundle, so ${options.sidecar} was drawn without it.`,
+    );
+    return job;
+  }
+  return { ...job, backdrop: url };
 }
 
 /**
@@ -497,6 +556,10 @@ async function renderOne(
 
 export interface RenderPlannedInput {
   planned: PlannedVisuals;
+  /** The bundle folder, where pictures behind the words are read from. */
+  dir: string;
+  /** Pictures this run made and has not written yet, by bundle path. */
+  backdrops?: Readonly<Record<string, Uint8Array>> | undefined;
   /** The sidecar texts as they will be written: a person's edit of one is what gets drawn. */
   sidecars: Readonly<Record<string, string>>;
   renderer: VisualsRenderer;
@@ -519,8 +582,14 @@ export async function renderPlanned(
   for (const image of input.planned.images) {
     try {
       const text = input.sidecars[image.sidecarPath];
-      const job = text === undefined ? image.job : jobOf(text);
-      checkSidecarTemplate(input.config, job, image.sidecarPath);
+      const read = text === undefined ? { job: image.job, backdrop: undefined } : jobOf(text);
+      checkSidecarTemplate(input.config, read.job, image.sidecarPath);
+      const job = await withBackdrop(read.job, read.backdrop, {
+        dir: input.dir,
+        pending: input.backdrops,
+        sidecar: image.sidecarPath,
+        warn: input.warn,
+      });
       files[image.path] = await renderOne(plugin, input.ctx, job, settings);
     } catch (error) {
       input.warn(`The image ${image.path} was not made: ${messageOf(error)}`);
@@ -621,27 +690,33 @@ export async function renderBundle(options: RenderBundleOptions): Promise<string
       }
       continue;
     }
-    let job: RenderJob;
+    let read: ReturnType<typeof jobOf>;
     try {
-      job = jobOf(text);
+      read = jobOf(text);
     } catch {
       throw new Error(`The sidecar ${sidecar} in ${dir} cannot be read as a render job.`);
     }
-    checkSidecarTemplate(options.config, job, sidecar);
-    files[image] = await draw(image, job);
+    checkSidecarTemplate(options.config, read.job, sidecar);
+    files[image] = await draw(
+      image,
+      await withBackdrop(read.job, read.backdrop, { dir, sidecar, warn: options.warn }),
+    );
   }
   // A sidecar with no image yet, and none listed: any other JSON file is left alone.
   for (const sidecar of loose.sort()) {
     const image = `${sidecar.slice(0, -".json".length)}.png`;
     if (candidates.has(image.toLowerCase())) continue;
-    let job: RenderJob;
+    let read: ReturnType<typeof jobOf>;
     try {
-      job = jobOf((await readPlainFile(dir, sidecar)) ?? "");
+      read = jobOf((await readPlainFile(dir, sidecar)) ?? "");
     } catch {
       continue;
     }
-    checkSidecarTemplate(options.config, job, sidecar);
-    files[image] = await draw(image, job);
+    checkSidecarTemplate(options.config, read.job, sidecar);
+    files[image] = await draw(
+      image,
+      await withBackdrop(read.job, read.backdrop, { dir, sidecar, warn: options.warn }),
+    );
   }
   const kept =
     lost.size === 0

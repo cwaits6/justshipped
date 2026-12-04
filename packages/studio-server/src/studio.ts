@@ -4,6 +4,7 @@ import { type LoadPlugin, type ModelDefaults, retryingFetch } from "@justshipped
 import type {
   Config,
   Ctx,
+  ImagePlugin,
   ModelPlugin,
   Plugin,
   RendererPlugin,
@@ -49,6 +50,8 @@ export interface Studio {
   readonly models: readonly ModelPlugin[];
   readonly renderers: readonly RendererPlugin[];
   readonly targets: readonly TargetPlugin[];
+  /** The image models `outputs.images.backdrop` may name. */
+  readonly images: readonly ImagePlugin[];
   readonly plugins: readonly Plugin[];
   readonly loadPlugin: LoadPlugin | undefined;
   readonly configPath: string | undefined;
@@ -79,6 +82,7 @@ export function createStudio(options: StudioOptions): Studio {
     models: plugins.filter((p): p is ModelPlugin => p.kind === "model"),
     renderers: plugins.filter((p): p is RendererPlugin => p.kind === "renderer"),
     targets: plugins.filter((p): p is TargetPlugin => p.kind === "target"),
+    images: plugins.filter((p): p is ImagePlugin => p.kind === "image"),
     configPath: options.configPath,
     modelDefaults: options.modelDefaults ?? {},
     env,

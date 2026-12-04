@@ -7,6 +7,7 @@ import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
   ALL_PLUGINS,
+  IMAGES,
   isCompiled,
   loadThirdParty,
   MODELS,
@@ -18,15 +19,16 @@ import {
 const PLUGINS = fileURLToPath(new URL("../../../plugins/", import.meta.url));
 
 describe("the plugin registry", () => {
-  it("holds every source, model, renderer and target package under plugins/", () => {
+  it("holds every source, model, renderer, target and image package under plugins/", () => {
     const folders = readdirSync(PLUGINS).filter((name) =>
-      /^(source|model|renderer|target)-/.test(name),
+      /^(source|model|renderer|target|image)-/.test(name),
     );
     const registered = new Map<string, readonly { id: string; kind: string }[]>([
       ["source", SOURCES],
       ["model", MODELS],
       ["renderer", RENDERERS],
       ["target", TARGETS],
+      ["image", IMAGES],
     ]);
     const missing = folders.filter((folder) => {
       const kind = folder.slice(0, folder.indexOf("-"));

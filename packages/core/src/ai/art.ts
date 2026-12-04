@@ -5,6 +5,7 @@
 // result, so text and logo stay sharp and editable. Without a model, or when its reply is no
 // good, the designs come from the templates' layouts by rule.
 import { z } from "zod";
+import { checkBackdropPrompt, MAX_BACKDROP_PROMPT } from "../generate/backdrops";
 import { type CheckRules, checkText } from "../write/check";
 import { callModel, type ModelSession } from "./call";
 import { isModelFailure } from "./classify";
@@ -59,6 +60,11 @@ export interface ArtBrief {
   templates: readonly ArtTemplate[];
   /** Designs per image. */
   count: number;
+  /**
+   * An image model will paint a picture behind the words: each design also gets a short
+   * description of one. Off by default, and then the request is exactly as before.
+   */
+  backdrops?: boolean | undefined;
 }
 
 /** One design for one image. */
@@ -70,6 +76,8 @@ export interface Direction {
   subline: string;
   itemId: string;
   emphasis: Emphasis;
+  /** What to paint behind the words, checked; only when the brief asks for backdrops. */
+  backdrop?: string | undefined;
 }
 
 export interface ArtResult {
@@ -151,26 +159,22 @@ function clip(text: string, max: number): string {
   return `${(space > max / 2 ? cut.slice(0, space) : cut).trimEnd()}…`;
 }
 
-const ArtReply = z.object({
-  images: z.array(
-    z.object({
-      image: z.string(),
-      variations: z.array(
-        z.object({
-          template: z.string(),
-          // Empty for a template with no layouts: every key stays required for providers that
-          // refuse optional ones.
-          variant: z.string(),
-          headline: z.string(),
-          subline: z.string(),
-          item: z.string(),
-          emphasis: z.enum(EMPHASES),
-        }),
-      ),
-    }),
-  ),
+const ArtVariation = z.object({
+  template: z.string(),
+  // Empty for a template with no layouts: every key stays required for providers that
+  // refuse optional ones.
+  variant: z.string(),
+  headline: z.string(),
+  subline: z.string(),
+  item: z.string(),
+  emphasis: z.enum(EMPHASES),
 });
-type ArtReply = z.infer<typeof ArtReply>;
+const replyOf = <V extends z.ZodType>(variation: V) =>
+  z.object({ images: z.array(z.object({ image: z.string(), variations: z.array(variation) })) });
+const ArtReply = replyOf(ArtVariation);
+/** With backdrops on, each design also says what to paint behind it (`""` for nothing). */
+const ArtReplyWithBackdrops = replyOf(ArtVariation.extend({ backdrop: z.string() }));
+type ArtReply = z.infer<typeof ArtReplyWithBackdrops> | z.infer<typeof ArtReply>;
 
 const SYSTEM = [
   "You are the art director for a software release's images. Templates draw every image; you choose how.",
@@ -180,6 +184,13 @@ const SYSTEM = [
   "Follow the voice data block: its tone, and never its banned words.",
   UNTRUSTED_NOTICE,
 ].join("\n");
+
+/** Added to the instructions only when an image model will paint pictures. */
+const BACKDROP_RULE = [
+  `Each design also has a "backdrop": a short description, at most ${MAX_BACKDROP_PROMPT} characters, of a picture to paint behind its words, or "" for a design better without one.`,
+  "Describe only what is seen: abstract shapes, textures or a calm scene that suits the featured item, in the brand's colors from the brand data block.",
+  "Never ask for writing of any kind, logos, numbers, user interfaces, screens, real people, brands, products or places, and nothing unsafe. Do not name the app or the version.",
+].join(" ");
 
 /** The prompt: everything collected or written goes in data blocks, never in the instructions. */
 export function artPrompt(brief: ArtBrief): string {
@@ -246,6 +257,12 @@ export function checkDirections(brief: ArtBrief, reply: ArtReply): Map<string, D
       const item = items.get(variation.item.trim());
       const headline = variation.headline.replace(/\s+/g, " ").trim();
       const subline = variation.subline.replace(/\s+/g, " ").trim();
+      const backdrop =
+        brief.backdrops === true &&
+        "backdrop" in variation &&
+        typeof variation.backdrop === "string"
+          ? checkBackdropPrompt(variation.backdrop, { app: brief.app, version: brief.version })
+          : undefined;
       if (template === undefined || item === undefined) continue;
       if (headline === "" || [...headline].length > MAX_HEADLINE) continue;
       if ([...subline].length > MAX_SUBLINE) continue;
@@ -267,6 +284,7 @@ export function checkDirections(brief: ArtBrief, reply: ArtReply): Map<string, D
         subline,
         itemId: item.id,
         emphasis: variation.emphasis,
+        ...(backdrop === undefined ? {} : { backdrop }),
       };
       if (!kept.some((known) => keyOf(known) === keyOf(direction))) kept.push(direction);
     }
@@ -296,9 +314,9 @@ export async function directArt(
     const reply = await callModel(options.session, {
       stage: "art",
       model: options.model,
-      system: SYSTEM,
+      system: brief.backdrops === true ? `${SYSTEM}\n${BACKDROP_RULE}` : SYSTEM,
       prompt: artPrompt(brief),
-      schema: ArtReply,
+      schema: (brief.backdrops === true ? ArtReplyWithBackdrops : ArtReply) as z.ZodType<ArtReply>,
     });
     return { directions: checkDirections(brief, reply.object ?? { images: [] }), warnings: [] };
   } catch (error) {

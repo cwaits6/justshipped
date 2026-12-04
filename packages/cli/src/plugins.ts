@@ -12,7 +12,7 @@ import { satoriRenderer } from "@justshipped/plugin-renderer-satori";
 import type { Config, Plugin, PluginKind } from "@justshipped/sdk";
 import { type EnvStatus, envStatus, type GetEnv, isSet } from "./env-names";
 import { type CommandResult, type GenerateEnv, messageOf } from "./generate";
-import { MODELS, SOURCES, TARGETS } from "./registry";
+import { IMAGES, MODELS, SOURCES, TARGETS } from "./registry";
 
 export interface PluginRow {
   id: string;
@@ -166,6 +166,42 @@ function modelRows(config: Config, getEnv: GetEnv): PluginRow[] {
   }));
 }
 
+/** The image models: the one `outputs.images.backdrop` names is configured. */
+function imageRows(config: Config, getEnv: GetEnv): PluginRow[] {
+  const entry = config.outputs.images.backdrop;
+  const where = "outputs.images.backdrop";
+  const rows: PluginRow[] = IMAGES.map((plugin) =>
+    entry?.plugin === plugin.id
+      ? {
+          id: plugin.id,
+          kind: "image" as const,
+          version: plugin.version,
+          configured: true,
+          where,
+          ...check(plugin, `${where}.settings`, entry.settings, getEnv),
+        }
+      : { id: plugin.id, kind: "image" as const, version: plugin.version, configured: false },
+  );
+  if (entry !== undefined && !IMAGES.some((plugin) => plugin.id === entry.plugin)) {
+    const ids = IMAGES.map((plugin) => plugin.id).join(", ");
+    rows.push({
+      id: entry.plugin,
+      kind: "image",
+      version: "-",
+      configured: true,
+      where,
+      settings: {
+        valid: false,
+        issues: [
+          `${where}.plugin: no image plugin named ${JSON.stringify(entry.plugin)} (use ${ids})`,
+        ],
+      },
+      env: [],
+    });
+  }
+  return rows;
+}
+
 /** One row per first-party plugin and per configured entry, with settings and env checks. */
 export function inspectPlugins(config: Config, getEnv: GetEnv): PluginRow[] {
   const images = config.outputs.images.enabled;
@@ -183,6 +219,7 @@ export function inspectPlugins(config: Config, getEnv: GetEnv): PluginRow[] {
     ...modelRows(config, getEnv),
     renderer,
     ...entryRows("target", config.targets, TARGETS, getEnv),
+    ...imageRows(config, getEnv),
   ];
 }
 

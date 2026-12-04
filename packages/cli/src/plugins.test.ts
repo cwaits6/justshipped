@@ -7,7 +7,7 @@ import { satoriRenderer } from "@justshipped/plugin-renderer-satori";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { envOf, pebbleRepo, SENTINEL } from "./health-fixtures";
 import { type PluginRow, pluginsCommand } from "./plugins";
-import { MODELS, SOURCES, TARGETS } from "./registry";
+import { IMAGES, MODELS, SOURCES, TARGETS } from "./registry";
 import { run } from "./run";
 
 // A token pasted where a variable name belongs. It is not shaped like a name.
@@ -58,7 +58,7 @@ async function rows(dir: string, vars: Record<string, string> = {}): Promise<Plu
 describe("plugins", () => {
   it("prints JSON with one row per first-party plugin", async () => {
     const list = await rows(bare.dir);
-    const expected = [...SOURCES, ...MODELS, satoriRenderer, ...TARGETS];
+    const expected = [...SOURCES, ...MODELS, satoriRenderer, ...TARGETS, ...IMAGES];
     expect(list.map((row) => `${row.kind} ${row.id}`).sort()).toEqual(
       expected.map((plugin) => `${plugin.kind} ${plugin.id}`).sort(),
     );
