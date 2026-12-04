@@ -35,7 +35,7 @@ interface Props {
 
 export function RefineScreen(props: Props) {
   const { version, pieceId, release, info } = props;
-  const piece = piecesOf(release).find((candidate) => candidate.id === pieceId);
+  const piece = piecesOf(release, props.files).find((candidate) => candidate.id === pieceId);
   const app = info.name ?? release.app;
 
   if (!piece || piece.path === undefined) {

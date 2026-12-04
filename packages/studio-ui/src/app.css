@@ -75,6 +75,36 @@ h1 .mono {
   outline-offset: 2px;
 }
 
+::selection {
+  background: var(--selection);
+  color: var(--text);
+}
+
+html {
+  scrollbar-color: var(--scroll-thumb) var(--canvas);
+}
+
+input,
+textarea {
+  caret-color: var(--caret);
+}
+
+.dev {
+  margin-top: var(--s-1);
+  font-size: var(--fs-sm);
+  color: var(--muted);
+}
+
+.dev summary {
+  cursor: pointer;
+  width: max-content;
+}
+
+.dev p {
+  margin-top: var(--s-1);
+  overflow-wrap: anywhere;
+}
+
 .muted {
   color: var(--muted);
 }
@@ -272,9 +302,24 @@ textarea {
 
 /* ---------- Shell ---------- */
 .app {
+  position: relative;
   display: grid;
   grid-template-columns: 232px minmax(0, 1fr);
   min-height: 100vh;
+}
+
+/* The rail's colour runs the full height of the page, however long it is. */
+.app::before {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 232px;
+  background: var(--rail);
+}
+
+.rail,
+.main {
+  position: relative;
 }
 
 .rail {
@@ -651,14 +696,18 @@ textarea {
   color: var(--muted);
 }
 
+/* Cards of different heights pack into columns, so a short card leaves no hole. */
 .grid {
   list-style: none;
   margin: 0;
   padding: 0;
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: var(--s-5);
-  align-items: start;
+  column-count: 3;
+  column-gap: var(--s-5);
+}
+
+.grid > .card {
+  break-inside: avoid;
+  margin-bottom: var(--s-5);
 }
 
 .card {
@@ -803,6 +852,20 @@ textarea {
   border-radius: 50%;
 }
 
+.pv-net {
+  margin-left: auto;
+  font-size: var(--fs-xs);
+  color: var(--pv-muted);
+}
+
+.pv-post-h > div {
+  min-width: 0;
+}
+
+.pv-ig-cap {
+  margin-top: 4px;
+}
+
 .pv-post-t {
   padding: 0 10px;
   margin: 0 0 9px;
@@ -835,8 +898,8 @@ textarea {
 
 .pv-post-f {
   display: flex;
-  gap: var(--s-5);
-  padding: 10px 14px;
+  gap: var(--s-4);
+  padding: 8px 10px;
   border-top: 1px solid var(--pv-line);
   color: var(--pv-muted);
   font-size: var(--fs-sm);
@@ -1251,7 +1314,22 @@ textarea {
   margin: 0;
   padding: 0;
   display: grid;
+  gap: 2px;
+}
+
+/* A heading sits close to the list under it, with room above. */
+.changelog-editor .block:has(h1, h2, h3, h4) {
+  margin-top: var(--s-3);
+}
+
+.changelog-editor .block:first-child {
+  margin-top: 0;
+}
+
+.block-edit {
+  display: grid;
   gap: var(--s-2);
+  padding: var(--s-2) 0;
 }
 
 .block-preview {
@@ -1298,11 +1376,6 @@ textarea {
 
 .block-tools {
   margin-top: var(--s-1);
-}
-
-/* A paragraph's rewrite tools show while it is pointed at or holds focus. */
-.block:not(:hover, :focus-within) .block-tools {
-  opacity: 0;
 }
 
 .block-tools button {
@@ -1482,16 +1555,43 @@ textarea {
   scroll-margin-top: 64px;
 }
 
+/* Groups inside a section are headed and spaced, never boxed. */
 .settings fieldset {
-  border: 1px solid var(--line);
-  border-radius: var(--r);
-  margin: var(--s-3) 0;
-  padding: var(--s-1) var(--s-4) var(--s-3);
+  border: 0;
+  margin: var(--s-5) 0 0;
+  padding: 0;
+  min-width: 0;
 }
 
 .settings legend {
+  font-size: var(--fs-base);
+  font-weight: 650;
+  padding: 0;
+  margin-bottom: var(--s-1);
+}
+
+.settings fieldset fieldset legend {
+  font-size: var(--fs-sm);
   font-weight: 600;
-  padding: 0 6px;
+  color: var(--muted);
+}
+
+.color-field {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+}
+
+.color-field input[type="color"] {
+  flex: none;
+  width: 40px;
+  height: 36px;
+  padding: 3px;
+  cursor: pointer;
+}
+
+.color-field input[type="text"] {
+  max-width: 160px;
 }
 
 .settings .field {
@@ -1561,7 +1661,7 @@ textarea {
   }
 
   .grid {
-    gap: var(--s-4);
+    column-gap: var(--s-4);
   }
 
   .work {
@@ -1572,7 +1672,7 @@ textarea {
 
 @media (max-width: 1100px) {
   .grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-count: 2;
   }
 
   .work {
@@ -1587,6 +1687,10 @@ textarea {
 @media (max-width: 760px) {
   .app {
     grid-template-columns: minmax(0, 1fr);
+  }
+
+  .app::before {
+    display: none;
   }
 
   .rail {
@@ -1659,7 +1763,7 @@ textarea {
   }
 
   .grid {
-    grid-template-columns: minmax(0, 1fr);
+    column-count: 1;
   }
 
   .stage-body {

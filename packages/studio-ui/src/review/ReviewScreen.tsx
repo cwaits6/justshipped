@@ -9,6 +9,8 @@ import type { AppInfo } from "../kit/Previews.js";
 import { kitHref } from "../routes.js";
 import { type Announce, errorMessage, httpUrl } from "../util.js";
 import {
+  DESTINATIONS,
+  type Destination,
   decidedByText,
   GROUPS,
   type Group,
@@ -17,14 +19,26 @@ import {
   lockReason,
   MOVE_LABELS,
   patchForGroup,
+  plainTitle,
 } from "./groups.js";
 
-const GROUP_HINTS: Record<Group, string> = {
-  highlights: "Lead the notes and the posts.",
-  more: "Listed in the notes, after the highlights.",
-  small: "Too small to list one by one; covered by one line.",
-  unlisted: "Kept out of everything people read.",
-};
+/** What each group means for the notes. The two lines say which printed line covers them. */
+function groupHint(group: Group, count: number): string {
+  switch (group) {
+    case "highlights":
+      return "Lead the notes and the posts.";
+    case "more":
+      return "Listed in the notes, after the highlights.";
+    case "small":
+      return count === 0
+        ? "No change is folded in here. The notes still end with this line."
+        : "Too small to list one by one; this line in the notes covers them.";
+    case "security":
+      return "The details stay private; the notes print only this line.";
+    case "unlisted":
+      return "Kept out of everything people read.";
+  }
+}
 
 interface Props {
   version: string;
@@ -50,6 +64,7 @@ export function ReviewScreen({
     highlights: true,
     more: true,
     small: false,
+    security: false,
     unlisted: false,
   });
   const [busy, setBusy] = useState(false);
@@ -66,7 +81,7 @@ export function ReviewScreen({
     moveButtons.current.get(focusId)?.focus();
   }, [focusId, release]);
 
-  async function move(change: Change, to: Group) {
+  async function move(change: Change, to: Destination) {
     if (saving.current || lockReason(change, release.overrides) || groupOf(change) === to) return;
     saving.current = true;
     setBusy(true);
@@ -77,7 +92,7 @@ export function ReviewScreen({
       onPendingRewrite(true);
       setFocusId(change.id);
       await onChanged();
-      announce(`Moved “${change.title}” to ${groupTitle(to, release)}.`);
+      announce(`Moved “${plainTitle(change, release)}” to ${groupTitle(to, release)}.`);
     } catch (error) {
       announce(`Could not save: ${errorMessage(error)}`);
     } finally {
@@ -118,6 +133,7 @@ export function ReviewScreen({
       {GROUPS.map((group) => {
         const changes = release.changes.filter((change) => groupOf(change) === group);
         const listId = `group-${group}`;
+        if (group === "security" && changes.length === 0) return null;
         return (
           <section key={group} className="group" aria-labelledby={`${listId}-h`}>
             <h2 id={`${listId}-h`}>
@@ -133,7 +149,7 @@ export function ReviewScreen({
                 <span className="count">{changes.length}</span>
               </button>
             </h2>
-            <p className="muted group-hint">{GROUP_HINTS[group]}</p>
+            <p className="muted group-hint">{groupHint(group, changes.length)}</p>
             <ul id={listId} className="changes" hidden={!open[group]}>
               {changes.map((change) => (
                 <ChangeRow
@@ -180,7 +196,7 @@ interface RowProps {
   release: ReleaseBundle;
   busy: boolean;
   buttonRef: (element: HTMLButtonElement | null) => void;
-  onMove: (to: Group) => void;
+  onMove: (to: Destination) => void;
 }
 
 function ChangeRow({ change, group, release, busy, buttonRef, onMove }: RowProps) {
@@ -189,11 +205,12 @@ function ChangeRow({ change, group, release, busy, buttonRef, onMove }: RowProps
   const locked = lockReason(change, release.overrides);
   const url = httpUrl(change.url);
   const id = useId();
+  const title = plainTitle(change, release);
 
   return (
     <li className="change" data-change-id={change.id}>
       <div className="change-main">
-        <p className="change-title">{change.title}</p>
+        <p className="change-title">{title}</p>
         <div className="change-tools">
           <button
             type="button"
@@ -216,7 +233,7 @@ function ChangeRow({ change, group, release, busy, buttonRef, onMove }: RowProps
               className="sm"
               aria-expanded={menu}
               aria-controls={`${id}-menu`}
-              aria-label={`Move “${change.title}”, now in ${groupTitle(group, release)}`}
+              aria-label={`Move “${title}”, now in ${groupTitle(group, release)}`}
               disabled={busy}
               onClick={() => setMenu((open) => !open)}
             >
@@ -228,23 +245,23 @@ function ChangeRow({ change, group, release, busy, buttonRef, onMove }: RowProps
       {why && (
         <div id={`${id}-why`} className="why">
           <p>{change.classification.reason}</p>
-          <p className="muted">
-            {decidedByText(change)}
+          <p className="muted">{decidedByText(change)}</p>
+          <details className="dev">
+            <summary>Developer detail</summary>
+            <p>{change.title}</p>
+            <p className="mono small">{change.id}</p>
             {url && (
-              <>
-                {" "}
-                <a href={url} target="_blank" rel="noreferrer noopener">
-                  See the change
-                </a>
-              </>
+              <a href={url} target="_blank" rel="noreferrer noopener">
+                See the change
+              </a>
             )}
-          </p>
+          </details>
         </div>
       )}
       {menu && !locked && (
         <fieldset id={`${id}-menu`} className="move-menu">
-          <legend className="visually-hidden">Move “{change.title}”</legend>
-          {GROUPS.filter((to) => to !== group).map((to) => (
+          <legend className="visually-hidden">Move “{title}”</legend>
+          {DESTINATIONS.filter((to) => to !== group).map((to) => (
             <button
               key={to}
               type="button"

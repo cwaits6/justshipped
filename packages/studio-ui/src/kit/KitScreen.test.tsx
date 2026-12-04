@@ -43,7 +43,7 @@ const card = (name: string) => within(screen.getByRole("article", { name }));
 test("shows one card per output, each with its preview, status and actions", () => {
   renderKit();
   expect(screen.getByRole("heading", { name: "Pebble 1.4.0 launch kit", level: 1 })).toBeTruthy();
-  expect(screen.getByText("Made from 5 changes on Nov 30 · 0 highlights")).toBeTruthy();
+  expect(screen.getByText("Made from 5 changes on Nov 30")).toBeTruthy();
   const titles = screen.getAllByRole("heading", { level: 3 }).map((h) => h.textContent);
   expect(titles).toEqual([
     "X post",
@@ -98,7 +98,7 @@ test("the summary says what's in the release in plain words and links to the rev
       (_, element) =>
         element?.tagName === "P" &&
         element.textContent ===
-          "What's in this release: 0 highlights, 1 more in the notes, 1 bundled as “Bug fixes and performance improvements”, 3 not mentioned.",
+          "What's in this release: 1 more in the notes, 1 bundled as “Bug fixes and performance improvements”, 1 covered by security improvements, 2 not mentioned.",
     ),
   ).toBeTruthy();
   expect(summary.getByRole("link", { name: /Review/ }).getAttribute("href")).toBe(
@@ -168,4 +168,15 @@ test("the kit never shows the internal words", () => {
   renderKit();
   const text = document.body.textContent ?? "";
   expect(text).not.toMatch(/\b(public|folded|internal|excluded|bundle|sidecar|target)\b/i);
+});
+
+test("each social medium has its own frame", () => {
+  renderKit();
+  const x = card("X post");
+  expect(x.getByText("@pebble · now")).toBeTruthy();
+  expect(x.getByText("Repost")).toBeTruthy();
+  const linkedin = card("LinkedIn post");
+  expect(linkedin.getByText("Company page · Now")).toBeTruthy();
+  expect(linkedin.getByText("Send")).toBeTruthy();
+  expect(linkedin.getByText("Up to 3,000 characters")).toBeTruthy();
 });

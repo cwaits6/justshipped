@@ -26,23 +26,43 @@ export interface Piece {
   channel?: string;
 }
 
-export function piecesOf(release: ReleaseBundle): Piece[] {
+/** An image's size from its sidecar, such as `1080×1080`. */
+function imageSize(files: Readonly<Record<string, string>>, image: string | undefined): string {
+  const text = image === undefined ? undefined : files[sidecarOf(image)];
+  if (text === undefined) return "";
+  try {
+    const { width, height } = JSON.parse(text) as { width?: unknown; height?: unknown };
+    return typeof width === "number" && typeof height === "number" ? `${width}×${height}` : "";
+  } catch {
+    return "";
+  }
+}
+
+export function piecesOf(
+  release: ReleaseBundle,
+  files: Readonly<Record<string, string>> = {},
+): Piece[] {
   const { outputs } = release;
   const pieces: Piece[] = [];
   for (const post of outputs.social) {
     const name = channelName(post.channel);
     const limit = channelLimit(post.channel);
     const images = post.images.length;
+    const size = imageSize(files, post.images[0]);
+    const pictures =
+      images === 0
+        ? ""
+        : images === 1
+          ? ` and ${size ? `a ${size}` : "an"} image`
+          : ` and ${images}${size ? ` ${size}` : ""} images`;
     pieces.push({
       id: `social-${post.channel}`,
       kind: "social",
       title: `${name} post`,
       meta:
-        images === 0
-          ? "Post text"
-          : images === 1
-            ? "Post text and an image"
-            : `Post text and ${images} images`,
+        limit === undefined
+          ? `Post text${pictures}`
+          : `Up to ${limit.toLocaleString("en")} characters${pictures}`,
       path: post.path,
       downloads: [],
       images: post.images,

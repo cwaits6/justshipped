@@ -96,16 +96,17 @@ test("after a failed reload the changelog cannot be rewritten until it loads aga
     .mockRejectedValueOnce(new Error("offline"));
   vi.mocked(api.regenerate).mockResolvedValue();
   render(<App />);
-  const shorter = await screen.findByRole<HTMLButtonElement>("button", {
-    name: "Shorter: paragraph 2",
-  });
-  await user.click(shorter);
+  const shorter = () =>
+    screen.getByRole<HTMLButtonElement>("button", { name: "Shorter: paragraph 2" });
+  await user.click(await screen.findByRole("button", { name: "Edit paragraph 2" }));
+  await user.click(shorter());
   await screen.findByText(/Could not load this release: offline/);
-  expect(shorter.disabled).toBe(true);
+  await user.click(screen.getByRole("button", { name: "Edit paragraph 2" }));
+  expect(shorter().disabled).toBe(true);
 
   vi.mocked(api.getBundle).mockResolvedValueOnce(detail());
   await user.click(screen.getByRole("button", { name: "Try again" }));
-  await waitFor(() => expect(shorter.disabled).toBe(false));
+  await waitFor(() => expect(shorter().disabled).toBe(false));
 });
 
 test("a move on the review survives a visit to the kit", async () => {

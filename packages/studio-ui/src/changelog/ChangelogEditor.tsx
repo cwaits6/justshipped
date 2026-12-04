@@ -74,11 +74,14 @@ export function ChangelogEditor({
     if (saved) setEditing((current) => (current === index ? undefined : current));
   }
 
-  function rewrite(index: number, instruction: RegenerateInstruction) {
-    return run(
+  async function rewrite(index: number, instruction: RegenerateInstruction) {
+    const done = await run(
       () => regenerate(version, { target: `changelog#${index}`, instruction }),
       "Rewrote the paragraph.",
     );
+    // The draft is older than the rewritten text, so the editor closes on it.
+    if (done) setEditing((current) => (current === index ? undefined : current));
+    return done;
   }
 
   function submitCustom(event: FormEvent, index: number) {
@@ -135,6 +138,39 @@ export function ChangelogEditor({
                       Cancel
                     </button>
                   </div>
+                  <div className="actions block-tools">
+                    {PRESETS.map(({ label: name, instruction }) => (
+                      <button
+                        key={instruction}
+                        type="button"
+                        className="sm"
+                        disabled={busy || stale}
+                        aria-label={`${name}: ${label}`}
+                        onClick={() => void rewrite(index, instruction)}
+                      >
+                        {name}
+                      </button>
+                    ))}
+                    <form className="inline-form" onSubmit={(event) => submitCustom(event, index)}>
+                      <input
+                        type="text"
+                        aria-label={`Custom instruction for ${label}`}
+                        placeholder="Or ask for a change"
+                        value={custom[index] ?? ""}
+                        onChange={(event) =>
+                          setCustom((current) => ({ ...current, [index]: event.target.value }))
+                        }
+                      />
+                      <button
+                        type="submit"
+                        className="sm"
+                        disabled={busy || stale}
+                        aria-label={`Rewrite ${label}`}
+                      >
+                        Rewrite
+                      </button>
+                    </form>
+                  </div>
                 </div>
               ) : (
                 // biome-ignore lint/a11y/useSemanticElements: the preview holds headings and lists, which a button element cannot contain
@@ -158,39 +194,6 @@ export function ChangelogEditor({
                   {renderBlock(block, definitions)}
                 </div>
               )}
-              <div className="actions block-tools">
-                {PRESETS.map(({ label: name, instruction }) => (
-                  <button
-                    key={instruction}
-                    type="button"
-                    className="sm"
-                    disabled={busy || stale}
-                    aria-label={`${name}: ${label}`}
-                    onClick={() => void rewrite(index, instruction)}
-                  >
-                    {name}
-                  </button>
-                ))}
-                <form className="inline-form" onSubmit={(event) => submitCustom(event, index)}>
-                  <input
-                    type="text"
-                    aria-label={`Custom instruction for ${label}`}
-                    placeholder="Or ask for a change"
-                    value={custom[index] ?? ""}
-                    onChange={(event) =>
-                      setCustom((current) => ({ ...current, [index]: event.target.value }))
-                    }
-                  />
-                  <button
-                    type="submit"
-                    className="sm"
-                    disabled={busy || stale}
-                    aria-label={`Rewrite ${label}`}
-                  >
-                    Rewrite
-                  </button>
-                </form>
-              </div>
             </li>
           );
         })}

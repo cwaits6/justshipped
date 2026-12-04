@@ -58,7 +58,29 @@ test("lists every change in one of four plain groups", async () => {
   const unlisted = group(/^Not mentioned/);
   expect(unlisted.getByText("Bump the build tooling")).toBeTruthy();
   expect(unlisted.getByText("Draft of the new onboarding")).toBeTruthy();
-  expect(unlisted.getByText("Fix a token check")).toBeTruthy();
+
+  // Security changes are shown under the line the notes print for them.
+  await user.click(screen.getByRole("button", { name: /^Covered by security improvements/ }));
+  const security = group(/^Covered by/);
+  expect(security.getByText("Fix a token check")).toBeTruthy();
+  expect(security.getByText("Kept private on purpose")).toBeTruthy();
+});
+
+test("a change shows its item's plain title; the commit is developer detail", async () => {
+  const user = userEvent.setup();
+  const bundle = release();
+  const first = bundle.changes[0];
+  if (!first) throw new Error("no change");
+  first.title = "feat(streaks): add rest days";
+  first.itemId = "item-1";
+  renderReview(false, bundle);
+  const row = group(/^Also new/);
+  expect(row.getByText("Rest days")).toBeTruthy();
+  expect(row.queryByText("feat(streaks): add rest days")).toBeNull();
+  await user.click(row.getByRole("button", { name: "Why?" }));
+  expect(row.getByText("Developer detail")).toBeTruthy();
+  expect(row.getByText("feat(streaks): add rest days")).toBeTruthy();
+  expect(row.getByText("commit:a1")).toBeTruthy();
 });
 
 test("Why? shows the reason the change is where it is", async () => {
@@ -113,10 +135,15 @@ test("a person's own exclusion can be undone; a rule's and security cannot", asy
   bundle.overrides = [{ kind: "exclude", changeId: "commit:d4" }];
   renderReview(false, bundle);
   await user.click(screen.getByRole("button", { name: /^Not mentioned/ }));
+  await user.click(screen.getByRole("button", { name: /^Covered by/ }));
   const unlisted = group(/^Not mentioned/);
 
   // Security changes are kept private and offer no move.
-  const security = within(unlisted.getByText("Fix a token check").closest("li") as HTMLElement);
+  const security = within(
+    group(/^Covered by/)
+      .getByText("Fix a token check")
+      .closest("li") as HTMLElement,
+  );
   expect(security.getByText("Kept private on purpose")).toBeTruthy();
   expect(security.queryByRole("button", { name: /^Move/ })).toBeNull();
 

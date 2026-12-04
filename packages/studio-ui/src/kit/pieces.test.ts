@@ -66,3 +66,10 @@ test("a text edit kept in the release, or a file that no longer matches its hash
   const edited = await editedPaths(bundle, files);
   expect([...edited].sort()).toEqual(["en/changelog.md", "en/social/linkedin.md"]);
 });
+
+test("each social piece says its platform's limit and its image size", () => {
+  const { release: bundle, files } = detail();
+  const [x, linkedin] = piecesOf(bundle, files);
+  expect(x?.meta).toBe("Up to 280 characters and a 1080×1080 image");
+  expect(linkedin?.meta).toBe("Up to 3,000 characters");
+});

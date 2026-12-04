@@ -3,14 +3,19 @@
 import type { Change, Override, ReleaseBundle } from "@justshipped/sdk";
 import type { OverridePatch } from "../api.js";
 
-export const GROUPS = ["highlights", "more", "small", "unlisted"] as const;
+export const GROUPS = ["highlights", "more", "small", "security", "unlisted"] as const;
 export type Group = (typeof GROUPS)[number];
+/** The groups a person can move a change to. Security changes are only ever covered by their line. */
+export const DESTINATIONS = ["highlights", "more", "small", "unlisted"] as const;
+export type Destination = (typeof DESTINATIONS)[number];
 
 /** Importance from which a listed change is a highlight. */
 export const HIGHLIGHT = 4;
 
 export function groupOf(change: Change): Group {
   const { classification } = change;
+  // A security change is never listed; its line in the notes covers it.
+  if (classification.security && !classification.excluded) return "security";
   if (
     classification.security ||
     classification.embargoed ||
@@ -23,10 +28,19 @@ export function groupOf(change: Change): Group {
   return classification.importance >= HIGHLIGHT ? "highlights" : "more";
 }
 
+function quoted(line: string | null | undefined): string | undefined {
+  const text = line?.trim().replace(/[.。]+$/, "");
+  return text ? `“${text}”` : undefined;
+}
+
 /** The generic line as a quoted name, without its closing full stop. */
 export function smallLine(release: ReleaseBundle): string {
-  const line = release.genericLine?.trim().replace(/[.。]+$/, "");
-  return line ? `“${line}”` : "small fixes";
+  return quoted(release.genericLine) ?? "small fixes";
+}
+
+/** The security line as a quoted name, without its closing full stop. */
+export function securityLine(release: ReleaseBundle): string {
+  return quoted(release.securityLine) ?? "security improvements";
 }
 
 export function groupTitle(group: Group, release: ReleaseBundle): string {
@@ -37,13 +51,15 @@ export function groupTitle(group: Group, release: ReleaseBundle): string {
       return "Also new";
     case "small":
       return `Bundled as ${smallLine(release)}`;
+    case "security":
+      return `Covered by ${securityLine(release)}`;
     case "unlisted":
       return "Not mentioned";
   }
 }
 
 /** What the move button to a group says. */
-export const MOVE_LABELS: Record<Group, string> = {
+export const MOVE_LABELS: Record<Destination, string> = {
   highlights: "Make it a highlight",
   more: "List it under Also new",
   small: "Put it with the small fixes",
@@ -72,7 +88,7 @@ export function lockReason(
 }
 
 /** The override changes that put a change in a group. */
-export function patchForGroup(change: Change, to: Group): OverridePatch {
+export function patchForGroup(change: Change, to: Destination): OverridePatch {
   const changeId = change.id;
   const { importance } = change.classification;
   let add: Override;
@@ -105,7 +121,28 @@ export function decidedByText(change: Change): string {
 }
 
 export function countGroups(release: ReleaseBundle): Record<Group, number> {
-  const counts: Record<Group, number> = { highlights: 0, more: 0, small: 0, unlisted: 0 };
+  const counts: Record<Group, number> = {
+    highlights: 0,
+    more: 0,
+    small: 0,
+    security: 0,
+    unlisted: 0,
+  };
   for (const change of release.changes) counts[groupOf(change)]++;
   return counts;
+}
+
+const PREFIX = /^[a-z]+(?:\([^)]*\))?!?:\s*/i;
+
+/**
+ * What a change is called on the review: the plain title of the item it went into, or its own
+ * title without a conventional-commit prefix (`feat(scope)!:`), first letter raised.
+ */
+export function plainTitle(change: Change, release: ReleaseBundle): string {
+  const item = change.itemId
+    ? release.items.find((candidate) => candidate.id === change.itemId)
+    : undefined;
+  if (item?.title.trim()) return item.title.trim();
+  const cleaned = change.title.replace(PREFIX, "").trim() || change.title.trim();
+  return cleaned.charAt(0).toUpperCase() + cleaned.slice(1);
 }

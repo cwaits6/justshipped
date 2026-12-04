@@ -43,11 +43,15 @@ test("renders the Markdown as a preview", () => {
 test("a preset sends its instruction for that paragraph", async () => {
   const user = userEvent.setup();
   renderEditor();
+  // A paragraph's rewrite tools show when it is opened.
+  expect(screen.queryByRole("button", { name: "Shorter: paragraph 2" })).toBeNull();
+  await user.click(screen.getByRole("button", { name: "Edit paragraph 2" }));
   await user.click(screen.getByRole("button", { name: "Shorter: paragraph 2" }));
   expect(api.regenerate).toHaveBeenCalledWith("1.4.0", {
     target: "changelog#1",
     instruction: "shorter",
   });
+  await user.click(screen.getByRole("button", { name: "Edit paragraph 3" }));
   await user.click(screen.getByRole("button", { name: "More detail: paragraph 3" }));
   expect(api.regenerate).toHaveBeenLastCalledWith("1.4.0", {
     target: "changelog#2",
@@ -59,6 +63,7 @@ test("a preset sends its instruction for that paragraph", async () => {
 test("a custom instruction is sent as typed", async () => {
   const user = userEvent.setup();
   renderEditor();
+  await user.click(screen.getByRole("button", { name: "Edit paragraph 2" }));
   await user.type(
     screen.getByRole("textbox", { name: "Custom instruction for paragraph 2" }),
     "Mention rest days first{Enter}",
@@ -123,6 +128,7 @@ test("a failed rewrite keeps the custom instruction", async () => {
   const user = userEvent.setup();
   vi.mocked(api.regenerate).mockRejectedValue(new Error("model is busy"));
   renderEditor();
+  await user.click(screen.getByRole("button", { name: "Edit paragraph 2" }));
   const field = screen.getByRole<HTMLInputElement>("textbox", {
     name: "Custom instruction for paragraph 2",
   });
@@ -134,10 +140,10 @@ test("a failed rewrite keeps the custom instruction", async () => {
 test("saving and rewriting are held back while the text may be out of date", async () => {
   const user = userEvent.setup();
   renderEditor(CHANGELOG, true);
+  await user.click(screen.getByText("Streaks now survive a missed day when you use a rest day."));
   expect(
     screen.getByRole<HTMLButtonElement>("button", { name: "Shorter: paragraph 2" }).disabled,
   ).toBe(true);
-  await user.click(screen.getByText("Streaks now survive a missed day when you use a rest day."));
   expect(screen.getByRole<HTMLButtonElement>("button", { name: "Save" }).disabled).toBe(true);
 });
 

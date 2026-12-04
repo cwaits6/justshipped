@@ -7,6 +7,8 @@ const LIMITS: Record<string, number> = {
   mastodon: 500,
   threads: 500,
   linkedin: 3000,
+  instagram: 2200,
+  facebook: 63206,
 };
 
 /** How each channel writes its own name. */

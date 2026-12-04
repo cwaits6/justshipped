@@ -8,6 +8,7 @@ import { renderMarkdown, titleAndLead } from "../markdown.js";
 import { contrastRatio } from "../settings/contrast.js";
 import { channelName, countCharacters } from "./channels.js";
 import type { Piece } from "./pieces.js";
+import { platformOf } from "./platforms.js";
 
 /** What the previews know about the app: its name, site and brand colors. */
 export interface AppInfo {
@@ -101,22 +102,24 @@ function SocialPreview({
   imageStamp,
 }: PreviewProps) {
   const app = info.name ?? release.app;
-  const channel = piece.channel ?? "";
+  const channel = (piece.channel ?? "").toLowerCase();
   const name = channelName(channel);
-  const host = siteHost(info.site);
-  const handle = host ? host.replace(/^www\./, "") : app.toLowerCase().replace(/\s+/g, "");
+  const platform = platformOf(channel);
+  const host = siteHost(info.site)?.replace(/^www\./, "");
   const image = piece.images[imageIndex];
-  const square = channel.toLowerCase() === "linkedin";
+  const caption = <p className={`pv-post-t${full ? "" : " clamp-3"}`}>{text}</p>;
+  const igName = app.toLowerCase().replace(/[^a-z0-9.]+/g, "");
   return (
-    <div className={`pv-post${full ? " full" : ""}`} data-channel={channel.toLowerCase()}>
+    <div className={`pv-post${full ? " full" : ""}`} data-channel={channel}>
       <div className="pv-post-h">
-        <Avatar app={app} info={info} round={!square} />
+        <Avatar app={app} info={info} round={platform.avatar === "round"} />
         <div>
-          <b>{app}</b>
-          <small>{square ? "Company page · Now" : `@${handle} · Now`}</small>
+          <b>{platform.captionBelow ? igName : app}</b>
+          <small>{platform.handle(app, host)}</small>
         </div>
+        <span className="pv-net">{name}</span>
       </div>
-      <p className={`pv-post-t${full ? "" : " clamp-3"}`}>{text}</p>
+      {!platform.captionBelow && caption}
       {image && (
         <div className="pv-post-img">
           {piece.images.length > 1 && (
@@ -128,17 +131,21 @@ function SocialPreview({
             src={imageSrc(version, image, imageStamp)}
             alt={`Graphic for the ${name} post`}
             loading="lazy"
+            style={platform.crop ? { aspectRatio: platform.crop, objectFit: "cover" } : undefined}
           />
         </div>
       )}
-      {full && (
-        <div className="pv-post-f" aria-hidden="true">
-          <span>Reply</span>
-          <span>Repost</span>
-          <span>Like</span>
-          <span className="grow" />
-          <span>Draft</span>
-        </div>
+      <div className="pv-post-f" aria-hidden="true">
+        {platform.actions.map((action) => (
+          <span key={action}>{action}</span>
+        ))}
+        <span className="grow" />
+        {full && <span>Draft</span>}
+      </div>
+      {platform.captionBelow && (
+        <p className={`pv-post-t pv-ig-cap${full ? "" : " clamp-3"}`}>
+          <b>{igName}</b> {text}
+        </p>
       )}
     </div>
   );

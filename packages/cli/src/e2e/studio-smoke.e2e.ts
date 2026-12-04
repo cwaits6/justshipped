@@ -11,7 +11,6 @@ import { type Browser, chromium } from "playwright";
 import { afterAll, beforeAll, expect, it } from "vitest";
 
 const CLI = fileURLToPath(new URL("../../dist/justshipped.js", import.meta.url));
-const TITLE = "feat: add a weekly habit summary";
 
 let repo: FixtureRepo;
 let studio: ChildProcess | undefined;
@@ -61,7 +60,8 @@ it("moves a change on the review in the browser, and the override lands in relea
   // The earlier sorting route leads to the review.
   await page.goto(`${url}#/releases/1.1.0/sorting`);
 
-  const row = page.locator("li.change", { hasText: TITLE });
+  // The review names a change in plain words, without its commit prefix.
+  const row = page.locator("li.change", { hasText: /weekly habit summary/i });
   const changeId = await row.getAttribute("data-change-id");
   expect(changeId).toBeTruthy();
   // Keyboard only: open the row's move choices and put it with the small fixes.

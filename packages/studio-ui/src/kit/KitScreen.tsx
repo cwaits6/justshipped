@@ -12,7 +12,7 @@ import {
   RefineIcon,
   ShareIcon,
 } from "../icons.js";
-import { countGroups, smallLine } from "../review/groups.js";
+import { countGroups, securityLine, smallLine } from "../review/groups.js";
 import { refineHref, reviewHref } from "../routes.js";
 import { type Announce, errorMessage } from "../util.js";
 import { type AppInfo, PiecePreview, shortDate } from "./Previews.js";
@@ -53,7 +53,7 @@ export function KitScreen({
   const [sharing, setSharing] = useState(false);
   const shareButton = useRef<HTMLButtonElement>(null);
   const shareArea = useRef<HTMLDivElement>(null);
-  const pieces = piecesOf(release);
+  const pieces = piecesOf(release, files);
   const counts = countGroups(release);
   const app = info.name ?? release.app;
 
@@ -74,7 +74,14 @@ export function KitScreen({
     shareButton.current?.focus();
   }
 
-  const total = counts.highlights + counts.more + counts.small + counts.unlisted;
+  const total = counts.highlights + counts.more + counts.small + counts.security + counts.unlisted;
+  // Only the parts that hold something; the highlights lead, in bold.
+  const rest = [
+    counts.more > 0 ? `${counts.more} more in the notes` : "",
+    counts.small > 0 ? `${counts.small} bundled as ${smallLine(release)}` : "",
+    counts.security > 0 ? `${counts.security} covered by ${securityLine(release)}` : "",
+    counts.unlisted > 0 ? `${counts.unlisted} not mentioned` : "",
+  ].filter(Boolean);
 
   return (
     <div className="page">
@@ -85,8 +92,8 @@ export function KitScreen({
           </h1>
           <p className="sub">
             Made from {plural(release.changes.length, "change", "changes")} on{" "}
-            {shortDate(release.generatedAt)} ·{" "}
-            {plural(counts.highlights, "highlight", "highlights")}
+            {shortDate(release.generatedAt)}
+            {counts.highlights > 0 && ` · ${plural(counts.highlights, "highlight", "highlights")}`}
           </p>
           <p className="safe">
             <CheckIcon />
@@ -128,14 +135,19 @@ export function KitScreen({
           <span className="bar" aria-hidden="true">
             <span className="b1" style={{ flex: counts.highlights }} />
             <span className="b2" style={{ flex: counts.more }} />
-            <span className="b3" style={{ flex: counts.small }} />
+            <span className="b3" style={{ flex: counts.small + counts.security }} />
             <span className="b4" style={{ flex: counts.unlisted }} />
           </span>
         )}
         <p>
-          What's in this release: <b>{plural(counts.highlights, "highlight", "highlights")}</b>,{" "}
-          {counts.more} more in the notes, {counts.small} bundled as {smallLine(release)},{" "}
-          {counts.unlisted} not mentioned.
+          What's in this release:{" "}
+          {counts.highlights > 0 && (
+            <>
+              <b>{plural(counts.highlights, "highlight", "highlights")}</b>
+              {rest.length > 0 ? ", " : ""}
+            </>
+          )}
+          {rest.join(", ")}.
         </p>
         <a href={reviewHref(version)}>
           Review <span aria-hidden="true">→</span>

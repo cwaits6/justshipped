@@ -1,7 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 import { expect, test } from "vitest";
 import { change, release } from "../testing/fixtures.js";
-import { countGroups, groupOf, lockReason, patchForGroup, smallLine } from "./groups.js";
+import {
+  countGroups,
+  groupOf,
+  lockReason,
+  patchForGroup,
+  plainTitle,
+  smallLine,
+} from "./groups.js";
 
 test("each change falls in one plain group", () => {
   expect(groupOf(change("a", "A", { classification: { importance: 5 } }))).toBe("highlights");
@@ -11,9 +18,15 @@ test("each change falls in one plain group", () => {
   expect(groupOf(change("a", "A", { classification: { excluded: true } }))).toBe("unlisted");
   // Security changes are covered by the security line, never listed one by one.
   expect(groupOf(change("a", "A", { folded: true, classification: { security: true } }))).toBe(
-    "unlisted",
+    "security",
   );
-  expect(countGroups(release())).toEqual({ highlights: 0, more: 1, small: 1, unlisted: 3 });
+  expect(countGroups(release())).toEqual({
+    highlights: 0,
+    more: 1,
+    small: 1,
+    security: 1,
+    unlisted: 2,
+  });
 });
 
 test("the generic line is quoted without its full stop", () => {
@@ -48,4 +61,14 @@ test("security and embargoed changes are kept private; a rule's exclusion is loc
   const excluded = change("b", "B", { classification: { excluded: true } });
   expect(lockReason(excluded)).toBe("Left out by a label or a rule in your settings");
   expect(lockReason(excluded, [{ kind: "exclude", changeId: "b" }])).toBeUndefined();
+});
+
+test("a change is called by its item's plain title, or its own title without the commit prefix", () => {
+  const bundle = release();
+  const listed = change("commit:a1", "feat(streaks)!: add rest days", { itemId: "item-1" });
+  expect(plainTitle(listed, bundle)).toBe("Rest days");
+  expect(plainTitle(change("x", "fix(auth): patch invite link bypass"), bundle)).toBe(
+    "Patch invite link bypass",
+  );
+  expect(plainTitle(change("y", "Bump the build tooling"), bundle)).toBe("Bump the build tooling");
 });

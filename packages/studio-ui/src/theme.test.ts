@@ -25,6 +25,7 @@ const TEXT_PAIRS: [string, string][] = [
   ["text", "canvas"],
   ["text", "surface"],
   ["text", "surface-2"],
+  ["text", "selection"],
   ["muted", "canvas"],
   ["muted", "surface"],
   ["muted", "surface-2"],
