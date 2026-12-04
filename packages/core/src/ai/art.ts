@@ -107,6 +107,7 @@ const keyOf = (direction: Direction) =>
     direction.template,
     direction.variant ?? "",
     direction.headline,
+    direction.subline,
     direction.itemId,
     direction.emphasis,
   ]);
@@ -225,8 +226,8 @@ function shapeOf({ width, height }: { width: number; height: number }): string {
 
 /**
  * Keeps what the reply proposes that the templates and items allow, and fills the rest by
- * rule. A template must be one the brief lists, a variant one that template draws (else its
- * first), an item one the brief lists, and a headline one plain line within the limit.
+ * rule. A template must be one the brief lists, a variant one that template draws (none for a
+ * template without layouts), an item one the brief lists, and a headline one plain line within the limit.
  */
 export function checkDirections(brief: ArtBrief, reply: ArtReply): Map<string, Direction[]> {
   const templates = new Map(brief.templates.map((template) => [template.id, template]));
@@ -254,12 +255,11 @@ export function checkDirections(brief: ArtBrief, reply: ArtReply): Map<string, D
         [headline, subline].some((text) => checkText(text, brief.check as CheckRules).length > 0)
       )
         continue;
-      const variant =
-        template.variants.length === 0
-          ? undefined
-          : template.variants.includes(variation.variant)
-            ? variation.variant
-            : template.variants[0];
+      // A layout the template does not draw is not remapped: the design is dropped and a
+      // rule-made one fills its place. A template with no layouts takes an empty one.
+      if (template.variants.length > 0 && !template.variants.includes(variation.variant)) continue;
+      if (template.variants.length === 0 && variation.variant.trim() !== "") continue;
+      const variant = template.variants.length === 0 ? undefined : variation.variant;
       const direction: Direction = {
         template: template.id,
         ...(variant === undefined ? {} : { variant }),

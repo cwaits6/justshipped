@@ -151,6 +151,42 @@ describe("default templates", () => {
     }
   }, 120_000);
 
+  it("marks each text with the field it came from when an earlier field is empty", async () => {
+    for (const variant of ["list", "spotlight", "cards"]) {
+      const { regions } = await satoriRenderer.render(
+        ctxAt(repo),
+        {
+          template: "release-summary",
+          fields: {
+            version: "2.0.0",
+            app: "Pebble",
+            item1: "",
+            item2: "Widgets",
+            item3: "Notes",
+            variant,
+          },
+          width: 1080,
+          height: 1080,
+        },
+        {},
+      );
+      const fields = (regions ?? []).map((region) => region.field);
+      expect(fields, variant).not.toContain("item1");
+      expect(fields, variant).toContain(variant === "spotlight" ? "item3" : "item2");
+    }
+    const { regions } = await satoriRenderer.render(
+      ctxAt(repo),
+      {
+        template: "release-summary",
+        fields: { version: "2.0.0", title: "", summary: "Small fixes", variant: "list" },
+        width: 1080,
+        height: 1080,
+      },
+      {},
+    );
+    expect((regions ?? []).map((region) => region.field)).toEqual(["summary"]);
+  });
+
   for (const id of Object.keys(FIELDS)) {
     it(`renders ${id} as a PNG of its own size`, async () => {
       const meta = defaultTemplates().find((template) => template.id === id);

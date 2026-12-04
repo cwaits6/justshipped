@@ -200,6 +200,7 @@ export function ImagePanel({
         {long ? (
           <textarea
             id={fieldId(key)}
+            readOnly={busy}
             rows={3}
             value={value}
             onChange={(event) => change(event.target.value)}
@@ -207,6 +208,7 @@ export function ImagePanel({
         ) : (
           <input
             id={fieldId(key)}
+            readOnly={busy}
             type="text"
             value={value}
             onChange={(event) => change(event.target.value)}
@@ -246,6 +248,7 @@ export function ImagePanel({
                           className="visually-hidden"
                           name={`${baseId}-design`}
                           checked={design === index}
+                          disabled={busy}
                           onChange={() => pick(index)}
                           aria-label={name}
                         />

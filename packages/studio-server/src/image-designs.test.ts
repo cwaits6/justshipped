@@ -127,6 +127,24 @@ describe("image designs", () => {
       (await app.request(`${base}/images/preview`, json("POST", { image: "../../etc/passwd.png" })))
         .status,
     ).toBe(400);
+    // Words shaped like a credential are never drawn into an image the browser sees, whether
+    // typed into the preview or put in the sidecar by hand.
+    const token = `ghp_${"a1B2".repeat(6)}`;
+    const before = jobs.length;
+    const typed = await app.request(
+      `${base}/images/preview`,
+      json("POST", { image: IMAGE, fields: { title: token } }),
+    );
+    expect(typed.status).toBe(409);
+    expect(await typed.text()).not.toContain(token);
+    await writeFile(
+      join(first.dir, SIDECAR),
+      JSON.stringify({ ...sidecar, fields: { ...sidecar.fields, title: token } }),
+    );
+    expect(
+      (await app.request(`${base}/images/preview`, json("POST", { image: IMAGE }))).status,
+    ).toBe(409);
+    expect(jobs).toHaveLength(before);
     // A field name the sidecar itself uses is fine, whatever its shape; any other odd one is not.
     const odd = { ...sidecar, fields: { ...sidecar.fields, "Big title!": "Hi" } };
     await writeFile(join(first.dir, SIDECAR), JSON.stringify(odd));

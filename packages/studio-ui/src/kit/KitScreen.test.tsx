@@ -116,6 +116,28 @@ test("copy puts the piece's text on the clipboard", async () => {
   expect(announce).toHaveBeenCalledWith("Copied the LinkedIn post.");
 });
 
+test("after a push that takes a moment, the focus is back in the dialog and Escape closes it", async () => {
+  const user = userEvent.setup();
+  vi.mocked(api.getConfig).mockResolvedValue({ targets: [] } as unknown as Config);
+  let finish: (value: { commit: string }) => void = () => {};
+  vi.mocked(api.push).mockImplementation(() => new Promise((resolve) => (finish = resolve)));
+  renderKit();
+  await user.click(screen.getByRole("button", { name: "Share…" }));
+  const dialog = within(screen.getByRole("dialog"));
+  const pushButton = dialog.getByRole<HTMLButtonElement>("button", { name: "Push to release" });
+  await user.click(pushButton);
+  await waitFor(() => expect(pushButton.disabled).toBe(true));
+  // While it runs the button is disabled; take the focus off it, as a browser does.
+  pushButton.blur();
+  finish({ commit: "abc1234" });
+  expect(await dialog.findByText("abc1234")).toBeTruthy();
+  await waitFor(() =>
+    expect(screen.getByRole("dialog").contains(document.activeElement)).toBe(true),
+  );
+  await user.keyboard("{Escape}");
+  expect(screen.queryByRole("dialog")).toBeNull();
+});
+
 test("share lists each place with its plan, shares to the chosen ones and pushes", async () => {
   const user = userEvent.setup();
   vi.mocked(api.getConfig).mockResolvedValue({

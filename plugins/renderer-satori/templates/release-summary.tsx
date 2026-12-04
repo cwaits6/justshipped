@@ -196,7 +196,7 @@ function List({ app, version, title, list, numbered, brand, width, height, bold 
             </div>
           ) : null}
           <div
-            data-field={numbered ? `item${index + 1}` : index === 0 ? "title" : "summary"}
+            data-field={entry.field}
             style={{
               display: "block",
               flex: 1,
@@ -210,7 +210,7 @@ function List({ app, version, title, list, numbered, brand, width, height, bold 
               color: numbered || index === 0 ? brand.colors.paper : tint(brand.colors.paper, 0.72),
             }}
           >
-            {entry}
+            {entry.text}
           </div>
         </div>
       ))}
@@ -269,7 +269,7 @@ function List({ app, version, title, list, numbered, brand, width, height, bold 
  * its supporting line, and the other items listed small under "Also new". Bold sets the
  * headline on an accent block.
  */
-function Spotlight({ app, version, title, summary, items, brand, width, height, bold }) {
+function Spotlight({ app, version, title, summary, items, entries, brand, width, height, bold }) {
   const ratio = width / height;
   const wide = ratio >= 1.4;
   const tall = ratio <= 0.9;
@@ -277,7 +277,7 @@ function Spotlight({ app, version, title, summary, items, brand, width, height, 
   const pad = Math.round((wide ? 64 : 80) * s);
   const lead = title || items[0] || "";
   // The first item is the one the headline features; the others are listed under it.
-  const others = items.slice(1, 3);
+  const others = entries.slice(1, 3);
   const size = fitted(lead, (wide ? 84 : tall ? 104 : 96) * s);
   const ink = brand.colors.ink;
   const paper = brand.colors.paper;
@@ -307,7 +307,7 @@ function Spotlight({ app, version, title, summary, items, brand, width, height, 
         {version ? `NEW IN ${version}` : "NEW"}
       </div>
       <div
-        data-field={title ? "title" : "item1"}
+        data-field={title ? "title" : entries[0]?.field}
         style={{
           display: "block",
           lineClamp: wide ? 2 : 3,
@@ -392,7 +392,7 @@ function Spotlight({ app, version, title, summary, items, brand, width, height, 
                 }}
               />
               <div
-                data-field={`item${index + 2}`}
+                data-field={item.field}
                 style={{
                   display: "block",
                   lineClamp: 2,
@@ -402,7 +402,7 @@ function Spotlight({ app, version, title, summary, items, brand, width, height, 
                   color: paper,
                 }}
               >
-                {item}
+                {item.text}
               </div>
             </div>
           ))}
@@ -561,7 +561,7 @@ function Cards({ app, version, title, list, numbered, brand, width, height, bold
                 {numbered ? `0${index + 1}` : index === 0 ? "NEW" : ""}
               </div>
               <div
-                data-field={numbered ? `item${index + 1}` : index === 0 ? "title" : "summary"}
+                data-field={entry.field}
                 style={{
                   display: "block",
                   lineClamp: numbered || index === 0 ? 3 : 4,
@@ -572,7 +572,7 @@ function Cards({ app, version, title, list, numbered, brand, width, height, bold
                   lineHeight: 1.25,
                 }}
               >
-                {entry}
+                {entry.text}
               </div>
             </div>
           );
@@ -584,14 +584,20 @@ function Cards({ app, version, title, list, numbered, brand, width, height, bold
 }
 
 export default function ReleaseSummary({ fields, brand, width = 1200, height = 675 }) {
-  const items = [fields.item1, fields.item2, fields.item3].filter(Boolean);
+  // Each shown text keeps the name of the field it came from, so `data-field` stays right
+  // when an earlier field is empty.
+  const named = (names) =>
+    names.map((field) => ({ field, text: fields[field] ?? "" })).filter((entry) => entry.text);
+  const entries = named(["item1", "item2", "item3"]);
+  const items = entries.map((entry) => entry.text);
   const props = {
     app: fields.app ?? "",
     version: fields.version ?? "",
     title: fields.title ?? "",
     summary: fields.summary ?? "",
     items,
-    list: items.length > 0 ? items : [fields.title, fields.summary].filter(Boolean),
+    entries,
+    list: entries.length > 0 ? entries : named(["title", "summary"]),
     numbered: items.length > 0,
     brand,
     width,

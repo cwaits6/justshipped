@@ -127,6 +127,15 @@ export function ShareDialog({ version, title, onClose, onShared, onBusy, announc
     box.current?.querySelector<HTMLElement>("h2")?.focus();
   }, []);
 
+  // A button pressed to share or push is disabled while it runs, and a disabled button can drop
+  // the focus to the page. When the run ends, focus comes back into the dialog, so Escape and
+  // the keyboard keep working in it.
+  useEffect(() => {
+    if (busy) return;
+    const inside = box.current?.contains(document.activeElement) ?? false;
+    if (!inside) box.current?.querySelector<HTMLElement>("h2")?.focus();
+  }, [busy]);
+
   async function share() {
     if (isSharing(version)) return;
     const picked = (places ?? []).filter((place) => chosen.has(place.id));

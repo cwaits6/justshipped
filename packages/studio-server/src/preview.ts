@@ -8,7 +8,7 @@ import { resolve } from "node:path";
 import { sidecarTemplateAllowed } from "@justshipped/core";
 import type { RenderJob, RenderRegion } from "@justshipped/sdk";
 import { z } from "zod";
-import { bundleFile, type LocatedBundle, MAX_TEXT_BYTES } from "./bundles";
+import { bundleFile, holdsSecret, type LocatedBundle, MAX_TEXT_BYTES } from "./bundles";
 import { HttpError } from "./errors";
 import type { Studio } from "./studio";
 
@@ -32,7 +32,7 @@ export const ImagePreviewRequest = z.object({
   fields: z
     // A name the sidecar itself uses is accepted too (a custom template may name fields its own
     // way); it is checked against the sidecar below.
-    .record(z.string().min(1).max(128), z.string().max(MAX_FIELD_CHARS))
+    .record(z.string().min(1).max(512), z.string().max(MAX_FIELD_CHARS))
     .refine((fields) => Object.keys(fields).length <= 32, "too many fields")
     .optional(),
 });
@@ -127,6 +127,15 @@ export async function previewImage(
     width: parsed.width,
     height: parsed.height,
   };
+  // The words are drawn into an image the browser sees: the same check the file route runs on
+  // a bundle file refuses one holding text shaped like a credential. A check of the PNG's bytes
+  // would not find text drawn as pixels.
+  if (holdsSecret(JSON.stringify(job.fields))) {
+    throw new HttpError(
+      409,
+      "This image's words hold text shaped like a secret, so it is not drawn. Remove it from the words.",
+    );
+  }
   const withBrand = renderer.settings.safeParse({ brand: studio.config.brand });
   const settings = withBrand.success ? withBrand.data : renderer.settings.parse({});
   // The brand is part of the key, and so are the template file and the brand's files as they
