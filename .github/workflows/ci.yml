@@ -128,7 +128,7 @@ jobs:
   studio-smoke:
     name: Studio smoke test (browser)
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -141,15 +141,27 @@ jobs:
           node-version: 24
       - run: bun install --frozen-lockfile
       - run: bun run build
-      - run: bunx playwright install --with-deps chromium
+      # The browser download is the slow, flaky part: cache it per Playwright version.
+      - id: browsers
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: ms-playwright-${{ runner.os }}-${{ hashFiles('packages/cli/package.json') }}
+      - if: steps.browsers.outputs.cache-hit != 'true'
+        run: bunx playwright install --with-deps chromium
         working-directory: packages/cli
+        timeout-minutes: 6
+      - if: steps.browsers.outputs.cache-hit == 'true'
+        run: bunx playwright install-deps chromium
+        working-directory: packages/cli
+        timeout-minutes: 6
       # Opens the studio from the built CLI in Chromium, moves a change on the review, reads release.json.
       - run: node node_modules/vitest/vitest.mjs run --config packages/cli/src/e2e/vitest.config.ts
 
   screenshot-capture:
     name: Screenshot capture (browser)
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -161,8 +173,20 @@ jobs:
         with:
           node-version: 24
       - run: bun install --frozen-lockfile
-      - run: bunx playwright-core install --with-deps chromium
+      # The browser download is the slow, flaky part: cache it per Playwright version.
+      - id: browsers
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: ms-playwright-${{ runner.os }}-${{ hashFiles('plugins/renderer-playwright/package.json') }}
+      - if: steps.browsers.outputs.cache-hit != 'true'
+        run: bunx playwright-core install --with-deps chromium
         working-directory: plugins/renderer-playwright
+        timeout-minutes: 6
+      - if: steps.browsers.outputs.cache-hit == 'true'
+        run: bunx playwright-core install-deps chromium
+        working-directory: plugins/renderer-playwright
+        timeout-minutes: 6
       # Logs in on a local static server and captures one route with the screenshot renderer.
       - run: node node_modules/vitest/vitest.mjs run --config plugins/renderer-playwright/src/e2e/vitest.config.ts
 
