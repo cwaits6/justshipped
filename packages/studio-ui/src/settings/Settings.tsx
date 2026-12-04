@@ -92,7 +92,7 @@ const RULES: JsonSchema = group("Rules", {
   generic_line: text("Line that covers small fixes"),
 });
 
-const PROVIDERS = ["anthropic", "openai", "google", "openrouter", "ollama", "claude-code"];
+const PROVIDERS = ["anthropic", "openai", "google", "openrouter", "ollama", "claude-code", "codex"];
 /** The model plugin settings the config's `model` section has a place for. */
 const MODEL_PLUGIN_KEYS = ["api_key_env", "base_url"];
 const MODEL_PLUGIN_FALLBACK: Record<string, JsonSchema> = {
@@ -109,7 +109,7 @@ const KEY_ENV: Record<string, string> = {
 };
 
 function modelSchema(provider: unknown, plugins: PluginInfo[]): JsonSchema {
-  const id = provider === "claude-code" ? "claude-code" : "ai-sdk";
+  const id = provider === "claude-code" || provider === "codex" ? provider : "ai-sdk";
   const plugin = plugins.find((candidate) => candidate.kind === "model" && candidate.id === id);
   const schema = plugin?.settingsSchema as JsonSchema | undefined;
   const offered = schema?.properties ?? (id === "ai-sdk" ? MODEL_PLUGIN_FALLBACK : {});

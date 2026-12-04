@@ -2,7 +2,9 @@
 // Runs `generate` against a repository with the local agent CLI as the model and writes the
 // bundle to a folder, so a person can read a real run. No API key is read. Never run in CI.
 //
-//   bun --conditions=source scripts/real-run.ts <repo> [range] --out <dir>
+//   bun --conditions=source scripts/real-run.ts <repo> [range] --out <dir> [--provider codex]
+//
+// `--provider` picks the agent CLI: `claude-code` (the default) or `codex`.
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -12,12 +14,19 @@ import { run } from "../packages/cli/src/run";
 
 const { values, positionals } = parseArgs({
   args: process.argv.slice(2),
-  options: { out: { type: "string" } },
+  options: { out: { type: "string" }, provider: { type: "string", default: "claude-code" } },
   allowPositionals: true,
 });
 const [repoArg, range] = positionals;
 if (repoArg === undefined || values.out === undefined || positionals.length > 2) {
-  console.error("Usage: bun --conditions=source scripts/real-run.ts <repo> [range] --out <dir>");
+  console.error(
+    "Usage: bun --conditions=source scripts/real-run.ts <repo> [range] --out <dir> [--provider codex]",
+  );
+  process.exit(1);
+}
+const provider = values.provider;
+if (provider !== "claude-code" && provider !== "codex") {
+  console.error("--provider is claude-code or codex.");
   process.exit(1);
 }
 const repo = resolve(repoArg);
@@ -30,8 +39,8 @@ const config = (existsSync(own) ? parse(readFileSync(own, "utf8")) : null) ?? {}
 const outputs = config.outputs ?? {};
 // Model ids written for another provider mean nothing to the agent CLI, which would reject them
 // and leave the run on rules, so they are kept only when the repo already uses the agent CLI.
-const sameProvider = config.model?.provider === "claude-code";
-config.model = { ...config.model, provider: "claude-code" };
+const sameProvider = config.model?.provider === provider;
+config.model = { ...config.model, provider };
 delete config.model.api_key_env;
 delete config.model.base_url;
 if (!sameProvider) {

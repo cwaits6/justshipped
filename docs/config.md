@@ -95,7 +95,7 @@ Which AI provider sorts the changes and writes the text. See [Getting started](g
 | Key | Type | Default | Allowed |
 | --- | --- | --- | --- |
 | `model` | object | | |
-| `model.provider` | string | | `anthropic`, `openai`, `google`, `openrouter`, `ollama`, `claude-code` |
+| `model.provider` | string | | `anthropic`, `openai`, `google`, `openrouter`, `ollama`, `claude-code`, `codex` |
 | `model.classify_model` | string | | |
 | `model.write_model` | string | | |
 | `model.api_key_env` | string | | matches `^[A-Za-z_][A-Za-z0-9_]*$` |
@@ -105,7 +105,7 @@ Which AI provider sorts the changes and writes the text. See [Getting started](g
 | `model.max_tokens` | integer | | more than 0 |
 <!-- generated:model:end -->
 
-- `provider`: with none set, the first of `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `GOOGLE_GENERATIVE_AI_API_KEY`, `OPENROUTER_API_KEY` that is set picks it. With no key either, the run uses rules only and says so once. A provider named here whose key is missing is an error (exit 5); pass `--no-ai` for a rules-only run. `claude-code` runs the Claude Code CLI installed on your computer, on your own subscription, with no key. `ollama` talks to `http://localhost:11434` and needs no key.
+- `provider`: with none set, the first of `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `GOOGLE_GENERATIVE_AI_API_KEY`, `OPENROUTER_API_KEY` that is set picks it. With no key either, the run uses rules only and says so once. A provider named here whose key is missing is an error (exit 5); pass `--no-ai` for a rules-only run. `claude-code` runs the Claude Code CLI installed on your computer, on your own subscription, with no key. `codex` does the same with the Codex CLI and your ChatGPT plan. `ollama` talks to `http://localhost:11434` and needs no key.
 - `classify_model` and `write_model` override the provider's default model ids for sorting and for writing.
 - `api_key_env` is the **name** of the environment variable holding the key, never the key itself.
 - `base_url` points `openai` at any endpoint that serves the OpenAI Responses API, or `ollama` at another host.

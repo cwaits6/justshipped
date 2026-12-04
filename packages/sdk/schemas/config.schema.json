@@ -151,7 +151,8 @@
             "google",
             "openrouter",
             "ollama",
-            "claude-code"
+            "claude-code",
+            "codex"
           ]
         },
         "classify_model": {

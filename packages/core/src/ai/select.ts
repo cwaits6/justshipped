@@ -39,7 +39,12 @@ export const KEY_ENV = {
 type KeyedProvider = keyof typeof KEY_ENV;
 
 const AI_SDK = "ai-sdk";
-const AGENT_CLI = "claude-code";
+/** Providers that run the user's local agent CLI; each is its own plugin of the same id. */
+const AGENT_CLIS = ["claude-code", "codex"] as const;
+
+function isAgentCli(provider: string | undefined): provider is (typeof AGENT_CLIS)[number] {
+  return (AGENT_CLIS as readonly (string | undefined)[]).includes(provider);
+}
 
 function isSet(env: SelectModelOptions["env"], name: string): boolean {
   const value = env(name);
@@ -60,8 +65,8 @@ export function selectModel({
 }: SelectModelOptions): ModelSelection {
   const { model } = config;
 
-  if (model.provider === AGENT_CLI) {
-    return build(AGENT_CLI, AGENT_CLI, {}, config, plugins, defaults);
+  if (isAgentCli(model.provider)) {
+    return build(model.provider, model.provider, {}, config, plugins, defaults);
   }
 
   let provider = model.provider;

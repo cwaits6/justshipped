@@ -7,7 +7,7 @@ Everything that touches the outside world is a plugin. This page shows how to wr
 | Kind | Does | First-party plugins |
 | --- | --- | --- |
 | **source** | Collects the changes of a release | `git`, `github`, `gitlab`, `gitea`, `linear` |
-| **model** | Talks to an AI provider | `ai-sdk` (every API provider), `claude-code` |
+| **model** | Talks to an AI provider | `ai-sdk` (every API provider), `claude-code`, `codex` |
 | **renderer** | Makes images | `satori` (templates); screenshots are an optional one |
 | **target** | Sends a bundle somewhere | `github-release`, `gitlab-release`, `gitea-release`, `pull-request`, `webhook`, `folder`, `zip`, `buffer`, `mixpost`, `postiz`, `publer`, `typefully` |
 
