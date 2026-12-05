@@ -1,0 +1,21 @@
+{
+  "organizationSlug": "pebble-example",
+  "projectSlug": "pebble",
+  "groupId": "4502",
+  "shortId": "PEBBLE-2A",
+  "group": {
+    "id": "4502",
+    "shortId": "PEBBLE-2A",
+    "title": "Error: reminder token pebble-test-not-a-real-token rejected",
+    "culprit": "app/reminders/schedule.ts in scheduleReminder",
+    "permalink": "https://pebble-example.sentry.io/issues/4502/",
+    "level": "error",
+    "status": "unresolved",
+    "project": { "id": "11", "name": "Pebble", "slug": "pebble" },
+    "metadata": { "value": "reminder token pebble-test-not-a-real-token rejected" },
+    "count": "9",
+    "userCount": 3,
+    "firstSeen": "2026-11-20T10:00:00Z",
+    "lastSeen": "2026-11-21T10:00:00Z"
+  }
+}

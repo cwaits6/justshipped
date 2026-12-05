@@ -46,7 +46,7 @@ After a run with a model the CLI prints the tokens each stage used and an estima
 Not by default. Titles, bodies and paths are sent; diffs only with `model.send_diffs`. See [Security](security.md#what-is-sent-to-a-model).
 
 **Which hosts are supported?**
-GitHub, GitLab, Gitea and Forgejo as sources and Release targets, and Linear, Jira, Shortcut and GitHub Issues for tickets. The preview comment and bundle branch flow is for GitHub; elsewhere use `generate` and `publish`.
+GitHub, GitLab, Gitea and Forgejo as sources and Release targets, Linear, Jira, Shortcut and GitHub Issues for tickets, and Sentry for how many people a fixed error reached. The preview comment and bundle branch flow is for GitHub; elsewhere use `generate` and `publish`.
 
 **Can I write my own source or target?**
 Yes, in TypeScript or as a program in any language. See the [plugin guide](plugins.md).

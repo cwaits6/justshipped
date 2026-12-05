@@ -12,6 +12,7 @@ The vocabulary used across code, docs, and issues. Use these words; avoid the al
 - **Security line**: the fixed line that security-related changes are always folded into. Their details never reach the writing model.
 - **Embargoed**: a change excluded from all output until its embargo label is removed.
 - **Claim**: the verdict on one written sentence: backed by a change (supported) or not (unsupported). An unsupported sentence is **flagged** for a person to check; nothing is blocked.
+- **Impact**: how many people and events the error a change fixes reached, from an error tracker (`sentry`): counts and dates only, never the error's text. Shown only at or above the source's `min_users`, rounded ("about 1,200 people").
 - **Decided by**: what settled a change's classification: `human`, `label`, `rule`, or `ai`. Every decision carries a one-sentence reason.
 
 ## Bundle
@@ -36,7 +37,8 @@ The vocabulary used across code, docs, and issues. Use these words; avoid the al
 
 ## Parts
 
-- **Source**: a plugin that collects changes (git, GitHub, GitLab, Gitea/Forgejo, Linear).
+- **Source**: a plugin that collects changes (git, GitHub, GitLab, Gitea/Forgejo), resolves the tickets and error reports they name (Linear, Jira, Shortcut, GitHub Issues, Sentry), or counts feature usage (PostHog).
+- **Feature usage**: aggregate counts (times and distinct people) of the analytics events `rules.features` maps to a feature, used to rank items. Counts only, never a person. Not "analytics data" or "metrics".
 - **Model**: a plugin that talks to an AI provider.
 - **Renderer**: a plugin that makes images (templates, screenshots).
 - **Target**: a plugin that sends a bundle somewhere (Release body, pull request, webhook, folder, zip, social scheduler). A scheduler target may only create drafts or needs-approval posts.

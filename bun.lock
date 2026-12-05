@@ -34,6 +34,8 @@
         "@justshipped/plugin-source-gitlab": "workspace:*",
         "@justshipped/plugin-source-jira": "workspace:*",
         "@justshipped/plugin-source-linear": "workspace:*",
+        "@justshipped/plugin-source-posthog": "workspace:*",
+        "@justshipped/plugin-source-sentry": "workspace:*",
         "@justshipped/plugin-source-shortcut": "workspace:*",
         "@justshipped/plugin-target-app-store": "workspace:*",
         "@justshipped/plugin-target-buffer": "workspace:*",
@@ -259,6 +261,22 @@
     },
     "plugins/source-linear": {
       "name": "@justshipped/plugin-source-linear",
+      "version": "0.0.0",
+      "dependencies": {
+        "@justshipped/sdk": "workspace:*",
+        "zod": "4.6.7",
+      },
+    },
+    "plugins/source-posthog": {
+      "name": "@justshipped/plugin-source-posthog",
+      "version": "0.0.0",
+      "dependencies": {
+        "@justshipped/sdk": "workspace:*",
+        "zod": "4.6.7",
+      },
+    },
+    "plugins/source-sentry": {
+      "name": "@justshipped/plugin-source-sentry",
       "version": "0.0.0",
       "dependencies": {
         "@justshipped/sdk": "workspace:*",
@@ -546,6 +564,10 @@
     "@justshipped/plugin-source-jira": ["@justshipped/plugin-source-jira@workspace:plugins/source-jira"],
 
     "@justshipped/plugin-source-linear": ["@justshipped/plugin-source-linear@workspace:plugins/source-linear"],
+
+    "@justshipped/plugin-source-posthog": ["@justshipped/plugin-source-posthog@workspace:plugins/source-posthog"],
+
+    "@justshipped/plugin-source-sentry": ["@justshipped/plugin-source-sentry@workspace:plugins/source-sentry"],
 
     "@justshipped/plugin-source-shortcut": ["@justshipped/plugin-source-shortcut@workspace:plugins/source-shortcut"],
 

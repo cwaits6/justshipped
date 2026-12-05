@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import { dataBlock, UNTRUSTED_NOTICE } from "../ai/prompt";
+import type { ItemImpact } from "./impact";
 
 /** The most text of one change's body that goes into a prompt. */
 export const CHANGE_BODY_CAP = 2000;
@@ -42,6 +43,8 @@ export interface ItemForWriting {
   kind: string;
   importance: number;
   changes: readonly { title: string; body?: string | undefined }[];
+  /** How many people the error this item fixes reached, rounded; only from an error tracker's counts. */
+  impact?: ItemImpact | undefined;
 }
 
 export interface WrittenItem {
@@ -49,7 +52,20 @@ export interface WrittenItem {
   summary: string;
   kind: string;
   importance: number;
+  /**
+   * How much the features the item touches were used, from analytics: rounded aggregate
+   * counts, shaped like an error tracker's `impact` (`people`, `events`).
+   */
+  usage?: { people: number; events: number } | undefined;
 }
+
+/**
+ * Said once when any item carries usage counts. Unlike an error's impact, these numbers are
+ * the app's own analytics, which the owner may not want public, so they are never quoted (and
+ * the claim check does not accept them).
+ */
+export const USAGE_NOTE =
+  'An item\'s "usage", when given, is roughly how many people ("people") used the features it touches before this release, and how many times ("events"), from the app\'s analytics. Use it only to judge what matters most to readers; never quote these numbers or say how many people use something.';
 
 export type Output =
   | { kind: "post" }
@@ -136,6 +152,11 @@ export function itemsPrompt(
     "Output: item titles and summaries",
     "For each item, write a short plain-language title (a few words, no closing period) and a one or two sentence summary of what changed for the people who use the app. Each item lists the changes it was grouped from.",
     "Return every item with the id exactly as given. Do not add, merge, or drop items.",
+    ...(items.some((item) => item.impact !== undefined)
+      ? [
+          'An item may have an "impact": how many people the problem it fixes reached ("people"), how many times it happened ("events"), already rounded, and whether it was a crash. You may say so in its summary, for example "fixes a crash that hit about 1,200 people", using these numbers exactly as given with "about". Never change them, add others, or mention impact for an item that has none.',
+        ]
+      : []),
     voiceSection(voice, undefined),
     "Items:",
     dataBlock(
@@ -149,6 +170,7 @@ export function itemsPrompt(
           const body = capBody(change.body);
           return { title: change.title, ...(body === undefined ? {} : { body }) };
         }),
+        ...(item.impact === undefined ? {} : { impact: item.impact }),
       })),
     ),
     ...toolNotesSection(toolNotes),
@@ -211,9 +233,13 @@ export function outputPrompt(output: Output, input: OutputPromptInput): string {
         summary: item.summary,
         kind: item.kind,
         importance: item.importance,
+        ...(item.usage === undefined
+          ? {}
+          : { usage: { people: item.usage.people, events: item.usage.events } }),
       })),
     ),
   ];
+  if (input.items.some((item) => item.usage !== undefined)) parts.push(USAGE_NOTE);
   parts.push(...toolNotesSection(input.toolNotes));
   if (fixedLines.length > 0) {
     parts.push(

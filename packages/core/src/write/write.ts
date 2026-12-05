@@ -12,6 +12,8 @@ import { renderSocialFallback } from "../outputs/social";
 import { renderStoreText } from "../outputs/store";
 import { graphemeLength, oneLine } from "../outputs/text";
 import { type CheckRules, checkText, formatViolations } from "./check";
+import { roughly } from "./counts";
+import { itemImpact } from "./impact";
 import {
   type ItemForWriting,
   itemsPrompt,
@@ -151,12 +153,14 @@ export async function writeRelease(input: WriteInput): Promise<WriteResult> {
     const shown = own.filter((change) => !isHidden(change));
     if (shown.length < own.length) tainted.add(item.id);
     if (shown.length === 0) continue;
+    const impact = itemImpact(shown);
     forWriting.push({
       id: item.id,
       title: tainted.has(item.id) ? undefined : item.title,
       kind: item.kind,
       importance: item.importance,
       changes: shown.map((change) => ({ title: change.title, body: change.body })),
+      ...(impact === undefined ? {} : { impact }),
     });
   }
 
@@ -225,12 +229,18 @@ export async function writeRelease(input: WriteInput): Promise<WriteResult> {
   // A tainted item the model did not rewrite keeps a title that may not be shown to it.
   // The same holds for publishing it, so the rules-only renderers skip it too.
   const shownItems = items.filter((item) => !tainted.has(item.id) || written.has(item.id));
-  const promptItems: WrittenItem[] = shownItems.map(({ title, summary, kind, importance }) => ({
-    title,
-    summary,
-    kind,
-    importance,
-  }));
+  const promptItems: WrittenItem[] = shownItems.map(
+    ({ title, summary, kind, importance, usage }) => ({
+      title,
+      summary,
+      kind,
+      importance,
+      // Aggregate numbers only (`rules.features`), rounded: never a person or an event's data.
+      ...(usage === undefined
+        ? {}
+        : { usage: { people: roughly(usage.users), events: roughly(usage.events) } }),
+    }),
+  );
   const nothingToSay = promptItems.length === 0 && genericLine === null && securityLine === null;
 
   const ask = async (stage: Stage, prompt: string): Promise<string> => {

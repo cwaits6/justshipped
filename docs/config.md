@@ -202,7 +202,7 @@ Where changes are collected from. Each entry names a `plugin` and carries that p
 | `sources[].id` | string | | not empty |
 <!-- generated:sources:end -->
 
-First-party sources: `git`, `github`, `gitlab`, `gitea` (also Forgejo), `linear`, `jira`, `shortcut`, and `exec` for a program of your own. With no `sources`, git is used, plus the forge of the `origin` remote when its token is set. `justshipped plugins` lists every plugin and checks the settings of the configured ones.
+First-party sources: `git`, `github`, `gitlab`, `gitea` (also Forgejo), `linear`, `jira`, `shortcut`, `sentry`, `posthog` (feature usage, see below), and `exec` for a program of your own. With no `sources`, git is used, plus the forge of the `origin` remote when its token is set. `justshipped plugins` lists every plugin and checks the settings of the configured ones.
 
 ```yaml
 sources:
@@ -222,6 +222,7 @@ Ticket sources collect nothing on their own. After every source has collected, e
 | `jira` | `PEB-123` for the `project` keys | `host` (the Jira Cloud site, https only), `project` (key or list), `email_env` (`JIRA_EMAIL`), `token_env` (`JIRA_API_TOKEN`), `max_tickets` (50) |
 | `shortcut` | `sc-123`, `[sc-123]`, and `app.shortcut.com/<workspace>/story/123` links | `token_env` (`SHORTCUT_API_TOKEN`), `workspace` (only this workspace's links count), `max_tickets` (50) |
 | `github` | `#123`, `fixes #123`, `owner/repo#123` that are issues, not pull requests | `issue_repos` (other repositories whose issues may be named; `repo` is always included), `max_tickets` (50) |
+| `sentry` | short ids of the `projects` (`PEBBLE-1Z`) and issue links on the host (`https://pebble-example.sentry.io/issues/4501/`, `/organizations/<org>/issues/4501/`) | `org`, `projects` (slug or list), `host` (`https://sentry.io`; a region such as `https://de.sentry.io` or your own, https only), `token_env` (`SENTRY_AUTH_TOKEN`, scope `event:read`), `min_users` (10), `max_tickets` (50) |
 
 ```yaml
 sources:
@@ -233,12 +234,49 @@ sources:
     project: [PEB, WEB]
   - plugin: shortcut
     workspace: pebble
+  - plugin: sentry
+    org: pebble-example # an invented organization
+    projects: pebble
 ```
 
-- Jira, Shortcut and GitHub issue lookups are read-only `GET` requests, at most `max_tickets` per source in a run; references past the cap are skipped with a warning.
+- Jira, Shortcut, GitHub issue and Sentry lookups are read-only `GET` requests, at most `max_tickets` per source in a run; references past the cap are skipped with a warning.
 - With a token (or, for Jira, the email) unset, the source warns once, naming the variable, and the run goes on without its tickets.
 - A key two trackers claim, such as a Linear team and a Jira project both called `PEB` (or a Jira project `SC` beside Shortcut), is ambiguous: the run warns and looks its references up in neither.
+- Sentry adds counts only: how many people an issue reached and how many times it happened, its first and last day seen, and its level. It never reads the issue's title, message, culprit, stack, tags or user data, which can hold personal data; the ticket's title is a fixed phrase such as `Crash report PEBBLE-1Z`. An issue that reached at least `min_users` people gets an `impact` on its change; the writer may then mention it, rounded ("a crash that hit about 1,200 people"), and claim checks accept those numbers: a count of people only from the people count, a count of crashes or times only from the event count, and "hundreds", "thousands" or "millions" only for a count in that range. Under `min_users` the issue is still linked, with no impact, and it is never mentioned.
+- Sentry is optional: when a lookup fails (an HTTP error, a redirect to another region, an unexpected reply), the run warns once with the status and `host` and goes on without those issues' impact.
 - A number a change itself names as its pull request (`(#12)` in a squash subject) is not looked up as an issue, and one that turns out to be a pull request is skipped.
+
+### Feature usage
+
+With `rules.features` and an analytics source, an item touching a much-used feature ranks above one few people use. Each feature names the analytics events that count its use and the paths (globs or folders) or labels of the changes that touch it; nothing is guessed from commit messages or ticket text.
+
+```yaml
+sources:
+  - plugin: git
+  - plugin: posthog
+    host: https://eu.posthog.com # default https://us.posthog.com; any https host for self-hosted
+    project_id: 4242
+rules:
+  features:
+    - name: streak-levels
+      paths: [src/streaks]
+      events: [streak_level_up]
+    - name: reminders
+      labels: [area:reminders]
+      events: [reminder_snoozed, reminder_sent]
+```
+
+| `posthog` setting | Default | |
+| --- | --- | --- |
+| `host` | `https://us.posthog.com` | https only, no path. The key is sent here. |
+| `project_id` | | required: the project's number |
+| `token_env` | `POSTHOG_PERSONAL_API_KEY` | a personal API key with the Query Read scope |
+| `max_queries` | 20 | the most events counted in a run, one query each |
+
+- **Counts only.** For each event of a feature some item touches, one read-only query asks how many times it happened and for how many distinct people, over the time from the previous release's commit to this one's (the 30 days before it for a first release). No person, property, session, URL or event data is asked for or kept. The query text is fixed; event names and dates are passed as query values.
+- **How it ranks.** An item's usage is the sum over the features it touches. Items of equal importance are ordered by usage (people, then events). An item whose people count is at least half the release's highest is raised one importance step (up to 5). Usage never lowers an item, since a new feature has no use yet, and never changes an item whose importance a person or a label decided. Each item's counts, features, window and the reason it was or was not raised are recorded in `release.json` (`items[].usage`).
+- The writing model sees an item's two numbers beside it, rounded, to judge what matters most, and is told not to quote them: they are your own analytics, which you may not want public, so the claim check does not accept them either.
+- With the key unset, the source warns once and the run goes on without usage. A failed query warns and the items are ranked without it. Redirects are not followed.
 
 ## `rules`
 
@@ -260,6 +298,11 @@ How changes are sorted before, or without, a model. The order is: a person's ove
 | `rules.security.paths` | list of string | `[]` | |
 | `rules.security.line` | string | `"Security improvements."` | |
 | `rules.min_public_importance` | integer | `2` | 1 to 5 |
+| `rules.features` | list of object | `[]` | |
+| `rules.features[].name` | string | | required; not empty |
+| `rules.features[].paths` | list of string | `[]` | not empty |
+| `rules.features[].labels` | list of string | `[]` | not empty |
+| `rules.features[].events` | list of string | | required; matches `^[A-Za-z0-9_$][A-Za-z0-9 _$.:/-]{0,199}$`; at least 1 |
 | `rules.generic_line` | string | `"Bug fixes and performance improvements."` | |
 | `rules.lines` | map of string to object | | |
 <!-- generated:rules:end -->

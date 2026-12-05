@@ -237,6 +237,85 @@ describe("writeRelease", () => {
     expect(fake.calls[1]?.prompt).not.toContain("feat: add streak reminders");
   });
 
+  it("gives the item writer an error tracker's rounded counts, and only when a change has them", async () => {
+    const report = Change.parse({
+      id: "ticket:sentry:PEBBLE-1Z",
+      source: "sentry",
+      title: "Crash report PEBBLE-1Z",
+      type: "fix",
+      impact: { users: 1234, events: 5873, since: "2026-10-02", level: "fatal" },
+      folded: false,
+      classification: {
+        audience: "public",
+        kind: "fixed",
+        importance: 3,
+        decidedBy: "rule",
+        reason: "Decided by a rule.",
+      },
+    });
+    const withReport = items.map((item) =>
+      item.id === "item-2" ? { ...item, changeIds: [...item.changeIds, report.id] } : item,
+    );
+    const fake = model();
+    await writeRelease(
+      input(
+        fake,
+        { outputs: { post: { enabled: false } } },
+        {
+          items: withReport,
+          changes: [...changes, report],
+        },
+      ),
+    );
+    const prompt = fake.calls[0]?.prompt ?? "";
+    expect(prompt.replace(/\s+/g, "")).toContain(
+      '"impact":{"people":1200,"events":5900,"crash":true}',
+    );
+    expect(prompt).toContain("about 1,200 people");
+    // Only the item with the report has an impact.
+    expect(prompt.match(/"impact": \{/g)).toHaveLength(1);
+
+    // An item whose errors reached fewer than `min_users` people has no impact at all (the
+    // source leaves it out), so the writer is not even told impact exists.
+    const quiet = model();
+    const { impact: _impact, ...below } = report;
+    await writeRelease(
+      input(
+        quiet,
+        { outputs: { post: { enabled: false } } },
+        {
+          items: withReport,
+          changes: [...changes, below],
+        },
+      ),
+    );
+    expect(quiet.calls[0]?.prompt).not.toContain("impact");
+  });
+
+  it("gives the output prompts an item's usage, rounded, and keeps it on the item", async () => {
+    const fake = model();
+    const usage = {
+      users: 1312,
+      events: 48_210,
+      features: ["streaks"],
+      since: "2026-11-01T00:00:00.000Z",
+      until: "2026-12-01T00:00:00.000Z",
+      raised: false,
+      reason: "Not raised: a fixed reason.",
+    };
+    const withUsage = [{ ...items[0], usage } as Item, items[1] as Item];
+    const result = await writeRelease(input(fake, ALL_OUTPUTS, { items: withUsage }));
+    expect(result.items[0]?.usage).toEqual(usage);
+    // Not for titles and summaries; for every output, as rounded numbers only.
+    expect(fake.calls[0]?.prompt).not.toContain('"usage"');
+    for (const call of fake.calls.slice(1)) {
+      expect(call.prompt).toContain('"people": 1300');
+      expect(call.prompt).toContain('"events": 48000');
+      expect(call.prompt).not.toContain("1312");
+      expect(call.prompt).not.toContain('streaks"');
+    }
+  });
+
   it("leaves out the post when no item is important enough, and outputs that are off", async () => {
     const fake = model();
     const result = await writeRelease(input(fake, { outputs: { post: { min_importance: 5 } } }));

@@ -1,0 +1,16 @@
+{
+  "id": "4501",
+  "shortId": "PEBBLE-1Z",
+  "title": "TypeError: streak is undefined for sam.rivera@pebble.example.com",
+  "culprit": "app/streaks/today.ts in renderStreak",
+  "permalink": "https://pebble-example.sentry.io/issues/4501/",
+  "level": "fatal",
+  "status": "unresolved",
+  "project": { "id": "11", "name": "Pebble", "slug": "pebble" },
+  "metadata": { "value": "streak is undefined for sam.rivera@pebble.example.com" },
+  "count": "5873",
+  "userCount": 1234,
+  "firstSeen": "2026-10-02T08:14:51.123000Z",
+  "lastSeen": "2026-11-28T21:03:10.456000Z",
+  "tags": [{ "key": "user.email", "name": "User Email", "totalValues": 1 }]
+}

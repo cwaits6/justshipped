@@ -177,6 +177,30 @@ describe("checkClaimsWithAi", () => {
     expect(req.system).toContain("untrusted");
   });
 
+  it("gives the checker an error tracker's counts, exact and rounded, as backing", async () => {
+    const report: Change = {
+      ...change("ticket:sentry:PEBBLE-1Z", "Crash report PEBBLE-1Z", ""),
+      impact: { users: 1234, events: 5873, since: "2026-10-02", level: "fatal" },
+    };
+    delete report.body;
+    const withReport: ClaimContext = {
+      ...context,
+      items: [{ ...(items[0] as Item), changeIds: ["pr:github:12", report.id] }],
+      changes: [...changes, report],
+    };
+    const { plugin, live } = session(answer);
+    await checkClaimsWithAi({ files, context: withReport, session: live, model: "m" });
+    const req = plugin.calls[0] as ModelRequest<unknown>;
+    const sent = block<{ id: string; impact?: unknown }[]>(req.prompt, "changes");
+    expect(sent.find((entry) => entry.impact !== undefined)?.impact).toEqual({
+      users: 1234,
+      users_about: 1200,
+      events: 5873,
+      events_about: 5900,
+    });
+    expect(req.system).toContain('"impact"');
+  });
+
   it("ignores a malformed reply with a warning", async () => {
     const { live } = session(() => ({ object: { sentences: "all fine" } }));
     const result = await checkClaimsWithAi({ files, context, session: live, model: "m" });

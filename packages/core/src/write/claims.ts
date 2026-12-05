@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 // Checks that each sentence of a written text is backed by a change. Deterministic and
 // conservative: a sentence is flagged for a person to look at, never blocked or rewritten.
-import type { Change, Claim, Item, ReleaseBundle } from "@justshipped/sdk";
+import type { Change, Claim, Impact, Item, ReleaseBundle } from "@justshipped/sdk";
 import { maskUrls } from "./check";
+import { countKind, countNumbers, type Scale, scaleFits } from "./impact";
 
 /** What the rules check a sentence against. */
 export interface ClaimContext {
@@ -221,11 +222,30 @@ const CLAIM_WORDS: readonly ClaimWord[] = [
     pattern: /\b(?:never|always)\b/giu,
     support: /\b(?:never|always|no longer|prevent|prevents|stop|stops)\b/iu,
   },
-  {
-    pattern: /\b(?:hundreds|thousands|millions)\b/giu,
-    support: /\b(?:hundreds|thousands|millions)\b/iu,
-  },
 ];
+
+// A word of scale is backed only by the same word in a change's text, or by an error
+// tracker's count in its own range: "hundreds" never backs "millions".
+const SCALE_WORD = /\b(hundreds|thousands|millions)\b/giu;
+const SCALE_SUPPORT: Readonly<Record<Scale, RegExp>> = {
+  hundreds: /\bhundreds\b/iu,
+  thousands: /\bthousands\b/iu,
+  millions: /\bmillions\b/iu,
+};
+
+/**
+ * Whether an error tracker's impact backs a count: people words ("1,200 people", "thousands
+ * of users") by its `users` only, event words ("5,900 times", "hundreds of crashes") by its
+ * `events` only, and a count with neither after it not at all.
+ */
+function impactBacks(
+  impact: Impact | undefined,
+  after: string,
+  fits: (count: number) => boolean,
+): boolean {
+  const kind = countKind(after);
+  return impact !== undefined && kind !== undefined && fits(impact[kind]);
+}
 
 // A quoted name: "Focus mode", “Focus mode” or ‘Focus mode’. Straight single quotes are left
 // out, since they are also apostrophes.
@@ -235,7 +255,7 @@ interface Token {
   /** As shown in the reason. */
   shown: string;
   /** True when a change's text backs it. */
-  backedBy: (change: { id: string; text: string; numbers: Set<string> }) => boolean;
+  backedBy: (change: Backing) => boolean;
 }
 
 function tokensOf(
@@ -256,7 +276,23 @@ function tokensOf(
     if (exemptNumbers.has(key)) continue;
     const after = prose.slice((m.index ?? 0) + m[0].length);
     const shown = `${m[0]}${/^[%×x]/.exec(after)?.[0] ?? ""}`;
-    add(`n:${key}`, { shown, backedBy: (change) => change.numbers.has(key) });
+    // What the number counts is part of the key: "1,200 people" and "1,200 times" differ.
+    add(`n:${key}:${countKind(after) ?? ""}`, {
+      shown,
+      backedBy: (change) =>
+        change.numbers.has(key) ||
+        impactBacks(change.impact, after, (count) => countNumbers(count).includes(key)),
+    });
+  }
+  for (const m of prose.matchAll(SCALE_WORD)) {
+    const scale = (m[1] ?? "").toLowerCase() as Scale;
+    const after = prose.slice((m.index ?? 0) + m[0].length);
+    add(`s:${scale}:${countKind(after) ?? ""}`, {
+      shown: m[0],
+      backedBy: (change) =>
+        SCALE_SUPPORT[scale].test(change.text) ||
+        impactBacks(change.impact, after, (count) => scaleFits(scale, count)),
+    });
   }
   for (const word of CLAIM_WORDS) {
     for (const m of prose.matchAll(word.pattern)) {
@@ -308,6 +344,8 @@ interface Backing {
   id: string;
   text: string;
   numbers: Set<string>;
+  /** An error tracker's counts: numbers only, never any of its text. */
+  impact?: Impact;
 }
 
 function backingOf(context: ClaimContext): {
@@ -323,6 +361,7 @@ function backingOf(context: ClaimContext): {
       id: change.id,
       text,
       numbers: new Set(numbersIn(text).map(numberKey)),
+      ...(change.impact === undefined ? {} : { impact: change.impact }),
     });
   }
   const byItem = new Map<string, Backing[]>();
