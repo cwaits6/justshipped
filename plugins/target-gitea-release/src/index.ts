@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
-import { readFile, realpath } from "node:fs/promises";
-import { relative, resolve } from "node:path";
-import { bundleFolderName, readBundle, safeJoin, zipBundle } from "@justshipped/core";
+import { readFile } from "node:fs/promises";
+import { bundleFolderName, insideBundle, readBundle, zipBundle } from "@justshipped/core";
 import { mergeReleaseBody, renderReleaseBody } from "@justshipped/core/release-body";
 import { type Ctx, defineTargetPlugin, type ReleaseBundle } from "@justshipped/sdk";
 import { z } from "zod";
@@ -135,10 +134,5 @@ function assetName(bundle: ReleaseBundle): string {
 
 /** The path comes from `release.json`; a symlink on it could put an outside file in a public body. */
 async function readChangelog(dir: string, rel: string): Promise<string> {
-  const path = safeJoin(dir, rel);
-  const real = await realpath(path);
-  if (relative(resolve(dir), path) !== relative(await realpath(dir), real)) {
-    throw new Error("Refusing the bundle's changelog: it passes through a symlink");
-  }
-  return readFile(real, "utf8");
+  return readFile(await insideBundle(dir, rel), "utf8");
 }

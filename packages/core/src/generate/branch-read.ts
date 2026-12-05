@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Buffer } from "node:buffer";
-import { lstat, mkdir, realpath, writeFile } from "node:fs/promises";
-import { dirname, extname, join, relative, sep } from "node:path";
-import { safeJoin } from "../bundle";
+import { mkdir, realpath, writeFile } from "node:fs/promises";
+import { dirname, extname, relative, sep } from "node:path";
+import { linkOnBundlePath, safeJoin } from "../bundle";
 import type { GitRunner } from "../flow";
 import {
   isBackdropPath,
@@ -105,7 +105,7 @@ export async function restoreBundleBranch(
     }
     const target = safeJoin(dir, rel);
     // Checked before any folder is made, so a linked folder is never written through.
-    if (await passesThroughLink(dir, rel)) {
+    if (await linkOnBundlePath(dir, rel, { missingOk: true })) {
       throw new Error(`Refusing ${JSON.stringify(rel)}: it passes through a symlink`);
     }
     await mkdir(dirname(target), { recursive: true });
@@ -113,17 +113,4 @@ export async function restoreBundleBranch(
     files.push(rel);
   }
   return { tip, files };
-}
-
-async function passesThroughLink(dir: string, rel: string): Promise<boolean> {
-  let path = dir;
-  for (const segment of rel.split("/")) {
-    path = join(path, segment);
-    try {
-      if ((await lstat(path)).isSymbolicLink()) return true;
-    } catch {
-      return false;
-    }
-  }
-  return false;
 }

@@ -5,11 +5,10 @@
 // wrapped in fixed instructions; it never forms a path. A picture lives in the bundle at
 // `images/backdrops/<image name>.png`, and only a file there is ever drawn behind an image.
 import { Buffer } from "node:buffer";
-import { lstat, readFile, realpath } from "node:fs/promises";
-import { join, relative, sep } from "node:path";
+import { lstat, readFile } from "node:fs/promises";
 import type { Config, Ctx, ImagePlugin, Override } from "@justshipped/sdk";
 import { brand as coreBrand } from "../brand";
-import { safeJoin } from "../bundle";
+import { linkOnBundlePath, safeJoin } from "../bundle";
 import { applyTextOverrides } from "../bundle/bundle";
 import { looksLikeSecret } from "../bundle/secrets";
 import type { PlannedVisuals } from "./visuals";
@@ -60,16 +59,8 @@ export async function readBackdrop(dir: string, rel: string): Promise<Uint8Array
     throw new Error(`A picture behind an image must be a PNG in ${BACKDROPS_DIR}/.`);
   }
   const path = safeJoin(dir, rel);
-  let at = dir;
-  for (const segment of rel.split("/")) {
-    at = join(at, segment);
-    if ((await lstat(at)).isSymbolicLink()) {
-      throw new Error(`The picture ${rel} is reached through a link, so it is not drawn.`);
-    }
-  }
-  const inside = relative(await realpath(dir), await realpath(path));
-  if (inside === "" || inside.startsWith("..") || inside.includes(`..${sep}`)) {
-    throw new Error(`The picture ${rel} is outside the bundle.`);
+  if (await linkOnBundlePath(dir, rel)) {
+    throw new Error(`The picture ${rel} is reached through a link, so it is not drawn.`);
   }
   const stat = await lstat(path);
   if (!stat.isFile() || stat.size > MAX_BACKDROP_BYTES) {

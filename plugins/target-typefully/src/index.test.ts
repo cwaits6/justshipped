@@ -324,7 +324,7 @@ describe("typefully target", () => {
         await writeBundle([social]);
         const api = server();
         await expect(target.publish(context(api.fetch).ctx, { dir }, settings())).rejects.toThrow(
-          "leads outside the bundle",
+          "is a symlink, or under one",
         );
         expect(api.requests).toEqual([]);
       }
@@ -332,7 +332,7 @@ describe("typefully target", () => {
       await symlink(join(outside, "release.json"), join(dir, "release.json"));
       await expect(
         target.publish(context(server().fetch).ctx, { dir }, settings()),
-      ).rejects.toThrow("leads outside the bundle");
+      ).rejects.toThrow("is a symlink, or under one");
     } finally {
       await rm(outside, { recursive: true, force: true });
     }
