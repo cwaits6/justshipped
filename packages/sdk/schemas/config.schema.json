@@ -684,6 +684,32 @@
               "additionalProperties": {}
             }
           }
+        },
+        "versions": {
+          "default": {},
+          "type": "object",
+          "properties": {
+            "support": {
+              "default": {},
+              "type": "object",
+              "properties": {
+                "enabled": {
+                  "default": false,
+                  "type": "boolean"
+                }
+              }
+            },
+            "developer": {
+              "default": {},
+              "type": "object",
+              "properties": {
+                "enabled": {
+                  "default": false,
+                  "type": "boolean"
+                }
+              }
+            }
+          }
         }
       }
     },

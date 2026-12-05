@@ -584,3 +584,57 @@ test("offers no language picker for a release in one language", () => {
   );
   expect(screen.queryByRole("combobox", { name: "Language" })).toBeNull();
 });
+
+test("shows the team's pieces apart, in the first language only, with copy and refine", async () => {
+  const { release, files } = detail();
+  release.outputs.versions = {
+    support: { path: "internal/support.md" },
+    developer: { path: "developer.md" },
+  };
+  release.languages = ["en", "fr"];
+  release.translations = {
+    fr: { items: [], outputs: { changelog: { path: "fr/changelog.md" }, social: [], images: [] } },
+  };
+  const withTeam = {
+    ...files,
+    "internal/support.md": "## What changed\n\nRest days keep a streak alive.\n",
+    "developer.md": "## Changes\n\n- Rest days (#12)\n",
+  };
+  const kit = (language: string) => (
+    <KitScreen
+      version="1.4.0"
+      release={release}
+      files={withTeam}
+      language={language}
+      edited={new Set()}
+      published={false}
+      info={{ name: "Pebble" }}
+      onShared={vi.fn()}
+      announce={announce}
+    />
+  );
+  const { rerender } = render(kit("en"));
+  const team = within(screen.getByRole("region", { name: "For your team" }));
+  expect(team.getAllByRole("heading", { level: 3 }).map((h) => h.textContent)).toEqual([
+    "Notes for support and sales",
+    "Developer notes",
+  ]);
+  expect(team.getByText("Not part of “Share…” or the download")).toBeTruthy();
+  // The shared pieces stay as they were.
+  const shared = within(screen.getByRole("list", { name: "Pieces" }));
+  expect(shared.queryByText("Developer notes")).toBeNull();
+  const memo = card("Notes for support and sales");
+  expect(memo.getByText("Rest days keep a streak alive.")).toBeTruthy();
+  const refine = memo.getByRole("link", { name: "Refine: Notes for support and sales" });
+  expect(refine.getAttribute("href")).toBe("#/releases/1.4.0/refine/support");
+  const writeText = vi.fn().mockResolvedValue(undefined);
+  Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+  await userEvent.click(
+    memo.getByRole("button", { name: "Copy text: Notes for support and sales" }),
+  );
+  expect(writeText).toHaveBeenCalledWith("## What changed\n\nRest days keep a streak alive.\n");
+  expect(document.body.textContent).not.toMatch(/\binternal\b/i);
+
+  rerender(kit("fr"));
+  expect(screen.queryByRole("region", { name: "For your team" })).toBeNull();
+});

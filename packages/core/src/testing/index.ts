@@ -5,3 +5,4 @@
 export { type FakeModel, type FakeReply, fakeModel } from "./fake-model";
 export { buildFixtureRepo, type FixtureRepo, isolatedGitEnv } from "./fixture-repo";
 export { type FixtureName, fixtureNames } from "./fixtures";
+export { readZip } from "./zip";

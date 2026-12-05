@@ -287,6 +287,11 @@ Which files a bundle holds. See [Outputs](outputs.md) for each file.
 | `outputs.video.max_seconds` | integer | `30` | 15 to 60 |
 | `outputs.video.plugin` | string | `"ffmpeg"` | not empty |
 | `outputs.video.settings` | map of string to any | `{}` | |
+| `outputs.versions` | object | | |
+| `outputs.versions.support` | object | | |
+| `outputs.versions.support.enabled` | boolean | `false` | |
+| `outputs.versions.developer` | object | | |
+| `outputs.versions.developer.enabled` | boolean | `false` | |
 <!-- generated:outputs:end -->
 
 - `bundle_dir` is the folder bundles are written under, one sub-folder per version.
@@ -304,6 +309,7 @@ Which files a bundle holds. See [Outputs](outputs.md) for each file.
 The studio's **Settings → What to make** turns each of these on and off: every platform, the blog post, the newsletter, the store text, the site feed and images. It writes these same keys, so the command line and CI make the same pieces.
 - `credits` says where contributors are thanked.
 - `screenshots` names an optional screenshot renderer plugin, which needs a browser. Nothing else depends on it.
+- `versions.support.enabled` writes `internal/support.md`, notes for support and sales that no public target is ever sent; `versions.developer.enabled` writes `developer.md`, notes for developers. Both are off by default and written in the first language only. See [Versions for each audience](outputs.md#versions-for-each-audience).
 
 ## `targets`
 

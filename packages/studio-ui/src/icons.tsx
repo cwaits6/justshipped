@@ -177,6 +177,21 @@ export function PieceIcon({ kind, channel }: { kind: string; channel?: string })
       </Icon>
     );
   }
+  if (kind === "support") {
+    return (
+      <Icon>
+        <circle cx="9" cy="8" r="3" />
+        <path d="M3.5 19a5.5 5.5 0 0 1 11 0M16 5.5a3 3 0 0 1 0 5M17.5 14a5 5 0 0 1 3 5" />
+      </Icon>
+    );
+  }
+  if (kind === "developer") {
+    return (
+      <Icon>
+        <path d="m8 8-4 4 4 4M16 8l4 4-4 4M13.5 5l-3 14" />
+      </Icon>
+    );
+  }
   if (kind === "feed") {
     return (
       <Icon>

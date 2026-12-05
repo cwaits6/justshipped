@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { lstat, mkdtemp, readdir, realpath, rm } from "node:fs/promises";
+import { lstat, mkdtemp, readdir, readFile, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { extname, join, relative, sep } from "node:path";
-import { bundleFolderName } from "../bundle";
+import { bundleFolderName, readBundle } from "../bundle";
+import { isInternalPath, namesInternal, publicRelease } from "../bundle/internal";
 import {
   isBackdropPath,
   MAX_BRANCH_BACKDROP_BYTES,
@@ -12,6 +13,7 @@ import {
 import type { GitRunner } from "./git";
 
 const BRANCH_PREFIX = "justshipped/";
+const RELEASE_JSON = "release.json";
 /**
  * The bundle's text files. Of binary files only the pictures behind the words
  * (`images/backdrops/<slug>.png`) qualify; rendered images, screenshots and the zip never do.
@@ -96,11 +98,16 @@ export async function pushBundle(options: PushBundleOptions): Promise<PushBundle
   const scratch = await mkdtemp(join(tmpdir(), "justshipped-index-"));
   try {
     const env = { GIT_INDEX_FILE: join(scratch, "index") };
+    // A branch may be public: `release.json` goes without what names `internal/`, whose files
+    // are not listed at all.
+    const manifest = names.includes(RELEASE_JSON)
+      ? await publicManifest(dir, join(scratch, RELEASE_JSON))
+      : undefined;
     const files: string[] = [];
     for (const name of names) {
-      const blob = (
-        await git(["hash-object", "-w", "--no-filters", "--", join(dir, ...name.split("/"))])
-      ).trim();
+      const source =
+        name === RELEASE_JSON && manifest !== undefined ? manifest : join(dir, ...name.split("/"));
+      const blob = (await git(["hash-object", "-w", "--no-filters", "--", source])).trim();
       const path = `${prefix}/${name}`;
       await git(["update-index", "--add", "--cacheinfo", `100644,${blob},${path}`], { env });
       files.push(path);
@@ -128,6 +135,28 @@ export async function pushBundle(options: PushBundleOptions): Promise<PushBundle
   } finally {
     await rm(scratch, { recursive: true, force: true });
   }
+}
+
+/**
+ * A `release.json` for the branch at `to` when the bundle's names a file under `internal/`, or
+ * `undefined` when the bundle's own can go as it is. One that cannot be read as a bundle and
+ * mentions `internal/` is refused rather than sent.
+ */
+async function publicManifest(dir: string, to: string): Promise<string | undefined> {
+  let release: Awaited<ReturnType<typeof readBundle>>;
+  try {
+    release = await readBundle(dir);
+  } catch (error) {
+    const text = await readFile(join(dir, RELEASE_JSON), "utf8").catch(() => "");
+    if (!/internal[\\/]/i.test(text)) return undefined;
+    throw new Error(
+      `${RELEASE_JSON} could not be read, and it names files that stay off the bundle branch.`,
+      { cause: error },
+    );
+  }
+  if (!namesInternal(release)) return undefined;
+  await writeFile(to, `${JSON.stringify(publicRelease(release), null, 2)}\n`);
+  return to;
 }
 
 /** Deletes the bundle branch on the remote. Returns false when it was not there. */
@@ -201,6 +230,8 @@ async function bundleFiles(
 ): Promise<{ text: string[]; backdrops: string[] }> {
   for (const entry of await readdir(dir, { withFileTypes: true })) {
     const name = prefix === "" ? entry.name : `${prefix}/${entry.name}`;
+    // The team's own files never go on the branch, which may be public.
+    if (isInternalPath(name)) continue;
     if (entry.isDirectory()) {
       if (entry.name !== ".git") await bundleFiles(join(dir, entry.name), name, found);
     } else if (entry.isFile() && TEXT_EXTENSIONS.has(extname(entry.name).toLowerCase())) {

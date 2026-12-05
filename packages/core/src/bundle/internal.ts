@@ -1,0 +1,190 @@
+// SPDX-License-Identifier: Apache-2.0
+// The one place that decides what of a bundle may leave it for a public place. Files under
+// `internal/` (the support memo) are for the owner's team: a target is handed a copy of the
+// bundle without them, and a `release.json` that no longer names them, unless it is the
+// first-party folder or zip target with `include_internal: true`. The bundle branch and the
+// preview comment, which may be public, use the same rules. Targets do not check this
+// themselves: what they are handed is all they can send.
+import { copyFile, link, mkdir, mkdtemp, readdir, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { dirname, join, resolve } from "node:path";
+import type { BundleHandle, ReleaseBundle, ReleaseOutputs, TargetPlugin } from "@justshipped/sdk";
+import { readBundle, refuseLinkedFolder, writeBundle } from "./bundle";
+import { shownPath } from "./paths";
+
+/** The bundle folder whose files are for the owner's team only. */
+export const INTERNAL_DIR = "internal";
+
+/** The support memo: what changed, for support and sales. */
+export const SUPPORT_MEMO = `${INTERNAL_DIR}/support.md`;
+
+/** First-party targets that may be given `internal/`, and only with `include_internal: true`. */
+const MAY_INCLUDE_INTERNAL: ReadonlySet<string> = new Set(["folder", "zip"]);
+
+const RELEASE_JSON = "release.json";
+/**
+ * What each target made, written beside the bundle's files during a publish: the run's own
+ * record, not part of the bundle, so a copy made before the targets run leaves it out.
+ */
+const PUBLISHED_JSON = "published.json";
+/** The names `writeBundle` gives its `release.json` temp files. */
+const TEMP_FILE = /^\.release\.json\..*\.tmp$/;
+
+/**
+ * Whether a bundle-relative path is in `internal/` or is that folder. Compared without case,
+ * since a file system that ignores case reads `Internal/` as the same folder.
+ */
+export function isInternalPath(path: string): boolean {
+  const key = path
+    .replace(/\\/g, "/")
+    .replace(/^(?:\.\/|\/)+/, "")
+    .toLowerCase();
+  return key === INTERNAL_DIR || key.startsWith(`${INTERNAL_DIR}/`);
+}
+
+function publicOutputs(outputs: ReleaseOutputs): ReleaseOutputs {
+  const { versions, ...rest } = outputs;
+  if (versions === undefined) return outputs;
+  const kept = Object.fromEntries(
+    Object.entries(versions).filter(([, file]) => file !== undefined && !isInternalPath(file.path)),
+  );
+  return Object.keys(kept).length === 0 ? rest : { ...rest, versions: kept };
+}
+
+/**
+ * `release.json` as a public place may see it: no output, file hash, text edit (whose value
+ * is the memo's text) or checked sentence that names a file under `internal/`. Everything
+ * else is kept.
+ */
+export function publicRelease(bundle: ReleaseBundle): ReleaseBundle {
+  return {
+    ...bundle,
+    outputs: publicOutputs(bundle.outputs),
+    ...(bundle.translations === undefined
+      ? {}
+      : {
+          translations: Object.fromEntries(
+            Object.entries(bundle.translations).map(([tag, translation]) => [
+              tag,
+              { ...translation, outputs: publicOutputs(translation.outputs) },
+            ]),
+          ),
+        }),
+    fileHashes: Object.fromEntries(
+      Object.entries(bundle.fileHashes).filter(([path]) => !isInternalPath(path)),
+    ),
+    overrides: bundle.overrides.filter(
+      (override) => override.kind !== "text" || !isInternalPath(override.target),
+    ),
+    // A checked sentence carries its text, so none from a file under `internal/` is kept.
+    ...(bundle.claims === undefined
+      ? {}
+      : { claims: bundle.claims.filter((claim) => !isInternalPath(claim.file)) }),
+  };
+}
+
+/** Whether `release.json` names anything under `internal/`. */
+export function namesInternal(bundle: ReleaseBundle): boolean {
+  return JSON.stringify(publicRelease(bundle)) !== JSON.stringify(bundle);
+}
+
+/**
+ * Whether a target is handed the whole bundle, `internal/` included: only the first-party
+ * folder and zip targets (the very objects in `firstParty`, not a plugin that takes their
+ * name), and only when their settings say `include_internal: true`.
+ */
+export function targetSeesInternal(
+  plugin: TargetPlugin,
+  settings: unknown,
+  firstParty: readonly TargetPlugin[],
+): boolean {
+  return (
+    MAY_INCLUDE_INTERNAL.has(plugin.id) &&
+    firstParty.includes(plugin) &&
+    typeof settings === "object" &&
+    settings !== null &&
+    (settings as Record<string, unknown>).include_internal === true
+  );
+}
+
+/**
+ * Runs `use` with a private copy of the bundle in `dir` that a public place may be given:
+ * every file but those under `internal/` and `published.json` (hard-linked where it can be,
+ * else copied), and `publicRelease` as its `release.json`. The copy
+ * is removed afterwards, whatever happens. A symlink anywhere in the bundle is refused, as the
+ * zip refuses one: it could carry a file from outside the bundle.
+ */
+export async function withPublicBundle<T>(
+  dir: string,
+  use: (publicDir: string) => Promise<T>,
+): Promise<T> {
+  await refuseLinkedFolder(dir);
+  const bundle = await readBundle(dir);
+  const files = await publicFiles(resolve(dir));
+  const staged = await mkdtemp(join(tmpdir(), "justshipped-public-"));
+  try {
+    for (const rel of files) {
+      const to = join(staged, ...rel.split("/"));
+      await mkdir(dirname(to), { recursive: true });
+      await linkOrCopy(join(dir, ...rel.split("/")), to);
+    }
+    // No files given: the hashes are kept as recorded, so an edit still reads as one.
+    await writeBundle(staged, publicRelease(bundle), {});
+    return await use(staged);
+  } finally {
+    await rm(staged, { recursive: true, force: true });
+  }
+}
+
+/**
+ * Runs `use` with the bundle a target may be handed: the folder itself when the target sees
+ * `internal/` (`targetSeesInternal`), else a public copy (`withPublicBundle`), with `source`
+ * naming the folder it was made from.
+ */
+export function withTargetBundle<T>(
+  dir: string,
+  seesInternal: boolean,
+  use: (handle: BundleHandle) => Promise<T>,
+): Promise<T> {
+  return seesInternal
+    ? use({ dir })
+    : withPublicBundle(dir, (publicDir) => use({ dir: publicDir, source: dir }));
+}
+
+/**
+ * Puts a file into the public copy as a hard link, so a large picture or clip costs no copy,
+ * and copies it where a link cannot be made (another volume, a file system without them, no
+ * permission). Never a symlink: the targets refuse those. A hard link shares the file's bytes
+ * with the bundle, so a target writing into the copy would write into the bundle; no
+ * first-party target writes into the folder it is handed (`folder` and `zip` write elsewhere
+ * and refuse a place inside it), and before the copy existed every target was handed the
+ * bundle folder itself. `release.json` is never linked: it is written fresh.
+ */
+async function linkOrCopy(from: string, to: string): Promise<void> {
+  try {
+    await link(from, to);
+  } catch {
+    await copyFile(from, to);
+  }
+}
+
+/** The bundle's files a public copy holds, as `/`-separated relative paths. */
+async function publicFiles(root: string, prefix = ""): Promise<string[]> {
+  const found: string[] = [];
+  const entries = await readdir(prefix === "" ? root : join(root, ...prefix.split("/")), {
+    withFileTypes: true,
+  });
+  for (const entry of entries) {
+    const rel = prefix === "" ? entry.name : `${prefix}/${entry.name}`;
+    if (isInternalPath(rel)) continue;
+    if (entry.isSymbolicLink()) throw new Error(`Refusing ${shownPath(rel)}: it is a symlink`);
+    if (entry.isDirectory()) {
+      found.push(...(await publicFiles(root, rel)));
+    } else if (entry.isFile()) {
+      const own = entry.name === RELEASE_JSON || entry.name === PUBLISHED_JSON;
+      if (prefix === "" && (own || TEMP_FILE.test(entry.name))) continue;
+      found.push(rel);
+    }
+  }
+  return found;
+}
