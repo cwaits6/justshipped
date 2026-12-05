@@ -24,7 +24,7 @@ jobs:
         with:
           fetch-depth: 0 # the full history and tags, so the release range can be resolved
       # The version is read from the event's inputs, not passed on the command line.
-      - uses: cwaits6/justshipped@9107e15fb5cfd06b870493946fa40c78fd1676a2 # 0.1.0
+      - uses: cwaits6/justshipped@87687d585fef1f457b68c17be3c3a47e94e340cf # 0.2.0
         with:
           args: ship
         env:
