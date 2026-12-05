@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // The view is read from the URL hash; there is no router library.
+import { roundupKey, roundupName } from "./roundup.js";
 
+/** `version` is a release's version, or a roundup's key (`roundup:<name>`). */
 export type Route =
   | { view: "home" }
   | { view: "settings"; section?: string }
@@ -27,9 +29,16 @@ export function parseRoute(hash: string): Route {
     const named = rawVersion ? decode(rawVersion) : undefined;
     return named ? { view: "settings", section: named } : { view: "settings" };
   }
-  if (section !== "releases" || !rawVersion) return { view: "home" };
-  const version = decode(rawVersion);
-  if (version === undefined) return { view: "home" };
+  if ((section !== "releases" && section !== "roundups") || !rawVersion) return { view: "home" };
+  const decoded = decode(rawVersion);
+  if (decoded === undefined || decoded === "") return { view: "home" };
+  if (section === "roundups") {
+    // A roundup has a kit and pieces to refine; it has no changes to review.
+    const version = roundupKey(decoded);
+    const piece = sub === "refine" && rawPiece ? decode(rawPiece) : undefined;
+    return piece ? { view: "refine", version, piece } : { view: "kit", version };
+  }
+  const version = decoded;
   if (sub === "review" || sub === "sorting") return { view: "review", version };
   if (sub === "changelog") return { view: "refine", version, piece: "changelog" };
   if (sub === "refine" && rawPiece) {
@@ -40,6 +49,11 @@ export function parseRoute(hash: string): Route {
 }
 
 export function routeHref(route: Route): string {
+  const roundup = "version" in route ? roundupName(route.version) : undefined;
+  if (roundup !== undefined) {
+    const at = `#/roundups/${encodeURIComponent(roundup)}`;
+    return route.view === "refine" ? `${at}/refine/${encodeURIComponent(route.piece)}` : at;
+  }
   switch (route.view) {
     case "home":
       return "#/";

@@ -165,16 +165,19 @@ function firstLanguagePieces(
       rewrite: "email",
     });
   }
-  pieces.push({
-    id: "changelog",
-    kind: "changelog",
-    title: "Changelog",
-    meta: "For your site and the release page",
-    path: outputs.changelog.path,
-    downloads: [],
-    images: [],
-    rewrite: "changelog",
-  });
+  // A roundup has no changelog: its path is empty.
+  if (outputs.changelog.path !== "") {
+    pieces.push({
+      id: "changelog",
+      kind: "changelog",
+      title: "Changelog",
+      meta: "For your site and the release page",
+      path: outputs.changelog.path,
+      downloads: [],
+      images: [],
+      rewrite: "changelog",
+    });
+  }
   if (outputs.store?.appStore) {
     pieces.push({
       id: "app-store",

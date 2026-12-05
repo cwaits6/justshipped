@@ -1,12 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
 import type { Config } from "@justshipped/sdk";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { type BundleDetail, type BundleSummary, getBundle, getConfig, listBundles } from "./api.js";
+import {
+  type BundleDetail,
+  type BundleSummary,
+  getBundle,
+  getConfig,
+  getRoundup,
+  listBundles,
+  listRoundups,
+  type RoundupSummary,
+} from "./api.js";
 import { KitScreen } from "./kit/KitScreen.js";
 import type { AppInfo } from "./kit/Previews.js";
 import { editedPaths } from "./kit/pieces.js";
 import { RefineScreen } from "./refine/RefineScreen.js";
 import { ReviewScreen } from "./review/ReviewScreen.js";
+import { type RoundupInfo, roundupInfo, roundupName, roundupRelease } from "./roundup.js";
 import { parseRoute, type Route, routeHref } from "./routes.js";
 import { Settings } from "./settings/Settings.js";
 import { Rail, type Theme } from "./shell/Rail.js";
@@ -58,6 +68,7 @@ export function App() {
   const [status, setStatus] = useState("");
   const [bundles, setBundles] = useState<BundleSummary[]>();
   const [bundlesError, setBundlesError] = useState<string>();
+  const [roundups, setRoundups] = useState<RoundupSummary[]>();
   const [info, setInfo] = useState<AppInfo>({});
   const clear = useRef<ReturnType<typeof setTimeout>>(undefined);
   const announce = useCallback<Announce>((message) => {
@@ -82,12 +93,15 @@ export function App() {
   }, [theme]);
 
   const loadBundles = useCallback(async () => {
+    // Roundups are listed beside the releases; without them the releases still show.
+    const listed = listRoundups().then(setRoundups, () => setRoundups(undefined));
     try {
       setBundles(await listBundles());
       setBundlesError(undefined);
     } catch (error) {
       setBundlesError(errorMessage(error));
     }
+    await listed;
   }, []);
 
   useEffect(() => {
@@ -117,7 +131,11 @@ export function App() {
   }, [route.view, first]);
 
   const version = "version" in route ? route.version : undefined;
-  const published = bundles?.find((bundle) => bundle.version === version)?.published ?? false;
+  const roundup = version === undefined ? undefined : roundupName(version);
+  const published =
+    (roundup === undefined
+      ? bundles?.find((bundle) => bundle.version === version)?.published
+      : roundups?.find((summary) => summary.name === roundup)?.published) ?? false;
 
   return (
     <div className="app">
@@ -133,6 +151,7 @@ export function App() {
         route={route}
         bundles={bundles}
         bundlesError={bundlesError}
+        roundups={roundups}
         appName={info.name}
         provider={info.provider}
         theme={theme}
@@ -204,8 +223,18 @@ interface ReleaseViewProps {
   announce: Announce;
 }
 
+/** A release's detail, or a roundup's read as one, with what the kit says about the roundup. */
+type Detail = BundleDetail & { roundup?: RoundupInfo };
+
+async function loadDetail(version: string): Promise<Detail> {
+  const name = roundupName(version);
+  if (name === undefined) return getBundle(version);
+  const { roundup, files } = await getRoundup(name);
+  return { release: roundupRelease(roundup), files, roundup: roundupInfo(roundup) };
+}
+
 function ReleaseView({ version, route, published, info, onShared, announce }: ReleaseViewProps) {
-  const [detail, setDetail] = useState<BundleDetail>();
+  const [detail, setDetail] = useState<Detail>();
   const [error, setError] = useState<string>();
   const [edited, setEdited] = useState<ReadonlySet<string>>(new Set());
   // Lives here, not in the review screen, so it survives a visit to the kit.
@@ -215,7 +244,7 @@ function ReleaseView({ version, route, published, info, onShared, announce }: Re
 
   const reload = useCallback(async () => {
     try {
-      setDetail(await getBundle(version));
+      setDetail(await loadDetail(version));
       setError(undefined);
     } catch (caught) {
       setError(errorMessage(caught));
@@ -245,7 +274,7 @@ function ReleaseView({ version, route, published, info, onShared, announce }: Re
 
   const failed = error && (
     <p className="error banner">
-      Could not load this release: {error}{" "}
+      Could not load this {roundupName(version) === undefined ? "release" : "roundup"}: {error}{" "}
       <button type="button" className="sm" onClick={() => void reload()}>
         Try again
       </button>
@@ -261,11 +290,11 @@ function ReleaseView({ version, route, published, info, onShared, announce }: Re
     );
   }
 
-  const { release, files } = detail;
+  const { release, files, roundup } = detail;
   return (
     <>
       {failed}
-      {route.view === "review" ? (
+      {route.view === "review" && roundup === undefined ? (
         <ReviewScreen
           version={version}
           release={release}
@@ -285,6 +314,7 @@ function ReleaseView({ version, route, published, info, onShared, announce }: Re
           onLanguage={setLanguage}
           edited={edited}
           stale={error !== undefined}
+          {...(roundup === undefined ? {} : { roundup })}
           info={info}
           onChanged={reload}
           announce={announce}
@@ -298,6 +328,7 @@ function ReleaseView({ version, route, published, info, onShared, announce }: Re
           onLanguage={setLanguage}
           edited={edited}
           published={published}
+          {...(roundup === undefined ? {} : { roundup })}
           info={info}
           onShared={onShared}
           announce={announce}

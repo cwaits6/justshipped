@@ -175,7 +175,7 @@ With a model, one call picks and ranks up to eight items across the releases and
 
 Your edits are kept when the roundup is made again, as in a release bundle, and `--fresh` discards them. `--dry-run` writes nothing.
 
-`justshipped publish releases/roundups/2026-11 --to <id>` sends a roundup to scheduler (as drafts), folder, zip and webhook targets. They are handed a copy shaped like a release bundle: its `release.json` has version `roundup-<name>`, the roundup's items and no changes, beside a `changelog.md` listing the items and the roundup's own files. `published.json` stays in the roundup's folder, so publishing again updates the drafts. Targets that publish a release (GitHub, GitLab and Gitea Releases, the pull request, the App Store and Google Play) refuse a roundup. The studio does not show roundups yet, and pictures behind the words are not made for them.
+`justshipped publish releases/roundups/2026-11 --to <id>` sends a roundup to scheduler (as drafts), folder, zip and webhook targets. They are handed a copy shaped like a release bundle: its `release.json` has version `roundup-<name>`, the roundup's items and no changes, beside a `changelog.md` listing the items and the roundup's own files. `published.json` stays in the roundup's folder, so publishing again updates the drafts. Targets that publish a release (GitHub, GitLab and Gitea Releases, the pull request, the App Store and Google Play) refuse a roundup. The studio lists roundups beside the releases (see [Studio](studio.md#screens)); pictures behind the words are not made for them yet, and `justshipped render` does not take a roundup folder yet.
 
 ## Languages
 
