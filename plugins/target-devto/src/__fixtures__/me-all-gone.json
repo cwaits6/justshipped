@@ -1,0 +1,24 @@
+[
+  {
+    "type_of": "article",
+    "id": 2140777,
+    "title": "Pebble 1.1.0: weekly goals",
+    "description": "Set a goal for the week.",
+    "published": true,
+    "published_at": "2026-11-02T09:00:00Z",
+    "slug": "pebble-110-weekly-goals-9a1c",
+    "path": "/pebble/pebble-110-weekly-goals-9a1c",
+    "url": "https://dev.to/pebble/pebble-110-weekly-goals-9a1c",
+    "comments_count": 2,
+    "public_reactions_count": 14,
+    "page_views_count": 310,
+    "published_timestamp": "2026-11-02T09:00:00Z",
+    "body_markdown": "Set a goal for the week.\n",
+    "positive_reactions_count": 14,
+    "cover_image": null,
+    "tag_list": ["release"],
+    "canonical_url": "https://dev.to/pebble/pebble-110-weekly-goals-9a1c",
+    "reading_time_minutes": 1,
+    "user": { "name": "Pebble", "username": "pebble", "user_id": 990001 }
+  }
+]

@@ -1,0 +1,24 @@
+[
+  {
+    "type_of": "article",
+    "id": 2150001,
+    "title": "Pebble 1.2.0: streak reminders",
+    "description": "Never lose a streak by accident.",
+    "published": true,
+    "published_at": "2026-12-05T12:00:00Z",
+    "slug": "pebble-120-streak-reminders-4k2p",
+    "path": "/pebble/pebble-120-streak-reminders-4k2p",
+    "url": "https://dev.to/pebble/pebble-120-streak-reminders-4k2p",
+    "comments_count": 0,
+    "public_reactions_count": 3,
+    "page_views_count": 42,
+    "published_timestamp": "2026-12-05T12:00:00Z",
+    "body_markdown": "Never lose a streak by accident.\n",
+    "positive_reactions_count": 3,
+    "cover_image": null,
+    "tag_list": ["release", "changelog"],
+    "canonical_url": "https://dev.to/pebble/pebble-120-streak-reminders-4k2p",
+    "reading_time_minutes": 1,
+    "user": { "name": "Pebble", "username": "pebble", "user_id": 990001 }
+  }
+]
