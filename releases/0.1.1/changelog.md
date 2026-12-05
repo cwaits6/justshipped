@@ -6,8 +6,8 @@ date: 2026-12-05
 
 ## Fixed
 
-- Fixed missing command after npm publish
+- The justshipped command now survives npm publish
 
-  Publishing with npm 11 could drop the command entry from the package, so running the tool through npx would fail. The entry now survives publishing, and the command is included in the published package.
+  Publishing with npm 11 could strip the command from the package, so running it through npx would fail. The bin path is now written in a form npm keeps, and the published package includes the command.
 
 Bug fixes and performance improvements.

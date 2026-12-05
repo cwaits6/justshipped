@@ -8,9 +8,9 @@
   ],
   "range": {
     "from": "0.1.0",
-    "to": "f2321e426619df1560860cfdf9cdde271f97524d"
+    "to": "2985bb4650b1e12021738782c3b60c2cacac396b"
   },
-  "generatedAt": "2026-12-05T05:01:38.846Z",
+  "generatedAt": "2026-12-05T05:18:38.574Z",
   "generator": {
     "name": "justshipped",
     "version": "0.1.1"
@@ -20,13 +20,13 @@
     "classify": "claude-haiku-5-5",
     "write": "claude-sonnet-5-5",
     "tokens": {
-      "input": 4959,
-      "output": 511
+      "input": 4939,
+      "output": 565
     }
   },
   "changes": [
     {
-      "id": "commit:75c2e41788ded0fd8065b2bbb9a1806e72cf58ec",
+      "id": "commit:3275cb450cbd8dfced8a5e23ed594a81e44f6899",
       "source": "git",
       "title": "chore: release 0.1.1",
       "labels": [],
@@ -42,6 +42,73 @@
       "type": "chore",
       "breaking": false,
       "linked": [],
+      "hints": {
+        "prNumbers": [],
+        "ticketRefs": []
+      },
+      "classification": {
+        "audience": "internal",
+        "kind": "other",
+        "importance": 1,
+        "decidedBy": "rule",
+        "rule": "internal_commit_types",
+        "reason": "Its commit type is configured as internal.",
+        "security": false,
+        "embargoed": false,
+        "excluded": false
+      },
+      "folded": false
+    },
+    {
+      "id": "pr:github:133",
+      "source": "github",
+      "title": "docs: say Just Shipped is on npm and drop the from-source setup",
+      "body": "<!-- kody-pr-summary:start -->\nUpdates the docs now that Just Shipped is published to npm as `justshipped`. The \"not on npm yet\" wording and the build-from-source steps are gone.\n\n## Changes\n\n### `README.md`\n- **Status note:** The \"in development / not published to npm\" banner becomes **\"early (0.x)\"**. The new note says the package is on npm as `justshipped`, warns that settings and output may change before 1.0, and links to `CHANGELOG.md` to read before upgrading.\n- **Quick start:** Removes the **Before the first release** section. That section covered cloning the repo, `bun install`, `bun run build`, and aliasing `justshipped` to the built `dist` file.\n- **Alternatives for users without Node:** The Quick start now points to the single-file executables for macOS, Linux and Windows on the GitHub releases page, and to the Docker image at `ghcr.io/cwaits6/justshipped`.\n- **GitHub Action section:** Drops the note that the Action only works once the first release with executables is out.\n\n### `docs/getting-started.md`\n- Removes the \"in development\" banner that told readers to build from source and run `node <checkout>/packages/cli/dist/justshipped.js`. That banner linked to the README section removed above.\n\n## Impact\nDocs only. The pages now tell users to run `npx justshipped` directly. They no longer link to the removed `#before-the-first-release` anchor.\n<!-- kody-pr-summary:end -->",
+      "url": "https://github.com/cwaits6/justshipped/pull/133",
+      "labels": [],
+      "paths": [
+        "README.md",
+        "docs/getting-started.md"
+      ],
+      "author": "cwaits6",
+      "type": "docs",
+      "breaking": false,
+      "linked": [
+        "commit:1a06e71a527576d34285c60acb6fac5514aadcc3"
+      ],
+      "hints": {
+        "prNumbers": [],
+        "ticketRefs": []
+      },
+      "classification": {
+        "audience": "internal",
+        "kind": "other",
+        "importance": 1,
+        "decidedBy": "rule",
+        "rule": "internal_commit_types",
+        "reason": "Its commit type is configured as internal.",
+        "security": false,
+        "embargoed": false,
+        "excluded": false
+      },
+      "folded": false
+    },
+    {
+      "id": "pr:github:103",
+      "source": "github",
+      "title": "chore: run CodeRabbit reviews only on request",
+      "body": "<!-- kody-pr-summary:start -->\n## Summary\n\nTurns off automatic CodeRabbit reviews so that reviews run only when someone asks for one.\n\n## Changes\n\n- In `.coderabbit.yaml`, `reviews.auto_review.enabled` changes from `true` to `false`.\n- Adds a comment explaining the setting:\n  - To get a CodeRabbit review on a PR, comment `@coderabbitai review`.\n  - Making reviews on-demand saves the limited review allowance for the PRs that need it.\n  - If CodeRabbit has run out of reviews, Kody (`@kody review`) is the fallback.\n\n## Impact\n\n- New PRs and pushes no longer start a CodeRabbit review automatically.\n- The other review settings stay the same: incremental reviews and draft reviews remain disabled, and the any-base-branch setting for stacked PRs is unchanged. These settings now apply only when a review is requested manually.\n<!-- kody-pr-summary:end -->",
+      "url": "https://github.com/cwaits6/justshipped/pull/103",
+      "labels": [],
+      "paths": [
+        ".coderabbit.yaml"
+      ],
+      "author": "cwaits6",
+      "type": "chore",
+      "breaking": false,
+      "linked": [
+        "commit:c774e7e85a0756af451a2270de3e48fc84416486"
+      ],
       "hints": {
         "prNumbers": [],
         "ticketRefs": []
@@ -126,9 +193,9 @@
       "classification": {
         "audience": "internal",
         "kind": "fixed",
-        "importance": 2,
+        "importance": 1,
         "decidedBy": "ai",
-        "reason": "The release script now removes stale moving-reference comments above pinned action lines while keeping unrelated comments.",
+        "reason": "The release script now also removes outdated moving-reference comments when it pins the action, so the pinned workflow file stays clean.",
         "security": false,
         "embargoed": false,
         "excluded": false
@@ -161,7 +228,7 @@
         "kind": "fixed",
         "importance": 3,
         "decidedBy": "ai",
-        "reason": "The published npm package keeps its justshipped command, so npx justshipped works again.",
+        "reason": "The published package keeps its justshipped bin entry, so the npx justshipped command works again after publishing to npm.",
         "security": false,
         "embargoed": false,
         "excluded": false
@@ -205,6 +272,75 @@
         "security": false,
         "embargoed": false,
         "excluded": false
+      },
+      "folded": false
+    },
+    {
+      "id": "commit:1a06e71a527576d34285c60acb6fac5514aadcc3",
+      "source": "git",
+      "title": "docs: say Just Shipped is on npm and drop the from-source setup (#133)",
+      "body": "<!-- kody-pr-summary:start -->\nUpdates the docs now that Just Shipped is published to npm as\n`justshipped`. The \"not on npm yet\" wording and the build-from-source\nsteps are gone.\n\n## Changes\n\n### `README.md`\n- **Status note:** The \"in development / not published to npm\" banner\nbecomes **\"early (0.x)\"**. The new note says the package is on npm as\n`justshipped`, warns that settings and output may change before 1.0, and\nlinks to `CHANGELOG.md` to read before upgrading.\n- **Quick start:** Removes the **Before the first release** section.\nThat section covered cloning the repo, `bun install`, `bun run build`,\nand aliasing `justshipped` to the built `dist` file.\n- **Alternatives for users without Node:** The Quick start now points to\nthe single-file executables for macOS, Linux and Windows on the GitHub\nreleases page, and to the Docker image at `ghcr.io/cwaits6/justshipped`.\n- **GitHub Action section:** Drops the note that the Action only works\nonce the first release with executables is out.\n\n### `docs/getting-started.md`\n- Removes the \"in development\" banner that told readers to build from\nsource and run `node <checkout>/packages/cli/dist/justshipped.js`. That\nbanner linked to the README section removed above.\n\n## Impact\nDocs only. The pages now tell users to run `npx justshipped` directly.\nThey no longer link to the removed `#before-the-first-release` anchor.\n<!-- kody-pr-summary:end -->",
+      "labels": [],
+      "paths": [
+        "README.md",
+        "docs/getting-started.md"
+      ],
+      "author": "Cody Waits",
+      "type": "docs",
+      "breaking": false,
+      "linked": [
+        "pr:github:133"
+      ],
+      "hints": {
+        "prNumbers": [
+          133
+        ],
+        "ticketRefs": []
+      },
+      "classification": {
+        "audience": "internal",
+        "kind": "other",
+        "importance": 1,
+        "decidedBy": "rule",
+        "rule": "covered-by-pr",
+        "reason": "Covered by its pull request.",
+        "security": false,
+        "embargoed": false,
+        "excluded": true
+      },
+      "folded": false
+    },
+    {
+      "id": "commit:c774e7e85a0756af451a2270de3e48fc84416486",
+      "source": "git",
+      "title": "chore: run CodeRabbit reviews only on request (#103)",
+      "body": "<!-- kody-pr-summary:start -->\n## Summary\n\nTurns off automatic CodeRabbit reviews so that reviews run only when\nsomeone asks for one.\n\n## Changes\n\n- In `.coderabbit.yaml`, `reviews.auto_review.enabled` changes from\n`true` to `false`.\n- Adds a comment explaining the setting:\n  - To get a CodeRabbit review on a PR, comment `@coderabbitai review`.\n- Making reviews on-demand saves the limited review allowance for the\nPRs that need it.\n- If CodeRabbit has run out of reviews, Kody (`@kody review`) is the\nfallback.\n\n## Impact\n\n- New PRs and pushes no longer start a CodeRabbit review automatically.\n- The other review settings stay the same: incremental reviews and draft\nreviews remain disabled, and the any-base-branch setting for stacked PRs\nis unchanged. These settings now apply only when a review is requested\nmanually.\n<!-- kody-pr-summary:end -->",
+      "labels": [],
+      "paths": [
+        ".coderabbit.yaml"
+      ],
+      "author": "Cody Waits",
+      "type": "chore",
+      "breaking": false,
+      "linked": [
+        "pr:github:103"
+      ],
+      "hints": {
+        "prNumbers": [
+          103
+        ],
+        "ticketRefs": []
+      },
+      "classification": {
+        "audience": "internal",
+        "kind": "other",
+        "importance": 1,
+        "decidedBy": "rule",
+        "rule": "covered-by-pr",
+        "reason": "Covered by its pull request.",
+        "security": false,
+        "embargoed": false,
+        "excluded": true
       },
       "folded": false
     },
@@ -366,8 +502,8 @@
   "items": [
     {
       "id": "item:pr:github:100",
-      "title": "Fixed missing command after npm publish",
-      "summary": "Publishing with npm 11 could drop the command entry from the package, so running the tool through npx would fail. The entry now survives publishing, and the command is included in the published package.",
+      "title": "The justshipped command now survives npm publish",
+      "summary": "Publishing with npm 11 could strip the command from the package, so running it through npx would fail. The bin path is now written in a form npm keeps, and the published package includes the command.",
       "kind": "fixed",
       "importance": 3,
       "audience": "public",
@@ -386,7 +522,7 @@
     "images": []
   },
   "fileHashes": {
-    "changelog.md": "2221d2d6ca0c0e29a29ff5777332a30ecbb126f0ed9a5bbcae0b7b579bfa8258"
+    "changelog.md": "905b3c94aa8566a3908eefcae9df1f98eb92301a977fbbcd7e3eb84e0943a8e4"
   },
   "overrides": []
 }
