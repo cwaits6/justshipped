@@ -2,8 +2,6 @@
 
 This page takes you from nothing to a release bundle, then to AI-written text, the studio, and CI. The examples use the invented habit tracker **Pebble** (`example/pebble`, `https://pebble.example.com`).
 
-> **Status: in development.** Just Shipped is not published to npm yet: today `npx justshipped` only prints a notice. Until the first release, build the CLI from a checkout of this repository (`bun install`, then `bun run build`) and, wherever this page says `npx justshipped` or `justshipped`, run `node <checkout>/packages/cli/dist/justshipped.js` in your own repository. [Before the first release](../README.md#before-the-first-release) in the README has the exact commands.
-
 ## What you need
 
 - Node 22 or newer (or Bun), for `npx justshipped`. In CI you can use the single-file executable or the Docker image instead: see [any CI](ci.md).
