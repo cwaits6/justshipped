@@ -8,9 +8,9 @@
   ],
   "range": {
     "from": "0.1.0",
-    "to": "a1ede0a9b402faee01371a763191a5777ea15c61"
+    "to": "f2321e426619df1560860cfdf9cdde271f97524d"
   },
-  "generatedAt": "2026-12-05T04:58:51.250Z",
+  "generatedAt": "2026-12-05T05:01:38.846Z",
   "generator": {
     "name": "justshipped",
     "version": "0.1.1"
@@ -20,13 +20,13 @@
     "classify": "claude-haiku-5-5",
     "write": "claude-sonnet-5-5",
     "tokens": {
-      "input": 4937,
-      "output": 519
+      "input": 4959,
+      "output": 511
     }
   },
   "changes": [
     {
-      "id": "commit:2008dc8772d2231178402e444573d6c01f5ca737",
+      "id": "commit:75c2e41788ded0fd8065b2bbb9a1806e72cf58ec",
       "source": "git",
       "title": "chore: release 0.1.1",
       "labels": [],
@@ -42,6 +42,48 @@
       "type": "chore",
       "breaking": false,
       "linked": [],
+      "hints": {
+        "prNumbers": [],
+        "ticketRefs": []
+      },
+      "classification": {
+        "audience": "internal",
+        "kind": "other",
+        "importance": 1,
+        "decidedBy": "rule",
+        "rule": "internal_commit_types",
+        "reason": "Its commit type is configured as internal.",
+        "security": false,
+        "embargoed": false,
+        "excluded": false
+      },
+      "folded": false
+    },
+    {
+      "id": "pr:github:98",
+      "source": "github",
+      "title": "docs: pin the action to 0.1.0",
+      "body": "<!-- kody-pr-summary:start -->\n## Summary\n\nPins every documented and example reference to the Just Shipped GitHub Action to the `0.1.0` release commit. Previously they pointed at the moving `main` branch.\n\nAll `uses:` lines now read:\n\n```yaml\n- uses: cwaits6/justshipped@9107e15fb5cfd06b870493946fa40c78fd1676a2 # 0.1.0\n```\n\nThey replace:\n\n```yaml\n- uses: cwaits6/justshipped@main # pinned to a release commit by each release\n```\n\n## Changes\n\n- **README.md**: The quick-start workflow snippet is pinned to `0.1.0`.\n- **docs/action.md**: These snippets are pinned to `0.1.0`:\n  - the `generate`, `preview` and `ship` examples\n  - the inputs example\n  - the Gitea/Forgejo full-URL example\n- **docs/release-flow.md**: The preview/ship snippet is pinned to `0.1.0`.\n- **examples/workflows/**: Every example workflow (`changesets`, `merge-to-main`, `release-please`, `semantic-release`, `tag-push`, `workflow-dispatch`) is pinned to `0.1.0`.\n- **packages/cli/src/init-assets.generated.ts**: The generated workflow templates embedded in the CLI are regenerated to match the updated example workflows. The affected templates are `release-please`, `changesets`, `semantic-release` and `tag-push`.\n\n## Impact\n\nUsers who copy workflows from the docs or examples now get a specific, immutable commit of the action rather than whatever is on `main`. Workflows scaffolded by the CLI's init command get the same pin. This makes runs reproducible and avoids picking up unreleased changes.\n\nThis is a docs and template change only. No action or CLI behavior changes.\n<!-- kody-pr-summary:end -->",
+      "url": "https://github.com/cwaits6/justshipped/pull/98",
+      "labels": [],
+      "paths": [
+        "README.md",
+        "docs/action.md",
+        "docs/release-flow.md",
+        "examples/workflows/changesets.yml",
+        "examples/workflows/merge-to-main.yml",
+        "examples/workflows/release-please.yml",
+        "examples/workflows/semantic-release.yml",
+        "examples/workflows/tag-push.yml",
+        "examples/workflows/workflow-dispatch.yml",
+        "packages/cli/src/init-assets.generated.ts"
+      ],
+      "author": "cwaits6-release-bot[bot]",
+      "type": "docs",
+      "breaking": false,
+      "linked": [
+        "commit:fae70085ca57c4f125acd0e5ed56809eb58bd9cf"
+      ],
       "hints": {
         "prNumbers": [],
         "ticketRefs": []
@@ -86,7 +128,7 @@
         "kind": "fixed",
         "importance": 2,
         "decidedBy": "ai",
-        "reason": "The release script now removes outdated moving-reference comments when it pins the action, while keeping unrelated comments.",
+        "reason": "The release script now removes stale moving-reference comments above pinned action lines while keeping unrelated comments.",
         "security": false,
         "embargoed": false,
         "excluded": false
@@ -119,7 +161,7 @@
         "kind": "fixed",
         "importance": 3,
         "decidedBy": "ai",
-        "reason": "The published npm package now keeps the justshipped command, so npx justshipped works again.",
+        "reason": "The published npm package keeps its justshipped command, so npx justshipped works again.",
         "security": false,
         "embargoed": false,
         "excluded": false
@@ -163,6 +205,49 @@
         "security": false,
         "embargoed": false,
         "excluded": false
+      },
+      "folded": false
+    },
+    {
+      "id": "commit:fae70085ca57c4f125acd0e5ed56809eb58bd9cf",
+      "source": "git",
+      "title": "docs: pin the action to 0.1.0 (#98)",
+      "body": "<!-- kody-pr-summary:start -->\n## Summary\n\nPins every documented and example reference to the Just Shipped GitHub\nAction to the `0.1.0` release commit. Previously they pointed at the\nmoving `main` branch.\n\nAll `uses:` lines now read:\n\n```yaml\n- uses: cwaits6/justshipped@9107e15fb5cfd06b870493946fa40c78fd1676a2 # 0.1.0\n```\n\nThey replace:\n\n```yaml\n- uses: cwaits6/justshipped@main # pinned to a release commit by each release\n```\n\n## Changes\n\n- **README.md**: The quick-start workflow snippet is pinned to `0.1.0`.\n- **docs/action.md**: These snippets are pinned to `0.1.0`:\n  - the `generate`, `preview` and `ship` examples\n  - the inputs example\n  - the Gitea/Forgejo full-URL example\n- **docs/release-flow.md**: The preview/ship snippet is pinned to\n`0.1.0`.\n- **examples/workflows/**: Every example workflow (`changesets`,\n`merge-to-main`, `release-please`, `semantic-release`, `tag-push`,\n`workflow-dispatch`) is pinned to `0.1.0`.\n- **packages/cli/src/init-assets.generated.ts**: The generated workflow\ntemplates embedded in the CLI are regenerated to match the updated\nexample workflows. The affected templates are `release-please`,\n`changesets`, `semantic-release` and `tag-push`.\n\n## Impact\n\nUsers who copy workflows from the docs or examples now get a specific,\nimmutable commit of the action rather than whatever is on `main`.\nWorkflows scaffolded by the CLI's init command get the same pin. This\nmakes runs reproducible and avoids picking up unreleased changes.\n\nThis is a docs and template change only. No action or CLI behavior\nchanges.\n<!-- kody-pr-summary:end -->\n\nCo-authored-by: github-actions[bot] <41898282+github-actions[bot]@users.noreply.github.com>",
+      "labels": [],
+      "paths": [
+        "README.md",
+        "docs/action.md",
+        "docs/release-flow.md",
+        "examples/workflows/changesets.yml",
+        "examples/workflows/merge-to-main.yml",
+        "examples/workflows/release-please.yml",
+        "examples/workflows/semantic-release.yml",
+        "examples/workflows/tag-push.yml",
+        "examples/workflows/workflow-dispatch.yml",
+        "packages/cli/src/init-assets.generated.ts"
+      ],
+      "author": "cwaits6-release-bot[bot]",
+      "type": "docs",
+      "breaking": false,
+      "linked": [
+        "pr:github:98"
+      ],
+      "hints": {
+        "prNumbers": [
+          98
+        ],
+        "ticketRefs": []
+      },
+      "classification": {
+        "audience": "internal",
+        "kind": "other",
+        "importance": 1,
+        "decidedBy": "rule",
+        "rule": "covered-by-pr",
+        "reason": "Covered by its pull request.",
+        "security": false,
+        "embargoed": false,
+        "excluded": true
       },
       "folded": false
     },
@@ -281,8 +366,8 @@
   "items": [
     {
       "id": "item:pr:github:100",
-      "title": "The justshipped command now installs from npm",
-      "summary": "Publishing with npm 11 dropped the command from the package, so running it through npx failed. The bin path is now written so npm keeps it, and the published package includes the command again.",
+      "title": "Fixed missing command after npm publish",
+      "summary": "Publishing with npm 11 could drop the command entry from the package, so running the tool through npx would fail. The entry now survives publishing, and the command is included in the published package.",
       "kind": "fixed",
       "importance": 3,
       "audience": "public",
@@ -301,7 +386,7 @@
     "images": []
   },
   "fileHashes": {
-    "changelog.md": "c6572e279123f4e6b85e05b5c7593bbd96683a1c5e88db17f6a4ab7bd764f44f"
+    "changelog.md": "2221d2d6ca0c0e29a29ff5777332a30ecbb126f0ed9a5bbcae0b7b579bfa8258"
   },
   "overrides": []
 }
