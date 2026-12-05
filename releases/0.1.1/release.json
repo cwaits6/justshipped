@@ -8,9 +8,9 @@
   ],
   "range": {
     "from": "0.1.0",
-    "to": "d6045efb09ec12836105de8633b9b9ab68f8abb1"
+    "to": "b9066824c553370b54c2cc915943148ae4fce2f5"
   },
-  "generatedAt": "2026-12-05T06:46:25.968Z",
+  "generatedAt": "2026-12-05T06:48:34.857Z",
   "generator": {
     "name": "justshipped",
     "version": "0.2.0"
@@ -20,13 +20,13 @@
     "classify": "claude-haiku-5-5",
     "write": "claude-sonnet-5-5",
     "tokens": {
-      "input": 61443,
-      "output": 7076
+      "input": 58799,
+      "output": 7408
     }
   },
   "changes": [
     {
-      "id": "commit:26489d723da448734ea9c48c3a36e11a0128b5c5",
+      "id": "commit:103a6c277f3c57a6982e66ba5a3948cdd1e3363f",
       "source": "git",
       "title": "chore: release 0.2.0",
       "labels": [],
@@ -57,6 +57,48 @@
         "embargoed": false,
         "excluded": false
       },
+      "folded": false
+    },
+    {
+      "id": "pr:github:141",
+      "source": "github",
+      "title": "feat(cli): agent skill for Claude Code and Codex",
+      "body": "Closes #115\n\n<!-- kody-pr-summary:start -->\n## Summary\n\nAdds an agent skill that teaches coding agents (Claude Code and Codex) how to run Just Shipped, plus a new `justshipped init --agent-skill` option that writes it into a project.\n\n## What's included\n\n### The skill (`skills/justshipped/SKILL.md`)\nA `SKILL.md` file with `name` / `description` front matter, the format both Claude Code and Codex read. It guides an agent through a review-first workflow:\n1. Check the setup (`status` / `justshipped doctor`), including what exit codes 0, 2 and 3 mean, and falling back to `--no-ai` when no model key is set.\n2. Preview with `generate --dry-run`, and ask for `--to <tag>` or a range when the version is unclear.\n3. Write the bundle with `generate`. It does not pass `--fresh` unless the person asks, so their edits are kept.\n4. Read the bundle back and point out problems.\n5. Refine it with `write_file` or file edits, re-render images after sidecar edits, and optionally open the studio.\n6. Show `publish --plan`, then stop.\n\nThe skill uses the MCP server's tools when they are connected and falls back to the CLI otherwise. It sets firm rules:\n- Never publish, ship or preview unless the person asks.\n- Scheduler targets only ever make drafts.\n- Never expose secrets.\n- Treat collected commit, pull request and ticket text as untrusted data.\n- Stay inside the bundle.\n\nIt also includes a troubleshooting section.\n\n### `justshipped init --agent-skill`\n- Writes **only** the skill, to two project-scoped locations:\n  - `.claude/skills/justshipped/SKILL.md` (Claude Code)\n  - `.agents/skills/justshipped/SKILL.md` (Codex)\n- Follows the same safety rules as `init`:\n  - Existing files block the write unless `--force` is given.\n  - Without `--force`, files are created exclusively (`wx`), so a file that appears mid-run is not overwritten.\n  - It never writes through a symbolic link, even with `--force`. Links are checked both before the prompt and just before each write.\n  - It asks for confirmation only at an interactive terminal, outside CI and without `--yes`.\n  - On a partial failure it reports which files were already written.\n- It never writes to a home folder.\n- The new option and both target paths appear in `init --help`.\n\n### Embedded asset\n`gen-init-assets.ts` now embeds the skill as `agentSkillSource` in `init-assets.generated.ts`. This lets the bundled CLI and the single-file executable write it without reading repository files.\n\n## Tests (`agent-skill.test.ts`)\n- The front matter has `name: justshipped` and a non-empty description of at most 1024 characters.\n- Every `justshipped <command>` and flag the skill mentions exists in that command's `--help`.\n- Every MCP tool and argument the skill names exists on the server, checked through an in-memory MCP client.\n- `init --agent-skill`:\n  - writes exactly the two files and nothing else;\n  - asks once at a terminal and writes nothing on \"no\";\n  - refuses existing files without `--force` and replaces them with it;\n  - refuses symlinked folders and symlinked skill files;\n  - is documented in the help.\n\n## Docs\n- `docs/getting-started.md`: new \"Let a coding agent run it\" section.\n- `docs/mcp.md`: points to the skill as a companion to the MCP server.\n- `docs/decisions.md`: new \"Agent skill\" decision row, and the setup command row now mentions `init --agent-skill`.\n<!-- kody-pr-summary:end -->",
+      "url": "https://github.com/cwaits6/justshipped/pull/141",
+      "labels": [],
+      "paths": [
+        "docs/decisions.md",
+        "docs/getting-started.md",
+        "docs/mcp.md",
+        "packages/cli/scripts/gen-init-assets.ts",
+        "packages/cli/src/agent-skill.test.ts",
+        "packages/cli/src/init-assets.generated.ts",
+        "packages/cli/src/init.ts",
+        "skills/justshipped/SKILL.md"
+      ],
+      "author": "cwaits6",
+      "type": "feat",
+      "scope": "cli",
+      "breaking": false,
+      "linked": [
+        "commit:b60e12c933f4af9527370f6070a22d99280a02ac",
+        "issue:github:115"
+      ],
+      "hints": {
+        "prNumbers": [],
+        "ticketRefs": []
+      },
+      "classification": {
+        "audience": "public",
+        "kind": "new",
+        "importance": 4,
+        "decidedBy": "ai",
+        "reason": "Adds an agent skill for Claude Code and Codex and a new init --agent-skill option that writes it into a project.",
+        "security": false,
+        "embargoed": false,
+        "excluded": false
+      },
+      "itemId": "item:pr:github:141",
       "folded": false
     },
     {
@@ -134,7 +176,7 @@
         "kind": "new",
         "importance": 5,
         "decidedBy": "ai",
-        "reason": "Adds a voice profile that teaches the tool the owner's writing style, learned from past edits or written by hand, which is the headline of this release.",
+        "reason": "Adds a voice profile that teaches the tool the owner's writing style, learned from past edits or written by hand, with a new voice learn command and studio panel.",
         "security": false,
         "embargoed": false,
         "excluded": false
@@ -212,7 +254,7 @@
         "kind": "new",
         "importance": 5,
         "decidedBy": "ai",
-        "reason": "Adds a local MCP server so coding agents can generate, edit and preview releases, though publishing stays a person's step, making it a headline feature.",
+        "reason": "Adds justshipped mcp, a local MCP server that lets coding agents check setup, generate, edit and preview releases, but never publish.",
         "security": false,
         "embargoed": false,
         "excluded": false
@@ -268,7 +310,7 @@
         "kind": "new",
         "importance": 4,
         "decidedBy": "ai",
-        "reason": "Adds an App Store target that writes the What's New text to the editable version in App Store Connect without ever submitting it for review.",
+        "reason": "Adds an app-store target that writes release text into App Store Connect as the What's New text of an editable version, without submitting it for review.",
         "security": false,
         "embargoed": false,
         "excluded": false
@@ -323,7 +365,7 @@
         "kind": "improved",
         "importance": 3,
         "decidedBy": "ai",
-        "reason": "Carries backdrop pictures on the bundle branch so previews and ships draw images with their backdrops.",
+        "reason": "The bundle branch now carries backdrop pictures, so preview and ship can redraw images with their backdrops from the branch.",
         "security": false,
         "embargoed": false,
         "excluded": false
@@ -370,7 +412,7 @@
         "kind": "improved",
         "importance": 3,
         "decidedBy": "ai",
-        "reason": "Regenerate all in the studio now redraws images as well as text, and asks for confirmation first.",
+        "reason": "Regenerate all in the studio now redraws images as well as text, and asks for confirmation before rewriting.",
         "security": false,
         "embargoed": false,
         "excluded": false
@@ -409,7 +451,7 @@
         "kind": "fixed",
         "importance": 3,
         "decidedBy": "ai",
-        "reason": "The codex provider no longer loads the user's global AGENTS.md into release-writing runs, using a private temporary Codex home instead.",
+        "reason": "The codex provider no longer loads the user's global AGENTS.md into release runs, because each run now uses its own temporary Codex home.",
         "security": false,
         "embargoed": false,
         "excluded": false
@@ -452,9 +494,9 @@
       "classification": {
         "audience": "public",
         "kind": "fixed",
-        "importance": 3,
+        "importance": 2,
         "decidedBy": "ai",
-        "reason": "Contributors are now thanked once instead of twice, and generic and security lines stay under the Fixed section.",
+        "reason": "Contributors are now thanked once per person, and the generic and security lines sit under the Fixed section instead of as loose sentences.",
         "security": false,
         "embargoed": false,
         "excluded": false
@@ -596,9 +638,9 @@
       "classification": {
         "audience": "internal",
         "kind": "fixed",
-        "importance": 2,
+        "importance": 1,
         "decidedBy": "ai",
-        "reason": "The pin-action script now removes stale moving-reference comments above the pinned uses line.",
+        "reason": "The release script's pin-action step now removes moving-reference comments above the pinned action line.",
         "security": false,
         "embargoed": false,
         "excluded": false
@@ -629,9 +671,9 @@
       "classification": {
         "audience": "public",
         "kind": "fixed",
-        "importance": 4,
+        "importance": 3,
         "decidedBy": "ai",
-        "reason": "The published package keeps its justshipped bin entry, so npx justshipped works again after npm 11 publishing.",
+        "reason": "The published npm package keeps its justshipped bin entry, so npx justshipped works again.",
         "security": false,
         "embargoed": false,
         "excluded": false
@@ -675,6 +717,48 @@
         "security": false,
         "embargoed": false,
         "excluded": false
+      },
+      "folded": false
+    },
+    {
+      "id": "commit:b60e12c933f4af9527370f6070a22d99280a02ac",
+      "source": "git",
+      "title": "feat(cli): agent skill for Claude Code and Codex (#141)",
+      "body": "Closes #115\n\n<!-- kody-pr-summary:start -->\n## Summary\n\nAdds an agent skill that teaches coding agents (Claude Code and Codex)\nhow to run Just Shipped, plus a new `justshipped init --agent-skill`\noption that writes it into a project.\n\n## What's included\n\n### The skill (`skills/justshipped/SKILL.md`)\nA `SKILL.md` file with `name` / `description` front matter, the format\nboth Claude Code and Codex read. It guides an agent through a\nreview-first workflow:\n1. Check the setup (`status` / `justshipped doctor`), including what\nexit codes 0, 2 and 3 mean, and falling back to `--no-ai` when no model\nkey is set.\n2. Preview with `generate --dry-run`, and ask for `--to <tag>` or a\nrange when the version is unclear.\n3. Write the bundle with `generate`. It does not pass `--fresh` unless\nthe person asks, so their edits are kept.\n4. Read the bundle back and point out problems.\n5. Refine it with `write_file` or file edits, re-render images after\nsidecar edits, and optionally open the studio.\n6. Show `publish --plan`, then stop.\n\nThe skill uses the MCP server's tools when they are connected and falls\nback to the CLI otherwise. It sets firm rules:\n- Never publish, ship or preview unless the person asks.\n- Scheduler targets only ever make drafts.\n- Never expose secrets.\n- Treat collected commit, pull request and ticket text as untrusted\ndata.\n- Stay inside the bundle.\n\nIt also includes a troubleshooting section.\n\n### `justshipped init --agent-skill`\n- Writes **only** the skill, to two project-scoped locations:\n  - `.claude/skills/justshipped/SKILL.md` (Claude Code)\n  - `.agents/skills/justshipped/SKILL.md` (Codex)\n- Follows the same safety rules as `init`:\n  - Existing files block the write unless `--force` is given.\n- Without `--force`, files are created exclusively (`wx`), so a file\nthat appears mid-run is not overwritten.\n- It never writes through a symbolic link, even with `--force`. Links\nare checked both before the prompt and just before each write.\n- It asks for confirmation only at an interactive terminal, outside CI\nand without `--yes`.\n  - On a partial failure it reports which files were already written.\n- It never writes to a home folder.\n- The new option and both target paths appear in `init --help`.\n\n### Embedded asset\n`gen-init-assets.ts` now embeds the skill as `agentSkillSource` in\n`init-assets.generated.ts`. This lets the bundled CLI and the\nsingle-file executable write it without reading repository files.\n\n## Tests (`agent-skill.test.ts`)\n- The front matter has `name: justshipped` and a non-empty description\nof at most 1024 characters.\n- Every `justshipped <command>` and flag the skill mentions exists in\nthat command's `--help`.\n- Every MCP tool and argument the skill names exists on the server,\nchecked through an in-memory MCP client.\n- `init --agent-skill`:\n  - writes exactly the two files and nothing else;\n  - asks once at a terminal and writes nothing on \"no\";\n  - refuses existing files without `--force` and replaces them with it;\n  - refuses symlinked folders and symlinked skill files;\n  - is documented in the help.\n\n## Docs\n- `docs/getting-started.md`: new \"Let a coding agent run it\" section.\n- `docs/mcp.md`: points to the skill as a companion to the MCP server.\n- `docs/decisions.md`: new \"Agent skill\" decision row, and the setup\ncommand row now mentions `init --agent-skill`.\n<!-- kody-pr-summary:end -->",
+      "labels": [],
+      "paths": [
+        "docs/decisions.md",
+        "docs/getting-started.md",
+        "docs/mcp.md",
+        "packages/cli/scripts/gen-init-assets.ts",
+        "packages/cli/src/agent-skill.test.ts",
+        "packages/cli/src/init-assets.generated.ts",
+        "packages/cli/src/init.ts",
+        "skills/justshipped/SKILL.md"
+      ],
+      "author": "Cody Waits",
+      "type": "feat",
+      "scope": "cli",
+      "breaking": false,
+      "linked": [
+        "pr:github:141"
+      ],
+      "hints": {
+        "prNumbers": [
+          141
+        ],
+        "ticketRefs": []
+      },
+      "classification": {
+        "audience": "internal",
+        "kind": "new",
+        "importance": 1,
+        "decidedBy": "rule",
+        "rule": "covered-by-pr",
+        "reason": "Covered by its pull request.",
+        "security": false,
+        "embargoed": false,
+        "excluded": true
       },
       "folded": false
     },
@@ -1311,7 +1395,7 @@
     {
       "id": "item:pr:github:139",
       "title": "Learn your voice from your edits",
-      "summary": "Just Shipped can now keep a voice profile: a short Markdown file of notes on how you write. You can write it by hand or learn it from your edits to past release notes. The voice.profile setting points to the file, and it defaults to justshipped.voice.md beside your config file. The profile is used only when a model writes, and nothing is learned or saved unless you ask.",
+      "summary": "Just Shipped can now keep a voice profile, a short Markdown file of notes on how you write. You can write it by hand or learn it from your edits to past release notes, and it is added to model prompts. Set its path with the voice.profile setting. Nothing is learned or saved unless you ask.",
       "kind": "new",
       "importance": 5,
       "audience": "public",
@@ -1321,8 +1405,8 @@
     },
     {
       "id": "item:pr:github:137",
-      "title": "New justshipped mcp server for coding agents",
-      "summary": "The new justshipped mcp command starts a local MCP server so Claude Code, Codex, Cursor or any MCP client can drive Just Shipped. Agents can check setup, generate a bundle, read and edit its files, redraw images, preview what publishing would do, and start the studio. They cannot publish. That step stays with you, in the studio or with the justshipped publish command.",
+      "title": "New MCP server for coding agents",
+      "summary": "The new justshipped mcp command starts a local MCP server over stdin/stdout. Agents like Claude Code, Codex and Cursor can check setup, generate a bundle, read and edit its files, redraw images, preview publishing, and start the studio. There is no publish tool, so publishing stays your step.",
       "kind": "new",
       "importance": 5,
       "audience": "public",
@@ -1331,9 +1415,20 @@
       ]
     },
     {
+      "id": "item:pr:github:141",
+      "title": "Agent skill for Claude Code and Codex",
+      "summary": "A new skill teaches Claude Code and Codex a review-first way to run Just Shipped, and it stops once it has shown the publish plan. The new --agent-skill option on justshipped init writes it into your project for both agents. Existing files are kept unless you pass --force.",
+      "kind": "new",
+      "importance": 4,
+      "audience": "public",
+      "changeIds": [
+        "pr:github:141"
+      ]
+    },
+    {
       "id": "item:pr:github:138",
-      "title": "Set What's New on the editable App Store version",
-      "summary": "The new app-store target writes your bundle's App Store text into App Store Connect as the What's New text of the version you are preparing. It only edits a version that has not been submitted, and it never submits for review. For now it handles one language, the one set by the locale setting.",
+      "title": "Set What's New on the App Store version",
+      "summary": "A new App Store target writes your App Store text into App Store Connect as the What's New text of the version you are preparing. It only edits versions that are not yet submitted, skips the write if the text already matches, and never submits for review. For now it handles one language, the one in your locale setting.",
       "kind": "new",
       "importance": 4,
       "audience": "public",
@@ -1342,20 +1437,9 @@
       ]
     },
     {
-      "id": "item:pr:github:100",
-      "title": "Keep the justshipped command when publishing to npm",
-      "summary": "The published npm package now keeps its justshipped command entry. Before, npm 11 dropped it, so running npx justshipped would have failed.",
-      "kind": "fixed",
-      "importance": 4,
-      "audience": "public",
-      "changeIds": [
-        "pr:github:100"
-      ]
-    },
-    {
       "id": "item:pr:github:136",
-      "title": "Bundle branch now carries picture backdrops",
-      "summary": "The bundle branch now holds the pictures behind the words as well as the text files. The preview and ship commands restore them from the branch and redraw each image with its backdrop. Pictures over the size limits are left off the branch, with a warning.",
+      "title": "Picture backdrops now travel on the bundle branch",
+      "summary": "The bundle branch now carries the pictures behind the words along with the text files. Previewing and shipping from the branch restore them and redraw each image with its backdrop. Pictures over the size limits are left off, with a warning.",
       "kind": "improved",
       "importance": 3,
       "audience": "public",
@@ -1365,8 +1449,8 @@
     },
     {
       "id": "item:pr:github:135",
-      "title": "Regenerate all now remakes images too",
-      "summary": "In the studio, \"Regenerate all\" (**Rewrite with these choices**) now redraws the kit's images as well as its text, the same way the generate command does. It asks you to confirm first, and warns that new pictures may cost money if an image model is set. Your own edits are kept.",
+      "title": "\"Regenerate all\" now remakes images too",
+      "summary": "In the studio, **Rewrite with these choices** now redraws the images as well as the text, the same way the generate command does. It asks you to confirm first, and your own edits are kept. If an image model is set, the prompt warns that new pictures may cost money.",
       "kind": "improved",
       "importance": 3,
       "audience": "public",
@@ -1376,8 +1460,8 @@
     },
     {
       "id": "item:pr:github:134",
-      "title": "Codex runs no longer read your global AGENTS.md",
-      "summary": "The codex provider no longer pulls your global Codex instructions file, history, sessions or memories into release-writing runs. Each run uses a private temporary Codex home that links only to your login file and is removed afterward. If no login file exists, the error tells you to run codex login.",
+      "title": "Your global Codex AGENTS.md stays out of runs",
+      "summary": "The Codex provider no longer loads your global Codex AGENTS.md file, history, sessions or memories into release-writing runs. Each run gets a private, temporary Codex home that only links to your login file. If no login file exists, the error tells you to log in to Codex first.",
       "kind": "fixed",
       "importance": 3,
       "audience": "public",
@@ -1386,11 +1470,22 @@
       ]
     },
     {
-      "id": "item:pr:github:132",
-      "title": "Thank each person once, and keep fixed lines under Fixed",
-      "summary": "Contributors are no longer thanked twice under a git name and a forge login. Commits tied to a pull or merge request are credited through that request. In the changelog, \"Bug fixes and performance improvements.\" and \"Security improvements.\" now sit at the end of the Fixed section instead of floating after the list.",
+      "id": "item:pr:github:100",
+      "title": "The justshipped command now survives npm publish",
+      "summary": "npm 11 dropped the command entry when publishing, which would have left the published package without a justshipped command. The path is now written so npm keeps it.",
       "kind": "fixed",
       "importance": 3,
+      "audience": "public",
+      "changeIds": [
+        "pr:github:100"
+      ]
+    },
+    {
+      "id": "item:pr:github:132",
+      "title": "Credit each person once, and keep fixed lines under Fixed",
+      "summary": "A contributor is no longer thanked twice under their git name and their forge login. In the changelog, \"Bug fixes and performance improvements.\" and \"Security improvements.\" now sit at the end of the Fixed section instead of after the list.",
+      "kind": "fixed",
+      "importance": 2,
       "audience": "public",
       "changeIds": [
         "pr:github:132"
@@ -1419,10 +1514,10 @@
     ]
   },
   "fileHashes": {
-    "changelog.md": "a66afa2eedf4d1fba0bb12062d563ecbb387f4980b8402f08b3dbe2fed0c2180",
-    "post.md": "f54d6c8febd25c00ecd97fd2816bac00ea087552944d276f3935b9d3bd3878c8",
-    "images/feature-card-blog.json": "f9c464571b3a8e5dc0789c50d2561790d1aca42152619243459496481903cdac",
-    "images/feature-card-blog.png": "91349ab3f7dfc4a18edbe73e13b8eb3e46bc99d448d98077169f0beb3b901200"
+    "changelog.md": "b5a064484d2287c47807468434cc205ec4689241cc7677c66fd8cc2c53eebd6c",
+    "post.md": "9d73d2f1606267de203e7f92a3099e9f30e37e316e3d8b37b7f529715bc77423",
+    "images/feature-card-blog.json": "f400034bd7997dbf52eb46354afe6fef2f58c127b0c511c71d769b87a0242893",
+    "images/feature-card-blog.png": "e5ed17f058531d0a81937dd828a93824465c3c62938661a0f5dab791da359647"
   },
   "overrides": []
 }
