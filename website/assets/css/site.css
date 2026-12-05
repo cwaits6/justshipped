@@ -412,7 +412,7 @@ pre {
   margin-top: 36px;
   box-shadow:
     inset 0 1px 0 rgb(255 255 255 / 0.05),
-    0 20px 50px -24px rgb(62 224 143 / 0.35);
+    0 20px 50px -24px rgb(0 0 0 / 0.6);
 }
 .hero .fine {
   margin-top: 12px;
@@ -616,7 +616,7 @@ pre {
   top: 12px;
   right: 12px;
   z-index: 3;
-  font: 700 10.5px / 1 var(--mono);
+  font: 700 11px / 1 var(--mono);
   letter-spacing: 0.06em;
   text-transform: uppercase;
   color: var(--mint-deep);
@@ -710,7 +710,7 @@ pre {
 }
 .update {
   margin-left: auto;
-  background: #0a7cff;
+  background: #0064d2;
   color: #fff;
   font-weight: 700;
   font-size: 12px;
@@ -1177,35 +1177,21 @@ pre {
   color: var(--text-3);
   text-align: center;
 }
-.marquee {
-  margin-top: 22px;
-  overflow: hidden;
-  mask-image: linear-gradient(90deg, transparent, #000 10%, #000 90%, transparent);
-}
 .marquee ul {
-  display: flex;
-  width: max-content;
-  gap: 44px;
-  margin: 0;
+  margin: 22px auto 0;
   padding: 0;
   list-style: none;
-  font: 700 17px / 1 var(--mono);
+  max-width: 980px;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 14px 36px;
+  font: 700 16px/1 var(--mono);
   letter-spacing: -0.02em;
   color: var(--text-2);
 }
 .marquee li {
   white-space: nowrap;
-}
-.marquee.is-running ul {
-  animation: marquee 80s linear infinite;
-}
-.marquee:hover ul {
-  animation-play-state: paused;
-}
-@keyframes marquee {
-  to {
-    transform: translateX(-50%);
-  }
 }
 
 /* The problem */
@@ -1288,7 +1274,7 @@ pre {
   border-radius: 50%;
   background: var(--ink);
   border: 2px solid var(--mint);
-  box-shadow: 0 0 0 6px var(--mint-wash);
+  box-shadow: 0 0 0 6px var(--ink);
 }
 .steps h3 {
   font-size: 24px;
@@ -1499,8 +1485,7 @@ pre {
     scroll-behavior: auto;
   }
   .logo .cursor,
-  .aurora i,
-  .marquee ul {
+  .aurora i {
     animation: none !important;
   }
   .js-motion .scene > * {
@@ -1686,7 +1671,7 @@ pre {
 .phone figcaption {
   top: 10px;
   right: 10px;
-  font-size: 9.5px;
+  font-size: 11px;
   padding: 4px 7px;
 }
 .phone figcaption {
@@ -1739,7 +1724,7 @@ pre {
     bottom: 10px;
   }
   .mosaic figcaption {
-    font-size: 10px;
+    font-size: 11px;
     padding: 5px 8px;
     left: 8px;
     bottom: 8px;

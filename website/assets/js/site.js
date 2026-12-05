@@ -53,20 +53,6 @@ if (stage) {
   }
 }
 
-// Integrations strip: duplicate the list once so the loop is seamless; static under reduced motion.
-const marquee = document.querySelector("[data-marquee]");
-if (marquee && !reduceMotion) {
-  const list = marquee.querySelector("ul");
-  if (list) {
-    for (const item of [...list.children]) {
-      const copy = item.cloneNode(true);
-      copy.setAttribute("aria-hidden", "true");
-      list.append(copy);
-    }
-    marquee.classList.add("is-running");
-  }
-}
-
 // The ledger: each public commit line re-sets, character by character, into the line people read.
 const GLYPHS = "abcdefghijklmnopqrstuvwxyz:!-_./";
 function resetLine(line) {
