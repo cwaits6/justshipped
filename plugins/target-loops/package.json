@@ -1,0 +1,22 @@
+{
+  "name": "@justshipped/plugin-target-loops",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Target plugin that saves the release's newsletter snippet as a draft campaign in Loops through its content API.",
+  "license": "Apache-2.0",
+  "type": "module",
+  "exports": {
+    ".": {
+      "source": "./src/index.ts",
+      "default": "./src/index.ts"
+    }
+  },
+  "dependencies": {
+    "@justshipped/core": "workspace:*",
+    "@justshipped/sdk": "workspace:*",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@types/mdast": "4.0.4"
+  }
+}

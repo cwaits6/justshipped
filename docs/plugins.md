@@ -9,7 +9,7 @@ Everything that touches the outside world is a plugin. This page shows how to wr
 | **source** | Collects the changes of a release | `git`, `github`, `gitlab`, `gitea`, `linear`, `jira`, `shortcut` |
 | **model** | Talks to an AI provider | `ai-sdk` (every API provider), `claude-code`, `codex` |
 | **renderer** | Makes images | `satori` (templates); screenshots are an optional one |
-| **target** | Sends a bundle somewhere | `github-release`, `gitlab-release`, `gitea-release`, `pull-request`, `webhook`, `folder`, `zip`, `buffer`, `mixpost`, `postiz`, `publer`, `typefully`, `app-store`, `play`, `ghost`, `wordpress`, `devto`, `hashnode` |
+| **target** | Sends a bundle somewhere | `github-release`, `gitlab-release`, `gitea-release`, `pull-request`, `webhook`, `folder`, `zip`, `buffer`, `mixpost`, `postiz`, `publer`, `typefully`, `app-store`, `play`, `ghost`, `wordpress`, `devto`, `hashnode`, `resend`, `mailchimp`, `loops` |
 | **image** | Paints a picture behind an image's words, from a prompt | `openai`; optional, named by `outputs.images.backdrop` |
 | **video** | Makes a short clip from still frames, on this machine | `ffmpeg` (`plugins/video-ffmpeg`, needs ffmpeg installed); optional, on with `outputs.video.enabled` |
 
@@ -124,7 +124,7 @@ Rules every plugin follows:
 - **Secrets by name.** A setting ending in `_env` holds the name of an environment variable; read the value with `ctx.env(name)` and never log it, return it, or write it anywhere.
 - **Collected text is untrusted.** Never execute it or build a command or path from it.
 - **`plan` sends nothing that changes anything.** It only says what `publish` would do.
-- **`publish` is idempotent.** Running it twice for the same app and version updates what the first run made. Return the ids of what you made: they are saved in `published.json` and merged into your settings under `existing` on the next run, when your settings schema has that key.
+- **`publish` is idempotent.** Running it twice for the same app and version updates what the first run made. Return the ids of what you made: they are saved in `published.json` and merged into your settings under `existing` on the next run, when your settings schema has that key. When `publish` makes something and then fails (a draft created, its content refused), throw `PartlyPublishedError` from `@justshipped/sdk` with what it made (`{ links, ids }`): those ids are recorded in `published.json` all the same, added to the earlier ones, before the failure is reported, so the next run updates that draft instead of making another.
 
 ## A worked target in TypeScript
 
