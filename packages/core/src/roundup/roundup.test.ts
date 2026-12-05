@@ -73,6 +73,7 @@ interface FixtureRelease {
   app?: string;
   prerelease?: boolean;
   securityLine?: string | null;
+  overrides?: ReleaseBundle["overrides"];
 }
 
 async function writeRelease(bundleDir: string, release: FixtureRelease): Promise<string> {
@@ -91,6 +92,7 @@ async function writeRelease(bundleDir: string, release: FixtureRelease): Promise
     genericLine: null,
     securityLine: release.securityLine ?? null,
     outputs: { changelog: { path: "changelog.md" } },
+    overrides: release.overrides ?? [],
   });
   // As a release writes it: only items whose changes may all be shown.
   const hidden = new Set(
@@ -173,7 +175,7 @@ describe("roundup", () => {
       changes: [
         change("c:a", "feat: dark mode"),
         change("c:b", "feat: streak reminders"),
-        // Labeled for embargo after this bundle was made: checked again now.
+        // Stored with a label the current config names for embargo, though its bundle shows it.
         change("c:late", LATE_EMBARGO_TITLE, { labels: ["release:embargo"] }),
       ],
       items: [
@@ -292,7 +294,9 @@ describe("roundup", () => {
     expect(x).toContain("What's new in Pebble, November 2026: Calendar view");
     expect([...x].length).toBeLessThanOrEqual(280);
     expectNothingHidden(await allText(result.dir));
-    expect(warnings.join("\n")).toContain("2.0.0 has a change that now carries the embargo label");
+    expect(warnings.join("\n")).toContain(
+      "2.0.0 has a change its bundle still shows that is now hidden",
+    );
   });
 
   it("writes the post by rules, and only the outputs the config turns on", async () => {
@@ -407,6 +411,35 @@ describe("roundup", () => {
     expect(dry.written).toBe(false);
     expect(existsSync(dry.dir)).toBe(false);
     await expect(run({ month: "2025-01" })).rejects.toThrow(/No release of Pebble/);
+  });
+
+  it("honors a person's exclude in a release, and a security label name the config now uses", async () => {
+    await writeRelease(bundleDir, {
+      version: "2.1.2",
+      generatedAt: "2026-11-28T10:00:00.000Z",
+      changes: [
+        change("c:keep", "feat: weekly summary"),
+        change("c:drop", "feat: partner offers"),
+        change("c:sec", "fix: tighten the share links", { labels: ["security"] }),
+      ],
+      items: [
+        item("i1", "Weekly summary", 5, ["c:keep"]),
+        item("i2", "Partner offers", 5, ["c:drop"]),
+        item("i3", "Share links", 5, ["c:sec"]),
+      ],
+      // Excluded in the studio; the bundle was not generated again since.
+      overrides: [{ kind: "exclude", changeId: "c:drop" }],
+    });
+    const result = await run();
+    const manifest = await readRoundup(result.dir);
+    const titles = manifest.items.map((i) => i.title);
+    expect(titles).toContain("Weekly summary");
+    expect(titles).not.toContain("Partner offers");
+    expect(titles).not.toContain("Share links");
+    const text = await allText(result.dir);
+    expect(text).not.toContain("Partner offers");
+    expect(text).not.toContain("Share links");
+    expect(warnings.join("\n")).toContain("2.1.2 has a change its bundle still shows");
   });
 
   it("never reads a roundup folder as a release", async () => {

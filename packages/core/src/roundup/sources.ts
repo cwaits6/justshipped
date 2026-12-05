@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 // The releases a roundup reads: the reviewed bundles already on disk, never the forges. Each
 // gives its shown items and its changelog as a person left it. Nothing about a security,
-// embargoed or excluded change is passed on, and the embargo label is checked again here
-// against the current config, so a label added after the release was made still hides it.
+// embargoed or excluded change is passed on. The labels each change carried when its bundle
+// was made are checked again against the current config's embargo and security label names, so
+// a label name the config gained since still hides it; a label added on the forge since is not
+// seen (nothing is collected again), and an exclude override in the bundle is honored.
 import type { Dirent } from "node:fs";
 import { readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
@@ -101,15 +103,40 @@ function compare(a: string, b: string): number {
   return a < b ? -1 : a > b ? 1 : 0;
 }
 
-/** Whether a change's text must stay out of the roundup, judged by the bundle and the config. */
-function isHidden(change: Change, embargoLabel: string): boolean {
-  const c = change.classification;
+/** What hides a change besides its stored classification, from the config and the bundle. */
+interface Hiding {
+  /** The current config's embargo and security label names. */
+  labels: readonly string[];
+  /** Changes a person excluded in the bundle (an `exclude` override). */
+  excluded: ReadonlySet<string>;
+}
+
+function hidingFor(bundle: ReleaseBundle, config: Config): Hiding {
+  return {
+    labels: [config.rules.labels.embargo, config.rules.labels.security],
+    excluded: new Set(bundle.overrides.flatMap((o) => (o.kind === "exclude" ? [o.changeId] : []))),
+  };
+}
+
+/**
+ * Hidden by something its stored classification does not show: a stored label the current
+ * config names for embargo or security, or a person's exclude override.
+ */
+function hiddenSinceMade(change: Change, hiding: Hiding): boolean {
   return (
-    c.security ||
-    c.embargoed ||
-    (c.excluded && c.rule !== COVERED_BY_PR_RULE) ||
-    change.labels.includes(embargoLabel)
+    change.labels.some((label) => hiding.labels.includes(label)) || hiding.excluded.has(change.id)
   );
+}
+
+/** Hidden by its stored classification. */
+function hiddenWhenMade(change: Change): boolean {
+  const c = change.classification;
+  return c.security || c.embargoed || (c.excluded && c.rule !== COVERED_BY_PR_RULE);
+}
+
+/** Whether a change's text must stay out of the roundup, judged by the bundle and the config. */
+function isHidden(change: Change, hiding: Hiding): boolean {
+  return hiddenWhenMade(change) || hiddenSinceMade(change, hiding);
 }
 
 async function sourceRelease(
@@ -118,15 +145,14 @@ async function sourceRelease(
   releaseHash: string,
   options: ReadSourcesOptions,
 ): Promise<RoundupRelease> {
-  const embargoLabel = options.config.rules.labels.embargo;
+  const hiding = hidingFor(bundle, options.config);
   const changes = new Map(bundle.changes.map((change) => [change.id, change]));
   // An item is listed only when every change it was grouped from may be shown: its text may
   // repeat any of them.
   const items: RoundupCandidate[] = bundle.items.flatMap((item) => {
     const own = item.changeIds.map((id) => changes.get(id));
     const shown =
-      own.length > 0 &&
-      own.every((change) => change !== undefined && !isHidden(change, embargoLabel));
+      own.length > 0 && own.every((change) => change !== undefined && !isHidden(change, hiding));
     if (!shown || item.audience !== PUBLIC || item.title.trim() === "") return [];
     return [
       {
@@ -147,19 +173,20 @@ async function sourceRelease(
     releaseHash,
     items,
   };
-  // A change labeled for embargo since its bundle was made may still be in that changelog.
-  const newlyEmbargoed = bundle.changes.some(
-    (change) => change.labels.includes(embargoLabel) && !change.classification.embargoed,
+  // A change hidden only by the current config's label names or an exclude override may still
+  // be in that changelog, which was written before.
+  const hiddenLater = bundle.changes.some(
+    (change) => !hiddenWhenMade(change) && hiddenSinceMade(change, hiding),
   );
-  if (newlyEmbargoed) {
+  if (hiddenLater) {
     options.warn(
-      `${bundle.version} has a change that now carries the embargo label, so its notes are left out of the roundup. Generate that release again to update it.`,
+      `${bundle.version} has a change its bundle still shows that is now hidden (it was excluded, or a label it was stored with is the config's embargo or security label), so its notes are left out of the roundup. A label added on the forge since is not seen: exclude the change in that release, or generate it again, then make the roundup again.`,
     );
     return release;
   }
   const notes = await releaseNotes(dir, bundle);
   if (notes === undefined) return release;
-  if (repeatsHidden(notes, bundle, embargoLabel) || looksLikeSecret(notes)) {
+  if (repeatsHidden(notes, bundle, hiding) || looksLikeSecret(notes)) {
     options.warn(
       `The notes of ${bundle.version} repeat text of a change that stays private, so they are left out of the roundup.`,
     );
@@ -201,10 +228,10 @@ async function releaseNotes(dir: string, bundle: ReleaseBundle): Promise<string 
  * Whether the text repeats the title (with or without its conventional prefix) or the link of
  * a change that must stay private. Such text never reaches a changelog unless a person typed it.
  */
-function repeatsHidden(text: string, bundle: ReleaseBundle, embargoLabel: string): boolean {
+function repeatsHidden(text: string, bundle: ReleaseBundle, hiding: Hiding): boolean {
   const lower = text.toLowerCase();
   for (const change of bundle.changes) {
-    if (!isHidden(change, embargoLabel)) continue;
+    if (!isHidden(change, hiding)) continue;
     const title = change.title.trim().toLowerCase();
     const bare = title.replace(/^[a-z]+(?:\([^)]*\))?!?:\s*/, "");
     for (const mark of new Set([title, bare])) {
