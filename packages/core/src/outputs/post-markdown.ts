@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-// The blog post's Markdown as dev.to's `body_markdown`. Forem reads a YAML front matter block
-// at the start of `body_markdown` and lets it set the article's fields, `published: true`
-// among them. The post is model output that read collected text, so it is untrusted: every
-// leading front matter block is removed, and whatever is left can never start one.
+// The blog post's Markdown as a blog target sends it as Markdown (dev.to's `body_markdown`,
+// Hashnode's `contentMarkdown`). Forem reads a YAML front matter block at the start of
+// `body_markdown` and lets it set the article's fields, `published: true` among them, and a
+// service could do the same. The post is model output that read collected text, so it is
+// untrusted: every leading front matter block is removed, and whatever is left can never
+// start one. Imported through `@justshipped/core/blog-post`.
 
 export interface ArticleMarkdown {
   /** The text of the post's leading level-1 heading, when it starts with one. */

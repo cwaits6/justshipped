@@ -1,0 +1,10 @@
+{
+  "data": null,
+  "errors": [
+    {
+      "message": "Publication does not have an active Pro plan. Upgrade in your dashboard to access this via the API.",
+      "path": ["createDraft"],
+      "extensions": { "code": "FORBIDDEN" }
+    }
+  ]
+}

@@ -53,6 +53,7 @@
     "@justshipped/plugin-target-gitea-release": "workspace:*",
     "@justshipped/plugin-target-github-release": "workspace:*",
     "@justshipped/plugin-target-gitlab-release": "workspace:*",
+    "@justshipped/plugin-target-hashnode": "workspace:*",
     "@justshipped/plugin-target-mixpost": "workspace:*",
     "@justshipped/plugin-target-play": "workspace:*",
     "@justshipped/plugin-target-postiz": "workspace:*",

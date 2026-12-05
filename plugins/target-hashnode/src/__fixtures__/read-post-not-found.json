@@ -1,0 +1,11 @@
+{
+  "data": { "post": null },
+  "errors": [
+    {
+      "message": "Post not found",
+      "locations": [{ "line": 2, "column": 3 }],
+      "path": ["post"],
+      "extensions": { "code": "NOT_FOUND" }
+    }
+  ]
+}
