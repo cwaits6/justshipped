@@ -6,91 +6,94 @@ date: 2026-12-05
 
 ## New
 
-- Static changelog site and What's new widget
-
-  The new justshipped site command builds a static changelog site from all your release bundles, with a feed and a list of recent releases. Options are --out, --url, --base-path, --config and --json. Any static host, such as GitHub Pages, can serve the result. It also adds a small What's new widget you can embed in your app.
-- Error and crash impact for fixes
-
-  A new sentry source reads the Sentry issue a fix names, so the notes can say how many people the error reached. It reads counts only and takes its token from the environment variable you name in token_env. If Sentry can't be read, you get a warning and the run carries on.
-- Feature usage to rank items
-
-  The new rules.features setting maps app features to analytics events, so changes that touch much-used features rank higher. A new posthog source supplies the usage counts. Only counts are read.
-- Slack and Discord announcement copy
-
-  Turn on outputs.chat and each release gets a Slack file and a Discord file, ready to paste. Nothing is posted for you. Each file fits its platform's format and length limit, and mentions like @everyone are defused.
-- Newsletter drafts in Resend, Loops and Mailchimp
-
-  New resend, loops and mailchimp targets save your newsletter text as a draft in each service. You send it from there; the targets never send or schedule. They were built from each service's API docs and have not been run against the live services.
-- Resolve tickets from Jira, Shortcut and GitHub Issues
-
-  New jira and shortcut sources, plus GitHub Issues support in the GitHub source, look up the tickets your commits and pull requests name. If one ticket key, such as PEB, is set for two trackers, you get a warning and it is looked up in neither.
-- Versions for each audience
-
-  The new outputs.versions setting writes a support memo and developer notes for each release. Both are off by default. Files in the internal folder never go to public targets.
-- Flag sentences no change supports
-
-  Claim checks now compare each written sentence to the changes behind it. Unsupported numbers, claim words and quoted names are flagged for you to review. Nothing is blocked or rewritten.
-- Short clips from release images and screenshots
-
-  The new outputs.video setting makes vertical or square MP4 clips from release frames and screenshots, using ffmpeg on your machine. It is off by default. There is no AI video model and no network use.
 - Outputs per language
 
-  Every language listed in outputs.languages now gets a full set of outputs, not just the first. The first language keeps the plain paths. The others go under a folder named for their language tag, such as fr/.
+  Every language listed in outputs.languages now gets its own outputs, not just the first. The first language keeps its usual paths, and each other language goes in a folder named for its language tag. Other languages are translated from the finished first-language text, and that work counts against the model's token cap.
+- Error and crash impact for fixes
+
+  When a fix names a Sentry issue, the notes can say how many people the error reached. Only counts are read. If Sentry can't be reached, the run goes on with a warning.
+- Feature usage to rank items
+
+  The new rules.features setting maps app features to analytics events and to the paths or labels of changes. Items that touch much-used features can then rank higher. The new posthog source reports the usage counts.
+- Slack and Discord announcement copy
+
+  Turn on slack or discord under outputs.chat (both off by default) to get ready-to-paste announcement text for each. Nothing is posted. Mentions like @everyone are defused so a paste can't ping anyone.
+- Newsletter drafts in Resend, Loops and Mailchimp
+
+  New resend, mailchimp and loops targets save the newsletter text as a draft in each service. They never send, schedule or test-send. They are untested against the live services.
+- Resolve tickets from Jira, Shortcut and GitHub Issues
+
+  New Jira, Shortcut and GitHub Issues sources look up the tickets your changes name and add them as linked changes. If two trackers claim the same key prefix, you get a warning and that key is looked up in neither.
+- Static changelog site and in-app What's new widget
+
+  The new justshipped site command builds a static changelog site from your release bundles. It takes the options --out, --url, --base-path, --config and --json. You can host the result anywhere static, such as GitHub Pages. A small "What's new" widget you can embed in your app comes with it.
+- Versions for each audience
+
+  Turn on the versions settings under outputs to write a support memo and developer notes from the same release. Developer notes list public changes only, breaking ones first. Both are off by default, and the team-only memo never reaches a public place.
+- Flag sentences no change supports
+
+  Every sentence written for a release is now checked against the changes behind it. Sentences with unbacked numbers, claims or quoted names are flagged for you to review. Nothing is blocked or rewritten.
+- Short clips from release images and screenshots
+
+  Turn on the video settings under outputs to make short vertical or square MP4 clips from release images and screenshots. They are made locally with an ffmpeg you install, and the feature is off by default. If ffmpeg is missing, you get a warning and the bundle is still written.
 - Monthly and quarterly roundups
 
-  The new justshipped roundup command combines several releases into one post, social posts, email and images. Pick the range with --month, --quarter, or --from and --to. It reads your reviewed bundles, edits included, and collects nothing again.
-- Learn the owner's voice from their edits
+  The new justshipped roundup command combines several releases into one post, social posts, email and images. Pick the range with --month, --quarter, or --from with an optional --to. It also takes --name, --dry-run, --no-ai, --fresh and --json. It starts from your reviewed notes, so your edits carry in.
+- Learn your voice from your edits
 
-  A voice profile file, set by voice.profile and justshipped.voice.md by default, holds notes on how you write and is added to the model's prompts. You can write it by hand or learn it from your past edits. Nothing is learned or saved unless you ask.
-- justshipped mcp, a local MCP server for coding agents
+  A new voice profile, set with the voice.profile setting, holds short notes on how you write. You can write it by hand or learn it from your past edits, and it is added to the model's prompts. Nothing is learned or saved unless you ask.
+- Justshipped mcp, a local MCP server for coding agents
 
-  The new justshipped mcp command lets a coding agent check setup, generate bundles, read and edit files, redraw images and preview publishing. It has no publish tool, so publishing stays your step. It talks over standard input and output only.
+  The justshipped mcp command starts a local MCP server so a coding agent can check setup, generate a bundle, read and edit its files, redraw images and preview the publish plan. It has no publish tool, so publishing stays your step.
+- Render command and picture backdrops for roundups
+
+  The justshipped render command now accepts a roundup folder and redraws its images with no AI call. Roundup images can also have a picture behind the words, from the CLI and in the studio.
 - Post drafts on Hashnode
 
-  A new hashnode target saves your blog post as a draft on your Hashnode publication. You publish it there. The token comes from the environment variable you name in token_env.
+  The new hashnode target saves your blog post as a draft on a Hashnode publication. It never publishes or schedules. By default it reads your access token from an environment variable, and you can point it at another one in the token_env setting.
 - Blog post drafts in WordPress
 
-  A new wordpress target saves your blog post as a draft through the WordPress REST API. You publish it in WordPress. It has not been tested against a live WordPress site.
+  The new wordpress target saves your blog post as a draft through the WordPress REST API, using an Application Password. It never publishes or schedules, and it leaves a post alone once it is no longer a draft. It is untested against a live site.
 - Article drafts on dev.to
 
-  A new devto target saves your blog post as an unpublished dev.to article. On a re-run it updates its own draft and leaves a published one alone with a warning. The key comes from the environment variable you name in api_key_env.
+  The new devto target saves your blog post as an unpublished dev.to article and updates that draft on a re-run. If the article is already published or scheduled, it is left alone with a warning.
 - Show roundups in the studio
 
-  Roundups now appear in the studio next to releases. You can open, edit, regenerate, render and plan or publish them on the same kit and refine screens. Targets that can't take a roundup show as unavailable, with the reason.
+  Roundups now appear in the studio next to releases, with the same launch kit, refine and share screens. Edits you save are kept the next time you run the justshipped roundup command.
 - Blog post drafts in Ghost
 
-  A new ghost target saves your blog post as a draft in Ghost through the Admin API. You publish it, and decide on emailing members, in Ghost. A post already published or scheduled is left alone with a warning.
+  The new ghost target saves your blog post as a draft in Ghost through the Admin API. You publish it, and decide whether to email it to members, in Ghost.
 - Set release notes on a Google Play draft release
 
-  A new play target puts your Google Play text into the release notes of a draft release on a Play track. It handles one language for now, set by the language setting. You roll out the release in Play Console, and the target never creates a release.
+  The new play target puts your Google Play text into the release notes of a draft release on a track. It never creates a release or rolls one out, and it handles one language for now, chosen with the language setting.
 - Agent skill for Claude Code and Codex
 
-  The new justshipped init --agent-skill option writes a skill into your project for Claude Code and Codex. It teaches agents to work review-first and never publish unless you ask. Existing files are kept unless you add --force.
+  The new --agent-skill option of justshipped init writes a skill into your project that teaches Claude Code and Codex how to run Just Shipped, review first. Existing files block the write unless you add --force.
 - Set What's New on the editable App Store version
 
-  A new app-store target writes your App Store text as the What's New text of a version that hasn't been submitted. You submit for review yourself. It handles one locale for now, set by the locale setting.
+  The new app-store target writes your App Store text into the What's New field of the version being prepared. It never submits for review, and it handles one locale for now, chosen with the locale setting.
 
 ## Improved
 
-- Render and picture backdrops for roundups
+- Make "Regenerate all" remake images too
 
-  justshipped render now accepts a roundup folder and redraws its images from their saved settings, with no AI call. Roundup images can also get a picture behind the words, from the command line and in the studio.
-- Picture backdrops now travel on the bundle branch
+  In the studio, **Rewrite with these choices** now redraws images as well as text, the same way the justshipped generate command does. It asks you to confirm first, and your own edits are kept.
+- Carry picture backdrops on the bundle branch
 
-  The bundle branch now carries the pictures behind the words, so preview and ship redraw images with their backdrops. A picture over 8 MiB, or past 32 MiB per bundle, is left off with a warning.
-- Regenerate all now remakes images too
-
-  In the studio, Rewrite with these choices now redraws the images as well as the text, as justshipped generate does. It asks you to confirm first, and your edits are kept.
+  The bundle branch now carries the pictures behind the words, so the preview and ship commands redraw each image with its backdrop. A picture over the size limit is left off with a warning.
 
 ## Fixed
 
-- Global Codex AGENTS.md no longer leaks into runs
+- Keep your global Codex instructions out of codex runs
 
-  The codex provider no longer loads your own global AGENTS.md from your Codex folder when writing release notes. Each run uses a private temporary Codex home that is removed afterwards. If Codex has no saved login, run codex login.
-- The justshipped command now survives npm publish
+  The codex provider no longer loads your global Codex instructions or history into release-writing runs. If Codex has no saved login file, the error now tells you to run codex login.
+- Keep the justshipped command when publishing to npm
 
-  The published package now keeps its justshipped command, so npx justshipped works. npm 11 had been dropping it.
-- Each person thanked once, fixed lines under Fixed
+  The published npm package now keeps its justshipped command, so running it through npx works.
+- Fix false symlink refusals when publishing
 
-  A contributor is now credited once, not twice under a git name and a forge login. The lines Bug fixes and performance improvements. and Security improvements. now sit as bullets at the end of the Fixed section of the changelog.
+  Publishing no longer refuses files with a false "passes through a symlink" error, which could happen on macOS. Real symlinks are still refused.
+- Thank each person once and keep fixed lines under Fixed
+
+  A contributor is now thanked once, not twice under a git name and a forge login. The generic and security lines now appear as the last bullets under Fixed in the changelog.
 - Bug fixes and performance improvements.

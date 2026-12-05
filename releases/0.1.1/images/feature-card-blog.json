@@ -1,8 +1,8 @@
 {
   "template": "feature-card",
   "fields": {
-    "title": "Your changelog, now a site",
-    "summary": "Build a static changelog site from all your releases, plus a What's new widget for your app.",
+    "title": "Release notes in every language",
+    "summary": "Each language you list now gets its own outputs, not just the first.",
     "version": "0.1.1",
     "app": "Just Shipped",
     "variant": "poster",
@@ -16,41 +16,41 @@
     {
       "template": "feature-card",
       "fields": {
-        "title": "Your changelog, now a site",
-        "summary": "Build a static changelog site from all your releases, plus a What's new widget for your app.",
+        "title": "Release notes in every language",
+        "summary": "Each language you list now gets its own outputs, not just the first.",
         "version": "0.1.1",
         "app": "Just Shipped",
         "variant": "poster",
         "emphasis": "bold"
       },
-      "itemId": "item:pr:github:155"
+      "itemId": "item:pr:github:147"
     },
     {
       "template": "release-summary",
       "fields": {
         "title": "Just Shipped 0.1.1",
-        "summary": "Changelog site, Slack and Discord copy, newsletter drafts and more.",
+        "summary": "Roundups, ticket lookups, newsletter drafts and a changelog site.",
         "version": "0.1.1",
         "app": "Just Shipped",
-        "item1": "Static changelog site and What's new widget",
-        "item2": "Error and crash impact for fixes",
-        "item3": "Feature usage to rank items",
+        "item1": "Monthly and quarterly roundups",
+        "item2": "Outputs per language",
+        "item3": "Error and crash impact for fixes",
         "variant": "list",
         "emphasis": "quiet"
       },
-      "itemId": "item:pr:github:155"
+      "itemId": "item:pr:github:144"
     },
     {
       "template": "feature-card",
       "fields": {
-        "title": "Announcements ready to paste",
-        "summary": "Each release gets a Slack file and a Discord file. Nothing is posted for you.",
+        "title": "Drafts for every audience",
+        "summary": "Write a support memo and developer notes from the same release.",
         "version": "0.1.1",
         "app": "Just Shipped",
         "variant": "panel",
-        "emphasis": "quiet"
+        "emphasis": "bold"
       },
-      "itemId": "item:pr:github:159"
+      "itemId": "item:pr:github:149"
     }
   ]
 }
