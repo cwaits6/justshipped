@@ -52,6 +52,14 @@ import { contentType, serveAsset } from "./static";
 import { createStudio, type StudioOptions } from "./studio";
 import { planTarget, publishTarget } from "./targets";
 import {
+  listTemplates,
+  previewTemplate,
+  readTemplate,
+  SaveTemplateRequest,
+  saveTemplate,
+  TemplatePreviewRequest,
+} from "./templates";
+import {
   LearnRequest,
   learnVoiceProfile,
   SaveVoiceRequest,
@@ -461,6 +469,26 @@ export function createStudioApp(options: StudioOptions): Hono {
       }),
     ),
   );
+
+  // Image templates: the list, one declarative template, a preview of unsaved changes (saves
+  // nothing), and saving one the person reviewed into the repository's templates folder.
+  app.get("/api/templates", async (c) =>
+    c.json(await listTemplates(studio), 200, { "cache-control": "no-store" }),
+  );
+
+  app.post("/api/templates/preview", async (c) => {
+    const request = TemplatePreviewRequest.parse(await jsonBody(c));
+    return c.json(await previewTemplate(studio, request), 200, { "cache-control": "no-store" });
+  });
+
+  app.get("/api/templates/:name", async (c) =>
+    c.json(await readTemplate(studio, c.req.param("name")), 200, { "cache-control": "no-store" }),
+  );
+
+  app.put("/api/templates/:name", async (c) => {
+    const request = SaveTemplateRequest.parse(await jsonBody(c));
+    return c.json(await studio.exclusive(() => saveTemplate(studio, c.req.param("name"), request)));
+  });
 
   // Names and booleans only: the settings screen shows "set" or "not set", never a value.
   app.get("/api/env-status", (c) => c.json(envStatus(studio)));

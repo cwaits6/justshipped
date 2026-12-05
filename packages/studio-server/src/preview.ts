@@ -58,7 +58,7 @@ export interface ImagePreview {
   regions: RenderRegion[];
 }
 
-const Sidecar = z.looseObject({
+export const Sidecar = z.looseObject({
   template: z.string().min(1),
   fields: z.record(z.string(), z.string()),
   width: z.number().int().min(1).max(8192),
@@ -78,7 +78,14 @@ const Sidecar = z.looseObject({
 const CACHE_SIZE = 48;
 const cache = new Map<string, ImagePreview>();
 
-function remember(key: string, preview: ImagePreview): void {
+/** A preview drawn before under `key`, kept as the newest; the template editor shares the cache. */
+export function recall(key: string): ImagePreview | undefined {
+  const known = cache.get(key);
+  if (known !== undefined) remember(key, known);
+  return known;
+}
+
+export function remember(key: string, preview: ImagePreview): void {
   cache.delete(key);
   cache.set(key, preview);
   while (cache.size > CACHE_SIZE) {
@@ -202,7 +209,7 @@ export async function previewImage(
 async function fileStamps(studio: Studio, template: string): Promise<string[]> {
   const { brand } = studio.config;
   const paths = [
-    ...(/[\\/]/.test(template) || /\.[jt]sx$/i.test(template) ? [template] : []),
+    ...(/[\\/]/.test(template) || /\.(?:[jt]sx|json)$/i.test(template) ? [template] : []),
     ...(brand.logo === undefined ? [] : [brand.logo]),
     ...[brand.fonts?.heading?.file, brand.fonts?.body?.file].filter(
       (file): file is string => file !== undefined,
@@ -225,7 +232,7 @@ let active = 0;
 const waiting: (() => void)[] = [];
 
 /** Runs `work` when fewer than `MAX_DRAWING` previews are being drawn. */
-async function drawing<T>(work: () => Promise<T>): Promise<T> {
+export async function drawing<T>(work: () => Promise<T>): Promise<T> {
   if (active >= MAX_DRAWING) await new Promise<void>((release) => waiting.push(release));
   active++;
   try {

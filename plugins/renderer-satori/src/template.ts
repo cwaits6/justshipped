@@ -5,6 +5,7 @@ import { z } from "zod";
 import { defaultTemplateSources } from "./assets";
 import { Fragment, h } from "./h";
 import { confinedPath } from "./paths";
+import { isSpecPath, readSpecFile, specPictures, specTemplate } from "./spec";
 
 /** What a template's default function receives as `brand`. */
 export interface TemplateBrand {
@@ -141,12 +142,19 @@ export function defaultTemplates(): TemplateMeta[] {
   return defaultTemplateIds.map((id) => loadDefault(id).meta);
 }
 
-/** `template` is a shipped template id, or a `.tsx`/`.jsx` path relative to the repository. */
+/**
+ * `template` is a shipped template id, a `.tsx`/`.jsx` path relative to the repository, or a
+ * declarative `.template.json` path, which is read as data and never run.
+ */
 export async function loadTemplate(cwd: string, template: string): Promise<Template> {
   if (Object.hasOwn(defaultTemplateSources, template)) return loadDefault(template);
+  if (isSpecPath(template)) {
+    const spec = await readSpecFile(cwd, template);
+    return specTemplate(spec, await specPictures(cwd, spec));
+  }
   if (!/\.[jt]sx$/.test(template)) {
     throw new Error(
-      `Unknown template ${JSON.stringify(template)}: use one of ${defaultTemplateIds.join(", ")}, or a .tsx or .jsx path inside the repository`,
+      `Unknown template ${JSON.stringify(template)}: use one of ${defaultTemplateIds.join(", ")}, a .tsx or .jsx path inside the repository, or a .template.json path`,
     );
   }
   const file = await confinedPath(cwd, template, "Template");
