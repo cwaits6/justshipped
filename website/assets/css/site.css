@@ -2008,3 +2008,6 @@ pre {
     grid-template-columns: minmax(0, 1fr);
   }
 }
+.try-trace li span {
+  white-space: nowrap;
+}
