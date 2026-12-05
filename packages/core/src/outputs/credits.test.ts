@@ -92,6 +92,27 @@ describe("collectCredits with pull requests", () => {
     expect(collectCredits([commit, authorless])).toEqual(["Robin Vale"]);
   });
 
+  it("thanks the commit authors when the pull request is opened by a bot or an internal author", () => {
+    const commit = { ...change("abc", "Outside Contributor"), linked: ["pr:github:7"] };
+    expect(collectCredits([commit, pr(7, "renovate[bot]", ["commit:abc"])])).toEqual([
+      "Outside Contributor",
+    ]);
+    expect(
+      collectCredits([commit, pr(7, "maintainer", ["commit:abc"])], {
+        internalAuthors: ["maintainer"],
+      }),
+    ).toEqual(["Outside Contributor"]);
+  });
+
+  it("does not reveal who wrote the commits of a security pull request", () => {
+    const commit = { ...change("abc", "Robin Vale"), linked: ["pr:github:7"] };
+    const security = Change.parse({
+      ...pr(7, "robinv", ["commit:abc"]),
+      classification: { ...pr(7, "robinv", []).classification, security: true },
+    });
+    expect(collectCredits([commit, security])).toEqual([]);
+  });
+
   it("does not let a ticket stand in for a commit's author", () => {
     const ticket = Change.parse({
       ...change("t", "Ticket Owner"),
