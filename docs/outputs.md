@@ -120,7 +120,7 @@ When a bundle is made again, each image keeps the file name it already had (an o
 
 Templates cannot import modules, and a render never loads anything from the network: images inside a template must be data URLs.
 
-`justshipped render [bundle]` draws every image again from its sidecar with no AI call. Use it after changing brand colors, a template, or a sidecar's text. `ship` does the same before it attaches the zip, because the bundle branch carries sidecars and pictures behind the words but no rendered PNGs.
+`justshipped render [bundle]` draws every image again from its sidecar with no AI call. Use it after changing brand colors, a template, or a sidecar's text. It takes a [roundup](#roundups) folder too. `ship` does the same before it attaches the zip, because the bundle branch carries sidecars and pictures behind the words but no rendered PNGs.
 
 Screenshots of your running app are optional: they come from a separate renderer that needs a browser (Playwright), configured under `outputs.screenshots`. Nothing else depends on it.
 
@@ -195,10 +195,15 @@ With a model, one call picks and ranks up to eight items across the releases and
 | `social/<channel>.md` | `outputs.social.channels` | One post per channel, within its limit. |
 | `email.md` | `outputs.email` | The newsletter snippet. |
 | `images/...` | `outputs.images.enabled` | One image per piece, as for a release, drawn from `release-summary` unless `outputs.social.image_templates` names a template. |
+| `images/backdrops/<image name>.png` | `outputs.images.backdrop` | A [picture behind the words](#a-picture-behind-the-words), as for a release. |
 
 Your edits are kept when the roundup is made again, as in a release bundle, and `--fresh` discards them. `--dry-run` writes nothing.
 
-`justshipped publish releases/roundups/2026-11 --to <id>` sends a roundup to scheduler (as drafts), folder, zip and webhook targets. They are handed a copy shaped like a release bundle: its `release.json` has version `roundup-<name>`, the roundup's items and no changes, beside a `changelog.md` listing the items and the roundup's own files. `published.json` stays in the roundup's folder, so publishing again updates the drafts. Targets that publish a release (GitHub, GitLab and Gitea Releases, the pull request, the App Store and Google Play) refuse a roundup. The studio lists roundups beside the releases (see [Studio](studio.md#screens)); pictures behind the words are not made for them yet, and `justshipped render` does not take a roundup folder yet.
+Pictures behind the words work as in a release: with `outputs.images.backdrop` set and a text model, each image can get one, at most `max_per_run` new ones per `justshipped roundup` run, and a picture the roundup already has is used again at no cost. With `--no-ai` or `--dry-run`, no picture is asked for. A picture is read only from the roundup's own `images/backdrops/` folder.
+
+`justshipped render releases/roundups/2026-11` draws a roundup's images again from their sidecars, with no AI call, and records the new images' hashes in `roundup.json`. An edit to a sidecar is drawn and stays an edit, kept when the roundup is made again.
+
+`justshipped publish releases/roundups/2026-11 --to <id>` sends a roundup to scheduler (as drafts), folder, zip and webhook targets. They are handed a copy shaped like a release bundle: its `release.json` has version `roundup-<name>`, the roundup's items and no changes, beside a `changelog.md` listing the items and the roundup's own files. `published.json` stays in the roundup's folder, so publishing again updates the drafts. Targets that publish a release (GitHub, GitLab and Gitea Releases, the pull request, the App Store and Google Play) refuse a roundup. The studio lists roundups beside the releases (see [Studio](studio.md#screens)), with **Make a new picture** on their images as on a release's.
 
 ## Versions for each audience
 

@@ -665,12 +665,8 @@ export interface RenderBundleOptions {
  * a warning. Returns the bundle-relative paths written.
  */
 export async function renderBundle(options: RenderBundleOptions): Promise<string[]> {
-  const { dir, renderer } = options;
+  const { dir } = options;
   const bundle = await readBundle(dir);
-  // Keyed without case, as `writeBundle` compares paths: one image is never drawn under two names.
-  const candidates = new Map<string, string>();
-  const templates = new Set<string>();
-  const screenshots = new Set<string>();
   // Every language's images: the first language's, and each other one's under `<tag>/images/`.
   const listed = [
     ...bundle.outputs.images,
@@ -678,6 +674,63 @@ export async function renderBundle(options: RenderBundleOptions): Promise<string
       (translation) => translation.outputs.images,
     ),
   ];
+  const { files, lost } = await drawFolder({ ...options, listed, manifest: RELEASE_JSON });
+  // Clips last, from the frames just drawn: a clip's sidecar lists them and how long each shows.
+  if (options.video !== undefined) {
+    Object.assign(
+      files,
+      await makeClips({
+        config: options.config,
+        clips: listedClips(bundle),
+        pending: files,
+        plugins: options.video,
+        dir,
+        ctx: options.ctx,
+        warn: options.warn ?? (() => {}),
+      }),
+    );
+  }
+  const kept =
+    lost.size === 0
+      ? bundle
+      : {
+          ...bundle,
+          outputs: {
+            ...bundle.outputs,
+            images: bundle.outputs.images.filter((image) => !lost.has(image.path.toLowerCase())),
+          },
+        };
+  if (Object.keys(files).length > 0 || lost.size > 0) await writeBundle(dir, kept, files);
+  return Object.keys(files);
+}
+
+export interface DrawFolderOptions {
+  /** The bundle or roundup folder. */
+  dir: string;
+  /** The images its manifest lists. */
+  listed: readonly { path: string; kind: string }[];
+  /** The manifest's own file name, never read as a sidecar. */
+  manifest: string;
+  renderer: VisualsRenderer;
+  config: Config;
+  ctx: Ctx;
+  warn?: ((message: string) => void) | undefined;
+}
+
+/**
+ * Draws every image of a bundle or roundup folder again from its sidecar, and writes nothing:
+ * an image is one the manifest lists, a PNG in the folder, or any `.json` file that holds a
+ * render job. A listed template image with neither its PNG nor its sidecar fails; a listed
+ * screenshot whose PNG is gone is returned in `lost` (lower-cased) with a warning.
+ */
+export async function drawFolder(
+  options: DrawFolderOptions,
+): Promise<{ files: Record<string, Uint8Array<ArrayBuffer>>; lost: Set<string> }> {
+  const { dir, renderer, listed } = options;
+  // Keyed without case, as `writeBundle` compares paths: one image is never drawn under two names.
+  const candidates = new Map<string, string>();
+  const templates = new Set<string>();
+  const screenshots = new Set<string>();
   for (const image of listed) {
     if (!/\.png$/i.test(image.path)) continue;
     const folded = image.path.toLowerCase();
@@ -692,7 +745,7 @@ export async function renderBundle(options: RenderBundleOptions): Promise<string
       const folded = key.toLowerCase();
       onDisk.add(folded);
       if (!candidates.has(folded)) candidates.set(folded, key);
-    } else if (key.endsWith(".json") && key !== RELEASE_JSON) loose.push(key);
+    } else if (key.endsWith(".json") && key !== options.manifest) loose.push(key);
   });
   const settings = rendererSettings(renderer.plugin, options.config);
   const files: Record<string, Uint8Array<ArrayBuffer>> = {};
@@ -745,33 +798,7 @@ export async function renderBundle(options: RenderBundleOptions): Promise<string
       await withBackdrop(read.job, read.backdrop, { dir, sidecar, warn: options.warn }),
     );
   }
-  // Clips last, from the frames just drawn: a clip's sidecar lists them and how long each shows.
-  if (options.video !== undefined) {
-    Object.assign(
-      files,
-      await makeClips({
-        config: options.config,
-        clips: listedClips(bundle),
-        pending: files,
-        plugins: options.video,
-        dir,
-        ctx: options.ctx,
-        warn: options.warn ?? (() => {}),
-      }),
-    );
-  }
-  const kept =
-    lost.size === 0
-      ? bundle
-      : {
-          ...bundle,
-          outputs: {
-            ...bundle.outputs,
-            images: bundle.outputs.images.filter((image) => !lost.has(image.path.toLowerCase())),
-          },
-        };
-  if (Object.keys(files).length > 0 || lost.size > 0) await writeBundle(dir, kept, files);
-  return Object.keys(files);
+  return { files, lost };
 }
 
 /** Every regular file under the bundle folder, as `/`-separated keys. Symlinks are not followed. */

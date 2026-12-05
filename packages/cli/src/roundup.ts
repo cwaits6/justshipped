@@ -13,7 +13,7 @@ import {
   rendererOf,
   shownPath,
 } from "./generate";
-import { MODELS } from "./registry";
+import { IMAGES, MODELS } from "./registry";
 import { style } from "./style";
 
 const OPTIONS = {
@@ -97,6 +97,7 @@ export async function roundupCommand(
       env: env.getEnv,
       warn,
       renderer: rendererOf(env),
+      imageModels: env.imageModels ?? IMAGES,
     });
   } catch (error) {
     const failed = fail(exitCodeOf(error), messageOf(error));

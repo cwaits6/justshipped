@@ -14,6 +14,8 @@ export {
   MAX_BRANCH_BACKDROPS_BYTES,
   type MadeBackdrops,
   makeBackdrops,
+  type PaintPlannedInput,
+  paintPlanned,
   providerPrompt,
   readBackdrop,
   selectImagePlugin,

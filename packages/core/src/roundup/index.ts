@@ -14,6 +14,7 @@ export {
   roundupVersion,
   withRoundupAsRelease,
 } from "./publish";
+export { type RenderRoundupOptions, renderRoundup } from "./render";
 export { ROUNDUP_TEMPLATE, type RoundupOptions, type RoundupResult, roundup } from "./roundup";
 export {
   cappedNotes,

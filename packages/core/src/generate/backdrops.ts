@@ -7,10 +7,12 @@
 import { Buffer } from "node:buffer";
 import { lstat, readFile, realpath } from "node:fs/promises";
 import { join, relative, sep } from "node:path";
-import type { Config, Ctx, ImagePlugin } from "@justshipped/sdk";
+import type { Config, Ctx, ImagePlugin, Override } from "@justshipped/sdk";
 import { brand as coreBrand } from "../brand";
 import { safeJoin } from "../bundle";
+import { applyTextOverrides } from "../bundle/bundle";
 import { looksLikeSecret } from "../bundle/secrets";
+import type { PlannedVisuals } from "./visuals";
 
 export const BACKDROPS_DIR = "images/backdrops";
 /** The most characters a backdrop prompt from the art director may have. */
@@ -280,4 +282,70 @@ export async function makeBackdrops(input: MakeBackdropsInput): Promise<MadeBack
     );
   }
   return result;
+}
+
+export interface PaintPlannedInput {
+  config: Config;
+  /** The images this run plans; their sidecars gain `backdrop` (and `backdropPrompt`) in place. */
+  visuals: PlannedVisuals;
+  /** The text overrides of the bundle or roundup being replaced: a person's sidecar edits. */
+  overrides: readonly Override[];
+  plugins: readonly ImagePlugin[];
+  /** The bundle or roundup folder: a picture already there is used again, at no cost. */
+  dir: string;
+  ctx: Ctx;
+  dryRun: boolean;
+  warn: (message: string) => void;
+}
+
+/**
+ * The pictures behind the words for the images a run plans, a release's or a roundup's alike:
+ * one per image by `makeBackdrops`, then each planned sidecar names its picture. A sidecar a
+ * person edited is kept as it is: one that no longer names a picture asks for none, so no
+ * picture is paid for that would never be drawn.
+ */
+export async function paintPlanned(input: PaintPlannedInput): Promise<MadeBackdrops> {
+  const { visuals } = input;
+  const edited = applyTextOverrides(input.dir, visuals.sidecars, input.overrides);
+  const wantsPicture = (sidecarPath: string): boolean => {
+    if (!edited.kept.includes(sidecarPath)) return true;
+    try {
+      const kept = JSON.parse(edited.files[sidecarPath] ?? "") as { backdrop?: unknown };
+      return typeof kept.backdrop === "string" && kept.backdrop !== "";
+    } catch {
+      return false;
+    }
+  };
+  const backdrops = await makeBackdrops({
+    config: input.config,
+    candidates: visuals.images
+      .filter((image) => wantsPicture(image.sidecarPath))
+      .map((image) => ({
+        image: image.path,
+        width: image.job.width,
+        height: image.job.height,
+        prompt: image.backdropPrompt,
+      })),
+    plugins: input.plugins,
+    dir: input.dir,
+    ctx: input.ctx,
+    dryRun: input.dryRun,
+    warn: input.warn,
+  });
+  for (const image of visuals.images) {
+    const backdrop = backdrops.byImage.get(image.path);
+    const text = visuals.sidecars[image.sidecarPath];
+    if (backdrop === undefined || text === undefined) continue;
+    const sidecar = JSON.parse(text) as Record<string, unknown>;
+    visuals.sidecars[image.sidecarPath] = `${JSON.stringify(
+      {
+        ...sidecar,
+        backdrop,
+        ...(image.backdropPrompt === undefined ? {} : { backdropPrompt: image.backdropPrompt }),
+      },
+      null,
+      2,
+    )}\n`;
+  }
+  return backdrops;
 }

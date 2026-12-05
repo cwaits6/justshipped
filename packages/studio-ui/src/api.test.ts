@@ -3,9 +3,11 @@ import { afterEach, expect, test, vi } from "vitest";
 import {
   ApiError,
   fileUrl,
+  getBackdrop,
   getEnvStatus,
   getPlan,
   listBundles,
+  makeBackdrop,
   patchConfig,
   patchOverrides,
   putFile,
@@ -43,6 +45,23 @@ test("every request stays on the page's own origin, with a relative path", async
 
   await getPlan("web@1.4.0", "site/hook");
   expect(fetchMock.mock.lastCall?.[0]).toBe("api/bundles/web%401.4.0/targets/site%2Fhook/plan");
+});
+
+test("a roundup image's picture is asked of the roundup's own routes", async () => {
+  const fetchMock = vi
+    .fn<typeof fetch>()
+    .mockImplementation(async () =>
+      Response.json({ picture: true, on: true, model: true, path: "images/backdrops/x.png" }),
+    );
+  vi.stubGlobal("fetch", fetchMock);
+  await getBackdrop("roundup:2026-11", "images/x.png");
+  expect(fetchMock.mock.lastCall?.[0]).toBe(
+    "api/roundups/2026-11/images/backdrop?image=images%2Fx.png",
+  );
+  await makeBackdrop("roundup:2026-11", "images/x.png");
+  expect(fetchMock.mock.lastCall?.[0]).toBe("api/roundups/2026-11/images/backdrop");
+  expect(fetchMock.mock.lastCall?.[1]?.method).toBe("POST");
+  expect(fetchMock.mock.lastCall?.[1]?.body).toBe(JSON.stringify({ image: "images/x.png" }));
 });
 
 test("path segments are encoded so a file name cannot change the route", () => {
