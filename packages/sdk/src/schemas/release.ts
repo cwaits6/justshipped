@@ -27,6 +27,23 @@ export const Classification = z
     path: ["excluded"],
   });
 
+/**
+ * How many people and events an error a change fixes affected, from an error tracker. Counts
+ * and dates only: never the error's title, message, stack, tags or user data.
+ */
+export const Impact = z.object({
+  /** People the error reached. */
+  users: z.number().int().nonnegative(),
+  /** Times it happened. */
+  events: z.number().int().nonnegative(),
+  /** The day it was first seen, `YYYY-MM-DD`. */
+  since: z.iso.date().optional(),
+  /** The day it was last seen, `YYYY-MM-DD`. */
+  lastSeen: z.iso.date().optional(),
+  /** Its severity; `fatal` is a crash. */
+  level: z.enum(["fatal", "error", "warning", "info", "debug"]).optional(),
+});
+
 /** What a source plugin returns: a change before it is classified. */
 export const CollectedChange = z.object({
   /** Stable id: `pr:github:123`, `mr:gitlab:12`, `commit:<sha>`, `ticket:linear:ABC-88`. */
@@ -44,6 +61,12 @@ export const CollectedChange = z.object({
   breaking: z.boolean().default(false),
   /** Ids of related changes, filled in by linking (PR ↔ commits ↔ tickets). */
   linked: z.array(z.string()).default([]),
+  /**
+   * The reach of the error this change is about, set by an error tracker source (`sentry`)
+   * only when at least its `min_users` people were affected. The writer may mention it,
+   * rounded; claim checks accept its numbers.
+   */
+  impact: Impact.optional(),
   /**
    * Raw references a source saw but cannot resolve alone, for example `(#12)` in a
    * squash subject or `PEB-88` in a body. Forge and tracker sources turn these into ids.
@@ -218,6 +241,7 @@ export type Claim = z.infer<typeof Claim>;
 export type ReleaseBundle = z.infer<typeof ReleaseBundle>;
 export type Change = z.infer<typeof Change>;
 export type CollectedChange = z.infer<typeof CollectedChange>;
+export type Impact = z.infer<typeof Impact>;
 export type Item = z.infer<typeof Item>;
 export type Override = z.infer<typeof Override>;
 export type ReleaseOutputs = z.infer<typeof ReleaseOutputs>;

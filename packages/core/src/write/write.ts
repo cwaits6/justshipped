@@ -11,6 +11,7 @@ import { renderSocialFallback } from "../outputs/social";
 import { renderStoreText } from "../outputs/store";
 import { graphemeLength, oneLine } from "../outputs/text";
 import { type CheckRules, checkText, formatViolations } from "./check";
+import { itemImpact } from "./impact";
 import {
   type ItemForWriting,
   itemsPrompt,
@@ -150,12 +151,14 @@ export async function writeRelease(input: WriteInput): Promise<WriteResult> {
     const shown = own.filter((change) => !isHidden(change));
     if (shown.length < own.length) tainted.add(item.id);
     if (shown.length === 0) continue;
+    const impact = itemImpact(shown);
     forWriting.push({
       id: item.id,
       title: tainted.has(item.id) ? undefined : item.title,
       kind: item.kind,
       importance: item.importance,
       changes: shown.map((change) => ({ title: change.title, body: change.body })),
+      ...(impact === undefined ? {} : { impact }),
     });
   }
 

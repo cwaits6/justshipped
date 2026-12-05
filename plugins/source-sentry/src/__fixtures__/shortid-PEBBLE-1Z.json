@@ -1,0 +1,49 @@
+{
+  "organizationSlug": "pebble-example",
+  "projectSlug": "pebble",
+  "groupId": "4501",
+  "shortId": "PEBBLE-1Z",
+  "group": {
+    "id": "4501",
+    "shortId": "PEBBLE-1Z",
+    "title": "TypeError: streak is undefined for sam.rivera@pebble.example.com",
+    "culprit": "app/streaks/today.ts in renderStreak",
+    "permalink": "https://pebble-example.sentry.io/issues/4501/",
+    "logger": null,
+    "level": "fatal",
+    "status": "unresolved",
+    "statusDetails": {},
+    "isPublic": false,
+    "platform": "javascript",
+    "project": { "id": "11", "name": "Pebble", "slug": "pebble" },
+    "type": "error",
+    "metadata": {
+      "type": "TypeError",
+      "value": "streak is undefined for sam.rivera@pebble.example.com",
+      "filename": "app/streaks/today.ts",
+      "function": "renderStreak"
+    },
+    "numComments": 0,
+    "assignedTo": {
+      "type": "user",
+      "id": "7",
+      "name": "Pat Example",
+      "email": "pat@pebble.example.com"
+    },
+    "isBookmarked": false,
+    "isSubscribed": false,
+    "hasSeen": true,
+    "annotations": [],
+    "issueType": "error",
+    "issueCategory": "error",
+    "isUnhandled": true,
+    "count": "5873",
+    "userCount": 1234,
+    "firstSeen": "2026-10-02T08:14:51.123000Z",
+    "lastSeen": "2026-11-28T21:03:10.456000Z",
+    "stats": { "24h": [[1764370800, 12]] },
+    "tags": [{ "key": "user.email", "name": "User Email", "totalValues": 1 }],
+    "activity": [{ "type": "note", "data": { "text": "user ip 203.0.113.9" } }],
+    "userReportCount": 1
+  }
+}

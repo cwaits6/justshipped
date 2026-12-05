@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import { dataBlock, UNTRUSTED_NOTICE } from "../ai/prompt";
+import type { ItemImpact } from "./impact";
 
 /** The most text of one change's body that goes into a prompt. */
 export const CHANGE_BODY_CAP = 2000;
@@ -42,6 +43,8 @@ export interface ItemForWriting {
   kind: string;
   importance: number;
   changes: readonly { title: string; body?: string | undefined }[];
+  /** How many people the error this item fixes reached, rounded; only from an error tracker's counts. */
+  impact?: ItemImpact | undefined;
 }
 
 export interface WrittenItem {
@@ -135,6 +138,11 @@ export function itemsPrompt(
     "Output: item titles and summaries",
     "For each item, write a short plain-language title (a few words, no closing period) and a one or two sentence summary of what changed for the people who use the app. Each item lists the changes it was grouped from.",
     "Return every item with the id exactly as given. Do not add, merge, or drop items.",
+    ...(items.some((item) => item.impact !== undefined)
+      ? [
+          'An item may have an "impact": how many people the problem it fixes reached ("people"), how many times it happened ("events"), already rounded, and whether it was a crash. You may say so in its summary, for example "fixes a crash that hit about 1,200 people", using these numbers exactly as given with "about". Never change them, add others, or mention impact for an item that has none.',
+        ]
+      : []),
     voiceSection(voice, undefined),
     "Items:",
     dataBlock(
@@ -148,6 +156,7 @@ export function itemsPrompt(
           const body = capBody(change.body);
           return { title: change.title, ...(body === undefined ? {} : { body }) };
         }),
+        ...(item.impact === undefined ? {} : { impact: item.impact }),
       })),
     ),
     ...toolNotesSection(toolNotes),

@@ -92,6 +92,29 @@ describe("ruleClaims", () => {
     for (const claim of claims) expect(text.slice(claim.start, claim.end)).toBe(claim.text);
   });
 
+  it("backs a user count with an error tracker's counts, exact or rounded, and nothing else", () => {
+    const report = change("ticket:sentry:PEBBLE-1Z", "Crash report PEBBLE-1Z", undefined, {
+      impact: { users: 1234, events: 5873, level: "fatal" },
+    });
+    const withReport: ClaimContext = {
+      ...context,
+      items: [item("item-1", "Background sync", ["pr:github:12", report.id]), items[1] as Item],
+      changes: [...changes, report],
+    };
+    const text =
+      "Background sync no longer crashes, a fix for about 1,200 people.\n\nBackground sync stopped a crash that hit thousands of people.\n\nBackground sync helped 1,234 people.\n\nBackground sync helped 2,500 people.\n";
+    const claims = ruleClaims("post.md", text, withReport);
+    expect(claims.map(({ status }) => status)).toEqual([
+      "supported",
+      "supported",
+      "supported",
+      "unsupported",
+    ]);
+    expect(claims[0]?.changeIds).toEqual([report.id]);
+    // Without the counts the same sentence is flagged.
+    expect(flaggedClaims(ruleClaims("post.md", text, context))).toHaveLength(4);
+  });
+
   it("checks a sentence against its own item's changes", () => {
     // 40% belongs to background sync, not to focus mode.
     expect(flagged("Focus mode is 40% faster.").map((claim) => claim.reason)).toEqual([

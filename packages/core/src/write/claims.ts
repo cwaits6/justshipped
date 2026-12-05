@@ -3,6 +3,7 @@
 // conservative: a sentence is flagged for a person to look at, never blocked or rewritten.
 import type { Change, Claim, Item, ReleaseBundle } from "@justshipped/sdk";
 import { maskUrls } from "./check";
+import { impactNumbers, impactWords } from "./impact";
 
 /** What the rules check a sentence against. */
 export interface ClaimContext {
@@ -319,10 +320,15 @@ function backingOf(context: ClaimContext): {
   for (const change of context.changes) {
     if (isHiddenChange(change)) continue;
     const text = normal(`${change.title}\n${change.body ?? ""}`);
+    const numbers = new Set(numbersIn(text).map(numberKey));
+    // An error tracker's counts back a number or a word of scale ("about 1,200 people",
+    // "thousands") as the change's own text would. Only numbers: no tracker text exists here.
+    const impact = change.impact;
+    if (impact !== undefined) for (const number of impactNumbers(impact)) numbers.add(number);
     byId.set(change.id, {
       id: change.id,
-      text,
-      numbers: new Set(numbersIn(text).map(numberKey)),
+      text: impact === undefined ? text : `${text}\n${impactWords(impact).join(" ")}`,
+      numbers,
     });
   }
   const byItem = new Map<string, Backing[]>();

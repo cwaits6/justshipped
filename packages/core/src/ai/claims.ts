@@ -5,6 +5,7 @@ import type { Claim } from "@justshipped/sdk";
 import { z } from "zod";
 import { looksLikeSecret } from "../bundle/secrets";
 import { type ClaimContext, isHiddenChange, splitSentences } from "../write/claims";
+import { roughly } from "../write/impact";
 import { callModel, type ModelSession } from "./call";
 import { BudgetExhaustedError, ModelError, ModelOutputError } from "./errors";
 import { dataBlock, UNTRUSTED_NOTICE } from "./prompt";
@@ -45,6 +46,7 @@ function systemPrompt(): string {
   return [
     "You check public release notes against the changes they were written from.",
     "For each sentence, list the ids of the changes whose text backs what it says. A number, a comparison (faster, all, every, never), a user count or a feature name must appear in, or follow plainly from, a change's text.",
+    'A change may have an "impact": how many people an error it fixes reached ("users") and how many times it happened ("events"), exact and rounded ("about"), from an error tracker. These numbers back a sentence that states them, exactly or as "about" the rounded value, such as "fixed a crash that hit about 1,200 people".',
     "A sentence that states no fact, such as a greeting or a call to update, is supported with no ids.",
     "When no change backs a sentence, set supported to false, list no ids, and give a reason of exactly one plain sentence saying what is not backed.",
     "Reply with one entry for every sentence, using its id.",
@@ -75,7 +77,12 @@ export async function checkClaimsWithAi(input: ClaimsCheckInput): Promise<Claims
   const warnings: string[] = [];
 
   const shown = new Map<string, string>();
-  const changes: { id: string; title: string; body?: string }[] = [];
+  const changes: {
+    id: string;
+    title: string;
+    body?: string;
+    impact?: { users: number; users_about: number; events: number; events_about: number };
+  }[] = [];
   const realChange = new Map<string, string>();
   const allowed = new Set(
     context.changes.filter((change) => !isHiddenChange(change)).map((change) => change.id),
@@ -96,6 +103,17 @@ export async function checkClaimsWithAi(input: ClaimsCheckInput): Promise<Claims
           id: key,
           title: change.title,
           ...(change.body === undefined ? {} : { body: change.body.slice(0, MAX_BODY) }),
+          // Counts only, from an error tracker: never any of its text.
+          ...(change.impact === undefined
+            ? {}
+            : {
+                impact: {
+                  users: change.impact.users,
+                  users_about: roughly(change.impact.users),
+                  events: change.impact.events,
+                  events_about: roughly(change.impact.events),
+                },
+              }),
         });
       }
       own.push(key);
