@@ -68,7 +68,12 @@ const WordPressSettings = z.object({
 });
 type Settings = z.infer<typeof WordPressSettings>;
 
-const Post = z.object({ id: z.number().int().positive(), status: z.string() });
+const Post = z.object({
+  id: z.number().int().positive(),
+  status: z.string(),
+  modified_gmt: z.string().nullish(),
+});
+type Post = z.infer<typeof Post>;
 const Media = z.object({ id: z.number().int().positive() });
 
 /**
@@ -142,25 +147,30 @@ export function createWordPressTarget() {
         url: `${api.site}/wp-admin/post.php?post=${id}&action=edit`,
       });
 
+      const leftAlone = (id: string, status: string) => {
+        // A person published, scheduled, submitted or hid it: it is theirs now, left as it is.
+        ctx.logger.warn(
+          `wordpress: post ${id} is ${status}, no longer a draft, so it was left as it is. Remove existing.post (or published.json's entry) to make a new draft.`,
+        );
+        return { links: [editor(id)], ids: { post: id } };
+      };
+
       let update: string | undefined;
+      let read: Post | undefined;
       const existing = settings.existing.post;
       if (existing !== undefined) {
-        const answer = await call(api, "GET", `/posts/${existing}?context=edit`, undefined, {
-          missing: true,
-        });
-        const current = answer === MISSING ? undefined : parse(Post, answer, "the post");
-        if (current === undefined || current.status === "trash") {
+        const current = await readPost(api, existing);
+        if (current === undefined) {
+          ctx.logger.warn(`wordpress: draft post ${existing} is gone, so a new draft is made`);
+        } else if (current.status === "trash") {
           ctx.logger.warn(
-            `wordpress: draft post ${existing} is ${current === undefined ? "gone" : "in the trash"}, so a new draft is made`,
+            `wordpress: draft post ${existing} is in the trash, so a new draft is made`,
           );
         } else if (current.status !== "draft") {
-          // A person published, scheduled, submitted or hid it: it is theirs now, left as it is.
-          ctx.logger.warn(
-            `wordpress: post ${existing} is ${current.status}, no longer a draft, so it was left as it is. Remove existing.post (or published.json's entry) to make a new draft.`,
-          );
-          return { links: [editor(existing)], ids: { post: existing } };
+          return leftAlone(existing, current.status);
         } else {
           update = `/posts/${existing}`;
+          read = current;
         }
       }
 
@@ -172,6 +182,24 @@ export function createWordPressTarget() {
           );
         } else {
           featuredMedia = await uploadImage(api, post.image);
+          if (existing !== undefined && read !== undefined) {
+            // The upload takes a while, and a person may publish the post meanwhile: read it
+            // again right before the write. WordPress has no conditional update, so a change
+            // between this read and the write is not caught.
+            const again = await readPost(api, existing);
+            if (again === undefined || again.status === "trash") {
+              ctx.logger.warn(
+                `wordpress: draft post ${existing} was deleted while the image uploaded, so a new draft is made`,
+              );
+              update = undefined;
+            } else if (again.status !== "draft") {
+              return leftAlone(existing, again.status);
+            } else if (again.modified_gmt !== read.modified_gmt) {
+              throw new Error(
+                `WordPress: post ${existing} changed in WordPress while the image uploaded, so it was left as it is; run again`,
+              );
+            }
+          }
         }
       }
 
@@ -237,6 +265,12 @@ interface Api {
   auth: string;
   /** The site's address with no trailing slash. */
   site: string;
+}
+
+/** The post with `id`, read in the edit context, or nothing when it is gone. */
+async function readPost(api: Api, id: string): Promise<Post | undefined> {
+  const answer = await call(api, "GET", `/posts/${id}?context=edit`, undefined, { missing: true });
+  return answer === MISSING ? undefined : parse(Post, answer, "the post");
 }
 
 /** Uploads the share image to the media library, as a form with only the file in it. */

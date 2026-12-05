@@ -43,6 +43,11 @@ class Failure {
   ) {}
 }
 const failure = (status: number, body: unknown) => new Failure(status, body);
+/** Answers that a route gives in turn, one per request. */
+class Sequence {
+  constructor(readonly answers: unknown[]) {}
+}
+const inTurn = (...answers: unknown[]) => new Sequence(answers);
 
 /** A fetch that records each request and answers from a route table keyed `METHOD /path`. */
 function recorder(routes: Record<string, unknown>) {
@@ -60,7 +65,8 @@ function recorder(routes: Record<string, unknown>) {
     });
     const key = `${init?.method ?? "GET"} ${url.pathname}`;
     if (!Object.hasOwn(routes, key)) throw new Error(`unexpected request ${key}`);
-    const answer = routes[key];
+    let answer = routes[key];
+    if (answer instanceof Sequence) answer = answer.answers.shift();
     if (answer instanceof Failure) return Response.json(answer.body, { status: answer.status });
     return Response.json(answer);
   }) as typeof globalThis.fetch;
@@ -246,6 +252,72 @@ describe("wordpress target", () => {
     expect(file.type).toBe("image/png");
     expect(new Uint8Array(await file.arrayBuffer())).toEqual(PNG);
     expect((requests[1] as Sent).body).toMatchObject({ status: "draft", featured_media: 77 });
+  });
+
+  it("reads the draft again after the image upload, right before it writes", async () => {
+    const { requests, fetch } = recorder({
+      [READ]: fixture("post-draft"),
+      [UPLOAD]: fixture("media-created"),
+      [UPDATE]: fixture("post-updated"),
+    });
+    await target.publish(
+      context(fetch).ctx,
+      { dir },
+      settings({ existing: { post: POST_ID }, upload_image: true }),
+    );
+    expect(calls(requests)).toEqual([READ, UPLOAD, READ, UPDATE]);
+    expect((requests[3] as Sent).body).toMatchObject({ status: "draft", featured_media: 77 });
+  });
+
+  it("writes nothing when the post is published while the image uploads, and warns", async () => {
+    const { requests, fetch } = recorder({
+      [READ]: inTurn(fixture("post-draft"), fixture("post-published")),
+      [UPLOAD]: fixture("media-created"),
+    });
+    const { ctx, lines } = context(fetch);
+    const result = await target.publish(
+      ctx,
+      { dir },
+      settings({ existing: { post: POST_ID }, upload_image: true }),
+    );
+    expect(calls(requests)).toEqual([READ, UPLOAD, READ]);
+    expect(lines.join("\n")).toContain(`post ${POST_ID} is publish, no longer a draft`);
+    expect(result).toEqual({
+      ids: { post: POST_ID },
+      links: [{ label: "WordPress draft", url: EDITOR }],
+    });
+  });
+
+  it("writes nothing when the draft changes while the image uploads", async () => {
+    const edited = { ...(fixture("post-draft") as object), modified_gmt: "2026-12-05T10:05:00" };
+    const { requests, fetch } = recorder({
+      [READ]: inTurn(fixture("post-draft"), edited),
+      [UPLOAD]: fixture("media-created"),
+    });
+    await expect(
+      target.publish(
+        context(fetch).ctx,
+        { dir },
+        settings({ existing: { post: POST_ID }, upload_image: true }),
+      ),
+    ).rejects.toThrow(`WordPress: post ${POST_ID} changed in WordPress while the image uploaded`);
+    expect(calls(requests)).toEqual([READ, UPLOAD, READ]);
+  });
+
+  it("makes a new draft when the post is deleted while the image uploads", async () => {
+    const { requests, fetch } = recorder({
+      [READ]: inTurn(fixture("post-draft"), failure(404, fixture("error-not-found"))),
+      [UPLOAD]: fixture("media-created"),
+      [CREATE]: fixture("post-created"),
+    });
+    const { ctx, lines } = context(fetch);
+    await target.publish(
+      ctx,
+      { dir },
+      settings({ existing: { post: POST_ID }, upload_image: true }),
+    );
+    expect(calls(requests)).toEqual([READ, UPLOAD, READ, CREATE]);
+    expect(lines.join("\n")).toContain("deleted while the image uploaded");
   });
 
   it("uploads no image unless asked, and warns when there is none to upload", async () => {
