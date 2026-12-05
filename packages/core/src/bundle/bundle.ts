@@ -253,11 +253,11 @@ export interface DetectEditsOptions {
  * keeps the `generated` text the earlier one recorded (unless the model wrote that one).
  * Overrides target the file's canonical key; an unsafe or reserved key is refused.
  */
-export async function detectEdits(
+export async function detectEdits<B extends Pick<ReleaseBundle, "fileHashes" | "overrides">>(
   dir: string,
-  bundle: ReleaseBundle,
+  bundle: B,
   options: DetectEditsOptions = {},
-): Promise<ReleaseBundle> {
+): Promise<B> {
   const before = new Map<string, string>();
   for (const [rel, text] of Object.entries(options.before ?? {})) {
     const key = matchKey(dir, rel);
@@ -576,3 +576,6 @@ function isMissing(error: unknown): boolean {
 function hasCode(error: unknown, code: string): boolean {
   return error instanceof Error && "code" in error && error.code === code;
 }
+
+/** For other manifests in a bundle folder (a roundup's `roundup.json`), written the same way. */
+export { decodeText, locate, refuseFolderConflicts, refuseSymlinks };

@@ -18,6 +18,7 @@ The vocabulary used across code, docs, and issues. Use these words; avoid the al
 - **Release bundle** (or just **bundle**): the folder of plain files for one release (`release.json`, Markdown, PNGs). It is the source of truth. Downloading it is a complete result.
 - **Override**: a human decision stored in the bundle that survives regeneration: a reclassification, an exclusion, or edited text.
 - **Generated-file hash**: the hash of each file as the tool wrote it. If a file no longer matches, a person edited it, and the edit becomes a text override.
+- **Roundup**: one kit (post, social posts, newsletter snippet, images) made from the bundles of the releases over a period, in `<bundle_dir>/roundups/<name>/` with `roundup.json` as its manifest. Not a "digest" or "recap".
 - **Sidecar**: the `.json` next to each image recording the template and fields, so the image can be re-rendered without the AI.
 - **Clip**: a short vertical or square video (`video/release-<shape>.mp4`) made on the machine from still frames and screenshots by a video plugin. Its sidecar lists the frames and how long each is shown, so it can be made again without the AI.
 
