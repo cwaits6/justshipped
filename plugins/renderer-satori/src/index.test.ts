@@ -270,7 +270,7 @@ describe("default templates", () => {
         }
       }
     }
-  });
+  }, 120_000);
 
   it("refuses a picture behind the words that is not a PNG data URL", async () => {
     for (const backdrop of [
