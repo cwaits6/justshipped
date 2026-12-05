@@ -294,6 +294,22 @@ test("what to make lists every platform and saves the chosen ones to the config"
   });
 });
 
+test("Slack and Discord copy are off by default and saved under outputs.chat", async () => {
+  const user = await open();
+  const make = within(screen.getByRole("region", { name: "What to make" }));
+  const slack = make.getByRole<HTMLInputElement>("checkbox", { name: "Slack message" });
+  const discord = make.getByRole<HTMLInputElement>("checkbox", { name: "Discord message" });
+  expect(slack.checked).toBe(false);
+  expect(discord.checked).toBe(false);
+  expect(make.getAllByText("Text to paste. Never posted for you.")).toHaveLength(2);
+  await user.click(discord);
+  await user.click(save());
+  await waitFor(() => expect(api.patchConfig).toHaveBeenCalledTimes(1));
+  expect(vi.mocked(api.patchConfig).mock.calls[0]?.[0]).toEqual({
+    outputs: { chat: { discord: true } },
+  });
+});
+
 test("a channel of your own from the config stays listed and can be turned off", async () => {
   const own = config();
   own.outputs.social.channels = ["x", "pebble-forum"];

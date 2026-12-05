@@ -28,7 +28,18 @@ export interface TranslateInput {
   /** The tag of the language to translate into. Checked by the config schema. */
   language: string;
   /** The first language's final texts, edits included, by bundle path. */
-  texts: readonly { path: string; text: string; limit?: number | undefined }[];
+  /** `format` names a text's own formatting when it is neither Markdown nor plain text. */
+  texts: readonly {
+    path: string;
+    text: string;
+    limit?: number | undefined;
+    format?: string | undefined;
+    /**
+     * Applied to each translation of this text before it is checked, so the length check
+     * counts the finished text (chat copy's neutralized mentions). Never sent to the model.
+     */
+    finish?: ((text: string) => string) | undefined;
+  }[];
   /** The items people see, in the first language. */
   items: readonly { id: string; title: string; summary: string }[];
   /** The words drawn on each image, by sidecar path and field name. */
@@ -105,7 +116,7 @@ export function translatePrompt(input: TranslateInput): string {
   const lines = fixedLines(input);
   const parts = [
     translateMarker(input.language),
-    `Translate every text, item and image field below from the language tagged "${input.from}" into the language tagged "${input.language}". Markdown stays Markdown with the same headings, lists, emphasis and links; plain text stays plain. Where a text has a limit, the translation must stay within that many characters.`,
+    `Translate every text, item and image field below from the language tagged "${input.from}" into the language tagged "${input.language}". Markdown stays Markdown with the same headings, lists, emphasis and links; plain text stays plain; a text with a format keeps that format. Where a text has a limit, the translation must stay within that many characters.`,
     "Return every text and image with its key, and every item with its id, exactly as given, and every field of an image under its name. Do not add, merge, or drop anything.",
     "Voice, in the language you translate into:",
     dataBlock("voice", {
@@ -131,6 +142,7 @@ export function translatePrompt(input: TranslateInput): string {
       input.texts.map((text, index) => ({
         key: textKey(index),
         ...(text.limit === undefined ? {} : { limit: text.limit }),
+        ...(text.format === undefined ? {} : { format: text.format }),
         text: text.text,
       })),
     ),
@@ -191,7 +203,8 @@ export async function translateRelease(input: TranslateInput): Promise<Translate
       const index = indexOf(entry.key, "text-", input.texts.length);
       if (index === undefined || !wanted(`key:${entry.key}`)) continue;
       const text = entry.text.trim();
-      if (text !== "") texts.set(index, text);
+      const finish = input.texts[index]?.finish;
+      if (text !== "") texts.set(index, finish === undefined ? text : finish(text));
     }
     for (const entry of reply?.items ?? []) {
       if (!itemIds.has(entry.id) || !wanted(`id:${entry.id}`)) continue;

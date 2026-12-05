@@ -35,6 +35,15 @@ export const STORE_LIMITS = {
   play: 500,
 } as const;
 
+/** Announcement copy to paste into a chat app (`outputs.chat`). */
+export const CHAT_LIMITS = {
+  // https://docs.slack.dev/reference/methods/chat.postMessage (`text`): Slack advises messages
+  // of at most 4000 characters and cuts them at 40,000.
+  slack: 4000,
+  // https://discord.com/developers/docs/resources/message#create-message (`content`)
+  discord: 2000,
+} as const;
+
 export type SocialChannel = keyof typeof SOCIAL_LIMITS;
 export type StoreChannel = keyof typeof STORE_LIMITS;
 

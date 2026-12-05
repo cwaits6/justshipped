@@ -1,13 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
 // The kit's pieces: one per output the release has, in the order the kit shows them.
 import type { ReleaseBundle } from "@justshipped/sdk";
-import { channelLimit, channelName, countCharacters, STORE_LIMITS } from "./channels.js";
+import {
+  CHAT_LIMITS,
+  channelLimit,
+  channelName,
+  countCharacters,
+  STORE_LIMITS,
+} from "./channels.js";
 import { flagNote, flagsFor } from "./claims.js";
 
 export type PieceKind =
   | "social"
   | "post"
   | "email"
+  | "chat"
   | "changelog"
   | "store"
   | "feed"
@@ -17,8 +24,9 @@ export type PieceKind =
 
 export interface Piece {
   /**
-   * Used in the refine route: `changelog`, `post`, `email`, `app-store`, `play`, `feed`,
-   * `social-<channel>`, and for the team `support` and `developer`.
+   * Used in the refine route: `changelog`, `post`, `email`, `slack`, `discord`,
+   * `app-store`, `play`, `feed`, `social-<channel>`, and for the team `support` and
+   * `developer`.
    */
   id: string;
   kind: PieceKind;
@@ -175,6 +183,25 @@ function firstLanguagePieces(
       downloads: [],
       images,
       rewrite: "email",
+    });
+  }
+  // Copy to paste into a chat app: never sent anywhere, so its Copy button leads.
+  for (const platform of ["slack", "discord"] as const) {
+    const file = outputs.chat?.[platform];
+    if (file === undefined) continue;
+    const name = platform === "slack" ? "Slack" : "Discord";
+    pieces.push({
+      id: platform,
+      kind: "chat",
+      title: `${name} message`,
+      meta: `To paste in your ${platform === "slack" ? "workspace" : "server"}. Never posted for you`,
+      path: file.path,
+      downloads: [],
+      images: [],
+      limit: CHAT_LIMITS[platform],
+      limitOwner: name,
+      rewrite: `chat:${platform}`,
+      channel: platform,
     });
   }
   // A roundup has no changelog: its path is empty.

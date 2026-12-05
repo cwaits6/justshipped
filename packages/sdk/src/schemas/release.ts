@@ -147,6 +147,8 @@ export const ReleaseOutputs = z.object({
   store: z.object({ appStore: StoreFile.optional(), play: StoreFile.optional() }).optional(),
   feed: z.object({ json: OutputFile.optional(), rss: OutputFile.optional() }).optional(),
   email: OutputWithImages.optional(),
+  /** Announcement copy to paste into Slack and Discord (`outputs.chat`). No target sends it. */
+  chat: z.object({ slack: OutputFile.optional(), discord: OutputFile.optional() }).optional(),
   /**
    * The clips (`outputs.video`), first language only: the MP4 and the sidecar that makes it
    * again. The MP4 is absent when no video plugin could make it, and on the bundle branch.

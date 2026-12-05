@@ -404,7 +404,8 @@ export function ruleClaims(file: string, text: string, context: ClaimContext): C
 
 /**
  * The text files whose sentences are checked: the first language's changelog, post, social
- * posts, store text and email. Translations under `<tag>/`, feeds and image words are not.
+ * posts, store text, email and chat copy. Translations under `<tag>/`, feeds and image words
+ * are not.
  */
 export function claimFiles(outputs: ReleaseBundle["outputs"]): string[] {
   return [
@@ -414,6 +415,8 @@ export function claimFiles(outputs: ReleaseBundle["outputs"]): string[] {
     outputs.store?.appStore?.path,
     outputs.store?.play?.path,
     outputs.email?.path,
+    outputs.chat?.slack?.path,
+    outputs.chat?.discord?.path,
   ].filter((path): path is string => path !== undefined);
 }
 
