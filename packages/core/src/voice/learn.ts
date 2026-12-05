@@ -49,6 +49,24 @@ export interface CollectPairsOptions {
   app?: string | undefined;
   /** Only bundles made at or after the bundle of this version. */
   since?: string | undefined;
+  /** The config's `outputs.languages`: edits in any but the first are not learned from. */
+  languages?: readonly string[] | undefined;
+}
+
+/** A language tag, as the config schema checks it; no bundle folder of the first language is one. */
+const LANGUAGE_TAG = /^[a-z]{2,3}(?:-[a-z0-9]{2,8})*$/;
+
+/**
+ * Whether a bundle file belongs to a language after the first: it is under a folder named for
+ * a language the bundle translated, a language the config lists after the first, or any other
+ * language tag but the first language's. The first language's own folders (`social/`, `store/`,
+ * `images/`) are never language tags. Lower-cased paths and tags.
+ */
+function inTranslation(target: string, first: string, others: ReadonlySet<string>): boolean {
+  const slash = target.indexOf("/");
+  if (slash < 0) return false;
+  const folder = target.slice(0, slash);
+  return others.has(folder) || (folder !== first && LANGUAGE_TAG.test(folder));
 }
 
 function isMissing(error: unknown): boolean {
@@ -126,12 +144,22 @@ export async function collectEditPairs(
   for (const bundle of bundles) {
     if (Date.parse(bundle.generatedAt) < from) continue;
     const marks = hiddenMarks(bundle);
-    // The profile is the owner's voice in the first language: a translation's edits are not it.
-    const translated = bundle.languages.slice(1).map((tag) => `${tag.toLowerCase()}/`);
+    // The profile is the owner's voice in the first language: a translation's edits are not
+    // it, even one kept from a run whose translation failed or was skipped.
+    const first = (bundle.languages[0] ?? "").toLowerCase();
+    const others = new Set(
+      [
+        ...bundle.languages.slice(1),
+        ...Object.keys(bundle.translations ?? {}),
+        ...(options.languages ?? []).slice(1),
+      ]
+        .map((tag) => tag.toLowerCase())
+        .filter((tag) => tag !== first),
+    );
     for (const override of bundle.overrides) {
       if (override.kind !== "text" || override.by === "model") continue;
       const target = override.target.replace(/^(?:\.\/)+/, "").toLowerCase();
-      if (translated.some((folder) => target.startsWith(folder))) continue;
+      if (inTranslation(target, first, others)) continue;
       const before = override.generated;
       if (before === undefined || before === override.value || !isProsePath(override.target)) {
         continue;
