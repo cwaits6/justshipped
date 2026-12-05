@@ -1,5 +1,47 @@
 # Changelog
 
+## [0.2.0](https://github.com/cwaits6/justshipped/compare/0.1.0...0.2.0) (2026-12-05)
+
+
+### Features
+
+* **cli:** agent skill for Claude Code and Codex ([#141](https://github.com/cwaits6/justshipped/issues/141)) ([b60e12c](https://github.com/cwaits6/justshipped/commit/b60e12c933f4af9527370f6070a22d99280a02ac))
+* **cli:** justshipped mcp, a local MCP server for coding agents ([#137](https://github.com/cwaits6/justshipped/issues/137)) ([3ac8bd9](https://github.com/cwaits6/justshipped/commit/3ac8bd91a7d98eb0c79b7ae5f6a97158de7bdc89))
+* **cli:** static changelog site and in-app What's new widget ([#155](https://github.com/cwaits6/justshipped/issues/155)) ([5a3b2fb](https://github.com/cwaits6/justshipped/commit/5a3b2fb798fa4900437353ecbddc2baa6a8f3f60))
+* **core:** carry picture backdrops on the bundle branch ([#136](https://github.com/cwaits6/justshipped/issues/136)) ([1023167](https://github.com/cwaits6/justshipped/commit/1023167ec17461fd03a4949069566151ee748c0e))
+* **core:** flag sentences no change supports ([#148](https://github.com/cwaits6/justshipped/issues/148)) ([711db17](https://github.com/cwaits6/justshipped/commit/711db1784cb78fc17ce8bd72ced90eb6bb4dc742))
+* **core:** learn the owner's voice from their edits ([#139](https://github.com/cwaits6/justshipped/issues/139)) ([d7c956e](https://github.com/cwaits6/justshipped/commit/d7c956e6b350766125efbb47aadad4ff95c6e4b5))
+* **core:** monthly and quarterly roundups ([#144](https://github.com/cwaits6/justshipped/issues/144)) ([9af8b81](https://github.com/cwaits6/justshipped/commit/9af8b817914ba15654117b6f3dbe8dc4d86f0484)), closes [#109](https://github.com/cwaits6/justshipped/issues/109)
+* **core:** outputs per language ([#147](https://github.com/cwaits6/justshipped/issues/147)) ([9b23628](https://github.com/cwaits6/justshipped/commit/9b23628116e6c9dc6268e07b5b4f0afe5c88921d))
+* **core:** render command and picture backdrops for roundups ([#162](https://github.com/cwaits6/justshipped/issues/162)) ([740e866](https://github.com/cwaits6/justshipped/commit/740e866e10d96c790e6b4f6ad104b364833e51b0))
+* **core:** Slack and Discord announcement copy ([#159](https://github.com/cwaits6/justshipped/issues/159)) ([2505b32](https://github.com/cwaits6/justshipped/commit/2505b32f3885636025f16dc3323d8a9f091d6534)), closes [#122](https://github.com/cwaits6/justshipped/issues/122)
+* **core:** versions for each audience ([#149](https://github.com/cwaits6/justshipped/issues/149)) ([fb41b21](https://github.com/cwaits6/justshipped/commit/fb41b21bd143186e0a6177adb0d78867bcadd512))
+* **sdk:** read post engagement back from scheduler targets ([#168](https://github.com/cwaits6/justshipped/issues/168)) ([0ffa70b](https://github.com/cwaits6/justshipped/commit/0ffa70bde0845f02c9d6189f2c1d90ad844271e7))
+* **source-posthog:** feature usage to rank items ([#164](https://github.com/cwaits6/justshipped/issues/164)) ([1f30c48](https://github.com/cwaits6/justshipped/commit/1f30c4828db1fe49534dbb1bb4b947d663248fd3))
+* **source-sentry:** error and crash impact for fixes ([#161](https://github.com/cwaits6/justshipped/issues/161)) ([6b75f37](https://github.com/cwaits6/justshipped/commit/6b75f3770165aadcdab39616d29f5a963770f23c)), closes [#126](https://github.com/cwaits6/justshipped/issues/126)
+* **sources:** resolve tickets from Jira, Shortcut and GitHub Issues ([#158](https://github.com/cwaits6/justshipped/issues/158)) ([c5b1b75](https://github.com/cwaits6/justshipped/commit/c5b1b75ea122fe865fd712559618dca05ddaaf8a))
+* **studio-server:** make "Regenerate all" remake images too ([#135](https://github.com/cwaits6/justshipped/issues/135)) ([4c7c43d](https://github.com/cwaits6/justshipped/commit/4c7c43d2074dc6b52df922f4fee2ba17ee3ccd93))
+* **studio-server:** per-piece comments and approvals stored in the bundle ([#165](https://github.com/cwaits6/justshipped/issues/165)) ([b14a0ab](https://github.com/cwaits6/justshipped/commit/b14a0ab1f6b9c28cfcc14805e091ed4b9a8c89cf))
+* **studio-ui:** show roundups in the studio ([#151](https://github.com/cwaits6/justshipped/issues/151)) ([2c82c24](https://github.com/cwaits6/justshipped/commit/2c82c24b64330a8855a512e10e7cc8036657e0ec)), closes [#145](https://github.com/cwaits6/justshipped/issues/145)
+* **studio-ui:** visual template editor ([#166](https://github.com/cwaits6/justshipped/issues/166)) ([e4c9e8e](https://github.com/cwaits6/justshipped/commit/e4c9e8e3ff7440bb0dafee118891c5eceb5d8831))
+* **target-app-store:** set What's New on the editable App Store version ([#138](https://github.com/cwaits6/justshipped/issues/138)) ([b8e393c](https://github.com/cwaits6/justshipped/commit/b8e393c182b4a9ac900b6e36d281b6c3b9a0b131))
+* **target-devto:** article drafts on dev.to ([#153](https://github.com/cwaits6/justshipped/issues/153)) ([929e99e](https://github.com/cwaits6/justshipped/commit/929e99eeab1a0913482e0aa7f7504487dd9aedeb))
+* **target-ghost:** blog post drafts in Ghost ([#150](https://github.com/cwaits6/justshipped/issues/150)) ([7532edc](https://github.com/cwaits6/justshipped/commit/7532edc1d05a26b9e52fdc825ad699fb9d74910f))
+* **target-hashnode:** post drafts on Hashnode ([#156](https://github.com/cwaits6/justshipped/issues/156)) ([e2bfc3f](https://github.com/cwaits6/justshipped/commit/e2bfc3f9ecda14bc469bb0d106920ea264e72ef5))
+* **target-play:** set release notes on a Google Play draft release ([#142](https://github.com/cwaits6/justshipped/issues/142)) ([2714719](https://github.com/cwaits6/justshipped/commit/27147193907532d7a1af2d4c1c16fc7c64cb08c8))
+* **target-wordpress:** blog post drafts in WordPress ([#154](https://github.com/cwaits6/justshipped/issues/154)) ([af6c897](https://github.com/cwaits6/justshipped/commit/af6c897f42e9635d7a89e1b1403f7e7a157ae765)), closes [#119](https://github.com/cwaits6/justshipped/issues/119)
+* **targets:** newsletter drafts in Resend, Loops and Mailchimp ([#157](https://github.com/cwaits6/justshipped/issues/157)) ([f8b9854](https://github.com/cwaits6/justshipped/commit/f8b9854d4f18eb42bcfab5428b88fc030ad1db77)), closes [#123](https://github.com/cwaits6/justshipped/issues/123)
+* **video-ffmpeg:** short clips from release images and screenshots ([#146](https://github.com/cwaits6/justshipped/issues/146)) ([d050b64](https://github.com/cwaits6/justshipped/commit/d050b64600da786336602d9d4d65784924b39262))
+
+
+### Bug Fixes
+
+* **cli:** keep the justshipped bin when publishing to npm ([#100](https://github.com/cwaits6/justshipped/issues/100)) ([61cfcc4](https://github.com/cwaits6/justshipped/commit/61cfcc4c4c38c3b5c2f8800261804180860430d6))
+* **core:** check bundle paths for symlinks without comparing realpaths ([#167](https://github.com/cwaits6/justshipped/issues/167)) ([8a6e4a2](https://github.com/cwaits6/justshipped/commit/8a6e4a27b7af9515a1284c415afed7c29d6468b8))
+* **core:** thank each person once and keep the fixed lines under Fixed ([#132](https://github.com/cwaits6/justshipped/issues/132)) ([981f386](https://github.com/cwaits6/justshipped/commit/981f3864526286a2a290d1e4ffa121ae75816087))
+* **model-agent-cli:** keep the user's global Codex AGENTS.md out of codex runs ([#134](https://github.com/cwaits6/justshipped/issues/134)) ([de758b1](https://github.com/cwaits6/justshipped/commit/de758b148f5e9c4ec90ee964796ef892302da47b))
+* **scripts:** drop the moving-reference comments when pinning the action ([#102](https://github.com/cwaits6/justshipped/issues/102)) ([3b7f1d2](https://github.com/cwaits6/justshipped/commit/3b7f1d221c7440ec4447228d89f3b9fc429a6658))
+
 ## 0.1.0 (2026-12-04)
 
 
