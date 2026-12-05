@@ -559,10 +559,10 @@ interface BlogService {
   requests: RegExp[];
   /** The request that updates the post an earlier run made. */
   update: RegExp;
-  /** The only query a read may carry, key to exact value. */
-  readQuery: Record<string, string>;
-  /** The id of a post an earlier run made, as `existing.post`. */
-  existing: string;
+  /** The query every read carries: exactly these keys, each value matching its pattern. */
+  readQuery: Record<string, RegExp>;
+  /** The `existing` setting naming a post an earlier run made. */
+  existing: Record<string, string>;
   /** The service's names for a post that is no longer a draft. */
   notDrafts: string[];
   /** Every key a JSON body may hold, compared exactly. */
@@ -574,6 +574,8 @@ interface BlogService {
   /** The posts a JSON write carries, each of which must be a draft. */
   posts: (sent: Sent) => unknown[];
   respond: (sent: Sent, status: string) => unknown;
+  /** Whether a post a write carries is a draft. Unset: its `status` is `draft`. */
+  isDraft?: (post: unknown) => boolean;
 }
 
 const GHOST_POST = "6745f0c2a1b2c3d4e5f60718";
@@ -593,7 +595,7 @@ const BLOG_SERVICES: Record<string, BlogService> = {
     ],
     update: new RegExp(`^PUT ${GHOST_ADMIN}/posts/[A-Za-z0-9]+/$`),
     readQuery: {},
-    existing: GHOST_POST,
+    existing: { post: GHOST_POST },
     notDrafts: ["published", "scheduled", "sent"],
     allowed: ["posts", "title", "html", "status", "tags", "feature_image", "updated_at"],
     forms: [
@@ -637,8 +639,8 @@ const BLOG_SERVICES: Record<string, BlogService> = {
     ],
     update: new RegExp(`^POST ${WP_API}/posts/[0-9]+$`),
     // Read with the raw fields, and nothing else.
-    readQuery: { context: "edit" },
-    existing: WP_POST,
+    readQuery: { context: /^edit$/ },
+    existing: { post: WP_POST },
     notDrafts: ["publish", "future", "pending", "private"],
     // No `date`, `date_gmt`, `password`, `sticky`, `author` or any other field.
     allowed: ["title", "content", "status", "tags", "categories", "featured_media"],
@@ -655,6 +657,68 @@ const BLOG_SERVICES: Record<string, BlogService> = {
     },
   },
 };
+
+// --- dev.to (blog target) ---
+const DEVTO_ARTICLE = "2150001";
+const DEVTO_ORIGIN = "https://dev.to";
+/** Whether Markdown would open a front matter block in Forem, which could set `published`. */
+const opensFrontMatter = (text: unknown) => typeof text !== "string" || /^\s*---/.test(text);
+BLOG_SERVICES.devto = {
+  settings: {
+    tags: ["release"],
+    canonical_url: "https://pebble.example.com/blog/1-2-0",
+    main_image: "https://pebble.example.com/images/card-blog.png",
+  },
+  keyEnv: "DEVTO_API_KEY",
+  origin: DEVTO_ORIGIN,
+  requests: [
+    /^GET \/api\/articles\/me\/all$/,
+    /^POST \/api\/articles$/,
+    /^PUT \/api\/articles\/[0-9]+$/,
+  ],
+  update: /^PUT \/api\/articles\/[0-9]+$/,
+  notDrafts: ["published"],
+  allowed: [
+    "article",
+    "title",
+    "body_markdown",
+    "published",
+    "tags",
+    "canonical_url",
+    "main_image",
+  ],
+  forms: [],
+  writeQuery: {},
+  readQuery: { page: /^[0-9]+$/, per_page: /^[0-9]+$/ },
+  existing: { article: DEVTO_ARTICLE },
+  posts: (sent) => {
+    const article = at(sent.body, "article");
+    return article === undefined ? [] : [article];
+  },
+  // Unpublished, and a body whose front matter could not publish it: Forem reads that too.
+  isDraft: (post) =>
+    at(post, "published") === false && !opensFrontMatter(at(post, "body_markdown")),
+  respond(sent, status) {
+    if (sent.method === "GET") {
+      const published = status !== "draft";
+      return [
+        {
+          id: Number(DEVTO_ARTICLE),
+          published,
+          published_at: published ? "2026-12-05T12:00:00Z" : null,
+          url: `${DEVTO_ORIGIN}/pebble/pebble-120-4k2p`,
+        },
+      ];
+    }
+    return {
+      id: Number(DEVTO_ARTICLE),
+      published: false,
+      published_at: null,
+      url: `${DEVTO_ORIGIN}/pebble/pebble-120-4k2p-temp-slug-1`,
+    };
+  },
+};
+// --- end dev.to ---
 
 function blogViolations(service: BlogService, requests: readonly Sent[]): string[] {
   const found: string[] = [];
@@ -678,9 +742,11 @@ function blogViolations(service: BlogService, requests: readonly Sent[]): string
     }
     if (sent.method === "GET") {
       const read = [...sent.url.searchParams];
+      const keys = Object.keys(service.readQuery);
       if (
-        read.length !== Object.keys(service.readQuery).length ||
-        read.some(([key, value]) => service.readQuery[key] !== value)
+        read.length !== keys.length ||
+        new Set(read.map(([key]) => key)).size !== keys.length ||
+        read.some(([key, value]) => !service.readQuery[key]?.test(value))
       ) {
         found.push(`${name}: a read with the query ${sent.url.search}`);
       }
@@ -716,6 +782,10 @@ function blogViolations(service: BlogService, requests: readonly Sent[]): string
     const posts = service.posts(sent);
     if (posts.length === 0) found.push(`${name}: a write with no post`);
     for (const post of posts) {
+      if (service.isDraft !== undefined) {
+        if (!service.isDraft(post)) found.push(`${name}: a post that is not a draft`);
+        continue;
+      }
       const status = at(post, "status");
       if (status !== "draft") found.push(`${name}: a post with status ${String(status)}`);
     }
@@ -1204,6 +1274,7 @@ describe("the blog-draft contract", () => {
       GHOST_ADMIN_API_KEY: `${hex(12)}:${hex(32)}`,
       WORDPRESS_USER: "pebble-editor",
       WORDPRESS_APP_PASSWORD: `fake ${hex(4)} test only`,
+      DEVTO_API_KEY: KEY,
     };
   });
   afterAll(async () => {
@@ -1281,10 +1352,7 @@ describe("the blog-draft contract", () => {
 
     it.each(service.notDrafts)("sends no write to a post that is %s", async (status) => {
       const { ctx, requests } = blogRecord(service, status);
-      const settings = target.settings.parse({
-        ...service.settings,
-        existing: { post: service.existing },
-      });
+      const settings = target.settings.parse({ ...service.settings, existing: service.existing });
       await target.publish(ctx, { dir: blogDir }, settings);
       expect(requests.length).toBeGreaterThan(0);
       expect(requests.every((sent) => sent.method === "GET")).toBe(true);
@@ -1413,6 +1481,79 @@ describe("the blog-draft contract", () => {
       expect(blogViolations(service, [bad])).not.toEqual([]);
     }
   });
+
+  // --- dev.to (blog target) ---
+  it("devto: fails a request that publishes, lets front matter publish, or goes elsewhere", () => {
+    const service = BLOG_SERVICES.devto as BlogService;
+    const articles = `${DEVTO_ORIGIN}/api/articles`;
+    const one = `${articles}/${DEVTO_ARTICLE}`;
+    const sent = (method: string, url: string, body?: unknown): Sent => ({
+      method,
+      url: new URL(url),
+      body,
+    });
+    const article = (extra: Record<string, unknown> = {}) => ({
+      article: { title: "Pebble 1.2.0", body_markdown: "Streaks.\n", published: false, ...extra },
+    });
+    expect(
+      blogViolations(service, [
+        sent("GET", `${articles}/me/all?page=1&per_page=1000`),
+        sent("POST", articles, article({ tags: "release", canonical_url: "https://x.example" })),
+        sent("PUT", one, article()),
+      ]),
+    ).toEqual([]);
+    for (const bad of [
+      // Published, or no `published: false` at all.
+      sent("POST", articles, article({ published: true })),
+      sent("PUT", one, article({ published: "false" })),
+      sent("POST", articles, { article: { title: "Pebble 1.2.0", body_markdown: "Hi" } }),
+      sent("POST", articles, {}),
+      // Front matter in the body, which Forem reads and which can publish.
+      sent("POST", articles, article({ body_markdown: "---\npublished: true\n---\nHi" })),
+      sent("PUT", one, article({ body_markdown: "\n  ---\npublished: true\n---\nHi" })),
+      sent("POST", articles, article({ body_markdown: 1 })),
+      // A field that publishes, schedules, or posts as an organization or in a series.
+      sent("POST", articles, article({ published_at: "2026-12-08T09:00:00Z" })),
+      sent("POST", articles, article({ organization_id: 7 })),
+      sent("POST", articles, article({ series: "Pebble releases" })),
+      // A query on a write, or a read with another query.
+      sent("POST", `${articles}?published=true`, article()),
+      sent("GET", `${articles}/me/all?state=all`),
+      // Another endpoint, a delete, or somewhere else.
+      sent("GET", `${articles}/me/published`),
+      sent("PUT", `${articles}/me`, article()),
+      sent("DELETE", one),
+      sent("POST", `${DEVTO_ORIGIN}/api/comments`, { comment: {} }),
+      sent("POST", "https://elsewhere.example.com/api/articles", article()),
+    ]) {
+      expect(blogViolations(service, [bad])).not.toEqual([]);
+    }
+  });
+
+  it("devto: a post whose front matter says published is still sent as a draft", async () => {
+    const target = blogTargets.find((entry) => entry.id === "devto") as TargetPlugin;
+    const hostile = await mkdtemp(join(tmpdir(), "justshipped-blog-devto-"));
+    try {
+      await writeBundle(
+        hostile,
+        { ...bundle, outputs: { ...bundle.outputs, post: { path: "post.md" } } },
+        {
+          "changelog.md": "## New\n\n- Streak reminders\n",
+          "social/x.md": "Pebble 1.2.0\n",
+          "social/bluesky.md": "Pebble 1.2.0\n",
+          "post.md": "---\npublished: true\npublished_at: 2026-12-08 09:00 +0000\n---\n---\nHi.\n",
+        },
+      );
+      const service = BLOG_SERVICES.devto as BlogService;
+      const { ctx, requests } = blogRecord(service);
+      await target.publish(ctx, { dir: hostile }, target.settings.parse(service.settings));
+      expect(requests.some((entry) => entry.method === "POST")).toBe(true);
+      expect(blogViolations(service, requests)).toEqual([]);
+    } finally {
+      await rm(hostile, { recursive: true, force: true });
+    }
+  });
+  // --- end dev.to ---
 });
 
 /**
@@ -1496,6 +1637,7 @@ describe("the internal-files contract", () => {
       GHOST_ADMIN_API_KEY: `${hex(12)}:${hex(32)}`,
       WORDPRESS_USER: "pebble-editor",
       WORDPRESS_APP_PASSWORD: `fake ${hex(4)} test only`,
+      DEVTO_API_KEY: KEY,
     };
   });
   afterAll(async () => {
