@@ -16,7 +16,7 @@ import {
   messageOf,
   rendererOf,
 } from "./generate";
-import { ALL_PLUGINS, thirdPartyLoader } from "./registry";
+import { ALL_PLUGINS, SCREENSHOTS, thirdPartyLoader } from "./registry";
 import { style } from "./style";
 import { type UiAssets, uiAssets } from "./ui-assets";
 
@@ -114,6 +114,8 @@ export async function startStudio(
       loadPlugin: thirdPartyLoader(env.cwd),
       // The same renderer `generate` draws with, so "Regenerate all" redraws the images.
       visuals: rendererOf(env),
+      // The renderers `outputs.screenshots` may name, as `generate` takes them.
+      screenshots: env.screenshots ?? SCREENSHOTS,
       assets,
       password: env.getEnv(PASSWORD_ENV),
       host,

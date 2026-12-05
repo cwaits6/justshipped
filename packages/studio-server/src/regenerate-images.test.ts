@@ -15,6 +15,7 @@ import {
   defineRendererPlugin,
   type ModelRequest,
   type Plugin,
+  type RendererPlugin,
 } from "@justshipped/sdk";
 import { afterEach, describe, expect, it } from "vitest";
 import { z } from "zod";
@@ -143,12 +144,18 @@ async function setup(config: string): Promise<{ cwd: string; dir: string; versio
   return { cwd, dir: first.dir, version: first.bundle.version };
 }
 
-async function studioOver(cwd: string, plugins: readonly Plugin[], visuals?: VisualsRenderer) {
+async function studioOver(
+  cwd: string,
+  plugins: readonly Plugin[],
+  visuals?: VisualsRenderer,
+  screenshots?: readonly RendererPlugin[],
+) {
   return createStudioApp({
     cwd,
     config: (await loadConfig({ cwd })).config,
     plugins: [gitSource, { ...fakeModel(respond), id: "ai-sdk" }, ...plugins],
     ...(visuals === undefined ? {} : { visuals }),
+    ...(screenshots === undefined ? {} : { screenshots }),
     assets: {},
     env: () => undefined,
     fetch: noNetwork,
@@ -228,5 +235,38 @@ describe("regenerate all with images", () => {
     expect((await regenerateAll(app, version)).status).toBe(204);
     expect(existsSync(join(dir, "images"))).toBe(false);
     expect((await readBundle(dir)).outputs.images).toEqual([]);
+  });
+
+  /** A renderer that records each time `outputs.screenshots` is matched to it and its settings read. */
+  function screenshotter(id: string) {
+    const matched: string[] = [];
+    const plugin = defineRendererPlugin({
+      id,
+      kind: "renderer",
+      version: "0.0.0",
+      settings: z.object({}).transform((settings) => {
+        matched.push(id);
+        return settings;
+      }),
+      render: async () => ({ files: [] }),
+    });
+    return { plugin, matched };
+  }
+
+  it("takes screenshots only with the renderers it is given for them, as generate does", async () => {
+    const { cwd, version } = await setup(
+      CONFIG.replace("outputs:\n", "outputs:\n  screenshots: { plugin: satori }\n"),
+    );
+    // The image renderer is a plugin the studio has, but not one screenshots may name.
+    const satori = screenshotter("satori");
+    const app = await studioOver(cwd, [satori.plugin]);
+    expect((await regenerateAll(app, version)).status).toBe(204);
+    expect(satori.matched).toEqual([]);
+
+    // Named in the list for screenshots, it is used.
+    const given = screenshotter("satori");
+    const withShots = await studioOver(cwd, [], undefined, [given.plugin]);
+    expect((await regenerateAll(withShots, version)).status).toBe(204);
+    expect(given.matched).toEqual(["satori"]);
   });
 });

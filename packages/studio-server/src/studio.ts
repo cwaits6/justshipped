@@ -30,6 +30,11 @@ export interface StudioOptions {
    * template's size, as `generate` takes it. Without it a full regeneration writes no image.
    */
   visuals?: VisualsRenderer | undefined;
+  /**
+   * The renderers `outputs.screenshots` may name on a full regeneration, matched by id: the
+   * same list `generate` takes. Without it no screenshot is taken.
+   */
+  screenshots?: readonly RendererPlugin[] | undefined;
   /** The built UI: path (`index.html`, `assets/app.js`) to content. */
   assets: Readonly<Record<string, Uint8Array | string>>;
   /** Required on every request when set. Required to be set when `host` is not loopback. */
@@ -66,6 +71,8 @@ export interface Studio {
   readonly loadPlugin: LoadPlugin | undefined;
   /** What `generate` draws images with on a full regeneration. */
   readonly visuals: VisualsRenderer | undefined;
+  /** The renderers `outputs.screenshots` may name on a full regeneration. */
+  readonly screenshots: readonly RendererPlugin[];
   readonly configPath: string | undefined;
   readonly modelDefaults: ModelDefaults;
   readonly env: (name: string) => string | undefined;
@@ -91,6 +98,7 @@ export function createStudio(options: StudioOptions): Studio {
     plugins,
     loadPlugin: options.loadPlugin,
     visuals: options.visuals,
+    screenshots: options.screenshots ?? [],
     sources: plugins.filter((p): p is SourcePlugin => p.kind === "source"),
     models: plugins.filter((p): p is ModelPlugin => p.kind === "model"),
     renderers: plugins.filter((p): p is RendererPlugin => p.kind === "renderer"),

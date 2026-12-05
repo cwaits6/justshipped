@@ -134,6 +134,34 @@ describe("justshipped studio", () => {
     expect(drawn).toHaveLength(once * 2);
   });
 
+  it("hands the studio the screenshot renderers generate uses, and no other renderer", async () => {
+    const w = await world();
+    await writeFile(
+      join(w.dir, "justshipped.config.yaml"),
+      CONFIG.replace("outputs:\n", "outputs:\n  screenshots: { plugin: shots }\n"),
+    );
+    expect(await w.generate()).toMatchObject({ code: 0 });
+    const matched: string[] = [];
+    const shots = defineRendererPlugin({
+      id: "shots",
+      kind: "renderer",
+      version: "0.0.0",
+      settings: z.object({}).transform((settings) => {
+        matched.push("shots");
+        return settings;
+      }),
+      render: async () => ({ files: [] }),
+    });
+    studio = await startStudio({ port: 0 }, { ...w.env, screenshots: [shots] });
+    const all = await fetch(`${studio.url}api/bundles/1.1.0/regenerate`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ target: "all" }),
+    });
+    expect(all.status).toBe(204);
+    expect(matched).toEqual(["shots"]);
+  });
+
   it("opens the browser only when asked, and never when CI is true", async () => {
     const w = await world();
     studio = await startStudio({ port: 0 }, w.env);
