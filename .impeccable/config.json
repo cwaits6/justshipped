@@ -4,6 +4,22 @@
     "ignoreFiles": [
       ".impeccable/mocks/**"
     ],
-    "ignoreValues": []
+    "ignoreValues": [
+      {
+        "rule": "overused-font",
+        "value": "inter",
+        "createdAt": "2026-12-05T19:58:05.387Z",
+        "reason": "brand/BRAND.md names Inter as the body face for the tool's web pages"
+      },
+      {
+        "rule": "cramped-padding",
+        "value": "*",
+        "files": [
+          "website/index.html"
+        ],
+        "createdAt": "2026-12-05T19:58:11.449Z",
+        "reason": "Flagged edges are full-width hairline section and list dividers over padded content (section padding 88-168px), not bordered containers"
+      }
+    ]
   }
 }

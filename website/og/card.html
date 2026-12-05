@@ -1,0 +1,63 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Source of assets/img/og.png, the 1200x630 link preview. Render it with website/og/render.mjs. -->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Just Shipped link preview</title>
+    <style>
+      @font-face { font-family: "JB"; src: url("../assets/fonts/JetBrainsMono-Bold.woff2") format("woff2"); font-weight: 700; }
+      @font-face { font-family: "Inter"; src: url("../assets/fonts/Inter-Regular.woff2") format("woff2"); font-weight: 400; }
+      @font-face { font-family: "Inter"; src: url("../assets/fonts/Inter-Bold.woff2") format("woff2"); font-weight: 700; }
+      * { box-sizing: border-box; margin: 0; }
+      html, body { width: 1200px; height: 630px; overflow: hidden; }
+      body {
+        position: relative;
+        background: radial-gradient(60% 80% at 85% 20%, #14261d 0%, #101214 60%);
+        color: #f5f6f7;
+        font-family: Inter, sans-serif;
+        padding: 64px 72px;
+      }
+      body::before {
+        content: "";
+        position: absolute;
+        inset: 0;
+        background-image: radial-gradient(rgb(245 246 247 / 0.07) 1px, transparent 1px);
+        background-size: 28px 28px;
+      }
+      .copy { position: relative; width: 600px; }
+      .logo { font: 700 30px/1 JB, monospace; letter-spacing: -0.02em; }
+      .logo b { color: #3ee08f; }
+      h1 { margin-top: 72px; font: 700 66px/1.04 JB, monospace; letter-spacing: -0.045em; }
+      p { margin-top: 28px; font-size: 25px; line-height: 1.45; color: #b9bfc5; max-width: 520px; }
+      .cmd { margin-top: 36px; display: inline-block; font: 700 19px/1 JB, monospace; color: #f5f6f7; background: #16191c; border: 1px solid #2a2e33; border-radius: 12px; padding: 16px 18px; }
+      .cmd b { color: #3ee08f; }
+      .stack { position: absolute; right: 56px; top: 70px; width: 470px; height: 500px; }
+      .stack img { position: absolute; border-radius: 16px; box-shadow: 0 40px 70px -30px rgb(0 0 0 / 0.9), 0 0 0 1px rgb(255 255 255 / 0.06); }
+      .ig { width: 250px; left: 0; top: 40px; transform: rotate(-6deg); }
+      .li { width: 330px; right: 0; top: 0; transform: rotate(4deg); }
+      .kit { position: absolute; width: 300px; right: 0; top: 268px; transform: rotate(-3deg); background: linear-gradient(160deg, #fbf8f1, #efe8da); color: #1f2a30; border-radius: 18px; padding: 22px; box-shadow: 0 40px 70px -30px rgb(0 0 0 / 0.9); }
+      .mark { font: 700 36px/1 JB, monospace; letter-spacing: -0.04em; }
+      .mark span { color: #d99a24; }
+      .sw { display: flex; gap: 8px; margin-top: 16px; }
+      .sw i { flex: 1; height: 54px; border-radius: 10px; }
+      .ty { display: flex; justify-content: space-between; margin-top: 14px; padding-top: 12px; border-top: 1px solid #e4dccb; font-size: 15px; color: #5b6870; }
+      .ty b { font-family: JB, monospace; color: #1f2a30; }
+      .tag { position: absolute; right: 0; bottom: 0; font: 400 15px/1 Inter, sans-serif; color: #f7e3b8; background: rgb(242 184 75 / 0.12); border: 1px solid rgb(242 184 75 / 0.4); border-radius: 999px; padding: 8px 14px; }
+    </style>
+  </head>
+  <body>
+    <div class="copy">
+      <div class="logo"><b>&gt;</b> justshipped<b>_</b></div>
+      <h1>Release notes nobody has to write.</h1>
+      <p>Commits in. Changelog, posts, store text and images out, as drafts you review.</p>
+      <div class="cmd"><b>$</b> npx justshipped</div>
+    </div>
+    <div class="stack">
+      <img class="li" src="../assets/img/pebble/streak-card-linkedin.webp" alt="" />
+      <img class="ig" src="../assets/img/pebble/streak-card-instagram.webp" alt="" />
+      <div class="kit"><div class="mark">Pebble<span>.</span></div><div class="sw"><i style="background:#1f2a30"></i><i style="background:#f7f3ea;box-shadow:inset 0 0 0 1px #e4dccb"></i><i style="background:#f2b84b"></i></div><div class="ty"><b>JetBrains Mono</b><span>Inter</span></div></div>
+      <span class="tag">Example: Pebble, a made-up app</span>
+    </div>
+  </body>
+</html>

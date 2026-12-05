@@ -1,0 +1,667 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; img-src 'self'; style-src 'self'; style-src-attr 'unsafe-inline'; font-src 'self'; script-src 'self'; base-uri 'none'; form-action 'none'"
+    />
+    <meta name="referrer" content="no-referrer" />
+    <title>Just Shipped: release notes nobody has to write</title>
+    <meta
+      name="description"
+      content="Just Shipped turns a release's commits, pull requests and tickets into a plain-language changelog, social posts, store text and branded images, as drafts you review. Open source, bring your own AI key or none."
+    />
+    <meta property="og:title" content="Just Shipped: release notes nobody has to write" />
+    <meta
+      property="og:description"
+      content="Dev notes in. Changelog, social posts, store text and images out, as drafts you review."
+    />
+    <meta property="og:type" content="website" />
+    <meta property="og:image" content="https://justshipped.codywaits.com/assets/img/og.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="Just Shipped: release notes nobody has to write. A changelog, social posts and store text drafted from one release." />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta property="og:url" content="https://justshipped.codywaits.com/" />
+    <!-- A canonical link names this page's address; the browser loads nothing from it, so integrity does not apply. -->
+    <!-- nosemgrep: html.security.audit.missing-integrity.missing-integrity -->
+    <link rel="canonical" href="https://justshipped.codywaits.com/" />
+    <link rel="icon" href="assets/img/logo-icon.svg" type="image/svg+xml" />
+    <link rel="preload" href="assets/fonts/JetBrainsMono-Bold.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="stylesheet" href="assets/css/site.css" />
+    <script src="assets/js/motion-gate.js"></script>
+    <script src="assets/js/site.js" defer></script>
+  </head>
+  <body>
+    <a class="skip" href="#main">Skip to content</a>
+    <svg width="0" height="0" style="position: absolute" aria-hidden="true">
+      <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6" /></symbol>
+      <symbol id="i-copy" viewBox="0 0 24 24"><rect x="9" y="9" width="11" height="11" rx="2" /><path d="M5 15V6a2 2 0 0 1 2-2h8" /></symbol>
+      <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5" /></symbol>
+      <symbol id="i-gh" viewBox="0 0 24 24"><path d="M9 19c-4.3 1.4-4.3-2.5-6-3m12 5v-3.5c0-1 .1-1.4-.5-2 2.8-.3 5.5-1.4 5.5-6a4.6 4.6 0 0 0-1.3-3.2 4.2 4.2 0 0 0-.1-3.2s-1.1-.3-3.5 1.3a12.3 12.3 0 0 0-6.2 0C6.5 2.8 5.4 3.1 5.4 3.1a4.2 4.2 0 0 0-.1 3.2A4.6 4.6 0 0 0 4 9.5c0 4.6 2.7 5.7 5.5 6-.6.6-.6 1.2-.5 2V21" /></symbol>
+      <symbol id="i-heart" viewBox="0 0 24 24"><path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z" /></symbol>
+      <symbol id="i-bubble" viewBox="0 0 24 24"><path d="M20 12a8 8 0 0 1-11.8 7L4 20l1-4.2A8 8 0 1 1 20 12z" /></symbol>
+      <symbol id="i-send" viewBox="0 0 24 24"><path d="M21 3L10 14M21 3l-7 18-4-7-7-4z" /></symbol>
+      <symbol id="i-thumb" viewBox="0 0 24 24"><path d="M7 11v9H4v-9zM7 11l4-7a2 2 0 0 1 3 2l-1 4h5a2 2 0 0 1 2 2.3l-1.2 6A2 2 0 0 1 16.8 20H7" /></symbol>
+      <symbol id="i-repeat" viewBox="0 0 24 24"><path d="M17 2l3 3-3 3M4 11V9a4 4 0 0 1 4-4h12M7 22l-3-3 3-3M20 13v2a4 4 0 0 1-4 4H4" /></symbol>
+      <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14" /></symbol>
+    </svg>
+
+    <header class="site-header">
+      <div class="wrap">
+        <a class="logo" href="./" aria-label="Just Shipped home"><b>&gt;</b> justshipped<b class="cursor">_</b></a>
+        <nav class="nav" aria-label="Main">
+          <a href="#how">How it works</a>
+          <a href="#brand">Your brand</a>
+          <a href="#bundle">What it makes</a>
+          <a href="#faq">FAQ</a>
+          <a href="docs/">Docs</a>
+          <a class="gh" href="https://github.com/cwaits6/justshipped"
+            ><svg class="icon" aria-hidden="true"><use href="#i-gh" /></svg>GitHub</a
+          >
+        </nav>
+      </div>
+    </header>
+
+    <main id="main">
+      <section class="hero" aria-labelledby="hero-title">
+        <div class="aurora" aria-hidden="true"><i></i><i></i><i></i></div>
+        <div class="wrap">
+          <div class="hero-copy">
+            <p class="badge"><span>Open source</span>Apache 2.0 · bring your own AI key, or none</p>
+            <h1 id="hero-title">Release notes nobody has to write.</h1>
+            <p class="lede">
+              Tag a release and Just Shipped drafts the whole announcement: a plain-language changelog, a post for
+              every channel, App Store and Play text, and images drawn in your own brand. You review it all before
+              anything goes public.
+            </p>
+            <div class="cmd">
+              <code><span class="prompt" aria-hidden="true">$</span>npx justshipped generate --dry-run --no-ai</code>
+              <button class="copy" type="button" data-copy="npx justshipped generate --dry-run --no-ai">
+                <svg class="icon idle" aria-hidden="true"><use href="#i-copy" /></svg>
+                <svg class="icon done" aria-hidden="true"><use href="#i-check" /></svg>
+                <span class="idle">Copy</span><span class="done">Copied</span>
+              </button>
+            </div>
+            <p class="fine">No key, no config, and it writes nothing. Needs Node 22 and a git tag.</p>
+            <p class="more">
+              <a href="https://github.com/cwaits6/justshipped">Read the source on GitHub <svg class="icon" aria-hidden="true"><use href="#i-arrow" /></svg></a>
+              <a href="#where">Add it to your CI <svg class="icon" aria-hidden="true"><use href="#i-arrow" /></svg></a>
+            </p>
+          </div>
+
+          <div class="stage" data-stage>
+            <p class="example-tag">Example output. Pebble is a made-up app.</p>
+            <div class="scene" role="img" aria-label="Example launch kit for Pebble, a made-up habit tracker: its brand kit next to an Instagram post, a LinkedIn post and the App Store update screen on a phone, all drafted from one release.">
+              <div class="kit shine" style="--d: 0ms; --z: 10px">
+                <p class="mark">Pebble<span>.</span></p>
+                <div class="swatches">
+                  <span class="swatch" style="background: #1f2a30; color: #f7f3ea">#1f2a30</span>
+                  <span class="swatch" style="background: #f7f3ea; color: #1f2a30; box-shadow: inset 0 0 0 1px #e4dccb">#f7f3ea</span>
+                  <span class="swatch" style="background: #f2b84b; color: #1f2a30">#f2b84b</span>
+                </div>
+                <p class="type"><b>JetBrains Mono</b><span>Inter</span></p>
+                <p class="kit-label">Brand kit, read from Pebble's repository</p>
+              </div>
+
+              <figure class="post p-linkedin shine" style="--d: 220ms; --z: 30px">
+                <div class="post-head">
+                  <span class="avatar" aria-hidden="true">P</span>
+                  <div><b>Pebble</b><small>Habit tracker · Draft</small></div>
+                </div>
+                <p>Pebble 2.0.0 is out, and showing up every day now counts for more. Streak levels: keep a habit going and it levels up.</p>
+                <img src="assets/img/pebble/streak-card-linkedin.webp" width="1200" height="627" alt="" />
+                <div class="post-actions" aria-hidden="true">
+                  <span><svg class="icon" aria-hidden="true"><use href="#i-thumb" /></svg>Like</span>
+                  <span><svg class="icon" aria-hidden="true"><use href="#i-bubble" /></svg>Comment</span>
+                  <span><svg class="icon" aria-hidden="true"><use href="#i-repeat" /></svg>Repost</span>
+                  <span><svg class="icon" aria-hidden="true"><use href="#i-send" /></svg>Send</span>
+                </div>
+                <figcaption>LinkedIn</figcaption>
+              </figure>
+
+              <figure class="post p-insta shine" style="--d: 380ms; --z: 70px">
+                <div class="post-head">
+                  <span class="avatar ring" aria-hidden="true">P</span>
+                  <div><b>pebble</b><small>Draft</small></div>
+                </div>
+                <img src="assets/img/pebble/streak-card-instagram.webp" width="1080" height="1350" alt="" />
+                <div class="post-actions" aria-hidden="true">
+                  <span><svg class="icon" aria-hidden="true"><use href="#i-heart" /></svg></span>
+                  <span><svg class="icon" aria-hidden="true"><use href="#i-bubble" /></svg></span>
+                  <span><svg class="icon" aria-hidden="true"><use href="#i-send" /></svg></span>
+                </div>
+                <p><b>pebble</b> Keep a habit going and it levels up. Streak levels are here in 2.0.0.</p>
+                <figcaption>Instagram</figcaption>
+              </figure>
+
+              <figure class="phone shine" style="--d: 540ms; --z: 110px">
+                <div class="screen">
+                  <span class="island" aria-hidden="true"></span>
+                  <div class="app-row">
+                    <span class="appicon" aria-hidden="true"><i></i></span>
+                    <div><b>Pebble</b><small>Habit tracker</small></div>
+                    <span class="update">Update</span>
+                  </div>
+                  <p class="wn">What's New</p>
+                  <p class="ver">Version 2.0.0</p>
+                  <ul>
+                    <li>Streak levels: keep a habit going and it levels up. Your habit points became levels.</li>
+                    <li>Notes on check-ins: add a short note when you check in.</li>
+                    <li>Small fixes and polish.</li>
+                    <li>Security improvements.</li>
+                  </ul>
+                </div>
+                <figcaption>App Store</figcaption>
+              </figure>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="works" aria-labelledby="works-title">
+        <div class="wrap">
+          <h2 id="works-title" class="works-title">Fits the tools you already release with</h2>
+          <div class="marquee">
+            <ul>
+              <li>GitHub</li><li>GitLab</li><li>Gitea</li><li>Forgejo</li><li>Jira</li><li>Linear</li><li>Shortcut</li><li>Sentry</li><li>PostHog</li>
+              <li>release-please</li><li>Changesets</li><li>semantic-release</li>
+              <li>Anthropic</li><li>OpenAI</li><li>Google</li><li>OpenRouter</li><li>Ollama</li><li>Claude Code</li><li>Codex</li>
+              <li>Buffer</li><li>Typefully</li><li>Postiz</li><li>Publer</li><li>Mixpost</li><li>Ghost</li><li>WordPress</li><li>dev.to</li><li>Hashnode</li><li>Mailchimp</li><li>Loops</li><li>Resend</li>
+            </ul>
+          </div>
+        </div>
+      </section>
+
+      <section class="section problem" aria-labelledby="problem-title">
+        <div class="wrap">
+          <h2 id="problem-title">You shipped. Now someone has to tell people.</h2>
+          <div class="problem-grid">
+            <p class="problem-lede">
+              The release is the easy part. Then comes the changelog nobody outside the team can read, the launch
+              post that slips to next week, and an App Store box that says "Bug fixes and improvements" for the
+              fourth time in a row. Just Shipped does that part for you, from the work you already wrote down.
+            </p>
+            <ul class="before-after">
+              <li><s>fix(deps): bump date-fns to v4.1.1</s><span>Left out. Nobody using the app will notice it.</span></li>
+              <li><s>feat!: replace habit points with streak levels</s><span>Streak levels: keep a habit going and it levels up.</span></li>
+              <li><s>Bug fixes and improvements.</s><span>Notes on check-ins: add a short note when you check in.</span></li>
+            </ul>
+          </div>
+        </div>
+      </section>
+
+      <section class="section" id="how" aria-labelledby="how-title">
+        <div class="wrap">
+          <div class="section-head">
+            <h2 id="how-title">From tag to launch kit in one run.</h2>
+            <p>Four steps, each one you can see and change. Rules run before any AI, and the AI is optional.</p>
+          </div>
+          <ol class="steps">
+            <li>
+              <h3>Collect</h3>
+              <p>Reads the commits between two tags, plus pull requests and tickets from your git host and tracker.</p>
+              <code>git · GitHub · Linear · Jira</code>
+            </li>
+            <li>
+              <h3>Sort</h3>
+              <p>Decides who each change is for: the public, the security line, or nobody. Every decision gets a reason.</p>
+              <code>rules first, then AI</code>
+            </li>
+            <li>
+              <h3>Write</h3>
+              <p>Writes each piece for its channel and its length limit, in your voice, and draws an image for every post.</p>
+              <code>changelog · posts · store · images</code>
+            </li>
+            <li>
+              <h3>Review</h3>
+              <p>Puts it all in one folder for a person to check, edit and approve. Scheduler targets only get drafts.</p>
+              <code>releases/2.0.0/</code>
+            </li>
+          </ol>
+
+          <h3 class="ledger-title">Every change, sorted and explained</h3>
+          <ol class="ledger" data-ledger>
+            <li class="pub">
+              <p class="line" data-set="Streak levels: keep a habit going and it levels up.">feat!: replace habit points with streak levels</p>
+              <span class="chip is-public">Public · New</span>
+              <p class="why"><b>ai</b>People who use Pebble can notice this change.</p>
+            </li>
+            <li class="pub">
+              <p class="line" data-set="Notes on check-ins: add a short note when you check in.">feat: add notes to check-ins</p>
+              <span class="chip is-public">Public · New</span>
+              <p class="why"><b>ai</b>People who use Pebble can notice this change.</p>
+            </li>
+            <li class="pub">
+              <p class="line" data-set="Security improvements.">fix(auth): patch invite link bypass</p>
+              <span class="chip is-security">Security line</span>
+              <p class="why"><b>rule</b>It references a CVE, so it is folded into the security line.</p>
+            </li>
+            <li>
+              <p class="line">fix(deps): update dependency date-fns to v4.1.1</p>
+              <span class="chip">Left out</span>
+              <p class="why"><b>rule</b>Its author is configured as internal.</p>
+            </li>
+            <li>
+              <p class="line">chore(deps): update actions/checkout action to v5</p>
+              <span class="chip">Left out</span>
+              <p class="why"><b>rule</b>Its commit type is configured as internal.</p>
+            </li>
+            <li>
+              <p class="line">chore(deps): update dependency vitest to v5.1.3</p>
+              <span class="chip">Left out</span>
+              <p class="why"><b>rule</b>Its commit type is configured as internal.</p>
+            </li>
+            <li>
+              <p class="line">ci: cache dependencies in workflows</p>
+              <span class="chip">Left out</span>
+              <p class="why"><b>rule</b>Its commit type is configured as internal.</p>
+            </li>
+            <li>
+              <p class="line">test: cover check-ins on leap days</p>
+              <span class="chip">Left out</span>
+              <p class="why"><b>rule</b>Its commit type is configured as internal.</p>
+            </li>
+          </ol>
+          <p class="ledger-foot">
+            <span>Pebble v2.0.0: 8 changes, 3 for the public. Made-up example app.</span>
+            <span>Security fixes are folded into one line, and their details never reach the model.</span>
+          </p>
+
+          <div class="try" data-try hidden>
+            <div class="try-head">
+              <h3>Try the rules</h3>
+              <p>
+                Just Shipped's default rules, running in your browser. Type a commit title or pick one, add labels,
+                and see what decides it and why.
+              </p>
+            </div>
+            <div class="try-grid">
+              <div class="try-form">
+                <label class="try-field" for="try-title">
+                  <span>Commit title</span>
+                  <input id="try-title" type="text" value="feat: add notes to check-ins" spellcheck="false" autocomplete="off" />
+                </label>
+                <div class="try-examples">
+                  <button type="button" data-example="feat!: replace habit points with streak levels">feat!</button>
+                  <button type="button" data-example="fix: streak resets at midnight in some time zones">fix</button>
+                  <button type="button" data-example="chore(deps): update dependency vitest to v5.1.3">chore</button>
+                  <button type="button" data-example="fix(auth): patch invite link bypass (CVE-2026-31337)">CVE</button>
+                  <button type="button" data-example="perf: open the app twice as fast">perf</button>
+                </div>
+                <fieldset class="try-labels">
+                  <legend>Labels</legend>
+                  <label><input type="checkbox" value="release:public" /> release:public</label>
+                  <label><input type="checkbox" value="release:skip" /> release:skip</label>
+                  <label><input type="checkbox" value="release:embargo" /> release:embargo</label>
+                  <label><input type="checkbox" value="security" /> security</label>
+                </fieldset>
+                <label class="try-field" for="try-author">
+                  <span>Author</span>
+                  <select id="try-author">
+                    <option value="">A person on the team</option>
+                    <option>renovate[bot]</option>
+                    <option>dependabot[bot]</option>
+                  </select>
+                </label>
+              </div>
+              <output class="try-out" for="try-title try-author" aria-live="polite">
+                <span class="chip" data-out-chip>Public · New</span>
+                <p class="try-reason" data-out-reason></p>
+                <p class="try-by" data-out-by></p>
+                <p class="try-next" data-out-next></p>
+                <div class="try-trace">
+                  <p>Checks, in order. The first match decides.</p>
+                  <ol data-out-trace></ol>
+                </div>
+              </output>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="section brand" id="brand" aria-labelledby="brand-title">
+        <div class="wrap">
+          <div class="brand-grid">
+            <div class="brand-copy">
+              <h2 id="brand-title">On your brand, not ours.</h2>
+              <p>
+                <code>justshipped brand</code> finds your logo, colors and fonts in the repository and saves them to
+                the config. Every image after that is drawn in them, one per channel, at the size each platform
+                wants.
+              </p>
+              <p>
+                The templates are plain TSX you can change. The Just Shipped name never appears on what it makes
+                unless you turn the credit on.
+              </p>
+              <div class="term small">
+                <div class="term-bar"><i></i><i></i><i></i><span>~/pebble</span></div>
+<pre><span class="p">$</span>&nbsp;<span class="k">npx justshipped brand --write</span>
+<span class="c">logo    public/icon.svg</span>
+<span class="c">colors  ink #1f2a30 · paper #f7f3ea · accent #f2b84b</span>
+<span class="c">fonts   JetBrains Mono · Inter</span>
+<span class="p">✓</span> saved to justshipped.config.yaml</pre>
+              </div>
+              <p class="note">Illustration of a run on the made-up Pebble app.</p>
+            </div>
+            <div class="mosaic">
+              <div class="m-col">
+              <figure class="m-insta shine"><img src="assets/img/pebble/streak-card-instagram.webp" width="1080" height="1350" alt="Instagram card for Pebble 2.0.0" loading="lazy" /><figcaption>Instagram · 1080×1350</figcaption></figure>
+              <div class="m-kit">
+                <p class="mark">Pebble<span>.</span></p>
+                <div class="swatches">
+                  <span class="swatch" style="background: #1f2a30; color: #f7f3ea">ink</span>
+                  <span class="swatch" style="background: #f7f3ea; color: #1f2a30; box-shadow: inset 0 0 0 1px #e4dccb">paper</span>
+                  <span class="swatch" style="background: #f2b84b; color: #1f2a30">accent</span>
+                </div>
+                <p class="type"><b>JetBrains Mono</b><span>Inter</span></p>
+              </div>
+              </div>
+              <div class="m-col">
+              <figure class="m-ph shine"><img src="assets/img/pebble/streak-card-producthunt.webp" width="1270" height="760" alt="Product Hunt gallery card for Pebble 2.0.0" loading="lazy" /><figcaption>Product Hunt · 1270×760</figcaption></figure>
+              <figure class="m-li shine"><img src="assets/img/pebble/streak-card-linkedin.webp" width="1200" height="627" alt="LinkedIn card for Pebble 2.0.0" loading="lazy" /><figcaption>LinkedIn · 1200×627</figcaption></figure>
+              <figure class="m-nl shine"><img src="assets/img/pebble/streak-card-newsletter.webp" width="1200" height="600" alt="Newsletter header for Pebble 2.0.0" loading="lazy" /><figcaption>Newsletter · 1200×600</figcaption></figure>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="section" id="bundle" aria-labelledby="bundle-title">
+        <div class="wrap">
+          <div class="section-head">
+            <h2 id="bundle-title">One folder. Every piece. Yours to edit.</h2>
+            <p>
+              Everything lands in a release bundle of plain files you can read, diff and commit. Edit any of them
+              and your edit is kept the next time it runs. This is the real bundle for the Pebble example.
+            </p>
+          </div>
+
+          <div class="bundle" data-bundle>
+            <div class="tree">
+              <h3>releases/2.0.0/</h3>
+              <div class="files" role="tablist" aria-label="Files in the bundle" aria-orientation="vertical">
+                <button type="button" role="tab" id="t-changelog" aria-controls="d-changelog" aria-selected="true">changelog.md</button>
+                <button type="button" role="tab" id="t-post" aria-controls="d-post" aria-selected="false" tabindex="-1">post.md</button>
+                <span class="dir" aria-hidden="true">social/</span>
+                <button type="button" role="tab" class="sub" id="t-linkedin" aria-controls="d-linkedin" aria-selected="false" tabindex="-1">linkedin.md</button>
+                <button type="button" role="tab" class="sub" id="t-bluesky" aria-controls="d-bluesky" aria-selected="false" tabindex="-1">bluesky.md</button>
+                <button type="button" role="tab" class="sub" id="t-mastodon" aria-controls="d-mastodon" aria-selected="false" tabindex="-1">mastodon.md</button>
+                <span class="dir" aria-hidden="true">store/</span>
+                <button type="button" role="tab" class="sub" id="t-appstore" aria-controls="d-appstore" aria-selected="false" tabindex="-1">app-store.txt</button>
+                <button type="button" role="tab" class="sub" id="t-play" aria-controls="d-play" aria-selected="false" tabindex="-1">play.txt</button>
+                <button type="button" role="tab" id="t-email" aria-controls="d-email" aria-selected="false" tabindex="-1">email.md</button>
+                <button type="button" role="tab" id="t-feed" aria-controls="d-feed" aria-selected="false" tabindex="-1">feed.xml</button>
+                <button type="button" role="tab" id="t-images" aria-controls="d-images" aria-selected="false" tabindex="-1">images/</button>
+                <button type="button" role="tab" id="t-release" aria-controls="d-release" aria-selected="false" tabindex="-1">release.json</button>
+              </div>
+            </div>
+            <div class="viewer">
+              <div class="viewer-bar">
+                <span data-viewer-name>releases/2.0.0/changelog.md</span>
+                <span class="example-tag">Example output. Pebble is a made-up app.</span>
+              </div>
+
+              <article class="doc text" id="d-changelog" role="tabpanel" aria-labelledby="t-changelog">
+                <h4>Pebble 2.0.0</h4>
+                <p class="meta">2026-05-04</p>
+                <h5>New</h5>
+                <ul>
+                  <li><b>Streak levels.</b> Keep a habit going and it levels up. Streak levels replace habit points, and the points you already earned became levels.</li>
+                  <li><b>Notes on check-ins.</b> Add a short note when you check in, so you remember how the day went.</li>
+                </ul>
+                <h5>Fixed</h5>
+                <ul>
+                  <li>Small fixes and polish.</li>
+                  <li>Security improvements.</li>
+                </ul>
+              </article>
+              <article class="doc text" id="d-post" role="tabpanel" aria-labelledby="t-post" hidden>
+                <h4>Pebble 2.0.0: streak levels</h4>
+                <p>Showing up every day now counts for more.</p>
+                <h5>Streak levels</h5>
+                <p>Keep a habit going and it levels up. Streak levels replace habit points, and the points you already earned became levels, so nothing is lost.</p>
+                <h5>Notes on check-ins</h5>
+                <p>Add a short note when you check in, so you remember how the day went.</p>
+                <p class="meta">Small fixes and polish. Security improvements.</p>
+              </article>
+              <article class="doc text" id="d-linkedin" role="tabpanel" aria-labelledby="t-linkedin" hidden>
+                <p>Pebble 2.0.0 is out, and showing up every day now counts for more.</p>
+                <p>Streak levels: keep a habit going and it levels up. Streak levels replace habit points, and the points you already earned became levels, so nothing is lost.</p>
+                <p>Notes on check-ins: add a short note when you check in, so you remember how the day went.</p>
+                <p>Update Pebble to try them today.</p>
+              </article>
+              <article class="doc text" id="d-bluesky" role="tabpanel" aria-labelledby="t-bluesky" hidden>
+                <p>Pebble 2.0.0 is here. Keep a habit going and it levels up: streak levels replace habit points. You can also add a note to any check-in.</p>
+                <p class="meta">Within Bluesky's 300-character limit.</p>
+              </article>
+              <article class="doc text" id="d-mastodon" role="tabpanel" aria-labelledby="t-mastodon" hidden>
+                <p>Pebble 2.0.0 is here. Keep a habit going and it levels up: streak levels replace habit points, and the points you earned became levels. You can also add a short note to any check-in.</p>
+              </article>
+              <article class="doc text" id="d-appstore" role="tabpanel" aria-labelledby="t-appstore" hidden>
+                <h5>What's New in Version 2.0.0</h5>
+                <p>Streak levels: keep a habit going and it levels up. Your habit points became levels.</p>
+                <p>Notes on check-ins: add a short note when you check in.</p>
+                <p>Small fixes and polish.</p>
+                <p>Security improvements.</p>
+              </article>
+              <article class="doc text" id="d-play" role="tabpanel" aria-labelledby="t-play" hidden>
+                <h5>What's new</h5>
+                <p>Streak levels: keep a habit going and it levels up.</p>
+                <p>Notes on check-ins.</p>
+                <p>Small fixes and polish.</p>
+                <p>Security improvements.</p>
+              </article>
+              <article class="doc text" id="d-email" role="tabpanel" aria-labelledby="t-email" hidden>
+                <h4>Pebble 2.0.0</h4>
+                <ul>
+                  <li><b>Streak levels.</b> Keep a habit going and it levels up.</li>
+                  <li><b>Notes on check-ins.</b> Add a short note when you check in.</li>
+                </ul>
+                <p>Small fixes and polish.</p>
+              </article>
+              <pre class="doc code" id="d-feed" role="tabpanel" aria-labelledby="t-feed" hidden>&lt;feed xmlns="http://www.w3.org/2005/Atom"&gt;
+  &lt;title&gt;Pebble&lt;/title&gt;
+  &lt;updated&gt;2026-05-04T00:00:00Z&lt;/updated&gt;
+  &lt;link rel="alternate" href="https://pebble.example.com"/&gt;
+  &lt;entry&gt;
+    &lt;title&gt;Pebble 2.0.0&lt;/title&gt;
+    &lt;content type="text"&gt;- Streak levels: Keep a habit going and it levels up.
+- Notes on check-ins: Add a short note when you check in.&lt;/content&gt;
+  &lt;/entry&gt;
+&lt;/feed&gt;</pre>
+              <div class="doc images" id="d-images" role="tabpanel" aria-labelledby="t-images" hidden>
+                <figure><img src="assets/img/pebble/streak-card-instagram.webp" width="1080" height="1350" alt="Instagram card: Streak levels, Pebble 2.0.0" loading="lazy" /><figcaption>instagram · 1080×1350</figcaption></figure>
+                <figure><img src="assets/img/pebble/streak-card-linkedin.webp" width="1200" height="627" alt="LinkedIn card: Streak levels" loading="lazy" /><figcaption>linkedin · 1200×627</figcaption></figure>
+                <figure><img src="assets/img/pebble/streak-card-producthunt.webp" width="1270" height="760" alt="Product Hunt gallery card: Streak levels" loading="lazy" /><figcaption>producthunt · 1270×760</figcaption></figure>
+                <figure><img src="assets/img/pebble/streak-card-bluesky.webp" width="1200" height="675" alt="Bluesky card: Streak levels" loading="lazy" /><figcaption>bluesky · 1200×675</figcaption></figure>
+                <figure><img src="assets/img/pebble/streak-card-newsletter.webp" width="1200" height="600" alt="Newsletter header: Streak levels" loading="lazy" /><figcaption>newsletter · 1200×600</figcaption></figure>
+              </div>
+              <pre class="doc code" id="d-release" role="tabpanel" aria-labelledby="t-release" hidden>{
+  "app": "Pebble",
+  "version": "2.0.0",
+  "changes": [
+    {
+      "title": "fix(auth): patch invite link bypass",
+      "classification": {
+        "audience": "public",
+        "kind": "fixed",
+        "decidedBy": "rule",
+        "reason": "It references a CVE or GHSA advisory, so it is folded into the security line."
+      }
+    },
+    …
+  ]
+}</pre>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="section" id="where" aria-labelledby="where-title">
+        <div class="wrap">
+          <div class="section-head">
+            <h2 id="where-title">Runs where you release.</h2>
+            <p>
+              The same command works on your laptop, in any CI, and behind a local web studio where a teammate can
+              polish the words and pick images.
+            </p>
+          </div>
+
+          <div class="where">
+            <div class="tabs" role="tablist" aria-label="Where it runs" data-tabs>
+              <button type="button" role="tab" id="w-cli" aria-controls="wp-cli" aria-selected="true">
+                <b>Terminal</b><span>Try it on any repo with a release tag.</span>
+              </button>
+              <button type="button" role="tab" id="w-ci" aria-controls="wp-ci" aria-selected="false" tabindex="-1">
+                <b>GitHub Actions</b><span>Notes on the release pull request, drafts when it ships.</span>
+              </button>
+              <button type="button" role="tab" id="w-studio" aria-controls="wp-studio" aria-selected="false" tabindex="-1">
+                <b>Studio and agents</b><span>A local web app, or your coding agent over MCP.</span>
+              </button>
+            </div>
+
+            <div>
+              <div class="term" id="wp-cli" role="tabpanel" aria-labelledby="w-cli">
+                <div class="term-bar"><i></i><i></i><i></i><span>~/pebble</span></div>
+<pre><span class="c"># See the latest release. No AI, no key, writes nothing.</span>
+<span class="p">$</span>&nbsp;<span class="k">npx justshipped generate --dry-run --no-ai</span>
+
+<span class="c"># Write the bundle to releases/&lt;version&gt;/</span>
+<span class="p">$</span>&nbsp;<span class="k">npx justshipped generate --no-ai</span>
+
+<span class="c"># Let a model write it, with your own key</span>
+<span class="p">$</span>&nbsp;<span class="k">ANTHROPIC_API_KEY=… npx justshipped generate</span></pre>
+              </div>
+              <div class="term" id="wp-ci" role="tabpanel" aria-labelledby="w-ci" hidden>
+                <div class="term-bar"><i></i><i></i><i></i><span>.github/workflows/release.yml</span></div>
+<pre class="yaml">- uses: actions/checkout@v7
+  with:
+    fetch-depth: 0
+- uses: cwaits6/justshipped@87687d585fef1f457b68c17be3c3a47e94e340cf # 0.2.0
+  with:
+    args: preview  <span class="c"># on a release PR; "ship" when it is published</span>
+  env:
+    ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}</pre>
+              </div>
+              <div class="term" id="wp-studio" role="tabpanel" aria-labelledby="w-studio" hidden>
+                <div class="term-bar"><i></i><i></i><i></i><span>~/pebble</span></div>
+<pre><span class="c"># Opens on 127.0.0.1. Nothing leaves your machine</span>
+<span class="c"># until you export or send drafts.</span>
+<span class="p">$</span>&nbsp;<span class="k">npx justshipped studio</span>
+
+<span class="c"># Or hand it to your coding agent over MCP.</span>
+<span class="c"># It can draft and refine, never publish.</span>
+<span class="p">$</span>&nbsp;<span class="k">npx justshipped mcp</span></pre>
+              </div>
+              <p class="providers">
+                <b>Your model, or none.</b> Anthropic, OpenAI, Google and OpenRouter keys; your Claude Code or Codex
+                subscription; a local model through Ollama; or rules only. After a run with a model, it prints the
+                tokens used and an estimated cost.
+              </p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="section" aria-labelledby="rules-title">
+        <div class="wrap">
+          <div class="section-head">
+            <h2 id="rules-title">A person decides. The tool drafts.</h2>
+            <p>Four promises the code keeps, so nothing goes public that you did not choose.</p>
+          </div>
+          <div class="rules">
+            <div>
+              <h3>It only drafts.</h3>
+              <p>Schedulers get drafts or needs-approval posts. Nothing is ever posted live or scheduled for you.</p>
+            </div>
+            <div>
+              <h3>Every decision has a reason.</h3>
+              <p>Rules run first, the AI second, and each change records who decided and why. Move anything with one edit.</p>
+            </div>
+            <div>
+              <h3>Your edits stay.</h3>
+              <p>Change a line in the changelog or a post and the next run keeps it, unless you ask for a fresh start.</p>
+            </div>
+            <div>
+              <h3>No account, no service.</h3>
+              <p>Open source under Apache 2.0. It runs on your machine or your CI, with your key or no key at all.</p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="section" id="faq" aria-labelledby="faq-title">
+        <div class="wrap faq-wrap">
+          <h2 id="faq-title">Questions</h2>
+          <div class="faq">
+            <details>
+              <summary>Will it post to my social accounts?<svg class="icon" aria-hidden="true"><use href="#i-plus" /></svg></summary>
+              <p>No. Scheduler targets only create drafts or posts waiting for approval. Nothing is ever posted or scheduled.</p>
+            </details>
+            <details>
+              <summary>Do I need an AI key?<svg class="icon" aria-hidden="true"><use href="#i-plus" /></svg></summary>
+              <p>No. Without a key you get rules-only output: a usable changelog built from your conventional commits. A model adds plain-language writing in your voice, the social posts and the longer post.</p>
+            </details>
+            <details>
+              <summary>Is my code sent to the model?<svg class="icon" aria-hidden="true"><use href="#i-plus" /></svg></summary>
+              <p>Not by default. Titles, bodies and paths are sent; diffs only if you turn on <code>model.send_diffs</code>. Security fixes are folded into one line and their details are never sent.</p>
+            </details>
+            <details>
+              <summary>Does it replace my changelog or my release tool?<svg class="icon" aria-hidden="true"><use href="#i-plus" /></svg></summary>
+              <p>No. release-please, Changesets and semantic-release keep doing what they do. Just Shipped reads their notes as background and writes the public-facing material beside them.</p>
+            </details>
+            <details>
+              <summary>I edited a file. Will the next run overwrite it?<svg class="icon" aria-hidden="true"><use href="#i-plus" /></svg></summary>
+              <p>No. Edited files are detected by hash and kept, and the run tells you which. <code>--fresh</code> discards edits.</p>
+            </details>
+            <details>
+              <summary>Which git hosts does it support?<svg class="icon" aria-hidden="true"><use href="#i-plus" /></svg></summary>
+              <p>GitHub, GitLab, Gitea and Forgejo, with tickets from Linear, Jira, Shortcut and GitHub Issues. The preview comment on release pull requests is GitHub only; elsewhere, use <code>generate</code> and <code>publish</code>.</p>
+            </details>
+            <details>
+              <summary>What does it cost?<svg class="icon" aria-hidden="true"><use href="#i-plus" /></svg></summary>
+              <p>The tool is free and open source. If you use a model, you pay your provider for the tokens; each run prints what it used and an estimate, and you can set a token budget.</p>
+            </details>
+          </div>
+        </div>
+      </section>
+
+      <section class="close" aria-labelledby="close-title">
+        <div class="aurora soft" aria-hidden="true"><i></i><i></i></div>
+        <div class="wrap">
+          <h2 id="close-title">Ship it. Then say so.</h2>
+          <p>Run it on your last release. It takes a minute and needs nothing but Node.</p>
+          <div class="cmd">
+            <code><span class="prompt" aria-hidden="true">$</span>npx justshipped generate --dry-run --no-ai</code>
+            <button class="copy" type="button" data-copy="npx justshipped generate --dry-run --no-ai">
+              <svg class="icon idle" aria-hidden="true"><use href="#i-copy" /></svg>
+              <svg class="icon done" aria-hidden="true"><use href="#i-check" /></svg>
+              <span class="idle">Copy</span><span class="done">Copied</span>
+            </button>
+          </div>
+          <p class="more">
+            <a href="https://github.com/cwaits6/justshipped">Star it on GitHub <svg class="icon" aria-hidden="true"><use href="#i-arrow" /></svg></a>
+            <a href="docs/">Read the docs <svg class="icon" aria-hidden="true"><use href="#i-arrow" /></svg></a>
+          </p>
+        </div>
+      </section>
+    </main>
+
+    <footer class="site-footer">
+      <div class="wrap">
+        <span>Just Shipped is open source under Apache 2.0.</span>
+        <nav aria-label="Footer">
+          <a href="docs/">Docs</a>
+          <a href="https://github.com/cwaits6/justshipped">GitHub</a>
+          <a href="https://www.npmjs.com/package/justshipped">npm</a>
+          <a href="https://github.com/cwaits6/justshipped/blob/main/CHANGELOG.md">Changelog</a>
+          <a href="https://codywaits.com">Made by Cody Waits</a>
+        </nav>
+      </div>
+    </footer>
+  </body>
+</html>

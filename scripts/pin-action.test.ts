@@ -78,7 +78,12 @@ describe("pinText outside uses lines", () => {
 describe("pinnedFiles", () => {
   it("covers every file that references the action", () => {
     const files = pinnedFiles();
-    for (const file of ["README.md", "docs/action.md", "examples/workflows/tag-push.yml"]) {
+    for (const file of [
+      "README.md",
+      "website/index.html",
+      "docs/action.md",
+      "examples/workflows/tag-push.yml",
+    ]) {
       expect(files).toContain(file);
     }
     for (const file of files) expect(readFileSync(file, "utf8")).not.toMatch(/justshipped@v\d/);
