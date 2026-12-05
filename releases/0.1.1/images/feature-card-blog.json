@@ -1,8 +1,8 @@
 {
   "template": "feature-card",
   "fields": {
-    "title": "Release files for every language",
-    "summary": "Each language you list in outputs.languages now gets its own files, with a translate step that checks your voice settings.",
+    "title": "Short video clips from your release images",
+    "summary": "Make vertical or square MP4s on your own machine with ffmpeg. Off by default.",
     "version": "0.1.1",
     "app": "Just Shipped",
     "variant": "poster",
@@ -16,41 +16,41 @@
     {
       "template": "feature-card",
       "fields": {
-        "title": "Release files for every language",
-        "summary": "Each language you list in outputs.languages now gets its own files, with a translate step that checks your voice settings.",
+        "title": "Short video clips from your release images",
+        "summary": "Make vertical or square MP4s on your own machine with ffmpeg. Off by default.",
         "version": "0.1.1",
         "app": "Just Shipped",
         "variant": "poster",
         "emphasis": "bold"
       },
-      "itemId": "item:pr:github:147"
+      "itemId": "item:pr:github:146"
     },
     {
       "template": "release-summary",
       "fields": {
         "title": "Just Shipped 0.1.1",
-        "summary": "Roundups, App Store and Google Play notes, and files for every language.",
+        "summary": "Release files in every language, plus monthly and quarterly roundups.",
         "version": "0.1.1",
         "app": "Just Shipped",
-        "item1": "Monthly and quarterly roundups",
-        "item2": "Outputs per language",
-        "item3": "Set release notes on a Google Play draft release",
+        "item1": "Outputs in every language",
+        "item2": "Short video clips from release images",
+        "item3": "Monthly and quarterly roundups",
         "variant": "cards",
         "emphasis": "quiet"
       },
-      "itemId": "item:pr:github:144"
+      "itemId": "item:pr:github:147"
     },
     {
       "template": "feature-card",
       "fields": {
-        "title": "Set Google Play release notes from your bundle",
-        "summary": "Fills in a draft release on a track. You still release it in Play Console.",
+        "title": "Monthly and quarterly roundups",
+        "summary": "Build a post, social text and email from your past reviewed releases.",
         "version": "0.1.1",
         "app": "Just Shipped",
         "variant": "panel",
         "emphasis": "bold"
       },
-      "itemId": "item:pr:github:142"
+      "itemId": "item:pr:github:144"
     }
   ]
 }

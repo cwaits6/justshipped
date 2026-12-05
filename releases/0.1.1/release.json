@@ -8,9 +8,9 @@
   ],
   "range": {
     "from": "0.1.0",
-    "to": "4f559bd13321e15a49a6c4be85b3c1190029a031"
+    "to": "fe235fee9e8e27ae77412fdd8bfbecae5d510a34"
   },
-  "generatedAt": "2026-12-05T07:30:20.641Z",
+  "generatedAt": "2026-12-05T07:35:38.514Z",
   "generator": {
     "name": "justshipped",
     "version": "0.2.0"
@@ -20,13 +20,13 @@
     "classify": "claude-haiku-5-5",
     "write": "claude-sonnet-5-5",
     "tokens": {
-      "input": 81422,
-      "output": 9059
+      "input": 86860,
+      "output": 8223
     }
   },
   "changes": [
     {
-      "id": "commit:e2e0fd5830cf35bf308f3b469d2807700a4cdffa",
+      "id": "commit:97f5ad8c85e78af24023289de8d5dadf67bb3f6f",
       "source": "git",
       "title": "chore: release 0.2.0",
       "labels": [],
@@ -57,6 +57,97 @@
         "embargoed": false,
         "excluded": false
       },
+      "folded": false
+    },
+    {
+      "id": "pr:github:146",
+      "source": "github",
+      "title": "feat(video-ffmpeg): short clips from release images and screenshots",
+      "body": "Closes #111\n\n<!-- kody-pr-summary:start -->\n## Summary\n\nAdds optional **short video clips** to the release bundle. A clip is a vertical (1080×1920) or square (1080×1080) MP4, made locally from still frames and the release's screenshots by a new `video` plugin kind. The first implementation, `ffmpeg`, uses a user-installed ffmpeg. There is no AI video model and no network access. The feature is off by default.\n\n## What's new\n\n### Configuration (`outputs.video`)\n- `enabled` (default `false`)\n- `shapes`: `vertical` and/or `square` (default both)\n- `max_seconds`: 15–60 (default 30)\n- `plugin` (default `ffmpeg`)\n- `settings`: the plugin's own settings, e.g. `ffmpeg_path` and `timeout_ms` (default 120 s)\n\n### SDK\n- New plugin kind `video`, with `VideoPlugin`, `VideoRequest`, `VideoFrame`, `VideoResult`, `VideoMotion` and `defineVideoPlugin`.\n- `ReleaseBundle.outputs.video` lists each clip as `{ path, sidecar, shape }`. A clip is listed even when its MP4 was not made.\n- The exec protocol still excludes this kind: video plugins are first-party only, like image plugins.\n\n### Clip planning and making (core, `generate/video.ts`)\n- Each clip contains, in order:\n  - a title frame\n  - up to five items ranked by importance, as many as fit in `max_seconds`, each followed by its screenshot when there is one\n  - an outro frame\n- Clips shorter than 15 s have their frames held longer, evenly.\n- New satori templates `clip-title`, `clip-item` and `clip-outro` draw the frames responsively in brand colors. Frames are written as `video/frames/<shape>-<nn>.png`, each with its own sidecar.\n- Each clip has a sidecar, `video/release-<shape>.json`, listing its frames, their durations and their motion. Because it is a generated text file, a person's edits are kept on regeneration.\n- Sidecars are validated:\n  - frame paths must be clip frames or `images/screenshot-<n>.png`\n  - frames are read inside the bundle, never through symlinks\n  - frames must be PNGs\n  - size and frame rate must match the shape\n- Failures never fail the run:\n  - A missing or misconfigured plugin, or the first compose failure, gives a single warning (`No clip was made: …`) and no further attempts.\n  - The bundle is still written with sidecars and frames.\n- `renderBundle` (used by `render` and `ship`) redraws frames from their sidecars, then remakes each listed clip when video is on. The bundle branch carries only the sidecars.\n\n### ffmpeg plugin (`plugins/video-ffmpeg`)\n- Builds a fixed argv and filter graph: scale/pad on the background color, `zoompan` slow zoom, `xfade` crossfades of at most 500 ms or `concat` cuts, libx264, yuv420p, `+faststart`, no audio.\n- Every input is validated before use: even sizes up to 4096, integer fps from 1 to 60, 1–40 frames of 200 ms–60 s, known motion, `#rrggbb` color, PNG bytes. No collected or model text reaches argv.\n- Runs ffmpeg without a shell, with a minimal environment, in a private temp folder of numbered frames. The folder is removed afterwards.\n- Kills the process group on timeout or abort.\n- A missing binary raises `VideoUnavailableError` with install instructions.\n\n### CLI\n- `VIDEOS` is added to the registry. `generate`, the release flow commands, `render` and `ship` pass video plugins through.\n- `plugins` lists video plugins and flags an unknown `outputs.video.plugin`.\n- `doctor` probes `ffmpeg -version` when video is enabled. A missing ffmpeg is reported as a warning, not a failure.\n- The `render` help text mentions clips.\n\n### Studio\n- `.mp4` files are served as `video/mp4`.\n- A new **Short videos** card in the kit plays each clip that was made (identified by having a file hash) and offers download links.\n- When no clip was made, the card shows \"Not made yet: needs ffmpeg on this machine\".\n\n### Docs and CI\n- Updated `docs/config.md`, `docs/outputs.md` (new *Short videos* section), `docs/plugins.md`, `docs/decisions.md` and `CONTEXT.md` (new **Clip** term), and added a plugin README.\n- New `video-clip` CI job: installs ffmpeg, builds a real clip from tiny frames and checks it with ffprobe. Unit tests use a fake ffmpeg script that records its argv.\n\n## Known issues from review\n- **High:** Studio regenerate goes through the pipeline without passing any video plugins (`options.videos ?? []`). With video enabled, regenerating from the studio therefore warns that the plugin is unavailable and the MP4s drop out of the bundle.\n- **Medium:** The `doctor` ffmpeg probe runs `ffmpeg_path` as given, so a relative path resolves against the process's working directory. The plugin itself resolves it against the repository, so `doctor` can disagree with an actual run.\n<!-- kody-pr-summary:end -->",
+      "url": "https://github.com/cwaits6/justshipped/pull/146",
+      "labels": [],
+      "paths": [
+        ".github/workflows/ci.yml",
+        "CONTEXT.md",
+        "bun.lock",
+        "docs/config.md",
+        "docs/decisions.md",
+        "docs/outputs.md",
+        "docs/plugins.md",
+        "packages/cli/package.json",
+        "packages/cli/src/doctor.test.ts",
+        "packages/cli/src/doctor.ts",
+        "packages/cli/src/flow.ts",
+        "packages/cli/src/generate.test.ts",
+        "packages/cli/src/generate.ts",
+        "packages/cli/src/mcp.test.ts",
+        "packages/cli/src/plugins.test.ts",
+        "packages/cli/src/plugins.ts",
+        "packages/cli/src/registry.test.ts",
+        "packages/cli/src/registry.ts",
+        "packages/cli/src/render.ts",
+        "packages/cli/src/studio.test.ts",
+        "packages/core/src/generate/index.ts",
+        "packages/core/src/generate/pipeline.ts",
+        "packages/core/src/generate/preview.ts",
+        "packages/core/src/generate/ship.ts",
+        "packages/core/src/generate/video.test.ts",
+        "packages/core/src/generate/video.ts",
+        "packages/core/src/generate/visuals.ts",
+        "packages/core/src/plugins/exec.ts",
+        "packages/sdk/schemas/config.schema.json",
+        "packages/sdk/schemas/release.schema.json",
+        "packages/sdk/schemas/webhook-payload.schema.json",
+        "packages/sdk/src/plugin.ts",
+        "packages/sdk/src/schemas/config.ts",
+        "packages/sdk/src/schemas/release.ts",
+        "packages/studio-server/src/regenerate-images.test.ts",
+        "packages/studio-server/src/regenerate.ts",
+        "packages/studio-server/src/static.ts",
+        "packages/studio-server/src/studio.ts",
+        "packages/studio-ui/src/app.css",
+        "packages/studio-ui/src/icons.tsx",
+        "packages/studio-ui/src/kit/KitScreen.test.tsx",
+        "packages/studio-ui/src/kit/KitScreen.tsx",
+        "packages/studio-ui/src/kit/Previews.tsx",
+        "packages/studio-ui/src/kit/pieces.ts",
+        "plugins/renderer-satori/src/assets.generated.ts",
+        "plugins/renderer-satori/src/index.test.ts",
+        "plugins/renderer-satori/templates/clip-item.tsx",
+        "plugins/renderer-satori/templates/clip-outro.tsx",
+        "plugins/renderer-satori/templates/clip-title.tsx",
+        "plugins/video-ffmpeg/README.md",
+        "plugins/video-ffmpeg/package.json",
+        "plugins/video-ffmpeg/src/args.ts",
+        "plugins/video-ffmpeg/src/e2e/clip.e2e.ts",
+        "plugins/video-ffmpeg/src/e2e/vitest.config.ts",
+        "plugins/video-ffmpeg/src/index.test.ts",
+        "plugins/video-ffmpeg/src/index.ts",
+        "plugins/video-ffmpeg/src/run.ts"
+      ],
+      "author": "cwaits6",
+      "type": "feat",
+      "scope": "video-ffmpeg",
+      "breaking": false,
+      "linked": [
+        "commit:d050b64600da786336602d9d4d65784924b39262",
+        "issue:github:111"
+      ],
+      "hints": {
+        "prNumbers": [],
+        "ticketRefs": []
+      },
+      "classification": {
+        "audience": "public",
+        "kind": "new",
+        "importance": 5,
+        "decidedBy": "ai",
+        "reason": "Adds optional short MP4 video clips to release bundles, made locally with a user-installed ffmpeg and off by default.",
+        "security": false,
+        "embargoed": false,
+        "excluded": false
+      },
+      "itemId": "item:pr:github:146",
       "folded": false
     },
     {
@@ -128,7 +219,7 @@
         "kind": "new",
         "importance": 5,
         "decidedBy": "ai",
-        "reason": "Release outputs can now be written in every listed language, not just the first, with translated files, feeds and store text.",
+        "reason": "Writes every release output in each language listed in outputs.languages, with translation, per-language feeds and store locales.",
         "security": false,
         "embargoed": false,
         "excluded": false
@@ -184,7 +275,7 @@
         "kind": "new",
         "importance": 4,
         "decidedBy": "ai",
-        "reason": "A new roundup command builds monthly, quarterly or custom-range notes from existing release bundles and can publish them.",
+        "reason": "Adds a roundup command that builds monthly, quarterly or date-range notes from reviewed release bundles.",
         "security": false,
         "embargoed": false,
         "excluded": false
@@ -241,7 +332,7 @@
         "kind": "new",
         "importance": 4,
         "decidedBy": "ai",
-        "reason": "A new play target sets release notes on a Google Play draft release without ever rolling it out.",
+        "reason": "Adds a play target that sets release notes on a Google Play draft release without rolling it out.",
         "security": false,
         "embargoed": false,
         "excluded": false
@@ -318,7 +409,7 @@
         "kind": "new",
         "importance": 3,
         "decidedBy": "ai",
-        "reason": "A new init option writes an agent skill that teaches Claude Code and Codex how to run the tool safely.",
+        "reason": "Adds an agent skill for Claude Code and Codex and an init option that writes it into a project.",
         "security": false,
         "embargoed": false,
         "excluded": false
@@ -401,7 +492,7 @@
         "kind": "new",
         "importance": 4,
         "decidedBy": "ai",
-        "reason": "The tool can now learn a voice profile from the owner's past edits and use it in model prompts, with a new voice learn command.",
+        "reason": "Adds a voice profile that is written by hand or learned from past edits and added to model prompts.",
         "security": false,
         "embargoed": false,
         "excluded": false
@@ -479,7 +570,7 @@
         "kind": "new",
         "importance": 4,
         "decidedBy": "ai",
-        "reason": "A new local MCP server lets coding agents check setup, generate releases and edit files, but it cannot publish.",
+        "reason": "Adds justshipped mcp, a local MCP server that lets coding agents generate and edit bundles but never publish.",
         "security": false,
         "embargoed": false,
         "excluded": false
@@ -535,7 +626,7 @@
         "kind": "new",
         "importance": 4,
         "decidedBy": "ai",
-        "reason": "A new app-store target sets the What's New text on an editable App Store Connect version without submitting it for review.",
+        "reason": "Adds an app-store target that sets What's New text on an editable App Store Connect version without submitting it.",
         "security": false,
         "embargoed": false,
         "excluded": false
@@ -590,7 +681,7 @@
         "kind": "improved",
         "importance": 3,
         "decidedBy": "ai",
-        "reason": "The bundle branch now keeps backdrop pictures, so previews and ships from the branch draw images with their backgrounds.",
+        "reason": "The bundle branch now carries picture backdrops so ship from the branch draws images with their backdrops.",
         "security": false,
         "embargoed": false,
         "excluded": false
@@ -637,7 +728,7 @@
         "kind": "improved",
         "importance": 3,
         "decidedBy": "ai",
-        "reason": "Regenerate all in the studio now redraws images as well as text, using the same renderer as generate.",
+        "reason": "Regenerate all in the studio now redraws images as well as text, with a confirmation before rewriting.",
         "security": false,
         "embargoed": false,
         "excluded": false
@@ -676,7 +767,7 @@
         "kind": "fixed",
         "importance": 3,
         "decidedBy": "ai",
-        "reason": "The codex provider no longer reads the user's global AGENTS.md into release-writing runs, because each run uses a private Codex home.",
+        "reason": "The codex provider no longer loads the user's global AGENTS.md into release-writing runs by using a private temporary Codex home.",
         "security": false,
         "embargoed": false,
         "excluded": false
@@ -719,9 +810,9 @@
       "classification": {
         "audience": "public",
         "kind": "fixed",
-        "importance": 2,
+        "importance": 3,
         "decidedBy": "ai",
-        "reason": "Contributors are now thanked once, and the generic and security lines sit under the Fixed section instead of as loose sentences.",
+        "reason": "Contributors are now thanked once, and the generic and security lines sit under the Fixed section.",
         "security": false,
         "embargoed": false,
         "excluded": false
@@ -865,7 +956,7 @@
         "kind": "fixed",
         "importance": 1,
         "decidedBy": "ai",
-        "reason": "The pin-action script now removes moving-reference comments above the pinned action line so they stay accurate.",
+        "reason": "The pin script now removes moving-reference comments above the pinned action line so they stay accurate.",
         "security": false,
         "embargoed": false,
         "excluded": false
@@ -894,16 +985,15 @@
         "ticketRefs": []
       },
       "classification": {
-        "audience": "public",
+        "audience": "internal",
         "kind": "fixed",
         "importance": 3,
         "decidedBy": "ai",
-        "reason": "The published npm package keeps its justshipped command, so npx justshipped works again.",
+        "reason": "Keeps the justshipped bin entry in the npm manifest so npx justshipped works after publishing.",
         "security": false,
         "embargoed": false,
         "excluded": false
       },
-      "itemId": "item:pr:github:100",
       "folded": false
     },
     {
@@ -942,6 +1032,97 @@
         "security": false,
         "embargoed": false,
         "excluded": false
+      },
+      "folded": false
+    },
+    {
+      "id": "commit:d050b64600da786336602d9d4d65784924b39262",
+      "source": "git",
+      "title": "feat(video-ffmpeg): short clips from release images and screenshots (#146)",
+      "body": "Closes #111\n\n<!-- kody-pr-summary:start -->\n## Summary\n\nAdds optional **short video clips** to the release bundle. A clip is a\nvertical (1080×1920) or square (1080×1080) MP4, made locally from still\nframes and the release's screenshots by a new `video` plugin kind. The\nfirst implementation, `ffmpeg`, uses a user-installed ffmpeg. There is\nno AI video model and no network access. The feature is off by default.\n\n## What's new\n\n### Configuration (`outputs.video`)\n- `enabled` (default `false`)\n- `shapes`: `vertical` and/or `square` (default both)\n- `max_seconds`: 15–60 (default 30)\n- `plugin` (default `ffmpeg`)\n- `settings`: the plugin's own settings, e.g. `ffmpeg_path` and\n`timeout_ms` (default 120 s)\n\n### SDK\n- New plugin kind `video`, with `VideoPlugin`, `VideoRequest`,\n`VideoFrame`, `VideoResult`, `VideoMotion` and `defineVideoPlugin`.\n- `ReleaseBundle.outputs.video` lists each clip as `{ path, sidecar,\nshape }`. A clip is listed even when its MP4 was not made.\n- The exec protocol still excludes this kind: video plugins are\nfirst-party only, like image plugins.\n\n### Clip planning and making (core, `generate/video.ts`)\n- Each clip contains, in order:\n  - a title frame\n- up to five items ranked by importance, as many as fit in\n`max_seconds`, each followed by its screenshot when there is one\n  - an outro frame\n- Clips shorter than 15 s have their frames held longer, evenly.\n- New satori templates `clip-title`, `clip-item` and `clip-outro` draw\nthe frames responsively in brand colors. Frames are written as\n`video/frames/<shape>-<nn>.png`, each with its own sidecar.\n- Each clip has a sidecar, `video/release-<shape>.json`, listing its\nframes, their durations and their motion. Because it is a generated text\nfile, a person's edits are kept on regeneration.\n- Sidecars are validated:\n  - frame paths must be clip frames or `images/screenshot-<n>.png`\n  - frames are read inside the bundle, never through symlinks\n  - frames must be PNGs\n  - size and frame rate must match the shape\n- Failures never fail the run:\n- A missing or misconfigured plugin, or the first compose failure, gives\na single warning (`No clip was made: …`) and no further attempts.\n  - The bundle is still written with sidecars and frames.\n- `renderBundle` (used by `render` and `ship`) redraws frames from their\nsidecars, then remakes each listed clip when video is on. The bundle\nbranch carries only the sidecars.\n\n### ffmpeg plugin (`plugins/video-ffmpeg`)\n- Builds a fixed argv and filter graph: scale/pad on the background\ncolor, `zoompan` slow zoom, `xfade` crossfades of at most 500 ms or\n`concat` cuts, libx264, yuv420p, `+faststart`, no audio.\n- Every input is validated before use: even sizes up to 4096, integer\nfps from 1 to 60, 1–40 frames of 200 ms–60 s, known motion, `#rrggbb`\ncolor, PNG bytes. No collected or model text reaches argv.\n- Runs ffmpeg without a shell, with a minimal environment, in a private\ntemp folder of numbered frames. The folder is removed afterwards.\n- Kills the process group on timeout or abort.\n- A missing binary raises `VideoUnavailableError` with install\ninstructions.\n\n### CLI\n- `VIDEOS` is added to the registry. `generate`, the release flow\ncommands, `render` and `ship` pass video plugins through.\n- `plugins` lists video plugins and flags an unknown\n`outputs.video.plugin`.\n- `doctor` probes `ffmpeg -version` when video is enabled. A missing\nffmpeg is reported as a warning, not a failure.\n- The `render` help text mentions clips.\n\n### Studio\n- `.mp4` files are served as `video/mp4`.\n- A new **Short videos** card in the kit plays each clip that was made\n(identified by having a file hash) and offers download links.\n- When no clip was made, the card shows \"Not made yet: needs ffmpeg on\nthis machine\".\n\n### Docs and CI\n- Updated `docs/config.md`, `docs/outputs.md` (new *Short videos*\nsection), `docs/plugins.md`, `docs/decisions.md` and `CONTEXT.md` (new\n**Clip** term), and added a plugin README.\n- New `video-clip` CI job: installs ffmpeg, builds a real clip from tiny\nframes and checks it with ffprobe. Unit tests use a fake ffmpeg script\nthat records its argv.\n\n## Known issues from review\n- **High:** Studio regenerate goes through the pipeline without passing\nany video plugins (`options.videos ?? []`). With video enabled,\nregenerating from the studio therefore warns that the plugin is\nunavailable and the MP4s drop out of the bundle.\n- **Medium:** The `doctor` ffmpeg probe runs `ffmpeg_path` as given, so\na relative path resolves against the process's working directory. The\nplugin itself resolves it against the repository, so `doctor` can\ndisagree with an actual run.\n<!-- kody-pr-summary:end -->",
+      "labels": [],
+      "paths": [
+        ".github/workflows/ci.yml",
+        "CONTEXT.md",
+        "bun.lock",
+        "docs/config.md",
+        "docs/decisions.md",
+        "docs/outputs.md",
+        "docs/plugins.md",
+        "packages/cli/package.json",
+        "packages/cli/src/doctor.test.ts",
+        "packages/cli/src/doctor.ts",
+        "packages/cli/src/flow.ts",
+        "packages/cli/src/generate.test.ts",
+        "packages/cli/src/generate.ts",
+        "packages/cli/src/mcp.test.ts",
+        "packages/cli/src/plugins.test.ts",
+        "packages/cli/src/plugins.ts",
+        "packages/cli/src/registry.test.ts",
+        "packages/cli/src/registry.ts",
+        "packages/cli/src/render.ts",
+        "packages/cli/src/studio.test.ts",
+        "packages/core/src/generate/index.ts",
+        "packages/core/src/generate/pipeline.ts",
+        "packages/core/src/generate/preview.ts",
+        "packages/core/src/generate/ship.ts",
+        "packages/core/src/generate/video.test.ts",
+        "packages/core/src/generate/video.ts",
+        "packages/core/src/generate/visuals.ts",
+        "packages/core/src/plugins/exec.ts",
+        "packages/sdk/schemas/config.schema.json",
+        "packages/sdk/schemas/release.schema.json",
+        "packages/sdk/schemas/webhook-payload.schema.json",
+        "packages/sdk/src/plugin.ts",
+        "packages/sdk/src/schemas/config.ts",
+        "packages/sdk/src/schemas/release.ts",
+        "packages/studio-server/src/regenerate-images.test.ts",
+        "packages/studio-server/src/regenerate.ts",
+        "packages/studio-server/src/static.ts",
+        "packages/studio-server/src/studio.ts",
+        "packages/studio-ui/src/app.css",
+        "packages/studio-ui/src/icons.tsx",
+        "packages/studio-ui/src/kit/KitScreen.test.tsx",
+        "packages/studio-ui/src/kit/KitScreen.tsx",
+        "packages/studio-ui/src/kit/Previews.tsx",
+        "packages/studio-ui/src/kit/pieces.ts",
+        "plugins/renderer-satori/src/assets.generated.ts",
+        "plugins/renderer-satori/src/index.test.ts",
+        "plugins/renderer-satori/templates/clip-item.tsx",
+        "plugins/renderer-satori/templates/clip-outro.tsx",
+        "plugins/renderer-satori/templates/clip-title.tsx",
+        "plugins/video-ffmpeg/README.md",
+        "plugins/video-ffmpeg/package.json",
+        "plugins/video-ffmpeg/src/args.ts",
+        "plugins/video-ffmpeg/src/e2e/clip.e2e.ts",
+        "plugins/video-ffmpeg/src/e2e/vitest.config.ts",
+        "plugins/video-ffmpeg/src/index.test.ts",
+        "plugins/video-ffmpeg/src/index.ts",
+        "plugins/video-ffmpeg/src/run.ts"
+      ],
+      "author": "Cody Waits",
+      "type": "feat",
+      "scope": "video-ffmpeg",
+      "breaking": false,
+      "linked": [
+        "pr:github:146"
+      ],
+      "hints": {
+        "prNumbers": [
+          146
+        ],
+        "ticketRefs": []
+      },
+      "classification": {
+        "audience": "internal",
+        "kind": "new",
+        "importance": 1,
+        "decidedBy": "rule",
+        "rule": "covered-by-pr",
+        "reason": "Covered by its pull request.",
+        "security": false,
+        "embargoed": false,
+        "excluded": true
       },
       "folded": false
     },
@@ -1844,9 +2025,20 @@
   ],
   "items": [
     {
+      "id": "item:pr:github:146",
+      "title": "Short video clips from release images",
+      "summary": "You can now make short MP4 clips, vertical or square, from the release's images and screenshots. They are made on your machine with your own ffmpeg, use no AI video model, and are off by default. Turn them on in the video part of the outputs settings.",
+      "kind": "new",
+      "importance": 5,
+      "audience": "public",
+      "changeIds": [
+        "pr:github:146"
+      ]
+    },
+    {
       "id": "item:pr:github:147",
-      "title": "Outputs per language",
-      "summary": "Every language you list in outputs.languages now gets its own release files, not only the first. The first language keeps the plain paths, and each other language gets a folder named for its language tag, such as fr. A new translate step checks the results against your voice settings and keeps the security line word for word.",
+      "title": "Outputs in every language",
+      "summary": "Every language you list in your outputs settings now gets its own release files, not just the first. The first language keeps the usual paths, and each other language writes into a folder named for its language tag.",
       "kind": "new",
       "importance": 5,
       "audience": "public",
@@ -1857,7 +2049,7 @@
     {
       "id": "item:pr:github:144",
       "title": "Monthly and quarterly roundups",
-      "summary": "The new justshipped roundup command builds a post, social posts, an email and images from your reviewed releases. Pick a range with --month, --quarter, or --from and --to. It reads bundles already on disk, skips hidden changes, and also takes --name, --dry-run, --no-ai, --fresh and --json.",
+      "summary": "The new roundup command builds a post, social text and email from your past reviewed releases. Pick a month, a quarter, or a custom date range. Hidden changes stay hidden, and your edits survive a rerun.",
       "kind": "new",
       "importance": 4,
       "audience": "public",
@@ -1868,7 +2060,7 @@
     {
       "id": "item:pr:github:142",
       "title": "Set release notes on a Google Play draft release",
-      "summary": "The new play target puts the bundle's Google Play text into the release notes of a draft release on a track. It edits only one draft's notes, for the language you set, and never rolls anything out. You still release it in Play Console.",
+      "summary": "A new Google Play target puts the bundle's Google Play text into the release notes of a draft release on a track. It never rolls the release out; you still do that in Play Console. It handles one language for now.",
       "kind": "new",
       "importance": 4,
       "audience": "public",
@@ -1878,8 +2070,8 @@
     },
     {
       "id": "item:pr:github:139",
-      "title": "Learn the owner's voice from their edits",
-      "summary": "A new voice profile, set with voice.profile, is a short Markdown file of notes on how you write. You can write it by hand or learn it from your edits to past release notes. It is added to model prompts only when a model writes, and nothing is learned or saved unless you ask.",
+      "title": "Learn your voice from your edits",
+      "summary": "Just Shipped can now keep a voice profile, a short Markdown file of notes on how you write. Write it by hand or learn it from your past edits, and set where it lives in the voice settings. Nothing is learned or saved unless you ask.",
       "kind": "new",
       "importance": 4,
       "audience": "public",
@@ -1889,8 +2081,8 @@
     },
     {
       "id": "item:pr:github:137",
-      "title": "Justshipped mcp, a local MCP server for coding agents",
-      "summary": "The new justshipped mcp command starts a local MCP server over stdin and stdout. A coding agent can use it to check setup, generate a bundle, read and edit its files, redraw images and preview a publish. It has no publish tool, so sending to targets stays your step. Collected text is passed to the agent as untrusted data.",
+      "title": "A local MCP server for coding agents",
+      "summary": "Just Shipped can now run as a local MCP server, so a coding agent can check setup, generate a bundle, read and edit its files, redraw images, and preview publishing. The agent cannot publish; that stays your step.",
       "kind": "new",
       "importance": 4,
       "audience": "public",
@@ -1901,7 +2093,7 @@
     {
       "id": "item:pr:github:138",
       "title": "Set What's New on the editable App Store version",
-      "summary": "The new app-store target writes the bundle's App Store text into App Store Connect as the What's New text of the version being prepared. It handles one language, set by the locale setting, and only edits versions that have not been submitted. It never submits for review.",
+      "summary": "A new App Store target writes the bundle's App Store text into the What's New field of the version being prepared in App Store Connect. It never submits for review, and it handles one locale for now.",
       "kind": "new",
       "importance": 4,
       "audience": "public",
@@ -1912,7 +2104,7 @@
     {
       "id": "item:pr:github:141",
       "title": "Agent skill for Claude Code and Codex",
-      "summary": "A new agent skill teaches Claude Code and Codex a review-first way to run Just Shipped. It stops once the publish plan is shown. The new --agent-skill option on justshipped init writes it into your project for both tools. Existing files block the write unless you pass --force, and it never writes through a symlink.",
+      "summary": "There is now an agent skill that teaches Claude Code and Codex a review-first way to run Just Shipped. The init command can write it into your project when you ask for the agent skill.",
       "kind": "new",
       "importance": 3,
       "audience": "public",
@@ -1922,8 +2114,8 @@
     },
     {
       "id": "item:pr:github:136",
-      "title": "Carry picture backdrops on the bundle branch",
-      "summary": "The bundle branch for a version now carries the pictures behind the words. So preview and ship redraw each image with its backdrop. Pictures over the size limits are left off with a warning, and that image is then drawn without its backdrop.",
+      "title": "Picture backdrops now travel on the bundle branch",
+      "summary": "The bundle branch now carries the pictures behind the words. Preview and ship restore them from the branch, so images are redrawn with their backdrops. Oversized pictures are left off with a warning.",
       "kind": "improved",
       "importance": 3,
       "audience": "public",
@@ -1933,8 +2125,8 @@
     },
     {
       "id": "item:pr:github:135",
-      "title": "Make \"Regenerate all\" remake images too",
-      "summary": "\"Regenerate all\" in the studio, the **Rewrite with these choices** button, now redraws images as well as text, the same way the generate command does. It asks for confirmation first, keeps your edits, and warns that new pictures may cost money when an image model is set.",
+      "title": "Regenerate all now remakes images too",
+      "summary": "In the studio, \"Regenerate all\" (the **Rewrite with these choices** button) now redraws images as well as text, the same way a normal generation run does. It asks you to confirm first, and your own edits are kept.",
       "kind": "improved",
       "importance": 3,
       "audience": "public",
@@ -1944,8 +2136,8 @@
     },
     {
       "id": "item:pr:github:134",
-      "title": "Keep the user's global Codex AGENTS.md out of codex runs",
-      "summary": "The codex provider no longer pulls your global Codex instructions file, history, sessions or memories into release-writing runs. Each run gets a private temporary Codex home that links only your login file, and it is removed afterward. If no login file is found, the error tells you to run codex login.",
+      "title": "Global Codex instructions no longer leak into runs",
+      "summary": "The Codex provider no longer loads your global Codex instructions file into release-writing runs. Each run now uses a private, temporary Codex home that is removed afterward; your login is linked, not copied.",
       "kind": "fixed",
       "importance": 3,
       "audience": "public",
@@ -1954,22 +2146,11 @@
       ]
     },
     {
-      "id": "item:pr:github:100",
-      "title": "Keep the justshipped bin when publishing to npm",
-      "summary": "The published npm package now keeps its justshipped command, so running it with npx works. npm 11 had dropped the command entry because of how its path was written.",
+      "id": "item:pr:github:132",
+      "title": "Each person thanked once, fixed lines under Fixed",
+      "summary": "Contributors are no longer thanked twice under their git name and forge login. The generic and security lines now appear as the last bullets under the Fixed heading in the changelog instead of loose sentences.",
       "kind": "fixed",
       "importance": 3,
-      "audience": "public",
-      "changeIds": [
-        "pr:github:100"
-      ]
-    },
-    {
-      "id": "item:pr:github:132",
-      "title": "Thank each person once and keep the fixed lines under Fixed",
-      "summary": "Contributors are now thanked once, not twice under a git name and a forge login. In the changelog, the generic and security lines now sit as the last bullets in the Fixed section, and a Fixed section is added for them if there is none.",
-      "kind": "fixed",
-      "importance": 2,
       "audience": "public",
       "changeIds": [
         "pr:github:132"
@@ -1993,15 +2174,15 @@
       {
         "path": "images/feature-card-blog.png",
         "kind": "template",
-        "itemId": "item:pr:github:147"
+        "itemId": "item:pr:github:146"
       }
     ]
   },
   "fileHashes": {
-    "changelog.md": "9777d5a1853570d518fd7df26d7d29bd6738ae1c70988daffee7c8c1a8de98c9",
-    "post.md": "2eabb38e2f3c6430b84d710a481e3d645f4c28af1c18f9de6abdc32c7e53a3d8",
-    "images/feature-card-blog.json": "2693797733b0238d63a0df3051c1c792ce85a67fa2d7526420dc501de69f2b11",
-    "images/feature-card-blog.png": "b6d14152948b26ec825d5ded5ada8d7c5f2cb49d739a581a30396d4cf0b80e59"
+    "changelog.md": "ea4c8927e28c0ecc14176f1136df90155b52a2b1839bf30b1857e505a02877ea",
+    "post.md": "ba2c5a1dc2eff1e8f93dddcdd07d8c06df11b03412b85bdca8f32fc752a1904e",
+    "images/feature-card-blog.json": "624167b34f57371df89d34bb646802596bb3b7f0ef9ec06248603010443936de",
+    "images/feature-card-blog.png": "7e20fcc2b668f21c6a2b39eec251ee1a1bd628e55139d3bd09e4a9ed71b83804"
   },
   "overrides": []
 }

@@ -6,46 +6,46 @@ date: 2026-12-05
 
 ## New
 
-- Outputs per language
+- Short video clips from release images
 
-  Every language you list in outputs.languages now gets its own release files, not only the first. The first language keeps the plain paths, and each other language gets a folder named for its language tag, such as fr. A new translate step checks the results against your voice settings and keeps the security line word for word.
+  You can now make short MP4 clips, vertical or square, from the release's images and screenshots. They are made on your machine with your own ffmpeg, use no AI video model, and are off by default. Turn them on in the video part of the outputs settings.
+- Outputs in every language
+
+  Every language you list in your outputs settings now gets its own release files, not just the first. The first language keeps the usual paths, and each other language writes into a folder named for its language tag.
 - Monthly and quarterly roundups
 
-  The new justshipped roundup command builds a post, social posts, an email and images from your reviewed releases. Pick a range with --month, --quarter, or --from and --to. It reads bundles already on disk, skips hidden changes, and also takes --name, --dry-run, --no-ai, --fresh and --json.
+  The new roundup command builds a post, social text and email from your past reviewed releases. Pick a month, a quarter, or a custom date range. Hidden changes stay hidden, and your edits survive a rerun.
 - Set release notes on a Google Play draft release
 
-  The new play target puts the bundle's Google Play text into the release notes of a draft release on a track. It edits only one draft's notes, for the language you set, and never rolls anything out. You still release it in Play Console.
-- Learn the owner's voice from their edits
+  A new Google Play target puts the bundle's Google Play text into the release notes of a draft release on a track. It never rolls the release out; you still do that in Play Console. It handles one language for now.
+- Learn your voice from your edits
 
-  A new voice profile, set with voice.profile, is a short Markdown file of notes on how you write. You can write it by hand or learn it from your edits to past release notes. It is added to model prompts only when a model writes, and nothing is learned or saved unless you ask.
-- Justshipped mcp, a local MCP server for coding agents
+  Just Shipped can now keep a voice profile, a short Markdown file of notes on how you write. Write it by hand or learn it from your past edits, and set where it lives in the voice settings. Nothing is learned or saved unless you ask.
+- A local MCP server for coding agents
 
-  The new justshipped mcp command starts a local MCP server over stdin and stdout. A coding agent can use it to check setup, generate a bundle, read and edit its files, redraw images and preview a publish. It has no publish tool, so sending to targets stays your step. Collected text is passed to the agent as untrusted data.
+  Just Shipped can now run as a local MCP server, so a coding agent can check setup, generate a bundle, read and edit its files, redraw images, and preview publishing. The agent cannot publish; that stays your step.
 - Set What's New on the editable App Store version
 
-  The new app-store target writes the bundle's App Store text into App Store Connect as the What's New text of the version being prepared. It handles one language, set by the locale setting, and only edits versions that have not been submitted. It never submits for review.
+  A new App Store target writes the bundle's App Store text into the What's New field of the version being prepared in App Store Connect. It never submits for review, and it handles one locale for now.
 - Agent skill for Claude Code and Codex
 
-  A new agent skill teaches Claude Code and Codex a review-first way to run Just Shipped. It stops once the publish plan is shown. The new --agent-skill option on justshipped init writes it into your project for both tools. Existing files block the write unless you pass --force, and it never writes through a symlink.
+  There is now an agent skill that teaches Claude Code and Codex a review-first way to run Just Shipped. The init command can write it into your project when you ask for the agent skill.
 
 ## Improved
 
-- Carry picture backdrops on the bundle branch
+- Picture backdrops now travel on the bundle branch
 
-  The bundle branch for a version now carries the pictures behind the words. So preview and ship redraw each image with its backdrop. Pictures over the size limits are left off with a warning, and that image is then drawn without its backdrop.
-- Make "Regenerate all" remake images too
+  The bundle branch now carries the pictures behind the words. Preview and ship restore them from the branch, so images are redrawn with their backdrops. Oversized pictures are left off with a warning.
+- Regenerate all now remakes images too
 
-  "Regenerate all" in the studio, the **Rewrite with these choices** button, now redraws images as well as text, the same way the generate command does. It asks for confirmation first, keeps your edits, and warns that new pictures may cost money when an image model is set.
+  In the studio, "Regenerate all" (the **Rewrite with these choices** button) now redraws images as well as text, the same way a normal generation run does. It asks you to confirm first, and your own edits are kept.
 
 ## Fixed
 
-- Keep the user's global Codex AGENTS.md out of codex runs
+- Global Codex instructions no longer leak into runs
 
-  The codex provider no longer pulls your global Codex instructions file, history, sessions or memories into release-writing runs. Each run gets a private temporary Codex home that links only your login file, and it is removed afterward. If no login file is found, the error tells you to run codex login.
-- Keep the justshipped bin when publishing to npm
+  The Codex provider no longer loads your global Codex instructions file into release-writing runs. Each run now uses a private, temporary Codex home that is removed afterward; your login is linked, not copied.
+- Each person thanked once, fixed lines under Fixed
 
-  The published npm package now keeps its justshipped command, so running it with npx works. npm 11 had dropped the command entry because of how its path was written.
-- Thank each person once and keep the fixed lines under Fixed
-
-  Contributors are now thanked once, not twice under a git name and a forge login. In the changelog, the generic and security lines now sit as the last bullets in the Fixed section, and a Fixed section is added for them if there is none.
+  Contributors are no longer thanked twice under their git name and forge login. The generic and security lines now appear as the last bullets under the Fixed heading in the changelog instead of loose sentences.
 - Bug fixes and performance improvements.
