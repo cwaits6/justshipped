@@ -33,6 +33,10 @@ interface Sent {
   url: URL;
   /** The parsed JSON body, or `undefined` for none or one that is not JSON. */
   body: unknown;
+  /** The raw body, when the recorder keeps it (a store target's form-encoded token request). */
+  text?: string;
+  /** What the recorded service answered, when the recorder keeps it. */
+  answer?: unknown;
 }
 
 interface Service {
@@ -275,11 +279,48 @@ interface StoreService {
   writes: RegExp[];
   /** Every key a write's body may hold. Any other key fails, compared exactly. */
   allowed: string[];
+  /** The writes `plan` may send (opening and discarding a scratch edit). None by default. */
+  planWrites?: RegExp[];
+  /** Writes that carry no body. Any other write without a JSON body fails. */
+  bodyless?: RegExp[];
+  /** The only query a write may carry, key to exact value. None by default. */
+  writeQuery?: Record<string, string>;
+  /** An OAuth token endpoint: a POST there with a JWT-bearer form, and nothing else, is let through. */
+  tokenUrl?: string;
+  /** Checks of the service's own, run over every request. */
+  check?: (requests: readonly Sent[]) => string[];
   respond: (sent: Sent) => unknown;
 }
 
 const ASC_VERSION = "4b1c5e2a-7f3d-4a8e-9c61-2d0f8e7b3a10";
 const ASC_LOCALIZATION = "0f6a1b2c-8d4e-4c3b-a9f7-5e1d2c3b4a55";
+const PLAY_APP = "/androidpublisher/v3/applications/com\\.example\\.pebble";
+const PLAY_EDIT = "06218874530716452551";
+/** A production track with a draft release, a rolling-out one and a finished one. */
+const PLAY_TRACK = {
+  track: "production",
+  releases: [
+    {
+      name: "1.2.0",
+      versionCodes: ["120"],
+      releaseNotes: [{ language: "en-US", text: "Bug fixes." }],
+      status: "draft",
+    },
+    {
+      name: "1.1.1",
+      versionCodes: ["111"],
+      releaseNotes: [{ language: "en-US", text: "A fix for reminders." }],
+      status: "inProgress",
+      userFraction: 0.2,
+    },
+    {
+      name: "1.1.0",
+      versionCodes: ["110"],
+      releaseNotes: [{ language: "en-US", text: "Weekly charts for every habit." }],
+      status: "completed",
+    },
+  ],
+};
 const STORE_SERVICES: Record<string, StoreService> = {
   "app-store": {
     settings: { app_id: "1234567890" },
@@ -310,9 +351,114 @@ const STORE_SERVICES: Record<string, StoreService> = {
       return { data: { id: ASC_LOCALIZATION } };
     },
   },
+  play: {
+    settings: { package_name: "com.example.pebble" },
+    origin: "https://androidpublisher.googleapis.com",
+    tokenUrl: "https://oauth2.googleapis.com/token",
+    writes: [
+      new RegExp(`^POST ${PLAY_APP}/edits$`),
+      new RegExp(`^PUT ${PLAY_APP}/edits/[\\w.-]+/tracks/production$`),
+      new RegExp(`^POST ${PLAY_APP}/edits/[\\w.-]+:commit$`),
+      new RegExp(`^DELETE ${PLAY_APP}/edits/[\\w.-]+$`),
+    ],
+    planWrites: [
+      new RegExp(`^POST ${PLAY_APP}/edits$`),
+      new RegExp(`^DELETE ${PLAY_APP}/edits/[\\w.-]+$`),
+    ],
+    bodyless: [
+      new RegExp(`^POST ${PLAY_APP}/edits/[\\w.-]+:commit$`),
+      new RegExp(`^DELETE ${PLAY_APP}/edits/[\\w.-]+$`),
+    ],
+    // Committing never sends the change for review: a person does that in Play Console.
+    writeQuery: { changesNotSentForReview: "true" },
+    // The track is sent back whole, so its keys are listed; `playViolations` holds the values.
+    allowed: [
+      "track",
+      "releases",
+      "name",
+      "versionCodes",
+      "releaseNotes",
+      "language",
+      "text",
+      "status",
+      "userFraction",
+      "countryTargeting",
+      "countries",
+      "includeRestOfWorld",
+      "inAppUpdatePriority",
+    ],
+    check: playViolations,
+    respond(sent) {
+      const path = sent.url.pathname;
+      if (path === "/token")
+        return { access_token: "ya29.pebble-test-token", token_type: "Bearer" };
+      if (path.endsWith("/edits")) return { id: PLAY_EDIT };
+      if (path.endsWith(":commit")) return { id: PLAY_EDIT };
+      if (path.includes("/tracks/")) {
+        return sent.method === "PUT" ? sent.body : structuredClone(PLAY_TRACK);
+      }
+      return {};
+    },
+  },
 };
 /** A path that submits, reviews or releases: never sent, not even as a read. */
 const SUBMITS = /submission|review|release/i;
+
+/**
+ * Play's track update sends the whole track back, statuses included, so its keys cannot be the
+ * guard. Each `PUT` must be the track last read at that path with the release notes of a single
+ * draft release changed: any status, rollout, version code, other release, new release or other
+ * track fails, and a commit must keep its changes out of review.
+ */
+function playViolations(requests: readonly Sent[]): string[] {
+  const found: string[] = [];
+  const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+  const read = new Map<string, unknown>();
+  for (const sent of requests) {
+    const path = sent.url.pathname;
+    const name = `${sent.method} ${path}`;
+    if (sent.method === "GET" && path.includes("/tracks/")) read.set(path, sent.answer);
+    if (
+      path.endsWith(":commit") &&
+      sent.url.searchParams.get("changesNotSentForReview") !== "true"
+    ) {
+      found.push(`${name}: a commit that may send changes for review`);
+    }
+    if (sent.method === "GET" || !path.includes("/tracks/")) continue;
+    const before = read.get(path) as { releases?: Record<string, unknown>[] } | undefined;
+    const after = sent.body as { releases?: Record<string, unknown>[] } | undefined;
+    if (before === undefined || after === undefined) {
+      found.push(`${name}: a track write with no track read before it`);
+      continue;
+    }
+    for (const key of new Set([...Object.keys(before), ...Object.keys(after)])) {
+      if (key !== "releases" && !same(before[key as "releases"], after[key as "releases"])) {
+        found.push(`${name}: the track's ${key} changed`);
+      }
+    }
+    const was = before.releases ?? [];
+    const now = after.releases ?? [];
+    if (was.length !== now.length) found.push(`${name}: a release was added or removed`);
+    let edited = 0;
+    for (let i = 0; i < Math.min(was.length, now.length); i++) {
+      const x = was[i] as Record<string, unknown>;
+      const y = now[i] as Record<string, unknown>;
+      if (same(x, y)) continue;
+      edited++;
+      if (x.status !== "draft" || y.status !== "draft") {
+        found.push(`${name}: a release that is not a draft (${String(x.status)}) changed`);
+      }
+      if ("userFraction" in y) found.push(`${name}: a rollout fraction on the edited release`);
+      for (const key of new Set([...Object.keys(x), ...Object.keys(y)])) {
+        if (key !== "releaseNotes" && !same(x[key], y[key])) {
+          found.push(`${name}: a release's ${key} changed`);
+        }
+      }
+    }
+    if (edited > 1) found.push(`${name}: more than one release changed`);
+  }
+  return found;
+}
 
 function storeViolations(service: StoreService, requests: readonly Sent[]): string[] {
   const found: string[] = [];
@@ -329,17 +475,32 @@ function storeViolations(service: StoreService, requests: readonly Sent[]): stri
   };
   for (const sent of requests) {
     const name = `${sent.method} ${sent.url.pathname}`;
+    if (service.tokenUrl !== undefined && sent.url.href === service.tokenUrl) {
+      const form = new URLSearchParams(sent.text ?? "");
+      if (
+        sent.method !== "POST" ||
+        form.get("grant_type") !== "urn:ietf:params:oauth:grant-type:jwt-bearer" ||
+        [...form.keys()].sort().join() !== "assertion,grant_type"
+      ) {
+        found.push(`${name}: not a JWT-bearer token request`);
+      }
+      continue;
+    }
     if (sent.url.origin !== service.origin) found.push(`${name}: sent to ${sent.url.origin}`);
     if (SUBMITS.test(sent.url.pathname)) found.push(`${name}: a submission or review endpoint`);
     if (sent.method === "GET") continue;
     if (!service.writes.some((write) => write.test(name))) {
       found.push(`${name}: not an allowed write`);
     }
-    if ([...sent.url.searchParams.keys()].length > 0) found.push(`${name}: a write with a query`);
-    if (sent.body === undefined) found.push(`${name}: a write with no JSON body`);
+    for (const [key, value] of sent.url.searchParams) {
+      if (service.writeQuery?.[key] !== value) found.push(`${name}: a write with the query ${key}`);
+    }
+    if (sent.body === undefined && !(service.bodyless ?? []).some((write) => write.test(name))) {
+      found.push(`${name}: a write with no JSON body`);
+    }
     scan(sent.body, name);
   }
-  return found;
+  return [...found, ...(service.check?.(requests) ?? [])];
 }
 
 const targets = await discoverTargets();
@@ -542,13 +703,17 @@ describe("the store-version contract", () => {
       storeDir,
       {
         ...bundle,
-        outputs: { ...bundle.outputs, store: { appStore: { path: "store/app-store.txt" } } },
+        outputs: {
+          ...bundle.outputs,
+          store: { appStore: { path: "store/app-store.txt" }, play: { path: "store/play.txt" } },
+        },
       },
       {
         "changelog.md": "## New\n\n- Streak reminders\n",
         "social/x.md": "Pebble 1.2.0\n",
         "social/bluesky.md": "Pebble 1.2.0\n",
         "store/app-store.txt": "Streak reminders nudge you before a streak ends.\n",
+        "store/play.txt": "Streak reminders nudge you before a streak ends.\n",
       },
     );
     // A throwaway key made for this run: no real key is ever needed.
@@ -557,7 +722,28 @@ describe("the store-version contract", () => {
     ]);
     const der = new Uint8Array(await crypto.subtle.exportKey("pkcs8", pair.privateKey));
     const pem = `-----BEGIN PRIVATE KEY-----\n${Buffer.from(der).toString("base64")}\n-----END PRIVATE KEY-----`;
-    env = { ASC_KEY_ID: "PEBBLEKEY1", ASC_ISSUER_ID: "pebble-issuer", ASC_PRIVATE_KEY: pem };
+    const rsa = await crypto.subtle.generateKey(
+      {
+        name: "RSASSA-PKCS1-v1_5",
+        modulusLength: 2048,
+        publicExponent: new Uint8Array([1, 0, 1]),
+        hash: "SHA-256",
+      },
+      true,
+      ["sign"],
+    );
+    const rsaDer = new Uint8Array(await crypto.subtle.exportKey("pkcs8", rsa.privateKey));
+    const serviceAccount = JSON.stringify({
+      type: "service_account",
+      client_email: "publisher@pebble-releases.iam.gserviceaccount.com",
+      private_key: `-----BEGIN PRIVATE KEY-----\n${Buffer.from(rsaDer).toString("base64")}\n-----END PRIVATE KEY-----\n`,
+    });
+    env = {
+      ASC_KEY_ID: "PEBBLEKEY1",
+      ASC_ISSUER_ID: "pebble-issuer",
+      ASC_PRIVATE_KEY: pem,
+      PLAY_SERVICE_ACCOUNT_JSON: serviceAccount,
+    };
   });
   afterAll(async () => {
     await rm(storeDir, { recursive: true, force: true });
@@ -567,15 +753,18 @@ describe("the store-version contract", () => {
     const requests: Sent[] = [];
     const fetch = (async (input: string | URL | Request, init?: RequestInit) => {
       const request = new Request(input, init);
+      const text = await request.text();
       let body: unknown;
       try {
-        body = JSON.parse(await request.text());
+        body = JSON.parse(text);
       } catch {
         body = undefined;
       }
-      const sent: Sent = { method: request.method.toUpperCase(), url: new URL(request.url), body };
+      const url = new URL(request.url);
+      const sent: Sent = { method: request.method.toUpperCase(), url, body, text };
       requests.push(sent);
-      return Response.json(service.respond(sent));
+      sent.answer = service.respond(sent);
+      return Response.json(sent.answer);
     }) as typeof globalThis.fetch;
     const ctx: Ctx = {
       cwd: storeDir,
@@ -587,8 +776,10 @@ describe("the store-version contract", () => {
     return { ctx, requests };
   }
 
-  it("finds the app-store target, and each store target has a recorded service", () => {
-    expect(storeTargets.map((target) => target.id)).toEqual(Object.keys(STORE_SERVICES));
+  it("finds the app-store and play targets, and each store target has a recorded service", () => {
+    expect(storeTargets.map((target) => target.id).sort()).toEqual(
+      Object.keys(STORE_SERVICES).sort(),
+    );
   });
 
   describe.each(storeTargets.map((target) => [target.id, target] as const))("%s", (id, target) => {
@@ -598,11 +789,21 @@ describe("the store-version contract", () => {
       expect(target.capabilities.drafts).toBe(true);
     });
 
-    it("plans with reads only", async () => {
+    it("plans with reads only (and a scratch edit it discards)", async () => {
       const { ctx, requests } = storeRecord(service);
       await target.plan(ctx, { dir: storeDir }, target.settings.parse(service.settings));
       expect(requests.length).toBeGreaterThan(0);
-      expect(requests.every((sent) => sent.method === "GET")).toBe(true);
+      const scratch = service.planWrites ?? [];
+      const reads = requests.filter(
+        (sent) => service.tokenUrl === undefined || sent.url.href !== service.tokenUrl,
+      );
+      expect(
+        reads.every(
+          (sent) =>
+            sent.method === "GET" ||
+            scratch.some((write) => write.test(`${sent.method} ${sent.url.pathname}`)),
+        ),
+      ).toBe(true);
       expect(storeViolations(service, requests)).toEqual([]);
     });
 
@@ -650,6 +851,128 @@ describe("the store-version contract", () => {
       { ...sent("PATCH", patch, whatsNew), url: new URL(`https://pebble.example.com${patch}`) },
     ]) {
       expect(storeViolations(service, [bad])).not.toEqual([]);
+    }
+  });
+
+  it("fails a Play write that changes a status or rollout, makes a release, or leaves the draft", () => {
+    const service = STORE_SERVICES.play as StoreService;
+    const api = "https://androidpublisher.googleapis.com";
+    const app = "/androidpublisher/v3/applications/com.example.pebble";
+    const track = `${app}/edits/${PLAY_EDIT}/tracks/production`;
+    const sent = (method: string, path: string, body?: unknown): Sent => ({
+      method,
+      url: new URL(path, api),
+      body,
+    });
+    const read = { ...sent("GET", track), answer: structuredClone(PLAY_TRACK) };
+    const token: Sent = {
+      method: "POST",
+      url: new URL("https://oauth2.googleapis.com/token"),
+      body: undefined,
+      text: "grant_type=urn%3Aietf%3Aparams%3Aoauth%3Agrant-type%3Ajwt-bearer&assertion=a.b.c",
+    };
+    const commit = sent("POST", `${app}/edits/${PLAY_EDIT}:commit?changesNotSentForReview=true`);
+    /** The track as read, changed by `change`. */
+    const put = (change: (body: typeof PLAY_TRACK) => void, path = track) => {
+      const body = structuredClone(PLAY_TRACK);
+      change(body);
+      return sent("PUT", path, body);
+    };
+    const notes = put((body) => {
+      (body.releases[0] as { releaseNotes: unknown[] }).releaseNotes = [
+        { language: "en-US", text: "Pebble 1.2.0" },
+      ];
+    });
+    const good = [
+      token,
+      sent("POST", `${app}/edits`, {}),
+      read,
+      notes,
+      commit,
+      sent("DELETE", `${app}/edits/${PLAY_EDIT}`),
+    ];
+    expect(storeViolations(service, good)).toEqual([]);
+
+    const release = (body: typeof PLAY_TRACK, i: number) =>
+      body.releases[i] as Record<string, unknown>;
+    for (const bad of [
+      // A status change, on the draft or on a release that is rolling out.
+      [
+        read,
+        put((body) => {
+          release(body, 0).status = "completed";
+        }),
+      ],
+      [
+        read,
+        put((body) => {
+          release(body, 0).status = "inProgress";
+        }),
+      ],
+      [
+        read,
+        put((body) => {
+          release(body, 1).status = "halted";
+        }),
+      ],
+      // A rollout field.
+      [
+        read,
+        put((body) => {
+          release(body, 0).userFraction = 0.1;
+        }),
+      ],
+      [
+        read,
+        put((body) => {
+          release(body, 1).userFraction = 1;
+        }),
+      ],
+      [
+        read,
+        put((body) => {
+          release(body, 0).versionCodes = ["121"];
+        }),
+      ],
+      // Notes on a release that is not a draft.
+      [
+        read,
+        put((body) => {
+          release(body, 2).releaseNotes = [];
+        }),
+      ],
+      // A new release, a dropped one, or a release with no read before it.
+      [
+        read,
+        put((body) => void body.releases.push({ ...release(body, 0), name: "1.3.0" } as never)),
+      ],
+      [read, put((body) => void body.releases.splice(1, 1))],
+      [notes],
+      // Another track, by path or by body, or a track created rather than updated.
+      [read, put(() => {}, track.replace("/production", "/beta"))],
+      [
+        read,
+        put((body) => {
+          body.track = "beta";
+        }),
+      ],
+      [sent("POST", `${app}/edits/${PLAY_EDIT}/tracks`, { track: "pebble-beta" })],
+      [sent("PATCH", track, { releases: [] })],
+      // A commit that may send the change for review, or another write.
+      [sent("POST", `${app}/edits/${PLAY_EDIT}:commit`)],
+      [
+        sent(
+          "POST",
+          `${app}/edits/${PLAY_EDIT}:commit?changesInReviewBehavior=CANCEL_IN_REVIEW_AND_SUBMIT`,
+        ),
+      ],
+      [sent("POST", `${app}/edits/${PLAY_EDIT}/bundles`, {})],
+      [sent("PUT", `${app}/edits/${PLAY_EDIT}/listings/en-US`, { language: "en-US" })],
+      [sent("POST", "/androidpublisher/v3/applications/com.example.other/edits", {})],
+      [{ ...notes, url: new URL(`https://pebble.example.com${track}`) }],
+      [{ ...token, text: "grant_type=client_credentials" }],
+    ] as Sent[][]) {
+      expect(storeViolations(service, bad)).not.toEqual([]);
     }
   });
 });

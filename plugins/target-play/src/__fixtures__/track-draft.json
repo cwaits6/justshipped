@@ -1,0 +1,20 @@
+{
+  "track": "production",
+  "releases": [
+    {
+      "name": "1.2.0",
+      "versionCodes": ["120"],
+      "releaseNotes": [
+        { "language": "de-DE", "text": "Serien-Erinnerungen." },
+        { "language": "en-US", "text": "Bug fixes." }
+      ],
+      "status": "draft"
+    },
+    {
+      "name": "1.1.0",
+      "versionCodes": ["110"],
+      "releaseNotes": [{ "language": "en-US", "text": "Weekly charts for every habit." }],
+      "status": "completed"
+    }
+  ]
+}
