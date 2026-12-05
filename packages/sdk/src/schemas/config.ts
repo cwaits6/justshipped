@@ -238,6 +238,26 @@ export const OutputsConfig = z.object({
     {},
   ),
   screenshots: PluginEntry.optional(),
+  /**
+   * Short vertical and square clips made on this machine from the release's frames and
+   * screenshots, by a video plugin (`ffmpeg` needs ffmpeg installed). Off by default.
+   */
+  video: z.prefault(
+    z.object({
+      enabled: z.boolean().default(false),
+      /** `vertical` is 1080×1920 (Reels, Shorts, TikTok), `square` 1080×1080 (LinkedIn, feeds). */
+      shapes: z
+        .array(z.enum(["vertical", "square"]))
+        .min(1)
+        .default(["vertical", "square"]),
+      /** The longest a clip runs. A clip runs at least 15 seconds. */
+      max_seconds: z.number().int().min(15).max(60).default(30),
+      plugin: z.string().min(1).default("ffmpeg"),
+      /** The video plugin's settings, such as `ffmpeg_path` and `timeout_ms`. */
+      settings: z.record(z.string(), z.unknown()).default({}),
+    }),
+    {},
+  ),
 });
 
 export const Config = z.object({

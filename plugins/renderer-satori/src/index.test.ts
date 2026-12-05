@@ -48,6 +48,14 @@ const FIELDS: Record<string, Record<string, string>> = {
     item3: "Faster sync on slow connections",
   },
   "screenshot-frame": { image: ONE_PIXEL, caption: "The new streak view" },
+  "clip-title": { app: "Pebble", version: "v2.4.0", title: "Streaks that forgive a missed day" },
+  "clip-item": {
+    title: "Reminders that follow your time zone",
+    summary: "Travel without your habits pinging you at 3 a.m.",
+    position: "2 of 3",
+    app: "Pebble",
+  },
+  "clip-outro": { app: "Pebble", version: "v2.4.0", site: "pebble.example.com" },
 };
 
 const CUSTOM_TEMPLATE = `// SPDX-License-Identifier: Apache-2.0
@@ -86,8 +94,11 @@ afterAll(async () => {
 });
 
 describe("default templates", () => {
-  it("lists the three shipped templates with their sizes", () => {
+  it("lists the shipped templates with their sizes", () => {
     expect(defaultTemplates().map(({ id, width, height }) => [id, width, height])).toEqual([
+      ["clip-item", 1080, 1920],
+      ["clip-outro", 1080, 1920],
+      ["clip-title", 1080, 1920],
       ["feature-card", 1080, 1080],
       ["release-summary", 1200, 675],
       ["screenshot-frame", 1280, 800],
@@ -96,6 +107,9 @@ describe("default templates", () => {
 
   it("says which templates lay themselves out for any size, custom files included", async () => {
     expect(defaultTemplates().map(({ id, responsive }) => [id, responsive === true])).toEqual([
+      ["clip-item", true],
+      ["clip-outro", true],
+      ["clip-title", true],
       ["feature-card", true],
       ["release-summary", true],
       ["screenshot-frame", false],
@@ -116,7 +130,7 @@ describe("default templates", () => {
 
   it("draws every layout of the responsive templates at every shape, and says where the words went", async () => {
     const layouts = defaultTemplates()
-      .filter((meta) => meta.responsive)
+      .filter((meta) => meta.responsive && meta.variants !== undefined)
       .map(({ id, variants }) => [id, variants]);
     expect(layouts).toEqual([
       ["feature-card", ["panel", "poster", "minimal"]],
@@ -187,6 +201,25 @@ describe("default templates", () => {
     );
     expect((regions ?? []).map((region) => region.field)).toEqual(["summary"]);
   });
+
+  it("draws the clip frames vertical and square, with their words inside", async () => {
+    for (const id of ["clip-title", "clip-item", "clip-outro"]) {
+      for (const [width, height] of [
+        [1080, 1920],
+        [1080, 1080],
+      ] as const) {
+        const { files, regions } = await satoriRenderer.render(
+          ctxAt(repo),
+          { template: id, fields: FIELDS[id] ?? {}, width, height },
+          {},
+        );
+        expect(pngSize(files[0]?.bytes as Uint8Array)).toEqual({ width, height });
+        for (const region of regions ?? []) {
+          expect(region.y + region.height, `${id} ${region.field}`).toBeLessThanOrEqual(height);
+        }
+      }
+    }
+  }, 120_000);
 
   for (const id of Object.keys(FIELDS)) {
     it(`renders ${id} as a PNG of its own size`, async () => {

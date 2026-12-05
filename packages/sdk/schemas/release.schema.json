@@ -539,6 +539,32 @@
           "required": [
             "path"
           ]
+        },
+        "video": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "path": {
+                "type": "string"
+              },
+              "sidecar": {
+                "type": "string"
+              },
+              "shape": {
+                "type": "string",
+                "enum": [
+                  "vertical",
+                  "square"
+                ]
+              }
+            },
+            "required": [
+              "path",
+              "sidecar",
+              "shape"
+            ]
+          }
         }
       },
       "required": [
@@ -755,6 +781,32 @@
                 "required": [
                   "path"
                 ]
+              },
+              "video": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "path": {
+                      "type": "string"
+                    },
+                    "sidecar": {
+                      "type": "string"
+                    },
+                    "shape": {
+                      "type": "string",
+                      "enum": [
+                        "vertical",
+                        "square"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "path",
+                    "sidecar",
+                    "shape"
+                  ]
+                }
               }
             },
             "required": [

@@ -472,6 +472,51 @@ test("an image drawn again gets a new address, so the card shows the new one", (
   expect(src()).toBe(`api/files/en/images/x.png?h=${"b".repeat(16)}`);
 });
 
+test("the short videos card plays each clip that was made and offers it to download", () => {
+  const { release, files } = detail();
+  release.outputs.video = [
+    {
+      path: "en/video/release-vertical.mp4",
+      sidecar: "en/video/release-vertical.json",
+      shape: "vertical",
+    },
+    {
+      path: "en/video/release-square.mp4",
+      sidecar: "en/video/release-square.json",
+      shape: "square",
+    },
+  ];
+  // Only the vertical clip was made; the square one has a sidecar alone.
+  release.fileHashes = { ...release.fileHashes, "en/video/release-vertical.mp4": "c".repeat(64) };
+  const props = {
+    version: "1.4.0",
+    files,
+    edited: new Set<string>(),
+    published: false,
+    info: { name: "Pebble" },
+    onShared: vi.fn(),
+    announce,
+  };
+  render(<KitScreen {...props} release={release} />);
+  const videos = card("Short videos");
+  expect(videos.getByText("Vertical 1080×1920, no sound")).toBeTruthy();
+  const clip = videos.getByLabelText("Vertical video");
+  expect(clip.getAttribute("src")).toBe(
+    `api/files/en/video/release-vertical.mp4?h=${"c".repeat(16)}`,
+  );
+  expect(videos.queryByLabelText("Square video")).toBeNull();
+  expect(
+    videos.getByRole<HTMLAnchorElement>("link", { name: "Download the vertical video" }).download,
+  ).toBe("release-vertical.mp4");
+  cleanup();
+
+  release.fileHashes = {};
+  render(<KitScreen {...props} release={release} />);
+  const none = card("Short videos");
+  expect(none.getByText("Not made yet: needs ffmpeg on this machine")).toBeTruthy();
+  expect(none.queryByRole("link", { name: /Download the/ })).toBeNull();
+});
+
 test("switches the kit to another language the release was written in", async () => {
   const { release, files } = detail();
   release.languages = ["en", "fr"];

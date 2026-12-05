@@ -2365,4 +2365,41 @@ a.quiet:focus-visible {
 .claim:hover + .claim-tip,
 .claim:focus + .claim-tip {
   display: block;
+
+/* Short videos: each clip that was made, side by side at its own shape. */
+.pv-video {
+  display: flex;
+  gap: var(--s-2);
+  align-items: flex-start;
+}
+
+.pv-clip {
+  display: block;
+  min-width: 0;
+  max-height: 260px;
+  border: 1px solid var(--pv-line);
+  border-radius: var(--r-sm);
+  background: var(--pv-bg);
+}
+
+.pv-clip.vertical {
+  aspect-ratio: 9 / 16;
+}
+
+.pv-clip.square {
+  aspect-ratio: 1 / 1;
+}
+
+.pv-video-none {
+  background: var(--pv-bg);
+  color: var(--pv-text);
+  border: 1px solid var(--pv-line);
+  border-radius: var(--r-sm);
+  padding: var(--s-3) 14px;
+  font-size: var(--fs-sm);
+  line-height: 1.45;
+}
+
+.pv-video-none p {
+  margin: 0;
 }
