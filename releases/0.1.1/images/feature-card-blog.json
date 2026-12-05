@@ -2,7 +2,7 @@
   "template": "feature-card",
   "fields": {
     "title": "Your changelog, now a site",
-    "summary": "Build a static changelog site from your releases and host it anywhere, with a What's new widget for your app.",
+    "summary": "Build a static changelog site from all your releases, plus a What's new widget for your app.",
     "version": "0.1.1",
     "app": "Just Shipped",
     "variant": "poster",
@@ -17,7 +17,7 @@
       "template": "feature-card",
       "fields": {
         "title": "Your changelog, now a site",
-        "summary": "Build a static changelog site from your releases and host it anywhere, with a What's new widget for your app.",
+        "summary": "Build a static changelog site from all your releases, plus a What's new widget for your app.",
         "version": "0.1.1",
         "app": "Just Shipped",
         "variant": "poster",
@@ -29,28 +29,28 @@
       "template": "release-summary",
       "fields": {
         "title": "Just Shipped 0.1.1",
-        "summary": "Every language, agent support and a changelog site.",
+        "summary": "Changelog site, Slack and Discord copy, newsletter drafts and more.",
         "version": "0.1.1",
         "app": "Just Shipped",
-        "item1": "Release outputs in every language",
-        "item2": "Static changelog site and What's new widget",
-        "item3": "justshipped mcp for coding agents",
+        "item1": "Static changelog site and What's new widget",
+        "item2": "Error and crash impact for fixes",
+        "item3": "Feature usage to rank items",
         "variant": "list",
         "emphasis": "quiet"
       },
-      "itemId": "item:pr:github:147"
+      "itemId": "item:pr:github:155"
     },
     {
       "template": "feature-card",
       "fields": {
-        "title": "Let your coding agent run Just Shipped",
-        "summary": "A local server lets agents set up, generate and preview. Publishing stays your step.",
+        "title": "Announcements ready to paste",
+        "summary": "Each release gets a Slack file and a Discord file. Nothing is posted for you.",
         "version": "0.1.1",
         "app": "Just Shipped",
-        "variant": "minimal",
-        "emphasis": "bold"
+        "variant": "panel",
+        "emphasis": "quiet"
       },
-      "itemId": "item:pr:github:137"
+      "itemId": "item:pr:github:159"
     }
   ]
 }
