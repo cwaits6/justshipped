@@ -4,9 +4,10 @@ import { z } from "zod";
 import type { Stage } from "../ai/budget";
 import { callModel, type ModelSession } from "../ai/call";
 import { BudgetExhaustedError, ModelError, ModelOutputError } from "../ai/errors";
+import { CHAT_PATHS, CHAT_PLATFORMS, finishChat, renderChatFallback } from "../outputs/chat";
 import { collectCredits, renderCredits } from "../outputs/credits";
 import { renderEmailSnippet } from "../outputs/email";
-import { limitFor, STORE_LIMITS } from "../outputs/limits";
+import { CHAT_LIMITS, limitFor, STORE_LIMITS } from "../outputs/limits";
 import { renderSocialFallback } from "../outputs/social";
 import { renderStoreText } from "../outputs/store";
 import { graphemeLength, oneLine } from "../outputs/text";
@@ -94,7 +95,7 @@ function isHidden(change: Change): boolean {
 
 /**
  * The write stage: item titles and summaries, the post, one social post per channel, store
- * text, and the email snippet. Every text goes through the checker; one that fails is sent
+ * text, the email snippet, and the Slack and Discord copy. Every text goes through the checker; one that fails is sent
  * back at most `MAX_REWRITES` times and then kept with a warning. When the model fails or the
  * token budget runs out, whatever is not written yet comes from the rules-only renderers.
  */
@@ -242,11 +243,15 @@ export async function writeRelease(input: WriteInput): Promise<WriteResult> {
     return text;
   };
 
-  /** The model's text for one output after the checker loop, or `null` to use the fallback. */
+  /**
+   * The model's text for one output after the checker loop, or `null` to use the fallback.
+   * `finish` makes each reply safe for its platform before it is checked.
+   */
   const checkedText = async (
     path: string,
     output: Output,
     limit: number | undefined,
+    finish: (text: string) => string = (text) => text,
   ): Promise<string | null> => {
     if (rulesOnly || nothingToSay) return null;
     const prompt = outputPrompt(output, {
@@ -262,7 +267,7 @@ export async function writeRelease(input: WriteInput): Promise<WriteResult> {
     });
     let text: string;
     try {
-      text = await ask("write", prompt);
+      text = finish(await ask("write", prompt));
     } catch (error) {
       if (!isModelFailure(error)) throw error;
       fail(error);
@@ -271,7 +276,9 @@ export async function writeRelease(input: WriteInput): Promise<WriteResult> {
     let violations = checkText(text, rulesFor(limit));
     for (let round = 0; violations.length > 0 && round < MAX_REWRITES; round++) {
       try {
-        text = await ask("rewrite", rewritePrompt(prompt, text, formatViolations(violations)));
+        text = finish(
+          await ask("rewrite", rewritePrompt(prompt, text, formatViolations(violations))),
+        );
       } catch (error) {
         if (!isModelFailure(error)) throw error;
         fail(error);
@@ -349,6 +356,20 @@ export async function writeRelease(input: WriteInput): Promise<WriteResult> {
     texts["email.md"] =
       (await checkedText("email.md", { kind: "email" }, undefined)) ??
       renderEmailSnippet({ app, version, items: shownItems, genericLine, url: site });
+  }
+
+  // Announcement copy to paste into Slack and Discord. Like a social post, a prerelease gets
+  // none unless `release.prerelease.social` is on. Mentions are neutralized in every version.
+  if (!prerelease || config.release.prerelease.social) {
+    for (const platform of CHAT_PLATFORMS) {
+      if (!config.outputs.chat[platform]) continue;
+      const path = CHAT_PATHS[platform];
+      texts[path] =
+        (await checkedText(path, { kind: "chat", platform }, CHAT_LIMITS[platform], (text) =>
+          finishChat(platform, text),
+        )) ??
+        renderChatFallback(platform, { app, version, items: shownItems, genericLine, url: site });
+    }
   }
 
   return { items, shownItems, texts, warnings };

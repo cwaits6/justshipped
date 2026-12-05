@@ -374,17 +374,29 @@ function PieceCard({ version, piece, release, files, edited, info, announce }: C
           </p>
         )}
         <footer className="card-f">
-          {piece.path !== undefined && (
-            <button
-              type="button"
-              className="ghost sm"
-              aria-label={`Copy text: ${piece.title}`}
-              onClick={() => void copy()}
-            >
-              <CopyIcon />
-              Copy text
-            </button>
-          )}
+          {piece.path !== undefined &&
+            // Chat copy is only ever pasted by hand, so its Copy button leads.
+            (piece.kind === "chat" ? (
+              <button
+                type="button"
+                className="primary copy-main"
+                aria-label={`Copy: ${piece.title}`}
+                onClick={() => void copy()}
+              >
+                <CopyIcon />
+                Copy
+              </button>
+            ) : (
+              <button
+                type="button"
+                className="ghost sm"
+                aria-label={`Copy text: ${piece.title}`}
+                onClick={() => void copy()}
+              >
+                <CopyIcon />
+                Copy text
+              </button>
+            ))}
           {piece.images.map((image, index) => (
             <a
               key={image}

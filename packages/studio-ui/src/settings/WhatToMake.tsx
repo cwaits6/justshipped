@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // "What to make": the platforms a person posts to and the other pieces of the kit, each on or
 // off. It edits the same settings the command line reads (`outputs.social.channels`,
-// `outputs.post`, `outputs.email`, `outputs.store`, `outputs.feed`, `outputs.images`), so a
-// piece that is off here is not made anywhere.
+// `outputs.post`, `outputs.email`, `outputs.chat`, `outputs.store`, `outputs.feed`,
+// `outputs.images`), so a piece that is off here is not made anywhere.
 import type { Config } from "@justshipped/sdk";
 import { channelName } from "../kit/channels.js";
 import { isPlain, type Plain } from "./schema.js";
@@ -26,6 +26,10 @@ export function outputsDraft(config: Config): Plain {
     social: { channels: [...(outputs.social?.channels ?? [])] },
     post: { enabled: outputs.post?.enabled ?? true },
     email: outputs.email ?? false,
+    chat: {
+      slack: outputs.chat?.slack ?? false,
+      discord: outputs.chat?.discord ?? false,
+    },
     store: {
       app_store: outputs.store?.app_store ?? false,
       play: outputs.store?.play ?? false,
@@ -89,6 +93,7 @@ export function WhatToMake({ value, own, onChange }: Props) {
   const on = new Set(channels);
   const store = plain(value.store);
   const feed = plain(value.feed);
+  const chat = plain(value.chat);
   const set = (key: string, next: unknown) => onChange({ ...value, [key]: next });
 
   function toggleChannel(channel: string, checked: boolean) {
@@ -146,6 +151,20 @@ export function WhatToMake({ value, own, onChange }: Props) {
             label="Google Play text"
             checked={store.play === true}
             onChange={(checked) => set("store", { ...store, play: checked })}
+          />
+          <Check
+            id="make-slack"
+            label="Slack message"
+            hint="Text to paste. Never posted for you."
+            checked={chat.slack === true}
+            onChange={(checked) => set("chat", { ...chat, slack: checked })}
+          />
+          <Check
+            id="make-discord"
+            label="Discord message"
+            hint="Text to paste. Never posted for you."
+            checked={chat.discord === true}
+            onChange={(checked) => set("chat", { ...chat, discord: checked })}
           />
           <Check
             id="make-feed"

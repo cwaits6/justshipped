@@ -1,10 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
 import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { readBundle } from "@justshipped/core";
+import { readBundle, writeBundle } from "@justshipped/core";
 import { type FakeModel, fakeModel } from "@justshipped/core/testing";
 import { afterEach, describe, expect, it } from "vitest";
-import { CHANGELOG, json, type TestStudio, testStudio, VERSION } from "./test-helpers";
+import {
+  CHANGELOG,
+  FILES,
+  json,
+  pebbleBundle,
+  type TestStudio,
+  testStudio,
+  VERSION,
+} from "./test-helpers";
 
 let studio: TestStudio;
 afterEach(() => studio.cleanup());
@@ -53,6 +61,25 @@ describe("regenerate", () => {
     expect(outputs[0]?.system).not.toContain("Saturn");
     // The security change never reaches the model.
     expect(JSON.stringify(model.calls)).not.toContain("sign-in");
+  });
+
+  it("rewrites Slack copy and keeps it safe to paste", async () => {
+    const model = fakeModel((req) =>
+      req.schema ? { object: { items: [] } } : { text: "*Pebble 1.1.0* for R&D <!here>" },
+    );
+    studio = await withModel(model);
+    const bundle = pebbleBundle();
+    bundle.outputs.chat = { slack: { path: "chat/slack.md" } };
+    await writeBundle(studio.dir, bundle, { ...FILES, "chat/slack.md": "*Pebble 1.1.0 is out*\n" });
+    expect((await regenerate({ target: "chat:slack" })).status).toBe(204);
+    expect(await readFile(join(studio.dir, "chat/slack.md"), "utf8")).toBe(
+      "*Pebble 1.1.0* for R&amp;D &lt;\u200B!here&gt;",
+    );
+    const outputs = model.calls.filter((call) => !call.schema);
+    expect(outputs).toHaveLength(1);
+    expect(outputs[0]?.prompt).toMatch(/^Output: chat announcement for slack/);
+    // Not in this bundle: nothing to rewrite.
+    expect((await regenerate({ target: "chat:discord" })).status).toBe(404);
   });
 
   it("turns a preset into its sentence", async () => {

@@ -129,6 +129,26 @@ describe("webhook target", () => {
     expect(result).toEqual({ links: [], ids: { idempotencyKey: "justshipped-Pebble-1.4.0" } });
   });
 
+  it("never sends the Slack or Discord copy, which a person pastes by hand", async () => {
+    const withChat: ReleaseBundle = {
+      ...pebble,
+      outputs: {
+        ...pebble.outputs,
+        chat: { slack: { path: "chat/slack.md" }, discord: { path: "chat/discord.md" } },
+      },
+    };
+    await writeBundle(dir, withChat, {
+      "changelog.md": CHANGELOG,
+      "social/x.md": "Pebble 1.4.0 is out.\n",
+      "chat/slack.md": "*Pebble 1.4.0 is out*\n",
+      "chat/discord.md": "## Pebble 1.4.0 is out\n",
+      "images/card one.png": PNG,
+    });
+    await webhookTarget.publish(ctxFor(), { dir }, settings());
+    const payload = payloadOf(sent[0]);
+    expect(payload.files.map((file) => file.path)).toEqual(["changelog.md", "social/x.md"]);
+  });
+
   it("sends the same idempotency key and body on a re-run", async () => {
     await webhookTarget.publish(ctxFor(), { dir }, settings());
     await webhookTarget.publish(ctxFor(), { dir }, settings());

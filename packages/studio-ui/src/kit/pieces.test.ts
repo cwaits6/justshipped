@@ -1,7 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 import { expect, test } from "vitest";
 import { detail, release } from "../testing/fixtures.js";
-import { editedPaths, languagesOf, pieceStatus, piecesOf, sidecarOf } from "./pieces.js";
+import {
+  editedPaths,
+  languagesOf,
+  type Piece,
+  pieceStatus,
+  piecesOf,
+  sidecarOf,
+} from "./pieces.js";
 
 test("one piece per output the release has, social posts first", () => {
   const pieces = piecesOf(release());
@@ -97,6 +104,29 @@ test("the blog post and the newsletter carry their header images", () => {
   expect(email).toMatchObject({
     images: ["en/images/newsletter.png"],
     meta: "An email for your subscribers and an image",
+  });
+});
+
+test("Slack and Discord copy come after the newsletter, each with its app's limit", () => {
+  const bundle = release();
+  bundle.outputs.chat = {
+    slack: { path: "en/chat/slack.md" },
+    discord: { path: "en/chat/discord.md" },
+  };
+  const pieces = piecesOf(bundle);
+  expect(pieces.map((piece) => piece.id).slice(3, 6)).toEqual(["email", "slack", "discord"]);
+  expect(pieces.find((piece) => piece.id === "slack")).toMatchObject({
+    kind: "chat",
+    title: "Slack message",
+    path: "en/chat/slack.md",
+    limit: 4000,
+    rewrite: "chat:slack",
+  });
+  const discord = pieces.find((piece) => piece.id === "discord");
+  expect(discord).toMatchObject({ title: "Discord message", limit: 2000, rewrite: "chat:discord" });
+  expect(pieceStatus(discord as Piece, "x".repeat(2001), new Set())).toEqual({
+    status: "look",
+    note: "2,001 characters. Discord allows 2,000.",
   });
 });
 

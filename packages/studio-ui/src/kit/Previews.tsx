@@ -125,6 +125,8 @@ export function PiecePreview(props: PreviewProps) {
       return <EmailPreview {...props} />;
     case "store":
       return <StorePreview {...props} />;
+    case "chat":
+      return <ChatPreview {...props} />;
     case "feed":
       return <FeedPreview {...props} />;
     case "video":
@@ -331,6 +333,30 @@ function StorePreview({ piece, release, text, full }: PreviewProps) {
           // biome-ignore lint/suspicious/noArrayIndexKey: lines are identified by their position
           <p key={index}>{line}</p>
         ))}
+      </div>
+      {piece.limit !== undefined && <LimitBar count={countCharacters(text)} limit={piece.limit} />}
+    </div>
+  );
+}
+
+/**
+ * The message as one plain chat bubble, its text exactly as it will be pasted, with the count
+ * against the app's limit.
+ */
+function ChatPreview({ piece, release, text, info, full }: PreviewProps) {
+  const app = info.name ?? release.app;
+  const discord = piece.channel === "discord";
+  return (
+    <div className={`pv-chat${full ? " full" : ""}`} data-platform={piece.channel}>
+      <div className="pv-chat-msg">
+        <Avatar app={app} info={info} round={discord} />
+        <div className="pv-chat-body">
+          <div className="pv-chat-h">
+            <b>{app}</b>
+            <span className="pv-net">{discord ? "Discord" : "Slack"}</span>
+          </div>
+          <p className={`pv-chat-t${full ? "" : " cut"}`}>{text}</p>
+        </div>
       </div>
       {piece.limit !== undefined && <LimitBar count={countCharacters(text)} limit={piece.limit} />}
     </div>

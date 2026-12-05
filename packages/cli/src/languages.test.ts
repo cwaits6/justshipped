@@ -319,6 +319,51 @@ describe("outputs per language", () => {
   });
 });
 
+describe("chat copy per language", () => {
+  it("translates Slack and Discord copy in its own format and leaves no mention in it", async () => {
+    const cwd = await fixture(
+      `${CONFIG.replace("  store:", "  chat: { slack: true, discord: true }\n  store:")}`,
+    );
+    // A translator that drops the zero-width spaces and adds a broadcast.
+    const translator = fakeModel((req) => {
+      const reply = respond(req);
+      if (!req.prompt.startsWith("Output: translation into fr")) return reply;
+      const object = reply.object as { texts: { key: string; text: string }[] };
+      return {
+        object: {
+          ...object,
+          texts: object.texts.map(({ key, text }) => ({
+            key,
+            text: `${text.replaceAll("\u200B", "")} @everyone <!here> <@123>`,
+          })),
+        },
+      };
+    });
+    const result = await generate(cwd, translator);
+    expect(result).toMatchObject({ code: 0 });
+    const dir = await bundleDir(cwd);
+    const bundle = ReleaseBundle.parse(
+      JSON.parse(await readFile(join(dir, "release.json"), "utf8")),
+    );
+    expect(bundle.translations?.fr?.outputs.chat).toEqual({
+      slack: { path: "fr/chat/slack.md" },
+      discord: { path: "fr/chat/discord.md" },
+    });
+    const prompt = translator.calls.find((call) =>
+      call.prompt.startsWith("Output: translation into fr"),
+    )?.prompt;
+    const texts = block<{ limit?: number; format?: string }[]>(prompt ?? "", "texts") ?? [];
+    expect(texts.some((text) => text.limit === 2000 && text.format === "Discord Markdown.")).toBe(
+      true,
+    );
+    expect(texts.some((text) => text.format?.startsWith("Slack mrkdwn"))).toBe(true);
+    const slack = await readFile(join(dir, "fr/chat/slack.md"), "utf8");
+    const discord = await readFile(join(dir, "fr/chat/discord.md"), "utf8");
+    expect(slack).toContain("@\u200Beveryone &lt;\u200B!here&gt; &lt;\u200B@\u200B123&gt;");
+    expect(discord).toContain("@\u200Beveryone <\u200B!here> <\u200B@\u200B123>");
+  }, 60_000);
+});
+
 describe("outputs per language without a model", () => {
   it("writes the first language only and says why", async () => {
     const cwd = await fixture();

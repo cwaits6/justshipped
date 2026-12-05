@@ -80,6 +80,8 @@ const CHANGELOG = "changelog.md";
 const RELEASE_JSON = "release.json";
 const POST = "post.md";
 const EMAIL = "email.md";
+const SLACK = "chat/slack.md";
+const DISCORD = "chat/discord.md";
 const APP_STORE = "store/app-store.txt";
 const PLAY = "store/play.txt";
 const FEED_JSON = "whats-new.json";
@@ -303,7 +305,7 @@ export async function generate(options: GenerateOptions): Promise<GenerateResult
   for (const warning of profile?.warnings ?? []) options.warn(warning);
   const voiceProfile = profile?.text;
 
-  // Write: item text, post, social, store, email.
+  // Write: item text, post, social, store, email, chat copy.
   const written = await writeRelease({
     items: grouped.items,
     changes,
@@ -876,6 +878,9 @@ function outputsOf(
   if (json || rss) outputs.feed = { ...(json && { json }), ...(rss && { rss }) };
   const email = withImages(has(EMAIL), visuals.email);
   if (email) outputs.email = email;
+  const slack = has(SLACK);
+  const discord = has(DISCORD);
+  if (slack || discord) outputs.chat = { ...(slack && { slack }), ...(discord && { discord }) };
   // Written in the first language only.
   const support = prefix === "" ? has(SUPPORT_MEMO) : undefined;
   const developer = prefix === "" ? has(DEVELOPER_NOTES) : undefined;

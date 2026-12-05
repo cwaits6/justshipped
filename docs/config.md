@@ -267,6 +267,9 @@ Which files a bundle holds. See [Outputs](outputs.md) for each file.
 | `outputs.feed.json` | boolean | `false` | |
 | `outputs.feed.rss` | boolean | `false` | |
 | `outputs.email` | boolean | `false` | |
+| `outputs.chat` | object | | |
+| `outputs.chat.slack` | boolean | `false` | |
+| `outputs.chat.discord` | boolean | `false` | |
 | `outputs.site` | object | | |
 | `outputs.site.url` | string | | a URL |
 | `outputs.site.base_path` | string | | matches `^\/(?:[A-Za-z0-9_~-][A-Za-z0-9._~-]*\/)*$` |
@@ -308,8 +311,9 @@ Which files a bundle holds. See [Outputs](outputs.md) for each file.
 - `store.app_store` and `store.play` write the stores' "What's New" text (4000 and 500 characters). `store.locales` maps a language to each store's locale code (`fr: { app_store: fr-FR, play: fr-FR }`), which the `app-store` and `play` targets write that language's text to.
 - `feed.json` writes `whats-new.json`; `feed.rss` writes `feed.xml`.
 - `email` writes a newsletter snippet.
+- `chat.slack` and `chat.discord` write announcement copy to paste into a Slack workspace (`chat/slack.md`) and a Discord server (`chat/discord.md`), each in its own formatting. Copy only: nothing is ever posted to either. See [Slack and Discord](outputs.md#slack-and-discord).
 
-The studio's **Settings → What to make** turns each of these on and off: every platform, the blog post, the newsletter, the store text, the site feed and images. It writes these same keys, so the command line and CI make the same pieces.
+The studio's **Settings → What to make** turns each of these on and off: every platform, the blog post, the newsletter, the store text, Slack and Discord, the site feed and images. It writes these same keys, so the command line and CI make the same pieces.
 - `credits` says where contributors are thanked.
 - `screenshots` names an optional screenshot renderer plugin, which needs a browser. Nothing else depends on it.
 - `versions.support.enabled` writes `internal/support.md`, notes for support and sales that no public target is ever sent; `versions.developer.enabled` writes `developer.md`, notes for developers. Both are off by default and written in the first language only. See [Versions for each audience](outputs.md#versions-for-each-audience).

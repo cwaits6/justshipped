@@ -1,0 +1,167 @@
+// SPDX-License-Identifier: Apache-2.0
+import { describe, expect, it } from "vitest";
+import {
+  CHAT_MAX_ITEMS,
+  formatDiscord,
+  formatSlack,
+  neutralizeMentions,
+  renderDiscordFallback,
+  renderSlackFallback,
+} from "./chat";
+import { CHAT_LIMITS } from "./limits";
+import { graphemeLength } from "./text";
+
+const Z = "\u200B";
+
+/** Every way a chat app could read text as a mention or a broadcast. */
+const MENTIONS = /(?:^|[^\p{L}\p{N}_.+-])@[\p{L}\p{N}_!&]|<[#!/@]|@(?:everyone|here|channel)/iu;
+
+const item = (title: string, summary = "", importance = 3) => ({ title, summary, importance });
+
+describe("neutralizeMentions", () => {
+  it("breaks every broadcast, user, role and channel mention", () => {
+    const text = [
+      "@everyone @here @channel @Everyone",
+      "hi@here",
+      "<@123456> <@!123456> <@&987654> <#555> </streak:42>",
+      "<!channel> <!here> <!everyone> <!subteam^S123>",
+      "ping @mira and (@jonas)",
+    ].join("\n");
+    const safe = neutralizeMentions(text);
+    expect(safe).not.toMatch(MENTIONS);
+    expect(safe).toContain(`@${Z}everyone`);
+    expect(safe).toContain(`hi@${Z}here`);
+    expect(safe).toContain(`<${Z}@${Z}123456>`);
+    expect(safe).toContain(`<${Z}@${Z}&987654>`);
+    expect(safe).toContain(`<${Z}!channel>`);
+    expect(safe).toContain(`(@${Z}jonas)`);
+  });
+
+  it("keeps email addresses and changes nothing when run again", () => {
+    const text = "Write to help@pebble.example.com, @everyone.";
+    const once = neutralizeMentions(text);
+    expect(once).toContain("help@pebble.example.com");
+    expect(neutralizeMentions(once)).toBe(once);
+  });
+});
+
+describe("formatSlack", () => {
+  it("escapes &, < and > outside links, keeps links, and leaves no mention", () => {
+    const text =
+      "*Pebble 2.4.0* for R&D: 3 < 4 > 2 <!here> <@U123> &amp; <https://pebble.example.com/a?b=1&c=2|Read @here>";
+    const slack = formatSlack(text);
+    expect(slack).toBe(
+      `*Pebble 2.4.0* for R&amp;D: 3 &lt; 4 &gt; 2 &lt;${Z}!here&gt; &lt;${Z}@${Z}U123&gt; &amp; <https://pebble.example.com/a?b=1&amp;c=2|Read @${Z}here>`,
+    );
+    expect(formatSlack(slack)).toBe(slack);
+  });
+
+  it("leaves a bare URL whole", () => {
+    expect(formatSlack("See https://pebble.example.com/@pebble now")).toBe(
+      "See https://pebble.example.com/@pebble now",
+    );
+  });
+
+  it("refuses a link to anything but http and https", () => {
+    expect(formatSlack("<javascript:alert(1)|tap>")).toBe("&lt;javascript:alert(1)|tap&gt;");
+  });
+});
+
+describe("formatDiscord", () => {
+  it("leaves no mention and keeps links and URLs", () => {
+    const text = "## Pebble\n@everyone <@1> [Read more](<https://pebble.example.com/@p>)";
+    const discord = formatDiscord(text);
+    expect(discord).toBe(
+      `## Pebble\n@${Z}everyone <${Z}@${Z}1> [Read more](<https://pebble.example.com/@p>)`,
+    );
+    expect(discord.replace(/https?:\/\/\S+/g, "")).not.toMatch(MENTIONS);
+  });
+});
+
+describe("renderSlackFallback", () => {
+  it("writes a bold headline, the top items, the generic line and a link, all escaped", () => {
+    const text = renderSlackFallback({
+      app: "Pebble",
+      version: "2.4.0",
+      items: [
+        item("Midnight streaks", "Count <right> & true.", 3),
+        item("Streak reminders", "Ping @channel at night.", 4),
+      ],
+      genericLine: "Bug fixes and performance improvements.",
+      url: "https://pebble.example.com/releases?v=2&x=1",
+    });
+    expect(text).toBe(
+      [
+        "*Pebble 2.4.0 is out*",
+        "",
+        `• *Streak reminders*: Ping @${Z}channel at night.`,
+        "• *Midnight streaks*: Count &lt;right&gt; &amp; true.",
+        "",
+        "Bug fixes and performance improvements.",
+        "",
+        "<https://pebble.example.com/releases?v=2&amp;x=1|Read more>",
+        "",
+      ].join("\n"),
+    );
+    expect(text).not.toContain("#");
+    expect(formatSlack(text)).toBe(text);
+  });
+
+  it("names at most five items and leaves out a link that is not http", () => {
+    const text = renderSlackFallback({
+      app: "Pebble",
+      version: "2.4.0",
+      items: Array.from({ length: 8 }, (_, i) => item(`Item ${i + 1}`)),
+      genericLine: null,
+      url: "javascript:alert(1)",
+    });
+    expect(text.match(/^• /gm)).toHaveLength(CHAT_MAX_ITEMS);
+    expect(text).not.toContain("javascript");
+  });
+});
+
+describe("renderDiscordFallback", () => {
+  it("writes a heading, the top items, the generic line and a link", () => {
+    const text = renderDiscordFallback({
+      app: "Pebble",
+      version: "2.4.0",
+      items: [item("Streak reminders", "A nudge for @everyone at night.", 4)],
+      genericLine: "Bug fixes and performance improvements.",
+      url: "https://pebble.example.com",
+    });
+    expect(text).toBe(
+      [
+        "## Pebble 2.4.0 is out",
+        "",
+        `- **Streak reminders**: A nudge for @${Z}everyone at night.`,
+        "",
+        "Bug fixes and performance improvements.",
+        "",
+        "[Read more](<https://pebble.example.com/>)",
+        "",
+      ].join("\n"),
+    );
+  });
+
+  it("stays within 2000 characters by naming fewer items", () => {
+    const text = renderDiscordFallback({
+      app: "Pebble",
+      version: "2.4.0",
+      items: Array.from({ length: 5 }, (_, i) => item(`Item ${i + 1}`, "word ".repeat(120))),
+      genericLine: null,
+    });
+    expect(graphemeLength(text)).toBeLessThanOrEqual(CHAT_LIMITS.discord);
+    expect(text).toContain("- **Item 1**");
+    expect(text).not.toContain("- **Item 5**");
+  });
+
+  it("cuts the text as a last resort", () => {
+    const text = renderDiscordFallback({
+      app: "Pebble".repeat(500),
+      version: "2.4.0",
+      items: [],
+      genericLine: null,
+    });
+    expect(graphemeLength(text)).toBeLessThanOrEqual(CHAT_LIMITS.discord);
+  });
+});
