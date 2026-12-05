@@ -13,7 +13,7 @@ With `review.require_approval: true` (see [`review`](config.md#review)), ship se
 Both commands read the GitHub event and do nothing, with exit 0, on an event that is not theirs, so one workflow can call them on every event.
 
 ```yaml
-      - uses: cwaits6/justshipped@9107e15fb5cfd06b870493946fa40c78fd1676a2 # 0.1.0
+      - uses: cwaits6/justshipped@87687d585fef1f457b68c17be3c3a47e94e340cf # 0.2.0
         with:
           args: preview # or: ship
         env:
