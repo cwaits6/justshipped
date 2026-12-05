@@ -17,7 +17,7 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 import type { DoctorProbes } from "./doctor";
 import { envOf, SENTINEL } from "./health-fixtures";
@@ -404,18 +404,43 @@ describe("justshipped mcp", () => {
   });
 
   it("stops a studio whose start is still pending when the server closes", async () => {
-    const own = createMcpServer({}, env);
+    // A start that finishes only when the test says so, so the close lands while it is pending.
+    let finish: () => void = () => {};
+    const gate = new Promise<void>((done) => {
+      finish = done;
+    });
+    let starts = 0;
+    let stopped = 0;
+    const own = createMcpServer(
+      {
+        startStudio: async () => {
+          starts += 1;
+          await gate;
+          return {
+            url: "http://127.0.0.1:4999/",
+            port: 4999,
+            opened: false,
+            close: async () => {
+              stopped += 1;
+            },
+          };
+        },
+      },
+      env,
+    );
     const [clientSide, serverSide] = InMemoryTransport.createLinkedPair();
     await own.server.connect(serverSide);
     const other = new Client({ name: "test", version: "0.0.0" });
     await other.connect(clientSide);
-    // Two callers share one start, and the server closes before it can have finished.
+    // Two callers share one start.
     const pending = [
       other.callTool({ name: "studio", arguments: {} }),
       other.callTool({ name: "studio", arguments: {} }),
     ];
-    await new Promise((done) => setImmediate(done));
-    await own.close();
+    await vi.waitFor(() => expect(starts).toBe(1));
+    const closing = own.close();
+    finish();
+    await closing;
     for (const result of (await Promise.all(pending)) as CallToolResult[]) {
       const text = textOf(result);
       seen.push(text);
@@ -424,8 +449,11 @@ describe("justshipped mcp", () => {
       expect(text).toContain("stopping");
       expect(text).not.toMatch(/127\.0\.0\.1/);
     }
+    expect(starts).toBe(1);
+    expect(stopped).toBe(1);
     const late = (await other.callTool({ name: "studio", arguments: {} })) as CallToolResult;
     expect(late.isError).toBe(true);
+    expect(starts).toBe(1);
     await other.close();
   });
 
