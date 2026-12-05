@@ -13,7 +13,7 @@
   "generatedAt": "2026-05-04T12:00:00.000Z",
   "generator": {
     "name": "justshipped",
-    "version": "0.0.0"
+    "version": "0.1.0"
   },
   "model": {
     "provider": "anthropic",
@@ -398,7 +398,7 @@
     }
   },
   "fileHashes": {
-    "changelog.md": "bac302c6daaebf282c3b8182d54ec8d97c351c2911563dd7fb188d523f82f2be",
+    "changelog.md": "e9ca1e8aca796c4ea4c174573f04098b781b81012a85a8155e39541b8468c0fb",
     "post.md": "0d09f85456840b47c2a8ba39996b280974574ddc10a85261d49c84bea68bc13f",
     "social/linkedin.md": "fb662b970e8e4ba9bffbb562bb0235972660d186f290dab55e69984b3622bad1",
     "social/instagram.md": "0e3dcfffead5406722bbfd31b0030b3ef30365ab8dc01ae54008ed4d2ce7d57f",

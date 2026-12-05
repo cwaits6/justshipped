@@ -13,6 +13,7 @@ date: 2026-05-04
 
   Add a short note when you check in, so you remember how the day went.
 
-Small fixes and polish.
+## Fixed
 
-Security improvements.
+- Small fixes and polish.
+- Security improvements.

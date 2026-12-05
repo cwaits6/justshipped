@@ -59,8 +59,31 @@ function fillTemplate(template: string, values: Readonly<Record<string, string>>
 }
 
 /**
+ * The generic and security lines as the last entries of the Fixed section, which is added
+ * when no item is a fix. On their own after the list they read like a stray sentence.
+ */
+function withFixedLines(
+  items: readonly Item[],
+  sections: readonly string[],
+  lines: readonly (string | null)[],
+): string[] {
+  const entries = lines
+    .filter((line): line is string => line !== null && line.trim() !== "")
+    .map((line) => `- ${line.trim()}`);
+  if (entries.length === 0) return [...sections];
+  const heading = `## ${SECTION_HEADINGS.fixed}`;
+  if (!items.some((item) => item.kind === "fixed")) {
+    return [...sections, `${heading}\n\n${entries.join("\n")}`];
+  }
+  return sections.map((section) =>
+    section.startsWith(`${heading}\n`) ? `${section}\n${entries.join("\n")}` : section,
+  );
+}
+
+/**
  * The changelog. The built-in template is front matter, then a section per item kind
- * (empty ones left out), then the generic line, security line, and credits when set.
+ * (empty ones left out) with the generic and security lines ending the Fixed section, then
+ * the credits when set.
  */
 export function renderChangelog(input: ChangelogInput): string {
   const { app, version, date } = input;
@@ -77,9 +100,10 @@ export function renderChangelog(input: ChangelogInput): string {
       credits: credits ?? "",
     });
   }
-  const blocks = [`---\n${stringify({ app, version, date })}---`, ...sections];
-  if (input.genericLine !== null) blocks.push(input.genericLine);
-  if (input.securityLine !== null) blocks.push(input.securityLine);
+  const blocks = [
+    `---\n${stringify({ app, version, date })}---`,
+    ...withFixedLines(input.items, sections, [input.genericLine, input.securityLine]),
+  ];
   if (credits !== null) blocks.push(credits);
   return `${blocks.join("\n\n")}\n`;
 }

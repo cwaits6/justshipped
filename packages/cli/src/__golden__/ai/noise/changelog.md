@@ -13,8 +13,9 @@ date: 2026-05-04
 
   Replace habit points with streak levels, now in Pebble.
 
-Bug fixes and performance improvements.
+## Fixed
 
-Security improvements.
+- Bug fixes and performance improvements.
+- Security improvements.
 
 Thanks to Pebble Maintainer.

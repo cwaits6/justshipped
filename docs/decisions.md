@@ -20,7 +20,7 @@ Settled design decisions. Change one only on purpose, and record the change here
 - App Store and Play "What's New" text (4000 and 500 characters)
 - `whats-new.json` plus RSS/Atom feed
 - Email or newsletter snippet
-- Contributor credits, toggled per output (on for the Release body, off for changelog and social by default)
+- Contributor credits, toggled per output (on for the Release body, off for changelog and social by default). A commit that belongs to a pull or merge request is credited through that request, so a person is not thanked twice under their git name and their forge login
 - Branded images from templates; optional screenshots
 - Languages: English at launch; the schema carries `languages` and bundle files are keyed by language from the start.
 

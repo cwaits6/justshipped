@@ -7,7 +7,7 @@ A run writes one **release bundle**: a folder of plain files, `releases/<version
 | File | Turned on by | What |
 | --- | --- | --- |
 | `release.json` | always | Every collected change with its classification and one-sentence reason, the items, the generic and security lines, the model and tokens used, your overrides, and a hash of each generated file. Schema: `release.schema.json` in `@justshipped/sdk/schemas`. |
-| `changelog.md` | always | The public changelog entry: items under New, Improved and Fixed, then the generic line and the security line. `outputs.changelog_template` swaps in your own layout. |
+| `changelog.md` | always | The public changelog entry: items under New, Improved and Fixed, with the generic line and the security line as the last entries under Fixed, then the credits when `outputs.credits.changelog` is on. `outputs.changelog_template` swaps in your own layout. |
 | `post.md` | `outputs.post.enabled`, a model, and an item of at least `outputs.post.min_importance` | A longer post for an important release. It has no rules-only version. |
 | `social/<channel>.md` | `outputs.social.channels` | One post per channel, kept within the channel's limit: `x` 280, `bluesky` 300, `producthunt` 260, `threads` 500, `mastodon` 500, `instagram` 2200, `linkedin` 3000, `facebook` 63206. |
 | `store/app-store.txt`, `store/play.txt` | `outputs.store` | "What's New" text, within 4000 and 500 characters. |

@@ -62,6 +62,49 @@ describe("collectCredits", () => {
   });
 });
 
+describe("collectCredits with pull requests", () => {
+  const pr = (number: number, author: string, linked: string[]): Change =>
+    Change.parse({
+      ...change(`pr${number}`, author),
+      id: `pr:github:${number}`,
+      source: "github",
+      linked,
+    });
+
+  it("credits a commit through its pull request, so one person is thanked once", () => {
+    const commit = { ...change("abc", "Robin Vale"), linked: ["pr:github:7"] };
+    expect(collectCredits([commit, pr(7, "robinv", ["commit:abc"])])).toEqual(["robinv"]);
+    // Linked from the request's side only.
+    expect(collectCredits([change("abc", "Robin Vale"), pr(7, "robinv", ["commit:abc"])])).toEqual([
+      "robinv",
+    ]);
+  });
+
+  it("still credits a commit pushed without a pull request", () => {
+    expect(
+      collectCredits([change("direct", "Kit Marsh"), pr(7, "robinv", ["commit:abc"])]),
+    ).toEqual(["Kit Marsh", "robinv"]);
+  });
+
+  it("keeps the commit author when its pull request has no author", () => {
+    const commit = { ...change("abc", "Robin Vale"), linked: ["pr:github:7"] };
+    const authorless = Change.parse({ ...pr(7, "x", ["commit:abc"]), author: undefined });
+    expect(collectCredits([commit, authorless])).toEqual(["Robin Vale"]);
+  });
+
+  it("does not let a ticket stand in for a commit's author", () => {
+    const ticket = Change.parse({
+      ...change("t", "Ticket Owner"),
+      id: "ticket:linear:PEB-1",
+      linked: ["commit:abc"],
+    });
+    expect(collectCredits([change("abc", "Robin Vale"), ticket])).toEqual([
+      "Robin Vale",
+      "Ticket Owner",
+    ]);
+  });
+});
+
 describe("renderCredits", () => {
   it("returns null with no one to thank", () => {
     expect(renderCredits([])).toBeNull();
