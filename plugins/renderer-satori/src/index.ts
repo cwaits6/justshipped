@@ -4,8 +4,12 @@ import { z } from "zod";
 import { fonts } from "./assets";
 import { resolveBrand } from "./brand";
 import { type FieldRegion, renderPng } from "./render";
-import { loadTemplate } from "./template";
+import { parseSpec, specPictures, specTemplate } from "./spec";
+import { starterSpecs } from "./starters";
+import { defaultTemplateIds, loadTemplate } from "./template";
 
+export { isSpecPath, parseSpec, shapeOf, specTemplate } from "./spec";
+export { starterSpecs } from "./starters";
 export {
   compileTemplate,
   defaultTemplateIds,
@@ -41,6 +45,12 @@ export const satoriRenderer = defineRendererPlugin({
   kind: "renderer",
   version: "0.0.0",
   settings: SatoriSettings,
+  // Draws `*.template.json` files and `RenderJob.spec`. The clip and screenshot templates are
+  // drawn by other stages, so only the image templates are offered to build on.
+  templateSpecs: {
+    builtIn: defaultTemplateIds.filter((id) => id === "feature-card" || id === "release-summary"),
+    starters: starterSpecs(),
+  },
   async render(ctx, job, settings) {
     checkSize(job);
     if (
@@ -49,7 +59,14 @@ export const satoriRenderer = defineRendererPlugin({
     ) {
       throw new Error("A picture behind the words must be a PNG data URL");
     }
-    const template = await loadTemplate(ctx.cwd, job.template);
+    // An unsaved spec the studio previews is checked as a file's would be, and drawn instead.
+    const template =
+      job.spec === undefined
+        ? await loadTemplate(ctx.cwd, job.template)
+        : await (async () => {
+            const spec = parseSpec(job.spec, "The template");
+            return specTemplate(spec, await specPictures(ctx.cwd, spec));
+          })();
     const brand = await resolveBrand(ctx.cwd, settings.brand);
     const element = template.render({
       fields: job.fields,

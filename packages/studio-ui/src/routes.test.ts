@@ -17,6 +17,20 @@ test("reads the screen from the hash", () => {
   expect(parseRoute("#/settings/brand")).toEqual({ view: "settings", section: "brand" });
 });
 
+test("reads the image template screens", () => {
+  expect(parseRoute("#/templates")).toEqual({ view: "templates" });
+  expect(parseRoute("#/templates/launch")).toEqual({ view: "template", name: "launch" });
+  expect(parseRoute("#/templates/launch/from/card")).toEqual({
+    view: "template",
+    name: "launch",
+    from: "card",
+  });
+  expect(routeHref({ view: "template", name: "launch", from: "card" })).toBe(
+    "#/templates/launch/from/card",
+  );
+  expect(routeHref({ view: "templates" })).toBe("#/templates");
+});
+
 test("the earlier tab routes lead to the screen that does that job now", () => {
   expect(parseRoute("#/releases/1.4.0/sorting")).toEqual({ view: "review", version: "1.4.0" });
   expect(parseRoute("#/releases/1.4.0/changelog")).toEqual({

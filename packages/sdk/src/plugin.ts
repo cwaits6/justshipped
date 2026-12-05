@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import type { z } from "zod";
 import type { CollectedChange } from "./schemas/release.js";
+import type { TemplateSpec } from "./schemas/template.js";
 
 /** Plugin interfaces. Plugins must use web-standard APIs only: no Bun-specific APIs. */
 
@@ -100,6 +101,11 @@ export interface RenderJob {
    * never part of the sidecar's fields. A template that does not draw one ignores it.
    */
   backdrop?: string | undefined;
+  /**
+   * A declarative template to draw in place of the one `template` names: an unsaved spec the
+   * studio previews. It is only sent to a renderer that sets `templateSpecs`.
+   */
+  spec?: TemplateSpec | undefined;
 }
 
 /**
@@ -121,6 +127,11 @@ export interface RendererPlugin<S extends z.ZodType = z.ZodType> extends PluginB
     job: RenderJob,
     settings: z.infer<S>,
   ): Promise<{ files: { path: string; bytes: Uint8Array }[]; regions?: RenderRegion[] }>;
+  /**
+   * Set when the renderer draws declarative templates (`*.template.json` files and
+   * `RenderJob.spec`): the shipped templates by id, and specs to start a new one from.
+   */
+  templateSpecs?: { builtIn: readonly string[]; starters: readonly TemplateSpec[] } | undefined;
 }
 
 export interface BundleHandle {
