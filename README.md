@@ -13,25 +13,11 @@ Dev notes in. Changelog and social posts out.</p>
 
 Just Shipped turns the commits, pull requests, and tickets in a release into material regular people can read: a plain-language changelog, a longer post for big releases, social posts per channel, App Store and Play "What's New" text, a feed, and branded images. Everything lands in a **release bundle**, a folder of plain files you review before anything goes public. It runs as a CLI, in any CI, and as a local web studio. It is open source (Apache 2.0), you bring your own AI key or use none, and it only ever drafts: it never posts to a social network live.
 
-> **Status: in development.** Just Shipped is not published to npm yet: today `npx justshipped` only prints a notice. Until the first release, use it from source as shown under [Before the first release](#before-the-first-release), and type `justshipped` wherever this page says `npx justshipped`.
+> **Status: early (0.x).** Just Shipped is on npm as `justshipped`, but expect settings and output to change before 1.0. Read the [changelog](CHANGELOG.md) before upgrading.
 
 ## Quick start
 
-You need Node 22 or newer and a git repository with at least one release tag (`v1.2.0` or `1.2.0`).
-
-### Before the first release
-
-Build the CLI once from this repository (this needs [Bun](https://bun.sh) 1.3 or newer), then make `justshipped` run it:
-
-```sh
-git clone https://github.com/cwaits6/justshipped.git
-cd justshipped
-bun install
-bun run build
-alias justshipped="node $PWD/packages/cli/dist/justshipped.js"
-```
-
-The alias lasts for this shell; the bundle it runs, `packages/cli/dist/justshipped.js`, is the same file `npx justshipped` will run once the package is published. Then `cd` into your own repository and run the steps below with `justshipped` in place of `npx justshipped`.
+You need Node 22 or newer and a git repository with at least one release tag (`v1.2.0` or `1.2.0`). No Node? Single-file executables for macOS, Linux and Windows are on the [releases page](https://github.com/cwaits6/justshipped/releases), and a Docker image is on `ghcr.io/cwaits6/justshipped`.
 
 ### Steps
 
@@ -66,7 +52,7 @@ ANTHROPIC_API_KEY=... npx justshipped generate
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
 ```
 
-`preview` comments the notes on your release pull request and keeps them on a branch you can edit; `ship` writes the Release body, attaches the bundle, and creates drafts in your scheduler. [`examples/workflows/`](examples/workflows/) has a complete workflow for release-please, Changesets, semantic-release, tag pushes, manual runs and untagged deploys. The Action works once the first release with executables is out.
+`preview` comments the notes on your release pull request and keeps them on a branch you can edit; `ship` writes the Release body, attaches the bundle, and creates drafts in your scheduler. [`examples/workflows/`](examples/workflows/) has a complete workflow for release-please, Changesets, semantic-release, tag pushes, manual runs and untagged deploys.
 
 ## What the bundle contains
 
