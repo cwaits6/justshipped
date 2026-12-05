@@ -34,7 +34,12 @@ export default function ClipOutro({ fields, brand, width, height }) {
         <img
           src={brand.logo}
           alt=""
-          style={{ height: 160 * unit, marginBottom: 56 * unit, objectFit: "contain" }}
+          style={{
+            height: 160 * unit,
+            maxWidth: width - 192 * unit,
+            marginBottom: 56 * unit,
+            objectFit: "contain",
+          }}
         />
       ) : null}
       <div

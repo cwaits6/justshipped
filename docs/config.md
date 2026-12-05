@@ -107,7 +107,7 @@ The look of generated images. Unset values fall back to a dark default.
 - `colors.ink` is the background, `colors.paper` the text, `colors.accent` the highlight. `colors.primary` stands in for `accent` when `accent` is unset.
 - `fonts.heading` and `fonts.body` each name a font file (`file`, a TTF or OTF path inside the repository) and the family `name` templates use.
 - `fonts.fallback` lists more fonts (TTF, OTF or WOFF, inside the repository), tried in order for characters the others lack, such as another script's for a translated image. A character no font has draws as the missing glyph, and the run warns with its code point.
-- `logo` is an image path inside the repository.
+- `logo` is an image path inside the repository. A square logo is drawn beside the app's name. A wide one (about 1.6 times wider than tall or more) is taken as a wordmark: it is drawn at its own proportions and the name is left out, since the logo already spells it. Pick the version made for the `colors.ink` background, such as `logo.svg` rather than `logo-dark.svg` on a light one.
 
 After changing any of these, `justshipped render` draws the images of an existing bundle again.
 
@@ -132,6 +132,8 @@ Where it looks:
 | `colors.primary`, `colors.accent` | CSS, Sass and Less variables such as `--brand`, `--primary`, `--accent` (light theme first); `primary`, `brand`, `accent` and `secondary` in a Tailwind config; a web manifest's `theme_color`; `<meta name="theme-color">`; an iOS `AccentColor.colorset`; Android `colorPrimary` and `colorAccent` or `colorSecondary`. Grays are not taken as a brand color. |
 | `colors.ink`, `colors.paper` | `--background` and `--foreground` style variables and a web manifest's `background_color`. They are chosen so text on the background meets WCAG AA contrast. When only a primary color is found, both are derived from it, and the output says so. |
 | `fonts.heading`, `fonts.body` | The families used on headings and on the page in CSS, `--font-heading` and `--font-sans` style variables, and Tailwind's `fontFamily`, matched to a local TTF, OTF or WOFF file through `@font-face` or the file name. Images cannot use WOFF2 or a web font: when that is all there is, the family is reported with a note that a TTF or OTF file is needed. |
+
+When light and dark versions of one logo sit side by side (`wordmark.svg` and `wordmark-dark.svg`, `logo.png` and `logo-on-dark.png`), the one that shows on the background found for `colors.ink` is picked: an SVG by its own colors, a picture by words such as `dark`, `white` or `on-dark` in its name.
 
 Only local files are read, and nothing is fetched. A Tailwind config is read as text, never imported or run. Dependency, build, cache and vendored folders (`node_modules`, `dist`, `build`, `vendor`, hidden folders other than `.github`, and the like) are skipped, symbolic links are never followed, and the walk stops after a fixed number of folders, files and bytes per file.
 

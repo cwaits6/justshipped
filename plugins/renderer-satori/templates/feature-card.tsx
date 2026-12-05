@@ -116,10 +116,17 @@ function titleSize(title, base) {
   return base * 0.48;
 }
 
+/** A logo much wider than it is tall is a wordmark: it already spells the app's name. */
+function isWide(brand) {
+  return (brand.logoAspect ?? 1) >= 1.6;
+}
+
 function Mark({ brand, app, size, fill, color }) {
   if (brand.logo) {
+    // Drawn at its own proportions, so a wordmark is not squeezed into a square.
+    const width = isWide(brand) ? Math.round(Math.min(size * brand.logoAspect, size * 6)) : size;
     return (
-      <img src={brand.logo} alt="" width={size} height={size} style={{ objectFit: "contain" }} />
+      <img src={brand.logo} alt="" width={width} height={size} style={{ objectFit: "contain" }} />
     );
   }
   const initial = [...(app || ">")][0].toUpperCase();
@@ -144,24 +151,26 @@ function Mark({ brand, app, size, fill, color }) {
   );
 }
 
-/** The mark and the app's name, in a row. */
+/** The mark and the app's name, in a row; a wordmark stands alone. */
 function Brandline({ brand, app, s, color, markFill, markColor }) {
   return (
     <div style={{ display: "flex", alignItems: "center" }}>
       <Mark brand={brand} app={app} size={Math.round(52 * s)} fill={markFill} color={markColor} />
-      <div
-        style={{
-          display: "flex",
-          marginLeft: 18 * s,
-          fontFamily: brand.fonts.heading,
-          fontWeight: 700,
-          fontSize: 32 * s,
-          letterSpacing: -0.5 * s,
-          color,
-        }}
-      >
-        {app}
-      </div>
+      {isWide(brand) ? null : (
+        <div
+          style={{
+            display: "flex",
+            marginLeft: 18 * s,
+            fontFamily: brand.fonts.heading,
+            fontWeight: 700,
+            fontSize: 32 * s,
+            letterSpacing: -0.5 * s,
+            color,
+          }}
+        >
+          {app}
+        </div>
+      )}
     </div>
   );
 }
