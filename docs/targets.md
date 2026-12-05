@@ -40,6 +40,8 @@ The [`wordpress`](#wordpress) target is held to the same blog-draft test: it fai
 
 The [`devto`](#devto) target only saves an **unpublished** article. Its contract test fails on any article sent without `published: false`, on Markdown that starts a front matter block (which dev.to would read, and which could publish it), on a `published_at`, series or organization field, on any query but paging the account's article list, and on any request but listing the account's articles, creating an article and updating one.
 
+The [`hashnode`](#hashnode) target only saves a **draft**. Hashnode's API is GraphQL, one address for everything, so its contract test reads the operation each request holds: it fails on any operation but reading a draft (`draft`), reading a post (`post`), creating a draft (`createDraft`) and updating one (`updateDraft`), each alone in its document and under its own operation name, so `publishDraft`, `publishPost`, `updatePost`, `removePost`, a schedule or a review submission fails, even renamed or aliased. It also fails on a draft field but the title, the Markdown, tags and a cover image address (no `publishedAt`, `settings`, series or author), and on Markdown that starts a front matter block.
+
 ## Files for the team stay private
 
 Files under `internal/` (the [support memo](outputs.md#versions-for-each-audience)) are never handed to a target, so no target can send them: each one gets a copy of the bundle without that folder, and a `release.json` that no longer names it. The `folder` and `zip` targets take it only with `include_internal: true`. A contract test runs every target in the repository against a bundle with a memo and fails if any is handed, sends or writes a word of it.
@@ -334,6 +336,35 @@ targets:
   - plugin: devto
     tags: [release, changelog]
     canonical_url: https://pebble.example.com/blog/pebble-1-2-0
+```
+
+## `hashnode`
+
+Saves the bundle's blog post (`post.md`) as a **draft** on a Hashnode publication through Hashnode's GraphQL API. A person publishes it on Hashnode; this target never publishes, schedules, or submits a draft for review.
+
+The post's leading `#` heading becomes the draft's title (else the bundle's title for the post, else the app and version) and the rest is sent as Markdown, with every front matter block at its start removed, the same way as for [`devto`](#devto). Only the first language's post is sent. Every query is a fixed document with the values passed as variables: no text from the release is ever put into a query.
+
+On a re-run it updates the draft it made (its id is in `published.json`, or set `existing: { draft: <id> }`), after reading it. When that draft is scheduled or submitted for review, it is left as it is with a warning, and nothing is written. When it is no longer a draft, the target asks for a post with the same id: when there is one, someone published it, so it is left as it is with a warning; when there is none, the draft is gone and a new one is made. Hashnode's documentation does not say whether a published draft's post keeps the draft's id; if it does not, a published draft is taken as gone and a second draft is made, and the published post is still never touched.
+
+There is no image upload: the draft gets a cover image only when `cover_image` names one.
+
+| Setting | Default | What |
+| --- | --- | --- |
+| `publication_id` | (required) | The id of the Hashnode publication (blog) the draft goes to, 24 hex digits |
+| `token_env` | `HASHNODE_TOKEN` | Env var holding a Hashnode Personal Access Token |
+| `tags` | | Up to 15 tag slugs (lowercase letters, digits and dashes). Hashnode makes a tag it does not have. Unset: tags are left as they are |
+| `cover_image` | | The `https` address of a cover image |
+| `existing` | from `published.json` | `draft`: the id of the draft an earlier run made |
+
+Make a Personal Access Token on Hashnode under Account Settings, Developer. Hashnode's API needs the publication to be on Hashnode Pro; without it every request fails with `FORBIDDEN`. The token is sent in the `Authorization` header, only to `https://gql-beta.hashnode.com/` (the address Hashnode's API documentation now points to; the older `https://gql.hashnode.com` answers with a redirect), with redirects refused; it is never logged, written, or put in an error. An error names the operation and the HTTP status or GraphQL error code, never a message from Hashnode. Series, newsletters and co-authors are not supported.
+
+This target was built against Hashnode's published GraphQL schema and recorded responses. It is untested against the live Hashnode API.
+
+```yaml
+targets:
+  - plugin: hashnode
+    publication_id: "6740f0e1b2c3d4e5f6071829"
+    tags: [release-notes]
 ```
 
 ## Schedulers

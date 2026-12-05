@@ -22,6 +22,7 @@ import { ghostTarget } from "@justshipped/plugin-target-ghost";
 import { giteaReleaseTarget } from "@justshipped/plugin-target-gitea-release";
 import { githubReleaseTarget } from "@justshipped/plugin-target-github-release";
 import { gitlabReleaseTarget } from "@justshipped/plugin-target-gitlab-release";
+import { hashnodeTarget } from "@justshipped/plugin-target-hashnode";
 import { mixpostTarget } from "@justshipped/plugin-target-mixpost";
 import { playTarget } from "@justshipped/plugin-target-play";
 import { postizTarget } from "@justshipped/plugin-target-postiz";
@@ -70,6 +71,7 @@ export const TARGETS: readonly TargetPlugin[] = [
   ghostTarget,
   wordpressTarget,
   devtoTarget,
+  hashnodeTarget,
 ];
 /** Every first-party renderer. The first one draws the images. */
 export const RENDERERS: readonly RendererPlugin[] = [satoriRenderer, playwrightRenderer];

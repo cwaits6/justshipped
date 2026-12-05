@@ -41,6 +41,7 @@
         "@justshipped/plugin-target-gitea-release": "workspace:*",
         "@justshipped/plugin-target-github-release": "workspace:*",
         "@justshipped/plugin-target-gitlab-release": "workspace:*",
+        "@justshipped/plugin-target-hashnode": "workspace:*",
         "@justshipped/plugin-target-mixpost": "workspace:*",
         "@justshipped/plugin-target-play": "workspace:*",
         "@justshipped/plugin-target-postiz": "workspace:*",
@@ -322,6 +323,15 @@
         "zod": "4.6.7",
       },
     },
+    "plugins/target-hashnode": {
+      "name": "@justshipped/plugin-target-hashnode",
+      "version": "0.0.0",
+      "dependencies": {
+        "@justshipped/core": "workspace:*",
+        "@justshipped/sdk": "workspace:*",
+        "zod": "4.6.7",
+      },
+    },
     "plugins/target-mixpost": {
       "name": "@justshipped/plugin-target-mixpost",
       "version": "0.0.0",
@@ -499,6 +509,8 @@
     "@justshipped/plugin-target-github-release": ["@justshipped/plugin-target-github-release@workspace:plugins/target-github-release"],
 
     "@justshipped/plugin-target-gitlab-release": ["@justshipped/plugin-target-gitlab-release@workspace:plugins/target-gitlab-release"],
+
+    "@justshipped/plugin-target-hashnode": ["@justshipped/plugin-target-hashnode@workspace:plugins/target-hashnode"],
 
     "@justshipped/plugin-target-mixpost": ["@justshipped/plugin-target-mixpost@workspace:plugins/target-mixpost"],
 

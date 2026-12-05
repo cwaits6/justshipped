@@ -576,7 +576,21 @@ interface BlogService {
   respond: (sent: Sent, status: string) => unknown;
   /** Whether a post a write carries is a draft. Unset: its `status` is `draft`. */
   isDraft?: (post: unknown) => boolean;
+  /**
+   * How a request is named for `requests` and `update`. Unset: `METHOD /path`. A GraphQL
+   * service, whose every request is `POST /`, names the operation it holds as well.
+   */
+  name?: (sent: Sent) => string;
+  /** Whether a request only reads. Unset: it is a `GET`. */
+  isRead?: (sent: Sent) => boolean;
 }
+
+/** How a blog service names a request. */
+const blogName = (service: BlogService, sent: Sent): string =>
+  service.name?.(sent) ?? `${sent.method} ${sent.url.pathname}`;
+/** Whether a blog service's request only reads. */
+const blogRead = (service: BlogService, sent: Sent): boolean =>
+  service.isRead?.(sent) ?? sent.method === "GET";
 
 const GHOST_POST = "6745f0c2a1b2c3d4e5f60718";
 const GHOST_ADMIN = "/ghost/api/admin";
@@ -720,6 +734,204 @@ BLOG_SERVICES.devto = {
 };
 // --- end dev.to ---
 
+// --- hashnode (blog target, GraphQL) ---
+const HASHNODE_ORIGIN = "https://gql-beta.hashnode.com";
+const HASHNODE_PUBLICATION = "6740f0e1b2c3d4e5f6071829";
+const HASHNODE_DRAFT = "6752a1f0c3d4e5f60718293a";
+
+interface GraphqlOperation {
+  /** `query`, `mutation` or `subscription`. */
+  type: string;
+  name: string;
+  /** The root fields it selects, aliases resolved to the field. */
+  fields: string[];
+}
+
+/**
+ * The operations a GraphQL document holds, read by a small tokenizer: strings, block strings
+ * and comments are skipped, arguments and nested selections are passed over, and an alias is
+ * resolved to the field it names. A fragment, a fragment spread at the root, or anything it
+ * cannot read gives `undefined`, which the contract refuses.
+ */
+function graphqlOperations(query: unknown): GraphqlOperation[] | undefined {
+  if (typeof query !== "string") return undefined;
+  const tokens =
+    query
+      .replace(/"""[\s\S]*?"""|"(?:[^"\\\n]|\\.)*"/g, ' "" ')
+      .replace(/#[^\n\r]*/g, " ")
+      .match(/\.\.\.|[A-Za-z_][A-Za-z0-9_]*|""|-?[0-9][0-9.eE+-]*|[{}():$!@[\]=,|&]|\S/g) ?? [];
+  const operations: GraphqlOperation[] = [];
+  let i = 0;
+  const skipParens = (): boolean => {
+    let depth = 0;
+    do {
+      const token = tokens[i++];
+      if (token === undefined) return false;
+      if (token === "(") depth++;
+      else if (token === ")") depth--;
+    } while (depth > 0);
+    return true;
+  };
+  while (i < tokens.length) {
+    let type = "query";
+    let name = "";
+    if (tokens[i] !== "{") {
+      type = tokens[i++] ?? "";
+      if (!["query", "mutation", "subscription"].includes(type)) return undefined;
+      if (/^[A-Za-z_]/.test(tokens[i] ?? "")) name = tokens[i++] ?? "";
+      if (tokens[i] === "(" && !skipParens()) return undefined;
+      while (tokens[i] === "@") {
+        i += 2;
+        if (tokens[i] === "(" && !skipParens()) return undefined;
+      }
+    }
+    if (tokens[i++] !== "{") return undefined;
+    const fields: string[] = [];
+    let depth = 1;
+    while (depth > 0) {
+      const token = tokens[i++];
+      if (token === undefined) return undefined;
+      if (token === "{") depth++;
+      else if (token === "}") depth--;
+      else if (token === "(") {
+        i--;
+        if (!skipParens()) return undefined;
+      } else if (depth === 1) {
+        if (token === "...") return undefined;
+        if (token === "@") {
+          i++;
+          continue;
+        }
+        if (!/^[A-Za-z_]/.test(token)) return undefined;
+        if (tokens[i] === ":") {
+          i++;
+          const field = tokens[i++];
+          if (field === undefined || !/^[A-Za-z_]/.test(field)) return undefined;
+          fields.push(field);
+        } else {
+          fields.push(token);
+        }
+      }
+    }
+    operations.push({ type, name, fields });
+  }
+  return operations;
+}
+
+/** The only operations Hashnode may be sent: each name to its type and its one root field. */
+const HASHNODE_OPERATIONS: Record<string, string> = {
+  ReadDraft: "query draft",
+  ReadPost: "query post",
+  CreateDraft: "mutation createDraft",
+  UpdateDraft: "mutation updateDraft",
+};
+
+/**
+ * A Hashnode request named by the one operation its document holds, checked against its
+ * `operationName`: `POST / CreateDraft: mutation createDraft`. A document with more than one
+ * operation or root field, or one that does not match its name, is named so no request allows it.
+ */
+function hashnodeName(sent: Sent): string {
+  const where = `${sent.method} ${sent.url.pathname}`;
+  const operations = graphqlOperations(at(sent.body, "query"));
+  if (operations === undefined || operations.length !== 1) {
+    return `${where} (not one operation it can read)`;
+  }
+  const [operation] = operations as [GraphqlOperation];
+  if (operation.fields.length !== 1) return `${where} (${operation.fields.length} root fields)`;
+  if (operation.name !== at(sent.body, "operationName")) {
+    return `${where} (operationName is not ${operation.name})`;
+  }
+  return `${where} ${operation.name}: ${operation.type} ${operation.fields.join(" ")}`;
+}
+
+const hashnodeOperation = (sent: Sent): string | undefined => {
+  const name = hashnodeName(sent);
+  return Object.entries(HASHNODE_OPERATIONS).find(
+    ([operation, field]) => name === `POST / ${operation}: ${field}`,
+  )?.[0];
+};
+
+BLOG_SERVICES.hashnode = {
+  settings: {
+    publication_id: HASHNODE_PUBLICATION,
+    tags: ["release-notes"],
+    cover_image: "https://pebble.example.com/images/card-blog.png",
+  },
+  keyEnv: "HASHNODE_TOKEN",
+  origin: HASHNODE_ORIGIN,
+  name: hashnodeName,
+  // Only a document whose every operation is a query reads; anything else is held as a write.
+  isRead: (sent) =>
+    graphqlOperations(at(sent.body, "query"))?.every((operation) => operation.type === "query") ??
+    false,
+  requests: Object.entries(HASHNODE_OPERATIONS).map(
+    ([operation, field]) => new RegExp(`^POST / ${operation}: ${field}$`),
+  ),
+  update: /^POST \/ UpdateDraft: mutation updateDraft$/,
+  // Every request is a POST to `/`: no query on the address, read or write.
+  readQuery: {},
+  writeQuery: {},
+  existing: { draft: HASHNODE_DRAFT },
+  notDrafts: ["published", "scheduled", "submitted"],
+  // No `publishedAt`, `settings` (which can email subscribers), `seriesId`, `publishAs`,
+  // `coAuthors`, `slug`, `metaTags` or any other field.
+  allowed: [
+    "query",
+    "operationName",
+    "variables",
+    "id",
+    "input",
+    "publicationId",
+    "draftId",
+    "title",
+    "contentMarkdown",
+    "tags",
+    "coverImageOptions",
+    "coverImageURL",
+  ],
+  forms: [],
+  // A write is a draft only when it is the draft create or update operation.
+  posts: (sent) => {
+    const operation = hashnodeOperation(sent);
+    if (operation !== "CreateDraft" && operation !== "UpdateDraft") return [];
+    const input = at(sent.body, "variables", "input");
+    return input === undefined ? [] : [input];
+  },
+  // A title, and Markdown whose front matter could not set anything on the post.
+  isDraft: (post) =>
+    typeof at(post, "title") === "string" && !opensFrontMatter(at(post, "contentMarkdown")),
+  respond(sent, status) {
+    const notFound = (field: string) => ({
+      data: { [field]: null },
+      errors: [{ message: "Not found", path: [field], extensions: { code: "NOT_FOUND" } }],
+    });
+    const operation = hashnodeOperation(sent);
+    if (operation === "ReadDraft") {
+      if (status === "published") return notFound("draft");
+      return {
+        data: {
+          draft: {
+            id: HASHNODE_DRAFT,
+            scheduledDate: status === "scheduled" ? "2026-12-08T09:00:00.000Z" : null,
+            isSubmittedForReview: status === "submitted",
+          },
+        },
+      };
+    }
+    if (operation === "ReadPost") {
+      if (status !== "published") return notFound("post");
+      return {
+        data: { post: { id: HASHNODE_DRAFT, url: "https://blog.pebble.example.com/pebble-1-2-0" } },
+      };
+    }
+    const draft = { draft: { id: HASHNODE_DRAFT, scheduledDate: null } };
+    if (operation === "UpdateDraft") return { data: { updateDraft: draft } };
+    return { data: { createDraft: draft } };
+  },
+};
+// --- end hashnode ---
+
 function blogViolations(service: BlogService, requests: readonly Sent[]): string[] {
   const found: string[] = [];
   const allowed = new Set(service.allowed);
@@ -735,12 +947,14 @@ function blogViolations(service: BlogService, requests: readonly Sent[]): string
     }
   };
   for (const sent of requests) {
-    const name = `${sent.method} ${sent.url.pathname}`;
+    const name = blogName(service, sent);
     if (sent.url.origin !== service.origin) found.push(`${name}: sent to ${sent.url.origin}`);
     if (!service.requests.some((request) => request.test(name))) {
       found.push(`${name}: not an allowed request`);
     }
-    if (sent.method === "GET") {
+    if (blogRead(service, sent)) {
+      // A read sent as a POST (GraphQL) carries a body: its keys are held to the list too.
+      if (sent.body !== undefined) scan(sent.body, name);
       const read = [...sent.url.searchParams];
       const keys = Object.keys(service.readQuery);
       if (
@@ -1275,6 +1489,7 @@ describe("the blog-draft contract", () => {
       WORDPRESS_USER: "pebble-editor",
       WORDPRESS_APP_PASSWORD: `fake ${hex(4)} test only`,
       DEVTO_API_KEY: KEY,
+      HASHNODE_TOKEN: KEY,
     };
   });
   afterAll(async () => {
@@ -1338,15 +1553,13 @@ describe("the blog-draft contract", () => {
         { dir: blogDir },
         target.settings.parse(service.settings),
       );
-      expect(requests.some((sent) => sent.method !== "GET")).toBe(true);
+      expect(requests.some((sent) => !blogRead(service, sent))).toBe(true);
       expect(blogViolations(service, requests.splice(0))).toEqual([]);
 
       const again = target.settings.parse({ ...service.settings, existing: created.ids });
       const updated = await target.publish(ctx, { dir: blogDir }, again);
       expect(updated.ids).toEqual(created.ids);
-      expect(
-        requests.some((sent) => service.update.test(`${sent.method} ${sent.url.pathname}`)),
-      ).toBe(true);
+      expect(requests.some((sent) => service.update.test(blogName(service, sent)))).toBe(true);
       expect(blogViolations(service, requests)).toEqual([]);
     });
 
@@ -1355,7 +1568,7 @@ describe("the blog-draft contract", () => {
       const settings = target.settings.parse({ ...service.settings, existing: service.existing });
       await target.publish(ctx, { dir: blogDir }, settings);
       expect(requests.length).toBeGreaterThan(0);
-      expect(requests.every((sent) => sent.method === "GET")).toBe(true);
+      expect(requests.every((sent) => blogRead(service, sent))).toBe(true);
       expect(blogViolations(service, requests)).toEqual([]);
     });
   });
@@ -1554,6 +1767,118 @@ describe("the blog-draft contract", () => {
     }
   });
   // --- end dev.to ---
+
+  // --- hashnode (blog target, GraphQL) ---
+  it("hashnode: fails an operation that publishes, schedules, removes, or goes elsewhere", () => {
+    const service = BLOG_SERVICES.hashnode as BlogService;
+    const endpoint = `${HASHNODE_ORIGIN}/`;
+    const gql = (
+      query: string,
+      variables: Record<string, unknown>,
+      operationName: string,
+      url = endpoint,
+      method = "POST",
+    ): Sent => ({ method, url: new URL(url), body: { query, variables, operationName } });
+    const draft = { title: "Pebble 1.2.0", contentMarkdown: "Streaks.\n" };
+    const create = (input: Record<string, unknown>, url?: string) =>
+      gql(
+        "mutation CreateDraft($input: CreateDraftInput!) {\n  createDraft(input: $input) { draft { id scheduledDate } }\n}",
+        { input: { publicationId: HASHNODE_PUBLICATION, ...draft, ...input } },
+        "CreateDraft",
+        url,
+      );
+    const update = (input: Record<string, unknown>) =>
+      gql(
+        "mutation UpdateDraft($input: UpdateDraftInput!) { updateDraft(input: $input) { draft { id } } }",
+        { input: { draftId: HASHNODE_DRAFT, ...draft, ...input } },
+        "UpdateDraft",
+      );
+    const mutation = (field: string, input: Record<string, unknown> = {}) =>
+      gql(
+        `mutation Op($input: ${field}Input!) { ${field}(input: $input) { __typename } }`,
+        { input },
+        "Op",
+      );
+    expect(
+      blogViolations(service, [
+        gql("query ReadDraft($id: ObjectId!) { draft(id: $id) { id } }", { id: "x" }, "ReadDraft"),
+        gql("query ReadPost($id: ID!) { post(id: $id) { id url } }", { id: "x" }, "ReadPost"),
+        create({
+          tags: [{ slug: "release-notes" }],
+          coverImageOptions: { coverImageURL: "https://pebble.example.com/card.png" },
+        }),
+        update({}),
+      ]),
+    ).toEqual([]);
+    for (const bad of [
+      // Publishing, scheduling, reviewing, or touching a post: never sent.
+      mutation("publishDraft", { draftId: HASHNODE_DRAFT }),
+      mutation("publishPost", draft),
+      mutation("updatePost", { id: HASHNODE_DRAFT, ...draft }),
+      mutation("removePost", { id: HASHNODE_DRAFT }),
+      mutation("scheduleDraft", { draftId: HASHNODE_DRAFT, publishAt: "2026-12-08T09:00:00Z" }),
+      mutation("submitDraftForReview", { draftId: HASHNODE_DRAFT }),
+      mutation("deleteDraft", { draftId: HASHNODE_DRAFT }),
+      // The same, disguised: an allowed operation name, an alias, a second root field or
+      // operation, or a mutation called a query.
+      gql(
+        "mutation CreateDraft($input: PublishDraftInput!) { publishDraft(input: $input) { post { id } } }",
+        { input: { draftId: HASHNODE_DRAFT } },
+        "CreateDraft",
+      ),
+      gql(
+        "mutation CreateDraft($input: PublishDraftInput!) { createDraft: publishDraft(input: $input) { post { id } } }",
+        { input: { draftId: HASHNODE_DRAFT } },
+        "CreateDraft",
+      ),
+      gql(
+        "mutation CreateDraft($input: CreateDraftInput!, $p: PublishDraftInput!) { createDraft(input: $input) { draft { id } } publishDraft(input: $p) { post { id } } }",
+        { input: { publicationId: HASHNODE_PUBLICATION, ...draft } },
+        "CreateDraft",
+      ),
+      gql(
+        "mutation CreateDraft($input: CreateDraftInput!) { createDraft(input: $input) { draft { id } } } mutation P($d: ID!) { publishDraft(input: { draftId: $d }) { post { id } } }",
+        { input: { publicationId: HASHNODE_PUBLICATION, ...draft } },
+        "CreateDraft",
+      ),
+      gql(
+        "mutation ReadDraft($input: PublishDraftInput!) { publishDraft(input: $input) { post { id } } }",
+        { input: { draftId: HASHNODE_DRAFT } },
+        "ReadDraft",
+      ),
+      gql(
+        "mutation CreateDraft { ...Publish } fragment Publish on Mutation { publishDraft(input: {}) { post { id } } }",
+        {},
+        "CreateDraft",
+      ),
+      gql("{ me { id } }", {}, "ReadDraft"),
+      // A draft field that backdates, emails subscribers, or reassigns the post.
+      create({ publishedAt: "2026-12-08T09:00:00Z" }),
+      create({ settings: { activateNewsletter: true } }),
+      update({ seriesId: "6740f0e1b2c3d4e5f6071830" }),
+      update({ publishAs: "6740f0e1b2c3d4e5f6071831" }),
+      update({ coAuthors: ["6740f0e1b2c3d4e5f6071831"] }),
+      update({ slug: "pebble" }),
+      create({ coverImageOptions: { stickCoverToBottom: true } }),
+      // Markdown that opens front matter, or none at all.
+      create({ contentMarkdown: "---\npublished: true\n---\nHi" }),
+      create({ title: undefined }),
+      // A GET, a query on the address, or somewhere else.
+      gql(
+        "query ReadDraft($id: ObjectId!) { draft(id: $id) { id } }",
+        {},
+        "ReadDraft",
+        endpoint,
+        "GET",
+      ),
+      create({}, `${endpoint}?operationName=PublishDraft`),
+      create({}, "https://gql.hashnode.com/"),
+      create({}, "https://elsewhere.example.com/"),
+    ]) {
+      expect(blogViolations(service, [bad])).not.toEqual([]);
+    }
+  });
+  // --- end hashnode ---
 });
 
 /**
@@ -1638,6 +1963,7 @@ describe("the internal-files contract", () => {
       WORDPRESS_USER: "pebble-editor",
       WORDPRESS_APP_PASSWORD: `fake ${hex(4)} test only`,
       DEVTO_API_KEY: KEY,
+      HASHNODE_TOKEN: KEY,
     };
   });
   afterAll(async () => {

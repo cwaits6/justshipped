@@ -9,6 +9,7 @@ import { safeJoin } from "../bundle/paths";
 import { postToHtml } from "./post-html";
 
 export { escapeHtml, type PostHtml, plainText, postToHtml } from "./post-html";
+export { type ArticleMarkdown, articleMarkdown, opensFrontMatter } from "./post-markdown";
 
 /** The share image types a blog takes, by extension. */
 export const BLOG_IMAGE_TYPES: Readonly<Record<string, string>> = {

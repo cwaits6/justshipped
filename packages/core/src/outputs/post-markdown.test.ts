@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import { describe, expect, it } from "vitest";
-import { articleMarkdown, opensFrontMatter } from "./markdown";
+import { articleMarkdown, opensFrontMatter } from "./post-markdown";
 
 describe("articleMarkdown", () => {
   it("takes a leading heading as the title and leaves it out of the body", () => {
@@ -17,7 +17,7 @@ describe("articleMarkdown", () => {
     for (const markdown of [
       "---\npublished: true\n---\nStreaks.\n",
       "\n\n  ---\npublished: true\n---\n\nStreaks.\n",
-      "﻿---\r\npublished: true\r\n---\r\nStreaks.\n",
+      "\uFEFF---\r\npublished: true\r\n---\r\nStreaks.\n",
       "---\ntitle: x\n---\n---\npublished: true\n...\nStreaks.\n",
       "---\n---\nStreaks.\n",
       "# Pebble\n---\npublished: true\n---\nStreaks.\n",
