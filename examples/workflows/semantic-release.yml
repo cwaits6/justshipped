@@ -52,7 +52,7 @@ jobs:
             | sed -n 's/.*next release version is \([0-9][0-9A-Za-z.+-]*\).*/\1/p' | head -n 1)"
           echo "version=$version" >> "$GITHUB_OUTPUT"
       # With no version, the pull request releases nothing and there is nothing to preview.
-      - uses: cwaits6/justshipped@9107e15fb5cfd06b870493946fa40c78fd1676a2 # 0.1.0
+      - uses: cwaits6/justshipped@87687d585fef1f457b68c17be3c3a47e94e340cf # 0.2.0
         if: steps.next.outputs.version != ''
         with:
           args: preview --version ${{ steps.next.outputs.version }}
@@ -68,7 +68,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
-      - uses: cwaits6/justshipped@9107e15fb5cfd06b870493946fa40c78fd1676a2 # 0.1.0
+      - uses: cwaits6/justshipped@87687d585fef1f457b68c17be3c3a47e94e340cf # 0.2.0
         with:
           args: ship
         env:
