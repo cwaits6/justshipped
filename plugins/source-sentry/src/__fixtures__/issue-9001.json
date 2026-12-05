@@ -1,0 +1,13 @@
+{
+  "id": "9001",
+  "shortId": "BACKEND-7",
+  "title": "Error in another project",
+  "culprit": "server.ts",
+  "permalink": "https://pebble-example.sentry.io/issues/9001/",
+  "level": "error",
+  "project": { "id": "12", "name": "Backend", "slug": "backend" },
+  "count": "40",
+  "userCount": 40,
+  "firstSeen": "2026-11-01T00:00:00Z",
+  "lastSeen": "2026-11-02T00:00:00Z"
+}
