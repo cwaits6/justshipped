@@ -202,7 +202,7 @@ Where changes are collected from. Each entry names a `plugin` and carries that p
 | `sources[].id` | string | | not empty |
 <!-- generated:sources:end -->
 
-First-party sources: `git`, `github`, `gitlab`, `gitea` (also Forgejo), `linear`, and `exec` for a program of your own. With no `sources`, git is used, plus the forge of the `origin` remote when its token is set. `justshipped plugins` lists every plugin and checks the settings of the configured ones.
+First-party sources: `git`, `github`, `gitlab`, `gitea` (also Forgejo), `linear`, `jira`, `shortcut`, and `exec` for a program of your own. With no `sources`, git is used, plus the forge of the `origin` remote when its token is set. `justshipped plugins` lists every plugin and checks the settings of the configured ones.
 
 ```yaml
 sources:
@@ -211,6 +211,34 @@ sources:
   - plugin: linear
     team: PEB
 ```
+
+### Tickets
+
+Ticket sources collect nothing on their own. After every source has collected, each one is handed the references the collected changes name, looks up only those tickets (never a listing), and adds each as a change linked to the changes that named it. A ticket linked to a security, embargoed or excluded change is hidden with it. Ticket text is untrusted, like a commit message: it reaches a model only inside a data block.
+
+| Source | References | Settings |
+| --- | --- | --- |
+| `linear` | `PEB-123` for the `team` keys | `team`, `token_env` (`LINEAR_API_KEY`) |
+| `jira` | `PEB-123` for the `project` keys | `host` (the Jira Cloud site, https only), `project` (key or list), `email_env` (`JIRA_EMAIL`), `token_env` (`JIRA_API_TOKEN`), `max_tickets` (50) |
+| `shortcut` | `sc-123`, `[sc-123]`, and `app.shortcut.com/<workspace>/story/123` links | `token_env` (`SHORTCUT_API_TOKEN`), `workspace` (only this workspace's links count), `max_tickets` (50) |
+| `github` | `#123`, `fixes #123`, `owner/repo#123` that are issues, not pull requests | `issue_repos` (other repositories whose issues may be named; `repo` is always included), `max_tickets` (50) |
+
+```yaml
+sources:
+  - plugin: git
+  - plugin: github
+    issue_repos: [example/pebble-docs]
+  - plugin: jira
+    host: https://pebble-example.atlassian.net # an invented site
+    project: [PEB, WEB]
+  - plugin: shortcut
+    workspace: pebble
+```
+
+- Jira, Shortcut and GitHub issue lookups are read-only `GET` requests, at most `max_tickets` per source in a run; references past the cap are skipped with a warning.
+- With a token (or, for Jira, the email) unset, the source warns once, naming the variable, and the run goes on without its tickets.
+- A key two trackers claim, such as a Linear team and a Jira project both called `PEB` (or a Jira project `SC` beside Shortcut), is ambiguous: the run warns and looks its references up in neither.
+- A number a change itself names as its pull request (`(#12)` in a squash subject) is not looked up as an issue, and one that turns out to be a pull request is skipped.
 
 ## `rules`
 

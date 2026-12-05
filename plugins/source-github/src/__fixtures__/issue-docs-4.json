@@ -1,0 +1,10 @@
+{
+  "url": "https://api.github.com/repos/example/pebble-docs/issues/4",
+  "html_url": "https://github.com/example/pebble-docs/issues/4",
+  "id": 2000000104,
+  "number": 4,
+  "title": "Explain how streaks are counted",
+  "labels": [{ "name": "docs" }, { "name": "confidential" }],
+  "state": "open",
+  "body": null
+}

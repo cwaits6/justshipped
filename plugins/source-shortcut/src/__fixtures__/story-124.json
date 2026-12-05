@@ -1,0 +1,10 @@
+{
+  "app_url": "https://app.shortcut.com/pebble/story/124/reminders-fire-an-hour-late",
+  "archived": false,
+  "description": "",
+  "entity_type": "story",
+  "id": 124,
+  "labels": [],
+  "name": "Reminders fire an hour late after a clock change",
+  "story_type": "bug"
+}

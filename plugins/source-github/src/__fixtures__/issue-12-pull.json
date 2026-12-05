@@ -1,0 +1,15 @@
+{
+  "url": "https://api.github.com/repos/example/pebble/issues/12",
+  "html_url": "https://github.com/example/pebble/pull/12",
+  "id": 2000000012,
+  "number": 12,
+  "title": "feat: show streaks on the home screen",
+  "labels": [],
+  "state": "closed",
+  "body": "Shows the current streak.",
+  "pull_request": {
+    "url": "https://api.github.com/repos/example/pebble/pulls/12",
+    "html_url": "https://github.com/example/pebble/pull/12",
+    "merged_at": "2026-11-27T12:00:00Z"
+  }
+}

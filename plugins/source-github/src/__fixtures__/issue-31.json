@@ -1,0 +1,12 @@
+{
+  "url": "https://api.github.com/repos/example/pebble/issues/31",
+  "html_url": "https://github.com/example/pebble/issues/31",
+  "id": 2000000031,
+  "number": 31,
+  "title": "Streak resets when the phone changes time zone",
+  "user": { "login": "pebble-user", "id": 1 },
+  "labels": [{ "id": 1, "name": "bug", "color": "d73a4a", "default": true }],
+  "state": "closed",
+  "body": "My streak went back to zero after a flight.\n\nExpected it to stay.",
+  "closed_at": "2026-11-28T09:00:00Z"
+}

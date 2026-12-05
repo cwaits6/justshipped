@@ -239,6 +239,52 @@ describe("generate across forges and tickets", () => {
     },
   });
 
+  // A keyed tracker like Jira: references are `KEY-123` for its `project` keys.
+  const jira = defineSourcePlugin({
+    id: "jira",
+    kind: "source",
+    version: "0.0.0",
+    settings: z.object({ project: z.union([z.string(), z.array(z.string())]) }),
+    collect: async () => [],
+    async resolveTickets(
+      _ctx: Ctx,
+      refs: readonly { ref: string; changeId: string }[],
+      _settings: unknown,
+    ) {
+      asked.push(...refs.map((ref) => ({ ...ref, ref: `jira:${ref.ref}` })));
+      return refs.map(({ ref, changeId }) =>
+        commit(`ticket:jira:${ref}`, `Ticket text of ${ref}`, {
+          source: "jira",
+          linked: [changeId],
+        }),
+      );
+    },
+  });
+  // A tracker with references of its own shape, like Shortcut's `sc-123`.
+  const shortcut = defineSourcePlugin({
+    id: "shortcut",
+    kind: "source",
+    version: "0.0.0",
+    settings: z.object({}),
+    collect: async () => [],
+    ticketRefs: (change: { id: string }) => (change.id === "commit:b2" ? ["sc-5"] : []),
+    ticketKeys: () => ["SC"],
+    async resolveTickets(
+      _ctx: Ctx,
+      refs: readonly { ref: string; changeId: string }[],
+      _settings: unknown,
+    ) {
+      asked.push(...refs);
+      return refs.map(({ ref, changeId }) =>
+        commit(`ticket:shortcut:${ref}`, `Story text of ${ref}`, {
+          source: "shortcut",
+          linked: [changeId],
+        }),
+      );
+    },
+  });
+  const warnings: string[] = [];
+
   beforeAll(async () => {
     repo = await buildFixtureRepo("squash-merge");
     realGit = createGitRunner(repo.dir);
@@ -250,6 +296,7 @@ describe("generate across forges and tickets", () => {
   function run(origin: string | undefined, env: Record<string, string>, sources?: unknown[]) {
     seen.length = 0;
     asked.length = 0;
+    warnings.length = 0;
     const git: GitRunner = (args) => {
       if (args[0] !== "remote") return realGit(args);
       return origin === undefined
@@ -259,7 +306,16 @@ describe("generate across forges and tickets", () => {
     return generate({
       cwd: repo.dir,
       version: "1.1.0",
-      sources: [gitSource, forge("github"), forge("gitlab"), forge("gitea"), prs, linear],
+      sources: [
+        gitSource,
+        forge("github"),
+        forge("gitlab"),
+        forge("gitea"),
+        prs,
+        linear,
+        jira,
+        shortcut,
+      ],
       models: { plugins: [], defaults: {} },
       noAi: true,
       now: () => NOW,
@@ -268,7 +324,7 @@ describe("generate across forges and tickets", () => {
       fresh: false,
       fetch: () => Promise.reject(new Error("no network in tests")),
       env: (name) => env[name],
-      warn() {},
+      warn: (message) => void warnings.push(message),
       git,
       ...(sources === undefined ? {} : { configPath: writeConfig(sources) }),
     });
@@ -416,6 +472,52 @@ describe("generate across forges and tickets", () => {
     });
     expect(hidden?.folded).toBe(fix?.folded);
     expect(hidden?.itemId).toBeUndefined();
+  });
+
+  it("hides the Jira ticket and the Shortcut story of a security change", async () => {
+    const result = await run(undefined, {}, [
+      { plugin: "git" },
+      { plugin: "jira", project: ["PEB"] },
+      { plugin: "shortcut" },
+    ]);
+    expect(asked).toEqual([
+      { ref: "jira:PEB-88", changeId: "commit:a1" },
+      { ref: "jira:PEB-89", changeId: "commit:b2" },
+      { ref: "sc-5", changeId: "commit:b2" },
+    ]);
+    const byId = new Map(result.bundle.changes.map((change) => [change.id, change]));
+    for (const id of ["ticket:jira:PEB-89", "ticket:shortcut:sc-5"]) {
+      expect(byId.get(id)?.classification).toMatchObject({
+        security: true,
+        rule: "ticket-of-change",
+      });
+      expect(byId.get(id)?.itemId).toBeUndefined();
+    }
+    expect(byId.get("ticket:jira:PEB-88")?.classification.security).toBe(false);
+  });
+
+  it("warns about a key both Linear and Jira claim and looks it up in neither", async () => {
+    await run(undefined, {}, [
+      { plugin: "git" },
+      { plugin: "linear", team: ["PEB", "OTHER"] },
+      { plugin: "jira", project: "peb" },
+    ]);
+    expect(asked).toEqual([{ ref: "OTHER-7", changeId: "commit:c3" }]);
+    expect(warnings).toContain(
+      'Ticket key PEB is set for "linear" and "jira", so its references are looked up in neither.',
+    );
+  });
+
+  it("drops a custom reference whose key a keyed tracker also claims", async () => {
+    await run(undefined, {}, [
+      { plugin: "git" },
+      { plugin: "jira", project: "SC" },
+      { plugin: "shortcut" },
+    ]);
+    expect(asked).toEqual([]);
+    expect(warnings).toContain(
+      'Ticket key SC is set for "jira" and "shortcut", so its references are looked up in neither.',
+    );
   });
 
   it("hides the ticket of a security commit that a neutral pull request covers", async () => {
