@@ -550,10 +550,14 @@ export function createMcpServer(options: McpServerOptions, env: McpEnv): JustShi
       annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
     },
     tool(async ({ port, open }: { port?: number | undefined; open?: boolean | undefined }) => {
-      if (closed) throw new ToolError("The MCP server is stopping, so the studio is not started.");
+      const stopping = () =>
+        new ToolError("The MCP server is stopping, so the studio is not running.");
+      if (closed) throw stopping();
       const starting = studio;
       if (starting !== undefined) {
         const running = await starting;
+        // Closed while it started: the studio was stopped, so there is no URL to give.
+        if (closed) throw stopping();
         return plain({ url: running.url, started: false, opened: false });
       }
       const start = startStudio(
@@ -576,6 +580,8 @@ export function createMcpServer(options: McpServerOptions, env: McpEnv): JustShi
         }
         throw error;
       }
+      // Closed while it started: `close()` stopped it, so there is no URL to give.
+      if (closed) throw stopping();
       return plain({ url: running.url, started: true, opened: running.opened });
     }),
   );

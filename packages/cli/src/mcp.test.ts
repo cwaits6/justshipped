@@ -409,16 +409,20 @@ describe("justshipped mcp", () => {
     await own.server.connect(serverSide);
     const other = new Client({ name: "test", version: "0.0.0" });
     await other.connect(clientSide);
-    const pending = other.callTool({ name: "studio", arguments: {} });
-    // Closed before the start can have finished listening.
+    // Two callers share one start, and the server closes before it can have finished.
+    const pending = [
+      other.callTool({ name: "studio", arguments: {} }),
+      other.callTool({ name: "studio", arguments: {} }),
+    ];
     await new Promise((done) => setImmediate(done));
     await own.close();
-    const result = (await pending) as CallToolResult;
-    const text = textOf(result);
-    seen.push(text);
-    if (!result.isError) {
-      const { url } = dataOf<{ url: string }>(result);
-      expect(await listening(url)).toBe(false);
+    for (const result of (await Promise.all(pending)) as CallToolResult[]) {
+      const text = textOf(result);
+      seen.push(text);
+      // No URL for a studio that no longer listens: each caller is told the server is stopping.
+      expect(result.isError).toBe(true);
+      expect(text).toContain("stopping");
+      expect(text).not.toMatch(/127\.0\.0\.1/);
     }
     const late = (await other.callTool({ name: "studio", arguments: {} })) as CallToolResult;
     expect(late.isError).toBe(true);
