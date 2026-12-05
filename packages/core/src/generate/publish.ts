@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import { readFile, rename, rm, writeFile } from "node:fs/promises";
-import type { Config, Ctx, TargetPlugin } from "@justshipped/sdk";
+import { type Config, type Ctx, partlyPublished, type TargetPlugin } from "@justshipped/sdk";
 import { readBundle, safeJoin } from "../bundle";
 import { targetSeesInternal, withPublicBundle } from "../bundle/internal";
 import { looksLikeSecret } from "../bundle/secrets";
@@ -176,29 +176,48 @@ async function runEach(
         continue;
       }
       const result = await plugin.publish(ctx, handle, settings as never);
-      const { links, ids } = withoutSecrets(result);
-      const dropped =
-        result.links.length -
-        links.length +
-        Object.keys(result.ids).length -
-        Object.keys(ids).length;
-      if (dropped > 0) {
-        // The count only: the values are what must not be shown.
-        ctx.logger.warn(
-          `Target "${id}" returned ${dropped} link(s) or id(s) shaped like a credential. They are not recorded in ${PUBLISHED_JSON}, so a re-run cannot update what they name and may make it again.`,
-        );
-      }
+      const { links, ids } = await record(options, id, result, false);
       outcomes.push({ id, plugin: plugin.id, links, ids });
-      // Written after each target, so a later target's failure keeps what was already sent.
-      const targets = await readPublished(dir);
-      targets[id] = { publishedAt: options.now().toISOString(), links, ids };
-      await writeFileAtomic(safeJoin(dir, PUBLISHED_JSON), publishedText(targets));
     } catch (error) {
+      const made = options.plan ? undefined : partlyPublished(error);
+      // A target that made something before it failed: recorded, so a re-run updates it.
+      if (made !== undefined) await record(options, id, made, true).catch(() => {});
       const reason = error instanceof Error ? error.message : String(error);
       throw new TargetError(`Target "${id}" failed: ${reason}`, { cause: error });
     }
   }
   return outcomes;
+}
+
+/**
+ * Records what a target made in `published.json`, written after each target so a later
+ * target's failure keeps what was already sent. What a failed target made (`partly`) is added
+ * to its earlier ids rather than replacing them.
+ */
+async function record(
+  options: PublishTargetsOptions,
+  id: string,
+  result: Parameters<typeof withoutSecrets>[0],
+  partly: boolean,
+): Promise<Pick<PublishedEntry, "links" | "ids">> {
+  const { links, ids } = withoutSecrets(result);
+  const dropped =
+    result.links.length - links.length + Object.keys(result.ids).length - Object.keys(ids).length;
+  if (dropped > 0) {
+    // The count only: the values are what must not be shown.
+    options.ctx.logger.warn(
+      `Target "${id}" returned ${dropped} link(s) or id(s) shaped like a credential. They are not recorded in ${PUBLISHED_JSON}, so a re-run cannot update what they name and may make it again.`,
+    );
+  }
+  const targets = await readPublished(options.dir);
+  const earlier = partly ? targets[id] : undefined;
+  targets[id] = {
+    publishedAt: options.now().toISOString(),
+    links,
+    ids: { ...earlier?.ids, ...ids },
+  };
+  await writeFileAtomic(safeJoin(options.dir, PUBLISHED_JSON), publishedText(targets));
+  return { links, ids };
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {

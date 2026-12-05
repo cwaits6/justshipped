@@ -57,6 +57,48 @@ export async function fetchCommitPulls(
   return pulls;
 }
 
+const Issue = z.object({
+  number: z.number().int().positive(),
+  title: z.string(),
+  body: z.string().nullish(),
+  html_url: z.url(),
+  labels: z.array(z.union([z.string(), z.object({ name: z.string() })])).default([]),
+  /** Present when the number is a pull request: the issues endpoint answers for both. */
+  pull_request: z.unknown().optional(),
+});
+export type Issue = z.infer<typeof Issue>;
+
+/**
+ * One issue (`GET /repos/{owner}/{repo}/issues/{number}`), or `undefined` when the repository
+ * does not have it (404), it was deleted (410), or it moved (a redirect, which is not followed
+ * so the token goes nowhere else). A pull request comes back too: the caller skips it.
+ */
+export async function fetchIssue(
+  ctx: Pick<Ctx, "fetch" | "signal">,
+  client: GitHubClient,
+  number: number,
+): Promise<Issue | undefined> {
+  const repoPath = `${encodeURIComponent(client.owner)}/${encodeURIComponent(client.repo)}`;
+  const url = `${client.apiUrl}/repos/${repoPath}/issues/${number}`;
+  const response = await ctx.fetch(url, {
+    method: "GET",
+    headers: headersFor(client.token),
+    redirect: "manual",
+    signal: ctx.signal,
+  });
+  if (
+    response.status === 404 ||
+    response.status === 410 ||
+    (response.status >= 300 && response.status < 400)
+  ) {
+    return undefined;
+  }
+  if (!response.ok) throw requestError(response, url, client);
+  const parsed = Issue.safeParse(await response.json().catch(() => undefined));
+  if (!parsed.success) throw new Error("GitHub returned an issue in an unexpected shape.");
+  return parsed.data;
+}
+
 function headersFor(token: string | undefined): Record<string, string> {
   const headers: Record<string, string> = {
     Accept: "application/vnd.github+json",

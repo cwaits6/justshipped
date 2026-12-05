@@ -13,7 +13,9 @@ import { gitSource } from "@justshipped/plugin-source-git";
 import { giteaSource } from "@justshipped/plugin-source-gitea";
 import { githubSource } from "@justshipped/plugin-source-github";
 import { gitlabSource } from "@justshipped/plugin-source-gitlab";
+import { jiraSource } from "@justshipped/plugin-source-jira";
 import { linearSource } from "@justshipped/plugin-source-linear";
+import { shortcutSource } from "@justshipped/plugin-source-shortcut";
 import { appStoreTarget } from "@justshipped/plugin-target-app-store";
 import { bufferTarget } from "@justshipped/plugin-target-buffer";
 import { devtoTarget } from "@justshipped/plugin-target-devto";
@@ -23,11 +25,14 @@ import { giteaReleaseTarget } from "@justshipped/plugin-target-gitea-release";
 import { githubReleaseTarget } from "@justshipped/plugin-target-github-release";
 import { gitlabReleaseTarget } from "@justshipped/plugin-target-gitlab-release";
 import { hashnodeTarget } from "@justshipped/plugin-target-hashnode";
+import { loopsTarget } from "@justshipped/plugin-target-loops";
+import { mailchimpTarget } from "@justshipped/plugin-target-mailchimp";
 import { mixpostTarget } from "@justshipped/plugin-target-mixpost";
 import { playTarget } from "@justshipped/plugin-target-play";
 import { postizTarget } from "@justshipped/plugin-target-postiz";
 import { publerTarget } from "@justshipped/plugin-target-publer";
 import { pullRequestTarget } from "@justshipped/plugin-target-pull-request";
+import { resendTarget } from "@justshipped/plugin-target-resend";
 import { typefullyTarget } from "@justshipped/plugin-target-typefully";
 import { webhookTarget } from "@justshipped/plugin-target-webhook";
 import { wordpressTarget } from "@justshipped/plugin-target-wordpress";
@@ -50,6 +55,8 @@ export const SOURCES: readonly SourcePlugin[] = [
   gitlabSource,
   giteaSource,
   linearSource,
+  jiraSource,
+  shortcutSource,
 ];
 export const MODELS: readonly ModelPlugin[] = [aiSdkModel, agentCliModel, codexModel];
 /** Every first-party target, matched to a `targets` entry by id. */
@@ -72,6 +79,9 @@ export const TARGETS: readonly TargetPlugin[] = [
   wordpressTarget,
   devtoTarget,
   hashnodeTarget,
+  resendTarget,
+  mailchimpTarget,
+  loopsTarget,
 ];
 /** Every first-party renderer. The first one draws the images. */
 export const RENDERERS: readonly RendererPlugin[] = [satoriRenderer, playwrightRenderer];

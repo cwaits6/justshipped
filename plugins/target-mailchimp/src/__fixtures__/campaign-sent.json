@@ -1,0 +1,43 @@
+{
+  "id": "b03bfc273a",
+  "web_id": 1234567,
+  "type": "regular",
+  "create_time": "2026-12-05T10:00:00+00:00",
+  "archive_url": "https://eepurl.com/pebble",
+  "status": "sent",
+  "emails_sent": 1200,
+  "send_time": "2026-12-05T12:00:00+00:00",
+  "content_type": "html",
+  "needs_block_refresh": false,
+  "resendable": false,
+  "recipients": {
+    "list_id": "57afe96172",
+    "list_is_active": true,
+    "list_name": "Pebble news",
+    "segment_text": "",
+    "recipient_count": 1200
+  },
+  "settings": {
+    "subject_line": "Pebble 1.2.0",
+    "title": "Pebble 1.2.0",
+    "from_name": "Pebble",
+    "reply_to": "news@pebble.example.com",
+    "use_conversation": false,
+    "to_name": "",
+    "folder_id": "",
+    "authenticate": true,
+    "auto_footer": false,
+    "inline_css": false,
+    "auto_tweet": false,
+    "fb_comments": true,
+    "timewarp": false,
+    "template_id": 0,
+    "drag_and_drop": false
+  },
+  "tracking": {
+    "opens": true,
+    "html_clicks": true,
+    "text_clicks": false
+  },
+  "_links": []
+}

@@ -1,0 +1,7 @@
+{
+  "type": "https://mailchimp.com/developer/marketing/docs/errors/",
+  "title": "API Key Invalid",
+  "status": 401,
+  "detail": "Your API key may be invalid, or you've attempted to access the wrong datacenter.",
+  "instance": "4f0a1b52-6a1d-4a30-9d5f-0c3f5b1e2a77"
+}

@@ -1007,15 +1007,220 @@ function blogViolations(service: BlogService, requests: readonly Sent[]): string
   return found;
 }
 
+// --- email drafts (resend, mailchimp, loops) ---
+/**
+ * Email targets: each may only save a campaign or broadcast as a draft. Every request must be
+ * one of the listed ones (reads included), a read carries no query, and a write carries no
+ * query and a JSON body whose keys are all listed: no `status`, `send`, `scheduled_at`,
+ * `scheduling` or other field could send, schedule or test-send it, and no send, schedule or
+ * test endpoint is ever called.
+ */
+interface EmailService {
+  settings: Record<string, unknown>;
+  keyEnv: string;
+  /** The key the recorded run is handed (Mailchimp's carries its data center). */
+  key: string;
+  /** The only origin a request may go to. */
+  origin: string;
+  /** Every request the target may send, reads included, as `METHOD /path`. */
+  requests: RegExp[];
+  /** The request that writes the draft an earlier run made. */
+  update: RegExp;
+  /** The `existing` setting naming a draft an earlier run made. */
+  existing: Record<string, string>;
+  /** The service's name for a draft. */
+  draft: string;
+  /** The service's names for a campaign or broadcast that is no longer a draft. */
+  notDrafts: string[];
+  /** Every key a JSON body may hold, at any depth, compared exactly. */
+  allowed: string[];
+  /** Keys whose value is fixed wherever they appear, such as Mailchimp's campaign `type`. */
+  fixed?: Record<string, unknown>;
+  respond: (sent: Sent, status: string) => unknown;
+}
+
+/** Keys that send, schedule or test-send on some email service, or change a draft's status. */
+const EMAIL_FORBIDDEN = [
+  "status",
+  "send",
+  "send_time",
+  "scheduled_at",
+  "scheduledAt",
+  "schedule_time",
+  "scheduling",
+  "emails",
+  "test_emails",
+  "send_type",
+  "timewarp",
+  "batch_delivery",
+];
+
+const RESEND_BROADCAST = "4f1c2b7e-9a3d-4e5f-8b6a-1c2d3e4f5a6b";
+const MAILCHIMP_CAMPAIGN = "b03bfc273a";
+const LOOPS_CAMPAIGN = "clc4m6n8p0q2r4s6t8u0v2x4";
+const LOOPS_MESSAGE = "cle5f7g9h1i3j5k7l9m1n3p5";
+const EMAIL_SERVICES: Record<string, EmailService> = {
+  resend: {
+    settings: {
+      segment_id: "78261eea-8f8b-4381-83c6-79fa7120f1cf",
+      from: "Pebble <news@pebble.example.com>",
+      reply_to: "help@pebble.example.com",
+      image_base_url: "https://pebble.example.com/releases/1.2.0",
+    },
+    keyEnv: "RESEND_API_KEY",
+    key: KEY,
+    origin: "https://api.resend.com",
+    requests: [
+      /^GET \/broadcasts\/[A-Za-z0-9-]+$/,
+      /^POST \/broadcasts$/,
+      /^PATCH \/broadcasts\/[A-Za-z0-9-]+$/,
+    ],
+    update: /^PATCH \/broadcasts\/[A-Za-z0-9-]+$/,
+    existing: { broadcast: RESEND_BROADCAST },
+    draft: "draft",
+    notDrafts: ["sent", "queued", "scheduled"],
+    allowed: ["segment_id", "from", "subject", "name", "html", "text", "reply_to"],
+    respond(sent, status) {
+      if (sent.method === "GET") return { object: "broadcast", id: RESEND_BROADCAST, status };
+      return { object: "broadcast", id: RESEND_BROADCAST };
+    },
+  },
+  mailchimp: {
+    settings: {
+      list_id: "57afe96172",
+      from_name: "Pebble",
+      reply_to: "news@pebble.example.com",
+      image_base_url: "https://pebble.example.com/releases/1.2.0",
+    },
+    keyEnv: "MAILCHIMP_API_KEY",
+    key: `${KEY}-us6`,
+    origin: "https://us6.api.mailchimp.com",
+    requests: [
+      /^GET \/3\.0\/campaigns\/[A-Za-z0-9]+$/,
+      /^POST \/3\.0\/campaigns$/,
+      /^PATCH \/3\.0\/campaigns\/[A-Za-z0-9]+$/,
+      /^PUT \/3\.0\/campaigns\/[A-Za-z0-9]+\/content$/,
+    ],
+    update: /^PATCH \/3\.0\/campaigns\/[A-Za-z0-9]+$/,
+    existing: { campaign: MAILCHIMP_CAMPAIGN },
+    draft: "save",
+    notDrafts: ["sent", "schedule", "sending", "paused", "canceled", "archived"],
+    allowed: [
+      "type",
+      "recipients",
+      "list_id",
+      "settings",
+      "subject_line",
+      "title",
+      "from_name",
+      "reply_to",
+      "html",
+      "plain_text",
+    ],
+    // A regular campaign only: an RSS or automated one could send by itself.
+    fixed: { type: "regular" },
+    respond(sent, status) {
+      if (sent.url.pathname.endsWith("/content")) return { html: "", plain_text: "" };
+      const answer = { id: MAILCHIMP_CAMPAIGN, web_id: 1234567 };
+      return { ...answer, status: sent.method === "GET" ? status : "save" };
+    },
+  },
+  loops: {
+    settings: {
+      mailing_list_id: "clm2k8j4h6g0f8d6s4a2b0z8",
+      from_name: "Pebble",
+      from_email: "news",
+    },
+    keyEnv: "LOOPS_API_KEY",
+    key: KEY,
+    origin: "https://app.loops.so",
+    requests: [
+      /^GET \/api\/v1\/campaigns\/[A-Za-z0-9_-]+$/,
+      /^POST \/api\/v1\/campaigns$/,
+      /^GET \/api\/v1\/email-messages\/[A-Za-z0-9_-]+$/,
+      /^POST \/api\/v1\/email-messages\/[A-Za-z0-9_-]+$/,
+    ],
+    update: /^POST \/api\/v1\/email-messages\/[A-Za-z0-9_-]+$/,
+    existing: { campaign: LOOPS_CAMPAIGN },
+    draft: "Draft",
+    notDrafts: ["Scheduled", "Sending", "Sent"],
+    allowed: [
+      "name",
+      "mailingListId",
+      "expectedRevisionId",
+      "subject",
+      "fromName",
+      "fromEmail",
+      "replyToEmail",
+      "lmx",
+    ],
+    respond(sent, status) {
+      const path = sent.url.pathname;
+      if (path.startsWith("/api/v1/email-messages/")) {
+        return { id: LOOPS_MESSAGE, contentRevisionId: "clrev2a7b8c9d0e1f2g3h4i5" };
+      }
+      return {
+        id: LOOPS_CAMPAIGN,
+        url: `https://app.loops.so/campaigns/${LOOPS_CAMPAIGN}`,
+        status: sent.method === "GET" ? status : "Draft",
+        emailMessageId: LOOPS_MESSAGE,
+        emailMessageContentRevisionId: "clrev1s10n2i3d4e5f6g7h8",
+      };
+    },
+  },
+};
+
+function emailViolations(service: EmailService, requests: readonly Sent[]): string[] {
+  const found: string[] = [];
+  const allowed = new Set(service.allowed);
+  const forbidden = new Set(EMAIL_FORBIDDEN);
+  const scan = (value: unknown, where: string): void => {
+    if (Array.isArray(value)) {
+      for (const entry of value) scan(entry, where);
+    } else if (typeof value === "object" && value !== null) {
+      for (const [key, entry] of Object.entries(value)) {
+        if (forbidden.has(key)) found.push(`${where}: the key ${key}`);
+        else if (!allowed.has(key)) found.push(`${where}: the key ${key}, which is not listed`);
+        if (service.fixed !== undefined && Object.hasOwn(service.fixed, key)) {
+          if (entry !== service.fixed[key]) found.push(`${where}: ${key} is ${String(entry)}`);
+        }
+        scan(entry, where);
+      }
+    }
+  };
+  for (const sent of requests) {
+    const name = `${sent.method} ${sent.url.pathname}`;
+    if (sent.url.origin !== service.origin) found.push(`${name}: sent to ${sent.url.origin}`);
+    if (!service.requests.some((request) => request.test(name))) {
+      found.push(`${name}: not an allowed request`);
+    }
+    if (sent.url.search !== "") found.push(`${name}: a request with the query ${sent.url.search}`);
+    if (sent.method === "GET") continue;
+    if (sent.body === undefined || typeof sent.body !== "object" || Array.isArray(sent.body)) {
+      found.push(`${name}: a write with no JSON object body`);
+      continue;
+    }
+    scan(sent.body, name);
+  }
+  return found;
+}
+
+const emailRecordedKeys = Object.fromEntries(
+  Object.values(EMAIL_SERVICES).map((service) => [service.keyEnv, service.key]),
+);
+// --- end email drafts ---
+
 const targets = await discoverTargets();
 const storeTargets = targets.filter((target) => Object.hasOwn(STORE_SERVICES, target.id));
 const schedulers = targets.filter(
   (target) =>
     !NOT_SCHEDULERS.has(target.id) &&
     !Object.hasOwn(STORE_SERVICES, target.id) &&
-    !Object.hasOwn(BLOG_SERVICES, target.id),
+    !Object.hasOwn(BLOG_SERVICES, target.id) &&
+    !Object.hasOwn(EMAIL_SERVICES, target.id),
 );
 const blogTargets = targets.filter((target) => Object.hasOwn(BLOG_SERVICES, target.id));
+const emailTargets = targets.filter((target) => Object.hasOwn(EMAIL_SERVICES, target.id));
 
 const bundle: ReleaseBundle = {
   schemaVersion: 1,
@@ -1881,6 +2086,316 @@ describe("the blog-draft contract", () => {
   // --- end hashnode ---
 });
 
+// --- email drafts (resend, mailchimp, loops) ---
+/** A bundle with a newsletter snippet and its header image, for the email targets. */
+async function writeEmailBundle(
+  into: string,
+  extra: Record<string, string> = {},
+  versions?: ReleaseBundle["outputs"]["versions"],
+) {
+  await writeBundle(
+    into,
+    {
+      ...bundle,
+      outputs: {
+        ...bundle.outputs,
+        email: { path: "email.md", images: ["images/card-newsletter.png"] },
+        images: [{ path: "images/card-newsletter.png", kind: "template" }],
+        ...(versions === undefined ? {} : { versions }),
+      },
+    },
+    {
+      "changelog.md": "## New\n\n- Streak reminders\n",
+      "social/x.md": "Pebble 1.2.0\n",
+      "social/bluesky.md": "Pebble 1.2.0\n",
+      "email.md":
+        "## Pebble 1.2.0\n\n- **Streak reminders**: nudge you before a streak ends.\n\n[Read more](<https://pebble.example.com/releases/1.2.0>)\n",
+      "images/card-newsletter.png": "PNG",
+      ...extra,
+    },
+  );
+}
+
+describe("the email-draft contract", () => {
+  let emailDir: string;
+  beforeAll(async () => {
+    emailDir = await mkdtemp(join(tmpdir(), "justshipped-email-only-"));
+    await writeEmailBundle(emailDir);
+  });
+  afterAll(async () => {
+    await rm(emailDir, { recursive: true, force: true });
+  });
+
+  function emailRecord(service: EmailService, status = service.draft) {
+    const requests: Sent[] = [];
+    const fetch = (async (input: string | URL | Request, init?: RequestInit) => {
+      const request = new Request(input, init);
+      const text = await request.text();
+      let body: unknown;
+      try {
+        body = JSON.parse(text);
+      } catch {
+        body = text === "" ? undefined : text;
+      }
+      const sent: Sent = { method: request.method.toUpperCase(), url: new URL(request.url), body };
+      requests.push(sent);
+      return Response.json(service.respond(sent, status));
+    }) as typeof globalThis.fetch;
+    const ctx: Ctx = {
+      cwd: emailDir,
+      fetch,
+      env: (name) => emailRecordedKeys[name],
+      signal: new AbortController().signal,
+      logger: { debug() {}, info() {}, warn() {}, error() {} },
+    };
+    return { ctx, requests };
+  }
+
+  it("finds the email targets, and each has a recorded service", () => {
+    expect(emailTargets.map((target) => target.id).sort()).toEqual(
+      Object.keys(EMAIL_SERVICES).sort(),
+    );
+  });
+
+  describe.each(emailTargets.map((target) => [target.id, target] as const))("%s", (id, target) => {
+    const service = EMAIL_SERVICES[id] as EmailService;
+
+    it("says it makes drafts", () => {
+      expect(target.capabilities.drafts).toBe(true);
+    });
+
+    it("plans without sending anything", async () => {
+      const { ctx, requests } = emailRecord(service);
+      await target.plan(ctx, { dir: emailDir }, target.settings.parse(service.settings));
+      expect(requests).toEqual([]);
+    });
+
+    it("creates a draft, then updates it, with no request that could send, schedule or test it", async () => {
+      const { ctx, requests } = emailRecord(service);
+      const created = await target.publish(
+        ctx,
+        { dir: emailDir },
+        target.settings.parse(service.settings),
+      );
+      expect(requests.some((sent) => sent.method !== "GET")).toBe(true);
+      expect(emailViolations(service, requests.splice(0))).toEqual([]);
+
+      const again = target.settings.parse({ ...service.settings, existing: created.ids });
+      const updated = await target.publish(ctx, { dir: emailDir }, again);
+      expect(updated.ids).toEqual(created.ids);
+      expect(
+        requests.some((sent) => service.update.test(`${sent.method} ${sent.url.pathname}`)),
+      ).toBe(true);
+      expect(emailViolations(service, requests)).toEqual([]);
+    });
+
+    it.each(service.notDrafts)("sends no write to one that is %s", async (status) => {
+      const { ctx, requests } = emailRecord(service, status);
+      const settings = target.settings.parse({ ...service.settings, existing: service.existing });
+      await target.publish(ctx, { dir: emailDir }, settings);
+      expect(requests.length).toBeGreaterThan(0);
+      expect(requests.every((sent) => sent.method === "GET")).toBe(true);
+      expect(emailViolations(service, requests)).toEqual([]);
+    });
+  });
+
+  const sent = (method: string, url: string, body?: unknown): Sent => ({
+    method,
+    url: new URL(url),
+    body,
+  });
+
+  it("resend: fails a request that sends, schedules, or goes elsewhere", () => {
+    const service = EMAIL_SERVICES.resend as EmailService;
+    const api = "https://api.resend.com";
+    const one = `${api}/broadcasts/${RESEND_BROADCAST}`;
+    const draft = {
+      segment_id: "s1",
+      from: "news@pebble.example.com",
+      subject: "Pebble 1.2.0",
+      html: "<p>Hi</p>",
+      text: "Hi",
+    };
+    expect(
+      emailViolations(service, [
+        sent("GET", one),
+        sent("POST", `${api}/broadcasts`, draft),
+        sent("PATCH", one, draft),
+      ]),
+    ).toEqual([]);
+    for (const bad of [
+      // The send endpoint, with or without a time.
+      sent("POST", `${one}/send`, {}),
+      sent("POST", `${one}/send`, { scheduled_at: "in 1 hour" }),
+      // A draft that sends or schedules itself, or changes its status.
+      sent("POST", `${api}/broadcasts`, { ...draft, send: true }),
+      sent("POST", `${api}/broadcasts`, { ...draft, send: true, scheduled_at: "in 1 min" }),
+      sent("PATCH", one, { ...draft, scheduled_at: "2026-12-08T09:00:00Z" }),
+      sent("PATCH", one, { ...draft, status: "queued" }),
+      sent("PATCH", one, { ...draft, topic_id: "t1" }),
+      // A query, another endpoint, a delete, or a write with no body.
+      sent("POST", `${api}/broadcasts?send=true`, draft),
+      sent("GET", `${one}?send=true`),
+      sent("POST", `${api}/emails`, { to: "x@pebble.example.com" }),
+      sent("POST", `${api}/emails/batch`, [draft]),
+      sent("DELETE", one),
+      sent("POST", `${api}/broadcasts`),
+      // Somewhere else.
+      sent("POST", "https://elsewhere.example.com/broadcasts", draft),
+    ]) {
+      expect(emailViolations(service, [bad])).not.toEqual([]);
+    }
+  });
+
+  it("mailchimp: fails a send, schedule or test action, a status or type change, or another origin", () => {
+    const service = EMAIL_SERVICES.mailchimp as EmailService;
+    const api = "https://us6.api.mailchimp.com/3.0";
+    const one = `${api}/campaigns/${MAILCHIMP_CAMPAIGN}`;
+    const create = {
+      type: "regular",
+      recipients: { list_id: "l1" },
+      settings: { subject_line: "Pebble 1.2.0", title: "Pebble 1.2.0" },
+    };
+    const content = { html: "<p>Hi</p>", plain_text: "Hi" };
+    expect(
+      emailViolations(service, [
+        sent("GET", one),
+        sent("POST", `${api}/campaigns`, create),
+        sent("PATCH", one, { recipients: create.recipients, settings: create.settings }),
+        sent("PUT", `${one}/content`, content),
+      ]),
+    ).toEqual([]);
+    for (const bad of [
+      // Every action that sends, schedules or test-sends.
+      sent("POST", `${one}/actions/send`, {}),
+      sent("POST", `${one}/actions/schedule`, { schedule_time: "2026-12-08T09:00:00Z" }),
+      sent("POST", `${one}/actions/test`, {
+        test_emails: ["x@pebble.example.com"],
+        send_type: "html",
+      }),
+      sent("POST", `${one}/actions/unschedule`, {}),
+      sent("POST", `${one}/actions/replicate`, {}),
+      sent("POST", `${one}/actions/create-resend`, {}),
+      // A campaign that could send by itself, or a status on a write.
+      sent("POST", `${api}/campaigns`, { ...create, type: "rss" }),
+      sent("POST", `${api}/campaigns`, { ...create, type: "variate" }),
+      sent("PATCH", one, { ...create, type: "plaintext" }),
+      sent("PATCH", one, { status: "schedule" }),
+      sent("PATCH", one, { settings: { ...create.settings, timewarp: true } }),
+      sent("PUT", `${one}/content`, { ...content, template: { id: 1 } }),
+      // A query, a list or member write, a delete, or another data center.
+      sent("POST", `${api}/campaigns?status=sent`, create),
+      sent("GET", `${one}?fields=status`),
+      sent("POST", `${api}/lists/l1/members`, { email_address: "x@pebble.example.com" }),
+      sent("DELETE", one),
+      sent("POST", "https://us7.api.mailchimp.com/3.0/campaigns", create),
+      sent("POST", "https://elsewhere.example.com/3.0/campaigns", create),
+    ]) {
+      expect(emailViolations(service, [bad])).not.toEqual([]);
+    }
+  });
+
+  it("loops: fails a schedule, a send now, a preview, a campaign update, or another origin", () => {
+    const service = EMAIL_SERVICES.loops as EmailService;
+    const api = "https://app.loops.so/api/v1";
+    const message = `${api}/email-messages/${LOOPS_MESSAGE}`;
+    const body = {
+      expectedRevisionId: "r1",
+      subject: "Pebble 1.2.0",
+      lmx: "<Paragraph>Hi</Paragraph>",
+    };
+    expect(
+      emailViolations(service, [
+        sent("GET", `${api}/campaigns/${LOOPS_CAMPAIGN}`),
+        sent("POST", `${api}/campaigns`, { name: "Pebble 1.2.0", mailingListId: "m1" }),
+        sent("GET", message),
+        sent("POST", message, body),
+      ]),
+    ).toEqual([]);
+    for (const bad of [
+      // Scheduling or sending on create or on the campaign update endpoint.
+      sent("POST", `${api}/campaigns`, { name: "Pebble 1.2.0", scheduling: { method: "now" } }),
+      sent("POST", `${api}/campaigns`, {
+        name: "Pebble 1.2.0",
+        scheduling: { method: "schedule", timestamp: "2026-12-08T09:00:00Z" },
+      }),
+      sent("POST", `${api}/campaigns/${LOOPS_CAMPAIGN}`, { scheduling: { method: "now" } }),
+      sent("POST", `${api}/campaigns/${LOOPS_CAMPAIGN}`, { name: "Pebble 1.2.0" }),
+      // A test send (preview), or an audience the target never sets.
+      sent("POST", `${message}/preview`, { emails: ["x@pebble.example.com"] }),
+      sent("POST", `${api}/campaigns`, { name: "x", audienceFilter: { match: "all" } }),
+      sent("POST", message, { ...body, status: "Sent" }),
+      // Transactional email, contacts, a query, or somewhere else.
+      sent("POST", `${api}/transactional`, { transactionalId: "t1" }),
+      sent("POST", `${api}/contacts/create`, { email: "x@pebble.example.com" }),
+      sent("POST", `${message}?send=1`, body),
+      sent("POST", "https://elsewhere.example.com/api/v1/campaigns", { name: "x" }),
+    ]) {
+      expect(emailViolations(service, [bad])).not.toEqual([]);
+    }
+  });
+
+  it("an email target sends the snippet, and nothing from internal/", async () => {
+    const privateDir = await mkdtemp(join(tmpdir(), "justshipped-email-internal-"));
+    try {
+      await writeEmailBundle(
+        privateDir,
+        {
+          "developer.md": "## Changes\n\n- Streak reminders (#12)\n",
+          "internal/support.md": `${MEMO}\n`,
+        },
+        { support: { path: "internal/support.md" }, developer: { path: "developer.md" } },
+      );
+      for (const target of emailTargets) {
+        const service = EMAIL_SERVICES[target.id] as EmailService;
+        const seen: string[] = [];
+        const fetch = (async (input: string | URL | Request, init?: RequestInit) => {
+          const request = new Request(input, init);
+          const text = await request.text();
+          seen.push(request.url, text);
+          let body: unknown;
+          try {
+            body = JSON.parse(text);
+          } catch {
+            body = undefined;
+          }
+          const sentNow: Sent = {
+            method: request.method.toUpperCase(),
+            url: new URL(request.url),
+            body,
+          };
+          return Response.json(service.respond(sentNow, service.draft));
+        }) as typeof globalThis.fetch;
+        for (const plan of [true, false]) {
+          await publishTargets({
+            dir: privateDir,
+            config: Config.parse({ targets: [{ plugin: target.id, ...service.settings }] }),
+            configFile: "justshipped.config.yaml",
+            targets: [target],
+            plan,
+            ctx: {
+              cwd: privateDir,
+              fetch,
+              env: (name) => emailRecordedKeys[name],
+              signal: new AbortController().signal,
+              logger: { debug() {}, info() {}, warn() {}, error() {} },
+            },
+            now: () => new Date("2026-05-04T12:00:00.000Z"),
+          });
+        }
+        expect(
+          seen.some((text) => text.includes("Streak reminders")),
+          target.id,
+        ).toBe(true);
+        expect(seen.filter(leaks), target.id).toEqual([]);
+      }
+    } finally {
+      await rm(privateDir, { recursive: true, force: true });
+    }
+  });
+});
+// --- end email drafts ---
+
 /**
  * The internal-files contract. Files under `internal/` (the support memo) are for the owner's
  * team and never reach a public place. Every target runs through `publishTargets`, which hands
@@ -2030,6 +2545,7 @@ describe("the internal-files contract", () => {
       ...Object.keys(SERVICES),
       ...Object.keys(STORE_SERVICES),
       ...Object.keys(BLOG_SERVICES),
+      ...Object.keys(EMAIL_SERVICES),
       "webhook",
       "github-release",
       "pull-request",

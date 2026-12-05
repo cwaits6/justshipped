@@ -1,0 +1,76 @@
+{
+  "expand": "renderedFields,names,schema,operations,editmeta,changelog,versionedRepresentations",
+  "id": "10123",
+  "self": "https://pebble-example.atlassian.net/rest/api/3/issue/10123",
+  "key": "PEB-123",
+  "fields": {
+    "summary": "Show the current streak on the home screen",
+    "labels": ["release:public", "streaks"],
+    "issuetype": {
+      "self": "https://pebble-example.atlassian.net/rest/api/3/issuetype/10001",
+      "id": "10001",
+      "name": "Story",
+      "subtask": false
+    },
+    "description": {
+      "type": "doc",
+      "version": 1,
+      "content": [
+        {
+          "type": "paragraph",
+          "content": [
+            { "type": "text", "text": "People open " },
+            { "type": "text", "text": "Pebble", "marks": [{ "type": "strong" }] },
+            { "type": "text", "text": " to see how long their streak is." }
+          ]
+        },
+        {
+          "type": "heading",
+          "attrs": { "level": 2 },
+          "content": [{ "type": "text", "text": "Done when" }]
+        },
+        {
+          "type": "bulletList",
+          "content": [
+            {
+              "type": "listItem",
+              "content": [
+                {
+                  "type": "paragraph",
+                  "content": [{ "type": "text", "text": "The streak shows at the top" }]
+                }
+              ]
+            },
+            {
+              "type": "listItem",
+              "content": [
+                {
+                  "type": "paragraph",
+                  "content": [
+                    { "type": "text", "text": "Asked for by " },
+                    {
+                      "type": "mention",
+                      "attrs": { "id": "pebble-user-1", "text": "@Pat" }
+                    },
+                    { "type": "hardBreak" },
+                    { "type": "text", "text": "see " },
+                    {
+                      "type": "inlineCard",
+                      "attrs": { "url": "https://pebble.example.com/streaks" }
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "mediaSingle",
+          "content": [
+            { "type": "media", "attrs": { "id": "abc", "type": "file", "collection": "" } }
+          ]
+        }
+      ]
+    }
+  }
+}
