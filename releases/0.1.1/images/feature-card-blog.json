@@ -1,8 +1,8 @@
 {
   "template": "feature-card",
   "fields": {
-    "title": "Release notes in every language",
-    "summary": "Each language you list now gets its own outputs, not just the first.",
+    "title": "Edit image templates in the studio, no code",
+    "summary": "Duplicate a layout, tweak it on a live preview, and save it to your repo.",
     "version": "0.1.1",
     "app": "Just Shipped",
     "variant": "poster",
@@ -16,41 +16,41 @@
     {
       "template": "feature-card",
       "fields": {
-        "title": "Release notes in every language",
-        "summary": "Each language you list now gets its own outputs, not just the first.",
+        "title": "Edit image templates in the studio, no code",
+        "summary": "Duplicate a layout, tweak it on a live preview, and save it to your repo.",
         "version": "0.1.1",
         "app": "Just Shipped",
         "variant": "poster",
         "emphasis": "bold"
       },
-      "itemId": "item:pr:github:147"
+      "itemId": "item:pr:github:166"
     },
     {
       "template": "release-summary",
       "fields": {
-        "title": "Just Shipped 0.1.1",
-        "summary": "Roundups, ticket lookups, newsletter drafts and a changelog site.",
+        "title": "Just Shipped 0.1.1: changelog site, languages and more",
+        "summary": "A static changelog site, outputs per language, and a local server for coding agents.",
         "version": "0.1.1",
         "app": "Just Shipped",
-        "item1": "Monthly and quarterly roundups",
-        "item2": "Outputs per language",
-        "item3": "Error and crash impact for fixes",
+        "item1": "Static changelog site and What's new widget",
+        "item2": "Visual template editor in the studio",
+        "item3": "Outputs per language",
         "variant": "list",
         "emphasis": "quiet"
       },
-      "itemId": "item:pr:github:144"
+      "itemId": "item:pr:github:155"
     },
     {
       "template": "feature-card",
       "fields": {
-        "title": "Drafts for every audience",
-        "summary": "Write a support memo and developer notes from the same release.",
+        "title": "Every output, in every language you list",
+        "summary": "Translations get the same checks as the first language.",
         "version": "0.1.1",
         "app": "Just Shipped",
         "variant": "panel",
         "emphasis": "bold"
       },
-      "itemId": "item:pr:github:149"
+      "itemId": "item:pr:github:147"
     }
   ]
 }
