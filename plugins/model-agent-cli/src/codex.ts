@@ -95,7 +95,7 @@ export const codexModel = defineModelPlugin({
         {
           ...settings,
           cwd: scratch.cwd,
-          env: scratch.home === undefined ? {} : { CODEX_HOME: scratch.home },
+          env: { CODEX_HOME: scratch.home },
           dropEnv: API_CREDENTIAL_VARS,
           failureDetail,
         },
@@ -128,10 +128,10 @@ interface PrivateRun {
   /** Removed after the run: holds `home` and `cwd`. */
   root: string;
   /**
-   * The run's `CODEX_HOME`: nothing but a link to the user's login file. Undefined when the
-   * link could not be made, and the run uses the user's own Codex home.
+   * The run's `CODEX_HOME`: a private folder holding nothing but a link to the user's login
+   * file, or, when links are not allowed, the user's own Codex home the login was looked for in.
    */
-  home: string | undefined;
+  home: string;
   /** The working folder: empty, so there is no project AGENTS.md to read. */
   cwd: string;
   /** Whether the user's login file exists. */
@@ -159,14 +159,17 @@ async function privateRun(ctx: Ctx): Promise<PrivateRun> {
     const cwd = join(root, "work");
     await mkdir(home, { mode: 0o700 });
     await mkdir(cwd, { mode: 0o700 });
-    const auth = join(userCodexHome(ctx), "auth.json");
+    const userHome = userCodexHome(ctx);
+    const auth = join(userHome, "auth.json");
     const hasLogin = await exists(auth);
     if (hasLogin) {
       try {
         await symlink(auth, join(home, "auth.json"));
-      } catch {
+      } catch (error) {
+        // Only a refused link falls back; any other failure stops the run (cleaned up below).
+        if (!LINK_REFUSED.has(errorCode(error))) throw error;
         ctx.logger.warn(NO_PRIVATE_HOME);
-        return { root, home: undefined, cwd, hasLogin };
+        return { root, home: userHome, cwd, hasLogin };
       }
     }
     return { root, home, cwd, hasLogin };
@@ -174,6 +177,13 @@ async function privateRun(ctx: Ctx): Promise<PrivateRun> {
     await removeQuietly(ctx, root);
     throw error;
   }
+}
+
+/** Link errors that mean links are not allowed: Windows without Developer Mode, a locked-down disk. */
+const LINK_REFUSED = new Set(["EPERM", "EACCES"]);
+
+function errorCode(error: unknown): string {
+  return isRecord(error) && typeof error.code === "string" ? error.code : "";
 }
 
 /** A folder left behind is worth a warning, never worth hiding the run's own result. */

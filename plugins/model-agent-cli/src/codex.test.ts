@@ -23,6 +23,7 @@ vi.mock("node:fs/promises", async (importOriginal) => {
     lstat: vi.fn(actual.lstat),
     symlink: vi.fn(actual.symlink),
     rm: vi.fn(actual.rm),
+    mkdtemp: vi.fn(actual.mkdtemp),
   };
 });
 
@@ -312,7 +313,8 @@ describe("complete", () => {
     vi.mocked(fs.symlink).mockRejectedValueOnce(
       Object.assign(new Error("operation not permitted"), { code: "EPERM" }),
     );
-    vi.stubEnv("CODEX_HOME", userHome);
+    // The process environment names another home: the run uses the one the login was found in.
+    vi.stubEnv("CODEX_HOME", await mkdtemp(join(root, "user-codex-elsewhere-")));
     const warnings: string[] = [];
     const cli = await fake("ok", lines(message("Pebble."), done()));
 
@@ -331,6 +333,26 @@ describe("complete", () => {
     expect(warnings).toHaveLength(1);
     expect(warnings[0]).toContain("AGENTS.md");
     expectLoginNeverRead();
+  });
+
+  it("stops the run on any other link failure, without falling back", async () => {
+    vi.mocked(fs.symlink).mockRejectedValueOnce(
+      Object.assign(new Error("file already exists"), { code: "EEXIST" }),
+    );
+    const warnings: string[] = [];
+    const cli = await fake("ok", lines(message("Pebble."), done()));
+
+    await expect(
+      codexModel.complete(ctx(userHome, undefined, warnings), request, cli.settings),
+    ).rejects.toThrow("file already exists");
+
+    // Codex never ran, nothing warned of a fallback, and the run's folder is gone.
+    expect(existsSync(join(cli.dir, "record.json"))).toBe(false);
+    expect(warnings).toEqual([]);
+    const made = vi.mocked(fs.mkdtemp).mock.results.at(-1);
+    const folder = String(await made?.value);
+    expect(folder).toContain("justshipped-codex-");
+    expect(existsSync(folder)).toBe(false);
   });
 
   it("keeps the run's own error when the folder cannot be removed", async () => {
