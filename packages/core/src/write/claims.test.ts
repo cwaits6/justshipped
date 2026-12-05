@@ -124,6 +124,39 @@ describe("ruleClaims", () => {
     expect(flagged('"Pebble" is ready.')).toEqual([]);
   });
 
+  it("does not let a hidden item's title back a quoted name", () => {
+    const embargoed = change("pr:github:20", "feat: streak shields", "Launch soon.", {
+      classification: {
+        audience: "public",
+        kind: "new",
+        importance: 3,
+        decidedBy: "label",
+        reason: "Embargoed.",
+        security: false,
+        embargoed: true,
+        excluded: true,
+      },
+    });
+    const withHidden: ClaimContext = {
+      ...context,
+      items: [...items, item("item-3", "Streak shields", ["pr:github:20"])],
+      changes: [...changes, embargoed],
+    };
+    const claims = ruleClaims("post.md", 'Try "Streak shields" today.', withHidden);
+    expect(flaggedClaims(claims).map((claim) => claim.reason)).toEqual([
+      '"Streak shields" is not found in the changes in this release.',
+    ]);
+  });
+
+  it("does not check any sentence of a fixed line of several sentences", () => {
+    const security = "Security fixes 7 issues. Always update.";
+    const text = `- ${security}\n\nWe always fix 7 issues.\n`;
+    const claims = ruleClaims("changelog.md", text, { ...context, securityLine: security });
+    // Each sentence alone would be flagged; on the fixed line neither is.
+    expect(ruleClaims("post.md", security, context)).toHaveLength(2);
+    expect(claims.map((claim) => claim.text)).toEqual(["We always fix 7 issues."]);
+  });
+
   it("never backs a claim with a security change's text", () => {
     expect(flagged("We rotated 3 keys.").map((c) => c.text)).toEqual(["We rotated 3 keys."]);
   });

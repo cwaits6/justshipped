@@ -157,6 +157,8 @@ export function splitSentences(
     if (id === undefined || skipped.has(at)) continue;
     const prefix = LINE_PREFIX.exec(line.text)?.[0].length ?? 0;
     const words = line.text.slice(prefix);
+    // A fixed line of several sentences is exempt as a whole: each of its sentences too.
+    const fixedLine = fixed.has(lineKey(words));
     for (const { segment, index: offset } of sentenceSegmenter.segment(words)) {
       const trimmed = segment.trimEnd();
       const lead = trimmed.length - trimmed.trimStart().length;
@@ -168,7 +170,7 @@ export function splitSentences(
         end: start + sentence.length,
         text: sentence,
         itemIds: blockItems.get(id) ?? [],
-        exempt: fixed.has(lineKey(sentence)),
+        exempt: fixedLine || fixed.has(lineKey(sentence)),
       });
     }
   }
@@ -345,7 +347,9 @@ export function ruleClaims(file: string, text: string, context: ClaimContext): C
   const { byItem, all, shownItems } = backingOf(context);
   const exempt = exemptNumbersOf(context, shownItems);
   const appName = normal(context.app.trim());
+  // Only an item with a change that may be shown can back a name: a hidden item's title cannot.
   const itemTitles = context.items
+    .filter((item) => (byItem.get(item.id) ?? []).length > 0)
     .map((item) => normal(item.title.trim()))
     .filter((title) => title !== "");
   const claims: Claim[] = [];

@@ -2365,6 +2365,7 @@ a.quiet:focus-visible {
 .claim:hover + .claim-tip,
 .claim:focus + .claim-tip {
   display: block;
+}
 
 /* Short videos: each clip that was made, side by side at its own shape. */
 .pv-video {
