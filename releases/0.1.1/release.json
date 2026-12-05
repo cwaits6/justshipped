@@ -8,9 +8,9 @@
   ],
   "range": {
     "from": "0.1.0",
-    "to": "d1872cab87c20ecd629d56b6dd8e22a47e27db3f"
+    "to": "a1ede0a9b402faee01371a763191a5777ea15c61"
   },
-  "generatedAt": "2026-12-05T04:09:08.297Z",
+  "generatedAt": "2026-12-05T04:58:29.502Z",
   "generator": {
     "name": "justshipped",
     "version": "0.1.1"
@@ -20,13 +20,13 @@
     "classify": "claude-haiku-5-5",
     "write": "claude-sonnet-5-5",
     "tokens": {
-      "input": 3849,
-      "output": 464
+      "input": 4916,
+      "output": 583
     }
   },
   "changes": [
     {
-      "id": "commit:1802de631bbe1e2e719d482532d1d07651d73d9b",
+      "id": "commit:2008dc8772d2231178402e444573d6c01f5ca737",
       "source": "git",
       "title": "chore: release 0.1.1",
       "labels": [],
@@ -60,6 +60,40 @@
       "folded": false
     },
     {
+      "id": "pr:github:102",
+      "source": "github",
+      "title": "fix(scripts): drop the moving-reference comments when pinning the action",
+      "body": "After this merges, re-running the pin-action workflow for 0.1.0 updates #98 with the clean output.\n\n<!-- kody-pr-summary:start -->\n## Summary\n\nWhen the release script pins `cwaits6/justshipped` to a release commit, it now also removes the comment lines above that `uses:` line that only make sense for a moving `@main` reference. Before this change, those comments were left in place and no longer matched the pinned line.\n\n## Changes\n\n- **`scripts/pin-action.ts`**\n  - Adds a list of comment patterns, `MOVING_REF_COMMENTS`, that only apply to a moving reference:\n    - `# The major tag follows releases. To pin, use a release's commit SHA instead.`\n    - Any `# nosemgrep: …github-actions-mutable-action-tag` suppression.\n  - `pinText` still rewrites each matching `uses:` reference to `@<sha> # <version>`. After that, it walks the lines. Directly above each `uses: cwaits6/justshipped@…` line (with or without a leading `- `), it removes any consecutive comment lines that match those patterns.\n  - It keeps all other comments.\n\n- **`scripts/pin-action.test.ts`**\n  - Adds a test that the moving-reference explanation and `nosemgrep` comment are dropped. It also checks that the old inline comment on the line is replaced with the version.\n  - Adds a test that unrelated comments above the line (e.g. `# optional: runs after the release`) are kept.\n<!-- kody-pr-summary:end -->\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai -->\n\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **Bug Fixes**\n  * Removed recognized mutable-reference and pin-note comments above matching pinned action lines, while preserving unrelated comments.\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->",
+      "url": "https://github.com/cwaits6/justshipped/pull/102",
+      "labels": [],
+      "paths": [
+        "scripts/pin-action.test.ts",
+        "scripts/pin-action.ts"
+      ],
+      "author": "cwaits6",
+      "type": "fix",
+      "scope": "scripts",
+      "breaking": false,
+      "linked": [
+        "commit:3b7f1d221c7440ec4447228d89f3b9fc429a6658"
+      ],
+      "hints": {
+        "prNumbers": [],
+        "ticketRefs": []
+      },
+      "classification": {
+        "audience": "internal",
+        "kind": "fixed",
+        "importance": 1,
+        "decidedBy": "ai",
+        "reason": "The release pin script now removes stale moving-reference comments above pinned action lines, which only matters to people who maintain the release tooling.",
+        "security": false,
+        "embargoed": false,
+        "excluded": false
+      },
+      "folded": false
+    },
+    {
       "id": "pr:github:100",
       "source": "github",
       "title": "fix(cli): keep the justshipped bin when publishing to npm",
@@ -85,7 +119,7 @@
         "kind": "fixed",
         "importance": 3,
         "decidedBy": "ai",
-        "reason": "Without this fix, npm 11 drops the justshipped bin entry on publish, so npx justshipped would fail for users of the published package.",
+        "reason": "The published package keeps its justshipped bin entry, so the npx justshipped command works again after npm 11 publishing.",
         "security": false,
         "embargoed": false,
         "excluded": false
@@ -129,6 +163,42 @@
         "security": false,
         "embargoed": false,
         "excluded": false
+      },
+      "folded": false
+    },
+    {
+      "id": "commit:3b7f1d221c7440ec4447228d89f3b9fc429a6658",
+      "source": "git",
+      "title": "fix(scripts): drop the moving-reference comments when pinning the action (#102)",
+      "body": "After this merges, re-running the pin-action workflow for 0.1.0 updates\n#98 with the clean output.\n\n<!-- kody-pr-summary:start -->\n## Summary\n\nWhen the release script pins `cwaits6/justshipped` to a release commit,\nit now also removes the comment lines above that `uses:` line that only\nmake sense for a moving `@main` reference. Before this change, those\ncomments were left in place and no longer matched the pinned line.\n\n## Changes\n\n- **`scripts/pin-action.ts`**\n- Adds a list of comment patterns, `MOVING_REF_COMMENTS`, that only\napply to a moving reference:\n- `# The major tag follows releases. To pin, use a release's commit SHA\ninstead.`\n    - Any `# nosemgrep: …github-actions-mutable-action-tag` suppression.\n- `pinText` still rewrites each matching `uses:` reference to `@<sha> #\n<version>`. After that, it walks the lines. Directly above each `uses:\ncwaits6/justshipped@…` line (with or without a leading `- `), it removes\nany consecutive comment lines that match those patterns.\n  - It keeps all other comments.\n\n- **`scripts/pin-action.test.ts`**\n- Adds a test that the moving-reference explanation and `nosemgrep`\ncomment are dropped. It also checks that the old inline comment on the\nline is replaced with the version.\n- Adds a test that unrelated comments above the line (e.g. `# optional:\nruns after the release`) are kept.\n<!-- kody-pr-summary:end -->\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **Bug Fixes**\n* Removed recognized mutable-reference and pin-note comments above\nmatching pinned action lines, while preserving unrelated comments.\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->",
+      "labels": [],
+      "paths": [
+        "scripts/pin-action.test.ts",
+        "scripts/pin-action.ts"
+      ],
+      "author": "Cody Waits",
+      "type": "fix",
+      "scope": "scripts",
+      "breaking": false,
+      "linked": [
+        "pr:github:102"
+      ],
+      "hints": {
+        "prNumbers": [
+          102
+        ],
+        "ticketRefs": []
+      },
+      "classification": {
+        "audience": "internal",
+        "kind": "fixed",
+        "importance": 1,
+        "decidedBy": "rule",
+        "rule": "covered-by-pr",
+        "reason": "Covered by its pull request.",
+        "security": false,
+        "embargoed": false,
+        "excluded": true
       },
       "folded": false
     },
@@ -211,8 +281,8 @@
   "items": [
     {
       "id": "item:pr:github:100",
-      "title": "Fixed missing command after npm publish",
-      "summary": "Publishing with npm 11 no longer strips the command from the package. The command is now there after install, so running the tool through npx works again.",
+      "title": "Published package keeps the justshipped command",
+      "summary": "Publishing with npm 11 no longer strips the justshipped command from the package. After install the command is there, so running justshipped through npx works again.",
       "kind": "fixed",
       "importance": 3,
       "audience": "public",
@@ -221,7 +291,7 @@
       ]
     }
   ],
-  "genericLine": null,
+  "genericLine": "Bug fixes and performance improvements.",
   "securityLine": null,
   "outputs": {
     "changelog": {
@@ -231,7 +301,7 @@
     "images": []
   },
   "fileHashes": {
-    "changelog.md": "53dacd99c1fda680617a851fa1f1922886ec0a58562b7adc3fa4f6571131b9b3"
+    "changelog.md": "657e35b897c464c22bc8baecfed1c75922e07cfdf5bce7c721f6bfd7c4b42e7b"
   },
   "overrides": []
 }
