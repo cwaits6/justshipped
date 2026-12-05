@@ -1,11 +1,14 @@
 {
-  "template": "feature-card",
+  "template": "release-summary",
   "fields": {
-    "title": "Let your coding agent drive Just Shipped",
-    "summary": "The new justshipped mcp command works with Claude Code, Codex, Cursor and any MCP client. Publishing stays your step.",
+    "title": "Let your coding agent prepare your release",
+    "summary": "Claude Code, Codex or Cursor can generate and preview a release on your machine. Publishing stays with you.",
     "version": "0.1.1",
     "app": "Just Shipped",
-    "variant": "poster",
+    "item1": "Local MCP server for coding agents",
+    "item2": "Set What's New on the App Store version",
+    "item3": "Picture backdrops now travel on the bundle branch",
+    "variant": "spotlight",
     "emphasis": "bold"
   },
   "width": 1200,
@@ -14,13 +17,16 @@
   "variation": 0,
   "variations": [
     {
-      "template": "feature-card",
+      "template": "release-summary",
       "fields": {
-        "title": "Let your coding agent drive Just Shipped",
-        "summary": "The new justshipped mcp command works with Claude Code, Codex, Cursor and any MCP client. Publishing stays your step.",
+        "title": "Let your coding agent prepare your release",
+        "summary": "Claude Code, Codex or Cursor can generate and preview a release on your machine. Publishing stays with you.",
         "version": "0.1.1",
         "app": "Just Shipped",
-        "variant": "poster",
+        "item1": "Local MCP server for coding agents",
+        "item2": "Set What's New on the App Store version",
+        "item3": "Picture backdrops now travel on the bundle branch",
+        "variant": "spotlight",
         "emphasis": "bold"
       },
       "itemId": "item:pr:github:137"
@@ -28,8 +34,8 @@
     {
       "template": "feature-card",
       "fields": {
-        "title": "Send release text to the App Store",
-        "summary": "The new app-store target sets What's New for the version you are preparing. It never submits for review.",
+        "title": "Set What's New on your App Store version",
+        "summary": "Your release text goes into the version you're preparing. Nothing is submitted for review.",
         "version": "0.1.1",
         "app": "Just Shipped",
         "variant": "minimal",
@@ -40,17 +46,17 @@
     {
       "template": "release-summary",
       "fields": {
-        "title": "Just Shipped 0.1.1",
-        "summary": "An agent command, an App Store target, and images that redraw with Regenerate all.",
+        "title": "Regenerate all now remakes your images too",
+        "summary": "It asks before it starts and keeps your own edits.",
         "version": "0.1.1",
         "app": "Just Shipped",
-        "item1": "New justshipped mcp command for coding agents",
-        "item2": "New app-store target sets What's New",
-        "item3": "Bundle branch now keeps picture backdrops",
+        "item1": "Regenerate all now remakes images too",
+        "item2": "Local MCP server for coding agents",
+        "item3": "Set What's New on the App Store version",
         "variant": "list",
         "emphasis": "bold"
       },
-      "itemId": "item:pr:github:137"
+      "itemId": "item:pr:github:135"
     }
   ]
 }

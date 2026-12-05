@@ -8,9 +8,9 @@
   ],
   "range": {
     "from": "0.1.0",
-    "to": "23a0e1f4e6959ce8ac7ec237bf5b3ceb12bf80ae"
+    "to": "49cf02159978822791428b610b27990b2d66e0e9"
   },
-  "generatedAt": "2026-12-05T06:24:14.271Z",
+  "generatedAt": "2026-12-05T06:28:40.915Z",
   "generator": {
     "name": "justshipped",
     "version": "0.2.0"
@@ -20,13 +20,13 @@
     "classify": "claude-haiku-5-5",
     "write": "claude-sonnet-5-5",
     "tokens": {
-      "input": 52008,
-      "output": 6176
+      "input": 45187,
+      "output": 6642
     }
   },
   "changes": [
     {
-      "id": "commit:cfff43dc141a3401758a78015ec0719d871d79bb",
+      "id": "commit:c67d365c63926028d0dc2370a947d5615065da36",
       "source": "git",
       "title": "chore: release 0.2.0",
       "labels": [],
@@ -42,6 +42,40 @@
       "type": "chore",
       "breaking": false,
       "linked": [],
+      "hints": {
+        "prNumbers": [],
+        "ticketRefs": []
+      },
+      "classification": {
+        "audience": "internal",
+        "kind": "other",
+        "importance": 1,
+        "decidedBy": "rule",
+        "rule": "internal_commit_types",
+        "reason": "Its commit type is configured as internal.",
+        "security": false,
+        "embargoed": false,
+        "excluded": false
+      },
+      "folded": false
+    },
+    {
+      "id": "pr:github:140",
+      "source": "github",
+      "title": "test: give the slow image and refine tests room on a busy machine",
+      "body": "<!-- kody-pr-summary:start -->\nMakes two slow tests more reliable when the machine running them is under heavy load.\n\n## Changes\n\n- **`RefineScreen.test.tsx`**: In the test that edits the words on an image and saves them, the test now waits until the image re-render (`api.render`) has been called before checking the saved file. The save happens only after the \"Update image\" click settles, which can take a moment on a busy machine. Before this change, the test could check `api.putFile` too early and fail.\n- **`renderer-satori` `index.test.ts`**: The heavy default-templates test in the `default templates` suite now has a 120-second timeout. It loops over many combinations, so it no longer fails under the default timeout when the machine is slow.\n\nThe tests still check the same behavior. Only their timing tolerance changed, and no production code was modified.\n<!-- kody-pr-summary:end -->",
+      "url": "https://github.com/cwaits6/justshipped/pull/140",
+      "labels": [],
+      "paths": [
+        "packages/studio-ui/src/refine/RefineScreen.test.tsx",
+        "plugins/renderer-satori/src/index.test.ts"
+      ],
+      "author": "cwaits6",
+      "type": "test",
+      "breaking": false,
+      "linked": [
+        "commit:441f33a849861a395750652c33eefa51853520a9"
+      ],
       "hints": {
         "prNumbers": [],
         "ticketRefs": []
@@ -95,7 +129,7 @@
         "kind": "new",
         "importance": 5,
         "decidedBy": "ai",
-        "reason": "Adds a local MCP server so coding agents can drive Just Shipped, while publishing stays a person's step.",
+        "reason": "Adds a local MCP server so coding agents can drive Just Shipped, though agents still cannot publish.",
         "security": false,
         "embargoed": false,
         "excluded": false
@@ -151,7 +185,7 @@
         "kind": "new",
         "importance": 4,
         "decidedBy": "ai",
-        "reason": "Adds an App Store target that writes the bundle's text as What's New on the editable App Store version, without submitting it for review.",
+        "reason": "Adds an App Store target that sets the What's New text on the editable App Store version for one locale.",
         "security": false,
         "embargoed": false,
         "excluded": false
@@ -206,7 +240,7 @@
         "kind": "improved",
         "importance": 3,
         "decidedBy": "ai",
-        "reason": "The bundle branch now keeps backdrop pictures, so ship and preview from the branch draw images with their backdrops.",
+        "reason": "The bundle branch now carries backdrop pictures, so ship and preview from the branch draw images with their backdrops.",
         "security": false,
         "embargoed": false,
         "excluded": false
@@ -253,7 +287,7 @@
         "kind": "improved",
         "importance": 3,
         "decidedBy": "ai",
-        "reason": "Regenerate all in the studio now redraws images as well as text, and asks for confirmation before rewriting.",
+        "reason": "Regenerate all in the studio now redraws images as well as text, with a confirmation step before rewriting.",
         "security": false,
         "embargoed": false,
         "excluded": false
@@ -292,7 +326,7 @@
         "kind": "fixed",
         "importance": 3,
         "decidedBy": "ai",
-        "reason": "The codex provider no longer reads the user's global AGENTS.md by giving each run its own private, temporary Codex home.",
+        "reason": "The codex provider no longer loads the user's global AGENTS.md into release-writing runs, using a private temporary Codex home instead.",
         "security": false,
         "embargoed": false,
         "excluded": false
@@ -337,7 +371,7 @@
         "kind": "fixed",
         "importance": 2,
         "decidedBy": "ai",
-        "reason": "Contributors are now thanked once, and the generic and security lines sit under the Fixed section instead of loose after the list.",
+        "reason": "Contributors are now thanked once, and generic and security lines sit under the Fixed section instead of loose after the list.",
         "security": false,
         "embargoed": false,
         "excluded": false
@@ -481,7 +515,7 @@
         "kind": "fixed",
         "importance": 1,
         "decidedBy": "ai",
-        "reason": "The pin-action script now removes moving-reference comments above the pinned uses line, so pinned output stays clean.",
+        "reason": "The pin-action script now removes moving-reference comments above pinned action lines so they no longer go stale.",
         "security": false,
         "embargoed": false,
         "excluded": false
@@ -514,7 +548,7 @@
         "kind": "fixed",
         "importance": 3,
         "decidedBy": "ai",
-        "reason": "The published npm package keeps its justshipped bin, so npx justshipped works again.",
+        "reason": "The published npm package keeps its justshipped bin entry, so npx justshipped works again.",
         "security": false,
         "embargoed": false,
         "excluded": false
@@ -558,6 +592,41 @@
         "security": false,
         "embargoed": false,
         "excluded": false
+      },
+      "folded": false
+    },
+    {
+      "id": "commit:441f33a849861a395750652c33eefa51853520a9",
+      "source": "git",
+      "title": "test: give the slow image and refine tests room on a busy machine (#140)",
+      "body": "<!-- kody-pr-summary:start -->\nMakes two slow tests more reliable when the machine running them is\nunder heavy load.\n\n## Changes\n\n- **`RefineScreen.test.tsx`**: In the test that edits the words on an\nimage and saves them, the test now waits until the image re-render\n(`api.render`) has been called before checking the saved file. The save\nhappens only after the \"Update image\" click settles, which can take a\nmoment on a busy machine. Before this change, the test could check\n`api.putFile` too early and fail.\n- **`renderer-satori` `index.test.ts`**: The heavy default-templates\ntest in the `default templates` suite now has a 120-second timeout. It\nloops over many combinations, so it no longer fails under the default\ntimeout when the machine is slow.\n\nThe tests still check the same behavior. Only their timing tolerance\nchanged, and no production code was modified.\n<!-- kody-pr-summary:end -->",
+      "labels": [],
+      "paths": [
+        "packages/studio-ui/src/refine/RefineScreen.test.tsx",
+        "plugins/renderer-satori/src/index.test.ts"
+      ],
+      "author": "Cody Waits",
+      "type": "test",
+      "breaking": false,
+      "linked": [
+        "pr:github:140"
+      ],
+      "hints": {
+        "prNumbers": [
+          140
+        ],
+        "ticketRefs": []
+      },
+      "classification": {
+        "audience": "internal",
+        "kind": "other",
+        "importance": 1,
+        "decidedBy": "rule",
+        "rule": "covered-by-pr",
+        "reason": "Covered by its pull request.",
+        "security": false,
+        "embargoed": false,
+        "excluded": true
       },
       "folded": false
     },
@@ -1075,8 +1144,8 @@
   "items": [
     {
       "id": "item:pr:github:137",
-      "title": "New justshipped mcp command for coding agents",
-      "summary": "justshipped mcp starts a local MCP server so Claude Code, Codex, Cursor or any MCP client can drive Just Shipped. The agent can check setup, generate a bundle, read and edit its files, redraw images, preview publishing and start the studio. It cannot publish, so sending to targets stays your step in the studio or with justshipped publish.",
+      "title": "Local MCP server for coding agents",
+      "summary": "The new justshipped mcp command starts a local MCP server over stdin/stdout. Coding agents like Claude Code, Codex or Cursor can check setup, generate a release bundle, read and edit its files, redraw images, preview what publishing would do, and start the studio. Agents cannot publish; that stays your step in the studio or with the publish command.",
       "kind": "new",
       "importance": 5,
       "audience": "public",
@@ -1086,8 +1155,8 @@
     },
     {
       "id": "item:pr:github:138",
-      "title": "New app-store target sets What's New",
-      "summary": "The new app-store target writes the bundle's App Store text into App Store Connect as the What's New text of the version you are preparing. It only edits a version that has not been submitted, handles one language (set with the locale setting), and never submits for review.",
+      "title": "Set What's New on the App Store version",
+      "summary": "A new App Store target writes your bundle's App Store text into App Store Connect as the What's New text of the version being prepared. It only edits versions that are not submitted yet, skips the write if the text already matches, and never submits for review. It handles one language for now, the one you choose in the target's settings.",
       "kind": "new",
       "importance": 4,
       "audience": "public",
@@ -1097,8 +1166,8 @@
     },
     {
       "id": "item:pr:github:136",
-      "title": "Bundle branch now keeps picture backdrops",
-      "summary": "The bundle branch (justshipped/<version>) now carries the pictures behind the words, so preview and ship from the branch redraw each image with its backdrop. Pictures over the size limits are left off and you get a warning.",
+      "title": "Picture backdrops now travel on the bundle branch",
+      "summary": "The bundle branch now carries the pictures behind the words along with the text files. When you preview or ship from the branch, those pictures are restored and each image is redrawn with its backdrop. Pictures over the size limits are left off with a warning.",
       "kind": "improved",
       "importance": 3,
       "audience": "public",
@@ -1108,8 +1177,8 @@
     },
     {
       "id": "item:pr:github:135",
-      "title": "Regenerate all now redraws images",
-      "summary": "\"Regenerate all\" in the studio, the **Rewrite with these choices** button on the release review screen, now remakes images as well as text, the same way justshipped generate does. It asks you to confirm first, keeps your own edits, and warns that new pictures may cost money when an image model is set.",
+      "title": "Regenerate all now remakes images too",
+      "summary": "In the studio, \"Regenerate all\" (**Rewrite with these choices** on the release review screen) now redraws the kit's images as well as the text, the same way the generate command does. It asks you to confirm first, mentions possible cost when an image model is set, and keeps your own edits.",
       "kind": "improved",
       "importance": 3,
       "audience": "public",
@@ -1120,7 +1189,7 @@
     {
       "id": "item:pr:github:134",
       "title": "Codex runs ignore your global AGENTS.md",
-      "summary": "The codex provider no longer loads your global Codex instructions, history, sessions or memories when it writes release notes. Each run uses a private temporary Codex home that links only to your login file. If no login file exists, the error tells you to run codex login.",
+      "summary": "The Codex provider no longer loads your global Codex AGENTS.md file, history, sessions or memories into release-writing runs. Each run uses a private temporary Codex home that links only to your login file. If no login file exists, the error tells you to log in with Codex first.",
       "kind": "fixed",
       "importance": 3,
       "audience": "public",
@@ -1130,8 +1199,8 @@
     },
     {
       "id": "item:pr:github:100",
-      "title": "npm package keeps the justshipped command",
-      "summary": "npm 11 dropped the bin entry for the justshipped command when publishing, so the package would have had no command and npx justshipped would fail. The entry is now written so npm keeps it.",
+      "title": "The command now survives npm publish",
+      "summary": "The published npm package keeps its command, so running it with npx works. npm 11 had been dropping the command entry on publish.",
       "kind": "fixed",
       "importance": 3,
       "audience": "public",
@@ -1141,8 +1210,8 @@
     },
     {
       "id": "item:pr:github:132",
-      "title": "Credits thank each person once",
-      "summary": "A person is no longer thanked twice under their git name and their forge login. The lines \"Bug fixes and performance improvements.\" and \"Security improvements.\" now appear as the last bullets in the Fixed section of the changelog instead of as loose sentences.",
+      "title": "Credits thank each person once, and fixed lines move under Fixed",
+      "summary": "A contributor is no longer thanked twice under a git author name and a forge login. In the changelog, \"Bug fixes and performance improvements.\" and \"Security improvements.\" now appear as the last bullets under the Fixed section, instead of loose lines after the list.",
       "kind": "fixed",
       "importance": 2,
       "audience": "public",
@@ -1173,10 +1242,10 @@
     ]
   },
   "fileHashes": {
-    "changelog.md": "9d77abaf8ce2b467d843bd2e4e64403c4a0e8b77c4e89de5b066f6dc86d903be",
-    "post.md": "ba875b4417c6e87b9002f04b7abd23b0c1f7233a78fb8071caa9770bb1154905",
-    "images/feature-card-blog.json": "785ad319187d1f063fe2f1c54ce25d506c1d9d1ec847a991e3456a9c5fcf0fa3",
-    "images/feature-card-blog.png": "03ce9f3c9852a2a0b0523c90891c8033c24f65c72fd385fb42b2db2649fc08f3"
+    "changelog.md": "49b7e7c3e89ee3d80b269fce41afc7d6e24482bfae3d66d33924a20c0c3d0e34",
+    "post.md": "e7d995ba99a8cf6512b67fda582497e7cb6aa6b143f82d48f2c5df30b69bdcaf",
+    "images/feature-card-blog.json": "dae69c1aa55554aeb9f9bed83b9d16bc7d4a726f625530c30c614a773e70c1c9",
+    "images/feature-card-blog.png": "9be90ec5693efdcb688a95a2788f0f960058f8303f5657e0e70dc20700447e0f"
   },
   "overrides": []
 }
