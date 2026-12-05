@@ -16,7 +16,13 @@ import type { AppInfo } from "./kit/Previews.js";
 import { editedPaths } from "./kit/pieces.js";
 import { RefineScreen } from "./refine/RefineScreen.js";
 import { ReviewScreen } from "./review/ReviewScreen.js";
-import { type RoundupInfo, roundupInfo, roundupName, roundupRelease } from "./roundup.js";
+import {
+  type RoundupInfo,
+  roundupInfo,
+  roundupKey,
+  roundupName,
+  roundupRelease,
+} from "./roundup.js";
 import { parseRoute, type Route, routeHref } from "./routes.js";
 import { Settings } from "./settings/Settings.js";
 import { Rail, type Theme } from "./shell/Rail.js";
@@ -121,8 +127,11 @@ export function App() {
 
   useEffect(() => () => clearTimeout(clear.current), []);
 
-  // The home route opens the newest release's kit.
-  const first = bundles?.[0]?.version;
+  // The home route opens the newest release's kit; with no release yet, the newest roundup's.
+  const newestRoundup = roundups?.[0]?.name;
+  const first =
+    bundles?.[0]?.version ??
+    (bundles !== undefined && newestRoundup !== undefined ? roundupKey(newestRoundup) : undefined);
   useEffect(() => {
     if (route.view !== "home" || first === undefined) return;
     const next: Route = { view: "kit", version: first };

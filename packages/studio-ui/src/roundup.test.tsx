@@ -71,6 +71,16 @@ test("the rail has no roundups heading when there is none", async () => {
   expect(screen.queryByRole("navigation", { name: "Roundups" })).toBeNull();
 });
 
+test("with no release yet, the home route opens the newest roundup", async () => {
+  vi.mocked(api.listBundles).mockResolvedValue([]);
+  window.location.hash = "#/";
+  render(<App />);
+  expect(
+    await screen.findByRole("heading", { name: "Pebble November 2026 roundup" }, { timeout: 5000 }),
+  ).toBeTruthy();
+  expect(window.location.hash).toBe("#/roundups/2026-11");
+});
+
 test("the kit opens a roundup with its pieces and no changelog or review", async () => {
   window.location.hash = "#/roundups/2026-11";
   render(<App />);
