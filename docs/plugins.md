@@ -11,6 +11,7 @@ Everything that touches the outside world is a plugin. This page shows how to wr
 | **renderer** | Makes images | `satori` (templates); screenshots are an optional one |
 | **target** | Sends a bundle somewhere | `github-release`, `gitlab-release`, `gitea-release`, `pull-request`, `webhook`, `folder`, `zip`, `buffer`, `mixpost`, `postiz`, `publer`, `typefully`, `app-store`, `play` |
 | **image** | Paints a picture behind an image's words, from a prompt | `openai`; optional, named by `outputs.images.backdrop` |
+| **video** | Makes a short clip from still frames, on this machine | `ffmpeg` (`plugins/renderer-video`, needs ffmpeg installed); optional, on with `outputs.video.enabled` |
 
 `justshipped plugins` lists the ones your CLI has. A config entry under `sources` or `targets` picks a plugin by name:
 
@@ -18,7 +19,7 @@ Everything that touches the outside world is a plugin. This page shows how to wr
 - `plugin: exec`, a program of yours in any language ([below](#the-exec-protocol)),
 - any other name, taken as an npm package installed in your project ([below](#loading-a-plugin-from-npm)).
 
-Sources and targets are the kinds you can add from the config today. Image plugins are first-party only for now: `outputs.images.backdrop.plugin` names one by id, and the exec protocol does not carry them yet.
+Sources and targets are the kinds you can add from the config today. Image and video plugins are first-party only for now: `outputs.images.backdrop.plugin` and `outputs.video.plugin` name one by id, and the exec protocol does not carry them yet.
 
 ## The SDK interfaces
 
@@ -27,7 +28,7 @@ Sources and targets are the kinds you can add from the config today. Image plugi
 ```ts
 interface PluginBase<S extends z.ZodType> {
   id: string;
-  kind: "source" | "model" | "renderer" | "target" | "image";
+  kind: "source" | "model" | "renderer" | "target" | "image" | "video";
   version: string;
   /** The studio draws a settings form from this schema's JSON Schema. */
   settings: S;
@@ -84,6 +85,24 @@ interface ImagePlugin<S> extends PluginBase<S> {
   }>;
 }
 
+interface VideoPlugin<S> extends PluginBase<S> {
+  kind: "video";
+  // Frames are PNG bytes in order. Nothing in the request is collected or model text. A tool
+  // the machine lacks is an error that says how to install it: the run warns and goes on.
+  compose(
+    ctx: Ctx,
+    req: {
+      frames: { png: Uint8Array; durationMs: number; motion: "none" | "zoom" }[];
+      width: number;
+      height: number;
+      fps: number;
+      transition?: "crossfade" | "cut";
+      background?: string; // #rrggbb behind a frame that does not fill the clip
+    },
+    settings: z.infer<S>,
+  ): Promise<{ mp4: Uint8Array; durationMs: number }>;
+}
+
 interface TargetPlugin<S> extends PluginBase<S> {
   kind: "target";
   capabilities: { drafts: boolean; approval: boolean; media: "upload" | "url" | "none"; channels: string[] };
@@ -96,7 +115,7 @@ interface TargetPlugin<S> extends PluginBase<S> {
 }
 ```
 
-`defineSourcePlugin`, `defineModelPlugin`, `defineRendererPlugin`, `defineTargetPlugin` and `defineImagePlugin` are identity helpers that type every callback's `settings` from your schema.
+`defineSourcePlugin`, `defineModelPlugin`, `defineRendererPlugin`, `defineTargetPlugin`, `defineImagePlugin` and `defineVideoPlugin` are identity helpers that type every callback's `settings` from your schema.
 
 Rules every plugin follows:
 

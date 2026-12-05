@@ -313,6 +313,18 @@ function PieceCard({ version, piece, release, files, edited, info, announce }: C
               {piece.images.length > 1 ? `Image ${index + 1}` : "Image"}
             </a>
           ))}
+          {(piece.videos ?? []).map((clip) => (
+            <a
+              key={clip.path}
+              className="btn ghost sm"
+              href={fileUrl(version, clip.path)}
+              download={clip.path.split("/").pop()}
+              aria-label={`Download the ${clip.shape} video`}
+            >
+              <DownloadIcon />
+              {clip.shape === "vertical" ? "Vertical" : "Square"}
+            </a>
+          ))}
           {piece.downloads.map((path) => (
             <a
               key={path}

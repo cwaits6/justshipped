@@ -79,7 +79,7 @@ describe("justshipped studio", () => {
     expect((await fetch(`${api}/render`, { method: "POST" })).status).toBe(204);
     const plugins = (await (await fetch(`${studio.url}api/plugins`)).json()) as { kind: string }[];
     expect(new Set(plugins.map((plugin) => plugin.kind))).toEqual(
-      new Set(["source", "model", "renderer", "target", "image"]),
+      new Set(["source", "model", "renderer", "target", "image", "video"]),
     );
 
     const again = await w.generate();

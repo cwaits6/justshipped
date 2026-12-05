@@ -550,6 +550,50 @@
             "plugin"
           ],
           "additionalProperties": {}
+        },
+        "video": {
+          "default": {},
+          "type": "object",
+          "properties": {
+            "enabled": {
+              "default": false,
+              "type": "boolean"
+            },
+            "shapes": {
+              "default": [
+                "vertical",
+                "square"
+              ],
+              "minItems": 1,
+              "type": "array",
+              "items": {
+                "type": "string",
+                "enum": [
+                  "vertical",
+                  "square"
+                ]
+              }
+            },
+            "max_seconds": {
+              "default": 30,
+              "type": "integer",
+              "minimum": 15,
+              "maximum": 60
+            },
+            "plugin": {
+              "default": "ffmpeg",
+              "type": "string",
+              "minLength": 1
+            },
+            "settings": {
+              "default": {},
+              "type": "object",
+              "propertyNames": {
+                "type": "string"
+              },
+              "additionalProperties": {}
+            }
+          }
         }
       }
     },

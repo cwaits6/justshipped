@@ -272,6 +272,12 @@ Which files a bundle holds. See [Outputs](outputs.md) for each file.
 | `outputs.screenshots` | object | | plus the plugin's own settings |
 | `outputs.screenshots.plugin` | string | | required; not empty |
 | `outputs.screenshots.id` | string | | not empty |
+| `outputs.video` | object | | |
+| `outputs.video.enabled` | boolean | `false` | |
+| `outputs.video.shapes` | list of string | `["vertical","square"]` | `vertical`, `square`; at least 1 |
+| `outputs.video.max_seconds` | integer | `30` | 15 to 60 |
+| `outputs.video.plugin` | string | `"ffmpeg"` | not empty |
+| `outputs.video.settings` | map of string to any | `{}` | |
 <!-- generated:outputs:end -->
 
 - `bundle_dir` is the folder bundles are written under, one sub-folder per version.

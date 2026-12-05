@@ -12,7 +12,7 @@ import { satoriRenderer } from "@justshipped/plugin-renderer-satori";
 import type { Config, Plugin, PluginKind } from "@justshipped/sdk";
 import { type EnvStatus, envStatus, type GetEnv, isSet } from "./env-names";
 import { type CommandResult, type GenerateEnv, messageOf } from "./generate";
-import { IMAGES, MODELS, SOURCES, TARGETS } from "./registry";
+import { IMAGES, MODELS, SOURCES, TARGETS, VIDEOS } from "./registry";
 
 export interface PluginRow {
   id: string;
@@ -202,6 +202,42 @@ function imageRows(config: Config, getEnv: GetEnv): PluginRow[] {
   return rows;
 }
 
+/** The video plugins: the one `outputs.video.plugin` names is configured while video is on. */
+function videoRows(config: Config, getEnv: GetEnv): PluginRow[] {
+  const entry = config.outputs.video;
+  const where = "outputs.video";
+  const rows: PluginRow[] = VIDEOS.map((plugin) =>
+    entry.enabled && entry.plugin === plugin.id
+      ? {
+          id: plugin.id,
+          kind: "video" as const,
+          version: plugin.version,
+          configured: true,
+          where,
+          ...check(plugin, `${where}.settings`, entry.settings, getEnv),
+        }
+      : { id: plugin.id, kind: "video" as const, version: plugin.version, configured: false },
+  );
+  if (entry.enabled && !VIDEOS.some((plugin) => plugin.id === entry.plugin)) {
+    const ids = VIDEOS.map((plugin) => plugin.id).join(", ");
+    rows.push({
+      id: entry.plugin,
+      kind: "video",
+      version: "-",
+      configured: true,
+      where,
+      settings: {
+        valid: false,
+        issues: [
+          `${where}.plugin: no video plugin named ${JSON.stringify(entry.plugin)} (use ${ids})`,
+        ],
+      },
+      env: [],
+    });
+  }
+  return rows;
+}
+
 /** One row per first-party plugin and per configured entry, with settings and env checks. */
 export function inspectPlugins(config: Config, getEnv: GetEnv): PluginRow[] {
   const images = config.outputs.images.enabled;
@@ -220,6 +256,7 @@ export function inspectPlugins(config: Config, getEnv: GetEnv): PluginRow[] {
     renderer,
     ...entryRows("target", config.targets, TARGETS, getEnv),
     ...imageRows(config, getEnv),
+    ...videoRows(config, getEnv),
   ];
 }
 

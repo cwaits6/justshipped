@@ -18,6 +18,7 @@ import {
   rendererOf,
   shownPath,
 } from "./generate";
+import { VIDEOS } from "./registry";
 import { style } from "./style";
 
 const OPTIONS = {
@@ -28,7 +29,8 @@ const OPTIONS = {
 
 const HELP = `Usage: justshipped render [bundle] [options]
 
-Draw every image of a bundle again from the sidecar beside it. No AI model is called.
+Draw every image of a bundle again from the sidecar beside it, and make its clips again
+when video is on and ffmpeg is installed. No AI model is called.
 
 Arguments:
   bundle             A bundle folder or a version (default: the newest bundle)
@@ -93,6 +95,7 @@ export async function renderCommand(
         logger: { debug() {}, info() {}, warn, error: warn },
       },
       warn,
+      video: env.videos ?? VIDEOS,
     });
   } catch (error) {
     const failed = fail(exitCodeOf(error), messageOf(error));

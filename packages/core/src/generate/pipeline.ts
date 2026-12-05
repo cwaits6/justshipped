@@ -12,6 +12,7 @@ import {
   type RendererPlugin,
   type SourcePlugin,
   type Usage,
+  type VideoPlugin,
 } from "@justshipped/sdk";
 import { type Stage, TokenBudget } from "../ai/budget";
 import type { ModelSession } from "../ai/call";
@@ -61,6 +62,7 @@ import { groupWithoutAi } from "./group";
 import { type Origin, originAddress, originRemote, repoFromEnv } from "./origin";
 import { assignScreenshots, captureScreenshots } from "./screenshots";
 import { readChangelogTemplate } from "./template";
+import { drawFrames, makeClips, planClips } from "./video";
 import {
   chosenItemId,
   type PlannedImage,
@@ -125,6 +127,8 @@ export interface GenerateOptions {
   screenshots?: readonly RendererPlugin[] | undefined;
   /** The image plugins `outputs.images.backdrop` may name, matched by id. */
   imageModels?: readonly ImagePlugin[] | undefined;
+  /** The video plugins `outputs.video.plugin` may name, matched by id. */
+  videos?: readonly VideoPlugin[] | undefined;
 }
 
 export interface GenerateResult {
@@ -454,6 +458,53 @@ export async function generate(options: GenerateOptions): Promise<GenerateResult
     warn: options.warn,
   });
   Object.assign(files, screenshots.files);
+  // Clips: frames drawn like the images, then the screenshots between them, made into short
+  // videos by the video plugin. Each clip's sidecar is written even when no clip could be made,
+  // so `render` and `ship` make it on a machine that has the tool.
+  const clips = await planClips({
+    config,
+    items: written.shownItems,
+    app,
+    version: range.version,
+    screenshots: screenshots.images,
+    renderer: options.renderer,
+    cwd,
+    warn: options.warn,
+  });
+  Object.assign(generated, clips.sidecars);
+  const clipTexts = applyTextOverrides(dir, clips.sidecars, overrides);
+  Object.assign(files, clipTexts.files);
+  kept.push(...clipTexts.kept);
+  if (options.renderer !== undefined && clips.clips.length > 0) {
+    if (options.dryRun) {
+      for (const path of [...clips.frames, ...clips.clips].map((entry) => entry.path)) {
+        files[path] = new Uint8Array();
+      }
+    } else {
+      const frames = await drawFrames({
+        frames: clips.frames,
+        sidecars: clipTexts.files,
+        renderer: options.renderer,
+        config,
+        ctx,
+        warn: options.warn,
+      });
+      Object.assign(files, frames);
+      Object.assign(
+        files,
+        await makeClips({
+          config,
+          clips: clips.clips,
+          sidecars: clipTexts.files,
+          pending: frames,
+          plugins: options.videos ?? [],
+          dir,
+          ctx,
+          warn: options.warn,
+        }),
+      );
+    }
+  }
   // Even with `fresh`, the old bundle's hashes say which files it generated and so may go.
   // A `release.json` that can't be read names none: nothing is deleted.
   const prior = options.fresh ? await readBundle(dir).catch(() => undefined) : previous;
@@ -489,7 +540,10 @@ export async function generate(options: GenerateOptions): Promise<GenerateResult
     items,
     genericLine,
     securityLine,
-    outputs: outputsOf(Object.keys(files), images, screenshots.images),
+    outputs: {
+      ...outputsOf(Object.keys(files), images, screenshots.images),
+      ...(clips.clips.length > 0 ? { video: clips.clips } : {}),
+    },
     fileHashes: Object.fromEntries(
       Object.entries(previous?.fileHashes ?? {}).filter(([rel]) => !gone.has(rel)),
     ),

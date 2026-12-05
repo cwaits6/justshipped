@@ -44,6 +44,7 @@ export interface FlowOptions
     | "renderer"
     | "screenshots"
     | "imageModels"
+    | "videos"
   > {
   event: ReleaseEvent;
 }

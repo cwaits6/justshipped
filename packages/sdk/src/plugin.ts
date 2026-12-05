@@ -31,7 +31,7 @@ export interface Usage {
   output: number;
 }
 
-export type PluginKind = "source" | "model" | "renderer" | "target" | "image";
+export type PluginKind = "source" | "model" | "renderer" | "target" | "image" | "video";
 
 export interface PluginBase<S extends z.ZodType> {
   id: string;
@@ -161,7 +161,53 @@ export interface ImagePlugin<S extends z.ZodType = z.ZodType> extends PluginBase
   generate(ctx: Ctx, req: ImageRequest, settings: z.infer<S>): Promise<ImageResult>;
 }
 
-export type Plugin = SourcePlugin | ModelPlugin | RendererPlugin | TargetPlugin | ImagePlugin;
+/** How a still frame moves while it is on screen. */
+export type VideoMotion = "none" | "zoom";
+
+/** One still frame of a clip, shown for `durationMs`. */
+export interface VideoFrame {
+  /** PNG bytes, ideally at the clip's size; a plugin fits any other size inside it. */
+  png: Uint8Array;
+  durationMs: number;
+  motion: VideoMotion;
+}
+
+/** A clip made from still frames, in order. Nothing in it is collected or model text. */
+export interface VideoRequest {
+  frames: VideoFrame[];
+  width: number;
+  height: number;
+  fps: number;
+  /** How one frame gives way to the next. Default `crossfade`. */
+  transition?: "crossfade" | "cut" | undefined;
+  /** `#rrggbb` behind a frame that does not fill the clip. Default black. */
+  background?: string | undefined;
+}
+
+export interface VideoResult {
+  /** The clip as MP4 bytes (H.264, no audio). */
+  mp4: Uint8Array;
+  /** Its length. */
+  durationMs: number;
+}
+
+/**
+ * Makes a short clip from still frames on this machine: the vertical and square videos.
+ * Optional: a run uses one only when `outputs.video.enabled` is on. A plugin that needs a tool
+ * the machine lacks throws an error that says how to install it; the run warns and goes on.
+ */
+export interface VideoPlugin<S extends z.ZodType = z.ZodType> extends PluginBase<S> {
+  kind: "video";
+  compose(ctx: Ctx, req: VideoRequest, settings: z.infer<S>): Promise<VideoResult>;
+}
+
+export type Plugin =
+  | SourcePlugin
+  | ModelPlugin
+  | RendererPlugin
+  | TargetPlugin
+  | ImagePlugin
+  | VideoPlugin;
 
 /*
  * Identity helpers that infer the settings schema once and type every callback's
@@ -191,5 +237,10 @@ export function defineTargetPlugin<S extends z.ZodType, const E extends object>(
 export function defineImagePlugin<S extends z.ZodType, const E extends object>(
   plugin: ImagePlugin<S> & E,
 ): ImagePlugin<S> & E {
+  return plugin;
+}
+export function defineVideoPlugin<S extends z.ZodType, const E extends object>(
+  plugin: VideoPlugin<S> & E,
+): VideoPlugin<S> & E {
   return plugin;
 }

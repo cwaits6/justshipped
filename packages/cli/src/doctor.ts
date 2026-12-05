@@ -46,6 +46,8 @@ export interface DoctorProbes {
   render(cwd: string): Promise<void>;
   /** Whether Playwright is installed in the project and its Chromium is on disk. */
   browser(cwd: string): Promise<boolean>;
+  /** Whether ffmpeg answers, at `path` or on `PATH`. */
+  ffmpeg(path: string | undefined): Promise<boolean>;
 }
 
 export interface DoctorEnv extends GenerateEnv {
@@ -84,6 +86,11 @@ const PROBES: DoctorProbes = {
       {},
     );
   },
+  ffmpeg: (path) =>
+    new Promise((resolve) => {
+      // An argv array and no shell; the path is from the config file, never collected text.
+      execFile(path ?? "ffmpeg", ["-version"], { timeout: 10_000 }, (error) => resolve(!error));
+    }),
   async browser(cwd) {
     const require = createRequire(join(cwd, "package.json"));
     for (const name of ["playwright-core", "playwright"]) {
@@ -105,7 +112,8 @@ const PROBES: DoctorProbes = {
 const HELP = `Usage: justshipped doctor [options]
 
 Check that this repository is ready for a run: git, the config, the AI model's key, each
-source and target, the image renderer, and the optional browser for screenshots.
+source and target, the image renderer, the optional browser for screenshots, and ffmpeg
+when clips are on.
 Environment variables are named, never read out.
 
 Exit codes: 0 ready, 2 the config is not valid, 3 credentials are missing.
@@ -193,6 +201,20 @@ export async function doctorCommand(
             "Playwright or Chromium not found. Only screenshots need them; everything else works without",
         },
   );
+  if (loaded?.config.outputs.video.enabled) {
+    const { settings } = loaded.config.outputs.video;
+    const path = typeof settings.ffmpeg_path === "string" ? settings.ffmpeg_path : undefined;
+    outcomes.push(
+      (await probes.ffmpeg(path).catch(() => false))
+        ? { id: "ffmpeg", status: "ok", message: "ffmpeg found" }
+        : {
+            id: "ffmpeg",
+            status: "warn",
+            message:
+              "ffmpeg not found. Only clips need it: install it or set outputs.video.settings.ffmpeg_path",
+          },
+    );
+  }
   if (loaded !== undefined) outcomes.push(previewCheck(loaded.config, env.getEnv));
 
   const failed = (blame: Blame) => outcomes.some((o) => o.status === "fail" && o.blame === blame);

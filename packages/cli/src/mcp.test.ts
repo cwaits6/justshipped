@@ -44,6 +44,7 @@ const PASSING: DoctorProbes = {
   claude: () => Promise.resolve(true),
   render: () => Promise.resolve(),
   browser: () => Promise.resolve(true),
+  ffmpeg: () => Promise.resolve(true),
 };
 
 /** Stands in for the renderer: a PNG signature and the image's title. */

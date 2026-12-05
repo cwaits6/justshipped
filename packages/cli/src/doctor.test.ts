@@ -33,6 +33,7 @@ const PASSING: DoctorProbes = {
   claude: () => Promise.resolve(true),
   render: () => Promise.resolve(),
   browser: () => Promise.resolve(true),
+  ffmpeg: () => Promise.resolve(true),
 };
 
 interface Setup {
@@ -298,6 +299,31 @@ describe("doctor", () => {
     expect(of("browser")[0]?.status).toBe("skip");
     expect(of("browser")[0]?.message).toContain("Only screenshots need them");
     expect(code).toBe(ExitCode.Ok);
+  });
+
+  it("checks ffmpeg only when clips are on, and warns without failing when it is missing", async () => {
+    const asked: (string | undefined)[] = [];
+    const ffmpeg = (path: string | undefined) => {
+      asked.push(path);
+      return Promise.resolve(false);
+    };
+    const off = await doctor({ probes: { ffmpeg } });
+    expect(off.of("ffmpeg")).toEqual([]);
+    expect(asked).toEqual([]);
+    const on = await doctor({
+      config:
+        "outputs:\n  video:\n    enabled: true\n    settings: { ffmpeg_path: /opt/ffmpeg/bin/ffmpeg }\n",
+      probes: { ffmpeg },
+    });
+    expect(asked).toEqual(["/opt/ffmpeg/bin/ffmpeg"]);
+    expect(on.of("ffmpeg")[0]).toMatchObject({ status: "warn" });
+    expect(on.of("ffmpeg")[0]?.message).toContain("Only clips need it");
+    expect(on.code).toBe(ExitCode.Ok);
+    const found = await doctor({
+      config: "outputs:\n  video:\n    enabled: true\n",
+      probes: { ffmpeg: () => Promise.resolve(true) },
+    });
+    expect(found.of("ffmpeg")[0]).toMatchObject({ status: "ok", message: "ffmpeg found" });
   });
 
   it("fails when the preview URL is the live site", async () => {

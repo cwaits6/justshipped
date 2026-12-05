@@ -190,6 +190,26 @@ jobs:
       # Logs in on a local static server and captures one route with the screenshot renderer.
       - run: node node_modules/vitest/vitest.mjs run --config plugins/renderer-playwright/src/e2e/vitest.config.ts
 
+  video-clip:
+    name: Video clip (ffmpeg)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: 1.4.4
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+      - run: bun install --frozen-lockfile
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
+        timeout-minutes: 5
+      # Makes a real clip from tiny frames with the video plugin and checks it with ffprobe.
+      - run: node node_modules/vitest/vitest.mjs run --config plugins/renderer-video/src/e2e/vitest.config.ts
+
   install-script:
     name: Install script and workflows
     runs-on: ubuntu-latest

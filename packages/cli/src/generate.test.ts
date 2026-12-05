@@ -27,9 +27,11 @@ import { DEFAULT_API_KEY_ENV } from "@justshipped/plugin-model-ai-sdk";
 import {
   defineImagePlugin,
   defineRendererPlugin,
+  defineVideoPlugin,
   type ImagePlugin,
   type ModelRequest,
   type RenderJob,
+  type VideoRequest,
 } from "@justshipped/sdk";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { z } from "zod";
@@ -1080,5 +1082,95 @@ describe("generate with pictures behind the words, kept choices", () => {
     expect((await sidecarOf(dir, "feature-card-x.json")).backdrop).toBe(
       "images/backdrops/feature-card-x.png",
     );
+  });
+});
+
+describe("generate with clips", () => {
+  const VIDEO = "outputs:\n  video:\n    enabled: true\n";
+  async function repo(extra = ""): Promise<string> {
+    const made = await buildFixtureRepo("squash-merge");
+    repos.push(made);
+    await writeFile(join(made.dir, "justshipped.config.yaml"), `${APP}${VIDEO}${extra}`);
+    return made.dir;
+  }
+  function recorder() {
+    const requests: VideoRequest[] = [];
+    const plugin = defineVideoPlugin({
+      id: "ffmpeg",
+      kind: "video",
+      version: "0.0.0",
+      settings: z.object({}),
+      async compose(_ctx, req) {
+        requests.push(req);
+        return { mp4: new TextEncoder().encode(`mp4 ${req.width}x${req.height}`), durationMs: 1 };
+      },
+    });
+    return { plugin, requests };
+  }
+
+  it("missing ffmpeg: warns once, and the bundle is written with the clips' sidecars", async () => {
+    const dir = await repo("    settings: { ffmpeg_path: ./no-such-ffmpeg }\n");
+    // The real video plugin, pointed at a program that is not there.
+    const result = await generate(dir, ["--no-ai"], { renderer: fakeRenderer });
+    expect(result.code).toBe(0);
+    expect(result.stderr.match(/No clip was made: ffmpeg was not found/g)).toHaveLength(1);
+    const bundle = join(dir, "releases", "1.1.0");
+    expect(existsSync(join(bundle, "video", "release-vertical.json"))).toBe(true);
+    expect(existsSync(join(bundle, "video", "release-square.json"))).toBe(true);
+    expect(existsSync(join(bundle, "video", "release-vertical.mp4"))).toBe(false);
+    expect(await readdir(join(bundle, "video", "frames"))).toContain("vertical-01.png");
+    const release = JSON.parse(await bundleFile(dir, "1.1.0", "release.json"));
+    expect(release.outputs.video).toEqual([
+      {
+        path: "video/release-vertical.mp4",
+        sidecar: "video/release-vertical.json",
+        shape: "vertical",
+      },
+      { path: "video/release-square.mp4", sidecar: "video/release-square.json", shape: "square" },
+    ]);
+  });
+
+  it("makes each clip, and render makes it again from the sidecar alone", async () => {
+    const dir = await repo();
+    const first = recorder();
+    const result = await generate(dir, ["--no-ai"], {
+      renderer: fakeRenderer,
+      videos: [first.plugin],
+    });
+    expect(result.code).toBe(0);
+    expect(first.requests.map((req) => [req.width, req.height])).toEqual([
+      [1080, 1920],
+      [1080, 1080],
+    ]);
+    const bundle = join(dir, "releases", "1.1.0");
+    expect(await readFile(join(bundle, "video", "release-square.mp4"), "utf8")).toBe(
+      "mp4 1080x1080",
+    );
+    // As on the bundle branch: no frame and no clip, only the sidecars.
+    await rm(join(bundle, "video", "release-square.mp4"));
+    await rm(join(bundle, "video", "release-vertical.mp4"));
+    for (const name of await readdir(join(bundle, "video", "frames"))) {
+      if (name.endsWith(".png")) await rm(join(bundle, "video", "frames", name));
+    }
+    const again = recorder();
+    const rendered = await run(["render", "1.1.0", "--json"], {
+      cwd: dir,
+      now: () => NOW,
+      fetch: () => Promise.reject(new Error("render must not use the network")),
+      getEnv: () => undefined,
+      renderer: fakeRenderer,
+      videos: [again.plugin],
+    });
+    expect(rendered.code).toBe(0);
+    expect(JSON.parse(rendered.stdout).files).toEqual(
+      expect.arrayContaining([
+        join("releases", "1.1.0", "video", "release-square.mp4"),
+        join("releases", "1.1.0", "video", "frames", "vertical-01.png"),
+      ]),
+    );
+    expect(again.requests.map((req) => req.frames.length)).toEqual(
+      first.requests.map((req) => req.frames.length),
+    );
+    expect(existsSync(join(bundle, "video", "release-vertical.mp4"))).toBe(true);
   });
 });

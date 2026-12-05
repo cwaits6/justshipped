@@ -127,6 +127,8 @@ export function PiecePreview(props: PreviewProps) {
       return <StorePreview {...props} />;
     case "feed":
       return <FeedPreview {...props} />;
+    case "video":
+      return <VideoPreview {...props} />;
     default:
       return <ChangelogPreview {...props} />;
   }
@@ -354,6 +356,37 @@ function FeedPreview({ release, info }: PreviewProps) {
         ))}
       </ul>
       {items.length === 0 && <p>One entry for this release.</p>}
+    </div>
+  );
+}
+
+/** Each clip that was made, playable in place; the studio serves the files as MP4. */
+function VideoPreview({ piece, release, version }: PreviewProps) {
+  const videos = piece.videos ?? [];
+  if (videos.length === 0) {
+    return (
+      <div className="pv-video-none">
+        <p>
+          The clips' frames are ready. Install ffmpeg and run <code>justshipped render</code> to
+          make the videos.
+        </p>
+      </div>
+    );
+  }
+  return (
+    <div className="pv-video">
+      {videos.map((clip) => (
+        <video
+          key={clip.path}
+          className={`pv-clip ${clip.shape}`}
+          src={imageSrc(version, clip.path, 0, release.fileHashes[clip.path])}
+          aria-label={`${clip.shape === "vertical" ? "Vertical" : "Square"} video`}
+          controls
+          muted
+          playsInline
+          preload="metadata"
+        />
+      ))}
     </div>
   );
 }

@@ -169,6 +169,14 @@ export function PieceIcon({ kind, channel }: { kind: string; channel?: string })
       </Icon>
     );
   }
+  if (kind === "video") {
+    return (
+      <Icon>
+        <rect x="3" y="5" width="18" height="14" rx="2.5" />
+        <path d="m10 9.5 4.5 2.5-4.5 2.5z" />
+      </Icon>
+    );
+  }
   if (kind === "feed") {
     return (
       <Icon>

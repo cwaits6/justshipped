@@ -39,6 +39,7 @@
     "@justshipped/plugin-model-ai-sdk": "workspace:*",
     "@justshipped/plugin-renderer-playwright": "workspace:*",
     "@justshipped/plugin-renderer-satori": "workspace:*",
+    "@justshipped/plugin-renderer-video": "workspace:*",
     "@justshipped/plugin-source-git": "workspace:*",
     "@justshipped/plugin-source-gitea": "workspace:*",
     "@justshipped/plugin-source-github": "workspace:*",

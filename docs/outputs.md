@@ -17,6 +17,7 @@ A run writes one **release bundle**: a folder of plain files, `releases/<version
 | `images/<template>-<channel>.png` | `outputs.images.enabled` and a social post | One image per social post, at its platform's size. |
 | `images/<template>-blog.png`, `images/<template>-newsletter.png` | `outputs.images.enabled` and the post or the email | The blog post's share image and the newsletter's header. |
 | `images/<template>-<name>.json` | the image beside it | The image's **sidecar**: the template, the size and the text it was drawn from, and the other designs it was offered in. |
+| `video/release-vertical.mp4`, `video/release-square.mp4` | `outputs.video.enabled` and ffmpeg installed | Short clips, 15 to 30 seconds, with their sidecars and frames beside them. See [Short videos](#short-videos). |
 | `published.json` | a publish | What each target made: links and ids. Not a generated file; a regeneration leaves it alone. |
 
 With rules only (`--no-ai`, or no key and no `model.provider` in the config), every enabled output except the post is still written, from the conventional commit descriptions.
@@ -99,13 +100,43 @@ The bundle branch carries the pictures with the text files, so `preview` and `sh
 
 A `templates/feature-card.tsx` that an earlier `justshipped init` wrote is a copy of the old template and has no `responsive` flag. To have it drawn at each platform's size, add `responsive: true` to its `meta` and read `width` and `height` beside `fields` and `brand` to scale its type and spacing, or replace the file with the new [`feature-card.tsx`](../plugins/renderer-satori/templates/feature-card.tsx), which does both.
 
-When a bundle is made again, each image keeps the file name it already had (an older bundle's `images/<template>-<n>.png`), so a change you made to its sidecar still applies. Built-in templates are `feature-card`, `release-summary` and `screenshot-frame`. A custom template is a `.tsx` file in your repository that exports `meta` and a default function returning JSX; `justshipped init` writes one to start from, and [`examples/pebble/templates/streak-card.tsx`](../examples/pebble/templates/streak-card.tsx) is another. Colors, fonts and logo come from [`brand`](config.md#brand).
+When a bundle is made again, each image keeps the file name it already had (an older bundle's `images/<template>-<n>.png`), so a change you made to its sidecar still applies. Built-in templates are `feature-card`, `release-summary` and `screenshot-frame`, and `clip-title`, `clip-item` and `clip-outro` for the frames of [short videos](#short-videos). A custom template is a `.tsx` file in your repository that exports `meta` and a default function returning JSX; `justshipped init` writes one to start from, and [`examples/pebble/templates/streak-card.tsx`](../examples/pebble/templates/streak-card.tsx) is another. Colors, fonts and logo come from [`brand`](config.md#brand).
 
 Templates cannot import modules, and a render never loads anything from the network: images inside a template must be data URLs.
 
 `justshipped render [bundle]` draws every image again from its sidecar with no AI call. Use it after changing brand colors, a template, or a sidecar's text. `ship` does the same before it attaches the zip, because the bundle branch carries sidecars and pictures behind the words but no rendered PNGs.
 
 Screenshots of your running app are optional: they come from a separate renderer that needs a browser (Playwright), configured under `outputs.screenshots`. Nothing else depends on it.
+
+## Short videos
+
+Short clips for Reels, Shorts, TikTok and LinkedIn, made on your machine from the release's frames and screenshots. No AI video model and no network: the frames are drawn from templates and put together by [ffmpeg](https://ffmpeg.org/download.html), which you install yourself. Off by default:
+
+```yaml
+outputs:
+  video:
+    enabled: true
+    shapes: [vertical, square]   # the default: 1080×1920 and 1080×1080
+    max_seconds: 30              # the default; a clip runs at least 15 seconds
+    plugin: ffmpeg               # the default
+    settings:
+      ffmpeg_path: /opt/homebrew/bin/ffmpeg   # optional: default `ffmpeg` on PATH
+      timeout_ms: 120000                       # the default: ffmpeg is stopped after this
+```
+
+Each clip opens on a title frame (your app, the version and the top item), shows your most important items one frame each (up to five, as many as fit in `max_seconds`) with an item's screenshot after it when there is one, and ends on a frame with your version and site. Frames crossfade into each other, the title and screenshots zoom in slowly, and there is no sound. The frames are drawn by the built-in `clip-title`, `clip-item` and `clip-outro` templates in your brand's colors, fonts and logo.
+
+| File | What |
+| --- | --- |
+| `video/release-vertical.mp4`, `video/release-square.mp4` | The clips: H.264, no audio |
+| `video/release-<shape>.json` | The clip's sidecar: each frame and how long it is shown |
+| `video/frames/<shape>-<nn>.png` and `.json` | The frames, each with its own sidecar like any image |
+
+`justshipped doctor` says whether ffmpeg is found. Without it the run warns once (`No clip was made: ffmpeg was not found on PATH`) and the bundle is still written, sidecars and frames included. Install ffmpeg (`brew install ffmpeg`, `apt-get install ffmpeg`, or a build from ffmpeg.org) and run `justshipped render` to make the clips from the sidecars, with no AI call. Editing a frame's sidecar changes its words; editing the clip's sidecar changes the order or how long a frame is shown. Both are kept when the bundle is made again.
+
+ffmpeg is run with a fixed command line and a fixed filter, in a temporary folder that holds only the frames under numbered names. Nothing from your changes, commits or a model ever reaches its command line, and a clip's sidecar can only name its own frames and the bundle's screenshots. It is stopped after `timeout_ms` or when the run is cancelled.
+
+The bundle branch carries the sidecars but not the frames or the MP4s, so `ship` draws the frames again and makes the clips again when ffmpeg is installed on the machine that ships (on GitHub Actions: `sudo apt-get install -y ffmpeg` before the run). The studio's kit shows each clip that was made in a **Short videos** card, to play and download.
 
 ## Languages
 

@@ -9,6 +9,7 @@ import { agentCliModel, codexModel } from "@justshipped/plugin-model-agent-cli";
 import { aiSdkModel } from "@justshipped/plugin-model-ai-sdk";
 import { playwrightRenderer } from "@justshipped/plugin-renderer-playwright";
 import { renderSidecar, satoriRenderer, templateMeta } from "@justshipped/plugin-renderer-satori";
+import { ffmpegVideo } from "@justshipped/plugin-renderer-video";
 import { gitSource } from "@justshipped/plugin-source-git";
 import { giteaSource } from "@justshipped/plugin-source-gitea";
 import { githubSource } from "@justshipped/plugin-source-github";
@@ -35,6 +36,7 @@ import type {
   RendererPlugin,
   SourcePlugin,
   TargetPlugin,
+  VideoPlugin,
 } from "@justshipped/sdk";
 
 /** Every first-party source, matched to a `sources` entry by id. */
@@ -69,6 +71,8 @@ export const RENDERERS: readonly RendererPlugin[] = [satoriRenderer, playwrightR
 export const SCREENSHOTS: readonly RendererPlugin[] = [playwrightRenderer];
 /** The image models `outputs.images.backdrop` may name, matched by id. */
 export const IMAGES: readonly ImagePlugin[] = [openaiImage];
+/** The video plugins `outputs.video.plugin` may name, matched by id. */
+export const VIDEOS: readonly VideoPlugin[] = [ffmpegVideo];
 /** Every first-party plugin of any kind, as the studio takes them. */
 export const ALL_PLUGINS: readonly Plugin[] = [
   ...SOURCES,
@@ -76,6 +80,7 @@ export const ALL_PLUGINS: readonly Plugin[] = [
   ...RENDERERS,
   ...TARGETS,
   ...IMAGES,
+  ...VIDEOS,
 ];
 
 /** The renderer the commands hand to the pipeline, with its sidecar and each template's size. */

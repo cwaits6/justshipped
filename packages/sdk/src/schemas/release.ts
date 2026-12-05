@@ -146,6 +146,19 @@ export const ReleaseBundle = z.object({
     store: z.object({ appStore: OutputFile.optional(), play: OutputFile.optional() }).optional(),
     feed: z.object({ json: OutputFile.optional(), rss: OutputFile.optional() }).optional(),
     email: OutputWithImages.optional(),
+    /**
+     * The clips (`outputs.video`): the MP4 and the sidecar that makes it again. The MP4 is
+     * absent when no video plugin could make it, and on the bundle branch.
+     */
+    video: z
+      .array(
+        z.object({
+          path: z.string(),
+          sidecar: z.string(),
+          shape: z.enum(["vertical", "square"]),
+        }),
+      )
+      .optional(),
   }),
   /** sha256 of each generated file as written. A mismatch means a person edited it. */
   fileHashes: z.record(z.string(), z.string().regex(/^[0-9a-f]{64}$/)).default({}),
