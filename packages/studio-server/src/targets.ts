@@ -1,5 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-import { ConfigError, resolvePluginEntry, withoutSecrets } from "@justshipped/core";
+import {
+  ConfigError,
+  resolvePluginEntry,
+  targetSeesInternal,
+  withoutSecrets,
+  withTargetBundle,
+} from "@justshipped/core";
 import type { TargetPlugin } from "@justshipped/sdk";
 import { holdsSecret, type LocatedBundle, readPublished, writePublished } from "./bundles";
 import { HttpError } from "./errors";
@@ -44,9 +50,21 @@ async function resolveTarget(studio: Studio, dir: string, id: string): Promise<R
   return { id, plugin, settings: parsed.data };
 }
 
+/**
+ * The studio plans and publishes one target per request (the share box asks for each place on
+ * its own), so each request makes one public copy of the bundle, its files hard-linked, and
+ * removes it when the target is done.
+ */
+function seesInternal(studio: Studio, target: Resolved): boolean {
+  return targetSeesInternal(target.plugin, target.settings, studio.targets);
+}
+
 export async function planTarget(studio: Studio, { dir }: LocatedBundle, id: string) {
   const target = await resolveTarget(studio, dir, id);
-  const plan = await target.plugin.plan(studio.ctx(), { dir }, target.settings);
+  // As `publish` does: a target is handed the bundle without `internal/` unless it may see it.
+  const plan = await withTargetBundle(dir, seesInternal(studio, target), (handle) =>
+    target.plugin.plan(studio.ctx(), handle, target.settings),
+  );
   // As with a publish result: text shaped like a credential is not shown.
   return {
     summary: holdsSecret(plan.summary) ? "" : plan.summary,
@@ -56,7 +74,9 @@ export async function planTarget(studio: Studio, { dir }: LocatedBundle, id: str
 
 export async function publishTarget(studio: Studio, { dir }: LocatedBundle, id: string) {
   const target = await resolveTarget(studio, dir, id);
-  const result = await target.plugin.publish(studio.ctx(), { dir }, target.settings);
+  const result = await withTargetBundle(dir, seesInternal(studio, target), (handle) =>
+    target.plugin.publish(studio.ctx(), handle, target.settings),
+  );
   // A link or id shaped like a credential is dropped: it is neither stored nor shown.
   const { links, ids } = withoutSecrets(result);
   const published = new Map(Object.entries(await readPublished(dir)));

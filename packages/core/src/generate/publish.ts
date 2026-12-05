@@ -2,6 +2,7 @@
 import { readFile, rename, rm, writeFile } from "node:fs/promises";
 import type { Config, Ctx, TargetPlugin } from "@justshipped/sdk";
 import { readBundle, safeJoin } from "../bundle";
+import { targetSeesInternal, withPublicBundle } from "../bundle/internal";
 import { looksLikeSecret } from "../bundle/secrets";
 import { ConfigError } from "../config";
 import { type LoadPlugin, resolvePluginEntry } from "../plugins/resolve";
@@ -136,25 +137,45 @@ export async function publishTargets(options: PublishTargetsOptions): Promise<Ta
   return runTargets(options, runs, dir);
 }
 
-/** Runs each target on `handleDir`; `published.json` is written in the bundle's own folder. */
+/**
+ * Runs each target on `bundleDir`; `published.json` is written in the bundle's own folder.
+ * A target is handed a public copy of the bundle, without `internal/`, unless it may see that
+ * folder (`targetSeesInternal`): what a target is handed is all it can send.
+ */
 async function runTargets(
   options: PublishTargetsOptions,
   runs: readonly { id: string; plugin: TargetPlugin; settings: unknown }[],
-  handleDir: string,
+  bundleDir: string,
+): Promise<TargetOutcome[]> {
+  const whole = runs.map((run) => targetSeesInternal(run.plugin, run.settings, options.targets));
+  if (whole.every(Boolean)) return runEach(options, runs, () => bundleDir);
+  // One public copy for every target that needs one, removed when they are done.
+  return withPublicBundle(bundleDir, (publicDir) =>
+    runEach(options, runs, (index) => (whole[index] ? bundleDir : publicDir)),
+  );
+}
+
+async function runEach(
+  options: PublishTargetsOptions,
+  runs: readonly { id: string; plugin: TargetPlugin; settings: unknown }[],
+  handleOf: (index: number) => string,
 ): Promise<TargetOutcome[]> {
   const { ctx, dir } = options;
   const outcomes: TargetOutcome[] = [];
-  for (const { id, plugin, settings } of runs) {
+  for (const [index, { id, plugin, settings }] of runs.entries()) {
+    const handleDir = handleOf(index);
+    // A copy names the bundle's own folder, so a target that writes files keeps out of it.
+    const handle = handleDir === dir ? { dir } : { dir: handleDir, source: dir };
     try {
       if (options.plan) {
         outcomes.push({
           id,
           plugin: plugin.id,
-          plan: await plugin.plan(ctx, { dir: handleDir }, settings as never),
+          plan: await plugin.plan(ctx, handle, settings as never),
         });
         continue;
       }
-      const result = await plugin.publish(ctx, { dir: handleDir }, settings as never);
+      const result = await plugin.publish(ctx, handle, settings as never);
       const { links, ids } = withoutSecrets(result);
       const dropped =
         result.links.length -

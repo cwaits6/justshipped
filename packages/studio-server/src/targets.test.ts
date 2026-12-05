@@ -47,8 +47,9 @@ describe("targets", () => {
       },
     });
     const plan = await studio.app.request(`${base}/targets/drafts/plan`);
+    // The target is handed a public copy of the bundle, never the folder itself.
     expect(await plan.json()).toEqual({
-      summary: `1 draft from ${studio.dir}`,
+      summary: expect.stringMatching(/^1 draft from .*justshipped-public-/),
       actions: ["Create a draft for bluesky"],
     });
     expect(seen[0]).toEqual({ token_env: "PEBBLE_DRAFTS_TOKEN", existing: {} });

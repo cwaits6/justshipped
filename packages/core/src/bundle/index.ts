@@ -14,6 +14,16 @@ export {
   withGeneratedText,
   writeBundle,
 } from "./bundle";
+export {
+  INTERNAL_DIR,
+  isInternalPath,
+  namesInternal,
+  publicRelease,
+  SUPPORT_MEMO,
+  targetSeesInternal,
+  withPublicBundle,
+  withTargetBundle,
+} from "./internal";
 export { bundleFolderName, localizedPath, safeJoin } from "./paths";
 export { assertNoSecrets } from "./secrets";
 export { readStoreTexts, type StoreText } from "./store-texts";

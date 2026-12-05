@@ -258,6 +258,18 @@ export const OutputsConfig = z.object({
     }),
     {},
   ),
+  /**
+   * The same release written for other readers, first language only. `support` writes
+   * `internal/support.md`, a memo for support and sales that no public target is sent;
+   * `developer` writes `developer.md`, notes for developers who build on the app.
+   */
+  versions: z.prefault(
+    z.object({
+      support: z.prefault(z.object({ enabled: z.boolean().default(false) }), {}),
+      developer: z.prefault(z.object({ enabled: z.boolean().default(false) }), {}),
+    }),
+    {},
+  ),
 });
 
 export const Config = z.object({

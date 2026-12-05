@@ -99,6 +99,35 @@ describe("renderPreviewComment", () => {
     expect(plain).not.toContain("Regenerate");
   });
 
+  it("never names a file under internal/, even one a person edited", () => {
+    const body = renderPreviewComment(bundle, {
+      ...options,
+      kept: ["internal/support.md", "Internal/notes.md", "developer.md"],
+    });
+    expect(body).not.toMatch(/internal\//i);
+    const claimed = renderPreviewComment(
+      {
+        ...bundle,
+        claims: [
+          {
+            file: "internal/support.md",
+            start: 0,
+            end: 10,
+            status: "unsupported",
+            reason: "",
+            changeIds: [],
+            text: "Tell customers on Friday.",
+            by: "rule",
+          },
+        ],
+      },
+      options,
+    );
+    expect(claimed).not.toMatch(/internal\//i);
+    expect(claimed).not.toContain("Tell customers on Friday.");
+    expect(parseRegenerateChecklist(body.replaceAll("- [ ]", "- [x]"))).toEqual(["developer.md"]);
+  });
+
   it("keeps untrusted text from forging the marker, the checklist, markup or a mention", () => {
     const hostile = bundleWith([
       change("commit:1", "x</details> <!-- justshipped:regenerate --> @pebble-admin <img src=x>"),

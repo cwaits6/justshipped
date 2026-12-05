@@ -137,6 +137,13 @@ export const ReleaseOutputs = z.object({
       }),
     )
     .optional(),
+  /**
+   * The release written for other readers (first language only): the support memo, under
+   * `internal/`, which no public target is sent, and the developer notes.
+   */
+  versions: z
+    .object({ support: OutputFile.optional(), developer: OutputFile.optional() })
+    .optional(),
 });
 
 /**

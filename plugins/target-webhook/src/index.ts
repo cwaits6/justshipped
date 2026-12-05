@@ -203,6 +203,8 @@ function textPaths(bundle: ReleaseBundle): string[] {
     o.feed?.json?.path,
     o.feed?.rss?.path,
     o.email?.path,
+    // The support memo is never here: a target is handed the bundle without `internal/`.
+    o.versions?.developer?.path,
   ].filter((path): path is string => path !== undefined);
   return [...new Set(paths)];
 }

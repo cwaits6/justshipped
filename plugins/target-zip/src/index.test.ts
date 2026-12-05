@@ -82,6 +82,19 @@ describe("zip target", () => {
     expect(await readdir(join(root, "dist"))).toEqual(["Pebble-Web-api-v2.0.0-bundle.zip"]);
   });
 
+  it("refuses a path inside the bundle a copy was handed over from", async () => {
+    await write(pebble);
+    const source = join(root, "own");
+    await mkdir(source);
+    const handle = { dir, source };
+    await expect(zipTarget.plan(ctx(), handle, settings("own/dist"))).rejects.toThrow(
+      "inside the bundle",
+    );
+    await expect(zipTarget.publish(ctx(), handle, settings("own/dist"))).rejects.toThrow(
+      "inside the bundle",
+    );
+  });
+
   it("refuses a path inside the bundle", async () => {
     await write(pebble);
     for (const path of [dir, "bundle/zips"]) {

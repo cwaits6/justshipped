@@ -18,6 +18,8 @@ A run writes one **release bundle**: a folder of plain files, `releases/<version
 | `images/<template>-blog.png`, `images/<template>-newsletter.png` | `outputs.images.enabled` and the post or the email | The blog post's share image and the newsletter's header. |
 | `images/<template>-<name>.json` | the image beside it | The image's **sidecar**: the template, the size and the text it was drawn from, and the other designs it was offered in. |
 | `video/release-vertical.mp4`, `video/release-square.mp4` | `outputs.video.enabled` and ffmpeg installed | Short clips, 15 to 30 seconds, with their sidecars and frames beside them. See [Short videos](#short-videos). |
+| `internal/support.md` | `outputs.versions.support.enabled` | Notes for support and sales: what changed in plain words, what customers may ask, and known limits. Never sent to a public place: see [Versions for each audience](#versions-for-each-audience). |
+| `developer.md` | `outputs.versions.developer.enabled` | Notes for developers who build on the app: breaking changes with migration steps, API and behavior changes. May name pull requests and files. |
 | `published.json` | a publish | What each target made: links and ids. Not a generated file; a regeneration leaves it alone. |
 
 With rules only (`--no-ai`, or no key and no `model.provider` in the config), every enabled output except the post is still written, from the conventional commit descriptions.
@@ -176,6 +178,25 @@ With a model, one call picks and ranks up to eight items across the releases and
 Your edits are kept when the roundup is made again, as in a release bundle, and `--fresh` discards them. `--dry-run` writes nothing.
 
 `justshipped publish releases/roundups/2026-11 --to <id>` sends a roundup to scheduler (as drafts), folder, zip and webhook targets. They are handed a copy shaped like a release bundle: its `release.json` has version `roundup-<name>`, the roundup's items and no changes, beside a `changelog.md` listing the items and the roundup's own files. `published.json` stays in the roundup's folder, so publishing again updates the drafts. Targets that publish a release (GitHub, GitLab and Gitea Releases, the pull request, the App Store and Google Play) refuse a roundup. The studio lists roundups beside the releases (see [Studio](studio.md#screens)); pictures behind the words are not made for them yet, and `justshipped render` does not take a roundup folder yet.
+
+## Versions for each audience
+
+The same release, written for readers other than the app's users. Both are off by default:
+
+```yaml
+outputs:
+  versions:
+    support: { enabled: true }    # internal/support.md
+    developer: { enabled: true }  # developer.md
+```
+
+- **`internal/support.md`** is a memo for the people who answer customers. It draws on what the public notes say, the smaller public changes, and the changes for other audiences (`internal`, or any your app adds) that the public notes leave out, so support knows why something changed. Security changes reach it only as the fixed security line, word for word; embargoed and excluded changes never do. It is checked like the public text: no pull request numbers, file names or code.
+- **`developer.md`** is for people who build on the app or run it. It draws on the public changes only (listed or folded), breaking ones first, with each change's reference (`#12`, a commit, a ticket key). It is the one file where pull request numbers, file names and code are allowed; banned words and the glossary still apply. It is as public as the changelog.
+- Each is one call on the write model, counted against `model.max_tokens`, made after every public piece so a tight cap is spent on those first. With rules only, each is a plain list. Both are written in the first language only: they are not translated.
+- Edits to either are kept like any other file. `voice learn` does not learn from them, since they are written in another voice than the app's own.
+- They are not part of [roundups](#roundups).
+
+**Files under `internal/` never leave for a public place.** Every target is handed a copy of the bundle without `internal/`, with a `release.json` that no longer names it: the forge Release body and zip, the pull request, the webhook payload, every scheduler and store target, and `publish --plan` (and the MCP server's `publish_plan`). Only the [`folder`](targets.md#folder) and [`zip`](targets.md#zip) targets take it, and only with `include_internal: true`. The bundle branch and the preview comment on the release PR leave it out too, since a repository may be public; so a `ship` from the bundle branch has no memo to publish. The studio's "Download all" leaves it out; the memo is copied or downloaded from its own card under "For your team".
 
 ## Languages
 
