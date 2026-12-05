@@ -225,12 +225,18 @@ export async function writeRelease(input: WriteInput): Promise<WriteResult> {
   // A tainted item the model did not rewrite keeps a title that may not be shown to it.
   // The same holds for publishing it, so the rules-only renderers skip it too.
   const shownItems = items.filter((item) => !tainted.has(item.id) || written.has(item.id));
-  const promptItems: WrittenItem[] = shownItems.map(({ title, summary, kind, importance }) => ({
-    title,
-    summary,
-    kind,
-    importance,
-  }));
+  const promptItems: WrittenItem[] = shownItems.map(
+    ({ title, summary, kind, importance, usage }) => ({
+      title,
+      summary,
+      kind,
+      importance,
+      // Aggregate numbers only (`rules.features`), rounded: never a person or an event's data.
+      ...(usage === undefined
+        ? {}
+        : { usage: { people: roughly(usage.users), events: roughly(usage.events) } }),
+    }),
+  );
   const nothingToSay = promptItems.length === 0 && genericLine === null && securityLine === null;
 
   const ask = async (stage: Stage, prompt: string): Promise<string> => {
@@ -373,4 +379,14 @@ export async function writeRelease(input: WriteInput): Promise<WriteResult> {
   }
 
   return { items, shownItems, texts, warnings };
+}
+
+/**
+ * Two significant digits from 100 up (1,234 is 1,200); smaller counts as they are. The same
+ * rounding as an error tracker's impact (#126): one helper once both have landed.
+ */
+export function roughly(count: number): number {
+  if (!Number.isFinite(count) || count < 100) return Math.max(0, Math.round(count));
+  const step = 10 ** (Math.floor(Math.log10(count)) - 1);
+  return Math.round(count / step) * step;
 }

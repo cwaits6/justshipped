@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 export { ReleaseRangeError } from "./errors";
+export { commitTime } from "./git";
 export { type AdvanceMarkerOptions, advanceMarker, markerRef } from "./marker";
 export {
   type ReleaseMode,

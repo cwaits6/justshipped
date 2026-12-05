@@ -1,6 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 import { z } from "zod";
-import { EnvVarName, HexColor, Importance, LanguageTag, LocaleCode } from "./common.js";
+import {
+  AnalyticsEventName,
+  EnvVarName,
+  HexColor,
+  Importance,
+  LanguageTag,
+  LocaleCode,
+} from "./common.js";
 
 /**
  * `justshipped.config.yaml`. Every field is optional: with no config file the tool
@@ -121,6 +128,27 @@ export const ReleaseConfig = z.object({
   ),
 });
 
+/**
+ * One feature of the app, tied to the analytics events that count its use and to the paths
+ * or labels of the changes that touch it. Trusted config: an item's features are found only
+ * through these paths and labels, never from collected text.
+ */
+export const FeatureConfig = z
+  .object({
+    /** A short name for the feature, recorded in `release.json` with the item's usage. */
+    name: z.string().trim().min(1).max(80),
+    /** Globs (or folders) of the paths a change touching the feature changes. */
+    paths: z.array(z.string().min(1)).default([]),
+    /** Labels that mark a change as touching the feature. */
+    labels: z.array(z.string().min(1)).default([]),
+    /** The analytics events counted as the feature's use, by name. */
+    events: z.array(AnalyticsEventName).min(1),
+  })
+  .refine((feature) => feature.paths.length > 0 || feature.labels.length > 0, {
+    message: "a feature needs paths or labels, so changes can be tied to it",
+    path: ["paths"],
+  });
+
 export const RulesConfig = z.object({
   internal_commit_types: z
     .array(z.string())
@@ -144,6 +172,18 @@ export const RulesConfig = z.object({
     {},
   ),
   min_public_importance: Importance.default(2),
+  /**
+   * Features and the analytics events that count their use. With a source that answers usage
+   * (`posthog`), an item touching a much-used feature ranks above one few people use: usage
+   * breaks importance ties and may raise an item one step, never past a person or a label.
+   */
+  features: z
+    .array(FeatureConfig)
+    .refine(
+      (features) => new Set(features.map((feature) => feature.name)).size === features.length,
+      "must not name a feature twice",
+    )
+    .default([]),
   generic_line: z.string().default("Bug fixes and performance improvements."),
   /**
    * The generic and security lines for each language after the first, by language tag. With
