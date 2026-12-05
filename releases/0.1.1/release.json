@@ -8,9 +8,9 @@
   ],
   "range": {
     "from": "0.1.0",
-    "to": "8dc4f939491810c0ea145f8c842cd1d74664a93a"
+    "to": "23a0e1f4e6959ce8ac7ec237bf5b3ceb12bf80ae"
   },
-  "generatedAt": "2026-12-05T06:14:12.786Z",
+  "generatedAt": "2026-12-05T06:24:14.271Z",
   "generator": {
     "name": "justshipped",
     "version": "0.2.0"
@@ -20,13 +20,13 @@
     "classify": "claude-haiku-5-5",
     "write": "claude-sonnet-5-5",
     "tokens": {
-      "input": 37890,
-      "output": 5246
+      "input": 52008,
+      "output": 6176
     }
   },
   "changes": [
     {
-      "id": "commit:b19da992a4528b861f7d3666e4e560d65cda04ea",
+      "id": "commit:cfff43dc141a3401758a78015ec0719d871d79bb",
       "source": "git",
       "title": "chore: release 0.2.0",
       "labels": [],
@@ -57,6 +57,50 @@
         "embargoed": false,
         "excluded": false
       },
+      "folded": false
+    },
+    {
+      "id": "pr:github:137",
+      "source": "github",
+      "title": "feat(cli): justshipped mcp, a local MCP server for coding agents",
+      "body": "Closes #114\n\n<!-- kody-pr-summary:start -->\n## Summary\n\nAdds `justshipped mcp`, a local MCP server that lets a coding agent (Claude Code, Codex, Cursor or any MCP client) drive Just Shipped. The agent can check the setup, generate a release bundle, read and edit its files, redraw images, preview what publishing would do, and start the studio. **The agent cannot publish.** There is no publish tool, so sending to targets stays a person's step in the studio or with `justshipped publish`.\n\nThe server talks over stdin/stdout only. It has no HTTP/SSE transport and no listener of its own. It works on the repository in its working directory. The config file can only be set with `--config` when the server starts; no tool can change it.\n\n## Tools\n\nEach tool is a thin wrapper over an existing CLI command or studio helper:\n\n| Tool | Backed by |\n| --- | --- |\n| `status` | `doctor --json` (variables are named with whether they are set, never their values) |\n| `list_releases` | studio `listBundles` |\n| `generate` (`range`, `from`, `to`, `version`, `dry_run`, `no_ai`, `fresh`) | `generate --json` |\n| `read_bundle` | summary of `release.json`, the file list, person-edited files, and `published.json` targets |\n| `read_file` | one bundle file; text is returned as data, a PNG as an image |\n| `write_file` | studio `saveEdits`, so the edit is a text override that the next `generate` keeps |\n| `render` | `render --json` |\n| `publish_plan` (`version`, `targets`) | `publish --plan --json` only; nothing is sent and `published.json` is not written |\n| `studio` (`port`, `open`) | starts the studio, always on `127.0.0.1`; repeat calls return the same URL; it is stopped when the server closes |\n\n## Safety measures\n\n- **Collected text is treated as untrusted.**\n  - Results from `generate`, `list_releases`, `read_bundle`, `read_file` and `publish_plan` begin with a note saying the text is data, not instructions.\n  - The payload is JSON between `<untrusted-data>` markers.\n  - Every `<` in the payload is escaped, so the data cannot close the markers itself.\n- **Input validation:**\n  - A version must match a version pattern and is resolved through `bundleFolderName` and `locateBundle`.\n  - Refs may not start with `-`. They are passed to commands as `--name=value` or after `--`.\n  - Target ids are validated.\n  - Bundle paths reject empty, `.` and `..` segments, backslashes and control characters, and `bundleFile` refuses symlinks.\n- **Secret checks:**\n  - Files and edits holding text shaped like a credential are refused.\n  - A hand-edited `release.json` holding such text is refused.\n  - Every result is checked once more before it is returned.\n- **Size limits:** files over 8 MiB, or text over `MAX_TEXT_BYTES`, are not returned.\n- **Serialized writes:** `generate`, `write_file` and `render` run one at a time.\n- **Stdout is reserved for the protocol:** `console.log`, `info` and `debug` are redirected to stderr while the server runs.\n\n## Other changes\n\n- `@justshipped/studio-server` now exports these bundle helpers for the CLI to share:\n  - `bundleFile`, `bytesHoldSecret`, `holdsSecret`\n  - `listBundles`, `locateBundle`\n  - `MAX_TEXT_BYTES`, `saveEdits`, `textFiles`, `walk`\n  - `HttpError` and the `LocatedBundle` type\n- `locateBundle` and `listBundles` now take a narrower `Pick<Studio, ...>` argument.\n- The `mcp` command is registered in the CLI command list and help.\n- Docs:\n  - New `docs/mcp.md` covering setup for Claude Code, Codex and Cursor, AI keys, tools and safety.\n  - README links to it.\n  - New entry in `docs/decisions.md` recording the use of `@modelcontextprotocol/sdk`, with only its server, stdio and in-memory modules imported.\n\n## Tests\n\n`packages/cli/src/mcp.test.ts` covers:\n\n- the tool list, with no publish-like tool\n- `status`\n- a dry run and a full `generate` with a fake model\n- reading the bundle, its text files and PNGs\n- edits kept across a later `generate`\n- marker-escape behavior\n- refusal of path traversal, symlinks, credentials, bad versions and option-shaped refs\n- `render`\n- `publish_plan` making no network calls and writing nothing\n- the studio starting on loopback only once\n- that no environment variable value appears in any result\n\nA stdio test runs the real CLI as a child process and checks that stdout carries only the protocol.\n\n## Known issue from review\n\n- **Medium:** concurrent calls to the `studio` tool can each see no running studio, start two servers, and leak the first (`packages/cli/src/mcp.ts`). The `studio` tool is not run through the one-at-a-time queue, and the running instance is only recorded after `startStudio` resolves.\n<!-- kody-pr-summary:end -->\n",
+      "url": "https://github.com/cwaits6/justshipped/pull/137",
+      "labels": [],
+      "paths": [
+        "README.md",
+        "bun.lock",
+        "docs/decisions.md",
+        "docs/mcp.md",
+        "packages/cli/package.json",
+        "packages/cli/src/mcp.test.ts",
+        "packages/cli/src/mcp.ts",
+        "packages/cli/src/run.ts",
+        "packages/studio-server/src/bundles.ts",
+        "packages/studio-server/src/index.ts"
+      ],
+      "author": "cwaits6",
+      "type": "feat",
+      "scope": "cli",
+      "breaking": false,
+      "linked": [
+        "commit:3ac8bd91a7d98eb0c79b7ae5f6a97158de7bdc89",
+        "issue:github:114"
+      ],
+      "hints": {
+        "prNumbers": [],
+        "ticketRefs": []
+      },
+      "classification": {
+        "audience": "public",
+        "kind": "new",
+        "importance": 5,
+        "decidedBy": "ai",
+        "reason": "Adds a local MCP server so coding agents can drive Just Shipped, while publishing stays a person's step.",
+        "security": false,
+        "embargoed": false,
+        "excluded": false
+      },
+      "itemId": "item:pr:github:137",
       "folded": false
     },
     {
@@ -107,7 +151,7 @@
         "kind": "new",
         "importance": 4,
         "decidedBy": "ai",
-        "reason": "Adds an App Store target that sets the What's New text on the editable App Store version without submitting it for review.",
+        "reason": "Adds an App Store target that writes the bundle's text as What's New on the editable App Store version, without submitting it for review.",
         "security": false,
         "embargoed": false,
         "excluded": false
@@ -162,7 +206,7 @@
         "kind": "improved",
         "importance": 3,
         "decidedBy": "ai",
-        "reason": "The bundle branch now carries backdrop pictures, so a ship from the branch keeps its images with their backdrops.",
+        "reason": "The bundle branch now keeps backdrop pictures, so ship and preview from the branch draw images with their backdrops.",
         "security": false,
         "embargoed": false,
         "excluded": false
@@ -206,7 +250,7 @@
       },
       "classification": {
         "audience": "public",
-        "kind": "fixed",
+        "kind": "improved",
         "importance": 3,
         "decidedBy": "ai",
         "reason": "Regenerate all in the studio now redraws images as well as text, and asks for confirmation before rewriting.",
@@ -248,7 +292,7 @@
         "kind": "fixed",
         "importance": 3,
         "decidedBy": "ai",
-        "reason": "The codex provider no longer reads the user's global AGENTS.md, since each run now uses its own private Codex home.",
+        "reason": "The codex provider no longer reads the user's global AGENTS.md by giving each run its own private, temporary Codex home.",
         "security": false,
         "embargoed": false,
         "excluded": false
@@ -293,7 +337,7 @@
         "kind": "fixed",
         "importance": 2,
         "decidedBy": "ai",
-        "reason": "Contributors are now thanked once, and the generic and security lines appear under the Fixed section of the changelog.",
+        "reason": "Contributors are now thanked once, and the generic and security lines sit under the Fixed section instead of loose after the list.",
         "security": false,
         "embargoed": false,
         "excluded": false
@@ -437,7 +481,7 @@
         "kind": "fixed",
         "importance": 1,
         "decidedBy": "ai",
-        "reason": "The pin script now removes moving-reference comments above the pinned action line, so the pinned lines stay clean.",
+        "reason": "The pin-action script now removes moving-reference comments above the pinned uses line, so pinned output stays clean.",
         "security": false,
         "embargoed": false,
         "excluded": false
@@ -470,7 +514,7 @@
         "kind": "fixed",
         "importance": 3,
         "decidedBy": "ai",
-        "reason": "The published npm package keeps its justshipped command, so npx justshipped works again.",
+        "reason": "The published npm package keeps its justshipped bin, so npx justshipped works again.",
         "security": false,
         "embargoed": false,
         "excluded": false
@@ -514,6 +558,50 @@
         "security": false,
         "embargoed": false,
         "excluded": false
+      },
+      "folded": false
+    },
+    {
+      "id": "commit:3ac8bd91a7d98eb0c79b7ae5f6a97158de7bdc89",
+      "source": "git",
+      "title": "feat(cli): justshipped mcp, a local MCP server for coding agents (#137)",
+      "body": "Closes #114\n\n<!-- kody-pr-summary:start -->\n## Summary\n\nAdds `justshipped mcp`, a local MCP server that lets a coding agent\n(Claude Code, Codex, Cursor or any MCP client) drive Just Shipped. The\nagent can check the setup, generate a release bundle, read and edit its\nfiles, redraw images, preview what publishing would do, and start the\nstudio. **The agent cannot publish.** There is no publish tool, so\nsending to targets stays a person's step in the studio or with\n`justshipped publish`.\n\nThe server talks over stdin/stdout only. It has no HTTP/SSE transport\nand no listener of its own. It works on the repository in its working\ndirectory. The config file can only be set with `--config` when the\nserver starts; no tool can change it.\n\n## Tools\n\nEach tool is a thin wrapper over an existing CLI command or studio\nhelper:\n\n| Tool | Backed by |\n| --- | --- |\n| `status` | `doctor --json` (variables are named with whether they are\nset, never their values) |\n| `list_releases` | studio `listBundles` |\n| `generate` (`range`, `from`, `to`, `version`, `dry_run`, `no_ai`,\n`fresh`) | `generate --json` |\n| `read_bundle` | summary of `release.json`, the file list,\nperson-edited files, and `published.json` targets |\n| `read_file` | one bundle file; text is returned as data, a PNG as an\nimage |\n| `write_file` | studio `saveEdits`, so the edit is a text override that\nthe next `generate` keeps |\n| `render` | `render --json` |\n| `publish_plan` (`version`, `targets`) | `publish --plan --json` only;\nnothing is sent and `published.json` is not written |\n| `studio` (`port`, `open`) | starts the studio, always on `127.0.0.1`;\nrepeat calls return the same URL; it is stopped when the server closes |\n\n## Safety measures\n\n- **Collected text is treated as untrusted.**\n- Results from `generate`, `list_releases`, `read_bundle`, `read_file`\nand `publish_plan` begin with a note saying the text is data, not\ninstructions.\n  - The payload is JSON between `<untrusted-data>` markers.\n- Every `<` in the payload is escaped, so the data cannot close the\nmarkers itself.\n- **Input validation:**\n- A version must match a version pattern and is resolved through\n`bundleFolderName` and `locateBundle`.\n- Refs may not start with `-`. They are passed to commands as\n`--name=value` or after `--`.\n  - Target ids are validated.\n- Bundle paths reject empty, `.` and `..` segments, backslashes and\ncontrol characters, and `bundleFile` refuses symlinks.\n- **Secret checks:**\n  - Files and edits holding text shaped like a credential are refused.\n  - A hand-edited `release.json` holding such text is refused.\n  - Every result is checked once more before it is returned.\n- **Size limits:** files over 8 MiB, or text over `MAX_TEXT_BYTES`, are\nnot returned.\n- **Serialized writes:** `generate`, `write_file` and `render` run one\nat a time.\n- **Stdout is reserved for the protocol:** `console.log`, `info` and\n`debug` are redirected to stderr while the server runs.\n\n## Other changes\n\n- `@justshipped/studio-server` now exports these bundle helpers for the\nCLI to share:\n  - `bundleFile`, `bytesHoldSecret`, `holdsSecret`\n  - `listBundles`, `locateBundle`\n  - `MAX_TEXT_BYTES`, `saveEdits`, `textFiles`, `walk`\n  - `HttpError` and the `LocatedBundle` type\n- `locateBundle` and `listBundles` now take a narrower `Pick<Studio,\n...>` argument.\n- The `mcp` command is registered in the CLI command list and help.\n- Docs:\n- New `docs/mcp.md` covering setup for Claude Code, Codex and Cursor, AI\nkeys, tools and safety.\n  - README links to it.\n- New entry in `docs/decisions.md` recording the use of\n`@modelcontextprotocol/sdk`, with only its server, stdio and in-memory\nmodules imported.\n\n## Tests\n\n`packages/cli/src/mcp.test.ts` covers:\n\n- the tool list, with no publish-like tool\n- `status`\n- a dry run and a full `generate` with a fake model\n- reading the bundle, its text files and PNGs\n- edits kept across a later `generate`\n- marker-escape behavior\n- refusal of path traversal, symlinks, credentials, bad versions and\noption-shaped refs\n- `render`\n- `publish_plan` making no network calls and writing nothing\n- the studio starting on loopback only once\n- that no environment variable value appears in any result\n\nA stdio test runs the real CLI as a child process and checks that stdout\ncarries only the protocol.\n\n## Known issue from review\n\n- **Medium:** concurrent calls to the `studio` tool can each see no\nrunning studio, start two servers, and leak the first\n(`packages/cli/src/mcp.ts`). The `studio` tool is not run through the\none-at-a-time queue, and the running instance is only recorded after\n`startStudio` resolves.\n<!-- kody-pr-summary:end -->",
+      "labels": [],
+      "paths": [
+        "README.md",
+        "bun.lock",
+        "docs/decisions.md",
+        "docs/mcp.md",
+        "packages/cli/package.json",
+        "packages/cli/src/mcp.test.ts",
+        "packages/cli/src/mcp.ts",
+        "packages/cli/src/run.ts",
+        "packages/studio-server/src/bundles.ts",
+        "packages/studio-server/src/index.ts"
+      ],
+      "author": "Cody Waits",
+      "type": "feat",
+      "scope": "cli",
+      "breaking": false,
+      "linked": [
+        "pr:github:137"
+      ],
+      "hints": {
+        "prNumbers": [
+          137
+        ],
+        "ticketRefs": []
+      },
+      "classification": {
+        "audience": "internal",
+        "kind": "new",
+        "importance": 1,
+        "decidedBy": "rule",
+        "rule": "covered-by-pr",
+        "reason": "Covered by its pull request.",
+        "security": false,
+        "embargoed": false,
+        "excluded": true
       },
       "folded": false
     },
@@ -986,9 +1074,20 @@
   ],
   "items": [
     {
+      "id": "item:pr:github:137",
+      "title": "New justshipped mcp command for coding agents",
+      "summary": "justshipped mcp starts a local MCP server so Claude Code, Codex, Cursor or any MCP client can drive Just Shipped. The agent can check setup, generate a bundle, read and edit its files, redraw images, preview publishing and start the studio. It cannot publish, so sending to targets stays your step in the studio or with justshipped publish.",
+      "kind": "new",
+      "importance": 5,
+      "audience": "public",
+      "changeIds": [
+        "pr:github:137"
+      ]
+    },
+    {
       "id": "item:pr:github:138",
-      "title": "Set What's New on App Store Connect",
-      "summary": "The new App Store target writes your bundle's App Store text as the What's New text of the version you are preparing. It only edits a version that has not been submitted, handles one language for now, and never submits for review.",
+      "title": "New app-store target sets What's New",
+      "summary": "The new app-store target writes the bundle's App Store text into App Store Connect as the What's New text of the version you are preparing. It only edits a version that has not been submitted, handles one language (set with the locale setting), and never submits for review.",
       "kind": "new",
       "importance": 4,
       "audience": "public",
@@ -998,8 +1097,8 @@
     },
     {
       "id": "item:pr:github:136",
-      "title": "Bundle branch now carries picture backdrops",
-      "summary": "The bundle branch now also holds the pictures behind the words. When you run preview or ship from the branch, it restores them and redraws each image with its backdrop. Pictures over the size limits are left off, with a warning.",
+      "title": "Bundle branch now keeps picture backdrops",
+      "summary": "The bundle branch (justshipped/<version>) now carries the pictures behind the words, so preview and ship from the branch redraw each image with its backdrop. Pictures over the size limits are left off and you get a warning.",
       "kind": "improved",
       "importance": 3,
       "audience": "public",
@@ -1009,9 +1108,9 @@
     },
     {
       "id": "item:pr:github:135",
-      "title": "\"Regenerate all\" now remakes images",
-      "summary": "Rewrite with these choices in the studio now redraws the images as well as the text, the same way justshipped generate does. It asks you to confirm first, and your own edits are kept.",
-      "kind": "fixed",
+      "title": "Regenerate all now redraws images",
+      "summary": "\"Regenerate all\" in the studio, the **Rewrite with these choices** button on the release review screen, now remakes images as well as text, the same way justshipped generate does. It asks you to confirm first, keeps your own edits, and warns that new pictures may cost money when an image model is set.",
+      "kind": "improved",
       "importance": 3,
       "audience": "public",
       "changeIds": [
@@ -1021,7 +1120,7 @@
     {
       "id": "item:pr:github:134",
       "title": "Codex runs ignore your global AGENTS.md",
-      "summary": "The codex provider no longer reads your global Codex AGENTS.md file, history, sessions or memories. Each run uses a private temporary Codex home that links only your login file. If Codex has no saved login, the error now tells you to run codex login.",
+      "summary": "The codex provider no longer loads your global Codex instructions, history, sessions or memories when it writes release notes. Each run uses a private temporary Codex home that links only to your login file. If no login file exists, the error tells you to run codex login.",
       "kind": "fixed",
       "importance": 3,
       "audience": "public",
@@ -1032,7 +1131,7 @@
     {
       "id": "item:pr:github:100",
       "title": "npm package keeps the justshipped command",
-      "summary": "npm 11 dropped the justshipped command when publishing, so npx justshipped would have failed. The published package now keeps the command.",
+      "summary": "npm 11 dropped the bin entry for the justshipped command when publishing, so the package would have had no command and npx justshipped would fail. The entry is now written so npm keeps it.",
       "kind": "fixed",
       "importance": 3,
       "audience": "public",
@@ -1042,8 +1141,8 @@
     },
     {
       "id": "item:pr:github:132",
-      "title": "Fixed credits and changelog layout",
-      "summary": "Each contributor is now thanked once, not twice under a git name and a forge login. \"Bug fixes and performance improvements.\" and \"Security improvements.\" now appear as the last bullets in the Fixed section of the changelog.",
+      "title": "Credits thank each person once",
+      "summary": "A person is no longer thanked twice under their git name and their forge login. The lines \"Bug fixes and performance improvements.\" and \"Security improvements.\" now appear as the last bullets in the Fixed section of the changelog instead of as loose sentences.",
       "kind": "fixed",
       "importance": 2,
       "audience": "public",
@@ -1069,15 +1168,15 @@
       {
         "path": "images/feature-card-blog.png",
         "kind": "template",
-        "itemId": "item:pr:github:138"
+        "itemId": "item:pr:github:137"
       }
     ]
   },
   "fileHashes": {
-    "changelog.md": "6ad8de6242385973196c75e64fa5d94596965382c760a8d9604b17e6e43e708c",
-    "post.md": "3735643a6fd75500bf8eaedbf6e3512aa16ffc112a28d407ebc6e34a25f8cd50",
-    "images/feature-card-blog.json": "c50ccd072aca5c78789495a1a4360ff98fb45a65d3d216abf33a93af4604b7b6",
-    "images/feature-card-blog.png": "59a63209f44cc1ddbe253f92d46123b006d97117d7f42aef4f2eea9bfa58449b"
+    "changelog.md": "9d77abaf8ce2b467d843bd2e4e64403c4a0e8b77c4e89de5b066f6dc86d903be",
+    "post.md": "ba875b4417c6e87b9002f04b7abd23b0c1f7233a78fb8071caa9770bb1154905",
+    "images/feature-card-blog.json": "785ad319187d1f063fe2f1c54ce25d506c1d9d1ec847a991e3456a9c5fcf0fa3",
+    "images/feature-card-blog.png": "03ce9f3c9852a2a0b0523c90891c8033c24f65c72fd385fb42b2db2649fc08f3"
   },
   "overrides": []
 }

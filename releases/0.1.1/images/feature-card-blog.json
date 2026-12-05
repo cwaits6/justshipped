@@ -1,8 +1,8 @@
 {
   "template": "feature-card",
   "fields": {
-    "title": "Set What's New on App Store Connect",
-    "summary": "The new App Store target writes your App Store text as the What's New text of the version you're preparing.",
+    "title": "Let your coding agent drive Just Shipped",
+    "summary": "The new justshipped mcp command works with Claude Code, Codex, Cursor and any MCP client. Publishing stays your step.",
     "version": "0.1.1",
     "app": "Just Shipped",
     "variant": "poster",
@@ -16,12 +16,24 @@
     {
       "template": "feature-card",
       "fields": {
-        "title": "Set What's New on App Store Connect",
-        "summary": "The new App Store target writes your App Store text as the What's New text of the version you're preparing.",
+        "title": "Let your coding agent drive Just Shipped",
+        "summary": "The new justshipped mcp command works with Claude Code, Codex, Cursor and any MCP client. Publishing stays your step.",
         "version": "0.1.1",
         "app": "Just Shipped",
         "variant": "poster",
         "emphasis": "bold"
+      },
+      "itemId": "item:pr:github:137"
+    },
+    {
+      "template": "feature-card",
+      "fields": {
+        "title": "Send release text to the App Store",
+        "summary": "The new app-store target sets What's New for the version you are preparing. It never submits for review.",
+        "version": "0.1.1",
+        "app": "Just Shipped",
+        "variant": "minimal",
+        "emphasis": "quiet"
       },
       "itemId": "item:pr:github:138"
     },
@@ -29,28 +41,16 @@
       "template": "release-summary",
       "fields": {
         "title": "Just Shipped 0.1.1",
-        "summary": "App Store What's New, picture backdrops, and fixes for image regeneration and npx.",
+        "summary": "An agent command, an App Store target, and images that redraw with Regenerate all.",
         "version": "0.1.1",
         "app": "Just Shipped",
-        "item1": "Set What's New on App Store Connect",
-        "item2": "Bundle branch now carries picture backdrops",
-        "item3": "\"Regenerate all\" now remakes images",
+        "item1": "New justshipped mcp command for coding agents",
+        "item2": "New app-store target sets What's New",
+        "item3": "Bundle branch now keeps picture backdrops",
         "variant": "list",
-        "emphasis": "quiet"
+        "emphasis": "bold"
       },
-      "itemId": "item:pr:github:138"
-    },
-    {
-      "template": "feature-card",
-      "fields": {
-        "title": "Regenerate all now remakes images",
-        "summary": "Rewrite with these choices redraws images as well as text. Your own edits are kept.",
-        "version": "0.1.1",
-        "app": "Just Shipped",
-        "variant": "minimal",
-        "emphasis": "quiet"
-      },
-      "itemId": "item:pr:github:135"
+      "itemId": "item:pr:github:137"
     }
   ]
 }

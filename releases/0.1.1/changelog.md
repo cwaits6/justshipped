@@ -6,28 +6,31 @@ date: 2026-12-05
 
 ## New
 
-- Set What's New on App Store Connect
+- New justshipped mcp command for coding agents
 
-  The new App Store target writes your bundle's App Store text as the What's New text of the version you are preparing. It only edits a version that has not been submitted, handles one language for now, and never submits for review.
+  justshipped mcp starts a local MCP server so Claude Code, Codex, Cursor or any MCP client can drive Just Shipped. The agent can check setup, generate a bundle, read and edit its files, redraw images, preview publishing and start the studio. It cannot publish, so sending to targets stays your step in the studio or with justshipped publish.
+- New app-store target sets What's New
+
+  The new app-store target writes the bundle's App Store text into App Store Connect as the What's New text of the version you are preparing. It only edits a version that has not been submitted, handles one language (set with the locale setting), and never submits for review.
 
 ## Improved
 
-- Bundle branch now carries picture backdrops
+- Bundle branch now keeps picture backdrops
 
-  The bundle branch now also holds the pictures behind the words. When you run preview or ship from the branch, it restores them and redraws each image with its backdrop. Pictures over the size limits are left off, with a warning.
+  The bundle branch (justshipped/<version>) now carries the pictures behind the words, so preview and ship from the branch redraw each image with its backdrop. Pictures over the size limits are left off and you get a warning.
+- Regenerate all now redraws images
+
+  "Regenerate all" in the studio, the **Rewrite with these choices** button on the release review screen, now remakes images as well as text, the same way justshipped generate does. It asks you to confirm first, keeps your own edits, and warns that new pictures may cost money when an image model is set.
 
 ## Fixed
 
-- "Regenerate all" now remakes images
-
-  Rewrite with these choices in the studio now redraws the images as well as the text, the same way justshipped generate does. It asks you to confirm first, and your own edits are kept.
 - Codex runs ignore your global AGENTS.md
 
-  The codex provider no longer reads your global Codex AGENTS.md file, history, sessions or memories. Each run uses a private temporary Codex home that links only your login file. If Codex has no saved login, the error now tells you to run codex login.
+  The codex provider no longer loads your global Codex instructions, history, sessions or memories when it writes release notes. Each run uses a private temporary Codex home that links only to your login file. If no login file exists, the error tells you to run codex login.
 - npm package keeps the justshipped command
 
-  npm 11 dropped the justshipped command when publishing, so npx justshipped would have failed. The published package now keeps the command.
-- Fixed credits and changelog layout
+  npm 11 dropped the bin entry for the justshipped command when publishing, so the package would have had no command and npx justshipped would fail. The entry is now written so npm keeps it.
+- Credits thank each person once
 
-  Each contributor is now thanked once, not twice under a git name and a forge login. "Bug fixes and performance improvements." and "Security improvements." now appear as the last bullets in the Fixed section of the changelog.
+  A person is no longer thanked twice under their git name and their forge login. The lines "Bug fixes and performance improvements." and "Security improvements." now appear as the last bullets in the Fixed section of the changelog instead of as loose sentences.
 - Bug fixes and performance improvements.
