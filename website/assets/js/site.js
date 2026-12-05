@@ -121,79 +121,94 @@ function classify(title, labels, author) {
   const scopes = header?.[2]?.split(/[,/]/).map((part) => part.trim().toLowerCase()) ?? [];
   const kind = KINDS[type] ?? "Other";
   const has = (label) => labels.includes(label);
-  const result = (chip, tone, by, rule, reason) => ({ chip, tone, by, rule, reason, kind });
-
-  if (has("release:embargo"))
-    return result(
-      "Held back",
-      "out",
-      "label",
-      "labels.embargo",
-      "It carries the embargo label, so it stays out of every output until the label is removed.",
-    );
-  if (has("release:skip"))
-    return result(
-      "Left out",
-      "out",
-      "label",
-      "labels.skip",
-      "It carries the skip label, so it stays out of every output.",
-    );
-  if (has("security"))
-    return result(
-      "Security line",
-      "security",
-      "label",
-      "labels.security",
-      `It carries the security label, ${FOLD}.`,
-    );
-  if (type === "security" || scopes.includes("security"))
-    return result(
-      "Security line",
-      "security",
-      "rule",
-      "security.type",
-      `Its type or scope is security, ${FOLD}.`,
-    );
-  if (CVE.test(title) || GHSA.test(title))
-    return result(
-      "Security line",
-      "security",
-      "rule",
-      "security.reference",
-      `It references a CVE or GHSA advisory, ${FOLD}.`,
-    );
-  if (has("release:public"))
-    return result(
-      `Public · ${kind}`,
-      "public",
-      "label",
-      "labels.public",
-      "It carries the public label.",
-    );
-  if (type && INTERNAL_TYPES.includes(type))
-    return result(
-      "Left out",
-      "out",
-      "rule",
-      "internal_commit_types",
-      "Its commit type is configured as internal.",
-    );
-  if (INTERNAL_AUTHORS.includes(author))
-    return result(
-      "Left out",
-      "out",
-      "rule",
-      "internal_authors",
-      "Its author is configured as internal.",
-    );
-  return result(
-    "Model decides",
-    "ai",
-    "ai",
-    "",
-    "No rule decides this one, so it goes to the model, which judges whether people who use the app would notice it.",
-  );
+  // Every check in order; the first that matches decides, and the rest are never reached.
+  const steps = [
+    {
+      name: "Embargo label",
+      hit: has("release:embargo"),
+      chip: "Held back",
+      tone: "out",
+      by: "label",
+      rule: "labels.embargo",
+      reason:
+        "It carries the embargo label, so it stays out of every output until the label is removed.",
+    },
+    {
+      name: "Skip label",
+      hit: has("release:skip"),
+      chip: "Left out",
+      tone: "out",
+      by: "label",
+      rule: "labels.skip",
+      reason: "It carries the skip label, so it stays out of every output.",
+    },
+    {
+      name: "Security label",
+      hit: has("security"),
+      chip: "Security line",
+      tone: "security",
+      by: "label",
+      rule: "labels.security",
+      reason: `It carries the security label, ${FOLD}.`,
+    },
+    {
+      name: "Security type or scope",
+      hit: type === "security" || scopes.includes("security"),
+      chip: "Security line",
+      tone: "security",
+      by: "rule",
+      rule: "security.type",
+      reason: `Its type or scope is security, ${FOLD}.`,
+    },
+    {
+      name: "CVE or GHSA reference",
+      hit: CVE.test(title) || GHSA.test(title),
+      chip: "Security line",
+      tone: "security",
+      by: "rule",
+      rule: "security.reference",
+      reason: `It references a CVE or GHSA advisory, ${FOLD}.`,
+    },
+    {
+      name: "Public label",
+      hit: has("release:public"),
+      chip: `Public · ${kind}`,
+      tone: "public",
+      by: "label",
+      rule: "labels.public",
+      reason: "It carries the public label.",
+    },
+    {
+      name: "Internal commit type",
+      hit: Boolean(type && INTERNAL_TYPES.includes(type)),
+      chip: "Left out",
+      tone: "out",
+      by: "rule",
+      rule: "internal_commit_types",
+      reason: "Its commit type is configured as internal.",
+    },
+    {
+      name: "Internal author",
+      hit: INTERNAL_AUTHORS.includes(author),
+      chip: "Left out",
+      tone: "out",
+      by: "rule",
+      rule: "internal_authors",
+      reason: "Its author is configured as internal.",
+    },
+    {
+      name: "The model",
+      hit: true,
+      chip: "Model decides",
+      tone: "ai",
+      by: "ai",
+      rule: "",
+      reason:
+        "No rule decides this one, so it goes to the model, which judges whether people who use the app would notice it.",
+    },
+  ];
+  const decided = steps.findIndex((step) => step.hit);
+  return { ...steps[decided], kind, decided, steps };
 }
 
 const NEXT = {
@@ -214,6 +229,7 @@ if (tryBox) {
   const reason = tryBox.querySelector("[data-out-reason]");
   const by = tryBox.querySelector("[data-out-by]");
   const next = tryBox.querySelector("[data-out-next]");
+  const trace = tryBox.querySelector("[data-out-trace]");
   const render = () => {
     const labels = boxes.filter((box) => box.checked).map((box) => box.value);
     const out = classify(title.value, labels, author.value);
@@ -224,6 +240,19 @@ if (tryBox) {
       out.by === "ai"
         ? "Decided by: the model, if you use one"
         : `Decided by: ${out.by} · ${out.rule}`;
+    trace.replaceChildren(
+      ...out.steps.map((step, i) => {
+        const item = document.createElement("li");
+        const state = i < out.decided ? "no" : i === out.decided ? "hit" : "skip";
+        item.className = `is-${state}`;
+        item.textContent = step.name;
+        const note = document.createElement("span");
+        note.textContent =
+          state === "no" ? "no match" : state === "hit" ? "decides" : "not checked";
+        item.append(note);
+        return item;
+      }),
+    );
     next.textContent =
       out.tone === "ai"
         ? `If the model says yes, it goes in as a ${out.kind.toLowerCase()} item, rewritten in plain words; if no, it is left out. With --no-ai, every change no rule decides goes in as written.`

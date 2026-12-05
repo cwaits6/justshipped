@@ -1338,7 +1338,6 @@ pre {
 .mosaic {
   display: grid;
   grid-template-columns: minmax(0, 4fr) minmax(0, 5fr);
-  grid-template-rows: auto auto auto;
   gap: 16px;
   perspective: 1600px;
 }
@@ -1870,4 +1869,142 @@ pre {
 .chip.is-ai {
   color: var(--paper);
   border-color: var(--text-3);
+}
+
+.try-trace {
+  border-top: 1px solid var(--rule);
+  padding-top: 14px;
+}
+.try-trace > p {
+  font-size: 13px;
+  color: var(--text-3);
+}
+.try-trace ol {
+  list-style: none;
+  margin: 10px 0 0;
+  padding: 0;
+  display: grid;
+  gap: 2px;
+  counter-reset: check;
+}
+.try-trace li {
+  counter-increment: check;
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  font: 400 13px / 1.9 var(--mono);
+  color: var(--text-2);
+}
+.try-trace li::before {
+  content: counter(check);
+  width: 1.6em;
+  color: var(--text-3);
+}
+.try-trace li span {
+  margin-left: auto;
+  color: var(--text-3);
+}
+.try-trace li.is-hit {
+  color: var(--mint);
+  font-weight: 700;
+}
+.try-trace li.is-hit span {
+  color: var(--mint);
+}
+.try-trace li.is-skip {
+  color: var(--text-3);
+  opacity: 0.55;
+}
+
+/* Brand mosaic: captions sit under the images, and Pebble's kit fills the open cell. */
+.mosaic figure {
+  background: transparent;
+  box-shadow: none;
+  overflow: visible;
+}
+.mosaic figure img {
+  border-radius: 14px;
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.08),
+    0 30px 60px -30px rgb(0 0 0 / 0.9);
+}
+.mosaic figcaption {
+  position: static;
+  display: block;
+  margin-top: 10px;
+  padding: 0;
+  background: none;
+  backdrop-filter: none;
+  color: var(--text-3);
+  font-size: 12px;
+}
+.mosaic .shine::after {
+  display: none;
+}
+.m-insta {
+  grid-row: 1 / span 2;
+  align-self: start;
+}
+.m-kit {
+  grid-column: 1;
+  grid-row: 3 / span 2;
+  align-self: start;
+  background: linear-gradient(160deg, #fbf8f1, #efe8da);
+  color: #1f2a30;
+  border-radius: 14px;
+  padding: 18px;
+  box-shadow:
+    inset 0 1px 0 #fff,
+    0 30px 60px -30px rgb(0 0 0 / 0.9);
+}
+.m-kit .mark {
+  font: 700 28px / 1 var(--mono);
+  letter-spacing: -0.04em;
+}
+.m-kit .mark span {
+  color: #d99a24;
+}
+.m-kit .swatches {
+  margin-top: 14px;
+}
+.m-kit .swatch {
+  height: 48px;
+  font-size: 11px;
+}
+.m-kit .type {
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid #e4dccb;
+  display: flex;
+  justify-content: space-between;
+  font-size: 13px;
+  color: #5b6870;
+}
+.m-kit .type b {
+  font-family: var(--mono);
+  color: #1f2a30;
+}
+@media (max-width: 760px) {
+  .m-kit {
+    grid-column: 1 / -1;
+    grid-row: auto;
+  }
+}
+.m-col {
+  display: grid;
+  gap: 20px;
+  align-content: start;
+}
+.mosaic {
+  align-items: center;
+}
+.mosaic .m-insta,
+.mosaic .m-kit {
+  grid-row: auto;
+  grid-column: auto;
+}
+@media (max-width: 760px) {
+  .mosaic {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
