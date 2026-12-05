@@ -220,6 +220,30 @@ describe("roundups in the studio", () => {
     expect(JSON.stringify(model.calls)).not.toContain("sign-in");
   });
 
+  it("asks no model and changes nothing when the roundup has nothing left to write about", async () => {
+    const model = fakeModel(() => ({ text: "should never be asked" }));
+    const dir = await roundupStudio({ plugins: [withModel(model)], model: true });
+    // The release's only item is now left out, so no candidate is left for the roundup.
+    const excluded = await studio.app.request(
+      "/api/bundles/1.1.0/overrides",
+      json("PATCH", { add: [{ kind: "exclude", changeId: "commit:aaa1" }] }),
+    );
+    expect(excluded.status).toBe(204);
+    const before = await readFile(join(dir, "social/bluesky.md"), "utf8");
+    const manifest = await readFile(join(dir, "roundup.json"), "utf8");
+    const response = await studio.app.request(
+      `${base}/regenerate`,
+      json("POST", { target: "social:bluesky" }),
+    );
+    expect(response.status).toBe(409);
+    expect(((await response.json()) as { error: string }).error).toMatch(
+      /nothing in this roundup for the AI to write about/,
+    );
+    expect(model.calls).toHaveLength(0);
+    expect(await readFile(join(dir, "social/bluesky.md"), "utf8")).toBe(before);
+    expect(await readFile(join(dir, "roundup.json"), "utf8")).toBe(manifest);
+  });
+
   it("changes nothing when the model fails to write the piece", async () => {
     const model = fakeModel(() => {
       throw new Error("the model is down");
@@ -241,6 +265,7 @@ describe("roundups in the studio", () => {
 
   it("plans and shares through the roundup path, and says which places cannot take one", async () => {
     const seen: string[] = [];
+    let handedInternal: boolean | undefined;
     const drafts = defineTargetPlugin({
       id: "pebble-drafts",
       kind: "target",
@@ -255,6 +280,10 @@ describe("roundups in the studio", () => {
       async publish(_ctx, bundle) {
         const text = await readFile(join(bundle.dir, "social/bluesky.md"), "utf8");
         seen.push(text);
+        handedInternal = await readFile(join(bundle.dir, "internal/support.md"), "utf8").then(
+          () => true,
+          () => false,
+        );
         return {
           links: [{ label: "Draft", url: "https://pebble.example.com/drafts/9" }],
           ids: { bluesky: "draft-9" },
@@ -296,6 +325,9 @@ describe("roundups in the studio", () => {
     expect(publishRefused.status).toBe(409);
     expect((await studio.app.request(`${base}/targets/nowhere/plan`)).status).toBe(404);
 
+    // A file under internal/ in the roundup folder never reaches a target.
+    await mkdir(join(dir, "internal"));
+    await writeFile(join(dir, "internal", "support.md"), "For the support team only.\n");
     const published = await studio.app.request(`${base}/targets/drafts/publish`, {
       method: "POST",
     });
@@ -304,6 +336,7 @@ describe("roundups in the studio", () => {
       ids: { bluesky: "draft-9" },
     });
     expect(seen[1]).toBe(await readFile(join(dir, "social/bluesky.md"), "utf8"));
+    expect(handedInternal).toBe(false);
     // Recorded in the roundup's own folder.
     const recorded = JSON.parse(await readFile(join(dir, "published.json"), "utf8"));
     expect(recorded.targets.drafts.ids).toEqual({ bluesky: "draft-9" });

@@ -35,8 +35,6 @@ import type { Studio } from "./studio";
 const ROUNDUP_NAME = /^[A-Za-z0-9_][A-Za-z0-9._-]{0,63}$/;
 // The same rule the write stage has: a channel name becomes a file name.
 const CHANNEL_NAME = /^[a-z0-9][a-z0-9_-]*$/;
-// How each of the roundup writer's warnings ends when a piece fell back to rules.
-const BY_RULES = /made by rules/;
 
 export interface RoundupSummary {
   name: string;
@@ -244,6 +242,12 @@ async function rewritePiece(
   const listed = new Set(roundup.items.map((item) => item.id));
   const candidates = releases.flatMap((release) => release.items);
   const kept = candidates.filter((candidate) => listed.has(candidate.id));
+  if (candidates.length === 0) {
+    throw new HttpError(
+      409,
+      "There is nothing in this roundup for the AI to write about. Nothing was changed.",
+    );
+  }
   const notes = cappedNotes(releases);
   const written = await writeRoundupPieces({
     app: roundup.app,
@@ -269,7 +273,8 @@ async function rewritePiece(
     cwd: studio.cwd,
     ...(await profileOf(studio)),
   });
-  if (written.warnings.some((warning) => BY_RULES.test(warning))) {
+  // Text made by rules is not the rewrite that was asked for.
+  if (written.byRules) {
     throw new HttpError(409, "The model could not rewrite this. Nothing was changed.");
   }
   const text = written.texts[path];
