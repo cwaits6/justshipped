@@ -31,7 +31,7 @@ describe("renderChangelog", () => {
       version: "102",
       date: "2026-05-04",
     });
-    expect(body).toBe("\n## Fixed\n\n- Fix the widget\n\nSecurity improvements.\n");
+    expect(body).toBe("\n## Fixed\n\n- Fix the widget\n- Security improvements.\n");
   });
 
   const item = (id: string, title: string, summary: string, kind: Item["kind"]): Item => ({
@@ -58,7 +58,17 @@ describe("renderChangelog", () => {
 
   it("renders a summary under its title, inside the list item", () => {
     expect(renderChangelog(base)).toBe(
-      `${front}## New\n\n- Streak freeze\n\n  Miss a day without losing your streak.\n\n  Once a week.\n\n## Fixed\n\n- Fix the widget\n\nBug fixes and performance improvements.\n`,
+      `${front}## New\n\n- Streak freeze\n\n  Miss a day without losing your streak.\n\n  Once a week.\n\n## Fixed\n\n- Fix the widget\n- Bug fixes and performance improvements.\n`,
+    );
+  });
+
+  it("adds a Fixed section for the fixed lines when no item is a fix", () => {
+    const onlyNew = { ...base, items: [item("b", "Streak freeze", "", "new")] };
+    expect(renderChangelog({ ...onlyNew, securityLine: "Security improvements." })).toBe(
+      `${front}## New\n\n- Streak freeze\n\n## Fixed\n\n- Bug fixes and performance improvements.\n- Security improvements.\n`,
+    );
+    expect(renderChangelog({ ...onlyNew, genericLine: null })).toBe(
+      `${front}## New\n\n- Streak freeze\n`,
     );
   });
 

@@ -9,6 +9,7 @@ date: 2026-05-04
 - Add notes to check-ins
 - Replace habit points with streak levels
 
-Bug fixes and performance improvements.
+## Fixed
 
-Security improvements.
+- Bug fixes and performance improvements.
+- Security improvements.
