@@ -8,9 +8,9 @@
   ],
   "range": {
     "from": "0.1.0",
-    "to": "d1be652d9da3f19ea0a7d8ec57b979e07bdad886"
+    "to": "924c85aef0cf1616e4d3cec09ea75ff9cbc07feb"
   },
-  "generatedAt": "2026-12-05T06:52:04.968Z",
+  "generatedAt": "2026-12-05T06:59:23.518Z",
   "generator": {
     "name": "justshipped",
     "version": "0.2.0"
@@ -20,13 +20,13 @@
     "classify": "claude-haiku-5-5",
     "write": "claude-sonnet-5-5",
     "tokens": {
-      "input": 59128,
-      "output": 8535
+      "input": 66019,
+      "output": 8107
     }
   },
   "changes": [
     {
-      "id": "commit:54ef82dca15a45f03f6a22304e32ab7ac104e778",
+      "id": "commit:a1fc17464216d41ea6fad41ad170953d72c9a759",
       "source": "git",
       "title": "chore: release 0.2.0",
       "labels": [],
@@ -57,6 +57,63 @@
         "embargoed": false,
         "excluded": false
       },
+      "folded": false
+    },
+    {
+      "id": "pr:github:142",
+      "source": "github",
+      "title": "feat(target-play): set release notes on a Google Play draft release",
+      "body": "- It handles only one language for now (the `language` setting). Text per language waits for #110.\nCloses #117\n\n<!-- kody-pr-summary:start -->\nAdds a new `play` target (`plugins/target-play`) that puts the bundle's Google Play text (`store/play.txt`) into Google Play Console as the release notes of a **draft** release on a track. A person still rolls the release out in Play Console; this target never does.\n\n## What it does\n\n- **Edit lifecycle.** It opens an edit, reads the configured `track`, and picks a release whose `status` is `draft`:\n  - the release whose `versionCodes` include `version_code`, or\n  - with no `version_code`, the draft with the highest version code (compared as BigInt).\n- **Track update.** It sets only that release's `releaseNotes` entry for `language`, adding the entry if it is missing and keeping every other language. It then `PUT`s the track back exactly as read otherwise.\n- **Pre-send check.** Before sending, `notesOnlyChange` verifies that only one draft release's notes differ. It refuses any change to:\n  - `status`, `userFraction` or `versionCodes`;\n  - any other release, an added or dropped release, or the track name.\n- **Commit.** It commits with `changesNotSentForReview=true`, so nothing is sent for review.\n- **Idempotent.** When the notes already match, nothing is written and the edit is deleted.\n- **Edit cleanup.** The edit is deleted on every path that does not commit: no change, no draft, or any failure, including after a cancel. `plan` reads in a scratch edit and deletes it.\n- **No matching draft.** When the track has no draft, or `version_code` names a missing or non-draft release, `plan` reports \"Nothing to set: …\" and `publish` stops with that message. The target never creates a release.\n- **Pre-request checks.** Store text over 500 characters (`STORE_LIMITS.play`) is refused before any request. So is a bundle with no Play text, and the store text file is refused if it passes through a symlink.\n\n## Settings\n\n| Setting | Default |\n| --- | --- |\n| `package_name` | required, validated as a package name |\n| `track` | `production` |\n| `language` | `en-US` |\n| `version_code` | optional, number or digit string |\n| `service_account_env` | `PLAY_SERVICE_ACCOUNT_JSON` |\n\n## Auth and safety\n\n- **Key parsing.** A service account JSON key is parsed (`jwt.ts`), tolerating `\\n`-escaped PEM line breaks.\n- **Token exchange.** An RS256 assertion valid for 10 minutes is signed with Web Crypto and exchanged at `https://oauth2.googleapis.com/token` for an `androidpublisher`-scoped token.\n- **Allowed hosts.** Requests go only to that endpoint and `androidpublisher.googleapis.com`, with redirects refused. The key file's `token_uri` is ignored.\n- **Error messages.** Errors name the method, path and status, with hints for 401, 403 and 404. They never include the key, assertion, token or response body.\n- **Missing credential.** A missing env var is named, not read, and no request is sent.\n\n## Wiring and contract test\n\n- **Registry.** `playTarget` is registered in the CLI `TARGETS` registry.\n- **Store contract test.** The drafts-only contract test's store-target harness is extended with optional:\n  - `planWrites` (scratch-edit writes allowed during `plan`);\n  - `bodyless` writes;\n  - an exact `writeQuery`;\n  - a `tokenUrl` that allows only a JWT-bearer form POST;\n  - a per-service `check`.\n- **Play service.** A recorded Play service is added. Its `playViolations` check requires each track `PUT` to differ from the last read only in one draft release's notes, and every commit to carry `changesNotSentForReview=true`.\n- **Play negative cases.** New cases cover:\n  - status, rollout and version code changes;\n  - added or dropped releases and other tracks;\n  - commits without the flag or with a review behavior;\n  - other endpoints or origins, and non-JWT-bearer token requests.\n- **Discovery check.** The target-discovery assertion is now order-insensitive.\n\n## Tests\n\n- **Target tests.** Unit tests cover settings validation and the full publish flow against recorded fixtures. They also cover:\n  - assertion signature verification and language add, idempotency, plan output, and release selection;\n  - no-draft cases and edit deletion on failure;\n  - secret-free errors, the length limit, and a missing store text.\n- **JWT tests.** Separate tests cover parsing and signing in `jwt.ts`.\n\n## Docs\n\n- `docs/targets.md` gains a `play` section and an updated drafts-only rule.\n- `docs/security.md`, `docs/plugins.md` and `docs/decisions.md` are updated.\n- The docs note the target was built against Google's API reference and recorded responses, not yet run against the live service. Only one language is supported until localized bundles (#110).\n<!-- kody-pr-summary:end -->",
+      "url": "https://github.com/cwaits6/justshipped/pull/142",
+      "labels": [],
+      "paths": [
+        "bun.lock",
+        "docs/decisions.md",
+        "docs/plugins.md",
+        "docs/security.md",
+        "docs/targets.md",
+        "packages/cli/package.json",
+        "packages/cli/src/drafts-only.contract.test.ts",
+        "packages/cli/src/registry.ts",
+        "plugins/target-play/package.json",
+        "plugins/target-play/src/__fixtures__/commit.json",
+        "plugins/target-play/src/__fixtures__/edit.json",
+        "plugins/target-play/src/__fixtures__/error-invalid-grant.json",
+        "plugins/target-play/src/__fixtures__/error-unauthorized.json",
+        "plugins/target-play/src/__fixtures__/token.json",
+        "plugins/target-play/src/__fixtures__/track-draft.json",
+        "plugins/target-play/src/__fixtures__/track-empty.json",
+        "plugins/target-play/src/__fixtures__/track-in-progress.json",
+        "plugins/target-play/src/__fixtures__/track-updated.json",
+        "plugins/target-play/src/index.test.ts",
+        "plugins/target-play/src/index.ts",
+        "plugins/target-play/src/jwt.test.ts",
+        "plugins/target-play/src/jwt.ts",
+        "plugins/target-play/src/test-key.ts"
+      ],
+      "author": "cwaits6",
+      "type": "feat",
+      "scope": "target-play",
+      "breaking": false,
+      "linked": [
+        "commit:27147193907532d7a1af2d4c1c16fc7c64cb08c8",
+        "issue:github:117"
+      ],
+      "hints": {
+        "prNumbers": [],
+        "ticketRefs": []
+      },
+      "classification": {
+        "audience": "public",
+        "kind": "new",
+        "importance": 4,
+        "decidedBy": "ai",
+        "reason": "Adds a Google Play target that sets release notes on a draft release, but still only supports one language for now.",
+        "security": false,
+        "embargoed": false,
+        "excluded": false
+      },
+      "itemId": "item:pr:github:142",
       "folded": false
     },
     {
@@ -211,7 +268,7 @@
         "kind": "new",
         "importance": 4,
         "decidedBy": "ai",
-        "reason": "Adds a voice profile and a voice learn command that help release notes match the owner's writing style.",
+        "reason": "Adds a voice profile and a voice learn command that learn the owner's writing style from past edits, with nothing saved without asking.",
         "security": false,
         "embargoed": false,
         "excluded": false
@@ -287,9 +344,9 @@
       "classification": {
         "audience": "public",
         "kind": "new",
-        "importance": 4,
+        "importance": 5,
         "decidedBy": "ai",
-        "reason": "Adds a local MCP server so coding agents can drive Just Shipped, while publishing stays a person's step.",
+        "reason": "Adds a local MCP server so coding agents can drive Just Shipped, with no publish tool, which makes it a headline feature.",
         "security": false,
         "embargoed": false,
         "excluded": false
@@ -345,7 +402,7 @@
         "kind": "new",
         "importance": 4,
         "decidedBy": "ai",
-        "reason": "Adds an App Store target that writes the release text into the editable App Store version's What's New field.",
+        "reason": "Adds an App Store target that sets What's New text on the editable version, though it covers only one locale for now.",
         "security": false,
         "embargoed": false,
         "excluded": false
@@ -400,7 +457,7 @@
         "kind": "improved",
         "importance": 3,
         "decidedBy": "ai",
-        "reason": "The bundle branch now carries backdrop pictures so previews and ships from the branch draw images with their backdrops.",
+        "reason": "Bundle branches now carry backdrop pictures, so previews and ships from the branch draw images with their backdrops.",
         "security": false,
         "embargoed": false,
         "excluded": false
@@ -447,7 +504,7 @@
         "kind": "improved",
         "importance": 3,
         "decidedBy": "ai",
-        "reason": "Regenerate all in the studio now redraws the images as well as the text, the same way generate does.",
+        "reason": "Regenerate all in the studio now redraws images too, with a confirmation step and fresh image URLs after a redraw.",
         "security": false,
         "embargoed": false,
         "excluded": false
@@ -486,7 +543,7 @@
         "kind": "fixed",
         "importance": 3,
         "decidedBy": "ai",
-        "reason": "The codex provider no longer loads the user's global AGENTS.md into release-writing runs, by using a private temporary Codex home.",
+        "reason": "The codex provider no longer loads the user's global AGENTS.md into release-writing runs, using a private temporary Codex home instead.",
         "security": false,
         "embargoed": false,
         "excluded": false
@@ -531,7 +588,7 @@
         "kind": "fixed",
         "importance": 3,
         "decidedBy": "ai",
-        "reason": "Contributors are now thanked once, and the generic and security lines appear under the Fixed section instead of as loose sentences.",
+        "reason": "Contributors are thanked once per person, and the generic and security lines now sit under the Fixed section.",
         "security": false,
         "embargoed": false,
         "excluded": false
@@ -673,9 +730,9 @@
       "classification": {
         "audience": "internal",
         "kind": "fixed",
-        "importance": 1,
+        "importance": 2,
         "decidedBy": "ai",
-        "reason": "The pin-action script now removes stale moving-reference comments above the pinned action line.",
+        "reason": "The pin script now removes stale moving-reference comments above the pinned action line.",
         "security": false,
         "embargoed": false,
         "excluded": false
@@ -706,9 +763,9 @@
       "classification": {
         "audience": "public",
         "kind": "fixed",
-        "importance": 4,
+        "importance": 3,
         "decidedBy": "ai",
-        "reason": "The published npm package keeps its justshipped bin entry, so the command and npx justshipped work again.",
+        "reason": "The npm package keeps its justshipped bin entry after publishing, so npx justshipped works again.",
         "security": false,
         "embargoed": false,
         "excluded": false
@@ -752,6 +809,63 @@
         "security": false,
         "embargoed": false,
         "excluded": false
+      },
+      "folded": false
+    },
+    {
+      "id": "commit:27147193907532d7a1af2d4c1c16fc7c64cb08c8",
+      "source": "git",
+      "title": "feat(target-play): set release notes on a Google Play draft release (#142)",
+      "body": "- It handles only one language for now (the `language` setting). Text\nper language waits for #110.\nCloses #117\n\n<!-- kody-pr-summary:start -->\nAdds a new `play` target (`plugins/target-play`) that puts the bundle's\nGoogle Play text (`store/play.txt`) into Google Play Console as the\nrelease notes of a **draft** release on a track. A person still rolls\nthe release out in Play Console; this target never does.\n\n## What it does\n\n- **Edit lifecycle.** It opens an edit, reads the configured `track`,\nand picks a release whose `status` is `draft`:\n  - the release whose `versionCodes` include `version_code`, or\n- with no `version_code`, the draft with the highest version code\n(compared as BigInt).\n- **Track update.** It sets only that release's `releaseNotes` entry for\n`language`, adding the entry if it is missing and keeping every other\nlanguage. It then `PUT`s the track back exactly as read otherwise.\n- **Pre-send check.** Before sending, `notesOnlyChange` verifies that\nonly one draft release's notes differ. It refuses any change to:\n  - `status`, `userFraction` or `versionCodes`;\n  - any other release, an added or dropped release, or the track name.\n- **Commit.** It commits with `changesNotSentForReview=true`, so nothing\nis sent for review.\n- **Idempotent.** When the notes already match, nothing is written and\nthe edit is deleted.\n- **Edit cleanup.** The edit is deleted on every path that does not\ncommit: no change, no draft, or any failure, including after a cancel.\n`plan` reads in a scratch edit and deletes it.\n- **No matching draft.** When the track has no draft, or `version_code`\nnames a missing or non-draft release, `plan` reports \"Nothing to set: …\"\nand `publish` stops with that message. The target never creates a\nrelease.\n- **Pre-request checks.** Store text over 500 characters\n(`STORE_LIMITS.play`) is refused before any request. So is a bundle with\nno Play text, and the store text file is refused if it passes through a\nsymlink.\n\n## Settings\n\n| Setting | Default |\n| --- | --- |\n| `package_name` | required, validated as a package name |\n| `track` | `production` |\n| `language` | `en-US` |\n| `version_code` | optional, number or digit string |\n| `service_account_env` | `PLAY_SERVICE_ACCOUNT_JSON` |\n\n## Auth and safety\n\n- **Key parsing.** A service account JSON key is parsed (`jwt.ts`),\ntolerating `\\n`-escaped PEM line breaks.\n- **Token exchange.** An RS256 assertion valid for 10 minutes is signed\nwith Web Crypto and exchanged at `https://oauth2.googleapis.com/token`\nfor an `androidpublisher`-scoped token.\n- **Allowed hosts.** Requests go only to that endpoint and\n`androidpublisher.googleapis.com`, with redirects refused. The key\nfile's `token_uri` is ignored.\n- **Error messages.** Errors name the method, path and status, with\nhints for 401, 403 and 404. They never include the key, assertion, token\nor response body.\n- **Missing credential.** A missing env var is named, not read, and no\nrequest is sent.\n\n## Wiring and contract test\n\n- **Registry.** `playTarget` is registered in the CLI `TARGETS`\nregistry.\n- **Store contract test.** The drafts-only contract test's store-target\nharness is extended with optional:\n  - `planWrites` (scratch-edit writes allowed during `plan`);\n  - `bodyless` writes;\n  - an exact `writeQuery`;\n  - a `tokenUrl` that allows only a JWT-bearer form POST;\n  - a per-service `check`.\n- **Play service.** A recorded Play service is added. Its\n`playViolations` check requires each track `PUT` to differ from the last\nread only in one draft release's notes, and every commit to carry\n`changesNotSentForReview=true`.\n- **Play negative cases.** New cases cover:\n  - status, rollout and version code changes;\n  - added or dropped releases and other tracks;\n  - commits without the flag or with a review behavior;\n  - other endpoints or origins, and non-JWT-bearer token requests.\n- **Discovery check.** The target-discovery assertion is now\norder-insensitive.\n\n## Tests\n\n- **Target tests.** Unit tests cover settings validation and the full\npublish flow against recorded fixtures. They also cover:\n- assertion signature verification and language add, idempotency, plan\noutput, and release selection;\n  - no-draft cases and edit deletion on failure;\n  - secret-free errors, the length limit, and a missing store text.\n- **JWT tests.** Separate tests cover parsing and signing in `jwt.ts`.\n\n## Docs\n\n- `docs/targets.md` gains a `play` section and an updated drafts-only\nrule.\n- `docs/security.md`, `docs/plugins.md` and `docs/decisions.md` are\nupdated.\n- The docs note the target was built against Google's API reference and\nrecorded responses, not yet run against the live service. Only one\nlanguage is supported until localized bundles (#110).\n<!-- kody-pr-summary:end -->",
+      "labels": [],
+      "paths": [
+        "bun.lock",
+        "docs/decisions.md",
+        "docs/plugins.md",
+        "docs/security.md",
+        "docs/targets.md",
+        "packages/cli/package.json",
+        "packages/cli/src/drafts-only.contract.test.ts",
+        "packages/cli/src/registry.ts",
+        "plugins/target-play/package.json",
+        "plugins/target-play/src/__fixtures__/commit.json",
+        "plugins/target-play/src/__fixtures__/edit.json",
+        "plugins/target-play/src/__fixtures__/error-invalid-grant.json",
+        "plugins/target-play/src/__fixtures__/error-unauthorized.json",
+        "plugins/target-play/src/__fixtures__/token.json",
+        "plugins/target-play/src/__fixtures__/track-draft.json",
+        "plugins/target-play/src/__fixtures__/track-empty.json",
+        "plugins/target-play/src/__fixtures__/track-in-progress.json",
+        "plugins/target-play/src/__fixtures__/track-updated.json",
+        "plugins/target-play/src/index.test.ts",
+        "plugins/target-play/src/index.ts",
+        "plugins/target-play/src/jwt.test.ts",
+        "plugins/target-play/src/jwt.ts",
+        "plugins/target-play/src/test-key.ts"
+      ],
+      "author": "Cody Waits",
+      "type": "feat",
+      "scope": "target-play",
+      "breaking": false,
+      "linked": [
+        "pr:github:142"
+      ],
+      "hints": {
+        "prNumbers": [
+          142
+        ],
+        "ticketRefs": []
+      },
+      "classification": {
+        "audience": "internal",
+        "kind": "new",
+        "importance": 1,
+        "decidedBy": "rule",
+        "rule": "covered-by-pr",
+        "reason": "Covered by its pull request.",
+        "security": false,
+        "embargoed": false,
+        "excluded": true
       },
       "folded": false
     },
@@ -1464,9 +1578,31 @@
   ],
   "items": [
     {
+      "id": "item:pr:github:137",
+      "title": "New justshipped mcp server for coding agents",
+      "summary": "The new justshipped mcp command starts a local MCP server over stdin/stdout. Claude Code, Codex, Cursor or any MCP client can check setup, generate a bundle, read and edit its files, redraw images, preview publishing with a plan, and start the studio. The agent cannot publish; that stays with you, in the studio or with the publish command.",
+      "kind": "new",
+      "importance": 5,
+      "audience": "public",
+      "changeIds": [
+        "pr:github:137"
+      ]
+    },
+    {
+      "id": "item:pr:github:142",
+      "title": "Set release notes on a Google Play draft release",
+      "summary": "A new play target writes the bundle's Google Play text into the release notes of a draft release on your track. It never creates a release and never rolls one out, so you still do that in Play Console. It handles one language for now, set by the language setting.",
+      "kind": "new",
+      "importance": 4,
+      "audience": "public",
+      "changeIds": [
+        "pr:github:142"
+      ]
+    },
+    {
       "id": "item:pr:github:141",
       "title": "Agent skill for Claude Code and Codex",
-      "summary": "A new skill file teaches Claude Code and Codex how to run Just Shipped: check setup, preview, generate, review, and show a publish plan, then stop. Run justshipped init --agent-skill to write it into your project. It won't overwrite existing files unless you add the force option, and it never writes through a symbolic link.",
+      "summary": "There is now an agent skill that teaches Claude Code and Codex how to run Just Shipped in a review-first way, and it stops after showing the publish plan. Run justshipped init --agent-skill to write it into your project. Existing files block the write unless you pass the --force option, and it never writes through a symlink.",
       "kind": "new",
       "importance": 4,
       "audience": "public",
@@ -1477,7 +1613,7 @@
     {
       "id": "item:pr:github:139",
       "title": "Learn your voice from your edits",
-      "summary": "Just Shipped can now keep a voice profile, a short Markdown file of notes on how you write. Its location is set by the voice.profile setting, and by default it sits beside your config file. Write it by hand or learn it from edits you made to past release notes. Models see it only when they write, and nothing is learned or saved unless you ask.",
+      "summary": "Just Shipped can now keep a voice profile, a short Markdown file of notes on how you write. You can write it by hand or have it learned from your edits to past release notes. The voice.profile setting points to it, and it defaults to a voice file next to your config file. It is added to model prompts, and nothing is learned or saved unless you ask.",
       "kind": "new",
       "importance": 4,
       "audience": "public",
@@ -1486,20 +1622,9 @@
       ]
     },
     {
-      "id": "item:pr:github:137",
-      "title": "New mcp command for coding agents",
-      "summary": "justshipped mcp starts a local MCP server over stdin/stdout. Agents such as Claude Code, Codex and Cursor can check setup, generate a bundle, read and edit its files, redraw images, preview publishing with a plan, and start the studio. There is no publish tool, so publishing stays with you.",
-      "kind": "new",
-      "importance": 4,
-      "audience": "public",
-      "changeIds": [
-        "pr:github:137"
-      ]
-    },
-    {
       "id": "item:pr:github:138",
       "title": "Set What's New on the editable App Store version",
-      "summary": "A new app-store target writes your bundle's App Store text into App Store Connect as the What's New text of the version being prepared. It only edits versions that haven't been submitted, handles one language (set by the locale setting), and never submits for review.",
+      "summary": "A new app-store target writes the bundle's App Store text into the What's New field of the matching App Store Connect version. It only edits a version that has not been submitted, and it never submits for review. It handles one language for now, set by the locale setting.",
       "kind": "new",
       "importance": 4,
       "audience": "public",
@@ -1510,7 +1635,7 @@
     {
       "id": "item:pr:github:136",
       "title": "Picture backdrops now travel on the bundle branch",
-      "summary": "The bundle branch now carries the pictures behind the words, next to the text files. The preview and ship commands restore them from the branch and redraw each image with its backdrop. Pictures over the size limits are left off, with a warning.",
+      "summary": "The bundle branch now carries the pictures behind the words as well as the text files. The preview and ship commands restore them from the branch and redraw each image with its backdrop. Pictures over the size limits are left off, with a warning.",
       "kind": "improved",
       "importance": 3,
       "audience": "public",
@@ -1521,7 +1646,7 @@
     {
       "id": "item:pr:github:135",
       "title": "\"Regenerate all\" now remakes images too",
-      "summary": "In the studio, **Rewrite with these choices** now redraws the kit's images as well as the text, the same way justshipped generate does. It first asks you to confirm, notes that new pictures may cost money when an image model is set, and keeps your own edits.",
+      "summary": "In the studio, **Rewrite with these choices** now redraws the kit's images as well as the text, the same way the generate command does. It asks you to confirm first, and your own edits are kept. If an image model is set up, the prompt warns that new pictures may cost money.",
       "kind": "improved",
       "importance": 3,
       "audience": "public",
@@ -1531,8 +1656,8 @@
     },
     {
       "id": "item:pr:github:134",
-      "title": "Codex runs no longer read your global AGENTS.md",
-      "summary": "The codex provider now runs in a private, temporary Codex home, so your global Codex instructions, history and memories stay out of release-writing runs. Your saved login is linked in, and the temporary folder is removed after each run. If no login file exists, the error now tells you to run codex login.",
+      "title": "Your global Codex AGENTS.md stays out of codex runs",
+      "summary": "The codex provider no longer loads your global Codex AGENTS.md file, history, sessions or memories when it writes release notes. Each run uses a private temporary Codex home that only links to your login file. If no login file is found, the error tells you to run codex login.",
       "kind": "fixed",
       "importance": 3,
       "audience": "public",
@@ -1542,8 +1667,8 @@
     },
     {
       "id": "item:pr:github:132",
-      "title": "Each person thanked once, and generic lines moved under Fixed",
-      "summary": "A contributor is no longer credited twice under a git name and a forge login. In the changelog, \"Bug fixes and performance improvements.\" and \"Security improvements.\" now appear as the last bullets in the Fixed section instead of loose sentences after the list.",
+      "title": "Each person is thanked once, and fixed lines sit under Fixed",
+      "summary": "A contributor is no longer thanked twice under their git name and their forge login. \"Bug fixes and performance improvements.\" and \"Security improvements.\" now appear as the last bullets in the Fixed section of the changelog, instead of as loose lines.",
       "kind": "fixed",
       "importance": 3,
       "audience": "public",
@@ -1553,8 +1678,8 @@
     },
     {
       "id": "item:pr:github:100",
-      "title": "The justshipped command now survives npm publish",
-      "summary": "npm 11 dropped the command entry when publishing, which would have left the package without a justshipped command. The path is now written so npm keeps it, and npx justshipped works.",
+      "title": "The command now survives publishing to npm",
+      "summary": "The published npm package now keeps its command entry, so running it through npx works. Before, npm 11 dropped the entry when you published.",
       "kind": "fixed",
       "importance": 2,
       "audience": "public",
@@ -1580,15 +1705,15 @@
       {
         "path": "images/feature-card-blog.png",
         "kind": "template",
-        "itemId": "item:pr:github:141"
+        "itemId": "item:pr:github:137"
       }
     ]
   },
   "fileHashes": {
-    "changelog.md": "ab0de119c508b9d7e195bd81fb58775a78c17814c3b9593b9868e52a204636c3",
-    "post.md": "e3af2975e269161ca7f011fe2c77d6d3d78e0bc192f498dd8d2071345333937f",
-    "images/feature-card-blog.json": "dfe8d6f5e593ac0d1967b3ed8edad120bc4afbcf4945845094f241f6bed9ae09",
-    "images/feature-card-blog.png": "061831f936bb24a4f2f9be11b6fccd94f882909076e31f617df9830f77f83559"
+    "changelog.md": "93ea376bdee7d95e1a78cd7f5e7119ce4c87abe9206443675e5d591bf707cadf",
+    "post.md": "5a59319069ef823b134ee3d36bd5671669cfb984d4e2c36b79a13d771c2ca190",
+    "images/feature-card-blog.json": "341316afd010baad2fbc925ae1f2677e6b62ddef01764120fa22b3881e63dfc0",
+    "images/feature-card-blog.png": "c7d854b32db6ed4cc084ad739077e93d44646fdfaf9ae4de97086c2c4c407dba"
   },
   "overrides": []
 }

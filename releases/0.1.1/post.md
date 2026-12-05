@@ -1,16 +1,10 @@
-# Just Shipped 0.1.1
+# Just Shipped 0.1.1: agent control, store targets, and a few fixes
 
-This release makes Just Shipped easier to drive from coding agents. It adds a way to teach it your writing style, and it can set your App Store "What's New" text. It also fixes a few things that got in the way.
+This release lets coding agents drive Just Shipped without publishing for you. It also adds two store targets, a voice profile, and fixes for codex runs, changelogs, and npx.
 
-## Agent skill for Claude Code and Codex
+## New justshipped mcp server for coding agents
 
-A new skill file teaches Claude Code and Codex how to run Just Shipped. The agent checks setup, previews, generates, reviews, and shows a publish plan. Then it stops.
-
-To write the file into your project, run justshipped init --agent-skill. It won't overwrite existing files unless you add the force option. It never writes through a symbolic link.
-
-## New mcp command for coding agents
-
-The new mcp command starts a local MCP server over stdin/stdout. Agents such as Claude Code, Codex and Cursor can use it to:
+The justshipped mcp command starts a local MCP server over stdin/stdout. Claude Code, Codex, Cursor, or any MCP client can use it to:
 
 - check setup
 - generate a bundle
@@ -19,36 +13,49 @@ The new mcp command starts a local MCP server over stdin/stdout. Agents such as 
 - preview publishing with a plan
 - start the studio
 
-There is no publish tool. Publishing stays with you.
+The agent cannot publish. That stays with you, in the studio or with the publish command.
 
-## Learn your voice from your edits
+## Agent skill for Claude Code and Codex
 
-Just Shipped can now keep a voice profile. It is a short Markdown file of notes on how you write. The voice.profile setting says where it lives. By default it sits beside your config file.
+A new agent skill teaches Claude Code and Codex to run Just Shipped in a review-first way. It stops after showing the publish plan.
 
-You can write it by hand, or learn it from edits you made to past release notes. Models see it only when they write. Nothing is learned or saved unless you ask.
+Run justshipped init --agent-skill to write it into your project. Existing files block the write unless you pass the --force option. It never writes through a symlink.
 
 ## Set What's New on the editable App Store version
 
-A new app-store target writes your bundle's App Store text into App Store Connect. It becomes the What's New text of the version you are preparing.
+The new app-store target writes the bundle's App Store text into the What's New field of the matching App Store Connect version.
 
-- It only edits versions that haven't been submitted.
-- It handles one language, set by the locale setting.
+- It only edits a version that has not been submitted.
 - It never submits for review.
+- It handles one language for now, set by the locale setting.
+
+## Set release notes on a Google Play draft release
+
+The new play target writes the bundle's Google Play text into the release notes of a draft release on your track.
+
+- It never creates a release and never rolls one out. You still do that in Play Console.
+- It handles one language for now, set by the language setting.
+
+## Learn your voice from your edits
+
+Just Shipped can now keep a voice profile: a short Markdown file of notes on how you write. Write it by hand, or have it learned from your edits to past release notes.
+
+The voice.profile setting points to the file. It defaults to a voice file next to your config file. The profile is added to model prompts. Nothing is learned or saved unless you ask.
 
 ## Picture backdrops now travel on the bundle branch
 
-The bundle branch now carries the pictures behind the words, next to the text files. The preview and ship commands restore them from the branch and redraw each image with its backdrop. Pictures over the size limits are left off, with a warning.
+The bundle branch now carries the pictures behind the words, not just the text files. The preview and ship commands restore them from the branch and redraw each image with its backdrop. Pictures over the size limits are left off, with a warning.
 
-## "Regenerate all" now remakes images too
+## "Rewrite with these choices" now remakes images too
 
-In the studio, **Rewrite with these choices** now redraws the kit's images as well as the text. This matches what the generate command does. It asks you to confirm first. It also notes that new pictures may cost money when an image model is set. Your own edits are kept.
+In the studio, **Rewrite with these choices** now redraws the kit's images as well as the text, the same way the generate command does. It asks you to confirm first, and your own edits are kept. If an image model is set up, the prompt warns that new pictures may cost money.
 
 ## Fixes
 
-- **Codex runs no longer read your global AGENTS.md.** The Codex provider now runs in a private, temporary Codex home. Your global Codex instructions, history and memories stay out of release-writing runs. Your saved login is linked in, and the temporary folder is removed after each run. If no login file exists, the error now tells you to log in to Codex first.
-- **Each person is thanked once.** A contributor is no longer credited twice under a git name and a forge login.
-- **Generic lines now sit under Fixed.** In the changelog, "Bug fixes and performance improvements." and "Security improvements." now appear as the last bullets in the Fixed section. They no longer trail the list as loose sentences.
-- **The justshipped command survives npm publish.** npm 11 dropped the command entry when publishing, which would have left the package without a command. The path is now written so npm keeps it, and running the package through npx works.
+- **Codex runs stay clean.** The codex provider no longer loads your global Codex AGENTS.md file, history, sessions, or memories when it writes release notes. Each run uses a private temporary Codex home that only links to your login file. If no login file is found, the error tells you to sign in with the codex login command.
+- **Thanks are given once.** A contributor is no longer thanked twice, under their git name and their forge login.
+- **Fixed lines sit under Fixed.** "Bug fixes and performance improvements." and "Security improvements." now appear as the last bullets in the Fixed section of the changelog, instead of as loose lines.
+- **npx works again.** The published npm package now keeps its command entry. Before, npm 11 dropped the entry when you published.
 
 Bug fixes and performance improvements.
 
