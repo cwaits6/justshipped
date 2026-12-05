@@ -79,6 +79,7 @@ A run with no config writes `release.json` and `changelog.md`; the rest is turne
 | `justshipped brand` | Find the app's logo, colors and fonts in the repository; `--write` saves them to the config |
 | `justshipped generate [range]` | Collect, classify, and write a bundle |
 | `justshipped studio` | Refine a bundle in a local web app |
+| `justshipped mcp` | Let a coding agent (Claude Code, Codex, Cursor) generate, read and refine bundles over MCP; it cannot publish |
 | `justshipped render [bundle]` | Draw a bundle's images again from their sidecars |
 | `justshipped preview` | In CI, on a release pull request: bundle branch and preview comment |
 | `justshipped ship` | In CI, when the release is published: Release body, zip, drafts |
@@ -96,6 +97,7 @@ Every command takes `--help`.
 | [Config reference](docs/config.md) | Every key of `justshipped.config.yaml` |
 | [Release flow](docs/release-flow.md) | Preview, refine, ship, and the one-run mode |
 | [Studio](docs/studio.md) | The local web app |
+| [MCP server](docs/mcp.md) | Using Just Shipped from a coding agent |
 | [Outputs](docs/outputs.md) | Every file in a bundle |
 | [Targets](docs/targets.md), [schedulers](docs/schedulers.md), [webhook](docs/webhook.md) | Where a bundle can be sent |
 | [GitHub Action](docs/action.md), [GitLab CI/CD](docs/gitlab.md), [any CI](docs/ci.md) | Running in CI |

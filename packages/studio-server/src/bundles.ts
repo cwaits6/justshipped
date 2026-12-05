@@ -47,7 +47,10 @@ function isMissing(error: unknown): boolean {
 }
 
 /** The bundle folder for a version from the URL. The folder name is rebuilt, never taken as given. */
-export async function locateBundle(studio: Studio, version: string): Promise<LocatedBundle> {
+export async function locateBundle(
+  studio: Pick<Studio, "cwd" | "bundleDir">,
+  version: string,
+): Promise<LocatedBundle> {
   let dir: string;
   try {
     dir = safeJoin(studio.bundleDir(), bundleFolderName(version));
@@ -88,7 +91,7 @@ async function refuseLinkedBundle(cwd: string, dir: string): Promise<void> {
   }
 }
 
-export async function listBundles(studio: Studio): Promise<BundleSummary[]> {
+export async function listBundles(studio: Pick<Studio, "bundleDir">): Promise<BundleSummary[]> {
   const root = studio.bundleDir();
   let entries: Dirent[];
   try {
