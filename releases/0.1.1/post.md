@@ -1,70 +1,88 @@
-# Just Shipped 0.1.1: more outputs, more sources, more checks
+# Just Shipped 0.1.1
 
-This release adds many new outputs and ticket sources, and it checks the text it writes. Most new outputs are off by default. Nothing here publishes for you.
+This release adds a lot. You can now build a changelog site, write outputs in every language, save drafts on many services, and drive Just Shipped from a coding agent. Publishing stays your step throughout.
 
-## Roundups get render and picture backdrops
+## Changelog site and What's new widget
 
-The render command now accepts a roundup folder. It redraws the images from their saved settings with no AI call. Roundup images can also have a picture behind the words (a backdrop), from the CLI and in the studio.
+The new justshipped site command builds a static changelog site from your release bundles. Host it on any static host, such as GitHub Pages. It takes --out (output folder), --url, --base-path, --config and --json.
 
-Roundups now show in the studio next to releases. You can make them by month, by quarter, or between two dates.
+A small What's new widget lets your app show recent releases. The command prints its embed snippet.
 
-## Flag sentences no change supports
+## Outputs in every language
 
-Every sentence written for a release is checked against the changes behind it. Sentences with no support are flagged for you to review. That covers made-up numbers and claims like "faster". Nothing is blocked or rewritten.
+Every language listed in outputs.languages now gets its own outputs, not just the first. The first language keeps the plain paths. Each other language goes in a folder named for its tag, such as fr. Translations get the same checks as the first language. The translation call counts against your model's token limit.
 
-## Resolve tickets from Jira, Shortcut and GitHub Issues
+## justshipped mcp for coding agents
 
-Three new ticket sources look up only the tickets your changes name. Each ticket is added as a change linked to the changes that named it.
+The new justshipped mcp command starts a local MCP server over stdin/stdout. Agents like Claude Code, Codex and Cursor can check setup, generate a bundle, edit its files, redraw images, preview publishing and start the studio. There is no publish tool, so you still publish yourself.
 
-If a Linear team and a Jira project share a key, you get a warning and neither one resolves it.
+## Rank items by feature usage
 
-## Static changelog site and in-app What's new widget
+Map your app's features to analytics events and to paths or labels in the rules.features setting. Items that touch much-used features then rank higher. A new posthog source reports the usage. Only aggregate counts are used.
 
-The new site command builds a static changelog site from your release bundles. It includes a feed and a list of recent releases. It also writes a small What's new widget you can embed in your app. Options set the output folder, address, base path, config and JSON output.
+## Monthly and quarterly roundups
 
-## Slack and Discord announcement copy
+The new justshipped roundup command combines several releases into one post, social posts, newsletter and images. Pick the range with --month, --quarter, or --from with an optional --to. It starts from your reviewed bundles, and your edits survive regeneration.
 
-Turn on the chat output to get ready-to-paste announcement text for Slack and Discord. Nothing is posted. Mass mentions like @everyone are defused, and your edits are kept.
+- The justshipped render command now accepts a roundup folder and redraws its images with no AI call.
+- Roundup images can have a picture behind the words, from the command line and from **Regenerate all** in the studio. Edits you made to an image are kept.
+- Roundups now show in the studio next to releases. They open on the same launch kit, refine and share screens. You can edit them, use **Regenerate all** or rewrite one piece, redraw images, and plan or publish. Targets that only work for releases are marked unavailable.
+
+## Draft targets for blogs and newsletters
+
+These targets save your content as a draft. You publish or send from the service.
+
+- **devto**: saves your blog post as an unpublished article on dev.to. A re-run updates the draft and leaves the article alone once it is published.
+- **hashnode**: saves your blog post as a draft on a Hashnode publication. A re-run updates the draft and leaves the post alone if it was published or scheduled.
+- **wordpress**: saves your blog post as a draft through the REST API, using an Application Password. It leaves a post alone if it is no longer a draft. It has not been tested against a live site.
+- **ghost**: saves your blog post as a draft through the Admin API. You publish it, and decide on emailing members, in Ghost. It can upload the share image if you turn on image upload in the target's settings.
+- **resend, mailchimp and loops**: save your newsletter snippet as a draft. They never send, schedule or test-send, and they have not been tried against the live services.
+
+## App store release text
+
+- **app-store**: sets the What's New text on the App Store Connect version you are preparing. It never creates a version or submits for review. It handles one language for now, chosen with the locale setting.
+- **play**: puts your Google Play text into the release notes of a draft release on a track. It never changes the release status or rollout, and it never creates a release. It handles one language for now, chosen with the language setting.
+
+## Ticket sources
+
+New jira and shortcut sources, plus GitHub Issues lookups in the GitHub source, resolve ticket references found in your changes, as Linear does. Only the tickets named are looked up. If two trackers claim one key, such as a Linear team and a Jira project, you get a warning and neither looks it up.
+
+## Slack and Discord copy
+
+Turn on the outputs.chat setting to get ready-to-paste announcements for Slack and Discord. Each follows that platform's format and size limit. This is copy only, and nothing is posted. Mentions like @everyone and @here are neutralized, and your own edits are kept.
 
 ## Versions for each audience
 
-Turn on the versions output to get a support memo for your team and developer notes for people who build on your app. Both are off by default. The support memo never goes to public targets.
+Turn on the outputs.versions setting to also write a support memo and developer notes for each release. Developer notes list breaking changes first. Files in the internal folder are kept out of public places. Both versions are off by default.
 
-## Outputs per language
+## Flags for unsupported sentences
 
-Each language in your list of output languages now gets its own set of outputs. The first language keeps the plain paths. The others go in a folder named for the language tag. Translations are checked like the main text, and your edits are kept.
+Each sentence written for a release is checked against the changes behind it. Sentences with unbacked numbers, claims or quoted names are flagged for you to review. Nothing is blocked or rewritten.
 
-## Short clips from release images and screenshots
+## Short video clips
 
-Turn on the video output to make short vertical or square MP4 clips from your release images and screenshots. It uses your own ffmpeg and needs no network. It is off by default.
-
-## Agent skill and MCP server for coding agents
-
-The agent-skill option of the setup command writes a skill that teaches Claude Code and Codex how to run Just Shipped.
-
-The new mcp command starts a local MCP server. An agent can generate, read, edit and render a bundle, and preview publishing. There is no publish tool, so publishing stays your step.
+Turn on the outputs.video setting to make vertical or square MP4 clips from your release images and screenshots. This uses your own ffmpeg, runs locally and is off by default. If ffmpeg is missing, you get a warning and the bundle is still written.
 
 ## Learn your voice from your edits
 
-A voice profile is a short Markdown file of notes on how you write. It is now added to the prompts when a model writes. Set its location with the profile setting in the voice section of your config. You can write it by hand or learn it from your past edits. Nothing is learned or saved unless you ask.
+A voice profile, set with the voice.profile setting, is added to what the model writes from. The justshipped voice learn command proposes one from your past edits, and its --write option saves it. Nothing is learned or saved unless you ask.
 
-## New draft targets
+## Agent skill for Claude Code and Codex
 
-- **Newsletters:** the new Resend, Mailchimp and Loops targets save your newsletter snippet as a draft. They never send, schedule or test-send. They are untested against the live services.
-- **Blog posts:** the new Hashnode, WordPress, dev.to and Ghost targets save your blog post as a draft. You publish it on the site yourself. On a re-run they update the draft, and leave it alone if it has since been published.
-- **App stores:** the new Google Play target sets release notes on a draft release in Play Console. The new App Store target sets What's New on the editable App Store version. Neither submits or rolls out anything. Both handle one language for now.
+A ready-made skill teaches coding agents to run Just Shipped review-first. The justshipped init --agent-skill option writes it into your project for Claude Code and Codex. Existing files are kept unless you add --force.
 
 ## Improvements
 
-- **Regenerate all now remakes images too.** In the studio, Regenerate all (the Rewrite with these choices button) redraws the images as well as the text, the same way generate does. It asks you to confirm first. It mentions possible cost when an image model is set. Images whose words you edited keep your edits.
-- **Picture backdrops survive the bundle branch.** The bundle branch now carries the pictures behind your image words. The preview and ship commands restore them and redraw each image with its backdrop. A picture over the size cap is left off with a warning.
+- The justshipped/<version> branch now carries the pictures behind the words. The preview and ship commands restore them, so images are drawn with their backdrops. Oversized pictures are left off with a warning.
+- **Regenerate all** in the studio now redraws images as well as text, the same way the generate command does. **Rewrite with these choices** asks you to confirm first. Image edits you made are kept.
 
 ## Fixes
 
-- **Codex runs ignore your global instructions file.** The Codex provider no longer loads your personal global Codex instructions into release writing. Each run uses a private temporary Codex home that only links to your login file.
-- **The npm package keeps its command.** Before, npm 11 dropped the command on publish, so running the package with npx would have failed.
-- **Each person is thanked once.** A contributor is no longer thanked twice under a git name and a forge login. The generic and security lines now appear as the last bullets under Fixed in the changelog.
+- The codex provider no longer picks up your personal Codex instructions file when writing release notes. Each run uses a private temporary Codex home. If you have no saved login, run codex login.
+- A contributor is no longer thanked twice under a git name and a forge login.
+- The generic and security lines now appear as the last bullets under Fixed in the changelog.
+- The published npm package now keeps its justshipped command, so npx justshipped works. npm 11 had been dropping it.
 
 Bug fixes and performance improvements.
 
-Full details: https://github.com/cwaits6/justshipped
+Full project: https://github.com/cwaits6/justshipped

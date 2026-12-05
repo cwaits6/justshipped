@@ -1,15 +1,12 @@
 {
-  "template": "release-summary",
+  "template": "feature-card",
   "fields": {
-    "title": "Just Shipped 0.1.1",
-    "summary": "Changelog site, chat copy, more ticket sources and drafts for every audience.",
+    "title": "Your changelog, now a site",
+    "summary": "Build a static changelog site from your releases and host it anywhere, with a What's new widget for your app.",
     "version": "0.1.1",
     "app": "Just Shipped",
-    "item1": "Static changelog site and in-app What's new widget",
-    "item2": "Roundups get render and picture backdrops",
-    "item3": "Slack and Discord announcement copy",
-    "variant": "list",
-    "emphasis": "quiet"
+    "variant": "poster",
+    "emphasis": "bold"
   },
   "width": 1200,
   "height": 630,
@@ -17,25 +14,10 @@
   "variation": 0,
   "variations": [
     {
-      "template": "release-summary",
-      "fields": {
-        "title": "Just Shipped 0.1.1",
-        "summary": "Changelog site, chat copy, more ticket sources and drafts for every audience.",
-        "version": "0.1.1",
-        "app": "Just Shipped",
-        "item1": "Static changelog site and in-app What's new widget",
-        "item2": "Roundups get render and picture backdrops",
-        "item3": "Slack and Discord announcement copy",
-        "variant": "list",
-        "emphasis": "quiet"
-      },
-      "itemId": "item:pr:github:155"
-    },
-    {
       "template": "feature-card",
       "fields": {
-        "title": "Publish a changelog site",
-        "summary": "Build a static changelog with a feed and an embeddable What's new widget.",
+        "title": "Your changelog, now a site",
+        "summary": "Build a static changelog site from your releases and host it anywhere, with a What's new widget for your app.",
         "version": "0.1.1",
         "app": "Just Shipped",
         "variant": "poster",
@@ -44,16 +26,31 @@
       "itemId": "item:pr:github:155"
     },
     {
-      "template": "feature-card",
+      "template": "release-summary",
       "fields": {
-        "title": "Announcements for Slack and Discord",
-        "summary": "Get ready-to-paste text. Nothing is posted for you.",
+        "title": "Just Shipped 0.1.1",
+        "summary": "Every language, agent support and a changelog site.",
         "version": "0.1.1",
         "app": "Just Shipped",
-        "variant": "panel",
+        "item1": "Release outputs in every language",
+        "item2": "Static changelog site and What's new widget",
+        "item3": "justshipped mcp for coding agents",
+        "variant": "list",
+        "emphasis": "quiet"
+      },
+      "itemId": "item:pr:github:147"
+    },
+    {
+      "template": "feature-card",
+      "fields": {
+        "title": "Let your coding agent run Just Shipped",
+        "summary": "A local server lets agents set up, generate and preview. Publishing stays your step.",
+        "version": "0.1.1",
+        "app": "Just Shipped",
+        "variant": "minimal",
         "emphasis": "bold"
       },
-      "itemId": "item:pr:github:159"
+      "itemId": "item:pr:github:137"
     }
   ]
 }
