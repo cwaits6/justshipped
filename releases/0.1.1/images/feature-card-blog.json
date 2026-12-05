@@ -1,14 +1,11 @@
 {
-  "template": "release-summary",
+  "template": "feature-card",
   "fields": {
-    "title": "Publish a changelog site and a What's new widget",
-    "summary": "One command builds a static changelog from your release bundles. Host it anywhere, and embed the widget in your app.",
+    "title": "Every language gets its own outputs",
+    "summary": "Each language in your outputs.languages setting now gets a full set, not just the first.",
     "version": "0.1.1",
     "app": "Just Shipped",
-    "item1": "Static changelog site and in-app What's new widget",
-    "item2": "Newsletter drafts in Resend, Loops and Mailchimp",
-    "item3": "Resolve tickets from Jira, Shortcut and GitHub Issues",
-    "variant": "spotlight",
+    "variant": "poster",
     "emphasis": "bold"
   },
   "width": 1200,
@@ -17,46 +14,43 @@
   "variation": 0,
   "variations": [
     {
-      "template": "release-summary",
+      "template": "feature-card",
       "fields": {
-        "title": "Publish a changelog site and a What's new widget",
-        "summary": "One command builds a static changelog from your release bundles. Host it anywhere, and embed the widget in your app.",
+        "title": "Every language gets its own outputs",
+        "summary": "Each language in your outputs.languages setting now gets a full set, not just the first.",
         "version": "0.1.1",
         "app": "Just Shipped",
-        "item1": "Static changelog site and in-app What's new widget",
-        "item2": "Newsletter drafts in Resend, Loops and Mailchimp",
-        "item3": "Resolve tickets from Jira, Shortcut and GitHub Issues",
-        "variant": "spotlight",
+        "variant": "poster",
         "emphasis": "bold"
       },
-      "itemId": "item:pr:github:155"
+      "itemId": "item:pr:github:147"
+    },
+    {
+      "template": "release-summary",
+      "fields": {
+        "title": "Just Shipped 0.1.1: more places to publish",
+        "summary": "Chat copy, newsletter drafts and blog drafts, all ready for you to review and send.",
+        "version": "0.1.1",
+        "app": "Just Shipped",
+        "item1": "Slack and Discord announcement copy",
+        "item2": "Outputs per language",
+        "item3": "Newsletter drafts in Resend, Loops and Mailchimp",
+        "variant": "list",
+        "emphasis": "quiet"
+      },
+      "itemId": "item:pr:github:159"
     },
     {
       "template": "feature-card",
       "fields": {
-        "title": "Monthly and quarterly roundups",
-        "summary": "Combine several releases into one post, social posts, email and images.",
+        "title": "Roundups for the month or quarter",
+        "summary": "Combine several releases into one post, social posts, an email and images.",
         "version": "0.1.1",
         "app": "Just Shipped",
         "variant": "panel",
-        "emphasis": "quiet"
-      },
-      "itemId": "item:pr:github:144"
-    },
-    {
-      "template": "release-summary",
-      "fields": {
-        "title": "Pull tickets from Jira, Shortcut and GitHub Issues",
-        "summary": "Three new ticket sources sit beside Linear and add each ticket as a linked change.",
-        "version": "0.1.1",
-        "app": "Just Shipped",
-        "item1": "Resolve tickets from Jira, Shortcut and GitHub Issues",
-        "item2": "Newsletter drafts in Resend, Loops and Mailchimp",
-        "item3": "Static changelog site and in-app What's new widget",
-        "variant": "cards",
         "emphasis": "bold"
       },
-      "itemId": "item:pr:github:158"
+      "itemId": "item:pr:github:144"
     }
   ]
 }
