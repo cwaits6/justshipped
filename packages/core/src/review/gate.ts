@@ -51,35 +51,54 @@ function named(pieces: readonly ReviewPiece[]): string {
 }
 
 /**
- * Why a target is skipped, or `undefined` when it runs. A target that sends one kind of piece
- * is skipped when that piece is not approved; a scheduler when none of its social posts is;
- * any other target (a folder, a zip, a webhook, a plugin of your own) is handed the bundle
- * without the pieces not approved, and skipped only when the changelog, which every release
- * has, is one of them.
+ * The social pieces a scheduler sends: each first-party scheduler sends only the channels its
+ * `channels` setting maps, so a post on another channel is none of its business.
  */
-export function gateSkip(plugin: string, gate: ReviewGate): string | undefined {
+function socialPieces(pieces: readonly ReviewPiece[], settings: unknown): ReviewPiece[] {
+  const channels =
+    typeof settings === "object" && settings !== null
+      ? (settings as Record<string, unknown>).channels
+      : undefined;
+  const mapped =
+    typeof channels === "object" && channels !== null && !Array.isArray(channels)
+      ? new Set(Object.keys(channels).map((channel) => `social-${channel}`))
+      : undefined;
+  return pieces.filter(
+    (piece) => piece.id.startsWith("social-") && (mapped === undefined || mapped.has(piece.id)),
+  );
+}
+
+/**
+ * Why a target is skipped, or `undefined` when it runs. A target that sends one kind of piece
+ * is skipped when that piece is not approved; a scheduler when none of the social posts on the
+ * channels its settings map is; any other target (a folder, a zip, a webhook, a plugin of your
+ * own) is handed the bundle without the pieces not approved, and skipped only when the
+ * changelog, which every release has, is one of them.
+ */
+export function gateSkip(plugin: string, gate: ReviewGate, settings?: unknown): string | undefined {
   if (gate.unapproved.length === 0) return undefined;
   const sends = TARGET_PIECES[plugin];
-  const held = (ids: (id: string) => boolean) => gate.unapproved.filter((p) => ids(p.id));
   if (sends === "social") {
-    const social = gate.pieces.filter((piece) => piece.id.startsWith("social-"));
-    const waiting = held((id) => id.startsWith("social-"));
-    if (social.length > 0 && waiting.length === social.length) {
+    const own = socialPieces(gate.pieces, settings);
+    const waiting = socialPieces(gate.unapproved, settings);
+    if (own.length > 0 && waiting.length === own.length) {
       return `Not approved yet: ${named(waiting)}.`;
     }
     return undefined;
   }
-  const waiting = held((id) => (sends === undefined ? id === "changelog" : sends.includes(id)));
+  const waiting = gate.unapproved.filter((piece) =>
+    sends === undefined ? piece.id === "changelog" : sends.includes(piece.id),
+  );
   return waiting.length === 0 ? undefined : `Not approved yet: ${named(waiting)}.`;
 }
 
 /** What a target that runs leaves out, in a sentence, or `undefined` when it sends everything. */
-export function gateNote(plugin: string, gate: ReviewGate): string | undefined {
+export function gateNote(plugin: string, gate: ReviewGate, settings?: unknown): string | undefined {
   if (gate.unapproved.length === 0) return undefined;
   const sends = TARGET_PIECES[plugin];
   const left =
     sends === "social"
-      ? gate.unapproved.filter((piece) => piece.id.startsWith("social-"))
+      ? socialPieces(gate.unapproved, settings)
       : sends === undefined
         ? gate.unapproved
         : [];

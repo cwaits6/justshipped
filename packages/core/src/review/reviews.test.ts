@@ -275,6 +275,11 @@ describe("leaving reviews and unapproved pieces out of what a target is handed",
     // Any other target is skipped while the changelog waits.
     expect(gateSkip("webhook", gate)).toBe("Not approved yet: Changelog.");
     expect(releaseWithout(release, []).outputs).toEqual(release.outputs);
+    // A scheduler counts only the channels its settings map: an X-only one waits for the X post.
+    const xOnly = { channels: { x: "x" } };
+    expect(gateSkip("typefully", gate, xOnly)).toBe("Not approved yet: X post.");
+    expect(gateSkip("buffer", gate, { channels: { linkedin: "li-1" } })).toBeUndefined();
+    expect(gateNote("buffer", gate, { channels: { linkedin: "li-1" } })).toBeUndefined();
   });
 });
 

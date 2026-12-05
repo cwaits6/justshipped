@@ -169,4 +169,30 @@ describe("review.require_approval", () => {
     expect(world.requests).toEqual([]);
     expect(await readFile(join(bundle, "reviews.json"), "utf8")).toContain(COMMENT);
   });
+
+  it("skips a scheduler when no post on its own channels is approved", async () => {
+    await writeFile(
+      join(repo.dir, "justshipped.config.json"),
+      JSON.stringify({
+        app: { name: "Pebble", site: "https://pebble.example.com" },
+        outputs: { social: { channels: ["x", "bluesky"] } },
+        review: { require_approval: true },
+        targets: [{ plugin: "typefully", social_set_id: "set1", channels: { x: "x" } }],
+      }),
+    );
+    // Only the Bluesky post is approved; this target sends X only.
+    const release = await readBundle(bundle);
+    const pieces = reviewPieces(release.outputs, release.translations);
+    await setReviewState(bundle, pieces, {
+      piece: "social-bluesky",
+      state: "approved",
+      author: "Ana",
+      now: () => NOW,
+    });
+    const world = services();
+    const sent = await cli(["publish"], world.fetch);
+    expect(sent.code).toBe(0);
+    expect(sent.stdout).toContain("Skipped typefully: Not approved yet: X post.");
+    expect(world.requests).toEqual([]);
+  });
 });

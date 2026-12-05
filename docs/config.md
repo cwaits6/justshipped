@@ -408,4 +408,4 @@ Comments and approvals for each piece, made in the studio and kept in the bundle
 | `review.require_approval` | boolean | `false` | |
 <!-- generated:review:end -->
 
-- `require_approval: true` makes `justshipped publish` and `justshipped ship` send approved pieces only. A target whose piece is not approved is skipped, and the run says which pieces it waits for; `publish --plan` shows the same. A scheduler sends the social posts that are approved and leaves out the rest. A folder, zip or webhook target is sent the bundle without the pieces not approved, and waits while the changelog is not approved. Off by default.
+- `require_approval: true` makes `justshipped publish` and `justshipped ship` send approved pieces only. A target whose piece is not approved is skipped, and the run says which pieces it waits for; `publish --plan` shows the same. A scheduler sends the approved posts on the channels it maps, leaves out the rest, and is skipped when none of its own channels has an approved post. A folder, zip or webhook target is sent the bundle without the pieces not approved, and waits while the changelog is not approved. Off by default.
