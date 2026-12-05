@@ -1,14 +1,11 @@
 {
-  "template": "release-summary",
+  "template": "feature-card",
   "fields": {
-    "title": "Just Shipped 0.1.1: more ways to share a release",
-    "summary": "Roundups, versions for each audience, outputs per language and short clips.",
+    "title": "Outputs for every language you list",
+    "summary": "Each language now gets its own files, not only the first.",
     "version": "0.1.1",
     "app": "Just Shipped",
-    "item1": "Monthly and quarterly roundups",
-    "item2": "Versions for each audience",
-    "item3": "Flag sentences no change supports",
-    "variant": "list",
+    "variant": "poster",
     "emphasis": "bold"
   },
   "width": 1200,
@@ -17,41 +14,41 @@
   "variation": 0,
   "variations": [
     {
-      "template": "release-summary",
-      "fields": {
-        "title": "Just Shipped 0.1.1: more ways to share a release",
-        "summary": "Roundups, versions for each audience, outputs per language and short clips.",
-        "version": "0.1.1",
-        "app": "Just Shipped",
-        "item1": "Monthly and quarterly roundups",
-        "item2": "Versions for each audience",
-        "item3": "Flag sentences no change supports",
-        "variant": "list",
-        "emphasis": "bold"
-      },
-      "itemId": "item:pr:github:144"
-    },
-    {
       "template": "feature-card",
       "fields": {
-        "title": "Write the same release for each audience",
-        "summary": "Add a support memo or developer notes. Both are off by default, and security changes never reach them.",
+        "title": "Outputs for every language you list",
+        "summary": "Each language now gets its own files, not only the first.",
         "version": "0.1.1",
         "app": "Just Shipped",
-        "variant": "panel",
+        "variant": "poster",
+        "emphasis": "bold"
+      },
+      "itemId": "item:pr:github:147"
+    },
+    {
+      "template": "release-summary",
+      "fields": {
+        "title": "Just Shipped 0.1.1",
+        "summary": "Outputs per language, Ghost drafts, roundups and more.",
+        "version": "0.1.1",
+        "app": "Just Shipped",
+        "item1": "Outputs per language",
+        "item2": "Blog post drafts in Ghost",
+        "item3": "Versions for each audience",
+        "variant": "list",
         "emphasis": "quiet"
       },
-      "itemId": "item:pr:github:149"
+      "itemId": "item:pr:github:147"
     },
     {
       "template": "feature-card",
       "fields": {
         "title": "Monthly and quarterly roundups",
-        "summary": "Build a post, social posts, email and images from your reviewed releases.",
+        "summary": "Pick a month, a quarter or your own dates. Get a post, social posts, an email and images.",
         "version": "0.1.1",
         "app": "Just Shipped",
-        "variant": "poster",
-        "emphasis": "bold"
+        "variant": "panel",
+        "emphasis": "quiet"
       },
       "itemId": "item:pr:github:144"
     }
