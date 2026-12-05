@@ -1,57 +1,57 @@
-# Just Shipped 0.1.1: more outputs, more targets, and agent support
+# Just Shipped 0.1.1
 
-This release adds multi-language outputs, new publishing targets, roundups and a local MCP server. Several of these are off by default. Turn them on in the config when you want them.
+This release adds roundups, video clips, multi-language outputs, a local MCP server and new publish targets. It also fixes problems with the codex provider and the npm package.
 
-## Outputs per language
+## Roundups in the studio
 
-Every language you list for outputs now gets its own files, not only the first. The first language keeps the usual paths. Each other language gets its own folder named for its language tag. Translations are checked against your voice rules and length limits.
+Roundups now show in the studio next to releases. They open on the same launch kit, refine and share screens. You can edit, regenerate, render, plan and publish them.
 
-## Monthly and quarterly roundups
+The justshipped roundup command builds monthly, quarterly or custom-range roundups from your reviewed release bundles. Pick the range with the options --month, --quarter, --from and --to.
 
-The new justshipped roundup command writes a roundup from your past reviewed releases. Pick a month, a quarter or your own date range. It writes a post, social posts, an email and images into a roundups folder in the bundle folder.
+## Short video clips
 
-## A local MCP server for coding agents
+The new outputs.video setting makes vertical or square MP4 clips from release frames and screenshots. It uses your own ffmpeg and runs locally. It uses no AI video model. It is off by default.
 
-The justshipped mcp command starts a local MCP server over stdin and stdout. An agent can check setup, generate a bundle, read and edit its files, redraw images and preview publishing. It has no publish tool, so publishing stays your step.
+## Outputs in every language
 
-## Agent skill for Claude Code and Codex
-
-The new --agent-skill option for justshipped init writes a skill file that teaches Claude Code and Codex how to run Just Shipped. It writes one copy for each agent into your project. Existing files block the write unless you pass --force.
-
-## New publishing targets
-
-All three targets stop short of the final step. You do that yourself.
-
-- **Ghost:** saves the bundle's blog post as a draft. It never publishes the post or emails it to members. Re-runs update the same draft.
-- **App Store:** writes the bundle's App Store text into the What's New field of the version you are preparing. It never submits for review. For now it handles one locale, which you choose in the target settings.
-- **Google Play:** puts the bundle's Google Play text into the release notes of a draft release on a track. It never rolls out the release. For now it handles one language, which you choose in the target settings.
-
-## Versions for each audience
-
-You can now write the same release as a support memo and as developer notes. Both are off by default. Turn them on in the config. Files meant for your team never reach a public place.
-
-## Flag sentences no change supports
-
-Every sentence written for a release is now checked against the changes it came from. A sentence that nothing backs is flagged for you to review. Nothing is blocked or rewritten. The optional model check is skipped when AI is off.
+Every language listed in outputs.languages now gets its own outputs, not only the first. The first language keeps the plain paths. Each other language gets a folder named for its language tag.
 
 ## Learn your voice from your edits
 
-A voice profile is a short Markdown file of notes on how you write. You can write it by hand or learn it from your past edits. The model reads it when it writes. Nothing is learned or saved unless you ask.
+A voice profile is a short Markdown file of notes on how you write. Point to it with the voice.profile setting. You can write it by hand or learn it from your edits to past release notes. It is added to model prompts. Nothing is learned or saved unless you ask.
 
-## Short clips from release images and screenshots
+## A local MCP server for coding agents
 
-The bundle can now include short MP4 clips, vertical or square. They are made on your machine from release frames and screenshots, using your own ffmpeg. This is off by default. Turn it on in the video output settings.
+The justshipped mcp command starts a local MCP server. A coding agent can use it to check setup, generate bundles, read and edit files, redraw images, preview publishing and start the studio. It has no publish tool, so publishing stays your step.
 
-## Smaller improvements
+## New publish targets
 
-- **Picture backdrops travel on the bundle branch.** Preview and ship restore the pictures behind the words and redraw each image with its backdrop. A picture over 8 MiB, or past 32 MiB for the whole bundle, is left off with a warning.
-- **Regenerate all remakes images too.** In the studio, **Rewrite with these choices** now redraws the images as well as the text, like the generate command does. It asks you to confirm first. Your own edits are kept.
+- **ghost:** saves the bundle's blog post as a draft in Ghost. You still publish it, and decide on emailing members, in Ghost. Re-runs update the same draft.
+- **play:** puts the bundle's Google Play text into the draft release on a track in Google Play Console. It never creates a release or rolls one out. It handles one language for now, set by the language setting.
+- **app-store:** sets the What's New text on the App Store version being prepared in App Store Connect. It never submits for review or creates a version. It handles one language for now, set by the locale setting.
+
+## Versions for each audience
+
+You can now turn on a support memo and developer notes under outputs.versions. Both are off by default. Files meant for your team never reach a public place.
+
+## Claim checks flag unsupported sentences
+
+Claim checks now review each sentence written for the changelog, post, social posts, store text and email. A sentence that no change backs is flagged for you to review. Nothing is blocked or rewritten.
+
+## Agent skill for Claude Code and Codex
+
+A new skill teaches Claude Code and Codex to run Just Shipped, review-first. The command justshipped init --agent-skill writes it into your project, in a folder for each tool. Existing files block the write unless you add the --force option.
+
+## Improvements
+
+- **Picture backdrops on the bundle branch.** The bundle branch now carries picture backdrops along with the text files. The preview and ship commands restore them from the branch and redraw each image with its backdrop. Pictures over the size caps are left off with a warning.
+- **"Regenerate all" remakes images too.** In the studio, it now redraws the kit's images as well as the text, the way the generate command does. **Rewrite with these choices** asks you to confirm first. It notes that new pictures may cost money when an image model is set.
 
 ## Fixes
 
-- **Codex runs ignore your global instructions.** The Codex provider no longer loads your global Codex instructions into release-writing runs. Each run uses a private temporary home and links only your login file. If Codex has no saved login file, sign in to Codex again with its login command.
-- **Each person is thanked once.** A contributor is no longer thanked twice, once under their git name and once under their forge login. The generic and security lines now appear as the last bullets under Fixed in the changelog.
-- **The command survives npm publish.** The published npm package now keeps its command. npm 11 dropped the old path form, so running the package straight from npm would have failed.
+- **Global Codex instructions no longer leak into codex runs.** The codex provider no longer loads your global Codex instructions, history, sessions or memories when it writes release notes. Each run gets a private temporary Codex home. If no saved login is found, the error tells you to log in with codex login.
+- **The justshipped command survives npm publish.** The published npm package now keeps its justshipped command, so npx justshipped works. npm 11 had been dropping it.
+- **Contributors are thanked once.** They are no longer thanked twice under a git name and a forge login. The generic and security lines now appear as the last bullets in the Fixed section of the changelog, not as loose sentences.
 
 Bug fixes and performance improvements.
 

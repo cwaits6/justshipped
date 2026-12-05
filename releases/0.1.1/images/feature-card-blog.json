@@ -1,11 +1,14 @@
 {
-  "template": "feature-card",
+  "template": "release-summary",
   "fields": {
-    "title": "Outputs for every language you list",
-    "summary": "Each language now gets its own files, not only the first.",
+    "title": "Monthly and quarterly roundups, now in the studio",
+    "summary": "Edit, regenerate, render, plan and publish them right next to your releases.",
     "version": "0.1.1",
     "app": "Just Shipped",
-    "variant": "poster",
+    "item1": "Roundups in the studio",
+    "item2": "Short video clips from release images and screenshots",
+    "item3": "Outputs in every language",
+    "variant": "spotlight",
     "emphasis": "bold"
   },
   "width": 1200,
@@ -14,43 +17,43 @@
   "variation": 0,
   "variations": [
     {
-      "template": "feature-card",
-      "fields": {
-        "title": "Outputs for every language you list",
-        "summary": "Each language now gets its own files, not only the first.",
-        "version": "0.1.1",
-        "app": "Just Shipped",
-        "variant": "poster",
-        "emphasis": "bold"
-      },
-      "itemId": "item:pr:github:147"
-    },
-    {
       "template": "release-summary",
       "fields": {
-        "title": "Just Shipped 0.1.1",
-        "summary": "Outputs per language, Ghost drafts, roundups and more.",
+        "title": "Monthly and quarterly roundups, now in the studio",
+        "summary": "Edit, regenerate, render, plan and publish them right next to your releases.",
         "version": "0.1.1",
         "app": "Just Shipped",
-        "item1": "Outputs per language",
-        "item2": "Blog post drafts in Ghost",
-        "item3": "Versions for each audience",
-        "variant": "list",
-        "emphasis": "quiet"
+        "item1": "Roundups in the studio",
+        "item2": "Short video clips from release images and screenshots",
+        "item3": "Outputs in every language",
+        "variant": "spotlight",
+        "emphasis": "bold"
       },
-      "itemId": "item:pr:github:147"
+      "itemId": "item:pr:github:151"
     },
     {
       "template": "feature-card",
       "fields": {
-        "title": "Monthly and quarterly roundups",
-        "summary": "Pick a month, a quarter or your own dates. Get a post, social posts, an email and images.",
+        "title": "Short video clips from your release images",
+        "summary": "Make vertical or square clips on your own machine. No AI video model, and off until you turn it on.",
         "version": "0.1.1",
         "app": "Just Shipped",
         "variant": "panel",
         "emphasis": "quiet"
       },
-      "itemId": "item:pr:github:144"
+      "itemId": "item:pr:github:146"
+    },
+    {
+      "template": "feature-card",
+      "fields": {
+        "title": "Teach Just Shipped how you write",
+        "summary": "Add a voice profile by hand or learn it from your edits. Nothing is saved unless you ask.",
+        "version": "0.1.1",
+        "app": "Just Shipped",
+        "variant": "poster",
+        "emphasis": "bold"
+      },
+      "itemId": "item:pr:github:139"
     }
   ]
 }

@@ -6,58 +6,58 @@ date: 2026-12-05
 
 ## New
 
-- Outputs per language
+- Roundups in the studio
 
-  Every language you list for outputs now gets its own files, not only the first. The first language keeps the usual paths, and each other language gets its own folder named for its language tag. Translations are checked against your voice rules and length limits.
-- Blog post drafts in Ghost
+  Roundups now show in the studio next to releases and open on the same launch kit, refine and share screens. You can edit, regenerate, render, plan and publish them. The justshipped roundup command builds monthly, quarterly or custom-range roundups (options --month, --quarter, --from and --to) from your reviewed release bundles.
+- Short video clips from release images and screenshots
 
-  A new Ghost target saves the bundle's blog post as a draft in Ghost. It never publishes the post or emails it to members. You do that in Ghost. Re-runs update the same draft.
-- Versions for each audience
+  The new outputs.video setting makes vertical or square MP4 clips from release frames and screenshots. It uses your own ffmpeg, runs locally, uses no AI video model, and is off by default.
+- Outputs in every language
 
-  You can now write the same release as a support memo and as developer notes. Both are off by default, and you turn them on in the config. Files meant for your team never reach a public place.
-- Flag sentences no change supports
-
-  Every sentence written for a release is now checked against the changes it came from. A sentence that nothing backs is flagged for you to review. Nothing is blocked or rewritten. The optional model check is skipped when AI is off.
-- Short clips from release images and screenshots
-
-  The bundle can now include short MP4 clips, vertical or square. They are made on your machine from release frames and screenshots, using your own ffmpeg. This is off by default and you turn it on in the video output settings.
-- Monthly and quarterly roundups
-
-  The new justshipped roundup command writes a roundup from your past reviewed releases. You pick a month, a quarter or your own date range. It writes a post, social posts, an email and images into a roundups folder in the bundle folder.
-- Set release notes on a Google Play draft release
-
-  A new Google Play target puts the bundle's Google Play text into the release notes of a draft release on a track. It never rolls out the release. You do that in Play Console. For now it handles one language, which you choose in the target settings.
-- Agent skill for Claude Code and Codex
-
-  The new --agent-skill option for justshipped init writes a skill file that teaches Claude Code and Codex how to run Just Shipped. It writes one copy for each agent into your project. Existing files block the write unless you pass --force.
+  Every language listed in outputs.languages now gets its own outputs, not only the first. The first language keeps the plain paths. Each other language gets a folder named for its language tag.
 - Learn your voice from your edits
 
-  A voice profile is a short Markdown file of notes on how you write. You can write it by hand or learn it from your past edits. The model reads it when it writes. Nothing is learned or saved unless you ask.
+  A new voice profile is a short Markdown file of notes on how you write, set with voice.profile. You can write it by hand or learn it from your edits to past release notes. It is added to model prompts, and nothing is learned or saved unless you ask.
 - A local MCP server for coding agents
 
-  justshipped mcp starts a local MCP server over stdin and stdout. An agent can check setup, generate a bundle, read and edit its files, redraw images and preview publishing. It has no publish tool, so publishing stays your step.
-- Set What's New on the editable App Store version
+  The justshipped mcp command starts a local MCP server so a coding agent can check setup, generate bundles, read and edit files, redraw images, preview publishing and start the studio. It has no publish tool, so publishing stays your step.
+- Blog post drafts in Ghost
 
-  A new App Store target writes the bundle's App Store text into the What's New field of the version you are preparing. It never submits for review. For now it handles one locale, which you choose in the target settings.
+  A new ghost target saves the bundle's blog post as a draft in Ghost. You still publish it, and decide on emailing members, in Ghost. Re-runs update the same draft.
+- Versions for each audience
+
+  You can now turn on a support memo and developer notes under outputs.versions. Both are off by default. Files meant for your team never reach a public place.
+- Flag sentences no change supports
+
+  Claim checks now review each sentence written for the changelog, post, social posts, store text and email. A sentence that no change backs is flagged for you to review. Nothing is blocked or rewritten.
+- Release notes on a Google Play draft release
+
+  A new play target puts the bundle's Google Play text into the draft release on a track in Google Play Console. It never creates a release or rolls one out. It handles one language for now, set by the language setting.
+- Agent skill for Claude Code and Codex
+
+  A new skill teaches Claude Code and Codex to run Just Shipped, review-first. The command justshipped init --agent-skill writes it into your project, in a folder for each tool. Existing files block the write unless you pass --force.
+- What's New on the editable App Store version
+
+  A new app-store target sets the What's New text on the App Store version being prepared in App Store Connect. It never submits for review or creates a version. It handles one language for now, set by the locale setting.
 
 ## Improved
 
-- Picture backdrops now travel on the bundle branch
+- Picture backdrops on the bundle branch
 
-  The bundle branch now carries the pictures behind the words, so preview and ship restore them and redraw each image with its backdrop. A picture over 8 MiB, or past 32 MiB for the whole bundle, is left off with a warning.
-- Regenerate all now remakes images too
+  The bundle branch now carries picture backdrops along with the text files. The preview and ship commands restore them from the branch and redraw each image with its backdrop. Pictures over the size caps are left off with a warning.
+- "Regenerate all" remakes images too
 
-  In the studio, **Rewrite with these choices** now redraws the images as well as the text, like the generate command does. It asks you to confirm first. Your own edits are kept.
+  "Regenerate all" in the studio now redraws the kit's images as well as the text, the way the generate command does. **Rewrite with these choices** asks you to confirm first, and notes that new pictures may cost money when an image model is set.
 
 ## Fixed
 
-- Codex runs ignore your global instructions
+- Global Codex AGENTS.md no longer leaks into codex runs
 
-  The Codex provider no longer loads your global Codex instructions into release-writing runs. Each run uses a private temporary home and links only your login file. If Codex has no saved login file, run codex login.
-- Thank each person once, fixed lines under Fixed
-
-  A contributor is no longer thanked twice, once under their git name and once under their forge login. The generic and security lines now appear as the last bullets under Fixed in the changelog.
+  The codex provider no longer loads your global Codex instructions, history, sessions or memories when it writes release notes. Each run gets a private temporary Codex home. If no saved login is found, the error tells you to run codex login.
 - The justshipped command survives npm publish
 
-  The published npm package now keeps its justshipped command. npm 11 dropped the old path form, so running it through npx would have failed.
+  The published npm package now keeps its justshipped command, so npx justshipped works. npm 11 had been dropping it.
+- Thank each person once, fixed lines under Fixed
+
+  Contributors are no longer thanked twice under a git name and a forge login. The generic and security lines now appear as the last bullets in the Fixed section of the changelog, not as loose sentences.
 - Bug fixes and performance improvements.
