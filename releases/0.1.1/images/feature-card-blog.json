@@ -1,8 +1,8 @@
 {
   "template": "feature-card",
   "fields": {
-    "title": "Release files in every language",
-    "summary": "Each language in your settings now gets its own set of release files, not just the first.",
+    "title": "Blog drafts in WordPress, dev.to and Ghost",
+    "summary": "Each new target saves your post as a draft. You decide when to publish.",
     "version": "0.1.1",
     "app": "Just Shipped",
     "variant": "poster",
@@ -16,41 +16,41 @@
     {
       "template": "feature-card",
       "fields": {
-        "title": "Release files in every language",
-        "summary": "Each language in your settings now gets its own set of release files, not just the first.",
+        "title": "Blog drafts in WordPress, dev.to and Ghost",
+        "summary": "Each new target saves your post as a draft. You decide when to publish.",
         "version": "0.1.1",
         "app": "Just Shipped",
         "variant": "poster",
         "emphasis": "bold"
       },
-      "itemId": "item:pr:github:147"
+      "itemId": "item:pr:github:154"
     },
     {
       "template": "release-summary",
       "fields": {
-        "title": "Just Shipped 0.1.1",
-        "summary": "Drafts on dev.to and Ghost, roundups, and release files for every language.",
+        "title": "Just Shipped 0.1.1: more places to send drafts",
+        "summary": "WordPress, dev.to, Ghost, Google Play and the App Store, all review-first.",
         "version": "0.1.1",
         "app": "Just Shipped",
-        "item1": "Article drafts on dev.to",
-        "item2": "Outputs per language",
-        "item3": "Show roundups in the studio",
+        "item1": "Set release notes on a Google Play draft release",
+        "item2": "Blog post drafts in WordPress",
+        "item3": "Article drafts on dev.to",
         "variant": "cards",
         "emphasis": "quiet"
       },
-      "itemId": "item:pr:github:153"
+      "itemId": "item:pr:github:142"
     },
     {
       "template": "feature-card",
       "fields": {
-        "title": "Roundups for any month or quarter",
-        "summary": "One command writes a post, social posts, an email and images from your past releases.",
+        "title": "Flag sentences no change supports",
+        "summary": "Unbacked numbers and words like \"faster\" are flagged for your review. Nothing is blocked.",
         "version": "0.1.1",
         "app": "Just Shipped",
         "variant": "panel",
         "emphasis": "bold"
       },
-      "itemId": "item:pr:github:144"
+      "itemId": "item:pr:github:148"
     }
   ]
 }
