@@ -205,7 +205,7 @@ export function voiceLearnPrompt(pairs: readonly EditPair[], current: string | u
 function note(raw: string, cap: number): string | undefined {
   const text = raw
     // Control characters (terminal escapes) and bidirectional overrides become spaces.
-    .replace(/[\p{Cc}‪-‮⁦-⁩]/gu, " ")
+    .replace(/[\p{Cc}\u202A-\u202E\u2066-\u2069]/gu, " ")
     .replace(/\s+/g, " ")
     .trim()
     .replace(/^(?:[-*•]|\d+[.)])\s+/, "")

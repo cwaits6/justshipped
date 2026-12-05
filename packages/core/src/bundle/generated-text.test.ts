@@ -71,10 +71,10 @@ describe("detectEdits", () => {
     ]);
     // Unchanged since, it stays the model's.
     expect((await detectEdits(dir, rewritten)).overrides).toEqual(rewritten.overrides);
-    // A person editing it afterwards is a person's edit, with no generated text known yet.
+    // A person editing it afterwards edited the model's text: that is what the edit replaced.
     await writeFile(join(dir, "social/x.md"), "Person text.");
     expect((await detectEdits(dir, rewritten)).overrides).toEqual([
-      { kind: "text", target: "social/x.md", value: "Person text." },
+      { kind: "text", target: "social/x.md", value: "Person text.", generated: "Model text." },
     ]);
   });
 });

@@ -309,7 +309,8 @@ export async function detectEdits(
 /**
  * The override for a file whose text is now `value`. An unchanged edit keeps its override as
  * it is; a new one records the text it replaced when that is known: read just before the
- * change, else what the earlier edit by a person recorded. The model's rewrite records none.
+ * change, else the model's rewrite the person then edited, else what the earlier edit by a
+ * person recorded. The model's rewrite itself records none.
  */
 function textEdit(
   key: string,
@@ -319,7 +320,9 @@ function textEdit(
 ): TextOverride {
   if (byModel) return { kind: "text", target: key, value, by: "model" };
   if (prior !== undefined && prior.value === value) return { ...prior, target: key };
-  const generated = before ?? (prior?.by === "model" ? undefined : prior?.generated);
+  // Over the model's rewrite, the text the person changed is that rewrite: it is the "before",
+  // so the model's wording is never taken for the person's own.
+  const generated = before ?? (prior?.by === "model" ? prior.value : prior?.generated);
   return {
     kind: "text",
     target: key,

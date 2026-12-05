@@ -119,4 +119,37 @@ describe("voice profile routes", () => {
       expect(call.prompt).toContain("--- voice profile ---\n- Warm and plain.\n");
     }
   });
+
+  it("learns a person's edit of the model's rewrite against that rewrite, never the rewrite itself", async () => {
+    const MODEL_TEXT = "Pebble 1.1.0: your week, summed up.";
+    const PERSON_TEXT = "Pebble 1.1.0: see your week at once.";
+    const model = fakeModel((req) => {
+      if (req.prompt.startsWith("Propose the owner's voice profile")) return { object: REPLY };
+      return req.schema ? { object: { items: [] } } : { text: MODEL_TEXT };
+    });
+    studio = await withModel(model);
+    const base = `/api/bundles/${VERSION}`;
+    const rewrite = await studio.app.request(
+      `${base}/regenerate`,
+      json("POST", { target: "social:bluesky" }),
+    );
+    expect(rewrite.status).toBe(204);
+
+    // The model's rewrite alone gives nothing to learn from.
+    const none = await studio.app.request("/api/voice/learn", json("POST", {}));
+    expect(((await none.json()) as { edits: number }).edits).toBe(0);
+
+    const put = await studio.app.request(`${base}/files/social/bluesky.md`, {
+      method: "PUT",
+      body: PERSON_TEXT,
+    });
+    expect(put.status).toBe(204);
+    const learned = await studio.app.request("/api/voice/learn", json("POST", {}));
+    expect(((await learned.json()) as { edits: number }).edits).toBe(1);
+    const prompt = model.calls.at(-1)?.prompt ?? "";
+    const edits = /<data name="edits">\n([\s\S]*?)\n<\/data>/.exec(prompt)?.[1];
+    expect(JSON.parse(edits ?? "null")).toEqual([
+      { file: "social/bluesky.md", before: MODEL_TEXT, after: PERSON_TEXT },
+    ]);
+  });
 });
