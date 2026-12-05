@@ -14,7 +14,7 @@ const fixture = (name: string): unknown =>
 
 const TEXT = "Streak reminders nudge you before a streak ends.";
 const EDIT = "06218874530716452551";
-const ACCESS_TOKEN = "ya29.pebble-recorded-access-token";
+const ACCESS_TOKEN = "pebble-recorded-access-token";
 const target = createPlayTarget({ now: () => 1_800_000_000 });
 const settings = (extra: Record<string, unknown> = {}) =>
   target.settings.parse({ package_name: "com.example.pebble", ...extra });

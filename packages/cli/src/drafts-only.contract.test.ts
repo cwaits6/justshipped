@@ -391,7 +391,7 @@ const STORE_SERVICES: Record<string, StoreService> = {
     respond(sent) {
       const path = sent.url.pathname;
       if (path === "/token")
-        return { access_token: "ya29.pebble-test-token", token_type: "Bearer" };
+        return { access_token: "pebble-test-access-token", token_type: "Bearer" };
       if (path.endsWith("/edits")) return { id: PLAY_EDIT };
       if (path.endsWith(":commit")) return { id: PLAY_EDIT };
       if (path.includes("/tracks/")) {
