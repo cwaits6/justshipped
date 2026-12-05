@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Ctx, VideoRequest } from "@justshipped/sdk";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
-import { clipMs, ffmpegArgs, ffmpegVideo, VideoUnavailableError } from "./index";
+import { clipMs, ffmpegArgs, ffmpegProgram, ffmpegVideo, VideoUnavailableError } from "./index";
 
 const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3]);
 
@@ -132,6 +132,16 @@ describe("ffmpegArgs", () => {
         }),
       ),
     ).toThrow(/not a PNG/);
+  });
+});
+
+describe("ffmpegProgram", () => {
+  test("a bare name stays a PATH lookup; a relative path is the repository's", () => {
+    const repo = join(tmpdir(), "pebble");
+    expect(ffmpegProgram(undefined, repo)).toBe("ffmpeg");
+    expect(ffmpegProgram("ffmpeg7", repo)).toBe("ffmpeg7");
+    expect(ffmpegProgram("tools/ffmpeg", repo)).toBe(join(repo, "tools", "ffmpeg"));
+    expect(ffmpegProgram("/opt/ffmpeg/bin/ffmpeg", repo)).toBe("/opt/ffmpeg/bin/ffmpeg");
   });
 });
 

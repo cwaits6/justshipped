@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import { execFile } from "node:child_process";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { chmod, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
@@ -302,9 +302,9 @@ describe("doctor", () => {
   });
 
   it("checks ffmpeg only when clips are on, and warns without failing when it is missing", async () => {
-    const asked: (string | undefined)[] = [];
-    const ffmpeg = (path: string | undefined) => {
-      asked.push(path);
+    const asked: string[] = [];
+    const ffmpeg = (program: string) => {
+      asked.push(program);
       return Promise.resolve(false);
     };
     const off = await doctor({ probes: { ffmpeg } });
@@ -324,6 +324,35 @@ describe("doctor", () => {
       probes: { ffmpeg: () => Promise.resolve(true) },
     });
     expect(found.of("ffmpeg")[0]).toMatchObject({ status: "ok", message: "ffmpeg found" });
+  });
+
+  const posixIt = process.platform === "win32" ? it.skip : it;
+  posixIt("resolves a relative ffmpeg_path against the repository, as a run does", async () => {
+    const dir = await mkdtemp(join(repo.dir, "case-"));
+    await mkdir(join(dir, "tools"));
+    const program = join(dir, "tools", "ffmpeg");
+    await writeFile(program, "#!/bin/sh\nexit 0\n");
+    await chmod(program, 0o755);
+    await writeFile(
+      join(dir, "justshipped.config.yaml"),
+      "outputs:\n  video:\n    enabled: true\n    settings: { ffmpeg_path: tools/ffmpeg }\n",
+    );
+    // This process runs elsewhere, so only a path resolved against the repository is found.
+    expect(process.cwd()).not.toBe(dir);
+    const { ffmpeg: _probe, ...rest } = PASSING;
+    const asked: string[] = [];
+    const real = await doctor({ dir, env: { probes: rest } });
+    expect(real.of("ffmpeg")[0]).toMatchObject({ status: "ok", message: "ffmpeg found" });
+    await doctor({
+      dir,
+      probes: {
+        ffmpeg: (resolved) => {
+          asked.push(resolved);
+          return Promise.resolve(true);
+        },
+      },
+    });
+    expect(asked).toEqual([program]);
   });
 
   it("fails when the preview URL is the live site", async () => {

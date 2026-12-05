@@ -19,6 +19,7 @@ import {
 } from "@justshipped/core";
 import { DEFAULT_MODELS } from "@justshipped/plugin-model-ai-sdk";
 import { satoriRenderer } from "@justshipped/plugin-renderer-satori";
+import { ffmpegProgram } from "@justshipped/plugin-video-ffmpeg";
 import type { Config } from "@justshipped/sdk";
 import { type GetEnv, isName, isSet, NOT_A_NAME, originOfEnv } from "./env-names";
 import { type CommandResult, type GenerateEnv, messageOf } from "./generate";
@@ -46,8 +47,8 @@ export interface DoctorProbes {
   render(cwd: string): Promise<void>;
   /** Whether Playwright is installed in the project and its Chromium is on disk. */
   browser(cwd: string): Promise<boolean>;
-  /** Whether ffmpeg answers, at `path` or on `PATH`. */
-  ffmpeg(path: string | undefined): Promise<boolean>;
+  /** Whether ffmpeg answers as `program`: an absolute path, or a bare name looked up on `PATH`. */
+  ffmpeg(program: string): Promise<boolean>;
 }
 
 export interface DoctorEnv extends GenerateEnv {
@@ -86,10 +87,10 @@ const PROBES: DoctorProbes = {
       {},
     );
   },
-  ffmpeg: (path) =>
+  ffmpeg: (program) =>
     new Promise((resolve) => {
       // An argv array and no shell; the path is from the config file, never collected text.
-      execFile(path ?? "ffmpeg", ["-version"], { timeout: 10_000 }, (error) => resolve(!error));
+      execFile(program, ["-version"], { timeout: 10_000 }, (error) => resolve(!error));
     }),
   async browser(cwd) {
     const require = createRequire(join(cwd, "package.json"));
@@ -205,7 +206,8 @@ export async function doctorCommand(
     const { settings } = loaded.config.outputs.video;
     const path = typeof settings.ffmpeg_path === "string" ? settings.ffmpeg_path : undefined;
     outcomes.push(
-      (await probes.ffmpeg(path).catch(() => false))
+      // Resolved as a run resolves it: a relative path is the repository's, not this process's.
+      (await probes.ffmpeg(ffmpegProgram(path, env.cwd)).catch(() => false))
         ? { id: "ffmpeg", status: "ok", message: "ffmpeg found" }
         : {
             id: "ffmpeg",

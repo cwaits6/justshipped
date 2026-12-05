@@ -27,8 +27,12 @@ const FfmpegSettings = z.object({
 });
 export type FfmpegSettings = z.infer<typeof FfmpegSettings>;
 
-/** The program to spawn: ffmpeg runs in a temp folder, so a relative path is resolved here. */
-function programOf(path: string | undefined, cwd: string): string {
+/**
+ * The program to spawn for `ffmpeg_path`: `ffmpeg` when unset, a bare name as it is (looked up
+ * on PATH), and a relative path against the repository `cwd`, since ffmpeg itself runs in a
+ * temp folder. `doctor` uses this too, so it checks the program a run would start.
+ */
+export function ffmpegProgram(path: string | undefined, cwd: string): string {
   if (path === undefined) return "ffmpeg";
   return isAbsolute(path) || !/[\\/]/.test(path) ? path : resolve(cwd, path);
 }
@@ -47,7 +51,7 @@ export const ffmpegVideo = defineVideoPlugin({
         await writeFile(join(dir, frameName(index)), frame.png);
       }
       await runFfmpeg({
-        program: programOf(settings.ffmpeg_path, ctx.cwd),
+        program: ffmpegProgram(settings.ffmpeg_path, ctx.cwd),
         args,
         cwd: dir,
         timeoutMs: settings.timeout_ms,
