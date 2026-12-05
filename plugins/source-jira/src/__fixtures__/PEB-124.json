@@ -1,0 +1,11 @@
+{
+  "id": "10124",
+  "self": "https://pebble-example.atlassian.net/rest/api/3/issue/10124",
+  "key": "PEB-124",
+  "fields": {
+    "summary": "Reminders fire an hour late after a clock change",
+    "labels": [],
+    "issuetype": { "id": "10004", "name": "Bug", "subtask": false },
+    "description": null
+  }
+}

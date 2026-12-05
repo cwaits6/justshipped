@@ -32,7 +32,9 @@
         "@justshipped/plugin-source-gitea": "workspace:*",
         "@justshipped/plugin-source-github": "workspace:*",
         "@justshipped/plugin-source-gitlab": "workspace:*",
+        "@justshipped/plugin-source-jira": "workspace:*",
         "@justshipped/plugin-source-linear": "workspace:*",
+        "@justshipped/plugin-source-shortcut": "workspace:*",
         "@justshipped/plugin-target-app-store": "workspace:*",
         "@justshipped/plugin-target-buffer": "workspace:*",
         "@justshipped/plugin-target-devto": "workspace:*",
@@ -244,8 +246,24 @@
         "@types/picomatch": "4.0.3",
       },
     },
+    "plugins/source-jira": {
+      "name": "@justshipped/plugin-source-jira",
+      "version": "0.0.0",
+      "dependencies": {
+        "@justshipped/sdk": "workspace:*",
+        "zod": "4.6.7",
+      },
+    },
     "plugins/source-linear": {
       "name": "@justshipped/plugin-source-linear",
+      "version": "0.0.0",
+      "dependencies": {
+        "@justshipped/sdk": "workspace:*",
+        "zod": "4.6.7",
+      },
+    },
+    "plugins/source-shortcut": {
+      "name": "@justshipped/plugin-source-shortcut",
       "version": "0.0.0",
       "dependencies": {
         "@justshipped/sdk": "workspace:*",
@@ -492,7 +510,11 @@
 
     "@justshipped/plugin-source-gitlab": ["@justshipped/plugin-source-gitlab@workspace:plugins/source-gitlab"],
 
+    "@justshipped/plugin-source-jira": ["@justshipped/plugin-source-jira@workspace:plugins/source-jira"],
+
     "@justshipped/plugin-source-linear": ["@justshipped/plugin-source-linear@workspace:plugins/source-linear"],
+
+    "@justshipped/plugin-source-shortcut": ["@justshipped/plugin-source-shortcut@workspace:plugins/source-shortcut"],
 
     "@justshipped/plugin-target-app-store": ["@justshipped/plugin-target-app-store@workspace:plugins/target-app-store"],
 

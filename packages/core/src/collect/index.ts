@@ -2,6 +2,7 @@
 export { COVERED_BY_PR_RULE, type LinkedChanges, linkChanges } from "./link";
 export { sanitizeScreenshotPath, screenshotLine } from "./screenshot";
 export {
+  claimedTicketKeys,
   hiddenTicket,
   hideTickets,
   isTicket,
@@ -9,6 +10,7 @@ export {
   resolveTickets,
   TICKET_RULE,
   type TicketResolver,
+  ticketKeyCollisions,
   ticketRefs,
   ticketRefsIn,
 } from "./tickets";

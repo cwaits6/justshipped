@@ -34,12 +34,14 @@ import {
 import { classifyByRules, flagCovered, missingRuleAudiences } from "../classify/rules";
 import {
   COVERED_BY_PR_RULE,
+  claimedTicketKeys,
   hiddenTicket,
   hideTickets,
   isTicket,
   isTicketResolver,
   linkChanges,
   resolveTickets,
+  ticketKeyCollisions,
 } from "../collect";
 import { ConfigError, loadConfig } from "../config";
 import { createGitRunner, type GitRunner } from "../flow";
@@ -952,10 +954,23 @@ export async function collect(
     }
     if (isTicketResolver(plugin)) resolvers.push({ plugin, settings: parsed.data });
   }
+  // A key two trackers claim (a Linear team and a Jira project both `PEB`) is looked up in neither.
+  const collisions = ticketKeyCollisions(
+    resolvers.map(({ plugin, settings }) => ({
+      id: plugin.id,
+      keys: isTicketResolver(plugin) ? claimedTicketKeys(plugin, settings) : [],
+    })),
+  );
+  for (const [key, ids] of collisions) {
+    ctx.logger.warn(
+      `Ticket key ${key} is set for ${ids.map((id) => `"${id}"`).join(" and ")}, so its references are looked up in neither.`,
+    );
+  }
+  const skipKeys = new Set(collisions.keys());
   for (const { plugin, settings } of resolvers) {
     if (!isTicketResolver(plugin)) continue;
     try {
-      changes.push(...(await resolveTickets(plugin, ctx, changes, settings)));
+      changes.push(...(await resolveTickets(plugin, ctx, changes, settings, skipKeys)));
     } catch (error) {
       throw new SourceError(
         `Source "${plugin.id}" could not look up tickets: ${messageOf(error)}`,

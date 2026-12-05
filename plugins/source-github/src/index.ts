@@ -4,6 +4,7 @@ import picomatch from "picomatch";
 import { z } from "zod";
 import { fetchCommitPulls, type GitHubClient, type PullRequest } from "./api";
 import { type Commit, readCommits } from "./git-log";
+import { ticketRefs as issueRefs, mapLimit, resolveTickets } from "./issues";
 import { closingIssues, parseTitle, ticketRefs } from "./text";
 
 const GitHubSourceSettings = z.object({
@@ -28,11 +29,21 @@ const GitHubSourceSettings = z.object({
    * looked up, and each pull request keeps only matching paths (monorepos).
    */
   paths: z.array(z.string()).default([]),
+  /**
+   * Other repositories (`owner/name`) whose issues may be named as `owner/name#12`. Issues of
+   * `repo` itself are always looked up.
+   */
+  issue_repos: z.array(z.string().regex(/^[\w.-]+\/[\w.-]+$/, "Expected owner/name")).default([]),
+  /** The most issues looked up in one run; references past it are skipped with a warning. */
+  max_tickets: z.number().int().min(1).max(500).default(50),
 });
 
 const CONCURRENCY = 5;
 
-/** Collects the pull requests merged in a release, linked to their commits and closing issues. */
+/**
+ * Collects the pull requests merged in a release, linked to their commits and closing issues,
+ * and resolves the issues (not pull requests) that changes name as `#12` or `owner/name#12`.
+ */
 export const githubSource = defineSourcePlugin({
   id: "github",
   kind: "source",
@@ -57,6 +68,8 @@ export const githubSource = defineSourcePlugin({
     );
     return changes;
   },
+  resolveTickets,
+  ticketRefs: issueRefs,
 });
 
 function filterCommits(commits: readonly Commit[], pathGlobs: readonly string[]): Commit[] {
@@ -109,28 +122,4 @@ function toChange(pull: PullRequest, commits: readonly Commit[]): CollectedChang
   if (parsed.type !== undefined) change.type = parsed.type;
   if (parsed.scope !== undefined) change.scope = parsed.scope;
   return change;
-}
-
-/** Maps in order with at most `limit` calls in flight; stops starting new ones after a failure. */
-async function mapLimit<T, R>(
-  items: readonly T[],
-  limit: number,
-  fn: (item: T) => Promise<R>,
-): Promise<R[]> {
-  const results = new Array<R>(items.length);
-  let next = 0;
-  let failed = false;
-  const worker = async () => {
-    while (!failed && next < items.length) {
-      const index = next++;
-      try {
-        results[index] = await fn(items[index] as T);
-      } catch (error) {
-        failed = true;
-        throw error;
-      }
-    }
-  };
-  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker));
-  return results;
 }

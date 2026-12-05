@@ -237,6 +237,8 @@ describe("githubSource", () => {
       token_env: "GITHUB_TOKEN",
       api_url: "https://api.github.com",
       paths: [],
+      issue_repos: [],
+      max_tickets: 50,
     });
   });
 
