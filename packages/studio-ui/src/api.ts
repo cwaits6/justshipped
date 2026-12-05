@@ -237,6 +237,40 @@ export function publish(version: string, targetId: string): Promise<PublishResul
   return json(bundlePath(version, `/targets/${segment(targetId)}/publish`), send("POST"));
 }
 
+/** One post's numbers, as the scheduler counted them. */
+export interface PostNumbers {
+  channel: string;
+  postId: string;
+  url?: string;
+  at?: string;
+  impressions?: number;
+  likes?: number;
+  reposts?: number;
+  replies?: number;
+  clicks?: number;
+}
+
+export interface Engagement {
+  /** The last numbers read, or `null` when none were. */
+  engagement: {
+    readAt: string;
+    targets: Record<string, { readAt: string; posts: PostNumbers[] }>;
+  } | null;
+  /** The places that made posts for this release and can say how they did. */
+  readers: string[];
+  /** After a refresh: why a place could not be read. */
+  notes?: string[];
+}
+
+export function getEngagement(version: string): Promise<Engagement> {
+  return json(bundlePath(version, "/engagement"));
+}
+
+/** Reads the numbers again from the schedulers. Read-only: nothing is posted or changed. */
+export function refreshEngagement(version: string): Promise<Engagement> {
+  return json(bundlePath(version, "/engagement"), send("POST"));
+}
+
 export function push(version: string): Promise<PushResult> {
   return json(bundlePath(version, "/push"), send("POST"));
 }

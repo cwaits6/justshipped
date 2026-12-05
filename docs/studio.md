@@ -47,6 +47,10 @@ In the **Share…** box on the launch kit, **Push to release** commits the bundl
 
 The studio runs the same targets as `justshipped publish` and records what they made in the same `published.json`, so a draft made in one place is updated, not duplicated, by the other. Scheduler targets only ever create drafts.
 
+## How the posts did
+
+Once a person has posted a draft, the launch kit shows its numbers (views, likes, shares, replies, clicks) on the piece's card, with a link to the post, and a line adding them up for the release. **Refresh numbers** asks the schedulers again: it only reads the posts recorded in `published.json`, and keeps the numbers in `engagement.json` on this machine. See "How the posts did" in [Targets](targets.md).
+
 ## Reaching it from another computer
 
 By default the studio listens on `127.0.0.1`, this computer only. To listen elsewhere, pass `--host` with the address other computers will type to reach this one, and set a password; without the password it does not start:

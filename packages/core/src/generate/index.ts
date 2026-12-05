@@ -27,6 +27,26 @@ export {
 } from "./branch-read";
 export { type ChangelogInput, renderChangelog, SECTION_HEADINGS } from "./changelog";
 export { type FindCommentOptions, findComment } from "./comment-read";
+export {
+  cleanPost,
+  ENGAGEMENT_JSON,
+  type EngagementEntry,
+  type EngagementFile,
+  type EngagementOutcome,
+  type EngagementPost,
+  type EngagementTargets,
+  engagementLessons,
+  engagementText,
+  MAX_ENGAGEMENT_POSTS,
+  METRIC_KEYS,
+  type MetricKey,
+  ownPosts,
+  parseEngagement,
+  type RefreshEngagementOptions,
+  readEngagement,
+  refreshEngagement,
+  writeEngagement,
+} from "./engagement";
 export { MissingCredentialsError, SourceError, TargetError } from "./errors";
 export { readEvent, repoOf } from "./event";
 export { FEED_LENGTH, type FeedOptions, feedEntries } from "./feed";

@@ -4,6 +4,7 @@ import { ExitCode } from "@justshipped/core";
 import pkg from "../package.json" with { type: "json" };
 import { brandCommand } from "./brand";
 import { doctorCommand } from "./doctor";
+import { engagementCommand } from "./engagement";
 import { previewCommand, shipCommand } from "./flow";
 import { type CommandResult, type GenerateEnv, generateCommand } from "./generate";
 import { initCommand } from "./init";
@@ -34,6 +35,7 @@ const COMMANDS = [
   ["preview", "Show a release PR its notes: bundle branch and comment"],
   ["ship", "Write the Release body from the bundle and attach its zip"],
   ["publish [bundle]", "Send a bundle to its targets (drafts only)"],
+  ["engagement [bundle]", "Read how the posts did, from the schedulers"],
   ["voice learn", "Propose a voice profile from your edits"],
   ["plugins", "List plugins and check their settings"],
   ["doctor", "Check git, config, keys, and browser"],
@@ -51,6 +53,7 @@ const BUILT: Partial<
   preview: previewCommand,
   ship: shipCommand,
   publish: publishCommand,
+  engagement: engagementCommand,
   init: initCommand,
   brand: brandCommand,
   doctor: doctorCommand,

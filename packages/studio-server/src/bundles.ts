@@ -7,6 +7,7 @@ import {
   assertNoSecrets,
   bundleFolderName,
   detectEdits,
+  ENGAGEMENT_JSON,
   PUBLISHED_JSON,
   type PublishedTargets,
   publishedText,
@@ -159,7 +160,8 @@ export function bytesHoldSecret(bytes: Uint8Array): boolean {
 export async function textFiles(dir: string): Promise<Record<string, string>> {
   const files = new Map<string, string>();
   await walk(dir, "", async (key, path) => {
-    if (key === PUBLISHED_JSON) return;
+    // Records read through their own routes, not text a person edits.
+    if (key === PUBLISHED_JSON || key === ENGAGEMENT_JSON) return;
     for (const manifest of [RELEASE_JSON, ROUNDUP_JSON]) {
       if (key === manifest || key.startsWith(`.${manifest}.`)) return;
     }

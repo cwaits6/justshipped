@@ -119,6 +119,24 @@ interface TargetPlugin<S> extends PluginBase<S> {
     bundle: { dir: string },
     settings: z.infer<S>,
   ): Promise<{ links: { label: string; url: string }[]; ids: Record<string, string> }>;
+  /** Optional, for a scheduler: how the posts it made did. Read-only. */
+  metrics?(
+    ctx: Ctx,
+    request: { posts: { channel: string; postId: string }[] },
+    settings: z.infer<S>,
+  ): Promise<
+    {
+      channel: string;
+      postId: string;
+      url?: string;
+      at?: string;
+      impressions?: number;
+      likes?: number;
+      reposts?: number;
+      replies?: number;
+      clicks?: number;
+    }[]
+  >;
 }
 ```
 
@@ -132,6 +150,7 @@ Rules every plugin follows:
 - **Collected text is untrusted.** Never execute it or build a command or path from it.
 - **`plan` sends nothing that changes anything.** It only says what `publish` would do.
 - **`publish` is idempotent.** Running it twice for the same app and version updates what the first run made. Return the ids of what you made: they are saved in `published.json` and merged into your settings under `existing` on the next run, when your settings schema has that key. When `publish` makes something and then fails (a draft created, its content refused), throw `PartlyPublishedError` from `@justshipped/sdk` with what it made (`{ links, ids }`): those ids are recorded in `published.json` all the same, added to the earlier ones, before the failure is reported, so the next run updates that draft instead of making another.
+- **`metrics` only reads, and only the posts it is asked about.** `justshipped engagement` and the studio ask it about the ids the target recorded in `published.json`, nothing else; an answer about another post is dropped. Send GET requests only (a GraphQL API's read query is the one exception), never a write. Return numbers only: no reply or comment text, names, followers or audience details. Leave out a post that has no numbers yet. With no key, warn once and return none; an error names the status and the env var, never a key or a response body.
 
 ## A worked target in TypeScript
 

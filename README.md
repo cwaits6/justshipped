@@ -88,6 +88,7 @@ A run with no config writes `release.json` and `changelog.md`; the rest is turne
 | `justshipped preview` | In CI, on a release pull request: bundle branch and preview comment |
 | `justshipped ship` | In CI, when the release is published: Release body, zip, drafts |
 | `justshipped publish [bundle]` | Send a bundle to its targets, drafts only |
+| `justshipped engagement [bundle]` | Read how the posts did from the schedulers, numbers only |
 | `justshipped plugins` | List plugins and check their settings |
 | `justshipped doctor` | Check git, the config, keys, and the optional browser |
 

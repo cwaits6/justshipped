@@ -27,6 +27,13 @@ const RELEASE_JSON = "release.json";
  * record, not part of the bundle, so a copy made before the targets run leaves it out.
  */
 const PUBLISHED_JSON = "published.json";
+/**
+ * How the posts did, read back from the schedulers (`justshipped engagement`): the owner's own
+ * numbers, kept in the bundle folder and never handed to a target.
+ */
+const ENGAGEMENT_JSON = "engagement.json";
+/** The names `engagement.json` and `published.json` are written through before a rename. */
+const OWN_TEMP_FILE = /^(?:published|engagement)\.json\..*\.tmp$/;
 /** The names `writeBundle` gives its `release.json` temp files. */
 const TEMP_FILE = /^\.release\.json\..*\.tmp$/;
 
@@ -109,7 +116,7 @@ export function targetSeesInternal(
 
 /**
  * Runs `use` with a private copy of the bundle in `dir` that a public place may be given:
- * every file but those under `internal/` and `published.json` (hard-linked where it can be,
+ * every file but those under `internal/`, `published.json` and `engagement.json` (hard-linked where it can be,
  * else copied), and `publicRelease` as its `release.json`. The copy
  * is removed afterwards, whatever happens. A symlink anywhere in the bundle is refused, as the
  * zip refuses one: it could carry a file from outside the bundle.
@@ -181,7 +188,11 @@ async function publicFiles(root: string, prefix = ""): Promise<string[]> {
     if (entry.isDirectory()) {
       found.push(...(await publicFiles(root, rel)));
     } else if (entry.isFile()) {
-      const own = entry.name === RELEASE_JSON || entry.name === PUBLISHED_JSON;
+      const own =
+        entry.name === RELEASE_JSON ||
+        entry.name === PUBLISHED_JSON ||
+        entry.name === ENGAGEMENT_JSON ||
+        OWN_TEMP_FILE.test(entry.name);
       if (prefix === "" && (own || TEMP_FILE.test(entry.name))) continue;
       found.push(rel);
     }

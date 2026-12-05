@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import { basename, extname } from "node:path";
-import { type Ctx, defineTargetPlugin } from "@justshipped/sdk";
+import { type Ctx, defineTargetPlugin, type PostMetrics } from "@justshipped/sdk";
 import { z } from "zod";
 import { readBundleFile, readSocialPosts } from "./bundle";
 import { discard, fetchWithRetry, realSleep, type Sleep } from "./retry";
@@ -204,7 +204,102 @@ export function createPostizTarget(options: PostizTargetOptions = {}) {
       // Postiz documents no address for a single post, so there is nothing to link to.
       return { links: [], ids };
     },
+
+    async metrics(ctx, request, settings) {
+      if (request.posts.length === 0) return [];
+      const key = ctx.env(settings.api_key_env);
+      if (key === undefined || key === "") {
+        ctx.logger.warn(`Postiz: set ${settings.api_key_env} to read how posts did`);
+        return [];
+      }
+      const answers: PostMetrics[] = [];
+      for (const { channel, postId } of request.posts) {
+        // Only an id shaped like the ones Postiz gives goes into a path.
+        if (!/^[A-Za-z0-9][A-Za-z0-9_-]{0,99}$/.test(postId)) continue;
+        const path = `/analytics/post/${encodeURIComponent(postId)}?date=${ANALYTICS_DAYS}`;
+        const url = `${apiBase(settings.host)}${path}`;
+        const response = await fetchWithRetry(ctx, sleep, "Postiz", url, {
+          method: "GET",
+          headers: { authorization: key },
+        });
+        // A post that is gone, or not published yet, has nothing to count.
+        if (response.status === 404 || response.status === 400) {
+          await discard(response);
+          continue;
+        }
+        if (response.status === 401 || response.status === 403) {
+          await discard(response);
+          throw new Error(
+            `Postiz answered ${response.status}: check the key in ${settings.api_key_env}`,
+          );
+        }
+        if (!response.ok) {
+          await discard(response);
+          throw new Error(`Postiz answered ${response.status} when asked how posts did`);
+        }
+        const parsed = AnalyticsData.safeParse(await response.json().catch(() => null));
+        if (!parsed.success)
+          throw new Error("Postiz answered how posts did with an unexpected body");
+        const numbers: Numbers = {};
+        for (const series of parsed.data) {
+          const name = metricOf(series.label);
+          const value = name === undefined ? undefined : totalOf(series);
+          if (name === undefined || value === undefined) continue;
+          // The first series for a number counts: "Views" beside "Impressions" is not added.
+          numbers[name] ??= value;
+        }
+        if (Object.keys(numbers).length > 0) answers.push({ channel, postId, ...numbers });
+      }
+      return answers;
+    },
   });
+}
+
+/** The days of numbers Postiz is asked for: it documents 7, 30 and 90. */
+const ANALYTICS_DAYS = 90;
+
+type Numbers = Pick<PostMetrics, "impressions" | "likes" | "reposts" | "replies" | "clicks">;
+
+const NumberText = z.union([z.number(), z.string()]).transform((value) => Number(value));
+/**
+ * Postiz answers each number as a series under a label, such as "Likes". Only the label, the
+ * series' totals and how they add up are read; the labels are matched to numbers below.
+ */
+const AnalyticsData = z.array(
+  z.object({
+    label: z.string(),
+    data: z.array(z.object({ total: NumberText })).default([]),
+    total: NumberText.optional(),
+    aggregation: z.string().optional(),
+  }),
+);
+
+/**
+ * Postiz names each series for a person ("Impressions", "Likes", ...), differently per network,
+ * and documents no fixed list, so the label is matched by its words. One that matches none is
+ * left out.
+ */
+function metricOf(label: string): keyof Numbers | undefined {
+  const words = label.toLowerCase();
+  if (/\b(impressions?|views?)\b/.test(words)) return "impressions";
+  if (/\b(likes?|reactions?|favou?rites?)\b/.test(words)) return "likes";
+  if (/\b(reposts?|retweets?|shares?|reblogs?|boosts?)\b/.test(words)) return "reposts";
+  if (/\b(replies|reply|comments?)\b/.test(words)) return "replies";
+  if (/\bclicks?\b/.test(words)) return "clicks";
+  return undefined;
+}
+
+/** A series' total: the one Postiz gives, else its last day for a running count, else the sum. */
+function totalOf(series: z.infer<typeof AnalyticsData>[number]): number | undefined {
+  const finite = (value: number | undefined) =>
+    value !== undefined && Number.isFinite(value) && value >= 0 ? value : undefined;
+  const given = finite(series.total);
+  if (given !== undefined) return given;
+  const days = series.data.map((day) => finite(day.total)).filter((v) => v !== undefined);
+  if (days.length === 0) return undefined;
+  if (series.aggregation === "latest") return days[days.length - 1];
+  if (series.aggregation === "average") return undefined;
+  return days.reduce((sum, value) => sum + value, 0);
 }
 
 /** Creates one Postiz draft per mapped channel from a bundle's social posts. Drafts only. */

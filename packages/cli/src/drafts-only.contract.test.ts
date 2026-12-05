@@ -1407,6 +1407,150 @@ describe("the drafts-only contract", () => {
   });
 });
 
+/**
+ * Schedulers whose service documents no per-post numbers for posts made through its API; each
+ * says so in `docs/schedulers.md`. A scheduler with `metrics` must have a recorded answer.
+ */
+const NO_METRICS = new Set(["publer", "typefully"]);
+
+/** What each service answers a read of a post's numbers, as its docs show it. */
+const METRICS_ANSWERS: Record<string, (sent: Sent) => unknown> = {
+  buffer: (sent) => ({
+    data: {
+      post: {
+        id: at(sent.body, "variables", "input", "id"),
+        status: "sent",
+        sentAt: "2026-12-01T15:00:00Z",
+        externalLink: "https://x.com/pebble/status/1",
+        metrics: [{ type: "reactions", value: 3, unit: "count" }],
+      },
+    },
+  }),
+  mixpost: (sent) =>
+    sent.url.pathname.endsWith("/analytics")
+      ? { summary: { totals: { views: 10, likes: 3 } } }
+      : { status: "published", published_at: "2026-12-01 15:00:00", accounts: [] },
+  postiz: () => [{ label: "Likes", data: [{ total: "3", date: "2026-12-01" }] }],
+};
+
+/**
+ * Every way a read of the numbers could write, or reach past the target's own posts: any
+ * method but GET (Buffer's GraphQL read is a POST carrying one fixed `query`, never a
+ * mutation, whose only variable is the post id), another origin, a body on a GET, or a request
+ * that names no post it was asked about.
+ */
+function metricsViolations(
+  id: string,
+  service: Service,
+  requests: readonly Sent[],
+  asked: readonly string[],
+): string[] {
+  const found: string[] = [];
+  for (const sent of requests) {
+    const name = `${sent.method} ${sent.url.pathname}`;
+    if (sent.url.origin !== service.origin) found.push(`${name}: sent to ${sent.url.origin}`);
+    if (id === "buffer" && sent.method === "POST") {
+      const query = String(at(sent.body, "query"));
+      if (!/^query \w+\(\$input: PostInput!\) \{\s*post\(input: \$input\)/.test(query)) {
+        found.push(`${name}: not the post query`);
+      }
+      if (/\bmutation\b/.test(query)) found.push(`${name}: a mutation`);
+      const input = at(sent.body, "variables", "input");
+      if (Object.keys((input as object) ?? {}).join() !== "id") found.push(`${name}: not by id`);
+      if (!asked.includes(String(at(input, "id"))))
+        found.push(`${name}: a post it was not asked about`);
+      continue;
+    }
+    if (sent.method !== "GET") found.push(`${name}: a write`);
+    if (sent.body !== undefined) found.push(`${name}: a body`);
+    if (!asked.some((postId) => sent.url.pathname.split("/").includes(postId))) {
+      found.push(`${name}: a post it was not asked about`);
+    }
+    for (const key of sent.url.searchParams.keys()) {
+      if (key !== "date") found.push(`${name}: the query key ${key}`);
+    }
+  }
+  return found;
+}
+
+describe("the engagement-read contract", () => {
+  it("every scheduler either reads numbers or is named as one that cannot", () => {
+    for (const target of schedulers) {
+      const reads = typeof target.metrics === "function";
+      expect([target.id, reads]).toEqual([target.id, !NO_METRICS.has(target.id)]);
+      if (reads) expect(Object.hasOwn(METRICS_ANSWERS, target.id)).toBe(true);
+    }
+  });
+
+  describe.each(
+    schedulers
+      .filter((target) => typeof target.metrics === "function")
+      .map((target) => [target.id, target] as const),
+  )("%s", (id, target) => {
+    const service = SERVICES[id] as Service;
+    const answer = METRICS_ANSWERS[id] as (sent: Sent) => unknown;
+
+    it("reads only its own posts, with no write", async () => {
+      const { ctx, requests } = record({ ...service, respond: (sent) => answer(sent) });
+      const posts = CHANNELS.map((channel) => ({ channel, postId: `own-${channel}` }));
+      const settings = target.settings.parse(service.settings);
+      const read = await target.metrics?.(ctx, { posts }, settings);
+      expect(requests.length).toBeGreaterThan(0);
+      expect(
+        metricsViolations(
+          id,
+          service,
+          requests,
+          posts.map((post) => post.postId),
+        ),
+      ).toEqual([]);
+      for (const post of read ?? []) {
+        expect(posts).toContainEqual({ channel: post.channel, postId: post.postId });
+        for (const [key, value] of Object.entries(post)) {
+          if (["channel", "postId", "url", "at"].includes(key)) continue;
+          expect([key, typeof value]).toEqual([key, "number"]);
+        }
+      }
+    });
+  });
+
+  it("fails a read that writes, reaches elsewhere, or names another post", () => {
+    const sent = (method: string, url: string, body?: unknown): Sent => ({
+      method,
+      url: new URL(url),
+      body,
+    });
+    const mixpost = SERVICES.mixpost as Service;
+    const root = "https://mixpost.pebble.example.com/mixpost/api/ws1/posts";
+    expect(
+      metricsViolations("mixpost", mixpost, [sent("GET", `${root}/own-x`)], ["own-x"]),
+    ).toEqual([]);
+    for (const bad of [
+      sent("PUT", `${root}/own-x`, {}),
+      sent("DELETE", `${root}/own-x`),
+      sent("GET", `${root}/someone-else`),
+      sent("GET", `${root}`),
+      sent("GET", "https://pebble.example.com/mixpost/api/ws1/posts/own-x"),
+    ]) {
+      expect(metricsViolations("mixpost", mixpost, [bad], ["own-x"])).not.toEqual([]);
+    }
+    const buffer = SERVICES.buffer as Service;
+    const read = (query: string, id: string) =>
+      sent("POST", "https://api.buffer.com", { query, variables: { input: { id } } });
+    const query = "query PostMetrics($input: PostInput!) {\n  post(input: $input) { id }\n}";
+    expect(metricsViolations("buffer", buffer, [read(query, "own-x")], ["own-x"])).toEqual([]);
+    expect(metricsViolations("buffer", buffer, [read(query, "other")], ["own-x"])).not.toEqual([]);
+    expect(
+      metricsViolations(
+        "buffer",
+        buffer,
+        [read("mutation M($input: EditPostInput!) { editPost(input: $input) { id } }", "own-x")],
+        ["own-x"],
+      ),
+    ).not.toEqual([]);
+  });
+});
+
 describe("the store-version contract", () => {
   let storeDir: string;
   let env: Record<string, string>;

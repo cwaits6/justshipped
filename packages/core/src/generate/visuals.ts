@@ -107,6 +107,8 @@ export interface PlanVisualsInput {
   backdrops?: boolean | undefined;
   /** The owner's checked voice profile, for the art director. */
   voiceProfile?: string | undefined;
+  /** How earlier posts did (`outputs.learn_from_engagement`), for the art director. */
+  pastPosts?: string | undefined;
   cwd: string;
   warn: (message: string) => void;
 }
@@ -373,6 +375,7 @@ async function designsFor(
       tone: config.voice.tone,
       bannedWords: config.voice.banned_words,
       ...(input.voiceProfile === undefined ? {} : { profile: input.voiceProfile }),
+      ...(input.pastPosts === undefined ? {} : { pastPosts: input.pastPosts }),
     },
     check: {
       bannedWords: config.voice.banned_words,

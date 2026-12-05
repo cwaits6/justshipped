@@ -1,0 +1,302 @@
+// SPDX-License-Identifier: Apache-2.0
+import { mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { Config, type Ctx, defineTargetPlugin, type ReleaseBundle } from "@justshipped/sdk";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { z } from "zod";
+import { writeBundle } from "../bundle";
+import { withPublicBundle } from "../bundle/internal";
+import { pastPostsSection, voiceSection } from "../write/prompts";
+import {
+  cleanPost,
+  ENGAGEMENT_JSON,
+  engagementLessons,
+  ownPosts,
+  parseEngagement,
+  refreshEngagement,
+  writeEngagement,
+} from "./engagement";
+import { publishedText } from "./publish";
+
+const NOW = new Date("2026-12-05T12:00:00.000Z");
+
+function release(version: string, generatedAt: string): ReleaseBundle {
+  return {
+    schemaVersion: 1,
+    app: "Pebble",
+    version,
+    prerelease: false,
+    languages: ["en"],
+    range: { from: null, to: `v${version}` },
+    generatedAt,
+    generator: { name: "justshipped", version: "0.0.0" },
+    model: null,
+    changes: [],
+    items: [],
+    genericLine: null,
+    securityLine: null,
+    outputs: {
+      changelog: { path: "changelog.md" },
+      social: [
+        { channel: "x", path: "social/x.md", images: ["images/x.png"] },
+        { channel: "linkedin", path: "social/linkedin.md", images: [] },
+      ],
+      images: [],
+    },
+    fileHashes: {},
+    overrides: [],
+  };
+}
+
+let root: string;
+beforeEach(async () => {
+  root = await mkdtemp(join(tmpdir(), "justshipped-engagement-core-"));
+});
+afterEach(async () => {
+  await rm(root, { recursive: true, force: true });
+});
+
+async function bundleAt(version: string, generatedAt = "2026-12-01T12:00:00.000Z") {
+  const dir = join(root, version);
+  await writeBundle(dir, release(version, generatedAt), {
+    "changelog.md": "## New\n",
+    "social/x.md": "Short post.\n",
+    "social/linkedin.md": `${"A longer post about streaks. ".repeat(6)}\n`,
+    "images/x.json": JSON.stringify({ template: "feature-card", fields: {} }),
+  });
+  return dir;
+}
+
+function silentCtx(warnings: string[] = []): Ctx {
+  return {
+    cwd: root,
+    fetch: (() => Promise.reject(new Error("no network"))) as typeof fetch,
+    env: () => undefined,
+    signal: new AbortController().signal,
+    logger: { debug() {}, info() {}, warn: (m) => void warnings.push(m), error() {} },
+  };
+}
+
+describe("cleaning what a target answers", () => {
+  it("keeps whole numbers, an https address and a time, and nothing else", () => {
+    expect(
+      cleanPost({
+        channel: "x",
+        postId: "p1",
+        url: "https://x.com/pebble/status/1#top",
+        at: "2026-12-01T15:00:00Z",
+        impressions: 12.6,
+        likes: -1,
+        reposts: Number.NaN,
+        replies: "3",
+        clicks: 4,
+        comments: [{ author: "someone", text: "hi" }],
+        followers: 1000,
+      }),
+    ).toEqual({
+      channel: "x",
+      postId: "p1",
+      url: "https://x.com/pebble/status/1",
+      at: "2026-12-01T15:00:00.000Z",
+      impressions: 13,
+      clicks: 4,
+    });
+    expect(cleanPost({ channel: "x", postId: "p1", url: "http://x.com/1" })).toEqual({
+      channel: "x",
+      postId: "p1",
+    });
+    expect(cleanPost({ channel: "x", postId: "p1", url: "https://u:p@x.com/1" })).toEqual({
+      channel: "x",
+      postId: "p1",
+    });
+    expect(cleanPost({ channel: "x\u0000", postId: "p1" })).toBeUndefined();
+  });
+
+  it("keeps only the posts that were asked about, once each", () => {
+    const asked = [{ channel: "x", postId: "p1" }];
+    expect(
+      ownPosts(
+        [
+          { channel: "x", postId: "p1", likes: 2 },
+          { channel: "x", postId: "p1", likes: 99 },
+          { channel: "x", postId: "someone-else", likes: 5 },
+          { channel: "linkedin", postId: "p1", likes: 5 },
+        ],
+        asked,
+      ),
+    ).toEqual([{ channel: "x", postId: "p1", likes: 2 }]);
+    expect(ownPosts("not a list", asked)).toEqual([]);
+  });
+
+  it("reads a file back cleaned, and refuses one that is not", () => {
+    expect(parseEngagement("{")).toBeUndefined();
+    expect(parseEngagement(JSON.stringify({ schemaVersion: 2, targets: {} }))).toBeUndefined();
+    const file = parseEngagement(
+      JSON.stringify({
+        schemaVersion: 1,
+        readAt: "2026-12-05T12:00:00.000Z",
+        targets: {
+          buffer: {
+            readAt: "2026-12-05T12:00:00.000Z",
+            posts: [{ channel: "x", postId: "b1", likes: 3, note: "hi" }],
+          },
+        },
+      }),
+    );
+    expect(file?.targets.buffer?.posts).toEqual([{ channel: "x", postId: "b1", likes: 3 }]);
+  });
+});
+
+describe("refreshEngagement", () => {
+  function counting() {
+    const asked: unknown[] = [];
+    const plugin = defineTargetPlugin({
+      id: "pebble-drafts",
+      kind: "target",
+      version: "0.0.0",
+      settings: z.object({ existing: z.record(z.string(), z.string()).default({}) }),
+      capabilities: { drafts: true, approval: false, media: "none", channels: [] },
+      async plan() {
+        return { summary: "", actions: [] };
+      },
+      async publish() {
+        return { links: [], ids: {} };
+      },
+      async metrics(_ctx, request) {
+        asked.push(request.posts.map((post) => post.postId));
+        return request.posts.map((post) => ({ ...post, likes: 1 }));
+      },
+    });
+    return { plugin, asked };
+  }
+
+  it("asks each target about its recorded posts only, up to the cap, and writes the file", async () => {
+    const dir = await bundleAt("1.0.0");
+    await writeFile(
+      join(dir, "published.json"),
+      publishedText({
+        a: { publishedAt: "", links: [], ids: { x: "a1", linkedin: "a2" } },
+        b: { publishedAt: "", links: [], ids: { x: "b1" } },
+      }),
+    );
+    const { plugin, asked } = counting();
+    const warnings: string[] = [];
+    const { file, outcomes } = await refreshEngagement({
+      dir,
+      config: Config.parse({
+        app: { name: "Pebble" },
+        targets: [
+          { plugin: "pebble-drafts", id: "a" },
+          { plugin: "pebble-drafts", id: "b" },
+        ],
+      }),
+      configFile: "justshipped.config.yaml",
+      targets: [plugin],
+      ctx: silentCtx(warnings),
+      now: () => NOW,
+      maxPosts: 2,
+    });
+    expect(asked).toEqual([["a1", "a2"]]);
+    expect(outcomes.map((outcome) => [outcome.id, outcome.asked, outcome.skipped])).toEqual([
+      ["a", 2, undefined],
+      ["b", 0, "the limit of 2 posts per refresh was reached"],
+    ]);
+    expect(warnings).toEqual(["1 post(s) were not asked about: a refresh reads at most 2."]);
+    expect(file.targets.a?.posts).toHaveLength(2);
+    expect(JSON.parse(await readFile(join(dir, ENGAGEMENT_JSON), "utf8"))).toEqual(file);
+  });
+
+  it("reports a failing target and keeps what an earlier refresh read", async () => {
+    const dir = await bundleAt("1.0.0");
+    await writeFile(
+      join(dir, "published.json"),
+      publishedText({ a: { publishedAt: "", links: [], ids: { x: "a1" } } }),
+    );
+    await writeEngagement(dir, {
+      schemaVersion: 1,
+      readAt: "2026-12-01T00:00:00.000Z",
+      targets: {
+        a: {
+          readAt: "2026-12-01T00:00:00.000Z",
+          posts: [{ channel: "x", postId: "a1", likes: 7 }],
+        },
+      },
+    });
+    const failing = defineTargetPlugin({
+      ...counting().plugin,
+      async metrics() {
+        throw new Error("Pebble answered 401 (check the token in PEBBLE_TOKEN)");
+      },
+    });
+    const warnings: string[] = [];
+    const { file } = await refreshEngagement({
+      dir,
+      config: Config.parse({
+        app: { name: "Pebble" },
+        targets: [{ plugin: "pebble-drafts", id: "a" }],
+      }),
+      configFile: "config",
+      targets: [failing],
+      ctx: silentCtx(warnings),
+      now: () => NOW,
+    });
+    expect(warnings).toEqual([
+      'Target "a": engagement not read; it failed: Pebble answered 401 (check the token in PEBBLE_TOKEN)',
+    ]);
+    expect(file.targets.a?.posts).toEqual([{ channel: "x", postId: "a1", likes: 7 }]);
+  });
+
+  it("never hands engagement.json to a target", async () => {
+    const dir = await bundleAt("1.0.0");
+    await writeEngagement(dir, { schemaVersion: 1, readAt: "", targets: {} });
+    await withPublicBundle(dir, async (copy) => {
+      expect(await readdir(copy)).not.toContain(ENGAGEMENT_JSON);
+    });
+  });
+});
+
+describe("learning from earlier posts", () => {
+  it("sums up earlier releases by channel, template and length, as numbers only", async () => {
+    const older = await bundleAt("1.0.0", "2026-11-01T12:00:00.000Z");
+    const current = await bundleAt("1.1.0", "2026-12-01T12:00:00.000Z");
+    await writeEngagement(older, {
+      schemaVersion: 1,
+      readAt: "",
+      targets: {
+        buffer: {
+          readAt: "",
+          posts: [
+            { channel: "x", postId: "b1", impressions: 1000, likes: 40 },
+            { channel: "linkedin", postId: "b2", impressions: 300, likes: 4 },
+          ],
+        },
+      },
+    });
+    // The bundle being written is never its own lesson.
+    await writeEngagement(current, {
+      schemaVersion: 1,
+      readAt: "",
+      targets: { buffer: { readAt: "", posts: [{ channel: "x", postId: "b3", likes: 1 }] } },
+    });
+    const summary = await engagementLessons(root, current);
+    expect(summary).toBe(
+      [
+        "From 1 earlier release(s), as the schedulers counted them:",
+        "- channel linkedin: 1 post(s), about 173 characters, impressions 300, likes 4 (averages)",
+        "- channel x: 1 post(s), about 11 characters, impressions 1000, likes 40 (averages)",
+        "- image template feature-card: 1 post(s), about 11 characters, impressions 1000, likes 40 (averages)",
+      ].join("\n"),
+    );
+    expect(await engagementLessons(join(root, "missing"), current)).toBeUndefined();
+  });
+
+  it("reaches a prompt only when given", () => {
+    const voice = { rules: [], glossary: {}, bannedWords: [], examples: [] };
+    expect(voiceSection(voice, 280)).not.toContain("past posts");
+    expect(pastPostsSection(undefined)).toEqual([]);
+    expect(voiceSection({ ...voice, pastPosts: "- channel x: 1 post(s)" }, 280)).toContain(
+      "--- past posts ---\n- channel x: 1 post(s)\n--- end of past posts ---",
+    );
+  });
+});

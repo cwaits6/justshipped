@@ -31,6 +31,7 @@ import {
 } from "./bundles";
 import { patchConfig } from "./config";
 import { bundleBranch, createGitRunner, pushBundle } from "./core-internals";
+import { engagementView, refreshEngagementView } from "./engagement";
 import { envStatus } from "./env-status";
 import { HttpError, StudioStartError } from "./errors";
 import { OverridePatch, patchOverrides } from "./overrides";
@@ -285,6 +286,20 @@ export function createStudioApp(options: StudioOptions): Hono {
     ),
   );
 
+  // How the posts did: the last numbers read, and a refresh that only reads (GET) the posts
+  // `published.json` records. Nothing is posted, edited or sent to a target.
+  app.get("/api/bundles/:version/engagement", async (c) =>
+    c.json(await engagementView(studio, (await bundleOf(c)).dir), 200, {
+      "cache-control": "no-store",
+    }),
+  );
+
+  app.post("/api/bundles/:version/engagement", async (c) =>
+    c.json(
+      await studio.exclusive(async () => refreshEngagementView(studio, (await bundleOf(c)).dir)),
+    ),
+  );
+
   app.post("/api/bundles/:version/push", async (c) => {
     const result = await studio.exclusive(async () => {
       const { dir, bundle } = await bundleOf(c);
@@ -408,6 +423,18 @@ export function createStudioApp(options: StudioOptions): Hono {
       await studio.exclusive(async () =>
         publishRoundupTarget(studio, await roundupOf(c), c.req.param("id")),
       ),
+    ),
+  );
+
+  app.get("/api/roundups/:name/engagement", async (c) =>
+    c.json(await engagementView(studio, (await roundupOf(c)).dir), 200, {
+      "cache-control": "no-store",
+    }),
+  );
+
+  app.post("/api/roundups/:name/engagement", async (c) =>
+    c.json(
+      await studio.exclusive(async () => refreshEngagementView(studio, (await roundupOf(c)).dir)),
     ),
   );
 
