@@ -86,6 +86,18 @@ function respond(req: ModelRequest<unknown>): FakeReply {
       },
     };
   }
+  if (first.startsWith("Check each sentence")) {
+    // The claim check never sees the versions: they are not public prose it checks.
+    const sentences = block<{ id: string; text: string }[]>(req.prompt, "sentences") ?? [];
+    if (sentences.some(({ text }) => MEMO.includes(text) || NOTES.includes(text))) {
+      throw new Error("A version's sentence reached the claim check");
+    }
+    return {
+      object: {
+        sentences: sentences.map(({ id }) => ({ id, supported: true, changes: [], reason: "" })),
+      },
+    };
+  }
   if (first === "Output: support memo") return { text: MEMO };
   if (first === "Output: developer notes") return { text: NOTES };
   const titles = (block<{ title: string }[]>(req.prompt, "items") ?? []).map((item) => item.title);
@@ -170,6 +182,12 @@ describe("versions for each audience", () => {
     const notes = versions.find((call) => call.prompt.startsWith("Output: developer notes"));
     expect(notes?.prompt).not.toContain("cache dependencies in workflows");
     expect(notes?.prompt).toContain('"breaking": true');
+  });
+
+  it("checks no claim in either version", () => {
+    for (const claim of bundle.claims ?? []) {
+      expect(["internal/support.md", "developer.md"]).not.toContain(claim.file);
+    }
   });
 
   it("keeps the memo out of the feed and whats-new.json", async () => {
