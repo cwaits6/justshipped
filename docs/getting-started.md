@@ -119,6 +119,14 @@ npx justshipped publish
 
 Targets cover forge Releases, a pull request, a folder, a zip, a webhook, a program of your own, and social schedulers. Schedulers only ever get drafts. See [Targets](targets.md).
 
+## Let a coding agent run it
+
+```sh
+npx justshipped init --agent-skill
+```
+
+This writes a skill for Claude Code (`.claude/skills/justshipped/SKILL.md`) and Codex (`.agents/skills/justshipped/SKILL.md`), and nothing else. Then ask your agent to "write the launch kit for this release". The skill has it check the setup with `doctor`, look with `generate --dry-run`, write the bundle, read it back, offer edits, and show `publish --plan`. It never publishes: that stays your step. It uses the [MCP server](mcp.md) when the agent has it connected, else the CLI. Existing files are kept unless you pass `--force`. The skill's source is [`skills/justshipped/SKILL.md`](../skills/justshipped/SKILL.md).
+
 ## Run it in CI
 
 In CI, AI needs a provider key stored as a secret. Without one, and with no `model.provider` in the config, runs are rules-only. A config that names a provider whose key is missing fails with exit 5; pass `--no-ai` for a rules-only run.
