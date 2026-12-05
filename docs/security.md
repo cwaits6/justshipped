@@ -53,6 +53,10 @@ The `claude-code` and `codex` providers run your installed CLI with its tools tu
 
 Just Shipped itself has no server, no accounts and no telemetry.
 
+## Comments and approvals
+
+A teammate's comments in the studio are kept in the bundle's `reviews.json` and shown as plain text. They are never put in a prompt, and no target is handed `reviews.json`: the copy of the bundle a target gets leaves it out, as does the bundle zip. **Push to release** does put it on the bundle branch, which may be public. Names and comments shaped like a credential are refused. Approvals are a workflow aid, not access control: anyone who can edit the bundle can edit `reviews.json`.
+
 ## What is sent to an image model
 
 Only when `outputs.images.backdrop` names an image model plugin, and only the prompt for one picture at a time: a description the art director wrote (checked first: one line of at most 300 characters, refused if it asks for writing, a logo, an address, a version, your app's name, anything unsafe, or holds anything shaped like a credential), your brand colors as hex values, and fixed instructions (no text, letters, numbers, logos or recognizable people). Change titles, bodies, paths, item text and commit messages are never sent to the image provider directly. The description is written by the text model after reading the release's items, so it may reflect the featured item; that is why it is checked before it is sent, and why only the checked description goes, never the text it was written from. With no description (a rules-only run, or the studio's **Make a new picture** on an image without one) the prompt is the fixed instructions and your colors alone.

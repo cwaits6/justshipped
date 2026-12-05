@@ -38,6 +38,14 @@ import { ImagePreviewRequest, previewImage } from "./preview";
 import { RegenerateRequest, regenerate } from "./regenerate";
 import { renderImages } from "./render";
 import {
+  addComment,
+  piecesOf,
+  ReviewCommentRequest,
+  ReviewStateRequest,
+  reviewsOf,
+  setState,
+} from "./reviews";
+import {
   listRoundups,
   locateRoundup,
   makeRoundupBackdrop,
@@ -273,6 +281,34 @@ export function createStudioApp(options: StudioOptions): Hono {
     return c.json(status);
   });
 
+  // Comments and approvals per piece, in the bundle's `reviews.json`.
+  const releaseReviews = async (c: Context) => {
+    const { dir, bundle } = await bundleOf(c);
+    return piecesOf(dir, bundle);
+  };
+
+  app.get("/api/bundles/:version/reviews", async (c) =>
+    c.json(await reviewsOf(studio, await releaseReviews(c)), 200, { "cache-control": "no-store" }),
+  );
+
+  app.post("/api/bundles/:version/reviews/:piece/state", async (c) => {
+    const request = ReviewStateRequest.parse(await jsonBody(c));
+    return c.json(
+      await studio.exclusive(async () =>
+        setState(studio, await releaseReviews(c), c.req.param("piece"), request),
+      ),
+    );
+  });
+
+  app.post("/api/bundles/:version/reviews/:piece/comments", async (c) => {
+    const request = ReviewCommentRequest.parse(await jsonBody(c));
+    return c.json(
+      await studio.exclusive(async () =>
+        addComment(studio, await releaseReviews(c), c.req.param("piece"), request),
+      ),
+    );
+  });
+
   app.get("/api/bundles/:version/targets/:id/plan", async (c) =>
     c.json(await planTarget(studio, await bundleOf(c), c.req.param("id"))),
   );
@@ -397,6 +433,33 @@ export function createStudioApp(options: StudioOptions): Hono {
       makeRoundupBackdrop(studio, await roundupOf(c), image),
     );
     return c.json(status);
+  });
+
+  const roundupReviews = async (c: Context) => {
+    const { dir, roundup } = await roundupOf(c);
+    return piecesOf(dir, roundup);
+  };
+
+  app.get("/api/roundups/:name/reviews", async (c) =>
+    c.json(await reviewsOf(studio, await roundupReviews(c)), 200, { "cache-control": "no-store" }),
+  );
+
+  app.post("/api/roundups/:name/reviews/:piece/state", async (c) => {
+    const request = ReviewStateRequest.parse(await jsonBody(c));
+    return c.json(
+      await studio.exclusive(async () =>
+        setState(studio, await roundupReviews(c), c.req.param("piece"), request),
+      ),
+    );
+  });
+
+  app.post("/api/roundups/:name/reviews/:piece/comments", async (c) => {
+    const request = ReviewCommentRequest.parse(await jsonBody(c));
+    return c.json(
+      await studio.exclusive(async () =>
+        addComment(studio, await roundupReviews(c), c.req.param("piece"), request),
+      ),
+    );
   });
 
   app.get("/api/roundups/:name/targets/:id/plan", async (c) =>

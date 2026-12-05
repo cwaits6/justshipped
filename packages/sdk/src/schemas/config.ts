@@ -308,6 +308,14 @@ export const OutputsConfig = z.object({
   ),
 });
 
+/**
+ * Comments and approvals per piece, kept in the bundle's `reviews.json`. With
+ * `require_approval`, `publish` and `ship` send only approved pieces and say which they skip.
+ */
+export const ReviewConfig = z.object({
+  require_approval: z.boolean().default(false),
+});
+
 export const Config = z.object({
   app: z.prefault(AppConfig, {}),
   voice: z.prefault(VoiceConfig, {}),
@@ -318,6 +326,7 @@ export const Config = z.object({
   rules: z.prefault(RulesConfig, {}),
   outputs: z.prefault(OutputsConfig, {}),
   targets: z.array(PluginEntry).default([]),
+  review: z.prefault(ReviewConfig, {}),
 });
 
 export type Config = z.infer<typeof Config>;

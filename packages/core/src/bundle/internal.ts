@@ -5,10 +5,12 @@
 // first-party folder or zip target with `include_internal: true`. The bundle branch and the
 // preview comment, which may be public, use the same rules. Targets do not check this
 // themselves: what they are handed is all they can send.
-import { copyFile, link, mkdir, mkdtemp, readdir, rm } from "node:fs/promises";
+import { copyFile, link, lstat, mkdir, mkdtemp, readdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import type { BundleHandle, ReleaseBundle, ReleaseOutputs, TargetPlugin } from "@justshipped/sdk";
+import { leftOutPaths, releaseWithout } from "../review/gate";
+import type { ReviewPiece } from "../review/reviews";
 import { readBundle, refuseLinkedFolder, writeBundle } from "./bundle";
 import { shownPath } from "./paths";
 
@@ -29,6 +31,10 @@ const RELEASE_JSON = "release.json";
 const PUBLISHED_JSON = "published.json";
 /** The names `writeBundle` gives its `release.json` temp files. */
 const TEMP_FILE = /^\.release\.json\..*\.tmp$/;
+/** The team's comments and approvals: for the team and the bundle branch, never a target. */
+const REVIEWS_JSON = "reviews.json";
+/** The names `writeReviews` gives its temp files. */
+const REVIEWS_TEMP = /^reviews\.json\..*\.tmp$/;
 
 /**
  * Whether a bundle-relative path is in `internal/` or is that folder. Compared without case,
@@ -107,20 +113,37 @@ export function targetSeesInternal(
   );
 }
 
+/** What a copy of the bundle handed to a target leaves out beyond `internal/`. */
+export interface BundleCopyOptions {
+  /**
+   * Pieces not approved under `review.require_approval`: their files are not copied and
+   * `release.json` no longer names them (`releaseWithout`).
+   */
+  leaveOut?: readonly ReviewPiece[] | undefined;
+  /** Keep `internal/`, for a target that may see it (`targetSeesInternal`). */
+  keepInternal?: boolean | undefined;
+}
+
 /**
  * Runs `use` with a private copy of the bundle in `dir` that a public place may be given:
- * every file but those under `internal/` and `published.json` (hard-linked where it can be,
- * else copied), and `publicRelease` as its `release.json`. The copy
+ * every file but those under `internal/`, `published.json` and `reviews.json` (hard-linked
+ * where it can be, else copied), and `publicRelease` as its `release.json`. The copy
  * is removed afterwards, whatever happens. A symlink anywhere in the bundle is refused, as the
  * zip refuses one: it could carry a file from outside the bundle.
  */
 export async function withPublicBundle<T>(
   dir: string,
   use: (publicDir: string) => Promise<T>,
+  options: BundleCopyOptions = {},
 ): Promise<T> {
   await refuseLinkedFolder(dir);
   const bundle = await readBundle(dir);
-  const files = await publicFiles(resolve(dir));
+  const leaveOut = options.leaveOut ?? [];
+  const leftOut = leftOutPaths(leaveOut.filter((piece) => piece.id !== "changelog"));
+  const keepInternal = options.keepInternal === true;
+  const files = (await bundleFiles(resolve(dir), keepInternal)).filter(
+    (rel) => !leftOut.has(rel.toLowerCase()),
+  );
   const staged = await mkdtemp(join(tmpdir(), "justshipped-public-"));
   try {
     for (const rel of files) {
@@ -128,8 +151,9 @@ export async function withPublicBundle<T>(
       await mkdir(dirname(to), { recursive: true });
       await linkOrCopy(join(dir, ...rel.split("/")), to);
     }
+    const shown = releaseWithout(keepInternal ? bundle : publicRelease(bundle), leaveOut);
     // No files given: the hashes are kept as recorded, so an edit still reads as one.
-    await writeBundle(staged, publicRelease(bundle), {});
+    await writeBundle(staged, shown, {});
     return await use(staged);
   } finally {
     await rm(staged, { recursive: true, force: true });
@@ -138,17 +162,33 @@ export async function withPublicBundle<T>(
 
 /**
  * Runs `use` with the bundle a target may be handed: the folder itself when the target sees
- * `internal/` (`targetSeesInternal`), else a public copy (`withPublicBundle`), with `source`
- * naming the folder it was made from.
+ * `internal/` (`targetSeesInternal`) and there is nothing else to leave out, else a copy
+ * (`withPublicBundle`), with `source` naming the folder it was made from. The team's
+ * `reviews.json` is never handed over.
  */
-export function withTargetBundle<T>(
+export async function withTargetBundle<T>(
   dir: string,
   seesInternal: boolean,
   use: (handle: BundleHandle) => Promise<T>,
+  options: Pick<BundleCopyOptions, "leaveOut"> = {},
 ): Promise<T> {
-  return seesInternal
-    ? use({ dir })
-    : withPublicBundle(dir, (publicDir) => use({ dir: publicDir, source: dir }));
+  if (seesInternal && !(await needsCopy(dir, options.leaveOut))) return use({ dir });
+  return withPublicBundle(dir, (publicDir) => use({ dir: publicDir, source: dir }), {
+    ...options,
+    keepInternal: seesInternal,
+  });
+}
+
+/** Whether a target that sees `internal/` still needs a copy: to leave out reviews or pieces. */
+export async function needsCopy(
+  dir: string,
+  leaveOut: readonly ReviewPiece[] | undefined,
+): Promise<boolean> {
+  if ((leaveOut ?? []).length > 0) return true;
+  return lstat(join(dir, REVIEWS_JSON)).then(
+    () => true,
+    () => false,
+  );
 }
 
 /**
@@ -168,20 +208,24 @@ async function linkOrCopy(from: string, to: string): Promise<void> {
   }
 }
 
-/** The bundle's files a public copy holds, as `/`-separated relative paths. */
-async function publicFiles(root: string, prefix = ""): Promise<string[]> {
+/** The bundle's files a copy holds, as `/`-separated relative paths. */
+async function bundleFiles(root: string, keepInternal: boolean, prefix = ""): Promise<string[]> {
   const found: string[] = [];
   const entries = await readdir(prefix === "" ? root : join(root, ...prefix.split("/")), {
     withFileTypes: true,
   });
   for (const entry of entries) {
     const rel = prefix === "" ? entry.name : `${prefix}/${entry.name}`;
-    if (isInternalPath(rel)) continue;
+    if (!keepInternal && isInternalPath(rel)) continue;
     if (entry.isSymbolicLink()) throw new Error(`Refusing ${shownPath(rel)}: it is a symlink`);
     if (entry.isDirectory()) {
-      found.push(...(await publicFiles(root, rel)));
+      found.push(...(await bundleFiles(root, keepInternal, rel)));
     } else if (entry.isFile()) {
-      const own = entry.name === RELEASE_JSON || entry.name === PUBLISHED_JSON;
+      const own =
+        entry.name === RELEASE_JSON ||
+        entry.name === PUBLISHED_JSON ||
+        entry.name === REVIEWS_JSON ||
+        REVIEWS_TEMP.test(entry.name);
       if (prefix === "" && (own || TEMP_FILE.test(entry.name))) continue;
       found.push(rel);
     }

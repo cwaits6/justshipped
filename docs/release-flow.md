@@ -8,6 +8,8 @@ Just Shipped fits around the release tool you already use. It never creates a ta
 2. **Refine.** Edit the files on the bundle branch on GitHub, or locally in the [studio](studio.md), whose **Push to release** button commits and pushes for you. A file you edited is kept on the next preview; tick its box in the comment to have it written again.
 3. **Ship.** When the release is published, `justshipped ship` takes the bundle from the branch exactly as it is, draws the images again from their sidecars, writes the Release body, attaches the bundle zip, runs every other target in the config (scheduler drafts, a webhook, ...), and deletes the branch.
 
+With `review.require_approval: true` (see [`review`](config.md#review)), ship sends approved pieces only. If a target is skipped because its piece is not approved, ship keeps the bundle branch (making it if there was none), records there what it did send, and says which pieces wait. Approve them in the studio, **Push to release**, and run ship again by hand (`workflow_dispatch`): what was already sent is updated, not made again.
+
 Both commands read the GitHub event and do nothing, with exit 0, on an event that is not theirs, so one workflow can call them on every event.
 
 ```yaml

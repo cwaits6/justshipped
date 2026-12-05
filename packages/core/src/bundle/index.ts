@@ -15,9 +15,11 @@ export {
   writeBundle,
 } from "./bundle";
 export {
+  type BundleCopyOptions,
   INTERNAL_DIR,
   isInternalPath,
   namesInternal,
+  needsCopy,
   publicRelease,
   SUPPORT_MEMO,
   targetSeesInternal,

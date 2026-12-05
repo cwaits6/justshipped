@@ -1,0 +1,139 @@
+// SPDX-License-Identifier: Apache-2.0
+// @vitest-environment jsdom
+import { cleanup, render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import * as api from "../api.js";
+import { ReviewPanel } from "./ReviewPanel.js";
+
+vi.mock("../api.js");
+
+const announce = vi.fn();
+const onReviews = vi.fn();
+const MARKUP = "<img src=x onerror=alert(1)> Say streak.";
+
+function reviews(
+  patch: Partial<api.PieceReview> = {},
+  reviewer: string | null = null,
+): api.Reviews {
+  return {
+    reviewer,
+    requireApproval: true,
+    pieces: [
+      { id: "social-x", label: "X post", state: "pending", changed: false, comments: [], ...patch },
+    ],
+  };
+}
+
+function show(value: api.Reviews, dirty = false) {
+  return render(
+    <ReviewPanel
+      version="1.4.0"
+      pieceId="social-x"
+      reviews={value}
+      dirty={dirty}
+      stale={false}
+      onReviews={onReviews}
+      announce={announce}
+    />,
+  );
+}
+
+beforeEach(() => {
+  localStorage.clear();
+});
+
+afterEach(() => {
+  cleanup();
+  vi.resetAllMocks();
+});
+
+test("approves with the name typed once, kept in this browser", async () => {
+  const user = userEvent.setup();
+  const approved = reviews({ state: "approved", recorded: { state: "approved", by: "Ana" } });
+  vi.mocked(api.setReview).mockResolvedValue(approved);
+  show(reviews());
+  expect(screen.getByText("Only approved pieces are shared.")).toBeTruthy();
+  const approve = screen.getByRole<HTMLButtonElement>("button", { name: "Approve" });
+  // No name yet: nothing can be signed.
+  expect(approve.disabled).toBe(true);
+  expect(screen.getByText("Type your name to sign your review.")).toBeTruthy();
+
+  await user.type(screen.getByRole("textbox", { name: "Your name" }), "Ana");
+  await user.click(approve);
+  expect(api.setReview).toHaveBeenCalledWith("1.4.0", "social-x", "approved", "Ana");
+  expect(onReviews).toHaveBeenCalledWith(approved);
+  expect(localStorage.getItem("justshipped.reviewer")).toBe("Ana");
+  expect(announce).toHaveBeenCalledWith("Approved.");
+});
+
+test("offers git's name, and pressing the state that is on sets it back", async () => {
+  const user = userEvent.setup();
+  vi.mocked(api.setReview).mockResolvedValue(reviews());
+  show(
+    reviews(
+      { state: "approved", recorded: { state: "approved", by: "Ana", at: "2026-12-05T10:00:00Z" } },
+      "Pebble Maintainer",
+    ),
+  );
+  expect(screen.getByRole<HTMLInputElement>("textbox", { name: "Your name" }).value).toBe(
+    "Pebble Maintainer",
+  );
+  expect(screen.getByText("Approved by Ana on Dec 5.")).toBeTruthy();
+  const approve = screen.getByRole("button", { name: "Approve" });
+  expect(approve.getAttribute("aria-pressed")).toBe("true");
+  await user.click(approve);
+  expect(api.setReview).toHaveBeenCalledWith("1.4.0", "social-x", "pending", "Pebble Maintainer");
+});
+
+test("says an edit undid the approval, and holds an approval while the text is unsaved", () => {
+  show(
+    reviews({ state: "pending", changed: true, recorded: { state: "approved", by: "Ana" } }, "Ben"),
+    true,
+  );
+  expect(
+    screen.getByText("Edited after Ana approved it. Approve it again when it's ready."),
+  ).toBeTruthy();
+  expect(screen.getByRole<HTMLButtonElement>("button", { name: "Approve" }).disabled).toBe(true);
+  expect(screen.getByText("Save your edit before approving it.")).toBeTruthy();
+  expect(screen.getByRole<HTMLButtonElement>("button", { name: "Request changes" }).disabled).toBe(
+    false,
+  );
+});
+
+test("shows comments as text, and adds one from the keyboard", async () => {
+  const user = userEvent.setup();
+  const after = reviews({
+    comments: [
+      { author: "Ben", at: "2026-12-05T10:00:00Z", text: MARKUP },
+      { author: "Ben", at: "2026-12-05T11:00:00Z", text: "Looks good" },
+    ],
+  });
+  vi.mocked(api.addComment).mockResolvedValue(after);
+  const { container, rerender } = show(
+    reviews({ comments: [{ author: "Ben", at: "2026-12-05T10:00:00Z", text: MARKUP }] }, "Ben"),
+  );
+  // The words as typed, markup and all; nothing of it becomes an element.
+  expect(screen.getByText(MARKUP)).toBeTruthy();
+  expect(container.querySelector("img")).toBeNull();
+
+  const box = screen.getByRole("textbox", { name: "Add a comment" });
+  await user.type(box, "Looks good");
+  await user.keyboard("{Control>}{Enter}{/Control}");
+  expect(api.addComment).toHaveBeenCalledWith("1.4.0", "social-x", "Looks good", "Ben");
+  rerender(
+    <ReviewPanel
+      version="1.4.0"
+      pieceId="social-x"
+      reviews={after}
+      dirty={false}
+      stale={false}
+      onReviews={onReviews}
+      announce={announce}
+    />,
+  );
+  expect(screen.getByRole<HTMLTextAreaElement>("textbox", { name: "Add a comment" }).value).toBe(
+    "",
+  );
+  expect(screen.getByText("Looks good")).toBeTruthy();
+});

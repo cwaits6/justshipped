@@ -6,9 +6,11 @@ import {
   type BundleSummary,
   getBundle,
   getConfig,
+  getReviews,
   getRoundup,
   listBundles,
   listRoundups,
+  type Reviews,
   type RoundupSummary,
 } from "./api.js";
 import { KitScreen } from "./kit/KitScreen.js";
@@ -245,6 +247,8 @@ async function loadDetail(version: string): Promise<Detail> {
 function ReleaseView({ version, route, published, info, onShared, announce }: ReleaseViewProps) {
   const [detail, setDetail] = useState<Detail>();
   const [error, setError] = useState<string>();
+  // Comments and approvals; without them the kit and refine screens still work.
+  const [reviews, setReviews] = useState<Reviews>();
   const [edited, setEdited] = useState<ReadonlySet<string>>(new Set());
   // Lives here, not in the review screen, so it survives a visit to the kit.
   const [pendingRewrite, setPendingRewrite] = useState(false);
@@ -252,12 +256,20 @@ function ReleaseView({ version, route, published, info, onShared, announce }: Re
   const [language, setLanguage] = useState<string>();
 
   const reload = useCallback(async () => {
+    // Reviews that cannot be read leave the kit as it was without them.
+    const reviewed = Promise.resolve()
+      .then(() => getReviews(version))
+      .then(
+        (loaded) => setReviews(loaded ?? undefined),
+        () => setReviews(undefined),
+      );
     try {
       setDetail(await loadDetail(version));
       setError(undefined);
     } catch (caught) {
       setError(errorMessage(caught));
     }
+    await reviewed;
   }, [version]);
 
   useEffect(() => {
@@ -324,6 +336,8 @@ function ReleaseView({ version, route, published, info, onShared, announce }: Re
           edited={edited}
           stale={error !== undefined}
           {...(roundup === undefined ? {} : { roundup })}
+          {...(reviews === undefined ? {} : { reviews })}
+          onReviews={setReviews}
           info={info}
           onChanged={reload}
           announce={announce}
@@ -338,6 +352,7 @@ function ReleaseView({ version, route, published, info, onShared, announce }: Re
           edited={edited}
           published={published}
           {...(roundup === undefined ? {} : { roundup })}
+          {...(reviews === undefined ? {} : { reviews })}
           info={info}
           onShared={onShared}
           announce={announce}

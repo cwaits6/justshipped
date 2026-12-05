@@ -761,6 +761,16 @@
         ],
         "additionalProperties": {}
       }
+    },
+    "review": {
+      "default": {},
+      "type": "object",
+      "properties": {
+        "require_approval": {
+          "default": false,
+          "type": "boolean"
+        }
+      }
     }
   }
 }

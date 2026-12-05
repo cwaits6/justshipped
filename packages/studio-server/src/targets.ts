@@ -1,7 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 import {
   ConfigError,
+  gateNote,
+  gateSkip,
+  type ReviewGate,
   resolvePluginEntry,
+  reviewGate,
   targetSeesInternal,
   withoutSecrets,
   withTargetBundle,
@@ -59,23 +63,48 @@ function seesInternal(studio: Studio, target: Resolved): boolean {
   return targetSeesInternal(target.plugin, target.settings, studio.targets);
 }
 
-export async function planTarget(studio: Studio, { dir }: LocatedBundle, id: string) {
+/** With `review.require_approval`, what is held back from the targets, as `publish` reads it. */
+async function gateOf(
+  studio: Studio,
+  { dir, bundle }: LocatedBundle,
+): Promise<ReviewGate | undefined> {
+  if (!studio.config.review.require_approval) return undefined;
+  return reviewGate(dir, bundle.outputs, bundle.translations);
+}
+
+export async function planTarget(studio: Studio, located: LocatedBundle, id: string) {
+  const { dir } = located;
   const target = await resolveTarget(studio, dir, id);
+  const gate = await gateOf(studio, located);
+  // A place whose pieces are not approved is shown as not available yet, and why.
+  const skipped = gate === undefined ? undefined : gateSkip(target.plugin.id, gate);
+  if (skipped !== undefined) return { summary: "", actions: [], unavailable: skipped };
+  const note = gate === undefined ? undefined : gateNote(target.plugin.id, gate);
   // As `publish` does: a target is handed the bundle without `internal/` unless it may see it.
-  const plan = await withTargetBundle(dir, seesInternal(studio, target), (handle) =>
-    target.plugin.plan(studio.ctx(), handle, target.settings),
+  const plan = await withTargetBundle(
+    dir,
+    seesInternal(studio, target),
+    (handle) => target.plugin.plan(studio.ctx(), handle, target.settings),
+    { leaveOut: gate?.unapproved },
   );
   // As with a publish result: text shaped like a credential is not shown.
   return {
     summary: holdsSecret(plan.summary) ? "" : plan.summary,
-    actions: plan.actions.filter((action) => !holdsSecret(action)),
+    actions: [...plan.actions.filter((action) => !holdsSecret(action)), ...(note ? [note] : [])],
   };
 }
 
-export async function publishTarget(studio: Studio, { dir }: LocatedBundle, id: string) {
+export async function publishTarget(studio: Studio, located: LocatedBundle, id: string) {
+  const { dir } = located;
   const target = await resolveTarget(studio, dir, id);
-  const result = await withTargetBundle(dir, seesInternal(studio, target), (handle) =>
-    target.plugin.publish(studio.ctx(), handle, target.settings),
+  const gate = await gateOf(studio, located);
+  const skipped = gate === undefined ? undefined : gateSkip(target.plugin.id, gate);
+  if (skipped !== undefined) throw new HttpError(409, skipped);
+  const result = await withTargetBundle(
+    dir,
+    seesInternal(studio, target),
+    (handle) => target.plugin.publish(studio.ctx(), handle, target.settings),
+    { leaveOut: gate?.unapproved },
   );
   // A link or id shaped like a credential is dropped: it is neither stored nor shown.
   const { links, ids } = withoutSecrets(result);

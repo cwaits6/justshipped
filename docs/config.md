@@ -359,3 +359,16 @@ Where a bundle is sent by `justshipped publish` and `justshipped ship`. Each ent
 <!-- generated:targets:end -->
 
 [Targets](targets.md) lists every target and its settings. Scheduler targets only ever create drafts.
+
+## `review`
+
+Comments and approvals for each piece, made in the studio and kept in the bundle's `reviews.json`. See [Reviewing with your team](studio.md#reviewing-with-your-team).
+
+<!-- generated:review:start -->
+| Key | Type | Default | Allowed |
+| --- | --- | --- | --- |
+| `review` | object | | |
+| `review.require_approval` | boolean | `false` | |
+<!-- generated:review:end -->
+
+- `require_approval: true` makes `justshipped publish` and `justshipped ship` send approved pieces only. A target whose piece is not approved is skipped, and the run says which pieces it waits for; `publish --plan` shows the same. A scheduler sends the social posts that are approved and leaves out the rest. A folder, zip or webhook target is sent the bundle without the pieces not approved, and waits while the changelog is not approved. Off by default.
