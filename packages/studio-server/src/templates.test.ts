@@ -2,9 +2,16 @@
 import { mkdir, mkdtemp, readFile, realpath, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { defineRendererPlugin, type RenderJob, type TemplateSpec } from "@justshipped/sdk";
+import {
+  type Config,
+  defineRendererPlugin,
+  type RenderJob,
+  type TemplateSpec,
+} from "@justshipped/sdk";
 import { afterEach, describe, expect, it } from "vitest";
 import { z } from "zod";
+import type { ImagePreview } from "./preview";
+import type { TemplatesStatus } from "./templates";
 import { json, type TestStudio, testStudio } from "./test-helpers";
 
 const starter: TemplateSpec = {
@@ -95,7 +102,7 @@ describe("image templates", () => {
     await writeFile(join(cwd, "templates", "broken.template.json"), "{ not json");
     const response = await app.request("/api/templates");
     expect(response.status).toBe(200);
-    const body = await response.json();
+    const body = (await response.json()) as TemplatesStatus;
     expect(body.supported).toBe(true);
     expect(body.starters.map((spec: TemplateSpec) => spec.id)).toEqual(["card"]);
     expect(body.sizes).toContainEqual({
@@ -132,7 +139,7 @@ describe("image templates", () => {
       json("POST", { spec: edited(), width: 1200, height: 627 }),
     );
     expect(response.status).toBe(200);
-    const body = await response.json();
+    const body = (await response.json()) as ImagePreview;
     expect(body.src).toMatch(/^data:image\/png;base64,/);
     expect(body.regions).toEqual([{ field: "title", x: 10, y: 20, width: 300, height: 40 }]);
     expect(jobs[0]?.spec?.name).toBe("Pebble launch");
@@ -202,7 +209,7 @@ describe("image templates", () => {
     expect(await readFile(join(cwd, "justshipped.config.yaml"), "utf8")).toContain(
       "templates/pebble-launch.template.json",
     );
-    const config = await (await app.request("/api/config")).json();
+    const config = (await (await app.request("/api/config")).json()) as Config;
     expect(config.outputs.social.image_templates).toEqual([
       "templates/pebble-launch.template.json",
     ]);
@@ -276,7 +283,7 @@ describe("image templates", () => {
 
   it("says plainly when the renderer cannot draw these templates", async () => {
     studio = await testStudio();
-    const status = await (await studio.app.request("/api/templates")).json();
+    const status = (await (await studio.app.request("/api/templates")).json()) as TemplatesStatus;
     expect(status.supported).toBe(false);
     const response = await studio.app.request(
       "/api/templates/preview",
