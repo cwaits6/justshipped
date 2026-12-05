@@ -8,7 +8,7 @@ import {
   type Newsletter,
   readNewsletter,
 } from "@justshipped/core/newsletter";
-import { type Ctx, defineTargetPlugin, EnvVarName } from "@justshipped/sdk";
+import { type Ctx, defineTargetPlugin, EnvVarName, PartlyPublishedError } from "@justshipped/sdk";
 import { z } from "zod";
 
 /** The Marketing API's path on the account's data center. */
@@ -180,11 +180,23 @@ export function createMailchimpTarget() {
           `Mailchimp saved campaign ${saved.id} as ${saved.status}, not as a draft: check it in Mailchimp`,
         );
       }
-      await call(api, "PUT", `/campaigns/${saved.id}/content`, contentBody(email, settings));
+      const made = { links: [editor(saved.web_id)], ids: { campaign: saved.id } };
+      try {
+        await call(api, "PUT", `/campaigns/${saved.id}/content`, contentBody(email, settings));
+      } catch (error) {
+        if (update !== undefined) throw error;
+        // The new draft is kept and recorded, so the next run fills it in rather than making
+        // another. Nothing is ever deleted.
+        throw new PartlyPublishedError(
+          `Mailchimp made draft campaign ${saved.id} (${made.links[0]?.url}) but could not set its content: ${error instanceof Error ? error.message : String(error)}. The next run updates that draft (existing.campaign: ${saved.id}); or delete it in Mailchimp.`,
+          made,
+          { cause: error },
+        );
+      }
       ctx.logger.info(
         `mailchimp: ${update === undefined ? "created" : "updated"} draft campaign ${saved.id}`,
       );
-      return { links: [editor(saved.web_id)], ids: { campaign: saved.id } };
+      return made;
     },
   });
 }

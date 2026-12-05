@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 import { readFileSync } from "node:fs";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { writeBundle } from "@justshipped/core";
-import type { Ctx, ReleaseBundle } from "@justshipped/sdk";
+import { publishTargets, TargetError, writeBundle } from "@justshipped/core";
+import { Config, type Ctx, PartlyPublishedError, type ReleaseBundle } from "@justshipped/sdk";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createMailchimpTarget, neutralizeHtml, neutralizeText } from "./index";
 
@@ -289,6 +289,65 @@ describe("mailchimp target", () => {
       "Mailchimp POST /3.0/campaigns answered 401: check the API key and its data center",
     );
     expect((error as Error).message).not.toContain(KEY);
+  });
+
+  it("keeps and names a new draft whose content failed, and the next run updates that draft", async () => {
+    const first = recorder({
+      [CREATE]: fixture("campaign-created"),
+      [CONTENT]: { httpStatus: 500, body: {} },
+    });
+    const error = await target
+      .publish(context(first.fetch).ctx, { dir }, settings())
+      .catch((e: Error) => e);
+    expect(error).toBeInstanceOf(PartlyPublishedError);
+    expect((error as Error).message).toContain(`draft campaign ${CAMPAIGN} (${EDITOR})`);
+    expect((error as Error).message).toContain(`existing.campaign: ${CAMPAIGN}`);
+    expect((error as Error).message).not.toContain(KEY);
+    expect((error as PartlyPublishedError).made.ids).toEqual({ campaign: CAMPAIGN });
+    expect(calls(first.requests)).toEqual([CREATE, CONTENT]);
+  });
+
+  it("through publish, records the draft whose content failed, so the next run updates it", async () => {
+    const run = (fetch: typeof globalThis.fetch) =>
+      publishTargets({
+        dir,
+        config: Config.parse({ targets: [{ plugin: "mailchimp", ...base }] }),
+        configFile: "justshipped.config.yaml",
+        targets: [target],
+        plan: false,
+        ctx: context(fetch).ctx,
+        now: () => new Date("2026-12-05T12:00:00.000Z"),
+      });
+    const first = recorder({
+      [CREATE]: fixture("campaign-created"),
+      [CONTENT]: { httpStatus: 500, body: {} },
+    });
+    await expect(run(first.fetch)).rejects.toBeInstanceOf(TargetError);
+    const published = JSON.parse(await readFile(join(dir, "published.json"), "utf8"));
+    expect(published.targets.mailchimp.ids).toEqual({ campaign: CAMPAIGN });
+
+    const second = recorder({
+      [READ]: fixture("campaign-draft"),
+      [UPDATE]: fixture("campaign-updated"),
+      [CONTENT]: fixture("content-set"),
+    });
+    await run(second.fetch);
+    expect(calls(second.requests)).toEqual([READ, UPDATE, CONTENT]);
+  });
+
+  it("an update whose content fails is a plain error: its id is already recorded", async () => {
+    const { fetch } = recorder({
+      [READ]: fixture("campaign-draft"),
+      [UPDATE]: fixture("campaign-updated"),
+      [CONTENT]: { httpStatus: 500, body: {} },
+    });
+    const error = await target
+      .publish(context(fetch).ctx, { dir }, settings({ existing: { campaign: CAMPAIGN } }))
+      .catch((e: Error) => e);
+    expect(error).not.toBeInstanceOf(PartlyPublishedError);
+    expect((error as Error).message).toBe(
+      `Mailchimp PUT /3.0/campaigns/${CAMPAIGN}/content answered 500`,
+    );
   });
 
   it("asks for the key by its variable's name", async () => {

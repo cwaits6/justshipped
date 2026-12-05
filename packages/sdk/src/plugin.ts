@@ -123,11 +123,57 @@ export interface TargetPlugin<S extends z.ZodType = z.ZodType> extends PluginBas
     bundle: BundleHandle,
     settings: z.infer<S>,
   ): Promise<{ summary: string; actions: string[] }>;
-  publish(
-    ctx: Ctx,
-    bundle: BundleHandle,
-    settings: z.infer<S>,
-  ): Promise<{ links: { label: string; url: string }[]; ids: Record<string, string> }>;
+  publish(ctx: Ctx, bundle: BundleHandle, settings: z.infer<S>): Promise<TargetResult>;
+}
+
+/** What a target made: links to it, and the ids a re-run hands back as `existing`. */
+export interface TargetResult {
+  links: { label: string; url: string }[];
+  ids: Record<string, string>;
+}
+
+/**
+ * Thrown by a target's `publish` that made something and then failed, such as a draft
+ * campaign whose content could not be written. The host records `made` in `published.json`
+ * as it would a result, then reports the failure, so a re-run updates what was made instead
+ * of making it again.
+ */
+export class PartlyPublishedError extends Error {
+  override readonly name = "PartlyPublishedError";
+  readonly made: TargetResult;
+
+  constructor(message: string, made: TargetResult, options?: { cause?: unknown }) {
+    super(message, options);
+    this.made = made;
+  }
+}
+
+/**
+ * What a failed `publish` made, when it threw a `PartlyPublishedError`. Read by shape, so an
+ * error from a plugin built against another copy of this package counts too.
+ */
+export function partlyPublished(error: unknown): TargetResult | undefined {
+  if (!(error instanceof Error) || error.name !== "PartlyPublishedError") return undefined;
+  const made = (error as { made?: unknown }).made;
+  if (typeof made !== "object" || made === null) return undefined;
+  const { links, ids } = made as { links?: unknown; ids?: unknown };
+  if (!Array.isArray(links) || typeof ids !== "object" || ids === null || Array.isArray(ids)) {
+    return undefined;
+  }
+  return {
+    links: links.filter(
+      (link): link is TargetResult["links"][number] =>
+        typeof link === "object" &&
+        link !== null &&
+        typeof (link as { label?: unknown }).label === "string" &&
+        typeof (link as { url?: unknown }).url === "string",
+    ),
+    ids: Object.fromEntries(
+      Object.entries(ids).filter(
+        (entry): entry is [string, string] => typeof entry[1] === "string",
+      ),
+    ),
+  };
 }
 
 /** What an image model is asked to paint: a picture with no words in it, at about this size. */

@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 import { readFileSync } from "node:fs";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { writeBundle } from "@justshipped/core";
-import type { Ctx, ReleaseBundle } from "@justshipped/sdk";
+import { publishTargets, TargetError, writeBundle } from "@justshipped/core";
+import { Config, type Ctx, PartlyPublishedError, type ReleaseBundle } from "@justshipped/sdk";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createLoopsTarget, LOOPS_API } from "./index";
 
@@ -237,6 +237,52 @@ describe("loops target", () => {
     await target.publish(ctx, { dir }, settings());
     expect(String(requests[1]?.body?.lmx)).not.toContain("<Image");
     expect(lines.some((line) => line.includes("images it hosts"))).toBe(true);
+  });
+
+  it("keeps and names a new draft whose email failed", async () => {
+    const { requests, fetch } = recorder({
+      [CREATE]: fixture("campaign-created"),
+      [WRITE_MESSAGE]: { httpStatus: 422, body: { message: "bad lmx" } },
+    });
+    const error = await target.publish(context(fetch).ctx, { dir }, settings()).catch((e) => e);
+    expect(error).toBeInstanceOf(PartlyPublishedError);
+    expect((error as Error).message).toContain(`draft campaign ${CAMPAIGN} (${LINK.url})`);
+    expect((error as Error).message).toContain(`existing.campaign: ${CAMPAIGN}`);
+    expect((error as Error).message).not.toContain(KEY);
+    expect((error as Error).message).not.toContain("bad lmx");
+    expect((error as PartlyPublishedError).made).toEqual({
+      links: [LINK],
+      ids: { campaign: CAMPAIGN },
+    });
+    expect(calls(requests)).toEqual([CREATE, WRITE_MESSAGE]);
+  });
+
+  it("through publish, records the draft whose email failed, so the next run updates it", async () => {
+    const run = (fetch: typeof globalThis.fetch) =>
+      publishTargets({
+        dir,
+        config: Config.parse({ targets: [{ plugin: "loops" }] }),
+        configFile: "justshipped.config.yaml",
+        targets: [target],
+        plan: false,
+        ctx: context(fetch).ctx,
+        now: () => new Date("2026-12-05T12:00:00.000Z"),
+      });
+    const first = recorder({
+      [CREATE]: fixture("campaign-created"),
+      [WRITE_MESSAGE]: { httpStatus: 500, body: {} },
+    });
+    await expect(run(first.fetch)).rejects.toBeInstanceOf(TargetError);
+    const published = JSON.parse(await readFile(join(dir, "published.json"), "utf8"));
+    expect(published.targets.loops.ids).toEqual({ campaign: CAMPAIGN });
+
+    const second = recorder({
+      [READ]: fixture("campaign-draft"),
+      [READ_MESSAGE]: fixture("email-message"),
+      [WRITE_MESSAGE]: fixture("email-message-updated"),
+    });
+    await run(second.fetch);
+    expect(calls(second.requests)).toEqual([READ, READ_MESSAGE, WRITE_MESSAGE]);
   });
 
   it("asks for the key by its variable's name", async () => {

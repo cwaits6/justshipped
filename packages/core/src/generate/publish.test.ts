@@ -3,7 +3,13 @@ import { existsSync } from "node:fs";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { Config, type Ctx, defineTargetPlugin, type ReleaseBundle } from "@justshipped/sdk";
+import {
+  Config,
+  type Ctx,
+  defineTargetPlugin,
+  PartlyPublishedError,
+  type ReleaseBundle,
+} from "@justshipped/sdk";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { z } from "zod";
 import { writeBundle } from "../bundle";
@@ -296,5 +302,60 @@ describe("publishTargets and the ids of an earlier run", () => {
     );
     expect(await readFile(file, "utf8")).toBe(broken);
     await rm(file);
+  });
+});
+
+describe("publishTargets and a target that made something before it failed", () => {
+  const partly = defineTargetPlugin({
+    id: "pebble-partly",
+    kind: "target",
+    version: "0.0.0",
+    capabilities: { drafts: true, approval: false, media: "none", channels: [] },
+    settings: z.object({
+      fail: z.enum(["no", "partly", "plain"]).default("no"),
+      existing: z.record(z.string(), z.string()).default({}),
+    }),
+    async plan() {
+      return { summary: "Partly", actions: [] };
+    },
+    async publish(_ctx, _bundle, settings) {
+      if (settings.fail === "plain") throw new Error("plain failure");
+      if (settings.fail === "partly") {
+        throw new PartlyPublishedError(
+          "made c2, then failed",
+          {
+            links: [{ label: "Draft", url: "https://pebble.example.com/c2" }],
+            ids: { campaign: "c2" },
+          },
+          { cause: new Error("content refused") },
+        );
+      }
+      return { links: [], ids: { campaign: settings.existing.campaign ?? "c1", other: "o1" } };
+    },
+  });
+  const run = (
+    settings: Record<string, unknown>,
+    rest: Partial<Parameters<typeof publishTargets>[0]> = {},
+  ) => publish([{ plugin: "pebble-partly", ...settings }], { targets: [partly], ...rest });
+
+  it("records what it made, added to its earlier ids, and still reports the failure", async () => {
+    await run({});
+    expect((await readPublished()).targets["pebble-partly"].ids).toEqual({
+      campaign: "c1",
+      other: "o1",
+    });
+    const failure = await run({ fail: "partly" }).catch((e: unknown) => e);
+    expect(failure).toBeInstanceOf(TargetError);
+    expect((failure as Error).message).toBe('Target "pebble-partly" failed: made c2, then failed');
+    const entry = (await readPublished()).targets["pebble-partly"];
+    expect(entry.ids).toEqual({ campaign: "c2", other: "o1" });
+    expect(entry.links).toEqual([{ label: "Draft", url: "https://pebble.example.com/c2" }]);
+  });
+
+  it("records nothing for a plain failure, or for a plan", async () => {
+    const before = await readFile(join(dir, PUBLISHED_JSON), "utf8");
+    await expect(run({ fail: "plain" })).rejects.toThrow(TargetError);
+    await run({ fail: "partly" }, { plan: true });
+    expect(await readFile(join(dir, PUBLISHED_JSON), "utf8")).toBe(before);
   });
 });

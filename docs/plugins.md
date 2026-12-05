@@ -124,7 +124,7 @@ Rules every plugin follows:
 - **Secrets by name.** A setting ending in `_env` holds the name of an environment variable; read the value with `ctx.env(name)` and never log it, return it, or write it anywhere.
 - **Collected text is untrusted.** Never execute it or build a command or path from it.
 - **`plan` sends nothing that changes anything.** It only says what `publish` would do.
-- **`publish` is idempotent.** Running it twice for the same app and version updates what the first run made. Return the ids of what you made: they are saved in `published.json` and merged into your settings under `existing` on the next run, when your settings schema has that key.
+- **`publish` is idempotent.** Running it twice for the same app and version updates what the first run made. Return the ids of what you made: they are saved in `published.json` and merged into your settings under `existing` on the next run, when your settings schema has that key. When `publish` makes something and then fails (a draft created, its content refused), throw `PartlyPublishedError` from `@justshipped/sdk` with what it made (`{ links, ids }`): those ids are recorded in `published.json` all the same, added to the earlier ones, before the failure is reported, so the next run updates that draft instead of making another.
 
 ## A worked target in TypeScript
 

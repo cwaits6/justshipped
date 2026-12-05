@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import { EmailAddress, HeaderText, readNewsletter } from "@justshipped/core/newsletter";
-import { type Ctx, defineTargetPlugin, EnvVarName } from "@justshipped/sdk";
+import { type Ctx, defineTargetPlugin, EnvVarName, PartlyPublishedError } from "@justshipped/sdk";
 import { z } from "zod";
 import { markdownToLmx } from "./lmx";
 
@@ -154,6 +154,7 @@ export function createLoopsTarget() {
         );
       }
 
+      let made: { links: { label: string; url: string }[]; ids: { campaign: string } } | undefined;
       if (campaign === undefined) {
         const created = parse(
           Created,
@@ -168,17 +169,29 @@ export function createLoopsTarget() {
         campaign = created;
         message = created.emailMessageId;
         revision = created.emailMessageContentRevisionId;
+        made = { links: [link(created.id, created.url)], ids: { campaign: created.id } };
       }
-      parse(
-        EmailMessage,
-        await call(
-          api,
-          "POST",
-          `/email-messages/${message as string}`,
-          messageBody(subject, lmx, revision, settings),
-        ),
-        "the saved email message",
-      );
+      try {
+        parse(
+          EmailMessage,
+          await call(
+            api,
+            "POST",
+            `/email-messages/${message as string}`,
+            messageBody(subject, lmx, revision, settings),
+          ),
+          "the saved email message",
+        );
+      } catch (error) {
+        if (made === undefined) throw error;
+        // The new draft is kept and recorded, so the next run fills it in rather than making
+        // another. Nothing is ever deleted.
+        throw new PartlyPublishedError(
+          `Loops made draft campaign ${made.ids.campaign} (${made.links[0]?.url}) but could not write its email: ${error instanceof Error ? error.message : String(error)}. The next run updates that draft (existing.campaign: ${made.ids.campaign}); or delete it in Loops.`,
+          made,
+          { cause: error },
+        );
+      }
       ctx.logger.info(
         `loops: ${existing !== undefined && campaign.id === existing ? "updated" : "created"} draft campaign ${campaign.id}`,
       );

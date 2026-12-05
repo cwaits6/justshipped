@@ -1,7 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 import { describe, expect, expectTypeOf, it } from "vitest";
 import { z } from "zod";
-import { defineSourcePlugin, defineTargetPlugin } from "./plugin";
+import {
+  defineSourcePlugin,
+  defineTargetPlugin,
+  PartlyPublishedError,
+  partlyPublished,
+} from "./plugin";
 
 describe("define*Plugin", () => {
   it("types callback settings from the schema", async () => {
@@ -45,5 +50,31 @@ describe("define*Plugin", () => {
       },
     });
     expect(target.capabilities.drafts).toBe(true);
+  });
+});
+
+describe("partlyPublished", () => {
+  const made = {
+    links: [{ label: "Draft", url: "https://pebble.example.com/c1" }],
+    ids: { campaign: "c1" },
+  };
+
+  it("reads what a PartlyPublishedError made, by its shape", () => {
+    expect(partlyPublished(new PartlyPublishedError("failed", made))).toEqual(made);
+    // From another copy of the SDK: the same name and shape.
+    const copy = Object.assign(new Error("failed"), { name: "PartlyPublishedError", made });
+    expect(partlyPublished(copy)).toEqual(made);
+  });
+
+  it("keeps only well-formed links and string ids, and ignores other errors", () => {
+    const odd = Object.assign(new Error("x"), {
+      name: "PartlyPublishedError",
+      made: { links: [{ label: 1 }, { label: "a", url: "u" }], ids: { a: "1", b: 2 } },
+    });
+    expect(partlyPublished(odd)).toEqual({ links: [{ label: "a", url: "u" }], ids: { a: "1" } });
+    expect(partlyPublished(new Error("x"))).toBeUndefined();
+    expect(partlyPublished("x")).toBeUndefined();
+    const none = Object.assign(new Error("x"), { name: "PartlyPublishedError" });
+    expect(partlyPublished(none)).toBeUndefined();
   });
 });
