@@ -44,6 +44,8 @@ The [`hashnode`](#hashnode) target only saves a **draft**. Hashnode's API is Gra
 
 The email targets, [`resend`](#resend), [`mailchimp`](#mailchimp) and [`loops`](#loops), only save a **draft** campaign or broadcast. A person sends it. Their contract test fails on any request but the few each one needs (reading the draft, creating it, writing its content), on any query, on any `status`, `send`, `scheduled_at`, `scheduling`, `schedule_time` or test-recipient field, on a Mailchimp campaign of any type but `regular`, and on any request to another address. So Resend's send endpoint, Mailchimp's send, schedule and test actions, and Loops' preview (test) and campaign update endpoints all fail it.
 
+There is no Slack or Discord target. Neither service has drafts: a message sent by a bot or an incoming webhook is live in the channel at once, and a scheduled message is scheduling, which this rule rules out. So [`outputs.chat`](outputs.md#slack-and-discord) writes copy for a person to paste, and no target sends it: the [`webhook`](#webhook) target leaves it out of its payload, the email targets read `email.md` only, and only the [`folder`](#folder) and [`zip`](#zip) targets copy it, with the rest of the bundle, to a place of your own.
+
 ## Files for the team stay private
 
 Files under `internal/` (the [support memo](outputs.md#versions-for-each-audience)) are never handed to a target, so no target can send them: each one gets a copy of the bundle without that folder, and a `release.json` that no longer names it. The `folder` and `zip` targets take it only with `include_internal: true`. A contract test runs every target in the repository against a bundle with a memo and fails if any is handed, sends or writes a word of it.

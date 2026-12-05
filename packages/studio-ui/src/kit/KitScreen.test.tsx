@@ -164,6 +164,35 @@ test("copy puts the piece's text on the clipboard", async () => {
   expect(announce).toHaveBeenCalledWith("Copied the LinkedIn post.");
 });
 
+test("a chat message shows in a plain bubble with its count, and Copy leads its card", async () => {
+  const user = userEvent.setup();
+  const { release, files } = detail();
+  release.outputs.chat = { discord: { path: "en/chat/discord.md" } };
+  const text = "## Pebble 1.4.0 is out\n- **Rest days** keep your streak.\n";
+  render(
+    <KitScreen
+      version="1.4.0"
+      release={release}
+      files={{ ...files, "en/chat/discord.md": text }}
+      edited={new Set()}
+      published={false}
+      info={{ name: "Pebble" }}
+      onShared={vi.fn()}
+      announce={announce}
+    />,
+  );
+  const discord = card("Discord message");
+  expect(discord.getByText("To paste in your server. Never posted for you")).toBeTruthy();
+  expect(discord.getByText(/Rest days/).textContent).toBe(text);
+  expect(discord.getByText(`${text.length} of 2,000`)).toBeTruthy();
+  const copy = discord.getByRole("button", { name: "Copy: Discord message" });
+  expect(copy.textContent).toBe("Copy");
+  copy.focus();
+  await user.keyboard("{Enter}");
+  expect(await navigator.clipboard.readText()).toBe(text);
+  expect(announce).toHaveBeenCalledWith("Copied the Discord message.");
+});
+
 test("after a push that takes a moment, the focus is back in the dialog and Escape closes it", async () => {
   const user = userEvent.setup();
   vi.mocked(api.getConfig).mockResolvedValue({ targets: [] } as unknown as Config);

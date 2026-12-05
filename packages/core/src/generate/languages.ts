@@ -2,8 +2,9 @@
 import type { Config, Item, Override, RenderJob } from "@justshipped/sdk";
 import type { ModelSession } from "../ai/call";
 import { applyTextOverrides, localizedPath } from "../bundle";
+import { type ChatPlatform, finishChat } from "../outputs/chat";
 import { renderAtom, renderWhatsNewJson } from "../outputs/feed";
-import { limitFor, STORE_LIMITS } from "../outputs/limits";
+import { CHAT_LIMITS, limitFor, STORE_LIMITS } from "../outputs/limits";
 import { translateRelease } from "../write/translate";
 import { feedEntries } from "./feed";
 import type { PlannedImage } from "./visuals";
@@ -14,7 +15,8 @@ const FEED_ATOM = "feed.xml";
 const SOCIAL = /^social\/([a-z0-9][a-z0-9_-]*)\.md$/;
 /** The prose files a language after the first gets, translated from the first language's. */
 const PROSE =
-  /^(?:changelog\.md|post\.md|email\.md|store\/(?:app-store|play)\.txt|social\/[a-z0-9][a-z0-9_-]*\.md)$/;
+  /^(?:changelog\.md|post\.md|email\.md|store\/(?:app-store|play)\.txt|social\/[a-z0-9][a-z0-9_-]*\.md|chat\/(?:slack|discord)\.md)$/;
+const CHAT = /^chat\/(slack|discord)\.md$/;
 /** The words an image draws that are translated; the version, app name and layout stay. */
 const IMAGE_WORDS = ["title", "summary", "item1", "item2", "item3"] as const;
 
@@ -124,7 +126,13 @@ export async function writeLanguages(input: LanguagesInput): Promise<LanguagesRe
       language,
       texts: prose
         .filter((path) => !edited.has(at(path)))
-        .map((path) => ({ path, text: input.texts[path] as string, limit: limitOf(path) })),
+        .map((path) => ({
+          path,
+          text: input.texts[path] as string,
+          limit: limitOf(path),
+          ...formatOf(path),
+          ...finishOf(path),
+        })),
       items: input.items.map(({ id, title, summary }) => ({ id, title, summary })),
       images: sources
         .filter(({ image }) => !edited.has(at(image.sidecarPath)))
@@ -206,12 +214,36 @@ export async function writeLanguages(input: LanguagesInput): Promise<LanguagesRe
   return result;
 }
 
-/** A social post's or a store's length limit, from the one table of limits. */
+/** A social post's, a store's or a chat app's length limit, from the one table of limits. */
 function limitOf(path: string): number | undefined {
   if (path === "store/app-store.txt") return STORE_LIMITS.app_store;
   if (path === "store/play.txt") return STORE_LIMITS.play;
+  const chat = CHAT.exec(path)?.[1] as ChatPlatform | undefined;
+  if (chat !== undefined) return CHAT_LIMITS[chat];
   const channel = SOCIAL.exec(path)?.[1];
   return channel === undefined ? undefined : limitFor(channel);
+}
+
+/**
+ * For a chat text, what makes each translation safe to paste before it is checked: a
+ * translator may drop what kept a mention from working, and the check counts what is added.
+ */
+function finishOf(path: string): { finish?: (text: string) => string } {
+  const chat = CHAT.exec(path)?.[1] as ChatPlatform | undefined;
+  return chat === undefined ? {} : { finish: (text) => finishChat(chat, text) };
+}
+
+/** The formatting a chat text keeps, which is not Markdown's. */
+function formatOf(path: string): { format?: string } {
+  const chat = CHAT.exec(path)?.[1];
+  if (chat === "slack") {
+    return {
+      format:
+        "Slack message text: keep *bold* with single asterisks, the • list marks and bare URLs exactly as they are; no Markdown links or headings.",
+    };
+  }
+  if (chat === "discord") return { format: "Discord Markdown." };
+  return {};
 }
 
 interface ReadSidecar {

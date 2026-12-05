@@ -66,6 +66,7 @@ One folder per version, `releases/<version>/` by default:
 | `social/<channel>.md` | One post per channel, within the channel's length limit |
 | `store/app-store.txt`, `store/play.txt` | "What's New" text for the stores |
 | `email.md` | A newsletter snippet |
+| `chat/slack.md`, `chat/discord.md` | An announcement to paste into Slack or Discord (copy only: never posted) |
 | `whats-new.json`, `feed.xml` | A JSON list and an Atom feed for your site or app |
 | `images/*.png` and `.json` | One branded image per social post, with the sidecar it is drawn from |
 

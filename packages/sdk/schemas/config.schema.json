@@ -564,6 +564,20 @@
           "default": false,
           "type": "boolean"
         },
+        "chat": {
+          "default": {},
+          "type": "object",
+          "properties": {
+            "slack": {
+              "default": false,
+              "type": "boolean"
+            },
+            "discord": {
+              "default": false,
+              "type": "boolean"
+            }
+          }
+        },
         "site": {
           "default": {},
           "type": "object",

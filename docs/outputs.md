@@ -12,6 +12,7 @@ A run writes one **release bundle**: a folder of plain files, `releases/<version
 | `social/<channel>.md` | `outputs.social.channels` | One post per channel, kept within the channel's limit: `x` 280, `bluesky` 300, `producthunt` 260, `threads` 500, `mastodon` 500, `instagram` 2200, `linkedin` 3000, `facebook` 63206. |
 | `store/app-store.txt`, `store/play.txt` | `outputs.store` | "What's New" text, within 4000 and 500 characters. |
 | `email.md` | `outputs.email` | A newsletter snippet. The [email targets](targets.md#email-targets) save it as a draft in Resend, Mailchimp or Loops. |
+| `chat/slack.md`, `chat/discord.md` | `outputs.chat` | An announcement to paste into a Slack workspace or a Discord server, in each app's formatting, within 4000 and 2000 characters. Copy only: see [Slack and Discord](#slack-and-discord). |
 | `whats-new.json` | `outputs.feed.json` | The release as JSON for an in-app "What's New" screen. Schema: `whats-new.schema.json`. |
 | `feed.xml` | `outputs.feed.rss` | An Atom feed of this release and the other bundles in the bundle folder, newest 20. |
 | `images/<template>-<channel>.png` | `outputs.images.enabled` and a social post | One image per social post, at its platform's size. |
@@ -26,7 +27,7 @@ To host every release as a changelog site, with a "What's new" widget for your a
 
 With rules only (`--no-ai`, or no key and no `model.provider` in the config), every enabled output except the post is still written, from the conventional commit descriptions.
 
-A pre-release bundle skips social and store outputs unless [`release.prerelease`](config.md#release) turns them on.
+A pre-release bundle skips social and store outputs, and the Slack and Discord copy, unless [`release.prerelease`](config.md#release) turns them on (`social` covers the chat copy).
 
 ## Changes, items and lines
 
@@ -34,11 +35,11 @@ A pre-release bundle skips social and store outputs unless [`release.prerelease`
 - Public changes are grouped into **items**, the entries people read.
 - A public change too minor to list is **folded** into the generic line ("Bug fixes and performance improvements.").
 - Security changes are always folded into the fixed security line. Their details are never sent to the writing model.
-- A change with the embargo label is left out of every written output (the changelog, post, social and store text, email, feeds and images) until the label is removed. `release.json` still records it, title and body included, as it records every change, and the [webhook payload](webhook.md) carries `release.json` in full.
+- A change with the embargo label is left out of every written output (the changelog, post, social and store text, email, Slack and Discord copy, feeds and images) until the label is removed. `release.json` still records it, title and body included, as it records every change, and the [webhook payload](webhook.md) carries `release.json` in full.
 
 ## Sentences to check
 
-Every sentence of the changelog, post, social posts, store text and email is checked against the changes it was written from. A sentence no change backs is **flagged** for you to look at. Nothing is blocked or rewritten.
+Every sentence of the changelog, post, social posts, store text, email and Slack and Discord copy is checked against the changes it was written from. A sentence no change backs is **flagged** for you to look at. Nothing is blocked or rewritten.
 
 - **Rules, always.** A number ("40%", "3x", "10,000 users"), a claim word (faster, now supports, all, every, never, always, thousands) or a quoted name ("Focus mode") must appear in the title or body of a change of the item the sentence talks about. "Faster" is also backed by words such as speed or performance. The version, the release's year, the number of items, the generic line and the security line are never flagged, and a security or embargoed change never backs a sentence.
 - **The model, when there is one.** One call on the classify model names, for each sentence, the changes that back it, or says why none does. It counts against `model.max_tokens` (stage `claims`), sees only what the notes may show, and is skipped with `--no-ai`. It can add flags but never clear one the rules made.
@@ -153,6 +154,24 @@ ffmpeg is run with a fixed command line and a fixed filter, in a temporary folde
 
 The bundle branch carries the sidecars but not the frames or the MP4s, so `ship` draws the frames again and makes the clips again when ffmpeg is installed on the machine that ships (on GitHub Actions: `sudo apt-get install -y ffmpeg` before the run). The studio's kit shows each clip that was made in a **Short videos** card, to play and download.
 
+## Slack and Discord
+
+Announcement copy for a Slack workspace and a Discord server, to paste into a channel yourself. Both are off by default:
+
+```yaml
+outputs:
+  chat:
+    slack: true     # chat/slack.md
+    discord: true   # chat/discord.md
+```
+
+- **Copy only.** Neither Slack nor Discord has drafts: a message sent by a bot or a webhook is live in the channel at once, and a scheduled message is scheduling. So no target sends these files anywhere, and no setting makes one; the webhook target leaves them out of its payload, and the email targets read `email.md` only. The folder and zip targets copy them with the rest of the bundle, to a place of your own.
+- **Slack** gets text for the message box, since pasting is the only way it is used: a bold headline (`*Pebble 2.0.0 is out*`), at most five `•` items, one per line, and `Read more: https://pebble.example.com` as a bare URL. Slack has no headings. Link syntax for Slack's API (`<url|text>`) and entities (`&amp;`) would show as typed in the composer, so neither is used: a `<url|text>` the model writes becomes `text: url`, and `&`, `<` and `>` stay as they are. Within 4000 characters, the most Slack advises for one message.
+- **Discord** gets Discord Markdown: a `##` heading, at most five items as a list with **bold** titles, and a `[Read more](<https://pebble.example.com>)` link (the angle brackets stop Discord adding a preview). Within 2000 characters, Discord's limit for one message.
+- **No mentions.** Collected text could hold `@everyone`, `@here`, `@channel`, `<!here>`, `<@id>` or a role mention. A zero-width space is put after the `@` of `@everyone`, `@here` and `@channel` wherever they are, after any `@` that starts a name, and after the `<` of `<@`, `<#`, `<!` and `</`, so a pasted message never notifies anyone. It reads the same; an email address and a URL are left whole. This is done to the model's text, the rules-only text and each translation before the length check, so the zero-width spaces count toward the limit; text you type yourself is kept as you wrote it.
+- **Written** by the write model with the checker like every other piece (sent back at most twice), in your voice and voice profile, or by rules only from the items. Each is checked for sentences no change backs and translated into every language, like the social posts. They are not part of [roundups](#roundups).
+- **In the studio** each is a card with a plain chat bubble, the character count against the app's limit, and a **Copy** button that leads the card.
+
 ## Roundups
 
 A roundup combines the releases of a month, a quarter or any range into one kit: "What's new in Pebble this quarter".
@@ -237,6 +256,7 @@ brand:
 | `social/x.md` | `fr/social/x.md` |
 | `store/app-store.txt` | `fr/store/app-store.txt` |
 | `post.md`, `email.md` | `fr/post.md`, `fr/email.md` |
+| `chat/slack.md`, `chat/discord.md` | `fr/chat/slack.md`, `fr/chat/discord.md` |
 | `whats-new.json`, `feed.xml` | `fr/whats-new.json`, `fr/feed.xml` |
 | `images/feature-card-x.png` and `.json` | `fr/images/feature-card-x.png` and `.json` |
 

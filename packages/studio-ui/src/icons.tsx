@@ -161,6 +161,15 @@ export function PieceIcon({ kind, channel }: { kind: string; channel?: string })
       </Icon>
     );
   }
+  if (kind === "chat") {
+    if (channel === "slack") return <span className="pico-text">#</span>;
+    return (
+      <Icon>
+        <path d="M5 6.5A2.5 2.5 0 0 1 7.5 4h9A2.5 2.5 0 0 1 19 6.5v6a2.5 2.5 0 0 1-2.5 2.5H11l-4 4v-4.2A2.5 2.5 0 0 1 5 12.5z" />
+        <path d="M9 9.5h6" />
+      </Icon>
+    );
+  }
   if (kind === "store") {
     return (
       <Icon>

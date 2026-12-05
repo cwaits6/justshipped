@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
+export * from "./chat";
 export * from "./credits";
 export * from "./email";
 export * from "./feed";
