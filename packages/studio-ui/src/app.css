@@ -1131,6 +1131,51 @@ a.quiet:focus-visible {
   background: var(--look-text);
 }
 
+/* A chat message: one plain bubble, its text as it will be pasted. */
+.pv-chat {
+  background: var(--pv-bg);
+  color: var(--pv-text);
+  border: 1px solid var(--pv-line);
+  border-radius: var(--r-sm);
+  padding: 10px 12px;
+  font-size: var(--fs-sm);
+  line-height: 1.45;
+}
+
+.pv-chat-msg {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--s-2);
+}
+
+.pv-chat-body {
+  min-width: 0;
+  flex: 1;
+}
+
+.pv-chat-h {
+  display: flex;
+  align-items: baseline;
+  gap: var(--s-2);
+  margin-bottom: 2px;
+}
+
+.pv-chat-t {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.pv-chat.full {
+  font-size: var(--fs-md);
+  max-width: 640px;
+  margin: 0 auto;
+}
+
+.card-f .copy-main {
+  font-size: var(--fs-base);
+  padding: 8px 16px;
+}
+
 .pv-doc.full,
 .pv-blog.full,
 .pv-mail.full,

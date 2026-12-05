@@ -3,6 +3,8 @@ import type { Ctx, ModelRequest } from "@justshipped/sdk";
 import { describe, expect, it } from "vitest";
 import { TokenBudget } from "../ai/budget";
 import type { ModelSession } from "../ai/call";
+import { finishChat } from "../outputs/chat";
+import { graphemeLength } from "../outputs/text";
 import { type FakeModel, type FakeReply, fakeModel } from "../testing/fake-model";
 import { type TranslateInput, translateRelease } from "./translate";
 
@@ -126,6 +128,49 @@ describe("translateRelease", () => {
     expect(fix?.[0]?.problems.join(" ")).toMatch(/incroyable/);
     expect(fix?.[0]?.problems.join(" ")).toMatch(/40 characters or fewer/);
     expect(result.texts["social/x.md"]).toBe("FR Pebble 2.0.0: streak levels.");
+  });
+
+  it("checks chat copy's limit after its mentions are made safe, and sends it back when over", async () => {
+    // 1990 characters as the model sends it; 20 more once each mention gets its zero-width space.
+    const long = `${"@everyone ".repeat(20)}${"x".repeat(1790)}`;
+    expect(long.length).toBe(1990);
+    let calls = 0;
+    const model = fakeModel(() => {
+      calls += 1;
+      return {
+        object: {
+          texts: [{ key: "text-1", text: calls === 1 ? long : "## Pebble 2.0.0 @here" }],
+          items: [],
+          images: [],
+        },
+      };
+    });
+    const result = await translateRelease(
+      input(model, {
+        texts: [
+          {
+            path: "chat/discord.md",
+            text: "## Pebble 2.0.0",
+            limit: 2000,
+            format: "Discord Markdown.",
+            finish: (text) => finishChat("discord", text),
+          },
+        ],
+        items: [],
+        images: [],
+        securityLine: null,
+      }),
+    );
+    expect(graphemeLength(finishChat("discord", long))).toBeGreaterThan(2000);
+    expect(model.calls).toHaveLength(2);
+    const fix = block<{ key: string; problems: string[] }[]>(
+      model.calls[1]?.prompt ?? "",
+      "to_fix",
+    );
+    expect(fix?.[0]?.problems.join(" ")).toMatch(/2000 characters or fewer/);
+    expect(result.texts["chat/discord.md"]).toBe("## Pebble 2.0.0 @\u200Bhere");
+    // The function is applied, never sent.
+    expect(model.calls[0]?.prompt).not.toContain("finish");
   });
 
   it("holds the model to the security line word for word", async () => {

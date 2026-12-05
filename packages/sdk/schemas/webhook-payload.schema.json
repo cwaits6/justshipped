@@ -561,6 +561,39 @@
                 "path"
               ]
             },
+            "chat": {
+              "type": "object",
+              "properties": {
+                "slack": {
+                  "type": "object",
+                  "properties": {
+                    "path": {
+                      "type": "string"
+                    },
+                    "title": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "path"
+                  ]
+                },
+                "discord": {
+                  "type": "object",
+                  "properties": {
+                    "path": {
+                      "type": "string"
+                    },
+                    "title": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "path"
+                  ]
+                }
+              }
+            },
             "video": {
               "type": "array",
               "items": {
@@ -835,6 +868,39 @@
                     "required": [
                       "path"
                     ]
+                  },
+                  "chat": {
+                    "type": "object",
+                    "properties": {
+                      "slack": {
+                        "type": "object",
+                        "properties": {
+                          "path": {
+                            "type": "string"
+                          },
+                          "title": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "path"
+                        ]
+                      },
+                      "discord": {
+                        "type": "object",
+                        "properties": {
+                          "path": {
+                            "type": "string"
+                          },
+                          "title": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "path"
+                        ]
+                      }
+                    }
                   },
                   "video": {
                     "type": "array",

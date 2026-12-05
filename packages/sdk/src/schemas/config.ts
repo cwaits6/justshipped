@@ -202,6 +202,15 @@ export const OutputsConfig = z.object({
   ),
   email: z.boolean().default(false),
   /**
+   * Announcement copy for a Slack workspace (`chat/slack.md`, Slack mrkdwn) and a Discord server
+   * (`chat/discord.md`, Discord Markdown, within 2000 characters). Copy only: no target posts
+   * them, since neither service has drafts. Off by default.
+   */
+  chat: z.prefault(
+    z.object({ slack: z.boolean().default(false), discord: z.boolean().default(false) }),
+    {},
+  ),
+  /**
    * The static changelog site `justshipped site` builds from every bundle. Its links are
    * relative, so it works from any folder; these name where it is served for what needs an
    * address of its own.

@@ -179,7 +179,14 @@ function outputTarget(bundle: ReleaseBundle, config: Config, target: string): Ou
     social: { ...config.outputs.social, channels: [] },
     store: { app_store: false, play: false },
     email: false,
+    chat: { slack: false, discord: false },
   };
+  if (target === "chat:slack") {
+    return { path: "chat/slack.md", outputs: { ...off, chat: { slack: true, discord: false } } };
+  }
+  if (target === "chat:discord") {
+    return { path: "chat/discord.md", outputs: { ...off, chat: { slack: false, discord: true } } };
+  }
   if (target === "changelog") return { path: bundle.outputs.changelog.path, outputs: off };
   if (target === "post")
     return {

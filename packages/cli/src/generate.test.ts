@@ -476,6 +476,38 @@ describe("generate with a model", () => {
     expect(result.stdout).not.toContain("Tokens, write:");
   });
 
+  it("writes Slack and Discord copy, records and hashes it, and checks its sentences", async () => {
+    const repo = await buildFixtureRepo("squash-merge");
+    repos.push(repo);
+    await writeFile(
+      join(repo.dir, "justshipped.config.yaml"),
+      `${AI_CONFIG}  chat: { slack: true, discord: true }\n`,
+    );
+    const result = await generate(repo.dir, [], withModel());
+    expect(result).toMatchObject({ code: 0, stderr: "" });
+    const bundle = JSON.parse(await bundleFile(repo.dir, "1.1.0", "release.json"));
+    expect(bundle.outputs.chat).toEqual({
+      slack: { path: "chat/slack.md" },
+      discord: { path: "chat/discord.md" },
+    });
+    for (const file of ["chat/slack.md", "chat/discord.md"]) {
+      const text = await bundleFile(repo.dir, "1.1.0", file);
+      expect(text).toContain("Pebble 1.1.0");
+      expect(bundle.fileHashes[file]).toBe(createHash("sha256").update(text).digest("hex"));
+      expect(bundle.claims.some((claim: { file: string }) => claim.file === file)).toBe(true);
+    }
+
+    // Rules only: both are still written, from the items.
+    const rules = await generate(repo.dir, ["--no-ai", "--fresh"]);
+    expect(rules.code).toBe(0);
+    expect(await bundleFile(repo.dir, "1.1.0", "chat/slack.md")).toMatch(
+      /^\*Pebble 1\.1\.0 is out\*\n/,
+    );
+    expect(await bundleFile(repo.dir, "1.1.0", "chat/discord.md")).toMatch(
+      /^## Pebble 1\.1\.0 is out\n/,
+    );
+  });
+
   it("with no key set, runs by rules with one warning and exits 0", async () => {
     const result = await generate(plain);
     expect(result.code).toBe(0);

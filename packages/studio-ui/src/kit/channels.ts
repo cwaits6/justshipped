@@ -30,6 +30,9 @@ const NAMES: Record<string, string> = {
 /** "What's New" limits of the stores, in characters. */
 export const STORE_LIMITS = { appStore: 4000, play: 500 } as const;
 
+/** Message limits of the chat apps the kit writes copy for, in characters. */
+export const CHAT_LIMITS = { slack: 4000, discord: 2000 } as const;
+
 export function channelLimit(channel: string): number | undefined {
   return LIMITS[channel.toLowerCase()];
 }

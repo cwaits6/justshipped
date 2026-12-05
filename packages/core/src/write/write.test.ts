@@ -611,3 +611,105 @@ describe("the voice profile", () => {
     for (const call of without.calls) expect(call.prompt).not.toContain("voice profile");
   });
 });
+
+describe("chat copy", () => {
+  const Z = "\u200B";
+  const CHAT: ConfigInput = {
+    app: { site: "https://pebble.example.com" },
+    outputs: { post: { enabled: false }, chat: { slack: true, discord: true } },
+  };
+  /** Every way a chat app could read text as a mention or a broadcast. */
+  const MENTIONS = /(?:^|[^\p{L}\p{N}_.+-])@[\p{L}\p{N}_!&]|<[#!/@]|@(?:everyone|here|channel)/iu;
+
+  it("writes both files with the model, each made safe for its app", async () => {
+    const fake = model((name) => {
+      if (name === "Output: chat announcement for slack") {
+        return {
+          text: "*Pebble 2.4.0 is out* <!channel>\n• *Streak reminders* for R&D <@U123>\n<https://pebble.example.com|Read more>",
+        };
+      }
+      if (name === "Output: chat announcement for discord") {
+        return { text: "## Pebble 2.4.0 is out\n- **Streak reminders** @everyone <@&42>" };
+      }
+      return undefined;
+    });
+    const result = await writeRelease(input(fake, CHAT));
+    expect(result.warnings).toEqual([]);
+    expect(Object.keys(result.texts)).toEqual(["chat/slack.md", "chat/discord.md"]);
+    expect(result.texts["chat/slack.md"]).toBe(
+      `*Pebble 2.4.0 is out* <${Z}!channel>\n• *Streak reminders* for R&D <${Z}@${Z}U123>\nRead more: https://pebble.example.com`,
+    );
+    expect(result.texts["chat/discord.md"]).toBe(
+      `## Pebble 2.4.0 is out\n- **Streak reminders** @${Z}everyone <${Z}@${Z}&42>`,
+    );
+    const prompts = Object.fromEntries(
+      fake.calls.map((call) => [marker(call.prompt), call.prompt]),
+    );
+    expect(prompts["Output: chat announcement for slack"]).toContain("at most 4000 characters");
+    expect(prompts["Output: chat announcement for slack"]).toContain("bare URL");
+    expect(prompts["Output: chat announcement for discord"]).toContain("at most 2000 characters");
+  });
+
+  it("sends a Discord message over 2000 characters back", async () => {
+    const long = `## Pebble 2.4.0\n${"- **Streak reminders** keep your streak.\n".repeat(80)}`;
+    const fake = model((name, prompt) => {
+      if (name !== "Output: chat announcement for discord") return undefined;
+      return { text: prompt.includes("previous_text") ? "## Pebble 2.4.0 is out" : long };
+    });
+    const result = await writeRelease(
+      input(fake, { ...CHAT, outputs: { post: { enabled: false }, chat: { discord: true } } }),
+    );
+    expect(result.texts["chat/discord.md"]).toBe("## Pebble 2.4.0 is out");
+    expect(fake.calls.at(-1)?.prompt).toContain("Shorten the text to 2000 characters or fewer");
+  });
+
+  it("checks the limit on the text with its mentions made safe", async () => {
+    // 1990 characters from the model; over 2000 once each mention gets its zero-width space.
+    const long = `${"@here ".repeat(20)}${"x".repeat(1870)}`;
+    const fake = model((name, prompt) => {
+      if (name !== "Output: chat announcement for discord") return undefined;
+      return { text: prompt.includes("previous_text") ? "## Pebble 2.4.0 is out" : long };
+    });
+    const result = await writeRelease(
+      input(fake, { ...CHAT, outputs: { post: { enabled: false }, chat: { discord: true } } }),
+    );
+    expect(long.length).toBe(1990);
+    expect(fake.calls.at(-1)?.prompt).toContain("Shorten the text to 2000 characters or fewer");
+    expect(result.texts["chat/discord.md"]).toBe("## Pebble 2.4.0 is out");
+  });
+
+  it("writes both by rules only, within limits and with no mention", async () => {
+    const risky: Item[] = [
+      { ...(items[0] as Item), title: "Reminders for @everyone & <!here>", summary: "" },
+      { ...(items[1] as Item), title: "Ask <@U123> about streaks", summary: "" },
+    ];
+    const result = await writeRelease(input(model(), CHAT, { session: undefined, items: risky }));
+    const slack = result.texts["chat/slack.md"] ?? "";
+    const discord = result.texts["chat/discord.md"] ?? "";
+    expect(slack.startsWith("*Pebble 2.4.0 is out*\n")).toBe(true);
+    expect(slack).toContain(`• *Reminders for @${Z}everyone & <${Z}!here>*`);
+    expect(slack).toContain("Read more: https://pebble.example.com/");
+    expect(slack).not.toMatch(/&(?:amp|lt|gt);|<https?:/);
+    expect(discord.startsWith("## Pebble 2.4.0 is out\n")).toBe(true);
+    expect(discord).toContain(`- **Ask <${Z}@${Z}U123> about streaks**`);
+    for (const text of [slack, discord]) {
+      expect(text.replace(/https?:\/\/\S+/g, "")).not.toMatch(MENTIONS);
+      expect(text).toContain(GENERIC);
+    }
+    expect(slack.length).toBeLessThanOrEqual(4000);
+    expect(discord.length).toBeLessThanOrEqual(2000);
+  });
+
+  it("skips chat copy for a prerelease unless social posts are allowed", async () => {
+    const skipped = await writeRelease(input(model(), CHAT, { prerelease: true }));
+    expect(skipped.texts).toEqual({});
+    const allowed = await writeRelease(
+      input(
+        model(),
+        { ...CHAT, release: { prerelease: { social: true } } },
+        { session: undefined, prerelease: true },
+      ),
+    );
+    expect(Object.keys(allowed.texts)).toEqual(["chat/slack.md", "chat/discord.md"]);
+  });
+});
