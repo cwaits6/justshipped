@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import type { ReleaseBundle } from "@justshipped/sdk";
+import { isInternalPath } from "../bundle/internal";
 
 /** First line of the preview comment; `upsertComment` finds the comment by it. */
 export const PREVIEW_MARKER = "<!-- justshipped:preview -->";
@@ -112,11 +113,13 @@ export function renderPreviewComment(
   }
 
   const tail: string[] = [];
-  if (options.kept.length > 0) {
+  // The comment is public: the team's own files under `internal/` are never named in it.
+  const kept = options.kept.filter((file) => !isInternalPath(file));
+  if (kept.length > 0) {
     // The checklist is never dropped to save room, so it has a budget of its own.
     const lines: string[] = [];
     let length = 0;
-    for (const file of options.kept) {
+    for (const file of kept) {
       const line = isChecklistFile(file)
         ? `- [ ] Regenerate \`${file}\``
         : `- ${inline(file)} (edit it on the bundle branch)`;
@@ -124,7 +127,7 @@ export function renderPreviewComment(
       if (length > KEPT_MAX) break;
       lines.push(line);
     }
-    const unlisted = options.kept.length - lines.length;
+    const unlisted = kept.length - lines.length;
     const more = unlisted > 0 ? `\n\nAnd ${unlisted} more kept files. See the bundle branch.` : "";
     tail.push(
       `### Kept because a person edited them\n\nTick a box to have that file written again on the next run.\n\n${CHECKLIST_START}\n${lines.join("\n")}\n${CHECKLIST_END}${more}`,

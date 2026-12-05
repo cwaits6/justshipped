@@ -706,6 +706,13 @@ textarea {
   color: var(--muted);
 }
 
+/* The pieces for the owner's team, apart from the ones that are shared. */
+.team {
+  margin-top: var(--s-6);
+  padding-top: var(--s-5);
+  border-top: 1px solid var(--line);
+}
+
 /* A link that stays out of the way: muted until it is pointed at or focused. */
 a.quiet {
   color: var(--muted);

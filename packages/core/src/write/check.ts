@@ -11,6 +11,11 @@ export interface CheckRules {
   maxLength?: number;
   /** Technical-looking tokens that are fine in public text, such as product terms. */
   allowTokens?: string[];
+  /**
+   * Skip the technical check (code, file paths, identifiers, pull request numbers, commit
+   * hashes): for the developer notes only, which are written for people who read code.
+   */
+  allowTechnical?: boolean;
 }
 
 export interface Violation {
@@ -406,7 +411,7 @@ export function checkText(text: string, rules: CheckRules): Violation[] {
     ...checkBanned(prose, rules.bannedWords),
     ...checkGlossary(prose, rules.glossary),
     ...checkLength(text, rules.maxLength),
-    ...checkTechnical(normal, rules.allowTokens ?? []),
+    ...(rules.allowTechnical === true ? [] : checkTechnical(normal, rules.allowTokens ?? [])),
   ];
 }
 

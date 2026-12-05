@@ -3,10 +3,22 @@
 import type { ReleaseBundle } from "@justshipped/sdk";
 import { channelLimit, channelName, countCharacters, STORE_LIMITS } from "./channels.js";
 
-export type PieceKind = "social" | "post" | "email" | "changelog" | "store" | "feed" | "video";
+export type PieceKind =
+  | "social"
+  | "post"
+  | "email"
+  | "changelog"
+  | "store"
+  | "feed"
+  | "support"
+  | "developer"
+  | "video";
 
 export interface Piece {
-  /** Used in the refine route: `changelog`, `post`, `email`, `app-store`, `play`, `feed`, `social-<channel>`. */
+  /**
+   * Used in the refine route: `changelog`, `post`, `email`, `app-store`, `play`, `feed`,
+   * `social-<channel>`, and for the team `support` and `developer`.
+   */
   id: string;
   kind: PieceKind;
   title: string;
@@ -230,6 +242,39 @@ function firstLanguagePieces(
       downloads: [],
       images: [],
       videos: made.map(({ path, shape }) => ({ path, shape })),
+    });
+  }
+  return pieces;
+}
+
+/**
+ * The pieces for the owner's team, written in the first language only: the notes for support
+ * and sales, which are never shared anywhere, and the developer notes. Edited by hand.
+ */
+export function teamPiecesOf(release: ReleaseBundle, language?: string): Piece[] {
+  if (language !== undefined && language !== release.languages[0]) return [];
+  const versions = release.outputs.versions;
+  const pieces: Piece[] = [];
+  if (versions?.support) {
+    pieces.push({
+      id: "support",
+      kind: "support",
+      title: "Notes for support and sales",
+      meta: "What changed and what customers may ask. Stays with your team.",
+      path: versions.support.path,
+      downloads: [],
+      images: [],
+    });
+  }
+  if (versions?.developer) {
+    pieces.push({
+      id: "developer",
+      kind: "developer",
+      title: "Developer notes",
+      meta: "Changes for people who build on your app",
+      path: versions.developer.path,
+      downloads: [],
+      images: [],
     });
   }
   return pieces;

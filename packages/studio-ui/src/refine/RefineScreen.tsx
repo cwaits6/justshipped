@@ -9,7 +9,14 @@ import { countCharacters } from "../kit/channels.js";
 import { StatusChip } from "../kit/KitScreen.js";
 import { LanguagePicker } from "../kit/LanguagePicker.js";
 import { type AppInfo, LimitBar, PiecePreview } from "../kit/Previews.js";
-import { languagesOf, type Piece, pieceStatus, piecesOf, sidecarOf } from "../kit/pieces.js";
+import {
+  languagesOf,
+  type Piece,
+  pieceStatus,
+  piecesOf,
+  sidecarOf,
+  teamPiecesOf,
+} from "../kit/pieces.js";
 import { kitHref } from "../routes.js";
 import { type Announce, errorMessage } from "../util.js";
 import { type FrameId, framesOf, ImageFrame } from "./ImageFrames.js";
@@ -40,9 +47,10 @@ interface Props {
 
 export function RefineScreen(props: Props) {
   const { version, pieceId, release, info } = props;
-  const piece = piecesOf(release, props.files, props.language).find(
-    (candidate) => candidate.id === pieceId,
-  );
+  const piece = [
+    ...piecesOf(release, props.files, props.language),
+    ...teamPiecesOf(release, props.language),
+  ].find((candidate) => candidate.id === pieceId);
   const app = info.name ?? release.app;
 
   if (!piece || piece.path === undefined) {

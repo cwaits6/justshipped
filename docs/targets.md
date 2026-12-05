@@ -34,6 +34,10 @@ A shared contract test discovers every scheduler plugin in the repository and fa
 
 The [`app-store`](#app-store) and [`play`](#play) targets are held to the same rule: they only set text on a version or release nobody has submitted or rolled out yet. Their own contract test fails on any request to a submission, review or release endpoint, and on any write but that text. For Play it also fails on any change to a release's status, rollout fraction or version codes, on a new or dropped release, on another track, and on a commit that could send changes for review.
 
+## Files for the team stay private
+
+Files under `internal/` (the [support memo](outputs.md#versions-for-each-audience)) are never handed to a target, so no target can send them: each one gets a copy of the bundle without that folder, and a `release.json` that no longer names it. The `folder` and `zip` targets take it only with `include_internal: true`. A contract test runs every target in the repository against a bundle with a memo and fails if any is handed, sends or writes a word of it.
+
 ## Re-runs
 
 After a publish, `published.json` in the bundle records what each target made:
@@ -159,6 +163,7 @@ Copies the bundle's files into a folder. Files already there are overwritten; fi
 | Setting | What |
 | --- | --- |
 | `path` | Destination folder, relative to the working directory or absolute. It may not be inside the bundle |
+| `include_internal` | Also copy `internal/` (the support memo). Off by default; leave it off for a folder anyone outside the team can open |
 
 ## `zip`
 
@@ -167,6 +172,7 @@ Writes the whole bundle as `<app>-<version>-bundle.zip`, replacing a file of tha
 | Setting | What |
 | --- | --- |
 | `path` | Folder the zip is written to. It may not be inside the bundle |
+| `include_internal` | Also put `internal/` (the support memo) in the zip. Off by default |
 
 ```yaml
 targets:

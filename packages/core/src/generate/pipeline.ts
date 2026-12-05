@@ -53,6 +53,7 @@ import {
   resolveRange,
 } from "../range";
 import { readVoiceProfile, voiceProfilePath } from "../voice/profile";
+import { DEVELOPER_NOTES, SUPPORT_MEMO, writeVersions } from "../write/versions";
 import { writeRelease } from "../write/write";
 import { makeBackdrops, selectImagePlugin } from "./backdrops";
 import { renderChangelog } from "./changelog";
@@ -490,6 +491,25 @@ export async function generate(options: GenerateOptions): Promise<GenerateResult
     for (const image of rendered.failed) delete files[image.sidecarPath];
     language.images = language.images.filter((image) => !rendered.failed.includes(image));
   }
+  // The release for other readers (support memo, developer notes): first language only, and
+  // after every public piece, so a tight token cap is spent on those first.
+  const versions = await writeVersions({
+    config,
+    app,
+    version: range.version,
+    items: written.shownItems,
+    changes,
+    genericLine,
+    securityLine,
+    ...(model === undefined ? {} : { session: () => liveSession() }),
+    model: model?.write ?? "",
+  });
+  for (const warning of versions.warnings) options.warn(warning);
+  Object.assign(generated, versions.texts);
+  const versionFiles = applyTextOverrides(dir, versions.texts, overrides);
+  Object.assign(files, versionFiles.files);
+  kept.push(...versionFiles.kept);
+
   const firstLanguage = config.outputs.languages[0] ?? "en";
   const storeLocales = config.outputs.store.locales ?? {};
   const localesOf = (language: string) =>
@@ -819,6 +839,12 @@ function outputsOf(
   if (json || rss) outputs.feed = { ...(json && { json }), ...(rss && { rss }) };
   const email = withImages(has(EMAIL), visuals.email);
   if (email) outputs.email = email;
+  // Written in the first language only.
+  const support = prefix === "" ? has(SUPPORT_MEMO) : undefined;
+  const developer = prefix === "" ? has(DEVELOPER_NOTES) : undefined;
+  if (support || developer) {
+    outputs.versions = { ...(support && { support }), ...(developer && { developer }) };
+  }
   return outputs;
 }
 

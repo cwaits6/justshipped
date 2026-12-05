@@ -24,6 +24,7 @@ import {
   pieceStatus,
   piecesOf,
   STATUS_LABELS,
+  teamPiecesOf,
 } from "./pieces.js";
 import { ShareDialog } from "./ShareDialog.js";
 
@@ -69,6 +70,7 @@ export function KitScreen({
   const shareButton = useRef<HTMLButtonElement>(null);
   const shareArea = useRef<HTMLDivElement>(null);
   const pieces = piecesOf(release, files, language);
+  const teamPieces = teamPiecesOf(release, language);
   const languages = languagesOf(release);
   const counts = countGroups(release);
   const app = info.name ?? release.app;
@@ -218,6 +220,29 @@ export function KitScreen({
           />
         ))}
       </ul>
+
+      {teamPieces.length > 0 && (
+        <section className="team" aria-labelledby="team-h">
+          <div className="section-h">
+            <h2 id="team-h">For your team</h2>
+            <span>Not part of “Share…” or the download</span>
+          </div>
+          <ul className="grid" aria-label="For your team">
+            {teamPieces.map((piece) => (
+              <PieceCard
+                key={piece.id}
+                version={version}
+                piece={piece}
+                release={release}
+                files={files}
+                edited={edited}
+                info={info}
+                announce={announce}
+              />
+            ))}
+          </ul>
+        </section>
+      )}
     </div>
   );
 }

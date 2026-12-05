@@ -2,12 +2,17 @@
 import { copyFile, mkdir, readdir, realpath } from "node:fs/promises";
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { readBundle } from "@justshipped/core";
-import { type Ctx, defineTargetPlugin } from "@justshipped/sdk";
+import { type BundleHandle, type Ctx, defineTargetPlugin } from "@justshipped/sdk";
 import { z } from "zod";
 
 const FolderSettings = z.object({
   /** Destination folder. Relative paths start at the working directory; absolute paths are allowed. */
   path: z.string().min(1),
+  /**
+   * Also copy the files under `internal/` (the support memo), which no other target is given.
+   * Leave it off for a folder or zip that anyone outside the team can open.
+   */
+  include_internal: z.boolean().default(false),
 });
 
 /** The names the bundle writer gives its `release.json` temp files. */
@@ -25,10 +30,10 @@ export const folderTarget = defineTargetPlugin({
   settings: FolderSettings,
   async plan(ctx, handle, settings) {
     await readBundle(handle.dir);
-    const destination = await confinedDestination(ctx, handle.dir, settings.path);
+    const destination = await confinedDestination(ctx, handle, settings.path);
     const root = await realpath(handle.dir);
     const files = await listFiles(root);
-    await confinedTargets(root, destination, files, settings.path);
+    await confinedTargets(await bundleRoots(handle), destination, files, settings.path);
     return {
       summary: `Copy the bundle to ${destination}`,
       actions: [`copy ${files.length} file(s)`],
@@ -36,11 +41,16 @@ export const folderTarget = defineTargetPlugin({
   },
   async publish(ctx, handle, settings) {
     await readBundle(handle.dir);
-    const destination = await confinedDestination(ctx, handle.dir, settings.path);
+    const destination = await confinedDestination(ctx, handle, settings.path);
     const root = await realpath(handle.dir);
     // Listed in full first, so a symlink anywhere in the bundle copies nothing.
     const files = await listFiles(root);
-    const targets = await confinedTargets(root, destination, files, settings.path);
+    const targets = await confinedTargets(
+      await bundleRoots(handle),
+      destination,
+      files,
+      settings.path,
+    );
     for (const [index, file] of files.entries()) {
       const to = targets[index] as string;
       await mkdir(dirname(to), { recursive: true });
@@ -52,14 +62,25 @@ export const folderTarget = defineTargetPlugin({
 });
 
 /**
+ * The folders a copy may not land in, symlinks resolved: the bundle handed over and, when that
+ * is a copy, the bundle's own folder.
+ */
+async function bundleRoots(handle: BundleHandle): Promise<string[]> {
+  const roots = [await realpath(handle.dir)];
+  if (handle.source !== undefined) roots.push(await realpath(handle.source));
+  return roots;
+}
+
+/**
  * The destination with symlinks resolved, refused when it is the bundle or inside it: the
  * copy would land in what is being copied.
  */
-async function confinedDestination(ctx: Ctx, bundleDir: string, path: string): Promise<string> {
+async function confinedDestination(ctx: Ctx, handle: BundleHandle, path: string): Promise<string> {
   const destination = await realDestination(resolve(ctx.cwd, path));
-  const bundle = await realpath(bundleDir);
-  if (isInside(bundle, destination)) {
-    throw new Error(`Refusing to copy the bundle to ${path}: it is inside the bundle`);
+  for (const bundle of await bundleRoots(handle)) {
+    if (isInside(bundle, destination)) {
+      throw new Error(`Refusing to copy the bundle to ${path}: it is inside the bundle`);
+    }
   }
   return destination;
 }
@@ -70,7 +91,7 @@ async function confinedDestination(ctx: Ctx, bundleDir: string, path: string): P
  * through a symlink already in the destination.
  */
 async function confinedTargets(
-  bundle: string,
+  bundles: readonly string[],
   destination: string,
   files: string[],
   path: string,
@@ -78,7 +99,7 @@ async function confinedTargets(
   const targets = files.map((file) => join(destination, file));
   for (const [index, to] of targets.entries()) {
     const real = await realDestination(to);
-    if (isInside(bundle, real)) {
+    if (bundles.some((bundle) => isInside(bundle, real))) {
       throw new Error(
         `Refusing to copy the bundle to ${path}: ${files[index]} would land inside the bundle`,
       );

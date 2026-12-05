@@ -576,3 +576,34 @@ test("refines another language's text by hand and saves it to that language's fi
   await user.selectOptions(screen.getByRole("combobox", { name: "Language" }), "en");
   expect(onLanguage).toHaveBeenCalledWith("en");
 });
+
+test("refines the notes for support and sales by hand, with no rewrite", async () => {
+  const user = userEvent.setup();
+  const { release, files } = detail();
+  release.outputs.versions = { support: { path: "internal/support.md" } };
+  render(
+    <RefineScreen
+      version="1.4.0"
+      pieceId="support"
+      release={release}
+      files={{ ...files, "internal/support.md": "Rest days are here." }}
+      edited={new Set()}
+      stale={false}
+      info={{ name: "Pebble" }}
+      onChanged={onChanged}
+      announce={announce}
+    />,
+  );
+  expect(
+    screen.getByRole("heading", { name: "Notes for support and sales", level: 1 }),
+  ).toBeTruthy();
+  expect(screen.queryByRole("button", { name: /Rewrite/ })).toBeNull();
+  const box = screen.getByRole("textbox", { name: "Notes for support and sales text" });
+  await user.type(box, " Tell customers.");
+  await user.click(screen.getByRole("button", { name: "Save" }));
+  expect(api.putFile).toHaveBeenCalledWith(
+    "1.4.0",
+    "internal/support.md",
+    "Rest days are here. Tell customers.",
+  );
+});

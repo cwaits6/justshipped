@@ -10,7 +10,9 @@ import { z } from "zod";
 import { callModel, type ModelSession } from "../ai/call";
 import { dataBlock, UNTRUSTED_NOTICE } from "../ai/prompt";
 import { existingBundle, isProsePath } from "../bundle/bundle";
+import { isInternalPath } from "../bundle/internal";
 import { looksLikeSecret } from "../bundle/secrets";
+import { DEVELOPER_NOTES } from "../write/versions";
 import { VOICE_PROFILE_CAP, voiceProfileProblem } from "./profile";
 
 /** The most characters of one side of one pair that reach the model. */
@@ -160,6 +162,8 @@ export async function collectEditPairs(
       if (override.kind !== "text" || override.by === "model") continue;
       const target = override.target.replace(/^(?:\.\/)+/, "").toLowerCase();
       if (inTranslation(target, first, others)) continue;
+      // The versions for other readers are written in another voice than the app's own.
+      if (target === DEVELOPER_NOTES || isInternalPath(target)) continue;
       const before = override.generated;
       if (before === undefined || before === override.value || !isProsePath(override.target)) {
         continue;
