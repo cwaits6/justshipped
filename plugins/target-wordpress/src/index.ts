@@ -147,10 +147,10 @@ export function createWordPressTarget() {
         url: `${api.site}/wp-admin/post.php?post=${id}&action=edit`,
       });
 
-      const leftAlone = (id: string, status: string) => {
+      const leftAlone = (id: string, status: string, unused = "") => {
         // A person published, scheduled, submitted or hid it: it is theirs now, left as it is.
         ctx.logger.warn(
-          `wordpress: post ${id} is ${status}, no longer a draft, so it was left as it is. Remove existing.post (or published.json's entry) to make a new draft.`,
+          `wordpress: post ${id} is ${status}, no longer a draft, so it was left as it is. Remove existing.post (or published.json's entry) to make a new draft.${unused}`,
         );
         return { links: [editor(id)], ids: { post: id } };
       };
@@ -187,16 +187,18 @@ export function createWordPressTarget() {
             // again right before the write. WordPress has no conditional update, so a change
             // between this read and the write is not caught.
             const again = await readPost(api, existing);
+            // Nothing deletes the upload: a person decides, from the media library.
+            const unused = ` Image ${featuredMedia} was uploaded but not used, and is public by its URL; delete it at ${api.site}/wp-admin/upload.php?item=${featuredMedia} if it is not wanted.`;
             if (again === undefined || again.status === "trash") {
               ctx.logger.warn(
                 `wordpress: draft post ${existing} was deleted while the image uploaded, so a new draft is made`,
               );
               update = undefined;
             } else if (again.status !== "draft") {
-              return leftAlone(existing, again.status);
+              return leftAlone(existing, again.status, unused);
             } else if (again.modified_gmt !== read.modified_gmt) {
               throw new Error(
-                `WordPress: post ${existing} changed in WordPress while the image uploaded, so it was left as it is; run again`,
+                `WordPress: post ${existing} changed in WordPress while the image uploaded, so it was left as it is; run again.${unused}`,
               );
             }
           }

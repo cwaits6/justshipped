@@ -282,6 +282,9 @@ describe("wordpress target", () => {
     );
     expect(calls(requests)).toEqual([READ, UPLOAD, READ]);
     expect(lines.join("\n")).toContain(`post ${POST_ID} is publish, no longer a draft`);
+    expect(lines.join("\n")).toContain(
+      `Image 77 was uploaded but not used, and is public by its URL; delete it at ${SITE}/wp-admin/upload.php?item=77`,
+    );
     expect(result).toEqual({
       ids: { post: POST_ID },
       links: [{ label: "WordPress draft", url: EDITOR }],
@@ -300,7 +303,9 @@ describe("wordpress target", () => {
         { dir },
         settings({ existing: { post: POST_ID }, upload_image: true }),
       ),
-    ).rejects.toThrow(`WordPress: post ${POST_ID} changed in WordPress while the image uploaded`);
+    ).rejects.toThrow(
+      `run again. Image 77 was uploaded but not used, and is public by its URL; delete it at ${SITE}/wp-admin/upload.php?item=77`,
+    );
     expect(calls(requests)).toEqual([READ, UPLOAD, READ]);
   });
 

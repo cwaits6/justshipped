@@ -284,7 +284,7 @@ The post's leading `#` heading becomes the title (else the bundle's title for th
 
 On a re-run it updates the draft it made (its id is in `published.json`, or set `existing: { post: <id> }`). When that post is no longer a draft, because someone published, scheduled, submitted it for review or made it private, it is left as it is with a warning, and nothing is written. When the post is gone or in the trash, a new draft is made.
 
-With `upload_image`, the post is read again after the image upload, right before the write: if it was published or scheduled meanwhile it is left alone with a warning, and if it was edited meanwhile the run stops and writes nothing. WordPress's REST API has no conditional update, so a change made in the moment between that last read and the write is not caught, and the write would turn a just-published post back into a draft. Avoid publishing the post in WordPress while this target runs.
+With `upload_image`, the post is read again after the image upload, right before the write: if it was published or scheduled meanwhile it is left alone with a warning, and if it was edited meanwhile the run stops and writes nothing. WordPress's REST API has no conditional update, so a change made in the moment between that last read and the write is not caught, and the write would turn a just-published post back into a draft. Avoid publishing the post in WordPress while this target runs. When that last read stops the write, the image just uploaded is left in the media library, unused but public by its URL; the warning or error names its id and its media library link so a person can delete it. The target never deletes anything.
 
 | Setting | Default | What |
 | --- | --- | --- |
