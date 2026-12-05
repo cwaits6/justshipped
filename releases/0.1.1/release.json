@@ -8,9 +8,9 @@
   ],
   "range": {
     "from": "0.1.0",
-    "to": "2985bb4650b1e12021738782c3b60c2cacac396b"
+    "to": "63b2182eb04b9b33fd11d992b07151460b1c8a80"
   },
-  "generatedAt": "2026-12-05T05:18:38.574Z",
+  "generatedAt": "2026-12-05T05:19:02.614Z",
   "generator": {
     "name": "justshipped",
     "version": "0.1.1"
@@ -20,13 +20,13 @@
     "classify": "claude-haiku-5-5",
     "write": "claude-sonnet-5-5",
     "tokens": {
-      "input": 4939,
-      "output": 565
+      "input": 4917,
+      "output": 563
     }
   },
   "changes": [
     {
-      "id": "commit:3275cb450cbd8dfced8a5e23ed594a81e44f6899",
+      "id": "commit:fb6dff0d321f38d751ef483f8c6d24262d00f2a9",
       "source": "git",
       "title": "chore: release 0.1.1",
       "labels": [],
@@ -195,7 +195,7 @@
         "kind": "fixed",
         "importance": 1,
         "decidedBy": "ai",
-        "reason": "The release script now also removes outdated moving-reference comments when it pins the action, so the pinned workflow file stays clean.",
+        "reason": "The release script now removes stale moving-reference comments above pinned action lines, which only affects maintainers running the pin workflow.",
         "security": false,
         "embargoed": false,
         "excluded": false
@@ -228,7 +228,7 @@
         "kind": "fixed",
         "importance": 3,
         "decidedBy": "ai",
-        "reason": "The published package keeps its justshipped bin entry, so the npx justshipped command works again after publishing to npm.",
+        "reason": "The published package keeps its justshipped command, so users running npx justshipped no longer hit a failure after npm 11 publishes.",
         "security": false,
         "embargoed": false,
         "excluded": false
@@ -502,8 +502,8 @@
   "items": [
     {
       "id": "item:pr:github:100",
-      "title": "The justshipped command now survives npm publish",
-      "summary": "Publishing with npm 11 could strip the command from the package, so running it through npx would fail. The bin path is now written in a form npm keeps, and the published package includes the command.",
+      "title": "Fixed missing justshipped command after npm publish",
+      "summary": "Packages published with npm 11 could lose the justshipped command, so running it through npx would fail. The command now stays in the published package.",
       "kind": "fixed",
       "importance": 3,
       "audience": "public",
@@ -522,7 +522,7 @@
     "images": []
   },
   "fileHashes": {
-    "changelog.md": "905b3c94aa8566a3908eefcae9df1f98eb92301a977fbbcd7e3eb84e0943a8e4"
+    "changelog.md": "755f61d47217baf43f1c09746965af2f09a0581149590a5c5ca4e072caf3556b"
   },
   "overrides": []
 }
