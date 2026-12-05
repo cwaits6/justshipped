@@ -2,7 +2,9 @@
 import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { buildFixtureRepo, type FixtureRepo } from "@justshipped/core/testing";
+import { defineRendererPlugin } from "@justshipped/sdk";
 import { afterEach, describe, expect, it } from "vitest";
+import { z } from "zod";
 import { type RunEnv, run } from "./run";
 import { type RunningStudio, type StudioEnv, startStudio, studioCommand } from "./studio";
 import { uiAssets } from "./ui-assets";
@@ -95,6 +97,41 @@ describe("justshipped studio", () => {
     expect(second.outputs.images.map((image: { path: string }) => image.path)).toEqual([
       "images/feature-card-bluesky.png",
     ]);
+  });
+
+  it("hands the studio the renderer generate draws with, so Regenerate all redraws the images", async () => {
+    const w = await world();
+    const drawn: string[] = [];
+    const env: StudioEnv = {
+      ...w.env,
+      renderer: {
+        plugin: defineRendererPlugin({
+          id: "fake",
+          kind: "renderer",
+          version: "0.0.0",
+          settings: z.object({}),
+          render: async (_ctx, job) => {
+            drawn.push(job.template);
+            const png = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
+            return { files: [{ path: "image.png", bytes: new Uint8Array(png) }] };
+          },
+        }),
+      },
+    };
+    expect(await run(["generate", "--no-ai", "--to", "v1.1.0"], env as RunEnv)).toMatchObject({
+      code: 0,
+    });
+    const once = drawn.length;
+    expect(once).toBeGreaterThan(0);
+
+    studio = await startStudio({ port: 0 }, env);
+    const all = await fetch(`${studio.url}api/bundles/1.1.0/regenerate`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ target: "all" }),
+    });
+    expect(all.status).toBe(204);
+    expect(drawn).toHaveLength(once * 2);
   });
 
   it("opens the browser only when asked, and never when CI is true", async () => {

@@ -21,6 +21,8 @@ export interface AppInfo {
   provider?: string;
   /** Whether the config sets any brand value (logo, color or font). */
   brandSet?: boolean;
+  /** Whether an image model makes pictures behind the words (`outputs.images.backdrop`). */
+  pictures?: boolean;
 }
 
 const HEX = /^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i;
@@ -130,8 +132,18 @@ export function PiecePreview(props: PreviewProps) {
   }
 }
 
-export function imageSrc(version: string, path: string, stamp = 0): string {
-  return stamp === 0 ? fileUrl(version, path) : `${fileUrl(version, path)}?v=${stamp}`;
+/**
+ * An image's address. The file's hash from `release.json` and the stamp change when it is drawn
+ * again, so the browser loads the new one instead of the one it has.
+ */
+export function imageSrc(version: string, path: string, stamp = 0, hash?: string): string {
+  const query = [
+    ...(hash === undefined ? [] : [`h=${hash.slice(0, 16)}`]),
+    ...(stamp === 0 ? [] : [`v=${stamp}`]),
+  ];
+  return query.length === 0
+    ? fileUrl(version, path)
+    : `${fileUrl(version, path)}?${query.join("&")}`;
 }
 
 function SocialPreview({
@@ -175,7 +187,7 @@ function SocialPreview({
             </span>
           )}
           <img
-            src={live?.src ?? imageSrc(version, image, imageStamp)}
+            src={live?.src ?? imageSrc(version, image, imageStamp, release.fileHashes[image])}
             alt={`Graphic for the ${name} post`}
             loading="lazy"
             style={
@@ -212,6 +224,7 @@ function minutes(text: string): number {
 /** A blog post's share image or a newsletter's header, shown whole above the text. */
 function HeaderImage({
   piece,
+  release,
   version,
   imageIndex = 0,
   imageStamp,
@@ -223,7 +236,11 @@ function HeaderImage({
   if (image === undefined) return null;
   return (
     <div className="pv-head-img">
-      <img src={live?.src ?? imageSrc(version, image, imageStamp)} alt={alt} loading="lazy" />
+      <img
+        src={live?.src ?? imageSrc(version, image, imageStamp, release.fileHashes[image])}
+        alt={alt}
+        loading="lazy"
+      />
       <Hotspots live={live} onField={onField} />
     </div>
   );
