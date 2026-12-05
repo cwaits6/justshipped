@@ -54,7 +54,7 @@ export function ImageFrame({
   live,
   onField,
 }: Props) {
-  const src = live?.src ?? imageSrc(version, image, imageStamp);
+  const src = live?.src ?? imageSrc(version, image, imageStamp, release.fileHashes[image]);
   const shape = live ? `${live.width} / ${live.height}` : undefined;
   const app = info.name ?? release.app;
   if (frame === "whole") {

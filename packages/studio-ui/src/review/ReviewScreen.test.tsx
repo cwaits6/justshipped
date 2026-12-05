@@ -13,12 +13,12 @@ const onChanged = vi.fn();
 const onPendingRewrite = vi.fn();
 const announce = vi.fn();
 
-function renderReview(pendingRewrite = false, bundle = release()) {
+function renderReview(pendingRewrite = false, bundle = release(), pictures = false) {
   render(
     <ReviewScreen
       version="1.4.0"
       release={bundle}
-      info={{ name: "Pebble" }}
+      info={{ name: "Pebble", pictures }}
       pendingRewrite={pendingRewrite}
       onPendingRewrite={onPendingRewrite}
       onChanged={onChanged}
@@ -171,13 +171,47 @@ test("an exclusion by a label or rule is locked", async () => {
   expect(row.getByText("Left out by a label or a rule in your settings")).toBeTruthy();
 });
 
-test("rewrite with these choices regenerates everything", async () => {
+test("rewrite with these choices asks first, then regenerates everything", async () => {
   const user = userEvent.setup();
   renderReview(true);
   expect(screen.getByText(/Your choices are saved/)).toBeTruthy();
   await user.click(screen.getByRole("button", { name: "Rewrite with these choices" }));
+  expect(api.regenerate).not.toHaveBeenCalled();
+  const confirm = within(screen.getByRole("group", { name: "Rewrite with these choices" }));
+  expect(
+    confirm.getByText("Rewrite all the text and draw the images again? Your own edits are kept."),
+  ).toBeTruthy();
+  // No image model is set up: nothing here costs money.
+  expect(confirm.queryByText(/cost money/)).toBeNull();
+  const rewrite = confirm.getByRole("button", { name: "Rewrite" });
+  expect(document.activeElement).toBe(rewrite);
+  await user.click(rewrite);
   expect(api.regenerate).toHaveBeenCalledWith("1.4.0", { target: "all" });
   expect(onPendingRewrite).toHaveBeenCalledWith(false);
+});
+
+test("the confirmation says new pictures may cost money when an image model is set up", async () => {
+  const user = userEvent.setup();
+  renderReview(true, release(), true);
+  await user.click(screen.getByRole("button", { name: "Rewrite with these choices" }));
+  const confirm = within(screen.getByRole("group", { name: "Rewrite with these choices" }));
+  expect(
+    confirm.getByText(
+      "Rewrite all the text and draw the images again? Your own edits are kept. New pictures use your image model and may cost money.",
+    ),
+  ).toBeTruthy();
+});
+
+test("not now closes the confirmation and rewrites nothing", async () => {
+  const user = userEvent.setup();
+  renderReview(true);
+  await user.click(screen.getByRole("button", { name: "Rewrite with these choices" }));
+  await user.click(screen.getByRole("button", { name: "Not now" }));
+  expect(screen.queryByRole("group", { name: "Rewrite with these choices" })).toBeNull();
+  expect(document.activeElement).toBe(
+    screen.getByRole("button", { name: "Rewrite with these choices" }),
+  );
+  expect(api.regenerate).not.toHaveBeenCalled();
 });
 
 test("the review never shows the internal words", async () => {

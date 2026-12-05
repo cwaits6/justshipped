@@ -59,7 +59,12 @@ export async function regenerate(
   return rewriteOutput(studio, located, target, instruction);
 }
 
-/** The core's own `generate` for this bundle's version and range: a re-run, overrides and kept edits included. */
+/**
+ * The core's own `generate` for this bundle's version and range, given what the CLI gives it:
+ * a re-run, overrides and kept edits included. Images are drawn again too; a sidecar a person
+ * edited is kept, a picture already in the bundle is used again at no cost, and new pictures
+ * stay within `max_per_run`.
+ */
 async function regenerateAll(studio: Studio, bundle: ReleaseBundle): Promise<void> {
   await generate({
     cwd: studio.cwd,
@@ -68,6 +73,10 @@ async function regenerateAll(studio: Studio, bundle: ReleaseBundle): Promise<voi
     to: bundle.range.to,
     version: bundle.version,
     sources: studio.sources,
+    loadPlugin: studio.loadPlugin,
+    renderer: studio.visuals,
+    screenshots: studio.screenshots,
+    imageModels: studio.images,
     models: { plugins: studio.models, defaults: studio.modelDefaults },
     noAi: false,
     now: studio.now,

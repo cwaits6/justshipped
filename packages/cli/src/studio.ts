@@ -9,8 +9,14 @@ import { DEFAULT_MODELS } from "@justshipped/plugin-model-ai-sdk";
 import type { Plugin } from "@justshipped/sdk";
 import { createStudioApp, StudioStartError } from "@justshipped/studio-server";
 import pkg from "../package.json" with { type: "json" };
-import { type CommandResult, exitCodeOf, type GenerateEnv, messageOf } from "./generate";
-import { ALL_PLUGINS, thirdPartyLoader } from "./registry";
+import {
+  type CommandResult,
+  exitCodeOf,
+  type GenerateEnv,
+  messageOf,
+  rendererOf,
+} from "./generate";
+import { ALL_PLUGINS, SCREENSHOTS, thirdPartyLoader } from "./registry";
 import { style } from "./style";
 import { type UiAssets, uiAssets } from "./ui-assets";
 
@@ -106,6 +112,10 @@ export async function startStudio(
       config,
       plugins: env.plugins ?? ALL_PLUGINS,
       loadPlugin: thirdPartyLoader(env.cwd),
+      // The same renderer `generate` draws with, so "Regenerate all" redraws the images.
+      visuals: rendererOf(env),
+      // The renderers `outputs.screenshots` may name, as `generate` takes them.
+      screenshots: env.screenshots ?? SCREENSHOTS,
       assets,
       password: env.getEnv(PASSWORD_ENV),
       host,

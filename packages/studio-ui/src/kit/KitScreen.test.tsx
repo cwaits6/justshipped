@@ -386,3 +386,25 @@ test("with a brand set, the kit does not look for one", () => {
   expect(api.findBrand).not.toHaveBeenCalled();
   expect(screen.queryByText(/Settings → Brand/)).toBeNull();
 });
+
+test("an image drawn again gets a new address, so the card shows the new one", () => {
+  const { release, files } = detail();
+  const kit = (hash: string) => (
+    <KitScreen
+      version="1.4.0"
+      release={{ ...release, fileHashes: { "en/images/x.png": hash } }}
+      files={files}
+      edited={new Set()}
+      published={false}
+      info={{ name: "Pebble" }}
+      onShared={vi.fn()}
+      announce={announce}
+    />
+  );
+  const { rerender } = render(kit("a".repeat(64)));
+  const src = () =>
+    card("X post").getByRole("img", { name: "Graphic for the X post" }).getAttribute("src");
+  expect(src()).toBe(`api/files/en/images/x.png?h=${"a".repeat(16)}`);
+  rerender(kit("b".repeat(64)));
+  expect(src()).toBe(`api/files/en/images/x.png?h=${"b".repeat(16)}`);
+});

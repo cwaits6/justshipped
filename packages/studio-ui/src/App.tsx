@@ -25,6 +25,7 @@ function infoFrom(config: Config): AppInfo {
     ...(colors.ink ? { ink: colors.ink } : {}),
     ...(colors.accent ? { accent: colors.accent } : {}),
     ...(config.model.provider ? { provider: config.model.provider } : {}),
+    pictures: config.outputs.images.backdrop !== undefined,
     brandSet:
       config.brand?.logo !== undefined ||
       Object.values(colors).some((value) => value !== undefined) ||

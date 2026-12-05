@@ -68,6 +68,9 @@ export function ReviewScreen({
     unlisted: false,
   });
   const [busy, setBusy] = useState(false);
+  const [confirming, setConfirming] = useState(false);
+  const rewriteButton = useRef<HTMLButtonElement>(null);
+  const confirmButton = useRef<HTMLButtonElement>(null);
   const [focusId, setFocusId] = useState<string>();
   const moveButtons = useRef(new Map<string, HTMLButtonElement>());
   // Set before the first await, so a second click during a save cannot send a second patch.
@@ -103,9 +106,18 @@ export function ReviewScreen({
     }
   }
 
+  // The confirmation takes the keyboard's focus while it is shown, and gives it back after.
+  const wasConfirming = useRef(false);
+  useEffect(() => {
+    if (confirming) confirmButton.current?.focus();
+    else if (wasConfirming.current) rewriteButton.current?.focus();
+    wasConfirming.current = confirming;
+  }, [confirming]);
+
   async function rewrite() {
     if (saving.current) return;
     saving.current = true;
+    setConfirming(false);
     setBusy(true);
     try {
       await regenerate(version, { target: "all" });
@@ -174,19 +186,46 @@ export function ReviewScreen({
       })}
 
       <div className={`rewrite-bar${pendingRewrite ? " pending" : ""}`}>
-        <p>
-          {pendingRewrite
-            ? "Your choices are saved. The kit still has the old text until you rewrite it."
-            : "Rewrite the kit when you have moved what you want."}
-        </p>
-        <button
-          type="button"
-          className={pendingRewrite ? "primary" : undefined}
-          disabled={busy}
-          onClick={() => void rewrite()}
-        >
-          Rewrite with these choices
-        </button>
+        {confirming ? (
+          <fieldset className="confirm rewrite-confirm">
+            <legend className="visually-hidden">Rewrite with these choices</legend>
+            <p>
+              Rewrite all the text and draw the images again? Your own edits are kept.
+              {info.pictures && " New pictures use your image model and may cost money."}
+            </p>
+            <span className="confirm-actions">
+              <button
+                ref={confirmButton}
+                type="button"
+                className="primary"
+                disabled={busy}
+                onClick={() => void rewrite()}
+              >
+                Rewrite
+              </button>
+              <button type="button" className="ghost" onClick={() => setConfirming(false)}>
+                Not now
+              </button>
+            </span>
+          </fieldset>
+        ) : (
+          <>
+            <p>
+              {pendingRewrite
+                ? "Your choices are saved. The kit still has the old text until you rewrite it."
+                : "Rewrite the kit when you have moved what you want."}
+            </p>
+            <button
+              ref={rewriteButton}
+              type="button"
+              className={pendingRewrite ? "primary" : undefined}
+              disabled={busy}
+              onClick={() => setConfirming(true)}
+            >
+              Rewrite with these choices
+            </button>
+          </>
+        )}
       </div>
     </div>
   );
