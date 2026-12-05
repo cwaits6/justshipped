@@ -208,7 +208,7 @@ jobs:
       - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
         timeout-minutes: 5
       # Makes a real clip from tiny frames with the video plugin and checks it with ffprobe.
-      - run: node node_modules/vitest/vitest.mjs run --config plugins/renderer-video/src/e2e/vitest.config.ts
+      - run: node node_modules/vitest/vitest.mjs run --config plugins/video-ffmpeg/src/e2e/vitest.config.ts
 
   install-script:
     name: Install script and workflows

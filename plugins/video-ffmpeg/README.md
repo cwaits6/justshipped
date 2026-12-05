@@ -1,4 +1,4 @@
-# renderer-video
+# video-ffmpeg
 
 Optional short clips of a release: vertical (1080×1920, for Reels, Shorts and TikTok) and square (1080×1080, for LinkedIn and feeds), 15 to 30 seconds, made on this machine from the bundle's frames and screenshots. No AI video model and no network.
 
@@ -38,5 +38,5 @@ outputs:
 The unit tests run a fake ffmpeg program that records its argv, so they need no ffmpeg. The real clip is made by `src/e2e/clip.e2e.ts`, which the `video-clip` CI job runs after installing ffmpeg:
 
 ```sh
-node node_modules/vitest/vitest.mjs run --config plugins/renderer-video/src/e2e/vitest.config.ts
+node node_modules/vitest/vitest.mjs run --config plugins/video-ffmpeg/src/e2e/vitest.config.ts
 ```

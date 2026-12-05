@@ -13,6 +13,6 @@ export default defineConfig({
   test: {
     testTimeout: 120_000,
     hookTimeout: 120_000,
-    include: ["plugins/renderer-video/src/e2e/**/*.e2e.ts"],
+    include: ["plugins/video-ffmpeg/src/e2e/**/*.e2e.ts"],
   },
 });

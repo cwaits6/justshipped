@@ -9,7 +9,6 @@ import { agentCliModel, codexModel } from "@justshipped/plugin-model-agent-cli";
 import { aiSdkModel } from "@justshipped/plugin-model-ai-sdk";
 import { playwrightRenderer } from "@justshipped/plugin-renderer-playwright";
 import { renderSidecar, satoriRenderer, templateMeta } from "@justshipped/plugin-renderer-satori";
-import { ffmpegVideo } from "@justshipped/plugin-renderer-video";
 import { gitSource } from "@justshipped/plugin-source-git";
 import { giteaSource } from "@justshipped/plugin-source-gitea";
 import { githubSource } from "@justshipped/plugin-source-github";
@@ -29,6 +28,7 @@ import { pullRequestTarget } from "@justshipped/plugin-target-pull-request";
 import { typefullyTarget } from "@justshipped/plugin-target-typefully";
 import { webhookTarget } from "@justshipped/plugin-target-webhook";
 import { zipTarget } from "@justshipped/plugin-target-zip";
+import { ffmpegVideo } from "@justshipped/plugin-video-ffmpeg";
 import type {
   ImagePlugin,
   ModelPlugin,

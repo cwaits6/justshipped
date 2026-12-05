@@ -1,5 +1,5 @@
 {
-  "name": "@justshipped/plugin-renderer-video",
+  "name": "@justshipped/plugin-video-ffmpeg",
   "version": "0.0.0",
   "private": true,
   "description": "Video plugin that makes short vertical and square clips from still frames with ffmpeg, when it is installed.",

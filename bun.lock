@@ -28,7 +28,6 @@
         "@justshipped/plugin-model-ai-sdk": "workspace:*",
         "@justshipped/plugin-renderer-playwright": "workspace:*",
         "@justshipped/plugin-renderer-satori": "workspace:*",
-        "@justshipped/plugin-renderer-video": "workspace:*",
         "@justshipped/plugin-source-git": "workspace:*",
         "@justshipped/plugin-source-gitea": "workspace:*",
         "@justshipped/plugin-source-github": "workspace:*",
@@ -48,6 +47,7 @@
         "@justshipped/plugin-target-typefully": "workspace:*",
         "@justshipped/plugin-target-webhook": "workspace:*",
         "@justshipped/plugin-target-zip": "workspace:*",
+        "@justshipped/plugin-video-ffmpeg": "workspace:*",
         "@justshipped/sdk": "workspace:*",
         "@justshipped/studio-server": "workspace:*",
         "@justshipped/studio-ui": "workspace:*",
@@ -177,14 +177,6 @@
         "@resvg/resvg-wasm": "2.6.2",
         "satori": "0.64.3",
         "sucrase": "3.35.1",
-        "zod": "4.6.7",
-      },
-    },
-    "plugins/renderer-video": {
-      "name": "@justshipped/plugin-renderer-video",
-      "version": "0.0.0",
-      "dependencies": {
-        "@justshipped/sdk": "workspace:*",
         "zod": "4.6.7",
       },
     },
@@ -368,6 +360,14 @@
         "zod": "4.6.7",
       },
     },
+    "plugins/video-ffmpeg": {
+      "name": "@justshipped/plugin-video-ffmpeg",
+      "version": "0.0.0",
+      "dependencies": {
+        "@justshipped/sdk": "workspace:*",
+        "zod": "4.6.7",
+      },
+    },
   },
   "packages": {
     "@ai-sdk/anthropic": ["@ai-sdk/anthropic@4.0.113", "", { "dependencies": { "@ai-sdk/provider": "4.0.40", "@ai-sdk/provider-utils": "5.0.87" }, "peerDependencies": { "zod": "^3.25.76 || ^4.1.8" } }, "sha512-suUNIYg845/2cFPp2iHZLZWTwdYyB5poipxIPJVEIEh2Li/Ps1s0DtQkc8QZLoqgOXg7nEltVl7zlmdPryLG0Q=="],
@@ -436,8 +436,6 @@
 
     "@justshipped/plugin-renderer-satori": ["@justshipped/plugin-renderer-satori@workspace:plugins/renderer-satori"],
 
-    "@justshipped/plugin-renderer-video": ["@justshipped/plugin-renderer-video@workspace:plugins/renderer-video"],
-
     "@justshipped/plugin-source-git": ["@justshipped/plugin-source-git@workspace:plugins/source-git"],
 
     "@justshipped/plugin-source-gitea": ["@justshipped/plugin-source-gitea@workspace:plugins/source-gitea"],
@@ -475,6 +473,8 @@
     "@justshipped/plugin-target-webhook": ["@justshipped/plugin-target-webhook@workspace:plugins/target-webhook"],
 
     "@justshipped/plugin-target-zip": ["@justshipped/plugin-target-zip@workspace:plugins/target-zip"],
+
+    "@justshipped/plugin-video-ffmpeg": ["@justshipped/plugin-video-ffmpeg@workspace:plugins/video-ffmpeg"],
 
     "@justshipped/sdk": ["@justshipped/sdk@workspace:packages/sdk"],
 

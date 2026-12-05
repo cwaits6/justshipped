@@ -22,7 +22,7 @@ const PLUGINS = fileURLToPath(new URL("../../../plugins/", import.meta.url));
 describe("the plugin registry", () => {
   it("holds every source, model, renderer, target, image and video package under plugins/", () => {
     const folders = readdirSync(PLUGINS).filter((name) =>
-      /^(source|model|renderer|target|image)-/.test(name),
+      /^(source|model|renderer|target|image|video)-/.test(name),
     );
     const registered = new Map<string, readonly { id: string; kind: string }[]>([
       ["source", SOURCES],
@@ -32,11 +32,8 @@ describe("the plugin registry", () => {
       ["image", IMAGES],
       ["video", VIDEOS],
     ]);
-    // `renderer-video` makes clips from rendered frames: its plugin is of the video kind.
-    const kindOf = (folder: string) =>
-      folder === "renderer-video" ? "video" : folder.slice(0, folder.indexOf("-"));
     const missing = folders.filter((folder) => {
-      const kind = kindOf(folder);
+      const kind = folder.slice(0, folder.indexOf("-"));
       // The folder's own entry file says which id it defines.
       const source = readFileSync(join(PLUGINS, folder, "src/index.ts"), "utf8");
       return !registered.get(kind)?.some((plugin) => source.includes(`id: "${plugin.id}"`));
