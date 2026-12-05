@@ -2,11 +2,12 @@
 
 Release notes nobody has to write. Dev notes in, changelog and social posts out.
 
-Just Shipped turns the commits, pull requests and tickets in a release into material regular people can read: a plain-language changelog, a longer post, social posts per channel, App Store and Play "What's New" text, a feed and branded images. Everything lands in a **release bundle**, a folder of plain files you review before anything goes public. You bring your own AI key, use a local agent CLI on your subscription, or use none. It only ever drafts: it never posts live.
+Just Shipped turns the commits, pull requests and tickets in a release into material regular people can read: a plain-language changelog, a longer post, social posts per channel, App Store and Play "What's New" text, a feed and branded images. Everything lands in a **release bundle**, a folder of plain files you review before anything goes public. You bring your own AI key, use a local agent CLI on your subscription, or use none. It never posts to a social network live: social posts go to schedulers as drafts.
 
 ```sh
 npx justshipped init
 npx justshipped generate --dry-run --no-ai
+npx justshipped generate --no-ai
 npx justshipped studio
 ```
 
@@ -21,7 +22,7 @@ Needs Node 22 or newer. Single-file executables and a Docker image are on the [r
 | `studio` | Open the local web app to refine a bundle |
 | `preview` | Show a release PR its notes: bundle branch and comment |
 | `ship` | Write the Release body from the bundle and attach its zip |
-| `publish [bundle]` | Send a bundle to its targets (drafts only) |
+| `publish [bundle]` | Send a bundle to its targets; social posts go as drafts |
 | `plugins` | List plugins and check their settings |
 | `doctor` | Check git, config, keys and browser |
 

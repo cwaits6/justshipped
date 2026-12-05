@@ -9,7 +9,7 @@ name: npm
 # Provenance names the commit the run was started from, so it must be the tag, not main.
 #
 # On npmjs.com each package's "Trusted publisher" must name this repository and this
-# workflow file (npm.yml).
+# workflow file (npm.yml), with direct `npm publish` enabled under "Allowed actions".
 on:
   release:
     types: [published]
