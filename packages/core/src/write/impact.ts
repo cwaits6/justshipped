@@ -41,23 +41,41 @@ export function itemImpact(changes: readonly Pick<Change, "impact">[]): ItemImpa
 }
 
 /**
- * The numbers a sentence may state on the strength of an impact: each count exactly and
- * rounded to one or two significant digits, as compared by the claim rules (no separators).
+ * The numbers one count backs in a sentence: the count exactly and rounded to one or two
+ * significant digits, as compared by the claim rules (no separators).
  */
-export function impactNumbers(impact: Impact): string[] {
-  return [
-    ...new Set(
-      [impact.users, impact.events].flatMap((count) => [count, roughly(count), oneDigit(count)]),
-    ),
-  ].map(String);
+export function countNumbers(count: number): string[] {
+  return [...new Set([count, roughly(count), oneDigit(count)])].map(String);
 }
 
-/** The words of scale an impact backs: "hundreds" from 200, "thousands" from 2,000, ... */
-export function impactWords(impact: Impact): string[] {
-  const most = Math.max(impact.users, impact.events);
-  return [
-    ...(most >= 200 ? ["hundreds"] : []),
-    ...(most >= 2000 ? ["thousands"] : []),
-    ...(most >= 2_000_000 ? ["millions"] : []),
-  ];
+export type Scale = "hundreds" | "thousands" | "millions";
+
+/** The counts each word of scale stands for. A word is backed only by a count in its own range. */
+const SCALES: Readonly<Record<Scale, readonly [number, number]>> = {
+  hundreds: [100, 999],
+  thousands: [1000, 999_999],
+  millions: [1_000_000, Number.POSITIVE_INFINITY],
+};
+
+export function scaleFits(scale: Scale, count: number): boolean {
+  const [low, high] = SCALES[scale];
+  return count >= low && count <= high;
+}
+
+// What a count is of, read from the words right after it: "1,200 people", "thousands of
+// users", "about 5,900 times". One describing word may come between ("1,200 Pebble users").
+const PEOPLE =
+  /^\s+(?:of\s+)?(?:[\p{L}'-]+\s+)?(?:people|persons|users|customers|members|players|you|of\s+you)\b/iu;
+const EVENTS =
+  /^\s+(?:of\s+)?(?:[\p{L}'-]+\s+)?(?:errors?|crash(?:es)?|times|events|reports|failures)\b/iu;
+
+/**
+ * Which count of an impact a number or word of scale speaks of, from the text after it:
+ * people words are backed by `users` only, event words (errors, crashes, times) by `events`
+ * only. A count with neither after it is not backed by an impact at all.
+ */
+export function countKind(after: string): "users" | "events" | undefined {
+  if (PEOPLE.test(after)) return "users";
+  if (EVENTS.test(after)) return "events";
+  return undefined;
 }

@@ -115,6 +115,60 @@ describe("ruleClaims", () => {
     expect(flaggedClaims(ruleClaims("post.md", text, context))).toHaveLength(4);
   });
 
+  function withImpact(users: number, events: number): ClaimContext {
+    const report = change("ticket:sentry:PEBBLE-1Z", "Crash report PEBBLE-1Z", undefined, {
+      impact: { users, events, level: "fatal" },
+    });
+    return {
+      ...context,
+      items: [item("item-1", "Background sync", ["pr:github:12", report.id]), items[1] as Item],
+      changes: [...changes, report],
+    };
+  }
+  const statusOf = (text: string, ctx: ClaimContext) =>
+    ruleClaims("post.md", text, ctx).map((claim) => claim.status);
+
+  it("backs each word of scale only with a count in its own range", () => {
+    const hundreds = withImpact(250, 250);
+    expect(statusOf("Background sync crashed for hundreds of people.\n", hundreds)).toEqual([
+      "supported",
+    ]);
+    for (const word of ["thousands", "millions"]) {
+      expect(statusOf(`Background sync crashed for ${word} of people.\n`, hundreds)).toEqual([
+        "unsupported",
+      ]);
+    }
+    const thousands = withImpact(1234, 1234);
+    expect(statusOf("Background sync crashed for thousands of people.\n", thousands)).toEqual([
+      "supported",
+    ]);
+    for (const word of ["hundreds", "millions"]) {
+      expect(statusOf(`Background sync crashed for ${word} of people.\n`, thousands)).toEqual([
+        "unsupported",
+      ]);
+    }
+    const millions = withImpact(2_000_000, 2_000_000);
+    expect(statusOf("Background sync crashed for millions of people.\n", millions)).toEqual([
+      "supported",
+    ]);
+    expect(statusOf("Background sync crashed for thousands of people.\n", millions)).toEqual([
+      "unsupported",
+    ]);
+  });
+
+  it("never backs a people count with the event count", () => {
+    // 15 people, 5,000 events: the crash happened thousands of times, to few people.
+    const ctx = withImpact(15, 5000);
+    expect(
+      statusOf(
+        "Background sync crashed for thousands of people.\n\nBackground sync crashed for 5,000 people.\n\nBackground sync crashed 5,000 times.\n\nBackground sync crashed thousands of times.\n\nBackground sync crashed for 15 people.\n\nBackground sync crashed 15 times.\n",
+        ctx,
+      ),
+    ).toEqual(["unsupported", "unsupported", "supported", "supported", "supported", "unsupported"]);
+    // A count with no people or event word after it is not backed by an impact.
+    expect(statusOf("Background sync fixed 5,000.\n", ctx)).toEqual(["unsupported"]);
+  });
+
   it("checks a sentence against its own item's changes", () => {
     // 40% belongs to background sync, not to focus mode.
     expect(flagged("Focus mode is 40% faster.").map((claim) => claim.reason)).toEqual([

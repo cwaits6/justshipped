@@ -46,7 +46,7 @@ function systemPrompt(): string {
   return [
     "You check public release notes against the changes they were written from.",
     "For each sentence, list the ids of the changes whose text backs what it says. A number, a comparison (faster, all, every, never), a user count or a feature name must appear in, or follow plainly from, a change's text.",
-    'A change may have an "impact": how many people an error it fixes reached ("users") and how many times it happened ("events"), exact and rounded ("about"), from an error tracker. These numbers back a sentence that states them, exactly or as "about" the rounded value, such as "fixed a crash that hit about 1,200 people".',
+    'A change may have an "impact": how many people an error it fixes reached ("users") and how many times it happened ("events"), exact and rounded ("about"), from an error tracker. These numbers back a sentence that states them, exactly or as "about" the rounded value, such as "fixed a crash that hit about 1,200 people". A count of people (people, users, customers) is backed by "users" only, never by "events"; a count of errors, crashes or times by "events" only. "Hundreds", "thousands" and "millions" are backed only by a count in that range (100 to 999, 1,000 to 999,999, a million or more).',
     "A sentence that states no fact, such as a greeting or a call to update, is supported with no ids.",
     "When no change backs a sentence, set supported to false, list no ids, and give a reason of exactly one plain sentence saying what is not backed.",
     "Reply with one entry for every sentence, using its id.",
