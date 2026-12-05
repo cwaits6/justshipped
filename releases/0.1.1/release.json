@@ -10,7 +10,7 @@
     "from": "0.1.0",
     "to": "a1ede0a9b402faee01371a763191a5777ea15c61"
   },
-  "generatedAt": "2026-12-05T04:58:29.502Z",
+  "generatedAt": "2026-12-05T04:58:51.250Z",
   "generator": {
     "name": "justshipped",
     "version": "0.1.1"
@@ -20,8 +20,8 @@
     "classify": "claude-haiku-5-5",
     "write": "claude-sonnet-5-5",
     "tokens": {
-      "input": 4916,
-      "output": 583
+      "input": 4937,
+      "output": 519
     }
   },
   "changes": [
@@ -84,9 +84,9 @@
       "classification": {
         "audience": "internal",
         "kind": "fixed",
-        "importance": 1,
+        "importance": 2,
         "decidedBy": "ai",
-        "reason": "The release pin script now removes stale moving-reference comments above pinned action lines, which only matters to people who maintain the release tooling.",
+        "reason": "The release script now removes outdated moving-reference comments when it pins the action, while keeping unrelated comments.",
         "security": false,
         "embargoed": false,
         "excluded": false
@@ -119,7 +119,7 @@
         "kind": "fixed",
         "importance": 3,
         "decidedBy": "ai",
-        "reason": "The published package keeps its justshipped bin entry, so the npx justshipped command works again after npm 11 publishing.",
+        "reason": "The published npm package now keeps the justshipped command, so npx justshipped works again.",
         "security": false,
         "embargoed": false,
         "excluded": false
@@ -281,8 +281,8 @@
   "items": [
     {
       "id": "item:pr:github:100",
-      "title": "Published package keeps the justshipped command",
-      "summary": "Publishing with npm 11 no longer strips the justshipped command from the package. After install the command is there, so running justshipped through npx works again.",
+      "title": "The justshipped command now installs from npm",
+      "summary": "Publishing with npm 11 dropped the command from the package, so running it through npx failed. The bin path is now written so npm keeps it, and the published package includes the command again.",
       "kind": "fixed",
       "importance": 3,
       "audience": "public",
@@ -301,7 +301,7 @@
     "images": []
   },
   "fileHashes": {
-    "changelog.md": "657e35b897c464c22bc8baecfed1c75922e07cfdf5bce7c721f6bfd7c4b42e7b"
+    "changelog.md": "c6572e279123f4e6b85e05b5c7593bbd96683a1c5e88db17f6a4ab7bd764f44f"
   },
   "overrides": []
 }
