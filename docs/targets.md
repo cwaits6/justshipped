@@ -36,6 +36,8 @@ The [`app-store`](#app-store) and [`play`](#play) targets are held to the same r
 
 The [`ghost`](#ghost) target only saves a **draft** post. Its contract test fails on any post sent with a status other than `draft`, on a `published_at`, `newsletter` or `email_segment` field or query, and on any request but reading a post, creating or updating one, and uploading an image.
 
+The [`wordpress`](#wordpress) target is held to the same blog-draft test: it fails on any post with a status other than `draft`, on a `date`, `date_gmt`, `password`, `sticky` or `author` field, on any query on a write (such as `_method`), and on any request but reading a post (`context=edit`), creating or updating one, and uploading an image.
+
 The [`devto`](#devto) target only saves an **unpublished** article. Its contract test fails on any article sent without `published: false`, on Markdown that starts a front matter block (which dev.to would read, and which could publish it), on a `published_at`, series or organization field, on any query but paging the account's article list, and on any request but listing the account's articles, creating an article and updating one.
 
 ## Files for the team stay private
@@ -272,6 +274,37 @@ targets:
   - plugin: ghost
     url: https://pebble.example.com
     tags: [Release notes]
+```
+
+## `wordpress`
+
+Saves the bundle's blog post (`post.md`) as a **draft** post in WordPress through its REST API. A person publishes it in WordPress; this target never publishes, schedules, or submits a post for review.
+
+The post's leading `#` heading becomes the title (else the bundle's title for the post, else the app and version), with any `<` or `>` left out, as themes print titles as HTML. The rest is sent as HTML, made the same way as for [`ghost`](#ghost): raw HTML dropped, links only `http`, `https` and `mailto`, images only `https`. Only the first language's post is sent.
+
+On a re-run it updates the draft it made (its id is in `published.json`, or set `existing: { post: <id> }`). When that post is no longer a draft, because someone published, scheduled, submitted it for review or made it private, it is left as it is with a warning, and nothing is written. When the post is gone or in the trash, a new draft is made.
+
+With `upload_image`, the post is read again after the image upload, right before the write: if it was published or scheduled meanwhile it is left alone with a warning, and if it was edited meanwhile the run stops and writes nothing. WordPress's REST API has no conditional update, so a change made in the moment between that last read and the write is not caught, and the write would turn a just-published post back into a draft. Avoid publishing the post in WordPress while this target runs. When that last read stops the write, the image just uploaded is left in the media library, unused but public by its URL; the warning or error names its id and its media library link so a person can delete it. The target never deletes anything.
+
+| Setting | Default | What |
+| --- | --- | --- |
+| `url` | (required) | The site's address, such as `https://pebble.example.com`. A site in a subfolder includes it (`https://pebble.example.com/blog`); leave off `/wp-json` and `/wp-admin`. `https` only, or `http` for `localhost` |
+| `user_env` | `WORDPRESS_USER` | Env var holding the WordPress username |
+| `app_password_env` | `WORDPRESS_APP_PASSWORD` | Env var holding that user's Application Password |
+| `categories` | | Category ids the draft gets. Unset: categories are left as they are |
+| `tags` | | Tag ids the draft gets. Unset: tags are left as they are |
+| `upload_image` | `false` | Upload the blog post's share image to the media library and set it as the draft's featured image. Each run uploads it again. A media file is public by its URL once uploaded, even while the post is a draft |
+| `existing` | from `published.json` | `post`: the id of the draft an earlier run made |
+
+Make an Application Password in WordPress (Users, Profile, Application Passwords) for an Author, Editor or Administrator account. Every request carries it as HTTP Basic auth, which is why `url` must be `https`; the username and password are never logged, written, or put in an error. Requests go only to `url`, under `/wp-json/wp/v2`, with redirects refused. The site needs its REST API on and pretty permalinks (the `/wp-json/` address). WordPress.com OAuth, pages and XML-RPC are not supported.
+
+This target was built against WordPress's published REST API documentation and recorded responses. It has not yet been run against a live WordPress site.
+
+```yaml
+targets:
+  - plugin: wordpress
+    url: https://pebble.example.com
+    categories: [3]
 ```
 
 ## `devto`

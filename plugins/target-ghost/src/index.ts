@@ -1,13 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { readFile, realpath } from "node:fs/promises";
-import { basename, extname, relative, resolve } from "node:path";
-import { readBundle, safeJoin } from "@justshipped/core";
+import { type BlogPost, readBlogPost } from "@justshipped/core/blog-post";
 import { type Ctx, defineTargetPlugin, EnvVarName } from "@justshipped/sdk";
 import { z } from "zod";
-import { postToHtml } from "./html";
 import { type AdminKey, KeyError, parseAdminKey, signToken } from "./jwt";
 
-export { escapeHtml, postToHtml } from "./html";
+export { escapeHtml, postToHtml } from "@justshipped/core/blog-post";
 export { AUDIENCE, parseAdminKey, signToken, TOKEN_LIFETIME_SECONDS } from "./jwt";
 
 /** The Admin API's path under the site's address. */
@@ -89,22 +86,6 @@ const Images = z.object({
     .min(1),
 });
 
-const IMAGE_TYPES: Record<string, string> = {
-  ".png": "image/png",
-  ".jpg": "image/jpeg",
-  ".jpeg": "image/jpeg",
-  ".gif": "image/gif",
-  ".webp": "image/webp",
-};
-
-interface BlogPost {
-  title: string;
-  html: string;
-  image?: { name: string; type: string; bytes: Uint8Array<ArrayBuffer> } | undefined;
-  /** The bundle names a share image, though it may not be uploaded. */
-  hasImage: boolean;
-}
-
 /**
  * The only post body this target sends. `status` is always `draft`, and nothing that publishes,
  * schedules or emails a post (`published_at`, `newsletter`, `email_segment`, `email_only`) is
@@ -145,7 +126,7 @@ export function createGhostTarget(options: { now?: () => number } = {}) {
     capabilities: { drafts: true, approval: false, media: "upload", channels: [] },
     settings: GhostSettings,
     async plan(ctx, handle, settings) {
-      const post = await readPost(handle.dir, settings.upload_image);
+      const post = await readBlogPost(handle.dir, { image: settings.upload_image });
       const existing = settings.existing.post;
       const actions = [
         existing === undefined
@@ -165,7 +146,7 @@ export function createGhostTarget(options: { now?: () => number } = {}) {
       return { summary: "Save the blog post as a draft in Ghost", actions };
     },
     async publish(ctx, handle, settings) {
-      const post = await readPost(handle.dir, settings.upload_image);
+      const post = await readBlogPost(handle.dir, { image: settings.upload_image });
       const key = readKey(ctx, settings);
       const api: Api = { ctx, key, now, site: siteBase(settings.url) };
       const editor = (id: string) => ({
@@ -254,47 +235,6 @@ function readKey(ctx: Ctx, settings: Settings): AdminKey {
     }
     throw new Error(`Ghost: ${settings.admin_key_env} could not be read`);
   }
-}
-
-/**
- * The first language's blog post: its title (the post's leading heading, else the bundle's
- * title for it, else the app and version), its HTML, and its share image when asked for. Only
- * the files `outputs.post` names are read, inside the bundle and through no symlink.
- */
-async function readPost(dir: string, withImage: boolean): Promise<BlogPost> {
-  const bundle = await readBundle(dir);
-  const post = bundle.outputs.post;
-  if (post === undefined) {
-    throw new Error(
-      "The bundle has no blog post (outputs.post). Turn on the post output and generate again.",
-    );
-  }
-  const markdown = new TextDecoder().decode(await readInside(dir, post.path));
-  const { title, html } = postToHtml(markdown);
-  if (html === "") throw new Error(`The bundle's blog post (${post.path}) is empty`);
-  const named = post.images?.[0];
-  let image: BlogPost["image"];
-  if (withImage && named !== undefined) {
-    const type = IMAGE_TYPES[extname(named).toLowerCase()];
-    if (type !== undefined) {
-      image = { name: basename(named), type, bytes: await readInside(dir, named) };
-    }
-  }
-  return {
-    title: title ?? post.title ?? `${bundle.app} ${bundle.version}`,
-    html,
-    image,
-    hasImage: named !== undefined,
-  };
-}
-
-async function readInside(dir: string, rel: string): Promise<Uint8Array<ArrayBuffer>> {
-  const path = safeJoin(dir, rel);
-  const real = await realpath(path);
-  if (relative(resolve(dir), path) !== relative(await realpath(dir), real)) {
-    throw new Error(`Refusing the bundle file ${rel}: it passes through a symlink`);
-  }
-  return new Uint8Array(await readFile(real));
 }
 
 interface Api {

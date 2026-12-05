@@ -1,0 +1,57 @@
+{
+  "id": 42,
+  "date": "2026-12-08T09:00:00",
+  "date_gmt": "2026-12-08T09:00:00",
+  "guid": {
+    "rendered": "https://pebble.example.com/?p=42",
+    "raw": "https://pebble.example.com/?p=42"
+  },
+  "modified": "2026-12-05T10:00:00",
+  "modified_gmt": "2026-12-05T10:00:00",
+  "password": "",
+  "slug": "",
+  "status": "future",
+  "type": "post",
+  "link": "https://pebble.example.com/?p=42",
+  "title": {
+    "raw": "Pebble 1.2.0: streak reminders",
+    "rendered": "Pebble 1.2.0: streak reminders"
+  },
+  "content": {
+    "raw": "<p>Never lose a streak by accident.</p>",
+    "rendered": "<p>Never lose a streak by accident.</p>\n",
+    "protected": false,
+    "block_version": 0
+  },
+  "excerpt": {
+    "raw": "",
+    "rendered": "<p>Never lose a streak by accident.</p>\n",
+    "protected": false
+  },
+  "author": 2,
+  "featured_media": 0,
+  "comment_status": "open",
+  "ping_status": "open",
+  "sticky": false,
+  "template": "",
+  "format": "standard",
+  "meta": {
+    "footnotes": ""
+  },
+  "categories": [1],
+  "tags": [],
+  "permalink_template": "https://pebble.example.com/blog/%postname%/",
+  "generated_slug": "pebble-1-2-0-streak-reminders",
+  "_links": {
+    "self": [
+      {
+        "href": "https://pebble.example.com/wp-json/wp/v2/posts/42"
+      }
+    ],
+    "collection": [
+      {
+        "href": "https://pebble.example.com/wp-json/wp/v2/posts"
+      }
+    ]
+  }
+}

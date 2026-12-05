@@ -48,6 +48,7 @@
         "@justshipped/plugin-target-pull-request": "workspace:*",
         "@justshipped/plugin-target-typefully": "workspace:*",
         "@justshipped/plugin-target-webhook": "workspace:*",
+        "@justshipped/plugin-target-wordpress": "workspace:*",
         "@justshipped/plugin-target-zip": "workspace:*",
         "@justshipped/plugin-video-ffmpeg": "workspace:*",
         "@justshipped/sdk": "workspace:*",
@@ -283,15 +284,7 @@
       "dependencies": {
         "@justshipped/core": "workspace:*",
         "@justshipped/sdk": "workspace:*",
-        "mdast-util-from-markdown": "2.1.0",
-        "mdast-util-frontmatter": "2.0.1",
-        "mdast-util-gfm": "3.1.0",
-        "micromark-extension-frontmatter": "2.0.0",
-        "micromark-extension-gfm": "3.0.0",
         "zod": "4.6.7",
-      },
-      "devDependencies": {
-        "@types/mdast": "4.0.4",
       },
     },
     "plugins/target-gitea-release": {
@@ -372,6 +365,15 @@
     },
     "plugins/target-webhook": {
       "name": "@justshipped/plugin-target-webhook",
+      "version": "0.0.0",
+      "dependencies": {
+        "@justshipped/core": "workspace:*",
+        "@justshipped/sdk": "workspace:*",
+        "zod": "4.6.7",
+      },
+    },
+    "plugins/target-wordpress": {
+      "name": "@justshipped/plugin-target-wordpress",
       "version": "0.0.0",
       "dependencies": {
         "@justshipped/core": "workspace:*",
@@ -503,6 +505,8 @@
     "@justshipped/plugin-target-typefully": ["@justshipped/plugin-target-typefully@workspace:plugins/target-typefully"],
 
     "@justshipped/plugin-target-webhook": ["@justshipped/plugin-target-webhook@workspace:plugins/target-webhook"],
+
+    "@justshipped/plugin-target-wordpress": ["@justshipped/plugin-target-wordpress@workspace:plugins/target-wordpress"],
 
     "@justshipped/plugin-target-zip": ["@justshipped/plugin-target-zip@workspace:plugins/target-zip"],
 

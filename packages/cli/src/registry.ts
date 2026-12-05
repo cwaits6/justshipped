@@ -29,6 +29,7 @@ import { publerTarget } from "@justshipped/plugin-target-publer";
 import { pullRequestTarget } from "@justshipped/plugin-target-pull-request";
 import { typefullyTarget } from "@justshipped/plugin-target-typefully";
 import { webhookTarget } from "@justshipped/plugin-target-webhook";
+import { wordpressTarget } from "@justshipped/plugin-target-wordpress";
 import { zipTarget } from "@justshipped/plugin-target-zip";
 import { ffmpegVideo } from "@justshipped/plugin-video-ffmpeg";
 import type {
@@ -67,6 +68,7 @@ export const TARGETS: readonly TargetPlugin[] = [
   appStoreTarget,
   playTarget,
   ghostTarget,
+  wordpressTarget,
   devtoTarget,
 ];
 /** Every first-party renderer. The first one draws the images. */
