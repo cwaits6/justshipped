@@ -1,0 +1,466 @@
+// SPDX-License-Identifier: Apache-2.0
+import { existsSync } from "node:fs";
+import { mkdir, mkdtemp, readdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { type Change, type Item, ReleaseBundle, WhatsNew } from "@justshipped/sdk";
+import { XMLParser } from "fast-xml-parser";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { writeBundle } from "../bundle";
+import { escapeHtml, markdownToHtml } from "./html";
+import { buildSite, SITE_MANIFEST, SiteError, type SiteOptions, WIDGET_PATH } from "./site";
+
+const MEMO = "Tell support the sync rework ships behind the beta flag.";
+const SECURITY_TITLE = "fix(auth): stop leaking the sync token in logs";
+const EMBARGO_TITLE = "feat: Pebble for the wrist, under wraps";
+const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3]);
+
+function change(id: string, title: string, extra: Partial<Change["classification"]> = {}): Change {
+  return {
+    id,
+    source: "git",
+    title,
+    labels: [],
+    paths: [],
+    breaking: false,
+    linked: [],
+    hints: { prNumbers: [], ticketRefs: [] },
+    classification: {
+      audience: "public",
+      kind: "new",
+      importance: 3,
+      decidedBy: "rule",
+      reason: "A test change.",
+      security: false,
+      embargoed: false,
+      excluded: false,
+      ...extra,
+    },
+    folded: false,
+  };
+}
+
+function item(id: string, title: string, changeIds: string[], audience = "public"): Item {
+  return {
+    id,
+    title,
+    summary: `${title}, now in Pebble.`,
+    kind: "new",
+    importance: 3,
+    audience,
+    changeIds,
+  };
+}
+
+interface Fixture {
+  version: string;
+  generatedAt: string;
+  changes: Change[];
+  items: Item[];
+  changelog: string;
+  prerelease?: boolean;
+  files?: Record<string, string | Uint8Array<ArrayBuffer>>;
+  outputs?: Partial<ReleaseBundle["outputs"]>;
+  french?: { changelog: string; items: { id: string; title: string; summary: string }[] };
+  app?: string;
+}
+
+async function writeRelease(bundleDir: string, fixture: Fixture): Promise<string> {
+  const dir = join(bundleDir, fixture.version);
+  const bundle = ReleaseBundle.parse({
+    schemaVersion: 1,
+    app: fixture.app ?? "Pebble",
+    version: fixture.version,
+    prerelease: fixture.prerelease ?? false,
+    languages: fixture.french ? ["en", "fr"] : ["en"],
+    range: { from: null, to: fixture.version },
+    generatedAt: fixture.generatedAt,
+    generator: { name: "justshipped", version: "0.0.0" },
+    model: null,
+    changes: fixture.changes,
+    items: fixture.items,
+    genericLine: null,
+    outputs: { changelog: { path: "changelog.md" }, ...fixture.outputs },
+    ...(fixture.french
+      ? {
+          translations: {
+            fr: {
+              items: fixture.french.items,
+              outputs: { changelog: { path: "fr/changelog.md" } },
+            },
+          },
+        }
+      : {}),
+  });
+  await writeBundle(dir, bundle, {
+    "changelog.md": fixture.changelog,
+    ...(fixture.french ? { "fr/changelog.md": fixture.french.changelog } : {}),
+    ...fixture.files,
+  });
+  return dir;
+}
+
+describe("markdownToHtml", () => {
+  it("drops raw HTML and front matter, escapes text and keeps only http(s) links", () => {
+    const html = markdownToHtml(
+      [
+        "---",
+        "app: Pebble",
+        "---",
+        "",
+        "# Big",
+        "",
+        "<script>alert(1)</script>",
+        "",
+        'Text with <img src=x onerror="alert(1)"> inside & "quotes".',
+        "",
+        "- [site](https://pebble.example.com/a?b=1&c=2)",
+        "- [bad](javascript:alert(1))",
+        "- ![a picture](https://tracker.example.com/pixel.png)",
+        "- `<b>code</b>`",
+        "",
+        "| a | b |",
+        "| :-- | --: |",
+        "| 1 | 2 |",
+      ].join("\n"),
+    );
+    expect(html).not.toMatch(/<script|<img|onerror|javascript:|tracker\.example\.com|app: Pebble/);
+    expect(html).toContain("<h2>Big</h2>");
+    expect(html).toContain("Text with  inside &amp; &quot;quotes&quot;.");
+    expect(html).toContain(
+      '<a href="https://pebble.example.com/a?b=1&amp;c=2" rel="noopener noreferrer">site</a>',
+    );
+    expect(html).toContain("<span>bad</span>");
+    expect(html).toContain("<span>a picture</span>");
+    expect(html).toContain("<code>&lt;b&gt;code&lt;/b&gt;</code>");
+    expect(html).toContain('<th class="align-left">a</th>');
+  });
+
+  it("escapes every character HTML gives a meaning to", () => {
+    expect(escapeHtml(`<a href="x" title='y'>&</a>\u0007`)).toBe(
+      "&lt;a href=&quot;x&quot; title=&#39;y&#39;&gt;&amp;&lt;/a&gt;",
+    );
+  });
+});
+
+describe("buildSite", () => {
+  let cwd: string;
+  let bundleDir: string;
+  let warnings: string[];
+
+  const options = (extra: Partial<SiteOptions> = {}): SiteOptions => ({
+    cwd,
+    widget: "// SPDX-License-Identifier: Apache-2.0\n// the widget\n",
+    warn: (message) => warnings.push(message),
+    ...extra,
+  });
+  const read = (path: string) => readFile(join(cwd, "site", path), "utf8");
+
+  async function config(extra: Record<string, unknown> = {}) {
+    await writeFile(
+      join(cwd, "justshipped.config.json"),
+      JSON.stringify({
+        app: { name: "Pebble", site: "https://pebble.example.com" },
+        brand: { colors: { ink: "#1f2a30", paper: "#f7f3ea", accent: "#f2b84b" } },
+        ...extra,
+      }),
+    );
+  }
+
+  async function allSiteText(): Promise<string> {
+    const files = await readdir(join(cwd, "site"), { recursive: true, withFileTypes: true });
+    const texts = await Promise.all(
+      files
+        .filter((entry) => entry.isFile())
+        .map((entry) => readFile(join(entry.parentPath, entry.name), "utf8")),
+    );
+    return texts.join("\n");
+  }
+
+  beforeEach(async () => {
+    cwd = await mkdtemp(join(tmpdir(), "justshipped-site-"));
+    bundleDir = join(cwd, "releases");
+    warnings = [];
+    await config();
+    await writeRelease(bundleDir, {
+      version: "1.9.0",
+      generatedAt: "2026-04-01T10:00:00.000Z",
+      changes: [change("c:old", "feat: calendar view")],
+      items: [item("i1", "Calendar view", ["c:old"])],
+      changelog: "---\napp: Pebble\n---\n\n## New\n\n- Calendar view\n",
+    });
+    // A fixture of hostile changelog text, written to a temp folder; nothing renders it here.
+    // nosemgrep: javascript.lang.security.audit.unknown-value-with-script-tag.unknown-value-with-script-tag
+    await writeRelease(bundleDir, {
+      version: "2.0.0",
+      generatedAt: "2026-05-04T10:00:00.000Z",
+      changes: [
+        change("c:a", "feat: streak levels"),
+        change("c:sec", SECURITY_TITLE, { security: true }),
+        change("c:emb", EMBARGO_TITLE, { embargoed: true, excluded: true }),
+        change("c:team", "feat: admin export"),
+      ],
+      items: [
+        item("i1", "Streak levels", ["c:a"]),
+        item("i2", "Wrist app", ["c:emb"]),
+        item("i3", "Token fix", ["c:sec"]),
+        item("i4", "Admin export", ["c:team"], "internal"),
+      ],
+      changelog: [
+        "---",
+        "app: Pebble",
+        "version: 2.0.0",
+        "---",
+        "",
+        "## New",
+        "",
+        "- Streak levels <script>alert('x')</script>",
+        '- <img src="https://tracker.example.com/p.png" onerror="alert(1)">Notes',
+        "- [Read more](https://pebble.example.com/blog/streaks)",
+        "",
+      ].join("\n"),
+      outputs: { post: { path: "post.md", images: ["images/card-blog.png"] } },
+      files: {
+        "post.md": "# Streak levels\n",
+        "images/card-blog.png": PNG,
+        "internal/support.md": `# For support\n\n${MEMO}\n`,
+      },
+    });
+  });
+
+  afterEach(async () => {
+    await rm(cwd, { recursive: true, force: true });
+  });
+
+  it("writes an index, a page per release, the feed, whats-new.json and the widget", async () => {
+    const result = await buildSite(options());
+    expect(result.dir).toBe(join(cwd, "site"));
+    expect(result.files).toEqual(
+      [
+        ".nojekyll",
+        "404.html",
+        "assets/site.css",
+        "feed.xml",
+        "index.html",
+        "releases/1.9.0/index.html",
+        "releases/2.0.0/image.png",
+        "releases/2.0.0/index.html",
+        WIDGET_PATH,
+        "whats-new.json",
+      ].sort(),
+    );
+    expect(result.releases).toEqual([
+      { version: "2.0.0", languages: ["en"] },
+      { version: "1.9.0", languages: ["en"] },
+    ]);
+    const index = await read("index.html");
+    // Newest first, with relative links.
+    expect(index.indexOf("releases/2.0.0/index.html")).toBeLessThan(
+      index.indexOf("releases/1.9.0/index.html"),
+    );
+    expect(index).toContain('href="assets/site.css"');
+    expect(index).toContain('href="feed.xml"');
+    expect(index).not.toMatch(/<script|https?:\/\//);
+    const page = await read("releases/2.0.0/index.html");
+    expect(page).toContain('href="../../assets/site.css"');
+    expect(page).toContain('href="../../index.html"');
+    expect(page).toContain('<img class="hero" src="image.png" alt="">');
+    expect(page).toContain(
+      '<a href="https://pebble.example.com/blog/streaks" rel="noopener noreferrer">Read more</a>',
+    );
+    expect(await readFile(join(cwd, "site", "releases/2.0.0/image.png"))).toEqual(Buffer.from(PNG));
+    expect(await read(WIDGET_PATH)).toContain("the widget");
+    const manifest = JSON.parse(await read(SITE_MANIFEST));
+    expect(manifest.files).toEqual(result.files);
+  });
+
+  it("drops raw HTML in changelog text", async () => {
+    await buildSite(options());
+    const page = await read("releases/2.0.0/index.html");
+    expect(page).not.toMatch(/<script|<\/script|onerror|tracker\.example\.com/);
+    // The tags go; words between them stay as escaped text.
+    expect(page).toContain("<li>Streak levels alert(&#39;x&#39;)</li>");
+    expect(page).toContain("Notes");
+  });
+
+  it("lists only shown items and never a team file, a hidden change or a private file", async () => {
+    await buildSite(options());
+    const everything = await allSiteText();
+    expect(everything).not.toContain(MEMO);
+    expect(everything).not.toMatch(/internal|support\.md|Wrist app|Token fix|Admin export/);
+    expect(everything).not.toContain(SECURITY_TITLE);
+    expect(everything).not.toContain(EMBARGO_TITLE);
+    const feed = WhatsNew.parse(JSON.parse(await read("whats-new.json")));
+    expect(feed.entries.map((entry) => entry.version)).toEqual(["2.0.0", "1.9.0"]);
+    expect(feed.entries[0]?.items.map((i) => i.title)).toEqual(["Streak levels"]);
+    // With no address for the site, entries carry no link.
+    expect(feed.entries[0]?.url).toBeUndefined();
+  });
+
+  it("links each release in the feeds when the site's address is known", async () => {
+    const result = await buildSite(options({ url: "https://pebble.example.com/changelog" }));
+    expect(result.url).toBe("https://pebble.example.com/changelog/");
+    expect(result.basePath).toBe("/changelog/");
+    const feed = WhatsNew.parse(JSON.parse(await read("whats-new.json")));
+    expect(feed.entries[0]?.url).toBe("https://pebble.example.com/changelog/releases/2.0.0/");
+    const atom = new XMLParser({ ignoreAttributes: false }).parse(await read("feed.xml"));
+    expect(atom.feed.entry).toHaveLength(2);
+    expect(atom.feed.entry[0].link["@_href"]).toBe(
+      "https://pebble.example.com/changelog/releases/2.0.0/",
+    );
+    expect(atom.feed.entry[0].content["#text"]).toBe(
+      "- Streak levels: Streak levels, now in Pebble.",
+    );
+    const notFound = await read("404.html");
+    expect(notFound).toContain('href="/changelog/assets/site.css"');
+    expect(notFound).toContain('href="/changelog/index.html"');
+  });
+
+  it("takes the base path from the config, and refuses one that is not a plain path", async () => {
+    await config({ outputs: { site: { base_path: "/notes/" } } });
+    const result = await buildSite(options());
+    expect(result.basePath).toBe("/notes/");
+    await expect(buildSite(options({ basePath: "/../x/" }))).rejects.toThrow(SiteError);
+    await expect(buildSite(options({ basePath: "https://x/" }))).rejects.toThrow(SiteError);
+    await expect(buildSite(options({ url: "ftp://pebble.example.com/" }))).rejects.toThrow(
+      SiteError,
+    );
+  });
+
+  it("lists a release's shown items instead of notes that may name a change hidden since", async () => {
+    await writeRelease(bundleDir, {
+      version: "2.1.0",
+      generatedAt: "2026-06-01T10:00:00.000Z",
+      changes: [
+        change("c:x", "feat: streak freeze"),
+        { ...change("c:late", "feat: watch faces"), labels: ["release:embargo"] },
+      ],
+      items: [item("i1", "Streak freeze", ["c:x"]), item("i2", "Watch faces", ["c:late"])],
+      changelog: "## New\n\n- Streak freeze\n- Watch faces\n",
+    });
+    await buildSite(options());
+    const page = await read("releases/2.1.0/index.html");
+    expect(page).toContain("<strong>Streak freeze</strong>");
+    expect(page).not.toContain("Watch faces");
+    expect(warnings.join("\n")).toMatch(/2\.1\.0 \(en\) has a change/);
+  });
+
+  it("writes each language under its folder, leaving out releases not written in it", async () => {
+    await config({ outputs: { languages: ["en", "fr"] } });
+    await writeRelease(bundleDir, {
+      version: "2.1.0",
+      generatedAt: "2026-06-01T10:00:00.000Z",
+      changes: [change("c:x", "feat: streak freeze")],
+      items: [item("i1", "Streak freeze", ["c:x"])],
+      changelog: "## New\n\n- Streak freeze\n",
+      french: {
+        changelog: "## Nouveau\n\n- Pause des séries\n",
+        items: [{ id: "i1", title: "Pause des séries", summary: "Une pause." }],
+      },
+    });
+    const result = await buildSite(options());
+    expect(result.releases[0]).toEqual({ version: "2.1.0", languages: ["en", "fr"] });
+    const fr = await read("fr/index.html");
+    expect(fr).toContain('<html lang="fr">');
+    expect(fr).toContain('href="releases/2.1.0/index.html"');
+    expect(fr).not.toContain("releases/2.0.0/");
+    expect(fr).toContain('href="../assets/site.css"');
+    expect(fr).toContain('href="../index.html" lang="en" hreflang="en"');
+    const page = await read("fr/releases/2.1.0/index.html");
+    expect(page).toContain("Pause des séries");
+    expect(page).toContain('href="../../../assets/site.css"');
+    expect(page).toContain('href="../../../releases/2.1.0/index.html" lang="en"');
+    const feed = WhatsNew.parse(JSON.parse(await read("fr/whats-new.json")));
+    expect(feed.entries.map((e) => [e.version, e.items[0]?.title])).toEqual([
+      ["2.1.0", "Pause des séries"],
+    ]);
+    expect(existsSync(join(cwd, "site", "fr/feed.xml"))).toBe(true);
+  });
+
+  it("uses the brand's colors, logo and fonts, copied from inside the repository", async () => {
+    await mkdir(join(cwd, "brand"));
+    await writeFile(join(cwd, "brand", "logo.svg"), "<svg xmlns='http://www.w3.org/2000/svg'/>");
+    await writeFile(join(cwd, "brand", "Body.woff2"), "font");
+    await config({
+      brand: {
+        colors: { ink: "#1f2a30", paper: "#f7f3ea", accent: "#f2b84b" },
+        logo: "brand/logo.svg",
+        fonts: { body: { file: "brand/Body.woff2", name: 'Body"; } body { color: red' } },
+      },
+    });
+    await buildSite(options());
+    const css = await read("assets/site.css");
+    expect(css).toContain("--ink: #1f2a30;");
+    expect(css).toContain("--accent: #f2b84b;");
+    expect(css).toContain('@font-face { font-family: "site-body"; src: url("fonts/body.woff2");');
+    // The font's own name never reaches the stylesheet.
+    expect(css).not.toContain("color: red");
+    expect(await read("assets/fonts/body.woff2")).toBe("font");
+    expect(await read("assets/logo.svg")).toContain("<svg");
+    expect(await read("index.html")).toContain('src="assets/logo.svg"');
+
+    await config({ brand: { logo: "../outside.png" } });
+    await expect(buildSite(options())).rejects.toThrow(/inside the repository/);
+  });
+
+  it("refuses a site folder inside the bundle folder or holding it", async () => {
+    await expect(buildSite(options({ out: "releases/site" }))).rejects.toThrow(
+      /inside the bundle folder/,
+    );
+    await expect(buildSite(options({ out: "." }))).rejects.toThrow(/bundle folder is inside it/);
+  });
+
+  it("refuses a folder of other files, and a linked one", async () => {
+    await mkdir(join(cwd, "docs"));
+    await writeFile(join(cwd, "docs", "index.html"), "mine");
+    await expect(buildSite(options({ out: "docs" }))).rejects.toThrow(/did not write/);
+    expect(await readFile(join(cwd, "docs", "index.html"), "utf8")).toBe("mine");
+
+    const elsewhere = await mkdtemp(join(tmpdir(), "justshipped-elsewhere-"));
+    try {
+      await symlink(elsewhere, join(cwd, "linked"));
+      await expect(buildSite(options({ out: "linked" }))).rejects.toThrow(/symlink/);
+      expect(await readdir(elsewhere)).toEqual([]);
+    } finally {
+      await rm(elsewhere, { recursive: true, force: true });
+    }
+  });
+
+  it("refuses to write through a symlink inside the site folder", async () => {
+    await buildSite(options());
+    const elsewhere = await mkdtemp(join(tmpdir(), "justshipped-elsewhere-"));
+    try {
+      await rm(join(cwd, "site", "assets"), { recursive: true });
+      await symlink(elsewhere, join(cwd, "site", "assets"));
+      await expect(buildSite(options())).rejects.toThrow(/symlink/);
+      expect(await readdir(elsewhere)).toEqual([]);
+    } finally {
+      await rm(elsewhere, { recursive: true, force: true });
+    }
+  });
+
+  it("removes what an earlier build wrote and this one does not, and nothing else", async () => {
+    await buildSite(options());
+    await writeFile(join(cwd, "site", "CNAME"), "pebble.example.com\n");
+    await rm(join(bundleDir, "1.9.0"), { recursive: true });
+    const result = await buildSite(options());
+    expect(result.removed).toEqual(["releases/1.9.0/index.html"]);
+    expect(existsSync(join(cwd, "site", "releases", "1.9.0"))).toBe(false);
+    expect(await read("CNAME")).toBe("pebble.example.com\n");
+  });
+
+  it("leaves out other apps' bundles and roundups", async () => {
+    await writeRelease(bundleDir, {
+      app: "Other",
+      version: "9.9.9",
+      generatedAt: "2026-07-01T10:00:00.000Z",
+      changes: [change("c:o", "feat: other")],
+      items: [item("i1", "Other thing", ["c:o"])],
+      changelog: "- Other thing\n",
+    });
+    await mkdir(join(bundleDir, "roundups", "2026-05"), { recursive: true });
+    const result = await buildSite(options());
+    expect(result.releases.map((r) => r.version)).toEqual(["2.0.0", "1.9.0"]);
+    expect(await allSiteText()).not.toContain("Other thing");
+  });
+});

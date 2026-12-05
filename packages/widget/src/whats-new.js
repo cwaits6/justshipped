@@ -1,0 +1,248 @@
+// SPDX-License-Identifier: Apache-2.0
+// Just Shipped's "What's new" widget, from the changelog site `justshipped site` builds:
+//   <script src="https://pebble.example.com/changelog/widget/whats-new.js" defer></script>
+//   <justshipped-whats-new src="https://pebble.example.com/changelog/whats-new.json"></justshipped-whats-new>
+// It reads that one file, sent without cookies or a referrer, and nothing else. Its text is only
+// ever set as text, never parsed as HTML. The last version seen is kept in localStorage on this
+// device to show an unread dot; nothing is sent anywhere.
+(() => {
+  const NAME = "justshipped-whats-new";
+  if (typeof customElements === "undefined" || customElements.get(NAME)) return;
+  const KEY = "justshipped-whats-new:";
+  const CSS = `
+:host { position: relative; display: inline-block; font: inherit; color: inherit;
+  --jsw-ink: #1d2125; --jsw-paper: #ffffff; --jsw-accent: #3a6fd8; }
+:host([hidden]), [hidden] { display: none !important; }
+button { display: inline-flex; align-items: center; gap: 0.4em; font: inherit; color: inherit;
+  background: transparent; border: 1px solid currentColor; border-radius: 999px;
+  padding: 0.3em 0.8em; cursor: pointer; }
+button:focus-visible, a:focus-visible, h2:focus-visible { outline: 3px solid var(--jsw-accent);
+  outline-offset: 2px; }
+.dot { width: 0.55em; height: 0.55em; border-radius: 50%; background: var(--jsw-accent); }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%);
+  white-space: nowrap; }
+.panel { position: absolute; z-index: 2147483000; top: calc(100% + 0.5em); right: 0;
+  width: min(22rem, 90vw); max-height: min(28rem, 70vh); overflow: auto; text-align: start;
+  padding: 0.75em 1em; border-radius: 0.75em; color: var(--jsw-ink);
+  background: var(--jsw-paper); border: 1px solid color-mix(in srgb, var(--jsw-ink) 20%, transparent);
+  box-shadow: 0 0.5em 2em rgb(0 0 0 / 0.18); line-height: 1.45; }
+h2 { font-size: 1.05em; margin: 0.1em 0 0.5em; }
+h3 { font-size: 1em; margin: 0.9em 0 0.1em; }
+time { font-size: 0.85em; opacity: 0.75; }
+ul { margin: 0.3em 0 0; padding-inline-start: 1.1em; }
+li { margin: 0.25em 0; }
+a { color: inherit; text-decoration-color: var(--jsw-accent); }
+.all { display: block; margin-top: 0.9em; font-size: 0.9em; }
+@media (prefers-color-scheme: dark) {
+  .panel { color: var(--jsw-paper); background: var(--jsw-ink);
+    border-color: color-mix(in srgb, var(--jsw-paper) 25%, transparent); }
+}`;
+  let count = 0;
+
+  /** An element with attributes and text children, never parsed as HTML. */
+  function el(tag, attrs, ...children) {
+    const node = document.createElement(tag);
+    for (const [name, value] of Object.entries(attrs || {})) {
+      if (value !== undefined && value !== null && value !== false)
+        node.setAttribute(name, String(value));
+    }
+    for (const child of children) {
+      if (child !== undefined && child !== null) node.append(child);
+    }
+    return node;
+  }
+
+  /** An absolute http(s) URL, or null. */
+  function httpUrl(value, base) {
+    try {
+      const url = new URL(String(value), base);
+      return url.protocol === "https:" || url.protocol === "http:" ? url.href : null;
+    } catch {
+      return null;
+    }
+  }
+
+  function text(value) {
+    return typeof value === "string" ? value : "";
+  }
+
+  /** The entries of a `whats-new.json`, or null when it is not one. */
+  function entriesOf(data, max) {
+    if (data?.schemaVersion !== 1 || !Array.isArray(data.entries)) return null;
+    return data.entries
+      .filter((entry) => entry && typeof entry.version === "string" && entry.version !== "")
+      .slice(0, max)
+      .map((entry) => ({
+        version: entry.version,
+        date: text(entry.date),
+        title: text(entry.title) || entry.version,
+        url: typeof entry.url === "string" ? httpUrl(entry.url) : null,
+        items: (Array.isArray(entry.items) ? entry.items : [])
+          .filter((item) => item && typeof item.title === "string")
+          .map((item) => ({ title: item.title, summary: text(item.summary) })),
+      }));
+  }
+
+  function seen(key) {
+    try {
+      return window.localStorage.getItem(key);
+    } catch {
+      return null;
+    }
+  }
+
+  function remember(key, version) {
+    try {
+      window.localStorage.setItem(key, version);
+    } catch {
+      // Storage may be off (private mode, a sandboxed frame): the dot just shows again.
+    }
+  }
+
+  class WhatsNew extends HTMLElement {
+    connectedCallback() {
+      document.addEventListener("click", this);
+      if (this.shadowRoot) return;
+      const id = `${NAME}-${++count}`;
+      const root = this.attachShadow({ mode: "open" });
+      // A constructed sheet needs no 'unsafe-inline' under a Content Security Policy.
+      if ("adoptedStyleSheets" in root && typeof CSSStyleSheet === "function") {
+        try {
+          const sheet = new CSSStyleSheet();
+          sheet.replaceSync(CSS);
+          root.adoptedStyleSheets = [sheet];
+        } catch {
+          root.append(el("style", {}, CSS));
+        }
+      } else {
+        root.append(el("style", {}, CSS));
+      }
+      const label = this.getAttribute("label") || "What's new";
+      this.dot = el("span", { class: "dot", part: "dot", hidden: true, "aria-hidden": "true" });
+      this.unread = el("span", { class: "sr", hidden: true }, " (new)");
+      this.button = el(
+        "button",
+        {
+          type: "button",
+          part: "button",
+          "aria-expanded": "false",
+          "aria-controls": `${id}-panel`,
+        },
+        el("span", {}, label),
+        this.dot,
+        this.unread,
+      );
+      this.heading = el("h2", { id: `${id}-title`, tabindex: "-1" }, label);
+      this.list = el("div", {});
+      this.all = el(
+        "a",
+        { class: "all", part: "all" },
+        this.getAttribute("all-label") || "All releases",
+      );
+      this.panel = el(
+        "div",
+        {
+          class: "panel",
+          part: "panel",
+          id: `${id}-panel`,
+          role: "region",
+          "aria-labelledby": `${id}-title`,
+          hidden: true,
+        },
+        this.heading,
+        this.list,
+        this.all,
+      );
+      this.button.addEventListener("click", () => this.toggle(this.panel.hidden));
+      root.addEventListener("keydown", (event) => {
+        if (event.key === "Escape" && !this.panel.hidden) {
+          event.preventDefault();
+          this.toggle(false);
+          this.button.focus();
+        }
+      });
+      root.append(this.button, this.panel);
+      this.hidden = true;
+      this.load();
+    }
+
+    disconnectedCallback() {
+      document.removeEventListener("click", this);
+    }
+
+    /** A click outside the widget closes the panel. */
+    handleEvent(event) {
+      if (event.type === "click" && !this.panel.hidden && !event.composedPath().includes(this)) {
+        this.toggle(false);
+      }
+    }
+
+    async load() {
+      const src = httpUrl(this.getAttribute("src") || "", document.baseURI);
+      if (!src) return;
+      let data;
+      try {
+        const response = await fetch(src, { credentials: "omit", referrerPolicy: "no-referrer" });
+        if (!response.ok) return;
+        data = await response.json();
+      } catch {
+        return;
+      }
+      const max = Math.min(
+        20,
+        Math.max(1, Number.parseInt(this.getAttribute("max") || "3", 10) || 3),
+      );
+      const entries = entriesOf(data, max);
+      if (!entries || entries.length === 0) return;
+      this.key = KEY + src;
+      this.latest = entries[0].version;
+      this.list.replaceChildren(...entries.map((entry) => this.entry(entry)));
+      const all = httpUrl(this.getAttribute("href") || "./", src);
+      if (all) this.all.setAttribute("href", all);
+      else this.all.hidden = true;
+      this.mark(seen(this.key) !== this.latest);
+      this.hidden = false;
+    }
+
+    entry(entry) {
+      const title = entry.url ? el("a", { href: entry.url }, entry.title) : entry.title;
+      return el(
+        "section",
+        {},
+        el("h3", {}, title),
+        entry.date ? el("time", { datetime: entry.date }, entry.date) : null,
+        entry.items.length === 0
+          ? null
+          : el(
+              "ul",
+              {},
+              ...entry.items.map((item) =>
+                el(
+                  "li",
+                  {},
+                  el("strong", {}, item.title),
+                  item.summary ? ` ${item.summary}` : null,
+                ),
+              ),
+            ),
+      );
+    }
+
+    mark(unread) {
+      this.dot.hidden = !unread;
+      this.unread.hidden = !unread;
+      this.toggleAttribute("unread", unread);
+    }
+
+    toggle(open) {
+      this.panel.hidden = !open;
+      this.button.setAttribute("aria-expanded", String(open));
+      if (!open) return;
+      if (this.latest) remember(this.key, this.latest);
+      this.mark(false);
+      this.heading.focus();
+    }
+  }
+
+  customElements.define(NAME, WhatsNew);
+})();

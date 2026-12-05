@@ -564,6 +564,20 @@
           "default": false,
           "type": "boolean"
         },
+        "site": {
+          "default": {},
+          "type": "object",
+          "properties": {
+            "url": {
+              "type": "string",
+              "format": "uri"
+            },
+            "base_path": {
+              "type": "string",
+              "pattern": "^\\/(?:[A-Za-z0-9_~-][A-Za-z0-9._~-]*\\/)*$"
+            }
+          }
+        },
         "images": {
           "default": {},
           "type": "object",

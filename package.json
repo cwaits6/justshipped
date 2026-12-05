@@ -14,7 +14,7 @@
   "scripts": {
     "lint": "biome check .",
     "format": "biome format --write .",
-    "typecheck": "tsc -p tsconfig.json && tsc -p tsconfig.scripts.json && tsc -p packages/studio-ui/tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json && tsc -p tsconfig.scripts.json && tsc -p packages/studio-ui/tsconfig.json && tsc -p packages/widget/tsconfig.json",
     "test": "vitest run",
     "test:bun": "bun --bun vitest run",
     "test:docs": "vitest run --config scripts/docs.vitest.config.ts",

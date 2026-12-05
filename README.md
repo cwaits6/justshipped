@@ -83,6 +83,7 @@ A run with no config writes `release.json` and `changelog.md`; the rest is turne
 | `justshipped mcp` | Let a coding agent (Claude Code, Codex, Cursor) generate, read and refine bundles over MCP; it cannot publish |
 | `justshipped render [bundle]` | Draw a bundle's images again from their sidecars |
 | `justshipped roundup --month <YYYY-MM>` | Combine a month's (or `--quarter`'s, or `--from`/`--to`'s) releases into one kit of posts and images |
+| `justshipped site` | Build a static changelog site from every bundle, with an in-app "What's new" widget |
 | `justshipped preview` | In CI, on a release pull request: bundle branch and preview comment |
 | `justshipped ship` | In CI, when the release is published: Release body, zip, drafts |
 | `justshipped publish [bundle]` | Send a bundle to its targets, drafts only |
@@ -101,6 +102,7 @@ Every command takes `--help`.
 | [Studio](docs/studio.md) | The local web app |
 | [MCP server](docs/mcp.md) | Using Just Shipped from a coding agent |
 | [Outputs](docs/outputs.md) | Every file in a bundle |
+| [Changelog site](docs/site.md) | A static changelog site and the "What's new" widget |
 | [Targets](docs/targets.md), [schedulers](docs/schedulers.md), [webhook](docs/webhook.md) | Where a bundle can be sent |
 | [GitHub Action](docs/action.md), [GitLab CI/CD](docs/gitlab.md), [any CI](docs/ci.md) | Running in CI |
 | [Plugin guide](docs/plugins.md) | Writing a source, model, renderer or target |

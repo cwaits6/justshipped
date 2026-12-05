@@ -22,6 +22,8 @@ A run writes one **release bundle**: a folder of plain files, `releases/<version
 | `developer.md` | `outputs.versions.developer.enabled` | Notes for developers who build on the app: breaking changes with migration steps, API and behavior changes. May name pull requests and files. |
 | `published.json` | a publish | What each target made: links and ids. Not a generated file; a regeneration leaves it alone. |
 
+To host every release as a changelog site, with a "What's new" widget for your app, see [Changelog site](site.md).
+
 With rules only (`--no-ai`, or no key and no `model.provider` in the config), every enabled output except the post is still written, from the conventional commit descriptions.
 
 A pre-release bundle skips social and store outputs unless [`release.prerelease`](config.md#release) turns them on.

@@ -1,0 +1,257 @@
+// SPDX-License-Identifier: Apache-2.0
+// @vitest-environment jsdom
+import { readFileSync } from "node:fs";
+import { gzipSync } from "node:zlib";
+import { afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { buildScriptModule, generatedPath, scriptPath } from "../scripts/gen-script";
+import { WIDGET_ELEMENT, WIDGET_SCRIPT } from "./index";
+
+const SRC = "https://pebble.example.com/changelog/whats-new.json";
+const KEY = `justshipped-whats-new:${SRC}`;
+const HOSTILE = '<img src=x onerror="alert(1)"><script>alert(2)</script>';
+
+const FEED = {
+  schemaVersion: 1,
+  entries: [
+    {
+      version: "2.1.0",
+      date: "2026-06-01",
+      title: "Pebble 2.1.0",
+      url: "https://pebble.example.com/changelog/releases/2.1.0/",
+      items: [{ title: "Streak freeze", summary: "Pause a streak on a day off.", kind: "new" }],
+    },
+    {
+      version: "2.0.0",
+      date: "2026-05-04",
+      title: "Pebble 2.0.0",
+      items: [{ title: "Streak levels", summary: "", kind: "new" }],
+    },
+    { version: "1.9.0", date: "2026-04-01", title: "Pebble 1.9.0", items: [] },
+    { version: "1.8.0", date: "2026-03-01", title: "Pebble 1.8.0", items: [] },
+  ],
+};
+
+let feed: unknown = FEED;
+let requests: { url: string; init: RequestInit | undefined }[] = [];
+
+beforeAll(() => {
+  // The widget only ever sets text: any HTML parsing API is a trap.
+  const trap = () => {
+    throw new Error("The widget parsed text as HTML");
+  };
+  const proto = Element.prototype;
+  Object.defineProperty(proto, "innerHTML", { set: trap, get: () => "" });
+  Object.defineProperty(proto, "outerHTML", { set: trap, get: () => "" });
+  proto.insertAdjacentHTML = trap;
+  document.write = trap;
+  globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) => {
+    requests.push({ url: String(input), init });
+    return new Response(JSON.stringify(feed), {
+      status: 200,
+      headers: { "content-type": "application/json" },
+    });
+  }) as typeof fetch;
+  // As a page's <script> tag would run it.
+  new Function(WIDGET_SCRIPT)();
+});
+
+beforeEach(() => {
+  feed = FEED;
+  requests = [];
+  localStorage.clear();
+});
+
+afterEach(() => {
+  document.body.replaceChildren();
+});
+
+/** Puts a widget on the page with these attributes and waits for it to read the feed. */
+async function mount(attributes: Record<string, string> = { src: SRC }) {
+  const host = document.createElement(WIDGET_ELEMENT);
+  for (const [name, value] of Object.entries(attributes)) host.setAttribute(name, value);
+  document.body.append(host);
+  for (let i = 0; i < 5; i++) await new Promise((resolve) => setTimeout(resolve, 0));
+  const root = host.shadowRoot as ShadowRoot;
+  return {
+    host,
+    root,
+    button: root.querySelector("button") as HTMLButtonElement,
+    dot: root.querySelector(".dot") as HTMLElement,
+    spoken: root.querySelector(".sr") as HTMLElement,
+    panel: root.querySelector(".panel") as HTMLElement,
+  };
+}
+
+describe("the widget's script", () => {
+  it("is the file it is generated from", () => {
+    expect(
+      readFileSync(generatedPath, "utf8") === buildScriptModule(),
+      "src/script.generated.ts is stale: run `bun run gen:script` in packages/widget",
+    ).toBe(true);
+    expect(WIDGET_SCRIPT).toBe(readFileSync(scriptPath, "utf8"));
+  });
+
+  it("is under 10 KB gzipped", () => {
+    expect(gzipSync(WIDGET_SCRIPT).byteLength).toBeLessThan(10 * 1024);
+  });
+
+  it("never parses text as HTML or runs code from text", () => {
+    const code = WIDGET_SCRIPT.split("\n")
+      .filter((line) => !line.trimStart().startsWith("//"))
+      .join("\n");
+    for (const banned of [
+      "innerHTML",
+      "outerHTML",
+      "insertAdjacentHTML",
+      "document.write",
+      "DOMParser",
+      "eval(",
+      "new Function",
+      "setTimeout(",
+      "cookie",
+      "sendBeacon",
+    ]) {
+      expect(code, banned).not.toContain(banned);
+    }
+    expect(WIDGET_SCRIPT.startsWith("// SPDX-License-Identifier: Apache-2.0\n")).toBe(true);
+  });
+});
+
+describe("<justshipped-whats-new>", () => {
+  it("reads the feed once, without cookies or a referrer", async () => {
+    await mount();
+    expect(requests).toEqual([
+      { url: SRC, init: { credentials: "omit", referrerPolicy: "no-referrer" } },
+    ]);
+  });
+
+  it("shows an unread dot until the panel is opened, then remembers the version", async () => {
+    const { host, root, button, dot, spoken, panel } = await mount();
+    expect(host.hidden).toBe(false);
+    expect(dot.hidden).toBe(false);
+    expect(spoken.hidden).toBe(false);
+    expect(host.hasAttribute("unread")).toBe(true);
+    expect(button.textContent).toBe("What's new (new)");
+    expect(button.getAttribute("aria-expanded")).toBe("false");
+    expect(panel.hidden).toBe(true);
+
+    button.click();
+    expect(panel.hidden).toBe(false);
+    expect(button.getAttribute("aria-expanded")).toBe("true");
+    expect(dot.hidden).toBe(true);
+    expect(spoken.hidden).toBe(true);
+    expect(host.hasAttribute("unread")).toBe(false);
+    expect(localStorage.getItem(KEY)).toBe("2.1.0");
+    // Focus moves into the panel, to its heading.
+    expect(root.activeElement?.tagName).toBe("H2");
+  });
+
+  it("shows no dot when the newest version was already seen", async () => {
+    localStorage.setItem(KEY, "2.1.0");
+    const { dot, host } = await mount();
+    expect(dot.hidden).toBe(true);
+    expect(host.hasAttribute("unread")).toBe(false);
+  });
+
+  it("shows the dot again when a newer version comes out", async () => {
+    localStorage.setItem(KEY, "2.0.0");
+    const { dot } = await mount();
+    expect(dot.hidden).toBe(false);
+  });
+
+  it("lists the recent releases as text, with links only to http(s) pages", async () => {
+    const { panel, button } = await mount();
+    button.click();
+    const sections = [...panel.querySelectorAll("section")];
+    expect(sections.map((s) => s.querySelector("h3")?.textContent)).toEqual([
+      "Pebble 2.1.0",
+      "Pebble 2.0.0",
+      "Pebble 1.9.0",
+    ]);
+    expect(sections[0]?.querySelector("a")?.getAttribute("href")).toBe(FEED.entries[0]?.url);
+    expect(sections[1]?.querySelector("a")).toBeNull();
+    expect(sections[0]?.querySelector("li")?.textContent).toBe(
+      "Streak freeze Pause a streak on a day off.",
+    );
+    expect(sections[0]?.querySelector("time")?.getAttribute("datetime")).toBe("2026-06-01");
+    const all = panel.querySelector("a.all");
+    expect(all?.getAttribute("href")).toBe("https://pebble.example.com/changelog/");
+    expect(all?.textContent).toBe("All releases");
+  });
+
+  it("is labeled for assistive technology and closes with Escape", async () => {
+    const { root, button, panel } = await mount({
+      src: SRC,
+      label: "Nouveautés",
+      "all-label": "Toutes les versions",
+      max: "1",
+    });
+    expect(button.getAttribute("aria-controls")).toBe(panel.id);
+    expect(panel.getAttribute("role")).toBe("region");
+    const heading = root.getElementById(panel.getAttribute("aria-labelledby") as string);
+    expect(heading?.textContent).toBe("Nouveautés");
+    button.click();
+    expect(panel.querySelectorAll("section")).toHaveLength(1);
+    expect(panel.querySelector("a.all")?.textContent).toBe("Toutes les versions");
+    panel.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Escape", bubbles: true, composed: true }),
+    );
+    expect(panel.hidden).toBe(true);
+    expect(button.getAttribute("aria-expanded")).toBe("false");
+    expect(root.activeElement).toBe(button);
+  });
+
+  it("closes when a click lands outside it", async () => {
+    const outside = document.createElement("p");
+    document.body.append(outside);
+    const { button, panel } = await mount();
+    button.click();
+    expect(panel.hidden).toBe(false);
+    outside.click();
+    expect(panel.hidden).toBe(true);
+  });
+
+  it("keeps hostile text as text", async () => {
+    feed = {
+      schemaVersion: 1,
+      entries: [
+        {
+          version: HOSTILE,
+          date: "2026-06-01",
+          title: HOSTILE,
+          url: "javascript:alert(1)",
+          items: [{ title: HOSTILE, summary: HOSTILE, kind: "fixed" }],
+        },
+      ],
+    };
+    const { root, panel, button } = await mount();
+    button.click();
+    expect(root.querySelector("img, script")).toBeNull();
+    expect(panel.querySelector("a:not(.all)")).toBeNull();
+    expect(panel.querySelector("h3")?.textContent).toBe(HOSTILE);
+    expect(panel.querySelector("li strong")?.textContent).toBe(HOSTILE);
+  });
+
+  it("stays hidden when the feed is not one", async () => {
+    for (const next of [
+      { schemaVersion: 2, entries: [] },
+      { schemaVersion: 1, entries: [] },
+      "x",
+    ]) {
+      feed = next;
+      const { host } = await mount();
+      expect(host.hidden).toBe(true);
+    }
+  });
+
+  it("reads nothing from a src that is not http(s)", async () => {
+    const { host } = await mount({ src: "javascript:alert(1)" });
+    expect(requests).toEqual([]);
+    expect(host.hidden).toBe(true);
+  });
+
+  it("resolves a relative src against the page", async () => {
+    await mount({ src: "/changelog/whats-new.json" });
+    expect(requests[0]?.url).toBe(new URL("/changelog/whats-new.json", document.baseURI).href);
+  });
+});
