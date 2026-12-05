@@ -16,6 +16,8 @@ export interface RunOptions {
   failureDetail: (stdout: string) => string;
   /** The working folder. Defaults to the shared temp dir. */
   cwd?: string;
+  /** Variables set in the child's environment over the inherited ones. Never a secret. */
+  env?: Readonly<Record<string, string>>;
 }
 
 /** Everything the model reads goes here: collected text is untrusted and must stay out of argv. */
@@ -44,7 +46,7 @@ export function run(ctx: Ctx, options: RunOptions, argv: string[], input: string
     // Outside the user's repo, so the CLI does not load that project's instructions.
     const child = spawn(command, argv, {
       cwd: options.cwd ?? tmpdir(),
-      env: subscriptionEnv(options.dropEnv),
+      env: { ...subscriptionEnv(options.dropEnv), ...options.env },
       shell: false,
       stdio: ["pipe", "pipe", "pipe"],
     });

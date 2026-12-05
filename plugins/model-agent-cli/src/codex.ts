@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-import { mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { lstat, mkdir, mkdtemp, rm, symlink } from "node:fs/promises";
+import { homedir, tmpdir } from "node:os";
+import { join, resolve } from "node:path";
 import { type Ctx, defineModelPlugin, type ModelRequest, type Usage } from "@justshipped/sdk";
 import { z } from "zod";
 import { extractJson } from "./extract-json";
@@ -87,18 +87,28 @@ export const codexModel = defineModelPlugin({
   version: "0.0.0",
   settings: CodexSettings,
   async complete<T>(ctx: Ctx, req: ModelRequest<T>, settings: CodexSettings) {
-    // A fresh private folder: Codex reads instructions (AGENTS.md) from where it runs.
-    const cwd = await mkdtemp(join(tmpdir(), "justshipped-codex-"));
+    const scratch = await privateRun(ctx);
     let stdout: string;
     try {
       stdout = await run(
         ctx,
-        { ...settings, cwd, dropEnv: API_CREDENTIAL_VARS, failureDetail },
+        {
+          ...settings,
+          cwd: scratch.cwd,
+          env: { CODEX_HOME: scratch.home },
+          dropEnv: API_CREDENTIAL_VARS,
+          failureDetail,
+        },
         argvFor(req, settings),
         stdinFor(req),
       );
+    } catch (error) {
+      // A missing login shows as a failed exit: name the likely reason.
+      const exited = error instanceof Error && error.message.includes(" exited with code ");
+      if (scratch.hasLogin || !exited) throw error;
+      throw new Error(`${error.message}. ${NO_LOGIN_FILE}`, { cause: error });
     } finally {
-      await rm(cwd, { recursive: true, force: true });
+      await removeQuietly(ctx, scratch.root);
     }
     const { text, usage } = parseEvents(stdout);
     if (req.schema === undefined) return { text, usage };
@@ -110,6 +120,96 @@ export const codexModel = defineModelPlugin({
     return { object: parsed.data, usage };
   },
 });
+
+const NO_LOGIN_FILE =
+  "Codex has no saved login file (auth.json) to use: run `codex login`. A login kept only in the OS keyring is not supported";
+
+interface PrivateRun {
+  /** Removed after the run: holds `home` and `cwd`. */
+  root: string;
+  /**
+   * The run's `CODEX_HOME`: a private folder holding nothing but a link to the user's login
+   * file, or, when links are not allowed, the user's own Codex home the login was looked for in.
+   */
+  home: string;
+  /** The working folder: empty, so there is no project AGENTS.md to read. */
+  cwd: string;
+  /** Whether the user's login file exists. */
+  hasLogin: boolean;
+}
+
+const NO_PRIVATE_HOME =
+  "codex: could not make a private Codex home (symbolic links are not allowed here; on Windows, Developer Mode allows them), so Codex may read your global ~/.codex/AGENTS.md";
+
+/**
+ * A fresh private folder (mode 0700) per run. Codex reads the user's global AGENTS.md from
+ * `CODEX_HOME` whatever its flags say, so the run gets its own home holding only a symbolic
+ * link to the user's `auth.json`, made by path: the login file is never opened here. Codex
+ * writes a refreshed login through the link, into the user's own file. Everything else Codex
+ * writes into the home (caches, logs, state) goes when the folder is removed.
+ *
+ * Where a symbolic link cannot be made (Windows without Developer Mode), the run falls back to
+ * the user's own Codex home with a warning. A hard link or a copy would not do: a login Codex
+ * refreshes by replacing the file would land in the temporary home and be lost.
+ */
+async function privateRun(ctx: Ctx): Promise<PrivateRun> {
+  const root = await mkdtemp(join(tmpdir(), "justshipped-codex-"));
+  try {
+    const home = join(root, "home");
+    const cwd = join(root, "work");
+    await mkdir(home, { mode: 0o700 });
+    await mkdir(cwd, { mode: 0o700 });
+    const userHome = userCodexHome(ctx);
+    const auth = join(userHome, "auth.json");
+    const hasLogin = await exists(auth);
+    if (hasLogin) {
+      try {
+        await symlink(auth, join(home, "auth.json"));
+      } catch (error) {
+        // Only a refused link falls back; any other failure stops the run (cleaned up below).
+        if (!LINK_REFUSED.has(errorCode(error))) throw error;
+        ctx.logger.warn(NO_PRIVATE_HOME);
+        return { root, home: userHome, cwd, hasLogin };
+      }
+    }
+    return { root, home, cwd, hasLogin };
+  } catch (error) {
+    await removeQuietly(ctx, root);
+    throw error;
+  }
+}
+
+/** Link errors that mean links are not allowed: Windows without Developer Mode, a locked-down disk. */
+const LINK_REFUSED = new Set(["EPERM", "EACCES"]);
+
+function errorCode(error: unknown): string {
+  return isRecord(error) && typeof error.code === "string" ? error.code : "";
+}
+
+/** A folder left behind is worth a warning, never worth hiding the run's own result. */
+async function removeQuietly(ctx: Ctx, path: string): Promise<void> {
+  try {
+    await rm(path, { recursive: true, force: true, maxRetries: 3 });
+  } catch {
+    ctx.logger.warn(`codex: could not remove the temporary folder ${path}`);
+  }
+}
+
+/** Where the user's own Codex keeps its login: `CODEX_HOME`, or `~/.codex`. */
+function userCodexHome(ctx: Ctx): string {
+  const set = ctx.env("CODEX_HOME");
+  return set === undefined || set === "" ? join(homedir(), ".codex") : resolve(set);
+}
+
+/** An existence check that does not open the file. */
+async function exists(path: string): Promise<boolean> {
+  try {
+    await lstat(path);
+    return true;
+  } catch {
+    return false;
+  }
+}
 
 /** The prompt comes last: `-` reads it from stdin. */
 function argvFor<T>(req: ModelRequest<T>, settings: CodexSettings): string[] {
