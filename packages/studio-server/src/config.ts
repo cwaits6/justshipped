@@ -29,7 +29,7 @@ async function readIfExists(file: string): Promise<string | undefined> {
   }
 }
 
-async function configFile(studio: Studio): Promise<{ file: string; text: string }> {
+export async function configFile(studio: Studio): Promise<{ file: string; text: string }> {
   if (studio.configPath !== undefined) {
     const file = resolve(studio.cwd, studio.configPath);
     return { file, text: (await readIfExists(file)) ?? "" };

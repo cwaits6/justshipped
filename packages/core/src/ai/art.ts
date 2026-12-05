@@ -7,6 +7,7 @@
 import { z } from "zod";
 import { checkBackdropPrompt, MAX_BACKDROP_PROMPT } from "../generate/backdrops";
 import { type CheckRules, checkText } from "../write/check";
+import { voiceProfileSection } from "../write/prompts";
 import { callModel, type ModelSession } from "./call";
 import { isModelFailure } from "./classify";
 import { dataBlock, UNTRUSTED_NOTICE } from "./prompt";
@@ -50,7 +51,14 @@ export interface ArtBrief {
     fonts: { heading?: string; body?: string };
     logo: boolean;
   };
-  voice?: { tone?: string | undefined; bannedWords: readonly string[] } | undefined;
+  voice?:
+    | {
+        tone?: string | undefined;
+        bannedWords: readonly string[];
+        /** The owner's checked voice profile: trusted config, outside the data blocks. */
+        profile?: string | undefined;
+      }
+    | undefined;
   /** The rules model-written words must pass, as the write stage checks them. */
   check?: CheckRules | undefined;
   /** Shown items, in release order. */
@@ -203,6 +211,7 @@ export function artPrompt(brief: ArtBrief): string {
       tone: brief.voice?.tone ?? null,
       banned_words: brief.voice?.bannedWords ?? [],
     }),
+    ...voiceProfileSection(brief.voice?.profile),
     dataBlock(
       "templates",
       brief.templates.map((template) => ({ id: template.id, variants: template.variants })),

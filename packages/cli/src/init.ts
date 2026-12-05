@@ -21,7 +21,7 @@ import { Document, isMap, isScalar, parse, type YAMLMap } from "yaml";
 import pkg from "../package.json" with { type: "json" };
 import { brandSettings, isSet, setPlain } from "./brand";
 import { type CommandResult, type GenerateEnv, messageOf } from "./generate";
-import { featureCardSource, workflowSources } from "./init-assets.generated";
+import { agentSkillSource, featureCardSource, workflowSources } from "./init-assets.generated";
 import { style } from "./style";
 
 export interface InitEnv extends GenerateEnv {
@@ -37,6 +37,11 @@ const CONFIG_FILES = [CONFIG_FILE, "justshipped.config.yml", "justshipped.config
 const TEMPLATE_FILE = "templates/feature-card.tsx";
 const GITHUB_WORKFLOW = ".github/workflows/justshipped.yml";
 const GITLAB_CI = ".gitlab-ci.yml";
+/** Where Claude Code and Codex read a project's skills: a folder per skill holding SKILL.md. */
+export const SKILL_FILES = [
+  ".claude/skills/justshipped/SKILL.md",
+  ".agents/skills/justshipped/SKILL.md",
+] as const;
 
 const WORKFLOW_FOR: Record<NonNullable<Config["release"]["tool"]>, keyof typeof workflowSources> = {
   "release-please": "release-please",
@@ -54,7 +59,12 @@ Write a starter setup from what the repository already says:
 
 Nothing that exists is replaced unless --force is given.
 
+With --agent-skill, write only the skill that teaches a coding agent to run Just Shipped:
+  ${SKILL_FILES[0]}   for Claude Code
+  ${SKILL_FILES[1]}   for Codex
+
 Options:
+  --agent-skill  Write the agent skill for Claude Code and Codex, nothing else
   --force        Replace files that already exist
   --yes          Do not ask before writing
   -h, --help     Show this help
@@ -66,11 +76,12 @@ interface Planned {
 }
 
 export async function initCommand(args: readonly string[], env: InitEnv): Promise<CommandResult> {
-  let values: { force?: boolean; yes?: boolean; help?: boolean };
+  let values: { force?: boolean; yes?: boolean; help?: boolean; "agent-skill"?: boolean };
   try {
     ({ values } = parseArgs({
       args: [...args],
       options: {
+        "agent-skill": { type: "boolean" },
         force: { type: "boolean" },
         yes: { type: "boolean" },
         help: { type: "boolean", short: "h" },
@@ -81,6 +92,9 @@ export async function initCommand(args: readonly string[], env: InitEnv): Promis
     return fail(ExitCode.Unexpected, `${messageOf(error)}\nRun "justshipped init --help".`);
   }
   if (values.help) return { code: ExitCode.Ok, stdout: HELP, stderr: "" };
+  if (values["agent-skill"] === true) {
+    return writeAgentSkill(values.force === true, values.yes === true, env);
+  }
 
   let loaded: LoadedConfig;
   try {
@@ -211,6 +225,62 @@ export async function initCommand(args: readonly string[], env: InitEnv): Promis
     "",
     ...notes,
     "Next: run `justshipped doctor` to see what is still missing.",
+  ];
+  return { code: ExitCode.Ok, stdout: `${lines.join("\n")}\n`, stderr: "" };
+}
+
+/**
+ * Writes the agent skill for Claude Code and Codex, and nothing else. The same rules as init:
+ * nothing that exists is replaced without --force, and nothing is written through a link.
+ */
+async function writeAgentSkill(force: boolean, yes: boolean, env: InitEnv): Promise<CommandResult> {
+  for (const path of SKILL_FILES) {
+    const linked = await symlinkOn(env.cwd, path);
+    if (linked !== undefined) return refuseLink(linked, []);
+  }
+  const inTheWay = SKILL_FILES.filter((path) => existsSync(join(env.cwd, path)));
+  if (inTheWay.length > 0 && !force) {
+    return fail(
+      ExitCode.Unexpected,
+      `nothing written, because these files already exist:\n${inTheWay
+        .map((path) => `  ${path}`)
+        .join("\n")}\nPass --force to replace them.`,
+    );
+  }
+  if (shouldAsk(yes, env)) {
+    const confirm = env.confirm ?? askTerminal;
+    if (!(await confirm(`Write ${SKILL_FILES.join(", ")}? [y/N] `))) {
+      return { code: ExitCode.Ok, stdout: "Nothing written.\n", stderr: "" };
+    }
+  }
+  const written: string[] = [];
+  for (const path of SKILL_FILES) {
+    const done = written.length === 0 ? "nothing written" : `only ${written.join(", ")} written`;
+    // Checked again just before the write: a link made while init asked is refused too.
+    const linked = await symlinkOn(env.cwd, path);
+    if (linked !== undefined) return refuseLink(linked, written);
+    const target = join(env.cwd, path);
+    try {
+      await mkdir(dirname(target), { recursive: true });
+      // Without --force the write itself refuses a file that appeared after the check above.
+      await writeFile(target, agentSkillSource, { flag: force ? "w" : "wx" });
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === "EEXIST") {
+        return fail(
+          ExitCode.Unexpected,
+          `${done}, because this file already exists:\n  ${path}\nPass --force to replace it.`,
+        );
+      }
+      return cannotWrite(done, path, error);
+    }
+    written.push(path);
+  }
+  const { check } = style(env);
+  const lines = [
+    ...written.map((path) => `${check} ${path}`),
+    "",
+    'Ask your coding agent to "write the launch kit for this release". It runs Just Shipped',
+    "and leaves publishing to you.",
   ];
   return { code: ExitCode.Ok, stdout: `${lines.join("\n")}\n`, stderr: "" };
 }

@@ -39,6 +39,13 @@ import { crossSiteGuard, hostGuard, isLoopbackHost, passwordGuard } from "./secu
 import { contentType, serveAsset } from "./static";
 import { createStudio, type StudioOptions } from "./studio";
 import { planTarget, publishTarget } from "./targets";
+import {
+  LearnRequest,
+  learnVoiceProfile,
+  SaveVoiceRequest,
+  saveVoiceProfile,
+  voiceStatus,
+} from "./voice";
 
 const DEFAULT_HOST = "127.0.0.1";
 /** The largest request body: one edited text file, or an override patch carrying one, JSON-escaped. */
@@ -339,6 +346,24 @@ export function createStudioApp(options: StudioOptions): Hono {
 
   // Names and booleans only: the settings screen shows "set" or "not set", never a value.
   app.get("/api/env-status", (c) => c.json(envStatus(studio)));
+
+  // The voice profile, checked on read: one that cannot be used is not shown, only why.
+  app.get("/api/voice", async (c) =>
+    c.json(await voiceStatus(studio), 200, { "cache-control": "no-store" }),
+  );
+
+  // Asks the write model for a profile learned from the edits. Saves nothing.
+  app.post("/api/voice/learn", async (c) => {
+    const text = await c.req.text();
+    const request = LearnRequest.parse(text.trim() === "" ? {} : parseJson(text));
+    return c.json(await learnVoiceProfile(studio, request), 200, { "cache-control": "no-store" });
+  });
+
+  // Saves the profile the person chose, only when they ask.
+  app.put("/api/voice", async (c) => {
+    const request = SaveVoiceRequest.parse(await jsonBody(c));
+    return c.json(await studio.exclusive(() => saveVoiceProfile(studio, request)));
+  });
 
   app.all("/api/*", (c) => c.json({ error: "No such API route." }, 404));
   app.all("/api", (c) => c.json({ error: "No such API route." }, 404));

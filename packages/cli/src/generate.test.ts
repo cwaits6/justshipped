@@ -592,7 +592,10 @@ describe("generate", () => {
     );
     expect(await bundleFile(squash, "1.1.0", "changelog.md")).toBe(edited);
     const kept = JSON.parse(await bundleFile(squash, "1.1.0", "release.json"));
-    expect(kept.overrides).toEqual([{ kind: "text", target: "changelog.md", value: edited }]);
+    // The text the edit replaced is kept beside it, for learning the owner's voice.
+    expect(kept.overrides).toEqual([
+      { kind: "text", target: "changelog.md", value: edited, generated: original },
+    ]);
 
     // A second regeneration still finds the edit, now recorded as the file's own text.
     await generate(squash, ["--no-ai"]);

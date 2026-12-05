@@ -16,6 +16,11 @@ beforeEach(() => {
   vi.mocked(api.getPlugins).mockResolvedValue([]);
   vi.mocked(api.getEnvStatus).mockResolvedValue({});
   vi.mocked(api.findBrand).mockResolvedValue({ colors: {}, fonts: {}, evidence: {}, notes: [] });
+  vi.mocked(api.getVoice).mockResolvedValue({
+    path: "justshipped.voice.md",
+    text: null,
+    warnings: [],
+  });
 });
 
 afterEach(() => {

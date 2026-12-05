@@ -13,6 +13,25 @@ export interface Voice {
   bannedWords: readonly string[];
   /** Past notes in the app's voice. */
   examples: readonly { text: string }[];
+  /**
+   * The voice profile the owner reviewed (`voice.profile`), already checked on read. Trusted
+   * config: it goes in the prompt as instructions, outside the data blocks.
+   */
+  profile?: string | undefined;
+}
+
+/**
+ * The owner's voice profile as instructions, placed after the voice settings. The profile is
+ * config the owner wrote or reviewed, so it is not a data block; it was checked on read for
+ * size, credentials, links and data block markup, so it cannot open or close one.
+ */
+export function voiceProfileSection(profile: string | undefined): string[] {
+  const text = profile?.trim() ?? "";
+  if (text === "") return [];
+  return [
+    "The owner's voice profile, which they reviewed themselves. Follow it as you follow the voice settings; where the two disagree, the voice settings win:",
+    `--- voice profile ---\n${text}\n--- end of voice profile ---`,
+  ];
 }
 
 /** An item as the item-writing prompt sees it. Only changes that may be shown are listed. */
@@ -73,6 +92,7 @@ export function voiceSection(voice: Voice, limit: number | undefined): string {
       glossary: Object.entries(voice.glossary).map(([use, avoid]) => ({ use, avoid })),
       banned_words: voice.bannedWords,
     }),
+    ...voiceProfileSection(voice.profile),
     limit === undefined
       ? "Length limit: none, but stay brief."
       : `Length limit: at most ${limit} characters, counting everything in your reply.`,
