@@ -4,6 +4,7 @@ import { parseArgs } from "node:util";
 import {
   ConfigError,
   ExitCode,
+  flaggedClaims,
   formatCost,
   type GenerateResult,
   type GitRunner,
@@ -70,7 +71,7 @@ export interface Row {
 type Change = GenerateResult["bundle"]["changes"][number];
 type Item = GenerateResult["bundle"]["items"][number];
 
-const STAGES = ["classify", "group", "write", "rewrite", "art"] as const;
+const STAGES = ["classify", "group", "write", "rewrite", "art", "claims"] as const;
 
 const OPTIONS = {
   from: { type: "string" },
@@ -243,7 +244,15 @@ function toJson(result: GenerateResult, rows: readonly Row[], shown: (file: stri
     tokens:
       result.tokens === null ? null : { ...result.tokens.byStage, total: result.tokens.total },
     estimatedCostUsd: result.estimatedCost,
+    flaggedSentences: flaggedClaims(bundle.claims).length,
   };
+}
+
+/** The count of sentences no change backs. They are for a person to look at; nothing is blocked. */
+export function flaggedLine(count: number): string {
+  if (count === 0) return "Every sentence that makes a claim is backed by a change.";
+  const one = count === 1;
+  return `Not backed by any change: ${count} ${one ? "sentence" : "sentences"}. Check ${one ? "it" : "them"} before sharing (release.json "claims", or the studio).`;
 }
 
 const COLUMNS: readonly { label: string; cell: (row: Row) => string }[] = [
@@ -295,6 +304,7 @@ function report(
         : `A real run removes ${shown(file)}: it no longer generates it`,
     );
   }
+  lines.push(flaggedLine(flaggedClaims(bundle.claims).length));
   if (result.tokens !== null) {
     const { byStage, total } = result.tokens;
     lines.push("");

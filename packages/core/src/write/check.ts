@@ -74,7 +74,7 @@ function trimUrl(m: string, fill: string): string {
  * Blank out link targets, URLs, and email addresses: a model cannot reword
  * them, so nothing in them is checked.
  */
-function maskUrls(text: string, fill = " "): string {
+export function maskUrls(text: string, fill = " "): string {
   return (
     text
       // The label excludes "[" so each attempt stops at the next bracket and

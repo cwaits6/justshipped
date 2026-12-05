@@ -6,6 +6,7 @@ import { type ImagePreview, putFile, type RegenerateInstruction, regenerate } fr
 import { ChangelogEditor } from "../changelog/ChangelogEditor.js";
 import { BackIcon, SparkIcon } from "../icons.js";
 import { countCharacters } from "../kit/channels.js";
+import { flagsFor } from "../kit/claims.js";
 import { StatusChip } from "../kit/KitScreen.js";
 import { LanguagePicker } from "../kit/LanguagePicker.js";
 import { type AppInfo, LimitBar, PiecePreview } from "../kit/Previews.js";
@@ -19,6 +20,7 @@ import {
 } from "../kit/pieces.js";
 import { kitHref } from "../routes.js";
 import { type Announce, errorMessage } from "../util.js";
+import { FlaggedSentences } from "./FlaggedSentences.js";
 import { type FrameId, framesOf, ImageFrame } from "./ImageFrames.js";
 import { ImagePanel } from "./ImagePanel.js";
 
@@ -135,7 +137,8 @@ function TextRefine({
   // first language.
   const changelog = piece.kind === "changelog" && piece.rewrite !== undefined;
   const canRewrite = piece.rewrite !== undefined;
-  const { status } = pieceStatus(piece, changelog ? saved : draft, edited);
+  const { status } = pieceStatus(piece, changelog ? saved : draft, edited, release);
+  const flags = flagsFor(release, piece.path, saved);
   const count = countCharacters(draft);
   const image = piece.images[imageIndex];
   const sidecar = image === undefined ? undefined : files[sidecarOf(image)];
@@ -391,6 +394,7 @@ function TextRefine({
                 </div>
               </section>
             )}
+            <FlaggedSentences text={saved} flags={flags} dirty={!changelog && dirty} />
             {image !== undefined && (
               <ImagePanel
                 // One form per image: drawing it again never resets what is being typed.

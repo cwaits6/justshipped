@@ -146,6 +146,27 @@ export const ReleaseOutputs = z.object({
     .optional(),
 });
 
+/**
+ * The verdict on one checked sentence of a first-language text file: whether a change backs
+ * it. `start` and `end` are UTF-16 offsets into the file's text (end exclusive), and `text` is
+ * the sentence itself, so a reader can tell when the file moved on since the check.
+ */
+export const Claim = z.object({
+  /** Bundle-relative path of the text file. */
+  file: z.string().min(1),
+  start: z.number().int().nonnegative(),
+  end: z.number().int().nonnegative(),
+  status: z.enum(["supported", "unsupported"]),
+  /** Why it was flagged, one sentence; empty for a supported sentence. Untrusted when `by` is `model`. */
+  reason: z.string(),
+  /** The changes that back the sentence, or for a flagged one, the changes it was checked against. */
+  changeIds: z.array(z.string()).default([]),
+  /** The sentence as it was checked. */
+  text: z.string(),
+  /** The deterministic rules or the model's check (stage `claims`). */
+  by: z.enum(["rule", "model"]),
+});
+
 /** One language after the first: its items' words and its files, under `<tag>/`. */
 export const Translation = z.object({
   items: z.array(z.object({ id: z.string(), title: z.string(), summary: z.string() })),
@@ -186,8 +207,14 @@ export const ReleaseBundle = z.object({
   /** sha256 of each generated file as written. A mismatch means a person edited it. */
   fileHashes: z.record(z.string(), z.string().regex(/^[0-9a-f]{64}$/)).default({}),
   overrides: z.array(Override).default([]),
+  /**
+   * Checked sentences of the first language's text files, in file then text order. Left out
+   * when no sentence was checked. Flagged sentences are for a person to look at; nothing blocks.
+   */
+  claims: z.array(Claim).optional(),
 });
 
+export type Claim = z.infer<typeof Claim>;
 export type ReleaseBundle = z.infer<typeof ReleaseBundle>;
 export type Change = z.infer<typeof Change>;
 export type CollectedChange = z.infer<typeof CollectedChange>;

@@ -105,6 +105,26 @@ describe("renderPreviewComment", () => {
       kept: ["internal/support.md", "Internal/notes.md", "developer.md"],
     });
     expect(body).not.toMatch(/internal\//i);
+    const claimed = renderPreviewComment(
+      {
+        ...bundle,
+        claims: [
+          {
+            file: "internal/support.md",
+            start: 0,
+            end: 10,
+            status: "unsupported",
+            reason: "",
+            changeIds: [],
+            text: "Tell customers on Friday.",
+            by: "rule",
+          },
+        ],
+      },
+      options,
+    );
+    expect(claimed).not.toMatch(/internal\//i);
+    expect(claimed).not.toContain("Tell customers on Friday.");
     expect(parseRegenerateChecklist(body.replaceAll("- [ ]", "- [x]"))).toEqual(["developer.md"]);
   });
 
@@ -132,6 +152,40 @@ describe("renderPreviewComment", () => {
     expect(forged.match(/<\/details>/g)).toHaveLength(1);
     expect(parseRegenerateChecklist(forged)).toEqual([]);
     expect(parseRegenerateChecklist(forged.replaceAll("- [ ]", "- [x]"))).toEqual(["changelog.md"]);
+  });
+
+  it("lists the sentences no change backs, with their reasons as plain text", () => {
+    const claim = {
+      file: "social/bluesky.txt",
+      start: 0,
+      end: 10,
+      changeIds: [],
+      by: "model" as const,
+    };
+    const flagged = renderPreviewComment(
+      {
+        ...bundle,
+        claims: [
+          { ...claim, status: "supported", reason: "", text: "Backed." },
+          {
+            ...claim,
+            status: "unsupported",
+            text: "Streaks are [twice](https://evil.example) as *fun* <b>now</b> @pebble-admin.",
+            reason: "Nothing says **twice** | `code`.",
+          },
+        ],
+      },
+      options,
+    );
+    expect(flagged).toContain(
+      "### Sentences to check\n\nThis sentence is not backed by any change.",
+    );
+    const line = flagged.split("\n").find((entry) => entry.startsWith("- social/bluesky.txt"));
+    expect(line).toBe(
+      "- social/bluesky.txt: “Streaks are \\[twice\\]\\(https://evil.example\\) as \\*fun\\* &lt;b&gt;now&lt;/b&gt; @\u200Bpebble-admin.” (Nothing says \\*\\*twice\\*\\* \\| 'code'.)",
+    );
+    expect(flagged).not.toContain("Backed.");
+    expect(renderPreviewComment(bundle, options)).not.toContain("Sentences to check");
   });
 
   it("closes a code fence or raw HTML block that untrusted text leaves open", () => {

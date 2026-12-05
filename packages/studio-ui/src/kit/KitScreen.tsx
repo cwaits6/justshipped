@@ -301,7 +301,7 @@ interface CardProps {
 
 function PieceCard({ version, piece, release, files, edited, info, announce }: CardProps) {
   const text = piece.path === undefined ? "" : (files[piece.path] ?? "");
-  const { status, note } = pieceStatus(piece, text, edited);
+  const { status, note } = pieceStatus(piece, text, edited, release);
   const titleId = `piece-${piece.id}`;
 
   async function copy() {

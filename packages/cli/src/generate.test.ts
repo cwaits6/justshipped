@@ -35,7 +35,7 @@ import {
 } from "@justshipped/sdk";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { z } from "zod";
-import { type Row, shownPath, table } from "./generate";
+import { flaggedLine, type Row, shownPath, table } from "./generate";
 import { VISUALS } from "./registry";
 import { type RunEnv, run } from "./run";
 
@@ -164,6 +164,20 @@ function respond(req: ModelRequest<unknown>): FakeReply {
             design("release-summary", "spotlight", "quiet"),
             design("feature-card", "minimal", "quiet"),
           ],
+        })),
+      },
+    };
+  }
+  if (first.startsWith("Check each sentence")) {
+    // The claim check: every sentence backed by the first change of the first item.
+    const [item] = block<{ changes: string[] }[]>(req.prompt, "items");
+    return {
+      object: {
+        sentences: block<{ id: string }[]>(req.prompt, "sentences").map((sentence) => ({
+          id: sentence.id,
+          supported: true,
+          changes: item?.changes.slice(0, 1) ?? [],
+          reason: "",
         })),
       },
     };
@@ -482,7 +496,7 @@ describe("generate with a model", () => {
     const dir = ai.get("noise") as string;
     const text = await generate(dir, ["--dry-run"], withModel());
     expect(text.code).toBe(0);
-    for (const stage of ["classify", "group", "write", "art", "total"]) {
+    for (const stage of ["classify", "group", "write", "art", "claims", "total"]) {
       expect(text.stdout).toMatch(new RegExp(`Tokens, ${stage}: \\d+ in, \\d+ out`));
     }
     expect(text.stdout).toMatch(/Estimated cost: <?\$\d/);
@@ -501,10 +515,24 @@ describe("generate with a model", () => {
         parsed.tokens.group.input +
         parsed.tokens.write.input +
         parsed.tokens.rewrite.input +
-        parsed.tokens.art.input,
+        parsed.tokens.art.input +
+        parsed.tokens.claims.input,
     );
     expect(parsed.tokens.art.input).toBeGreaterThan(0);
     expect(parsed.estimatedCostUsd).toBeGreaterThan(0);
+    // The count of sentences no change backs, as a line and in the JSON.
+    expect(typeof parsed.flaggedSentences).toBe("number");
+    expect(text.stdout).toContain(flaggedLine(parsed.flaggedSentences));
+  });
+
+  it("prints how many sentences no change backs", () => {
+    expect(flaggedLine(0)).toBe("Every sentence that makes a claim is backed by a change.");
+    expect(flaggedLine(1)).toBe(
+      'Not backed by any change: 1 sentence. Check it before sharing (release.json "claims", or the studio).',
+    );
+    expect(flaggedLine(3)).toBe(
+      'Not backed by any change: 3 sentences. Check them before sharing (release.json "claims", or the studio).',
+    );
   });
 
   it("prints an unknown cost for a provider without a price list", async () => {

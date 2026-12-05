@@ -13,6 +13,8 @@ const CHANGELOG_MAX = 20_000;
 const SNIPPET_MAX = 4_000;
 const TABLE_ROWS_MAX = 100;
 const KEPT_MAX = 15_000;
+/** Flagged sentences listed in the comment; the rest are counted. */
+const CLAIMS_MAX = 30;
 const OMITTED = "_Left out to keep this comment short. See the bundle branch._";
 /** A file name that can sit in a code span on a checklist line and be read back unchanged. */
 const CHECKLIST_CHARS = /^[A-Za-z0-9._@+/-]+$/;
@@ -86,6 +88,25 @@ export function renderPreviewComment(
   sections.push(
     `### Changelog\n\n${changelog === undefined ? "_Not shown here. See the bundle branch._" : block(changelog, CHANGELOG_MAX)}`,
   );
+  // Never a sentence from the team's own files under `internal/`: the comment is public.
+  const flagged = (bundle.claims ?? []).filter(
+    (claim) => claim.status === "unsupported" && !isInternalPath(claim.file),
+  );
+  if (flagged.length > 0) {
+    // The sentence is bundle text and a model's reason is model output: both are untrusted.
+    const lines = flagged
+      .slice(0, CLAIMS_MAX)
+      .map((claim) =>
+        `- ${plain(claim.file)}: “${plain(claim.text)}” ${claim.reason === "" ? "" : `(${plain(claim.reason)})`}`.trimEnd(),
+      );
+    const more =
+      flagged.length > lines.length
+        ? `\n\nAnd ${flagged.length - lines.length} more. See \`release.json\`.`
+        : "";
+    sections.push(
+      `### Sentences to check\n\n${flagged.length === 1 ? "This sentence is" : `These ${flagged.length} sentences are`} not backed by any change. Nothing is blocked: check them before the release ships.\n\n${lines.join("\n")}${more}`,
+    );
+  }
   const snippets: [string, string | undefined][] = [
     ...bundle.outputs.social.map((post): [string, string | undefined] => [
       `Social post: ${post.channel}`,
@@ -221,6 +242,14 @@ function inline(value: string): string {
     .trim();
 }
 
+/**
+ * Bundle or model text shown as plain words in a list line: `inline`, with Markdown's
+ * emphasis, link and image marks escaped too, so it cannot become a link or styled text.
+ */
+function plain(value: string): string {
+  return inline(value).replace(/[*_[\]()~#!]/g, "\\$&");
+}
+
 function neutralise(value: string): string {
   return (
     value
@@ -229,6 +258,6 @@ function neutralise(value: string): string {
       // Raw HTML blocks that run to their closing tag would swallow the rest of the comment.
       .replace(/<(\/?)(details|summary|pre|script|style|textarea)/gi, "&lt;$1$2")
       // A zero-width space keeps `@name` from notifying anyone.
-      .replace(/@(?=[A-Za-z0-9])/g, "@​")
+      .replace(/@(?=[A-Za-z0-9])/g, "@\u200B")
   );
 }

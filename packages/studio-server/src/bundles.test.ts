@@ -126,6 +126,39 @@ describe("bundles", () => {
     expect((await readBundle(studio.dir)).overrides).toEqual([]);
   });
 
+  it("checks a saved file's sentences again, keeping a model's flag where its sentence moved", async () => {
+    const sentence = "A weekly summary of your habits.";
+    const post = FILES["post.md"] as string;
+    const modelFlag = {
+      file: "post.md",
+      start: post.indexOf(sentence),
+      end: post.indexOf(sentence) + sentence.length,
+      status: "unsupported" as const,
+      reason: "No change says so.",
+      changeIds: [],
+      text: sentence,
+      by: "model" as const,
+    };
+    const bundle = await readBundle(studio.dir);
+    await writeBundle(studio.dir, { ...bundle, claims: [modelFlag] }, {});
+    const edited = `# Pebble 1.1.0\n\nNow 3x faster for every habit. ${sentence}\n`;
+    const response = await studio.app.request(`${base}/files/post.md`, {
+      method: "PUT",
+      body: edited,
+    });
+    expect(response.status).toBe(204);
+    const claims = (await readBundle(studio.dir)).claims ?? [];
+    expect(claims.map((claim) => [claim.text, claim.status, claim.by])).toEqual([
+      ["Now 3x faster for every habit.", "unsupported", "rule"],
+      [sentence, "unsupported", "model"],
+    ]);
+    for (const claim of claims) expect(edited.slice(claim.start, claim.end)).toBe(claim.text);
+
+    // Taken out, nothing is left to flag.
+    await studio.app.request(`${base}/files/post.md`, { method: "PUT", body: "# Pebble\n" });
+    expect((await readBundle(studio.dir)).claims).toBeUndefined();
+  });
+
   it("only saves over a generated file", async () => {
     const put = (path: string) =>
       studio.app.request(`${base}/files/${path}`, { method: "PUT", body: "text" });

@@ -6,7 +6,7 @@ A run writes one **release bundle**: a folder of plain files, `releases/<version
 
 | File | Turned on by | What |
 | --- | --- | --- |
-| `release.json` | always | Every collected change with its classification and one-sentence reason, the items, the generic and security lines, the model and tokens used, your overrides, and a hash of each generated file. Schema: `release.schema.json` in `@justshipped/sdk/schemas`. |
+| `release.json` | always | Every collected change with its classification and one-sentence reason, the items, the generic and security lines, the model and tokens used, your overrides, a hash of each generated file, and the sentences checked against the changes ([Sentences to check](#sentences-to-check)). Schema: `release.schema.json` in `@justshipped/sdk/schemas`. |
 | `changelog.md` | always | The public changelog entry: items under New, Improved and Fixed, with the generic line and the security line as the last entries under Fixed, then the credits when `outputs.credits.changelog` is on. `outputs.changelog_template` swaps in your own layout. |
 | `post.md` | `outputs.post.enabled`, a model, and an item of at least `outputs.post.min_importance` | A longer post for an important release. It has no rules-only version. |
 | `social/<channel>.md` | `outputs.social.channels` | One post per channel, kept within the channel's limit: `x` 280, `bluesky` 300, `producthunt` 260, `threads` 500, `mastodon` 500, `instagram` 2200, `linkedin` 3000, `facebook` 63206. |
@@ -33,6 +33,17 @@ A pre-release bundle skips social and store outputs unless [`release.prerelease`
 - A public change too minor to list is **folded** into the generic line ("Bug fixes and performance improvements.").
 - Security changes are always folded into the fixed security line. Their details are never sent to the writing model.
 - A change with the embargo label is left out of every written output (the changelog, post, social and store text, email, feeds and images) until the label is removed. `release.json` still records it, title and body included, as it records every change, and the [webhook payload](webhook.md) carries `release.json` in full.
+
+## Sentences to check
+
+Every sentence of the changelog, post, social posts, store text and email is checked against the changes it was written from. A sentence no change backs is **flagged** for you to look at. Nothing is blocked or rewritten.
+
+- **Rules, always.** A number ("40%", "3x", "10,000 users"), a claim word (faster, now supports, all, every, never, always, thousands) or a quoted name ("Focus mode") must appear in the title or body of a change of the item the sentence talks about. "Faster" is also backed by words such as speed or performance. The version, the release's year, the number of items, the generic line and the security line are never flagged, and a security or embargoed change never backs a sentence.
+- **The model, when there is one.** One call on the classify model names, for each sentence, the changes that back it, or says why none does. It counts against `model.max_tokens` (stage `claims`), sees only what the notes may show, and is skipped with `--no-ai`. It can add flags but never clear one the rules made.
+- **Where you see them.** `generate` prints how many sentences are flagged. The preview comment lists them with the reason. In the studio a piece with one says "Needs a look", and its refine screen underlines each sentence under "Sentences to check", with the reason when you point at it or move to it with Tab.
+- **Stored** in `release.json` as `claims`: the file, the sentence and where it is in the file, whether a change backs it, which ones, and why not. A save in the studio checks that file again.
+
+Only the first language is checked; translations are made from its checked text.
 
 ## Your edits are kept
 

@@ -96,6 +96,15 @@ describe("publicRelease", () => {
     expect(Object.keys(shown.fileHashes).sort()).toEqual(["changelog.md", "developer.md"]);
     expect(shown.overrides.map((override) => override.kind)).toEqual(["text", "exclude"]);
     expect(JSON.stringify(shown)).not.toContain(MEMO);
+    const claim = { start: 0, end: 4, status: "unsupported" as const, reason: "", changeIds: [] };
+    const withClaims = publicRelease({
+      ...saved,
+      claims: [
+        { ...claim, file: SUPPORT_MEMO, text: MEMO, by: "rule" },
+        { ...claim, file: "changelog.md", text: "Streak reminders", by: "rule" },
+      ],
+    });
+    expect(withClaims.claims?.map((kept) => kept.file)).toEqual(["changelog.md"]);
     expect(JSON.stringify(shown)).not.toContain("internal/");
   });
 

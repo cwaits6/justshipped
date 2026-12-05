@@ -52,8 +52,9 @@ function publicOutputs(outputs: ReleaseOutputs): ReleaseOutputs {
 }
 
 /**
- * `release.json` as a public place may see it: no output, file hash or text edit (whose
- * value is the memo's text) that names a file under `internal/`. Everything else is kept.
+ * `release.json` as a public place may see it: no output, file hash, text edit (whose value
+ * is the memo's text) or checked sentence that names a file under `internal/`. Everything
+ * else is kept.
  */
 export function publicRelease(bundle: ReleaseBundle): ReleaseBundle {
   return {
@@ -75,6 +76,10 @@ export function publicRelease(bundle: ReleaseBundle): ReleaseBundle {
     overrides: bundle.overrides.filter(
       (override) => override.kind !== "text" || !isInternalPath(override.target),
     ),
+    // A checked sentence carries its text, so none from a file under `internal/` is kept.
+    ...(bundle.claims === undefined
+      ? {}
+      : { claims: bundle.claims.filter((claim) => !isInternalPath(claim.file)) }),
   };
 }
 

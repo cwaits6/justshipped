@@ -139,6 +139,18 @@ function respond(req: ModelRequest<unknown>): FakeReply {
     };
   }
   if (first.startsWith("Propose")) throw new Error("Variations are off in this test");
+  if (first.startsWith("Check each sentence")) {
+    // The claim check runs on the first language only: nothing is flagged here.
+    const sentences = block<{ id: string; text: string }[]>(req.prompt, "sentences") ?? [];
+    if (sentences.some((sentence) => sentence.text.startsWith("FR "))) {
+      throw new Error("A translated sentence reached the claim check");
+    }
+    return {
+      object: {
+        sentences: sentences.map(({ id }) => ({ id, supported: true, changes: [], reason: "" })),
+      },
+    };
+  }
   const release = block<{ app: string; version: string }>(req.prompt, "release");
   const titles = (block<{ title: string }[]>(req.prompt, "items") ?? []).map((item) => item.title);
   const lines = block<string[]>(req.prompt, "fixed_lines") ?? [];

@@ -20,8 +20,8 @@
     "classify": "claude-haiku-5-5",
     "write": "claude-sonnet-5-5",
     "tokens": {
-      "input": 2163,
-      "output": 789
+      "input": 2498,
+      "output": 924
     }
   },
   "changes": [
@@ -231,5 +231,115 @@
     "images/feature-card-blog.png": "64545503e70f4993ad86cf9cc541957615fc6cd3e8c4227703afca399200196c",
     "images/feature-card-newsletter.png": "64545503e70f4993ad86cf9cc541957615fc6cd3e8c4227703afca399200196c"
   },
-  "overrides": []
+  "overrides": [],
+  "claims": [
+    {
+      "file": "changelog.md",
+      "start": 63,
+      "end": 83,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "commit:888bea6bd8f8e53313236e908d9e8500918caff2"
+      ],
+      "text": "Add streak reminders",
+      "by": "model"
+    },
+    {
+      "file": "changelog.md",
+      "start": 87,
+      "end": 123,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "commit:888bea6bd8f8e53313236e908d9e8500918caff2"
+      ],
+      "text": "Add streak reminders, now in Pebble.",
+      "by": "model"
+    },
+    {
+      "file": "changelog.md",
+      "start": 125,
+      "end": 153,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "commit:888bea6bd8f8e53313236e908d9e8500918caff2"
+      ],
+      "text": "Thanks to Pebble Maintainer.",
+      "by": "model"
+    },
+    {
+      "file": "email.md",
+      "start": 0,
+      "end": 50,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "commit:888bea6bd8f8e53313236e908d9e8500918caff2"
+      ],
+      "text": "email snippet, Pebble 1.1.0: Add streak reminders.",
+      "by": "model"
+    },
+    {
+      "file": "post.md",
+      "start": 0,
+      "end": 41,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "commit:888bea6bd8f8e53313236e908d9e8500918caff2"
+      ],
+      "text": "post, Pebble 1.1.0: Add streak reminders.",
+      "by": "model"
+    },
+    {
+      "file": "social/bluesky.md",
+      "start": 0,
+      "end": 60,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "commit:888bea6bd8f8e53313236e908d9e8500918caff2"
+      ],
+      "text": "social post for bluesky, Pebble 1.1.0: Add streak reminders.",
+      "by": "model"
+    },
+    {
+      "file": "social/x.md",
+      "start": 0,
+      "end": 54,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "commit:888bea6bd8f8e53313236e908d9e8500918caff2"
+      ],
+      "text": "social post for x, Pebble 1.1.0: Add streak reminders.",
+      "by": "model"
+    },
+    {
+      "file": "store/app-store.txt",
+      "start": 0,
+      "end": 61,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "commit:888bea6bd8f8e53313236e908d9e8500918caff2"
+      ],
+      "text": "store text for app store, Pebble 1.1.0: Add streak reminders.",
+      "by": "model"
+    },
+    {
+      "file": "store/play.txt",
+      "start": 0,
+      "end": 56,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "commit:888bea6bd8f8e53313236e908d9e8500918caff2"
+      ],
+      "text": "store text for play, Pebble 1.1.0: Add streak reminders.",
+      "by": "model"
+    }
+  ]
 }
