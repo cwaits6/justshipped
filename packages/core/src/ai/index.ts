@@ -12,6 +12,12 @@ export {
 export { type Stage, TokenBudget } from "./budget";
 export { callModel, type ModelCall, type ModelCallResult, type ModelSession } from "./call";
 export {
+  type ClaimsCheckInput,
+  type ClaimsCheckResult,
+  checkClaimsWithAi,
+  MAX_CLAIM_SENTENCES,
+} from "./claims";
+export {
   type AiClassification,
   type AiStageOptions,
   classifyWithAi,

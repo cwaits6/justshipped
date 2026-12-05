@@ -16,6 +16,7 @@ import {
 } from "@justshipped/sdk";
 import { type Stage, TokenBudget } from "../ai/budget";
 import type { ModelSession } from "../ai/call";
+import { checkClaimsWithAi } from "../ai/claims";
 import { classifyWithAi, genericLineFor } from "../ai/classify";
 import { estimateCost } from "../ai/cost";
 import { groupWithAi } from "../ai/group";
@@ -53,6 +54,7 @@ import {
   resolveRange,
 } from "../range";
 import { readVoiceProfile, voiceProfilePath } from "../voice/profile";
+import { type ClaimContext, claimFiles, mergeClaims, ruleClaims } from "../write/claims";
 import { writeRelease } from "../write/write";
 import { makeBackdrops, selectImagePlugin } from "./backdrops";
 import { renderChangelog } from "./changelog";
@@ -577,6 +579,46 @@ export async function generate(options: GenerateOptions): Promise<GenerateResult
         });
   const gone = new Set(removed);
 
+  const outputs: ReleaseBundle["outputs"] = {
+    ...outputsOf(Object.keys(files), images, screenshots.images, {
+      locales: localesOf(firstLanguage),
+    }),
+    // Clips are made in the first language only.
+    ...(clips.clips.length > 0 ? { video: clips.clips } : {}),
+  };
+  // Claims: each sentence of the first language's text, as it will be written, checked
+  // against the changes it was written from. The rules always; the model when one is left.
+  const claimContext: ClaimContext = {
+    app,
+    version: range.version,
+    date: generatedAt.slice(0, 10),
+    items,
+    changes,
+    genericLine,
+    securityLine,
+  };
+  const checked = Object.fromEntries(
+    claimFiles(outputs).flatMap((path) => {
+      const text = texts[path];
+      return text === undefined ? [] : [[path, text] as const];
+    }),
+  );
+  const ruleVerdicts = Object.entries(checked).flatMap(([path, text]) =>
+    ruleClaims(path, text, claimContext),
+  );
+  const claimsSession = model === undefined ? undefined : liveSession();
+  const byModel =
+    claimsSession === undefined || model === undefined
+      ? { claims: [], warnings: [] }
+      : await checkClaimsWithAi({
+          files: checked,
+          context: claimContext,
+          session: claimsSession,
+          model: model.classify,
+        });
+  for (const warning of byModel.warnings) options.warn(warning);
+  const claims = mergeClaims(ruleVerdicts, byModel.claims);
+
   const bundle: ReleaseBundle = ReleaseBundle.parse({
     schemaVersion: 1,
     app,
@@ -601,13 +643,7 @@ export async function generate(options: GenerateOptions): Promise<GenerateResult
     items,
     genericLine,
     securityLine,
-    outputs: {
-      ...outputsOf(Object.keys(files), images, screenshots.images, {
-        locales: localesOf(firstLanguage),
-      }),
-      // Clips are made in the first language only.
-      ...(clips.clips.length > 0 ? { video: clips.clips } : {}),
-    },
+    outputs,
     ...(languages.languages.length === 0
       ? {}
       : {
@@ -629,6 +665,7 @@ export async function generate(options: GenerateOptions): Promise<GenerateResult
     ),
     // Each edit keeps the text it replaced, so `voice learn` has before-and-after pairs.
     overrides: withGeneratedText(dir, overrides, generated),
+    ...(claims.length === 0 ? {} : { claims }),
   });
 
   const names = [...Object.keys(files), RELEASE_JSON];
@@ -833,7 +870,7 @@ function costOf(
   });
   let total = 0;
   for (const [id, usage] of [
-    [model.classify, sum(byStage.classify, byStage.group)],
+    [model.classify, sum(sum(byStage.classify, byStage.group), byStage.claims)],
     [model.write, sum(sum(byStage.write, byStage.rewrite), byStage.art)],
   ] as const) {
     if (usage.input + usage.output === 0) continue;

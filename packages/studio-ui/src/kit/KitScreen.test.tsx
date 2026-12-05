@@ -90,6 +90,54 @@ test("an edited piece says so, and one over its limit says why it needs a look",
   expect(play.getByText("510 characters. Google Play allows 500.")).toBeTruthy();
 });
 
+test("a piece with a sentence no change backs needs a look, and says so", () => {
+  const { release, files } = detail();
+  const text = "Rest days keep your streak alive.";
+  render(
+    <KitScreen
+      version="1.4.0"
+      release={{
+        ...release,
+        claims: [
+          {
+            file: "en/store/play.txt",
+            // Stale offsets: the sentence is found again in the text.
+            start: 3,
+            end: 9,
+            status: "unsupported",
+            reason: "Nothing says so.",
+            changeIds: [],
+            text,
+            by: "rule",
+          },
+          {
+            file: "en/store/app-store.txt",
+            start: 0,
+            end: 4,
+            status: "supported",
+            reason: "",
+            changeIds: ["pr:github:1"],
+            text: "Rest",
+            by: "rule",
+          },
+        ],
+      }}
+      files={files}
+      edited={new Set()}
+      published={false}
+      info={{ name: "Pebble" }}
+      onShared={vi.fn()}
+      announce={announce}
+    />,
+  );
+  const play = card("Google Play");
+  expect(play.getByText("Needs a look")).toBeTruthy();
+  expect(
+    play.getByText("1 sentence is not backed by any change. Check it before sharing."),
+  ).toBeTruthy();
+  expect(card("App Store").queryByText("Needs a look")).toBeNull();
+});
+
 test("the summary says what's in the release in plain words and links to the review", () => {
   renderKit();
   const summary = within(screen.getByRole("region", { name: "What's in this release" }));

@@ -2,6 +2,7 @@
 // The kit's pieces: one per output the release has, in the order the kit shows them.
 import type { ReleaseBundle } from "@justshipped/sdk";
 import { channelLimit, channelName, countCharacters, STORE_LIMITS } from "./channels.js";
+import { flagNote, flagsFor } from "./claims.js";
 
 export type PieceKind = "social" | "post" | "email" | "changelog" | "store" | "feed" | "video";
 
@@ -256,9 +257,15 @@ export function sidecarOf(image: string): string {
 
 /**
  * Ready, Edited (a person changed the text or an image's details, and the change is kept), or
- * Needs a look (empty, or over the platform's limit). `edited` holds lower-cased paths.
+ * Needs a look (empty, over the platform's limit, or holding a sentence no change backs).
+ * `edited` holds lower-cased paths. Nothing here blocks sharing.
  */
-export function pieceStatus(piece: Piece, text: string, edited: ReadonlySet<string>): StatusInfo {
+export function pieceStatus(
+  piece: Piece,
+  text: string,
+  edited: ReadonlySet<string>,
+  release?: Pick<ReleaseBundle, "claims">,
+): StatusInfo {
   if (piece.path !== undefined) {
     if (text.trim() === "") return { status: "look", note: "This text is empty." };
     if (piece.limit !== undefined) {
@@ -270,6 +277,8 @@ export function pieceStatus(piece: Piece, text: string, edited: ReadonlySet<stri
         };
       }
     }
+    const flags = release === undefined ? [] : flagsFor(release, piece.path, text);
+    if (flags.length > 0) return { status: "look", note: flagNote(flags.length) };
   }
   const files = [piece.path, ...piece.images.map(sidecarOf)].filter(
     (path): path is string => path !== undefined,

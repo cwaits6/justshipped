@@ -181,6 +181,31 @@ function respond(req: ModelRequest<unknown>): FakeReply {
       },
     };
   }
+  if (first.startsWith("Check each sentence")) {
+    // The claim check: a sentence is backed by the item it names, and one line is flagged.
+    type PromptClaimItem = { title: string; changes: string[] };
+    const items = block<PromptClaimItem[]>(req.prompt, "items");
+    return {
+      object: {
+        sentences: block<{ id: string; text: string }[]>(req.prompt, "sentences").map(
+          ({ id, text }) => {
+            if (text.startsWith("Showing up every day now counts for more")) {
+              return {
+                id,
+                supported: false,
+                changes: [],
+                reason: "No change says that showing up every day counts for more.",
+              };
+            }
+            const named = items.find((item) =>
+              text.toLowerCase().includes(item.title.toLowerCase()),
+            );
+            return { id, supported: true, changes: named?.changes ?? [], reason: "" };
+          },
+        ),
+      },
+    };
+  }
   const text = OUTPUTS[first];
   if (text === undefined) throw new Error(`No canned reply for "${first}"`);
   return { text };

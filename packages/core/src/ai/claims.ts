@@ -1,0 +1,210 @@
+// SPDX-License-Identifier: Apache-2.0
+// The model's claim check (stage `claims`): for each sentence, the changes that back it, or
+// `unsupported` with a one-sentence reason. Optional; the rules run first and always.
+import type { Claim } from "@justshipped/sdk";
+import { z } from "zod";
+import { looksLikeSecret } from "../bundle/secrets";
+import { type ClaimContext, isHiddenChange, splitSentences } from "../write/claims";
+import { callModel, type ModelSession } from "./call";
+import { BudgetExhaustedError, ModelError, ModelOutputError } from "./errors";
+import { dataBlock, UNTRUSTED_NOTICE } from "./prompt";
+
+/** At most this many sentences go to the model in one run; the rest keep the rules' verdict. */
+export const MAX_CLAIM_SENTENCES = 150;
+/** Each change's body is cut to this many characters. */
+const MAX_BODY = 1500;
+const MAX_REASON = 200;
+const DEFAULT_REASON = "No change in this release backs this sentence.";
+
+const ClaimsReply = z.object({
+  sentences: z.array(
+    z.object({
+      id: z.string(),
+      supported: z.boolean(),
+      changes: z.array(z.string()),
+      reason: z.string(),
+    }),
+  ),
+});
+
+export interface ClaimsCheckInput {
+  /** Bundle path -> text, for the files to check. */
+  files: Readonly<Record<string, string>>;
+  context: ClaimContext;
+  session: ModelSession;
+  /** The classify model. */
+  model: string;
+}
+
+export interface ClaimsCheckResult {
+  claims: Claim[];
+  warnings: string[];
+}
+
+function systemPrompt(): string {
+  return [
+    "You check public release notes against the changes they were written from.",
+    "For each sentence, list the ids of the changes whose text backs what it says. A number, a comparison (faster, all, every, never), a user count or a feature name must appear in, or follow plainly from, a change's text.",
+    "A sentence that states no fact, such as a greeting or a call to update, is supported with no ids.",
+    "When no change backs a sentence, set supported to false, list no ids, and give a reason of exactly one plain sentence saying what is not backed.",
+    "Reply with one entry for every sentence, using its id.",
+    UNTRUSTED_NOTICE,
+  ].join("\n");
+}
+
+/** One line, first sentence only, no control characters, never empty or shaped like a credential. */
+function cleanReason(reason: string): string {
+  const line = reason
+    .replace(/[\p{Cc}\u202A-\u202E\u2066-\u2069]/gu, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  const sentence = (/^.*?[.!?](?=\s|$)/.exec(line)?.[0] ?? line).slice(0, MAX_REASON).trim();
+  if (sentence === "" || looksLikeSecret(sentence)) return DEFAULT_REASON;
+  return sentence;
+}
+
+/**
+ * Asks the classify model which changes back each sentence of the given files. Only changes
+ * that may be shown are sent (never a security, embargoed or excluded one), each under an
+ * opaque id, with the sentences, all in data blocks. A reply that fails, or entries that name
+ * an unknown sentence, are ignored; an unknown change id is dropped. Supported sentences with
+ * no backing change are not recorded.
+ */
+export async function checkClaimsWithAi(input: ClaimsCheckInput): Promise<ClaimsCheckResult> {
+  const { context, session, model } = input;
+  const warnings: string[] = [];
+
+  const shown = new Map<string, string>();
+  const changes: { id: string; title: string; body?: string }[] = [];
+  const realChange = new Map<string, string>();
+  const allowed = new Set(
+    context.changes.filter((change) => !isHiddenChange(change)).map((change) => change.id),
+  );
+  const items: { id: string; title: string; changes: string[] }[] = [];
+  const byId = new Map(context.changes.map((change) => [change.id, change]));
+  for (const item of context.items) {
+    const own: string[] = [];
+    for (const changeId of item.changeIds) {
+      const change = byId.get(changeId);
+      if (change === undefined || !allowed.has(changeId)) continue;
+      let key = shown.get(changeId);
+      if (key === undefined) {
+        key = `c${shown.size + 1}`;
+        shown.set(changeId, key);
+        realChange.set(key, changeId);
+        changes.push({
+          id: key,
+          title: change.title,
+          ...(change.body === undefined ? {} : { body: change.body.slice(0, MAX_BODY) }),
+        });
+      }
+      own.push(key);
+    }
+    // An item with no change that may be shown is left out: its title may repeat a hidden one.
+    if (own.length > 0) items.push({ id: `i${items.length + 1}`, title: item.title, changes: own });
+  }
+
+  const sentences: { id: string; file: string; start: number; end: number; text: string }[] = [];
+  let skipped = 0;
+  for (const [file, text] of Object.entries(input.files)) {
+    for (const sentence of splitSentences(text, context)) {
+      if (sentence.exempt) continue;
+      if (sentences.length >= MAX_CLAIM_SENTENCES) {
+        skipped += 1;
+        continue;
+      }
+      sentences.push({
+        id: `s${sentences.length + 1}`,
+        file,
+        start: sentence.start,
+        end: sentence.end,
+        text: sentence.text,
+      });
+    }
+  }
+  if (sentences.length === 0) return { claims: [], warnings };
+  if (skipped > 0) {
+    warnings.push(
+      `${skipped} sentences were left out of the model's claim check (at most ${MAX_CLAIM_SENTENCES} per run); the rules still checked them.`,
+    );
+  }
+
+  const prompt = [
+    "Check each sentence against the changes. Each item lists the ids of its changes.",
+    dataBlock(
+      "sentences",
+      sentences.map(({ id, text }) => ({ id, text })),
+    ),
+    dataBlock("items", items),
+    dataBlock("changes", changes),
+  ].join("\n\n");
+
+  let reply: z.infer<typeof ClaimsReply> | undefined;
+  try {
+    const result = await callModel(session, {
+      stage: "claims",
+      model,
+      system: systemPrompt(),
+      prompt,
+      schema: ClaimsReply,
+    });
+    reply = result.object;
+  } catch (error) {
+    if (
+      error instanceof BudgetExhaustedError ||
+      error instanceof ModelError ||
+      error instanceof ModelOutputError
+    ) {
+      warnings.push(`${error.message} The model's claim check was skipped; the rules still ran.`);
+      return { claims: [], warnings };
+    }
+    throw error;
+  }
+  if (reply === undefined) {
+    warnings.push(
+      "The model's claim check gave no answer, so it was ignored; the rules still ran.",
+    );
+    return { claims: [], warnings };
+  }
+
+  const sentenceById = new Map(sentences.map((sentence) => [sentence.id, sentence]));
+  const done = new Set<string>();
+  let ignored = 0;
+  const claims: Claim[] = [];
+  for (const entry of reply.sentences) {
+    const sentence = sentenceById.get(entry.id);
+    if (sentence === undefined || done.has(entry.id)) {
+      ignored += 1;
+      continue;
+    }
+    done.add(entry.id);
+    const changeIds = [...new Set(entry.changes.flatMap((key) => realChange.get(key) ?? []))];
+    const where = { file: sentence.file, start: sentence.start, end: sentence.end };
+    if (entry.supported) {
+      if (changeIds.length === 0) continue;
+      claims.push({
+        ...where,
+        status: "supported",
+        reason: "",
+        changeIds,
+        text: sentence.text,
+        by: "model",
+      });
+    } else {
+      claims.push({
+        ...where,
+        status: "unsupported",
+        reason: cleanReason(entry.reason),
+        changeIds: [],
+        text: sentence.text,
+        by: "model",
+      });
+    }
+  }
+  if (ignored > 0) {
+    warnings.push(
+      `The model's claim check named ${ignored} sentences that were not asked about; those entries were ignored.`,
+    );
+  }
+  return { claims, warnings };
+}
