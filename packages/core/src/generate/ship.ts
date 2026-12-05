@@ -144,10 +144,17 @@ export async function ship(options: ShipOptions): Promise<ShipResult> {
   };
   if (restored !== undefined) {
     // The bundle branch holds text and pictures behind the words only: the images are drawn
-    // again from their sidecars, over the restored pictures, so the zip a target attaches is
-    // the whole bundle.
+    // again from their sidecars, over the restored pictures, and the clips made again from
+    // theirs, so the zip a target attaches is the whole bundle.
     if (options.renderer !== undefined) {
-      await renderBundle({ dir, renderer: options.renderer, config, ctx, warn: options.warn });
+      await renderBundle({
+        dir,
+        renderer: options.renderer,
+        config,
+        ctx,
+        warn: options.warn,
+        video: options.videos,
+      });
       bundle = await readBundle(dir);
     } else if (bundle.outputs.images.length > 0) {
       options.warn("No renderer is available, so the bundle ships without its images.");

@@ -14,14 +14,15 @@ import {
   RENDERERS,
   SOURCES,
   TARGETS,
+  VIDEOS,
 } from "./registry";
 
 const PLUGINS = fileURLToPath(new URL("../../../plugins/", import.meta.url));
 
 describe("the plugin registry", () => {
-  it("holds every source, model, renderer, target and image package under plugins/", () => {
+  it("holds every source, model, renderer, target, image and video package under plugins/", () => {
     const folders = readdirSync(PLUGINS).filter((name) =>
-      /^(source|model|renderer|target|image)-/.test(name),
+      /^(source|model|renderer|target|image|video)-/.test(name),
     );
     const registered = new Map<string, readonly { id: string; kind: string }[]>([
       ["source", SOURCES],
@@ -29,6 +30,7 @@ describe("the plugin registry", () => {
       ["renderer", RENDERERS],
       ["target", TARGETS],
       ["image", IMAGES],
+      ["video", VIDEOS],
     ]);
     const missing = folders.filter((folder) => {
       const kind = folder.slice(0, folder.indexOf("-"));

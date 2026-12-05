@@ -124,6 +124,19 @@ export const ReleaseOutputs = z.object({
   store: z.object({ appStore: StoreFile.optional(), play: StoreFile.optional() }).optional(),
   feed: z.object({ json: OutputFile.optional(), rss: OutputFile.optional() }).optional(),
   email: OutputWithImages.optional(),
+  /**
+   * The clips (`outputs.video`), first language only: the MP4 and the sidecar that makes it
+   * again. The MP4 is absent when no video plugin could make it, and on the bundle branch.
+   */
+  video: z
+    .array(
+      z.object({
+        path: z.string(),
+        sidecar: z.string(),
+        shape: z.enum(["vertical", "square"]),
+      }),
+    )
+    .optional(),
 });
 
 /** One language after the first: its items' words and its files, under `<tag>/`. */

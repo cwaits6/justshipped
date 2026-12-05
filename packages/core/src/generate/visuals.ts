@@ -1,7 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 import { lstat, readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
-import type { Config, Ctx, Item, ReleaseBundle, RendererPlugin, RenderJob } from "@justshipped/sdk";
+import type {
+  Config,
+  Ctx,
+  Item,
+  ReleaseBundle,
+  RendererPlugin,
+  RenderJob,
+  VideoPlugin,
+} from "@justshipped/sdk";
 import { z } from "zod";
 import { type ArtBrief, type ArtTemplate, type Direction, directArt } from "../ai/art";
 import type { ModelSession } from "../ai/call";
@@ -9,6 +17,7 @@ import { brand as coreBrand } from "../brand";
 import { readBundle, safeJoin, writeBundle } from "../bundle";
 import { EMAIL_IMAGE_SIZE, type ImageSize, imageSizeFor, POST_IMAGE_SIZE } from "../outputs/sizes";
 import { isBackdropPath, loadBackdrop } from "./backdrops";
+import { listedClips, makeClips } from "./video";
 
 const DEFAULT_TEMPLATE = "feature-card";
 const DEFAULT_SIZE = { width: 1080, height: 1080 };
@@ -639,6 +648,11 @@ export interface RenderBundleOptions {
   config: Config;
   ctx: Ctx;
   warn?: ((message: string) => void) | undefined;
+  /**
+   * The video plugins `outputs.video.plugin` may name. With video on, each clip the bundle
+   * lists is made again from its sidecar, after its frames are drawn.
+   */
+  video?: readonly VideoPlugin[] | undefined;
 }
 
 /**
@@ -729,6 +743,21 @@ export async function renderBundle(options: RenderBundleOptions): Promise<string
     files[image] = await draw(
       image,
       await withBackdrop(read.job, read.backdrop, { dir, sidecar, warn: options.warn }),
+    );
+  }
+  // Clips last, from the frames just drawn: a clip's sidecar lists them and how long each shows.
+  if (options.video !== undefined) {
+    Object.assign(
+      files,
+      await makeClips({
+        config: options.config,
+        clips: listedClips(bundle),
+        pending: files,
+        plugins: options.video,
+        dir,
+        ctx: options.ctx,
+        warn: options.warn ?? (() => {}),
+      }),
     );
   }
   const kept =

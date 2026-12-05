@@ -3,7 +3,7 @@
 import type { ReleaseBundle } from "@justshipped/sdk";
 import { channelLimit, channelName, countCharacters, STORE_LIMITS } from "./channels.js";
 
-export type PieceKind = "social" | "post" | "email" | "changelog" | "store" | "feed";
+export type PieceKind = "social" | "post" | "email" | "changelog" | "store" | "feed" | "video";
 
 export interface Piece {
   /** Used in the refine route: `changelog`, `post`, `email`, `app-store`, `play`, `feed`, `social-<channel>`. */
@@ -30,6 +30,8 @@ export interface Piece {
   /** The output key the regenerate route takes, when the piece can be rewritten. */
   rewrite?: string;
   channel?: string;
+  /** The clips of the video piece that were made, each with its shape: the MP4s in the bundle. */
+  videos?: { path: string; shape: "vertical" | "square" }[];
 }
 
 /** An image's width and height from its sidecar, when it has a readable one. */
@@ -211,6 +213,23 @@ function firstLanguagePieces(
       meta: feed.length === 2 ? "RSS and JSON, ready for your site" : "Ready for your site",
       downloads: feed,
       images: [],
+    });
+  }
+  const clips = outputs.video ?? [];
+  if (clips.length > 0) {
+    // A clip is made only where ffmpeg is installed: one with no hash was not made.
+    const made = clips.filter((clip) => Object.hasOwn(release.fileHashes, clip.path));
+    pieces.push({
+      id: "video",
+      kind: "video",
+      title: "Short videos",
+      meta:
+        made.length === 0
+          ? "Not made yet: needs ffmpeg on this machine"
+          : `${made.map((clip) => (clip.shape === "vertical" ? "Vertical 1080×1920" : "Square 1080×1080")).join(" and ")}, no sound`,
+      downloads: [],
+      images: [],
+      videos: made.map(({ path, shape }) => ({ path, shape })),
     });
   }
   return pieces;

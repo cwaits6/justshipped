@@ -72,6 +72,20 @@ export {
   ship,
 } from "./ship";
 export {
+  CLIP_SIZES,
+  type ClipEntry,
+  type ClipShape,
+  type ClipSidecar,
+  clipPath,
+  clipSidecarPath,
+  listedClips,
+  type MakeClipsInput,
+  makeClips,
+  parseClipSidecar,
+  selectVideoPlugin,
+  VIDEO_DIR,
+} from "./video";
+export {
   chosenItemId,
   type ImageVariation,
   type RenderBundleOptions,

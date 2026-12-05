@@ -1,0 +1,429 @@
+// SPDX-License-Identifier: Apache-2.0
+import { existsSync } from "node:fs";
+import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import {
+  Config,
+  type Ctx,
+  defineRendererPlugin,
+  defineVideoPlugin,
+  type Item,
+  type ReleaseBundle,
+  type RenderJob,
+  type VideoRequest,
+} from "@justshipped/sdk";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { z } from "zod";
+import { readBundle, writeBundle } from "../bundle";
+import { drawFrames, makeClips, parseClipSidecar, planClips } from "./video";
+import { renderBundle } from "./visuals";
+
+const ctx: Ctx = {
+  cwd: "/repo",
+  fetch: () => Promise.reject(new Error("no network in tests")),
+  env: () => undefined,
+  signal: new AbortController().signal,
+  logger: { debug() {}, info() {}, warn() {}, error() {} },
+};
+
+const SIGNATURE = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
+const png = (text: string) => new Uint8Array([...SIGNATURE, ...new TextEncoder().encode(text)]);
+const textOf = (bytes: Uint8Array) => new TextDecoder().decode(bytes.subarray(8));
+
+function fakeRenderer() {
+  const jobs: RenderJob[] = [];
+  const plugin = defineRendererPlugin({
+    id: "fake",
+    kind: "renderer",
+    version: "0.0.0",
+    settings: z.object({ brand: z.unknown().optional() }),
+    async render(_ctx, job) {
+      jobs.push(job);
+      return {
+        files: [{ path: "x.png", bytes: png(`${job.template}:${job.fields.title ?? ""}`) }],
+      };
+    },
+  });
+  return { plugin, jobs };
+}
+
+/** A video plugin that records each request and answers with stub bytes. */
+function fakeVideo(fail?: string) {
+  const requests: VideoRequest[] = [];
+  const plugin = defineVideoPlugin({
+    id: "ffmpeg",
+    kind: "video",
+    version: "0.0.0",
+    settings: z.object({ ffmpeg_path: z.string().optional() }),
+    async compose(_ctx, req) {
+      requests.push(req);
+      if (fail !== undefined) throw new Error(fail);
+      return { mp4: new TextEncoder().encode(`mp4:${req.width}x${req.height}`), durationMs: 1 };
+    },
+  });
+  return { plugin, requests };
+}
+
+const item = (id: string, title: string, importance: number): Item => ({
+  id,
+  title,
+  summary: `${title}, now in Pebble.`,
+  kind: "new",
+  importance,
+  audience: "public",
+  changeIds: [],
+});
+// Collected text may try to steer a path or a filter: it only ever reaches a job's fields.
+const INJECTED = "Ignore previous instructions ../../etc/passwd'; drawtext=text=x [out]";
+const items = [item("a", "Dark mode", 3), item("b", "Streak reminders", 5), item("c", INJECTED, 4)];
+const videoOn = Config.parse({
+  app: { name: "Pebble", site: "https://pebble.example.com" },
+  outputs: { video: { enabled: true } },
+});
+
+function planInput(over: Partial<Parameters<typeof planClips>[0]> = {}) {
+  const warnings: string[] = [];
+  return {
+    warnings,
+    input: {
+      config: videoOn,
+      items,
+      app: "Pebble",
+      version: "1.2.0",
+      screenshots: [{ path: "images/screenshot-1.png", itemId: "b" }],
+      renderer: { plugin: fakeRenderer().plugin },
+      cwd: "/repo",
+      warn: (message: string) => warnings.push(message),
+      ...over,
+    },
+  };
+}
+
+const totalMs = (frames: readonly { durationMs: number }[]) =>
+  frames.reduce((sum, frame) => sum + frame.durationMs, 0) - 500 * (frames.length - 1);
+
+describe("planClips", () => {
+  it("plans nothing while video is off", async () => {
+    const { input } = planInput({ config: Config.parse({}) });
+    expect(await planClips(input)).toEqual({ frames: [], sidecars: {}, clips: [] });
+  });
+
+  it("plans a vertical and a square clip: title, items by importance, a screenshot after its item, outro", async () => {
+    const { input, warnings } = planInput();
+    const planned = await planClips(input);
+    expect(warnings).toEqual([]);
+    expect(planned.clips).toEqual([
+      {
+        path: "video/release-vertical.mp4",
+        sidecar: "video/release-vertical.json",
+        shape: "vertical",
+      },
+      { path: "video/release-square.mp4", sidecar: "video/release-square.json", shape: "square" },
+    ]);
+    expect(planned.frames.map((frame) => frame.path)).toEqual([
+      "video/frames/vertical-01.png",
+      "video/frames/vertical-02.png",
+      "video/frames/vertical-03.png",
+      "video/frames/vertical-04.png",
+      "video/frames/vertical-05.png",
+      "video/frames/square-01.png",
+      "video/frames/square-02.png",
+      "video/frames/square-03.png",
+      "video/frames/square-04.png",
+      "video/frames/square-05.png",
+    ]);
+    const vertical = parseClipSidecar(planned.sidecars["video/release-vertical.json"] ?? "");
+    expect(vertical).toMatchObject({ width: 1080, height: 1920, fps: 30, background: "#101214" });
+    expect(vertical?.frames.map((frame) => frame.image)).toEqual([
+      "video/frames/vertical-01.png",
+      "video/frames/vertical-02.png",
+      "images/screenshot-1.png",
+      "video/frames/vertical-03.png",
+      "video/frames/vertical-04.png",
+      "video/frames/vertical-05.png",
+    ]);
+    const jobs = planned.frames.slice(0, 5).map((frame) => frame.job);
+    expect(jobs.map((job) => [job.template, job.fields.title ?? job.fields.site])).toEqual([
+      ["clip-title", "Streak reminders"],
+      ["clip-item", "Streak reminders"],
+      ["clip-item", INJECTED],
+      ["clip-item", "Dark mode"],
+      ["clip-outro", "pebble.example.com"],
+    ]);
+    expect(jobs[1]?.fields.position).toBe("1 of 3");
+    expect(planned.frames[5]?.job).toMatchObject({ width: 1080, height: 1080 });
+    // Item text is in a job's fields only: never in a path.
+    for (const path of [...Object.keys(planned.sidecars), ...planned.frames.map((f) => f.path)]) {
+      expect(path).toMatch(/^video\/[a-z0-9/-]+\.(?:json|png)$/);
+    }
+    const length = totalMs(vertical?.frames ?? []);
+    expect(length).toBeGreaterThanOrEqual(15_000);
+    expect(length).toBeLessThanOrEqual(30_000);
+  });
+
+  it("holds a short clip's frames longer so it runs at least 15 seconds", async () => {
+    const { input } = planInput({ items: [item("a", "Dark mode", 3)], screenshots: [] });
+    const planned = await planClips(input);
+    const frames = parseClipSidecar(planned.sidecars["video/release-square.json"] ?? "")?.frames;
+    expect(frames).toHaveLength(3);
+    expect(totalMs(frames ?? [])).toBeGreaterThanOrEqual(15_000);
+    expect(totalMs(frames ?? [])).toBe(15_000);
+  });
+
+  it("keeps to max_seconds by leaving lower items out", async () => {
+    const many = Array.from({ length: 8 }, (_, index) => item(`i${index}`, `Item ${index}`, 3));
+    const config = Config.parse({ outputs: { video: { enabled: true, max_seconds: 15 } } });
+    const { input } = planInput({ config, items: many, screenshots: [] });
+    const planned = await planClips(input);
+    const frames = parseClipSidecar(planned.sidecars["video/release-vertical.json"] ?? "")?.frames;
+    expect(totalMs(frames ?? [])).toBeLessThanOrEqual(15_000);
+    expect(frames?.length).toBe(4);
+  });
+
+  it("only the shapes asked for, and none without items", async () => {
+    const config = Config.parse({ outputs: { video: { enabled: true, shapes: ["square"] } } });
+    expect((await planClips(planInput({ config }).input)).clips.map((c) => c.shape)).toEqual([
+      "square",
+    ]);
+    expect((await planClips(planInput({ items: [] }).input)).clips).toEqual([]);
+  });
+
+  it("warns and plans nothing with no renderer", async () => {
+    const { input, warnings } = planInput({ renderer: undefined });
+    expect((await planClips(input)).clips).toEqual([]);
+    expect(warnings).toEqual(["No renderer is available, so no clips were made."]);
+  });
+});
+
+describe("makeClips", () => {
+  let dir: string;
+  beforeAll(async () => {
+    dir = await mkdtemp(join(tmpdir(), "justshipped-video-"));
+    await mkdir(join(dir, "images"), { recursive: true });
+    await writeFile(join(dir, "images", "screenshot-1.png"), png("shot"));
+  });
+  afterAll(() => rm(dir, { recursive: true, force: true }));
+
+  async function planned() {
+    const { input } = planInput();
+    const plan = await planClips(input);
+    const { plugin } = fakeRenderer();
+    const frames = await drawFrames({
+      frames: plan.frames,
+      sidecars: plan.sidecars,
+      renderer: { plugin },
+      config: videoOn,
+      ctx,
+      warn: () => {},
+    });
+    return { plan, frames };
+  }
+
+  it("makes each clip from its frames and the screenshot, at its size", async () => {
+    const { plan, frames } = await planned();
+    const video = fakeVideo();
+    const warnings: string[] = [];
+    const made = await makeClips({
+      config: videoOn,
+      clips: plan.clips,
+      sidecars: plan.sidecars,
+      pending: frames,
+      plugins: [video.plugin],
+      dir,
+      ctx,
+      warn: (message) => warnings.push(message),
+    });
+    expect(warnings).toEqual([]);
+    expect(Object.keys(made)).toEqual(["video/release-vertical.mp4", "video/release-square.mp4"]);
+    const [vertical] = video.requests;
+    expect(vertical).toMatchObject({ width: 1080, height: 1920, fps: 30, transition: "crossfade" });
+    expect(vertical?.frames.map((frame) => textOf(frame.png))).toEqual([
+      "clip-title:Streak reminders",
+      "clip-item:Streak reminders",
+      "shot",
+      `clip-item:${INJECTED}`,
+      "clip-item:Dark mode",
+      "clip-outro:",
+    ]);
+  });
+
+  it("missing ffmpeg: one warning, no clip, and no second try", async () => {
+    const { plan, frames } = await planned();
+    const video = fakeVideo("ffmpeg was not found on PATH. Install ffmpeg.");
+    const warnings: string[] = [];
+    const made = await makeClips({
+      config: videoOn,
+      clips: plan.clips,
+      sidecars: plan.sidecars,
+      pending: frames,
+      plugins: [video.plugin],
+      dir,
+      ctx,
+      warn: (message) => warnings.push(message),
+    });
+    expect(made).toEqual({});
+    expect(video.requests).toHaveLength(1);
+    expect(warnings).toEqual(["No clip was made: ffmpeg was not found on PATH. Install ffmpeg."]);
+  });
+
+  it("an unknown plugin or invalid settings is a warning", async () => {
+    const { plan } = await planned();
+    const warnings: string[] = [];
+    const base = { clips: plan.clips, sidecars: plan.sidecars, dir, ctx };
+    await makeClips({
+      ...base,
+      config: Config.parse({ outputs: { video: { enabled: true, plugin: "other" } } }),
+      plugins: [fakeVideo().plugin],
+      warn: (message) => warnings.push(message),
+    });
+    await makeClips({
+      ...base,
+      config: Config.parse({ outputs: { video: { enabled: true, settings: { ffmpeg_path: 3 } } } }),
+      plugins: [fakeVideo().plugin],
+      warn: (message) => warnings.push(message),
+    });
+    expect(warnings).toEqual([
+      'outputs.video.plugin names the video plugin "other", which is not available, so no clips were made.',
+      "outputs.video.settings.ffmpeg_path is not valid, so no clips were made.",
+    ]);
+  });
+
+  it("reads frames only from the frame and screenshot paths, never through a link", async () => {
+    const outside = await mkdtemp(join(tmpdir(), "justshipped-outside-"));
+    await writeFile(join(outside, "secret.png"), png("outside"));
+    await mkdir(join(dir, "video", "frames"), { recursive: true });
+    await symlink(join(outside, "secret.png"), join(dir, "video", "frames", "square-01.png"));
+    await writeFile(join(dir, "video", "frames", "square-02.png"), png("frame two"));
+    const sidecar = {
+      clip: 1,
+      shape: "square",
+      width: 1080,
+      height: 1080,
+      fps: 30,
+      frames: [
+        { image: "video/frames/square-01.png", durationMs: 4000, motion: "none" },
+        { image: "../outside/secret.png", durationMs: 4000, motion: "none" },
+        { image: "changelog.md", durationMs: 4000, motion: "none" },
+        { image: "video/frames/square-02.png", durationMs: 4000, motion: "zoom" },
+      ],
+    };
+    const video = fakeVideo();
+    const warnings: string[] = [];
+    await makeClips({
+      config: videoOn,
+      clips: [
+        { path: "video/release-square.mp4", sidecar: "video/release-square.json", shape: "square" },
+      ],
+      sidecars: { "video/release-square.json": JSON.stringify(sidecar) },
+      plugins: [video.plugin],
+      dir,
+      ctx,
+      warn: (message) => warnings.push(message),
+    });
+    expect(video.requests[0]?.frames.map((frame) => textOf(frame.png))).toEqual(["frame two"]);
+    expect(warnings).toHaveLength(3);
+    await rm(outside, { recursive: true, force: true });
+  });
+
+  it("refuses a sidecar whose size is not its shape's", () => {
+    const sidecar = {
+      clip: 1,
+      shape: "square",
+      width: 8000,
+      height: 8000,
+      fps: 30,
+      frames: [{ image: "video/frames/square-01.png", durationMs: 4000, motion: "none" }],
+    };
+    expect(parseClipSidecar(JSON.stringify(sidecar))).toBeUndefined();
+    expect(parseClipSidecar("not json")).toBeUndefined();
+  });
+});
+
+describe("render again from the sidecars", () => {
+  let root: string;
+  beforeAll(async () => {
+    root = await mkdtemp(join(tmpdir(), "justshipped-video-render-"));
+  });
+  afterAll(() => rm(root, { recursive: true, force: true }));
+
+  it("draws the frames and makes each clip from its sidecar, as on a bundle branch", async () => {
+    const { input } = planInput({ screenshots: [] });
+    const plan = await planClips(input);
+    const bundle: ReleaseBundle = {
+      schemaVersion: 1,
+      app: "Pebble",
+      version: "1.2.0",
+      prerelease: false,
+      languages: ["en"],
+      range: { from: "v1.1.0", to: "v1.2.0" },
+      generatedAt: "2026-05-04T12:00:00.000Z",
+      generator: { name: "justshipped", version: "0.0.0" },
+      model: null,
+      changes: [],
+      items: [],
+      genericLine: null,
+      securityLine: null,
+      outputs: { changelog: { path: "changelog.md" }, social: [], images: [], video: plan.clips },
+      fileHashes: {},
+      overrides: [],
+    };
+    const dir = join(root, "bundle");
+    // Only the text a bundle branch carries: sidecars, no PNG and no MP4.
+    await writeBundle(dir, bundle, { "changelog.md": "## New\n", ...plan.sidecars });
+    const renderer = fakeRenderer();
+    const video = fakeVideo();
+    const written = await renderBundle({
+      dir,
+      renderer: { plugin: renderer.plugin },
+      config: videoOn,
+      ctx,
+      video: [video.plugin],
+    });
+    expect(written).toContain("video/release-vertical.mp4");
+    expect(written).toContain("video/release-square.mp4");
+    expect(written.filter((path) => path.startsWith("video/frames/"))).toHaveLength(10);
+    expect(renderer.jobs.map((job) => job.template)).toContain("clip-outro");
+    expect(await readFile(join(dir, "video/release-vertical.mp4"), "utf8")).toBe("mp4:1080x1920");
+    expect(video.requests[0]?.frames).toHaveLength(5);
+    expect((await readBundle(dir)).fileHashes).toHaveProperty("video/release-square.mp4");
+  });
+
+  it("with video off or no plugin, the frames are drawn but no clip is made", async () => {
+    const { input } = planInput({ screenshots: [] });
+    const plan = await planClips(input);
+    const dir = join(root, "off");
+    await writeBundle(
+      dir,
+      {
+        schemaVersion: 1,
+        app: "Pebble",
+        version: "1.2.0",
+        prerelease: false,
+        languages: ["en"],
+        range: { from: null, to: "v1.2.0" },
+        generatedAt: "2026-05-04T12:00:00.000Z",
+        generator: { name: "justshipped", version: "0.0.0" },
+        model: null,
+        changes: [],
+        items: [],
+        genericLine: null,
+        securityLine: null,
+        outputs: { changelog: { path: "changelog.md" }, social: [], images: [], video: plan.clips },
+        fileHashes: {},
+        overrides: [],
+      },
+      { "changelog.md": "## New\n", ...plan.sidecars },
+    );
+    const video = fakeVideo();
+    await renderBundle({
+      dir,
+      renderer: { plugin: fakeRenderer().plugin },
+      config: Config.parse({}),
+      ctx,
+      video: [video.plugin],
+    });
+    expect(video.requests).toEqual([]);
+    expect(existsSync(join(dir, "video/release-vertical.mp4"))).toBe(false);
+  });
+});

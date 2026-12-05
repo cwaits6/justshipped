@@ -17,9 +17,17 @@ import {
   type VisualsRenderer,
 } from "@justshipped/core";
 import { DEFAULT_MODELS } from "@justshipped/plugin-model-ai-sdk";
-import type { ImagePlugin, ModelPlugin, RendererPlugin } from "@justshipped/sdk";
+import type { ImagePlugin, ModelPlugin, RendererPlugin, VideoPlugin } from "@justshipped/sdk";
 import pkg from "../package.json" with { type: "json" };
-import { IMAGES, MODELS, SCREENSHOTS, SOURCES, thirdPartyLoader, VISUALS } from "./registry";
+import {
+  IMAGES,
+  MODELS,
+  SCREENSHOTS,
+  SOURCES,
+  thirdPartyLoader,
+  VIDEOS,
+  VISUALS,
+} from "./registry";
 import { type ColorEnv, type Style, style } from "./style";
 
 export { MODELS, SOURCES, TARGETS } from "./registry";
@@ -37,6 +45,8 @@ export interface GenerateEnv extends ColorEnv {
   screenshots?: readonly RendererPlugin[];
   /** Replaces the bundled image models. Tests pass a fake here. */
   imageModels?: readonly ImagePlugin[];
+  /** Replaces the bundled video plugins. Tests pass a fake here. */
+  videos?: readonly VideoPlugin[];
   /** Replaces the git runner of the release flow commands. Tests pass an isolated one. */
   git?: GitRunner;
 }
@@ -125,6 +135,7 @@ export async function generateCommand(
       renderer: rendererOf(env),
       screenshots: env.screenshots ?? SCREENSHOTS,
       imageModels: env.imageModels ?? IMAGES,
+      videos: env.videos ?? VIDEOS,
       models: { plugins: env.models ?? MODELS, defaults: DEFAULT_MODELS },
       noAi: values["no-ai"] === true,
       now: env.now,
