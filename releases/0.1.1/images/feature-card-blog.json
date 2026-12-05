@@ -1,13 +1,13 @@
 {
   "template": "release-summary",
   "fields": {
-    "title": "Just Shipped 0.1.1 is here",
-    "summary": "Jira, Shortcut and GitHub Issues now feed your release notes alongside Linear.",
+    "title": "Publish a changelog site and a What's new widget",
+    "summary": "One command builds a static changelog from your release bundles. Host it anywhere, and embed the widget in your app.",
     "version": "0.1.1",
     "app": "Just Shipped",
-    "item1": "Resolve tickets from Jira, Shortcut and GitHub Issues",
-    "item2": "Static changelog site and in-app What's new widget",
-    "item3": "Show roundups in the studio",
+    "item1": "Static changelog site and in-app What's new widget",
+    "item2": "Newsletter drafts in Resend, Loops and Mailchimp",
+    "item3": "Resolve tickets from Jira, Shortcut and GitHub Issues",
     "variant": "spotlight",
     "emphasis": "bold"
   },
@@ -19,26 +19,14 @@
     {
       "template": "release-summary",
       "fields": {
-        "title": "Just Shipped 0.1.1 is here",
-        "summary": "Jira, Shortcut and GitHub Issues now feed your release notes alongside Linear.",
+        "title": "Publish a changelog site and a What's new widget",
+        "summary": "One command builds a static changelog from your release bundles. Host it anywhere, and embed the widget in your app.",
         "version": "0.1.1",
         "app": "Just Shipped",
-        "item1": "Resolve tickets from Jira, Shortcut and GitHub Issues",
-        "item2": "Static changelog site and in-app What's new widget",
-        "item3": "Show roundups in the studio",
+        "item1": "Static changelog site and in-app What's new widget",
+        "item2": "Newsletter drafts in Resend, Loops and Mailchimp",
+        "item3": "Resolve tickets from Jira, Shortcut and GitHub Issues",
         "variant": "spotlight",
-        "emphasis": "bold"
-      },
-      "itemId": "item:pr:github:158"
-    },
-    {
-      "template": "feature-card",
-      "fields": {
-        "title": "A changelog site, built for you",
-        "summary": "Publish a static changelog and add a What's new widget inside your app.",
-        "version": "0.1.1",
-        "app": "Just Shipped",
-        "variant": "poster",
         "emphasis": "bold"
       },
       "itemId": "item:pr:github:155"
@@ -46,14 +34,29 @@
     {
       "template": "feature-card",
       "fields": {
-        "title": "Write each release for the right audience",
-        "summary": "Add a support memo for your team and developer notes with breaking changes first.",
+        "title": "Monthly and quarterly roundups",
+        "summary": "Combine several releases into one post, social posts, email and images.",
         "version": "0.1.1",
         "app": "Just Shipped",
-        "variant": "minimal",
+        "variant": "panel",
         "emphasis": "quiet"
       },
-      "itemId": "item:pr:github:149"
+      "itemId": "item:pr:github:144"
+    },
+    {
+      "template": "release-summary",
+      "fields": {
+        "title": "Pull tickets from Jira, Shortcut and GitHub Issues",
+        "summary": "Three new ticket sources sit beside Linear and add each ticket as a linked change.",
+        "version": "0.1.1",
+        "app": "Just Shipped",
+        "item1": "Resolve tickets from Jira, Shortcut and GitHub Issues",
+        "item2": "Newsletter drafts in Resend, Loops and Mailchimp",
+        "item3": "Static changelog site and in-app What's new widget",
+        "variant": "cards",
+        "emphasis": "bold"
+      },
+      "itemId": "item:pr:github:158"
     }
   ]
 }
