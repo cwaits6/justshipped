@@ -101,6 +101,9 @@ describe("review.require_approval", () => {
     expect(none.code).toBe(0);
     expect(none.stdout).toContain("Skipped typefully: Not approved yet: X post, Bluesky post.");
     expect(none.stderr).toContain('Target "typefully" was skipped.');
+    // No reviews.json here: the run says why nothing is approved, and how CI could see approvals.
+    expect(none.stderr).toContain("this bundle has no reviews.json: no piece is approved yet");
+    expect(none.stderr).toContain("unless review.share_on_branch is on");
     expect(world.requests).toEqual([]);
     expect(existsSync(join(bundle, "published.json"))).toBe(false);
 

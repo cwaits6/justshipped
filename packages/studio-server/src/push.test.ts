@@ -40,6 +40,8 @@ describe("push to release", () => {
 
     const dir = join(cwd, "releases", VERSION);
     await writeBundle(dir, pebbleBundle(), FILES);
+    // The team's reviews stay on this computer unless the config shares them.
+    await writeFile(join(dir, "reviews.json"), '{ "schemaVersion": 1, "pieces": {} }\n');
     const app = createStudioApp({
       cwd,
       config: Config.parse({ app: { name: "Pebble" } }),
@@ -101,6 +103,25 @@ describe("push to release", () => {
     expect(await git(["ls-tree", "-r", "--name-only", third.commit], remote)).not.toContain(
       "backdrops",
     );
+    expect(await git(["ls-tree", "-r", "--name-only", third.commit], remote)).not.toContain(
+      "reviews.json",
+    );
+
+    // With `review.share_on_branch`, the next push puts them on the branch for the team.
+    const sharing = createStudioApp({
+      cwd,
+      config: Config.parse({ app: { name: "Pebble" }, review: { share_on_branch: true } }),
+      plugins: [],
+      assets: {},
+      gitEnv: env,
+    });
+    const shared = (await (
+      await sharing.request(`/api/bundles/${VERSION}/push`, { method: "POST" })
+    ).json()) as { commit: string };
+    expect(await git(["ls-tree", "-r", "--name-only", shared.commit], remote)).toContain(
+      `releases/${VERSION}/reviews.json`,
+    );
+    expect(await git(["status", "--porcelain"])).toBe(status);
   });
 
   it("answers 404 for a version with no bundle", async () => {

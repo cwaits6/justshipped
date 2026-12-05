@@ -302,6 +302,8 @@ export interface Reviews {
   reviewer: string | null;
   /** Only approved pieces are shared. */
   requireApproval: boolean;
+  /** **Push to release** puts the reviews on the release branch; else they stay on this computer. */
+  shared: boolean;
   pieces: PieceReview[];
 }
 

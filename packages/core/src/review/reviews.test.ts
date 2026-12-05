@@ -326,11 +326,27 @@ describe("the bundle branch", () => {
       text: COMMENT,
       now: NOW,
     });
+    // Local by default: a push leaves the team's reviews on this computer.
+    const local = await pushBundle({
+      git: one.git,
+      dir: bundle,
+      branch: "justshipped/2.0.0",
+      message: "chore: preview Pebble 2.0.0",
+    });
+    expect(local.files).toContain("releases/2.0.0/changelog.md");
+    expect(local.files).not.toContain(`releases/2.0.0/${REVIEWS_JSON}`);
+    const tree = await one.git(["ls-tree", "-r", "--name-only", local.commit]);
+    expect(tree).not.toContain(REVIEWS_JSON);
+    // Nothing was staged in the working tree either.
+    expect(await one.git(["status", "--porcelain", "--untracked-files=no"])).toBe("");
+
+    // `review.share_on_branch`: the reviews go on the branch for the team.
     const pushed = await pushBundle({
       git: one.git,
       dir: bundle,
       branch: "justshipped/2.0.0",
       message: "chore: refine Pebble 2.0.0",
+      reviews: true,
     });
     expect(pushed.files).toContain(`releases/2.0.0/${REVIEWS_JSON}`);
     expect(pushed.files).not.toContain("releases/2.0.0/internal/support.md");

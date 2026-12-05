@@ -414,6 +414,8 @@ Comments and approvals for each piece, made in the studio and kept in the bundle
 | --- | --- | --- | --- |
 | `review` | object | | |
 | `review.require_approval` | boolean | `false` | |
+| `review.share_on_branch` | boolean | `false` | |
 <!-- generated:review:end -->
 
-- `require_approval: true` makes `justshipped publish` and `justshipped ship` send approved pieces only. A target whose piece is not approved is skipped, and the run says which pieces it waits for; `publish --plan` shows the same. A scheduler sends the approved posts on the channels it maps, leaves out the rest, and is skipped when none of its own channels has an approved post. A folder, zip or webhook target is sent the bundle without the pieces not approved, and waits while the changelog is not approved. Off by default.
+- `require_approval: true` makes `justshipped publish` and `justshipped ship` send approved pieces only. A target whose piece is not approved is skipped, and the run says which pieces it waits for; `publish --plan` shows the same. A scheduler sends the approved posts on the channels it maps, leaves out the rest, and is skipped when none of its own channels has an approved post. A folder, zip or webhook target is sent the bundle without the pieces not approved, and waits while the changelog is not approved. Off by default. Approvals are read from the bundle folder the run uses: in CI that is the bundle branch, so there it needs `share_on_branch`. A run that finds no `reviews.json` says so.
+- `share_on_branch: true` puts `reviews.json` on the bundle branch with every push (**Push to release**, `preview`, `ship`), so the team reviews through the release PR and a CI run sees the approvals. The branch may be public: use a private repository for team comments. Off by default: reviews stay on the computer they were made on, and Just Shipped never pushes, stages or commits them (add `reviews.json` to `.gitignore` if the bundle folder is in your repository).

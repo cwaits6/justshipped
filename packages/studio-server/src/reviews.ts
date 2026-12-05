@@ -46,6 +46,8 @@ export interface ReviewsResponse {
   reviewer: string | null;
   /** `review.require_approval`: publish sends approved pieces only. */
   requireApproval: boolean;
+  /** `review.share_on_branch`: **Push to release** puts the reviews on the bundle branch. */
+  shared: boolean;
   pieces: PieceReviewStatus[];
 }
 
@@ -110,6 +112,7 @@ export async function reviewsOf(
   return {
     reviewer: await gitName(studio),
     requireApproval: studio.config.review.require_approval,
+    shared: studio.config.review.share_on_branch,
     pieces: await reviewStatus(dir, pieces, reviews),
   };
 }

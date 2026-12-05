@@ -34,9 +34,10 @@ Each piece's refine screen has a **Review** box: **Approve**, **Request changes*
 
 - An approval is for the words that were approved. Editing the piece afterwards, here, in any editor or on GitHub, in any language or in its image's words, sets it back to not reviewed, and the box says so. Save an edit before approving it.
 - Comments are shown as plain text. They are never sent to an AI model or to any place you share to, and they are not in **Download all** or the bundle zip.
-- Everything is kept in `reviews.json` beside `release.json` (or `roundup.json`). **Push to release** puts it on the bundle branch, so the team sees and adds to the review through the release PR. The branch may be public: write comments you are happy for its readers to see.
+- Everything is kept in `reviews.json` beside `release.json` (or `roundup.json`), on this computer only. No push puts it on the bundle branch, and Just Shipped never stages or commits it. If your bundle folder is inside the repository, add `reviews.json` to `.gitignore` to keep it out of your own commits too. Under the box, the studio says "Kept on this computer only."
+- To review as a team through the release PR, turn on `review.share_on_branch` (see [`review`](config.md#review)). Then **Push to release**, `preview` and `ship` put `reviews.json` on the bundle branch with the rest of the bundle, and the box says so. The branch may be public: use a private repository for team comments.
 - `justshipped review [bundle]` prints each piece's state.
-- With `review.require_approval: true` in the config, sharing sends approved pieces only: in **Share…** a place whose piece is not approved is shown as not available and says which pieces it waits for, and `publish` and `ship` skip it the same way (see [`review`](config.md#review)).
+- With `review.require_approval: true` in the config, sharing sends approved pieces only: in **Share…** a place whose piece is not approved is shown as not available and says which pieces it waits for, and `publish` and `ship` skip it the same way (see [`review`](config.md#review)). It reads the approvals in the bundle folder it runs on, so `publish` on this computer sees them. A run in CI (`ship`, or `publish` on a runner) sees them only with `review.share_on_branch` on; without it every piece waits, and the run says why.
 - Roundups are reviewed the same way. A roundup has no changelog to approve.
 
 Approvals are a workflow aid, not access control: anyone who can push the bundle branch or edit the bundle folder can change `reviews.json`.
@@ -67,7 +68,7 @@ Writing a file again needs a model. With no model, one output or one block is le
 
 ## Push to release
 
-In the **Share…** box on the launch kit, **Push to release** commits the bundle's text files to the bundle branch `justshipped/<version>` and pushes with plain git and your own credentials. Files under `internal/` (the notes for support and sales) stay off the branch, which may be public. The team's `reviews.json` goes on it. That is the branch `justshipped ship` publishes from: see [Release flow](release-flow.md).
+In the **Share…** box on the launch kit, **Push to release** commits the bundle's text files to the bundle branch `justshipped/<version>` and pushes with plain git and your own credentials. Files under `internal/` (the notes for support and sales) stay off the branch, which may be public. The team's `reviews.json` goes on it only with `review.share_on_branch` on. That is the branch `justshipped ship` publishes from: see [Release flow](release-flow.md).
 
 ## Publishing from the studio
 

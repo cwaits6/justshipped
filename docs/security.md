@@ -56,7 +56,7 @@ Just Shipped itself has no server, no accounts and no telemetry.
 
 ## Comments and approvals
 
-A teammate's comments in the studio are kept in the bundle's `reviews.json` and shown as plain text. They are never put in a prompt, and no target is handed `reviews.json`: the copy of the bundle a target gets leaves it out, as does the bundle zip. **Push to release** does put it on the bundle branch, which may be public. Names and comments shaped like a credential are refused. Approvals are a workflow aid, not access control: anyone who can edit the bundle can edit `reviews.json`.
+A teammate's comments in the studio are kept in the bundle's `reviews.json` and shown as plain text. They are never put in a prompt, and no target is handed `reviews.json`: the copy of the bundle a target gets leaves it out, as does the bundle zip. It stays on the computer it was made on: no push puts it on the bundle branch unless `review.share_on_branch` is on, and then it is there for anyone who can read the branch, which may be public. Names and comments shaped like a credential are refused. Approvals are a workflow aid, not access control: anyone who can edit the bundle can edit `reviews.json`.
 
 ## What is sent to an image model
 

@@ -352,6 +352,7 @@ export function createStudioApp(options: StudioOptions): Hono {
         dir,
         branch: bundleBranch(bundle.version),
         message: `chore: refine ${bundle.app} ${bundle.version} in the studio`,
+        reviews: studio.config.review.share_on_branch,
       });
     });
     // Said in plain words, with no path: the person only needs to know an image lost its picture.

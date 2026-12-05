@@ -17,6 +17,7 @@ const COMMENT = 'Say "streak", not "chain". <img src=x onerror=alert(1)>';
 interface Reviews {
   reviewer: string | null;
   requireApproval: boolean;
+  shared: boolean;
   pieces: {
     id: string;
     state: string;
@@ -47,6 +48,8 @@ describe("reviews", () => {
     const listed = await reviews();
     expect(listed.reviewer).toBeNull();
     expect(listed.requireApproval).toBe(false);
+    // Local by default: the panel says the reviews stay on this computer.
+    expect(listed.shared).toBe(false);
     expect(listed.pieces.map((entry) => [entry.id, entry.state])).toEqual([
       ["social-bluesky", "pending"],
       ["post", "pending"],

@@ -201,6 +201,7 @@ export async function ship(options: ShipOptions): Promise<ShipResult> {
         }`,
         author: botIdentity(DEFAULT_BOT),
         expectedTip: restored?.tip ?? null,
+        reviews: config.review.share_on_branch,
         warn: options.warn,
       }).catch((pushError: unknown) => {
         options.warn(
@@ -224,6 +225,7 @@ export async function ship(options: ShipOptions): Promise<ShipResult> {
       }`,
       author: botIdentity(DEFAULT_BOT),
       expectedTip: restored?.tip ?? null,
+      reviews: config.review.share_on_branch,
       warn: options.warn,
     });
     options.warn(

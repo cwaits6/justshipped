@@ -356,11 +356,17 @@ export const OutputsConfig = z.object({
 });
 
 /**
- * Comments and approvals per piece, kept in the bundle's `reviews.json`. With
- * `require_approval`, `publish` and `ship` send only approved pieces and say which they skip.
+ * Comments and approvals per piece, kept in the bundle's `reviews.json`, on this computer only
+ * unless `share_on_branch` is on. With `require_approval`, `publish` and `ship` send only
+ * approved pieces and say which they skip.
  */
 export const ReviewConfig = z.object({
   require_approval: z.boolean().default(false),
+  /**
+   * Put `reviews.json` on the bundle branch with every push, so the team reviews through the
+   * release PR (and `ship` in CI sees the approvals). The branch may be public.
+   */
+  share_on_branch: z.boolean().default(false),
 });
 
 export const Config = z.object({

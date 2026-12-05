@@ -180,7 +180,9 @@ export function ReviewPanel({
             ? "Type your name to sign your review."
             : dirty
               ? "Save your edit before approving it."
-              : "Saved with the release, so your team sees it."}
+              : reviews.shared
+                ? "Push to release puts reviews on the release branch, which may be public. Use a private repository for team comments."
+                : "Kept on this computer only."}
         </p>
 
         <h3 className="review-sub">Comments</h3>

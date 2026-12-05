@@ -687,6 +687,7 @@ test("shows each piece's review on its card, and how many are approved", () => {
       reviews={{
         reviewer: null,
         requireApproval: true,
+        shared: false,
         pieces: [
           {
             ...pending("social-x", "X post"),

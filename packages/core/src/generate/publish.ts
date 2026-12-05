@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-import { readFile, rename, rm, writeFile } from "node:fs/promises";
+import { lstat, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { type Config, type Ctx, partlyPublished, type TargetPlugin } from "@justshipped/sdk";
 import { readBundle, safeJoin } from "../bundle";
 import { needsCopy, targetSeesInternal, withPublicBundle } from "../bundle/internal";
@@ -7,6 +7,7 @@ import { looksLikeSecret } from "../bundle/secrets";
 import { ConfigError } from "../config";
 import { type LoadPlugin, resolvePluginEntry } from "../plugins/resolve";
 import { gateNote, gateSkip, type ReviewGate, reviewGate } from "../review/gate";
+import { REVIEWS_JSON } from "../review/reviews";
 import { isRoundupFolder, readRoundup } from "../roundup/manifest";
 import { refuseReleaseTarget, withRoundupAsRelease } from "../roundup/publish";
 import { TargetError } from "./errors";
@@ -94,6 +95,10 @@ export async function publishTargets(options: PublishTargetsOptions): Promise<Ta
     if (config.review.require_approval) {
       gate = await reviewGate(dir, bundle.outputs, bundle.translations);
     }
+  }
+  if (gate !== undefined && gate.unapproved.length > 0 && !(await hasReviews(dir))) {
+    // Said once, plainly: with no reviews here, every piece waits, which is safe but surprising.
+    options.ctx.logger.warn(missingReviews(config));
   }
   const entries = new Map<string, Config["targets"][number]>();
   for (const [index, entry] of config.targets.entries()) {
@@ -381,4 +386,21 @@ async function writeFileAtomic(path: string, text: string): Promise<void> {
     await rm(temp, { force: true }).catch(() => {});
     throw error;
   }
+}
+
+async function hasReviews(dir: string): Promise<boolean> {
+  return lstat(safeJoin(dir, REVIEWS_JSON)).then(
+    () => true,
+    () => false,
+  );
+}
+
+/**
+ * Why nothing is approved when the bundle has no `reviews.json`. With `share_on_branch` off,
+ * approvals stay on the computer they were made on, so a CI run never sees them.
+ */
+export function missingReviews(config: Config): string {
+  return config.review.share_on_branch
+    ? `review.require_approval is on and this bundle has no ${REVIEWS_JSON}: no piece is approved yet, so only approved pieces (none) are sent. Approve pieces in the studio and push them to the release branch.`
+    : `review.require_approval is on and this bundle has no ${REVIEWS_JSON}: no piece is approved yet, so only approved pieces (none) are sent. Approvals stay on the computer they were made on unless review.share_on_branch is on, so a run in CI never sees them: turn it on, or publish from the computer where the pieces were approved.`;
 }

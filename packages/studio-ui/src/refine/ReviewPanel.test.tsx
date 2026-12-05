@@ -19,6 +19,7 @@ function reviews(
   return {
     reviewer,
     requireApproval: true,
+    shared: false,
     pieces: [
       { id: "social-x", label: "X post", state: "pending", changed: false, comments: [], ...patch },
     ],
@@ -54,6 +55,7 @@ test("approves with the name typed once, kept in this browser", async () => {
   vi.mocked(api.setReview).mockResolvedValue(approved);
   show(reviews());
   expect(screen.getByText("Only approved pieces are shared.")).toBeTruthy();
+  expect(screen.queryByText("Kept on this computer only.")).toBeNull();
   const approve = screen.getByRole<HTMLButtonElement>("button", { name: "Approve" });
   // No name yet: nothing can be signed.
   expect(approve.disabled).toBe(true);
@@ -136,4 +138,16 @@ test("shows comments as text, and adds one from the keyboard", async () => {
     "",
   );
   expect(screen.getByText("Looks good")).toBeTruthy();
+});
+
+test("says where the reviews are kept: this computer, or the release branch", () => {
+  const { unmount } = show(reviews({}, "Ana"));
+  expect(screen.getByText("Kept on this computer only.")).toBeTruthy();
+  unmount();
+  show({ ...reviews({}, "Ana"), shared: true });
+  expect(
+    screen.getByText(
+      "Push to release puts reviews on the release branch, which may be public. Use a private repository for team comments.",
+    ),
+  ).toBeTruthy();
 });
