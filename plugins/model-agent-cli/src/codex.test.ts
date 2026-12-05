@@ -22,6 +22,7 @@ vi.mock("node:fs/promises", async (importOriginal) => {
     stat: vi.fn(actual.stat),
     lstat: vi.fn(actual.lstat),
     symlink: vi.fn(actual.symlink),
+    rm: vi.fn(actual.rm),
   };
 });
 
@@ -48,7 +49,7 @@ const entries = readdirSync(home).map((name) => {
   return { name, link, target: link ? readlinkSync(path) : undefined };
 });
 // Codex writes caches and state into its home; the plugin must remove them with the folder.
-writeFileSync(join(home, "state.sqlite"), "");
+if (!home.includes("user-codex-")) writeFileSync(join(home, "state.sqlite"), "");
 writeFileSync(
   join(dir, "record.json"),
   JSON.stringify({
@@ -124,13 +125,17 @@ async function fake(mode: "ok" | "fail" | "hang", stdout = "", timeout_ms = 30_0
   };
 }
 
-function ctx(codexHome: string | undefined = userHome, signal = new AbortController().signal): Ctx {
+function ctx(
+  codexHome: string | undefined = userHome,
+  signal = new AbortController().signal,
+  warnings: string[] = [],
+): Ctx {
   return {
     cwd: root,
     signal,
     env: (name) => (name === "CODEX_HOME" ? codexHome : undefined),
     fetch: () => Promise.reject(new Error("model-agent-cli must not use the network")),
-    logger: { debug() {}, info() {}, warn() {}, error() {} },
+    logger: { debug() {}, info() {}, warn: (line) => warnings.push(line), error() {} },
   };
 }
 
@@ -300,5 +305,46 @@ describe("complete", () => {
     const record = await cli.record();
     expect(record.entries).toEqual([]);
     expect(existsSync(record.home)).toBe(false);
+  });
+
+  it("falls back to the user's own Codex home, with one warning, when links are not allowed", async () => {
+    // As on Windows without Developer Mode.
+    vi.mocked(fs.symlink).mockRejectedValueOnce(
+      Object.assign(new Error("operation not permitted"), { code: "EPERM" }),
+    );
+    vi.stubEnv("CODEX_HOME", userHome);
+    const warnings: string[] = [];
+    const cli = await fake("ok", lines(message("Pebble."), done()));
+
+    const out = await codexModel.complete(
+      ctx(userHome, undefined, warnings),
+      request,
+      cli.settings,
+    );
+
+    expect(out.text).toBe("Pebble.");
+    const record = await cli.record();
+    expect(record.home).toBe(userHome);
+    // The private working folder is still used and removed.
+    expect(record.cwd).toContain("justshipped-codex-");
+    expect(existsSync(record.cwd)).toBe(false);
+    expect(warnings).toHaveLength(1);
+    expect(warnings[0]).toContain("AGENTS.md");
+    expectLoginNeverRead();
+  });
+
+  it("keeps the run's own error when the folder cannot be removed", async () => {
+    vi.mocked(fs.rm).mockRejectedValueOnce(
+      Object.assign(new Error("resource busy or locked"), { code: "EBUSY" }),
+    );
+    const warnings: string[] = [];
+    const failed = { type: "error", message: "Please run codex login." };
+    const cli = await fake("fail", lines(failed));
+    const run = codexModel.complete(ctx(userHome, undefined, warnings), request, cli.settings);
+    await expect(run).rejects.toThrow("Please run codex login.");
+    expect(warnings).toHaveLength(1);
+    expect(warnings[0]).toContain("justshipped-codex-");
+    // Tidy up what the failed removal left.
+    await rm(join((await cli.record()).cwd, ".."), { recursive: true, force: true });
   });
 });

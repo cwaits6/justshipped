@@ -95,7 +95,7 @@ export const codexModel = defineModelPlugin({
         {
           ...settings,
           cwd: scratch.cwd,
-          env: { CODEX_HOME: scratch.home },
+          env: scratch.home === undefined ? {} : { CODEX_HOME: scratch.home },
           dropEnv: API_CREDENTIAL_VARS,
           failureDetail,
         },
@@ -105,10 +105,10 @@ export const codexModel = defineModelPlugin({
     } catch (error) {
       // A missing login shows as a failed exit: name the likely reason.
       const exited = error instanceof Error && error.message.includes(" exited with code ");
-      if (scratch.linked || !exited) throw error;
+      if (scratch.hasLogin || !exited) throw error;
       throw new Error(`${error.message}. ${NO_LOGIN_FILE}`, { cause: error });
     } finally {
-      await rm(scratch.root, { recursive: true, force: true, maxRetries: 3 });
+      await removeQuietly(ctx, scratch.root);
     }
     const { text, usage } = parseEvents(stdout);
     if (req.schema === undefined) return { text, usage };
@@ -127,13 +127,19 @@ const NO_LOGIN_FILE =
 interface PrivateRun {
   /** Removed after the run: holds `home` and `cwd`. */
   root: string;
-  /** The run's `CODEX_HOME`: nothing but a link to the user's login file. */
-  home: string;
+  /**
+   * The run's `CODEX_HOME`: nothing but a link to the user's login file. Undefined when the
+   * link could not be made, and the run uses the user's own Codex home.
+   */
+  home: string | undefined;
   /** The working folder: empty, so there is no project AGENTS.md to read. */
   cwd: string;
-  /** Whether the user's login file existed and was linked. */
-  linked: boolean;
+  /** Whether the user's login file exists. */
+  hasLogin: boolean;
 }
+
+const NO_PRIVATE_HOME =
+  "codex: could not make a private Codex home (symbolic links are not allowed here; on Windows, Developer Mode allows them), so Codex may read your global ~/.codex/AGENTS.md";
 
 /**
  * A fresh private folder (mode 0700) per run. Codex reads the user's global AGENTS.md from
@@ -141,6 +147,10 @@ interface PrivateRun {
  * link to the user's `auth.json`, made by path: the login file is never opened here. Codex
  * writes a refreshed login through the link, into the user's own file. Everything else Codex
  * writes into the home (caches, logs, state) goes when the folder is removed.
+ *
+ * Where a symbolic link cannot be made (Windows without Developer Mode), the run falls back to
+ * the user's own Codex home with a warning. A hard link or a copy would not do: a login Codex
+ * refreshes by replacing the file would land in the temporary home and be lost.
  */
 async function privateRun(ctx: Ctx): Promise<PrivateRun> {
   const root = await mkdtemp(join(tmpdir(), "justshipped-codex-"));
@@ -150,12 +160,28 @@ async function privateRun(ctx: Ctx): Promise<PrivateRun> {
     await mkdir(home, { mode: 0o700 });
     await mkdir(cwd, { mode: 0o700 });
     const auth = join(userCodexHome(ctx), "auth.json");
-    const linked = await exists(auth);
-    if (linked) await symlink(auth, join(home, "auth.json"));
-    return { root, home, cwd, linked };
+    const hasLogin = await exists(auth);
+    if (hasLogin) {
+      try {
+        await symlink(auth, join(home, "auth.json"));
+      } catch {
+        ctx.logger.warn(NO_PRIVATE_HOME);
+        return { root, home: undefined, cwd, hasLogin };
+      }
+    }
+    return { root, home, cwd, hasLogin };
   } catch (error) {
-    await rm(root, { recursive: true, force: true });
+    await removeQuietly(ctx, root);
     throw error;
+  }
+}
+
+/** A folder left behind is worth a warning, never worth hiding the run's own result. */
+async function removeQuietly(ctx: Ctx, path: string): Promise<void> {
+  try {
+    await rm(path, { recursive: true, force: true, maxRetries: 3 });
+  } catch {
+    ctx.logger.warn(`codex: could not remove the temporary folder ${path}`);
   }
 }
 
