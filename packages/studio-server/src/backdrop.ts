@@ -2,7 +2,8 @@
 // The picture behind an image's words. The studio says whether an image has one and whether an
 // image model is set up, and on request asks the model for a new one: one call, saved as the
 // image's backdrop file, named in its sidecar (kept as a person's edit), and the image drawn
-// again. The picture is only ever read from and written to `images/backdrops/`.
+// again. The picture is only ever read from and written to `images/backdrops/` of the release
+// bundle or roundup folder the image is in.
 import { readFile } from "node:fs/promises";
 import {
   backdropPalette,
@@ -99,6 +100,49 @@ export async function makeBackdrop(
   located: LocatedBundle,
   image: string,
 ): Promise<BackdropStatus> {
+  return makePicture(
+    studio,
+    {
+      dir: located.dir,
+      app: located.bundle.app,
+      version: located.bundle.version,
+      async save(picture, sidecar) {
+        let bundle = await writeBundle(located.dir, located.bundle, {
+          [picture.path]: picture.bytes,
+        });
+        bundle = await saveEdits(located.dir, bundle, { [sidecar.path]: sidecar.text });
+        await renderImages(studio, { ...located, bundle }, [image]);
+      },
+    },
+    image,
+  );
+}
+
+/** Where a new picture goes: a release bundle or a roundup folder, each with its own manifest. */
+export interface PictureHost {
+  dir: string;
+  /** The app's name and the version (a roundup's period): a description naming them is refused. */
+  app: string;
+  version: string;
+  /**
+   * Writes the picture with its hash in the manifest, saves the sidecar's text as a person's
+   * edit, and draws the image again.
+   */
+  save(
+    picture: { path: string; bytes: Uint8Array<ArrayBuffer> },
+    sidecar: { path: string; text: string },
+  ): Promise<void>;
+}
+
+/**
+ * Asks the image model for one new picture for `image` in `host`'s folder: the release's and
+ * the roundup's "Make a new picture" alike. One call, nothing else sent.
+ */
+export async function makePicture(
+  studio: Studio,
+  host: PictureHost,
+  image: string,
+): Promise<BackdropStatus> {
   const selected = imageModel(studio);
   if (selected === undefined) {
     throw new HttpError(
@@ -106,16 +150,13 @@ export async function makeBackdrop(
       "No image model is set up. Add outputs.images.backdrop to the config to make pictures.",
     );
   }
-  const { dir } = located;
+  const { dir } = host;
   const paths = pathsOf(image);
   const sidecar = await readSidecar(dir, paths.sidecar);
   const prompt =
     sidecar.backdropPrompt === undefined
       ? undefined
-      : checkBackdropPrompt(sidecar.backdropPrompt, {
-          app: located.bundle.app,
-          version: located.bundle.version,
-        });
+      : checkBackdropPrompt(sidecar.backdropPrompt, { app: host.app, version: host.version });
   let png: Uint8Array;
   try {
     const picture = await selected.plugin.generate(
@@ -142,11 +183,10 @@ export async function makeBackdrop(
       "The image model's picture is larger than 25 MiB, so it was not saved.",
     );
   }
-  let bundle = await writeBundle(dir, located.bundle, { [paths.backdrop]: new Uint8Array(png) });
   const next = { ...sidecar, backdrop: paths.backdrop };
-  bundle = await saveEdits(dir, bundle, {
-    [paths.sidecar]: `${JSON.stringify(next, null, 2)}\n`,
-  });
-  await renderImages(studio, { ...located, bundle }, [image]);
+  await host.save(
+    { path: paths.backdrop, bytes: new Uint8Array(png) },
+    { path: paths.sidecar, text: `${JSON.stringify(next, null, 2)}\n` },
+  );
   return { picture: true, on: true, model: true, path: paths.backdrop };
 }

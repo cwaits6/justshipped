@@ -40,6 +40,7 @@ import { renderImages } from "./render";
 import {
   listRoundups,
   locateRoundup,
+  makeRoundupBackdrop,
   planRoundupTarget,
   publishRoundupTarget,
   regenerateRoundup,
@@ -381,15 +382,21 @@ export function createStudioApp(options: StudioOptions): Hono {
     });
   });
 
-  // A roundup's images have no picture behind their words yet, so none is offered.
+  // A roundup image's picture behind the words, as a release image's.
   app.get("/api/roundups/:name/images/backdrop", async (c) => {
     const { image } = BackdropRequest.parse({ image: c.req.query("image") });
-    const status = await backdropStatus(studio, await roundupOf(c), image);
-    return c.json({ ...status, model: false }, 200, { "cache-control": "no-store" });
+    return c.json(await backdropStatus(studio, await roundupOf(c), image), 200, {
+      "cache-control": "no-store",
+    });
   });
 
-  app.post("/api/roundups/:name/images/backdrop", () => {
-    throw new HttpError(409, "Pictures behind the words are not made for roundups yet.");
+  // Asks the image model for one new picture: it may cost money, so only on this request.
+  app.post("/api/roundups/:name/images/backdrop", async (c) => {
+    const { image } = BackdropRequest.parse(await jsonBody(c));
+    const status = await studio.exclusive(async () =>
+      makeRoundupBackdrop(studio, await roundupOf(c), image),
+    );
+    return c.json(status);
   });
 
   app.get("/api/roundups/:name/targets/:id/plan", async (c) =>

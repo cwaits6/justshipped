@@ -5,10 +5,13 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
   type Change,
+  Config,
+  defineImagePlugin,
   defineRendererPlugin,
   type Item,
   type ModelRequest,
   ReleaseBundle,
+  type RenderJob,
   RoundupBundle,
 } from "@justshipped/sdk";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -17,6 +20,7 @@ import { writeBundle } from "../bundle";
 import { fakeModel } from "../testing/fake-model";
 import { readRoundup } from "./manifest";
 import { RoundupError, roundupPeriod } from "./period";
+import { renderRoundup } from "./render";
 import { type RoundupOptions, roundup } from "./roundup";
 
 const SECURITY_TITLE = "fix(auth): stop leaking the sync token in logs";
@@ -452,5 +456,263 @@ describe("roundup", () => {
     expect(manifest.sources.map((s) => s.version)).toEqual(["1.9.0", "2.0.0", "2.1.0"]);
     await mkdir(join(bundleDir, "empty"));
     expect(warnings.filter((w) => w.includes("cannot be read"))).toEqual([]);
+  });
+
+  /** Draws the fields, and whether a picture was behind them, into the bytes. */
+  function drawing() {
+    const jobs: RenderJob[] = [];
+    const plugin = defineRendererPlugin({
+      id: "fake",
+      kind: "renderer",
+      version: "0.0.0",
+      settings: z.object({ brand: z.unknown().optional() }),
+      async render(_ctx, job) {
+        jobs.push(job);
+        const marker = job.backdrop === undefined ? "" : " with a picture";
+        return {
+          files: [
+            {
+              path: "x.png",
+              bytes: new TextEncoder().encode(`${JSON.stringify(job.fields)}${marker}`),
+            },
+          ],
+        };
+      },
+    });
+    const renderer = {
+      plugin,
+      size: () => ({ width: 1080, height: 1080, responsive: true }),
+    };
+    return { renderer, jobs };
+  }
+
+  describe("pictures behind the words", () => {
+    const SUBJECT = "Soft mint hills under a calm morning sky";
+    const PICTURE = new Uint8Array([
+      0x89,
+      0x50,
+      0x4e,
+      0x47,
+      0x0d,
+      0x0a,
+      0x1a,
+      0x0a,
+      ...Array(32).fill(5),
+    ]);
+    function painter() {
+      const prompts: string[] = [];
+      const plugin = defineImagePlugin({
+        id: "openai",
+        kind: "image",
+        version: "0.0.0",
+        settings: z.object({}),
+        async generate(_ctx, req) {
+          prompts.push(req.prompt);
+          return { png: PICTURE, width: 1024, height: 1024, model: "fake", usage: { images: 1 } };
+        },
+      });
+      return { plugin, prompts };
+    }
+    /** Answers the roundup's write call, and the art director's with a picture per design. */
+    const model = () =>
+      fakeModel((req: ModelRequest<unknown>) => {
+        if (req.prompt.startsWith("Propose")) {
+          const images = [...req.prompt.matchAll(/"id": "(image-\d+)"/g)].map((m) => m[1]);
+          return {
+            object: {
+              images: images.map((image) => ({
+                image,
+                variations: [
+                  {
+                    template: "release-summary",
+                    variant: "",
+                    headline: "November in Pebble",
+                    subline: "",
+                    item: "item-1",
+                    emphasis: "quiet",
+                    backdrop: SUBJECT,
+                  },
+                ],
+              })),
+            },
+          };
+        }
+        const ids = [...req.prompt.matchAll(/"id": "(i\d+)"/g)].map((m) => m[1] as string);
+        return {
+          object: {
+            items: [{ id: ids[0], title: "A calendar of your habits", summary: "See the month." }],
+            post: "",
+            email: "",
+            social: [],
+          },
+        };
+      });
+    const withPictures = async (maxPerRun: number) =>
+      writeFile(
+        join(cwd, "justshipped.config.json"),
+        JSON.stringify({
+          app: { name: "Pebble", site: "https://pebble.example.com" },
+          outputs: {
+            social: { channels: ["x", "bluesky"] },
+            email: true,
+            images: { backdrop: { plugin: "openai", max_per_run: maxPerRun } },
+          },
+        }),
+      );
+    const withModel = (extra: Partial<RoundupOptions>) =>
+      run({
+        noAi: false,
+        models: {
+          plugins: [{ ...model(), id: "ai-sdk" }],
+          defaults: { anthropic: { classify: "c", write: "w" } },
+        },
+        env: (name) => (name === "ANTHROPIC_API_KEY" ? "placeholder" : undefined),
+        ...extra,
+      });
+
+    it("paints up to max_per_run, reuses a picture at no cost, and draws each behind its words", async () => {
+      await withPictures(2);
+      const { renderer, jobs } = drawing();
+      const first = painter();
+      const result = await withModel({ renderer, imageModels: [first.plugin] });
+      // Four images (x, bluesky, the blog post, the newsletter), two allowed: one warning.
+      expect(first.prompts).toHaveLength(2);
+      expect(warnings.filter((w) => w.includes("max_per_run allows 2 new pictures"))).toHaveLength(
+        1,
+      );
+      for (const prompt of first.prompts) {
+        expect(prompt).toContain(`Subject: ${SUBJECT}`);
+        expect(prompt).not.toMatch(/Pebble|November|calendar/i);
+      }
+      const pictures = await readdir(join(result.dir, "images", "backdrops"));
+      expect(pictures).toHaveLength(2);
+      const manifest = await readRoundup(result.dir);
+      for (const name of pictures) {
+        const picture = `images/backdrops/${name}`;
+        expect(manifest.fileHashes[picture]).toMatch(/^[0-9a-f]{64}$/);
+        const sidecar = JSON.parse(
+          await readFile(join(result.dir, "images", name.replace(/\.png$/, ".json")), "utf8"),
+        );
+        expect(sidecar).toMatchObject({ backdrop: picture, backdropPrompt: SUBJECT });
+      }
+      expect(jobs.filter((job) => job.backdrop?.startsWith("data:image/png;base64,"))).toHaveLength(
+        2,
+      );
+
+      // Made again: the two pictures there are used again, at no cost, and two more are painted.
+      warnings.length = 0;
+      const again = painter();
+      await withModel({ renderer, imageModels: [again.plugin] });
+      expect(again.prompts).toHaveLength(2);
+      expect(warnings.join("\n")).not.toContain("max_per_run");
+      expect(await readdir(join(result.dir, "images", "backdrops"))).toHaveLength(4);
+
+      // A third run paints nothing new, and a dry run never paints.
+      const third = painter();
+      await withModel({ renderer, imageModels: [third.plugin] });
+      await withModel({ renderer, imageModels: [third.plugin], dryRun: true, fresh: true });
+      expect(third.prompts).toHaveLength(0);
+      expect(await readdir(join(result.dir, "images", "backdrops"))).toHaveLength(4);
+    });
+
+    it("paints nothing on a rules-only run or with no image plugin configured", async () => {
+      await withPictures(4);
+      const { renderer } = drawing();
+      const { plugin, prompts } = painter();
+      const rules = await run({ renderer, imageModels: [plugin] });
+      expect(prompts).toHaveLength(0);
+      expect(existsSync(join(rules.dir, "images", "backdrops"))).toBe(false);
+      await writeFile(
+        join(cwd, "justshipped.config.json"),
+        JSON.stringify({
+          app: { name: "Pebble" },
+          outputs: { social: { channels: ["x"] }, email: true },
+        }),
+      );
+      await withModel({ renderer, imageModels: [plugin] });
+      expect(prompts).toHaveLength(0);
+      expect(existsSync(join(rules.dir, "images", "backdrops"))).toBe(false);
+    });
+  });
+
+  describe("renderRoundup", () => {
+    it("draws the images again from their sidecars, records the hashes and keeps edits", async () => {
+      const { renderer, jobs } = drawing();
+      const made = await run({ renderer });
+      const before = await readRoundup(made.dir);
+      const image = "images/release-summary-x.png";
+      const sidecar = "images/release-summary-x.json";
+      const details = JSON.parse(await readFile(join(made.dir, sidecar), "utf8"));
+      details.fields.title = "November, summed up";
+      // A picture of the person's own, in the roundup's backdrops folder.
+      await mkdir(join(made.dir, "images", "backdrops"), { recursive: true });
+      const picture = new Uint8Array([
+        0x89,
+        0x50,
+        0x4e,
+        0x47,
+        0x0d,
+        0x0a,
+        0x1a,
+        0x0a,
+        ...Array(32).fill(9),
+      ]);
+      await writeFile(join(made.dir, "images", "backdrops", "release-summary-x.png"), picture);
+      details.backdrop = "images/backdrops/release-summary-x.png";
+      await writeFile(join(made.dir, sidecar), `${JSON.stringify(details, null, 2)}\n`);
+      // A PNG lost on the way (a copy without images) is drawn again too.
+      await rm(join(made.dir, "images", "release-summary-blog.png"));
+
+      jobs.length = 0;
+      const written = await renderRoundup({
+        dir: made.dir,
+        renderer,
+        config: Config.parse({ app: { name: "Pebble" } }),
+        ctx: {
+          cwd,
+          fetch: () => Promise.reject(new Error("no network in tests")),
+          env: () => undefined,
+          signal: new AbortController().signal,
+          logger: { debug() {}, info() {}, warn() {}, error() {} },
+        },
+        warn: (message) => warnings.push(message),
+      });
+      expect(written.sort()).toEqual([
+        "images/release-summary-blog.png",
+        "images/release-summary-bluesky.png",
+        "images/release-summary-newsletter.png",
+        image,
+      ]);
+      expect(jobs).toHaveLength(4);
+      const drawn = await readFile(join(made.dir, image), "utf8");
+      expect(drawn).toContain("November, summed up");
+      expect(drawn).toContain("with a picture");
+      expect(existsSync(join(made.dir, "images", "release-summary-blog.png"))).toBe(true);
+      const after = await readRoundup(made.dir);
+      expect(after.fileHashes[image]).not.toBe(before.fileHashes[image]);
+      // The sidecar keeps its generated hash, so the next run finds it edited and keeps it.
+      expect(after.fileHashes[sidecar]).toBe(before.fileHashes[sidecar]);
+      expect(after.items).toEqual(before.items);
+      const next = await run({ renderer });
+      expect(next.kept).toContain(sidecar);
+      expect(await readFile(join(made.dir, sidecar), "utf8")).toContain("November, summed up");
+    });
+
+    it("refuses a folder with no roundup.json", async () => {
+      await expect(
+        renderRoundup({
+          dir: join(bundleDir, "2.1.0"),
+          renderer: drawing().renderer,
+          config: Config.parse({}),
+          ctx: {
+            cwd,
+            fetch: () => Promise.reject(new Error("no network in tests")),
+            env: () => undefined,
+            signal: new AbortController().signal,
+            logger: { debug() {}, info() {}, warn() {}, error() {} },
+          },
+        }),
+      ).rejects.toThrow("roundup.json");
+    });
   });
 });

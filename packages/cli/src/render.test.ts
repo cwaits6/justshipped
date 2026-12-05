@@ -118,6 +118,39 @@ describe("generate and render with the bundled renderer", () => {
     const rendered = await cli(["render", join(outside, "1.1.0"), "--config", "outside.yaml"]);
     expect(rendered.stdout).toContain(join(outside, "1.1.0", "images", "feature-card-bluesky.png"));
   });
+
+  it("draws a roundup's images again, keeps an edit of a sidecar and records the hashes", async () => {
+    expect(await cli(["generate", "--no-ai", "--to", "v1.1.0"])).toMatchObject({ code: 0 });
+    const made = await cli(["roundup", "--month", "2026-05", "--no-ai"]);
+    expect(made).toMatchObject({ code: 0, stderr: "" });
+    const folder = join("releases", "roundups", "2026-05");
+    const dir = join(repo.dir, folder);
+    const image = join(dir, "images", "release-summary-bluesky.png");
+    const sidecarPath = join(dir, "images", "release-summary-bluesky.json");
+    const manifest = () => readFile(join(dir, "roundup.json"), "utf8").then(JSON.parse);
+    const before = await manifest();
+    const sidecar = JSON.parse(await readFile(sidecarPath, "utf8"));
+    sidecar.fields.title = "May, summed up";
+    await writeFile(sidecarPath, `${JSON.stringify(sidecar, null, 2)}\n`);
+    await rm(image);
+
+    const rendered = await cli(["render", folder, "--json"]);
+    expect(rendered).toMatchObject({ code: 0, stderr: "" });
+    expect(JSON.parse(rendered.stdout)).toMatchObject({
+      bundle: folder,
+      files: expect.arrayContaining([join(folder, "images", "release-summary-bluesky.png")]),
+    });
+    expect((await readFile(image)).subarray(0, 8)).toEqual(PNG);
+    const after = await manifest();
+    expect(after.fileHashes["images/release-summary-bluesky.png"]).not.toBe(
+      before.fileHashes["images/release-summary-bluesky.png"],
+    );
+    expect(existsSync(join(dir, "release.json"))).toBe(false);
+
+    // Made again, the roundup keeps the person's words on the image.
+    expect(await cli(["roundup", "--month", "2026-05", "--no-ai"])).toMatchObject({ code: 0 });
+    expect(JSON.parse(await readFile(sidecarPath, "utf8")).fields.title).toBe("May, summed up");
+  });
 });
 
 describe("regenerating a bundle made before images were named by channel", () => {

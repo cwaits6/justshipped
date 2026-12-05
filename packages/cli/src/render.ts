@@ -5,9 +5,11 @@ import { parseArgs } from "node:util";
 import {
   bundleFolderName,
   ExitCode,
+  isRoundupFolder,
   loadConfig,
   newestBundle,
   renderBundle,
+  renderRoundup,
   retryingFetch,
 } from "@justshipped/core";
 import {
@@ -30,10 +32,12 @@ const OPTIONS = {
 const HELP = `Usage: justshipped render [bundle] [options]
 
 Draw every image of a bundle again from the sidecar beside it, and make its clips again
-when video is on and ffmpeg is installed. No AI model is called.
+when video is on and ffmpeg is installed. No AI model is called. A roundup folder works
+too: its images are drawn again and roundup.json records them.
 
 Arguments:
-  bundle             A bundle folder or a version (default: the newest bundle)
+  bundle             A bundle folder, a roundup folder or a version
+                     (default: the newest bundle)
 
 Options:
   --config <path>    Config file (default: justshipped.config.yaml if present)
@@ -79,24 +83,22 @@ export async function renderCommand(
         ExitCode.Unexpected,
         positionals[0] === undefined
           ? `No bundle under ${config.outputs.bundle_dir}. Run "justshipped generate" first, or name the bundle folder.`
-          : `No bundle at ${JSON.stringify(positionals[0])}: give a bundle folder or a version.`,
+          : `No bundle at ${JSON.stringify(positionals[0])}: give a bundle folder, a roundup folder or a version.`,
       );
     }
-    dir = found;
-    written = await renderBundle({
-      dir,
-      renderer,
-      config,
-      ctx: {
-        cwd: env.cwd,
-        fetch: retryingFetch(env.fetch),
-        env: env.getEnv,
-        signal: new AbortController().signal,
-        logger: { debug() {}, info() {}, warn, error: warn },
-      },
-      warn,
-      video: env.videos ?? VIDEOS,
-    });
+    dir = found.dir;
+    const ctx = {
+      cwd: env.cwd,
+      fetch: retryingFetch(env.fetch),
+      env: env.getEnv,
+      signal: new AbortController().signal,
+      logger: { debug() {}, info() {}, warn, error: warn },
+    };
+    // A roundup has images only: no clips, no translations, its own roundup.json.
+    written =
+      found.kind === "roundup"
+        ? await renderRoundup({ dir, renderer, config, ctx, warn })
+        : await renderBundle({ dir, renderer, config, ctx, warn, video: env.videos ?? VIDEOS });
   } catch (error) {
     const failed = fail(exitCodeOf(error), messageOf(error));
     return { ...failed, stderr: stderr + failed.stderr };
@@ -115,27 +117,36 @@ export async function renderCommand(
   return { code: ExitCode.Ok, stdout: `${lines.join("\n")}\n`, stderr };
 }
 
-/** The bundle folder `given` names: a folder, else a version under the bundle folder. */
+type Located = { kind: "release" | "roundup"; dir: string };
+
+/**
+ * The folder `given` names: a release bundle or a roundup folder, else a version under the
+ * bundle folder.
+ */
 async function locate(
   cwd: string,
   bundleDir: string,
   given: string | undefined,
-): Promise<string | undefined> {
-  if (given === undefined) return (await newestBundle(bundleDir))?.dir;
+): Promise<Located | undefined> {
+  if (given === undefined) {
+    const newest = (await newestBundle(bundleDir))?.dir;
+    return newest === undefined ? undefined : { kind: "release", dir: newest };
+  }
   const isBundle = (dir: string) =>
     access(join(dir, "release.json")).then(
       () => true,
       () => false,
     );
   const folder = resolve(cwd, given);
-  if (await isBundle(folder)) return folder;
+  if (await isBundle(folder)) return { kind: "release", dir: folder };
+  if (await isRoundupFolder(folder)) return { kind: "roundup", dir: folder };
   let versioned: string;
   try {
     versioned = join(bundleDir, bundleFolderName(given));
   } catch {
     return undefined;
   }
-  return (await isBundle(versioned)) ? versioned : undefined;
+  return (await isBundle(versioned)) ? { kind: "release", dir: versioned } : undefined;
 }
 
 function parse(args: readonly string[]) {

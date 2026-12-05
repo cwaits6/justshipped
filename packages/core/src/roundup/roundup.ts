@@ -3,6 +3,7 @@ import { join, resolve } from "node:path";
 import {
   type Config,
   type Ctx,
+  type ImagePlugin,
   type Item,
   type ModelPlugin,
   type ReleaseBundle,
@@ -20,6 +21,7 @@ import {
   withGeneratedText,
 } from "../bundle/bundle";
 import { loadConfig } from "../config";
+import { paintPlanned, selectImagePlugin } from "../generate/backdrops";
 import {
   planVisuals,
   renderPlanned,
@@ -73,6 +75,11 @@ export interface RoundupOptions {
   warn: (message: string) => void;
   /** Draws the images. Without it the run warns and writes no image. */
   renderer?: VisualsRenderer | undefined;
+  /**
+   * The image plugins `outputs.images.backdrop` may name, matched by id: a picture behind an
+   * image's words, by the same rules as a release (`max_per_run`, reuse at no cost).
+   */
+  imageModels?: readonly ImagePlugin[] | undefined;
 }
 
 export interface RoundupResult {
@@ -214,14 +221,31 @@ export async function roundup(options: RoundupOptions): Promise<RoundupResult> {
     previous: previous === undefined ? undefined : previousOutputs(previous),
     renderer: options.renderer,
     ...(model === undefined ? {} : { art: { session: () => liveSession(), model: model.write } }),
+    // Pictures behind the words only when an image plugin is configured and can be used.
+    backdrops: "plugin" in (selectImagePlugin(config, options.imageModels ?? []) ?? {}),
     ...(voiceProfile === undefined ? {} : { voiceProfile }),
     cwd,
     warn: options.warn,
   });
-  Object.assign(generated, visuals.sidecars);
   const overrides = previous?.overrides ?? [];
+  // As for a release: one picture per image, at most `max_per_run` new ones, a picture the
+  // roundup already has used again at no cost, and a sidecar a person edited kept as it is.
+  const backdrops = await paintPlanned({
+    config,
+    visuals,
+    overrides,
+    plugins: options.imageModels ?? [],
+    dir,
+    ctx,
+    dryRun: options.dryRun,
+    warn: options.warn,
+  });
+  Object.assign(generated, visuals.sidecars);
   const { files: texts, kept } = applyTextOverrides(dir, generated, overrides);
-  const files: Record<string, string | Uint8Array<ArrayBuffer>> = { ...texts };
+  const files: Record<string, string | Uint8Array<ArrayBuffer>> = {
+    ...texts,
+    ...backdrops.files,
+  };
   let images = visuals.images;
   if (options.renderer !== undefined && images.length > 0) {
     if (options.dryRun) {
@@ -230,6 +254,7 @@ export async function roundup(options: RoundupOptions): Promise<RoundupResult> {
       const rendered = await renderPlanned({
         planned: visuals,
         dir,
+        backdrops: backdrops.files,
         sidecars: texts,
         renderer: options.renderer,
         config: visualsConfig,
