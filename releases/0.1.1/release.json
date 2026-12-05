@@ -1,0 +1,237 @@
+{
+  "schemaVersion": 1,
+  "app": "Just Shipped",
+  "version": "0.1.1",
+  "prerelease": false,
+  "languages": [
+    "en"
+  ],
+  "range": {
+    "from": "0.1.0",
+    "to": "d1872cab87c20ecd629d56b6dd8e22a47e27db3f"
+  },
+  "generatedAt": "2026-12-05T04:09:08.297Z",
+  "generator": {
+    "name": "justshipped",
+    "version": "0.1.1"
+  },
+  "model": {
+    "provider": "anthropic",
+    "classify": "claude-haiku-5-5",
+    "write": "claude-sonnet-5-5",
+    "tokens": {
+      "input": 3849,
+      "output": 464
+    }
+  },
+  "changes": [
+    {
+      "id": "commit:1802de631bbe1e2e719d482532d1d07651d73d9b",
+      "source": "git",
+      "title": "chore: release 0.1.1",
+      "labels": [],
+      "paths": [
+        ".release-please-manifest.json",
+        "CHANGELOG.md",
+        "package.json",
+        "packages/cli/package.json",
+        "packages/core/package.json",
+        "packages/sdk/package.json"
+      ],
+      "author": "cwaits6-release-bot[bot]",
+      "type": "chore",
+      "breaking": false,
+      "linked": [],
+      "hints": {
+        "prNumbers": [],
+        "ticketRefs": []
+      },
+      "classification": {
+        "audience": "internal",
+        "kind": "other",
+        "importance": 1,
+        "decidedBy": "rule",
+        "rule": "internal_commit_types",
+        "reason": "Its commit type is configured as internal.",
+        "security": false,
+        "embargoed": false,
+        "excluded": false
+      },
+      "folded": false
+    },
+    {
+      "id": "pr:github:100",
+      "source": "github",
+      "title": "fix(cli): keep the justshipped bin when publishing to npm",
+      "body": "npm 11 `publish` normalizes the manifest and drops a `bin` entry written as `./dist/justshipped.js` (\"script name ... was invalid and removed\"), so the published package would have no `justshipped` command and `npx justshipped` would fail. Writing the path as `dist/justshipped.js` keeps it.\n\nChecked with `npm publish --dry-run` (npm 11.20.0): the warning is gone and the packed manifest keeps the bin. `bun run verify` and `bun run test:bun` pass.",
+      "url": "https://github.com/cwaits6/justshipped/pull/100",
+      "labels": [],
+      "paths": [
+        "packages/cli/package.json"
+      ],
+      "author": "cwaits6",
+      "type": "fix",
+      "scope": "cli",
+      "breaking": false,
+      "linked": [
+        "commit:61cfcc4c4c38c3b5c2f8800261804180860430d6"
+      ],
+      "hints": {
+        "prNumbers": [],
+        "ticketRefs": []
+      },
+      "classification": {
+        "audience": "public",
+        "kind": "fixed",
+        "importance": 3,
+        "decidedBy": "ai",
+        "reason": "Without this fix, npm 11 drops the justshipped bin entry on publish, so npx justshipped would fail for users of the published package.",
+        "security": false,
+        "embargoed": false,
+        "excluded": false
+      },
+      "itemId": "item:pr:github:100",
+      "folded": false
+    },
+    {
+      "id": "pr:github:99",
+      "source": "github",
+      "title": "ci: publish justshipped and the SDK to npm when a release is published",
+      "body": "The shared npm publish workflow existed but nothing here called it, so 0.1.0 went out without npm.\n\n- `npm.yml` runs on a published release (and by hand from a tag) and calls the shared `npm-publish.yml`: trusted publishing with provenance, no npm token, `@justshipped/sdk` then `justshipped`, a version already on npm is skipped.\n- A first job refuses anything but a version tag, since provenance names the commit the run started from.\n- `bun run build` builds the studio UI, the SDK and the Node CLI bundle; `LICENSE` and `NOTICE` are copied into both packages at publish time.\n- Each package gets its own short README with absolute links, since the root README's relative links and \"not published yet\" note don't fit an npm page.\n- `release-please.yml`'s comment and `docs/decisions.md` record the change.\n\nChecked locally: `bun run build`, `npm pack --dry-run` for both (sdk 16 files, cli bundle + README + LICENSE + NOTICE), `actionlint`, `bun run verify`.\n\nBefore the first run, each package's Trusted publisher on npmjs.com must name `cwaits6/justshipped` and `npm.yml`. Then publish 0.1.0 with `gh workflow run npm.yml --ref 0.1.0` (optionally with `-f dry-run=true` first).\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai -->\n\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **New Features**\n  * Published releases can now make the SDK and CLI available through npm, with package provenance.\n* **Documentation**\n  * Added CLI guidance covering installation requirements, commands, and release-drafting capabilities.\n  * Added SDK guidance covering installation, available tools, and plugin documentation.\n  * Clarified that the CLI drafts release content and does not publish it directly.\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->",
+      "url": "https://github.com/cwaits6/justshipped/pull/99",
+      "labels": [],
+      "paths": [
+        ".github/workflows/npm.yml",
+        ".github/workflows/release-please.yml",
+        "docs/decisions.md",
+        "packages/cli/README.md",
+        "packages/cli/package.json",
+        "packages/sdk/README.md",
+        "packages/sdk/package.json"
+      ],
+      "author": "cwaits6",
+      "type": "ci",
+      "breaking": false,
+      "linked": [
+        "commit:3552d493ddcdf331c4adee7e1ed46caba014b4a9"
+      ],
+      "hints": {
+        "prNumbers": [],
+        "ticketRefs": []
+      },
+      "classification": {
+        "audience": "internal",
+        "kind": "other",
+        "importance": 1,
+        "decidedBy": "rule",
+        "rule": "internal_commit_types",
+        "reason": "Its commit type is configured as internal.",
+        "security": false,
+        "embargoed": false,
+        "excluded": false
+      },
+      "folded": false
+    },
+    {
+      "id": "commit:61cfcc4c4c38c3b5c2f8800261804180860430d6",
+      "source": "git",
+      "title": "fix(cli): keep the justshipped bin when publishing to npm (#100)",
+      "body": "npm 11 `publish` normalizes the manifest and drops a `bin` entry written\nas `./dist/justshipped.js` (\"script name ... was invalid and removed\"),\nso the published package would have no `justshipped` command and `npx\njustshipped` would fail. Writing the path as `dist/justshipped.js` keeps\nit.\n\nChecked with `npm publish --dry-run` (npm 11.20.0): the warning is gone\nand the packed manifest keeps the bin. `bun run verify` and `bun run\ntest:bun` pass.",
+      "labels": [],
+      "paths": [
+        "packages/cli/package.json"
+      ],
+      "author": "Cody Waits",
+      "type": "fix",
+      "scope": "cli",
+      "breaking": false,
+      "linked": [
+        "pr:github:100"
+      ],
+      "hints": {
+        "prNumbers": [
+          100
+        ],
+        "ticketRefs": []
+      },
+      "classification": {
+        "audience": "internal",
+        "kind": "fixed",
+        "importance": 1,
+        "decidedBy": "rule",
+        "rule": "covered-by-pr",
+        "reason": "Covered by its pull request.",
+        "security": false,
+        "embargoed": false,
+        "excluded": true
+      },
+      "folded": false
+    },
+    {
+      "id": "commit:3552d493ddcdf331c4adee7e1ed46caba014b4a9",
+      "source": "git",
+      "title": "ci: publish justshipped and the SDK to npm when a release is published (#99)",
+      "body": "The shared npm publish workflow existed but nothing here called it, so\n0.1.0 went out without npm.\n\n- `npm.yml` runs on a published release (and by hand from a tag) and\ncalls the shared `npm-publish.yml`: trusted publishing with provenance,\nno npm token, `@justshipped/sdk` then `justshipped`, a version already\non npm is skipped.\n- A first job refuses anything but a version tag, since provenance names\nthe commit the run started from.\n- `bun run build` builds the studio UI, the SDK and the Node CLI bundle;\n`LICENSE` and `NOTICE` are copied into both packages at publish time.\n- Each package gets its own short README with absolute links, since the\nroot README's relative links and \"not published yet\" note don't fit an\nnpm page.\n- `release-please.yml`'s comment and `docs/decisions.md` record the\nchange.\n\nChecked locally: `bun run build`, `npm pack --dry-run` for both (sdk 16\nfiles, cli bundle + README + LICENSE + NOTICE), `actionlint`, `bun run\nverify`.\n\nBefore the first run, each package's Trusted publisher on npmjs.com must\nname `cwaits6/justshipped` and `npm.yml`. Then publish 0.1.0 with `gh\nworkflow run npm.yml --ref 0.1.0` (optionally with `-f dry-run=true`\nfirst).\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **New Features**\n* Published releases can now make the SDK and CLI available through npm,\nwith package provenance.\n* **Documentation**\n* Added CLI guidance covering installation requirements, commands, and\nrelease-drafting capabilities.\n* Added SDK guidance covering installation, available tools, and plugin\ndocumentation.\n* Clarified that the CLI drafts release content and does not publish it\ndirectly.\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->",
+      "labels": [],
+      "paths": [
+        ".github/workflows/npm.yml",
+        ".github/workflows/release-please.yml",
+        "docs/decisions.md",
+        "packages/cli/README.md",
+        "packages/cli/package.json",
+        "packages/sdk/README.md",
+        "packages/sdk/package.json"
+      ],
+      "author": "Cody Waits",
+      "type": "ci",
+      "breaking": false,
+      "linked": [
+        "pr:github:99"
+      ],
+      "hints": {
+        "prNumbers": [
+          99
+        ],
+        "ticketRefs": []
+      },
+      "classification": {
+        "audience": "internal",
+        "kind": "other",
+        "importance": 1,
+        "decidedBy": "rule",
+        "rule": "covered-by-pr",
+        "reason": "Covered by its pull request.",
+        "security": false,
+        "embargoed": false,
+        "excluded": true
+      },
+      "folded": false
+    }
+  ],
+  "items": [
+    {
+      "id": "item:pr:github:100",
+      "title": "Fixed missing command after npm publish",
+      "summary": "Publishing with npm 11 no longer strips the command from the package. The command is now there after install, so running the tool through npx works again.",
+      "kind": "fixed",
+      "importance": 3,
+      "audience": "public",
+      "changeIds": [
+        "pr:github:100"
+      ]
+    }
+  ],
+  "genericLine": null,
+  "securityLine": null,
+  "outputs": {
+    "changelog": {
+      "path": "changelog.md"
+    },
+    "social": [],
+    "images": []
+  },
+  "fileHashes": {
+    "changelog.md": "53dacd99c1fda680617a851fa1f1922886ec0a58562b7adc3fa4f6571131b9b3"
+  },
+  "overrides": []
+}
