@@ -1,7 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 import { type CollectedChange, type Ctx, defineSourcePlugin, type Impact } from "@justshipped/sdk";
 import { z } from "zod";
-import { fetchById, fetchByShortId, type IssueCounts, type SentryClient } from "./api";
+import {
+  fetchById,
+  fetchByShortId,
+  type IssueCounts,
+  type SentryClient,
+  SentryRequestError,
+} from "./api";
+
+const GENERIC_FAILURE = "Sentry could not be reached.";
 
 const Slug = z
   .string()
@@ -134,7 +142,8 @@ export function ticketRefs(
  * linked to them, carrying counts only: how many people and events, first and last seen, and
  * the level. Its title is a fixed phrase with the short id; nothing Sentry wrote about the error
  * (title, message, culprit, stack, tags, user data) is read. An issue that reached fewer than
- * `min_users` people gets no `impact`. With no token it warns and looks nothing up.
+ * `min_users` people gets no `impact`. With no token it warns and looks nothing up; a failed
+ * lookup warns once and the run goes on without the issues not read.
  */
 export async function resolveTickets(
   ctx: Pick<Ctx, "fetch" | "signal" | "env" | "logger">,
@@ -177,10 +186,35 @@ export async function resolveTickets(
     token,
     tokenEnv: settings.token_env,
   };
-  const issues = await mapLimit(keys, CONCURRENCY, (key) => {
+  // Sentry is optional enrichment: a failed lookup (an HTTP error, a redirect to another region,
+  // a reply in an unexpected shape) never stops the run. The first failure stops further
+  // lookups, since the rest would most likely fail the same way, and is warned about once; the
+  // issues not read get no change, so no impact. A cancelled run still stops.
+  let failure: string | undefined;
+  let skipped = 0;
+  const issues = await mapLimit(keys, CONCURRENCY, async (key) => {
+    if (failure !== undefined) {
+      skipped += 1;
+      return undefined;
+    }
     const id = ID_REF.exec(key)?.[1];
-    return id !== undefined ? fetchById(ctx, client, id) : fetchByShortId(ctx, client, key);
+    try {
+      return await (id !== undefined
+        ? fetchById(ctx, client, id)
+        : fetchByShortId(ctx, client, key));
+    } catch (error) {
+      if (ctx.signal.aborted) throw error;
+      skipped += 1;
+      // The api module builds every message from the status and env var name only.
+      failure ??= error instanceof SentryRequestError ? error.message : GENERIC_FAILURE;
+      return undefined;
+    }
   });
+  if (failure !== undefined) {
+    ctx.logger.warn(
+      `Sentry: ${skipped} of ${keys.length} referenced issues were not read from ${settings.host}, so their impact is left out. ${failure}`,
+    );
+  }
 
   // One change per issue, however it was named: a short id and a link to the same issue join.
   const projects = new Set(projectsOf(settings));

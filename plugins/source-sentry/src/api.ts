@@ -105,7 +105,8 @@ async function get(
   if (!response.ok) throw requestError(response.status, client);
   // The body is parsed and narrowed here; nothing else of it is kept or passed on.
   const counts = parse(await response.json().catch(() => undefined));
-  if (counts == null) throw new Error("Sentry returned a response in an unexpected shape.");
+  if (counts == null)
+    throw new SentryRequestError("Sentry returned a response in an unexpected shape.");
   return counts;
 }
 
@@ -137,15 +138,20 @@ function toCounts(issue: z.infer<typeof IssueFields>): IssueCounts | null {
   return counts;
 }
 
+/** A failed lookup. Its message is built from the status and env var name only. */
+export class SentryRequestError extends Error {
+  override name = "SentryRequestError";
+}
+
 /** Built from the status and the env var name only: never from the token or the body. */
 function requestError(status: number, client: SentryClient): Error {
   if (status === 429) {
-    return new Error(
+    return new SentryRequestError(
       "Sentry rate limit reached (HTTP 429). Wait for the limit to reset, then run again.",
     );
   }
   if (status >= 300 && status < 400) {
-    return new Error(
+    return new SentryRequestError(
       `Sentry answered with a redirect (HTTP ${status}), which is not followed. Set host to the address of your organization's region, such as https://de.sentry.io.`,
     );
   }
@@ -153,5 +159,5 @@ function requestError(status: number, client: SentryClient): Error {
     status === 401 || status === 403
       ? ` Check the token in the ${client.tokenEnv} environment variable; it needs the event:read scope.`
       : "";
-  return new Error(`Sentry request failed with HTTP ${status}.${hint}`);
+  return new SentryRequestError(`Sentry request failed with HTTP ${status}.${hint}`);
 }

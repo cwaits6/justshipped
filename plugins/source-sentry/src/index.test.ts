@@ -307,11 +307,11 @@ describe("resolveTickets", () => {
     );
   });
 
-  it("names only the status and the variable in errors, never the token or the body", async () => {
+  it("warns once on a failed lookup, naming only the status, variable and host, and goes on", async () => {
     for (const [status, expected] of [
       [401, "Sentry request failed with HTTP 401. Check the token in the SENTRY_AUTH_TOKEN"],
       [429, "Sentry rate limit reached (HTTP 429)"],
-      [302, "Sentry answered with a redirect (HTTP 302)"],
+      [302, "Sentry answered with a redirect (HTTP 302), which is not followed. Set host"],
       [500, "Sentry request failed with HTTP 500."],
     ] as const) {
       const run = replay(
@@ -321,27 +321,70 @@ describe("resolveTickets", () => {
             status,
           }),
       );
-      const error = await resolveTickets(
+      const changes = await resolveTickets(
         run.ctx,
-        [{ ref: "PEBBLE-1Z", changeId: "a" }],
+        [
+          { ref: "PEBBLE-1Z", changeId: "a" },
+          { ref: "PEBBLE-2A", changeId: "b" },
+        ],
         PEBBLE,
-      ).catch((caught: unknown) => caught);
-      expect(error).toBeInstanceOf(Error);
-      const message = (error as Error).message;
-      expect(message).toContain(expected);
-      expect(message).not.toContain(TOKEN);
-      expect(message).not.toContain("sam.rivera");
+      );
+      expect(changes).toEqual([]);
+      expect(run.logged.filter((line) => line.includes("were not read"))).toHaveLength(1);
+      const [warning = ""] = run.logged;
+      expect(warning).toContain(
+        "Sentry: 2 of 2 referenced issues were not read from https://sentry.io, so their impact is left out.",
+      );
+      expect(warning).toContain(expected);
+      expect(warning).not.toContain(TOKEN);
+      expect(warning).not.toContain("sam.rivera");
     }
   });
 
-  it("refuses a response in an unexpected shape without repeating it", async () => {
+  it("keeps the issues it could read when another lookup fails", async () => {
+    const run = replay(ENV, (url) =>
+      url.pathname.includes("PEBBLE-1Z")
+        ? new Response(
+            readFileSync(new URL("./__fixtures__/shortid-PEBBLE-1Z.json", import.meta.url)),
+          )
+        : new Response("{}", { status: 500 }),
+    );
+    const changes = await resolveTickets(
+      run.ctx,
+      [
+        { ref: "PEBBLE-1Z", changeId: "a" },
+        { ref: "PEBBLE-2A", changeId: "b" },
+      ],
+      PEBBLE,
+    );
+    expect(changes.map((change) => [change.id, change.impact?.users])).toEqual([
+      ["ticket:sentry:PEBBLE-1Z", 1234],
+    ]);
+    expect(run.logged[0]).toContain("Sentry: 1 of 2 referenced issues were not read");
+  });
+
+  it("goes on without the issue when a reply has an unexpected shape, never repeating it", async () => {
     const run = replay(
       ENV,
       () => new Response(JSON.stringify({ group: { title: "sam.rivera@pebble.example.com" } })),
     );
     await expect(
       resolveTickets(run.ctx, [{ ref: "PEBBLE-1Z", changeId: "a" }], PEBBLE),
-    ).rejects.toThrow("Sentry returned a response in an unexpected shape.");
+    ).resolves.toEqual([]);
+    expect(run.logged[0]).toContain("Sentry returned a response in an unexpected shape.");
+    expect(run.logged.join("\n")).not.toContain("sam.rivera");
+  });
+
+  it("still stops when the run is cancelled", async () => {
+    const controller = new AbortController();
+    const run = replay(ENV, () => {
+      controller.abort();
+      throw new DOMException("The operation was aborted.", "AbortError");
+    });
+    const ctx = { ...run.ctx, signal: controller.signal };
+    await expect(
+      resolveTickets(ctx, [{ ref: "PEBBLE-1Z", changeId: "a" }], PEBBLE),
+    ).rejects.toThrow("aborted");
   });
 
   it("builds its own link when the permalink points elsewhere", async () => {
