@@ -1,11 +1,14 @@
 {
-  "template": "feature-card",
+  "template": "release-summary",
   "fields": {
-    "title": "Blog drafts in WordPress, dev.to and Ghost",
-    "summary": "Each new target saves your post as a draft. You decide when to publish.",
+    "title": "Just Shipped 0.1.1",
+    "summary": "Blog drafts in WordPress, Ghost and dev.to, plus a static changelog site.",
     "version": "0.1.1",
     "app": "Just Shipped",
-    "variant": "poster",
+    "item1": "Static changelog site and What's new widget",
+    "item2": "Blog post drafts in WordPress",
+    "item3": "Article drafts on dev.to",
+    "variant": "list",
     "emphasis": "bold"
   },
   "width": 1200,
@@ -14,43 +17,43 @@
   "variation": 0,
   "variations": [
     {
+      "template": "release-summary",
+      "fields": {
+        "title": "Just Shipped 0.1.1",
+        "summary": "Blog drafts in WordPress, Ghost and dev.to, plus a static changelog site.",
+        "version": "0.1.1",
+        "app": "Just Shipped",
+        "item1": "Static changelog site and What's new widget",
+        "item2": "Blog post drafts in WordPress",
+        "item3": "Article drafts on dev.to",
+        "variant": "list",
+        "emphasis": "bold"
+      },
+      "itemId": "item:pr:github:155"
+    },
+    {
       "template": "feature-card",
       "fields": {
-        "title": "Blog drafts in WordPress, dev.to and Ghost",
-        "summary": "Each new target saves your post as a draft. You decide when to publish.",
+        "title": "Your changelog, now its own site",
+        "summary": "Build a static changelog site and a What's new widget for your app. Host it anywhere.",
         "version": "0.1.1",
         "app": "Just Shipped",
         "variant": "poster",
         "emphasis": "bold"
       },
-      "itemId": "item:pr:github:154"
-    },
-    {
-      "template": "release-summary",
-      "fields": {
-        "title": "Just Shipped 0.1.1: more places to send drafts",
-        "summary": "WordPress, dev.to, Ghost, Google Play and the App Store, all review-first.",
-        "version": "0.1.1",
-        "app": "Just Shipped",
-        "item1": "Set release notes on a Google Play draft release",
-        "item2": "Blog post drafts in WordPress",
-        "item3": "Article drafts on dev.to",
-        "variant": "cards",
-        "emphasis": "quiet"
-      },
-      "itemId": "item:pr:github:142"
+      "itemId": "item:pr:github:155"
     },
     {
       "template": "feature-card",
       "fields": {
-        "title": "Flag sentences no change supports",
-        "summary": "Unbacked numbers and words like \"faster\" are flagged for your review. Nothing is blocked.",
+        "title": "Save blog drafts straight to WordPress",
+        "summary": "Re-run to update the draft. You publish when you're ready.",
         "version": "0.1.1",
         "app": "Just Shipped",
-        "variant": "panel",
-        "emphasis": "bold"
+        "variant": "minimal",
+        "emphasis": "quiet"
       },
-      "itemId": "item:pr:github:148"
+      "itemId": "item:pr:github:154"
     }
   ]
 }
