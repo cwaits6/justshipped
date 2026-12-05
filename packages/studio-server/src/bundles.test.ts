@@ -116,7 +116,8 @@ describe("bundles", () => {
     expect(response.status).toBe(204);
     expect(await readFile(join(studio.dir, "changelog.md"), "utf8")).toBe(edited);
     expect((await readBundle(studio.dir)).overrides).toEqual([
-      { kind: "text", target: "changelog.md", value: edited },
+      // The text it replaced is kept, so the owner's voice can be learned from the pair.
+      { kind: "text", target: "changelog.md", value: edited, generated: CHANGELOG },
     ]);
 
     // Put back to what was generated, the override goes away.
@@ -214,7 +215,9 @@ describe("overrides", () => {
     const text = { kind: "text", target: "email.md", value: "## Pebble 1.1.0\n\nA better week.\n" };
     expect((await patch({ add: [text] })).status).toBe(204);
     expect(await readFile(join(studio.dir, "email.md"), "utf8")).toBe(text.value);
-    expect((await readBundle(studio.dir)).overrides).toEqual([text]);
+    expect((await readBundle(studio.dir)).overrides).toEqual([
+      { ...text, generated: FILES["email.md"] },
+    ]);
   });
 
   it("removes a text override for good, leaving the file as generated text", async () => {

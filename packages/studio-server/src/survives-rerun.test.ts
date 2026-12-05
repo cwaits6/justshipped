@@ -64,7 +64,8 @@ describe("studio edits and generate", () => {
     const second = await generate(options);
     expect(second.bundle.overrides).toEqual([
       exclude,
-      { kind: "text", target: "changelog.md", value: edited },
+      // The studio kept the text the edit replaced.
+      { kind: "text", target: "changelog.md", value: edited, generated: changelog },
     ]);
     expect(
       second.bundle.changes.find((change) => change.id === summary.id)?.classification,

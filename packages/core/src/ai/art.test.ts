@@ -317,3 +317,37 @@ describe("directArt with pictures behind the words", () => {
     ).toBe(true);
   });
 });
+
+describe("artPrompt and the voice profile", () => {
+  const plain: ArtBrief = {
+    app: "Pebble",
+    version: "2.0.0",
+    brand: { colors: {}, fonts: {}, logo: false },
+    voice: { tone: "Warm", bannedWords: [] },
+    items: [
+      { id: "a", title: "Streak reminders", summary: "A nudge.", kind: "new", importance: 4 },
+    ],
+    images: [{ key: "image-1", platform: "x", width: 1600, height: 900 }],
+    templates: [{ id: "feature-card", variants: ["panel"] }],
+    count: 2,
+  };
+
+  it("adds the profile after the voice block, outside every data block", () => {
+    const profile = "- Short, warm headlines.";
+    const prompt = artPrompt({ ...plain, voice: { tone: "Warm", bannedWords: [], profile } });
+    const outside = prompt.replace(/<data name="[a-z_-]+">\n[\s\S]*?\n<\/data>/g, "");
+    expect(outside).toContain(`--- voice profile ---\n${profile}\n--- end of voice profile ---`);
+    expect(prompt.indexOf("--- voice profile ---")).toBeGreaterThan(
+      prompt.indexOf('<data name="voice">'),
+    );
+  });
+
+  it("is unchanged without one", () => {
+    const none = artPrompt({
+      ...plain,
+      voice: { tone: "Warm", bannedWords: [], profile: undefined },
+    });
+    expect(none).toBe(artPrompt(plain));
+    expect(none).not.toContain("voice profile");
+  });
+});

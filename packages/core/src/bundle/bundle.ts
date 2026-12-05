@@ -237,12 +237,37 @@ function validate(dir: string, raw: unknown): ReleaseBundle {
   throw new Error(`Bundle ${dir}: ${RELEASE_JSON} has an invalid "${key}": ${issue?.message}`);
 }
 
+export interface DetectEditsOptions {
+  /**
+   * The text each file held, by bundle key, while it still matched its generated hash, read
+   * just before it was changed: kept on a new override as the `generated` text it replaced.
+   */
+  before?: Readonly<Record<string, string>> | undefined;
+  /** Files whose new text the model wrote, for a rewrite a person asked for in the studio. */
+  byModel?: readonly string[] | undefined;
+}
+
 /**
  * Turns every generated file a person has since edited into a text override, so the edit
- * survives regeneration. A newer edit of the same file replaces its earlier override.
+ * survives regeneration. A newer edit of the same file replaces its earlier override, and
+ * keeps the `generated` text the earlier one recorded (unless the model wrote that one).
  * Overrides target the file's canonical key; an unsafe or reserved key is refused.
  */
-export async function detectEdits(dir: string, bundle: ReleaseBundle): Promise<ReleaseBundle> {
+export async function detectEdits(
+  dir: string,
+  bundle: ReleaseBundle,
+  options: DetectEditsOptions = {},
+): Promise<ReleaseBundle> {
+  const before = new Map<string, string>();
+  for (const [rel, text] of Object.entries(options.before ?? {})) {
+    const key = matchKey(dir, rel);
+    if (key !== undefined) before.set(key, text);
+  }
+  const byModel = new Set((options.byModel ?? []).flatMap((rel) => matchKey(dir, rel) ?? []));
+  const prior = (key: string): TextOverride | undefined =>
+    bundle.overrides.find(
+      (o): o is TextOverride => o.kind === "text" && matchKey(dir, o.target) === key,
+    );
   const edits: TextOverride[] = [];
   const generated = new Map<string, string>();
   for (const [rel, hash] of Object.entries(bundle.fileHashes)) {
@@ -265,7 +290,13 @@ export async function detectEdits(dir: string, bundle: ReleaseBundle): Promise<R
     }
     // Binary files (images) are re-rendered from their sidecars, not kept as text.
     if (value === undefined) continue;
-    edits.push({ kind: "text", target: key, value });
+    const folded = key.toLowerCase();
+    edits.push(
+      textEdit(key, value, prior(folded), {
+        before: before.get(folded),
+        byModel: byModel.has(folded),
+      }),
+    );
   }
   const kept = bundle.overrides.filter((o) => {
     if (o.kind !== "text") return true;
@@ -273,6 +304,61 @@ export async function detectEdits(dir: string, bundle: ReleaseBundle): Promise<R
     return !(key !== undefined && generated.has(key) && generated.get(key) !== o.value);
   });
   return { ...bundle, overrides: mergeTextOverrides(dir, kept, edits) };
+}
+
+/**
+ * The override for a file whose text is now `value`. An unchanged edit keeps its override as
+ * it is; a new one records the text it replaced when that is known: read just before the
+ * change, else what the earlier edit by a person recorded. The model's rewrite records none.
+ */
+function textEdit(
+  key: string,
+  value: string,
+  prior: TextOverride | undefined,
+  { before, byModel }: { before: string | undefined; byModel: boolean },
+): TextOverride {
+  if (byModel) return { kind: "text", target: key, value, by: "model" };
+  if (prior !== undefined && prior.value === value) return { ...prior, target: key };
+  const generated = before ?? (prior?.by === "model" ? undefined : prior?.generated);
+  return {
+    kind: "text",
+    target: key,
+    value,
+    ...(generated === undefined || generated === value ? {} : { generated }),
+  };
+}
+
+/**
+ * Text overrides with the `generated` text filled in where it is missing: what this run
+ * generated for the same file, which the person's edit replaces. Only for Markdown and plain
+ * text files (not sidecars or feeds), only for a person's edit, and only when the two differ.
+ * A `generated` text already recorded is kept: it is closest to what the person saw.
+ */
+export function withGeneratedText(
+  dir: string,
+  overrides: readonly Override[],
+  generated: Readonly<Record<string, string>>,
+): Override[] {
+  const byKey = new Map<string, string>();
+  for (const [name, text] of Object.entries(generated)) {
+    const key = matchKey(dir, name);
+    if (key !== undefined && isProsePath(key)) byKey.set(key, text);
+  }
+  return overrides.map((override) => {
+    if (override.kind !== "text" || override.generated !== undefined || override.by === "model") {
+      return override;
+    }
+    const key = matchKey(dir, override.target);
+    const text = key === undefined ? undefined : byKey.get(key);
+    if (text === undefined || text === override.value) return override;
+    return { ...override, generated: text };
+  });
+}
+
+/** A bundle file people read as words: Markdown or plain text, outside the images folder. */
+export function isProsePath(key: string): boolean {
+  const lower = key.toLowerCase();
+  return /\.(?:md|txt)$/.test(lower) && !lower.startsWith("images/");
 }
 
 export interface StaleFilesOptions {

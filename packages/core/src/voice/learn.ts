@@ -1,0 +1,277 @@
+// SPDX-License-Identifier: Apache-2.0
+// Learning the owner's voice: the text the tool wrote and what a person made of it, across
+// the bundles on disk, go to the write model in one call, which proposes a short profile.
+// Nothing is written here: a person reads the proposal and saves it (`--write`, or Save).
+import type { Dirent } from "node:fs";
+import { readdir } from "node:fs/promises";
+import { join } from "node:path";
+import type { ReleaseBundle, Usage } from "@justshipped/sdk";
+import { z } from "zod";
+import { callModel, type ModelSession } from "../ai/call";
+import { dataBlock, UNTRUSTED_NOTICE } from "../ai/prompt";
+import { existingBundle, isProsePath } from "../bundle/bundle";
+import { looksLikeSecret } from "../bundle/secrets";
+import { VOICE_PROFILE_CAP, voiceProfileProblem } from "./profile";
+
+/** The most characters of one side of one pair that reach the model. */
+export const PAIR_SIDE_CAP = 3000;
+/** The most characters of all pairs together that reach the model. */
+export const PAIRS_CAP = 24000;
+/** The longest note kept in a profile, in characters. */
+const NOTE_CAP = 200;
+
+/** One edit: the text the tool wrote for a file, and the person's version of it. Untrusted. */
+export interface EditPair {
+  version: string;
+  file: string;
+  before: string;
+  after: string;
+}
+
+export interface CollectedPairs {
+  /** Newest bundle first, within the caps. */
+  pairs: EditPair[];
+  /** Pairs left out for the size caps. */
+  leftOut: number;
+  /** Pairs never sent: they repeat a security or embargoed change, or hold a credential. */
+  withheld: number;
+}
+
+export class VoiceLearnError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "VoiceLearnError";
+  }
+}
+
+export interface CollectPairsOptions {
+  /** Only this app's bundles. */
+  app?: string | undefined;
+  /** Only bundles made at or after the bundle of this version. */
+  since?: string | undefined;
+}
+
+function isMissing(error: unknown): boolean {
+  return error instanceof Error && "code" in error && error.code === "ENOENT";
+}
+
+function cut(text: string, cap: number): string {
+  if (text.length <= cap) return text;
+  const end = text.charCodeAt(cap - 1);
+  // Never leave half of a surrogate pair at the end.
+  return `${text.slice(0, end >= 0xd800 && end <= 0xdbff ? cap - 1 : cap)}…`;
+}
+
+/**
+ * Text that marks a pair as one about a change that must stay hidden. Such text never reaches
+ * an output, so no pair should hold it; the check is there in case one was edited back in.
+ */
+function hiddenMarks(bundle: ReleaseBundle): string[] {
+  const marks: string[] = [];
+  for (const change of bundle.changes) {
+    const { security, embargoed } = change.classification;
+    if (!security && !embargoed) continue;
+    // The title as written, and without a conventional commit prefix (`fix(auth)!: `).
+    const title = change.title.trim().toLowerCase();
+    const bare = title.replace(/^[a-z]+(?:\([^)]*\))?!?:\s*/, "");
+    for (const mark of new Set([title, bare])) if (mark.length >= 8) marks.push(mark);
+    if (change.url !== undefined) marks.push(change.url.toLowerCase());
+  }
+  return marks;
+}
+
+/**
+ * Every person's edit kept in the bundles under `bundleDir` that recorded the text it replaced:
+ * Markdown and plain text files only, never the model's own rewrite, never a pair that repeats
+ * a security or embargoed change's title or link or holds a credential. Edits made since the
+ * bundle was written are found the way `generate` finds them. Newest bundle first, each side
+ * cut to `PAIR_SIDE_CAP` characters and all of them to `PAIRS_CAP`.
+ */
+export async function collectEditPairs(
+  bundleDir: string,
+  options: CollectPairsOptions = {},
+): Promise<CollectedPairs> {
+  let entries: Dirent[];
+  try {
+    entries = await readdir(bundleDir, { withFileTypes: true });
+  } catch (error) {
+    if (isMissing(error)) entries = [];
+    else throw error;
+  }
+  const bundles: ReleaseBundle[] = [];
+  for (const entry of entries) {
+    if (!entry.isDirectory()) continue;
+    // A folder that is not a readable bundle has nothing to learn from.
+    const bundle = await existingBundle(join(bundleDir, entry.name)).catch(() => undefined);
+    if (bundle === undefined) continue;
+    if (options.app !== undefined && bundle.app !== options.app) continue;
+    bundles.push(bundle);
+  }
+  bundles.sort((a, b) => Date.parse(b.generatedAt) - Date.parse(a.generatedAt));
+
+  let from = Number.NEGATIVE_INFINITY;
+  if (options.since !== undefined) {
+    const wanted = options.since.replace(/^v(?=\d)/, "");
+    const start = bundles.find((bundle) => bundle.version.replace(/^v(?=\d)/, "") === wanted);
+    if (start === undefined) {
+      throw new VoiceLearnError(
+        `There is no bundle for version ${JSON.stringify(options.since)} to start from.`,
+      );
+    }
+    from = Date.parse(start.generatedAt);
+  }
+
+  const result: CollectedPairs = { pairs: [], leftOut: 0, withheld: 0 };
+  let total = 0;
+  for (const bundle of bundles) {
+    if (Date.parse(bundle.generatedAt) < from) continue;
+    const marks = hiddenMarks(bundle);
+    for (const override of bundle.overrides) {
+      if (override.kind !== "text" || override.by === "model") continue;
+      const before = override.generated;
+      if (before === undefined || before === override.value || !isProsePath(override.target)) {
+        continue;
+      }
+      const after = override.value;
+      const lower = `${before}\n${after}`.toLowerCase();
+      if (
+        looksLikeSecret(before) ||
+        looksLikeSecret(after) ||
+        marks.some((m) => lower.includes(m))
+      ) {
+        result.withheld++;
+        continue;
+      }
+      const pair: EditPair = {
+        version: bundle.version,
+        file: override.target,
+        before: cut(before, PAIR_SIDE_CAP),
+        after: cut(after, PAIR_SIDE_CAP),
+      };
+      const size = pair.before.length + pair.after.length;
+      if (total + size > PAIRS_CAP) {
+        result.leftOut++;
+        continue;
+      }
+      total += size;
+      result.pairs.push(pair);
+    }
+  }
+  return result;
+}
+
+const SECTIONS = [
+  ["tone", "Tone"],
+  ["words_to_use", "Words to use"],
+  ["words_to_avoid", "Words to avoid"],
+  ["length", "Length"],
+  ["structure", "Structure"],
+] as const;
+
+/** Every list is required (empty for none): some providers refuse optional keys. */
+const VoiceReply = z.object({
+  tone: z.array(z.string()),
+  words_to_use: z.array(z.string()),
+  words_to_avoid: z.array(z.string()),
+  length: z.array(z.string()),
+  structure: z.array(z.string()),
+});
+type VoiceReply = z.infer<typeof VoiceReply>;
+
+const SYSTEM = [
+  "You study how the owner of an app edits the release notes a tool drafted for them, and describe their voice so the tool writes closer to it next time.",
+  'The "edits" data block holds pairs: "before" is the text the tool wrote and "after" is the owner\'s version of it. Compare them and describe only patterns the edits show: the tone; words the owner adds or prefers; words they remove or avoid; how long they like things; how they structure them (headings, lists, sentence length, openings, endings).',
+  'The "current_profile" data block, when it is not null, is the profile the owner keeps now: keep the notes the edits still support, change the ones they contradict, and add what they show.',
+  'Write short notes in plain language, each a few words to one sentence, as instructions to a writer ("Use short sentences."). Words to use and words to avoid are single words or short phrases.',
+  "Never quote whole sentences from the edits, never name features, people, products or versions, and never include links or code. Leave a list empty when the edits show nothing for it.",
+  UNTRUSTED_NOTICE,
+].join("\n");
+
+/** The learning prompt: the pairs and the current profile, each in its own data block. */
+export function voiceLearnPrompt(pairs: readonly EditPair[], current: string | undefined): string {
+  return [
+    "Propose the owner's voice profile from these edits.",
+    "Edits:",
+    dataBlock(
+      "edits",
+      pairs.map((pair) => ({ file: pair.file, before: pair.before, after: pair.after })),
+    ),
+    "Current profile:",
+    dataBlock("current_profile", current ?? null),
+  ].join("\n\n");
+}
+
+/** One note as a profile line, or nothing for one that is empty, a link, or a credential. */
+function note(raw: string, cap: number): string | undefined {
+  const text = raw
+    // Control characters (terminal escapes) and bidirectional overrides become spaces.
+    .replace(/[\p{Cc}‪-‮⁦-⁩]/gu, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .replace(/^(?:[-*•]|\d+[.)])\s+/, "")
+    .replaceAll("<", "‹");
+  if (text === "" || text.length > cap) return undefined;
+  if (voiceProfileProblem(text) !== undefined) return undefined;
+  return text;
+}
+
+const HEADER =
+  "# Voice profile\n\nHow the owner writes, learned from their edits. Change anything here: Just Shipped follows this file each time it writes.";
+
+/**
+ * The reply as Markdown: one section per list that has notes. Notes past the size cap are
+ * dropped from the end of the longest list until the profile fits; a note that is a link,
+ * credential-shaped or too long is dropped. Undefined when nothing is left.
+ */
+export function renderVoiceProfile(reply: VoiceReply): string | undefined {
+  const lists = SECTIONS.map(([key, title]) => {
+    const cap = key === "words_to_use" || key === "words_to_avoid" ? 60 : NOTE_CAP;
+    const notes = [...new Set(reply[key].flatMap((raw) => note(raw, cap) ?? []))].slice(0, 12);
+    return { title, notes };
+  });
+  const render = () => {
+    const sections = lists
+      .filter((list) => list.notes.length > 0)
+      .map((list) => `## ${list.title}\n\n${list.notes.map((n) => `- ${n}`).join("\n")}`);
+    return sections.length === 0 ? undefined : `${[HEADER, ...sections].join("\n\n")}\n`;
+  };
+  let text = render();
+  while (text !== undefined && new TextEncoder().encode(text).length > VOICE_PROFILE_CAP) {
+    const longest = lists.reduce((a, b) => (b.notes.length > a.notes.length ? b : a));
+    longest.notes.pop();
+    text = render();
+  }
+  return text;
+}
+
+export interface LearnVoiceInput {
+  session: ModelSession;
+  /** The write model's id (`""` for the plugin's default). */
+  model: string;
+  pairs: readonly EditPair[];
+  /** The profile kept now, already checked; it shapes the proposal. */
+  current?: string | undefined;
+}
+
+export interface LearnVoiceResult {
+  /** The proposed profile, or undefined when the reply held no usable note. */
+  proposal: string | undefined;
+  usage: Usage;
+}
+
+/**
+ * One call on the write model, counted against the session's token budget (stage `write`):
+ * the pairs and the current profile in data blocks, a structured reply back, rendered here as
+ * Markdown so its shape, size and content are checked whatever the model said.
+ */
+export async function learnVoice(input: LearnVoiceInput): Promise<LearnVoiceResult> {
+  const reply = await callModel(input.session, {
+    stage: "write",
+    model: input.model,
+    system: SYSTEM,
+    prompt: voiceLearnPrompt(input.pairs, input.current),
+    schema: VoiceReply,
+  });
+  const proposal = reply.object === undefined ? undefined : renderVoiceProfile(reply.object);
+  return { proposal, usage: reply.usage };
+}

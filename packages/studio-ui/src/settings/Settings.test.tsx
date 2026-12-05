@@ -15,6 +15,9 @@ vi.mock("../api.js", async (original) => {
     getPlugins: vi.fn(),
     getEnvStatus: vi.fn(),
     patchConfig: vi.fn(),
+    getVoice: vi.fn(),
+    learnVoice: vi.fn(),
+    saveVoice: vi.fn(),
   };
 });
 
@@ -28,6 +31,11 @@ beforeEach(() => {
     PEBBLE_TICKETS_TOKEN: false,
   });
   vi.mocked(api.patchConfig).mockResolvedValue(config());
+  vi.mocked(api.getVoice).mockResolvedValue({
+    path: "justshipped.voice.md",
+    text: null,
+    warnings: [],
+  });
 });
 
 afterEach(() => {

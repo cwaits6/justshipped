@@ -1868,6 +1868,72 @@ a.quiet:focus-visible {
   padding-left: var(--s-5);
 }
 
+/* Settings → Voice: the voice profile, and a suggested one shown as changes to it. */
+.voice-profile {
+  margin-top: var(--s-5);
+  padding-top: var(--s-4);
+  border-top: 1px solid var(--line);
+}
+
+.voice-profile h3,
+.voice-proposal h4 {
+  margin: 0 0 var(--s-2);
+}
+
+.voice-profile textarea {
+  width: 100%;
+  font-family: var(--font-mono);
+  font-size: var(--fs-sm);
+}
+
+.voice-profile-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-3);
+  margin-top: var(--s-3);
+}
+
+.voice-proposal {
+  margin-top: var(--s-4);
+  padding: var(--s-3);
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+}
+
+.voice-diff {
+  list-style: none;
+  margin: var(--s-2) 0 0;
+  padding: 0;
+  font-family: var(--font-mono);
+  font-size: var(--fs-sm);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.voice-diff li {
+  display: flex;
+  gap: var(--s-2);
+  padding: 1px var(--s-2);
+  border-radius: 4px;
+}
+
+.voice-diff-mark {
+  flex: none;
+  width: 1ch;
+}
+
+.voice-diff-added {
+  background: var(--ok-bg);
+  color: var(--ok-text);
+}
+
+.voice-diff-removed {
+  background: var(--look-bg);
+  color: var(--look-text);
+  text-decoration: line-through;
+}
+
 /* The kit's one quiet line when the app has no brand set. */
 .kit-brand-note {
   margin: -4px 0 14px;

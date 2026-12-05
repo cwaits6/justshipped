@@ -35,7 +35,13 @@ describe("regenerate", () => {
       "Pebble 1.1.0: your week, summed up.",
     );
     expect((await readBundle(studio.dir)).overrides).toEqual([
-      { kind: "text", target: "social/bluesky.md", value: "Pebble 1.1.0: your week, summed up." },
+      // Marked as the model's, so it is never learned from as the owner's voice.
+      {
+        kind: "text",
+        target: "social/bluesky.md",
+        value: "Pebble 1.1.0: your week, summed up.",
+        by: "model",
+      },
     ]);
     // Only the output asked for was written.
     const outputs = model.calls.filter((call) => !call.schema);
@@ -71,7 +77,7 @@ describe("regenerate", () => {
     );
     expect(await readFile(join(studio.dir, "changelog.md"), "utf8")).toBe(expected);
     expect((await readBundle(studio.dir)).overrides).toEqual([
-      { kind: "text", target: "changelog.md", value: expected },
+      { kind: "text", target: "changelog.md", value: expected, by: "model" },
     ]);
     expect(model.calls).toHaveLength(1);
     const [call] = model.calls;

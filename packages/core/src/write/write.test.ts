@@ -576,3 +576,38 @@ describe("writeRelease", () => {
     }
   });
 });
+
+describe("the voice profile", () => {
+  const PROFILE = "## Tone\n\n- Say you, never users.\n- Keep it to one short line per item.";
+  const outsideData = (prompt: string) =>
+    prompt.replace(/<data name="[a-z_-]+">\n[\s\S]*?\n<\/data>/g, "");
+
+  it("goes into every writing prompt after the voice settings, outside the data blocks", async () => {
+    const fake = model();
+    await writeRelease(input(fake, ALL_OUTPUTS, { voiceProfile: PROFILE }));
+    expect(fake.calls.length).toBeGreaterThan(1);
+    for (const call of fake.calls) {
+      const outside = outsideData(call.prompt);
+      expect(outside).toContain(`--- voice profile ---\n${PROFILE}\n--- end of voice profile ---`);
+      expect(call.prompt.indexOf("--- voice profile ---")).toBeGreaterThan(
+        call.prompt.indexOf('<data name="voice">'),
+      );
+    }
+  });
+
+  it("changes nothing when there is none", async () => {
+    const withProfile = model();
+    const without = model();
+    await writeRelease(input(withProfile, ALL_OUTPUTS, { voiceProfile: PROFILE }));
+    await writeRelease(input(without));
+    const strip = (prompt: string) =>
+      prompt.replace(
+        /\nThe owner's voice profile[^\n]*\n--- voice profile ---[\s\S]*?--- end of voice profile ---/,
+        "",
+      );
+    expect(without.calls.map((call) => call.prompt)).toEqual(
+      withProfile.calls.map((call) => strip(call.prompt)),
+    );
+    for (const call of without.calls) expect(call.prompt).not.toContain("voice profile");
+  });
+});

@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
+import { createHash } from "node:crypto";
 import type { Dirent } from "node:fs";
 import { lstat, mkdir, readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { basename, dirname, isAbsolute, join, relative, sep } from "node:path";
@@ -235,8 +236,12 @@ export async function saveEdits(
   dir: string,
   bundle: ReleaseBundle,
   edits: Readonly<Record<string, string>>,
+  options: { byModel?: boolean } = {},
 ): Promise<ReleaseBundle> {
   const planned: { path: string; text: string }[] = [];
+  // What each file held while it still matched its generated hash: the text the edit replaces,
+  // kept so the owner's voice can be learned from the pair. A model's rewrite keeps none.
+  const before: Record<string, string> = {};
   for (const [rel, text] of Object.entries(edits)) {
     const key = generatedKey(bundle, rel);
     if (new TextEncoder().encode(text).length > MAX_TEXT_BYTES) {
@@ -247,13 +252,21 @@ export async function saveEdits(
     } catch (error) {
       throw new HttpError(400, error instanceof Error ? error.message : "The text was refused.");
     }
-    planned.push({ path: (await bundleFile(dir, key)).path, text });
+    const file = await bundleFile(dir, key);
+    if (file.exists && options.byModel !== true) {
+      const bytes = await readFile(file.path);
+      if (createHash("sha256").update(bytes).digest("hex") === bundle.fileHashes[key]) {
+        before[key] = new TextDecoder().decode(bytes);
+      }
+    }
+    planned.push({ path: file.path, text });
   }
   for (const { path, text } of planned) {
     await mkdir(dirname(path), { recursive: true });
     await writeFile(path, text);
   }
-  return writeBundle(dir, await detectEdits(dir, bundle), {});
+  const byModel = options.byModel === true ? Object.keys(edits) : [];
+  return writeBundle(dir, await detectEdits(dir, bundle, { before, byModel }), {});
 }
 
 /**

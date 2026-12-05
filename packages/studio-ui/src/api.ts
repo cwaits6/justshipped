@@ -254,3 +254,40 @@ export interface FoundBrand {
 export function findBrand(): Promise<FoundBrand> {
   return json("api/brand/detect");
 }
+
+/** The voice profile: notes on how the owner writes, which every writing prompt follows. */
+export interface VoiceProfile {
+  /** Where it is kept, relative to the project. */
+  path: string;
+  /** Its text; null when there is none yet or it cannot be used. */
+  text: string | null;
+  /** Why the file on disk is not used, in plain words. */
+  warnings: string[];
+}
+
+/** A profile learned from the person's edits, beside the one kept now. Nothing is saved. */
+export interface VoiceProposal {
+  path: string;
+  current: string | null;
+  /** Null when there were no edits to learn from, or nothing came of them. */
+  proposal: string | null;
+  /** Edits sent to the model. */
+  edits: number;
+  leftOut: number;
+  withheld: number;
+  warnings: string[];
+}
+
+export function getVoice(): Promise<VoiceProfile> {
+  return json("api/voice");
+}
+
+/** Sends the person's edits to the configured model for a proposal. Saves nothing. */
+export function learnVoice(): Promise<VoiceProposal> {
+  return json("api/voice/learn", send("POST", {}));
+}
+
+/** Saves the voice profile. Only ever called when the person asks to save. */
+export function saveVoice(text: string): Promise<VoiceProfile> {
+  return json("api/voice", send("PUT", { text }));
+}

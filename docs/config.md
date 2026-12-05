@@ -51,12 +51,30 @@ How the text should sound. Only used when a model writes.
 | `voice.banned_words` | list of string | `[]` | |
 | `voice.glossary` | map of string to list of string | `{}` | |
 | `voice.examples` | list of string | `[]` | |
+| `voice.profile` | string | | not empty |
 <!-- generated:voice:end -->
 
 - `tone` and `rules` are plain sentences handed to the model.
 - `banned_words` must not appear in any output. Text that uses one is sent back to the model to rewrite.
 - `glossary` maps a preferred term to the alternatives that must not be used: `check-in: [log, entry]` means "say check-in, never log or entry".
 - `examples` are paths, relative to the repository and inside it, to past notes you like. They are shown to the model as the style to match, up to a total length cap.
+- `profile` is the path, relative to the repository and inside it, of your voice profile. Default: `justshipped.voice.md` beside the config file. See below.
+
+### Learning your voice
+
+The voice profile is a short Markdown file of notes on how you write: tone, words you use and avoid, length and structure. You can write it yourself, or let Just Shipped learn it from the edits you made to past notes. Each time a model writes (the text, and the designs of the images), the profile goes into the prompt after the settings above. With no file, nothing changes.
+
+```sh
+justshipped voice learn                  # print a proposed profile, save nothing
+justshipped voice learn --write          # save it to the profile's path
+justshipped voice learn --since 1.4.0    # learn only from bundles made since 1.4.0
+```
+
+`voice learn` reads every bundle of this app under `bundle_dir`, takes each edit you made to a Markdown or text file together with the text the tool wrote before it, and sends them to the configured write model in one call, counted against `model.max_tokens`. It prints the proposal, and saves it only with `--write`; the studio's Settings → Voice does the same with **Learn from my edits** and saves only when you choose **Save**. With `--no-ai`, or with no model set up, it says so and does nothing. A rewrite the studio's model made for you is not learned from, and neither is an edit that repeats a security or embargoed change's title or link, or holds anything shaped like a credential.
+
+An edit's "before" text is kept in `release.json` beside the edit (`overrides[].generated`). An edit saved in the studio records the text it replaced at once. An edit made in any other editor (or kept from an older version of Just Shipped) records it the next time `generate` runs, as what the tool writes for that file in that run; until then it is skipped.
+
+The profile is checked each time it is read and before it is saved: at most 4 KB, no links, nothing shaped like a credential, and a path inside the repository through no symlink. A profile that fails is not used, with a warning.
 
 ## `brand`
 
