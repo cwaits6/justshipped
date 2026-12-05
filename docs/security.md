@@ -39,7 +39,7 @@ In CI, store keys as secrets of your CI system and pass them as environment vari
 - A change marked as security (by label, by commit type, by a CVE or GHSA reference, or by touching `rules.security.paths`) is always folded into one fixed line, "Security improvements." by default. Its title and body are never sent to the writing model, so the notes cannot describe a vulnerability by accident.
 - A change with the embargo label (`release:embargo` by default) is excluded from every written output until the label is removed.
 - `release.json` records every collected change, security and embargoed ones included, with its title and body. The bundle zip, the bundle branch and the [webhook payload](webhook.md) all carry that file. An embargo keeps a change out of the text written for readers; it does not keep it out of those.
-- A ticket linked to a security, embargoed or excluded change is hidden with it.
+- A ticket linked to a security, embargoed or excluded change is hidden with it. Ticket sources (Linear, Jira, Shortcut, GitHub Issues) only read the tickets your changes name, never write to the tracker, and treat ticket text as untrusted collected text.
 
 ## What is sent to a model
 

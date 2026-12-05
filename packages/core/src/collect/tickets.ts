@@ -57,32 +57,85 @@ export interface TicketResolver {
     refs: readonly { ref: string; changeId: string }[],
     settings: never,
   ): Promise<CollectedChange[]>;
+  /**
+   * The references this resolver reads from one change, for trackers whose references are not
+   * `KEY-123` for a configured key (Shortcut's `sc-123`, GitHub's `#123`). Without it, the
+   * references are the `KEY-123` ones for the keys in the `team` or `project` setting.
+   */
+  ticketRefs?(change: CollectedChange, settings: never): string[];
+  /**
+   * The `KEY` prefixes this resolver claims, checked against every other resolver's. Without
+   * it, the keys in the `team` or `project` setting.
+   */
+  ticketKeys?(settings: never): string[];
 }
 
 export function isTicketResolver(plugin: object): plugin is TicketResolver {
   return "resolveTickets" in plugin && typeof plugin.resolveTickets === "function";
 }
 
+/** The `team` or `project` setting of a keyed tracker, as upper-case keys. */
+function settingKeys(settings: unknown): string[] {
+  if (typeof settings !== "object" || settings === null) return [];
+  const value =
+    "team" in settings ? settings.team : "project" in settings ? settings.project : undefined;
+  return (Array.isArray(value) ? value : [value])
+    .filter((key): key is string => typeof key === "string")
+    .map((key) => key.trim().toUpperCase())
+    .filter((key) => TEAM_KEY.test(key));
+}
+
+/** The keys a resolver claims: its own `ticketKeys`, else its `team` or `project` setting. */
+export function claimedTicketKeys(resolver: TicketResolver, settings: unknown): string[] {
+  const keys =
+    resolver.ticketKeys !== undefined
+      ? resolver.ticketKeys(settings as never)
+      : settingKeys(settings);
+  return [...new Set(keys.map((key) => key.toUpperCase()))];
+}
+
 /**
- * Runs one resolver over the references the collected changes hold. The teams are the
- * resolver's own `team` setting; with none there is nothing to look up.
+ * Keys claimed by more than one resolver (Linear team `PEB` and Jira project `PEB`), each with
+ * the ids of the plugins claiming it. A reference with such a key could be either tracker's, so
+ * it is looked up in neither.
+ */
+export function ticketKeyCollisions(
+  resolvers: readonly { id: string; keys: readonly string[] }[],
+): Map<string, string[]> {
+  const owners = new Map<string, string[]>();
+  for (const { id, keys } of resolvers) {
+    for (const key of new Set(keys)) owners.set(key, [...(owners.get(key) ?? []), id]);
+  }
+  return new Map([...owners].filter(([, ids]) => ids.length > 1));
+}
+
+const REF_KEY = /^([A-Za-z][A-Za-z0-9]+)-\d/;
+
+/**
+ * Runs one resolver over the references the collected changes hold: its own `ticketRefs`, or
+ * the `KEY-123` references for its `team` or `project` keys. A reference whose key is in
+ * `skipKeys` (claimed by two trackers) is left out. With no references there is nothing to
+ * look up and the resolver is not called.
  */
 export async function resolveTickets(
   resolver: TicketResolver,
   ctx: Ctx,
   collected: readonly CollectedChange[],
   settings: unknown,
+  skipKeys: ReadonlySet<string> = new Set(),
 ): Promise<CollectedChange[]> {
-  const team =
-    typeof settings === "object" && settings !== null && "team" in settings
-      ? settings.team
-      : undefined;
-  const teams = (Array.isArray(team) ? team : [team]).filter(
-    (key): key is string => typeof key === "string",
-  );
+  const keys = settingKeys(settings).filter((key) => !skipKeys.has(key));
+  const refsOf = (change: CollectedChange): string[] =>
+    resolver.ticketRefs !== undefined
+      ? resolver.ticketRefs(change, settings as never)
+      : ticketRefs(change, keys);
   const refs = collected
     .filter((change) => !isTicket(change))
-    .flatMap((change) => ticketRefs(change, teams).map((ref) => ({ ref, changeId: change.id })));
+    .flatMap((change) =>
+      refsOf(change)
+        .filter((ref) => !skipKeys.has((REF_KEY.exec(ref)?.[1] ?? "").toUpperCase()))
+        .map((ref) => ({ ref, changeId: change.id })),
+    );
   if (refs.length === 0) return [];
   return resolver.resolveTickets(ctx, refs, settings as never);
 }

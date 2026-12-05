@@ -13,7 +13,9 @@ import { gitSource } from "@justshipped/plugin-source-git";
 import { giteaSource } from "@justshipped/plugin-source-gitea";
 import { githubSource } from "@justshipped/plugin-source-github";
 import { gitlabSource } from "@justshipped/plugin-source-gitlab";
+import { jiraSource } from "@justshipped/plugin-source-jira";
 import { linearSource } from "@justshipped/plugin-source-linear";
+import { shortcutSource } from "@justshipped/plugin-source-shortcut";
 import { appStoreTarget } from "@justshipped/plugin-target-app-store";
 import { bufferTarget } from "@justshipped/plugin-target-buffer";
 import { devtoTarget } from "@justshipped/plugin-target-devto";
@@ -53,6 +55,8 @@ export const SOURCES: readonly SourcePlugin[] = [
   gitlabSource,
   giteaSource,
   linearSource,
+  jiraSource,
+  shortcutSource,
 ];
 export const MODELS: readonly ModelPlugin[] = [aiSdkModel, agentCliModel, codexModel];
 /** Every first-party target, matched to a `targets` entry by id. */

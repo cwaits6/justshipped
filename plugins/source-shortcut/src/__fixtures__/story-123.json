@@ -1,0 +1,22 @@
+{
+  "app_url": "https://app.shortcut.com/pebble/story/123/show-the-current-streak-on-the-home-screen",
+  "archived": false,
+  "blocked": false,
+  "completed": true,
+  "created_at": "2026-11-20T10:00:00Z",
+  "description": "People open Pebble to see how long their streak is.\n\nShow it at the top of the home screen.",
+  "entity_type": "story",
+  "id": 123,
+  "labels": [
+    {
+      "app_url": "https://app.shortcut.com/pebble/label/7",
+      "archived": false,
+      "id": 7,
+      "name": "release:public",
+      "entity_type": "label"
+    }
+  ],
+  "name": "Show the current streak on the home screen",
+  "story_type": "feature",
+  "workflow_state_id": 500000010
+}

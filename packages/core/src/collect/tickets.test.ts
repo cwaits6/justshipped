@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import { CollectedChange } from "@justshipped/sdk";
 import { describe, expect, it } from "vitest";
-import { ticketRefs, ticketRefsIn } from "./index";
+import { claimedTicketKeys, ticketKeyCollisions, ticketRefs, ticketRefsIn } from "./index";
 
 function change(fields: { title: string; body?: string; ticketRefs?: string[] }): CollectedChange {
   return CollectedChange.parse({
@@ -67,5 +67,25 @@ describe("ticketRefs", () => {
   it("returns nothing without usable team keys", () => {
     expect(ticketRefsIn("PEB-88", [])).toEqual([]);
     expect(ticketRefsIn("PEB-88 .*-1 a-2", ["", ".*", "[A-Z]+", "a"])).toEqual([]);
+  });
+});
+
+describe("ticket keys", () => {
+  const resolver = { resolveTickets: async () => [] };
+
+  it("reads a resolver's keys from team or project, or its own ticketKeys", () => {
+    expect(claimedTicketKeys(resolver, { team: ["peb", "WEB", "P.*"] })).toEqual(["PEB", "WEB"]);
+    expect(claimedTicketKeys(resolver, { project: "peb" })).toEqual(["PEB"]);
+    expect(claimedTicketKeys(resolver, { repo: "example/pebble" })).toEqual([]);
+    expect(claimedTicketKeys({ ...resolver, ticketKeys: () => ["sc"] }, {})).toEqual(["SC"]);
+  });
+
+  it("finds the keys more than one resolver claims", () => {
+    const collisions = ticketKeyCollisions([
+      { id: "linear", keys: ["PEB", "WEB"] },
+      { id: "jira", keys: ["PEB", "OPS"] },
+      { id: "shortcut", keys: ["SC"] },
+    ]);
+    expect([...collisions]).toEqual([["PEB", ["linear", "jira"]]]);
   });
 });
