@@ -8,9 +8,9 @@
   ],
   "range": {
     "from": "0.1.0",
-    "to": "fe235fee9e8e27ae77412fdd8bfbecae5d510a34"
+    "to": "04ac275d395185805174abf878ae8a9acc7a7581"
   },
-  "generatedAt": "2026-12-05T07:35:38.514Z",
+  "generatedAt": "2026-12-05T08:02:19.507Z",
   "generator": {
     "name": "justshipped",
     "version": "0.2.0"
@@ -20,13 +20,13 @@
     "classify": "claude-haiku-5-5",
     "write": "claude-sonnet-5-5",
     "tokens": {
-      "input": 86860,
-      "output": 8223
+      "input": 112041,
+      "output": 18360
     }
   },
   "changes": [
     {
-      "id": "commit:97f5ad8c85e78af24023289de8d5dadf67bb3f6f",
+      "id": "commit:d92195d9c2b9b35dfc32c631f3735be23507e43c",
       "source": "git",
       "title": "chore: release 0.2.0",
       "labels": [],
@@ -57,6 +57,81 @@
         "embargoed": false,
         "excluded": false
       },
+      "folded": false
+    },
+    {
+      "id": "pr:github:148",
+      "source": "github",
+      "title": "feat(core): flag sentences no change supports",
+      "body": "Closes #113\n\n<!-- kody-pr-summary:start -->\n## Summary\n\nAdds **claim checks**. Every sentence the tool writes for a release is checked against the changes it came from. A sentence that no change backs is **flagged** for a person to review. Nothing is blocked or rewritten.\n\n## What gets checked\n\n- These first-language outputs are checked: the changelog, post, social posts, store text (App Store and Play) and email.\n- Translations, feeds, image words and roundups are not checked.\n- Front matter, fenced code, headings and blank lines are skipped. List and quote markers are not part of a sentence.\n- The generic line and the security line are exempt.\n- A sentence is matched to the items whose titles appear in its paragraph or list entry. If none appear, it is matched to every item.\n\n## How sentences are judged\n\n**Rules (always run, deterministic)**\n\nEach sentence is checked for:\n\n- **Numbers**, such as `40%`, `3x` or `10,000`. Thousands separators are ignored. Numbers inside words, links or code are skipped.\n- **Claim words**, which must be backed by related words in a change:\n  - `faster`, `quicker`, `speedier`, `snappier` (backed by words like \"speed\" or \"performance\")\n  - `now supports`, `now works with`\n  - `all`, `every`, `everyone`, `everything`, `everywhere`, except frequency phrases like \"every day\" or \"all week\"\n  - `never`, `always`\n  - `hundreds`, `thousands`, `millions`\n- **Quoted names**, in double or curly quotes.\n\nThese must appear in the title or body of a change belonging to the sentence's item. Some numbers are never treated as claims: the version's parts, the release year, the number of items and numbers in the app name. Security, embargoed and excluded changes never back a sentence.\n\n**Model check (optional)**\n\n- One call per run on the classify model, under a new token stage `claims`. It counts against `model.max_tokens` and is skipped with `--no-ai`, with no model, or once the cap is reached.\n- It receives at most 150 sentences, plus only the items and changes that may be shown. Bodies are cut to 1500 characters, everything uses opaque ids (`s1`, `i1`, `c1`), and all of it sits in data blocks.\n- Bad replies are handled safely:\n  - A failed or malformed reply is ignored with a warning.\n  - Entries for unknown sentence ids are ignored with a warning.\n  - Unknown change ids are dropped.\n  - Reasons are reduced to one clean line of at most 200 characters. A reason that looks like a credential is replaced with a default.\n- A flag from either the rules or the model stands. The model cannot clear a flag the rules made.\n\n## Storage\n\n- `release.json` gets an optional `claims` array. Each entry has `file`, `start`, `end`, `status`, `reason`, `changeIds`, `text` and `by`. The SDK adds a matching `Claim` schema.\n- `start` and `end` are UTF-16 offsets into the file.\n- Claims are recomputed on every `generate`.\n- Claims are also recomputed on every studio save (`saveEdits`). For the saved file, the rules run again on the new text. A model verdict is kept only if its sentence is still present word for word, and its offsets are updated.\n\n## Where flags appear\n\n- **CLI:** `generate` prints a line with the number of flagged sentences. `--json` includes `flaggedSentences`. Token reporting and cost now include the `claims` stage, which is billed to the classify model.\n- **Preview comment:** a new \"Sentences to check\" section lists up to 30 flagged sentences with their reasons. Both are escaped as plain Markdown text.\n- **Studio kit:** a piece with a flagged sentence shows \"Needs a look\" with the count.\n- **Studio refine screen:** a new \"Sentences to check\" panel underlines each flagged sentence. Each one is keyboard-focusable and shows its reason in a tooltip on hover or focus, rendered as plain text. If a flag's offsets are stale, it is placed at the sentence's first unused occurrence. If the sentence is gone, the flag is dropped.\n\n## Other changes\n\n- `maskUrls` in `write/check.ts` is now exported.\n- New core exports: `splitSentences`, `ruleClaims`, `mergeClaims`, `refreshClaims`, `claimFiles`, `claimContextOf`, `flaggedClaims`, `checkClaimsWithAi`, `MAX_CLAIM_SENTENCES`.\n- Docs updated: `CONTEXT.md` adds the \"Claim\" vocabulary term, `docs/decisions.md` adds a \"Claim checks\" section and updates \"AI stages\" and \"Edited pieces\", and `docs/outputs.md` adds a \"Sentences to check\" section.\n- Tests added or updated for the rules, the model check, the preview comment, the CLI output, the studio save flow and the UI.\n\n## Known issues from review\n\n- **High** (`packages/core/src/write/claims.ts`): a quoted name is skipped whenever any item's title contains it. That includes items whose changes are all hidden (security, embargoed or excluded). As a result, such names are never flagged.\n- **Medium** (`packages/core/src/write/claims.ts`): the exemption for the generic and security lines is decided per sentence. If either line contains more than one sentence, its individual sentences are not exempt and can be checked or flagged.\n<!-- kody-pr-summary:end -->",
+      "url": "https://github.com/cwaits6/justshipped/pull/148",
+      "labels": [],
+      "paths": [
+        "CONTEXT.md",
+        "docs/decisions.md",
+        "docs/outputs.md",
+        "examples/pebble/releases/2.0.0/release.json",
+        "packages/cli/src/__golden__/ai/noise/release.json",
+        "packages/cli/src/__golden__/ai/prerelease/release.json",
+        "packages/cli/src/__golden__/ai/squash-merge/release.json",
+        "packages/cli/src/__golden__/bare-tags/release.json",
+        "packages/cli/src/__golden__/squash-merge/release.json",
+        "packages/cli/src/__golden__/v-tags/release.json",
+        "packages/cli/src/generate.test.ts",
+        "packages/cli/src/generate.ts",
+        "packages/cli/src/languages.test.ts",
+        "packages/core/src/ai/budget.test.ts",
+        "packages/core/src/ai/budget.ts",
+        "packages/core/src/ai/claims.test.ts",
+        "packages/core/src/ai/claims.ts",
+        "packages/core/src/ai/index.ts",
+        "packages/core/src/flow/comment.test.ts",
+        "packages/core/src/flow/comment.ts",
+        "packages/core/src/generate/pipeline.ts",
+        "packages/core/src/index.ts",
+        "packages/core/src/write/check.ts",
+        "packages/core/src/write/claims.test.ts",
+        "packages/core/src/write/claims.ts",
+        "packages/sdk/schemas/release.schema.json",
+        "packages/sdk/schemas/webhook-payload.schema.json",
+        "packages/sdk/src/schemas/release.ts",
+        "packages/studio-server/src/bundles.test.ts",
+        "packages/studio-server/src/bundles.ts",
+        "packages/studio-ui/src/app.css",
+        "packages/studio-ui/src/kit/KitScreen.test.tsx",
+        "packages/studio-ui/src/kit/KitScreen.tsx",
+        "packages/studio-ui/src/kit/claims.ts",
+        "packages/studio-ui/src/kit/pieces.ts",
+        "packages/studio-ui/src/refine/FlaggedSentences.tsx",
+        "packages/studio-ui/src/refine/RefineScreen.test.tsx",
+        "packages/studio-ui/src/refine/RefineScreen.tsx",
+        "scripts/pebble-example.test.ts"
+      ],
+      "author": "cwaits6",
+      "type": "feat",
+      "scope": "core",
+      "breaking": false,
+      "linked": [
+        "commit:711db1784cb78fc17ce8bd72ced90eb6bb4dc742",
+        "issue:github:113"
+      ],
+      "hints": {
+        "prNumbers": [],
+        "ticketRefs": [
+          "UTF-16"
+        ]
+      },
+      "classification": {
+        "audience": "public",
+        "kind": "new",
+        "importance": 4,
+        "decidedBy": "ai",
+        "reason": "Adds claim checks that flag release sentences no change supports, shown in the CLI, preview and studio.",
+        "security": false,
+        "embargoed": false,
+        "excluded": false
+      },
+      "itemId": "item:pr:github:148",
       "folded": false
     },
     {
@@ -140,9 +215,9 @@
       "classification": {
         "audience": "public",
         "kind": "new",
-        "importance": 5,
+        "importance": 4,
         "decidedBy": "ai",
-        "reason": "Adds optional short MP4 video clips to release bundles, made locally with a user-installed ffmpeg and off by default.",
+        "reason": "Adds optional short MP4 clips made locally from release frames and screenshots through a new ffmpeg video plugin.",
         "security": false,
         "embargoed": false,
         "excluded": false
@@ -219,7 +294,7 @@
         "kind": "new",
         "importance": 5,
         "decidedBy": "ai",
-        "reason": "Writes every release output in each language listed in outputs.languages, with translation, per-language feeds and store locales.",
+        "reason": "Writes every release output in each language listed in outputs.languages, with translations, feeds, images and store locales.",
         "security": false,
         "embargoed": false,
         "excluded": false
@@ -275,7 +350,7 @@
         "kind": "new",
         "importance": 4,
         "decidedBy": "ai",
-        "reason": "Adds a roundup command that builds monthly, quarterly or date-range notes from reviewed release bundles.",
+        "reason": "Adds a roundup command that makes monthly, quarterly or custom-range notes from reviewed release bundles.",
         "security": false,
         "embargoed": false,
         "excluded": false
@@ -330,9 +405,9 @@
       "classification": {
         "audience": "public",
         "kind": "new",
-        "importance": 4,
+        "importance": 3,
         "decidedBy": "ai",
-        "reason": "Adds a play target that sets release notes on a Google Play draft release without rolling it out.",
+        "reason": "Adds a play target that sets a Google Play draft release's notes from the bundle's Play text, without rolling it out.",
         "security": false,
         "embargoed": false,
         "excluded": false
@@ -409,7 +484,7 @@
         "kind": "new",
         "importance": 3,
         "decidedBy": "ai",
-        "reason": "Adds an agent skill for Claude Code and Codex and an init option that writes it into a project.",
+        "reason": "Adds an agent skill for Claude Code and Codex, installed with init --agent-skill.",
         "security": false,
         "embargoed": false,
         "excluded": false
@@ -492,7 +567,7 @@
         "kind": "new",
         "importance": 4,
         "decidedBy": "ai",
-        "reason": "Adds a voice profile that is written by hand or learned from past edits and added to model prompts.",
+        "reason": "Adds a voice profile that can be learned from the owner's past edits and is used in model prompts.",
         "security": false,
         "embargoed": false,
         "excluded": false
@@ -570,7 +645,7 @@
         "kind": "new",
         "importance": 4,
         "decidedBy": "ai",
-        "reason": "Adds justshipped mcp, a local MCP server that lets coding agents generate and edit bundles but never publish.",
+        "reason": "Adds a local justshipped mcp server so coding agents can generate, read, edit and preview releases but not publish.",
         "security": false,
         "embargoed": false,
         "excluded": false
@@ -626,7 +701,7 @@
         "kind": "new",
         "importance": 4,
         "decidedBy": "ai",
-        "reason": "Adds an app-store target that sets What's New text on an editable App Store Connect version without submitting it.",
+        "reason": "Adds an app-store target that sets the What's New text on an editable App Store Connect version without submitting it.",
         "security": false,
         "embargoed": false,
         "excluded": false
@@ -681,7 +756,7 @@
         "kind": "improved",
         "importance": 3,
         "decidedBy": "ai",
-        "reason": "The bundle branch now carries picture backdrops so ship from the branch draws images with their backdrops.",
+        "reason": "The bundle branch now carries picture backdrops, so preview and ship redraw images with their backdrops.",
         "security": false,
         "embargoed": false,
         "excluded": false
@@ -728,7 +803,7 @@
         "kind": "improved",
         "importance": 3,
         "decidedBy": "ai",
-        "reason": "Regenerate all in the studio now redraws images as well as text, with a confirmation before rewriting.",
+        "reason": "Regenerate all in the studio now redraws the images as well as the text.",
         "security": false,
         "embargoed": false,
         "excluded": false
@@ -767,7 +842,7 @@
         "kind": "fixed",
         "importance": 3,
         "decidedBy": "ai",
-        "reason": "The codex provider no longer loads the user's global AGENTS.md into release-writing runs by using a private temporary Codex home.",
+        "reason": "The codex provider no longer loads the user's global AGENTS.md into release runs, because each run gets its own private Codex home.",
         "security": false,
         "embargoed": false,
         "excluded": false
@@ -812,7 +887,7 @@
         "kind": "fixed",
         "importance": 3,
         "decidedBy": "ai",
-        "reason": "Contributors are now thanked once, and the generic and security lines sit under the Fixed section.",
+        "reason": "Each person is now thanked once, and the generic and security lines appear under the Fixed section instead of as loose sentences.",
         "security": false,
         "embargoed": false,
         "excluded": false
@@ -956,7 +1031,7 @@
         "kind": "fixed",
         "importance": 1,
         "decidedBy": "ai",
-        "reason": "The pin script now removes moving-reference comments above the pinned action line so they stay accurate.",
+        "reason": "The pin-action script now removes moving-reference comments above the pinned uses line.",
         "security": false,
         "embargoed": false,
         "excluded": false
@@ -985,15 +1060,16 @@
         "ticketRefs": []
       },
       "classification": {
-        "audience": "internal",
+        "audience": "public",
         "kind": "fixed",
         "importance": 3,
         "decidedBy": "ai",
-        "reason": "Keeps the justshipped bin entry in the npm manifest so npx justshipped works after publishing.",
+        "reason": "The npm publish keeps the justshipped bin entry, so npx justshipped works again after publishing.",
         "security": false,
         "embargoed": false,
         "excluded": false
       },
+      "itemId": "item:pr:github:100",
       "folded": false
     },
     {
@@ -1032,6 +1108,81 @@
         "security": false,
         "embargoed": false,
         "excluded": false
+      },
+      "folded": false
+    },
+    {
+      "id": "commit:711db1784cb78fc17ce8bd72ced90eb6bb4dc742",
+      "source": "git",
+      "title": "feat(core): flag sentences no change supports (#148)",
+      "body": "Closes #113\n\n<!-- kody-pr-summary:start -->\n## Summary\n\nAdds **claim checks**. Every sentence the tool writes for a release is\nchecked against the changes it came from. A sentence that no change\nbacks is **flagged** for a person to review. Nothing is blocked or\nrewritten.\n\n## What gets checked\n\n- These first-language outputs are checked: the changelog, post, social\nposts, store text (App Store and Play) and email.\n- Translations, feeds, image words and roundups are not checked.\n- Front matter, fenced code, headings and blank lines are skipped. List\nand quote markers are not part of a sentence.\n- The generic line and the security line are exempt.\n- A sentence is matched to the items whose titles appear in its\nparagraph or list entry. If none appear, it is matched to every item.\n\n## How sentences are judged\n\n**Rules (always run, deterministic)**\n\nEach sentence is checked for:\n\n- **Numbers**, such as `40%`, `3x` or `10,000`. Thousands separators are\nignored. Numbers inside words, links or code are skipped.\n- **Claim words**, which must be backed by related words in a change:\n- `faster`, `quicker`, `speedier`, `snappier` (backed by words like\n\"speed\" or \"performance\")\n  - `now supports`, `now works with`\n- `all`, `every`, `everyone`, `everything`, `everywhere`, except\nfrequency phrases like \"every day\" or \"all week\"\n  - `never`, `always`\n  - `hundreds`, `thousands`, `millions`\n- **Quoted names**, in double or curly quotes.\n\nThese must appear in the title or body of a change belonging to the\nsentence's item. Some numbers are never treated as claims: the version's\nparts, the release year, the number of items and numbers in the app\nname. Security, embargoed and excluded changes never back a sentence.\n\n**Model check (optional)**\n\n- One call per run on the classify model, under a new token stage\n`claims`. It counts against `model.max_tokens` and is skipped with\n`--no-ai`, with no model, or once the cap is reached.\n- It receives at most 150 sentences, plus only the items and changes\nthat may be shown. Bodies are cut to 1500 characters, everything uses\nopaque ids (`s1`, `i1`, `c1`), and all of it sits in data blocks.\n- Bad replies are handled safely:\n  - A failed or malformed reply is ignored with a warning.\n  - Entries for unknown sentence ids are ignored with a warning.\n  - Unknown change ids are dropped.\n- Reasons are reduced to one clean line of at most 200 characters. A\nreason that looks like a credential is replaced with a default.\n- A flag from either the rules or the model stands. The model cannot\nclear a flag the rules made.\n\n## Storage\n\n- `release.json` gets an optional `claims` array. Each entry has `file`,\n`start`, `end`, `status`, `reason`, `changeIds`, `text` and `by`. The\nSDK adds a matching `Claim` schema.\n- `start` and `end` are UTF-16 offsets into the file.\n- Claims are recomputed on every `generate`.\n- Claims are also recomputed on every studio save (`saveEdits`). For the\nsaved file, the rules run again on the new text. A model verdict is kept\nonly if its sentence is still present word for word, and its offsets are\nupdated.\n\n## Where flags appear\n\n- **CLI:** `generate` prints a line with the number of flagged\nsentences. `--json` includes `flaggedSentences`. Token reporting and\ncost now include the `claims` stage, which is billed to the classify\nmodel.\n- **Preview comment:** a new \"Sentences to check\" section lists up to 30\nflagged sentences with their reasons. Both are escaped as plain Markdown\ntext.\n- **Studio kit:** a piece with a flagged sentence shows \"Needs a look\"\nwith the count.\n- **Studio refine screen:** a new \"Sentences to check\" panel underlines\neach flagged sentence. Each one is keyboard-focusable and shows its\nreason in a tooltip on hover or focus, rendered as plain text. If a\nflag's offsets are stale, it is placed at the sentence's first unused\noccurrence. If the sentence is gone, the flag is dropped.\n\n## Other changes\n\n- `maskUrls` in `write/check.ts` is now exported.\n- New core exports: `splitSentences`, `ruleClaims`, `mergeClaims`,\n`refreshClaims`, `claimFiles`, `claimContextOf`, `flaggedClaims`,\n`checkClaimsWithAi`, `MAX_CLAIM_SENTENCES`.\n- Docs updated: `CONTEXT.md` adds the \"Claim\" vocabulary term,\n`docs/decisions.md` adds a \"Claim checks\" section and updates \"AI\nstages\" and \"Edited pieces\", and `docs/outputs.md` adds a \"Sentences to\ncheck\" section.\n- Tests added or updated for the rules, the model check, the preview\ncomment, the CLI output, the studio save flow and the UI.\n\n## Known issues from review\n\n- **High** (`packages/core/src/write/claims.ts`): a quoted name is\nskipped whenever any item's title contains it. That includes items whose\nchanges are all hidden (security, embargoed or excluded). As a result,\nsuch names are never flagged.\n- **Medium** (`packages/core/src/write/claims.ts`): the exemption for\nthe generic and security lines is decided per sentence. If either line\ncontains more than one sentence, its individual sentences are not exempt\nand can be checked or flagged.\n<!-- kody-pr-summary:end -->",
+      "labels": [],
+      "paths": [
+        "CONTEXT.md",
+        "docs/decisions.md",
+        "docs/outputs.md",
+        "examples/pebble/releases/2.0.0/release.json",
+        "packages/cli/src/__golden__/ai/noise/release.json",
+        "packages/cli/src/__golden__/ai/prerelease/release.json",
+        "packages/cli/src/__golden__/ai/squash-merge/release.json",
+        "packages/cli/src/__golden__/bare-tags/release.json",
+        "packages/cli/src/__golden__/squash-merge/release.json",
+        "packages/cli/src/__golden__/v-tags/release.json",
+        "packages/cli/src/generate.test.ts",
+        "packages/cli/src/generate.ts",
+        "packages/cli/src/languages.test.ts",
+        "packages/core/src/ai/budget.test.ts",
+        "packages/core/src/ai/budget.ts",
+        "packages/core/src/ai/claims.test.ts",
+        "packages/core/src/ai/claims.ts",
+        "packages/core/src/ai/index.ts",
+        "packages/core/src/flow/comment.test.ts",
+        "packages/core/src/flow/comment.ts",
+        "packages/core/src/generate/pipeline.ts",
+        "packages/core/src/index.ts",
+        "packages/core/src/write/check.ts",
+        "packages/core/src/write/claims.test.ts",
+        "packages/core/src/write/claims.ts",
+        "packages/sdk/schemas/release.schema.json",
+        "packages/sdk/schemas/webhook-payload.schema.json",
+        "packages/sdk/src/schemas/release.ts",
+        "packages/studio-server/src/bundles.test.ts",
+        "packages/studio-server/src/bundles.ts",
+        "packages/studio-ui/src/app.css",
+        "packages/studio-ui/src/kit/KitScreen.test.tsx",
+        "packages/studio-ui/src/kit/KitScreen.tsx",
+        "packages/studio-ui/src/kit/claims.ts",
+        "packages/studio-ui/src/kit/pieces.ts",
+        "packages/studio-ui/src/refine/FlaggedSentences.tsx",
+        "packages/studio-ui/src/refine/RefineScreen.test.tsx",
+        "packages/studio-ui/src/refine/RefineScreen.tsx",
+        "scripts/pebble-example.test.ts"
+      ],
+      "author": "Cody Waits",
+      "type": "feat",
+      "scope": "core",
+      "breaking": false,
+      "linked": [
+        "pr:github:148"
+      ],
+      "hints": {
+        "prNumbers": [
+          148
+        ],
+        "ticketRefs": [
+          "UTF-16"
+        ]
+      },
+      "classification": {
+        "audience": "internal",
+        "kind": "new",
+        "importance": 1,
+        "decidedBy": "rule",
+        "rule": "covered-by-pr",
+        "reason": "Covered by its pull request.",
+        "security": false,
+        "embargoed": false,
+        "excluded": true
       },
       "folded": false
     },
@@ -2025,20 +2176,9 @@
   ],
   "items": [
     {
-      "id": "item:pr:github:146",
-      "title": "Short video clips from release images",
-      "summary": "You can now make short MP4 clips, vertical or square, from the release's images and screenshots. They are made on your machine with your own ffmpeg, use no AI video model, and are off by default. Turn them on in the video part of the outputs settings.",
-      "kind": "new",
-      "importance": 5,
-      "audience": "public",
-      "changeIds": [
-        "pr:github:146"
-      ]
-    },
-    {
       "id": "item:pr:github:147",
-      "title": "Outputs in every language",
-      "summary": "Every language you list in your outputs settings now gets its own release files, not just the first. The first language keeps the usual paths, and each other language writes into a folder named for its language tag.",
+      "title": "Outputs per language",
+      "summary": "Every language you list in the output languages setting now gets its own release files, not only the first. The first language keeps the usual paths, and each other language gets a folder named for its tag. Translations are checked against your voice rules, and the release record lists them.",
       "kind": "new",
       "importance": 5,
       "audience": "public",
@@ -2047,9 +2187,31 @@
       ]
     },
     {
+      "id": "item:pr:github:148",
+      "title": "Flag sentences no change supports",
+      "summary": "The tool now checks each sentence it writes against the changes it came from. It flags numbers, claim words like \"faster\" or \"every\", and quoted names that no change backs, so you can review them. Nothing is blocked or rewritten. An optional model check is skipped when you turn AI off.",
+      "kind": "new",
+      "importance": 4,
+      "audience": "public",
+      "changeIds": [
+        "pr:github:148"
+      ]
+    },
+    {
+      "id": "item:pr:github:146",
+      "title": "Short clips from release images and screenshots",
+      "summary": "You can now add short vertical or square MP4 clips to the release bundle. They are made locally from your release frames and screenshots with your own ffmpeg. The feature is off by default; turn it on in the video settings under outputs.",
+      "kind": "new",
+      "importance": 4,
+      "audience": "public",
+      "changeIds": [
+        "pr:github:146"
+      ]
+    },
+    {
       "id": "item:pr:github:144",
       "title": "Monthly and quarterly roundups",
-      "summary": "The new roundup command builds a post, social text and email from your past reviewed releases. Pick a month, a quarter, or a custom date range. Hidden changes stay hidden, and your edits survive a rerun.",
+      "summary": "The new justshipped roundup command builds a post, social posts, an email and images from your past releases. Pick a month, a quarter, or a date range. It uses your reviewed bundles, keeps your edits on regeneration, and leaves out security, embargoed and excluded changes.",
       "kind": "new",
       "importance": 4,
       "audience": "public",
@@ -2058,20 +2220,9 @@
       ]
     },
     {
-      "id": "item:pr:github:142",
-      "title": "Set release notes on a Google Play draft release",
-      "summary": "A new Google Play target puts the bundle's Google Play text into the release notes of a draft release on a track. It never rolls the release out; you still do that in Play Console. It handles one language for now.",
-      "kind": "new",
-      "importance": 4,
-      "audience": "public",
-      "changeIds": [
-        "pr:github:142"
-      ]
-    },
-    {
       "id": "item:pr:github:139",
-      "title": "Learn your voice from your edits",
-      "summary": "Just Shipped can now keep a voice profile, a short Markdown file of notes on how you write. Write it by hand or learn it from your past edits, and set where it lives in the voice settings. Nothing is learned or saved unless you ask.",
+      "title": "Learn the owner's voice from their edits",
+      "summary": "A new voice profile is a short Markdown file of notes on how you write. You can set its location in the profile setting under voice, and by default it sits beside your config file. When a model writes, the profile is added to its prompts. Nothing is learned or saved unless you ask.",
       "kind": "new",
       "importance": 4,
       "audience": "public",
@@ -2081,8 +2232,8 @@
     },
     {
       "id": "item:pr:github:137",
-      "title": "A local MCP server for coding agents",
-      "summary": "Just Shipped can now run as a local MCP server, so a coding agent can check setup, generate a bundle, read and edit its files, redraw images, and preview publishing. The agent cannot publish; that stays your step.",
+      "title": "Justshipped mcp, a local MCP server for coding agents",
+      "summary": "The new justshipped mcp command starts a local MCP server so a coding agent can check setup, generate a bundle, read and edit its files, redraw images, preview publishing and start the studio. The agent cannot publish. That stays your step in the studio or with the publish command.",
       "kind": "new",
       "importance": 4,
       "audience": "public",
@@ -2091,20 +2242,20 @@
       ]
     },
     {
-      "id": "item:pr:github:138",
-      "title": "Set What's New on the editable App Store version",
-      "summary": "A new App Store target writes the bundle's App Store text into the What's New field of the version being prepared in App Store Connect. It never submits for review, and it handles one locale for now.",
+      "id": "item:pr:github:142",
+      "title": "Set release notes on a Google Play draft release",
+      "summary": "A new Google Play target puts your Google Play text into the release notes of a draft release on a track. It changes nothing else and never rolls the release out. It handles one language for now, the one you set.",
       "kind": "new",
-      "importance": 4,
+      "importance": 3,
       "audience": "public",
       "changeIds": [
-        "pr:github:138"
+        "pr:github:142"
       ]
     },
     {
       "id": "item:pr:github:141",
       "title": "Agent skill for Claude Code and Codex",
-      "summary": "There is now an agent skill that teaches Claude Code and Codex a review-first way to run Just Shipped. The init command can write it into your project when you ask for the agent skill.",
+      "summary": "There is now an agent skill that teaches Claude Code and Codex a review-first way to run Just Shipped. A new option on the init command writes it into your project. The skill stops after showing the publish plan and never publishes on its own.",
       "kind": "new",
       "importance": 3,
       "audience": "public",
@@ -2113,9 +2264,20 @@
       ]
     },
     {
+      "id": "item:pr:github:138",
+      "title": "Set What's New on the editable App Store version",
+      "summary": "A new App Store target writes your App Store text into App Store Connect as the What's New text of the version being prepared. It only edits versions that have not been submitted, and you still submit for review. It handles one locale for now, the one you set.",
+      "kind": "new",
+      "importance": 3,
+      "audience": "public",
+      "changeIds": [
+        "pr:github:138"
+      ]
+    },
+    {
       "id": "item:pr:github:136",
-      "title": "Picture backdrops now travel on the bundle branch",
-      "summary": "The bundle branch now carries the pictures behind the words. Preview and ship restore them from the branch, so images are redrawn with their backdrops. Oversized pictures are left off with a warning.",
+      "title": "Carry picture backdrops on the bundle branch",
+      "summary": "The bundle branch now carries the pictures behind the words as well as the text files. The preview and ship commands restore them and redraw each image with its backdrop. Pictures over the size caps are left off with a warning.",
       "kind": "improved",
       "importance": 3,
       "audience": "public",
@@ -2125,8 +2287,8 @@
     },
     {
       "id": "item:pr:github:135",
-      "title": "Regenerate all now remakes images too",
-      "summary": "In the studio, \"Regenerate all\" (the **Rewrite with these choices** button) now redraws images as well as text, the same way a normal generation run does. It asks you to confirm first, and your own edits are kept.",
+      "title": "Make \"Regenerate all\" remake images too",
+      "summary": "In the studio, \"Regenerate all\" (**Rewrite with these choices**) now redraws the images as well as the text, the same way the generate command does. It asks you to confirm first, and notes that new pictures may cost money when an image model is set. Your own edits are kept.",
       "kind": "improved",
       "importance": 3,
       "audience": "public",
@@ -2136,8 +2298,8 @@
     },
     {
       "id": "item:pr:github:134",
-      "title": "Global Codex instructions no longer leak into runs",
-      "summary": "The Codex provider no longer loads your global Codex instructions file into release-writing runs. Each run now uses a private, temporary Codex home that is removed afterward; your login is linked, not copied.",
+      "title": "Keep the user's global Codex AGENTS.md out of codex runs",
+      "summary": "The codex provider no longer loads your global Codex AGENTS.md file, history or memories into release-writing runs. Each run uses a private temporary Codex home that only links to your login file. If no login file is found, the error now tells you to run codex login.",
       "kind": "fixed",
       "importance": 3,
       "audience": "public",
@@ -2147,13 +2309,24 @@
     },
     {
       "id": "item:pr:github:132",
-      "title": "Each person thanked once, fixed lines under Fixed",
-      "summary": "Contributors are no longer thanked twice under their git name and forge login. The generic and security lines now appear as the last bullets under the Fixed heading in the changelog instead of loose sentences.",
+      "title": "Thank each person once and keep the fixed lines under Fixed",
+      "summary": "Contributors are no longer thanked twice under their git name and their forge login. The generic and security lines now appear as the last bullets in the Fixed section of the changelog instead of loose sentences.",
       "kind": "fixed",
       "importance": 3,
       "audience": "public",
       "changeIds": [
         "pr:github:132"
+      ]
+    },
+    {
+      "id": "item:pr:github:100",
+      "title": "Keep the justshipped bin when publishing to npm",
+      "summary": "The published npm package now keeps its justshipped command, so running it with npx works. npm 11 had been dropping the command entry when you published.",
+      "kind": "fixed",
+      "importance": 2,
+      "audience": "public",
+      "changeIds": [
+        "pr:github:100"
       ]
     }
   ],
@@ -2174,15 +2347,1487 @@
       {
         "path": "images/feature-card-blog.png",
         "kind": "template",
-        "itemId": "item:pr:github:146"
+        "itemId": "item:pr:github:147"
       }
     ]
   },
   "fileHashes": {
-    "changelog.md": "ea4c8927e28c0ecc14176f1136df90155b52a2b1839bf30b1857e505a02877ea",
-    "post.md": "ba2c5a1dc2eff1e8f93dddcdd07d8c06df11b03412b85bdca8f32fc752a1904e",
-    "images/feature-card-blog.json": "624167b34f57371df89d34bb646802596bb3b7f0ef9ec06248603010443936de",
-    "images/feature-card-blog.png": "7e20fcc2b668f21c6a2b39eec251ee1a1bd628e55139d3bd09e4a9ed71b83804"
+    "changelog.md": "8062ceea59190a965136b8ce02171677683ef3df88cfe73933e0457a86db85c5",
+    "post.md": "083337b99cc4559d210ab1cc3fd8cd7c2b3ab9aba1f3ab8c2ec4fb44c0464570",
+    "images/feature-card-blog.json": "b89c11919552f1ce6699df8c79816c7bc94c0cd51fe90549455dcd0211fc3e29",
+    "images/feature-card-blog.png": "c42db6e4929e1295168ba9e2dcab2250c5cc5983021ff718ba5b8b93d3e77035"
   },
-  "overrides": []
+  "overrides": [],
+  "claims": [
+    {
+      "file": "changelog.md",
+      "start": 69,
+      "end": 89,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:147"
+      ],
+      "text": "Outputs per language",
+      "by": "model"
+    },
+    {
+      "file": "changelog.md",
+      "start": 93,
+      "end": 200,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:147"
+      ],
+      "text": "Every language you list in the output languages setting now gets its own release files, not only the first.",
+      "by": "rule"
+    },
+    {
+      "file": "changelog.md",
+      "start": 201,
+      "end": 299,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:147"
+      ],
+      "text": "The first language keeps the usual paths, and each other language gets a folder named for its tag.",
+      "by": "model"
+    },
+    {
+      "file": "changelog.md",
+      "start": 300,
+      "end": 385,
+      "status": "unsupported",
+      "reason": "The visible change text does not show that translations are checked against voice rules.",
+      "changeIds": [],
+      "text": "Translations are checked against your voice rules, and the release record lists them.",
+      "by": "model"
+    },
+    {
+      "file": "changelog.md",
+      "start": 388,
+      "end": 421,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:148"
+      ],
+      "text": "Flag sentences no change supports",
+      "by": "model"
+    },
+    {
+      "file": "changelog.md",
+      "start": 425,
+      "end": 502,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:148"
+      ],
+      "text": "The tool now checks each sentence it writes against the changes it came from.",
+      "by": "model"
+    },
+    {
+      "file": "changelog.md",
+      "start": 503,
+      "end": 621,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:148"
+      ],
+      "text": "It flags numbers, claim words like \"faster\" or \"every\", and quoted names that no change backs, so you can review them.",
+      "by": "rule"
+    },
+    {
+      "file": "changelog.md",
+      "start": 622,
+      "end": 654,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:148"
+      ],
+      "text": "Nothing is blocked or rewritten.",
+      "by": "model"
+    },
+    {
+      "file": "changelog.md",
+      "start": 655,
+      "end": 711,
+      "status": "unsupported",
+      "reason": "The visible change text does not show that the optional model check is skipped when AI is turned off.",
+      "changeIds": [],
+      "text": "An optional model check is skipped when you turn AI off.",
+      "by": "model"
+    },
+    {
+      "file": "changelog.md",
+      "start": 714,
+      "end": 761,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:146"
+      ],
+      "text": "Short clips from release images and screenshots",
+      "by": "model"
+    },
+    {
+      "file": "changelog.md",
+      "start": 765,
+      "end": 838,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:146"
+      ],
+      "text": "You can now add short vertical or square MP4 clips to the release bundle.",
+      "by": "model"
+    },
+    {
+      "file": "changelog.md",
+      "start": 839,
+      "end": 923,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:146"
+      ],
+      "text": "They are made locally from your release frames and screenshots with your own ffmpeg.",
+      "by": "model"
+    },
+    {
+      "file": "changelog.md",
+      "start": 924,
+      "end": 1002,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:146"
+      ],
+      "text": "The feature is off by default; turn it on in the video settings under outputs.",
+      "by": "model"
+    },
+    {
+      "file": "changelog.md",
+      "start": 1005,
+      "end": 1035,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:144"
+      ],
+      "text": "Monthly and quarterly roundups",
+      "by": "model"
+    },
+    {
+      "file": "changelog.md",
+      "start": 1039,
+      "end": 1148,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:144"
+      ],
+      "text": "The new justshipped roundup command builds a post, social posts, an email and images from your past releases.",
+      "by": "model"
+    },
+    {
+      "file": "changelog.md",
+      "start": 1149,
+      "end": 1190,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:144"
+      ],
+      "text": "Pick a month, a quarter, or a date range.",
+      "by": "model"
+    },
+    {
+      "file": "changelog.md",
+      "start": 1191,
+      "end": 1312,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:144",
+        "pr:github:141"
+      ],
+      "text": "It uses your reviewed bundles, keeps your edits on regeneration, and leaves out security, embargoed and excluded changes.",
+      "by": "model"
+    },
+    {
+      "file": "changelog.md",
+      "start": 1315,
+      "end": 1355,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:139"
+      ],
+      "text": "Learn the owner's voice from their edits",
+      "by": "model"
+    },
+    {
+      "file": "changelog.md",
+      "start": 1359,
+      "end": 1430,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:139"
+      ],
+      "text": "A new voice profile is a short Markdown file of notes on how you write.",
+      "by": "model"
+    },
+    {
+      "file": "changelog.md",
+      "start": 1431,
+      "end": 1539,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:139"
+      ],
+      "text": "You can set its location in the profile setting under voice, and by default it sits beside your config file.",
+      "by": "model"
+    },
+    {
+      "file": "changelog.md",
+      "start": 1540,
+      "end": 1597,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:139"
+      ],
+      "text": "When a model writes, the profile is added to its prompts.",
+      "by": "model"
+    },
+    {
+      "file": "changelog.md",
+      "start": 1598,
+      "end": 1641,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:139"
+      ],
+      "text": "Nothing is learned or saved unless you ask.",
+      "by": "model"
+    },
+    {
+      "file": "changelog.md",
+      "start": 1644,
+      "end": 1697,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:137"
+      ],
+      "text": "Justshipped mcp, a local MCP server for coding agents",
+      "by": "model"
+    },
+    {
+      "file": "changelog.md",
+      "start": 1701,
+      "end": 1893,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:137"
+      ],
+      "text": "The new justshipped mcp command starts a local MCP server so a coding agent can check setup, generate a bundle, read and edit its files, redraw images, preview publishing and start the studio.",
+      "by": "model"
+    },
+    {
+      "file": "changelog.md",
+      "start": 1894,
+      "end": 1919,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:137"
+      ],
+      "text": "The agent cannot publish.",
+      "by": "model"
+    },
+    {
+      "file": "changelog.md",
+      "start": 1920,
+      "end": 1983,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:137"
+      ],
+      "text": "That stays your step in the studio or with the publish command.",
+      "by": "model"
+    },
+    {
+      "file": "changelog.md",
+      "start": 1986,
+      "end": 2034,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:142"
+      ],
+      "text": "Set release notes on a Google Play draft release",
+      "by": "model"
+    },
+    {
+      "file": "changelog.md",
+      "start": 2038,
+      "end": 2143,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:142"
+      ],
+      "text": "A new Google Play target puts your Google Play text into the release notes of a draft release on a track.",
+      "by": "model"
+    },
+    {
+      "file": "changelog.md",
+      "start": 2144,
+      "end": 2200,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:142"
+      ],
+      "text": "It changes nothing else and never rolls the release out.",
+      "by": "rule"
+    },
+    {
+      "file": "changelog.md",
+      "start": 2201,
+      "end": 2250,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:142"
+      ],
+      "text": "It handles one language for now, the one you set.",
+      "by": "model"
+    },
+    {
+      "file": "changelog.md",
+      "start": 2253,
+      "end": 2290,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:141"
+      ],
+      "text": "Agent skill for Claude Code and Codex",
+      "by": "model"
+    },
+    {
+      "file": "changelog.md",
+      "start": 2294,
+      "end": 2396,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:141"
+      ],
+      "text": "There is now an agent skill that teaches Claude Code and Codex a review-first way to run Just Shipped.",
+      "by": "model"
+    },
+    {
+      "file": "changelog.md",
+      "start": 2397,
+      "end": 2458,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:141"
+      ],
+      "text": "A new option on the init command writes it into your project.",
+      "by": "model"
+    },
+    {
+      "file": "changelog.md",
+      "start": 2459,
+      "end": 2537,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:141"
+      ],
+      "text": "The skill stops after showing the publish plan and never publishes on its own.",
+      "by": "rule"
+    },
+    {
+      "file": "changelog.md",
+      "start": 2540,
+      "end": 2588,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:138"
+      ],
+      "text": "Set What's New on the editable App Store version",
+      "by": "model"
+    },
+    {
+      "file": "changelog.md",
+      "start": 2592,
+      "end": 2718,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:138"
+      ],
+      "text": "A new App Store target writes your App Store text into App Store Connect as the What's New text of the version being prepared.",
+      "by": "model"
+    },
+    {
+      "file": "changelog.md",
+      "start": 2719,
+      "end": 2804,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:138"
+      ],
+      "text": "It only edits versions that have not been submitted, and you still submit for review.",
+      "by": "model"
+    },
+    {
+      "file": "changelog.md",
+      "start": 2805,
+      "end": 2852,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:138"
+      ],
+      "text": "It handles one locale for now, the one you set.",
+      "by": "model"
+    },
+    {
+      "file": "changelog.md",
+      "start": 2869,
+      "end": 2913,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:136"
+      ],
+      "text": "Carry picture backdrops on the bundle branch",
+      "by": "model"
+    },
+    {
+      "file": "changelog.md",
+      "start": 2917,
+      "end": 3003,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:136"
+      ],
+      "text": "The bundle branch now carries the pictures behind the words as well as the text files.",
+      "by": "model"
+    },
+    {
+      "file": "changelog.md",
+      "start": 3004,
+      "end": 3087,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:136"
+      ],
+      "text": "The preview and ship commands restore them and redraw each image with its backdrop.",
+      "by": "model"
+    },
+    {
+      "file": "changelog.md",
+      "start": 3088,
+      "end": 3144,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:136"
+      ],
+      "text": "Pictures over the size caps are left off with a warning.",
+      "by": "model"
+    },
+    {
+      "file": "changelog.md",
+      "start": 3147,
+      "end": 3186,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:135"
+      ],
+      "text": "Make \"Regenerate all\" remake images too",
+      "by": "rule"
+    },
+    {
+      "file": "changelog.md",
+      "start": 3190,
+      "end": 3338,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:135"
+      ],
+      "text": "In the studio, \"Regenerate all\" (**Rewrite with these choices**) now redraws the images as well as the text, the same way the generate command does.",
+      "by": "rule"
+    },
+    {
+      "file": "changelog.md",
+      "start": 3339,
+      "end": 3439,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:135"
+      ],
+      "text": "It asks you to confirm first, and notes that new pictures may cost money when an image model is set.",
+      "by": "model"
+    },
+    {
+      "file": "changelog.md",
+      "start": 3440,
+      "end": 3464,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:135"
+      ],
+      "text": "Your own edits are kept.",
+      "by": "model"
+    },
+    {
+      "file": "changelog.md",
+      "start": 3478,
+      "end": 3534,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:134"
+      ],
+      "text": "Keep the user's global Codex AGENTS.md out of codex runs",
+      "by": "model"
+    },
+    {
+      "file": "changelog.md",
+      "start": 3538,
+      "end": 3653,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:134"
+      ],
+      "text": "The codex provider no longer loads your global Codex AGENTS.md file, history or memories into release-writing runs.",
+      "by": "model"
+    },
+    {
+      "file": "changelog.md",
+      "start": 3654,
+      "end": 3734,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:134"
+      ],
+      "text": "Each run uses a private temporary Codex home that only links to your login file.",
+      "by": "model"
+    },
+    {
+      "file": "changelog.md",
+      "start": 3735,
+      "end": 3805,
+      "status": "unsupported",
+      "reason": "The exact login error wording is not shown in the visible change text.",
+      "changeIds": [],
+      "text": "If no login file is found, the error now tells you to run codex login.",
+      "by": "model"
+    },
+    {
+      "file": "changelog.md",
+      "start": 3808,
+      "end": 3867,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:132"
+      ],
+      "text": "Thank each person once and keep the fixed lines under Fixed",
+      "by": "model"
+    },
+    {
+      "file": "changelog.md",
+      "start": 3871,
+      "end": 3955,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:132"
+      ],
+      "text": "Contributors are no longer thanked twice under their git name and their forge login.",
+      "by": "model"
+    },
+    {
+      "file": "changelog.md",
+      "start": 3956,
+      "end": 4083,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:132"
+      ],
+      "text": "The generic and security lines now appear as the last bullets in the Fixed section of the changelog instead of loose sentences.",
+      "by": "model"
+    },
+    {
+      "file": "changelog.md",
+      "start": 4086,
+      "end": 4133,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:100"
+      ],
+      "text": "Keep the justshipped bin when publishing to npm",
+      "by": "model"
+    },
+    {
+      "file": "changelog.md",
+      "start": 4137,
+      "end": 4290,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:100"
+      ],
+      "text": "The published npm package now keeps its justshipped command, so running it with npx works. npm 11 had been dropping the command entry when you published.",
+      "by": "rule"
+    },
+    {
+      "file": "post.md",
+      "start": 22,
+      "end": 150,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:147",
+        "pr:github:148",
+        "pr:github:144",
+        "pr:github:137"
+      ],
+      "text": "This release adds multi-language output, new checks on what the tool writes, roundups, and a local MCP server for coding agents.",
+      "by": "model"
+    },
+    {
+      "file": "post.md",
+      "start": 151,
+      "end": 210,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:142",
+        "pr:github:138",
+        "pr:github:134",
+        "pr:github:132",
+        "pr:github:100"
+      ],
+      "text": "It also adds two store targets and fixes a few rough edges.",
+      "by": "model"
+    },
+    {
+      "file": "post.md",
+      "start": 237,
+      "end": 344,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:147",
+        "pr:github:148",
+        "pr:github:146",
+        "pr:github:144",
+        "pr:github:139",
+        "pr:github:137",
+        "pr:github:142",
+        "pr:github:141",
+        "pr:github:138",
+        "pr:github:136",
+        "pr:github:135",
+        "pr:github:134",
+        "pr:github:132"
+      ],
+      "text": "Every language you list in the output languages setting now gets its own release files, not only the first.",
+      "by": "rule"
+    },
+    {
+      "file": "post.md",
+      "start": 345,
+      "end": 386,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:147"
+      ],
+      "text": "The first language keeps the usual paths.",
+      "by": "model"
+    },
+    {
+      "file": "post.md",
+      "start": 387,
+      "end": 439,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:147"
+      ],
+      "text": "Each other language gets a folder named for its tag.",
+      "by": "model"
+    },
+    {
+      "file": "post.md",
+      "start": 440,
+      "end": 525,
+      "status": "unsupported",
+      "reason": "The visible change text does not show that translations are checked against voice rules.",
+      "changeIds": [],
+      "text": "Translations are checked against your voice rules, and the release record lists them.",
+      "by": "model"
+    },
+    {
+      "file": "post.md",
+      "start": 565,
+      "end": 642,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:148"
+      ],
+      "text": "The tool now checks each sentence it writes against the changes it came from.",
+      "by": "model"
+    },
+    {
+      "file": "post.md",
+      "start": 643,
+      "end": 737,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:147",
+        "pr:github:148",
+        "pr:github:146",
+        "pr:github:144",
+        "pr:github:139",
+        "pr:github:137",
+        "pr:github:142",
+        "pr:github:141",
+        "pr:github:138",
+        "pr:github:136",
+        "pr:github:135",
+        "pr:github:134",
+        "pr:github:132"
+      ],
+      "text": "It flags numbers, claim words like \"faster\" or \"every\", and quoted names that no change backs.",
+      "by": "rule"
+    },
+    {
+      "file": "post.md",
+      "start": 738,
+      "end": 759,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:148"
+      ],
+      "text": "You review the flags.",
+      "by": "model"
+    },
+    {
+      "file": "post.md",
+      "start": 760,
+      "end": 792,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:148"
+      ],
+      "text": "Nothing is blocked or rewritten.",
+      "by": "model"
+    },
+    {
+      "file": "post.md",
+      "start": 793,
+      "end": 849,
+      "status": "unsupported",
+      "reason": "The visible change text does not show that the optional model check is skipped when AI is turned off.",
+      "changeIds": [],
+      "text": "An optional model check is skipped when you turn AI off.",
+      "by": "model"
+    },
+    {
+      "file": "post.md",
+      "start": 903,
+      "end": 976,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:146"
+      ],
+      "text": "You can now add short vertical or square MP4 clips to the release bundle.",
+      "by": "model"
+    },
+    {
+      "file": "post.md",
+      "start": 977,
+      "end": 1063,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:146"
+      ],
+      "text": "They are made locally from your release frames and screenshots, using your own ffmpeg.",
+      "by": "model"
+    },
+    {
+      "file": "post.md",
+      "start": 1064,
+      "end": 1094,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:146"
+      ],
+      "text": "The feature is off by default.",
+      "by": "model"
+    },
+    {
+      "file": "post.md",
+      "start": 1095,
+      "end": 1142,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:146"
+      ],
+      "text": "Turn it on in the video settings under outputs.",
+      "by": "model"
+    },
+    {
+      "file": "post.md",
+      "start": 1179,
+      "end": 1298,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:144"
+      ],
+      "text": "The new roundup command (justshipped roundup) builds a post, social posts, an email and images from your past releases.",
+      "by": "model"
+    },
+    {
+      "file": "post.md",
+      "start": 1299,
+      "end": 1340,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:144"
+      ],
+      "text": "Pick a month, a quarter, or a date range.",
+      "by": "model"
+    },
+    {
+      "file": "post.md",
+      "start": 1341,
+      "end": 1412,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:144",
+        "pr:github:141"
+      ],
+      "text": "It uses your reviewed bundles and keeps your edits when you regenerate.",
+      "by": "model"
+    },
+    {
+      "file": "post.md",
+      "start": 1413,
+      "end": 1468,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:144"
+      ],
+      "text": "It leaves out security, embargoed and excluded changes.",
+      "by": "model"
+    },
+    {
+      "file": "post.md",
+      "start": 1507,
+      "end": 1574,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:139"
+      ],
+      "text": "A voice profile is a short Markdown file of notes on how you write.",
+      "by": "model"
+    },
+    {
+      "file": "post.md",
+      "start": 1575,
+      "end": 1627,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:139"
+      ],
+      "text": "Set its location in the profile setting under voice.",
+      "by": "model"
+    },
+    {
+      "file": "post.md",
+      "start": 1628,
+      "end": 1671,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:139"
+      ],
+      "text": "By default it sits beside your config file.",
+      "by": "model"
+    },
+    {
+      "file": "post.md",
+      "start": 1672,
+      "end": 1729,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:139"
+      ],
+      "text": "When a model writes, the profile is added to its prompts.",
+      "by": "model"
+    },
+    {
+      "file": "post.md",
+      "start": 1730,
+      "end": 1773,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:139"
+      ],
+      "text": "Nothing is learned or saved unless you ask.",
+      "by": "model"
+    },
+    {
+      "file": "post.md",
+      "start": 1816,
+      "end": 1880,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:137"
+      ],
+      "text": "The new mcp command (justshipped mcp) starts a local MCP server.",
+      "by": "model"
+    },
+    {
+      "file": "post.md",
+      "start": 1881,
+      "end": 1910,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:137"
+      ],
+      "text": "A coding agent can use it to:",
+      "by": "model"
+    },
+    {
+      "file": "post.md",
+      "start": 1914,
+      "end": 1930,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:137"
+      ],
+      "text": "check your setup",
+      "by": "model"
+    },
+    {
+      "file": "post.md",
+      "start": 1933,
+      "end": 1950,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:137"
+      ],
+      "text": "generate a bundle",
+      "by": "model"
+    },
+    {
+      "file": "post.md",
+      "start": 1953,
+      "end": 1985,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:137"
+      ],
+      "text": "read and edit the bundle's files",
+      "by": "model"
+    },
+    {
+      "file": "post.md",
+      "start": 1988,
+      "end": 2001,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:137"
+      ],
+      "text": "redraw images",
+      "by": "model"
+    },
+    {
+      "file": "post.md",
+      "start": 2004,
+      "end": 2022,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:137"
+      ],
+      "text": "preview publishing",
+      "by": "model"
+    },
+    {
+      "file": "post.md",
+      "start": 2025,
+      "end": 2041,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:137"
+      ],
+      "text": "start the studio",
+      "by": "model"
+    },
+    {
+      "file": "post.md",
+      "start": 2043,
+      "end": 2068,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:137"
+      ],
+      "text": "The agent cannot publish.",
+      "by": "model"
+    },
+    {
+      "file": "post.md",
+      "start": 2069,
+      "end": 2133,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:137"
+      ],
+      "text": "That stays your step, in the studio or with the publish command.",
+      "by": "model"
+    },
+    {
+      "file": "post.md",
+      "start": 2177,
+      "end": 2279,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:141"
+      ],
+      "text": "There is now an agent skill that teaches Claude Code and Codex a review-first way to run Just Shipped.",
+      "by": "model"
+    },
+    {
+      "file": "post.md",
+      "start": 2280,
+      "end": 2341,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:141"
+      ],
+      "text": "A new option on the init command writes it into your project.",
+      "by": "model"
+    },
+    {
+      "file": "post.md",
+      "start": 2342,
+      "end": 2420,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:147",
+        "pr:github:148",
+        "pr:github:146",
+        "pr:github:144",
+        "pr:github:139",
+        "pr:github:137",
+        "pr:github:142",
+        "pr:github:141",
+        "pr:github:138",
+        "pr:github:136",
+        "pr:github:135",
+        "pr:github:134"
+      ],
+      "text": "The skill stops after showing the publish plan and never publishes on its own.",
+      "by": "rule"
+    },
+    {
+      "file": "post.md",
+      "start": 2464,
+      "end": 2574,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:142"
+      ],
+      "text": "Google Play:** The new target puts your Google Play text into the release notes of a draft release on a track.",
+      "by": "model"
+    },
+    {
+      "file": "post.md",
+      "start": 2575,
+      "end": 2631,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:147",
+        "pr:github:148",
+        "pr:github:146",
+        "pr:github:144",
+        "pr:github:139",
+        "pr:github:137",
+        "pr:github:142",
+        "pr:github:141",
+        "pr:github:138",
+        "pr:github:136",
+        "pr:github:135",
+        "pr:github:134"
+      ],
+      "text": "It changes nothing else and never rolls the release out.",
+      "by": "rule"
+    },
+    {
+      "file": "post.md",
+      "start": 2636,
+      "end": 2767,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:138"
+      ],
+      "text": "App Store:** The new target writes your App Store text into App Store Connect as the What's New text of the version being prepared.",
+      "by": "model"
+    },
+    {
+      "file": "post.md",
+      "start": 2768,
+      "end": 2820,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:138"
+      ],
+      "text": "It only edits versions that have not been submitted.",
+      "by": "model"
+    },
+    {
+      "file": "post.md",
+      "start": 2821,
+      "end": 2849,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:138"
+      ],
+      "text": "You still submit for review.",
+      "by": "model"
+    },
+    {
+      "file": "post.md",
+      "start": 2851,
+      "end": 2901,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:142",
+        "pr:github:138"
+      ],
+      "text": "Both handle one language for now, the one you set.",
+      "by": "model"
+    },
+    {
+      "file": "post.md",
+      "start": 2924,
+      "end": 2963,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:136"
+      ],
+      "text": "Picture backdrops on the bundle branch.",
+      "by": "model"
+    },
+    {
+      "file": "post.md",
+      "start": 2963,
+      "end": 3045,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:136"
+      ],
+      "text": "** The branch now carries the pictures behind the words as well as the text files.",
+      "by": "model"
+    },
+    {
+      "file": "post.md",
+      "start": 3046,
+      "end": 3129,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:136"
+      ],
+      "text": "The preview and ship commands restore them and redraw each image with its backdrop.",
+      "by": "model"
+    },
+    {
+      "file": "post.md",
+      "start": 3130,
+      "end": 3186,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:136"
+      ],
+      "text": "Pictures over the size caps are left off with a warning.",
+      "by": "model"
+    },
+    {
+      "file": "post.md",
+      "start": 3191,
+      "end": 3227,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:147",
+        "pr:github:148",
+        "pr:github:146",
+        "pr:github:144",
+        "pr:github:139",
+        "pr:github:137",
+        "pr:github:142",
+        "pr:github:141",
+        "pr:github:138",
+        "pr:github:136",
+        "pr:github:135",
+        "pr:github:134",
+        "pr:github:132"
+      ],
+      "text": "\"Regenerate all\" remakes images too.",
+      "by": "rule"
+    },
+    {
+      "file": "post.md",
+      "start": 3227,
+      "end": 3378,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:147",
+        "pr:github:148",
+        "pr:github:146",
+        "pr:github:144",
+        "pr:github:139",
+        "pr:github:137",
+        "pr:github:142",
+        "pr:github:141",
+        "pr:github:138",
+        "pr:github:136",
+        "pr:github:135",
+        "pr:github:134",
+        "pr:github:132"
+      ],
+      "text": "** In the studio, \"Regenerate all\" (**Rewrite with these choices**) now redraws the images as well as the text, the same way the generate command does.",
+      "by": "rule"
+    },
+    {
+      "file": "post.md",
+      "start": 3379,
+      "end": 3408,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:135"
+      ],
+      "text": "It asks you to confirm first.",
+      "by": "model"
+    },
+    {
+      "file": "post.md",
+      "start": 3409,
+      "end": 3483,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:135"
+      ],
+      "text": "It also notes that new pictures may cost money when an image model is set.",
+      "by": "model"
+    },
+    {
+      "file": "post.md",
+      "start": 3484,
+      "end": 3508,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:135"
+      ],
+      "text": "Your own edits are kept.",
+      "by": "model"
+    },
+    {
+      "file": "post.md",
+      "start": 3524,
+      "end": 3546,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:134"
+      ],
+      "text": "Codex runs stay clean.",
+      "by": "model"
+    },
+    {
+      "file": "post.md",
+      "start": 3546,
+      "end": 3664,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:134"
+      ],
+      "text": "** The codex provider no longer loads your global Codex AGENTS.md file, history or memories into release-writing runs.",
+      "by": "model"
+    },
+    {
+      "file": "post.md",
+      "start": 3665,
+      "end": 3745,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:134"
+      ],
+      "text": "Each run uses a private temporary Codex home that only links to your login file.",
+      "by": "model"
+    },
+    {
+      "file": "post.md",
+      "start": 3746,
+      "end": 3824,
+      "status": "unsupported",
+      "reason": "The exact login error wording is not shown in the visible change text.",
+      "changeIds": [],
+      "text": "If no login file is found, the error now tells you to log in with Codex first.",
+      "by": "model"
+    },
+    {
+      "file": "post.md",
+      "start": 3829,
+      "end": 3859,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:132"
+      ],
+      "text": "Contributors are thanked once.",
+      "by": "model"
+    },
+    {
+      "file": "post.md",
+      "start": 3859,
+      "end": 3941,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:132"
+      ],
+      "text": "** People are no longer thanked twice, under their git name and their forge login.",
+      "by": "model"
+    },
+    {
+      "file": "post.md",
+      "start": 3942,
+      "end": 4066,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:132"
+      ],
+      "text": "The generic and security lines now appear as the last bullets in the Fixed section of the changelog, not as loose sentences.",
+      "by": "model"
+    },
+    {
+      "file": "post.md",
+      "start": 4071,
+      "end": 4093,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:100"
+      ],
+      "text": "npm keeps the command.",
+      "by": "model"
+    },
+    {
+      "file": "post.md",
+      "start": 4093,
+      "end": 4231,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:100"
+      ],
+      "text": "** The published package now keeps its command entry, so running it with npx works. npm 11 had been dropping the entry when you published.",
+      "by": "rule"
+    },
+    {
+      "file": "post.md",
+      "start": 4274,
+      "end": 4326,
+      "status": "unsupported",
+      "reason": "The project URL does not appear in any change text.",
+      "changeIds": [],
+      "text": "Full project: https://github.com/cwaits6/justshipped",
+      "by": "model"
+    }
+  ]
 }

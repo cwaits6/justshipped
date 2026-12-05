@@ -1,8 +1,8 @@
 {
   "template": "feature-card",
   "fields": {
-    "title": "Short video clips from your release images",
-    "summary": "Make vertical or square MP4s on your own machine with ffmpeg. Off by default.",
+    "title": "Release files in every language",
+    "summary": "Each language you list now gets its own files, not only the first.",
     "version": "0.1.1",
     "app": "Just Shipped",
     "variant": "poster",
@@ -16,35 +16,35 @@
     {
       "template": "feature-card",
       "fields": {
-        "title": "Short video clips from your release images",
-        "summary": "Make vertical or square MP4s on your own machine with ffmpeg. Off by default.",
+        "title": "Release files in every language",
+        "summary": "Each language you list now gets its own files, not only the first.",
         "version": "0.1.1",
         "app": "Just Shipped",
         "variant": "poster",
         "emphasis": "bold"
       },
-      "itemId": "item:pr:github:146"
+      "itemId": "item:pr:github:147"
     },
     {
       "template": "release-summary",
       "fields": {
         "title": "Just Shipped 0.1.1",
-        "summary": "Release files in every language, plus monthly and quarterly roundups.",
+        "summary": "Roundups, clips, a local MCP server and more languages.",
         "version": "0.1.1",
         "app": "Just Shipped",
-        "item1": "Outputs in every language",
-        "item2": "Short video clips from release images",
-        "item3": "Monthly and quarterly roundups",
+        "item1": "Monthly and quarterly roundups",
+        "item2": "Outputs per language",
+        "item3": "Flag sentences no change supports",
         "variant": "cards",
         "emphasis": "quiet"
       },
-      "itemId": "item:pr:github:147"
+      "itemId": "item:pr:github:144"
     },
     {
       "template": "feature-card",
       "fields": {
-        "title": "Monthly and quarterly roundups",
-        "summary": "Build a post, social text and email from your past reviewed releases.",
+        "title": "Roundups for any month or quarter",
+        "summary": "Build a post, social posts, an email and images from your past releases.",
         "version": "0.1.1",
         "app": "Just Shipped",
         "variant": "panel",
