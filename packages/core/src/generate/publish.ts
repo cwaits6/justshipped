@@ -5,6 +5,8 @@ import { readBundle, safeJoin } from "../bundle";
 import { looksLikeSecret } from "../bundle/secrets";
 import { ConfigError } from "../config";
 import { type LoadPlugin, resolvePluginEntry } from "../plugins/resolve";
+import { isRoundupFolder, readRoundup } from "../roundup/manifest";
+import { refuseReleaseTarget, withRoundupAsRelease } from "../roundup/publish";
 import { TargetError } from "./errors";
 
 export const PUBLISHED_JSON = "published.json";
@@ -69,8 +71,11 @@ interface PublishedFile {
  * of making it again; an `existing` the config sets wins, key by key.
  */
 export async function publishTargets(options: PublishTargetsOptions): Promise<TargetOutcome[]> {
-  const { config, configFile, ctx, dir } = options;
-  await readBundle(dir);
+  const { config, configFile, dir } = options;
+  // A roundup is checked here and handed to its targets as a release-shaped copy.
+  const roundup = await isRoundupFolder(dir);
+  if (roundup) await readRoundup(dir);
+  else await readBundle(dir);
   const entries = new Map<string, Config["targets"][number]>();
   for (const [index, entry] of config.targets.entries()) {
     const id = entry.id ?? entry.plugin;
@@ -102,6 +107,7 @@ export async function publishTargets(options: PublishTargetsOptions): Promise<Ta
       where: `targets (${id})`,
     });
     const { plugin } = resolved;
+    if (roundup) refuseReleaseTarget(id, plugin.id);
     const settings: Record<string, unknown> = {
       ...options.defaults?.[id],
       ...resolved.settings,
@@ -126,6 +132,17 @@ export async function publishTargets(options: PublishTargetsOptions): Promise<Ta
     runs.push({ id, plugin, settings: parsed.data });
   }
 
+  if (roundup) return withRoundupAsRelease(dir, (staged) => runTargets(options, runs, staged));
+  return runTargets(options, runs, dir);
+}
+
+/** Runs each target on `handleDir`; `published.json` is written in the bundle's own folder. */
+async function runTargets(
+  options: PublishTargetsOptions,
+  runs: readonly { id: string; plugin: TargetPlugin; settings: unknown }[],
+  handleDir: string,
+): Promise<TargetOutcome[]> {
+  const { ctx, dir } = options;
   const outcomes: TargetOutcome[] = [];
   for (const { id, plugin, settings } of runs) {
     try {
@@ -133,11 +150,11 @@ export async function publishTargets(options: PublishTargetsOptions): Promise<Ta
         outcomes.push({
           id,
           plugin: plugin.id,
-          plan: await plugin.plan(ctx, { dir }, settings as never),
+          plan: await plugin.plan(ctx, { dir: handleDir }, settings as never),
         });
         continue;
       }
-      const result = await plugin.publish(ctx, { dir }, settings as never);
+      const result = await plugin.publish(ctx, { dir: handleDir }, settings as never);
       const { links, ids } = withoutSecrets(result);
       const dropped =
         result.links.length -

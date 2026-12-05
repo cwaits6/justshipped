@@ -9,6 +9,7 @@ import {
   ExecRequest,
   ExecResponse,
   ReleaseBundle,
+  RoundupBundle,
   WebhookPayload,
   WhatsNew,
 } from "../packages/sdk/src/index";
@@ -17,6 +18,7 @@ const outDir = join(import.meta.dir, "../packages/sdk/schemas");
 const schemas: Record<string, z.ZodType> = {
   "config.schema.json": Config,
   "release.schema.json": ReleaseBundle,
+  "roundup.schema.json": RoundupBundle,
   "exec-request.schema.json": ExecRequest,
   "exec-response.schema.json": ExecResponse,
   "whats-new.schema.json": WhatsNew,

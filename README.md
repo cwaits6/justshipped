@@ -82,6 +82,7 @@ A run with no config writes `release.json` and `changelog.md`; the rest is turne
 | `justshipped studio` | Refine a bundle in a local web app |
 | `justshipped mcp` | Let a coding agent (Claude Code, Codex, Cursor) generate, read and refine bundles over MCP; it cannot publish |
 | `justshipped render [bundle]` | Draw a bundle's images again from their sidecars |
+| `justshipped roundup --month <YYYY-MM>` | Combine a month's (or `--quarter`'s, or `--from`/`--to`'s) releases into one kit of posts and images |
 | `justshipped preview` | In CI, on a release pull request: bundle branch and preview comment |
 | `justshipped ship` | In CI, when the release is published: Release body, zip, drafts |
 | `justshipped publish [bundle]` | Send a bundle to its targets, drafts only |

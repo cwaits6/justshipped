@@ -107,6 +107,34 @@ Templates cannot import modules, and a render never loads anything from the netw
 
 Screenshots of your running app are optional: they come from a separate renderer that needs a browser (Playwright), configured under `outputs.screenshots`. Nothing else depends on it.
 
+## Roundups
+
+A roundup combines the releases of a month, a quarter or any range into one kit: "What's new in Pebble this quarter".
+
+```sh
+justshipped roundup --month 2026-11            # releases/roundups/2026-11/
+justshipped roundup --quarter 2026-q4          # releases/roundups/2026-q4/
+justshipped roundup --from 2026-11-03 --to 2026-11-20 --name fall-launch
+```
+
+It reads the release bundles already in the bundle folder, never the forges: a release is in the period when its bundle was made (`generatedAt`) on one of its days. Pre-release bundles are left out, as are other apps'. What it reads is the reviewed result: each release's items, and its changelog as it is on disk, your edits included. An item grouped from a security, embargoed or excluded change is never listed, and the generic and security lines are taken out of the notes. A change you excluded in a release (in the studio, "Don't mention it") stays out even if that release was not made again since. The labels each change was stored with in its bundle are checked again against your current config's embargo and security label names, so a label name you set in the config after the release still hides the change; that release's notes are then left out, with a warning.
+
+A roundup does not collect anything again, so a label added on the forge after a release was made is not seen. To keep a change out after the fact, exclude it in that release (or generate that release again so it picks up the label), then make the roundup again.
+
+With a model, one call picks and ranks up to eight items across the releases and writes every piece from them, in your voice and voice profile; a piece the checker refuses is sent back as in a release. With rules only (`--no-ai`), the roundup lists the top items by importance, newest release first, and every piece has a rules-only version, the post included.
+
+| File | Turned on by | What |
+| --- | --- | --- |
+| `roundup.json` | always | The releases read (version, date and a hash of each `release.json`), the items listed, the model and tokens, your edits, and a hash of each generated file. Schema: `roundup.schema.json`. |
+| `post.md` | `outputs.post.enabled` | The roundup post. |
+| `social/<channel>.md` | `outputs.social.channels` | One post per channel, within its limit. |
+| `email.md` | `outputs.email` | The newsletter snippet. |
+| `images/...` | `outputs.images.enabled` | One image per piece, as for a release, drawn from `release-summary` unless `outputs.social.image_templates` names a template. |
+
+Your edits are kept when the roundup is made again, as in a release bundle, and `--fresh` discards them. `--dry-run` writes nothing.
+
+`justshipped publish releases/roundups/2026-11 --to <id>` sends a roundup to scheduler (as drafts), folder, zip and webhook targets. They are handed a copy shaped like a release bundle: its `release.json` has version `roundup-<name>`, the roundup's items and no changes, beside a `changelog.md` listing the items and the roundup's own files. `published.json` stays in the roundup's folder, so publishing again updates the drafts. Targets that publish a release (GitHub, GitLab and Gitea Releases, the pull request, the App Store and Google Play) refuse a roundup. The studio does not show roundups yet, and pictures behind the words are not made for them.
+
 ## Languages
 
 A bundle is written in every language `outputs.languages` lists. The first language is written as described above, at the plain paths. Each other one gets the same files under a folder named for it:

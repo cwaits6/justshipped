@@ -11,6 +11,7 @@ import { mcpCommand } from "./mcp";
 import { pluginsCommand } from "./plugins";
 import { publishCommand } from "./publish";
 import { renderCommand } from "./render";
+import { roundupCommand } from "./roundup";
 import { studioCommand } from "./studio";
 import { type ColorEnv, style } from "./style";
 import { voiceCommand } from "./voice";
@@ -25,6 +26,7 @@ const COMMANDS = [
   ["brand", "Find the app's logo, colors and fonts in the repo"],
   ["generate [range]", "Collect, classify, and write a release bundle"],
   ["render [bundle]", "Re-render images from their sidecars"],
+  ["roundup", "Combine a month or quarter of releases into one kit"],
   ["studio", "Open the local web app to refine a bundle"],
   ["mcp", "Let a coding agent drive Just Shipped over MCP (stdio)"],
   ["preview", "Show a release PR its notes: bundle branch and comment"],
@@ -40,6 +42,7 @@ const BUILT: Partial<
 > = {
   generate: generateCommand,
   render: renderCommand,
+  roundup: roundupCommand,
   studio: studioCommand,
   mcp: mcpCommand,
   preview: previewCommand,
