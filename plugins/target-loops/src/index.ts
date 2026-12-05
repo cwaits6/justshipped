@@ -1,0 +1,269 @@
+// SPDX-License-Identifier: Apache-2.0
+import { EmailAddress, HeaderText, readNewsletter } from "@justshipped/core/newsletter";
+import { type Ctx, defineTargetPlugin, EnvVarName } from "@justshipped/sdk";
+import { z } from "zod";
+import { markdownToLmx } from "./lmx";
+
+export { escapeLmx, markdownToLmx } from "./lmx";
+
+/** Loops' API. Fixed: the API key only ever goes here. */
+export const LOOPS_API = "https://app.loops.so";
+/** The API's path. */
+export const API_PATH = "/api/v1";
+/** The status of a campaign that has not been sent or scheduled. */
+export const DRAFT_STATUS = "Draft";
+
+/** A Loops id, which goes into a URL path: letters, digits, `_` and `-` only. */
+const LoopsId = z.string().regex(/^[A-Za-z0-9_-]{1,64}$/, "must be a Loops id");
+
+const LoopsSettings = z.object({
+  /** Name of the env var holding the Loops API key. */
+  api_key_env: EnvVarName.default("LOOPS_API_KEY"),
+  /** The mailing list the campaign goes to. Unset: chosen in Loops before sending. */
+  mailing_list_id: LoopsId.optional(),
+  /** The sender's name. Unset: left as Loops has it. */
+  from_name: HeaderText.optional(),
+  /** The sender's address before the `@`; Loops adds the team's sending domain. */
+  from_email: z
+    .string()
+    .regex(/^[A-Za-z0-9._+-]{1,64}$/, "must be the part of the address before the @")
+    .optional(),
+  /** Where replies go. */
+  reply_to: EmailAddress.optional(),
+  /** The subject. Unset: the snippet's title, else the app and version. */
+  subject: HeaderText.optional(),
+  /** `campaign`: the id of the draft an earlier run made, which a re-run updates. */
+  existing: z.record(z.string(), LoopsId).default({}),
+});
+type Settings = z.infer<typeof LoopsSettings>;
+
+const Created = z.object({
+  id: LoopsId,
+  status: z.string(),
+  url: z.string().nullish(),
+  emailMessageId: LoopsId,
+  emailMessageContentRevisionId: z.string().nullish(),
+});
+const Campaign = z.object({
+  id: LoopsId,
+  status: z.string(),
+  url: z.string().nullish(),
+  emailMessageId: LoopsId.nullish(),
+});
+const EmailMessage = z.object({ id: LoopsId, contentRevisionId: z.string().nullish() });
+
+/**
+ * The only campaign body this target sends: a name, and the mailing list when set. Nothing
+ * that sends or schedules (`scheduling`) is ever added here.
+ */
+export function campaignBody(subject: string, settings: Settings) {
+  return {
+    name: subject,
+    ...(settings.mailing_list_id === undefined ? {} : { mailingListId: settings.mailing_list_id }),
+  };
+}
+
+/** The email message's fields and body. The preview (test-send) endpoint is never called. */
+export function messageBody(
+  subject: string,
+  lmx: string,
+  revision: string | null | undefined,
+  settings: Settings,
+) {
+  return {
+    ...(revision ? { expectedRevisionId: revision } : {}),
+    subject,
+    ...(settings.from_name === undefined ? {} : { fromName: settings.from_name }),
+    ...(settings.from_email === undefined ? {} : { fromEmail: settings.from_email }),
+    ...(settings.reply_to === undefined ? {} : { replyToEmail: settings.reply_to }),
+    lmx,
+  };
+}
+
+/**
+ * Saves the bundle's newsletter snippet (`email.md`) as a draft campaign in Loops, through its
+ * content API. It never sends, schedules or test-sends a campaign, and never changes one that
+ * is no longer a draft: a person sends it in Loops.
+ */
+export function createLoopsTarget() {
+  return defineTargetPlugin({
+    id: "loops",
+    kind: "target",
+    version: "0.0.0",
+    capabilities: { drafts: true, approval: false, media: "none", channels: [] },
+    settings: LoopsSettings,
+    async plan(ctx, handle, settings) {
+      const email = await readNewsletter(handle.dir);
+      const subject = settings.subject ?? email.subject;
+      const existing = settings.existing.campaign;
+      const actions = [
+        existing === undefined
+          ? `create a draft campaign "${subject}"`
+          : `update draft campaign ${existing} ("${subject}"), unless it is no longer a draft`,
+      ];
+      if (email.image !== undefined) {
+        actions.push("Loops takes only images it hosts: the campaign gets no header image");
+      }
+      if (!ctx.env(settings.api_key_env)) {
+        actions.push(`set the ${settings.api_key_env} environment variable before publishing`);
+      }
+      return { summary: "Save the newsletter as a draft campaign in Loops", actions };
+    },
+    async publish(ctx, handle, settings) {
+      const email = await readNewsletter(handle.dir);
+      const key = ctx.env(settings.api_key_env);
+      if (!key) throw new Error(`Loops: set the ${settings.api_key_env} environment variable`);
+      const api: Api = { ctx, key };
+      const subject = settings.subject ?? email.subject;
+      const lmx = markdownToLmx(email.markdown, { dropTitle: true });
+      if (lmx === "") throw new Error("The bundle's newsletter snippet has nothing Loops can show");
+
+      let campaign: { id: string; url?: string | null | undefined } | undefined;
+      let message: string | undefined;
+      let revision: string | null | undefined;
+      const existing = settings.existing.campaign;
+      if (existing !== undefined) {
+        const answer = await call(api, "GET", `/campaigns/${existing}`, undefined, {
+          missing: true,
+        });
+        if (answer === MISSING) {
+          ctx.logger.warn(`loops: campaign ${existing} is gone, so a new draft is made`);
+        } else {
+          const current = parse(Campaign, answer, "the campaign");
+          if (current.status !== DRAFT_STATUS) {
+            // A person sent or scheduled it: it is theirs now, and is left as it is.
+            ctx.logger.warn(
+              `loops: campaign ${existing} is ${current.status}, no longer a draft, so it was left as it is. Remove existing.campaign (or published.json's entry) to make a new draft.`,
+            );
+            return { links: [link(existing, current.url)], ids: { campaign: existing } };
+          }
+          if (!current.emailMessageId) throw new Error("Loops sent a campaign with no email");
+          const read = parse(
+            EmailMessage,
+            await call(api, "GET", `/email-messages/${current.emailMessageId}`),
+            "the email message",
+          );
+          campaign = current;
+          message = read.id;
+          revision = read.contentRevisionId;
+        }
+      }
+      if (email.image !== undefined) {
+        ctx.logger.warn(
+          "loops: Loops takes only images it hosts, so the campaign has no header image",
+        );
+      }
+
+      if (campaign === undefined) {
+        const created = parse(
+          Created,
+          await call(api, "POST", "/campaigns", campaignBody(subject, settings)),
+          "the new campaign",
+        );
+        if (created.status !== DRAFT_STATUS) {
+          throw new Error(
+            `Loops made campaign ${created.id} as ${created.status}, not as a draft: check it in Loops`,
+          );
+        }
+        campaign = created;
+        message = created.emailMessageId;
+        revision = created.emailMessageContentRevisionId;
+      }
+      parse(
+        EmailMessage,
+        await call(
+          api,
+          "POST",
+          `/email-messages/${message as string}`,
+          messageBody(subject, lmx, revision, settings),
+        ),
+        "the saved email message",
+      );
+      ctx.logger.info(
+        `loops: ${existing !== undefined && campaign.id === existing ? "updated" : "created"} draft campaign ${campaign.id}`,
+      );
+      return { links: [link(campaign.id, campaign.url)], ids: { campaign: campaign.id } };
+    },
+  });
+}
+
+export const loopsTarget = createLoopsTarget();
+
+/** The campaign's page in Loops: the address Loops gave when it is on Loops, else made from the id. */
+function link(id: string, url: string | null | undefined) {
+  if (url) {
+    try {
+      const parsed = new URL(url);
+      if (parsed.origin === LOOPS_API && !parsed.search && !parsed.hash) {
+        return { label: "Loops draft campaign", url: `${LOOPS_API}${parsed.pathname}` };
+      }
+    } catch {
+      // Not an address: made from the id below.
+    }
+  }
+  return { label: "Loops draft campaign", url: `${LOOPS_API}/campaigns/${id}` };
+}
+
+interface Api {
+  ctx: Ctx;
+  key: string;
+}
+
+const MISSING = Symbol("missing");
+
+const HINTS: Record<number, string> = {
+  400: ": Loops refused the request; check mailing_list_id and that a sending domain is set up",
+  401: ": check the API key, and that the content API is on for the team",
+  404: ": check mailing_list_id",
+  409: ": the campaign is no longer a draft, or was edited in Loops meanwhile; run again",
+  413: ": the newsletter is too long for Loops",
+  422: ": Loops could not read the email body",
+  429: ": Loops is limiting requests; run again later",
+};
+
+/**
+ * One request to Loops' API. The key goes only to Loops, a redirect fails, and an error names
+ * the method, path and status: never the key or the response body.
+ */
+async function call(
+  api: Api,
+  method: "GET" | "POST",
+  path: string,
+  body?: object,
+  options: { missing?: boolean } = {},
+): Promise<unknown> {
+  const url = new URL(`${API_PATH}${path}`, LOOPS_API);
+  const headers: Record<string, string> = {
+    Authorization: `Bearer ${api.key}`,
+    Accept: "application/json",
+  };
+  const init: RequestInit = { method, headers, redirect: "error", signal: api.ctx.signal };
+  if (body !== undefined) {
+    headers["Content-Type"] = "application/json";
+    init.body = JSON.stringify(body);
+  }
+  let response: Response;
+  try {
+    response = await api.ctx.fetch(url, init);
+  } catch (error) {
+    if (api.ctx.signal.aborted) throw error;
+    throw new Error(`Loops ${method} ${url.pathname} could not be sent`);
+  }
+  if (options.missing && response.status === 404) return MISSING;
+  if (!response.ok) {
+    throw new Error(
+      `Loops ${method} ${url.pathname} answered ${response.status}${HINTS[response.status] ?? ""}`,
+    );
+  }
+  try {
+    return await response.json();
+  } catch {
+    throw new Error(`Loops ${method} ${url.pathname} sent a body that is not JSON`);
+  }
+}
+
+function parse<T>(schema: z.ZodType<T>, value: unknown, what: string): T {
+  const result = schema.safeParse(value);
+  if (!result.success) throw new Error(`Loops sent ${what} in a shape not expected`);
+  return result.data;
+}

@@ -40,6 +40,8 @@ The [`wordpress`](#wordpress) target is held to the same blog-draft test: it fai
 
 The [`devto`](#devto) target only saves an **unpublished** article. Its contract test fails on any article sent without `published: false`, on Markdown that starts a front matter block (which dev.to would read, and which could publish it), on a `published_at`, series or organization field, on any query but paging the account's article list, and on any request but listing the account's articles, creating an article and updating one.
 
+The email targets, [`resend`](#resend), [`mailchimp`](#mailchimp) and [`loops`](#loops), only save a **draft** campaign or broadcast. A person sends it. Their contract test fails on any request but the few each one needs (reading the draft, creating it, writing its content), on any query, on any `status`, `send`, `scheduled_at`, `scheduling`, `schedule_time` or test-recipient field, on a Mailchimp campaign of any type but `regular`, and on any request to another address. So Resend's send endpoint, Mailchimp's send, schedule and test actions, and Loops' preview (test) and campaign update endpoints all fail it.
+
 ## Files for the team stay private
 
 Files under `internal/` (the [support memo](outputs.md#versions-for-each-audience)) are never handed to a target, so no target can send them: each one gets a copy of the bundle without that folder, and a `release.json` that no longer names it. The `folder` and `zip` targets take it only with `include_internal: true`. A contract test runs every target in the repository against a bundle with a memo and fails if any is handed, sends or writes a word of it.
@@ -334,6 +336,91 @@ targets:
   - plugin: devto
     tags: [release, changelog]
     canonical_url: https://pebble.example.com/blog/pebble-1-2-0
+```
+
+## Email targets
+
+[`resend`](#resend), [`mailchimp`](#mailchimp) and [`loops`](#loops) save the bundle's newsletter snippet (`email.md`, from the [email output](outputs.md)) as a **draft** in an email tool. A person reviews and sends it there; these targets never send, schedule or send a test of one. Only the first language's snippet is sent, and nothing under `internal/`.
+
+The same rules hold for all three:
+
+- The subject is the `subject` setting, else the snippet's leading `#` heading, else the bundle's title for it, else the app and version (`Pebble 1.2.0`).
+- The body is the snippet's Markdown made into HTML the same way as for [`ghost`](#ghost): raw HTML dropped, links only `http`, `https` and `mailto`, images only `https`. A plain-text part is made from the same Markdown. Text that the tool would read as a personalization tag (`{{{contact.*}}}` in Resend, `*|TAG|*` in Mailchimp, `{contact.*}` in Loops) is written so that it shows the same but fills nothing.
+- The header image is linked, never uploaded: only when `image_base_url` names the `https` address the app serves the bundle's files from (the image's bundle path is added to it). Loops takes only images it hosts, so its drafts have no header image.
+- On a re-run each one updates the draft it made (its id is in `published.json`, or set `existing`). When that draft has been sent, scheduled or is sending, it is left as it is with a warning, and nothing is written. When it is gone, a new draft is made.
+- The key is read from the `*_env` variable and sent only to the service's own API address, with redirects refused. It is never logged, written, or put in an error; errors name the method, path and status only.
+- An unsubscribe link and the sender's postal address are left to the email tool: add them there before sending if the account does not add them itself.
+
+These targets were built against each service's published API documentation and recorded responses. They have not yet been run against the live services.
+
+### `resend`
+
+Creates a draft broadcast with `POST /broadcasts` and, on a re-run, reads it (`GET /broadcasts/{id}`) and updates it with `PATCH /broadcasts/{id}` while its status is `draft`. It never sends `send` or `scheduled_at`, and never calls `POST /broadcasts/{id}/send`.
+
+| Setting | Default | What |
+| --- | --- | --- |
+| `api_key_env` | `RESEND_API_KEY` | Env var holding a Resend API key with full access |
+| `segment_id` | (required) | The segment the broadcast goes to. Resend calls audiences segments now; `audience_id` is taken as the older name for it |
+| `from` | (required) | The sender, on a domain verified in Resend: `news@pebble.example.com` or `Pebble <news@pebble.example.com>` |
+| `subject` | from the snippet | The subject |
+| `reply_to` | | Where replies go |
+| `image_base_url` | | Where the app serves the bundle's files, for the header image |
+| `existing` | from `published.json` | `broadcast`: the id of the draft an earlier run made |
+
+```yaml
+targets:
+  - plugin: resend
+    segment_id: 78261eea-8f8b-4381-83c6-79fa7120f1cf
+    from: Pebble <news@pebble.example.com>
+    image_base_url: https://pebble.example.com/releases/1.2.0
+```
+
+### `mailchimp`
+
+Creates a regular campaign with `POST /3.0/campaigns` (Mailchimp saves it with the status `save`, its draft) and sets its HTML and plain text with `PUT /3.0/campaigns/{id}/content`. On a re-run it reads the campaign (`GET /3.0/campaigns/{id}`) and, while its status is `save`, updates its settings with `PATCH /3.0/campaigns/{id}` and its content again. It never calls `/actions/send`, `/actions/schedule`, `/actions/test` or any other action.
+
+| Setting | Default | What |
+| --- | --- | --- |
+| `api_key_env` | `MAILCHIMP_API_KEY` | Env var holding a Mailchimp API key. Its data center is read from the key's suffix (`-us6`) |
+| `server` | from the key | The data center, such as `us6`, when the key has no suffix |
+| `list_id` | (required) | The audience the campaign goes to |
+| `from_name` | the audience's | The sender's name |
+| `reply_to` | the audience's | Where replies go. Mailchimp needs one before the campaign can be sent |
+| `subject` | from the snippet | The subject, also used as the campaign's title |
+| `image_base_url` | | Where the app serves the bundle's files, for the header image |
+| `existing` | from `published.json` | `campaign`: the id of the draft an earlier run made |
+
+The key is sent as HTTP Basic auth to `https://<dc>.api.mailchimp.com` only.
+
+```yaml
+targets:
+  - plugin: mailchimp
+    list_id: 57afe96172
+    from_name: Pebble
+    reply_to: news@pebble.example.com
+```
+
+### `loops`
+
+Uses Loops' content API, which its documentation marks as open alpha and which must be on for the team. It creates a draft campaign with `POST /api/v1/campaigns` (a name, and the mailing list when set, never `scheduling`), then writes the email's subject, sender and body with `POST /api/v1/email-messages/{id}`, passing the content revision Loops gave so an edit made in Loops meanwhile is not overwritten (Loops answers 409 and the run stops). On a re-run it reads the campaign (`GET /api/v1/campaigns/{id}`) and, while its status is `Draft`, reads its email (`GET /api/v1/email-messages/{id}`) and writes it again. It never calls the preview (test send) endpoint or the campaign update endpoint, which is where Loops schedules and sends.
+
+Loops takes its body as LMX, its own XML markup, not HTML. The snippet's Markdown is written as LMX tags (`H1` to `H3`, `Paragraph`, lists, `Quote`, `CodeBlock`, `Divider`, `Strong`, `Em`, `Strike`, `Code`, `Link`); raw HTML is dropped, images are written as their alt text, and braces are written as character references so no `{contact.*}` variable is filled. Whether Loops reads a character reference for a brace as a literal brace has not been checked against the live service.
+
+| Setting | Default | What |
+| --- | --- | --- |
+| `api_key_env` | `LOOPS_API_KEY` | Env var holding the Loops API key |
+| `mailing_list_id` | | The mailing list the campaign goes to. Unset: chosen in Loops. Set when the draft is created only |
+| `from_name` | Loops' | The sender's name |
+| `from_email` | Loops' | The sender's address before the `@`; Loops adds the team's sending domain |
+| `reply_to` | | Where replies go |
+| `subject` | from the snippet | The subject, also used as the campaign's name |
+| `existing` | from `published.json` | `campaign`: the id of the draft an earlier run made |
+
+```yaml
+targets:
+  - plugin: loops
+    from_name: Pebble
+    from_email: news
 ```
 
 ## Schedulers

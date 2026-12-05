@@ -18,6 +18,10 @@
       "source": "./src/outputs/blog-post.ts",
       "default": "./src/outputs/blog-post.ts"
     },
+    "./newsletter": {
+      "source": "./src/outputs/newsletter.ts",
+      "default": "./src/outputs/newsletter.ts"
+    },
     "./release-body": {
       "source": "./src/outputs/release-body.ts",
       "default": "./src/outputs/release-body.ts"

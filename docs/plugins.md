@@ -9,7 +9,7 @@ Everything that touches the outside world is a plugin. This page shows how to wr
 | **source** | Collects the changes of a release | `git`, `github`, `gitlab`, `gitea`, `linear` |
 | **model** | Talks to an AI provider | `ai-sdk` (every API provider), `claude-code`, `codex` |
 | **renderer** | Makes images | `satori` (templates); screenshots are an optional one |
-| **target** | Sends a bundle somewhere | `github-release`, `gitlab-release`, `gitea-release`, `pull-request`, `webhook`, `folder`, `zip`, `buffer`, `mixpost`, `postiz`, `publer`, `typefully`, `app-store`, `play`, `ghost`, `wordpress`, `devto` |
+| **target** | Sends a bundle somewhere | `github-release`, `gitlab-release`, `gitea-release`, `pull-request`, `webhook`, `folder`, `zip`, `buffer`, `mixpost`, `postiz`, `publer`, `typefully`, `app-store`, `play`, `ghost`, `wordpress`, `devto`, `resend`, `mailchimp`, `loops` |
 | **image** | Paints a picture behind an image's words, from a prompt | `openai`; optional, named by `outputs.images.backdrop` |
 | **video** | Makes a short clip from still frames, on this machine | `ffmpeg` (`plugins/video-ffmpeg`, needs ffmpeg installed); optional, on with `outputs.video.enabled` |
 

@@ -41,11 +41,14 @@
         "@justshipped/plugin-target-gitea-release": "workspace:*",
         "@justshipped/plugin-target-github-release": "workspace:*",
         "@justshipped/plugin-target-gitlab-release": "workspace:*",
+        "@justshipped/plugin-target-loops": "workspace:*",
+        "@justshipped/plugin-target-mailchimp": "workspace:*",
         "@justshipped/plugin-target-mixpost": "workspace:*",
         "@justshipped/plugin-target-play": "workspace:*",
         "@justshipped/plugin-target-postiz": "workspace:*",
         "@justshipped/plugin-target-publer": "workspace:*",
         "@justshipped/plugin-target-pull-request": "workspace:*",
+        "@justshipped/plugin-target-resend": "workspace:*",
         "@justshipped/plugin-target-typefully": "workspace:*",
         "@justshipped/plugin-target-webhook": "workspace:*",
         "@justshipped/plugin-target-wordpress": "workspace:*",
@@ -314,6 +317,27 @@
         "zod": "4.6.7",
       },
     },
+    "plugins/target-loops": {
+      "name": "@justshipped/plugin-target-loops",
+      "version": "0.0.0",
+      "dependencies": {
+        "@justshipped/core": "workspace:*",
+        "@justshipped/sdk": "workspace:*",
+        "zod": "4.6.7",
+      },
+      "devDependencies": {
+        "@types/mdast": "4.0.4",
+      },
+    },
+    "plugins/target-mailchimp": {
+      "name": "@justshipped/plugin-target-mailchimp",
+      "version": "0.0.0",
+      "dependencies": {
+        "@justshipped/core": "workspace:*",
+        "@justshipped/sdk": "workspace:*",
+        "zod": "4.6.7",
+      },
+    },
     "plugins/target-mixpost": {
       "name": "@justshipped/plugin-target-mixpost",
       "version": "0.0.0",
@@ -351,6 +375,15 @@
       "name": "@justshipped/plugin-target-pull-request",
       "version": "0.0.0",
       "dependencies": {
+        "@justshipped/sdk": "workspace:*",
+        "zod": "4.6.7",
+      },
+    },
+    "plugins/target-resend": {
+      "name": "@justshipped/plugin-target-resend",
+      "version": "0.0.0",
+      "dependencies": {
+        "@justshipped/core": "workspace:*",
         "@justshipped/sdk": "workspace:*",
         "zod": "4.6.7",
       },
@@ -492,6 +525,10 @@
 
     "@justshipped/plugin-target-gitlab-release": ["@justshipped/plugin-target-gitlab-release@workspace:plugins/target-gitlab-release"],
 
+    "@justshipped/plugin-target-loops": ["@justshipped/plugin-target-loops@workspace:plugins/target-loops"],
+
+    "@justshipped/plugin-target-mailchimp": ["@justshipped/plugin-target-mailchimp@workspace:plugins/target-mailchimp"],
+
     "@justshipped/plugin-target-mixpost": ["@justshipped/plugin-target-mixpost@workspace:plugins/target-mixpost"],
 
     "@justshipped/plugin-target-play": ["@justshipped/plugin-target-play@workspace:plugins/target-play"],
@@ -501,6 +538,8 @@
     "@justshipped/plugin-target-publer": ["@justshipped/plugin-target-publer@workspace:plugins/target-publer"],
 
     "@justshipped/plugin-target-pull-request": ["@justshipped/plugin-target-pull-request@workspace:plugins/target-pull-request"],
+
+    "@justshipped/plugin-target-resend": ["@justshipped/plugin-target-resend@workspace:plugins/target-resend"],
 
     "@justshipped/plugin-target-typefully": ["@justshipped/plugin-target-typefully@workspace:plugins/target-typefully"],
 

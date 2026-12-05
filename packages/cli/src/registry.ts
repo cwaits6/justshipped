@@ -22,11 +22,14 @@ import { ghostTarget } from "@justshipped/plugin-target-ghost";
 import { giteaReleaseTarget } from "@justshipped/plugin-target-gitea-release";
 import { githubReleaseTarget } from "@justshipped/plugin-target-github-release";
 import { gitlabReleaseTarget } from "@justshipped/plugin-target-gitlab-release";
+import { loopsTarget } from "@justshipped/plugin-target-loops";
+import { mailchimpTarget } from "@justshipped/plugin-target-mailchimp";
 import { mixpostTarget } from "@justshipped/plugin-target-mixpost";
 import { playTarget } from "@justshipped/plugin-target-play";
 import { postizTarget } from "@justshipped/plugin-target-postiz";
 import { publerTarget } from "@justshipped/plugin-target-publer";
 import { pullRequestTarget } from "@justshipped/plugin-target-pull-request";
+import { resendTarget } from "@justshipped/plugin-target-resend";
 import { typefullyTarget } from "@justshipped/plugin-target-typefully";
 import { webhookTarget } from "@justshipped/plugin-target-webhook";
 import { wordpressTarget } from "@justshipped/plugin-target-wordpress";
@@ -70,6 +73,9 @@ export const TARGETS: readonly TargetPlugin[] = [
   ghostTarget,
   wordpressTarget,
   devtoTarget,
+  resendTarget,
+  mailchimpTarget,
+  loopsTarget,
 ];
 /** Every first-party renderer. The first one draws the images. */
 export const RENDERERS: readonly RendererPlugin[] = [satoriRenderer, playwrightRenderer];

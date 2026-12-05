@@ -1,0 +1,7 @@
+{
+  "type": "https://mailchimp.com/developer/marketing/docs/errors/",
+  "title": "Resource Not Found",
+  "status": 404,
+  "detail": "The requested resource could not be found.",
+  "instance": "995c5cb0-3280-4a6e-808b-3b096d0bb219"
+}

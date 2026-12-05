@@ -1,0 +1,19 @@
+{
+  "name": "@justshipped/plugin-target-resend",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Target plugin that saves the release's newsletter snippet as a draft broadcast in Resend.",
+  "license": "Apache-2.0",
+  "type": "module",
+  "exports": {
+    ".": {
+      "source": "./src/index.ts",
+      "default": "./src/index.ts"
+    }
+  },
+  "dependencies": {
+    "@justshipped/core": "workspace:*",
+    "@justshipped/sdk": "workspace:*",
+    "zod": "4.6.7"
+  }
+}

@@ -1,0 +1,5 @@
+{
+  "statusCode": 404,
+  "message": "Broadcast not found",
+  "name": "not_found"
+}
