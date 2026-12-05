@@ -19,6 +19,7 @@ import {
   writeRoundupPieces,
 } from "@justshipped/core";
 import type { Config, RoundupBundle } from "@justshipped/sdk";
+import { type BackdropStatus, makePicture } from "./backdrop";
 import {
   generatedKey,
   holdsSecret,
@@ -157,6 +158,36 @@ export async function renderRoundupImages(
 }
 
 /**
+ * "Make a new picture" on a roundup image: one call to the image model, as for a release. The
+ * picture goes to the roundup's `images/backdrops/`, hashed in `roundup.json`; the sidecar
+ * naming it is saved as a person's edit; the image is drawn again.
+ */
+export async function makeRoundupBackdrop(
+  studio: Studio,
+  located: LocatedRoundup,
+  image: string,
+): Promise<BackdropStatus> {
+  const { dir } = located;
+  return makePicture(
+    studio,
+    {
+      dir,
+      app: located.roundup.app,
+      // The roundup's images carry its period where a release's carry the version.
+      version: located.roundup.period,
+      async save(picture, sidecar) {
+        let roundup = await writeRoundupBundle(dir, located.roundup, {
+          [picture.path]: picture.bytes,
+        });
+        roundup = await saveRoundupEdits(dir, roundup, { [sidecar.path]: sidecar.text });
+        await renderRoundupImages(studio, { dir, roundup }, [image]);
+      },
+    },
+    image,
+  );
+}
+
+/**
  * `all` runs the core's `roundup` again for the same period and name, as the CLI does: a
  * person's edits are kept. One piece (`post`, `email`, `social:<channel>`) is written again by
  * the roundup's write stage about the items the roundup lists, and saved as an edit.
@@ -184,6 +215,8 @@ export async function regenerateRoundup(
       env: studio.env,
       warn() {},
       renderer: studio.visuals,
+      // As a release's regeneration: earlier pictures reused, new ones within `max_per_run`.
+      imageModels: studio.images,
     });
     return;
   }

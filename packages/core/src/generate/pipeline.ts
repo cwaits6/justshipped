@@ -59,7 +59,7 @@ import { readVoiceProfile, voiceProfilePath } from "../voice/profile";
 import { type ClaimContext, claimFiles, mergeClaims, ruleClaims } from "../write/claims";
 import { DEVELOPER_NOTES, SUPPORT_MEMO, writeVersions } from "../write/versions";
 import { writeRelease } from "../write/write";
-import { makeBackdrops, selectImagePlugin } from "./backdrops";
+import { paintPlanned, selectImagePlugin } from "./backdrops";
 import { renderChangelog } from "./changelog";
 import { SourceError } from "./errors";
 import { feedEntries } from "./feed";
@@ -379,49 +379,16 @@ export async function generate(options: GenerateOptions): Promise<GenerateResult
   });
   // One picture per image from the image model, at most `max_per_run` new ones; a picture
   // the bundle already has is used again. Its sidecar names it, so it is drawn behind the words.
-  // A sidecar a person edited is kept as it is: one that no longer names a picture asks for
-  // none, so no picture is paid for that would never be drawn.
-  const editedSidecars = applyTextOverrides(dir, visuals.sidecars, overrides);
-  const wantsPicture = (sidecarPath: string): boolean => {
-    if (!editedSidecars.kept.includes(sidecarPath)) return true;
-    try {
-      const kept = JSON.parse(editedSidecars.files[sidecarPath] ?? "") as { backdrop?: unknown };
-      return typeof kept.backdrop === "string" && kept.backdrop !== "";
-    } catch {
-      return false;
-    }
-  };
-  const backdrops = await makeBackdrops({
+  const backdrops = await paintPlanned({
     config,
-    candidates: visuals.images
-      .filter((image) => wantsPicture(image.sidecarPath))
-      .map((image) => ({
-        image: image.path,
-        width: image.job.width,
-        height: image.job.height,
-        prompt: image.backdropPrompt,
-      })),
+    visuals,
+    overrides,
     plugins: options.imageModels ?? [],
     dir,
     ctx,
     dryRun: options.dryRun,
     warn: options.warn,
   });
-  for (const image of visuals.images) {
-    const backdrop = backdrops.byImage.get(image.path);
-    const text = visuals.sidecars[image.sidecarPath];
-    if (backdrop === undefined || text === undefined) continue;
-    const sidecar = JSON.parse(text) as Record<string, unknown>;
-    visuals.sidecars[image.sidecarPath] = `${JSON.stringify(
-      {
-        ...sidecar,
-        backdrop,
-        ...(image.backdropPrompt === undefined ? {} : { backdropPrompt: image.backdropPrompt }),
-      },
-      null,
-      2,
-    )}\n`;
-  }
   Object.assign(generated, visuals.sidecars);
   const { files: texts, kept } = applyTextOverrides(dir, generated, overrides);
   const files: Record<string, string | Uint8Array<ArrayBuffer>> = {

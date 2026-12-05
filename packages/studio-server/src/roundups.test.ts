@@ -3,7 +3,12 @@ import { mkdir, readFile, symlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { readRoundup, roundup, type VisualsRenderer } from "@justshipped/core";
 import { type FakeModel, fakeModel } from "@justshipped/core/testing";
-import { defineRendererPlugin, defineTargetPlugin, type Plugin } from "@justshipped/sdk";
+import {
+  defineImagePlugin,
+  defineRendererPlugin,
+  defineTargetPlugin,
+  type Plugin,
+} from "@justshipped/sdk";
 import { afterEach, describe, expect, it } from "vitest";
 import { z } from "zod";
 import { json, noNetwork, type TestStudio, testStudio } from "./test-helpers";
@@ -49,10 +54,16 @@ async function roundupStudio(
     model?: boolean;
     targets?: unknown[];
     renderer?: VisualsRenderer;
+    /** `outputs.images.backdrop` names the `openai` image plugin. */
+    backdrop?: boolean;
   } = {},
 ) {
   const configInput = {
-    outputs: { social: { channels: ["bluesky"] }, email: true },
+    outputs: {
+      social: { channels: ["bluesky"] },
+      email: true,
+      ...(options.backdrop ? { images: { backdrop: { plugin: "openai" } } } : {}),
+    },
     ...(options.model ? { model: { provider: "ollama" } } : {}),
     ...(options.targets ? { targets: options.targets } : {}),
   };
@@ -66,6 +77,7 @@ async function roundupStudio(
 }
 
 const PNG_SIGNATURE = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
+const PICTURE_PNG = new Uint8Array([...PNG_SIGNATURE, ...new Array(32).fill(3)]);
 
 /** Draws the title into the bytes, so a test can tell which words an image was drawn with. */
 const renderer: VisualsRenderer = {
@@ -81,7 +93,9 @@ const renderer: VisualsRenderer = {
           path: "image.png",
           bytes: new Uint8Array([
             ...PNG_SIGNATURE,
-            ...new TextEncoder().encode(JSON.stringify(job.fields)),
+            ...new TextEncoder().encode(
+              `${JSON.stringify(job.fields)}${job.backdrop === undefined ? "" : " with a picture"}`,
+            ),
           ]),
         },
       ],
@@ -371,13 +385,70 @@ describe("roundups in the studio", () => {
     ]);
   });
 
-  it("offers no new picture behind a roundup image, and downloads the roundup", async () => {
+  it("makes a new picture behind a roundup image with the image model, once", async () => {
+    const prompts: string[] = [];
+    const painter = defineImagePlugin({
+      id: "openai",
+      kind: "image",
+      version: "0.0.0",
+      settings: z.object({}),
+      async generate(_ctx, req) {
+        prompts.push(req.prompt);
+        return { png: PICTURE_PNG, width: 1536, height: 1024, model: "fake", usage: { images: 1 } };
+      },
+    });
+    const dir = await roundupStudio({
+      plugins: [renderer.plugin, painter],
+      renderer,
+      backdrop: true,
+    });
+    const made = await readRoundup(dir);
+    const image = made.outputs.images[0]?.path;
+    if (image === undefined) throw new Error("the roundup has no image");
+    const picture = image.replace(/^images\//, "images/backdrops/");
+    const sidecar = image.replace(/\.png$/, ".json");
+    const status = async () =>
+      (
+        await studio.app.request(`${base}/images/backdrop?image=${encodeURIComponent(image)}`)
+      ).json();
+    expect(await status()).toEqual({ picture: false, on: false, model: true, path: picture });
+
+    const make = await studio.app.request(`${base}/images/backdrop`, json("POST", { image }));
+    expect(make.status).toBe(200);
+    expect(await make.json()).toEqual({ picture: true, on: true, model: true, path: picture });
+    expect(prompts).toHaveLength(1);
+    // A rules-only roundup has no description: a calm picture in the brand's colors.
+    expect(prompts[0]).toContain("Palette:");
+    expect(prompts[0]).not.toContain("Pebble");
+    expect(new Uint8Array(await readFile(join(dir, picture)))).toEqual(PICTURE_PNG);
+    expect(JSON.parse(await readFile(join(dir, sidecar), "utf8")).backdrop).toBe(picture);
+    const after = await readRoundup(dir);
+    // The picture is hashed in roundup.json, the image drawn again, the sidecar a person's edit.
+    expect(after.fileHashes[picture]).toMatch(/^[0-9a-f]{64}$/);
+    expect(await readFile(join(dir, image), "utf8")).toContain("with a picture");
+    expect(after.fileHashes[image]).not.toBe(made.fileHashes[image]);
+    expect(after.overrides.map((override) => override.kind === "text" && override.target)).toEqual([
+      sidecar,
+    ]);
+    expect(await status()).toEqual({ picture: true, on: true, model: true, path: picture });
+
+    // Only the kit's own images, inside the roundup.
+    const outside = await studio.app.request(
+      `${base}/images/backdrop`,
+      json("POST", { image: "../1.1.0/images/x.png" }),
+    );
+    expect(outside.status).toBe(400);
+    expect(prompts).toHaveLength(1);
+  });
+
+  it("says no image model is set up for a roundup without one, and downloads the roundup", async () => {
     await roundupStudio();
     const make = await studio.app.request(
       `${base}/images/backdrop`,
       json("POST", { image: "images/post.png" }),
     );
     expect(make.status).toBe(409);
+    expect(((await make.json()) as { error: string }).error).toContain("No image model");
     const zip = await studio.app.request(`${base}/zip`);
     expect(zip.status).toBe(200);
     expect(zip.headers.get("content-disposition")).toBe(
