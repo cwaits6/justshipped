@@ -192,6 +192,7 @@ Things to notice:
 - The error names the variable, never its value, and never quotes the response body (it could echo the token).
 - The log line and the plan name the origin only, not a full URL that might carry a credential.
 - The service's answer is validated before it is used.
+- `bundle.dir` is a copy of the bundle made for the target, without the files for the owner's team under `internal/`; `bundle.source` then names the bundle's own folder. Read from `dir`, and never write inside either. See [Versions for each audience](outputs.md#versions-for-each-audience).
 - It declares `drafts: false` because it is not a scheduler. Like the `webhook` target, it delivers a bundle a person has already reviewed, to a service you run, when that person runs `publish` or publishes the release. A target that posts to a social scheduler follows [stricter rules](#schedulers-drafts-only).
 
 ## Loading a plugin from npm

@@ -102,6 +102,21 @@ describe("folder target", () => {
     }
   });
 
+  it("refuses a folder inside the bundle a copy was handed over from", async () => {
+    const source = join(root, "own");
+    await mkdir(source);
+    const handle = { dir, source };
+    for (const path of [source, join(source, "copy")]) {
+      await expect(folderTarget.plan(ctx(), handle, settings(path))).rejects.toThrow(
+        "inside the bundle",
+      );
+      await expect(folderTarget.publish(ctx(), handle, settings(path))).rejects.toThrow(
+        "inside the bundle",
+      );
+    }
+    await expect(readFile(join(source, "copy", "changelog.md"))).rejects.toThrow();
+  });
+
   it("refuses a folder above the bundle when a file would land on a bundle file", async () => {
     await mkdir(join(dir, "bundle"));
     await writeFile(join(dir, "bundle", "changelog.md"), "nested\n");

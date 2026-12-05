@@ -36,6 +36,10 @@ The [`app-store`](#app-store) and [`play`](#play) targets are held to the same r
 
 The [`ghost`](#ghost) target only saves a **draft** post. Its contract test fails on any post sent with a status other than `draft`, on a `published_at`, `newsletter` or `email_segment` field or query, and on any request but reading a post, creating or updating one, and uploading an image.
 
+## Files for the team stay private
+
+Files under `internal/` (the [support memo](outputs.md#versions-for-each-audience)) are never handed to a target, so no target can send them: each one gets a copy of the bundle without that folder, and a `release.json` that no longer names it. The `folder` and `zip` targets take it only with `include_internal: true`. A contract test runs every target in the repository against a bundle with a memo and fails if any is handed, sends or writes a word of it.
+
 ## Re-runs
 
 After a publish, `published.json` in the bundle records what each target made:
@@ -161,6 +165,7 @@ Copies the bundle's files into a folder. Files already there are overwritten; fi
 | Setting | What |
 | --- | --- |
 | `path` | Destination folder, relative to the working directory or absolute. It may not be inside the bundle |
+| `include_internal` | Also copy `internal/` (the support memo). Off by default; leave it off for a folder anyone outside the team can open |
 
 ## `zip`
 
@@ -169,6 +174,7 @@ Writes the whole bundle as `<app>-<version>-bundle.zip`, replacing a file of tha
 | Setting | What |
 | --- | --- |
 | `path` | Folder the zip is written to. It may not be inside the bundle |
+| `include_internal` | Also put `internal/` (the support memo) in the zip. Off by default |
 
 ```yaml
 targets:

@@ -1,13 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Buffer } from "node:buffer";
 import { readdirSync } from "node:fs";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, readdir, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { writeBundle } from "@justshipped/core";
-import type { Ctx, ReleaseBundle, TargetPlugin } from "@justshipped/sdk";
+import { publishTargets, writeBundle } from "@justshipped/core";
+import { readZip } from "@justshipped/core/testing";
+import {
+  Config,
+  type Ctx,
+  defineTargetPlugin,
+  type ReleaseBundle,
+  type TargetPlugin,
+} from "@justshipped/sdk";
+
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { z } from "zod";
 
 /**
  * The drafts-only contract. Scheduler targets are found by reading `plugins/`, so a new one
@@ -505,6 +514,37 @@ function storeViolations(service: StoreService, requests: readonly Sent[]): stri
   return [...found, ...(service.check?.(requests) ?? [])];
 }
 
+/** The store targets' credentials: throwaway keys made for this run, never a real one. */
+async function storeEnvironment(): Promise<Record<string, string>> {
+  const pair = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, [
+    "sign",
+  ]);
+  const der = new Uint8Array(await crypto.subtle.exportKey("pkcs8", pair.privateKey));
+  const pem = `-----BEGIN PRIVATE KEY-----\n${Buffer.from(der).toString("base64")}\n-----END PRIVATE KEY-----`;
+  const rsa = await crypto.subtle.generateKey(
+    {
+      name: "RSASSA-PKCS1-v1_5",
+      modulusLength: 2048,
+      publicExponent: new Uint8Array([1, 0, 1]),
+      hash: "SHA-256",
+    },
+    true,
+    ["sign"],
+  );
+  const rsaDer = new Uint8Array(await crypto.subtle.exportKey("pkcs8", rsa.privateKey));
+  const serviceAccount = JSON.stringify({
+    type: "service_account",
+    client_email: "publisher@pebble-releases.iam.gserviceaccount.com",
+    private_key: `-----BEGIN PRIVATE KEY-----\n${Buffer.from(rsaDer).toString("base64")}\n-----END PRIVATE KEY-----\n`,
+  });
+  return {
+    ASC_KEY_ID: "PEBBLEKEY1",
+    ASC_ISSUER_ID: "pebble-issuer",
+    ASC_PRIVATE_KEY: pem,
+    PLAY_SERVICE_ACCOUNT_JSON: serviceAccount,
+  };
+}
+
 /**
  * Blog targets: each may only save the post as a draft. Every request must be one of the
  * listed ones (reads included), every post a write carries must be `status: "draft"`, and any
@@ -846,34 +886,7 @@ describe("the store-version contract", () => {
         "store/play.txt": "Streak reminders nudge you before a streak ends.\n",
       },
     );
-    // A throwaway key made for this run: no real key is ever needed.
-    const pair = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, [
-      "sign",
-    ]);
-    const der = new Uint8Array(await crypto.subtle.exportKey("pkcs8", pair.privateKey));
-    const pem = `-----BEGIN PRIVATE KEY-----\n${Buffer.from(der).toString("base64")}\n-----END PRIVATE KEY-----`;
-    const rsa = await crypto.subtle.generateKey(
-      {
-        name: "RSASSA-PKCS1-v1_5",
-        modulusLength: 2048,
-        publicExponent: new Uint8Array([1, 0, 1]),
-        hash: "SHA-256",
-      },
-      true,
-      ["sign"],
-    );
-    const rsaDer = new Uint8Array(await crypto.subtle.exportKey("pkcs8", rsa.privateKey));
-    const serviceAccount = JSON.stringify({
-      type: "service_account",
-      client_email: "publisher@pebble-releases.iam.gserviceaccount.com",
-      private_key: `-----BEGIN PRIVATE KEY-----\n${Buffer.from(rsaDer).toString("base64")}\n-----END PRIVATE KEY-----\n`,
-    });
-    env = {
-      ASC_KEY_ID: "PEBBLEKEY1",
-      ASC_ISSUER_ID: "pebble-issuer",
-      ASC_PRIVATE_KEY: pem,
-      PLAY_SERVICE_ACCOUNT_JSON: serviceAccount,
-    };
+    env = await storeEnvironment();
   });
   afterAll(async () => {
     await rm(storeDir, { recursive: true, force: true });
@@ -1282,6 +1295,283 @@ describe("the blog-draft contract", () => {
       sent("POST", `${site}${GHOST_ADMIN}/images/upload/`, draft),
     ]) {
       expect(blogViolations(service, [bad])).not.toEqual([]);
+    }
+  });
+});
+
+/**
+ * The internal-files contract. Files under `internal/` (the support memo) are for the owner's
+ * team and never reach a public place. Every target runs through `publishTargets`, which hands
+ * it a public copy of the bundle; only the folder and zip targets with `include_internal: true`
+ * are handed the folder itself. Every target found in `plugins/` is checked twice: wrapped, for
+ * every file it is handed, and run for real against a recording `fetch` and the file system,
+ * for everything it sends or writes. A new target fails until it has a real run here, or is
+ * named as wrapped only.
+ */
+const MEMO = "Tell customers the refund fix ships on Friday; the outage stays between us.";
+const INTERNAL_PATH = /internal[\\/]/i;
+/** Targets checked only wrapped: their services need more recording than this suite keeps. */
+const WRAPPED_ONLY = new Set(["gitlab-release", "gitea-release"]);
+const GITHUB_API = "https://api.github.com/repos/example/pebble";
+const HOOK_URL = "https://hooks.pebble.example.com/release";
+
+/** Whether some text leaks the memo or names a file under `internal/`. */
+const leaks = (text: string) => text.includes(MEMO) || INTERNAL_PATH.test(text);
+
+/** Every path and text in a folder, and every entry and text of a zip in it. */
+async function contents(root: string): Promise<string[]> {
+  const found: string[] = [];
+  for (const entry of await readdir(root, { recursive: true, withFileTypes: true })) {
+    if (!entry.isFile()) continue;
+    const path = join(entry.parentPath, entry.name);
+    const bytes = new Uint8Array(await readFile(path));
+    found.push(path.slice(root.length + 1), ...textsOf(bytes));
+  }
+  return found;
+}
+
+/** Bytes as text, and a zip's entry names and texts. */
+function textsOf(bytes: Uint8Array): string[] {
+  const texts = [new TextDecoder("latin1").decode(bytes)];
+  if (bytes[0] === 0x50 && bytes[1] === 0x4b) {
+    for (const [name, entry] of Object.entries(readZip(bytes))) {
+      texts.push(name, new TextDecoder().decode(entry));
+    }
+  }
+  return texts;
+}
+
+describe("the internal-files contract", () => {
+  let privateDir: string;
+  let out: string;
+  let env: Record<string, string>;
+  const release: ReleaseBundle = {
+    ...bundle,
+    outputs: {
+      ...bundle.outputs,
+      post: { path: "post.md", images: ["images/card-blog.png"] },
+      images: [{ path: "images/card-blog.png", kind: "template" }],
+      store: { appStore: { path: "store/app-store.txt" }, play: { path: "store/play.txt" } },
+      versions: { support: { path: "internal/support.md" }, developer: { path: "developer.md" } },
+    },
+    overrides: [{ kind: "text", target: "internal/support.md", value: MEMO }],
+  };
+
+  beforeAll(async () => {
+    privateDir = await mkdtemp(join(tmpdir(), "justshipped-internal-contract-"));
+    out = await mkdtemp(join(tmpdir(), "justshipped-internal-out-"));
+    await writeBundle(privateDir, release, {
+      "changelog.md": "## New\n\n- Streak reminders\n",
+      "social/x.md": "Pebble 1.2.0 adds streak reminders. https://pebble.example.com\n",
+      "social/bluesky.md": "Streak reminders are here in Pebble 1.2.0.\n",
+      "store/app-store.txt": "Streak reminders nudge you before a streak ends.\n",
+      "store/play.txt": "Streak reminders nudge you before a streak ends.\n",
+      "developer.md": "## Changes\n\n- Streak reminders (#12)\n",
+      "post.md": "# Pebble 1.2.0\n\nStreak reminders nudge you before a streak ends.\n",
+      "images/card-blog.png": new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+      "internal/support.md": `${MEMO}\n`,
+    });
+    // A throwaway Ghost Admin API key, in its `<id>:<secret>` hex form.
+    const hex = (length: number) =>
+      Buffer.from(crypto.getRandomValues(new Uint8Array(length))).toString("hex");
+    env = {
+      ...(await storeEnvironment()),
+      GITHUB_TOKEN: KEY,
+      GHOST_ADMIN_API_KEY: `${hex(12)}:${hex(32)}`,
+    };
+  });
+  afterAll(async () => {
+    await rm(privateDir, { recursive: true, force: true });
+    await rm(out, { recursive: true, force: true });
+  });
+
+  /** Runs one target through `publishTargets`, as `publish` and `ship` do. */
+  function run(
+    available: TargetPlugin,
+    settings: Record<string, unknown>,
+    options: { plan: boolean; fetch?: typeof globalThis.fetch; keyEnv?: string },
+  ) {
+    const ctx: Ctx = {
+      cwd: out,
+      fetch:
+        options.fetch ??
+        ((async () => {
+          throw new Error("no request expected");
+        }) as typeof globalThis.fetch),
+      env: (name) => (name === options.keyEnv ? KEY : env[name]),
+      signal: new AbortController().signal,
+      logger: { debug() {}, info() {}, warn() {}, error() {} },
+    };
+    return publishTargets({
+      dir: privateDir,
+      config: Config.parse({ targets: [{ plugin: available.id, ...settings }] }),
+      configFile: "justshipped.config.yaml",
+      targets: [available],
+      plan: options.plan,
+      ctx,
+      now: () => new Date("2026-05-04T12:00:00.000Z"),
+    });
+  }
+
+  /** A fetch that answers with `respond` and keeps every request's address and bytes as text. */
+  function recorder(respond: (sent: Sent) => unknown) {
+    const seen: string[] = [];
+    const fetch = (async (input: string | URL | Request, init?: RequestInit) => {
+      const request = new Request(input, init);
+      const bytes = new Uint8Array(await request.arrayBuffer());
+      let body: unknown;
+      try {
+        body = JSON.parse(new TextDecoder().decode(bytes));
+      } catch {
+        body = undefined;
+      }
+      const sent: Sent = {
+        method: request.method.toUpperCase(),
+        url: new URL(request.url),
+        body,
+        text: new TextDecoder().decode(bytes),
+      };
+      seen.push(request.url, ...textsOf(bytes));
+      const answer = respond(sent);
+      sent.answer = answer;
+      return Response.json(answer);
+    }) as typeof globalThis.fetch;
+    return { fetch, seen };
+  }
+
+  it("has a real run here for every target that is not named as wrapped only", () => {
+    const real = new Set([
+      ...Object.keys(SERVICES),
+      ...Object.keys(STORE_SERVICES),
+      ...Object.keys(BLOG_SERVICES),
+      "webhook",
+      "github-release",
+      "pull-request",
+      "folder",
+      "zip",
+    ]);
+    expect(
+      targets.map((target) => target.id).filter((id) => !real.has(id) && !WRAPPED_ONLY.has(id)),
+    ).toEqual([]);
+  });
+
+  describe.each(targets.map((target) => [target.id, target] as const))("%s", (id, target) => {
+    it("is handed no file under internal/ and no word of the memo, to plan or to publish", async () => {
+      const handed: string[] = [];
+      const wrapped = defineTargetPlugin({
+        id,
+        kind: "target",
+        version: "0.0.0",
+        capabilities: target.capabilities,
+        // Any settings, so a wrapped folder or zip is held to the rule without its own.
+        settings: z.looseObject({}),
+        async plan(_ctx, handle) {
+          handed.push(...(await contents(handle.dir)));
+          return { summary: "", actions: [] };
+        },
+        async publish(_ctx, handle) {
+          handed.push(...(await contents(handle.dir)));
+          return { links: [], ids: {} };
+        },
+      });
+      for (const plan of [true, false]) await run(wrapped, {}, { plan });
+      expect(handed.some((text) => text.includes("changelog.md"))).toBe(true);
+      expect(handed.filter(leaks)).toEqual([]);
+    });
+  });
+
+  describe.each(schedulers.map((target) => [target.id, target] as const))("%s", (id, target) => {
+    it("sends nothing from internal/ when it plans and makes its drafts", async () => {
+      const service = SERVICES[id] as Service;
+      let count = 0;
+      const { fetch, seen } = recorder((sent) => service.respond(sent, () => ++count));
+      for (const plan of [true, false]) {
+        await run(target, service.settings, { plan, fetch, keyEnv: service.keyEnv });
+      }
+      expect(seen.length).toBeGreaterThan(0);
+      expect(seen.filter(leaks)).toEqual([]);
+    });
+  });
+
+  describe.each(storeTargets.map((target) => [target.id, target] as const))("%s", (id, target) => {
+    it("sends nothing from internal/ when it plans and edits the store text", async () => {
+      const service = STORE_SERVICES[id] as StoreService;
+      const { fetch, seen } = recorder((sent) => service.respond(sent));
+      for (const plan of [true, false]) await run(target, service.settings, { plan, fetch });
+      expect(seen.length).toBeGreaterThan(0);
+      expect(seen.filter(leaks)).toEqual([]);
+    });
+  });
+
+  describe.each(blogTargets.map((target) => [target.id, target] as const))("%s", (id, target) => {
+    it("sends only the post and its image, nothing from internal/", async () => {
+      const service = BLOG_SERVICES[id] as BlogService;
+      const { fetch, seen } = recorder((sent) => service.respond(sent, "draft"));
+      for (const plan of [true, false]) await run(target, service.settings, { plan, fetch });
+      expect(seen.some((text) => text.includes("Streak reminders nudge you"))).toBe(true);
+      expect(seen.filter(leaks)).toEqual([]);
+    });
+  });
+
+  it("webhook: the payload carries no memo and no internal/ path", async () => {
+    const webhook = targets.find((target) => target.id === "webhook") as TargetPlugin;
+    const { fetch, seen } = recorder(() => ({}));
+    for (const plan of [true, false]) await run(webhook, { url: HOOK_URL }, { plan, fetch });
+    expect(seen.some((text) => text.includes("Streak reminders"))).toBe(true);
+    expect(seen.filter(leaks)).toEqual([]);
+  });
+
+  it("github-release: the Release body and the attached zip leave internal/ out", async () => {
+    const github = targets.find((target) => target.id === "github-release") as TargetPlugin;
+    const release = {
+      id: 1,
+      html_url: "https://github.com/example/pebble/releases/tag/v1.2.0",
+      upload_url: "https://uploads.github.com/repos/example/pebble/releases/1/assets{?name,label}",
+      body: "",
+    };
+    const { fetch, seen } = recorder((sent) => {
+      const path = sent.url.pathname;
+      if (path.endsWith("/assets") && sent.method === "GET") return [];
+      if (sent.url.origin === "https://uploads.github.com") return { id: 7, name: "bundle.zip" };
+      return release;
+    });
+    const settings = { repo: "example/pebble", tag: "v1.2.0" };
+    for (const plan of [true, false]) await run(github, settings, { plan, fetch });
+    // The zip went up, with the bundle's public files in it.
+    expect(seen).toContain("developer.md");
+    expect(seen.some((text) => text.startsWith(`${GITHUB_API}/releases/1`))).toBe(true);
+    expect(seen.filter(leaks)).toEqual([]);
+  });
+
+  it("pull-request: the plan commits no file under internal/", async () => {
+    const pullRequest = targets.find((target) => target.id === "pull-request") as TargetPlugin;
+    const outcomes = await run(
+      pullRequest,
+      { host: "github", repo: "example/pebble", base: "main" },
+      { plan: true },
+    );
+    const actions = outcomes.flatMap((outcome) => outcome.plan?.actions ?? []);
+    expect(actions.some((action) => action.includes("developer.md"))).toBe(true);
+    expect(actions.filter(leaks)).toEqual([]);
+  });
+
+  it("folder and zip: internal/ only with include_internal", async () => {
+    const folder = targets.find((target) => target.id === "folder") as TargetPlugin;
+    const zip = targets.find((target) => target.id === "zip") as TargetPlugin;
+    for (const [plugin, name] of [
+      [folder, "folder"],
+      [zip, "zip"],
+    ] as const) {
+      const shared = join(out, `${name}-shared`);
+      const team = join(out, `${name}-team`);
+      await run(plugin, { path: shared }, { plan: false });
+      await run(plugin, { path: team, include_internal: true }, { plan: false });
+      const sharedFiles = await contents(shared);
+      expect(sharedFiles.some((text) => text.includes("developer.md"))).toBe(true);
+      expect(sharedFiles.filter(leaks)).toEqual([]);
+      const teamFiles = await contents(team);
+      expect(teamFiles.some((text) => text.includes(MEMO))).toBe(true);
+      expect(teamFiles.some((text) => INTERNAL_PATH.test(text))).toBe(true);
     }
   });
 });

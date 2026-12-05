@@ -3,6 +3,7 @@ import { mkdir, mkdtemp, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { writeBundle } from "../bundle";
 import { MAX_BRANCH_BACKDROP_BYTES } from "../generate/backdrops";
 import { isolatedGitEnv, removeTree } from "../testing/fixture-repo";
 import { bundleBranch, deleteBundleBranch, pushBundle } from "./branch";
@@ -243,6 +244,53 @@ describe("pushBundle", () => {
     expect(Buffer.from(blob, "base64")).toEqual(Buffer.from(picture));
     expect(await untouched()).toEqual(before);
     expect(await deleteBundleBranch({ git, branch })).toBe(true);
+  });
+
+  it("leaves internal/ off the branch and out of its release.json", async () => {
+    const memo = "Tell customers the fix lands on Friday.";
+    const dir = join(work, "releases", "1.4.0");
+    await writeBundle(
+      dir,
+      {
+        schemaVersion: 1,
+        app: "Pebble",
+        version: "1.4.0",
+        prerelease: false,
+        languages: ["en"],
+        range: { from: "v1.3.0", to: "v1.4.0" },
+        generatedAt: "2026-05-04T12:00:00.000Z",
+        generator: { name: "justshipped", version: "0.0.0" },
+        model: null,
+        changes: [],
+        items: [],
+        genericLine: null,
+        securityLine: null,
+        outputs: {
+          changelog: { path: "changelog.md" },
+          social: [],
+          images: [],
+          versions: { support: { path: "internal/support.md" } },
+        },
+        fileHashes: {},
+        overrides: [{ kind: "text", target: "internal/support.md", value: memo }],
+      },
+      { "changelog.md": "## 1.4.0\n", "internal/support.md": `${memo}\n` },
+    );
+    const branch = "justshipped/1.4.0";
+    const result = await pushBundle({ git, dir, branch, message: "docs: preview", author });
+    const tree = lines(await remote(["ls-tree", "-r", "--name-only", branch]));
+    expect(tree).toEqual(["releases/1.4.0/changelog.md", "releases/1.4.0/release.json"]);
+    expect(result.files.sort()).toEqual(tree);
+    const manifest = await remote(["show", `${branch}:releases/1.4.0/release.json`]);
+    expect(manifest).not.toContain("internal/");
+    expect(manifest).not.toContain(memo);
+    expect(await deleteBundleBranch({ git, branch })).toBe(true);
+
+    // A release.json that cannot be read and names internal/ is refused, not sent.
+    await writeFile(join(dir, "release.json"), '{ "overrides": "internal/support.md" }\n');
+    await expect(
+      pushBundle({ git, dir, branch, message: "docs: preview", author }),
+    ).rejects.toThrow(/stay off the bundle branch/);
   });
 });
 

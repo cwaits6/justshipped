@@ -40,10 +40,10 @@ The schema is `WebhookPayload` in `@justshipped/sdk`, also published as JSON Sch
 | `app`, `version` | As in `release.json` |
 | `idempotencyKey` | The `Idempotency-Key` header's value |
 | `release` | `release.json` in full (see `release.schema.json`) |
-| `files` | `[{ path, text }]`: every text output `release.outputs` names (changelog, post, social posts, store text, feeds, email) |
+| `files` | `[{ path, text }]`: every text output `release.outputs` names (changelog, post, social posts, store text, feeds, email, developer notes) |
 | `images` | `[{ path, kind, itemId?, url? , base64?, mediaType? }]`. Empty with `images: none`; `url` set with `images: url`; `base64` and `mediaType` set with `images: base64`. |
 
-`release` includes every change, internal ones too. Send it only to a receiver you would trust with the bundle zip.
+`release` includes every change, internal ones too. Send it only to a receiver you would trust with the bundle zip. Files under `internal/` (the [support memo](outputs.md#versions-for-each-audience)) are never sent: neither in `files` nor named in `release`, whose outputs, file hashes and text edits leave them out.
 
 ```json
 {

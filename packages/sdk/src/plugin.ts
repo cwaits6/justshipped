@@ -98,6 +98,12 @@ export interface RendererPlugin<S extends z.ZodType = z.ZodType> extends PluginB
 
 export interface BundleHandle {
   dir: string;
+  /**
+   * Set when `dir` is a copy made for this target (the bundle without its files for the team,
+   * or a roundup shaped as a release): the bundle's own folder. A target that writes files must
+   * write inside neither.
+   */
+  source?: string | undefined;
 }
 
 export interface TargetCapabilities {

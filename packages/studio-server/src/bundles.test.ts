@@ -2,6 +2,7 @@
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { readBundle, writeBundle } from "@justshipped/core";
+import { readZip } from "@justshipped/core/testing";
 import { defineSourcePlugin } from "@justshipped/sdk";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { z } from "zod";
@@ -176,7 +177,9 @@ describe("bundles", () => {
     expect((await studio.app.request(`${base}/files/social/none.png`)).status).toBe(404);
   });
 
-  it("downloads the bundle as a zip", async () => {
+  it("downloads the bundle as a zip, without the notes for the team", async () => {
+    await mkdir(join(studio.dir, "internal"));
+    await writeFile(join(studio.dir, "internal", "support.md"), "For the team only.\n");
     const response = await studio.app.request(`${base}/zip`);
     expect(response.headers.get("content-type")).toBe("application/zip");
     expect(response.headers.get("content-disposition")).toBe(
@@ -184,6 +187,9 @@ describe("bundles", () => {
     );
     const bytes = new Uint8Array(await response.arrayBuffer());
     expect([...bytes.slice(0, 2)]).toEqual([0x50, 0x4b]);
+    const names = Object.keys(readZip(bytes));
+    expect(names).toContain("changelog.md");
+    expect(names.some((name) => name.startsWith("internal/"))).toBe(false);
   });
 
   it("serves the UI, falls back to index.html, and keeps unknown API paths as JSON 404s", async () => {

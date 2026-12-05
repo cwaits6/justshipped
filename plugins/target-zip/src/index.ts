@@ -2,12 +2,22 @@
 import { mkdir, realpath, writeFile } from "node:fs/promises";
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { bundleFolderName, readBundle, zipBundle } from "@justshipped/core";
-import { type Ctx, defineTargetPlugin, type ReleaseBundle } from "@justshipped/sdk";
+import {
+  type BundleHandle,
+  type Ctx,
+  defineTargetPlugin,
+  type ReleaseBundle,
+} from "@justshipped/sdk";
 import { z } from "zod";
 
 const ZipSettings = z.object({
   /** Folder the zip is written to. Relative paths start at the working directory. */
   path: z.string().min(1),
+  /**
+   * Also put the files under `internal/` (the support memo) in the zip; no other target is given them.
+   * Leave it off for a folder or zip that anyone outside the team can open.
+   */
+  include_internal: z.boolean().default(false),
 });
 
 /** Writes the whole bundle as `<app>-<version>-bundle.zip`, replacing a file of that name. */
@@ -19,7 +29,7 @@ export const zipTarget = defineTargetPlugin({
   settings: ZipSettings,
   async plan(ctx, handle, settings) {
     const bundle = await readBundle(handle.dir);
-    const file = await confinedFile(ctx, handle.dir, settings.path, zipName(bundle));
+    const file = await confinedFile(ctx, handle, settings.path, zipName(bundle));
     return {
       summary: `Write ${zipName(bundle)} to ${dirname(file)}`,
       actions: [`write ${file}`],
@@ -27,7 +37,7 @@ export const zipTarget = defineTargetPlugin({
   },
   async publish(ctx, handle, settings) {
     const bundle = await readBundle(handle.dir);
-    const file = await confinedFile(ctx, handle.dir, settings.path, zipName(bundle));
+    const file = await confinedFile(ctx, handle, settings.path, zipName(bundle));
     const zip = await zipBundle(handle.dir);
     await mkdir(dirname(file), { recursive: true });
     await writeFile(file, zip);
@@ -52,16 +62,19 @@ function zipName(bundle: ReleaseBundle): string {
  */
 async function confinedFile(
   ctx: Ctx,
-  bundleDir: string,
+  handle: BundleHandle,
   path: string,
   name: string,
 ): Promise<string> {
   const folder = await realDestination(resolve(ctx.cwd, path));
-  const bundle = await realpath(bundleDir);
+  // The bundle handed over and, when that is a copy, the bundle's own folder.
+  const bundles = [handle.dir, ...(handle.source === undefined ? [] : [handle.source])];
   const file = join(folder, name);
   const real = await realDestination(file);
-  if (isInside(bundle, folder) || isInside(bundle, real)) {
-    throw new Error(`Refusing to write the zip to ${path}: it is inside the bundle`);
+  for (const bundle of await Promise.all(bundles.map((dir) => realpath(dir)))) {
+    if (isInside(bundle, folder) || isInside(bundle, real)) {
+      throw new Error(`Refusing to write the zip to ${path}: it is inside the bundle`);
+    }
   }
   if (real !== file) {
     throw new Error(`Refusing to write the zip to ${path}: ${name} there is a symlink`);

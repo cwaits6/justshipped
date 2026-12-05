@@ -9,6 +9,7 @@ import {
   ModelOutputError,
   ReleaseRangeError,
   SourceError,
+  withPublicBundle,
   zipBundle,
 } from "@justshipped/core";
 import { type Context, Hono } from "hono";
@@ -296,7 +297,9 @@ export function createStudioApp(options: StudioOptions): Hono {
     // Read between saves, so the archive's files and its `release.json` are one state.
     const { bundle, bytes } = await studio.exclusive(async () => {
       const located = await bundleOf(c);
-      return { bundle: located.bundle, bytes: await zipBundle(located.dir) };
+      // Without `internal/`: the support memo is copied or downloaded on its own, so a zip
+      // shared outside the team never carries it.
+      return { bundle: located.bundle, bytes: await withPublicBundle(located.dir, zipBundle) };
     });
     const name = `${bundleFolderName(bundle.app)}-${bundleFolderName(bundle.version)}.zip`;
     return c.body(new Uint8Array(bytes), 200, {
