@@ -180,6 +180,11 @@ describe("bundles", () => {
   it("downloads the bundle as a zip, without the notes for the team", async () => {
     await mkdir(join(studio.dir, "internal"));
     await writeFile(join(studio.dir, "internal", "support.md"), "For the team only.\n");
+    await writeFile(
+      join(studio.dir, "engagement.json"),
+      '{"schemaVersion":1,"readAt":"","targets":{}}\n',
+    );
+    await writeFile(join(studio.dir, "published.json"), '{"schemaVersion":1,"targets":{}}\n');
     const response = await studio.app.request(`${base}/zip`);
     expect(response.headers.get("content-type")).toBe("application/zip");
     expect(response.headers.get("content-disposition")).toBe(
@@ -190,6 +195,8 @@ describe("bundles", () => {
     const names = Object.keys(readZip(bytes));
     expect(names).toContain("changelog.md");
     expect(names.some((name) => name.startsWith("internal/"))).toBe(false);
+    expect(names).not.toContain("engagement.json");
+    expect(names).not.toContain("published.json");
   });
 
   it("serves the UI, falls back to index.html, and keeps unknown API paths as JSON 404s", async () => {

@@ -5,7 +5,7 @@
 // first-party folder or zip target with `include_internal: true`. The bundle branch and the
 // preview comment, which may be public, use the same rules. Targets do not check this
 // themselves: what they are handed is all they can send.
-import { copyFile, link, mkdir, mkdtemp, readdir, rm } from "node:fs/promises";
+import { copyFile, link, lstat, mkdir, mkdtemp, readdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import type { BundleHandle, ReleaseBundle, ReleaseOutputs, TargetPlugin } from "@justshipped/sdk";
@@ -33,7 +33,7 @@ const PUBLISHED_JSON = "published.json";
  */
 const ENGAGEMENT_JSON = "engagement.json";
 /** The names `engagement.json` and `published.json` are written through before a rename. */
-const OWN_TEMP_FILE = /^(?:published|engagement)\.json\..*\.tmp$/;
+const OWN_TEMP_FILE = /^(?:(?:published|engagement)\.json\.|\.roundup\.json\.).*\.tmp$/;
 /** The names `writeBundle` gives its `release.json` temp files. */
 const TEMP_FILE = /^\.release\.json\..*\.tmp$/;
 
@@ -127,6 +127,34 @@ export async function withPublicBundle<T>(
 ): Promise<T> {
   await refuseLinkedFolder(dir);
   const bundle = await readBundle(dir);
+  return withPublicFiles(dir, async (staged) => {
+    // No files given: the hashes are kept as recorded, so an edit still reads as one.
+    await writeBundle(staged, publicRelease(bundle), {});
+    return use(staged);
+  });
+}
+
+/**
+ * As `withPublicBundle`, for any folder a person may download or share: a release bundle gets
+ * its public copy, and a folder with no `release.json` (a roundup) the same files, without
+ * `internal/`, `published.json`, `engagement.json` and temp files. Every zip the studio serves
+ * is made from this, so a file kept off the public copy is kept out of every download.
+ */
+export async function withPublicFolder<T>(
+  dir: string,
+  use: (publicDir: string) => Promise<T>,
+): Promise<T> {
+  const hasRelease = await lstat(join(dir, RELEASE_JSON)).then(
+    () => true,
+    () => false,
+  );
+  if (hasRelease) return withPublicBundle(dir, use);
+  await refuseLinkedFolder(dir);
+  return withPublicFiles(dir, use);
+}
+
+/** A temporary copy of the folder's public files, removed afterwards whatever happens. */
+async function withPublicFiles<T>(dir: string, use: (publicDir: string) => Promise<T>): Promise<T> {
   const files = await publicFiles(resolve(dir));
   const staged = await mkdtemp(join(tmpdir(), "justshipped-public-"));
   try {
@@ -135,8 +163,6 @@ export async function withPublicBundle<T>(
       await mkdir(dirname(to), { recursive: true });
       await linkOrCopy(join(dir, ...rel.split("/")), to);
     }
-    // No files given: the hashes are kept as recorded, so an edit still reads as one.
-    await writeBundle(staged, publicRelease(bundle), {});
     return await use(staged);
   } finally {
     await rm(staged, { recursive: true, force: true });

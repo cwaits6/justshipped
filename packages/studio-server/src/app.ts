@@ -10,7 +10,7 @@ import {
   ReleaseRangeError,
   RoundupError,
   SourceError,
-  withPublicBundle,
+  withPublicFolder,
   zipBundle,
 } from "@justshipped/core";
 import { type Context, Hono } from "hono";
@@ -342,7 +342,7 @@ export function createStudioApp(options: StudioOptions): Hono {
       const located = await bundleOf(c);
       // Without `internal/`: the support memo is copied or downloaded on its own, so a zip
       // shared outside the team never carries it.
-      return { bundle: located.bundle, bytes: await withPublicBundle(located.dir, zipBundle) };
+      return { bundle: located.bundle, bytes: await withPublicFolder(located.dir, zipBundle) };
     });
     const name = `${bundleFolderName(bundle.app)}-${bundleFolderName(bundle.version)}.zip`;
     return c.body(new Uint8Array(bytes), 200, {
@@ -449,7 +449,8 @@ export function createStudioApp(options: StudioOptions): Hono {
   app.get("/api/roundups/:name/zip", async (c) => {
     const { roundup, bytes } = await studio.exclusive(async () => {
       const located = await roundupOf(c);
-      return { roundup: located.roundup, bytes: await zipBundle(located.dir) };
+      // Without `internal/`, `published.json` and `engagement.json`, as a release's zip.
+      return { roundup: located.roundup, bytes: await withPublicFolder(located.dir, zipBundle) };
     });
     const name = `${bundleFolderName(roundup.app)}-roundup-${roundup.name}.zip`;
     return c.body(new Uint8Array(bytes), 200, {
