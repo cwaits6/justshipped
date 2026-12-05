@@ -25,31 +25,45 @@ for (const button of document.querySelectorAll("[data-copy]")) {
   });
 }
 
-// Launch-kit stage: deal the pieces once, then let them follow the pointer a few pixels.
+// Launch-kit stage: deal the pieces once, then tilt the table a few degrees toward the pointer.
 const stage = document.querySelector("[data-stage]");
 if (stage) {
-  requestAnimationFrame(() => setTimeout(() => stage.classList.add("is-dealt"), 120));
+  requestAnimationFrame(() => setTimeout(() => stage.classList.add("is-dealt"), 150));
+  const scene = stage.querySelector(".scene");
   const finePointer = window.matchMedia("(pointer: fine)").matches;
-  if (finePointer && !reduceMotion) {
-    const layers = [...stage.querySelectorAll(".layer")];
+  const wide = window.matchMedia("(min-width: 761px)");
+  if (scene && finePointer && !reduceMotion) {
     let frame = 0;
     window.addEventListener(
       "pointermove",
       (event) => {
+        if (!wide.matches) return;
         cancelAnimationFrame(frame);
         frame = requestAnimationFrame(() => {
           const rect = stage.getBoundingClientRect();
           if (rect.bottom < 0) return;
           const x = (event.clientX - (rect.left + rect.width / 2)) / window.innerWidth;
           const y = (event.clientY - (rect.top + rect.height / 2)) / window.innerHeight;
-          for (const layer of layers) {
-            const depth = Number(layer.dataset.depth ?? 0);
-            layer.style.transform = `translate3d(${(-x * depth).toFixed(2)}px, ${(-y * depth).toFixed(2)}px, 0)`;
-          }
+          scene.style.setProperty("--tx", `${(x * 8).toFixed(2)}deg`);
+          scene.style.setProperty("--ty", `${(-y * 5).toFixed(2)}deg`);
         });
       },
       { passive: true },
     );
+  }
+}
+
+// Integrations strip: duplicate the list once so the loop is seamless; static under reduced motion.
+const marquee = document.querySelector("[data-marquee]");
+if (marquee && !reduceMotion) {
+  const list = marquee.querySelector("ul");
+  if (list) {
+    for (const item of [...list.children]) {
+      const copy = item.cloneNode(true);
+      copy.setAttribute("aria-hidden", "true");
+      list.append(copy);
+    }
+    marquee.classList.add("is-running");
   }
 }
 
