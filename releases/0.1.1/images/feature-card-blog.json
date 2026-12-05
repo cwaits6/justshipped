@@ -1,14 +1,11 @@
 {
-  "template": "release-summary",
+  "template": "feature-card",
   "fields": {
-    "title": "Publish a changelog site of your own",
-    "summary": "Build a static changelog site and a What's new widget for your app.",
+    "title": "Comments and approvals for each piece",
+    "summary": "Your team can now review and approve every piece in the studio. Reviews stay on your computer by default.",
     "version": "0.1.1",
     "app": "Just Shipped",
-    "item1": "Static changelog site and What's new widget",
-    "item2": "Outputs in every language",
-    "item3": "Read post engagement from scheduler targets",
-    "variant": "spotlight",
+    "variant": "poster",
     "emphasis": "bold"
   },
   "width": 1200,
@@ -17,46 +14,43 @@
   "variation": 0,
   "variations": [
     {
-      "template": "release-summary",
+      "template": "feature-card",
       "fields": {
-        "title": "Publish a changelog site of your own",
-        "summary": "Build a static changelog site and a What's new widget for your app.",
+        "title": "Comments and approvals for each piece",
+        "summary": "Your team can now review and approve every piece in the studio. Reviews stay on your computer by default.",
         "version": "0.1.1",
         "app": "Just Shipped",
-        "item1": "Static changelog site and What's new widget",
-        "item2": "Outputs in every language",
-        "item3": "Read post engagement from scheduler targets",
-        "variant": "spotlight",
+        "variant": "poster",
         "emphasis": "bold"
       },
-      "itemId": "item:pr:github:155"
+      "itemId": "item:pr:github:165"
     },
     {
       "template": "feature-card",
       "fields": {
-        "title": "Every language gets its own outputs",
-        "summary": "Each language in your config now has its own folder, not just the first.",
+        "title": "Design image templates with no code",
+        "summary": "Change layout, text and look in the studio with a live preview, then save it to your repo.",
         "version": "0.1.1",
         "app": "Just Shipped",
-        "variant": "panel",
+        "variant": "minimal",
         "emphasis": "quiet"
       },
-      "itemId": "item:pr:github:147"
+      "itemId": "item:pr:github:166"
     },
     {
       "template": "release-summary",
       "fields": {
-        "title": "Just Shipped 0.1.1",
-        "summary": "A changelog site, outputs in every language and a visual template editor.",
+        "title": "Just Shipped 0.1.1 is here",
+        "summary": "Approvals, a visual template editor, post engagement and more.",
         "version": "0.1.1",
         "app": "Just Shipped",
-        "item1": "Visual template editor",
-        "item2": "Static changelog site and What's new widget",
-        "item3": "Outputs in every language",
-        "variant": "list",
+        "item1": "Read post engagement from scheduler targets",
+        "item2": "Comments and approvals for each piece",
+        "item3": "Visual template editor",
+        "variant": "cards",
         "emphasis": "bold"
       },
-      "itemId": "item:pr:github:166"
+      "itemId": "item:pr:github:168"
     }
   ]
 }
