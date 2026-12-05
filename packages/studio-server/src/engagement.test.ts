@@ -75,6 +75,7 @@ describe("engagement", () => {
             url: "https://bsky.app/profile/pebble.example.com/post/7",
             likes: 9,
             replies: 2,
+            readAt: "2026-03-03T08:00:00.000Z",
           },
         ],
       },
@@ -87,5 +88,29 @@ describe("engagement", () => {
       files: Record<string, string>;
     };
     expect(Object.keys(detail.files)).not.toContain("engagement.json");
+  });
+
+  it("offers a refresh for a scheduler plugin from npm that can read numbers", async () => {
+    const { plugin, asked } = countingTarget();
+    const loaded: string[] = [];
+    studio = await testStudio({
+      loadPlugin: async (name, kind) => {
+        loaded.push(`${kind} ${name}`);
+        return name === "justshipped-plugin-pebble" ? plugin : undefined;
+      },
+      configInput: { targets: [{ plugin: "justshipped-plugin-pebble", id: "drafts" }] },
+    });
+    await writeFile(
+      join(studio.dir, "published.json"),
+      publishedText({
+        drafts: { publishedAt: "2026-03-03T08:00:00.000Z", links: [], ids: { bluesky: "draft-7" } },
+      }),
+    );
+    const view = await (await studio.app.request(`${base}/engagement`)).json();
+    expect(view).toEqual({ engagement: null, readers: ["drafts"] });
+    expect(loaded).toContain("target justshipped-plugin-pebble");
+    const refreshed = await studio.app.request(`${base}/engagement`, { method: "POST" });
+    expect(refreshed.status).toBe(200);
+    expect(asked).toEqual([[{ channel: "bluesky", postId: "draft-7" }]]);
   });
 });

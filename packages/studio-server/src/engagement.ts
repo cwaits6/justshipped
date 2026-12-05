@@ -1,7 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 // How the posts did: the bundle's `engagement.json`, read and refreshed from the studio. Numbers,
 // channels, post ids, addresses and times only, as the core cleaned them; never sent to a target.
-import { type EngagementFile, readEngagement, refreshEngagement } from "@justshipped/core";
+import {
+  type EngagementFile,
+  readEngagement,
+  refreshEngagement,
+  resolvePluginEntry,
+} from "@justshipped/core";
 import { readPublished } from "./bundles";
 import type { Studio } from "./studio";
 
@@ -19,7 +24,17 @@ async function readers(studio: Studio, dir: string): Promise<string[]> {
     const id = entry.id ?? entry.plugin;
     if (!Object.hasOwn(published, id)) continue;
     if (Object.keys(published[id]?.ids ?? {}).length === 0) continue;
-    const plugin = studio.targets.find((target) => target.id === entry.plugin);
+    // Resolved as a refresh resolves it, so a plugin from npm counts too. One that cannot be
+    // loaded is not offered: the refresh would say why.
+    const plugin = await resolvePluginEntry("target", entry, {
+      available: studio.targets,
+      load: studio.loadPlugin,
+      configFile: studio.configPath ?? "config",
+      where: `targets (${id})`,
+    }).then(
+      (resolved) => resolved.plugin,
+      () => undefined,
+    );
     if (typeof plugin?.metrics === "function") found.push(id);
   }
   return found;
