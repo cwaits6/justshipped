@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import { existsSync } from "node:fs";
-import { mkdtemp, readdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, readFile, rm, stat, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -128,6 +128,30 @@ describe("withPublicBundle", () => {
     expect(await walk(dir)).toContain(SUPPORT_MEMO);
   });
 
+  it("links a large file into the copy instead of copying its bytes", async () => {
+    const clip = join(dir, "video", "release-vertical.mp4");
+    await mkdir(join(dir, "video"));
+    await writeFile(clip, new Uint8Array(256 * 1024).fill(7));
+    const linked = await withPublicBundle(dir, async (copy) => {
+      const [own, copied] = await Promise.all([
+        stat(clip),
+        stat(join(copy, "video", "release-vertical.mp4")),
+      ]);
+      return { own, copied, manifest: await stat(join(copy, "release.json")) };
+    });
+    // Windows reports no inode numbers a test can compare.
+    if (process.platform !== "win32") {
+      expect(linked.copied.ino).toBe(linked.own.ino);
+      expect(linked.copied.nlink).toBeGreaterThanOrEqual(2);
+      // release.json is written fresh, never linked to the bundle's own.
+      expect(linked.manifest.ino).not.toBe((await stat(join(dir, "release.json"))).ino);
+    }
+    // The copy is gone and the bundle's file is whole again, linked to nothing.
+    const after = await stat(clip);
+    expect(after.size).toBe(256 * 1024);
+    if (process.platform !== "win32") expect(after.nlink).toBe(1);
+  });
+
   it("removes the copy when the work fails", async () => {
     let seen = "";
     await expect(
@@ -210,6 +234,39 @@ describe("publishTargets and internal/", () => {
     });
     return { plugin, seen };
   }
+
+  it("makes one public copy for a plan across several targets", async () => {
+    const handed: string[] = [];
+    const targets = ["pebble-a", "pebble-b", "pebble-c"].map((id) =>
+      defineTargetPlugin({
+        id,
+        kind: "target",
+        version: "0.0.0",
+        capabilities: { drafts: true, approval: false, media: "none", channels: [] },
+        settings: z.object({}),
+        async plan(_ctx, handle) {
+          handed.push(handle.dir);
+          return { summary: "", actions: [] };
+        },
+        async publish() {
+          return { links: [], ids: {} };
+        },
+      }),
+    );
+    await publishTargets({
+      dir,
+      config: Config.parse({ targets: targets.map((target) => ({ plugin: target.id })) }),
+      configFile: "justshipped.config.yaml",
+      targets,
+      plan: true,
+      ctx,
+      now: () => new Date("2026-05-04T12:00:00.000Z"),
+    });
+    expect(handed).toHaveLength(3);
+    expect(new Set(handed).size).toBe(1);
+    expect(handed[0]).not.toBe(dir);
+    expect(existsSync(handed[0] as string)).toBe(false);
+  });
 
   it("hands every target a public copy unless it is folder or zip with include_internal", async () => {
     const folder = recording("folder");

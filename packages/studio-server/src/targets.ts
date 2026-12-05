@@ -50,6 +50,11 @@ async function resolveTarget(studio: Studio, dir: string, id: string): Promise<R
   return { id, plugin, settings: parsed.data };
 }
 
+/**
+ * The studio plans and publishes one target per request (the share box asks for each place on
+ * its own), so each request makes one public copy of the bundle, its files hard-linked, and
+ * removes it when the target is done.
+ */
 function seesInternal(studio: Studio, target: Resolved): boolean {
   return targetSeesInternal(target.plugin, target.settings, studio.targets);
 }

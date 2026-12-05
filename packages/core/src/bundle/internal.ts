@@ -5,7 +5,7 @@
 // first-party folder or zip target with `include_internal: true`. The bundle branch and the
 // preview comment, which may be public, use the same rules. Targets do not check this
 // themselves: what they are handed is all they can send.
-import { copyFile, mkdir, mkdtemp, readdir, rm } from "node:fs/promises";
+import { copyFile, link, mkdir, mkdtemp, readdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import type { BundleHandle, ReleaseBundle, ReleaseOutputs, TargetPlugin } from "@justshipped/sdk";
@@ -104,8 +104,8 @@ export function targetSeesInternal(
 
 /**
  * Runs `use` with a private copy of the bundle in `dir` that a public place may be given:
- * every file but those under `internal/` and `published.json`, and `publicRelease` as its
- * `release.json`. The copy
+ * every file but those under `internal/` and `published.json` (hard-linked where it can be,
+ * else copied), and `publicRelease` as its `release.json`. The copy
  * is removed afterwards, whatever happens. A symlink anywhere in the bundle is refused, as the
  * zip refuses one: it could carry a file from outside the bundle.
  */
@@ -121,7 +121,7 @@ export async function withPublicBundle<T>(
     for (const rel of files) {
       const to = join(staged, ...rel.split("/"));
       await mkdir(dirname(to), { recursive: true });
-      await copyFile(join(dir, ...rel.split("/")), to);
+      await linkOrCopy(join(dir, ...rel.split("/")), to);
     }
     // No files given: the hashes are kept as recorded, so an edit still reads as one.
     await writeBundle(staged, publicRelease(bundle), {});
@@ -144,6 +144,23 @@ export function withTargetBundle<T>(
   return seesInternal
     ? use({ dir })
     : withPublicBundle(dir, (publicDir) => use({ dir: publicDir, source: dir }));
+}
+
+/**
+ * Puts a file into the public copy as a hard link, so a large picture or clip costs no copy,
+ * and copies it where a link cannot be made (another volume, a file system without them, no
+ * permission). Never a symlink: the targets refuse those. A hard link shares the file's bytes
+ * with the bundle, so a target writing into the copy would write into the bundle; no
+ * first-party target writes into the folder it is handed (`folder` and `zip` write elsewhere
+ * and refuse a place inside it), and before the copy existed every target was handed the
+ * bundle folder itself. `release.json` is never linked: it is written fresh.
+ */
+async function linkOrCopy(from: string, to: string): Promise<void> {
+  try {
+    await link(from, to);
+  } catch {
+    await copyFile(from, to);
+  }
 }
 
 /** The bundle's files a public copy holds, as `/`-separated relative paths. */
