@@ -12,6 +12,7 @@
     }
   },
   "dependencies": {
+    "@justshipped/core": "workspace:*",
     "@justshipped/sdk": "workspace:*",
     "zod": "4.6.7"
   }

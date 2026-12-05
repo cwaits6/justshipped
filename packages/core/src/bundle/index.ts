@@ -24,6 +24,12 @@ export {
   withPublicBundle,
   withTargetBundle,
 } from "./internal";
+export {
+  insideBundle,
+  type LinkCheckOptions,
+  linkOnBundlePath,
+  readInsideBundle,
+} from "./links";
 export { bundleFolderName, localizedPath, safeJoin } from "./paths";
 export { assertNoSecrets } from "./secrets";
 export { readStoreTexts, type StoreText } from "./store-texts";

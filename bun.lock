@@ -304,6 +304,7 @@
       "name": "@justshipped/plugin-target-buffer",
       "version": "0.0.0",
       "dependencies": {
+        "@justshipped/core": "workspace:*",
         "@justshipped/sdk": "workspace:*",
         "zod": "4.6.7",
       },
@@ -396,6 +397,7 @@
       "name": "@justshipped/plugin-target-mixpost",
       "version": "0.0.0",
       "dependencies": {
+        "@justshipped/core": "workspace:*",
         "@justshipped/sdk": "workspace:*",
         "zod": "4.6.7",
       },
@@ -413,6 +415,7 @@
       "name": "@justshipped/plugin-target-postiz",
       "version": "0.0.0",
       "dependencies": {
+        "@justshipped/core": "workspace:*",
         "@justshipped/sdk": "workspace:*",
         "zod": "4.6.7",
       },
@@ -421,6 +424,7 @@
       "name": "@justshipped/plugin-target-publer",
       "version": "0.0.0",
       "dependencies": {
+        "@justshipped/core": "workspace:*",
         "@justshipped/sdk": "workspace:*",
         "zod": "4.6.7",
       },
@@ -429,6 +433,7 @@
       "name": "@justshipped/plugin-target-pull-request",
       "version": "0.0.0",
       "dependencies": {
+        "@justshipped/core": "workspace:*",
         "@justshipped/sdk": "workspace:*",
         "zod": "4.6.7",
       },
@@ -446,6 +451,7 @@
       "name": "@justshipped/plugin-target-typefully",
       "version": "0.0.0",
       "dependencies": {
+        "@justshipped/core": "workspace:*",
         "@justshipped/sdk": "workspace:*",
         "zod": "4.6.7",
       },

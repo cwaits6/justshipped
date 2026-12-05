@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Buffer } from "node:buffer";
-import { readFile, realpath } from "node:fs/promises";
-import { extname, relative, resolve } from "node:path";
-import { readBundle, safeJoin } from "@justshipped/core";
+import { extname } from "node:path";
+import { readBundle, readInsideBundle } from "@justshipped/core";
 import {
   type Ctx,
   defineTargetPlugin,
@@ -118,7 +117,10 @@ export const webhookTarget = defineTargetPlugin({
     const idempotencyKey = `justshipped-${encodeURIComponent(bundle.app)}-${encodeURIComponent(bundle.version)}`;
     const files: WebhookPayload["files"] = [];
     for (const path of textPaths(bundle)) {
-      files.push({ path, text: new TextDecoder().decode(await readInside(handle.dir, path)) });
+      files.push({
+        path,
+        text: new TextDecoder().decode(await readInsideBundle(handle.dir, path)),
+      });
     }
     const images: WebhookImage[] = [];
     if (settings.images !== "none") {
@@ -128,7 +130,9 @@ export const webhookTarget = defineTargetPlugin({
         if (settings.images === "url") {
           entry.url = imageUrl(settings.image_base_url as string, image.path);
         } else {
-          entry.base64 = Buffer.from(await readInside(handle.dir, image.path)).toString("base64");
+          entry.base64 = Buffer.from(await readInsideBundle(handle.dir, image.path)).toString(
+            "base64",
+          );
           entry.mediaType =
             MEDIA_TYPES[extname(image.path).toLowerCase()] ?? "application/octet-stream";
         }
@@ -209,16 +213,6 @@ function textPaths(bundle: ReleaseBundle): string[] {
     o.versions?.developer?.path,
   ].filter((path): path is string => path !== undefined);
   return [...new Set(paths)];
-}
-
-/** The path comes from `release.json`; a symlink on it could send an outside file to the receiver. */
-async function readInside(dir: string, rel: string): Promise<Uint8Array> {
-  const path = safeJoin(dir, rel);
-  const real = await realpath(path);
-  if (relative(resolve(dir), path) !== relative(await realpath(dir), real)) {
-    throw new Error("Refusing a bundle file: it passes through a symlink");
-  }
-  return new Uint8Array(await readFile(real));
 }
 
 /** The image path joins the base's path; a query or fragment on the base stays where it is. */

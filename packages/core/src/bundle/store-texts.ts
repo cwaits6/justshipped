@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { readFile, realpath } from "node:fs/promises";
-import { relative, resolve } from "node:path";
+import { readFile } from "node:fs/promises";
 import type { ReleaseBundle } from "@justshipped/sdk";
 import { readBundle } from "./bundle";
-import { safeJoin } from "./paths";
+import { insideBundle } from "./links";
 
 /** One language's store text, as a store target sends it. */
 export interface StoreText {
@@ -46,19 +45,13 @@ export async function readStoreTexts(
   }
   const texts: StoreText[] = [];
   for (const entry of entries) {
-    const path = safeJoin(dir, entry.file.path);
-    const real = await realpath(path);
-    if (relative(resolve(dir), path) !== relative(await realpath(dir), real)) {
-      throw new Error(
-        `Refusing the bundle's store text ${entry.file.path}: it passes through a symlink`,
-      );
-    }
+    const path = await insideBundle(dir, entry.file.path);
     texts.push({
       language: entry.language,
       first: entry.first,
       ...(entry.file.locale === undefined ? {} : { locale: entry.file.locale }),
       path: entry.file.path,
-      text: (await readFile(real, "utf8")).trim(),
+      text: (await readFile(path, "utf8")).trim(),
     });
   }
   return { bundle, texts };

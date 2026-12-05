@@ -4,6 +4,7 @@ import { lstat, mkdir, readdir, readFile, rename, rm, rmdir, writeFile } from "n
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { type Override, ReleaseBundle } from "@justshipped/sdk";
 import { sha256Hex } from "./hash";
+import { linkOnBundlePath } from "./links";
 import { safeJoin, shownPath } from "./paths";
 import { assertNoSecrets, looksLikeSecret } from "./secrets";
 
@@ -137,18 +138,9 @@ function locate(dir: string, rel: string): { path: string; key: string } {
  */
 async function refuseSymlinks(dir: string, key: string): Promise<void> {
   if (!(await refuseLinkedFolder(dir))) return;
-  let path = resolve(dir);
-  for (const segment of key.split("/")) {
-    path = join(path, segment);
-    try {
-      if ((await lstat(path)).isSymbolicLink()) {
-        throw new Error(`Refusing ${shownPath(key)}: it passes through a symlink`);
-      }
-    } catch (error) {
-      // Nothing past a missing entry or a file can be a link; the write checks report those.
-      if (isMissing(error) || hasCode(error, "ENOTDIR")) return;
-      throw error;
-    }
+  // Nothing past a missing entry or a file can be a link; the write checks report those.
+  if (await linkOnBundlePath(dir, key, { missingOk: true })) {
+    throw new Error(`Refusing ${shownPath(key)}: it passes through a symlink`);
   }
 }
 
