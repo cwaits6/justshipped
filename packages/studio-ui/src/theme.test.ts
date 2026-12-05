@@ -104,5 +104,9 @@ test("the accent is used only for the main action, selection and focus", () => {
     // The chosen image design (selection) and the one the keyboard is on (focus).
     ".design input:checked + .design-thumb",
     ".design input:focus-visible + .design-thumb",
+    // The template editor's chosen run of words and brand color (selection), and focus.
+    ".slot-list li.on",
+    ".swatch:has(input:checked)",
+    ".swatch:has(input:focus-visible)",
   ]);
 });

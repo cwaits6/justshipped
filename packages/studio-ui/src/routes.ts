@@ -8,7 +8,10 @@ export type Route =
   | { view: "settings"; section?: string }
   | { view: "kit"; version: string }
   | { view: "refine"; version: string; piece: string }
-  | { view: "review"; version: string };
+  | { view: "review"; version: string }
+  | { view: "templates" }
+  /** One declarative template; `from` names the starter a new one is copied from. */
+  | { view: "template"; name: string; from?: string };
 
 function decode(part: string): string | undefined {
   try {
@@ -28,6 +31,12 @@ export function parseRoute(hash: string): Route {
   if (section === "settings") {
     const named = rawVersion ? decode(rawVersion) : undefined;
     return named ? { view: "settings", section: named } : { view: "settings" };
+  }
+  if (section === "templates") {
+    const name = rawVersion ? decode(rawVersion) : undefined;
+    if (!name) return { view: "templates" };
+    const from = sub === "from" && rawPiece ? decode(rawPiece) : undefined;
+    return from ? { view: "template", name, from } : { view: "template", name };
   }
   if ((section !== "releases" && section !== "roundups") || !rawVersion) return { view: "home" };
   const decoded = decode(rawVersion);
@@ -59,6 +68,10 @@ export function routeHref(route: Route): string {
       return "#/";
     case "settings":
       return route.section ? `#/settings/${encodeURIComponent(route.section)}` : "#/settings";
+    case "templates":
+      return "#/templates";
+    case "template":
+      return `#/templates/${encodeURIComponent(route.name)}${route.from ? `/from/${encodeURIComponent(route.from)}` : ""}`;
     case "kit":
       return `#/releases/${encodeURIComponent(route.version)}`;
     case "review":
