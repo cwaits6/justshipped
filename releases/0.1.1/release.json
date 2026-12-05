@@ -8,9 +8,9 @@
   ],
   "range": {
     "from": "0.1.0",
-    "to": "b9066824c553370b54c2cc915943148ae4fce2f5"
+    "to": "d1be652d9da3f19ea0a7d8ec57b979e07bdad886"
   },
-  "generatedAt": "2026-12-05T06:48:34.857Z",
+  "generatedAt": "2026-12-05T06:52:04.968Z",
   "generator": {
     "name": "justshipped",
     "version": "0.2.0"
@@ -20,13 +20,13 @@
     "classify": "claude-haiku-5-5",
     "write": "claude-sonnet-5-5",
     "tokens": {
-      "input": 58799,
-      "output": 7408
+      "input": 59128,
+      "output": 8535
     }
   },
   "changes": [
     {
-      "id": "commit:103a6c277f3c57a6982e66ba5a3948cdd1e3363f",
+      "id": "commit:54ef82dca15a45f03f6a22304e32ab7ac104e778",
       "source": "git",
       "title": "chore: release 0.2.0",
       "labels": [],
@@ -42,6 +42,41 @@
       "type": "chore",
       "breaking": false,
       "linked": [],
+      "hints": {
+        "prNumbers": [],
+        "ticketRefs": []
+      },
+      "classification": {
+        "audience": "internal",
+        "kind": "other",
+        "importance": 1,
+        "decidedBy": "rule",
+        "rule": "internal_commit_types",
+        "reason": "Its commit type is configured as internal.",
+        "security": false,
+        "embargoed": false,
+        "excluded": false
+      },
+      "folded": false
+    },
+    {
+      "id": "pr:github:143",
+      "source": "github",
+      "title": "test(cli): close the MCP server mid-start deterministically",
+      "body": "<!-- kody-pr-summary:start -->\n## Summary\n\nMakes the MCP server test for \"stops a studio whose start is still pending when the server closes\" deterministic. Before this change, it relied on timing (`setImmediate`) to hope the server closed before a real studio start finished.\n\n## Changes\n\n### `packages/cli/src/mcp.ts`\n- Adds an optional `startStudio` field to `McpServerOptions`. When it is provided, the `studio` tool calls it instead of the built-in `startStudio`. This lets tests control when a studio start finishes.\n- Default behavior is unchanged: without the option, the real `startStudio` is used.\n\n### `packages/cli/src/mcp.test.ts`\n- The test now injects a fake `startStudio`. The fake counts invocations, waits on a test-controlled gate, and returns a studio whose `close()` counts stops.\n- The test sequence is now:\n  1. Issue two concurrent `studio` tool calls.\n  2. Wait with `vi.waitFor` until exactly one start has begun.\n  3. Begin `own.close()`.\n  4. Release the gate so the start finishes after close has begun.\n- New assertions:\n  - Both pending calls report \"stopping\" and don't expose the loopback URL (as before).\n  - Only one start happened, so the concurrent callers shared it.\n  - The studio that finished after close began was stopped exactly once.\n  - A `studio` call after close returns an error and does not trigger another start.\n<!-- kody-pr-summary:end -->",
+      "url": "https://github.com/cwaits6/justshipped/pull/143",
+      "labels": [],
+      "paths": [
+        "packages/cli/src/mcp.test.ts",
+        "packages/cli/src/mcp.ts"
+      ],
+      "author": "cwaits6",
+      "type": "test",
+      "scope": "cli",
+      "breaking": false,
+      "linked": [
+        "commit:e9e7e32cfe6d75f1f0a7919f8656a0f2ed1dff19"
+      ],
       "hints": {
         "prNumbers": [],
         "ticketRefs": []
@@ -93,7 +128,7 @@
         "kind": "new",
         "importance": 4,
         "decidedBy": "ai",
-        "reason": "Adds an agent skill for Claude Code and Codex and a new init --agent-skill option that writes it into a project.",
+        "reason": "Adds an agent skill and an init --agent-skill option so Claude Code and Codex can run Just Shipped safely.",
         "security": false,
         "embargoed": false,
         "excluded": false
@@ -174,9 +209,9 @@
       "classification": {
         "audience": "public",
         "kind": "new",
-        "importance": 5,
+        "importance": 4,
         "decidedBy": "ai",
-        "reason": "Adds a voice profile that teaches the tool the owner's writing style, learned from past edits or written by hand, with a new voice learn command and studio panel.",
+        "reason": "Adds a voice profile and a voice learn command that help release notes match the owner's writing style.",
         "security": false,
         "embargoed": false,
         "excluded": false
@@ -252,9 +287,9 @@
       "classification": {
         "audience": "public",
         "kind": "new",
-        "importance": 5,
+        "importance": 4,
         "decidedBy": "ai",
-        "reason": "Adds justshipped mcp, a local MCP server that lets coding agents check setup, generate, edit and preview releases, but never publish.",
+        "reason": "Adds a local MCP server so coding agents can drive Just Shipped, while publishing stays a person's step.",
         "security": false,
         "embargoed": false,
         "excluded": false
@@ -310,7 +345,7 @@
         "kind": "new",
         "importance": 4,
         "decidedBy": "ai",
-        "reason": "Adds an app-store target that writes release text into App Store Connect as the What's New text of an editable version, without submitting it for review.",
+        "reason": "Adds an App Store target that writes the release text into the editable App Store version's What's New field.",
         "security": false,
         "embargoed": false,
         "excluded": false
@@ -365,7 +400,7 @@
         "kind": "improved",
         "importance": 3,
         "decidedBy": "ai",
-        "reason": "The bundle branch now carries backdrop pictures, so preview and ship can redraw images with their backdrops from the branch.",
+        "reason": "The bundle branch now carries backdrop pictures so previews and ships from the branch draw images with their backdrops.",
         "security": false,
         "embargoed": false,
         "excluded": false
@@ -412,7 +447,7 @@
         "kind": "improved",
         "importance": 3,
         "decidedBy": "ai",
-        "reason": "Regenerate all in the studio now redraws images as well as text, and asks for confirmation before rewriting.",
+        "reason": "Regenerate all in the studio now redraws the images as well as the text, the same way generate does.",
         "security": false,
         "embargoed": false,
         "excluded": false
@@ -451,7 +486,7 @@
         "kind": "fixed",
         "importance": 3,
         "decidedBy": "ai",
-        "reason": "The codex provider no longer loads the user's global AGENTS.md into release runs, because each run now uses its own temporary Codex home.",
+        "reason": "The codex provider no longer loads the user's global AGENTS.md into release-writing runs, by using a private temporary Codex home.",
         "security": false,
         "embargoed": false,
         "excluded": false
@@ -494,9 +529,9 @@
       "classification": {
         "audience": "public",
         "kind": "fixed",
-        "importance": 2,
+        "importance": 3,
         "decidedBy": "ai",
-        "reason": "Contributors are now thanked once per person, and the generic and security lines sit under the Fixed section instead of as loose sentences.",
+        "reason": "Contributors are now thanked once, and the generic and security lines appear under the Fixed section instead of as loose sentences.",
         "security": false,
         "embargoed": false,
         "excluded": false
@@ -640,7 +675,7 @@
         "kind": "fixed",
         "importance": 1,
         "decidedBy": "ai",
-        "reason": "The release script's pin-action step now removes moving-reference comments above the pinned action line.",
+        "reason": "The pin-action script now removes stale moving-reference comments above the pinned action line.",
         "security": false,
         "embargoed": false,
         "excluded": false
@@ -671,9 +706,9 @@
       "classification": {
         "audience": "public",
         "kind": "fixed",
-        "importance": 3,
+        "importance": 4,
         "decidedBy": "ai",
-        "reason": "The published npm package keeps its justshipped bin entry, so npx justshipped works again.",
+        "reason": "The published npm package keeps its justshipped bin entry, so the command and npx justshipped work again.",
         "security": false,
         "embargoed": false,
         "excluded": false
@@ -717,6 +752,42 @@
         "security": false,
         "embargoed": false,
         "excluded": false
+      },
+      "folded": false
+    },
+    {
+      "id": "commit:e9e7e32cfe6d75f1f0a7919f8656a0f2ed1dff19",
+      "source": "git",
+      "title": "test(cli): close the MCP server mid-start deterministically (#143)",
+      "body": "<!-- kody-pr-summary:start -->\n## Summary\n\nMakes the MCP server test for \"stops a studio whose start is still\npending when the server closes\" deterministic. Before this change, it\nrelied on timing (`setImmediate`) to hope the server closed before a\nreal studio start finished.\n\n## Changes\n\n### `packages/cli/src/mcp.ts`\n- Adds an optional `startStudio` field to `McpServerOptions`. When it is\nprovided, the `studio` tool calls it instead of the built-in\n`startStudio`. This lets tests control when a studio start finishes.\n- Default behavior is unchanged: without the option, the real\n`startStudio` is used.\n\n### `packages/cli/src/mcp.test.ts`\n- The test now injects a fake `startStudio`. The fake counts\ninvocations, waits on a test-controlled gate, and returns a studio whose\n`close()` counts stops.\n- The test sequence is now:\n  1. Issue two concurrent `studio` tool calls.\n  2. Wait with `vi.waitFor` until exactly one start has begun.\n  3. Begin `own.close()`.\n  4. Release the gate so the start finishes after close has begun.\n- New assertions:\n- Both pending calls report \"stopping\" and don't expose the loopback URL\n(as before).\n  - Only one start happened, so the concurrent callers shared it.\n  - The studio that finished after close began was stopped exactly once.\n- A `studio` call after close returns an error and does not trigger\nanother start.\n<!-- kody-pr-summary:end -->",
+      "labels": [],
+      "paths": [
+        "packages/cli/src/mcp.test.ts",
+        "packages/cli/src/mcp.ts"
+      ],
+      "author": "Cody Waits",
+      "type": "test",
+      "scope": "cli",
+      "breaking": false,
+      "linked": [
+        "pr:github:143"
+      ],
+      "hints": {
+        "prNumbers": [
+          143
+        ],
+        "ticketRefs": []
+      },
+      "classification": {
+        "audience": "internal",
+        "kind": "other",
+        "importance": 1,
+        "decidedBy": "rule",
+        "rule": "covered-by-pr",
+        "reason": "Covered by its pull request.",
+        "security": false,
+        "embargoed": false,
+        "excluded": true
       },
       "folded": false
     },
@@ -1393,31 +1464,9 @@
   ],
   "items": [
     {
-      "id": "item:pr:github:139",
-      "title": "Learn your voice from your edits",
-      "summary": "Just Shipped can now keep a voice profile, a short Markdown file of notes on how you write. You can write it by hand or learn it from your edits to past release notes, and it is added to model prompts. Set its path with the voice.profile setting. Nothing is learned or saved unless you ask.",
-      "kind": "new",
-      "importance": 5,
-      "audience": "public",
-      "changeIds": [
-        "pr:github:139"
-      ]
-    },
-    {
-      "id": "item:pr:github:137",
-      "title": "New MCP server for coding agents",
-      "summary": "The new justshipped mcp command starts a local MCP server over stdin/stdout. Agents like Claude Code, Codex and Cursor can check setup, generate a bundle, read and edit its files, redraw images, preview publishing, and start the studio. There is no publish tool, so publishing stays your step.",
-      "kind": "new",
-      "importance": 5,
-      "audience": "public",
-      "changeIds": [
-        "pr:github:137"
-      ]
-    },
-    {
       "id": "item:pr:github:141",
       "title": "Agent skill for Claude Code and Codex",
-      "summary": "A new skill teaches Claude Code and Codex a review-first way to run Just Shipped, and it stops once it has shown the publish plan. The new --agent-skill option on justshipped init writes it into your project for both agents. Existing files are kept unless you pass --force.",
+      "summary": "A new skill file teaches Claude Code and Codex how to run Just Shipped: check setup, preview, generate, review, and show a publish plan, then stop. Run justshipped init --agent-skill to write it into your project. It won't overwrite existing files unless you add the force option, and it never writes through a symbolic link.",
       "kind": "new",
       "importance": 4,
       "audience": "public",
@@ -1426,9 +1475,31 @@
       ]
     },
     {
+      "id": "item:pr:github:139",
+      "title": "Learn your voice from your edits",
+      "summary": "Just Shipped can now keep a voice profile, a short Markdown file of notes on how you write. Its location is set by the voice.profile setting, and by default it sits beside your config file. Write it by hand or learn it from edits you made to past release notes. Models see it only when they write, and nothing is learned or saved unless you ask.",
+      "kind": "new",
+      "importance": 4,
+      "audience": "public",
+      "changeIds": [
+        "pr:github:139"
+      ]
+    },
+    {
+      "id": "item:pr:github:137",
+      "title": "New mcp command for coding agents",
+      "summary": "justshipped mcp starts a local MCP server over stdin/stdout. Agents such as Claude Code, Codex and Cursor can check setup, generate a bundle, read and edit its files, redraw images, preview publishing with a plan, and start the studio. There is no publish tool, so publishing stays with you.",
+      "kind": "new",
+      "importance": 4,
+      "audience": "public",
+      "changeIds": [
+        "pr:github:137"
+      ]
+    },
+    {
       "id": "item:pr:github:138",
-      "title": "Set What's New on the App Store version",
-      "summary": "A new App Store target writes your App Store text into App Store Connect as the What's New text of the version you are preparing. It only edits versions that are not yet submitted, skips the write if the text already matches, and never submits for review. For now it handles one language, the one in your locale setting.",
+      "title": "Set What's New on the editable App Store version",
+      "summary": "A new app-store target writes your bundle's App Store text into App Store Connect as the What's New text of the version being prepared. It only edits versions that haven't been submitted, handles one language (set by the locale setting), and never submits for review.",
       "kind": "new",
       "importance": 4,
       "audience": "public",
@@ -1439,7 +1510,7 @@
     {
       "id": "item:pr:github:136",
       "title": "Picture backdrops now travel on the bundle branch",
-      "summary": "The bundle branch now carries the pictures behind the words along with the text files. Previewing and shipping from the branch restore them and redraw each image with its backdrop. Pictures over the size limits are left off, with a warning.",
+      "summary": "The bundle branch now carries the pictures behind the words, next to the text files. The preview and ship commands restore them from the branch and redraw each image with its backdrop. Pictures over the size limits are left off, with a warning.",
       "kind": "improved",
       "importance": 3,
       "audience": "public",
@@ -1450,7 +1521,7 @@
     {
       "id": "item:pr:github:135",
       "title": "\"Regenerate all\" now remakes images too",
-      "summary": "In the studio, **Rewrite with these choices** now redraws the images as well as the text, the same way the generate command does. It asks you to confirm first, and your own edits are kept. If an image model is set, the prompt warns that new pictures may cost money.",
+      "summary": "In the studio, **Rewrite with these choices** now redraws the kit's images as well as the text, the same way justshipped generate does. It first asks you to confirm, notes that new pictures may cost money when an image model is set, and keeps your own edits.",
       "kind": "improved",
       "importance": 3,
       "audience": "public",
@@ -1460,8 +1531,8 @@
     },
     {
       "id": "item:pr:github:134",
-      "title": "Your global Codex AGENTS.md stays out of runs",
-      "summary": "The Codex provider no longer loads your global Codex AGENTS.md file, history, sessions or memories into release-writing runs. Each run gets a private, temporary Codex home that only links to your login file. If no login file exists, the error tells you to log in to Codex first.",
+      "title": "Codex runs no longer read your global AGENTS.md",
+      "summary": "The codex provider now runs in a private, temporary Codex home, so your global Codex instructions, history and memories stay out of release-writing runs. Your saved login is linked in, and the temporary folder is removed after each run. If no login file exists, the error now tells you to run codex login.",
       "kind": "fixed",
       "importance": 3,
       "audience": "public",
@@ -1470,25 +1541,25 @@
       ]
     },
     {
-      "id": "item:pr:github:100",
-      "title": "The justshipped command now survives npm publish",
-      "summary": "npm 11 dropped the command entry when publishing, which would have left the published package without a justshipped command. The path is now written so npm keeps it.",
+      "id": "item:pr:github:132",
+      "title": "Each person thanked once, and generic lines moved under Fixed",
+      "summary": "A contributor is no longer credited twice under a git name and a forge login. In the changelog, \"Bug fixes and performance improvements.\" and \"Security improvements.\" now appear as the last bullets in the Fixed section instead of loose sentences after the list.",
       "kind": "fixed",
       "importance": 3,
       "audience": "public",
       "changeIds": [
-        "pr:github:100"
+        "pr:github:132"
       ]
     },
     {
-      "id": "item:pr:github:132",
-      "title": "Credit each person once, and keep fixed lines under Fixed",
-      "summary": "A contributor is no longer thanked twice under their git name and their forge login. In the changelog, \"Bug fixes and performance improvements.\" and \"Security improvements.\" now sit at the end of the Fixed section instead of after the list.",
+      "id": "item:pr:github:100",
+      "title": "The justshipped command now survives npm publish",
+      "summary": "npm 11 dropped the command entry when publishing, which would have left the package without a justshipped command. The path is now written so npm keeps it, and npx justshipped works.",
       "kind": "fixed",
       "importance": 2,
       "audience": "public",
       "changeIds": [
-        "pr:github:132"
+        "pr:github:100"
       ]
     }
   ],
@@ -1509,15 +1580,15 @@
       {
         "path": "images/feature-card-blog.png",
         "kind": "template",
-        "itemId": "item:pr:github:139"
+        "itemId": "item:pr:github:141"
       }
     ]
   },
   "fileHashes": {
-    "changelog.md": "b5a064484d2287c47807468434cc205ec4689241cc7677c66fd8cc2c53eebd6c",
-    "post.md": "9d73d2f1606267de203e7f92a3099e9f30e37e316e3d8b37b7f529715bc77423",
-    "images/feature-card-blog.json": "f400034bd7997dbf52eb46354afe6fef2f58c127b0c511c71d769b87a0242893",
-    "images/feature-card-blog.png": "e5ed17f058531d0a81937dd828a93824465c3c62938661a0f5dab791da359647"
+    "changelog.md": "ab0de119c508b9d7e195bd81fb58775a78c17814c3b9593b9868e52a204636c3",
+    "post.md": "e3af2975e269161ca7f011fe2c77d6d3d78e0bc192f498dd8d2071345333937f",
+    "images/feature-card-blog.json": "dfe8d6f5e593ac0d1967b3ed8edad120bc4afbcf4945845094f241f6bed9ae09",
+    "images/feature-card-blog.png": "061831f936bb24a4f2f9be11b6fccd94f882909076e31f617df9830f77f83559"
   },
   "overrides": []
 }

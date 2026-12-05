@@ -1,8 +1,8 @@
 {
   "template": "feature-card",
   "fields": {
-    "title": "Your voice, learned from your edits",
-    "summary": "Keep a voice profile that Just Shipped learns from your past release notes. Nothing is saved unless you ask.",
+    "title": "Let your coding agent run Just Shipped",
+    "summary": "A new skill teaches Claude Code and Codex to check setup, preview, generate and review, then stop at a publish plan.",
     "version": "0.1.1",
     "app": "Just Shipped",
     "variant": "poster",
@@ -16,26 +16,26 @@
     {
       "template": "feature-card",
       "fields": {
-        "title": "Your voice, learned from your edits",
-        "summary": "Keep a voice profile that Just Shipped learns from your past release notes. Nothing is saved unless you ask.",
+        "title": "Let your coding agent run Just Shipped",
+        "summary": "A new skill teaches Claude Code and Codex to check setup, preview, generate and review, then stop at a publish plan.",
         "version": "0.1.1",
         "app": "Just Shipped",
         "variant": "poster",
         "emphasis": "bold"
       },
-      "itemId": "item:pr:github:139"
+      "itemId": "item:pr:github:141"
     },
     {
       "template": "release-summary",
       "fields": {
         "title": "Just Shipped 0.1.1",
-        "summary": "A voice profile, an MCP server for coding agents, and What's New for the App Store.",
+        "summary": "Agent commands, a voice that learns from your edits, and What's New for the App Store.",
         "version": "0.1.1",
         "app": "Just Shipped",
-        "item1": "New MCP server for coding agents",
-        "item2": "Learn your voice from your edits",
-        "item3": "Agent skill for Claude Code and Codex",
-        "variant": "cards",
+        "item1": "New mcp command for coding agents",
+        "item2": "Agent skill for Claude Code and Codex",
+        "item3": "Learn your voice from your edits",
+        "variant": "list",
         "emphasis": "quiet"
       },
       "itemId": "item:pr:github:137"
@@ -43,14 +43,14 @@
     {
       "template": "feature-card",
       "fields": {
-        "title": "Let your coding agent run Just Shipped",
-        "summary": "A new MCP server and agent skill for Claude Code, Codex and Cursor. Publishing stays your step.",
+        "title": "Learn your voice from your edits",
+        "summary": "Keep a short voice profile. Nothing is learned or saved unless you ask.",
         "version": "0.1.1",
         "app": "Just Shipped",
-        "variant": "panel",
-        "emphasis": "bold"
+        "variant": "minimal",
+        "emphasis": "quiet"
       },
-      "itemId": "item:pr:github:141"
+      "itemId": "item:pr:github:139"
     }
   ]
 }

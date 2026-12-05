@@ -1,55 +1,54 @@
 # Just Shipped 0.1.1
 
-This release adds a voice profile, an MCP server for coding agents, and an App Store target. It also fixes a packaging bug that could have left the published package without a justshipped command.
+This release makes Just Shipped easier to drive from coding agents. It adds a way to teach it your writing style, and it can set your App Store "What's New" text. It also fixes a few things that got in the way.
 
-## Learn your voice from your edits
+## Agent skill for Claude Code and Codex
 
-Just Shipped can now keep a voice profile. It is a short Markdown file of notes on how you write. You can write it by hand, or learn it from your edits to past release notes. The profile is added to model prompts.
+A new skill file teaches Claude Code and Codex how to run Just Shipped. The agent checks setup, previews, generates, reviews, and shows a publish plan. Then it stops.
 
-Set its path with the voice.profile setting. Nothing is learned or saved unless you ask.
+To write the file into your project, run justshipped init --agent-skill. It won't overwrite existing files unless you add the force option. It never writes through a symbolic link.
 
-## New MCP server for coding agents
+## New mcp command for coding agents
 
-The new justshipped mcp command starts a local MCP server over stdin/stdout. Agents like Claude Code, Codex and Cursor can use it to:
+The new mcp command starts a local MCP server over stdin/stdout. Agents such as Claude Code, Codex and Cursor can use it to:
 
 - check setup
 - generate a bundle
 - read and edit its files
 - redraw images
-- preview publishing
+- preview publishing with a plan
 - start the studio
 
-There is no publish tool. Publishing stays your step.
+There is no publish tool. Publishing stays with you.
 
-## Agent skill for Claude Code and Codex
+## Learn your voice from your edits
 
-A new skill teaches Claude Code and Codex a review-first way to run Just Shipped. It stops once it has shown the publish plan.
+Just Shipped can now keep a voice profile. It is a short Markdown file of notes on how you write. The voice.profile setting says where it lives. By default it sits beside your config file.
 
-Run justshipped init with the new --agent-skill option to write the skill into your project for both agents. Existing files are kept unless you pass --force.
+You can write it by hand, or learn it from edits you made to past release notes. Models see it only when they write. Nothing is learned or saved unless you ask.
 
-## Set What's New on the App Store version
+## Set What's New on the editable App Store version
 
-A new App Store target writes your App Store text into App Store Connect. It becomes the What's New text of the version you are preparing.
+A new app-store target writes your bundle's App Store text into App Store Connect. It becomes the What's New text of the version you are preparing.
 
-- It only edits versions that are not yet submitted.
-- It skips the write if the text already matches.
+- It only edits versions that haven't been submitted.
+- It handles one language, set by the locale setting.
 - It never submits for review.
-- For now it handles one language: the one in your locale setting.
 
 ## Picture backdrops now travel on the bundle branch
 
-The bundle branch now carries the pictures behind the words, along with the text files. When you preview or ship from the branch, Just Shipped restores them and redraws each image with its backdrop. Pictures over the size limits are left off, with a warning.
+The bundle branch now carries the pictures behind the words, next to the text files. The preview and ship commands restore them from the branch and redraw each image with its backdrop. Pictures over the size limits are left off, with a warning.
 
 ## "Regenerate all" now remakes images too
 
-In the studio, **Rewrite with these choices** now redraws the images as well as the text, the same way the generate command does. It asks you to confirm first, and your own edits are kept. If an image model is set, the prompt warns that new pictures may cost money.
+In the studio, **Rewrite with these choices** now redraws the kit's images as well as the text. This matches what the generate command does. It asks you to confirm first. It also notes that new pictures may cost money when an image model is set. Your own edits are kept.
 
 ## Fixes
 
-- **Codex runs stay clean.** The Codex provider no longer loads your global Codex AGENTS.md file, history, sessions or memories into release-writing runs. Each run gets a private, temporary Codex home that only links to your login file. If no login file exists, the error tells you to log in to Codex first.
-- **The justshipped command survives npm publish.** npm 11 dropped the command entry when publishing. The path is now written so npm keeps it.
-- **Contributors are credited once.** A contributor is no longer thanked twice under their git name and their forge login.
-- **Fixed lines stay under Fixed.** In the changelog, "Bug fixes and performance improvements." and "Security improvements." now sit at the end of the Fixed section instead of after the list.
+- **Codex runs no longer read your global AGENTS.md.** The Codex provider now runs in a private, temporary Codex home. Your global Codex instructions, history and memories stay out of release-writing runs. Your saved login is linked in, and the temporary folder is removed after each run. If no login file exists, the error now tells you to log in to Codex first.
+- **Each person is thanked once.** A contributor is no longer credited twice under a git name and a forge login.
+- **Generic lines now sit under Fixed.** In the changelog, "Bug fixes and performance improvements." and "Security improvements." now appear as the last bullets in the Fixed section. They no longer trail the list as loose sentences.
+- **The justshipped command survives npm publish.** npm 11 dropped the command entry when publishing, which would have left the package without a command. The path is now written so npm keeps it, and running the package through npx works.
 
 Bug fixes and performance improvements.
 
