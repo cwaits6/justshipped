@@ -11,7 +11,7 @@
   },
   "homepage": "https://github.com/cwaits6/justshipped",
   "bin": {
-    "justshipped": "./dist/justshipped.js"
+    "justshipped": "dist/justshipped.js"
   },
   "files": [
     "dist",
