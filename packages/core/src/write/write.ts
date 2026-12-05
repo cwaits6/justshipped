@@ -12,6 +12,8 @@ import { renderSocialFallback } from "../outputs/social";
 import { renderStoreText } from "../outputs/store";
 import { graphemeLength, oneLine } from "../outputs/text";
 import { type CheckRules, checkText, formatViolations } from "./check";
+import { roughly } from "./counts";
+import { itemImpact } from "./impact";
 import {
   type ItemForWriting,
   itemsPrompt,
@@ -151,12 +153,14 @@ export async function writeRelease(input: WriteInput): Promise<WriteResult> {
     const shown = own.filter((change) => !isHidden(change));
     if (shown.length < own.length) tainted.add(item.id);
     if (shown.length === 0) continue;
+    const impact = itemImpact(shown);
     forWriting.push({
       id: item.id,
       title: tainted.has(item.id) ? undefined : item.title,
       kind: item.kind,
       importance: item.importance,
       changes: shown.map((change) => ({ title: change.title, body: change.body })),
+      ...(impact === undefined ? {} : { impact }),
     });
   }
 
@@ -379,14 +383,4 @@ export async function writeRelease(input: WriteInput): Promise<WriteResult> {
   }
 
   return { items, shownItems, texts, warnings };
-}
-
-/**
- * Two significant digits from 100 up (1,234 is 1,200); smaller counts as they are. The same
- * rounding as an error tracker's impact (#126): one helper once both have landed.
- */
-export function roughly(count: number): number {
-  if (!Number.isFinite(count) || count < 100) return Math.max(0, Math.round(count));
-  const step = 10 ** (Math.floor(Math.log10(count)) - 1);
-  return Math.round(count / step) * step;
 }
