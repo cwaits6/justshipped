@@ -127,6 +127,8 @@ test("edits the words on the image, saves them beside it and draws it again", as
   await user.type(headline, "Take a day off");
   await user.click(panel.getByRole("button", { name: "Update image" }));
 
+  // The save runs after the click settles, which can take a moment on a busy machine.
+  await waitFor(() => expect(api.render).toHaveBeenCalled());
   expect(api.putFile).toHaveBeenCalledTimes(1);
   const [version, path, text] = vi.mocked(api.putFile).mock.calls[0] ?? [];
   expect([version, path]).toEqual(["1.4.0", "en/images/x.json"]);
