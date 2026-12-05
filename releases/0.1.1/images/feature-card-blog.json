@@ -2,7 +2,7 @@
   "template": "feature-card",
   "fields": {
     "title": "Let your coding agent run Just Shipped",
-    "summary": "The new MCP server lets Claude Code, Codex and Cursor generate and edit your release kit. Publishing stays with you.",
+    "summary": "The new MCP server works with Claude Code, Codex, Cursor and more. Publishing stays your step.",
     "version": "0.1.1",
     "app": "Just Shipped",
     "variant": "poster",
@@ -17,7 +17,7 @@
       "template": "feature-card",
       "fields": {
         "title": "Let your coding agent run Just Shipped",
-        "summary": "The new MCP server lets Claude Code, Codex and Cursor generate and edit your release kit. Publishing stays with you.",
+        "summary": "The new MCP server works with Claude Code, Codex, Cursor and more. Publishing stays your step.",
         "version": "0.1.1",
         "app": "Just Shipped",
         "variant": "poster",
@@ -28,29 +28,29 @@
     {
       "template": "release-summary",
       "fields": {
-        "title": "Just Shipped 0.1.1",
-        "summary": "Agent tools, Google Play and App Store notes, and a voice that learns from your edits.",
+        "title": "Just Shipped 0.1.1: roundups, store notes and more",
+        "summary": "Monthly roundups, Google Play and App Store release notes, and a voice that learns from your edits.",
         "version": "0.1.1",
         "app": "Just Shipped",
-        "item1": "Learn your voice from your edits",
+        "item1": "Monthly and quarterly roundups",
         "item2": "New justshipped mcp server for coding agents",
         "item3": "Set release notes on a Google Play draft release",
-        "variant": "cards",
+        "variant": "list",
         "emphasis": "quiet"
       },
-      "itemId": "item:pr:github:139"
+      "itemId": "item:pr:github:144"
     },
     {
       "template": "feature-card",
       "fields": {
-        "title": "Release notes straight to Google Play",
-        "summary": "Fill in your draft release notes automatically. You still roll out the release in Play Console.",
+        "title": "Release notes that sound like you",
+        "summary": "A voice profile learns from your edits to past notes. Nothing is saved unless you ask.",
         "version": "0.1.1",
         "app": "Just Shipped",
         "variant": "panel",
         "emphasis": "bold"
       },
-      "itemId": "item:pr:github:142"
+      "itemId": "item:pr:github:139"
     }
   ]
 }

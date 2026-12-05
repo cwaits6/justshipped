@@ -8,9 +8,9 @@
   ],
   "range": {
     "from": "0.1.0",
-    "to": "924c85aef0cf1616e4d3cec09ea75ff9cbc07feb"
+    "to": "f39a17294145841aa70dcc6cb8033aa38fc56cd3"
   },
-  "generatedAt": "2026-12-05T06:59:23.518Z",
+  "generatedAt": "2026-12-05T07:22:33.333Z",
   "generator": {
     "name": "justshipped",
     "version": "0.2.0"
@@ -20,13 +20,13 @@
     "classify": "claude-haiku-5-5",
     "write": "claude-sonnet-5-5",
     "tokens": {
-      "input": 66019,
-      "output": 8107
+      "input": 72518,
+      "output": 8205
     }
   },
   "changes": [
     {
-      "id": "commit:a1fc17464216d41ea6fad41ad170953d72c9a759",
+      "id": "commit:89bfbcc314b573db77839d624bffd72a46a3463d",
       "source": "git",
       "title": "chore: release 0.2.0",
       "labels": [],
@@ -57,6 +57,62 @@
         "embargoed": false,
         "excluded": false
       },
+      "folded": false
+    },
+    {
+      "id": "pr:github:144",
+      "source": "github",
+      "title": "feat(core): monthly and quarterly roundups",
+      "body": "## What changed\n\n- **CLI:** `justshipped roundup --month YYYY-MM | --quarter YYYY-qN | --from YYYY-MM-DD [--to YYYY-MM-DD]` with `--name`, `--dry-run`, `--no-ai`, `--fresh`, `--json`. The name defaults to `YYYY-MM`, `YYYY-qN`, or `<from>_<to>`.\n- **Output:** `<bundle_dir>/roundups/<name>/` with `roundup.json` (new SDK schema `RoundupBundle`, `roundup.schema.json`: sources with a sha256 of each source `release.json`, items picked, model and tokens, file hashes, overrides), `post.md`, `social/<channel>.md`, `email.md`, and images through the visuals stage (`release-summary` unless `outputs.social.image_templates` names one). Same `outputs` settings as a release.\n- **Input is the reviewed result:** the app's non-pre-release bundles on disk whose `generatedAt` date is in the range. Nothing is collected again. From each: items whose changes may all be shown, plus the changelog as it is on disk (edits included) with the generic and security lines taken out. Items grouped from a security, embargoed or excluded change are never listed. Each change's stored labels are checked against the current config's embargo and security label names, and `exclude` overrides in each bundle are honored. A release where either newly hides a change gives no notes. A label added on the forge after a release is not seen, because nothing is collected again: exclude the change in that release or generate it again, then make the roundup again. Notes that repeat a hidden change's title or link are dropped too.\n- **Writing:** one call on the write model, with candidates under opaque ids in data blocks and the voice settings and voice profile outside them. It picks and ranks up to 8 items and writes every piece. Pieces the checker refuses are sent back like a release's. Rules only: the top items by importance, newest release first, with rules-only renderers for post, social and email.\n- **Edits survive regeneration:** `roundup.json` is written the way `release.json` is (same checks, hashes, temp file and rename). Edits become text overrides, stale files are removed, and `--fresh` discards edits. `bundle.ts` now exports its write helpers, and `detectEdits` is generic over any manifest with `fileHashes` and `overrides`.\n- **Publish:** `justshipped publish <roundup dir> --to <id>` hands targets a temporary copy shaped like a release bundle (version `roundup-<name>`, items with no changes, a `changelog.md` listing them). `published.json` stays in the roundup folder, so a re-publish updates drafts. `github-release`, `gitlab-release`, `gitea-release`, `pull-request`, `app-store` and `play` refuse a roundup with a clear message before any target runs.\n- Docs: `docs/outputs.md` (Roundups), `docs/decisions.md` (Roundups row), `CONTEXT.md`, README command table.\n\n## Not in this PR\n\n- Studio support (the issue's rail heading and kit/refine screens for roundups). The studio ignores the `roundups/` folder, so nothing breaks. This is left for a follow-up.\n- `justshipped render` on a roundup folder, and pictures behind the words (backdrops) for roundup images.\n\n## Tests\n\n- `packages/core/src/roundup/roundup.test.ts` uses fixture bundles. It covers period parsing, date-range selection (excludes other months, pre-releases and other apps), rules-only ranking, the rules-only post, the fake model making exactly one call with the edited changelog text in the prompt and no security or embargoed text, unknown ids dropped, edits kept across a re-run and dropped with `--fresh`, images drawn with `release-summary`, dry run, and an empty range.\n- `packages/cli/src/roundup.test.ts`: makes a roundup from a generated release. `github-release` refuses it without any request. Webhook, folder, zip and Typefully publish it, with Typefully drafts made through a recording `fetch`, and a re-publish after regenerating updates the drafts instead of creating new ones.\n- `bun run verify`: pass (168 files, 2076 tests).\n- `bun run test:bun`: pass (168 files, 2076 tests).\n\nCloses #109\n",
+      "url": "https://github.com/cwaits6/justshipped/pull/144",
+      "labels": [],
+      "paths": [
+        "CONTEXT.md",
+        "README.md",
+        "docs/decisions.md",
+        "docs/outputs.md",
+        "packages/cli/src/roundup.test.ts",
+        "packages/cli/src/roundup.ts",
+        "packages/cli/src/run.ts",
+        "packages/core/src/bundle/bundle.ts",
+        "packages/core/src/generate/publish.ts",
+        "packages/core/src/index.ts",
+        "packages/core/src/roundup/index.ts",
+        "packages/core/src/roundup/manifest.ts",
+        "packages/core/src/roundup/period.ts",
+        "packages/core/src/roundup/publish.ts",
+        "packages/core/src/roundup/roundup.test.ts",
+        "packages/core/src/roundup/roundup.ts",
+        "packages/core/src/roundup/sources.ts",
+        "packages/core/src/roundup/write.ts",
+        "packages/sdk/schemas/roundup.schema.json",
+        "packages/sdk/src/index.ts",
+        "packages/sdk/src/schemas/roundup.ts",
+        "scripts/gen-schemas.ts"
+      ],
+      "author": "cwaits6",
+      "type": "feat",
+      "scope": "core",
+      "breaking": false,
+      "linked": [
+        "commit:9af8b817914ba15654117b6f3dbe8dc4d86f0484",
+        "issue:github:109"
+      ],
+      "hints": {
+        "prNumbers": [],
+        "ticketRefs": []
+      },
+      "classification": {
+        "audience": "public",
+        "kind": "new",
+        "importance": 4,
+        "decidedBy": "ai",
+        "reason": "Adds monthly and quarterly roundup notes built from reviewed release bundles, with publishing to drafts.",
+        "security": false,
+        "embargoed": false,
+        "excluded": false
+      },
+      "itemId": "item:pr:github:144",
       "folded": false
     },
     {
@@ -108,7 +164,7 @@
         "kind": "new",
         "importance": 4,
         "decidedBy": "ai",
-        "reason": "Adds a Google Play target that sets release notes on a draft release, but still only supports one language for now.",
+        "reason": "Adds a play target that sets release notes on a Google Play draft release for one language.",
         "security": false,
         "embargoed": false,
         "excluded": false
@@ -183,9 +239,9 @@
       "classification": {
         "audience": "public",
         "kind": "new",
-        "importance": 4,
+        "importance": 3,
         "decidedBy": "ai",
-        "reason": "Adds an agent skill and an init --agent-skill option so Claude Code and Codex can run Just Shipped safely.",
+        "reason": "Adds an agent skill for Claude Code and Codex and an init option that writes it into a project.",
         "security": false,
         "embargoed": false,
         "excluded": false
@@ -268,7 +324,7 @@
         "kind": "new",
         "importance": 4,
         "decidedBy": "ai",
-        "reason": "Adds a voice profile and a voice learn command that learn the owner's writing style from past edits, with nothing saved without asking.",
+        "reason": "Adds a voice profile that is learned from owner edits and used in model prompts.",
         "security": false,
         "embargoed": false,
         "excluded": false
@@ -346,7 +402,7 @@
         "kind": "new",
         "importance": 5,
         "decidedBy": "ai",
-        "reason": "Adds a local MCP server so coding agents can drive Just Shipped, with no publish tool, which makes it a headline feature.",
+        "reason": "Adds a local MCP server so coding agents can drive Just Shipped, without any publish tool.",
         "security": false,
         "embargoed": false,
         "excluded": false
@@ -402,7 +458,7 @@
         "kind": "new",
         "importance": 4,
         "decidedBy": "ai",
-        "reason": "Adds an App Store target that sets What's New text on the editable version, though it covers only one locale for now.",
+        "reason": "Adds an app-store target that sets What's New text on an editable App Store version for one locale.",
         "security": false,
         "embargoed": false,
         "excluded": false
@@ -457,7 +513,7 @@
         "kind": "improved",
         "importance": 3,
         "decidedBy": "ai",
-        "reason": "Bundle branches now carry backdrop pictures, so previews and ships from the branch draw images with their backdrops.",
+        "reason": "The bundle branch now carries backdrop pictures so preview and ship draw images with their backdrops.",
         "security": false,
         "embargoed": false,
         "excluded": false
@@ -504,7 +560,7 @@
         "kind": "improved",
         "importance": 3,
         "decidedBy": "ai",
-        "reason": "Regenerate all in the studio now redraws images too, with a confirmation step and fresh image URLs after a redraw.",
+        "reason": "Regenerate all in the studio now redraws images as well as text, with a confirmation first.",
         "security": false,
         "embargoed": false,
         "excluded": false
@@ -543,7 +599,7 @@
         "kind": "fixed",
         "importance": 3,
         "decidedBy": "ai",
-        "reason": "The codex provider no longer loads the user's global AGENTS.md into release-writing runs, using a private temporary Codex home instead.",
+        "reason": "The codex provider no longer loads the user's global AGENTS.md into release-writing runs.",
         "security": false,
         "embargoed": false,
         "excluded": false
@@ -586,9 +642,9 @@
       "classification": {
         "audience": "public",
         "kind": "fixed",
-        "importance": 3,
+        "importance": 2,
         "decidedBy": "ai",
-        "reason": "Contributors are thanked once per person, and the generic and security lines now sit under the Fixed section.",
+        "reason": "Contributors are thanked once, and the generic and security lines now sit under the Fixed section.",
         "security": false,
         "embargoed": false,
         "excluded": false
@@ -730,9 +786,9 @@
       "classification": {
         "audience": "internal",
         "kind": "fixed",
-        "importance": 2,
+        "importance": 1,
         "decidedBy": "ai",
-        "reason": "The pin script now removes stale moving-reference comments above the pinned action line.",
+        "reason": "The pin script now removes moving-reference comments above the pinned action line.",
         "security": false,
         "embargoed": false,
         "excluded": false
@@ -765,7 +821,7 @@
         "kind": "fixed",
         "importance": 3,
         "decidedBy": "ai",
-        "reason": "The npm package keeps its justshipped bin entry after publishing, so npx justshipped works again.",
+        "reason": "The npm package keeps its justshipped bin entry, so npx justshipped works after publishing.",
         "security": false,
         "embargoed": false,
         "excluded": false
@@ -809,6 +865,62 @@
         "security": false,
         "embargoed": false,
         "excluded": false
+      },
+      "folded": false
+    },
+    {
+      "id": "commit:9af8b817914ba15654117b6f3dbe8dc4d86f0484",
+      "source": "git",
+      "title": "feat(core): monthly and quarterly roundups (#144)",
+      "body": "## What changed\n\n- **CLI:** `justshipped roundup --month YYYY-MM | --quarter YYYY-qN |\n--from YYYY-MM-DD [--to YYYY-MM-DD]` with `--name`, `--dry-run`,\n`--no-ai`, `--fresh`, `--json`. The name defaults to `YYYY-MM`,\n`YYYY-qN`, or `<from>_<to>`.\n- **Output:** `<bundle_dir>/roundups/<name>/` with `roundup.json` (new\nSDK schema `RoundupBundle`, `roundup.schema.json`: sources with a sha256\nof each source `release.json`, items picked, model and tokens, file\nhashes, overrides), `post.md`, `social/<channel>.md`, `email.md`, and\nimages through the visuals stage (`release-summary` unless\n`outputs.social.image_templates` names one). Same `outputs` settings as\na release.\n- **Input is the reviewed result:** the app's non-pre-release bundles on\ndisk whose `generatedAt` date is in the range. Nothing is collected\nagain. From each: items whose changes may all be shown, plus the\nchangelog as it is on disk (edits included) with the generic and\nsecurity lines taken out. Items grouped from a security, embargoed or\nexcluded change are never listed. Each change's stored labels are\nchecked against the current config's embargo and security label names,\nand `exclude` overrides in each bundle are honored. A release where\neither newly hides a change gives no notes. A label added on the forge\nafter a release is not seen, because nothing is collected again: exclude\nthe change in that release or generate it again, then make the roundup\nagain. Notes that repeat a hidden change's title or link are dropped\ntoo.\n- **Writing:** one call on the write model, with candidates under opaque\nids in data blocks and the voice settings and voice profile outside\nthem. It picks and ranks up to 8 items and writes every piece. Pieces\nthe checker refuses are sent back like a release's. Rules only: the top\nitems by importance, newest release first, with rules-only renderers for\npost, social and email.\n- **Edits survive regeneration:** `roundup.json` is written the way\n`release.json` is (same checks, hashes, temp file and rename). Edits\nbecome text overrides, stale files are removed, and `--fresh` discards\nedits. `bundle.ts` now exports its write helpers, and `detectEdits` is\ngeneric over any manifest with `fileHashes` and `overrides`.\n- **Publish:** `justshipped publish <roundup dir> --to <id>` hands\ntargets a temporary copy shaped like a release bundle (version\n`roundup-<name>`, items with no changes, a `changelog.md` listing them).\n`published.json` stays in the roundup folder, so a re-publish updates\ndrafts. `github-release`, `gitlab-release`, `gitea-release`,\n`pull-request`, `app-store` and `play` refuse a roundup with a clear\nmessage before any target runs.\n- Docs: `docs/outputs.md` (Roundups), `docs/decisions.md` (Roundups\nrow), `CONTEXT.md`, README command table.\n\n## Not in this PR\n\n- Studio support (the issue's rail heading and kit/refine screens for\nroundups). The studio ignores the `roundups/` folder, so nothing breaks.\nThis is left for a follow-up.\n- `justshipped render` on a roundup folder, and pictures behind the\nwords (backdrops) for roundup images.\n\n## Tests\n\n- `packages/core/src/roundup/roundup.test.ts` uses fixture bundles. It\ncovers period parsing, date-range selection (excludes other months,\npre-releases and other apps), rules-only ranking, the rules-only post,\nthe fake model making exactly one call with the edited changelog text in\nthe prompt and no security or embargoed text, unknown ids dropped, edits\nkept across a re-run and dropped with `--fresh`, images drawn with\n`release-summary`, dry run, and an empty range.\n- `packages/cli/src/roundup.test.ts`: makes a roundup from a generated\nrelease. `github-release` refuses it without any request. Webhook,\nfolder, zip and Typefully publish it, with Typefully drafts made through\na recording `fetch`, and a re-publish after regenerating updates the\ndrafts instead of creating new ones.\n- `bun run verify`: pass (168 files, 2076 tests).\n- `bun run test:bun`: pass (168 files, 2076 tests).\n\nCloses #109",
+      "labels": [],
+      "paths": [
+        "CONTEXT.md",
+        "README.md",
+        "docs/decisions.md",
+        "docs/outputs.md",
+        "packages/cli/src/roundup.test.ts",
+        "packages/cli/src/roundup.ts",
+        "packages/cli/src/run.ts",
+        "packages/core/src/bundle/bundle.ts",
+        "packages/core/src/generate/publish.ts",
+        "packages/core/src/index.ts",
+        "packages/core/src/roundup/index.ts",
+        "packages/core/src/roundup/manifest.ts",
+        "packages/core/src/roundup/period.ts",
+        "packages/core/src/roundup/publish.ts",
+        "packages/core/src/roundup/roundup.test.ts",
+        "packages/core/src/roundup/roundup.ts",
+        "packages/core/src/roundup/sources.ts",
+        "packages/core/src/roundup/write.ts",
+        "packages/sdk/schemas/roundup.schema.json",
+        "packages/sdk/src/index.ts",
+        "packages/sdk/src/schemas/roundup.ts",
+        "scripts/gen-schemas.ts"
+      ],
+      "author": "Cody Waits",
+      "type": "feat",
+      "scope": "core",
+      "breaking": false,
+      "linked": [
+        "pr:github:144"
+      ],
+      "hints": {
+        "prNumbers": [
+          144
+        ],
+        "ticketRefs": []
+      },
+      "classification": {
+        "audience": "internal",
+        "kind": "new",
+        "importance": 1,
+        "decidedBy": "rule",
+        "rule": "covered-by-pr",
+        "reason": "Covered by its pull request.",
+        "security": false,
+        "embargoed": false,
+        "excluded": true
       },
       "folded": false
     },
@@ -1580,7 +1692,7 @@
     {
       "id": "item:pr:github:137",
       "title": "New justshipped mcp server for coding agents",
-      "summary": "The new justshipped mcp command starts a local MCP server over stdin/stdout. Claude Code, Codex, Cursor or any MCP client can check setup, generate a bundle, read and edit its files, redraw images, preview publishing with a plan, and start the studio. The agent cannot publish; that stays with you, in the studio or with the publish command.",
+      "summary": "The new justshipped mcp command starts a local MCP server over stdin/stdout. Claude Code, Codex, Cursor or any MCP client can check setup, generate a bundle, read and edit its files, redraw images, preview publishing and start the studio. The agent cannot publish; that stays your step in the studio or with the publish command.",
       "kind": "new",
       "importance": 5,
       "audience": "public",
@@ -1589,9 +1701,20 @@
       ]
     },
     {
+      "id": "item:pr:github:144",
+      "title": "Monthly and quarterly roundups",
+      "summary": "The new roundup command builds notes from your reviewed releases. Pick a month, a quarter or a date range. It writes a post, social posts, an email and images into a roundups folder in your bundle directory. It never collects again, and it leaves out changes that were hidden.",
+      "kind": "new",
+      "importance": 4,
+      "audience": "public",
+      "changeIds": [
+        "pr:github:144"
+      ]
+    },
+    {
       "id": "item:pr:github:142",
       "title": "Set release notes on a Google Play draft release",
-      "summary": "A new play target writes the bundle's Google Play text into the release notes of a draft release on your track. It never creates a release and never rolls one out, so you still do that in Play Console. It handles one language for now, set by the language setting.",
+      "summary": "The new play target puts the bundle's Google Play text into a draft release on a Google Play track as its release notes. It changes the notes for the one language you set and never rolls out the release. You do that in Play Console. Text over 500 characters is refused.",
       "kind": "new",
       "importance": 4,
       "audience": "public",
@@ -1600,20 +1723,9 @@
       ]
     },
     {
-      "id": "item:pr:github:141",
-      "title": "Agent skill for Claude Code and Codex",
-      "summary": "There is now an agent skill that teaches Claude Code and Codex how to run Just Shipped in a review-first way, and it stops after showing the publish plan. Run justshipped init --agent-skill to write it into your project. Existing files block the write unless you pass the --force option, and it never writes through a symlink.",
-      "kind": "new",
-      "importance": 4,
-      "audience": "public",
-      "changeIds": [
-        "pr:github:141"
-      ]
-    },
-    {
       "id": "item:pr:github:139",
       "title": "Learn your voice from your edits",
-      "summary": "Just Shipped can now keep a voice profile, a short Markdown file of notes on how you write. You can write it by hand or have it learned from your edits to past release notes. The voice.profile setting points to it, and it defaults to a voice file next to your config file. It is added to model prompts, and nothing is learned or saved unless you ask.",
+      "summary": "A new voice profile is a short Markdown file of notes on how you write. Write it by hand or learn it from your edits to past notes. By default it sits beside your config file, named justshipped.voice.md. When a model writes, the profile is added to its prompts, and nothing is learned or saved unless you ask.",
       "kind": "new",
       "importance": 4,
       "audience": "public",
@@ -1624,7 +1736,7 @@
     {
       "id": "item:pr:github:138",
       "title": "Set What's New on the editable App Store version",
-      "summary": "A new app-store target writes the bundle's App Store text into the What's New field of the matching App Store Connect version. It only edits a version that has not been submitted, and it never submits for review. It handles one language for now, set by the locale setting.",
+      "summary": "The new app-store target writes the bundle's App Store text as the What's New text of the App Store version being prepared. It only edits a version that is not yet submitted, and only for the one locale you set. It never submits for review.",
       "kind": "new",
       "importance": 4,
       "audience": "public",
@@ -1633,9 +1745,20 @@
       ]
     },
     {
+      "id": "item:pr:github:141",
+      "title": "Agent skill for Claude Code and Codex",
+      "summary": "A new skill teaches Claude Code and Codex how to run Just Shipped, step by step. It stops after showing the publish plan. The init command's new agent-skill option writes it into your project for both agents. Existing files block the write unless you ask to overwrite them, and it never writes through a symlink.",
+      "kind": "new",
+      "importance": 3,
+      "audience": "public",
+      "changeIds": [
+        "pr:github:141"
+      ]
+    },
+    {
       "id": "item:pr:github:136",
-      "title": "Picture backdrops now travel on the bundle branch",
-      "summary": "The bundle branch now carries the pictures behind the words as well as the text files. The preview and ship commands restore them from the branch and redraw each image with its backdrop. Pictures over the size limits are left off, with a warning.",
+      "title": "Bundle branch now carries picture backdrops",
+      "summary": "The bundle branch for each version now holds the pictures behind the words. Preview and ship restore them and redraw each image with its backdrop. A picture over the size limit is left off the branch and you get a warning.",
       "kind": "improved",
       "importance": 3,
       "audience": "public",
@@ -1646,7 +1769,7 @@
     {
       "id": "item:pr:github:135",
       "title": "\"Regenerate all\" now remakes images too",
-      "summary": "In the studio, **Rewrite with these choices** now redraws the kit's images as well as the text, the same way the generate command does. It asks you to confirm first, and your own edits are kept. If an image model is set up, the prompt warns that new pictures may cost money.",
+      "summary": "In the studio, **Rewrite with these choices** now redraws the kit's images as well as the text, the same way the generate command does. It asks you to confirm first, and your own edits are kept. If an image model is set, the prompt warns that new pictures may cost money.",
       "kind": "improved",
       "importance": 3,
       "audience": "public",
@@ -1656,8 +1779,8 @@
     },
     {
       "id": "item:pr:github:134",
-      "title": "Your global Codex AGENTS.md stays out of codex runs",
-      "summary": "The codex provider no longer loads your global Codex AGENTS.md file, history, sessions or memories when it writes release notes. Each run uses a private temporary Codex home that only links to your login file. If no login file is found, the error tells you to run codex login.",
+      "title": "Codex runs no longer read your global AGENTS.md",
+      "summary": "The codex provider no longer loads your global Codex AGENTS.md, history, sessions or memories when it writes release notes. Each run uses a private temporary Codex home that links only to your login file. If Codex has no saved login file, the error tells you to log in with codex login.",
       "kind": "fixed",
       "importance": 3,
       "audience": "public",
@@ -1666,25 +1789,25 @@
       ]
     },
     {
-      "id": "item:pr:github:132",
-      "title": "Each person is thanked once, and fixed lines sit under Fixed",
-      "summary": "A contributor is no longer thanked twice under their git name and their forge login. \"Bug fixes and performance improvements.\" and \"Security improvements.\" now appear as the last bullets in the Fixed section of the changelog, instead of as loose lines.",
+      "id": "item:pr:github:100",
+      "title": "The justshipped command now survives npm publish",
+      "summary": "The published package keeps its command-line tool, so running it with npx works. Before, npm 11 dropped the command entry when you published.",
       "kind": "fixed",
       "importance": 3,
       "audience": "public",
       "changeIds": [
-        "pr:github:132"
+        "pr:github:100"
       ]
     },
     {
-      "id": "item:pr:github:100",
-      "title": "The command now survives publishing to npm",
-      "summary": "The published npm package now keeps its command entry, so running it through npx works. Before, npm 11 dropped the entry when you published.",
+      "id": "item:pr:github:132",
+      "title": "Thank each person once, and keep fixed lines under Fixed",
+      "summary": "A contributor is no longer thanked twice under a git name and a forge login. In the changelog, \"Bug fixes and performance improvements.\" and \"Security improvements.\" now sit at the end of the Fixed section instead of after the list.",
       "kind": "fixed",
       "importance": 2,
       "audience": "public",
       "changeIds": [
-        "pr:github:100"
+        "pr:github:132"
       ]
     }
   ],
@@ -1710,10 +1833,10 @@
     ]
   },
   "fileHashes": {
-    "changelog.md": "93ea376bdee7d95e1a78cd7f5e7119ce4c87abe9206443675e5d591bf707cadf",
-    "post.md": "5a59319069ef823b134ee3d36bd5671669cfb984d4e2c36b79a13d771c2ca190",
-    "images/feature-card-blog.json": "341316afd010baad2fbc925ae1f2677e6b62ddef01764120fa22b3881e63dfc0",
-    "images/feature-card-blog.png": "c7d854b32db6ed4cc084ad739077e93d44646fdfaf9ae4de97086c2c4c407dba"
+    "changelog.md": "ea98b64d69a501d42e3cd48a695879e5113d57ab2fd710386c1800614f342c62",
+    "post.md": "0ac23d0c71e75287d17c274b789c4a0ec9d148d78de762f48f92688957de408e",
+    "images/feature-card-blog.json": "fc5013c37372c44cfa0c95f3d66f66c2b387a78e96d461966838e7d49c41fc6b",
+    "images/feature-card-blog.png": "b16731fe9e1c1ac7d7722274ced5bdf28765fc5fcd0e794b7108e5894e7b8b64"
   },
   "overrides": []
 }
