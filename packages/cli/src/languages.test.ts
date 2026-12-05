@@ -356,10 +356,10 @@ describe("chat copy per language", () => {
     expect(texts.some((text) => text.limit === 2000 && text.format === "Discord Markdown.")).toBe(
       true,
     );
-    expect(texts.some((text) => text.format?.startsWith("Slack mrkdwn"))).toBe(true);
+    expect(texts.some((text) => text.format?.startsWith("Slack message text"))).toBe(true);
     const slack = await readFile(join(dir, "fr/chat/slack.md"), "utf8");
     const discord = await readFile(join(dir, "fr/chat/discord.md"), "utf8");
-    expect(slack).toContain("@\u200Beveryone &lt;\u200B!here&gt; &lt;\u200B@\u200B123&gt;");
+    expect(slack).toContain("@\u200Beveryone <\u200B!here> <\u200B@\u200B123>");
     expect(discord).toContain("@\u200Beveryone <\u200B!here> <\u200B@\u200B123>");
   }, 60_000);
 });

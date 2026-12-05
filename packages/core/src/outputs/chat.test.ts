@@ -46,13 +46,14 @@ describe("neutralizeMentions", () => {
 });
 
 describe("formatSlack", () => {
-  it("escapes &, < and > outside links, keeps links, and leaves no mention", () => {
+  it("turns Slack link syntax into bare URLs, keeps &, < and > as typed, and leaves no mention", () => {
     const text =
-      "*Pebble 2.4.0* for R&D: 3 < 4 > 2 <!here> <@U123> &amp; <https://pebble.example.com/a?b=1&c=2|Read @here>";
+      "*Pebble 2.4.0* for R&D: 3 < 4 > 2 <!here> <@U123> <https://pebble.example.com/a?b=1&c=2|Read @here> <https://pebble.example.com>";
     const slack = formatSlack(text);
     expect(slack).toBe(
-      `*Pebble 2.4.0* for R&amp;D: 3 &lt; 4 &gt; 2 &lt;${Z}!here&gt; &lt;${Z}@${Z}U123&gt; &amp; <https://pebble.example.com/a?b=1&amp;c=2|Read @${Z}here>`,
+      `*Pebble 2.4.0* for R&D: 3 < 4 > 2 <${Z}!here> <${Z}@${Z}U123> Read @${Z}here: https://pebble.example.com/a?b=1&c=2 https://pebble.example.com`,
     );
+    expect(slack).not.toMatch(/&(?:amp|lt|gt);/);
     expect(formatSlack(slack)).toBe(slack);
   });
 
@@ -62,8 +63,8 @@ describe("formatSlack", () => {
     );
   });
 
-  it("refuses a link to anything but http and https", () => {
-    expect(formatSlack("<javascript:alert(1)|tap>")).toBe("&lt;javascript:alert(1)|tap&gt;");
+  it("leaves angle brackets around anything but an http link as text", () => {
+    expect(formatSlack("<javascript:alert(1)|tap>")).toBe("<javascript:alert(1)|tap>");
   });
 });
 
@@ -79,7 +80,7 @@ describe("formatDiscord", () => {
 });
 
 describe("renderSlackFallback", () => {
-  it("writes a bold headline, the top items, the generic line and a link, all escaped", () => {
+  it("writes a bold headline, the top items, the generic line and a bare URL, as typed", () => {
     const text = renderSlackFallback({
       app: "Pebble",
       version: "2.4.0",
@@ -95,11 +96,11 @@ describe("renderSlackFallback", () => {
         "*Pebble 2.4.0 is out*",
         "",
         `• *Streak reminders*: Ping @${Z}channel at night.`,
-        "• *Midnight streaks*: Count &lt;right&gt; &amp; true.",
+        "• *Midnight streaks*: Count <right> & true.",
         "",
         "Bug fixes and performance improvements.",
         "",
-        "<https://pebble.example.com/releases?v=2&amp;x=1|Read more>",
+        "Read more: https://pebble.example.com/releases?v=2&x=1",
         "",
       ].join("\n"),
     );

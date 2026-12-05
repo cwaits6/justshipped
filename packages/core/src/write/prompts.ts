@@ -183,7 +183,7 @@ function outputTask(output: Output): string {
       return "Write a short newsletter snippet for this release, in Markdown: a heading with the app and version, then the most important items as a short list.";
     case "chat":
       return output.platform === "slack"
-        ? 'Write a short announcement of this release that a person will paste into a Slack channel, in Slack\'s mrkdwn: a one-line headline in bold, then at most five items, one per line starting with "• ", most important first, and a link to the site when there is one. Bold is *text* with single asterisks, italics _text_, and a link is <https://example.com|text>. Slack has no headings, no Markdown links and no **double asterisks**: never use them. Never mention a person, a group, @channel, @here or @everyone.'
+        ? 'Write a short announcement of this release that a person will paste into a Slack channel through the message box: a one-line headline in bold, then at most five items, one per line starting with "• ", most important first, and the site as a bare URL when there is one. Bold is *text* with single asterisks and italics _text_. Write a link as the bare URL, never as <url|text> or a Markdown link. Slack has no headings and no **double asterisks**: never use them. Never mention a person, a group, @channel, @here or @everyone.'
         : 'Write a short announcement of this release that a person will paste into a Discord channel, in Discord Markdown: a heading line starting with "## ", then at most five items as a list starting with "- ", most important first, and a link to the site when there is one. Bold is **text**, and a link is [text](<https://example.com>). Never mention a person, a role, a channel, @here or @everyone.';
   }
 }

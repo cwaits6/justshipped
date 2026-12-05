@@ -24,6 +24,7 @@ let outside: string;
 async function bundle(
   email: { path: string; title?: string; images?: string[] } | undefined,
   files: Record<string, string>,
+  more: Partial<ReleaseBundle["outputs"]> = {},
 ) {
   const release: ReleaseBundle = {
     schemaVersion: 1,
@@ -44,6 +45,7 @@ async function bundle(
       ...(email === undefined ? {} : { email }),
       social: [],
       images: [],
+      ...more,
     },
     fileHashes: {},
     overrides: [],
@@ -73,6 +75,21 @@ describe("readNewsletter", () => {
       "Pebble 1.2.0\n\n- Streak reminders: a nudge before a streak ends.\n\nBug fixes.\n\nRead more (https://pebble.example.com/releases/1.2.0)\n",
     );
     expect(email.image).toBe("images/feature-card-newsletter.png");
+  });
+
+  it("reads email.md only, never the Slack or Discord copy beside it", async () => {
+    await bundle(
+      { path: "email.md" },
+      {
+        "email.md": EMAIL,
+        "chat/slack.md": "*Slack copy* for pasting\n",
+        "chat/discord.md": "## Discord copy for pasting\n",
+      },
+      { chat: { slack: { path: "chat/slack.md" }, discord: { path: "chat/discord.md" } } },
+    );
+    const email = await readNewsletter(dir);
+    expect(email.markdown).toBe(EMAIL);
+    expect(JSON.stringify(email)).not.toMatch(/Slack copy|Discord copy/);
   });
 
   it("takes a leading # heading as the subject, else the output's title", async () => {

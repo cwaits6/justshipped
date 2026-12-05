@@ -34,6 +34,11 @@ export interface TranslateInput {
     text: string;
     limit?: number | undefined;
     format?: string | undefined;
+    /**
+     * Applied to each translation of this text before it is checked, so the length check
+     * counts the finished text (chat copy's neutralized mentions). Never sent to the model.
+     */
+    finish?: ((text: string) => string) | undefined;
   }[];
   /** The items people see, in the first language. */
   items: readonly { id: string; title: string; summary: string }[];
@@ -198,7 +203,8 @@ export async function translateRelease(input: TranslateInput): Promise<Translate
       const index = indexOf(entry.key, "text-", input.texts.length);
       if (index === undefined || !wanted(`key:${entry.key}`)) continue;
       const text = entry.text.trim();
-      if (text !== "") texts.set(index, text);
+      const finish = input.texts[index]?.finish;
+      if (text !== "") texts.set(index, finish === undefined ? text : finish(text));
     }
     for (const entry of reply?.items ?? []) {
       if (!itemIds.has(entry.id) || !wanted(`id:${entry.id}`)) continue;

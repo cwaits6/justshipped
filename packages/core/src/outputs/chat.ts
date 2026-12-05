@@ -23,7 +23,10 @@ const ZERO_WIDTH_SPACE = "\u200B";
 /** A bare `http(s)` URL: left exactly as it is, since a mark inside one would break the link. */
 const BARE_URL = /https?:\/\/[^\s<>()|]+/g;
 
-/** A Slack link, `<https://…>` or `<https://…|label>`: the only angle brackets Slack copy keeps. */
+/**
+ * Slack's API link syntax, `<https://…>` or `<https://…|label>`. A person pastes the copy into
+ * the composer, which shows that syntax as typed, so it becomes a bare URL.
+ */
 const SLACK_LINK = /<(https?:\/\/[^\s<>|]+)(?:\|([^<>\n]*))?>/g;
 
 /**
@@ -64,44 +67,32 @@ export function neutralizeMentions(text: string): string {
   );
 }
 
-/** Slack's three control characters as entities; an entity already written stays as it is. */
-function escapeSlackText(text: string): string {
-  return text
-    .replace(/&(?!(?:amp|lt|gt);)/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;");
-}
-
-/** Plain words for Slack: no mentions, and `&`, `<` and `>` escaped. */
-function slackWords(text: string): string {
-  return mapBetween(
-    text,
-    BARE_URL,
-    (part) => escapeSlackText(neutralizeMentions(part)),
-    (match) => escapeSlackText(match[0]),
-  );
-}
-
-/** Plain words for Discord: no mentions. A URL is left as it is. */
-function discordWords(text: string): string {
+/** Plain words: no mentions. A URL is left as it is, since a mark inside one would break it. */
+function plainWords(text: string): string {
   return mapBetween(text, BARE_URL, neutralizeMentions);
 }
 
 /**
- * Text as safe Slack mrkdwn: `<https://…|label>` links are kept, every other `&`, `<` and `>`
- * is escaped (so `<!channel>` or `<@U123>` is shown as text), and no mention is left.
+ * Text as Slack copy for the composer: a link in Slack's API syntax becomes a bare URL (after
+ * its label), `&`, `<` and `>` stay as typed, and no mention is left. `*bold*` and `•` lists
+ * are the composer's own.
  */
 export function formatSlack(text: string): string {
-  return mapBetween(text, SLACK_LINK, slackWords, (match) => {
-    const url = escapeSlackText(match[1] as string);
-    const label = match[2];
-    return label === undefined ? `<${url}>` : `<${url}|${slackWords(label).replace(/\|/g, "")}>`;
-  });
+  const unlinked = mapBetween(
+    text,
+    SLACK_LINK,
+    (part) => part,
+    (match) => {
+      const label = oneLine(match[2] ?? "");
+      return label === "" ? (match[1] as string) : `${label}: ${match[1] as string}`;
+    },
+  );
+  return plainWords(unlinked);
 }
 
 /** Text as safe Discord Markdown: no mention is left; links and URLs are kept. */
 export function formatDiscord(text: string): string {
-  return discordWords(text);
+  return plainWords(text);
 }
 
 /** The model's or a translator's text, made safe for its platform before it is checked. */
@@ -154,21 +145,21 @@ function fit(render: (count: number) => string, count: number, limit: number): s
 }
 
 /**
- * Slack mrkdwn from the items, rules only: a bold headline, up to five items, the generic
- * line, and a "Read more" link. No headings, which Slack does not have.
+ * Slack copy from the items, rules only: a bold headline, up to five items, the generic
+ * line, and a bare "Read more" URL. No headings, which Slack does not have.
  */
 export function renderSlackFallback(input: ChatFallbackInput): string {
   const items = topItems(input.items).map((item) =>
     item.summary === ""
-      ? `• *${slackWords(item.title)}*`
-      : `• *${slackWords(item.title)}*: ${slackWords(item.summary)}`,
+      ? `• *${plainWords(item.title)}*`
+      : `• *${plainWords(item.title)}*: ${plainWords(item.summary)}`,
   );
   const url = httpUrl(input.url);
   const render = (count: number) => {
-    const blocks = [`*${slackWords(oneLine(`${input.app} ${input.version} is out`))}*`];
+    const blocks = [`*${plainWords(oneLine(`${input.app} ${input.version} is out`))}*`];
     if (count > 0) blocks.push(items.slice(0, count).join("\n"));
-    if (input.genericLine !== null) blocks.push(slackWords(oneLine(input.genericLine)));
-    if (url !== null) blocks.push(`<${escapeSlackText(url)}|Read more>`);
+    if (input.genericLine !== null) blocks.push(plainWords(oneLine(input.genericLine)));
+    if (url !== null) blocks.push(`Read more: ${url}`);
     return `${blocks.join("\n\n")}\n`;
   };
   return fit(render, items.length, CHAT_LIMITS.slack);
@@ -181,14 +172,14 @@ export function renderSlackFallback(input: ChatFallbackInput): string {
 export function renderDiscordFallback(input: ChatFallbackInput): string {
   const items = topItems(input.items).map((item) =>
     item.summary === ""
-      ? `- **${discordWords(item.title)}**`
-      : `- **${discordWords(item.title)}**: ${discordWords(item.summary)}`,
+      ? `- **${plainWords(item.title)}**`
+      : `- **${plainWords(item.title)}**: ${plainWords(item.summary)}`,
   );
   const url = httpUrl(input.url);
   const render = (count: number) => {
-    const blocks = [`## ${discordWords(oneLine(`${input.app} ${input.version} is out`))}`];
+    const blocks = [`## ${plainWords(oneLine(`${input.app} ${input.version} is out`))}`];
     if (count > 0) blocks.push(items.slice(0, count).join("\n"));
-    if (input.genericLine !== null) blocks.push(discordWords(oneLine(input.genericLine)));
+    if (input.genericLine !== null) blocks.push(plainWords(oneLine(input.genericLine)));
     // The angle brackets keep Discord from adding a preview of the page.
     if (url !== null) blocks.push(`[Read more](<${url}>)`);
     return `${blocks.join("\n\n")}\n`;

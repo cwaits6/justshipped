@@ -73,7 +73,7 @@ describe("regenerate", () => {
     await writeBundle(studio.dir, bundle, { ...FILES, "chat/slack.md": "*Pebble 1.1.0 is out*\n" });
     expect((await regenerate({ target: "chat:slack" })).status).toBe(204);
     expect(await readFile(join(studio.dir, "chat/slack.md"), "utf8")).toBe(
-      "*Pebble 1.1.0* for R&amp;D &lt;\u200B!here&gt;",
+      "*Pebble 1.1.0* for R&D <\u200B!here>",
     );
     const outputs = model.calls.filter((call) => !call.schema);
     expect(outputs).toHaveLength(1);

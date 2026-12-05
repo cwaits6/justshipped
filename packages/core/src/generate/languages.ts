@@ -131,6 +131,7 @@ export async function writeLanguages(input: LanguagesInput): Promise<LanguagesRe
           text: input.texts[path] as string,
           limit: limitOf(path),
           ...formatOf(path),
+          ...finishOf(path),
         })),
       items: input.items.map(({ id, title, summary }) => ({ id, title, summary })),
       images: sources
@@ -165,11 +166,7 @@ export async function writeLanguages(input: LanguagesInput): Promise<LanguagesRe
     for (const path of prose) {
       // An edited file stands in with the first language's text: its edit replaces it below.
       const text = edited.has(at(path)) ? input.texts[path] : translated.texts[path];
-      if (text === undefined) continue;
-      // A translation may drop what kept a mention from working: it is made safe again.
-      const chat = CHAT.exec(path)?.[1] as ChatPlatform | undefined;
-      generated[at(path)] =
-        chat === undefined || edited.has(at(path)) ? text : finishChat(chat, text);
+      if (text !== undefined) generated[at(path)] = text;
     }
     const kinds = new Map(input.items.map((item) => [item.id, item]));
     const items = translated.items;
@@ -227,13 +224,22 @@ function limitOf(path: string): number | undefined {
   return channel === undefined ? undefined : limitFor(channel);
 }
 
+/**
+ * For a chat text, what makes each translation safe to paste before it is checked: a
+ * translator may drop what kept a mention from working, and the check counts what is added.
+ */
+function finishOf(path: string): { finish?: (text: string) => string } {
+  const chat = CHAT.exec(path)?.[1] as ChatPlatform | undefined;
+  return chat === undefined ? {} : { finish: (text) => finishChat(chat, text) };
+}
+
 /** The formatting a chat text keeps, which is not Markdown's. */
 function formatOf(path: string): { format?: string } {
   const chat = CHAT.exec(path)?.[1];
   if (chat === "slack") {
     return {
       format:
-        "Slack mrkdwn: keep *bold* with single asterisks, the • list marks, and <https://…|text> links and &amp; &lt; &gt; entities exactly as they are.",
+        "Slack message text: keep *bold* with single asterisks, the • list marks and bare URLs exactly as they are; no Markdown links or headings.",
     };
   }
   if (chat === "discord") return { format: "Discord Markdown." };
