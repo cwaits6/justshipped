@@ -1,0 +1,23 @@
+{
+  "id": 77,
+  "date": "2026-12-05T11:29:00",
+  "date_gmt": "2026-12-05T11:29:00",
+  "slug": "streak-card-blog",
+  "status": "inherit",
+  "type": "attachment",
+  "link": "https://pebble.example.com/streak-card-blog/",
+  "title": {
+    "raw": "streak-card-blog",
+    "rendered": "streak-card-blog"
+  },
+  "author": 2,
+  "media_type": "image",
+  "mime_type": "image/png",
+  "media_details": {
+    "width": 1200,
+    "height": 630,
+    "file": "2026/12/streak-card-blog.png"
+  },
+  "post": null,
+  "source_url": "https://pebble.example.com/wp-content/uploads/2026/12/streak-card-blog.png"
+}

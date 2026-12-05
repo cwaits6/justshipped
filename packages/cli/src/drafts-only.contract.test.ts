@@ -557,6 +557,14 @@ interface BlogService {
   origin: string;
   /** Every request the target may send, reads included, as `METHOD /path`. */
   requests: RegExp[];
+  /** The request that updates the post an earlier run made. */
+  update: RegExp;
+  /** The only query a read may carry, key to exact value. */
+  readQuery: Record<string, string>;
+  /** The id of a post an earlier run made, as `existing.post`. */
+  existing: string;
+  /** The service's names for a post that is no longer a draft. */
+  notDrafts: string[];
   /** Every key a JSON body may hold, compared exactly. */
   allowed: string[];
   /** Writes sent as a multipart form, and the only fields (and fixed values) the form may hold. */
@@ -570,6 +578,8 @@ interface BlogService {
 
 const GHOST_POST = "6745f0c2a1b2c3d4e5f60718";
 const GHOST_ADMIN = "/ghost/api/admin";
+const WP_POST = "42";
+const WP_API = "/wp-json/wp/v2";
 const BLOG_SERVICES: Record<string, BlogService> = {
   ghost: {
     settings: { url: "https://pebble.example.com", upload_image: true, tags: ["Release notes"] },
@@ -581,6 +591,10 @@ const BLOG_SERVICES: Record<string, BlogService> = {
       new RegExp(`^PUT ${GHOST_ADMIN}/posts/[A-Za-z0-9]+/$`),
       new RegExp(`^POST ${GHOST_ADMIN}/images/upload/$`),
     ],
+    update: new RegExp(`^PUT ${GHOST_ADMIN}/posts/[A-Za-z0-9]+/$`),
+    readQuery: {},
+    existing: GHOST_POST,
+    notDrafts: ["published", "scheduled", "sent"],
     allowed: ["posts", "title", "html", "status", "tags", "feature_image", "updated_at"],
     forms: [
       {
@@ -606,6 +620,40 @@ const BLOG_SERVICES: Record<string, BlogService> = {
       return { posts: [{ id: GHOST_POST, status: "draft", updated_at: updated }] };
     },
   },
+  wordpress: {
+    settings: {
+      url: "https://pebble.example.com",
+      upload_image: true,
+      tags: [5],
+      categories: [3],
+    },
+    keyEnv: "WORDPRESS_APP_PASSWORD",
+    origin: "https://pebble.example.com",
+    requests: [
+      new RegExp(`^GET ${WP_API}/posts/[0-9]+$`),
+      new RegExp(`^POST ${WP_API}/posts$`),
+      new RegExp(`^POST ${WP_API}/posts/[0-9]+$`),
+      new RegExp(`^POST ${WP_API}/media$`),
+    ],
+    update: new RegExp(`^POST ${WP_API}/posts/[0-9]+$`),
+    // Read with the raw fields, and nothing else.
+    readQuery: { context: "edit" },
+    existing: WP_POST,
+    notDrafts: ["publish", "future", "pending", "private"],
+    // No `date`, `date_gmt`, `password`, `sticky`, `author` or any other field.
+    allowed: ["title", "content", "status", "tags", "categories", "featured_media"],
+    forms: [{ write: new RegExp(`^POST ${WP_API}/media$`), fields: { file: null } }],
+    // No `_method` that turns a write into a delete, and no `status` or `date` in the query.
+    writeQuery: {},
+    posts: (sent) =>
+      typeof sent.body === "object" && sent.body !== null && !Array.isArray(sent.body)
+        ? [sent.body]
+        : [],
+    respond(sent, status) {
+      if (sent.url.pathname.endsWith("/media")) return { id: 77 };
+      return { id: Number(WP_POST), status: sent.method === "GET" ? status : "draft" };
+    },
+  },
 };
 
 function blogViolations(service: BlogService, requests: readonly Sent[]): string[] {
@@ -629,7 +677,13 @@ function blogViolations(service: BlogService, requests: readonly Sent[]): string
       found.push(`${name}: not an allowed request`);
     }
     if (sent.method === "GET") {
-      if ([...sent.url.searchParams.keys()].length > 0) found.push(`${name}: a read with a query`);
+      const read = [...sent.url.searchParams];
+      if (
+        read.length !== Object.keys(service.readQuery).length ||
+        read.some(([key, value]) => service.readQuery[key] !== value)
+      ) {
+        found.push(`${name}: a read with the query ${sent.url.search}`);
+      }
       continue;
     }
     const form = service.forms.find((entry) => entry.write.test(name));
@@ -1146,7 +1200,11 @@ describe("the blog-draft contract", () => {
     // A throwaway Admin API key made for this run, in Ghost's `<id>:<secret>` hex form.
     const hex = (length: number) =>
       Buffer.from(crypto.getRandomValues(new Uint8Array(length))).toString("hex");
-    env = { GHOST_ADMIN_API_KEY: `${hex(12)}:${hex(32)}` };
+    env = {
+      GHOST_ADMIN_API_KEY: `${hex(12)}:${hex(32)}`,
+      WORDPRESS_USER: "pebble-editor",
+      WORDPRESS_APP_PASSWORD: `fake ${hex(4)} test only`,
+    };
   });
   afterAll(async () => {
     await rm(blogDir, { recursive: true, force: true });
@@ -1183,7 +1241,7 @@ describe("the blog-draft contract", () => {
     return { ctx, requests };
   }
 
-  it("finds the ghost target, and each blog target has a recorded service", () => {
+  it("finds the blog targets, and each has a recorded service", () => {
     expect(blogTargets.map((target) => target.id).sort()).toEqual(
       Object.keys(BLOG_SERVICES).sort(),
     );
@@ -1215,27 +1273,26 @@ describe("the blog-draft contract", () => {
       const again = target.settings.parse({ ...service.settings, existing: created.ids });
       const updated = await target.publish(ctx, { dir: blogDir }, again);
       expect(updated.ids).toEqual(created.ids);
-      expect(requests.some((sent) => sent.method === "PUT")).toBe(true);
+      expect(
+        requests.some((sent) => service.update.test(`${sent.method} ${sent.url.pathname}`)),
+      ).toBe(true);
       expect(blogViolations(service, requests)).toEqual([]);
     });
 
-    it.each(["published", "scheduled", "sent"])(
-      "sends no write to a post that is %s",
-      async (status) => {
-        const { ctx, requests } = blogRecord(service, status);
-        const settings = target.settings.parse({
-          ...service.settings,
-          existing: { post: GHOST_POST },
-        });
-        await target.publish(ctx, { dir: blogDir }, settings);
-        expect(requests.length).toBeGreaterThan(0);
-        expect(requests.every((sent) => sent.method === "GET")).toBe(true);
-        expect(blogViolations(service, requests)).toEqual([]);
-      },
-    );
+    it.each(service.notDrafts)("sends no write to a post that is %s", async (status) => {
+      const { ctx, requests } = blogRecord(service, status);
+      const settings = target.settings.parse({
+        ...service.settings,
+        existing: { post: service.existing },
+      });
+      await target.publish(ctx, { dir: blogDir }, settings);
+      expect(requests.length).toBeGreaterThan(0);
+      expect(requests.every((sent) => sent.method === "GET")).toBe(true);
+      expect(blogViolations(service, requests)).toEqual([]);
+    });
   });
 
-  it("fails a request that publishes, schedules, emails, or goes elsewhere", () => {
+  it("ghost: fails a request that publishes, schedules, emails, or goes elsewhere", () => {
     const service = BLOG_SERVICES.ghost as BlogService;
     const site = "https://pebble.example.com";
     const posts = `${site}${GHOST_ADMIN}/posts/`;
@@ -1293,6 +1350,65 @@ describe("the blog-draft contract", () => {
       form({ file: "x", purpose: "profile_image" }),
       form({ file: "x", newsletter: "weekly" }),
       sent("POST", `${site}${GHOST_ADMIN}/images/upload/`, draft),
+    ]) {
+      expect(blogViolations(service, [bad])).not.toEqual([]);
+    }
+  });
+
+  it("wordpress: fails a request that publishes, schedules, deletes, or goes elsewhere", () => {
+    const service = BLOG_SERVICES.wordpress as BlogService;
+    const site = "https://pebble.example.com";
+    const posts = `${site}${WP_API}/posts`;
+    const one = `${posts}/${WP_POST}`;
+    const sent = (method: string, url: string, body?: unknown): Sent => ({
+      method,
+      url: new URL(url),
+      body,
+    });
+    const draft = { title: "Pebble 1.2.0", content: "<p>Hi</p>", status: "draft" };
+    const form = (fields: Record<string, string>) => {
+      const data = new FormData();
+      for (const [key, value] of Object.entries(fields)) data.append(key, value);
+      return { ...sent("POST", `${site}${WP_API}/media`), form: data };
+    };
+    expect(
+      blogViolations(service, [
+        sent("GET", `${one}?context=edit`),
+        sent("POST", posts, { ...draft, tags: [5], categories: [3], featured_media: 77 }),
+        sent("POST", one, draft),
+        form({ file: "x" }),
+      ]),
+    ).toEqual([]);
+    for (const bad of [
+      // A status other than draft, or none at all.
+      sent("POST", posts, { ...draft, status: "publish" }),
+      sent("POST", posts, { ...draft, status: "future" }),
+      sent("POST", one, { ...draft, status: "pending" }),
+      sent("POST", one, { ...draft, status: "private" }),
+      sent("POST", posts, { title: "Pebble 1.2.0", content: "" }),
+      // A field that schedules, hides or reassigns a post.
+      sent("POST", posts, { ...draft, date: "2026-12-08T09:00:00" }),
+      sent("POST", posts, { ...draft, date_gmt: "2026-12-08T09:00:00" }),
+      sent("POST", one, { ...draft, password: "x" }),
+      sent("POST", one, { ...draft, sticky: true }),
+      sent("POST", one, { ...draft, author: 1 }),
+      // A query that changes the method or the post.
+      sent("POST", `${one}?_method=DELETE`, draft),
+      sent("POST", `${posts}?status=publish`, draft),
+      sent("GET", one),
+      sent("GET", `${one}?context=edit&_method=POST&status=publish`),
+      // Another endpoint: pages, users, settings, a delete, or a revision.
+      sent("POST", `${site}${WP_API}/pages`, draft),
+      sent("POST", `${site}${WP_API}/users/1`, {}),
+      sent("POST", `${site}${WP_API}/settings`, {}),
+      sent("DELETE", one),
+      sent("PUT", one, draft),
+      sent("POST", `${one}/autosaves`, draft),
+      // Somewhere else, or a form with more in it.
+      sent("POST", `https://elsewhere.example.com${WP_API}/posts`, draft),
+      form({ file: "x", post: WP_POST }),
+      form({ file: "x", status: "publish" }),
+      sent("POST", `${site}${WP_API}/media`, draft),
     ]) {
       expect(blogViolations(service, [bad])).not.toEqual([]);
     }
@@ -1371,13 +1487,15 @@ describe("the internal-files contract", () => {
       "images/card-blog.png": new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
       "internal/support.md": `${MEMO}\n`,
     });
-    // A throwaway Ghost Admin API key, in its `<id>:<secret>` hex form.
+    // A throwaway Ghost Admin API key, in its `<id>:<secret>` hex form, and a fake WordPress login.
     const hex = (length: number) =>
       Buffer.from(crypto.getRandomValues(new Uint8Array(length))).toString("hex");
     env = {
       ...(await storeEnvironment()),
       GITHUB_TOKEN: KEY,
       GHOST_ADMIN_API_KEY: `${hex(12)}:${hex(32)}`,
+      WORDPRESS_USER: "pebble-editor",
+      WORDPRESS_APP_PASSWORD: `fake ${hex(4)} test only`,
     };
   });
   afterAll(async () => {

@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-// The blog post's Markdown as HTML for Ghost. The post is model output that read collected
-// text, so it is untrusted: raw HTML in it is dropped, every text and attribute is escaped,
-// links keep only http(s) and mailto addresses, and an image keeps only an https address
-// (anything else is shown as its alt text). Only the node types below are written.
+// The blog post's Markdown as HTML, for the blog targets that take HTML. The post is model
+// output that read collected text, so it is untrusted: raw HTML in it is dropped, every text
+// and attribute is escaped, links keep only http(s) and mailto addresses, and an image keeps
+// only an https address (anything else is shown as its alt text). Only the node types below
+// are written.
 import type { Definition, Nodes, Root, RootContent } from "mdast";
 import { fromMarkdown } from "mdast-util-from-markdown";
 import { frontmatterFromMarkdown } from "mdast-util-frontmatter";
@@ -58,7 +59,7 @@ export function plainText(node: Nodes): string {
 
 /**
  * The post as HTML. A leading `# heading` becomes the title and is not repeated in the body,
- * as Ghost shows the title above it. Front matter is left out.
+ * as a blog shows the title above it. Front matter is left out.
  */
 export function postToHtml(markdown: string): PostHtml {
   const tree: Root = fromMarkdown(markdown, {

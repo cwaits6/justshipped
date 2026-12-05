@@ -14,6 +14,10 @@
       "source": "./src/testing/index.ts",
       "default": "./src/testing/index.ts"
     },
+    "./blog-post": {
+      "source": "./src/outputs/blog-post.ts",
+      "default": "./src/outputs/blog-post.ts"
+    },
     "./release-body": {
       "source": "./src/outputs/release-body.ts",
       "default": "./src/outputs/release-body.ts"

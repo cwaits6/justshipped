@@ -59,6 +59,7 @@
     "@justshipped/plugin-target-pull-request": "workspace:*",
     "@justshipped/plugin-target-typefully": "workspace:*",
     "@justshipped/plugin-target-webhook": "workspace:*",
+    "@justshipped/plugin-target-wordpress": "workspace:*",
     "@justshipped/plugin-target-zip": "workspace:*",
     "@justshipped/sdk": "workspace:*",
     "@justshipped/studio-server": "workspace:*",

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import { describe, expect, it } from "vitest";
-import { postToHtml } from "./html";
+import { postToHtml } from "./post-html";
 
 describe("postToHtml", () => {
   it("takes the leading heading as the title and writes the rest", () => {
