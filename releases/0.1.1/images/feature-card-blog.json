@@ -1,8 +1,8 @@
 {
   "template": "feature-card",
   "fields": {
-    "title": "\"Regenerate all\" now remakes images too",
-    "summary": "It redraws your images along with the text. Your own edits are kept.",
+    "title": "Regenerate all now remakes images too",
+    "summary": "One click in the studio redraws your images along with the text. It asks first and keeps your edits.",
     "version": "0.1.1",
     "app": "Just Shipped",
     "variant": "poster",
@@ -16,8 +16,8 @@
     {
       "template": "feature-card",
       "fields": {
-        "title": "\"Regenerate all\" now remakes images too",
-        "summary": "It redraws your images along with the text. Your own edits are kept.",
+        "title": "Regenerate all now remakes images too",
+        "summary": "One click in the studio redraws your images along with the text. It asks first and keeps your edits.",
         "version": "0.1.1",
         "app": "Just Shipped",
         "variant": "poster",
@@ -29,12 +29,12 @@
       "template": "release-summary",
       "fields": {
         "title": "Just Shipped 0.1.1",
-        "summary": "Images regenerate with your text, and the justshipped command works with npx again.",
+        "summary": "Images now regenerate with your text, Codex runs stay private, and credits thank each person once.",
         "version": "0.1.1",
         "app": "Just Shipped",
-        "item1": "\"Regenerate all\" now remakes images too",
-        "item2": "Global Codex instructions no longer leak into Codex runs",
-        "item3": "Each person is thanked once, and generic lines sit under Fixed",
+        "item1": "Regenerate all now remakes images too",
+        "item2": "Codex runs ignore your global instructions file",
+        "item3": "Credits thank each person once, fixes grouped under Fixed",
         "variant": "list",
         "emphasis": "quiet"
       },
@@ -43,14 +43,14 @@
     {
       "template": "feature-card",
       "fields": {
-        "title": "The justshipped command works with npx again",
-        "summary": "npm 11 no longer drops the command when the package is published.",
+        "title": "Codex runs keep your own files out",
+        "summary": "Each run uses a private temporary home and links only to your login.",
         "version": "0.1.1",
         "app": "Just Shipped",
         "variant": "minimal",
         "emphasis": "quiet"
       },
-      "itemId": "item:pr:github:100"
+      "itemId": "item:pr:github:134"
     }
   ]
 }

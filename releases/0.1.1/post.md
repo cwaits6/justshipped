@@ -1,31 +1,35 @@
 # Just Shipped 0.1.1
 
-This release makes "Regenerate all" more complete, keeps Codex runs clean, fixes credit in release notes, and restores the command in the npm package.
+This release makes Regenerate all do more, keeps Codex runs clean, and fixes a few rough edges in credits and publishing.
 
-## "Regenerate all" now remakes images too
+## Regenerate all now remakes images too
 
-In the studio, "Regenerate all" (**Rewrite with these choices** on the release review screen) now redraws the kit's images as well as the text. This matches what the generate command does.
+In the studio, Regenerate all (the Rewrite with these choices button on the release review screen) now redraws the kit's images as well as the text. This matches what the command-line generate run already does.
 
-Before it starts, it asks you to confirm with **Rewrite** or **Not now**. It also warns that new pictures may cost money when an image model is set up. Your own edits are kept.
+- It asks you to confirm first.
+- It keeps your own edits.
+- It warns you about cost when an image model is set up.
 
-## Global Codex instructions no longer leak into Codex runs
+## Codex runs ignore your global instructions file
 
-The Codex provider used to pull your global Codex instructions file, history, sessions and memories into release-writing runs. It no longer does.
+The Codex provider no longer loads your global Codex instructions file, history, sessions or memories into release-writing runs.
 
-Each run now uses a private temporary Codex home. That home links only your saved login file, and it is deleted afterward. If no login file is found, the error now tells you to log in with Codex first.
+Each run now uses a private temporary Codex home that links only to your login file. If no login file is found, the error tells you to log in with Codex first.
 
-## Each person is thanked once
+## Credits thank each person once
 
-Contributors are no longer credited twice, once under their git author name and again under their forge login. Each person now appears once.
+A contributor is no longer thanked twice, once under their git name and again under their forge login. Each person now appears one time.
 
-## Generic lines sit under Fixed
+## Fixes grouped under Fixed in the changelog
 
-In the changelog, "Bug fixes and performance improvements." and "Security improvements." now appear as the last bullets under the Fixed heading. If there was no Fixed heading, one is added.
+"Bug fixes and performance improvements." and "Security improvements." now appear as the last bullets under the Fixed heading, so the specific fixes read first.
 
-## The package's command is kept when publishing to npm
+## The justshipped command survives npm publish
 
-npm 11 dropped the package's command entry on publish, so the package shipped without the command. The published package now keeps it, and running the package straight from npm works.
+The published package now keeps its command entry, so the justshipped command works when you run the tool through npm's package runner. npm 11 was dropping that entry during publish.
+
+## Also in this release
 
 Bug fixes and performance improvements.
 
-Get it at https://github.com/cwaits6/justshipped.
+Project page: https://github.com/cwaits6/justshipped

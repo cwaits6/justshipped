@@ -8,9 +8,9 @@
   ],
   "range": {
     "from": "0.1.0",
-    "to": "bc8416d279fce0d20f9b46504b6870509e39229a"
+    "to": "d536ad0f1f341881225fe98e8b59ff6a189bc8c5"
   },
-  "generatedAt": "2026-12-05T05:50:35.131Z",
+  "generatedAt": "2026-12-05T05:51:17.797Z",
   "generator": {
     "name": "justshipped",
     "version": "0.2.0"
@@ -20,13 +20,13 @@
     "classify": "claude-haiku-5-5",
     "write": "claude-sonnet-5-5",
     "tokens": {
-      "input": 24763,
-      "output": 4338
+      "input": 24357,
+      "output": 3889
     }
   },
   "changes": [
     {
-      "id": "commit:bea43bd0641e5128989351cbeef5333c586d2a8c",
+      "id": "commit:d8152d6c5d20da5f9a16fc07ad288d49d09cc402",
       "source": "git",
       "title": "chore: release 0.2.0",
       "labels": [],
@@ -98,7 +98,7 @@
         "kind": "improved",
         "importance": 4,
         "decidedBy": "ai",
-        "reason": "Studio's Regenerate all now redraws the kit's images as well as the text, with a confirmation step before rewriting.",
+        "reason": "Studio's \"Regenerate all\" now redraws kit images as well as text, with a confirmation step and fresh image URLs after a redraw.",
         "security": false,
         "embargoed": false,
         "excluded": false
@@ -135,7 +135,7 @@
       "classification": {
         "audience": "public",
         "kind": "fixed",
-        "importance": 4,
+        "importance": 3,
         "decidedBy": "ai",
         "reason": "The codex provider no longer loads the user's global AGENTS.md into release runs, using a private temporary Codex home instead, though symlink creation may fail on Windows.",
         "security": false,
@@ -182,7 +182,7 @@
         "kind": "fixed",
         "importance": 3,
         "decidedBy": "ai",
-        "reason": "Contributors are now thanked once even when their git name and forge login differ, and generic and security lines appear under the Fixed section.",
+        "reason": "Generated release notes now thank each contributor once and place generic and security lines under the Fixed section.",
         "security": false,
         "embargoed": false,
         "excluded": false
@@ -324,9 +324,9 @@
       "classification": {
         "audience": "internal",
         "kind": "fixed",
-        "importance": 2,
+        "importance": 1,
         "decidedBy": "ai",
-        "reason": "The pin-action script now removes moving-reference comments above the pinned action line, keeping unrelated comments.",
+        "reason": "The pin-action script now removes moving-reference comments above pinned action lines so they stay accurate after pinning.",
         "security": false,
         "embargoed": false,
         "excluded": false
@@ -357,9 +357,9 @@
       "classification": {
         "audience": "public",
         "kind": "fixed",
-        "importance": 4,
+        "importance": 3,
         "decidedBy": "ai",
-        "reason": "The published npm package keeps its justshipped bin entry, so npx justshipped works again.",
+        "reason": "The published npm package keeps its justshipped bin entry, so npx justshipped works again after publishing.",
         "security": false,
         "embargoed": false,
         "excluded": false
@@ -765,8 +765,8 @@
   "items": [
     {
       "id": "item:pr:github:135",
-      "title": "\"Regenerate all\" now remakes images too",
-      "summary": "In the studio, \"Regenerate all\" (**Rewrite with these choices** on the release review screen) now redraws the kit's images as well as the text, the same way the generate command does. It first asks you to confirm with **Rewrite** or **Not now**, and notes that new pictures may cost money when an image model is set up. Your own edits are kept.",
+      "title": "Regenerate all now remakes images too",
+      "summary": "In the studio, Regenerate all (the Rewrite with these choices button on the release review screen) now redraws the kit's images as well as the text, the same way the command-line generate run does. It asks you to confirm first, keeps your own edits, and warns about cost when an image model is set up.",
       "kind": "improved",
       "importance": 4,
       "audience": "public",
@@ -776,8 +776,8 @@
     },
     {
       "id": "item:pr:github:134",
-      "title": "Global Codex instructions no longer leak into Codex runs",
-      "summary": "The Codex provider no longer loads your global Codex instructions file, history, sessions or memories into release-writing runs. Each run uses a private temporary Codex home that links only your saved login file and is deleted afterward. If no login file is found, the error now tells you to log in with Codex first.",
+      "title": "Codex runs ignore your global instructions file",
+      "summary": "The Codex provider no longer loads your global Codex instructions file, history, sessions or memories into release-writing runs. Each run uses a private temporary Codex home that links only to your login file. If no login file is found, the error tells you to log in with Codex first.",
       "kind": "fixed",
       "importance": 3,
       "audience": "public",
@@ -787,8 +787,8 @@
     },
     {
       "id": "item:pr:github:132",
-      "title": "Each person is thanked once, and generic lines sit under Fixed",
-      "summary": "Contributors are no longer credited twice under both their git author name and their forge login. In the changelog, \"Bug fixes and performance improvements.\" and \"Security improvements.\" now appear as the last bullets under the Fixed heading, and that heading is added if there wasn't one.",
+      "title": "Credits thank each person once, fixes grouped under Fixed",
+      "summary": "A contributor is no longer thanked twice under their git name and their forge login. In the changelog, \"Bug fixes and performance improvements.\" and \"Security improvements.\" now appear as the last bullets under the Fixed heading.",
       "kind": "fixed",
       "importance": 3,
       "audience": "public",
@@ -798,10 +798,10 @@
     },
     {
       "id": "item:pr:github:100",
-      "title": "The justshipped command is kept when publishing to npm",
-      "summary": "The published package now keeps its command entry under npm 11, so running it through npx works. Before, npm 11 dropped the entry on publish and the package shipped without the command.",
+      "title": "The justshipped command survives npm publish",
+      "summary": "The published package now keeps its command entry, so running the tool through npx works. npm 11 was dropping that entry during publish.",
       "kind": "fixed",
-      "importance": 3,
+      "importance": 2,
       "audience": "public",
       "changeIds": [
         "pr:github:100"
@@ -830,10 +830,10 @@
     ]
   },
   "fileHashes": {
-    "changelog.md": "5aba0295f1a714e79e37afeb81369777a480b1a65e1b727f50652ba1d1592834",
-    "post.md": "49493a365802344eb9871e6627978026e52269b46a67d7633049c365a0d0c9bb",
-    "images/feature-card-blog.json": "3d610d47825a3a1a594b38a0a1d48ed18978919210b8b7820b50e61b75a74ddb",
-    "images/feature-card-blog.png": "e06ab4a07bcf9c943061a76a1d07f515b7b942dc2fe41fb84d9483eacda6f185"
+    "changelog.md": "283fd5f17c9935d22d37694aac5256fc9be9db017769809a089873e54c76b2bc",
+    "post.md": "0cd6f704d0219441b8e3405d98a533d64ee26b2a73a5cb783d42e1666f35ce22",
+    "images/feature-card-blog.json": "19b733a7fdc078d052e363b8a2e7e51ad4e4179acb6fa038c5004a420dc337aa",
+    "images/feature-card-blog.png": "dca70ef861740990e6a9a96d1a026dca2b2fe15fecc4f58c9961fa20fc0c8120"
   },
   "overrides": []
 }

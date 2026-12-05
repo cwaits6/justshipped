@@ -6,19 +6,19 @@ date: 2026-12-05
 
 ## Improved
 
-- "Regenerate all" now remakes images too
+- Regenerate all now remakes images too
 
-  In the studio, "Regenerate all" (**Rewrite with these choices** on the release review screen) now redraws the kit's images as well as the text, the same way the generate command does. It first asks you to confirm with **Rewrite** or **Not now**, and notes that new pictures may cost money when an image model is set up. Your own edits are kept.
+  In the studio, Regenerate all (the Rewrite with these choices button on the release review screen) now redraws the kit's images as well as the text, the same way the command-line generate run does. It asks you to confirm first, keeps your own edits, and warns about cost when an image model is set up.
 
 ## Fixed
 
-- Global Codex instructions no longer leak into Codex runs
+- Codex runs ignore your global instructions file
 
-  The Codex provider no longer loads your global Codex instructions file, history, sessions or memories into release-writing runs. Each run uses a private temporary Codex home that links only your saved login file and is deleted afterward. If no login file is found, the error now tells you to log in with Codex first.
-- Each person is thanked once, and generic lines sit under Fixed
+  The Codex provider no longer loads your global Codex instructions file, history, sessions or memories into release-writing runs. Each run uses a private temporary Codex home that links only to your login file. If no login file is found, the error tells you to log in with Codex first.
+- Credits thank each person once, fixes grouped under Fixed
 
-  Contributors are no longer credited twice under both their git author name and their forge login. In the changelog, "Bug fixes and performance improvements." and "Security improvements." now appear as the last bullets under the Fixed heading, and that heading is added if there wasn't one.
-- The justshipped command is kept when publishing to npm
+  A contributor is no longer thanked twice under their git name and their forge login. In the changelog, "Bug fixes and performance improvements." and "Security improvements." now appear as the last bullets under the Fixed heading.
+- The justshipped command survives npm publish
 
-  The published package now keeps its command entry under npm 11, so running it through npx works. Before, npm 11 dropped the entry on publish and the package shipped without the command.
+  The published package now keeps its command entry, so running the tool through npx works. npm 11 was dropping that entry during publish.
 - Bug fixes and performance improvements.
