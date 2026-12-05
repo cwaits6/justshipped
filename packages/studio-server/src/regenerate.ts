@@ -44,7 +44,7 @@ const CHANNEL_NAME = /^[a-z0-9][a-z0-9_-]*$/;
 const BLOCK_TARGET = /^changelog#(\d{1,6})$/;
 
 /** A preset's sentence, or a person's own words. Either way it only ever goes in a data block. */
-function instructionText(instruction: string | undefined): string | undefined {
+export function instructionText(instruction: string | undefined): string | undefined {
   const text = instruction?.trim();
   if (text === undefined || text === "") return undefined;
   return Object.hasOwn(PRESETS, text) ? PRESETS[text] : text;
@@ -95,7 +95,7 @@ async function regenerateAll(studio: Studio, bundle: ReleaseBundle): Promise<voi
 }
 
 /** The owner's checked voice profile, for the write prompts; nothing when there is none. */
-async function profileOf(studio: Studio): Promise<{ voiceProfile?: string }> {
+export async function profileOf(studio: Studio): Promise<{ voiceProfile?: string }> {
   const { file } = await configFile(studio);
   const read = await readVoiceProfile(
     studio.cwd,
@@ -142,7 +142,7 @@ function forRewrite(bundle: ReleaseBundle): { changes: Change[]; items: Item[] }
   return { changes, items };
 }
 
-function writer(studio: Studio): Writer {
+export function writer(studio: Studio): Writer {
   const selection = selectModel({
     config: studio.config,
     env: studio.env,

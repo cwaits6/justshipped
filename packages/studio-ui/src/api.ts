@@ -1,7 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 // The only module that talks to the studio server. Every path is relative to the page,
 // so the app works wherever the server mounts it and never calls another host.
-import type { Config, Override, ReleaseBundle, TargetPlugin } from "@justshipped/sdk";
+import type {
+  Config,
+  Override,
+  ReleaseBundle,
+  RoundupBundle,
+  TargetPlugin,
+} from "@justshipped/sdk";
+import { roundupName } from "./roundup.js";
 
 export interface BundleSummary {
   version: string;
@@ -13,6 +20,24 @@ export interface BundleSummary {
 export interface BundleDetail {
   release: ReleaseBundle;
   /** Text files of the bundle, keyed by bundle-relative path. */
+  files: Record<string, string>;
+}
+
+export interface RoundupSummary {
+  name: string;
+  /** How the period reads: "November 2026". */
+  period: string;
+  range: { from: string; to: string };
+  date: string;
+  /** The releases it was made from. */
+  releases: number;
+  items: number;
+  published: boolean;
+}
+
+export interface RoundupDetail {
+  roundup: RoundupBundle;
+  /** Text files of the roundup, keyed by roundup-relative path. */
   files: Record<string, string>;
 }
 
@@ -29,7 +54,10 @@ export interface RegenerateRequest {
   instruction?: RegenerateInstruction;
 }
 
-export type TargetPlan = Awaited<ReturnType<TargetPlugin["plan"]>>;
+export type TargetPlan = Awaited<ReturnType<TargetPlugin["plan"]>> & {
+  /** Set when the place cannot take this kit (a roundup to a release target): why, in plain words. */
+  unavailable?: string;
+};
 export type PublishResult = Awaited<ReturnType<TargetPlugin["publish"]>>;
 
 export interface PushResult {
@@ -68,7 +96,13 @@ function isIssue(value: unknown): value is FieldIssue {
 }
 
 const segment = encodeURIComponent;
-const bundlePath = (version: string, rest = "") => `api/bundles/${segment(version)}${rest}`;
+/** A release's routes by its version, a roundup's by its name (its key is `roundup:<name>`). */
+function bundlePath(version: string, rest = ""): string {
+  const roundup = roundupName(version);
+  return roundup === undefined
+    ? `api/bundles/${segment(version)}${rest}`
+    : `api/roundups/${segment(roundup)}${rest}`;
+}
 const filePath = (path: string) => path.split("/").map(segment).join("/");
 
 async function request(path: string, init?: RequestInit): Promise<Response> {
@@ -109,6 +143,14 @@ export function listBundles(): Promise<BundleSummary[]> {
 
 export function getBundle(version: string): Promise<BundleDetail> {
   return json(bundlePath(version));
+}
+
+export function listRoundups(): Promise<RoundupSummary[]> {
+  return json("api/roundups");
+}
+
+export function getRoundup(name: string): Promise<RoundupDetail> {
+  return json(`api/roundups/${segment(name)}`);
 }
 
 export async function patchOverrides(version: string, patch: OverridePatch): Promise<void> {

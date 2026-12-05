@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-// The dark rail: the mark, the releases with their state, the brand kit and settings.
-import type { BundleSummary } from "../api.js";
+// The dark rail: the mark, the releases and roundups with their state, the brand kit and settings.
+import type { BundleSummary, RoundupSummary } from "../api.js";
 import { MoonIcon, PaletteIcon, SettingsIcon, SunIcon } from "../icons.js";
 import { shortDate } from "../kit/Previews.js";
+import { roundupKey, roundupLabel } from "../roundup.js";
 import { kitHref, type Route, routeHref } from "../routes.js";
 
 export type Theme = "dark" | "light";
@@ -11,6 +12,8 @@ interface Props {
   route: Route;
   bundles: BundleSummary[] | undefined;
   bundlesError: string | undefined;
+  /** Listed under their own heading, only when there is one. */
+  roundups?: RoundupSummary[] | undefined;
   appName: string | undefined;
   provider: string | undefined;
   theme: Theme;
@@ -27,7 +30,16 @@ export function localNote(provider: string | undefined): string {
     : "Runs on this computer. Text goes to your AI provider only when it writes or rewrites; nothing is posted until you share.";
 }
 
-export function Rail({ route, bundles, bundlesError, appName, provider, theme, onTheme }: Props) {
+export function Rail({
+  route,
+  bundles,
+  bundlesError,
+  roundups,
+  appName,
+  provider,
+  theme,
+  onTheme,
+}: Props) {
   const current = "version" in route ? route.version : undefined;
   const settings = route.view === "settings";
   return (
@@ -72,6 +84,35 @@ export function Rail({ route, bundles, bundlesError, appName, provider, theme, o
           })}
         </ul>
       </nav>
+      {roundups !== undefined && roundups.length > 0 && (
+        <nav aria-labelledby="rail-roundups" className="rail-releases rail-roundups">
+          <h2 id="rail-roundups" className="rail-label">
+            Roundups
+          </h2>
+          <ul>
+            {roundups.map((roundup) => {
+              const key = roundupKey(roundup.name);
+              const on = key === current;
+              return (
+                <li key={roundup.name}>
+                  <a
+                    className={`item rel${on ? " on" : ""}`}
+                    href={kitHref(key)}
+                    aria-current={on ? "page" : undefined}
+                  >
+                    <b>{roundupLabel(roundup.period)}</b>
+                    <small>
+                      {!roundup.published && <span className="dot" aria-hidden="true" />}
+                      {roundup.published ? "Shared" : "Ready to share"} ·{" "}
+                      {shortDate(roundup.date, true)}
+                    </small>
+                  </a>
+                </li>
+              );
+            })}
+          </ul>
+        </nav>
+      )}
       <div className="spacer" />
       <nav aria-label="Studio settings" className="rail-tools">
         <a

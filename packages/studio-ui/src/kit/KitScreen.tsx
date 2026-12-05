@@ -13,6 +13,7 @@ import {
   ShareIcon,
 } from "../icons.js";
 import { countGroups, securityLine, smallLine } from "../review/groups.js";
+import type { RoundupInfo } from "../roundup.js";
 import { refineHref, reviewHref, routeHref } from "../routes.js";
 import { type Announce, errorMessage } from "../util.js";
 import { LanguagePicker } from "./LanguagePicker.js";
@@ -47,9 +48,17 @@ interface Props {
   onLanguage?: ((language: string) => void) | undefined;
   edited: ReadonlySet<string>;
   published: boolean;
+  /** Set when the kit is a roundup's: it has releases where a release has changes. */
+  roundup?: RoundupInfo | undefined;
   info: AppInfo;
   onShared: () => void;
   announce: Announce;
+}
+
+/** "1.2.0, 1.3.0 and 1.4.0". */
+function listed(words: readonly string[]): string {
+  if (words.length <= 1) return words[0] ?? "";
+  return `${words.slice(0, -1).join(", ")} and ${words[words.length - 1]}`;
 }
 
 export function KitScreen({
@@ -60,6 +69,7 @@ export function KitScreen({
   onLanguage,
   edited,
   published,
+  roundup,
   info,
   onShared,
   announce,
@@ -111,14 +121,30 @@ export function KitScreen({
     <div className="page">
       <header className="kit-head">
         <div>
-          <h1>
-            {app} <span className="mono">{release.version}</span> launch kit
-          </h1>
-          <p className="sub">
-            Made from {plural(release.changes.length, "change", "changes")} on{" "}
-            {shortDate(release.generatedAt)}
-            {counts.highlights > 0 && ` · ${plural(counts.highlights, "highlight", "highlights")}`}
-          </p>
+          {roundup === undefined ? (
+            <>
+              <h1>
+                {app} <span className="mono">{release.version}</span> launch kit
+              </h1>
+              <p className="sub">
+                Made from {plural(release.changes.length, "change", "changes")} on{" "}
+                {shortDate(release.generatedAt)}
+                {counts.highlights > 0 &&
+                  ` · ${plural(counts.highlights, "highlight", "highlights")}`}
+              </p>
+            </>
+          ) : (
+            <>
+              <h1>
+                {app} {release.version}
+              </h1>
+              <p className="sub">
+                Made from {plural(roundup.versions.length, "release", "releases")} on{" "}
+                {shortDate(release.generatedAt)}
+                {roundup.items > 0 && ` · ${plural(roundup.items, "highlight", "highlights")}`}
+              </p>
+            </>
+          )}
           <p className="safe">
             <CheckIcon />
             {published
@@ -148,6 +174,7 @@ export function KitScreen({
             <ShareDialog
               version={version}
               title={releaseTitle(release, info)}
+              roundup={roundup !== undefined}
               onClose={closeShare}
               onShared={onShared}
               onBusy={(busy) => {
@@ -159,29 +186,40 @@ export function KitScreen({
         </div>
       </header>
 
-      <section className="whats" aria-label="What's in this release">
-        {total > 0 && (
-          <span className="bar" aria-hidden="true">
-            <span className="b1" style={{ flex: counts.highlights }} />
-            <span className="b2" style={{ flex: counts.more }} />
-            <span className="b3" style={{ flex: counts.small + counts.security }} />
-            <span className="b4" style={{ flex: counts.unlisted }} />
-          </span>
-        )}
-        <p>
-          What's in this release:{" "}
-          {counts.highlights > 0 && (
-            <>
-              <b>{plural(counts.highlights, "highlight", "highlights")}</b>
-              {rest.length > 0 ? ", " : ""}
-            </>
+      {roundup !== undefined ? (
+        <section className="whats" aria-label="What's in this roundup">
+          <p>
+            What's in this roundup: <b>{plural(roundup.items, "highlight", "highlights")}</b> from{" "}
+            {roundup.versions.length === 1 ? "release" : "releases"}{" "}
+            <span className="mono">{listed(roundup.versions)}</span>,{" "}
+            {shortDate(roundup.range.from, true)} to {shortDate(roundup.range.to, true)}.
+          </p>
+        </section>
+      ) : (
+        <section className="whats" aria-label="What's in this release">
+          {total > 0 && (
+            <span className="bar" aria-hidden="true">
+              <span className="b1" style={{ flex: counts.highlights }} />
+              <span className="b2" style={{ flex: counts.more }} />
+              <span className="b3" style={{ flex: counts.small + counts.security }} />
+              <span className="b4" style={{ flex: counts.unlisted }} />
+            </span>
           )}
-          {rest.join(", ")}.
-        </p>
-        <a href={reviewHref(version)}>
-          Review <span aria-hidden="true">→</span>
-        </a>
-      </section>
+          <p>
+            What's in this release:{" "}
+            {counts.highlights > 0 && (
+              <>
+                <b>{plural(counts.highlights, "highlight", "highlights")}</b>
+                {rest.length > 0 ? ", " : ""}
+              </>
+            )}
+            {rest.join(", ")}.
+          </p>
+          <a href={reviewHref(version)}>
+            Review <span aria-hidden="true">→</span>
+          </a>
+        </section>
+      )}
 
       <div className="section-h">
         <h2>Your kit</h2>

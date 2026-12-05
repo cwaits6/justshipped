@@ -94,7 +94,7 @@ function remember(key: string, preview: ImagePreview): void {
  */
 export async function previewImage(
   studio: Studio,
-  { dir }: LocatedBundle,
+  { dir }: Pick<LocatedBundle, "dir">,
   request: ImagePreviewRequest,
 ): Promise<ImagePreview> {
   const renderer = studio.renderers[0];

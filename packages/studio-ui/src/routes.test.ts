@@ -46,3 +46,21 @@ test("every route is written back as the hash it was read from", () => {
   }
   expect(refineHref("1.4.0", "app-store")).toBe("#/releases/1.4.0/refine/app-store");
 });
+
+test("a roundup opens its kit and its pieces under its own key, and has no review", () => {
+  expect(parseRoute("#/roundups/2026-11")).toEqual({ view: "kit", version: "roundup:2026-11" });
+  expect(parseRoute("#/roundups/2026-q4/refine/post")).toEqual({
+    view: "refine",
+    version: "roundup:2026-q4",
+    piece: "post",
+  });
+  expect(parseRoute("#/roundups/2026-11/review")).toEqual({
+    view: "kit",
+    version: "roundup:2026-11",
+  });
+  expect(parseRoute("#/roundups/")).toEqual({ view: "home" });
+  for (const hash of ["#/roundups/2026-11", "#/roundups/2026-q4/refine/social-bluesky"]) {
+    expect(routeHref(parseRoute(hash))).toBe(hash);
+  }
+  expect(routeHref({ view: "review", version: "roundup:2026-11" })).toBe("#/roundups/2026-11");
+});

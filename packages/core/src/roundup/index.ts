@@ -15,5 +15,16 @@ export {
   withRoundupAsRelease,
 } from "./publish";
 export { ROUNDUP_TEMPLATE, type RoundupOptions, type RoundupResult, roundup } from "./roundup";
-export { type RoundupCandidate, type RoundupRelease, readRoundupSources } from "./sources";
-export { ROUNDUP_MAX_ITEMS, rankByRules } from "./write";
+export {
+  cappedNotes,
+  type RoundupCandidate,
+  type RoundupRelease,
+  readRoundupSources,
+} from "./sources";
+export {
+  ROUNDUP_MAX_ITEMS,
+  type RoundupWriteInput,
+  type RoundupWriteResult,
+  rankByRules,
+  writeRoundup as writeRoundupPieces,
+} from "./write";
