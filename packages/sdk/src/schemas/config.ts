@@ -355,6 +355,20 @@ export const OutputsConfig = z.object({
   learn_from_engagement: z.boolean().default(false),
 });
 
+/**
+ * Comments and approvals per piece, kept in the bundle's `reviews.json`, on this computer only
+ * unless `share_on_branch` is on. With `require_approval`, `publish` and `ship` send only
+ * approved pieces and say which they skip.
+ */
+export const ReviewConfig = z.object({
+  require_approval: z.boolean().default(false),
+  /**
+   * Put `reviews.json` on the bundle branch with every push, so the team reviews through the
+   * release PR (and `ship` in CI sees the approvals). The branch may be public.
+   */
+  share_on_branch: z.boolean().default(false),
+});
+
 export const Config = z.object({
   app: z.prefault(AppConfig, {}),
   voice: z.prefault(VoiceConfig, {}),
@@ -365,6 +379,7 @@ export const Config = z.object({
   rules: z.prefault(RulesConfig, {}),
   outputs: z.prefault(OutputsConfig, {}),
   targets: z.array(PluginEntry).default([]),
+  review: z.prefault(ReviewConfig, {}),
 });
 
 export type Config = z.infer<typeof Config>;

@@ -362,11 +362,16 @@ export async function planRoundupTarget(
 ): Promise<{ summary: string; actions: string[]; unavailable?: string }> {
   const reason = unavailableReason(targetEntry(studio, id).plugin);
   if (reason !== undefined) return { summary: "", actions: [], unavailable: reason };
-  const { plan } = await runTarget(studio, dir, id, true);
+  const { plan, skipped, leftOut } = await runTarget(studio, dir, id, true);
+  // Pieces not approved yet, with `review.require_approval`: not available yet, and why.
+  if (skipped !== undefined) return { summary: "", actions: [], unavailable: skipped };
   // As with a release's plan: text shaped like a credential is not shown.
   return {
     summary: plan === undefined || holdsSecret(plan.summary) ? "" : plan.summary,
-    actions: (plan?.actions ?? []).filter((action) => !holdsSecret(action)),
+    actions: [
+      ...(plan?.actions ?? []).filter((action) => !holdsSecret(action)),
+      ...(leftOut === undefined ? [] : [leftOut]),
+    ],
   };
 }
 
@@ -378,6 +383,7 @@ export async function publishRoundupTarget(
 ): Promise<{ links: { label: string; url: string }[]; ids: Record<string, string> }> {
   const reason = unavailableReason(targetEntry(studio, id).plugin);
   if (reason !== undefined) throw new HttpError(409, reason);
-  const { links = [], ids = {} } = await runTarget(studio, dir, id, false);
+  const { links = [], ids = {}, skipped } = await runTarget(studio, dir, id, false);
+  if (skipped !== undefined) throw new HttpError(409, skipped);
   return { links, ids };
 }

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-import { mkdir, readFile, symlink, writeFile } from "node:fs/promises";
+import { mkdir, readdir, readFile, symlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { readRoundup, roundup, type VisualsRenderer } from "@justshipped/core";
 import { type FakeModel, fakeModel, readZip } from "@justshipped/core/testing";
@@ -56,6 +56,8 @@ async function roundupStudio(
     renderer?: VisualsRenderer;
     /** `outputs.images.backdrop` names the `openai` image plugin. */
     backdrop?: boolean;
+    /** `review.require_approval`. */
+    review?: boolean;
   } = {},
 ) {
   const configInput = {
@@ -66,6 +68,7 @@ async function roundupStudio(
     },
     ...(options.model ? { model: { provider: "ollama" } } : {}),
     ...(options.targets ? { targets: options.targets } : {}),
+    ...(options.review ? { review: { require_approval: true } } : {}),
   };
   studio = await testStudio({ plugins: options.plugins ?? [], configInput: configInput as never });
   await writeFile(
@@ -439,6 +442,58 @@ describe("roundups in the studio", () => {
     );
     expect(outside.status).toBe(400);
     expect(prompts).toHaveLength(1);
+  });
+
+  it("reviews a roundup's pieces, and shares only the approved ones", async () => {
+    const handed: string[][] = [];
+    const copy = defineTargetPlugin({
+      id: "pebble-copy",
+      kind: "target",
+      version: "0.0.0",
+      settings: z.object({}),
+      capabilities: { drafts: true, approval: false, media: "none", channels: [] },
+      async plan() {
+        return { summary: "Copy the kit", actions: [] };
+      },
+      async publish(_ctx, bundle) {
+        handed.push((await readdir(bundle.dir, { recursive: true })).map(String).sort());
+        return { links: [], ids: {} };
+      },
+    });
+    const dir = await roundupStudio({
+      plugins: [copy],
+      targets: [{ plugin: "pebble-copy" }],
+      review: true,
+    });
+    const listed = (await (await studio.app.request(`${base}/reviews`)).json()) as {
+      pieces: { id: string; state: string }[];
+    };
+    // A roundup has no changelog of its own to approve.
+    expect(listed.pieces.map((piece) => piece.id)).toEqual(["social-bluesky", "post", "email"]);
+    const approved = await studio.app.request(
+      `${base}/reviews/social-bluesky/state`,
+      json("POST", { state: "approved", author: "Ana" }),
+    );
+    expect(approved.status).toBe(200);
+    await studio.app.request(
+      `${base}/reviews/post/comments`,
+      json("POST", { author: "Ben", text: "Shorter intro, please." }),
+    );
+    const plan = (await (await studio.app.request(`${base}/targets/pebble-copy/plan`)).json()) as {
+      actions: string[];
+    };
+    expect(plan.actions).toEqual(["Left out, not approved yet: Blog post, Newsletter."]);
+    const sent = await studio.app.request(`${base}/targets/pebble-copy/publish`, {
+      method: "POST",
+    });
+    expect(sent.status).toBe(200);
+    expect(handed[0]).toContain(join("social", "bluesky.md"));
+    expect(handed[0]).not.toContain("post.md");
+    expect(handed[0]).not.toContain("reviews.json");
+    expect(await readFile(join(dir, "reviews.json"), "utf8")).toContain("Shorter intro");
+    // Nor is it in the roundup's download.
+    const zip = new Uint8Array(await (await studio.app.request(`${base}/zip`)).arrayBuffer());
+    expect(Object.keys(readZip(zip))).not.toContain("reviews.json");
   });
 
   it("says no image model is set up for a roundup without one, and downloads the roundup", async () => {

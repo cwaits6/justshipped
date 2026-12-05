@@ -1,0 +1,184 @@
+// SPDX-License-Identifier: Apache-2.0
+// `review.require_approval`: what a target may send when only approved pieces go out. A target
+// whose own piece is not approved is skipped, with the pieces named; every other target is
+// handed the bundle without the pieces that are not approved.
+import type { ReleaseBundle, ReleaseOutputs } from "@justshipped/sdk";
+import { type PieceOutputs, type ReviewPiece, reviewPieces, reviewStatus } from "./reviews";
+
+/** What `require_approval` holds back from the targets of one publish. */
+export interface ReviewGate {
+  pieces: ReviewPiece[];
+  /** The pieces not approved, or changed since they were: they are not sent. */
+  unapproved: ReviewPiece[];
+}
+
+/** The pieces each first-party target sends. `social` is each social post, one by one. */
+const TARGET_PIECES: Readonly<Record<string, readonly string[] | "social">> = {
+  "github-release": ["changelog"],
+  "gitlab-release": ["changelog"],
+  "gitea-release": ["changelog"],
+  "pull-request": ["changelog"],
+  "app-store": ["app-store"],
+  play: ["play"],
+  devto: ["post"],
+  ghost: ["post"],
+  hashnode: ["post"],
+  wordpress: ["post"],
+  resend: ["email"],
+  loops: ["email"],
+  mailchimp: ["email"],
+  buffer: "social",
+  mixpost: "social",
+  postiz: "social",
+  publer: "social",
+  typefully: "social",
+};
+
+/** The review state of a bundle's pieces, for the publish that sends them. */
+export async function reviewGate(
+  dir: string,
+  outputs: PieceOutputs,
+  translations?: Readonly<Record<string, { outputs: PieceOutputs }>>,
+): Promise<ReviewGate> {
+  const pieces = reviewPieces(outputs, translations);
+  const statuses = await reviewStatus(dir, pieces);
+  const approved = new Set(statuses.filter((s) => s.state === "approved").map((s) => s.id));
+  return { pieces, unapproved: pieces.filter((piece) => !approved.has(piece.id)) };
+}
+
+function named(pieces: readonly ReviewPiece[]): string {
+  return pieces.map((piece) => piece.label).join(", ");
+}
+
+/**
+ * The social pieces a scheduler sends: each first-party scheduler sends only the channels its
+ * `channels` setting maps, so a post on another channel is none of its business.
+ */
+function socialPieces(pieces: readonly ReviewPiece[], settings: unknown): ReviewPiece[] {
+  const channels =
+    typeof settings === "object" && settings !== null
+      ? (settings as Record<string, unknown>).channels
+      : undefined;
+  const mapped =
+    typeof channels === "object" && channels !== null && !Array.isArray(channels)
+      ? new Set(Object.keys(channels).map((channel) => `social-${channel}`))
+      : undefined;
+  return pieces.filter(
+    (piece) => piece.id.startsWith("social-") && (mapped === undefined || mapped.has(piece.id)),
+  );
+}
+
+/**
+ * Why a target is skipped, or `undefined` when it runs. A target that sends one kind of piece
+ * is skipped when that piece is not approved; a scheduler when none of the social posts on the
+ * channels its settings map is; any other target (a folder, a zip, a webhook, a plugin of your
+ * own) is handed the bundle without the pieces not approved, and skipped only when the
+ * changelog, which every release has, is one of them.
+ */
+export function gateSkip(plugin: string, gate: ReviewGate, settings?: unknown): string | undefined {
+  if (gate.unapproved.length === 0) return undefined;
+  const sends = TARGET_PIECES[plugin];
+  if (sends === "social") {
+    const own = socialPieces(gate.pieces, settings);
+    const waiting = socialPieces(gate.unapproved, settings);
+    if (own.length > 0 && waiting.length === own.length) {
+      return `Not approved yet: ${named(waiting)}.`;
+    }
+    return undefined;
+  }
+  const waiting = gate.unapproved.filter((piece) =>
+    sends === undefined ? piece.id === "changelog" : sends.includes(piece.id),
+  );
+  return waiting.length === 0 ? undefined : `Not approved yet: ${named(waiting)}.`;
+}
+
+/** What a target that runs leaves out, in a sentence, or `undefined` when it sends everything. */
+export function gateNote(plugin: string, gate: ReviewGate, settings?: unknown): string | undefined {
+  if (gate.unapproved.length === 0) return undefined;
+  const sends = TARGET_PIECES[plugin];
+  const left =
+    sends === "social"
+      ? socialPieces(gate.unapproved, settings)
+      : sends === undefined
+        ? gate.unapproved
+        : [];
+  return left.length === 0 ? undefined : `Left out, not approved yet: ${named(left)}.`;
+}
+
+/** Every path a left-out piece holds, lower-cased: its text, sidecars and images. */
+export function leftOutPaths(pieces: readonly ReviewPiece[]): Set<string> {
+  return new Set(pieces.flatMap((piece) => [...piece.files, ...piece.images]).map(lower));
+}
+
+function lower(path: string): string {
+  return path.replace(/\\/g, "/").toLowerCase();
+}
+
+function withoutPieces(outputs: ReleaseOutputs, ids: ReadonlySet<string>): ReleaseOutputs {
+  const { post, email, chat, store, feed, versions, ...rest } = outputs;
+  const keptChat = chat && {
+    ...(chat.slack && !ids.has("slack") ? { slack: chat.slack } : {}),
+    ...(chat.discord && !ids.has("discord") ? { discord: chat.discord } : {}),
+  };
+  const keptStore = store && {
+    ...(store.appStore && !ids.has("app-store") ? { appStore: store.appStore } : {}),
+    ...(store.play && !ids.has("play") ? { play: store.play } : {}),
+  };
+  const keptVersions = versions && {
+    ...(versions.support ? { support: versions.support } : {}),
+    ...(versions.developer && !ids.has("developer") ? { developer: versions.developer } : {}),
+  };
+  const some = (value: object | undefined) => value !== undefined && Object.keys(value).length > 0;
+  return {
+    ...rest,
+    social: outputs.social.filter((post) => !ids.has(`social-${post.channel}`)),
+    ...(post && !ids.has("post") ? { post } : {}),
+    ...(email && !ids.has("email") ? { email } : {}),
+    ...(some(keptChat) ? { chat: keptChat } : {}),
+    ...(some(keptStore) ? { store: keptStore } : {}),
+    ...(feed && !ids.has("feed") ? { feed } : {}),
+    ...(some(keptVersions) ? { versions: keptVersions } : {}),
+  };
+}
+
+/**
+ * `release.json` without the pieces left out: their outputs, images, file hashes, text edits
+ * and checked sentences. The changelog stays named, since every release has one: a target that
+ * would send it is skipped instead (`gateSkip`).
+ */
+export function releaseWithout(
+  bundle: ReleaseBundle,
+  pieces: readonly ReviewPiece[],
+): ReleaseBundle {
+  if (pieces.length === 0) return bundle;
+  const ids = new Set(pieces.map((piece) => piece.id));
+  const paths = leftOutPaths(pieces.filter((piece) => piece.id !== "changelog"));
+  const kept = (path: string) => !paths.has(lower(path));
+  const outputs = (set: ReleaseOutputs): ReleaseOutputs => {
+    const narrowed = withoutPieces(set, ids);
+    return { ...narrowed, images: narrowed.images.filter((image) => kept(image.path)) };
+  };
+  return {
+    ...bundle,
+    outputs: outputs(bundle.outputs),
+    ...(bundle.translations === undefined
+      ? {}
+      : {
+          translations: Object.fromEntries(
+            Object.entries(bundle.translations).map(([tag, translation]) => [
+              tag,
+              { ...translation, outputs: outputs(translation.outputs) },
+            ]),
+          ),
+        }),
+    fileHashes: Object.fromEntries(
+      Object.entries(bundle.fileHashes).filter(([path]) => kept(path)),
+    ),
+    overrides: bundle.overrides.filter(
+      (override) => override.kind !== "text" || kept(override.target),
+    ),
+    ...(bundle.claims === undefined
+      ? {}
+      : { claims: bundle.claims.filter((claim) => kept(claim.file)) }),
+  };
+}

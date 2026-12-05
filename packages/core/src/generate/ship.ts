@@ -201,6 +201,7 @@ export async function ship(options: ShipOptions): Promise<ShipResult> {
         }`,
         author: botIdentity(DEFAULT_BOT),
         expectedTip: restored?.tip ?? null,
+        reviews: config.review.share_on_branch,
         warn: options.warn,
       }).catch((pushError: unknown) => {
         options.warn(
@@ -209,6 +210,39 @@ export async function ship(options: ShipOptions): Promise<ShipResult> {
       });
     }
     throw error;
+  }
+  // With `review.require_approval`, a target whose pieces wait for an approval was skipped: the
+  // ship is not finished. The bundle branch is kept (or made), with what was sent recorded, so
+  // the team can approve on it and run ship again, which then updates what was already made.
+  const skipped = outcomes.filter((outcome) => outcome.skipped !== undefined);
+  if (skipped.length > 0) {
+    await pushBundle({
+      git,
+      dir,
+      branch,
+      message: `chore(release): record what shipped of ${version}, waiting for approvals${
+        untaggedTo === undefined ? "" : `\n\n${MARKER_TRAILER}: ${untaggedTo}`
+      }`,
+      author: botIdentity(DEFAULT_BOT),
+      expectedTip: restored?.tip ?? null,
+      reviews: config.review.share_on_branch,
+      warn: options.warn,
+    });
+    options.warn(
+      `${skipped.length === 1 ? "1 target was" : `${skipped.length} targets were`} skipped until the pieces they send are approved, so ${branch} is kept. Approve them on ${branch} and run ship again.`,
+    );
+    return {
+      ran: true,
+      detection,
+      version,
+      dir,
+      bundle,
+      generated: restored === undefined,
+      outcomes,
+      branch,
+      branchDeleted: false,
+      markerAdvanced: false,
+    };
   }
   const branchDeleted = await deleteBundleBranch({ git, branch });
 

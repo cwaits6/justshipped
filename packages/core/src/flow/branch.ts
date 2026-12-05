@@ -21,6 +21,8 @@ const RELEASE_JSON = "release.json";
 const TEXT_EXTENSIONS = new Set([".json", ".md", ".txt", ".xml", ".html", ".yaml", ".yml"]);
 /** `justshipped engagement`'s snapshot: the owner's own numbers, kept on the machine. */
 const ENGAGEMENT_JSON = "engagement.json";
+/** The team's comments and approvals: on the branch only when the config shares them. */
+const REVIEWS_JSON = "reviews.json";
 
 export interface PushBundleOptions {
   git: GitRunner;
@@ -41,6 +43,11 @@ export interface PushBundleOptions {
   expectedTip?: string | null;
   /** Told about each picture left off the branch for its size. */
   warn?: ((message: string) => void) | undefined;
+  /**
+   * Put `reviews.json` on the branch too (`review.share_on_branch`). Off, it stays on this
+   * computer, and a push leaves any earlier copy off the branch.
+   */
+  reviews?: boolean | undefined;
 }
 
 export interface PushBundleResult {
@@ -80,7 +87,7 @@ export async function pushBundle(options: PushBundleOptions): Promise<PushBundle
   const dir = await realpath(options.dir);
   const root = await realpath((await git(["rev-parse", "--show-toplevel"])).trim());
   const prefix = bundlePath(options.path ?? relative(root, dir).split(sep).join("/"));
-  const listed = await bundleFiles(dir);
+  const listed = await bundleFiles(dir, options.reviews === true);
   const names = listed.text;
   if (names.length === 0) throw new Error("The bundle folder has no text files to commit.");
   const pictures = await branchBackdrops(dir, listed.backdrops, options.warn);
@@ -227,6 +234,7 @@ async function remoteTip(git: GitRunner, remote: string, ref: string): Promise<s
  */
 async function bundleFiles(
   dir: string,
+  reviews: boolean,
   prefix = "",
   found: { text: string[]; backdrops: string[] } = { text: [], backdrops: [] },
 ): Promise<{ text: string[]; backdrops: string[] }> {
@@ -236,8 +244,10 @@ async function bundleFiles(
     if (isInternalPath(name)) continue;
     // How the posts did is never put on the branch, which may be public.
     if (name === ENGAGEMENT_JSON) continue;
+    // Nor are the team's comments, unless the config shares them there.
+    if (!reviews && (name === REVIEWS_JSON || name.startsWith(`${REVIEWS_JSON}.`))) continue;
     if (entry.isDirectory()) {
-      if (entry.name !== ".git") await bundleFiles(join(dir, entry.name), name, found);
+      if (entry.name !== ".git") await bundleFiles(join(dir, entry.name), reviews, name, found);
     } else if (entry.isFile() && TEXT_EXTENSIONS.has(extname(entry.name).toLowerCase())) {
       found.text.push(name);
     } else if (entry.isFile() && isBackdropPath(name)) {

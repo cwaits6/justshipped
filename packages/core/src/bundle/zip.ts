@@ -7,6 +7,8 @@ import { shownPath } from "./paths";
 
 /** The names `writeBundle` gives its `release.json` temp files. */
 const TEMP_FILE = /^\.release\.json\..*\.tmp$/;
+/** `reviews.json` and the temp files it is written through. */
+const REVIEWS = /^reviews\.json(?:\..*\.tmp)?$/;
 
 // The zip format stores local time and fflate reads the Date's local fields, so a date
 // built from local fields gives the same bytes in every time zone. 1980 is the format's
@@ -46,6 +48,8 @@ async function walk(root: string, prefix: string, files: Map<string, Uint8Array>
       await walk(root, key, files);
     } else if (entry.isFile()) {
       if (prefix === "" && TEMP_FILE.test(entry.name)) continue;
+      // The team's comments and approvals stay with the bundle, never in a zip that is shared.
+      if (prefix === "" && REVIEWS.test(entry.name)) continue;
       // Assigning `__proto__` on a plain object (here and in fflate) sets its prototype, so
       // the file would be lost or the zip filled with junk; `writeBundle` refuses the name too.
       if (key === "__proto__") throw new Error(`${shownPath(key)} is not a usable file name`);

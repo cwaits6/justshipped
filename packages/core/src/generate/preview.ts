@@ -140,6 +140,7 @@ export async function preview(options: PreviewOptions): Promise<PreviewResult> {
     dir: generated.dir,
     branch,
     message: `chore(release): preview ${version}`,
+    reviews: config.review.share_on_branch,
     author: botIdentity(options.bot),
     expectedTip: restored?.tip ?? null,
     warn: options.warn,

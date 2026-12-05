@@ -9,6 +9,8 @@ import { copyFile, link, lstat, mkdir, mkdtemp, readdir, rm } from "node:fs/prom
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import type { BundleHandle, ReleaseBundle, ReleaseOutputs, TargetPlugin } from "@justshipped/sdk";
+import { leftOutPaths, releaseWithout } from "../review/gate";
+import type { ReviewPiece } from "../review/reviews";
 import { readBundle, refuseLinkedFolder, writeBundle } from "./bundle";
 import { shownPath } from "./paths";
 
@@ -36,6 +38,10 @@ const ENGAGEMENT_JSON = "engagement.json";
 const OWN_TEMP_FILE = /^(?:(?:published|engagement)\.json\.|\.roundup\.json\.).*\.tmp$/;
 /** The names `writeBundle` gives its `release.json` temp files. */
 const TEMP_FILE = /^\.release\.json\..*\.tmp$/;
+/** The team's comments and approvals: for the team and the bundle branch, never a target. */
+const REVIEWS_JSON = "reviews.json";
+/** The names `writeReviews` gives its temp files. */
+const REVIEWS_TEMP = /^reviews\.json\..*\.tmp$/;
 
 /**
  * Whether a bundle-relative path is in `internal/` or is that folder. Compared without case,
@@ -114,31 +120,53 @@ export function targetSeesInternal(
   );
 }
 
+/** What a copy of the bundle handed to a target leaves out beyond `internal/`. */
+export interface BundleCopyOptions {
+  /**
+   * Pieces not approved under `review.require_approval`: their files are not copied and
+   * `release.json` no longer names them (`releaseWithout`).
+   */
+  leaveOut?: readonly ReviewPiece[] | undefined;
+  /** Keep `internal/`, for a target that may see it (`targetSeesInternal`). */
+  keepInternal?: boolean | undefined;
+}
+
 /**
  * Runs `use` with a private copy of the bundle in `dir` that a public place may be given:
- * every file but those under `internal/`, `published.json` and `engagement.json` (hard-linked where it can be,
- * else copied), and `publicRelease` as its `release.json`. The copy
+ * every file but those under `internal/`, `published.json`, `engagement.json` and
+ * `reviews.json` (hard-linked where it can be, else copied), and `publicRelease` as its
+ * `release.json`. The copy
  * is removed afterwards, whatever happens. A symlink anywhere in the bundle is refused, as the
  * zip refuses one: it could carry a file from outside the bundle.
  */
 export async function withPublicBundle<T>(
   dir: string,
   use: (publicDir: string) => Promise<T>,
+  options: BundleCopyOptions = {},
 ): Promise<T> {
   await refuseLinkedFolder(dir);
   const bundle = await readBundle(dir);
-  return withPublicFiles(dir, async (staged) => {
-    // No files given: the hashes are kept as recorded, so an edit still reads as one.
-    await writeBundle(staged, publicRelease(bundle), {});
-    return use(staged);
-  });
+  const leaveOut = options.leaveOut ?? [];
+  const leftOut = leftOutPaths(leaveOut.filter((piece) => piece.id !== "changelog"));
+  const keepInternal = options.keepInternal === true;
+  return withPublicFiles(
+    dir,
+    async (staged) => {
+      const shown = releaseWithout(keepInternal ? bundle : publicRelease(bundle), leaveOut);
+      // No files given: the hashes are kept as recorded, so an edit still reads as one.
+      await writeBundle(staged, shown, {});
+      return use(staged);
+    },
+    { keepInternal, leftOut },
+  );
 }
 
 /**
  * As `withPublicBundle`, for any folder a person may download or share: a release bundle gets
  * its public copy, and a folder with no `release.json` (a roundup) the same files, without
- * `internal/`, `published.json`, `engagement.json` and temp files. Every zip the studio serves
- * is made from this, so a file kept off the public copy is kept out of every download.
+ * `internal/`, `published.json`, `engagement.json`, `reviews.json` and temp files. Every zip
+ * the studio serves is made from this, so a file kept off the public copy is kept out of every
+ * download.
  */
 export async function withPublicFolder<T>(
   dir: string,
@@ -153,9 +181,16 @@ export async function withPublicFolder<T>(
   return withPublicFiles(dir, use);
 }
 
-/** A temporary copy of the folder's public files, removed afterwards whatever happens. */
-async function withPublicFiles<T>(dir: string, use: (publicDir: string) => Promise<T>): Promise<T> {
-  const files = await publicFiles(resolve(dir));
+/** A temporary copy of the folder's files a copy may hold, removed afterwards whatever happens. */
+async function withPublicFiles<T>(
+  dir: string,
+  use: (publicDir: string) => Promise<T>,
+  options: { keepInternal?: boolean; leftOut?: ReadonlySet<string> } = {},
+): Promise<T> {
+  const leftOut = options.leftOut ?? new Set<string>();
+  const files = (await bundleFiles(resolve(dir), options.keepInternal === true)).filter(
+    (rel) => !leftOut.has(rel.toLowerCase()),
+  );
   const staged = await mkdtemp(join(tmpdir(), "justshipped-public-"));
   try {
     for (const rel of files) {
@@ -171,17 +206,33 @@ async function withPublicFiles<T>(dir: string, use: (publicDir: string) => Promi
 
 /**
  * Runs `use` with the bundle a target may be handed: the folder itself when the target sees
- * `internal/` (`targetSeesInternal`), else a public copy (`withPublicBundle`), with `source`
- * naming the folder it was made from.
+ * `internal/` (`targetSeesInternal`) and there is nothing else to leave out, else a copy
+ * (`withPublicBundle`), with `source` naming the folder it was made from. The team's
+ * `reviews.json` is never handed over.
  */
-export function withTargetBundle<T>(
+export async function withTargetBundle<T>(
   dir: string,
   seesInternal: boolean,
   use: (handle: BundleHandle) => Promise<T>,
+  options: Pick<BundleCopyOptions, "leaveOut"> = {},
 ): Promise<T> {
-  return seesInternal
-    ? use({ dir })
-    : withPublicBundle(dir, (publicDir) => use({ dir: publicDir, source: dir }));
+  if (seesInternal && !(await needsCopy(dir, options.leaveOut))) return use({ dir });
+  return withPublicBundle(dir, (publicDir) => use({ dir: publicDir, source: dir }), {
+    ...options,
+    keepInternal: seesInternal,
+  });
+}
+
+/** Whether a target that sees `internal/` still needs a copy: to leave out reviews or pieces. */
+export async function needsCopy(
+  dir: string,
+  leaveOut: readonly ReviewPiece[] | undefined,
+): Promise<boolean> {
+  if ((leaveOut ?? []).length > 0) return true;
+  return lstat(join(dir, REVIEWS_JSON)).then(
+    () => true,
+    () => false,
+  );
 }
 
 /**
@@ -201,24 +252,26 @@ async function linkOrCopy(from: string, to: string): Promise<void> {
   }
 }
 
-/** The bundle's files a public copy holds, as `/`-separated relative paths. */
-async function publicFiles(root: string, prefix = ""): Promise<string[]> {
+/** The bundle's files a copy holds, as `/`-separated relative paths. */
+async function bundleFiles(root: string, keepInternal: boolean, prefix = ""): Promise<string[]> {
   const found: string[] = [];
   const entries = await readdir(prefix === "" ? root : join(root, ...prefix.split("/")), {
     withFileTypes: true,
   });
   for (const entry of entries) {
     const rel = prefix === "" ? entry.name : `${prefix}/${entry.name}`;
-    if (isInternalPath(rel)) continue;
+    if (!keepInternal && isInternalPath(rel)) continue;
     if (entry.isSymbolicLink()) throw new Error(`Refusing ${shownPath(rel)}: it is a symlink`);
     if (entry.isDirectory()) {
-      found.push(...(await publicFiles(root, rel)));
+      found.push(...(await bundleFiles(root, keepInternal, rel)));
     } else if (entry.isFile()) {
       const own =
         entry.name === RELEASE_JSON ||
         entry.name === PUBLISHED_JSON ||
         entry.name === ENGAGEMENT_JSON ||
-        OWN_TEMP_FILE.test(entry.name);
+        entry.name === REVIEWS_JSON ||
+        OWN_TEMP_FILE.test(entry.name) ||
+        REVIEWS_TEMP.test(entry.name);
       if (prefix === "" && (own || TEMP_FILE.test(entry.name))) continue;
       found.push(rel);
     }

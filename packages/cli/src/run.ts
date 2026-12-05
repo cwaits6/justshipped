@@ -12,6 +12,7 @@ import { mcpCommand } from "./mcp";
 import { pluginsCommand } from "./plugins";
 import { publishCommand } from "./publish";
 import { renderCommand } from "./render";
+import { reviewCommand } from "./review";
 import { roundupCommand } from "./roundup";
 import { siteCommand } from "./site";
 import { studioCommand } from "./studio";
@@ -34,6 +35,7 @@ const COMMANDS = [
   ["mcp", "Let a coding agent drive Just Shipped over MCP (stdio)"],
   ["preview", "Show a release PR its notes: bundle branch and comment"],
   ["ship", "Write the Release body from the bundle and attach its zip"],
+  ["review [bundle]", "Show which pieces are approved"],
   ["publish [bundle]", "Send a bundle to its targets (drafts only)"],
   ["engagement [bundle]", "Read how the posts did, from the schedulers"],
   ["voice learn", "Propose a voice profile from your edits"],
@@ -53,6 +55,7 @@ const BUILT: Partial<
   preview: previewCommand,
   ship: shipCommand,
   publish: publishCommand,
+  review: reviewCommand,
   engagement: engagementCommand,
   init: initCommand,
   brand: brandCommand,

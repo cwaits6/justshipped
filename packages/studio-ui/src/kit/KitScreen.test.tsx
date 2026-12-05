@@ -668,6 +668,53 @@ test("shows the team's pieces apart, in the first language only, with copy and r
   expect(screen.queryByRole("region", { name: "For your team" })).toBeNull();
 });
 
+test("shows each piece's review on its card, and how many are approved", () => {
+  const { release } = detail();
+  const pending = (id: string, label: string): api.PieceReview => ({
+    id,
+    label,
+    state: "pending",
+    changed: false,
+    comments: [],
+  });
+  render(
+    <KitScreen
+      version="1.4.0"
+      release={release}
+      files={detail().files}
+      edited={new Set()}
+      published={false}
+      reviews={{
+        reviewer: null,
+        requireApproval: true,
+        shared: false,
+        pieces: [
+          {
+            ...pending("social-x", "X post"),
+            state: "approved",
+            recorded: { state: "approved", by: "Ana" },
+          },
+          {
+            ...pending("post", "Blog post"),
+            state: "changes_requested",
+            comments: [{ author: "Ben", at: "2026-12-05T10:00:00Z", text: "Shorter, please." }],
+          },
+          pending("changelog", "Changelog"),
+        ],
+      }}
+      info={{ name: "Pebble" }}
+      onShared={vi.fn()}
+      announce={announce}
+    />,
+  );
+  expect(screen.getByText(/1 of 3 pieces approved/)).toBeTruthy();
+  expect(card("X post").getByText("Approved")).toBeTruthy();
+  expect(card("Blog post").getByText("Changes requested")).toBeTruthy();
+  expect(card("Blog post").getByText("1 comment")).toBeTruthy();
+  // With approval needed, a piece no one has looked at says so.
+  expect(card("Changelog").getByText("Not reviewed")).toBeTruthy();
+});
+
 test("shows how each shared post did, and reads the numbers again on request", async () => {
   vi.mocked(api.getEngagement).mockResolvedValue({
     engagement: {

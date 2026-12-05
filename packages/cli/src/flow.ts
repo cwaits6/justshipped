@@ -244,6 +244,9 @@ export async function shipCommand(
     };
   }
   const links = result.outcomes.flatMap((outcome) => outcome.links ?? []);
+  const skipped = result.outcomes.flatMap((outcome) =>
+    outcome.skipped === undefined ? [] : [{ id: outcome.id, reason: outcome.skipped }],
+  );
   if (values.json) {
     const json = {
       ran: true,
@@ -251,6 +254,7 @@ export async function shipCommand(
       version: result.version,
       generated: result.generated,
       links,
+      ...(skipped.length === 0 ? {} : { skipped }),
       branch: result.branch,
       branchDeleted: result.branchDeleted,
       markerAdvanced: result.markerAdvanced,
@@ -264,6 +268,7 @@ export async function shipCommand(
       ? `${check} Generated the bundle: no ${result.branch} branch to take it from`
       : `${check} Took the bundle from ${result.branch}`,
     ...links.map((link) => `${check} ${printable(link.label)}: ${printable(link.url)}`),
+    ...skipped.map(({ id, reason }) => `Skipped ${printable(id)}: ${printable(reason)}`),
     result.branchDeleted ? `${check} Deleted ${result.branch}` : undefined,
     result.markerAdvanced ? `${check} Moved the "since last run" marker` : undefined,
   ].filter((line) => line !== undefined);

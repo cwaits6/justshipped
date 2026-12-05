@@ -2,7 +2,13 @@
 // One piece at a time: its platform preview on the left, its text and image on the right.
 import type { ReleaseBundle } from "@justshipped/sdk";
 import { type FormEvent, useEffect, useId, useRef, useState } from "react";
-import { type ImagePreview, putFile, type RegenerateInstruction, regenerate } from "../api.js";
+import {
+  type ImagePreview,
+  putFile,
+  type RegenerateInstruction,
+  type Reviews,
+  regenerate,
+} from "../api.js";
 import { ChangelogEditor } from "../changelog/ChangelogEditor.js";
 import { BackIcon, SparkIcon } from "../icons.js";
 import { countCharacters } from "../kit/channels.js";
@@ -24,6 +30,7 @@ import { type Announce, errorMessage } from "../util.js";
 import { FlaggedSentences } from "./FlaggedSentences.js";
 import { type FrameId, framesOf, ImageFrame } from "./ImageFrames.js";
 import { ImagePanel } from "./ImagePanel.js";
+import { ReviewPanel } from "./ReviewPanel.js";
 
 /** The rewrite presets. "Warmer" has no preset on the server, so it is sent as words. */
 const PRESETS: { label: string; instruction: RegenerateInstruction }[] = [
@@ -45,6 +52,9 @@ interface Props {
   stale: boolean;
   /** Set when the piece is a roundup's. */
   roundup?: RoundupInfo | undefined;
+  /** Comments and approvals; the review panel is left out without them. */
+  reviews?: Reviews | undefined;
+  onReviews?: ((reviews: Reviews) => void) | undefined;
   info: AppInfo;
   onChanged: () => Promise<void> | void;
   announce: Announce;
@@ -105,6 +115,8 @@ function TextRefine({
   edited,
   stale,
   roundup,
+  reviews,
+  onReviews,
   info,
   saved,
   app,
@@ -404,6 +416,17 @@ function TextRefine({
               </section>
             )}
             <FlaggedSentences text={saved} flags={flags} dirty={!changelog && dirty} />
+            {reviews !== undefined && onReviews !== undefined && (
+              <ReviewPanel
+                version={version}
+                pieceId={piece.id}
+                reviews={reviews}
+                dirty={!changelog && dirty}
+                stale={stale}
+                onReviews={onReviews}
+                announce={announce}
+              />
+            )}
             {image !== undefined && (
               <ImagePanel
                 // One form per image: drawing it again never resets what is being typed.

@@ -276,6 +276,66 @@ export function push(version: string): Promise<PushResult> {
   return json(bundlePath(version, "/push"), send("POST"));
 }
 
+export type ReviewState = "pending" | "approved" | "changes_requested";
+
+export interface ReviewComment {
+  author: string;
+  at: string;
+  /** A teammate's words: shown as text only. */
+  text: string;
+}
+
+/** One piece's review, as it reads now. */
+export interface PieceReview {
+  id: string;
+  label: string;
+  /** `pending` when the piece was edited after its state was set. */
+  state: ReviewState;
+  /** Edited after it was approved or sent back. */
+  changed: boolean;
+  recorded?: { state: ReviewState; by?: string; at?: string };
+  comments: ReviewComment[];
+}
+
+export interface Reviews {
+  /** The name git offers to sign with, or null. */
+  reviewer: string | null;
+  /** Only approved pieces are shared. */
+  requireApproval: boolean;
+  /** **Push to release** puts the reviews on the release branch; else they stay on this computer. */
+  shared: boolean;
+  pieces: PieceReview[];
+}
+
+export function getReviews(version: string): Promise<Reviews> {
+  return json(bundlePath(version, "/reviews"));
+}
+
+/** Approves a piece, asks for changes, or sets it back to not reviewed. */
+export function setReview(
+  version: string,
+  piece: string,
+  state: ReviewState,
+  author?: string,
+): Promise<Reviews> {
+  return json(
+    bundlePath(version, `/reviews/${segment(piece)}/state`),
+    send("POST", { state, ...(author ? { author } : {}) }),
+  );
+}
+
+export function addComment(
+  version: string,
+  piece: string,
+  text: string,
+  author?: string,
+): Promise<Reviews> {
+  return json(
+    bundlePath(version, `/reviews/${segment(piece)}/comments`),
+    send("POST", { text, ...(author ? { author } : {}) }),
+  );
+}
+
 export function zipUrl(version: string): string {
   return bundlePath(version, "/zip");
 }

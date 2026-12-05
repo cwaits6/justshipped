@@ -300,6 +300,102 @@ textarea {
   color: var(--look-text);
 }
 
+.chip.pending {
+  background: var(--sunken);
+  color: var(--muted);
+}
+
+/* ---------- Review: approvals and comments ---------- */
+.card-chips {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 4px;
+}
+
+.review-count {
+  margin-top: var(--s-2);
+  font-size: var(--fs-sm);
+  color: var(--muted);
+}
+
+.comment-count {
+  font-size: var(--fs-xs);
+  color: var(--muted);
+  padding: 0 var(--s-2);
+}
+
+.review-panel .field {
+  margin-bottom: 0;
+}
+
+.review-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-2);
+  border: 0;
+  margin: 0;
+  padding: 0;
+}
+
+/* A pressed state wears its chip's colors: the accent stays for the main action. */
+.review-actions button.approve[aria-pressed="true"] {
+  background: var(--ok-bg);
+  border-color: var(--ok-text);
+  color: var(--ok-text);
+}
+
+.review-actions button.changes[aria-pressed="true"] {
+  background: var(--look-bg);
+  border-color: var(--look-text);
+  color: var(--look-text);
+}
+
+.review-sub {
+  font-size: var(--fs-sm);
+  margin-top: var(--s-2);
+}
+
+.comments {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: var(--s-3);
+}
+
+.comments li {
+  border-left: 2px solid var(--line-strong);
+  padding-left: var(--s-3);
+}
+
+.comment-meta {
+  font-size: var(--fs-xs);
+  color: var(--muted);
+}
+
+.comment-meta b {
+  color: var(--text);
+}
+
+/* A teammate's words, as typed: text only, line breaks kept. */
+.comment-text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: var(--fs-sm);
+}
+
+.comment-form {
+  display: grid;
+  gap: var(--s-2);
+  justify-items: end;
+}
+
+.comment-form textarea {
+  width: 100%;
+}
+
 /* ---------- Shell ---------- */
 .app {
   position: relative;

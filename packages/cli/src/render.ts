@@ -77,7 +77,7 @@ export async function renderCommand(
       ...(values.config === undefined ? {} : { path: values.config }),
     });
     const bundleDir = resolve(env.cwd, config.outputs.bundle_dir);
-    const found = await locate(env.cwd, bundleDir, positionals[0]);
+    const found = await locateBundleOrRoundup(env.cwd, bundleDir, positionals[0]);
     if (found === undefined) {
       return fail(
         ExitCode.Unexpected,
@@ -117,13 +117,13 @@ export async function renderCommand(
   return { code: ExitCode.Ok, stdout: `${lines.join("\n")}\n`, stderr };
 }
 
-type Located = { kind: "release" | "roundup"; dir: string };
+export type Located = { kind: "release" | "roundup"; dir: string };
 
 /**
  * The folder `given` names: a release bundle or a roundup folder, else a version under the
  * bundle folder.
  */
-async function locate(
+export async function locateBundleOrRoundup(
   cwd: string,
   bundleDir: string,
   given: string | undefined,

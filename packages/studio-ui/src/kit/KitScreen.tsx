@@ -2,7 +2,14 @@
 // The release's home: everything made for it, each piece previewed as its platform shows it.
 import type { ReleaseBundle } from "@justshipped/sdk";
 import { useEffect, useRef, useState } from "react";
-import { type FoundBrand, fileUrl, findBrand, type PostNumbers, zipUrl } from "../api.js";
+import {
+  type FoundBrand,
+  fileUrl,
+  findBrand,
+  type PostNumbers,
+  type Reviews,
+  zipUrl,
+} from "../api.js";
 import {
   AlertIcon,
   CheckIcon,
@@ -12,6 +19,7 @@ import {
   RefineIcon,
   ShareIcon,
 } from "../icons.js";
+import { ReviewChip } from "../refine/ReviewPanel.js";
 import { countGroups, securityLine, smallLine } from "../review/groups.js";
 import type { RoundupInfo } from "../roundup.js";
 import { refineHref, reviewHref, routeHref } from "../routes.js";
@@ -51,6 +59,8 @@ interface Props {
   published: boolean;
   /** Set when the kit is a roundup's: it has releases where a release has changes. */
   roundup?: RoundupInfo | undefined;
+  /** Comments and approvals per piece, when they could be read. */
+  reviews?: Reviews | undefined;
   info: AppInfo;
   onShared: () => void;
   announce: Announce;
@@ -71,6 +81,7 @@ export function KitScreen({
   edited,
   published,
   roundup,
+  reviews,
   info,
   onShared,
   announce,
@@ -86,6 +97,13 @@ export function KitScreen({
   const counts = countGroups(release);
   const app = info.name ?? release.app;
   const brandNote = useBrandNote(info.brandSet);
+  const reviewed = reviews?.pieces ?? [];
+  const approved = reviewed.filter((piece) => piece.state === "approved").length;
+  // Said once a review has started, or always when only approved pieces are shared.
+  const showReviews =
+    reviews !== undefined &&
+    reviewed.length > 0 &&
+    (reviews.requireApproval || reviewed.some((piece) => piece.recorded || piece.comments.length));
   const numbers = useEngagement(version, announce);
   const byChannel = postsByChannel(numbers.engagement);
   const showNumbers =
@@ -157,6 +175,12 @@ export function KitScreen({
               ? "Shared as drafts — nothing is posted until you say so"
               : "Ready to share — nothing is posted until you say so"}
           </p>
+          {showReviews && (
+            <p className="review-count">
+              {approved} of {plural(reviewed.length, "piece", "pieces")} approved
+              {reviews?.requireApproval ? " · only approved pieces are shared" : ""}
+            </p>
+          )}
         </div>
         <div className="head-actions" ref={shareArea}>
           <a className="btn" href={zipUrl(version)} download>
@@ -268,6 +292,8 @@ export function KitScreen({
             release={release}
             files={files}
             edited={edited}
+            review={reviewed.find((entry) => entry.id === piece.id)}
+            showPending={reviews?.requireApproval === true}
             info={info}
             announce={announce}
           />
@@ -289,6 +315,8 @@ export function KitScreen({
                 release={release}
                 files={files}
                 edited={edited}
+                review={reviewed.find((entry) => entry.id === piece.id)}
+                showPending={reviews?.requireApproval === true}
                 info={info}
                 announce={announce}
               />
@@ -350,11 +378,26 @@ interface CardProps {
   release: ReleaseBundle;
   files: Record<string, string>;
   edited: ReadonlySet<string>;
+  /** The piece's review; its badge shows once it is set, or always when approval is needed. */
+  review?: Reviews["pieces"][number] | undefined;
+  showPending: boolean;
   info: AppInfo;
   announce: Announce;
 }
 
-function PieceCard({ version, piece, posted, release, files, edited, info, announce }: CardProps) {
+function PieceCard({
+  version,
+  piece,
+  posted,
+  release,
+  files,
+  edited,
+  review,
+  showPending,
+  info,
+  announce,
+}: CardProps) {
+  const comments = review?.comments.length ?? 0;
   const text = piece.path === undefined ? "" : (files[piece.path] ?? "");
   const { status, note } = pieceStatus(piece, text, edited, release);
   const titleId = `piece-${piece.id}`;
@@ -379,7 +422,12 @@ function PieceCard({ version, piece, posted, release, files, edited, info, annou
             <h3 id={titleId}>{piece.title}</h3>
             <p className="meta">{piece.meta}</p>
           </div>
-          <StatusChip status={status} />
+          <span className="card-chips">
+            <StatusChip status={status} />
+            {review !== undefined && (review.state !== "pending" || showPending) && (
+              <ReviewChip state={review.state} />
+            )}
+          </span>
         </header>
         <div className="pv">
           <PiecePreview piece={piece} release={release} version={version} text={text} info={info} />
@@ -451,6 +499,9 @@ function PieceCard({ version, piece, posted, release, files, edited, info, annou
             </a>
           ))}
           <span className="grow" />
+          {comments > 0 && (
+            <span className="comment-count">{plural(comments, "comment", "comments")}</span>
+          )}
           {piece.path !== undefined && (
             <a
               className="btn sm refine"

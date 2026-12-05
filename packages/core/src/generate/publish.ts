@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-import { readFile, rename, rm, writeFile } from "node:fs/promises";
+import { lstat, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { type Config, type Ctx, partlyPublished, type TargetPlugin } from "@justshipped/sdk";
 import { readBundle, safeJoin } from "../bundle";
-import { targetSeesInternal, withPublicBundle } from "../bundle/internal";
+import { needsCopy, targetSeesInternal, withPublicBundle } from "../bundle/internal";
 import { looksLikeSecret } from "../bundle/secrets";
 import { ConfigError } from "../config";
 import { type LoadPlugin, resolvePluginEntry } from "../plugins/resolve";
+import { gateNote, gateSkip, type ReviewGate, reviewGate } from "../review/gate";
+import { REVIEWS_JSON } from "../review/reviews";
 import { isRoundupFolder, readRoundup } from "../roundup/manifest";
 import { refuseReleaseTarget, withRoundupAsRelease } from "../roundup/publish";
 import { TargetError } from "./errors";
@@ -47,6 +49,13 @@ export interface TargetOutcome {
   /** Set after a publish. */
   links?: { label: string; url: string }[];
   ids?: Record<string, string>;
+  /**
+   * Set when `review.require_approval` held the target back: which pieces it would have sent
+   * that are not approved. Nothing was sent to it, and `published.json` is not touched.
+   */
+  skipped?: string;
+  /** Set when the target ran without some pieces, not approved yet: which. */
+  leftOut?: string;
 }
 
 /** What one target recorded in `published.json`. */
@@ -75,8 +84,22 @@ export async function publishTargets(options: PublishTargetsOptions): Promise<Ta
   const { config, configFile, dir } = options;
   // A roundup is checked here and handed to its targets as a release-shaped copy.
   const roundup = await isRoundupFolder(dir);
-  if (roundup) await readRoundup(dir);
-  else await readBundle(dir);
+  // With `review.require_approval`, only approved pieces are sent: read from the folder itself,
+  // since a roundup's release-shaped copy has a changelog the roundup does not.
+  let gate: ReviewGate | undefined;
+  if (roundup) {
+    const manifest = await readRoundup(dir);
+    if (config.review.require_approval) gate = await reviewGate(dir, manifest.outputs);
+  } else {
+    const bundle = await readBundle(dir);
+    if (config.review.require_approval) {
+      gate = await reviewGate(dir, bundle.outputs, bundle.translations);
+    }
+  }
+  if (gate !== undefined && gate.unapproved.length > 0 && !(await hasReviews(dir))) {
+    // Said once, plainly: with no reviews here, every piece waits, which is safe but surprising.
+    options.ctx.logger.warn(missingReviews(config));
+  }
   const entries = new Map<string, Config["targets"][number]>();
   for (const [index, entry] of config.targets.entries()) {
     const id = entry.id ?? entry.plugin;
@@ -133,25 +156,43 @@ export async function publishTargets(options: PublishTargetsOptions): Promise<Ta
     runs.push({ id, plugin, settings: parsed.data });
   }
 
-  if (roundup) return withRoundupAsRelease(dir, (staged) => runTargets(options, runs, staged));
-  return runTargets(options, runs, dir);
+  if (roundup) {
+    return withRoundupAsRelease(dir, (staged) => runTargets(options, runs, staged, gate));
+  }
+  return runTargets(options, runs, dir, gate);
 }
 
 /**
  * Runs each target on `bundleDir`; `published.json` is written in the bundle's own folder.
  * A target is handed a public copy of the bundle, without `internal/`, unless it may see that
- * folder (`targetSeesInternal`): what a target is handed is all it can send.
+ * folder (`targetSeesInternal`): what a target is handed is all it can send. Neither copy
+ * holds `reviews.json`, nor the pieces `require_approval` holds back.
  */
 async function runTargets(
   options: PublishTargetsOptions,
   runs: readonly { id: string; plugin: TargetPlugin; settings: unknown }[],
   bundleDir: string,
+  gate: ReviewGate | undefined,
 ): Promise<TargetOutcome[]> {
+  const leaveOut = gate?.unapproved ?? [];
   const whole = runs.map((run) => targetSeesInternal(run.plugin, run.settings, options.targets));
-  if (whole.every(Boolean)) return runEach(options, runs, () => bundleDir);
-  // One public copy for every target that needs one, removed when they are done.
-  return withPublicBundle(bundleDir, (publicDir) =>
-    runEach(options, runs, (index) => (whole[index] ? bundleDir : publicDir)),
+  const wholeCopy = whole.some(Boolean) && (await needsCopy(bundleDir, leaveOut));
+  // One copy of each kind that some target needs, removed when they are done.
+  const withCopy = <T>(
+    wanted: boolean,
+    keepInternal: boolean,
+    use: (copy: string | undefined) => Promise<T>,
+  ): Promise<T> =>
+    wanted ? withPublicBundle(bundleDir, use, { leaveOut, keepInternal }) : use(undefined);
+  return withCopy(!whole.every(Boolean), false, (publicDir) =>
+    withCopy(wholeCopy, true, (wholeDir) =>
+      runEach(
+        options,
+        runs,
+        (index) => (whole[index] ? (wholeDir ?? bundleDir) : (publicDir ?? bundleDir)),
+        gate,
+      ),
+    ),
   );
 }
 
@@ -159,10 +200,26 @@ async function runEach(
   options: PublishTargetsOptions,
   runs: readonly { id: string; plugin: TargetPlugin; settings: unknown }[],
   handleOf: (index: number) => string,
+  gate: ReviewGate | undefined,
 ): Promise<TargetOutcome[]> {
   const { ctx, dir } = options;
   const outcomes: TargetOutcome[] = [];
   for (const [index, { id, plugin, settings }] of runs.entries()) {
+    const skipped = gate === undefined ? undefined : gateSkip(plugin.id, gate, settings);
+    if (skipped !== undefined) {
+      // Nothing is sent: the piece this target would send waits for an approval.
+      if (!options.plan) ctx.logger.warn(`Target "${id}" was skipped. ${skipped}`);
+      outcomes.push({
+        id,
+        plugin: plugin.id,
+        skipped,
+        ...(options.plan ? { plan: { summary: `Skipped. ${skipped}`, actions: [] } } : {}),
+      });
+      continue;
+    }
+    const leftOut = gate === undefined ? undefined : gateNote(plugin.id, gate, settings);
+    if (leftOut !== undefined && !options.plan) ctx.logger.warn(`Target "${id}": ${leftOut}`);
+    const noted = leftOut === undefined ? {} : { leftOut };
     const handleDir = handleOf(index);
     // A copy names the bundle's own folder, so a target that writes files keeps out of it.
     const handle = handleDir === dir ? { dir } : { dir: handleDir, source: dir };
@@ -172,12 +229,13 @@ async function runEach(
           id,
           plugin: plugin.id,
           plan: await plugin.plan(ctx, handle, settings as never),
+          ...noted,
         });
         continue;
       }
       const result = await plugin.publish(ctx, handle, settings as never);
       const { links, ids } = await record(options, id, result, false);
-      outcomes.push({ id, plugin: plugin.id, links, ids });
+      outcomes.push({ id, plugin: plugin.id, links, ids, ...noted });
     } catch (error) {
       const made = options.plan ? undefined : partlyPublished(error);
       // A target that made something before it failed: recorded, so a re-run updates it.
@@ -328,4 +386,21 @@ async function writeFileAtomic(path: string, text: string): Promise<void> {
     await rm(temp, { force: true }).catch(() => {});
     throw error;
   }
+}
+
+async function hasReviews(dir: string): Promise<boolean> {
+  return lstat(safeJoin(dir, REVIEWS_JSON)).then(
+    () => true,
+    () => false,
+  );
+}
+
+/**
+ * Why nothing is approved when the bundle has no `reviews.json`. With `share_on_branch` off,
+ * approvals stay on the computer they were made on, so a CI run never sees them.
+ */
+export function missingReviews(config: Config): string {
+  return config.review.share_on_branch
+    ? `review.require_approval is on and this bundle has no ${REVIEWS_JSON}: no piece is approved yet, so only approved pieces (none) are sent. Approve pieces in the studio and push them to the release branch.`
+    : `review.require_approval is on and this bundle has no ${REVIEWS_JSON}: no piece is approved yet, so only approved pieces (none) are sent. Approvals stay on the computer they were made on unless review.share_on_branch is on, so a run in CI never sees them: turn it on, or publish from the computer where the pieces were approved.`;
 }

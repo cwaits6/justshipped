@@ -19,6 +19,7 @@ Needs Node 22 or newer. Single-file executables and a Docker image are on the [r
 | `brand` | Find the app's logo, colors and fonts in the repo |
 | `generate [range]` | Collect, classify and write a release bundle |
 | `render [bundle]` | Re-render images from their sidecars |
+| `review [bundle]` | Show which pieces are approved |
 | `studio` | Open the local web app to refine a bundle |
 | `preview` | Show a release PR its notes: bundle branch and comment |
 | `ship` | Write the Release body from the bundle and attach its zip |
