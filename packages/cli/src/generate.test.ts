@@ -1,9 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
+import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
 import { mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { KEY_ENV } from "@justshipped/core";
+import {
+  bundleBranch,
+  createGitRunner,
+  KEY_ENV,
+  loadConfig,
+  MAX_BRANCH_BACKDROP_BYTES,
+  pushBundle,
+  renderBundle,
+  restoreBundleBranch,
+} from "@justshipped/core";
 import {
   buildFixtureRepo,
   type FakeReply,
@@ -11,6 +21,7 @@ import {
   type FixtureRepo,
   fakeModel,
   fixtureNames,
+  isolatedGitEnv,
 } from "@justshipped/core/testing";
 import { DEFAULT_API_KEY_ENV } from "@justshipped/plugin-model-ai-sdk";
 import {
@@ -797,6 +808,87 @@ describe("generate with pictures behind the words", () => {
     expect(again.requests).toHaveLength(2);
     expect(second.stderr).not.toContain("max_per_run");
     expect(await readdir(join(bundle, "images", "backdrops"))).toHaveLength(4);
+  });
+
+  it("carries the pictures on the bundle branch to a fresh clone, where they are drawn again", async () => {
+    const dir = await repo(config);
+    const painted = { ...pictureEnv(painter().plugin), renderer: drawing().renderer };
+    expect((await generate(dir, [], painted)).code).toBe(0);
+    const bundle = join(dir, "releases", "1.1.0");
+    const pictures = (await readdir(join(bundle, "images", "backdrops"))).sort();
+    expect(pictures).toHaveLength(2);
+    const [kept, large] = pictures.map((name) => `images/backdrops/${name}`) as [string, string];
+    // One picture over the branch's cap stays off the branch; its image is drawn without it.
+    const big = new Uint8Array(MAX_BRANCH_BACKDROP_BYTES + 1).fill(7);
+    big.set(PNG_SIGNATURE);
+    await writeFile(join(bundle, ...large.split("/")), big);
+
+    const root = await scratchDir();
+    const env = await isolatedGitEnv(join(root, "home"));
+    const remoteDir = join(root, "remote.git");
+    await createGitRunner(root, env)(["init", "--quiet", "--bare", remoteDir]);
+    const git = createGitRunner(dir, env);
+    await git(["remote", "add", "origin", remoteDir]);
+    await git(["push", "--quiet", "origin", "main"]);
+    const head = await git(["rev-parse", "HEAD"]);
+    const status = await git(["status", "--porcelain"]);
+    const branch = bundleBranch("1.1.0");
+    const warnings: string[] = [];
+    const pushed = await pushBundle({
+      git,
+      dir: bundle,
+      branch,
+      message: "chore(release): preview 1.1.0",
+      author: { name: "Pebble Maintainer", email: "maintainer@pebble.example.com" },
+      warn: (message) => warnings.push(message),
+    });
+    expect(pushed.files).toContain(`releases/1.1.0/${kept}`);
+    expect(pushed.files).not.toContain(`releases/1.1.0/${large}`);
+    expect(pushed.files.filter((file) => file.endsWith(".png"))).toEqual([
+      `releases/1.1.0/${kept}`,
+    ]);
+    expect(warnings).toHaveLength(1);
+    expect(warnings[0]).toContain(large);
+    expect(await git(["rev-parse", "HEAD"])).toBe(head);
+    expect(await git(["status", "--porcelain"])).toBe(status);
+
+    const clone = join(root, "clone");
+    await createGitRunner(root, env)(["clone", "--quiet", remoteDir, clone]);
+    const cloned = join(clone, "releases", "1.1.0");
+    const restored = await restoreBundleBranch({
+      git: createGitRunner(clone, env),
+      dir: cloned,
+      branch,
+    });
+    expect(restored?.files).toContain(kept);
+    const picture = await readFile(join(cloned, ...kept.split("/")));
+    expect(new Uint8Array(picture)).toEqual(PICTURE);
+    // The carried picture still matches the hash the bundle recorded when it was made.
+    const release = JSON.parse(await readFile(join(cloned, "release.json"), "utf8"));
+    expect(release.fileHashes[kept]).toBe(createHash("sha256").update(picture).digest("hex"));
+    expect(existsSync(join(cloned, ...large.split("/")))).toBe(false);
+
+    const { renderer, backdrops } = drawing();
+    const drawWarnings: string[] = [];
+    const { config: loaded } = await loadConfig({ cwd: dir });
+    const drawn = await renderBundle({
+      dir: cloned,
+      renderer,
+      config: loaded,
+      ctx: {
+        cwd: clone,
+        fetch: () => Promise.reject(new Error("no network in tests")),
+        env: () => undefined,
+        signal: new AbortController().signal,
+        logger: { debug() {}, info() {}, warn() {}, error() {} },
+      },
+      warn: (message) => drawWarnings.push(message),
+    });
+    expect(drawn).toHaveLength(4);
+    const dataUrl = `data:image/png;base64,${Buffer.from(PICTURE).toString("base64")}`;
+    expect(backdrops.filter((url) => url === dataUrl)).toHaveLength(1);
+    expect(backdrops.filter((url) => url === undefined)).toHaveLength(3);
+    expect(drawWarnings).toEqual([expect.stringContaining(`${large} is not in the bundle`)]);
   });
 
   it("makes no picture and asks the art director as before when the backdrop is not set", async () => {

@@ -10,6 +10,8 @@ export {
   isPng,
   MAX_BACKDROP_BYTES,
   MAX_BACKDROP_PROMPT,
+  MAX_BRANCH_BACKDROP_BYTES,
+  MAX_BRANCH_BACKDROPS_BYTES,
   type MadeBackdrops,
   makeBackdrops,
   providerPrompt,

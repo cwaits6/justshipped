@@ -17,6 +17,10 @@ export const BACKDROPS_DIR = "images/backdrops";
 export const MAX_BACKDROP_PROMPT = 300;
 /** The largest picture file drawn behind an image. */
 export const MAX_BACKDROP_BYTES = 25 * 1024 * 1024;
+/** The largest picture the bundle branch carries; a larger one stays off the branch. */
+export const MAX_BRANCH_BACKDROP_BYTES = 8 * 1024 * 1024;
+/** The most picture bytes one bundle carries on the bundle branch. */
+export const MAX_BRANCH_BACKDROPS_BYTES = 32 * 1024 * 1024;
 
 /** `images/backdrops/<slug>.png`, and nothing else. */
 const BACKDROP_PATH = /^images\/backdrops\/[a-z0-9][a-z0-9-]{0,127}\.png$/;

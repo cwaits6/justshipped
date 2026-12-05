@@ -4,6 +4,8 @@ import { execFile } from "node:child_process";
 export interface GitRunOptions {
   /** Extra environment variables for this one call, on top of the runner's own. */
   env?: Record<string, string>;
+  /** `"base64"` resolves with stdout's raw bytes in base64, for binary output such as a blob. */
+  encoding?: "base64";
 }
 
 /** Runs `git` with an argv array (never a shell string) and resolves with its stdout. */
@@ -52,9 +54,18 @@ export function createGitRunner(cwd: string, env: NodeJS.ProcessEnv = process.en
       execFile(
         "git",
         [...args],
-        { cwd, env: { ...base, ...options?.env }, maxBuffer: 64 * 1024 * 1024 },
+        {
+          cwd,
+          env: { ...base, ...options?.env },
+          maxBuffer: 64 * 1024 * 1024,
+          encoding: "buffer",
+        },
         (error, stdout, stderr) => {
-          if (!error) return resolve(stdout);
+          if (!error) {
+            return resolve(
+              options?.encoding === "base64" ? stdout.toString("base64") : stdout.toString("utf8"),
+            );
+          }
           const detail = String(stderr).trim();
           const code = typeof error.code === "number" ? error.code : undefined;
           reject(

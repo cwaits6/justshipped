@@ -121,7 +121,7 @@ export async function preview(options: PreviewOptions): Promise<PreviewResult> {
 
   const branch = bundleBranch(version);
   const dir = resolve(cwd, config.outputs.bundle_dir, bundleFolderName(version));
-  const restored = await restoreBundleBranch({ git, dir, branch });
+  const restored = await restoreBundleBranch({ git, dir, branch, warn: options.warn });
   const existing = await findComment(api);
   const regenerate = existing === undefined ? [] : parseRegenerateChecklist(existing);
 
@@ -141,6 +141,7 @@ export async function preview(options: PreviewOptions): Promise<PreviewResult> {
     message: `chore(release): preview ${version}`,
     author: botIdentity(options.bot),
     expectedTip: restored?.tip ?? null,
+    warn: options.warn,
   });
   const body = renderPreviewComment(generated.bundle, {
     kept: generated.kept,

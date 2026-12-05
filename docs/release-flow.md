@@ -4,7 +4,7 @@ Just Shipped fits around the release tool you already use. It never creates a ta
 
 ## The three steps
 
-1. **Preview.** When a release pull request opens or updates, `justshipped preview` generates the bundle, pushes its text files to a branch of their own, `justshipped/<version>` (the **bundle branch**), and creates or updates one comment on the pull request showing the notes.
+1. **Preview.** When a release pull request opens or updates, `justshipped preview` generates the bundle, pushes its text files and pictures behind the words to a branch of their own, `justshipped/<version>` (the **bundle branch**), and creates or updates one comment on the pull request showing the notes.
 2. **Refine.** Edit the files on the bundle branch on GitHub, or locally in the [studio](studio.md), whose **Push to release** button commits and pushes for you. A file you edited is kept on the next preview; tick its box in the comment to have it written again.
 3. **Ship.** When the release is published, `justshipped ship` takes the bundle from the branch exactly as it is, draws the images again from their sidecars, writes the Release body, attaches the bundle zip, runs every other target in the config (scheduler drafts, a webhook, ...), and deletes the branch.
 

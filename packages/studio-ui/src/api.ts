@@ -34,6 +34,8 @@ export type PublishResult = Awaited<ReturnType<TargetPlugin["publish"]>>;
 
 export interface PushResult {
   commit: string;
+  /** Plain-language notes on what was left off the branch, such as a picture too large. */
+  warnings?: string[];
 }
 
 export interface PluginInfo {

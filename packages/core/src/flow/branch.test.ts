@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { mkdir, mkdtemp, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { MAX_BRANCH_BACKDROP_BYTES } from "../generate/backdrops";
 import { isolatedGitEnv, removeTree } from "../testing/fixture-repo";
 import { bundleBranch, deleteBundleBranch, pushBundle } from "./branch";
 import { createGitRunner, type GitRunner } from "./git";
@@ -187,7 +188,70 @@ describe("pushBundle", () => {
     }
     expect(await untouched()).toEqual(before);
   });
+
+  it("carries the pictures behind the words, within the caps, and no other binary file", async () => {
+    const pictured = join(work, "releases", "1.3.0");
+    const backdrops = join(pictured, "images", "backdrops");
+    await mkdir(join(backdrops, "sub"), { recursive: true });
+    await writeFile(join(pictured, "release.json"), '{ "version": "1.3.0" }\n');
+    // Bytes no text encoding survives, so a lossy round trip shows.
+    const picture = png(64, 0xff);
+    await writeFile(join(backdrops, "feature-card-x.png"), picture);
+    await writeFile(join(backdrops, "not-a-png.png"), "hello, this is not a picture at all\n");
+    await writeFile(join(backdrops, "sub", "nested.png"), picture);
+    await writeFile(join(pictured, "images", "feature-card-x.png"), picture);
+    const outside = join(root, "outside.png");
+    await writeFile(outside, picture);
+    await symlink(outside, join(backdrops, "linked.png"));
+    await writeFile(join(backdrops, "too-big.png"), png(MAX_BRANCH_BACKDROP_BYTES + 1));
+    // Four of 7 MiB fit in 32 MiB together; the fifth does not.
+    for (const name of ["a", "b", "c", "d", "e"]) {
+      await writeFile(join(backdrops, `${name}.png`), png(7 * 1024 * 1024));
+    }
+
+    const before = await untouched();
+    const warnings: string[] = [];
+    const branch = "justshipped/1.3.0";
+    const result = await pushBundle({
+      git,
+      dir: pictured,
+      branch,
+      message: "docs: preview Pebble 1.3.0",
+      author,
+      warn: (message) => warnings.push(message),
+    });
+    const tree = lines(await remote(["ls-tree", "-r", "--name-only", branch]));
+    expect(tree).toEqual([
+      "releases/1.3.0/images/backdrops/a.png",
+      "releases/1.3.0/images/backdrops/b.png",
+      "releases/1.3.0/images/backdrops/c.png",
+      "releases/1.3.0/images/backdrops/d.png",
+      "releases/1.3.0/images/backdrops/feature-card-x.png",
+      "releases/1.3.0/release.json",
+    ]);
+    expect(result.files.sort()).toEqual(tree);
+    expect(result.leftOff).toEqual(["images/backdrops/e.png", "images/backdrops/too-big.png"]);
+    expect(warnings).toHaveLength(2);
+    expect(warnings[0]).toContain("images/backdrops/e.png");
+    expect(warnings[0]).toContain("32 MiB");
+    expect(warnings[1]).toContain("images/backdrops/too-big.png");
+    expect(warnings[1]).toContain("8 MiB");
+    const blob = await remote(
+      ["cat-file", "blob", `${branch}:releases/1.3.0/images/backdrops/feature-card-x.png`],
+      { encoding: "base64" },
+    );
+    expect(Buffer.from(blob, "base64")).toEqual(Buffer.from(picture));
+    expect(await untouched()).toEqual(before);
+    expect(await deleteBundleBranch({ git, branch })).toBe(true);
+  });
 });
+
+/** A PNG signature and `size` bytes in all. */
+function png(size: number, fill = 7): Uint8Array {
+  const bytes = new Uint8Array(size).fill(fill);
+  bytes.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+  return bytes;
+}
 
 describe("deleteBundleBranch", () => {
   it("deletes the branch on the remote and tolerates a missing one", async () => {
