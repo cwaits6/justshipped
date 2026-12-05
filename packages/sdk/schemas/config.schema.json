@@ -780,6 +780,10 @@
               }
             }
           }
+        },
+        "learn_from_engagement": {
+          "default": false,
+          "type": "boolean"
         }
       }
     },

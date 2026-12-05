@@ -41,6 +41,18 @@ Each piece's refine screen has a **Review** box: **Approve**, **Request changes*
 
 Approvals are a workflow aid, not access control: anyone who can push the bundle branch or edit the bundle folder can change `reviews.json`.
 
+## Image templates
+
+Settings → **Image templates** (`#/templates`) lists the layouts your images are drawn with: the templates in your project's `templates/` folder and the ones `outputs.social.image_templates` lists, each marked "New images use it", "In use" or "Not in use yet". A template written in code (`.tsx`, `.jsx`) is listed and changed in its file.
+
+To make one without code, **Duplicate** a built-in look (Card, Poster, Minimal, Summary) and give the copy a name. The editor shows a live preview with the words of your newest release and your brand kit, at each platform's size (Square, X, Bluesky and Mastodon, Threads and Instagram, LinkedIn, Facebook and the blog post, Product Hunt, the newsletter). Wide, square and tall images each have their own layout; the size you preview picks the one you change, and **Use this layout for every size** copies it to the others.
+
+- **Words**: the runs of words in order (headline, supporting line, version, app name, the first three new things, or fixed words such as "New release"), moved up and down with buttons, added and removed. For each: where it sits (top, middle, bottom), the heading or body font, size, most lines, color, strength, bold and capital letters. Click the words on the preview to jump to their settings.
+- **Look**: the background (one brand color, a gradient, or a picture file from your project under a shade), the picture behind the words on or off, the logo's corner and size and the app's name beside it, alignment, space around the edges and between words, and an accent shape.
+- **Template**: the name shown in the studio, and whether it fits each platform's size or is drawn at its own size everywhere.
+
+Colors, fonts and the logo are your brand kit's: the editor picks which of them each part uses, and changing them is done in Settings → Brand. Nothing is saved while you edit. **Review and save** shows the one file it writes, `templates/<name>.template.json`, and for a template that exists, exactly which lines change. It can also list the template in your settings, and draw new images with it first. A file that changed since you opened it is not overwritten. Images already made keep their look until they are drawn again.
+
 ## What is saved, and where
 
 Everything you change is saved in the bundle itself:
@@ -60,6 +72,10 @@ In the **Share…** box on the launch kit, **Push to release** commits the bundl
 ## Publishing from the studio
 
 The studio runs the same targets as `justshipped publish` and records what they made in the same `published.json`, so a draft made in one place is updated, not duplicated, by the other. Scheduler targets only ever create drafts.
+
+## How the posts did
+
+Once a person has posted a draft, the launch kit shows its numbers (views, likes, shares, replies, clicks) on the piece's card, with a link to the post, and a line adding them up for the release. **Refresh numbers** asks the schedulers again: it only reads the posts recorded in `published.json`, and keeps the numbers in `engagement.json` on this machine. See "How the posts did" in [Targets](targets.md).
 
 ## Reaching it from another computer
 

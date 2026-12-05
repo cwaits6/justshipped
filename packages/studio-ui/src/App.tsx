@@ -28,6 +28,8 @@ import {
 import { parseRoute, type Route, routeHref } from "./routes.js";
 import { Settings } from "./settings/Settings.js";
 import { Rail, type Theme } from "./shell/Rail.js";
+import { TemplateEditor } from "./templates/TemplateEditor.js";
+import { TemplatesScreen } from "./templates/TemplatesScreen.js";
 import { type Announce, errorMessage } from "./util.js";
 
 export { parseRoute };
@@ -169,7 +171,16 @@ export function App() {
         onTheme={setTheme}
       />
       <main id="main" tabIndex={-1} className="main">
-        {route.view === "settings" ? (
+        {route.view === "templates" ? (
+          <TemplatesScreen />
+        ) : route.view === "template" ? (
+          <TemplateEditor
+            key={`${route.name}/${route.from ?? ""}`}
+            name={route.name}
+            {...(route.from ? { from: route.from } : {})}
+            announce={announce}
+          />
+        ) : route.view === "settings" ? (
           <Settings
             announce={announce}
             onSaved={(config) => setInfo(infoFrom(config))}

@@ -713,3 +713,63 @@ test("shows each piece's review on its card, and how many are approved", () => {
   // With approval needed, a piece no one has looked at says so.
   expect(card("Changelog").getByText("Not reviewed")).toBeTruthy();
 });
+
+test("shows how each shared post did, and reads the numbers again on request", async () => {
+  vi.mocked(api.getEngagement).mockResolvedValue({
+    engagement: {
+      readAt: "2026-12-02T09:00:00.000Z",
+      targets: {
+        buffer: {
+          readAt: "2026-12-02T09:00:00.000Z",
+          posts: [
+            {
+              channel: "x",
+              postId: "b1",
+              url: "https://x.com/pebble/status/1",
+              impressions: 1520,
+              likes: 48,
+              replies: 1,
+            },
+          ],
+        },
+      },
+    },
+    readers: ["buffer"],
+  });
+  vi.mocked(api.refreshEngagement).mockResolvedValue({
+    engagement: {
+      readAt: "2026-12-03T09:00:00.000Z",
+      targets: {
+        buffer: {
+          readAt: "2026-12-03T09:00:00.000Z",
+          posts: [{ channel: "x", postId: "b1", impressions: 2000, likes: 60 }],
+        },
+      },
+    },
+    readers: ["buffer"],
+    notes: [],
+  });
+  renderKit();
+  const summary = await screen.findByRole("region", { name: "How your posts did" });
+  expect(summary.textContent).toContain("1,520 views · 48 likes · 1 reply across 1 post");
+  const card = screen.getByRole("article", { name: "X post" });
+  expect(within(card).getByText("1,520 views · 48 likes · 1 reply")).toBeTruthy();
+  expect(
+    within(card).getByRole("link", { name: "Open the post: X post" }).getAttribute("href"),
+  ).toBe("https://x.com/pebble/status/1");
+  // A post that was never shared shows no numbers.
+  const linkedin = screen.getByRole("article", { name: "LinkedIn post" });
+  expect(within(linkedin).queryByText(/views/)).toBeNull();
+
+  await userEvent.click(within(summary).getByRole("button", { name: "Refresh numbers" }));
+  await waitFor(() => expect(within(card).getByText("2,000 views · 60 likes")).toBeTruthy());
+  expect(api.refreshEngagement).toHaveBeenCalledWith("1.4.0");
+  expect(announce).toHaveBeenCalledWith("Read the latest numbers.");
+});
+
+test("shows no numbers before anything was shared", async () => {
+  vi.mocked(api.getEngagement).mockResolvedValue({ engagement: null, readers: [] });
+  renderKit();
+  await waitFor(() => expect(api.getEngagement).toHaveBeenCalled());
+  expect(screen.queryByRole("region", { name: "How your posts did" })).toBeNull();
+});

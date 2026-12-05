@@ -29,6 +29,13 @@ const RELEASE_JSON = "release.json";
  * record, not part of the bundle, so a copy made before the targets run leaves it out.
  */
 const PUBLISHED_JSON = "published.json";
+/**
+ * How the posts did, read back from the schedulers (`justshipped engagement`): the owner's own
+ * numbers, kept in the bundle folder and never handed to a target.
+ */
+const ENGAGEMENT_JSON = "engagement.json";
+/** The names `engagement.json` and `published.json` are written through before a rename. */
+const OWN_TEMP_FILE = /^(?:(?:published|engagement)\.json\.|\.roundup\.json\.).*\.tmp$/;
 /** The names `writeBundle` gives its `release.json` temp files. */
 const TEMP_FILE = /^\.release\.json\..*\.tmp$/;
 /** The team's comments and approvals: for the team and the bundle branch, never a target. */
@@ -126,8 +133,9 @@ export interface BundleCopyOptions {
 
 /**
  * Runs `use` with a private copy of the bundle in `dir` that a public place may be given:
- * every file but those under `internal/`, `published.json` and `reviews.json` (hard-linked
- * where it can be, else copied), and `publicRelease` as its `release.json`. The copy
+ * every file but those under `internal/`, `published.json`, `engagement.json` and
+ * `reviews.json` (hard-linked where it can be, else copied), and `publicRelease` as its
+ * `release.json`. The copy
  * is removed afterwards, whatever happens. A symlink anywhere in the bundle is refused, as the
  * zip refuses one: it could carry a file from outside the bundle.
  */
@@ -141,7 +149,46 @@ export async function withPublicBundle<T>(
   const leaveOut = options.leaveOut ?? [];
   const leftOut = leftOutPaths(leaveOut.filter((piece) => piece.id !== "changelog"));
   const keepInternal = options.keepInternal === true;
-  const files = (await bundleFiles(resolve(dir), keepInternal)).filter(
+  return withPublicFiles(
+    dir,
+    async (staged) => {
+      const shown = releaseWithout(keepInternal ? bundle : publicRelease(bundle), leaveOut);
+      // No files given: the hashes are kept as recorded, so an edit still reads as one.
+      await writeBundle(staged, shown, {});
+      return use(staged);
+    },
+    { keepInternal, leftOut },
+  );
+}
+
+/**
+ * As `withPublicBundle`, for any folder a person may download or share: a release bundle gets
+ * its public copy, and a folder with no `release.json` (a roundup) the same files, without
+ * `internal/`, `published.json`, `engagement.json`, `reviews.json` and temp files. Every zip
+ * the studio serves is made from this, so a file kept off the public copy is kept out of every
+ * download.
+ */
+export async function withPublicFolder<T>(
+  dir: string,
+  use: (publicDir: string) => Promise<T>,
+): Promise<T> {
+  const hasRelease = await lstat(join(dir, RELEASE_JSON)).then(
+    () => true,
+    () => false,
+  );
+  if (hasRelease) return withPublicBundle(dir, use);
+  await refuseLinkedFolder(dir);
+  return withPublicFiles(dir, use);
+}
+
+/** A temporary copy of the folder's files a copy may hold, removed afterwards whatever happens. */
+async function withPublicFiles<T>(
+  dir: string,
+  use: (publicDir: string) => Promise<T>,
+  options: { keepInternal?: boolean; leftOut?: ReadonlySet<string> } = {},
+): Promise<T> {
+  const leftOut = options.leftOut ?? new Set<string>();
+  const files = (await bundleFiles(resolve(dir), options.keepInternal === true)).filter(
     (rel) => !leftOut.has(rel.toLowerCase()),
   );
   const staged = await mkdtemp(join(tmpdir(), "justshipped-public-"));
@@ -151,9 +198,6 @@ export async function withPublicBundle<T>(
       await mkdir(dirname(to), { recursive: true });
       await linkOrCopy(join(dir, ...rel.split("/")), to);
     }
-    const shown = releaseWithout(keepInternal ? bundle : publicRelease(bundle), leaveOut);
-    // No files given: the hashes are kept as recorded, so an edit still reads as one.
-    await writeBundle(staged, shown, {});
     return await use(staged);
   } finally {
     await rm(staged, { recursive: true, force: true });
@@ -224,7 +268,9 @@ async function bundleFiles(root: string, keepInternal: boolean, prefix = ""): Pr
       const own =
         entry.name === RELEASE_JSON ||
         entry.name === PUBLISHED_JSON ||
+        entry.name === ENGAGEMENT_JSON ||
         entry.name === REVIEWS_JSON ||
+        OWN_TEMP_FILE.test(entry.name) ||
         REVIEWS_TEMP.test(entry.name);
       if (prefix === "" && (own || TEMP_FILE.test(entry.name))) continue;
       found.push(rel);

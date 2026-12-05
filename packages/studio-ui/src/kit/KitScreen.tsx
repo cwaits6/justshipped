@@ -2,7 +2,14 @@
 // The release's home: everything made for it, each piece previewed as its platform shows it.
 import type { ReleaseBundle } from "@justshipped/sdk";
 import { useEffect, useRef, useState } from "react";
-import { type FoundBrand, fileUrl, findBrand, type Reviews, zipUrl } from "../api.js";
+import {
+  type FoundBrand,
+  fileUrl,
+  findBrand,
+  type PostNumbers,
+  type Reviews,
+  zipUrl,
+} from "../api.js";
 import {
   AlertIcon,
   CheckIcon,
@@ -17,6 +24,7 @@ import { countGroups, securityLine, smallLine } from "../review/groups.js";
 import type { RoundupInfo } from "../roundup.js";
 import { refineHref, reviewHref, routeHref } from "../routes.js";
 import { type Announce, errorMessage } from "../util.js";
+import { CardNumbers, EngagementSummary, postsByChannel, useEngagement } from "./Engagement.js";
 import { LanguagePicker } from "./LanguagePicker.js";
 import { type AppInfo, PiecePreview, shortDate } from "./Previews.js";
 import {
@@ -96,6 +104,11 @@ export function KitScreen({
     reviews !== undefined &&
     reviewed.length > 0 &&
     (reviews.requireApproval || reviewed.some((piece) => piece.recorded || piece.comments.length));
+  const numbers = useEngagement(version, announce);
+  const byChannel = postsByChannel(numbers.engagement);
+  const showNumbers =
+    numbers.engagement !== undefined &&
+    (numbers.engagement.engagement !== null || numbers.engagement.readers.length > 0);
 
   // A click outside the share box closes it.
   useEffect(() => {
@@ -238,6 +251,14 @@ export function KitScreen({
         </section>
       )}
 
+      {showNumbers && numbers.engagement !== undefined && (
+        <EngagementSummary
+          engagement={numbers.engagement}
+          busy={numbers.busy}
+          onRefresh={() => void numbers.refresh()}
+        />
+      )}
+
       <div className="section-h">
         <h2>Your kit</h2>
         {onLanguage !== undefined && (
@@ -267,6 +288,7 @@ export function KitScreen({
             key={piece.id}
             version={version}
             piece={piece}
+            posted={piece.channel === undefined ? undefined : byChannel.get(piece.channel)}
             release={release}
             files={files}
             edited={edited}
@@ -351,6 +373,8 @@ function useBrandNote(brandSet: boolean | undefined): string | undefined {
 interface CardProps {
   version: string;
   piece: Piece;
+  /** How the post made from this piece did, when a scheduler has counted it. */
+  posted?: PostNumbers | undefined;
   release: ReleaseBundle;
   files: Record<string, string>;
   edited: ReadonlySet<string>;
@@ -364,6 +388,7 @@ interface CardProps {
 function PieceCard({
   version,
   piece,
+  posted,
   release,
   files,
   edited,
@@ -407,6 +432,7 @@ function PieceCard({
         <div className="pv">
           <PiecePreview piece={piece} release={release} version={version} text={text} info={info} />
         </div>
+        {posted !== undefined && <CardNumbers post={posted} title={piece.title} />}
         {note && (
           <p className="note">
             <AlertIcon />

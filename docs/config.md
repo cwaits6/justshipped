@@ -369,13 +369,14 @@ Which files a bundle holds. See [Outputs](outputs.md) for each file.
 | `outputs.versions.support.enabled` | boolean | `false` | |
 | `outputs.versions.developer` | object | | |
 | `outputs.versions.developer.enabled` | boolean | `false` | |
+| `outputs.learn_from_engagement` | boolean | `false` | |
 <!-- generated:outputs:end -->
 
 - `bundle_dir` is the folder bundles are written under, one sub-folder per version.
 - `languages` lists the languages to write, by language tag (`en`, `fr`, `pt-BR`). The first keeps the plain file paths; each other one is translated from it by the model into a folder of its own (`fr/changelog.md`). See [Languages](outputs.md#languages).
 - `changelog_template` is a path inside the repository to your own changelog layout.
 - `post.enabled` turns the blog post off; `post.min_importance`: it is written only when an item is at least this important.
-- `social.channels` lists the platforms to write a post for (`linkedin`, `instagram`, `x`, `bluesky`, `mastodon`, `threads`, `facebook`, `producthunt`), each kept under the platform's length limit. A platform that is not listed gets nothing: no post and no image. A name of your own (lowercase letters, digits, `-` and `_`) is written too, with no length check. `social.image_templates` lists template ids or template file paths; the first is used for every image.
+- `social.channels` lists the platforms to write a post for (`linkedin`, `instagram`, `x`, `bluesky`, `mastodon`, `threads`, `facebook`, `producthunt`), each kept under the platform's length limit. A platform that is not listed gets nothing: no post and no image. A name of your own (lowercase letters, digits, `-` and `_`) is written too, with no length check. `social.image_templates` lists template ids or template file paths; the first is used for every image. A path is a code template (`.tsx`, `.jsx`) or a declarative one (`.template.json`, made in the studio under Settings → Image templates; see [Studio](studio.md#image-templates)).
 - `images.enabled` (on by default) makes one image per social post at its platform's size, plus a 1200×630 share image for the blog post and a 1200×600 header for the newsletter when those are made. See [Images](outputs.md#images) for the sizes.
 - `images.variations` is how many designs each image is offered in, to pick from in the studio (1 turns this off).
 - `images.backdrop` turns on a picture painted behind each image's words by an image model plugin (`plugin: openai`), with the plugin's own `settings` (`api_key_env`, `model`, `quality`, `moderation`) and `max_per_run`, the most new pictures one run makes (default 4). Absent, nothing is painted and nothing is sent. Each picture is a paid call. Collected text is never sent to the image provider directly, but the art director's description of each picture may reflect the featured item; it is checked, then sent. See [A picture behind the words](outputs.md#a-picture-behind-the-words).
@@ -388,6 +389,7 @@ The studio's **Settings → What to make** turns each of these on and off: every
 - `credits` says where contributors are thanked.
 - `screenshots` names an optional screenshot renderer plugin, which needs a browser. Nothing else depends on it.
 - `versions.support.enabled` writes `internal/support.md`, notes for support and sales that no public target is ever sent; `versions.developer.enabled` writes `developer.md`, notes for developers. Both are off by default and written in the first language only. See [Versions for each audience](outputs.md#versions-for-each-audience).
+- `learn_from_engagement` (off by default) gives the writing and art-direction model a short summary of how earlier releases' posts did, from their `engagement.json` (see "How the posts did" in [Targets](targets.md)): averages of views, likes, shares, replies and clicks per channel, per image template, and for shorter against longer posts, from the 10 newest other bundles that have numbers. It is built from numbers, channel names and template ids only, the model is told never to quote it, and with it off no engagement number reaches a prompt.
 
 ## `targets`
 

@@ -491,6 +491,20 @@ targets:
     channels: { x: "1", bluesky: "2" }
 ```
 
+### How the posts did
+
+After a person posts a draft, `justshipped engagement [bundle]` (or **Refresh numbers** on the studio's launch kit) asks the schedulers that support it how each post the tool made did, and keeps the numbers in `engagement.json` in the bundle. Only the posts recorded in `published.json` are asked about, the ones asked about longest ago first (answered or not), at most 50 per run (Postiz: 25, under its hourly limit), with GET requests (Buffer: one GraphQL read query per post); nothing is posted, edited or deleted. Only counts are kept (views, likes, shares, replies, clicks), with the post's address and when it went out: never a reply, a name or anything about the audience. Without a key a scheduler warns once and the others go on.
+
+| Plugin | Numbers | Read with |
+| --- | --- | --- |
+| `buffer` | views, likes, shares, replies, clicks | the `post` query by id (needs a personal API key) |
+| `mixpost` | views, likes, shares, replies | `GET /posts/{uuid}` and `GET /posts/{uuid}/analytics` |
+| `postiz` | whichever its labels name | `GET /analytics/post/{id}?date=90` |
+| `publer` | not supported | |
+| `typefully` | not supported | |
+
+Why two are not supported is in [`schedulers.md`](schedulers.md). `engagement.json` is never handed to a target, put on the bundle branch, or included in the zip, and it reaches no prompt unless `outputs.learn_from_engagement` is on: see [`config.md`](config.md).
+
 ## `exec`: a target in any language
 
 `plugin: exec` runs a program of yours as the target. It is started with the `command` array as given, never through a shell, receives one JSON request on stdin and answers with one JSON response on stdout. The protocol's schemas are `exec-request.schema.json` and `exec-response.schema.json` in `@justshipped/sdk/schemas`; [`examples/exec-python-target`](../examples/exec-python-target) is a complete target in Python.

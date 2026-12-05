@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import { readFile, realpath } from "node:fs/promises";
 import { basename, extname, isAbsolute, relative, resolve, sep } from "node:path";
+import { linkOnBundlePath } from "@justshipped/core";
 import { ReleaseBundle } from "@justshipped/sdk";
 
 export interface SocialImage {
@@ -31,7 +32,7 @@ const IMAGE_TYPES: Record<string, string> = {
 
 /** Reads the bundle's social posts: the text and image bytes of each channel. */
 export async function readSocialPosts(dir: string): Promise<SocialBundle> {
-  // The real bundle folder, so a link anywhere on the way to a file is judged by where it lands.
+  // The bundle folder may itself be reached through a link; nothing inside it may be one.
   const root = await realpath(resolve(dir));
   const raw = await readFile(await inside(root, "release.json"), "utf8");
   const release = ReleaseBundle.parse(JSON.parse(raw));
@@ -53,8 +54,8 @@ export async function readSocialPosts(dir: string): Promise<SocialBundle> {
 
 /**
  * `release.json` is a file a person can edit, so its paths must not reach outside the bundle,
- * and neither may a symlink in the bundle: the file and every folder on its way are resolved,
- * and the file is read through the resolved path. `root` is the bundle folder's real path.
+ * and neither may a symlink in the bundle: the file and every folder on its way are checked
+ * with `linkOnBundlePath`. `root` is the bundle folder's real path.
  */
 async function inside(root: string, rel: string): Promise<string> {
   const path = resolve(root, rel);
@@ -62,13 +63,10 @@ async function inside(root: string, rel: string): Promise<string> {
   if (escapes || !within(root, path)) {
     throw new Error("A path in release.json points outside the bundle");
   }
-  const real = await realpath(path);
-  if (!within(root, real)) {
-    throw new Error(
-      "A file in the bundle is a symlink, or under one, that leads outside the bundle",
-    );
+  if (await linkOnBundlePath(root, rel)) {
+    throw new Error("A file in the bundle is a symlink, or under one, so it is not read");
   }
-  return real;
+  return path;
 }
 
 function within(root: string, path: string): boolean {

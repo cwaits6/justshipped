@@ -346,6 +346,13 @@ export const OutputsConfig = z.object({
     }),
     {},
   ),
+  /**
+   * Give the writing and art-direction model a short summary of how earlier releases' posts
+   * did (`engagement.json`, from `justshipped engagement`): averages per channel, image
+   * template and post length, numbers only. Off by default: without it no engagement number
+   * reaches a prompt.
+   */
+  learn_from_engagement: z.boolean().default(false),
 });
 
 /**

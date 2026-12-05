@@ -62,6 +62,7 @@ import { DEVELOPER_NOTES, SUPPORT_MEMO, writeVersions } from "../write/versions"
 import { writeRelease } from "../write/write";
 import { paintPlanned, selectImagePlugin } from "./backdrops";
 import { renderChangelog } from "./changelog";
+import { engagementLessons } from "./engagement";
 import { SourceError } from "./errors";
 import { feedEntries } from "./feed";
 import { groupWithoutAi } from "./group";
@@ -321,6 +322,11 @@ export async function generate(options: GenerateOptions): Promise<GenerateResult
       : await readVoiceProfile(cwd, voiceProfilePath(cwd, config, loaded.file));
   for (const warning of profile?.warnings ?? []) options.warn(warning);
   const voiceProfile = profile?.text;
+  // How earlier releases' posts did: only when the owner turned it on, and only with a model.
+  const pastPosts =
+    model !== undefined && config.outputs.learn_from_engagement
+      ? await engagementLessons(bundleDir, dir)
+      : undefined;
 
   // Write: item text, post, social, store, email, chat copy.
   const written = await writeRelease({
@@ -340,6 +346,7 @@ export async function generate(options: GenerateOptions): Promise<GenerateResult
     securityLine,
     ...(toolNotesFor(options.toolNotes, changes) ?? {}),
     ...(voiceProfile === undefined ? {} : { voiceProfile }),
+    ...(pastPosts === undefined ? {} : { pastPosts }),
   });
   for (const warning of written.warnings) options.warn(warning);
   const items = assignScreenshots(written.items, changes);
@@ -391,6 +398,7 @@ export async function generate(options: GenerateOptions): Promise<GenerateResult
     // Pictures behind the words only when an image plugin is configured and can be used.
     backdrops: "plugin" in (selectImagePlugin(config, options.imageModels ?? []) ?? {}),
     ...(voiceProfile === undefined ? {} : { voiceProfile }),
+    ...(pastPosts === undefined ? {} : { pastPosts }),
     cwd,
     warn: options.warn,
   });

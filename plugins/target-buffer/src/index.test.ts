@@ -383,3 +383,85 @@ describe("buffer target", () => {
     }
   });
 });
+
+/** Shaped like Buffer's documented `post` query answer (developers.buffer.com, post metrics). */
+const SENT_POST = {
+  data: {
+    post: {
+      id: "post-x",
+      status: "sent",
+      sentAt: "2026-12-01T15:00:00.000Z",
+      externalLink: "https://x.com/pebble/status/1860000000000000001",
+      metrics: [
+        { type: "impressions", value: 1520, unit: "count" },
+        { type: "reactions", value: 48, unit: "count" },
+        { type: "reposts", value: 6, unit: "count" },
+        { type: "shares", value: 2, unit: "count" },
+        { type: "comments", value: 5, unit: "count" },
+        { type: "clicks", value: 31, unit: "count" },
+        { type: "engagementRate", value: 5.9, unit: "percentage" },
+        { type: "saves", value: 3, unit: "count" },
+      ],
+    },
+  },
+};
+
+describe("buffer metrics", () => {
+  const posts = [
+    { channel: "x", postId: "post-x" },
+    { channel: "linkedin", postId: "post-li" },
+  ];
+
+  it("reads each recorded post with one read-only query and keeps its numbers", async () => {
+    const { ctx, requests, target } = harness((request) =>
+      request.body.variables.input.id === "post-x"
+        ? json(SENT_POST)
+        : json({ data: { post: { id: "post-li", status: "draft", metrics: null } } }),
+    );
+    const answer = await target.metrics(ctx, { posts }, target.settings.parse({ channels }));
+    expect(answer).toEqual([
+      {
+        channel: "x",
+        postId: "post-x",
+        url: "https://x.com/pebble/status/1860000000000000001",
+        at: "2026-12-01T15:00:00.000Z",
+        impressions: 1520,
+        likes: 48,
+        reposts: 8,
+        replies: 5,
+        clicks: 31,
+      },
+    ]);
+    expect(requests.map((request) => request.body.variables.input)).toEqual([
+      { id: "post-x" },
+      { id: "post-li" },
+    ]);
+    for (const request of requests) {
+      expect(request.authorization).toBe(`Bearer ${KEY}`);
+      expect(request.body.query.trimStart().startsWith("query ")).toBe(true);
+      expect(request.body.query).not.toMatch(/mutation|comments\s*\{|text|author/);
+    }
+  });
+
+  it("warns once and asks nothing without a key", async () => {
+    const { ctx, requests, logs, target } = harness(succeed, {});
+    expect(await target.metrics(ctx, { posts }, target.settings.parse({ channels }))).toEqual([]);
+    expect(requests).toEqual([]);
+    expect(logs).toEqual(["Buffer: set BUFFER_API_KEY to read how posts did"]);
+  });
+
+  it("names the status and the env var, never the key, when refused", async () => {
+    const { ctx, target } = harness(() => json({ error: KEY }, { status: 403 }));
+    const failure = target.metrics(ctx, { posts }, target.settings.parse({ channels }));
+    await expect(failure).rejects.toThrow(
+      "Buffer answered 403: post numbers need a personal API key in BUFFER_API_KEY",
+    );
+  });
+
+  it("skips a post Buffer no longer has", async () => {
+    const { ctx, target } = harness(() =>
+      json({ errors: [{ message: "gone", extensions: { code: "NOT_FOUND" } }] }),
+    );
+    expect(await target.metrics(ctx, { posts }, target.settings.parse({ channels }))).toEqual([]);
+  });
+});

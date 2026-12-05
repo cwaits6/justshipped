@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-import { type Ctx, defineTargetPlugin } from "@justshipped/sdk";
+import { type Ctx, defineTargetPlugin, type PostMetrics } from "@justshipped/sdk";
 import { z } from "zod";
 import { readSocialPosts, type SocialPost } from "./bundle";
 import { discard, fetchWithRetry, realSleep, type Sleep } from "./retry";
@@ -67,6 +67,58 @@ const GraphqlResponse = z.object({
     )
     .optional(),
 });
+
+/**
+ * The one read `metrics` sends: a query, never a mutation, for one post by the id this target
+ * recorded. Only the post's state, address, time and numbers are asked for. Buffer's API is
+ * GraphQL, so the read is a POST carrying this query; the id travels as a variable.
+ */
+export const POST_METRICS = `query PostMetrics($input: PostInput!) {
+  post(input: $input) {
+    id
+    status
+    sentAt
+    externalLink
+    metrics { type value unit }
+  }
+}`;
+
+const MetricsResponse = z.object({
+  data: z
+    .object({
+      post: z
+        .object({
+          id: z.string(),
+          status: z.string().nullish(),
+          sentAt: z.string().nullish(),
+          externalLink: z.string().nullish(),
+          metrics: z
+            .array(
+              z.object({
+                type: z.string(),
+                value: z.number().nullish(),
+                unit: z.string().nullish(),
+              }),
+            )
+            .nullish(),
+        })
+        .nullish(),
+    })
+    .nullish(),
+  errors: GraphqlResponse.shape.errors,
+});
+
+/** Buffer's metric types, summed into the numbers a post keeps. */
+const METRIC_OF: Record<string, keyof Numbers> = {
+  impressions: "impressions",
+  reactions: "likes",
+  reposts: "reposts",
+  shares: "reposts",
+  comments: "replies",
+  clicks: "clicks",
+};
+
+type Numbers = Pick<PostMetrics, "impressions" | "likes" | "reposts" | "replies" | "clicks">;
 
 interface Asset {
   image: { url: string };
@@ -220,6 +272,62 @@ export function createBufferTarget(options: BufferTargetOptions = {}) {
         links.push({ label: `Buffer draft (${post.channel})`, url: APP_URL });
       }
       return { links, ids };
+    },
+
+    async metrics(ctx, request, settings) {
+      if (request.posts.length === 0) return [];
+      const key = ctx.env(settings.api_key_env);
+      if (key === undefined || key === "") {
+        ctx.logger.warn(`Buffer: set ${settings.api_key_env} to read how posts did`);
+        return [];
+      }
+      const answers: PostMetrics[] = [];
+      for (const { channel, postId } of request.posts) {
+        const response = await fetchWithRetry(ctx, sleep, "Buffer", API_URL, {
+          method: "POST",
+          headers: { authorization: `Bearer ${key}`, "content-type": "application/json" },
+          body: JSON.stringify({ query: POST_METRICS, variables: { input: { id: postId } } }),
+        });
+        if (response.status === 401 || response.status === 403) {
+          await discard(response);
+          throw new Error(
+            `Buffer answered ${response.status}: post numbers need a personal API key in ${settings.api_key_env}`,
+          );
+        }
+        if (!response.ok) {
+          await discard(response);
+          throw new Error(`Buffer answered ${response.status} when asked how posts did`);
+        }
+        const parsed = MetricsResponse.safeParse(await response.json().catch(() => null));
+        if (!parsed.success) throw new Error("Buffer answered with an unexpected body");
+        const error = parsed.data.errors?.[0];
+        if (error !== undefined) {
+          const code = error.extensions?.code;
+          if (code === "NOT_FOUND") continue;
+          throw new Error(
+            code === "UNAUTHORIZED" || code === "FORBIDDEN"
+              ? `Buffer refused: post numbers need a personal API key in ${settings.api_key_env}`
+              : `Buffer could not read the ${channel} post${code !== undefined && /^[A-Z_]{1,40}$/.test(code) ? ` (${code})` : ""}`,
+          );
+        }
+        const post = parsed.data.data?.post;
+        // A draft, or a post still waiting, has nothing to count yet.
+        if (post == null || post.id !== postId || post.status !== "sent") continue;
+        const numbers: Numbers = {};
+        for (const metric of post.metrics ?? []) {
+          const name = METRIC_OF[metric.type];
+          if (name === undefined || metric.unit === "percentage" || metric.value == null) continue;
+          numbers[name] = (numbers[name] ?? 0) + metric.value;
+        }
+        answers.push({
+          channel,
+          postId,
+          ...(post.externalLink ? { url: post.externalLink } : {}),
+          ...(post.sentAt ? { at: post.sentAt } : {}),
+          ...numbers,
+        });
+      }
+      return answers;
     },
   });
 }

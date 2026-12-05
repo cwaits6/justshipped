@@ -107,6 +107,8 @@ export interface PlanVisualsInput {
   backdrops?: boolean | undefined;
   /** The owner's checked voice profile, for the art director. */
   voiceProfile?: string | undefined;
+  /** How earlier posts did (`outputs.learn_from_engagement`), for the art director. */
+  pastPosts?: string | undefined;
   cwd: string;
   warn: (message: string) => void;
 }
@@ -128,7 +130,7 @@ export function rendererSettings(plugin: RendererPlugin, config: Config): unknow
 
 /** A template id or path as a file name stem: a custom path cannot shape where the image goes. */
 function stemOf(template: string): string {
-  const base = (template.split(/[\\/]/).pop() ?? "").replace(/\.[jt]sx$/i, "");
+  const base = (template.split(/[\\/]/).pop() ?? "").replace(/\.(?:[jt]sx|template\.json)$/i, "");
   const stem = base
     .toLowerCase()
     .replace(/[^a-z0-9-]+/g, "-")
@@ -373,6 +375,7 @@ async function designsFor(
       tone: config.voice.tone,
       bannedWords: config.voice.banned_words,
       ...(input.voiceProfile === undefined ? {} : { profile: input.voiceProfile }),
+      ...(input.pastPosts === undefined ? {} : { pastPosts: input.pastPosts }),
     },
     check: {
       bannedWords: config.voice.banned_words,
@@ -544,7 +547,7 @@ export async function withBackdrop(
  * of the renderer's own templates.
  */
 export function sidecarTemplateAllowed(config: Config, template: string): boolean {
-  const isPath = /[\\/]/.test(template) || /\.[jt]sx$/i.test(template);
+  const isPath = /[\\/]/.test(template) || /\.(?:[jt]sx|json)$/i.test(template);
   return !isPath || config.outputs.social.image_templates.includes(template);
 }
 

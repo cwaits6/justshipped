@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import type { z } from "zod";
 import type { CollectedChange } from "./schemas/release.js";
+import type { TemplateSpec } from "./schemas/template.js";
 
 /** Plugin interfaces. Plugins must use web-standard APIs only: no Bun-specific APIs. */
 
@@ -100,6 +101,11 @@ export interface RenderJob {
    * never part of the sidecar's fields. A template that does not draw one ignores it.
    */
   backdrop?: string | undefined;
+  /**
+   * A declarative template to draw in place of the one `template` names: an unsaved spec the
+   * studio previews. It is only sent to a renderer that sets `templateSpecs`.
+   */
+  spec?: TemplateSpec | undefined;
 }
 
 /**
@@ -121,6 +127,11 @@ export interface RendererPlugin<S extends z.ZodType = z.ZodType> extends PluginB
     job: RenderJob,
     settings: z.infer<S>,
   ): Promise<{ files: { path: string; bytes: Uint8Array }[]; regions?: RenderRegion[] }>;
+  /**
+   * Set when the renderer draws declarative templates (`*.template.json` files and
+   * `RenderJob.spec`): the shipped templates by id, and specs to start a new one from.
+   */
+  templateSpecs?: { builtIn: readonly string[]; starters: readonly TemplateSpec[] } | undefined;
 }
 
 export interface BundleHandle {
@@ -151,6 +162,96 @@ export interface TargetPlugin<S extends z.ZodType = z.ZodType> extends PluginBas
     settings: z.infer<S>,
   ): Promise<{ summary: string; actions: string[] }>;
   publish(ctx: Ctx, bundle: BundleHandle, settings: z.infer<S>): Promise<TargetResult>;
+  /**
+   * Optional, for a scheduler target: how the posts it made did, read back from the service.
+   * The host asks only about the posts this target recorded in `published.json`, never about
+   * anything else on the account, and answers about any other post are dropped. Read-only:
+   * GET requests only, never a write. Numbers only: no reply or comment text, names, followers
+   * or audience details are read or returned. A post the service has no numbers for (still a
+   * draft, or deleted) is left out. With no credentials it warns once and answers none; an
+   * error names the status and the env var, never a key, header or response body.
+   */
+  metrics?(ctx: Ctx, request: MetricsRequest, settings: z.infer<S>): Promise<PostMetrics[]>;
+  /**
+   * The most posts one `metrics` call may be asked about, for a service with a tight rate
+   * limit. The host asks about the posts asked longest ago first, so the rest wait their turn.
+   */
+  metricsLimit?: number;
+}
+
+/**
+ * Thrown by a target's `metrics` that read some posts and then had to stop, such as on a rate
+ * limit. The host keeps `read` as it would an answer, keeps the earlier numbers of the posts
+ * not read, and asks about those first on the next refresh. `asked` names exactly the posts it
+ * dealt with (sent a request for, or skipped as never readable); those wait their turn, every
+ * other post is asked about first next time. Without it, only the posts in `read` count as
+ * asked. The message says why, with no key.
+ */
+export class PartlyReadError extends Error {
+  override readonly name = "PartlyReadError";
+  readonly read: PostMetrics[];
+  /** The posts it dealt with, answered or not, by channel and id. */
+  readonly asked: PostRef[] | undefined;
+
+  constructor(
+    message: string,
+    read: PostMetrics[],
+    options?: { cause?: unknown; asked?: readonly PostRef[] | undefined },
+  ) {
+    super(message, options);
+    this.read = read;
+    this.asked = options?.asked?.map(({ channel, postId }) => ({ channel, postId }));
+  }
+}
+
+/**
+ * What a failed `metrics` read, when it threw a `PartlyReadError`. Read by shape, so an error
+ * from a plugin built against another copy of this package counts too.
+ */
+export function partlyRead(
+  error: unknown,
+): { read: unknown[]; asked: PostRef[] | undefined } | undefined {
+  if (!(error instanceof Error) || error.name !== "PartlyReadError") return undefined;
+  const { read, asked } = error as { read?: unknown; asked?: unknown };
+  if (!Array.isArray(read)) return undefined;
+  return {
+    read,
+    asked: Array.isArray(asked)
+      ? asked.filter(
+          (post): post is PostRef =>
+            typeof post === "object" &&
+            post !== null &&
+            typeof (post as PostRef).channel === "string" &&
+            typeof (post as PostRef).postId === "string",
+        )
+      : undefined,
+  };
+}
+
+/** One post a target made, as `published.json` records it: the bundle channel and its id. */
+export interface PostRef {
+  channel: string;
+  postId: string;
+}
+
+/** What `TargetPlugin.metrics` is asked: the target's own posts, from `published.json`. */
+export interface MetricsRequest {
+  posts: readonly PostRef[];
+}
+
+/**
+ * How one post did, as the service counts it: whole numbers only, each left out when the
+ * service does not count it for that network. `url` is the published post's public address,
+ * `at` when it was published (ISO 8601).
+ */
+export interface PostMetrics extends PostRef {
+  url?: string | undefined;
+  at?: string | undefined;
+  impressions?: number | undefined;
+  likes?: number | undefined;
+  reposts?: number | undefined;
+  replies?: number | undefined;
+  clicks?: number | undefined;
 }
 
 /** What a target made: links to it, and the ids a re-run hands back as `existing`. */

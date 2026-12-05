@@ -66,6 +66,11 @@ export interface WriteInput {
    * in every writing prompt after the voice settings, outside the data blocks.
    */
   voiceProfile?: string | undefined;
+  /**
+   * How earlier releases' posts did, from `engagementLessons`, only when
+   * `outputs.learn_from_engagement` is on. Numbers and plain names only; trusted.
+   */
+  pastPosts?: string | undefined;
 }
 
 export interface WriteResult {
@@ -128,6 +133,7 @@ export async function writeRelease(input: WriteInput): Promise<WriteResult> {
     bannedWords: config.voice.banned_words,
     examples: read.examples,
     ...(session && input.voiceProfile !== undefined ? { profile: input.voiceProfile } : {}),
+    ...(session && input.pastPosts !== undefined ? { pastPosts: input.pastPosts } : {}),
   };
   const rulesFor = (limit: number | undefined): CheckRules => ({
     bannedWords: config.voice.banned_words,

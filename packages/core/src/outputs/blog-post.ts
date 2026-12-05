@@ -2,10 +2,9 @@
 // The bundle's blog post as the blog targets send it: its title, its Markdown, its HTML
 // (written by `postToHtml`, which drops raw HTML and unsafe addresses) and, when asked for,
 // its share image. Imported as `@justshipped/core/blog-post`.
-import { readFile, realpath } from "node:fs/promises";
-import { basename, extname, relative, resolve } from "node:path";
+import { basename, extname } from "node:path";
 import { readBundle } from "../bundle/bundle";
-import { safeJoin } from "../bundle/paths";
+import { readInsideBundle } from "../bundle/links";
 import { postToHtml } from "./post-html";
 
 export { escapeHtml, type PostHtml, plainText, postToHtml } from "./post-html";
@@ -56,7 +55,7 @@ export async function readBlogPost(
       "The bundle has no blog post (outputs.post). Turn on the post output and generate again.",
     );
   }
-  const markdown = new TextDecoder().decode(await readInside(dir, post.path));
+  const markdown = new TextDecoder().decode(await readInsideBundle(dir, post.path));
   const { title, html } = postToHtml(markdown);
   if (html === "") throw new Error(`The bundle's blog post (${post.path}) is empty`);
   const named = post.images?.[0];
@@ -64,7 +63,7 @@ export async function readBlogPost(
   if (options.image && named !== undefined) {
     const type = BLOG_IMAGE_TYPES[extname(named).toLowerCase()];
     if (type !== undefined) {
-      image = { name: basename(named), type, bytes: await readInside(dir, named) };
+      image = { name: basename(named), type, bytes: await readInsideBundle(dir, named) };
     }
   }
   return {
@@ -74,14 +73,4 @@ export async function readBlogPost(
     image,
     hasImage: named !== undefined,
   };
-}
-
-/** A bundle file's bytes, refused when its path passes through a symlink. */
-async function readInside(dir: string, rel: string): Promise<Uint8Array<ArrayBuffer>> {
-  const path = safeJoin(dir, rel);
-  const real = await realpath(path);
-  if (relative(resolve(dir), path) !== relative(await realpath(dir), real)) {
-    throw new Error(`Refusing the bundle file ${rel}: it passes through a symlink`);
-  }
-  return new Uint8Array(await readFile(real));
 }

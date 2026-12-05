@@ -6,5 +6,6 @@ export * from "./schemas/exec.js";
 export * from "./schemas/release.js";
 export * from "./schemas/reviews.js";
 export * from "./schemas/roundup.js";
+export * from "./schemas/template.js";
 export * from "./schemas/webhook.js";
 export * from "./schemas/whats-new.js";

@@ -47,4 +47,5 @@ The vocabulary used across code, docs, and issues. Use these words; avoid the al
 - **Changelog site**: the static site `justshipped site` builds from every bundle, for any static host. Not a "blog" or "release page".
 - **Widget**: the "What's new" custom element (`<justshipped-whats-new>`) an app adds to its own pages; it reads the site's `whats-new.json`.
 - **Channel**: a social network a post is written for (X, LinkedIn, Bluesky, ...), each with its own length limit.
+- **Engagement**: how a post the tool made did once a person posted it, read back from the scheduler that made it (`justshipped engagement`): counts only (views, likes, shares, replies, clicks), kept in `engagement.json`. Never the audience's words. Not "analytics" (that is feature usage) or "metrics".
 - **Chat copy**: the announcement written for a Slack workspace (`chat/slack.md`) or a Discord server (`chat/discord.md`), in that app's own formatting, for a person to paste. Copy only: no target ever sends it. Not a "chat post" or a "channel".

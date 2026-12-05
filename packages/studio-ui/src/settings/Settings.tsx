@@ -429,6 +429,18 @@ export function Settings({ announce, section: focusSection, onSaved }: SettingsP
         </div>
       </section>
 
+      <section aria-labelledby="settings-templates">
+        <h2 id="settings-templates">Image templates</h2>
+        <p className="hint">
+          Change the layout of your images, their words, colors and spacing, without code.
+        </p>
+        <p>
+          <a className="btn sm" href="#/templates">
+            Open image templates
+          </a>
+        </p>
+      </section>
+
       <section aria-labelledby="settings-rules">
         <h2 id="settings-rules">Rules</h2>
         {section("rules", RULES)}

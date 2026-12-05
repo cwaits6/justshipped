@@ -1,7 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-import { readFile, realpath } from "node:fs/promises";
-import { relative, resolve } from "node:path";
-import { readBundle, safeJoin } from "@justshipped/core";
+import { readBundle, readInsideBundle } from "@justshipped/core";
 import { articleMarkdown } from "@justshipped/core/blog-post";
 import { type Ctx, defineTargetPlugin, EnvVarName } from "@justshipped/sdk";
 import { z } from "zod";
@@ -183,19 +181,10 @@ async function readPost(dir: string): Promise<Post> {
       "The bundle has no blog post (outputs.post). Turn on the post output and generate again.",
     );
   }
-  const markdown = new TextDecoder().decode(await readInside(dir, post.path));
+  const markdown = new TextDecoder().decode(await readInsideBundle(dir, post.path));
   const { title, body } = articleMarkdown(markdown);
   if (body === "") throw new Error(`The bundle's blog post (${post.path}) is empty`);
   return { title: title ?? post.title ?? `${bundle.app} ${bundle.version}`, body };
-}
-
-async function readInside(dir: string, rel: string): Promise<Uint8Array<ArrayBuffer>> {
-  const path = safeJoin(dir, rel);
-  const real = await realpath(path);
-  if (relative(resolve(dir), path) !== relative(await realpath(dir), real)) {
-    throw new Error(`Refusing the bundle file ${rel}: it passes through a symlink`);
-  }
-  return new Uint8Array(await readFile(real));
 }
 
 interface Api {

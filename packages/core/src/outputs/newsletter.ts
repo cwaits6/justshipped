@@ -3,8 +3,6 @@
 // Markdown, its HTML (written by `postToHtml`, which drops raw HTML and unsafe addresses), a
 // plain-text part, and the header image's place in the bundle. Imported as
 // `@justshipped/core/newsletter`.
-import { readFile, realpath } from "node:fs/promises";
-import { relative, resolve } from "node:path";
 import type { Nodes, Root, RootContent } from "mdast";
 import { fromMarkdown } from "mdast-util-from-markdown";
 import { frontmatterFromMarkdown } from "mdast-util-frontmatter";
@@ -13,7 +11,7 @@ import { frontmatter } from "micromark-extension-frontmatter";
 import { gfm } from "micromark-extension-gfm";
 import { z } from "zod";
 import { readBundle } from "../bundle/bundle";
-import { safeJoin } from "../bundle/paths";
+import { readInsideBundle } from "../bundle/links";
 import { escapeHtml, postToHtml } from "./post-html";
 
 /** One line of text for an email header (a subject or a name): no line breaks, which could add headers. */
@@ -92,7 +90,7 @@ export async function readNewsletter(dir: string): Promise<Newsletter> {
       "The bundle has no newsletter snippet (outputs.email). Turn on the email output and generate again.",
     );
   }
-  const markdown = new TextDecoder().decode(await readInside(dir, email.path));
+  const markdown = new TextDecoder().decode(await readInsideBundle(dir, email.path));
   const { title, html } = postToHtml(markdown);
   if (html === "") throw new Error(`The bundle's newsletter snippet (${email.path}) is empty`);
   const image = email.images?.find(isBundleImage);
@@ -209,14 +207,4 @@ function inline(nodes: readonly Nodes[]): string {
       }
     })
     .join("");
-}
-
-/** A bundle file's bytes, refused when its path passes through a symlink. */
-async function readInside(dir: string, rel: string): Promise<Uint8Array<ArrayBuffer>> {
-  const path = safeJoin(dir, rel);
-  const real = await realpath(path);
-  if (relative(resolve(dir), path) !== relative(await realpath(dir), real)) {
-    throw new Error(`Refusing the bundle file ${rel}: it passes through a symlink`);
-  }
-  return new Uint8Array(await readFile(real));
 }

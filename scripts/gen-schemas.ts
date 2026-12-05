@@ -11,6 +11,7 @@ import {
   ReleaseBundle,
   Reviews,
   RoundupBundle,
+  TemplateSpec,
   WebhookPayload,
   WhatsNew,
 } from "../packages/sdk/src/index";
@@ -21,6 +22,7 @@ const schemas: Record<string, z.ZodType> = {
   "release.schema.json": ReleaseBundle,
   "roundup.schema.json": RoundupBundle,
   "reviews.schema.json": Reviews,
+  "template.schema.json": TemplateSpec,
   "exec-request.schema.json": ExecRequest,
   "exec-response.schema.json": ExecResponse,
   "whats-new.schema.json": WhatsNew,

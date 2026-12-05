@@ -7,6 +7,7 @@ import type {
   ReleaseBundle,
   RoundupBundle,
   TargetPlugin,
+  TemplateSpec,
 } from "@justshipped/sdk";
 import { roundupName } from "./roundup.js";
 
@@ -237,6 +238,40 @@ export function publish(version: string, targetId: string): Promise<PublishResul
   return json(bundlePath(version, `/targets/${segment(targetId)}/publish`), send("POST"));
 }
 
+/** One post's numbers, as the scheduler counted them. */
+export interface PostNumbers {
+  channel: string;
+  postId: string;
+  url?: string;
+  at?: string;
+  impressions?: number;
+  likes?: number;
+  reposts?: number;
+  replies?: number;
+  clicks?: number;
+}
+
+export interface Engagement {
+  /** The last numbers read, or `null` when none were. */
+  engagement: {
+    readAt: string;
+    targets: Record<string, { readAt: string; posts: PostNumbers[] }>;
+  } | null;
+  /** The places that made posts for this release and can say how they did. */
+  readers: string[];
+  /** After a refresh: why a place could not be read. */
+  notes?: string[];
+}
+
+export function getEngagement(version: string): Promise<Engagement> {
+  return json(bundlePath(version, "/engagement"));
+}
+
+/** Reads the numbers again from the schedulers. Read-only: nothing is posted or changed. */
+export function refreshEngagement(version: string): Promise<Engagement> {
+  return json(bundlePath(version, "/engagement"), send("POST"));
+}
+
 export function push(version: string): Promise<PushResult> {
   return json(bundlePath(version, "/push"), send("POST"));
 }
@@ -390,4 +425,84 @@ export function learnVoice(): Promise<VoiceProposal> {
 /** Saves the voice profile. Only ever called when the person asks to save. */
 export function saveVoice(text: string): Promise<VoiceProfile> {
   return json("api/voice", send("PUT", { text }));
+}
+
+/** An image template the project has: a declarative one in `templates/`, or a code file. */
+export interface TemplateEntry {
+  /** The name it opens by in the editor; absent when it cannot be opened there. */
+  name?: string;
+  path: string;
+  kind: "spec" | "code";
+  title?: string;
+  /** Listed in the settings, so images can use it. */
+  listed: boolean;
+  /** New images are drawn with it. */
+  main: boolean;
+  problem?: string;
+}
+
+export interface TemplateSize {
+  key: string;
+  label: string;
+  width: number;
+  height: number;
+}
+
+export interface TemplatesStatus {
+  folder: string;
+  supported: boolean;
+  builtIn: string[];
+  starters: TemplateSpec[];
+  templates: TemplateEntry[];
+  sizes: TemplateSize[];
+  brand: {
+    colors: { ink: string; paper: string; accent: string; primary: string };
+    fonts: { heading: string; body: string };
+    logo: boolean;
+  };
+}
+
+export interface TemplateFile {
+  name: string;
+  path: string;
+  spec: TemplateSpec;
+  /** The file's text as it is now, to show exactly what a save changes. */
+  text: string;
+}
+
+export interface SaveTemplateRequest {
+  spec: TemplateSpec;
+  /** The file's text the change was reviewed against; null for a new file. */
+  base: string | null;
+  addToConfig?: boolean;
+  main?: boolean;
+}
+
+export interface SavedTemplate {
+  path: string;
+  created: boolean;
+  /** The settings file, when the save listed the template in it. */
+  config?: string;
+}
+
+export function listTemplates(): Promise<TemplatesStatus> {
+  return json("api/templates");
+}
+
+export function getTemplate(name: string): Promise<TemplateFile> {
+  return json(`api/templates/${segment(name)}`);
+}
+
+/** Draws an unsaved template at one size with sample words. Nothing is saved. */
+export function previewTemplate(body: {
+  spec: TemplateSpec;
+  width: number;
+  height: number;
+}): Promise<ImagePreview> {
+  return json("api/templates/preview", send("POST", body));
+}
+
+/** Writes `templates/<name>.template.json`. Only ever called when the person asks to save. */
+export function saveTemplate(name: string, body: SaveTemplateRequest): Promise<SavedTemplate> {
+  return json(`api/templates/${segment(name)}`, send("PUT", body));
 }
