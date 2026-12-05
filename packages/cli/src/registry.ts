@@ -22,6 +22,7 @@ import { ghostTarget } from "@justshipped/plugin-target-ghost";
 import { giteaReleaseTarget } from "@justshipped/plugin-target-gitea-release";
 import { githubReleaseTarget } from "@justshipped/plugin-target-github-release";
 import { gitlabReleaseTarget } from "@justshipped/plugin-target-gitlab-release";
+import { hashnodeTarget } from "@justshipped/plugin-target-hashnode";
 import { loopsTarget } from "@justshipped/plugin-target-loops";
 import { mailchimpTarget } from "@justshipped/plugin-target-mailchimp";
 import { mixpostTarget } from "@justshipped/plugin-target-mixpost";
@@ -73,6 +74,7 @@ export const TARGETS: readonly TargetPlugin[] = [
   ghostTarget,
   wordpressTarget,
   devtoTarget,
+  hashnodeTarget,
   resendTarget,
   mailchimpTarget,
   loopsTarget,

@@ -2,11 +2,11 @@
 import { readFile, realpath } from "node:fs/promises";
 import { relative, resolve } from "node:path";
 import { readBundle, safeJoin } from "@justshipped/core";
+import { articleMarkdown } from "@justshipped/core/blog-post";
 import { type Ctx, defineTargetPlugin, EnvVarName } from "@justshipped/sdk";
 import { z } from "zod";
-import { articleMarkdown } from "./markdown";
 
-export { articleMarkdown, opensFrontMatter } from "./markdown";
+export { articleMarkdown, opensFrontMatter } from "@justshipped/core/blog-post";
 
 /** dev.to. Fixed: the API key only ever goes here. */
 export const DEVTO_ORIGIN = "https://dev.to";

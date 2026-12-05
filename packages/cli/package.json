@@ -53,6 +53,7 @@
     "@justshipped/plugin-target-gitea-release": "workspace:*",
     "@justshipped/plugin-target-github-release": "workspace:*",
     "@justshipped/plugin-target-gitlab-release": "workspace:*",
+    "@justshipped/plugin-target-hashnode": "workspace:*",
     "@justshipped/plugin-target-loops": "workspace:*",
     "@justshipped/plugin-target-mailchimp": "workspace:*",
     "@justshipped/plugin-target-mixpost": "workspace:*",
@@ -68,6 +69,7 @@
     "@justshipped/sdk": "workspace:*",
     "@justshipped/studio-server": "workspace:*",
     "@justshipped/studio-ui": "workspace:*",
+    "@justshipped/widget": "workspace:*",
     "@modelcontextprotocol/sdk": "1.32.2",
     "playwright": "1.65.2",
     "yaml": "2.9.1"

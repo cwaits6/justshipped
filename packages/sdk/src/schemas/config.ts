@@ -202,6 +202,33 @@ export const OutputsConfig = z.object({
   ),
   email: z.boolean().default(false),
   /**
+   * The static changelog site `justshipped site` builds from every bundle. Its links are
+   * relative, so it works from any folder; these name where it is served for what needs an
+   * address of its own.
+   */
+  site: z.prefault(
+    z.object({
+      /**
+       * The address the site's index is served at, such as
+       * `https://pebble.example.com/changelog/`. When set, `feed.xml` and `whats-new.json` link
+       * each release's page.
+       */
+      url: z.url({ protocol: /^https?$/ }).optional(),
+      /**
+       * The path the site is served under, such as `/changelog/` (default: the path of `url`,
+       * else `/`). Only `404.html` needs it, since a host serves that page at any path.
+       */
+      base_path: z
+        .string()
+        .regex(
+          /^\/(?:[A-Za-z0-9_~-][A-Za-z0-9._~-]*\/)*$/,
+          "must start and end with / and name plain folders, such as /changelog/",
+        )
+        .optional(),
+    }),
+    {},
+  ),
+  /**
    * One image per social post, the blog post and the newsletter, each at its platform's size.
    * The template is the first `social.image_templates` entry, else the shipped feature card.
    */

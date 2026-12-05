@@ -17,9 +17,12 @@ export {
 export { ROUNDUP_TEMPLATE, type RoundupOptions, type RoundupResult, roundup } from "./roundup";
 export {
   cappedNotes,
+  hiddenSinceWritten,
   type RoundupCandidate,
   type RoundupRelease,
   readRoundupSources,
+  repeatsPrivateText,
+  shownItems,
 } from "./sources";
 export {
   ROUNDUP_MAX_ITEMS,

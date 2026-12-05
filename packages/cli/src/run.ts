@@ -12,6 +12,7 @@ import { pluginsCommand } from "./plugins";
 import { publishCommand } from "./publish";
 import { renderCommand } from "./render";
 import { roundupCommand } from "./roundup";
+import { siteCommand } from "./site";
 import { studioCommand } from "./studio";
 import { type ColorEnv, style } from "./style";
 import { voiceCommand } from "./voice";
@@ -27,6 +28,7 @@ const COMMANDS = [
   ["generate [range]", "Collect, classify, and write a release bundle"],
   ["render [bundle]", "Re-render images from their sidecars"],
   ["roundup", "Combine a month or quarter of releases into one kit"],
+  ["site", "Build a static changelog site and the What's new widget"],
   ["studio", "Open the local web app to refine a bundle"],
   ["mcp", "Let a coding agent drive Just Shipped over MCP (stdio)"],
   ["preview", "Show a release PR its notes: bundle branch and comment"],
@@ -43,6 +45,7 @@ const BUILT: Partial<
   generate: generateCommand,
   render: renderCommand,
   roundup: roundupCommand,
+  site: siteCommand,
   studio: studioCommand,
   mcp: mcpCommand,
   preview: previewCommand,

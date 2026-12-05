@@ -1,0 +1,10 @@
+{
+  "data": null,
+  "errors": [
+    {
+      "message": "Invalid token: TOKEN-ECHO",
+      "path": ["createDraft"],
+      "extensions": { "code": "UNAUTHENTICATED" }
+    }
+  ]
+}

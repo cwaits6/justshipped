@@ -41,4 +41,6 @@ The vocabulary used across code, docs, and issues. Use these words; avoid the al
 - **Renderer**: a plugin that makes images (templates, screenshots).
 - **Target**: a plugin that sends a bundle somewhere (Release body, pull request, webhook, folder, zip, social scheduler). A scheduler target may only create drafts or needs-approval posts.
 - **Studio**: the local web app, started with `justshipped studio`, for refining a bundle.
+- **Changelog site**: the static site `justshipped site` builds from every bundle, for any static host. Not a "blog" or "release page".
+- **Widget**: the "What's new" custom element (`<justshipped-whats-new>`) an app adds to its own pages; it reads the site's `whats-new.json`.
 - **Channel**: a social network a post is written for (X, LinkedIn, Bluesky, ...), each with its own length limit.

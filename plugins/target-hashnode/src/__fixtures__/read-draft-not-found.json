@@ -1,0 +1,11 @@
+{
+  "data": { "draft": null },
+  "errors": [
+    {
+      "message": "Draft not found",
+      "locations": [{ "line": 2, "column": 3 }],
+      "path": ["draft"],
+      "extensions": { "code": "NOT_FOUND" }
+    }
+  ]
+}
