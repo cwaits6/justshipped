@@ -8,9 +8,9 @@
   ],
   "range": {
     "from": "0.1.0",
-    "to": "63b2182eb04b9b33fd11d992b07151460b1c8a80"
+    "to": "fb37d6b2ab33b2d0c1cc21909a7d579894c5f009"
   },
-  "generatedAt": "2026-12-05T05:19:02.614Z",
+  "generatedAt": "2026-12-05T05:21:16.373Z",
   "generator": {
     "name": "justshipped",
     "version": "0.1.1"
@@ -20,13 +20,13 @@
     "classify": "claude-haiku-5-5",
     "write": "claude-sonnet-5-5",
     "tokens": {
-      "input": 4917,
-      "output": 563
+      "input": 10188,
+      "output": 1230
     }
   },
   "changes": [
     {
-      "id": "commit:fb6dff0d321f38d751ef483f8c6d24262d00f2a9",
+      "id": "commit:f59535273609b030fd9592a697f94782bf4aa7fa",
       "source": "git",
       "title": "chore: release 0.1.1",
       "labels": [],
@@ -57,6 +57,51 @@
         "embargoed": false,
         "excluded": false
       },
+      "folded": false
+    },
+    {
+      "id": "pr:github:132",
+      "source": "github",
+      "title": "fix(core): thank each person once and keep the fixed lines under Fixed",
+      "body": "<!-- kody-pr-summary:start -->\nFixes two problems in generated release notes: contributors thanked twice under different names, and the generic and security lines appearing as loose sentences after the changelog list.\n\n## Changes\n\n### Credits: thank each person once\nA commit carries the git author name and its pull or merge request carries the forge login. The same person could therefore be credited twice, for example as both \"Robin Vale\" and \"robinv\".\n\n`collectCredits` now credits a commit through its pull or merge request when that request has an author.\n\n- **Linking:** a commit counts as covered whether the commit lists the request or the request lists the commit.\n- **Commits without a request:** a commit pushed without a request is still credited under its own author.\n- **Authorless request:** if the request has no author, the commit author is kept.\n- **Tickets:** other linked changes, such as tickets, do not replace a commit's author.\n\n`collectCredits` now also needs each change's `id` and `linked`, in addition to `author` and `classification`.\n\n### Changelog: generic and security lines go under Fixed\n\"Bug fixes and performance improvements.\" and \"Security improvements.\" are now rendered as the last bullets of the `## Fixed` section.\n\n- If no item is a fix, a `## Fixed` section is added for these lines.\n- If both lines are null or empty, no Fixed section is added.\n- Credits still come last.\n- Golden files and unit tests are updated, with new tests for both behaviors.\n\n### Docs\n`docs/decisions.md` and `docs/outputs.md` now describe the new credit rule and the changelog layout.\n\n## Review note\nAutomated review flagged one medium issue at `packages/core/src/outputs/credits.ts:20`. A request is marked as crediting its commits as soon as it has a non-empty author. That check happens before the author goes through the later credit filters (bot, internal author, excluded, security, embargoed). If the request's author is filtered out, the linked commit is still skipped, so the commit author's credit can be dropped entirely.\n<!-- kody-pr-summary:end -->",
+      "url": "https://github.com/cwaits6/justshipped/pull/132",
+      "labels": [],
+      "paths": [
+        "docs/decisions.md",
+        "docs/outputs.md",
+        "examples/pebble/releases/2.0.0/changelog.md",
+        "examples/pebble/releases/2.0.0/release.json",
+        "packages/cli/src/__golden__/ai/noise/changelog.md",
+        "packages/cli/src/__golden__/ai/noise/release.json",
+        "packages/cli/src/__golden__/noise/changelog.md",
+        "packages/cli/src/__golden__/noise/release.json",
+        "packages/core/src/generate/changelog.test.ts",
+        "packages/core/src/generate/changelog.ts",
+        "packages/core/src/outputs/credits.test.ts",
+        "packages/core/src/outputs/credits.ts"
+      ],
+      "author": "cwaits6",
+      "type": "fix",
+      "scope": "core",
+      "breaking": false,
+      "linked": [
+        "commit:981f3864526286a2a290d1e4ffa121ae75816087"
+      ],
+      "hints": {
+        "prNumbers": [],
+        "ticketRefs": []
+      },
+      "classification": {
+        "audience": "public",
+        "kind": "fixed",
+        "importance": 3,
+        "decidedBy": "ai",
+        "reason": "Contributors are no longer thanked twice under different names, and the generic and security lines now sit under the Fixed section of the changelog.",
+        "security": false,
+        "embargoed": false,
+        "excluded": false
+      },
+      "itemId": "item:pr:github:132",
       "folded": false
     },
     {
@@ -195,7 +240,7 @@
         "kind": "fixed",
         "importance": 1,
         "decidedBy": "ai",
-        "reason": "The release script now removes stale moving-reference comments above pinned action lines, which only affects maintainers running the pin workflow.",
+        "reason": "The release script now removes moving-reference comments when it pins the action, which only matters to people who run the release tooling.",
         "security": false,
         "embargoed": false,
         "excluded": false
@@ -228,7 +273,7 @@
         "kind": "fixed",
         "importance": 3,
         "decidedBy": "ai",
-        "reason": "The published package keeps its justshipped command, so users running npx justshipped no longer hit a failure after npm 11 publishes.",
+        "reason": "The published npm package keeps its justshipped bin entry, so the npx justshipped command works again.",
         "security": false,
         "embargoed": false,
         "excluded": false
@@ -272,6 +317,52 @@
         "security": false,
         "embargoed": false,
         "excluded": false
+      },
+      "folded": false
+    },
+    {
+      "id": "commit:981f3864526286a2a290d1e4ffa121ae75816087",
+      "source": "git",
+      "title": "fix(core): thank each person once and keep the fixed lines under Fixed (#132)",
+      "body": "<!-- kody-pr-summary:start -->\nFixes two problems in generated release notes: contributors thanked\ntwice under different names, and the generic and security lines\nappearing as loose sentences after the changelog list.\n\n## Changes\n\n### Credits: thank each person once\nA commit carries the git author name and its pull or merge request\ncarries the forge login. The same person could therefore be credited\ntwice, for example as both \"Robin Vale\" and \"robinv\".\n\n`collectCredits` now credits a commit through its pull or merge request\nwhen that request has an author.\n\n- **Linking:** a commit counts as covered whether the commit lists the\nrequest or the request lists the commit.\n- **Commits without a request:** a commit pushed without a request is\nstill credited under its own author.\n- **Authorless request:** if the request has no author, the commit\nauthor is kept.\n- **Tickets:** other linked changes, such as tickets, do not replace a\ncommit's author.\n\n`collectCredits` now also needs each change's `id` and `linked`, in\naddition to `author` and `classification`.\n\n### Changelog: generic and security lines go under Fixed\n\"Bug fixes and performance improvements.\" and \"Security improvements.\"\nare now rendered as the last bullets of the `## Fixed` section.\n\n- If no item is a fix, a `## Fixed` section is added for these lines.\n- If both lines are null or empty, no Fixed section is added.\n- Credits still come last.\n- Golden files and unit tests are updated, with new tests for both\nbehaviors.\n\n### Docs\n`docs/decisions.md` and `docs/outputs.md` now describe the new credit\nrule and the changelog layout.\n\n## Review note\nAutomated review flagged one medium issue at\n`packages/core/src/outputs/credits.ts:20`. A request is marked as\ncrediting its commits as soon as it has a non-empty author. That check\nhappens before the author goes through the later credit filters (bot,\ninternal author, excluded, security, embargoed). If the request's author\nis filtered out, the linked commit is still skipped, so the commit\nauthor's credit can be dropped entirely.\n<!-- kody-pr-summary:end -->",
+      "labels": [],
+      "paths": [
+        "docs/decisions.md",
+        "docs/outputs.md",
+        "examples/pebble/releases/2.0.0/changelog.md",
+        "examples/pebble/releases/2.0.0/release.json",
+        "packages/cli/src/__golden__/ai/noise/changelog.md",
+        "packages/cli/src/__golden__/ai/noise/release.json",
+        "packages/cli/src/__golden__/noise/changelog.md",
+        "packages/cli/src/__golden__/noise/release.json",
+        "packages/core/src/generate/changelog.test.ts",
+        "packages/core/src/generate/changelog.ts",
+        "packages/core/src/outputs/credits.test.ts",
+        "packages/core/src/outputs/credits.ts"
+      ],
+      "author": "Cody Waits",
+      "type": "fix",
+      "scope": "core",
+      "breaking": false,
+      "linked": [
+        "pr:github:132"
+      ],
+      "hints": {
+        "prNumbers": [
+          132
+        ],
+        "ticketRefs": []
+      },
+      "classification": {
+        "audience": "internal",
+        "kind": "fixed",
+        "importance": 1,
+        "decidedBy": "rule",
+        "rule": "covered-by-pr",
+        "reason": "Covered by its pull request.",
+        "security": false,
+        "embargoed": false,
+        "excluded": true
       },
       "folded": false
     },
@@ -501,9 +592,20 @@
   ],
   "items": [
     {
+      "id": "item:pr:github:132",
+      "title": "Each person is thanked once, and fixed lines move under Fixed",
+      "summary": "A contributor is no longer credited twice, once by git author name and once by forge login. The generic \"Bug fixes and performance improvements.\" and \"Security improvements.\" lines now appear as the last bullets in the Fixed section instead of as loose sentences after the list. If no item is a fix, a Fixed section is added for them.",
+      "kind": "fixed",
+      "importance": 3,
+      "audience": "public",
+      "changeIds": [
+        "pr:github:132"
+      ]
+    },
+    {
       "id": "item:pr:github:100",
-      "title": "Fixed missing justshipped command after npm publish",
-      "summary": "Packages published with npm 11 could lose the justshipped command, so running it through npx would fail. The command now stays in the published package.",
+      "title": "The justshipped command now survives npm publish",
+      "summary": "npm 11 dropped the command entry from the published package, so running the tool through npx would fail. The path is now written so npm keeps it, and the command works after install.",
       "kind": "fixed",
       "importance": 3,
       "audience": "public",
@@ -522,7 +624,7 @@
     "images": []
   },
   "fileHashes": {
-    "changelog.md": "755f61d47217baf43f1c09746965af2f09a0581149590a5c5ca4e072caf3556b"
+    "changelog.md": "b9d5d3f1ed03b560872e2b721d0c34498e23b3835ea5c6b4c999a7ee1b629ade"
   },
   "overrides": []
 }
