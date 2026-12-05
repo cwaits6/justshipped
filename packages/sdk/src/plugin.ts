@@ -174,6 +174,31 @@ export interface TargetPlugin<S extends z.ZodType = z.ZodType> extends PluginBas
   metrics?(ctx: Ctx, request: MetricsRequest, settings: z.infer<S>): Promise<PostMetrics[]>;
 }
 
+/**
+ * Thrown by a target's `metrics` that read some posts and then had to stop, such as on a rate
+ * limit. The host keeps `read` as it would an answer, keeps the earlier numbers of the posts
+ * not read, and asks about those first on the next refresh. The message says why, with no key.
+ */
+export class PartlyReadError extends Error {
+  override readonly name = "PartlyReadError";
+  readonly read: PostMetrics[];
+
+  constructor(message: string, read: PostMetrics[], options?: { cause?: unknown }) {
+    super(message, options);
+    this.read = read;
+  }
+}
+
+/**
+ * What a failed `metrics` read, when it threw a `PartlyReadError`. Read by shape, so an error
+ * from a plugin built against another copy of this package counts too.
+ */
+export function partlyRead(error: unknown): unknown[] | undefined {
+  if (!(error instanceof Error) || error.name !== "PartlyReadError") return undefined;
+  const read = (error as { read?: unknown }).read;
+  return Array.isArray(read) ? read : undefined;
+}
+
 /** One post a target made, as `published.json` records it: the bundle channel and its id. */
 export interface PostRef {
   channel: string;

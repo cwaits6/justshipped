@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-import type { Ctx } from "@justshipped/sdk";
+import { type Ctx, partlyRead } from "@justshipped/sdk";
 import { describe, expect, it } from "vitest";
-import { createPostizTarget } from "./index";
+import { createPostizTarget, MAX_READS } from "./index";
 
 const KEY = "postiz-test-key-value";
 
@@ -105,5 +105,39 @@ describe("postiz metrics", () => {
     await expect(target.metrics(ctx, { posts }, target.settings.parse({}))).rejects.toThrow(
       "Postiz answered 401: check the key in POSTIZ_API_KEY",
     );
+  });
+
+  it("keeps the posts read before a rate limit, and says the rest come next time", async () => {
+    const many = ["p1", "p2", "p3", "p4"].map((postId) => ({ channel: postId, postId }));
+    const { ctx, sent, target } = harness((request) =>
+      request.url.pathname.endsWith("/p3") ? 429 : ANALYTICS,
+    );
+    const failure = await target.metrics(ctx, { posts: many }, target.settings.parse({})).then(
+      () => undefined,
+      (error: unknown) => error,
+    );
+    expect(partlyRead(failure)).toEqual([
+      { channel: "p1", postId: "p1", impressions: 1300, likes: 175, replies: 4 },
+      { channel: "p2", postId: "p2", impressions: 1300, likes: 175, replies: 4 },
+    ]);
+    expect((failure as Error).message).toBe(
+      "Postiz is rate limiting (30 analytics requests an hour); 2 post(s) are read on the next refresh",
+    );
+    // Nothing more is asked once it is rate limiting.
+    expect(sent).toHaveLength(3);
+  });
+
+  it("sends at most 25 analytics requests in one refresh", async () => {
+    const many = Array.from({ length: 30 }, (_, index) => ({
+      channel: `c${index}`,
+      postId: `p${index}`,
+    }));
+    const { ctx, sent, logs, target } = harness(() => ANALYTICS);
+    const answer = await target.metrics(ctx, { posts: many }, target.settings.parse({}));
+    expect(answer).toHaveLength(MAX_READS);
+    expect(sent).toHaveLength(25);
+    expect(logs).toEqual([
+      "Postiz: 5 post(s) not read this time: Postiz allows 30 analytics requests an hour, so a refresh reads 25. They are read on the next refresh.",
+    ]);
   });
 });

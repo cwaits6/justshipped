@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import { basename, extname } from "node:path";
-import { type Ctx, defineTargetPlugin, type PostMetrics } from "@justshipped/sdk";
+import { type Ctx, defineTargetPlugin, PartlyReadError, type PostMetrics } from "@justshipped/sdk";
 import { z } from "zod";
 import { readBundleFile, readSocialPosts } from "./bundle";
 import { discard, fetchWithRetry, realSleep, type Sleep } from "./retry";
@@ -212,47 +212,90 @@ export function createPostizTarget(options: PostizTargetOptions = {}) {
         ctx.logger.warn(`Postiz: set ${settings.api_key_env} to read how posts did`);
         return [];
       }
+      // Postiz allows 30 analytics requests an hour: one refresh sends at most MAX_READS, and
+      // the host asks about the rest first on the next one.
+      const asked = request.posts.filter((post) => PLAIN_POST_ID.test(post.postId));
+      const posts = asked.slice(0, MAX_READS);
+      if (asked.length > posts.length) {
+        ctx.logger.warn(
+          `Postiz: ${asked.length - posts.length} post(s) not read this time: Postiz allows 30 analytics requests an hour, so a refresh reads ${MAX_READS}. They are read on the next refresh.`,
+        );
+      }
       const answers: PostMetrics[] = [];
-      for (const { channel, postId } of request.posts) {
-        // Only an id shaped like the ones Postiz gives goes into a path.
-        if (!/^[A-Za-z0-9][A-Za-z0-9_-]{0,99}$/.test(postId)) continue;
-        const path = `/analytics/post/${encodeURIComponent(postId)}?date=${ANALYTICS_DAYS}`;
-        const url = `${apiBase(settings.host)}${path}`;
-        const response = await fetchWithRetry(ctx, sleep, "Postiz", url, {
-          method: "GET",
-          headers: { authorization: key },
-        });
-        // A post that is gone, or not published yet, has nothing to count.
-        if (response.status === 404 || response.status === 400) {
-          await discard(response);
-          continue;
-        }
-        if (response.status === 401 || response.status === 403) {
-          await discard(response);
-          throw new Error(
-            `Postiz answered ${response.status}: check the key in ${settings.api_key_env}`,
+      let read = 0;
+      for (const { channel, postId } of posts) {
+        let numbers: Numbers | undefined;
+        try {
+          numbers = await readPost(ctx, settings, key, postId);
+        } catch (error) {
+          // What was read is kept; the host asks about the rest first next time.
+          if (read === 0 || ctx.signal.aborted) throw error;
+          const reason = error instanceof Error ? error.message : String(error);
+          throw new PartlyReadError(
+            `${reason}; ${posts.length - read} post(s) are read on the next refresh`,
+            answers,
+            { cause: error },
           );
         }
-        if (!response.ok) {
-          await discard(response);
-          throw new Error(`Postiz answered ${response.status} when asked how posts did`);
+        read++;
+        if (numbers !== undefined && Object.keys(numbers).length > 0) {
+          answers.push({ channel, postId, ...numbers });
         }
-        const parsed = AnalyticsData.safeParse(await response.json().catch(() => null));
-        if (!parsed.success)
-          throw new Error("Postiz answered how posts did with an unexpected body");
-        const numbers: Numbers = {};
-        for (const series of parsed.data) {
-          const name = metricOf(series.label);
-          const value = name === undefined ? undefined : totalOf(series);
-          if (name === undefined || value === undefined) continue;
-          // The first series for a number counts: "Views" beside "Impressions" is not added.
-          numbers[name] ??= value;
-        }
-        if (Object.keys(numbers).length > 0) answers.push({ channel, postId, ...numbers });
       }
       return answers;
     },
   });
+}
+
+/** The most analytics requests one refresh sends, under Postiz's 30 an hour. */
+export const MAX_READS = 25;
+/** Only an id shaped like the ones Postiz gives goes into a path. */
+const PLAIN_POST_ID = /^[A-Za-z0-9][A-Za-z0-9_-]{0,99}$/;
+
+/**
+ * One post's numbers, with one GET. A rate limit is not waited out here (`ctx.fetch` already
+ * retried a short one): it stops the refresh, which keeps what was read. `undefined` for a post
+ * Postiz has no numbers for (gone, or not published yet).
+ */
+async function readPost(
+  ctx: Ctx,
+  settings: PostizSettings,
+  key: string,
+  postId: string,
+): Promise<Numbers | undefined> {
+  const path = `/analytics/post/${encodeURIComponent(postId)}?date=${ANALYTICS_DAYS}`;
+  const response = await ctx.fetch(`${apiBase(settings.host)}${path}`, {
+    method: "GET",
+    headers: { authorization: key },
+    signal: ctx.signal,
+  });
+  if (response.status === 404 || response.status === 400) {
+    await discard(response);
+    return undefined;
+  }
+  if (response.status === 401 || response.status === 403) {
+    await discard(response);
+    throw new Error(`Postiz answered ${response.status}: check the key in ${settings.api_key_env}`);
+  }
+  if (response.status === 429) {
+    await discard(response);
+    throw new Error("Postiz is rate limiting (30 analytics requests an hour)");
+  }
+  if (!response.ok) {
+    await discard(response);
+    throw new Error(`Postiz answered ${response.status} when asked how posts did`);
+  }
+  const parsed = AnalyticsData.safeParse(await response.json().catch(() => null));
+  if (!parsed.success) throw new Error("Postiz answered how posts did with an unexpected body");
+  const numbers: Numbers = {};
+  for (const series of parsed.data) {
+    const name = metricOf(series.label);
+    const value = name === undefined ? undefined : totalOf(series);
+    if (name === undefined || value === undefined) continue;
+    // The first series for a number counts: "Views" beside "Impressions" is not added.
+    numbers[name] ??= value;
+  }
+  return numbers;
 }
 
 /** The days of numbers Postiz is asked for: it documents 7, 30 and 90. */

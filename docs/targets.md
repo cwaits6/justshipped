@@ -493,7 +493,7 @@ targets:
 
 ### How the posts did
 
-After a person posts a draft, `justshipped engagement [bundle]` (or **Refresh numbers** on the studio's launch kit) asks the schedulers that support it how each post the tool made did, and keeps the numbers in `engagement.json` in the bundle. Only the posts recorded in `published.json` are asked about, at most 50 per run, with GET requests (Buffer: one GraphQL read query per post); nothing is posted, edited or deleted. Only counts are kept (views, likes, shares, replies, clicks), with the post's address and when it went out: never a reply, a name or anything about the audience. Without a key a scheduler warns once and the others go on.
+After a person posts a draft, `justshipped engagement [bundle]` (or **Refresh numbers** on the studio's launch kit) asks the schedulers that support it how each post the tool made did, and keeps the numbers in `engagement.json` in the bundle. Only the posts recorded in `published.json` are asked about, the ones read longest ago first, at most 50 per run (Postiz: 25, under its hourly limit), with GET requests (Buffer: one GraphQL read query per post); nothing is posted, edited or deleted. Only counts are kept (views, likes, shares, replies, clicks), with the post's address and when it went out: never a reply, a name or anything about the audience. Without a key a scheduler warns once and the others go on.
 
 | Plugin | Numbers | Read with |
 | --- | --- | --- |

@@ -2,7 +2,13 @@
 import { mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { Config, type Ctx, defineTargetPlugin, type ReleaseBundle } from "@justshipped/sdk";
+import {
+  Config,
+  type Ctx,
+  defineTargetPlugin,
+  PartlyReadError,
+  type ReleaseBundle,
+} from "@justshipped/sdk";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { z } from "zod";
 import { writeBundle } from "../bundle";
@@ -245,6 +251,55 @@ describe("refreshEngagement", () => {
       'Target "a": engagement not read; it failed: Pebble answered 401 (check the token in PEBBLE_TOKEN)',
     ]);
     expect(file.targets.a?.posts).toEqual([{ channel: "x", postId: "a1", likes: 7 }]);
+  });
+
+  it("keeps what a target read before it stopped, and asks about the rest first next time", async () => {
+    const dir = await bundleAt("1.0.0");
+    await writeFile(
+      join(dir, "published.json"),
+      publishedText({
+        a: { publishedAt: "", links: [], ids: { x: "a1", linkedin: "a2", bluesky: "a3" } },
+      }),
+    );
+    const asked: string[][] = [];
+    const stopping = defineTargetPlugin({
+      ...counting().plugin,
+      async metrics(_ctx, request) {
+        asked.push(request.posts.map((post) => post.postId));
+        const [first] = request.posts;
+        throw new PartlyReadError("Pebble is rate limiting", [{ ...first, likes: 5 } as never]);
+      },
+    });
+    const run = async (now: Date) => {
+      const warnings: string[] = [];
+      const result = await refreshEngagement({
+        dir,
+        config: Config.parse({
+          app: { name: "Pebble" },
+          targets: [{ plugin: "pebble-drafts", id: "a" }],
+        }),
+        configFile: "config",
+        targets: [stopping],
+        ctx: silentCtx(warnings),
+        now: () => now,
+      });
+      return { ...result, warnings };
+    };
+    const first = await run(NOW);
+    expect(first.warnings).toEqual([
+      'Target "a": read 1 of 3 post(s), then it stopped: Pebble is rate limiting. The rest are asked about first on the next refresh.',
+    ]);
+    expect(first.file.targets.a?.posts).toEqual([
+      { channel: "x", postId: "a1", likes: 5, readAt: NOW.toISOString() },
+    ]);
+    const later = new Date("2026-12-06T12:00:00.000Z");
+    const second = await run(later);
+    // The two never read go first; a1, read last time, goes last and keeps its numbers.
+    expect(asked[1]).toEqual(["a2", "a3", "a1"]);
+    expect(second.file.targets.a?.posts).toEqual([
+      { channel: "linkedin", postId: "a2", likes: 5, readAt: later.toISOString() },
+      { channel: "x", postId: "a1", likes: 5, readAt: NOW.toISOString() },
+    ]);
   });
 
   it("never hands engagement.json to a target", async () => {

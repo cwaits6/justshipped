@@ -127,6 +127,7 @@ describe("justshipped engagement", () => {
               impressions: 420,
               likes: 17,
               reposts: 1,
+              readAt: NOW.toISOString(),
               replies: 3,
             },
           ],

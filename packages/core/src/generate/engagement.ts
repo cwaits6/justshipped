@@ -6,7 +6,14 @@
 import type { Dirent } from "node:fs";
 import { readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import type { Config, Ctx, PostMetrics, PostRef, TargetPlugin } from "@justshipped/sdk";
+import {
+  type Config,
+  type Ctx,
+  type PostMetrics,
+  type PostRef,
+  partlyRead,
+  type TargetPlugin,
+} from "@justshipped/sdk";
 import { readBundle, safeJoin } from "../bundle";
 import { looksLikeSecret } from "../bundle/secrets";
 import { ConfigError } from "../config";
@@ -34,6 +41,8 @@ export interface EngagementPost {
   postId: string;
   url?: string;
   at?: string;
+  /** When these numbers were read: a refresh asks first about the posts read longest ago. */
+  readAt?: string;
   impressions?: number;
   likes?: number;
   reposts?: number;
@@ -112,6 +121,8 @@ export function cleanPost(value: unknown): EngagementPost | undefined {
   if (url !== undefined) post.url = url;
   const at = instant(value.at);
   if (at !== undefined) post.at = at;
+  const readAt = instant(value.readAt);
+  if (readAt !== undefined) post.readAt = readAt;
   for (const key of METRIC_KEYS) {
     const number = count(value[key]);
     if (number !== undefined) post[key] = number;
@@ -221,6 +232,8 @@ export interface EngagementOutcome {
   posts?: EngagementPost[];
   /** Why it was not read, in plain words. */
   skipped?: string;
+  /** Set when it read some posts and then stopped (`PartlyReadError`): why. */
+  partly?: string;
 }
 
 /**
@@ -246,6 +259,8 @@ export async function refreshEngagement(
   let capped = 0;
   const outcomes: EngagementOutcome[] = [];
   const read: EngagementTargets = {};
+  const earlier = await readEngagement(dir).catch(() => undefined);
+  const now = options.now().toISOString();
   for (const id of wanted) {
     const entry = entries.get(id);
     if (entry === undefined) {
@@ -261,10 +276,20 @@ export async function refreshEngagement(
     });
     const { plugin } = resolved;
     const recorded = Object.hasOwn(published, id) ? (published[id]?.ids ?? {}) : {};
-    const all: PostRef[] = Object.entries(recorded).map(([channel, postId]) => ({
-      channel,
-      postId,
-    }));
+    const before = Object.hasOwn(earlier?.targets ?? {}, id) ? earlier?.targets[id] : undefined;
+    const lastRead = new Map(
+      (before?.posts ?? []).map((post) => [
+        `${post.channel}\n${post.postId}`,
+        post.readAt ?? before?.readAt ?? "",
+      ]),
+    );
+    const key = (post: PostRef) => `${post.channel}\n${post.postId}`;
+    // The posts read longest ago (or never) first, so a capped or cut-short refresh moves on.
+    const all: PostRef[] = Object.entries(recorded)
+      .map(([channel, postId]) => ({ channel, postId }))
+      .map((post, index) => ({ post, index, at: lastRead.get(key(post)) ?? "" }))
+      .sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : a.index - b.index))
+      .map((entry) => entry.post);
     const outcome: EngagementOutcome = { id, plugin: plugin.id, asked: 0 };
     outcomes.push(outcome);
     if (typeof plugin.metrics !== "function") {
@@ -292,28 +317,44 @@ export async function refreshEngagement(
       );
     }
     outcome.asked = posts.length;
+    let answer: unknown;
     try {
-      const answer = await plugin.metrics(ctx, { posts }, parsed.data);
-      const own = ownPosts(answer, posts);
-      outcome.posts = own;
-      read[id] = { readAt: options.now().toISOString(), posts: own };
+      answer = await plugin.metrics(ctx, { posts }, parsed.data);
     } catch (error) {
       if (ctx.signal.aborted) throw error;
       const reason = error instanceof Error ? error.message : String(error);
       // The plugin's message names a status and an env var; one shaped like a key is not shown.
-      outcome.skipped = looksLikeSecret(reason) ? "it failed" : `it failed: ${reason}`;
-      ctx.logger.warn(`Target "${id}": engagement not read; ${outcome.skipped}`);
+      const shown = looksLikeSecret(reason) ? "" : `: ${reason}`;
+      answer = partlyRead(error);
+      if (answer === undefined) {
+        outcome.skipped = `it failed${shown}`;
+        ctx.logger.warn(`Target "${id}": engagement not read; ${outcome.skipped}`);
+        continue;
+      }
+      outcome.partly = `it stopped${shown}`;
     }
+    const fresh = ownPosts(answer, posts).map((post) => ({ ...post, readAt: now }));
+    outcome.posts = fresh;
+    if (outcome.partly !== undefined) {
+      ctx.logger.warn(
+        `Target "${id}": read ${fresh.length} of ${posts.length} post(s), then ${outcome.partly}. The rest are asked about first on the next refresh.`,
+      );
+    }
+    // A post not answered this time keeps the numbers it had, while it is still recorded.
+    const answered = new Set(fresh.map(key));
+    const kept = (before?.posts ?? []).filter(
+      (post) => !answered.has(key(post)) && recorded[post.channel] === post.postId,
+    );
+    read[id] = { readAt: now, posts: [...fresh, ...kept] };
   }
   if (capped > 0) {
     ctx.logger.warn(
       `${capped} post(s) were not asked about: a refresh reads at most ${options.maxPosts ?? MAX_ENGAGEMENT_POSTS}.`,
     );
   }
-  const earlier = await readEngagement(dir).catch(() => undefined);
   const file: EngagementFile = {
     schemaVersion: 1,
-    readAt: options.now().toISOString(),
+    readAt: now,
     targets: { ...earlier?.targets, ...read },
   };
   // Only targets that still have posts recorded are kept.
