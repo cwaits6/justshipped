@@ -16,9 +16,9 @@
     },
     "packages/cli": {
       "name": "justshipped",
-      "version": "0.0.0",
+      "version": "0.1.0",
       "bin": {
-        "justshipped": "./dist/justshipped.js",
+        "justshipped": "dist/justshipped.js",
       },
       "devDependencies": {
         "@hono/node-server": "2.1.11",
@@ -33,6 +33,7 @@
         "@justshipped/plugin-source-github": "workspace:*",
         "@justshipped/plugin-source-gitlab": "workspace:*",
         "@justshipped/plugin-source-linear": "workspace:*",
+        "@justshipped/plugin-target-app-store": "workspace:*",
         "@justshipped/plugin-target-buffer": "workspace:*",
         "@justshipped/plugin-target-folder": "workspace:*",
         "@justshipped/plugin-target-gitea-release": "workspace:*",
@@ -54,7 +55,7 @@
     },
     "packages/core": {
       "name": "@justshipped/core",
-      "version": "0.0.0",
+      "version": "0.1.0",
       "dependencies": {
         "@justshipped/sdk": "workspace:*",
         "fflate": "0.8.3",
@@ -77,7 +78,7 @@
     },
     "packages/sdk": {
       "name": "@justshipped/sdk",
-      "version": "0.0.0",
+      "version": "0.1.0",
       "dependencies": {
         "zod": "4.6.7",
       },
@@ -232,6 +233,15 @@
       "name": "@justshipped/plugin-source-linear",
       "version": "0.0.0",
       "dependencies": {
+        "@justshipped/sdk": "workspace:*",
+        "zod": "4.6.7",
+      },
+    },
+    "plugins/target-app-store": {
+      "name": "@justshipped/plugin-target-app-store",
+      "version": "0.0.0",
+      "dependencies": {
+        "@justshipped/core": "workspace:*",
         "@justshipped/sdk": "workspace:*",
         "zod": "4.6.7",
       },
@@ -415,6 +425,8 @@
     "@justshipped/plugin-source-gitlab": ["@justshipped/plugin-source-gitlab@workspace:plugins/source-gitlab"],
 
     "@justshipped/plugin-source-linear": ["@justshipped/plugin-source-linear@workspace:plugins/source-linear"],
+
+    "@justshipped/plugin-target-app-store": ["@justshipped/plugin-target-app-store@workspace:plugins/target-app-store"],
 
     "@justshipped/plugin-target-buffer": ["@justshipped/plugin-target-buffer@workspace:plugins/target-buffer"],
 

@@ -32,6 +32,8 @@ A person reviews everything before it goes public. A scheduler target (Buffer, M
 
 A shared contract test discovers every scheduler plugin in the repository and fails if any request one sends could publish or schedule. A new scheduler is under that test without being added to a list.
 
+The [`app-store`](#app-store) target is held to the same rule: it only sets text on a version nobody has submitted yet. Its own contract test fails on any request to a submission, review or release endpoint, and on any write but the What's New text.
+
 ## Re-runs
 
 After a publish, `published.json` in the bundle records what each target made:
@@ -172,6 +174,37 @@ targets:
     path: ../pebble-site/releases/latest
   - plugin: zip
     path: dist
+```
+
+## `app-store`
+
+Puts the bundle's App Store text (`store/app-store.txt`) into App Store Connect as the "What's New" text of the version you are preparing. A person submits the version for review in App Store Connect; this target never does.
+
+It finds the app's version whose version string is the bundle's version (or its `version_map` entry) on `platform`. Only a version that has not been submitted is edited: `PREPARE_FOR_SUBMISSION`, `DEVELOPER_REJECTED`, `REJECTED`, `METADATA_REJECTED` or `INVALID_BINARY`. It reads that version's localizations and sets `whatsNew` on the one for `locale`, and on nothing else. When the text there already matches, nothing is written, so a re-run changes nothing.
+
+It never creates a version, submits for review, releases, or changes any other field (description, keywords, builds, pricing, screenshots). When there is no such version, or it is waiting for or in review, `--plan` says so and `publish` stops with that message: create the version in App Store Connect first. The very first version of an app has no What's New, and App Store Connect refuses it.
+
+| Setting | Default | What |
+| --- | --- | --- |
+| `app_id` | (required) | The app's Apple ID, the number in its App Store Connect address |
+| `platform` | `IOS` | `IOS`, `MAC_OS`, `TV_OS` or `VISION_OS` |
+| `locale` | `en-US` | The App Store localization the text is written to |
+| `version_map` | | Bundle version to App Store version string, when the two differ |
+| `key_id_env` | `ASC_KEY_ID` | Env var holding the API key's id |
+| `issuer_id_env` | `ASC_ISSUER_ID` | Env var holding the team's issuer id |
+| `private_key_env` | `ASC_PRIVATE_KEY` | Env var holding the contents of the key's `.p8` file. Line breaks written as `\n` are read as line breaks |
+
+Make a team API key in App Store Connect (Users and Access, Integrations) with the App Manager role. Each run signs a short-lived token (ES256, 10 minutes) with it; the key and the token are never logged, written, or put in an error. Requests go only to `https://api.appstoreconnect.apple.com`.
+
+The text is the bundle's one App Store text, written to one locale. Text per language comes with localized bundles: until then, set `locale` to the language the bundle is written in. The App Store takes at most 4000 characters, the limit the store output is written within.
+
+This target was built against Apple's published API reference and recorded responses. It has not yet been run against the live App Store Connect API.
+
+```yaml
+targets:
+  - plugin: app-store
+    app_id: "1234567890"
+    locale: en-US
 ```
 
 ## Schedulers

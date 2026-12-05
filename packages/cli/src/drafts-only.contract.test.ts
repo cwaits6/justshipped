@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
+import { Buffer } from "node:buffer";
 import { readdirSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -11,7 +12,8 @@ import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest
 /**
  * The drafts-only contract. Scheduler targets are found by reading `plugins/`, so a new one
  * is held to it without being listed here: every target is a scheduler unless it is named
- * below, and a scheduler with no recorded service fails the suite.
+ * below, and a scheduler with no recorded service fails the suite. A store target, which
+ * edits a store version a person then submits, is held to its own recorded service instead.
  */
 const PLUGINS = fileURLToPath(new URL("../../../plugins/", import.meta.url));
 const NOT_SCHEDULERS = new Set([
@@ -261,8 +263,90 @@ async function discoverTargets(): Promise<TargetPlugin[]> {
   return [...byId.values()];
 }
 
+/**
+ * Store targets: each may only edit text on a version a person has not submitted. Any request
+ * to a submission, review or release endpoint, any write but the listed ones, and any body key
+ * but the listed ones fails.
+ */
+interface StoreService {
+  settings: Record<string, unknown>;
+  origin: string;
+  /** Every write the target may send, as `METHOD /path`. */
+  writes: RegExp[];
+  /** Every key a write's body may hold. Any other key fails, compared exactly. */
+  allowed: string[];
+  respond: (sent: Sent) => unknown;
+}
+
+const ASC_VERSION = "4b1c5e2a-7f3d-4a8e-9c61-2d0f8e7b3a10";
+const ASC_LOCALIZATION = "0f6a1b2c-8d4e-4c3b-a9f7-5e1d2c3b4a55";
+const STORE_SERVICES: Record<string, StoreService> = {
+  "app-store": {
+    settings: { app_id: "1234567890" },
+    origin: "https://api.appstoreconnect.apple.com",
+    writes: [/^PATCH \/v1\/appStoreVersionLocalizations\/[\w-]+$/],
+    allowed: ["data", "type", "id", "attributes", "whatsNew"],
+    respond(sent) {
+      const path = sent.url.pathname;
+      if (path.endsWith("/appStoreVersions")) {
+        return {
+          data: [
+            {
+              id: ASC_VERSION,
+              attributes: {
+                platform: "IOS",
+                versionString: "1.2.0",
+                appVersionState: "PREPARE_FOR_SUBMISSION",
+              },
+            },
+          ],
+        };
+      }
+      if (path.endsWith("/appStoreVersionLocalizations")) {
+        return {
+          data: [{ id: ASC_LOCALIZATION, attributes: { locale: "en-US", whatsNew: null } }],
+        };
+      }
+      return { data: { id: ASC_LOCALIZATION } };
+    },
+  },
+};
+/** A path that submits, reviews or releases: never sent, not even as a read. */
+const SUBMITS = /submission|review|release/i;
+
+function storeViolations(service: StoreService, requests: readonly Sent[]): string[] {
+  const found: string[] = [];
+  const allowed = new Set(service.allowed);
+  const scan = (value: unknown, where: string): void => {
+    if (Array.isArray(value)) {
+      for (const entry of value) scan(entry, where);
+    } else if (typeof value === "object" && value !== null) {
+      for (const [key, entry] of Object.entries(value)) {
+        if (!allowed.has(key)) found.push(`${where}: the key ${key}, which is not listed`);
+        scan(entry, where);
+      }
+    }
+  };
+  for (const sent of requests) {
+    const name = `${sent.method} ${sent.url.pathname}`;
+    if (sent.url.origin !== service.origin) found.push(`${name}: sent to ${sent.url.origin}`);
+    if (SUBMITS.test(sent.url.pathname)) found.push(`${name}: a submission or review endpoint`);
+    if (sent.method === "GET") continue;
+    if (!service.writes.some((write) => write.test(name))) {
+      found.push(`${name}: not an allowed write`);
+    }
+    if ([...sent.url.searchParams.keys()].length > 0) found.push(`${name}: a write with a query`);
+    if (sent.body === undefined) found.push(`${name}: a write with no JSON body`);
+    scan(sent.body, name);
+  }
+  return found;
+}
+
 const targets = await discoverTargets();
-const schedulers = targets.filter((target) => !NOT_SCHEDULERS.has(target.id));
+const storeTargets = targets.filter((target) => Object.hasOwn(STORE_SERVICES, target.id));
+const schedulers = targets.filter(
+  (target) => !NOT_SCHEDULERS.has(target.id) && !Object.hasOwn(STORE_SERVICES, target.id),
+);
 
 const bundle: ReleaseBundle = {
   schemaVersion: 1,
@@ -446,5 +530,126 @@ describe("the drafts-only contract", () => {
         sent("POST", "https://api.buffer.com", { query: "", variables: { input: { text: "x" } } }),
       ]),
     ).not.toEqual([]);
+  });
+});
+
+describe("the store-version contract", () => {
+  let storeDir: string;
+  let env: Record<string, string>;
+  beforeAll(async () => {
+    storeDir = await mkdtemp(join(tmpdir(), "justshipped-store-only-"));
+    await writeBundle(
+      storeDir,
+      {
+        ...bundle,
+        outputs: { ...bundle.outputs, store: { appStore: { path: "store/app-store.txt" } } },
+      },
+      {
+        "changelog.md": "## New\n\n- Streak reminders\n",
+        "social/x.md": "Pebble 1.2.0\n",
+        "social/bluesky.md": "Pebble 1.2.0\n",
+        "store/app-store.txt": "Streak reminders nudge you before a streak ends.\n",
+      },
+    );
+    // A throwaway key made for this run: no real key is ever needed.
+    const pair = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, [
+      "sign",
+    ]);
+    const der = new Uint8Array(await crypto.subtle.exportKey("pkcs8", pair.privateKey));
+    const pem = `-----BEGIN PRIVATE KEY-----\n${Buffer.from(der).toString("base64")}\n-----END PRIVATE KEY-----`;
+    env = { ASC_KEY_ID: "PEBBLEKEY1", ASC_ISSUER_ID: "pebble-issuer", ASC_PRIVATE_KEY: pem };
+  });
+  afterAll(async () => {
+    await rm(storeDir, { recursive: true, force: true });
+  });
+
+  function storeRecord(service: StoreService) {
+    const requests: Sent[] = [];
+    const fetch = (async (input: string | URL | Request, init?: RequestInit) => {
+      const request = new Request(input, init);
+      let body: unknown;
+      try {
+        body = JSON.parse(await request.text());
+      } catch {
+        body = undefined;
+      }
+      const sent: Sent = { method: request.method.toUpperCase(), url: new URL(request.url), body };
+      requests.push(sent);
+      return Response.json(service.respond(sent));
+    }) as typeof globalThis.fetch;
+    const ctx: Ctx = {
+      cwd: storeDir,
+      fetch,
+      env: (name) => env[name],
+      signal: new AbortController().signal,
+      logger: { debug() {}, info() {}, warn() {}, error() {} },
+    };
+    return { ctx, requests };
+  }
+
+  it("finds the app-store target, and each store target has a recorded service", () => {
+    expect(storeTargets.map((target) => target.id)).toEqual(Object.keys(STORE_SERVICES));
+  });
+
+  describe.each(storeTargets.map((target) => [target.id, target] as const))("%s", (id, target) => {
+    const service = STORE_SERVICES[id] as StoreService;
+
+    it("says it leaves its edit on an unsubmitted version", () => {
+      expect(target.capabilities.drafts).toBe(true);
+    });
+
+    it("plans with reads only", async () => {
+      const { ctx, requests } = storeRecord(service);
+      await target.plan(ctx, { dir: storeDir }, target.settings.parse(service.settings));
+      expect(requests.length).toBeGreaterThan(0);
+      expect(requests.every((sent) => sent.method === "GET")).toBe(true);
+      expect(storeViolations(service, requests)).toEqual([]);
+    });
+
+    it("edits only the listed text, with no submission, review or release request", async () => {
+      const { ctx, requests } = storeRecord(service);
+      await target.publish(ctx, { dir: storeDir }, target.settings.parse(service.settings));
+      expect(requests.some((sent) => sent.method !== "GET")).toBe(true);
+      expect(storeViolations(service, requests)).toEqual([]);
+    });
+  });
+
+  it("fails a request that submits, reviews, releases or changes another field", () => {
+    const service = STORE_SERVICES["app-store"] as StoreService;
+    const api = "https://api.appstoreconnect.apple.com";
+    const sent = (method: string, path: string, body: unknown): Sent => ({
+      method,
+      url: new URL(path, api),
+      body,
+    });
+    const whatsNew = {
+      data: {
+        type: "appStoreVersionLocalizations",
+        id: ASC_LOCALIZATION,
+        attributes: { whatsNew: "Pebble 1.2.0" },
+      },
+    };
+    const patch = `/v1/appStoreVersionLocalizations/${ASC_LOCALIZATION}`;
+    expect(storeViolations(service, [sent("PATCH", patch, whatsNew)])).toEqual([]);
+    for (const bad of [
+      sent("POST", "/v1/reviewSubmissions", { data: { type: "reviewSubmissions" } }),
+      sent("POST", "/v1/reviewSubmissionItems", { data: { type: "reviewSubmissionItems" } }),
+      sent("PATCH", "/v1/reviewSubmissions/r1", { data: { attributes: { submitted: true } } }),
+      sent("POST", "/v1/appStoreVersionSubmissions", { data: {} }),
+      sent("POST", "/v1/appStoreVersionReleaseRequests", { data: {} }),
+      sent("GET", "/v1/appStoreVersions/v1/appStoreVersionSubmission", undefined),
+      sent("POST", "/v1/appStoreVersions", { data: { type: "appStoreVersions" } }),
+      sent("PATCH", `/v1/appStoreVersions/${ASC_VERSION}`, {
+        data: { attributes: { releaseType: "AFTER_APPROVAL" } },
+      }),
+      sent("PATCH", patch, {
+        data: { ...whatsNew.data, attributes: { whatsNew: "x", description: "y" } },
+      }),
+      sent("PATCH", `${patch}?submit=1`, whatsNew),
+      sent("DELETE", patch, undefined),
+      { ...sent("PATCH", patch, whatsNew), url: new URL(`https://pebble.example.com${patch}`) },
+    ]) {
+      expect(storeViolations(service, [bad])).not.toEqual([]);
+    }
   });
 });

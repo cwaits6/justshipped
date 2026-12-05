@@ -1,0 +1,18 @@
+{
+  "data": [
+    {
+      "type": "appStoreVersions",
+      "id": "4b1c5e2a-7f3d-4a8e-9c61-2d0f8e7b3a10",
+      "attributes": {
+        "platform": "IOS",
+        "versionString": "1.2.0",
+        "appStoreState": "WAITING_FOR_REVIEW",
+        "appVersionState": "WAITING_FOR_REVIEW"
+      }
+    }
+  ],
+  "links": {
+    "self": "https://api.appstoreconnect.apple.com/v1/apps/1234567890/appStoreVersions?filter%5Bplatform%5D=IOS&filter%5BversionString%5D=1.2.0"
+  },
+  "meta": { "paging": { "total": 1, "limit": 10 } }
+}

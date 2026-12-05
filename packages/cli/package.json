@@ -44,6 +44,7 @@
     "@justshipped/plugin-source-github": "workspace:*",
     "@justshipped/plugin-source-gitlab": "workspace:*",
     "@justshipped/plugin-source-linear": "workspace:*",
+    "@justshipped/plugin-target-app-store": "workspace:*",
     "@justshipped/plugin-target-buffer": "workspace:*",
     "@justshipped/plugin-target-folder": "workspace:*",
     "@justshipped/plugin-target-gitea-release": "workspace:*",
