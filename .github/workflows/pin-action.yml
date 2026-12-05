@@ -1,11 +1,20 @@
 # Pins every `uses: cwaits6/justshipped@...` in the docs and example workflows to the commit of
-# the release just published, with the version as a comment, and opens a pull request for it.
-# The GitHub App token lets that pull request run CI like any other.
+# the release just published, with the version as a comment, and commits it straight to main:
+# a generated change, like a lockfile, so no pull request. The pin script's tests and lint run
+# first. The GitHub App token lets the push run CI on main like any other.
+#
+# To pin a release that already exists: gh workflow run pin-action.yml -f tag=1.2.3
 name: Pin the action in the docs
 
 on:
   release:
     types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag to pin to, such as 1.2.3
+        required: true
+        type: string
 
 permissions: {}
 
@@ -16,7 +25,7 @@ concurrency:
 jobs:
   pin:
     name: Pin
-    if: ${{ !github.event.release.prerelease }}
+    if: ${{ github.event_name == 'workflow_dispatch' || !github.event.release.prerelease }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -34,10 +43,10 @@ jobs:
         with:
           bun-version: 1.4.4
       - run: bun install --frozen-lockfile
-      - name: Pin and open a pull request
+      - name: Pin
+        id: pin
         env:
-          TAG: ${{ github.event.release.tag_name }}
-          GH_TOKEN: ${{ steps.token.outputs.token }}
+          TAG: ${{ github.event.release.tag_name || inputs.tag }}
         run: |
           version="${TAG#v}"
           case "$version" in
@@ -48,19 +57,30 @@ jobs:
           (cd packages/cli && bun run gen:assets)
           if git diff --quiet; then
             echo "Already pinned to $version."
-            exit 0
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+            echo "version=$version" >> "$GITHUB_OUTPUT"
           fi
-          branch="docs/pin-action-$version"
+      - name: Check the pinned files
+        if: steps.pin.outputs.changed == 'true'
+        run: |
+          bun run lint
+          bunx vitest run scripts/pin-action.test.ts
+      - name: Commit to main
+        if: steps.pin.outputs.changed == 'true'
+        env:
+          VERSION: ${{ steps.pin.outputs.version }}
+        run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git switch -c "$branch"
-          git commit -am "docs: pin the action to $version"
-          # The branch is this workflow's own: a re-run replaces it, and an open PR picks it up.
-          git push --force origin "$branch"
-          if [ -n "$(gh pr list --head "$branch" --state open --json number --jq '.[].number')" ]; then
-            echo "The pull request for $branch is already open; its branch was updated."
-            exit 0
-          fi
-          gh pr create --base main --head "$branch" \
-            --title "docs: pin the action to $version" \
-            --body "Points every \`uses: cwaits6/justshipped@...\` in the docs, examples and \`init\` templates at the $version release commit (\`$sha\`). Opened by the pin-action workflow."
+          git commit -am "docs: pin the action to $VERSION"
+          # Main may have moved since the checkout: rebase onto it and try again. Never a force push.
+          for attempt in 1 2 3; do
+            if git push origin HEAD:main; then exit 0; fi
+            echo "main moved; rebasing (attempt $attempt)."
+            git fetch origin main
+            git rebase origin/main
+          done
+          echo "Could not push to main after 3 attempts." >&2
+          exit 1
