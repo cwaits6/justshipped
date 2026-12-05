@@ -1,14 +1,11 @@
 {
-  "template": "release-summary",
+  "template": "feature-card",
   "fields": {
-    "title": "Let your coding agent prepare your release",
-    "summary": "Claude Code, Codex or Cursor can generate and preview a release on your machine. Publishing stays with you.",
+    "title": "Learn your voice from your edits",
+    "summary": "Keep a short voice profile that captures how you write. Write it yourself or learn it from past edits.",
     "version": "0.1.1",
     "app": "Just Shipped",
-    "item1": "Local MCP server for coding agents",
-    "item2": "Set What's New on the App Store version",
-    "item3": "Picture backdrops now travel on the bundle branch",
-    "variant": "spotlight",
+    "variant": "poster",
     "emphasis": "bold"
   },
   "width": 1200,
@@ -17,46 +14,43 @@
   "variation": 0,
   "variations": [
     {
-      "template": "release-summary",
+      "template": "feature-card",
       "fields": {
-        "title": "Let your coding agent prepare your release",
-        "summary": "Claude Code, Codex or Cursor can generate and preview a release on your machine. Publishing stays with you.",
+        "title": "Learn your voice from your edits",
+        "summary": "Keep a short voice profile that captures how you write. Write it yourself or learn it from past edits.",
         "version": "0.1.1",
         "app": "Just Shipped",
-        "item1": "Local MCP server for coding agents",
-        "item2": "Set What's New on the App Store version",
-        "item3": "Picture backdrops now travel on the bundle branch",
-        "variant": "spotlight",
+        "variant": "poster",
         "emphasis": "bold"
       },
-      "itemId": "item:pr:github:137"
+      "itemId": "item:pr:github:139"
     },
     {
       "template": "feature-card",
       "fields": {
-        "title": "Set What's New on your App Store version",
-        "summary": "Your release text goes into the version you're preparing. Nothing is submitted for review.",
+        "title": "Let coding agents drive Just Shipped",
+        "summary": "The new justshipped mcp command lets your agent generate and edit. Publishing stays with you.",
         "version": "0.1.1",
         "app": "Just Shipped",
         "variant": "minimal",
         "emphasis": "quiet"
       },
-      "itemId": "item:pr:github:138"
+      "itemId": "item:pr:github:137"
     },
     {
       "template": "release-summary",
       "fields": {
-        "title": "Regenerate all now remakes your images too",
-        "summary": "It asks before it starts and keeps your own edits.",
+        "title": "Just Shipped 0.1.1",
+        "summary": "Learn your voice from your edits, an MCP server for agents, and What's New for the App Store.",
         "version": "0.1.1",
         "app": "Just Shipped",
-        "item1": "Regenerate all now remakes images too",
-        "item2": "Local MCP server for coding agents",
-        "item3": "Set What's New on the App Store version",
+        "item1": "Learn your voice from your edits",
+        "item2": "New justshipped mcp server for coding agents",
+        "item3": "Set What's New on the editable App Store version",
         "variant": "list",
         "emphasis": "bold"
       },
-      "itemId": "item:pr:github:135"
+      "itemId": "item:pr:github:139"
     }
   ]
 }

@@ -8,9 +8,9 @@
   ],
   "range": {
     "from": "0.1.0",
-    "to": "49cf02159978822791428b610b27990b2d66e0e9"
+    "to": "d6045efb09ec12836105de8633b9b9ab68f8abb1"
   },
-  "generatedAt": "2026-12-05T06:28:40.915Z",
+  "generatedAt": "2026-12-05T06:46:25.968Z",
   "generator": {
     "name": "justshipped",
     "version": "0.2.0"
@@ -20,13 +20,13 @@
     "classify": "claude-haiku-5-5",
     "write": "claude-sonnet-5-5",
     "tokens": {
-      "input": 45187,
-      "output": 6642
+      "input": 61443,
+      "output": 7076
     }
   },
   "changes": [
     {
-      "id": "commit:c67d365c63926028d0dc2370a947d5615065da36",
+      "id": "commit:26489d723da448734ea9c48c3a36e11a0128b5c5",
       "source": "git",
       "title": "chore: release 0.2.0",
       "labels": [],
@@ -57,6 +57,89 @@
         "embargoed": false,
         "excluded": false
       },
+      "folded": false
+    },
+    {
+      "id": "pr:github:139",
+      "source": "github",
+      "title": "feat(core): learn the owner's voice from their edits",
+      "body": "Closes #108\n\n<!-- kody-pr-summary:start -->\n## Summary\n\nAdds a **voice profile**: a short Markdown file of notes on how the owner writes. It can be written by hand or learned from the edits the owner made to past release notes. When a model writes, the profile is added to its prompts. Nothing is learned or saved without the owner asking.\n\n## What changes\n\n### Voice profile file\n- New config key `voice.profile`. It defaults to `justshipped.voice.md` beside the config file, or at the repo root when the config is outside the repo.\n- The profile is read only when a model will write. It goes into these prompts:\n  - every writing prompt\n  - the art-direction (image design) prompt\n  - the studio's one-output and one-block rewrites\n- It is placed after the voice settings, outside the untrusted data blocks, between `--- voice profile ---` markers. Where the profile and the voice settings disagree, the prompt tells the model the voice settings win.\n- With no file, prompts are unchanged.\n- The profile is checked on every read and before every write:\n  - at most 4 KB\n  - no credential-shaped text\n  - no links\n  - no `<data` markup\n  - the path must be relative, inside the repo, and not through a symlink\n- A profile that fails a check is not used, and one warning is shown.\n- Saving writes atomically, through a temp file and a rename.\n\n### Recording before/after pairs\n- Text overrides in `release.json` gain two optional fields:\n  - `generated`: the text the tool wrote that the edit replaced.\n  - `by: \"model\"`: marks a rewrite the studio's model made on request. These are never learned from.\n- How `generated` gets filled in:\n  - **Studio save:** records the replaced text right away, if the file still matched its generated hash.\n  - **Later edits:** `detectEdits` carries `generated` forward to a newer edit of the same file.\n  - **Edits made elsewhere:** `generate` fills in a missing `generated` with that run's text for the file. This applies only to Markdown and `.txt` files outside `images/`.\n- Existing tests are updated to expect `generated`, or `by: \"model\"`, on overrides.\n\n### Learning\n- New core API: `collectEditPairs`, `learnVoice`, `renderVoiceProfile`, `proposeVoiceProfile`, plus read and write helpers.\n- Learning reads this app's bundles under `bundle_dir`. `--since <version>` limits it to bundles made since that version.\n- These pairs are withheld:\n  - pairs that repeat a security or embargoed change's title or link\n  - pairs that hold a credential\n  - the model's own rewrites\n- Each side of a pair is capped at 3000 characters, and all pairs together at 24000, newest bundle first.\n- Learning makes one call on the write model, counted against `model.max_tokens`. The pairs and the current profile are sent in data blocks.\n- The model replies with five required lists: tone, words to use, words to avoid, length, structure. The core renders them to Markdown. It strips control characters, drops notes that are links, credentials or too long, and trims the result to the 4 KB cap.\n\n### CLI\n- New command `justshipped voice learn [--since <version>] [--write] [--no-ai] [--config]`.\n  - It prints the proposal to stdout and a summary to stderr: edits used, left out and withheld, and tokens.\n  - It saves only with `--write`.\n  - With `--no-ai` or no model configured, it says so and exits 0 without doing anything.\n  - An unknown subcommand, or a `--since` with no matching bundle, exits 1.\n\n### Studio\n- New server routes:\n  - `GET /api/voice`: shows the current profile, or only why it is refused.\n  - `POST /api/voice/learn`: returns a proposal and saves nothing; returns 409 when no model is set up.\n  - `PUT /api/voice`: saves after the same checks; returns 400 on a refused profile.\n- Studio model rewrites now include the profile and are saved with `by: \"model\"`.\n- Settings → Voice gets a **Your voice profile** panel with these controls:\n  - an editable text box\n  - **Learn from my edits**, which shows the proposal as a +/− line diff against the current profile\n  - **Save this profile**, **Edit before saving** and **Not now**\n  - a separate **Save profile** button\n\n### Docs\n- README, `config.md`, `decisions.md`, `security.md` and `studio.md` describe the profile, the learn command, what is sent to the model, and that `overrides[].generated` now travels with `release.json`.\n\n## Known issue from review\n\n- **[medium]** `packages/core/src/bundle/bundle.ts:320`: when a person edits text that the studio's model rewrote, the new override drops the model's `generated` text. As a result, the model's text can end up being learned from as part of the owner's voice.\n<!-- kody-pr-summary:end -->",
+      "url": "https://github.com/cwaits6/justshipped/pull/139",
+      "labels": [],
+      "paths": [
+        "README.md",
+        "docs/config.md",
+        "docs/decisions.md",
+        "docs/security.md",
+        "docs/studio.md",
+        "packages/cli/src/generate.test.ts",
+        "packages/cli/src/run.ts",
+        "packages/cli/src/studio.test.ts",
+        "packages/cli/src/voice.test.ts",
+        "packages/cli/src/voice.ts",
+        "packages/core/src/ai/art.test.ts",
+        "packages/core/src/ai/art.ts",
+        "packages/core/src/bundle/bundle.ts",
+        "packages/core/src/bundle/generated-text.test.ts",
+        "packages/core/src/bundle/index.ts",
+        "packages/core/src/generate/pipeline.ts",
+        "packages/core/src/generate/visuals.ts",
+        "packages/core/src/index.ts",
+        "packages/core/src/voice/index.ts",
+        "packages/core/src/voice/learn.test.ts",
+        "packages/core/src/voice/learn.ts",
+        "packages/core/src/voice/profile.test.ts",
+        "packages/core/src/voice/profile.ts",
+        "packages/core/src/voice/propose.ts",
+        "packages/core/src/write/prompts.ts",
+        "packages/core/src/write/write.test.ts",
+        "packages/core/src/write/write.ts",
+        "packages/sdk/schemas/config.schema.json",
+        "packages/sdk/schemas/release.schema.json",
+        "packages/sdk/schemas/webhook-payload.schema.json",
+        "packages/sdk/src/schemas/config.ts",
+        "packages/sdk/src/schemas/release.ts",
+        "packages/studio-server/src/app.ts",
+        "packages/studio-server/src/bundles.test.ts",
+        "packages/studio-server/src/bundles.ts",
+        "packages/studio-server/src/config.ts",
+        "packages/studio-server/src/regenerate.test.ts",
+        "packages/studio-server/src/regenerate.ts",
+        "packages/studio-server/src/survives-rerun.test.ts",
+        "packages/studio-server/src/voice.test.ts",
+        "packages/studio-server/src/voice.ts",
+        "packages/studio-ui/src/App.test.tsx",
+        "packages/studio-ui/src/api.ts",
+        "packages/studio-ui/src/app.css",
+        "packages/studio-ui/src/settings/Settings.test.tsx",
+        "packages/studio-ui/src/settings/Settings.tsx",
+        "packages/studio-ui/src/settings/VoiceProfile.test.tsx",
+        "packages/studio-ui/src/settings/VoiceProfile.tsx",
+        "packages/studio-ui/src/settings/lineDiff.ts"
+      ],
+      "author": "cwaits6",
+      "type": "feat",
+      "scope": "core",
+      "breaking": false,
+      "linked": [
+        "commit:d7c956e6b350766125efbb47aadad4ff95c6e4b5",
+        "issue:github:108"
+      ],
+      "hints": {
+        "prNumbers": [],
+        "ticketRefs": []
+      },
+      "classification": {
+        "audience": "public",
+        "kind": "new",
+        "importance": 5,
+        "decidedBy": "ai",
+        "reason": "Adds a voice profile that teaches the tool the owner's writing style, learned from past edits or written by hand, which is the headline of this release.",
+        "security": false,
+        "embargoed": false,
+        "excluded": false
+      },
+      "itemId": "item:pr:github:139",
       "folded": false
     },
     {
@@ -129,7 +212,7 @@
         "kind": "new",
         "importance": 5,
         "decidedBy": "ai",
-        "reason": "Adds a local MCP server so coding agents can drive Just Shipped, though agents still cannot publish.",
+        "reason": "Adds a local MCP server so coding agents can generate, edit and preview releases, though publishing stays a person's step, making it a headline feature.",
         "security": false,
         "embargoed": false,
         "excluded": false
@@ -185,7 +268,7 @@
         "kind": "new",
         "importance": 4,
         "decidedBy": "ai",
-        "reason": "Adds an App Store target that sets the What's New text on the editable App Store version for one locale.",
+        "reason": "Adds an App Store target that writes the What's New text to the editable version in App Store Connect without ever submitting it for review.",
         "security": false,
         "embargoed": false,
         "excluded": false
@@ -240,7 +323,7 @@
         "kind": "improved",
         "importance": 3,
         "decidedBy": "ai",
-        "reason": "The bundle branch now carries backdrop pictures, so ship and preview from the branch draw images with their backdrops.",
+        "reason": "Carries backdrop pictures on the bundle branch so previews and ships draw images with their backdrops.",
         "security": false,
         "embargoed": false,
         "excluded": false
@@ -287,7 +370,7 @@
         "kind": "improved",
         "importance": 3,
         "decidedBy": "ai",
-        "reason": "Regenerate all in the studio now redraws images as well as text, with a confirmation step before rewriting.",
+        "reason": "Regenerate all in the studio now redraws images as well as text, and asks for confirmation first.",
         "security": false,
         "embargoed": false,
         "excluded": false
@@ -369,9 +452,9 @@
       "classification": {
         "audience": "public",
         "kind": "fixed",
-        "importance": 2,
+        "importance": 3,
         "decidedBy": "ai",
-        "reason": "Contributors are now thanked once, and generic and security lines sit under the Fixed section instead of loose after the list.",
+        "reason": "Contributors are now thanked once instead of twice, and generic and security lines stay under the Fixed section.",
         "security": false,
         "embargoed": false,
         "excluded": false
@@ -513,9 +596,9 @@
       "classification": {
         "audience": "internal",
         "kind": "fixed",
-        "importance": 1,
+        "importance": 2,
         "decidedBy": "ai",
-        "reason": "The pin-action script now removes moving-reference comments above pinned action lines so they no longer go stale.",
+        "reason": "The pin-action script now removes stale moving-reference comments above the pinned uses line.",
         "security": false,
         "embargoed": false,
         "excluded": false
@@ -546,9 +629,9 @@
       "classification": {
         "audience": "public",
         "kind": "fixed",
-        "importance": 3,
+        "importance": 4,
         "decidedBy": "ai",
-        "reason": "The published npm package keeps its justshipped bin entry, so npx justshipped works again.",
+        "reason": "The published package keeps its justshipped bin entry, so npx justshipped works again after npm 11 publishing.",
         "security": false,
         "embargoed": false,
         "excluded": false
@@ -592,6 +675,89 @@
         "security": false,
         "embargoed": false,
         "excluded": false
+      },
+      "folded": false
+    },
+    {
+      "id": "commit:d7c956e6b350766125efbb47aadad4ff95c6e4b5",
+      "source": "git",
+      "title": "feat(core): learn the owner's voice from their edits (#139)",
+      "body": "Closes #108\n\n<!-- kody-pr-summary:start -->\n## Summary\n\nAdds a **voice profile**: a short Markdown file of notes on how the\nowner writes. It can be written by hand or learned from the edits the\nowner made to past release notes. When a model writes, the profile is\nadded to its prompts. Nothing is learned or saved without the owner\nasking.\n\n## What changes\n\n### Voice profile file\n- New config key `voice.profile`. It defaults to `justshipped.voice.md`\nbeside the config file, or at the repo root when the config is outside\nthe repo.\n- The profile is read only when a model will write. It goes into these\nprompts:\n  - every writing prompt\n  - the art-direction (image design) prompt\n  - the studio's one-output and one-block rewrites\n- It is placed after the voice settings, outside the untrusted data\nblocks, between `--- voice profile ---` markers. Where the profile and\nthe voice settings disagree, the prompt tells the model the voice\nsettings win.\n- With no file, prompts are unchanged.\n- The profile is checked on every read and before every write:\n  - at most 4 KB\n  - no credential-shaped text\n  - no links\n  - no `<data` markup\n- the path must be relative, inside the repo, and not through a symlink\n- A profile that fails a check is not used, and one warning is shown.\n- Saving writes atomically, through a temp file and a rename.\n\n### Recording before/after pairs\n- Text overrides in `release.json` gain two optional fields:\n  - `generated`: the text the tool wrote that the edit replaced.\n- `by: \"model\"`: marks a rewrite the studio's model made on request.\nThese are never learned from.\n- How `generated` gets filled in:\n- **Studio save:** records the replaced text right away, if the file\nstill matched its generated hash.\n- **Later edits:** `detectEdits` carries `generated` forward to a newer\nedit of the same file.\n- **Edits made elsewhere:** `generate` fills in a missing `generated`\nwith that run's text for the file. This applies only to Markdown and\n`.txt` files outside `images/`.\n- Existing tests are updated to expect `generated`, or `by: \"model\"`, on\noverrides.\n\n### Learning\n- New core API: `collectEditPairs`, `learnVoice`, `renderVoiceProfile`,\n`proposeVoiceProfile`, plus read and write helpers.\n- Learning reads this app's bundles under `bundle_dir`. `--since\n<version>` limits it to bundles made since that version.\n- These pairs are withheld:\n  - pairs that repeat a security or embargoed change's title or link\n  - pairs that hold a credential\n  - the model's own rewrites\n- Each side of a pair is capped at 3000 characters, and all pairs\ntogether at 24000, newest bundle first.\n- Learning makes one call on the write model, counted against\n`model.max_tokens`. The pairs and the current profile are sent in data\nblocks.\n- The model replies with five required lists: tone, words to use, words\nto avoid, length, structure. The core renders them to Markdown. It\nstrips control characters, drops notes that are links, credentials or\ntoo long, and trims the result to the 4 KB cap.\n\n### CLI\n- New command `justshipped voice learn [--since <version>] [--write]\n[--no-ai] [--config]`.\n- It prints the proposal to stdout and a summary to stderr: edits used,\nleft out and withheld, and tokens.\n  - It saves only with `--write`.\n- With `--no-ai` or no model configured, it says so and exits 0 without\ndoing anything.\n- An unknown subcommand, or a `--since` with no matching bundle, exits\n1.\n\n### Studio\n- New server routes:\n- `GET /api/voice`: shows the current profile, or only why it is\nrefused.\n- `POST /api/voice/learn`: returns a proposal and saves nothing; returns\n409 when no model is set up.\n- `PUT /api/voice`: saves after the same checks; returns 400 on a\nrefused profile.\n- Studio model rewrites now include the profile and are saved with `by:\n\"model\"`.\n- Settings → Voice gets a **Your voice profile** panel with these\ncontrols:\n  - an editable text box\n- **Learn from my edits**, which shows the proposal as a +/− line diff\nagainst the current profile\n  - **Save this profile**, **Edit before saving** and **Not now**\n  - a separate **Save profile** button\n\n### Docs\n- README, `config.md`, `decisions.md`, `security.md` and `studio.md`\ndescribe the profile, the learn command, what is sent to the model, and\nthat `overrides[].generated` now travels with `release.json`.\n\n## Known issue from review\n\n- **[medium]** `packages/core/src/bundle/bundle.ts:320`: when a person\nedits text that the studio's model rewrote, the new override drops the\nmodel's `generated` text. As a result, the model's text can end up being\nlearned from as part of the owner's voice.\n<!-- kody-pr-summary:end -->",
+      "labels": [],
+      "paths": [
+        "README.md",
+        "docs/config.md",
+        "docs/decisions.md",
+        "docs/security.md",
+        "docs/studio.md",
+        "packages/cli/src/generate.test.ts",
+        "packages/cli/src/run.ts",
+        "packages/cli/src/studio.test.ts",
+        "packages/cli/src/voice.test.ts",
+        "packages/cli/src/voice.ts",
+        "packages/core/src/ai/art.test.ts",
+        "packages/core/src/ai/art.ts",
+        "packages/core/src/bundle/bundle.ts",
+        "packages/core/src/bundle/generated-text.test.ts",
+        "packages/core/src/bundle/index.ts",
+        "packages/core/src/generate/pipeline.ts",
+        "packages/core/src/generate/visuals.ts",
+        "packages/core/src/index.ts",
+        "packages/core/src/voice/index.ts",
+        "packages/core/src/voice/learn.test.ts",
+        "packages/core/src/voice/learn.ts",
+        "packages/core/src/voice/profile.test.ts",
+        "packages/core/src/voice/profile.ts",
+        "packages/core/src/voice/propose.ts",
+        "packages/core/src/write/prompts.ts",
+        "packages/core/src/write/write.test.ts",
+        "packages/core/src/write/write.ts",
+        "packages/sdk/schemas/config.schema.json",
+        "packages/sdk/schemas/release.schema.json",
+        "packages/sdk/schemas/webhook-payload.schema.json",
+        "packages/sdk/src/schemas/config.ts",
+        "packages/sdk/src/schemas/release.ts",
+        "packages/studio-server/src/app.ts",
+        "packages/studio-server/src/bundles.test.ts",
+        "packages/studio-server/src/bundles.ts",
+        "packages/studio-server/src/config.ts",
+        "packages/studio-server/src/regenerate.test.ts",
+        "packages/studio-server/src/regenerate.ts",
+        "packages/studio-server/src/survives-rerun.test.ts",
+        "packages/studio-server/src/voice.test.ts",
+        "packages/studio-server/src/voice.ts",
+        "packages/studio-ui/src/App.test.tsx",
+        "packages/studio-ui/src/api.ts",
+        "packages/studio-ui/src/app.css",
+        "packages/studio-ui/src/settings/Settings.test.tsx",
+        "packages/studio-ui/src/settings/Settings.tsx",
+        "packages/studio-ui/src/settings/VoiceProfile.test.tsx",
+        "packages/studio-ui/src/settings/VoiceProfile.tsx",
+        "packages/studio-ui/src/settings/lineDiff.ts"
+      ],
+      "author": "Cody Waits",
+      "type": "feat",
+      "scope": "core",
+      "breaking": false,
+      "linked": [
+        "pr:github:139"
+      ],
+      "hints": {
+        "prNumbers": [
+          139
+        ],
+        "ticketRefs": []
+      },
+      "classification": {
+        "audience": "internal",
+        "kind": "new",
+        "importance": 1,
+        "decidedBy": "rule",
+        "rule": "covered-by-pr",
+        "reason": "Covered by its pull request.",
+        "security": false,
+        "embargoed": false,
+        "excluded": true
       },
       "folded": false
     },
@@ -1143,9 +1309,20 @@
   ],
   "items": [
     {
+      "id": "item:pr:github:139",
+      "title": "Learn your voice from your edits",
+      "summary": "Just Shipped can now keep a voice profile: a short Markdown file of notes on how you write. You can write it by hand or learn it from your edits to past release notes. The voice.profile setting points to the file, and it defaults to justshipped.voice.md beside your config file. The profile is used only when a model writes, and nothing is learned or saved unless you ask.",
+      "kind": "new",
+      "importance": 5,
+      "audience": "public",
+      "changeIds": [
+        "pr:github:139"
+      ]
+    },
+    {
       "id": "item:pr:github:137",
-      "title": "Local MCP server for coding agents",
-      "summary": "The new justshipped mcp command starts a local MCP server over stdin/stdout. Coding agents like Claude Code, Codex or Cursor can check setup, generate a release bundle, read and edit its files, redraw images, preview what publishing would do, and start the studio. Agents cannot publish; that stays your step in the studio or with the publish command.",
+      "title": "New justshipped mcp server for coding agents",
+      "summary": "The new justshipped mcp command starts a local MCP server so Claude Code, Codex, Cursor or any MCP client can drive Just Shipped. Agents can check setup, generate a bundle, read and edit its files, redraw images, preview what publishing would do, and start the studio. They cannot publish. That step stays with you, in the studio or with the justshipped publish command.",
       "kind": "new",
       "importance": 5,
       "audience": "public",
@@ -1155,8 +1332,8 @@
     },
     {
       "id": "item:pr:github:138",
-      "title": "Set What's New on the App Store version",
-      "summary": "A new App Store target writes your bundle's App Store text into App Store Connect as the What's New text of the version being prepared. It only edits versions that are not submitted yet, skips the write if the text already matches, and never submits for review. It handles one language for now, the one you choose in the target's settings.",
+      "title": "Set What's New on the editable App Store version",
+      "summary": "The new app-store target writes your bundle's App Store text into App Store Connect as the What's New text of the version you are preparing. It only edits a version that has not been submitted, and it never submits for review. For now it handles one language, the one set by the locale setting.",
       "kind": "new",
       "importance": 4,
       "audience": "public",
@@ -1165,9 +1342,20 @@
       ]
     },
     {
+      "id": "item:pr:github:100",
+      "title": "Keep the justshipped command when publishing to npm",
+      "summary": "The published npm package now keeps its justshipped command entry. Before, npm 11 dropped it, so running npx justshipped would have failed.",
+      "kind": "fixed",
+      "importance": 4,
+      "audience": "public",
+      "changeIds": [
+        "pr:github:100"
+      ]
+    },
+    {
       "id": "item:pr:github:136",
-      "title": "Picture backdrops now travel on the bundle branch",
-      "summary": "The bundle branch now carries the pictures behind the words along with the text files. When you preview or ship from the branch, those pictures are restored and each image is redrawn with its backdrop. Pictures over the size limits are left off with a warning.",
+      "title": "Bundle branch now carries picture backdrops",
+      "summary": "The bundle branch now holds the pictures behind the words as well as the text files. The preview and ship commands restore them from the branch and redraw each image with its backdrop. Pictures over the size limits are left off the branch, with a warning.",
       "kind": "improved",
       "importance": 3,
       "audience": "public",
@@ -1178,7 +1366,7 @@
     {
       "id": "item:pr:github:135",
       "title": "Regenerate all now remakes images too",
-      "summary": "In the studio, \"Regenerate all\" (**Rewrite with these choices** on the release review screen) now redraws the kit's images as well as the text, the same way the generate command does. It asks you to confirm first, mentions possible cost when an image model is set, and keeps your own edits.",
+      "summary": "In the studio, \"Regenerate all\" (**Rewrite with these choices**) now redraws the kit's images as well as its text, the same way the generate command does. It asks you to confirm first, and warns that new pictures may cost money if an image model is set. Your own edits are kept.",
       "kind": "improved",
       "importance": 3,
       "audience": "public",
@@ -1188,8 +1376,8 @@
     },
     {
       "id": "item:pr:github:134",
-      "title": "Codex runs ignore your global AGENTS.md",
-      "summary": "The Codex provider no longer loads your global Codex AGENTS.md file, history, sessions or memories into release-writing runs. Each run uses a private temporary Codex home that links only to your login file. If no login file exists, the error tells you to log in with Codex first.",
+      "title": "Codex runs no longer read your global AGENTS.md",
+      "summary": "The codex provider no longer pulls your global Codex instructions file, history, sessions or memories into release-writing runs. Each run uses a private temporary Codex home that links only to your login file and is removed afterward. If no login file exists, the error tells you to run codex login.",
       "kind": "fixed",
       "importance": 3,
       "audience": "public",
@@ -1198,22 +1386,11 @@
       ]
     },
     {
-      "id": "item:pr:github:100",
-      "title": "The command now survives npm publish",
-      "summary": "The published npm package keeps its command, so running it with npx works. npm 11 had been dropping the command entry on publish.",
+      "id": "item:pr:github:132",
+      "title": "Thank each person once, and keep fixed lines under Fixed",
+      "summary": "Contributors are no longer thanked twice under a git name and a forge login. Commits tied to a pull or merge request are credited through that request. In the changelog, \"Bug fixes and performance improvements.\" and \"Security improvements.\" now sit at the end of the Fixed section instead of floating after the list.",
       "kind": "fixed",
       "importance": 3,
-      "audience": "public",
-      "changeIds": [
-        "pr:github:100"
-      ]
-    },
-    {
-      "id": "item:pr:github:132",
-      "title": "Credits thank each person once, and fixed lines move under Fixed",
-      "summary": "A contributor is no longer thanked twice under a git author name and a forge login. In the changelog, \"Bug fixes and performance improvements.\" and \"Security improvements.\" now appear as the last bullets under the Fixed section, instead of loose lines after the list.",
-      "kind": "fixed",
-      "importance": 2,
       "audience": "public",
       "changeIds": [
         "pr:github:132"
@@ -1237,15 +1414,15 @@
       {
         "path": "images/feature-card-blog.png",
         "kind": "template",
-        "itemId": "item:pr:github:137"
+        "itemId": "item:pr:github:139"
       }
     ]
   },
   "fileHashes": {
-    "changelog.md": "49b7e7c3e89ee3d80b269fce41afc7d6e24482bfae3d66d33924a20c0c3d0e34",
-    "post.md": "e7d995ba99a8cf6512b67fda582497e7cb6aa6b143f82d48f2c5df30b69bdcaf",
-    "images/feature-card-blog.json": "dae69c1aa55554aeb9f9bed83b9d16bc7d4a726f625530c30c614a773e70c1c9",
-    "images/feature-card-blog.png": "9be90ec5693efdcb688a95a2788f0f960058f8303f5657e0e70dc20700447e0f"
+    "changelog.md": "a66afa2eedf4d1fba0bb12062d563ecbb387f4980b8402f08b3dbe2fed0c2180",
+    "post.md": "f54d6c8febd25c00ecd97fd2816bac00ea087552944d276f3935b9d3bd3878c8",
+    "images/feature-card-blog.json": "f9c464571b3a8e5dc0789c50d2561790d1aca42152619243459496481903cdac",
+    "images/feature-card-blog.png": "91349ab3f7dfc4a18edbe73e13b8eb3e46bc99d448d98077169f0beb3b901200"
   },
   "overrides": []
 }

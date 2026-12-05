@@ -1,54 +1,66 @@
 # Just Shipped 0.1.1
 
-This release lets coding agents drive Just Shipped, pushes your App Store text to App Store Connect, and fixes a few rough edges in packaging and release-writing runs.
+This release adds a voice profile, an MCP server for coding agents, and an App Store Connect target. It also fixes an npm packaging bug that would have broken running the package with npx.
 
-## Local MCP server for coding agents
+## Learn your voice from your edits
 
-The new justshipped mcp command starts a local MCP server over stdin/stdout. Agents like Claude Code, Codex or Cursor can:
+Just Shipped can now keep a voice profile. It is a short Markdown file of notes on how you write. You can write it by hand, or learn it from your edits to past release notes.
 
-- check your setup
-- generate a release bundle
+- The voice.profile setting points to the file. It defaults to justshipped.voice.md beside your config file.
+- The profile is used only when a model writes.
+- Nothing is learned or saved unless you ask.
+
+## New justshipped mcp server for coding agents
+
+The new justshipped mcp command starts a local MCP server. Claude Code, Codex, Cursor or any MCP client can then drive Just Shipped.
+
+Agents can:
+
+- check setup
+- generate a bundle
 - read and edit its files
 - redraw images
 - preview what publishing would do
 - start the studio
 
-Agents cannot publish. That stays your step, in the studio or with the publish command.
+Agents cannot publish. That step stays with you, in the studio or with the justshipped publish command.
 
-## Set What's New on the App Store version
+## Set What's New on the editable App Store version
 
-A new App Store target writes your bundle's App Store text into App Store Connect as the What's New text of the version you are preparing.
+The new app-store target writes your bundle's App Store text into App Store Connect. It becomes the What's New text of the version you are preparing.
 
-- It only edits versions that are not submitted yet.
-- It skips the write if the text already matches.
+- It only edits a version that has not been submitted.
 - It never submits for review.
-- It handles one language for now: the one you choose in the target's settings.
+- For now it handles one language: the one set by the locale setting.
 
-## Picture backdrops now travel on the bundle branch
+## Fixed: the justshipped command is kept when publishing to npm
 
-The bundle branch now carries the pictures behind the words, not just the text files. When you preview or ship from the branch, those pictures are restored and each image is redrawn with its backdrop. Pictures over the size limits are left off, and you get a warning.
+The published npm package now keeps its justshipped command entry. Before, npm 11 dropped it, so running the package through npx would have failed.
 
-## Regenerate all now remakes images too
+## Bundle branch now carries picture backdrops
 
-In the studio, "Regenerate all" (**Rewrite with these choices** on the release review screen) now redraws the kit's images as well as the text, the same way the generate command does.
+The bundle branch now holds the pictures behind the words, as well as the text files. The preview and ship commands restore them from the branch and redraw each image with its backdrop. Pictures over the size limits are left off the branch, with a warning.
+
+## "Regenerate all" now remakes images too
+
+In the studio, "Regenerate all" (**Rewrite with these choices**) now redraws the kit's images as well as its text. This matches what the generate command does.
 
 - It asks you to confirm first.
-- It mentions possible cost when an image model is set.
-- It keeps your own edits.
+- It warns that new pictures may cost money if an image model is set.
+- Your own edits are kept.
 
-## Codex runs ignore your global AGENTS.md
+## Fixed: Codex runs no longer read your global AGENTS.md
 
-The Codex provider no longer loads your global Codex AGENTS.md file, history, sessions or memories into release-writing runs. Each run uses a private temporary Codex home that links only to your login file. If no login file exists, the error tells you to log in with Codex first.
+The codex provider no longer pulls your global Codex instructions file, history, sessions or memories into release-writing runs. Each run uses a private temporary Codex home. It links only to your login file and is removed afterward. If no login file exists, the error tells you to run codex login.
 
-## The command now survives npm publish
+## Fixed: thank each person once, and fixed lines stay under Fixed
 
-The published npm package keeps its command, so running it with npx works. npm 11 had been dropping the command entry on publish.
+Contributors are no longer thanked twice under a git name and a forge login. Commits tied to a pull or merge request are credited through that request.
 
-## Smaller fixes
+In the changelog, "Bug fixes and performance improvements." and "Security improvements." now sit at the end of the Fixed section instead of floating after the list.
 
-- A contributor is no longer thanked twice under a git author name and a forge login.
-- In the changelog, "Bug fixes and performance improvements." and "Security improvements." now appear as the last bullets under the Fixed section, instead of loose lines after the list.
+## Also in this release
 
 Bug fixes and performance improvements.
 
-Full details: https://github.com/cwaits6/justshipped
+Full project and source: https://github.com/cwaits6/justshipped
