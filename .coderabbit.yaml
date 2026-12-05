@@ -8,7 +8,10 @@ reviews:
   review_status: true
   collapse_walkthrough: true
   auto_review:
-    enabled: true
+    # Off: reviews run only when asked, with `@coderabbitai review` on the PR, so the
+    # limited review allowance goes to the PRs that need it. Kody (`@kody review`) is the
+    # fallback when CodeRabbit is out of reviews.
+    enabled: false
     auto_incremental_review: false
     drafts: false
     # Every base, so PRs stacked on another PR's branch get reviewed too.
