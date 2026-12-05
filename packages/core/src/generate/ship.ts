@@ -98,7 +98,7 @@ export async function ship(options: ShipOptions): Promise<ShipResult> {
   const branch = bundleBranch(version);
   assertNoBranchClash(config, loaded.file ?? "config", { repo, version, branch });
   let dir = resolve(cwd, config.outputs.bundle_dir, bundleFolderName(version));
-  const restored = await restoreBundleBranch({ git, dir, branch });
+  const restored = await restoreBundleBranch({ git, dir, branch, warn: options.warn });
   if (
     restored === undefined &&
     detection.mode === "ship" &&
@@ -143,8 +143,9 @@ export async function ship(options: ShipOptions): Promise<ShipResult> {
     logger: { debug() {}, info() {}, warn: options.warn, error: options.warn },
   };
   if (restored !== undefined) {
-    // The bundle branch holds text only: the images are drawn again from their sidecars, so
-    // the zip a target attaches is the whole bundle.
+    // The bundle branch holds text and pictures behind the words only: the images are drawn
+    // again from their sidecars, over the restored pictures, so the zip a target attaches is
+    // the whole bundle.
     if (options.renderer !== undefined) {
       await renderBundle({ dir, renderer: options.renderer, config, ctx, warn: options.warn });
       bundle = await readBundle(dir);
@@ -193,6 +194,7 @@ export async function ship(options: ShipOptions): Promise<ShipResult> {
         }`,
         author: botIdentity(DEFAULT_BOT),
         expectedTip: restored?.tip ?? null,
+        warn: options.warn,
       }).catch((pushError: unknown) => {
         options.warn(
           `The bundle could not be saved on ${branch}, so a re-run may skip this release or create scheduler drafts again: ${pushError instanceof Error ? pushError.message : String(pushError)}`,

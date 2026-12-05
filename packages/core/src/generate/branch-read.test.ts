@@ -6,19 +6,29 @@ import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createGitRunner, type GitRunner } from "../flow";
 import { isolatedGitEnv } from "../testing/fixture-repo";
+import { MAX_BRANCH_BACKDROP_BYTES } from "./backdrops";
 import { restoreBundleBranch } from "./branch-read";
 
 const BRANCH = "justshipped/1.2.0";
 let root: string;
 let work: string;
+let editor: string;
+let env: NodeJS.ProcessEnv;
 let git: GitRunner;
 let tip: string;
 
+/** A PNG signature and `size` bytes in all. */
+function png(size: number, fill = 7): Uint8Array {
+  const bytes = new Uint8Array(size).fill(fill);
+  bytes.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+  return bytes;
+}
+
 beforeAll(async () => {
   root = await mkdtemp(join(tmpdir(), "justshipped-restore-"));
-  const env = await isolatedGitEnv(join(root, "home"));
+  env = await isolatedGitEnv(join(root, "home"));
   const remoteDir = join(root, "remote.git");
-  const editor = join(root, "editor");
+  editor = join(root, "editor");
   work = join(root, "work");
   for (const dir of [remoteDir, editor, work]) await mkdir(dir);
   await createGitRunner(remoteDir, env)(["init", "--quiet", "--bare", "--initial-branch=main"]);
@@ -78,6 +88,57 @@ describe("restoreBundleBranch", () => {
     const dir = join(work, "releases", "9.9.9");
     expect(await restoreBundleBranch({ git, dir, branch: "justshipped/9.9.9" })).toBeUndefined();
     expect(existsSync(dir)).toBe(false);
+  });
+
+  it("writes back the pictures behind the words, and never a link, a non-PNG or another path", async () => {
+    const branch = "justshipped/1.3.0";
+    const push = createGitRunner(editor, env);
+    const bundle = join(editor, "releases", "1.3.0");
+    const backdrops = join(bundle, "images", "backdrops");
+    await mkdir(backdrops, { recursive: true });
+    const picture = png(64, 0xff);
+    await writeFile(join(bundle, "release.json"), '{ "version": "1.3.0" }\n');
+    await writeFile(join(backdrops, "feature-card-x.png"), picture);
+    await writeFile(join(backdrops, "not-a-png.png"), "hello, this is not a picture at all\n");
+    await writeFile(join(backdrops, "too-big.png"), png(MAX_BRANCH_BACKDROP_BYTES + 1));
+    await writeFile(join(bundle, "images", "feature-card-x.png"), picture);
+    await symlink("../../../../README.md", join(backdrops, "linked.png"));
+    await push(["add", "--all"]);
+    await push(["commit", "--quiet", "-m", "chore(release): preview 1.3.0"]);
+    await push(["push", "--quiet", "origin", `HEAD:refs/heads/${branch}`]);
+
+    const dir = join(work, "releases", "1.3.0");
+    const warnings: string[] = [];
+    const restored = await restoreBundleBranch({
+      git,
+      dir,
+      branch,
+      warn: (message) => warnings.push(message),
+    });
+    expect(restored?.files).toEqual(["images/backdrops/feature-card-x.png", "release.json"]);
+    expect(
+      new Uint8Array(await readFile(join(dir, "images", "backdrops", "feature-card-x.png"))),
+    ).toEqual(picture);
+    for (const name of ["not-a-png.png", "too-big.png", "linked.png"]) {
+      expect(existsSync(join(dir, "images", "backdrops", name))).toBe(false);
+    }
+    expect(existsSync(join(dir, "images", "feature-card-x.png"))).toBe(false);
+    expect(warnings).toHaveLength(2);
+    expect(warnings.join("\n")).toContain("not-a-png.png");
+    expect(warnings.join("\n")).toContain("too-big.png");
+    expect((await git(["status", "--porcelain", "--untracked-files=no"])).trim()).toBe("");
+  });
+
+  it("never writes a picture through a linked folder", async () => {
+    const dir = join(work, "releases", "1.3.0-linked");
+    const elsewhere = join(root, "elsewhere");
+    await mkdir(elsewhere, { recursive: true });
+    await mkdir(dir, { recursive: true });
+    await symlink(elsewhere, join(dir, "images"));
+    await expect(
+      restoreBundleBranch({ git, dir, branch: "justshipped/1.3.0", path: "releases/1.3.0" }),
+    ).rejects.toThrow(/symlink/);
+    expect(existsSync(join(elsewhere, "backdrops"))).toBe(false);
   });
 
   it("refuses a branch that is not a bundle branch", async () => {

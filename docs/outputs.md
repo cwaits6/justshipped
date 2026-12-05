@@ -95,7 +95,7 @@ A picture is saved as `images/backdrops/<image name>.png` and the image's sideca
 
 The built-in `feature-card` and `release-summary` draw the picture full-bleed under a veil of the layout's own background color, deepest toward the words. The veil is worked out so every word keeps WCAG AA contrast (4.5:1) over any picture, even pure black or white, so pictures read as a tinted, atmospheric backdrop rather than a photo. Without a picture they look exactly as before. A custom template gets the picture as a `backdrop` prop (a PNG data URL) beside `fields` and `brand`, and may ignore it.
 
-The bundle branch carries text files only, so a picture does not travel through it: `ship` from a bundle branch draws images without their pictures unless the bundle folder it runs on has them. Single-shot runs and bundles refined and published from the studio keep them, and the zip includes them.
+The bundle branch carries the pictures with the text files, so `preview` and `ship` restore them and draw each image with its picture. A picture is carried only from `images/backdrops/`, as a real PNG file (no symlink), up to 8 MiB each and 32 MiB per bundle; one over a cap stays off the branch with a warning, and an image drawn from the branch is then drawn without it. Rendered images and screenshots never go on the branch: they are drawn again or kept in the zip.
 
 A `templates/feature-card.tsx` that an earlier `justshipped init` wrote is a copy of the old template and has no `responsive` flag. To have it drawn at each platform's size, add `responsive: true` to its `meta` and read `width` and `height` beside `fields` and `brand` to scale its type and spacing, or replace the file with the new [`feature-card.tsx`](../plugins/renderer-satori/templates/feature-card.tsx), which does both.
 
@@ -103,7 +103,7 @@ When a bundle is made again, each image keeps the file name it already had (an o
 
 Templates cannot import modules, and a render never loads anything from the network: images inside a template must be data URLs.
 
-`justshipped render [bundle]` draws every image again from its sidecar with no AI call. Use it after changing brand colors, a template, or a sidecar's text. `ship` does the same before it attaches the zip, because the bundle branch carries sidecars and no PNGs.
+`justshipped render [bundle]` draws every image again from its sidecar with no AI call. Use it after changing brand colors, a template, or a sidecar's text. `ship` does the same before it attaches the zip, because the bundle branch carries sidecars and pictures behind the words but no rendered PNGs.
 
 Screenshots of your running app are optional: they come from a separate renderer that needs a browser (Playwright), configured under `outputs.screenshots`. Nothing else depends on it.
 

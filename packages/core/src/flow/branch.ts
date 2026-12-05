@@ -1,12 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
-import { mkdtemp, readdir, realpath, rm } from "node:fs/promises";
+import { lstat, mkdtemp, readdir, realpath, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { extname, join, relative, sep } from "node:path";
 import { bundleFolderName } from "../bundle";
+import {
+  isBackdropPath,
+  MAX_BRANCH_BACKDROP_BYTES,
+  MAX_BRANCH_BACKDROPS_BYTES,
+  readBackdrop,
+} from "../generate/backdrops";
 import type { GitRunner } from "./git";
 
 const BRANCH_PREFIX = "justshipped/";
-/** The bundle's text files. Images, the zip and anything else binary never qualify. */
+/**
+ * The bundle's text files. Of binary files only the pictures behind the words
+ * (`images/backdrops/<slug>.png`) qualify; rendered images, screenshots and the zip never do.
+ */
 const TEXT_EXTENSIONS = new Set([".json", ".md", ".txt", ".xml", ".html", ".yaml", ".yml"]);
 
 export interface PushBundleOptions {
@@ -26,6 +35,8 @@ export interface PushBundleOptions {
    * replace a person's newer edit with the older files on disk.
    */
   expectedTip?: string | null;
+  /** Told about each picture left off the branch for its size. */
+  warn?: ((message: string) => void) | undefined;
 }
 
 export interface PushBundleResult {
@@ -49,8 +60,8 @@ export function bundleBranch(version: string): string {
 }
 
 /**
- * Commits the bundle's text files to the bundle branch on the remote, creating it or adding a
- * commit on top. The commit is built with git plumbing against a temporary index, so the
+ * Commits the bundle's text files, and its pictures behind the words, to the bundle branch on
+ * the remote, creating it or adding a commit on top. The commit is built with git plumbing against a temporary index, so the
  * working tree, the index, `HEAD` and every other branch stay exactly as they were.
  */
 export async function pushBundle(options: PushBundleOptions): Promise<PushBundleResult> {
@@ -62,8 +73,11 @@ export async function pushBundle(options: PushBundleOptions): Promise<PushBundle
   const dir = await realpath(options.dir);
   const root = await realpath((await git(["rev-parse", "--show-toplevel"])).trim());
   const prefix = bundlePath(options.path ?? relative(root, dir).split(sep).join("/"));
-  const names = await textFiles(dir);
+  const listed = await bundleFiles(dir);
+  const names = listed.text;
   if (names.length === 0) throw new Error("The bundle folder has no text files to commit.");
+  names.push(...(await branchBackdrops(dir, listed.backdrops, options.warn)));
+  names.sort();
 
   const ref = `refs/heads/${branch}`;
   const tip = await remoteTip(git, remote, ref);
@@ -171,16 +185,64 @@ async function remoteTip(git: GitRunner, remote: string, ref: string): Promise<s
   return undefined;
 }
 
-/** Text files under `dir`, as sorted `/`-separated relative paths. Symlinks are not followed. */
-async function textFiles(dir: string, prefix = ""): Promise<string[]> {
-  const found: string[] = [];
+/**
+ * Text files and backdrop-shaped files under `dir`, as sorted `/`-separated relative paths.
+ * Symlinks are not followed.
+ */
+async function bundleFiles(
+  dir: string,
+  prefix = "",
+  found: { text: string[]; backdrops: string[] } = { text: [], backdrops: [] },
+): Promise<{ text: string[]; backdrops: string[] }> {
   for (const entry of await readdir(dir, { withFileTypes: true })) {
     const name = prefix === "" ? entry.name : `${prefix}/${entry.name}`;
     if (entry.isDirectory()) {
-      if (entry.name !== ".git") found.push(...(await textFiles(join(dir, entry.name), name)));
+      if (entry.name !== ".git") await bundleFiles(join(dir, entry.name), name, found);
     } else if (entry.isFile() && TEXT_EXTENSIONS.has(extname(entry.name).toLowerCase())) {
-      found.push(name);
+      found.text.push(name);
+    } else if (entry.isFile() && isBackdropPath(name)) {
+      found.backdrops.push(name);
     }
   }
-  return found.sort();
+  found.text.sort();
+  found.backdrops.sort();
+  return found;
+}
+
+/**
+ * The pictures behind the words the branch carries: each one `readBackdrop` accepts (the path
+ * shape, no symlink on the way, inside the bundle, a PNG), at most `MAX_BRANCH_BACKDROP_BYTES`
+ * each and `MAX_BRANCH_BACKDROPS_BYTES` together, in name order. A picture over a cap is left
+ * off with a warning; its image is then drawn without it, as for any missing picture.
+ */
+async function branchBackdrops(
+  dir: string,
+  names: readonly string[],
+  warn: ((message: string) => void) | undefined,
+): Promise<string[]> {
+  const kept: string[] = [];
+  let total = 0;
+  for (const name of names) {
+    const size = (await lstat(join(dir, ...name.split("/")))).size;
+    if (size > MAX_BRANCH_BACKDROP_BYTES) {
+      warn?.(
+        `The picture ${name} is larger than ${MAX_BRANCH_BACKDROP_BYTES / 1024 / 1024} MiB, so it was left off the bundle branch and its image is drawn without it from there.`,
+      );
+      continue;
+    }
+    if (total + size > MAX_BRANCH_BACKDROPS_BYTES) {
+      warn?.(
+        `The pictures behind the words pass ${MAX_BRANCH_BACKDROPS_BYTES / 1024 / 1024} MiB together, so ${name} was left off the bundle branch and its image is drawn without it from there.`,
+      );
+      continue;
+    }
+    try {
+      await readBackdrop(dir, name);
+    } catch {
+      continue;
+    }
+    total += size;
+    kept.push(name);
+  }
+  return kept;
 }
