@@ -1,11 +1,14 @@
 {
-  "template": "feature-card",
+  "template": "release-summary",
   "fields": {
-    "title": "Edit image templates in the studio, no code",
-    "summary": "Duplicate a layout, tweak it on a live preview, and save it to your repo.",
+    "title": "Publish a changelog site of your own",
+    "summary": "Build a static changelog site and a What's new widget for your app.",
     "version": "0.1.1",
     "app": "Just Shipped",
-    "variant": "poster",
+    "item1": "Static changelog site and What's new widget",
+    "item2": "Outputs in every language",
+    "item3": "Read post engagement from scheduler targets",
+    "variant": "spotlight",
     "emphasis": "bold"
   },
   "width": 1200,
@@ -14,43 +17,46 @@
   "variation": 0,
   "variations": [
     {
-      "template": "feature-card",
-      "fields": {
-        "title": "Edit image templates in the studio, no code",
-        "summary": "Duplicate a layout, tweak it on a live preview, and save it to your repo.",
-        "version": "0.1.1",
-        "app": "Just Shipped",
-        "variant": "poster",
-        "emphasis": "bold"
-      },
-      "itemId": "item:pr:github:166"
-    },
-    {
       "template": "release-summary",
       "fields": {
-        "title": "Just Shipped 0.1.1: changelog site, languages and more",
-        "summary": "A static changelog site, outputs per language, and a local server for coding agents.",
+        "title": "Publish a changelog site of your own",
+        "summary": "Build a static changelog site and a What's new widget for your app.",
         "version": "0.1.1",
         "app": "Just Shipped",
         "item1": "Static changelog site and What's new widget",
-        "item2": "Visual template editor in the studio",
-        "item3": "Outputs per language",
-        "variant": "list",
-        "emphasis": "quiet"
+        "item2": "Outputs in every language",
+        "item3": "Read post engagement from scheduler targets",
+        "variant": "spotlight",
+        "emphasis": "bold"
       },
       "itemId": "item:pr:github:155"
     },
     {
       "template": "feature-card",
       "fields": {
-        "title": "Every output, in every language you list",
-        "summary": "Translations get the same checks as the first language.",
+        "title": "Every language gets its own outputs",
+        "summary": "Each language in your config now has its own folder, not just the first.",
         "version": "0.1.1",
         "app": "Just Shipped",
         "variant": "panel",
-        "emphasis": "bold"
+        "emphasis": "quiet"
       },
       "itemId": "item:pr:github:147"
+    },
+    {
+      "template": "release-summary",
+      "fields": {
+        "title": "Just Shipped 0.1.1",
+        "summary": "A changelog site, outputs in every language and a visual template editor.",
+        "version": "0.1.1",
+        "app": "Just Shipped",
+        "item1": "Visual template editor",
+        "item2": "Static changelog site and What's new widget",
+        "item3": "Outputs in every language",
+        "variant": "list",
+        "emphasis": "bold"
+      },
+      "itemId": "item:pr:github:166"
     }
   ]
 }
