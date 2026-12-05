@@ -14,6 +14,7 @@ import { giteaSource } from "@justshipped/plugin-source-gitea";
 import { githubSource } from "@justshipped/plugin-source-github";
 import { gitlabSource } from "@justshipped/plugin-source-gitlab";
 import { linearSource } from "@justshipped/plugin-source-linear";
+import { appStoreTarget } from "@justshipped/plugin-target-app-store";
 import { bufferTarget } from "@justshipped/plugin-target-buffer";
 import { folderTarget } from "@justshipped/plugin-target-folder";
 import { giteaReleaseTarget } from "@justshipped/plugin-target-gitea-release";
@@ -58,6 +59,7 @@ export const TARGETS: readonly TargetPlugin[] = [
   postizTarget,
   publerTarget,
   typefullyTarget,
+  appStoreTarget,
 ];
 /** Every first-party renderer. The first one draws the images. */
 export const RENDERERS: readonly RendererPlugin[] = [satoriRenderer, playwrightRenderer];

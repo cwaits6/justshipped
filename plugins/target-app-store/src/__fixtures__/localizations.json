@@ -1,0 +1,18 @@
+{
+  "data": [
+    {
+      "type": "appStoreVersionLocalizations",
+      "id": "9e2d7c41-3b5a-4f60-8d1e-6a7c2b9f0e33",
+      "attributes": { "locale": "de-DE", "whatsNew": null }
+    },
+    {
+      "type": "appStoreVersionLocalizations",
+      "id": "0f6a1b2c-8d4e-4c3b-a9f7-5e1d2c3b4a55",
+      "attributes": { "locale": "en-US", "whatsNew": "Bug fixes and improvements." }
+    }
+  ],
+  "links": {
+    "self": "https://api.appstoreconnect.apple.com/v1/appStoreVersions/4b1c5e2a-7f3d-4a8e-9c61-2d0f8e7b3a10/appStoreVersionLocalizations?fields%5BappStoreVersionLocalizations%5D=locale%2CwhatsNew&limit=200"
+  },
+  "meta": { "paging": { "total": 2, "limit": 200 } }
+}
