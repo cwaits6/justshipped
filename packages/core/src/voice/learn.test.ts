@@ -135,6 +135,28 @@ describe("collectEditPairs", () => {
     expect(await collectEditPairs(root)).toEqual({ pairs: [], leftOut: 0, withheld: 2 });
   });
 
+  it("learns from the first language only, not a translation's edits", async () => {
+    const dir = join(root, "1.1.0");
+    const overrides: Override[] = [
+      { kind: "text", target: "changelog.md", value: AFTER, generated: BEFORE },
+      {
+        kind: "text",
+        target: "fr/changelog.md",
+        value: "Votre semaine.\n",
+        generated: "Bonjour.\n",
+      },
+    ];
+    const release = ReleaseBundle.parse({
+      ...bundle("1.1.0", "2026-02-01T00:00:00.000Z", overrides),
+      languages: ["en", "fr"],
+    });
+    await writeBundle(dir, release, { "changelog.md": BEFORE, "fr/changelog.md": "Bonjour.\n" });
+    await writeFile(join(dir, "changelog.md"), AFTER);
+    await writeFile(join(dir, "fr/changelog.md"), "Votre semaine.\n");
+    const { pairs } = await collectEditPairs(root);
+    expect(pairs.map((pair) => pair.file)).toEqual(["changelog.md"]);
+  });
+
   it("finds no pairs when there is no bundle folder", async () => {
     expect(await collectEditPairs(join(root, "missing"))).toEqual({
       pairs: [],

@@ -1165,6 +1165,14 @@ a.quiet:focus-visible {
   color: var(--muted);
 }
 
+.language-picker {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-2);
+  font-size: var(--fs-md);
+  color: var(--muted);
+}
+
 .work {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 380px;

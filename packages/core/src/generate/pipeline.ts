@@ -58,6 +58,7 @@ import { renderChangelog } from "./changelog";
 import { SourceError } from "./errors";
 import { feedEntries } from "./feed";
 import { groupWithoutAi } from "./group";
+import { writeLanguages } from "./languages";
 import { type Origin, originAddress, originRemote, repoFromEnv } from "./origin";
 import { assignScreenshots, captureScreenshots } from "./screenshots";
 import { readChangelogTemplate } from "./template";
@@ -441,6 +442,52 @@ export async function generate(options: GenerateOptions): Promise<GenerateResult
       images = images.filter((image) => !rendered.failed.includes(image));
     }
   }
+  // Every other language: translated from the first language's text as it will be written,
+  // a person's edits included, then checked and written under `<tag>/`.
+  const languages = await writeLanguages({
+    config,
+    ...(model === undefined ? {} : { session: () => liveSession() }),
+    model: model?.write ?? "",
+    app,
+    version: range.version,
+    generatedAt,
+    texts,
+    items: written.shownItems,
+    images,
+    genericLine,
+    securityLine,
+    overrides,
+    dir,
+    bundleDir,
+    warn: options.warn,
+  });
+  Object.assign(files, languages.files);
+  kept.push(...languages.kept);
+  for (const language of languages.languages) {
+    if (options.renderer === undefined || language.images.length === 0) continue;
+    if (options.dryRun) {
+      for (const image of language.images) files[image.path] = new Uint8Array();
+      continue;
+    }
+    const rendered = await renderPlanned({
+      planned: { images: language.images, sidecars: {} },
+      dir,
+      backdrops: backdrops.files,
+      sidecars: languages.files,
+      renderer: options.renderer,
+      config,
+      ctx,
+      warn: options.warn,
+    });
+    Object.assign(files, rendered.files);
+    for (const image of rendered.failed) delete files[image.sidecarPath];
+    language.images = language.images.filter((image) => !rendered.failed.includes(image));
+  }
+  const firstLanguage = config.outputs.languages[0] ?? "en";
+  const storeLocales = config.outputs.store.locales ?? {};
+  const localesOf = (language: string) =>
+    Object.hasOwn(storeLocales, language) ? storeLocales[language] : undefined;
+
   // Screenshots: only for items that are shown, and never a reason for the run to fail.
   const shownIds = new Set(written.shownItems.map((item) => item.id));
   const screenshots = await captureScreenshots({
@@ -470,8 +517,8 @@ export async function generate(options: GenerateOptions): Promise<GenerateResult
     app,
     version: range.version,
     prerelease: range.prerelease,
-    // Only the first language is written until translation exists.
-    languages: config.outputs.languages.slice(0, 1),
+    // The first language, then each other one this run could translate.
+    languages: [firstLanguage, ...languages.languages.map(({ language }) => language)],
     range: { from: range.from, to: range.to },
     generatedAt,
     generator: { name: "justshipped", version: options.generatorVersion },
@@ -489,7 +536,25 @@ export async function generate(options: GenerateOptions): Promise<GenerateResult
     items,
     genericLine,
     securityLine,
-    outputs: outputsOf(Object.keys(files), images, screenshots.images),
+    outputs: outputsOf(Object.keys(files), images, screenshots.images, {
+      locales: localesOf(firstLanguage),
+    }),
+    ...(languages.languages.length === 0
+      ? {}
+      : {
+          translations: Object.fromEntries(
+            languages.languages.map(({ language, items: words, images: drawn }) => [
+              language,
+              {
+                items: words,
+                outputs: outputsOf(Object.keys(files), drawn, [], {
+                  prefix: `${language}/`,
+                  locales: localesOf(language),
+                }),
+              },
+            ]),
+          ),
+        }),
     fileHashes: Object.fromEntries(
       Object.entries(previous?.fileHashes ?? {}).filter(([rel]) => !gone.has(rel)),
     ),
@@ -641,18 +706,30 @@ function toolNotesFor(
   return hidden ? undefined : { toolNotes };
 }
 
-/** The `outputs` record of `release.json` for the files this run produced. */
+/**
+ * The `outputs` record of `release.json` for the files this run produced in one language:
+ * the first (no `prefix`) or another, whose files are under `<tag>/`. Store text names its
+ * store's locale when `outputs.store.locales` maps one for the language.
+ */
 function outputsOf(
   files: readonly string[],
   planned: readonly PlannedImage[],
   screenshots: ReleaseBundle["outputs"]["images"],
+  options: {
+    prefix?: string;
+    locales?: { app_store?: string | undefined; play?: string | undefined } | undefined;
+  } = {},
 ): ReleaseBundle["outputs"] {
+  const prefix = options.prefix ?? "";
   const visuals = visualOutputs(planned);
-  const has = (path: string) => (files.includes(path) ? { path } : undefined);
+  const has = (path: string) =>
+    files.includes(`${prefix}${path}`) ? { path: `${prefix}${path}` } : undefined;
   const outputs: ReleaseBundle["outputs"] = {
-    changelog: { path: CHANGELOG },
+    changelog: { path: `${prefix}${CHANGELOG}` },
     social: files.flatMap((path) => {
-      const channel = SOCIAL.exec(path)?.[1];
+      const channel = path.startsWith(prefix)
+        ? SOCIAL.exec(path.slice(prefix.length))?.[1]
+        : undefined;
       return channel === undefined
         ? []
         : [{ channel, path, images: visuals.byChannel.get(channel) ?? [] }];
@@ -663,8 +740,10 @@ function outputsOf(
     file && (images.length > 0 ? { ...file, images } : file);
   const post = withImages(has(POST), visuals.post);
   if (post) outputs.post = post;
-  const appStore = has(APP_STORE);
-  const play = has(PLAY);
+  const located = (file: { path: string } | undefined, locale: string | undefined) =>
+    file && (locale === undefined ? file : { ...file, locale });
+  const appStore = located(has(APP_STORE), options.locales?.app_store);
+  const play = located(has(PLAY), options.locales?.play);
   if (appStore || play) outputs.store = { ...(appStore && { appStore }), ...(play && { play }) };
   const json = has(FEED_JSON);
   const rss = has(FEED_ATOM);

@@ -73,9 +73,16 @@ describe("localizedPath", () => {
     expect(localizedPath("changelog.md", "en", languages)).toBe("changelog.md");
   });
 
-  it("adds the language before the extension for other languages", () => {
-    expect(localizedPath("changelog.md", "fr", languages)).toBe("changelog.fr.md");
-    expect(localizedPath("social/x.md", "fr", languages)).toBe("social/x.fr.md");
+  it("puts other languages' files under a folder named for the language", () => {
+    expect(localizedPath("changelog.md", "fr", languages)).toBe("fr/changelog.md");
+    expect(localizedPath("social/x.md", "fr", languages)).toBe("fr/social/x.md");
+    expect(localizedPath("images/feature-card-x.png", "fr", languages)).toBe(
+      "fr/images/feature-card-x.png",
+    );
+  });
+
+  it("refuses a language that is not a plain tag, since it names a folder", () => {
+    expect(() => localizedPath("changelog.md", "../x", ["en", "../x"])).toThrow(/language tag/);
   });
 
   it("rejects a language that is not configured", () => {

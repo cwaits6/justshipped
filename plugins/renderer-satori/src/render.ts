@@ -81,6 +81,8 @@ export async function renderPng(
   height: number,
   fonts: RenderFont[],
   regions?: FieldRegion[],
+  /** Collects the text no font covers, which draws as the missing glyph. */
+  missing?: string[],
 ): Promise<Uint8Array> {
   assertNoRemoteImages(element);
   const svg = await satori(element as Parameters<typeof satori>[0], {
@@ -88,7 +90,10 @@ export async function renderPng(
     height,
     fonts: fonts.map((font) => ({ ...font, data: font.data.buffer as ArrayBuffer })),
     // Characters no font covers (emoji, for one) draw as the missing glyph. Nothing is fetched.
-    loadAdditionalAsset: async () => [],
+    loadAdditionalAsset: async (_code: string, segment: string) => {
+      missing?.push(segment);
+      return [];
+    },
     ...(regions === undefined
       ? {}
       : {

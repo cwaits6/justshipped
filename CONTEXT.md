@@ -19,6 +19,7 @@ The vocabulary used across code, docs, and issues. Use these words; avoid the al
 - **Override**: a human decision stored in the bundle that survives regeneration: a reclassification, an exclusion, or edited text.
 - **Generated-file hash**: the hash of each file as the tool wrote it. If a file no longer matches, a person edited it, and the edit becomes a text override.
 - **Sidecar**: the `.json` next to each image recording the template and fields, so the image can be re-rendered without the AI.
+- **First language**: the first of `outputs.languages`. Its files have the plain paths; every other language is translated from its final text into a `<tag>/` folder of the bundle.
 
 ## Release flow
 

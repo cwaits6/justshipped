@@ -530,3 +530,49 @@ test("switching images drops the old image's pending focus; the same image keeps
   await user.click(second);
   expect(document.activeElement).toBe(second);
 });
+
+test("refines another language's text by hand and saves it to that language's file", async () => {
+  const user = userEvent.setup();
+  const { release, files } = detail();
+  release.languages = ["en", "fr"];
+  release.translations = {
+    fr: {
+      items: [],
+      outputs: {
+        changelog: { path: "fr/changelog.md" },
+        social: [{ channel: "x", path: "fr/social/x.md", images: [] }],
+        images: [],
+      },
+    },
+  };
+  const onLanguage = vi.fn();
+  render(
+    <RefineScreen
+      version="1.4.0"
+      pieceId="social-x"
+      release={release}
+      files={{ ...files, "fr/social/x.md": "Pebble 1.4.0 est sorti." }}
+      language="fr"
+      onLanguage={onLanguage}
+      edited={new Set()}
+      stale={false}
+      info={{ name: "Pebble" }}
+      onChanged={onChanged}
+      announce={announce}
+    />,
+  );
+  const text = screen.getByRole("textbox", { name: "X post text" });
+  expect((text as HTMLTextAreaElement).value).toBe("Pebble 1.4.0 est sorti.");
+  // Rewrites write the first language, so none is offered here.
+  expect(screen.queryByRole("button", { name: /^Rewrite/ })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Reset to AI version" })).toBeNull();
+  await user.type(text, " Merci !");
+  await user.click(screen.getByRole("button", { name: "Save" }));
+  expect(api.putFile).toHaveBeenCalledWith(
+    "1.4.0",
+    "fr/social/x.md",
+    "Pebble 1.4.0 est sorti. Merci !",
+  );
+  await user.selectOptions(screen.getByRole("combobox", { name: "Language" }), "en");
+  expect(onLanguage).toHaveBeenCalledWith("en");
+});

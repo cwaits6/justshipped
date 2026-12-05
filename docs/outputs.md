@@ -109,4 +109,46 @@ Screenshots of your running app are optional: they come from a separate renderer
 
 ## Languages
 
-Output is English. `outputs.languages` exists so bundles are keyed by language from the start.
+A bundle is written in every language `outputs.languages` lists. The first language is written as described above, at the plain paths. Each other one gets the same files under a folder named for it:
+
+```yaml
+outputs:
+  languages: [en, fr]
+  store:
+    app_store: true
+    locales:
+      fr: { app_store: fr-FR, play: fr-FR }
+rules:
+  lines:
+    fr:
+      generic: Corrections de bugs et améliorations.
+      security: Améliorations de la sécurité.
+voice:
+  languages:
+    fr:
+      banned_words: [incroyable]
+brand:
+  fonts:
+    fallback:
+      - { file: fonts/NotoSansJP-Regular.otf, name: Noto Sans JP }
+```
+
+| First language | Another language |
+| --- | --- |
+| `changelog.md` | `fr/changelog.md` |
+| `social/x.md` | `fr/social/x.md` |
+| `store/app-store.txt` | `fr/store/app-store.txt` |
+| `post.md`, `email.md` | `fr/post.md`, `fr/email.md` |
+| `whats-new.json`, `feed.xml` | `fr/whats-new.json`, `fr/feed.xml` |
+| `images/feature-card-x.png` and `.json` | `fr/images/feature-card-x.png` and `.json` |
+
+- **Written by translation.** Another language is translated from the first language's text as it will be written, your edits included, in one model call per language (counted against `model.max_tokens`). Nothing else reaches that call: the model sees the finished text, the items' titles and summaries, the words on each image, and your voice settings, never a change or a commit.
+- **Fixed lines.** The security line is never written by the model: it is `rules.lines.<tag>.security`, or else your first language's `rules.security.line` word for word, and each translation is checked to keep it. The generic line is `rules.lines.<tag>.generic`, or the model translates it.
+- **Same checks.** Each language is checked like the first: each platform's length limit, technical references, and the banned words and glossary of `voice` plus `voice.languages.<tag>`. A text that fails is sent back at most twice, then kept with a warning.
+- **Your edits are kept** per language, like any other file: edit `fr/social/x.md` and the next run keeps it and does not ask the model for it again.
+- **Images.** Each image gets a sidecar per language, with the design in use and its words translated (`fr/images/feature-card-x.json`), drawn with the same template and picture. Fonts for scripts your brand fonts lack go in `brand.fonts.fallback`; a character no font has is drawn as the missing glyph, with a warning.
+- **Feeds.** Each language has its own `whats-new.json` and `feed.xml`, built from its translated items; an earlier bundle written without that language is left out of its feed.
+- **Store text.** `outputs.store.locales` maps a language to the App Store and Google Play locale codes; the [`app-store`](targets.md#app-store) and [`play`](targets.md#play) targets write each language's text to its locale.
+- **Without a model** (`--no-ai`, no key, or the token cap reached first) only the first language is written, with a warning, and a language the model fails for is left out. A file an earlier run translated is then removed, unless you edited it.
+
+`release.json` lists the languages written in `languages`, and each other language's files and translated items under `translations.<tag>`. Every file is hashed, whatever its language. The studio's kit and refine screens switch between the languages; another language's text is edited by hand, since a rewrite writes the first language.

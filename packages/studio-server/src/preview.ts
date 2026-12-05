@@ -207,6 +207,7 @@ async function fileStamps(studio: Studio, template: string): Promise<string[]> {
     ...[brand.fonts?.heading?.file, brand.fonts?.body?.file].filter(
       (file): file is string => file !== undefined,
     ),
+    ...(brand.fonts?.fallback ?? []).map((font) => font.file),
   ];
   return Promise.all(
     paths.map(async (path) => {

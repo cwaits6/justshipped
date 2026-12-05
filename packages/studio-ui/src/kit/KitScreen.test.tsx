@@ -423,3 +423,71 @@ test("an image drawn again gets a new address, so the card shows the new one", (
   rerender(kit("b".repeat(64)));
   expect(src()).toBe(`api/files/en/images/x.png?h=${"b".repeat(16)}`);
 });
+
+test("switches the kit to another language the release was written in", async () => {
+  const { release, files } = detail();
+  release.languages = ["en", "fr"];
+  release.translations = {
+    fr: {
+      items: [],
+      outputs: {
+        changelog: { path: "fr/changelog.md" },
+        social: [{ channel: "x", path: "fr/social/x.md", images: [] }],
+        images: [],
+      },
+    },
+  };
+  const french = {
+    ...files,
+    "fr/changelog.md": "# Pebble 1.4.0\n",
+    "fr/social/x.md": "Pebble 1.4.0 est sorti.",
+  };
+  const onLanguage = vi.fn();
+  const kit = (language: string) => (
+    <KitScreen
+      version="1.4.0"
+      release={release}
+      files={french}
+      language={language}
+      onLanguage={onLanguage}
+      edited={new Set()}
+      published={false}
+      info={{ name: "Pebble" }}
+      onShared={vi.fn()}
+      announce={announce}
+    />
+  );
+  const { rerender } = render(kit("en"));
+  const picker = screen.getByRole("combobox", { name: "Language" });
+  expect(
+    within(picker)
+      .getAllByRole("option")
+      .map((option) => option.textContent),
+  ).toEqual(["English", "French"]);
+  await userEvent.selectOptions(picker, "fr");
+  expect(onLanguage).toHaveBeenCalledWith("fr");
+
+  rerender(kit("fr"));
+  const titles = screen.getAllByRole("heading", { level: 3 }).map((h) => h.textContent);
+  expect(titles).toEqual(["X post", "Changelog"]);
+  expect(card("X post").getByText("Pebble 1.4.0 est sorti.")).toBeTruthy();
+});
+
+test("offers no language picker for a release in one language", () => {
+  const { release, files } = detail();
+  render(
+    <KitScreen
+      version="1.4.0"
+      release={release}
+      files={files}
+      language="en"
+      onLanguage={vi.fn()}
+      edited={new Set()}
+      published={false}
+      info={{ name: "Pebble" }}
+      onShared={vi.fn()}
+      announce={announce}
+    />,
+  );
+  expect(screen.queryByRole("combobox", { name: "Language" })).toBeNull();
+});

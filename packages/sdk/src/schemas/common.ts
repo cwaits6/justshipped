@@ -11,3 +11,16 @@ export const Importance = z.number().int().min(1).max(5);
 export const HexColor = z
   .string()
   .regex(/^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/, "must be a hex color");
+
+/**
+ * A language tag such as `en`, `fr` or `pt-BR`. It names a folder in the bundle (`fr/`), so it
+ * is a lowercase primary subtag of two or three letters and optional subtags, nothing else.
+ */
+export const LanguageTag = z
+  .string()
+  .regex(/^[a-z]{2,3}(?:-[A-Za-z0-9]{2,8})*$/, "must be a language tag such as en, fr or pt-BR");
+
+/** A store's locale code, such as `fr-FR`. */
+export const LocaleCode = z
+  .string()
+  .regex(/^[A-Za-z]{2,3}(?:-[A-Za-z0-9]{2,8})*$/, "must be a locale such as fr-FR");

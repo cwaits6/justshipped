@@ -16,4 +16,5 @@ export {
 } from "./bundle";
 export { bundleFolderName, localizedPath, safeJoin } from "./paths";
 export { assertNoSecrets } from "./secrets";
+export { readStoreTexts, type StoreText } from "./store-texts";
 export { zipBundle } from "./zip";

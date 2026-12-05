@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Ctx } from "@justshipped/sdk";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { fonts } from "./assets";
 import { defaultTemplates, renderSidecar, satoriRenderer, templateMeta } from "./index";
 
 const noNetwork = (() => {
@@ -359,5 +360,64 @@ describe("brand", () => {
     expect((await renderSidecar(job)).brandHash).toBe(plain.brandHash);
     const recolored = await renderSidecar(job, { brand: { colors: { accent: "#ff8800" } } });
     expect(recolored.brandHash).not.toBe(plain.brandHash);
+  });
+});
+
+describe("fallback fonts", () => {
+  const job = (title: string) => ({
+    template: "feature-card",
+    fields: { ...(FIELDS["feature-card"] ?? {}), title },
+    width: 1200,
+    height: 630,
+  });
+
+  function warnings(): { ctx: Ctx; lines: string[] } {
+    const lines: string[] = [];
+    const ctx = ctxAt(repo);
+    return { ctx: { ...ctx, logger: { ...ctx.logger, warn: (line) => lines.push(line) } }, lines };
+  }
+
+  beforeAll(async () => {
+    const inter = fonts().find((font) => font.name === "Inter");
+    await mkdir(join(repo, "fonts"), { recursive: true });
+    await writeFile(join(repo, "fonts", "fallback.ttf"), inter?.data ?? new Uint8Array());
+    await writeFile(join(repo, "fonts", "fallback.woff2"), "not a font Satori reads");
+  });
+
+  it("warns, naming code points and never the text, when no font has a character", async () => {
+    const { ctx, lines } = warnings();
+    await satoriRenderer.render(ctx, job("習慣を続けよう"), {});
+    expect(lines).toHaveLength(1);
+    expect(lines[0]).toMatch(/U\+7FD2/);
+    expect(lines[0]).toMatch(/brand\.fonts\.fallback/);
+    expect(lines[0]).not.toContain("習慣");
+
+    const latin = warnings();
+    await satoriRenderer.render(latin.ctx, job("Streaks that forgive a missed day"), {});
+    expect(latin.lines).toEqual([]);
+  });
+
+  it("reads fallback fonts from the repository and counts them in the brand hash", async () => {
+    const brand = {
+      fonts: { fallback: [{ file: "fonts/fallback.ttf", name: "Pebble Fallback" }] },
+    };
+    const { files } = await satoriRenderer.render(ctxAt(repo), job("Streaks"), { brand });
+    expect(pngSize(files[0]?.bytes as Uint8Array)).toEqual({ width: 1200, height: 630 });
+    const plain = await renderSidecar(job("Streaks"), {}, repo);
+    const none = await renderSidecar(job("Streaks"), { brand: { fonts: { fallback: [] } } }, repo);
+    const withFallback = await renderSidecar(job("Streaks"), { brand }, repo);
+    expect(none.brandHash).toBe(plain.brandHash);
+    expect(withFallback.brandHash).not.toBe(plain.brandHash);
+  });
+
+  it("refuses a fallback font outside the repository or in a format Satori cannot read", async () => {
+    const outsideFont = { fonts: { fallback: [{ file: "../x.ttf", name: "X" }] } };
+    await expect(
+      satoriRenderer.render(ctxAt(repo), job("Streaks"), { brand: outsideFont }),
+    ).rejects.toThrow(/inside the repository/);
+    const woff2 = { fonts: { fallback: [{ file: "fonts/fallback.woff2", name: "X" }] } };
+    await expect(
+      satoriRenderer.render(ctxAt(repo), job("Streaks"), { brand: woff2 }),
+    ).rejects.toThrow(/fallback font 1 must be a \.ttf, \.otf or \.woff file/);
   });
 });

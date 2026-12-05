@@ -126,8 +126,12 @@ export async function collectEditPairs(
   for (const bundle of bundles) {
     if (Date.parse(bundle.generatedAt) < from) continue;
     const marks = hiddenMarks(bundle);
+    // The profile is the owner's voice in the first language: a translation's edits are not it.
+    const translated = bundle.languages.slice(1).map((tag) => `${tag.toLowerCase()}/`);
     for (const override of bundle.overrides) {
       if (override.kind !== "text" || override.by === "model") continue;
+      const target = override.target.replace(/^(?:\.\/)+/, "").toLowerCase();
+      if (translated.some((folder) => target.startsWith(folder))) continue;
       const before = override.generated;
       if (before === undefined || before === override.value || !isProsePath(override.target)) {
         continue;
