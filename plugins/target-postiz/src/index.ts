@@ -101,6 +101,8 @@ export function createPostizTarget(options: PostizTargetOptions = {}) {
     version: "0.0.0",
     settings: PostizSettings,
     capabilities: { drafts: true, approval: false, media: "upload", channels: [] },
+    // Postiz allows 30 analytics requests an hour, so the host asks about 25 posts at a time.
+    metricsLimit: MAX_READS,
 
     async plan(_ctx, bundle, settings) {
       const posts = await readSocialPosts(bundle.dir);
@@ -234,7 +236,7 @@ export function createPostizTarget(options: PostizTargetOptions = {}) {
           throw new PartlyReadError(
             `${reason}; ${posts.length - read} post(s) are read on the next refresh`,
             answers,
-            { cause: error },
+            { cause: error, reached: read },
           );
         }
         read++;

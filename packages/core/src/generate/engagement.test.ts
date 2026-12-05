@@ -302,6 +302,58 @@ describe("refreshEngagement", () => {
     ]);
   });
 
+  it("takes posts that never answer in turn, so posts with numbers are still refreshed", async () => {
+    const dir = await bundleAt("1.0.0");
+    // 30 posts that never get numbers (drafts, or gone), recorded before 5 that do.
+    const silent = Array.from({ length: 30 }, (_, index) => [`s${index}`, `silent-${index}`]);
+    const answering = Array.from({ length: 5 }, (_, index) => [`a${index}`, `answer-${index}`]);
+    await writeFile(
+      join(dir, "published.json"),
+      publishedText({
+        a: { publishedAt: "", links: [], ids: Object.fromEntries([...silent, ...answering]) },
+      }),
+    );
+    const asked: string[][] = [];
+    const limited = defineTargetPlugin({
+      ...counting().plugin,
+      metricsLimit: 25,
+      async metrics(_ctx, request) {
+        asked.push(request.posts.map((post) => post.postId));
+        return request.posts
+          .filter((post) => post.postId.startsWith("answer-"))
+          .map((post) => ({ ...post, likes: asked.length }));
+      },
+    });
+    const refresh = (day: number) =>
+      refreshEngagement({
+        dir,
+        config: Config.parse({
+          app: { name: "Pebble" },
+          targets: [{ plugin: "pebble-drafts", id: "a" }],
+        }),
+        configFile: "config",
+        targets: [limited],
+        ctx: silentCtx(),
+        now: () => new Date(Date.UTC(2026, 11, day, 12)),
+      });
+    await refresh(5);
+    await refresh(6);
+    expect(asked.map((posts) => posts.length)).toEqual([25, 25]);
+    // Every post was asked about within two refreshes.
+    expect(new Set(asked.flat()).size).toBe(35);
+    expect(asked[1]?.slice(0, 10).sort()).toEqual(
+      [...silent.slice(25), ...answering].map(([, id]) => id as string).sort(),
+    );
+    await refresh(7);
+    const { file } = await refresh(8);
+    // The posts with numbers came round again, and were read again.
+    const answered = file.targets.a?.posts.filter((post) => post.postId.startsWith("answer-"));
+    expect(answered?.map((post) => [post.likes, post.readAt])).toEqual(
+      answering.map(() => [4, "2026-12-08T12:00:00.000Z"]),
+    );
+    expect(asked[2]?.some((id) => id.startsWith("answer-"))).toBe(false);
+  });
+
   it("never hands engagement.json to a target", async () => {
     const dir = await bundleAt("1.0.0");
     await writeEngagement(dir, { schemaVersion: 1, readAt: "", targets: {} });

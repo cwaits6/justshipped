@@ -116,10 +116,13 @@ describe("postiz metrics", () => {
       () => undefined,
       (error: unknown) => error,
     );
-    expect(partlyRead(failure)).toEqual([
-      { channel: "p1", postId: "p1", impressions: 1300, likes: 175, replies: 4 },
-      { channel: "p2", postId: "p2", impressions: 1300, likes: 175, replies: 4 },
-    ]);
+    expect(partlyRead(failure)).toEqual({
+      read: [
+        { channel: "p1", postId: "p1", impressions: 1300, likes: 175, replies: 4 },
+        { channel: "p2", postId: "p2", impressions: 1300, likes: 175, replies: 4 },
+      ],
+      reached: 2,
+    });
     expect((failure as Error).message).toBe(
       "Postiz is rate limiting (30 analytics requests an hour); 2 post(s) are read on the next refresh",
     );

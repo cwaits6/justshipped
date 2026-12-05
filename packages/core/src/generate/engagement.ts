@@ -54,6 +54,19 @@ export interface EngagementPost {
 export interface EngagementEntry {
   readAt: string;
   posts: EngagementPost[];
+  /**
+   * When each recorded post was last asked about, answered or not. A refresh asks about the
+   * posts asked longest ago (never asked first), so a post that never gets numbers (still a
+   * draft, or gone) cannot hold the front of the queue and keep the others from being read.
+   */
+  asked?: AskedPost[];
+}
+
+/** One post a refresh asked about, and when. */
+export interface AskedPost {
+  channel: string;
+  postId: string;
+  at: string;
 }
 
 export type EngagementTargets = Record<string, EngagementEntry>;
@@ -164,9 +177,18 @@ export function parseEngagement(text: string): EngagementFile | undefined {
     const posts = (Array.isArray(entry.posts) ? entry.posts : []).flatMap(
       (post) => cleanPost(post) ?? [],
     );
+    const asked = (Array.isArray(entry.asked) ? entry.asked : []).flatMap((value) => {
+      if (!isRecord(value)) return [];
+      const channel = plainText(value.channel);
+      const postId = plainText(value.postId);
+      const at = instant(value.at);
+      return channel === undefined || postId === undefined || at === undefined
+        ? []
+        : [{ channel, postId, at }];
+    });
     // Assigned as an own property, so a "__proto__" id stays plain data.
     Object.defineProperty(targets, id, {
-      value: { readAt: instant(entry.readAt) ?? "", posts },
+      value: { readAt: instant(entry.readAt) ?? "", posts, ...(asked.length > 0 ? { asked } : {}) },
       enumerable: true,
       writable: true,
       configurable: true,
@@ -277,17 +299,19 @@ export async function refreshEngagement(
     const { plugin } = resolved;
     const recorded = Object.hasOwn(published, id) ? (published[id]?.ids ?? {}) : {};
     const before = Object.hasOwn(earlier?.targets ?? {}, id) ? earlier?.targets[id] : undefined;
-    const lastRead = new Map(
-      (before?.posts ?? []).map((post) => [
-        `${post.channel}\n${post.postId}`,
-        post.readAt ?? before?.readAt ?? "",
-      ]),
-    );
     const key = (post: PostRef) => `${post.channel}\n${post.postId}`;
-    // The posts read longest ago (or never) first, so a capped or cut-short refresh moves on.
+    // When each post was last asked about; a file written before `asked` existed has only when
+    // numbers arrived, which stands in for it.
+    const lastAsked = new Map<string, string>();
+    for (const post of before?.posts ?? []) {
+      lastAsked.set(key(post), post.readAt ?? before?.readAt ?? "");
+    }
+    for (const post of before?.asked ?? []) lastAsked.set(key(post), post.at);
+    // The posts asked longest ago (never asked first), so a capped or cut-short refresh moves
+    // on, and one that never answers waits its turn like the rest.
     const all: PostRef[] = Object.entries(recorded)
       .map(([channel, postId]) => ({ channel, postId }))
-      .map((post, index) => ({ post, index, at: lastRead.get(key(post)) ?? "" }))
+      .map((post, index) => ({ post, index, at: lastAsked.get(key(post)) ?? "" }))
       .sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : a.index - b.index))
       .map((entry) => entry.post);
     const outcome: EngagementOutcome = { id, plugin: plugin.id, asked: 0 };
@@ -300,8 +324,20 @@ export async function refreshEngagement(
       outcome.skipped = "it has made no posts for this bundle";
       continue;
     }
-    const posts = all.slice(0, left);
-    capped += all.length - posts.length;
+    // A plugin may ask about fewer posts per call (its service's rate limit): the rest wait.
+    const own = plugin.metricsLimit;
+    const limit = Math.min(
+      left,
+      typeof own === "number" && Number.isInteger(own) && own > 0 ? own : Number.POSITIVE_INFINITY,
+    );
+    const posts = all.slice(0, limit);
+    if (limit < left && all.length > posts.length) {
+      ctx.logger.warn(
+        `Target "${id}": ${all.length - posts.length} post(s) wait for the next refresh: it reads at most ${limit} at a time.`,
+      );
+    } else {
+      capped += all.length - posts.length;
+    }
     left -= posts.length;
     if (posts.length === 0) {
       outcome.skipped = `the limit of ${options.maxPosts ?? MAX_ENGAGEMENT_POSTS} posts per refresh was reached`;
@@ -318,6 +354,8 @@ export async function refreshEngagement(
     }
     outcome.asked = posts.length;
     let answer: unknown;
+    /** How many posts, from the front of `posts`, the plugin got to. */
+    let reached = posts.length;
     try {
       answer = await plugin.metrics(ctx, { posts }, parsed.data);
     } catch (error) {
@@ -325,12 +363,14 @@ export async function refreshEngagement(
       const reason = error instanceof Error ? error.message : String(error);
       // The plugin's message names a status and an env var; one shaped like a key is not shown.
       const shown = looksLikeSecret(reason) ? "" : `: ${reason}`;
-      answer = partlyRead(error);
-      if (answer === undefined) {
+      const partly = partlyRead(error);
+      if (partly === undefined) {
         outcome.skipped = `it failed${shown}`;
         ctx.logger.warn(`Target "${id}": engagement not read; ${outcome.skipped}`);
         continue;
       }
+      answer = partly.read;
+      reached = Math.max(0, Math.min(posts.length, partly.reached ?? 0));
       outcome.partly = `it stopped${shown}`;
     }
     const fresh = ownPosts(answer, posts).map((post) => ({ ...post, readAt: now }));
@@ -345,7 +385,14 @@ export async function refreshEngagement(
     const kept = (before?.posts ?? []).filter(
       (post) => !answered.has(key(post)) && recorded[post.channel] === post.postId,
     );
-    read[id] = { readAt: now, posts: [...fresh, ...kept] };
+    // Every post it got to was asked about now, answered or not; the others keep their turn.
+    const askedNow = new Set([...posts.slice(0, reached), ...fresh].map(key));
+    const asked: AskedPost[] = Object.entries(recorded).flatMap(([channel, postId]) => {
+      const post = { channel, postId };
+      const at = askedNow.has(key(post)) ? now : lastAsked.get(key(post));
+      return at === undefined || at === "" ? [] : [{ ...post, at }];
+    });
+    read[id] = { readAt: now, posts: [...fresh, ...kept], asked };
   }
   if (capped > 0) {
     ctx.logger.warn(

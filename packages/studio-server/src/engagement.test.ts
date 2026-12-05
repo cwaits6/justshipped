@@ -78,6 +78,7 @@ describe("engagement", () => {
             readAt: "2026-03-03T08:00:00.000Z",
           },
         ],
+        asked: [{ channel: "bluesky", postId: "draft-7", at: "2026-03-03T08:00:00.000Z" }],
       },
     });
     const text = await readFile(join(studio.dir, "engagement.json"), "utf8");

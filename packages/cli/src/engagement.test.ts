@@ -131,6 +131,11 @@ describe("justshipped engagement", () => {
               replies: 3,
             },
           ],
+          // Both were asked about; only the published one had numbers.
+          asked: [
+            { channel: "x", postId: "m1", at: NOW.toISOString() },
+            { channel: "bluesky", postId: "m2", at: NOW.toISOString() },
+          ],
         },
       },
     });

@@ -172,6 +172,11 @@ export interface TargetPlugin<S extends z.ZodType = z.ZodType> extends PluginBas
    * error names the status and the env var, never a key, header or response body.
    */
   metrics?(ctx: Ctx, request: MetricsRequest, settings: z.infer<S>): Promise<PostMetrics[]>;
+  /**
+   * The most posts one `metrics` call may be asked about, for a service with a tight rate
+   * limit. The host asks about the posts asked longest ago first, so the rest wait their turn.
+   */
+  metricsLimit?: number;
 }
 
 /**
@@ -182,10 +187,17 @@ export interface TargetPlugin<S extends z.ZodType = z.ZodType> extends PluginBas
 export class PartlyReadError extends Error {
   override readonly name = "PartlyReadError";
   readonly read: PostMetrics[];
+  /** How many of the posts, from the front of the list it was given, it asked about. */
+  readonly reached: number | undefined;
 
-  constructor(message: string, read: PostMetrics[], options?: { cause?: unknown }) {
+  constructor(
+    message: string,
+    read: PostMetrics[],
+    options?: { cause?: unknown; reached?: number | undefined },
+  ) {
     super(message, options);
     this.read = read;
+    this.reached = options?.reached;
   }
 }
 
@@ -193,10 +205,13 @@ export class PartlyReadError extends Error {
  * What a failed `metrics` read, when it threw a `PartlyReadError`. Read by shape, so an error
  * from a plugin built against another copy of this package counts too.
  */
-export function partlyRead(error: unknown): unknown[] | undefined {
+export function partlyRead(
+  error: unknown,
+): { read: unknown[]; reached: number | undefined } | undefined {
   if (!(error instanceof Error) || error.name !== "PartlyReadError") return undefined;
-  const read = (error as { read?: unknown }).read;
-  return Array.isArray(read) ? read : undefined;
+  const { read, reached } = error as { read?: unknown; reached?: unknown };
+  if (!Array.isArray(read)) return undefined;
+  return { read, reached: typeof reached === "number" ? reached : undefined };
 }
 
 /** One post a target made, as `published.json` records it: the bundle channel and its id. */
