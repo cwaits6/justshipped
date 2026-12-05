@@ -260,6 +260,9 @@ function slotElement(
   );
 }
 
+/** Width over height from which a logo counts as a wordmark. */
+const WORDMARK_ASPECT = 1.6;
+
 function markElement(
   layout: SpecLayout,
   brand: TemplateBrand,
@@ -269,11 +272,14 @@ function markElement(
   const size = Math.round(MARK[layout.logo.size] * s);
   const base = baseToken(layout.background);
   const app = fields.app ?? "";
+  // A logo much wider than it is tall is a wordmark: drawn at its own proportions, and it
+  // already spells the app's name, so the name is not set beside it.
+  const wordmark = brand.logo !== undefined && (brand.logoAspect ?? 1) >= WORDMARK_ASPECT;
   const mark = brand.logo
     ? el("img", {
         src: brand.logo,
         alt: "",
-        width: size,
+        width: wordmark ? Math.round(Math.min(size * (brand.logoAspect ?? 1), size * 6)) : size,
         height: size,
         style: { objectFit: "contain" },
       })
@@ -297,7 +303,7 @@ function markElement(
         ([...(app || ">")][0] ?? ">").toUpperCase(),
       );
   const name =
-    layout.logo.withName && app !== ""
+    layout.logo.withName && app !== "" && !wordmark
       ? el(
           "div",
           {

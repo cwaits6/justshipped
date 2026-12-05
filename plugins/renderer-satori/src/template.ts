@@ -14,6 +14,12 @@ export interface TemplateBrand {
   fonts: { heading: string; body: string };
   /** The app's logo as a data URL, when the app set one. */
   logo?: string;
+  /**
+   * The logo's width over its height, when it can be read. A logo much wider than tall (about 1.6
+   * and up) is a wordmark that already spells the app's name: draw it at its own proportions and
+   * leave the name out beside it.
+   */
+  logoAspect?: number;
 }
 
 export interface TemplateProps {

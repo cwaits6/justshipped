@@ -4,6 +4,7 @@ import { extname } from "node:path";
 import { brand as defaultBrand } from "@justshipped/core";
 import type { BrandConfig } from "@justshipped/sdk";
 import type { z } from "zod";
+import { aspectOf } from "./image-size";
 import { confinedPath } from "./paths";
 import type { TemplateBrand } from "./template";
 
@@ -89,6 +90,8 @@ export async function resolveBrand(
     if (!type) throw new Error(`Brand logo must be a PNG, JPEG, GIF, WebP or SVG: ${config.logo}`);
     const bytes = await readFile(await confinedPath(cwd, config.logo, "Brand logo"));
     props.logo = `data:${type};base64,${bytes.toString("base64")}`;
+    const aspect = aspectOf(new Uint8Array(bytes), type);
+    if (aspect !== undefined) props.logoAspect = aspect;
     logoHash = await sha256(new Uint8Array(bytes));
   }
   const canonical = JSON.stringify({
