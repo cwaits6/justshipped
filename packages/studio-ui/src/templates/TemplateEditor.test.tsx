@@ -182,6 +182,41 @@ test("changes a slot, previews it, shows the exact change and saves it", async (
   );
 });
 
+test("a number is typed as it is and clamped only when the field is left", async () => {
+  vi.mocked(api.getTemplate).mockResolvedValue({
+    name: "launch",
+    path: "templates/launch.template.json",
+    spec: LAUNCH,
+    text: specText(LAUNCH),
+  });
+  const user = userEvent.setup();
+  render(<TemplateEditor name="launch" announce={announce} />);
+  await screen.findByRole("heading", { name: "Pebble launch", level: 1 });
+  const size = screen.getByRole("spinbutton", { name: "Size" }) as HTMLInputElement;
+  const titleSize = () =>
+    vi.mocked(api.previewTemplate).mock.lastCall?.[0].spec.layouts.square.slots[0]?.size;
+
+  // "1" is below the minimum of 12 on the way to "18": it is kept as typed, not forced up.
+  await user.clear(size);
+  await user.type(size, "18");
+  expect(size.value).toBe("18");
+  await waitFor(() => expect(titleSize()).toBe(18));
+
+  // Out of range: left alone while typing, clamped on leaving the field.
+  await user.clear(size);
+  await user.type(size, "300");
+  expect(size.value).toBe("300");
+  await user.tab();
+  expect(size.value).toBe("240");
+  await waitFor(() => expect(titleSize()).toBe(240));
+
+  // Below the minimum, then Enter: clamped up.
+  await user.clear(size);
+  await user.type(size, "5{Enter}");
+  expect(size.value).toBe("12");
+  await waitFor(() => expect(titleSize()).toBe(12));
+});
+
 test("duplicates a built-in look into a new file", async () => {
   vi.mocked(api.getTemplate).mockRejectedValue(new api.ApiError(404, "There is no template"));
   vi.mocked(api.saveTemplate).mockResolvedValue({

@@ -583,7 +583,22 @@ function NumberField({
 }) {
   const id = useId();
   const [draft, setDraft] = useState(String(value));
-  useEffect(() => setDraft(String(value)), [value]);
+  // While the person types, the draft is theirs: "1" on the way to "18" is not forced up to the
+  // minimum. Only a value in range is passed on; leaving the field (or Enter) clamps the rest.
+  const editing = useRef(false);
+  useEffect(() => {
+    if (!editing.current) setDraft(String(value));
+  }, [value]);
+  const commit = () => {
+    const number = Number(draft);
+    if (draft.trim() === "" || !Number.isFinite(number)) {
+      setDraft(String(value));
+      return;
+    }
+    const clamped = clamp(number, min, max);
+    setDraft(String(clamped));
+    if (clamped !== value) onChange(clamped);
+  };
   return (
     <div className="field">
       <label htmlFor={id}>{label}</label>
@@ -594,13 +609,28 @@ function NumberField({
         max={max}
         value={draft}
         aria-describedby={`${id}-hint`}
+        onFocus={() => {
+          editing.current = true;
+        }}
         onChange={(event) => {
           setDraft(event.target.value);
           const number = Number(event.target.value);
-          if (event.target.value !== "" && Number.isFinite(number))
-            onChange(clamp(number, min, max));
+          if (
+            event.target.value.trim() !== "" &&
+            Number.isInteger(number) &&
+            number >= min &&
+            number <= max
+          ) {
+            onChange(number);
+          }
         }}
-        onBlur={() => setDraft(String(value))}
+        onKeyDown={(event) => {
+          if (event.key === "Enter") commit();
+        }}
+        onBlur={() => {
+          editing.current = false;
+          commit();
+        }}
       />
       <p id={`${id}-hint`} className="hint">
         {hint ?? `From ${min} to ${max}.`}
