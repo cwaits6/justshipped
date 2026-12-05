@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-import { lstat, readFile } from "node:fs/promises";
-import { isAbsolute, join, relative, resolve, sep } from "node:path";
+import { readFile } from "node:fs/promises";
+import { isAbsolute, relative, resolve, sep } from "node:path";
+import { linkOnBundlePath } from "@justshipped/core";
 import { ReleaseBundle } from "@justshipped/sdk";
 
 export interface SocialPost {
@@ -36,13 +37,8 @@ export function relativeBundlePath(dir: string, path: string): string {
  */
 export async function readBundleFile(dir: string, path: string): Promise<Uint8Array<ArrayBuffer>> {
   const full = bundlePath(dir, path);
-  const root = resolve(dir);
-  let current = root;
-  for (const segment of relative(root, full).split(sep)) {
-    current = join(current, segment);
-    if ((await lstat(current)).isSymbolicLink()) {
-      throw new Error(`Bundle path "${path}" passes through a symlink`);
-    }
+  if (await linkOnBundlePath(dir, relative(resolve(dir), full))) {
+    throw new Error(`Bundle path "${path}" passes through a symlink`);
   }
   return new Uint8Array(await readFile(full));
 }

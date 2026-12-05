@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-import { readdir, readFile, realpath } from "node:fs/promises";
-import { join, relative, sep } from "node:path";
+import { readdir, readFile } from "node:fs/promises";
+import { join, relative } from "node:path";
+import { linkOnBundlePath } from "@justshipped/core";
 import type { RepoFile } from "./hosts/types";
 
 /** A separator-free form of any version string, safe inside a path or a branch name. */
@@ -89,18 +90,22 @@ export async function bundleFiles(
   return files;
 }
 
-/** Reads a bundle-relative file, refusing one that a symlink takes outside the bundle. */
+/**
+ * Reads a bundle-relative file, refusing one that is a symlink or under one, since a link
+ * could take the read outside the bundle.
+ */
 export async function readBundleFile(dir: string, rel: string): Promise<Uint8Array> {
-  const root = await realpath(dir);
-  const path = join(root, ...repoPath(rel).split("/"));
-  let real: string;
+  const path = repoPath(rel);
+  let linked: boolean;
   try {
-    real = await realpath(path);
+    linked = await linkOnBundlePath(dir, path);
   } catch {
     throw new Error(`The bundle has no file ${JSON.stringify(rel)}`);
   }
-  if (!real.startsWith(root + sep)) {
-    throw new Error(`Refusing a bundle file that links outside the bundle: ${JSON.stringify(rel)}`);
+  if (linked) {
+    throw new Error(
+      `Refusing a bundle file that is a symlink, or under one, which could lead outside the bundle: ${JSON.stringify(rel)}`,
+    );
   }
-  return new Uint8Array(await readFile(real));
+  return new Uint8Array(await readFile(join(dir, ...path.split("/"))));
 }

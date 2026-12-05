@@ -34,7 +34,8 @@ function ctxFor(
 }
 
 async function gone(pid: number): Promise<boolean> {
-  for (let i = 0; i < 100; i++) {
+  // Up to 5 s: a killed process can take a while to be reaped on a loaded machine.
+  for (let i = 0; i < 250; i++) {
     try {
       process.kill(pid, 0);
     } catch {
@@ -96,11 +97,12 @@ describe("execPlugin", () => {
       kind: "target",
       id: "slow",
       command: fake(HANG),
-      timeout_ms: 1500,
+      // Long enough for a fresh runtime to start and print its pid on a loaded machine.
+      timeout_ms: 4000,
     });
     const { ctx, logged } = ctxFor();
     await expect(target.publish(ctx, { dir: "." }, {})).rejects.toThrow(
-      "Exec plugin slow timed out after 1500 ms",
+      "Exec plugin slow timed out after 4000 ms",
     );
     const pid = pidFrom(logged);
     expect(pid).toBeGreaterThan(0);

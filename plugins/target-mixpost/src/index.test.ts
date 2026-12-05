@@ -317,7 +317,7 @@ describe("mixpost target", () => {
         const api = server();
         await expect(
           mixpostTarget.publish(context(api.fetch).ctx, { dir }, settings()),
-        ).rejects.toThrow("leads outside the bundle");
+        ).rejects.toThrow("is a symlink, or under one");
         expect(api.requests).toEqual([]);
       }
       await rm(join(dir, "release.json"));
@@ -325,15 +325,24 @@ describe("mixpost target", () => {
       await symlink(join(outside, "release.json"), join(dir, "release.json"));
       await expect(
         mixpostTarget.publish(context(server().fetch).ctx, { dir }, settings()),
-      ).rejects.toThrow("leads outside the bundle");
+      ).rejects.toThrow("is a symlink, or under one");
     } finally {
       await rm(outside, { recursive: true, force: true });
     }
   });
 
-  it("still reads a bundle through a symlinked folder, and links that stay inside it", async () => {
+  it("refuses a link inside the bundle even when it stays inside", async () => {
     await symlink(join(dir, "social/x.md"), join(dir, "social/alias.md"));
     await writeBundle([{ channel: "x", path: "social/alias.md", images: [] }]);
+    const api = server();
+    await expect(
+      mixpostTarget.publish(context(api.fetch).ctx, { dir }, settings()),
+    ).rejects.toThrow("is a symlink, or under one");
+    expect(api.requests).toEqual([]);
+  });
+
+  it("still reads a bundle through a symlinked folder", async () => {
+    await writeBundle([{ channel: "x", path: "social/x.md", images: [] }]);
     const parent = await mkdtemp(join(tmpdir(), "justshipped-link-"));
     try {
       await symlink(dir, join(parent, "bundle"));

@@ -3,7 +3,6 @@
 // release's screenshots, put together by a video plugin. Each clip has a sidecar that lists
 // its frames and how long each is shown, so `render` and `ship` make it again with no model.
 import { lstat, readFile } from "node:fs/promises";
-import { join } from "node:path";
 import type {
   Config,
   Ctx,
@@ -15,7 +14,7 @@ import type {
 } from "@justshipped/sdk";
 import { z } from "zod";
 import { brand as coreBrand } from "../brand";
-import { safeJoin } from "../bundle";
+import { linkOnBundlePath, safeJoin } from "../bundle";
 import type { VisualsRenderer } from "./visuals";
 
 export type ClipShape = "vertical" | "square";
@@ -475,12 +474,8 @@ async function readBundleFile(
   maxBytes = MAX_FRAME_BYTES,
 ): Promise<Uint8Array | undefined> {
   try {
-    safeJoin(dir, rel);
-    let at = dir;
-    for (const segment of rel.split("/")) {
-      at = join(at, segment);
-      if ((await lstat(at)).isSymbolicLink()) return undefined;
-    }
+    if (await linkOnBundlePath(dir, rel)) return undefined;
+    const at = safeJoin(dir, rel);
     const stat = await lstat(at);
     if (!stat.isFile() || stat.size > maxBytes) return undefined;
     return new Uint8Array(await readFile(at));
