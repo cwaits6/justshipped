@@ -1,13 +1,13 @@
 {
   "template": "release-summary",
   "fields": {
-    "title": "Your changelog, now a static site",
-    "summary": "Build a changelog site from your release bundles and add a What's new widget to your app.",
+    "title": "Just Shipped 0.1.1 is here",
+    "summary": "Jira, Shortcut and GitHub Issues now feed your release notes alongside Linear.",
     "version": "0.1.1",
     "app": "Just Shipped",
-    "item1": "Static changelog site and What's new widget",
-    "item2": "Roundups in the studio",
-    "item3": "Versions for each audience",
+    "item1": "Resolve tickets from Jira, Shortcut and GitHub Issues",
+    "item2": "Static changelog site and in-app What's new widget",
+    "item3": "Show roundups in the studio",
     "variant": "spotlight",
     "emphasis": "bold"
   },
@@ -19,14 +19,26 @@
     {
       "template": "release-summary",
       "fields": {
-        "title": "Your changelog, now a static site",
-        "summary": "Build a changelog site from your release bundles and add a What's new widget to your app.",
+        "title": "Just Shipped 0.1.1 is here",
+        "summary": "Jira, Shortcut and GitHub Issues now feed your release notes alongside Linear.",
         "version": "0.1.1",
         "app": "Just Shipped",
-        "item1": "Static changelog site and What's new widget",
-        "item2": "Roundups in the studio",
-        "item3": "Versions for each audience",
+        "item1": "Resolve tickets from Jira, Shortcut and GitHub Issues",
+        "item2": "Static changelog site and in-app What's new widget",
+        "item3": "Show roundups in the studio",
         "variant": "spotlight",
+        "emphasis": "bold"
+      },
+      "itemId": "item:pr:github:158"
+    },
+    {
+      "template": "feature-card",
+      "fields": {
+        "title": "A changelog site, built for you",
+        "summary": "Publish a static changelog and add a What's new widget inside your app.",
+        "version": "0.1.1",
+        "app": "Just Shipped",
+        "variant": "poster",
         "emphasis": "bold"
       },
       "itemId": "item:pr:github:155"
@@ -34,26 +46,14 @@
     {
       "template": "feature-card",
       "fields": {
-        "title": "Write each release for every reader",
-        "summary": "Add a support memo and developer notes next to your usual release text. Both are off by default.",
+        "title": "Write each release for the right audience",
+        "summary": "Add a support memo for your team and developer notes with breaking changes first.",
         "version": "0.1.1",
         "app": "Just Shipped",
-        "variant": "panel",
+        "variant": "minimal",
         "emphasis": "quiet"
       },
       "itemId": "item:pr:github:149"
-    },
-    {
-      "template": "feature-card",
-      "fields": {
-        "title": "Short video clips from your release images",
-        "summary": "Make vertical or square MP4 clips on your own machine. Off by default.",
-        "version": "0.1.1",
-        "app": "Just Shipped",
-        "variant": "poster",
-        "emphasis": "bold"
-      },
-      "itemId": "item:pr:github:146"
     }
   ]
 }
