@@ -182,22 +182,25 @@ export interface TargetPlugin<S extends z.ZodType = z.ZodType> extends PluginBas
 /**
  * Thrown by a target's `metrics` that read some posts and then had to stop, such as on a rate
  * limit. The host keeps `read` as it would an answer, keeps the earlier numbers of the posts
- * not read, and asks about those first on the next refresh. The message says why, with no key.
+ * not read, and asks about those first on the next refresh. `asked` names exactly the posts it
+ * dealt with (sent a request for, or skipped as never readable); those wait their turn, every
+ * other post is asked about first next time. Without it, only the posts in `read` count as
+ * asked. The message says why, with no key.
  */
 export class PartlyReadError extends Error {
   override readonly name = "PartlyReadError";
   readonly read: PostMetrics[];
-  /** How many of the posts, from the front of the list it was given, it asked about. */
-  readonly reached: number | undefined;
+  /** The posts it dealt with, answered or not, by channel and id. */
+  readonly asked: PostRef[] | undefined;
 
   constructor(
     message: string,
     read: PostMetrics[],
-    options?: { cause?: unknown; reached?: number | undefined },
+    options?: { cause?: unknown; asked?: readonly PostRef[] | undefined },
   ) {
     super(message, options);
     this.read = read;
-    this.reached = options?.reached;
+    this.asked = options?.asked?.map(({ channel, postId }) => ({ channel, postId }));
   }
 }
 
@@ -207,11 +210,22 @@ export class PartlyReadError extends Error {
  */
 export function partlyRead(
   error: unknown,
-): { read: unknown[]; reached: number | undefined } | undefined {
+): { read: unknown[]; asked: PostRef[] | undefined } | undefined {
   if (!(error instanceof Error) || error.name !== "PartlyReadError") return undefined;
-  const { read, reached } = error as { read?: unknown; reached?: unknown };
+  const { read, asked } = error as { read?: unknown; asked?: unknown };
   if (!Array.isArray(read)) return undefined;
-  return { read, reached: typeof reached === "number" ? reached : undefined };
+  return {
+    read,
+    asked: Array.isArray(asked)
+      ? asked.filter(
+          (post): post is PostRef =>
+            typeof post === "object" &&
+            post !== null &&
+            typeof (post as PostRef).channel === "string" &&
+            typeof (post as PostRef).postId === "string",
+        )
+      : undefined,
+  };
 }
 
 /** One post a target made, as `published.json` records it: the bundle channel and its id. */

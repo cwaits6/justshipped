@@ -302,6 +302,60 @@ describe("refreshEngagement", () => {
     ]);
   });
 
+  it("stamps exactly the posts a stopped target says it dealt with", async () => {
+    const dir = await bundleAt("1.0.0");
+    await writeFile(
+      join(dir, "published.json"),
+      publishedText({
+        a: {
+          publishedAt: "",
+          links: [],
+          ids: { x: "a1", linkedin: "a2", bluesky: "a3", mastodon: "a4" },
+        },
+      }),
+    );
+    const asked: string[][] = [];
+    const stopping = defineTargetPlugin({
+      ...counting().plugin,
+      async metrics(_ctx, request) {
+        asked.push(request.posts.map((post) => post.postId));
+        // It skipped a2 as unreadable, read a3, then stopped; it also names a post it was
+        // never given, which the host ignores.
+        throw new PartlyReadError(
+          "Pebble is rate limiting",
+          [{ channel: "bluesky", postId: "a3", likes: 2 }],
+          {
+            asked: [
+              { channel: "linkedin", postId: "a2" },
+              { channel: "bluesky", postId: "a3" },
+              { channel: "x", postId: "someone-else" },
+            ],
+          },
+        );
+      },
+    });
+    const refresh = (now: Date) =>
+      refreshEngagement({
+        dir,
+        config: Config.parse({
+          app: { name: "Pebble" },
+          targets: [{ plugin: "pebble-drafts", id: "a" }],
+        }),
+        configFile: "config",
+        targets: [stopping],
+        ctx: silentCtx(),
+        now: () => now,
+      });
+    const { file } = await refresh(NOW);
+    expect(file.targets.a?.asked).toEqual([
+      { channel: "linkedin", postId: "a2", at: NOW.toISOString() },
+      { channel: "bluesky", postId: "a3", at: NOW.toISOString() },
+    ]);
+    await refresh(new Date("2026-12-06T12:00:00.000Z"));
+    // The two it never dealt with go first.
+    expect(asked[1]).toEqual(["a1", "a4", "a2", "a3"]);
+  });
+
   it("takes posts that never answer in turn, so posts with numbers are still refreshed", async () => {
     const dir = await bundleAt("1.0.0");
     // 30 posts that never get numbers (drafts, or gone), recorded before 5 that do.

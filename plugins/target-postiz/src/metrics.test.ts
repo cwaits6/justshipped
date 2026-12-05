@@ -121,13 +121,38 @@ describe("postiz metrics", () => {
         { channel: "p1", postId: "p1", impressions: 1300, likes: 175, replies: 4 },
         { channel: "p2", postId: "p2", impressions: 1300, likes: 175, replies: 4 },
       ],
-      reached: 2,
+      asked: [
+        { channel: "p1", postId: "p1" },
+        { channel: "p2", postId: "p2" },
+      ],
     });
     expect((failure as Error).message).toBe(
       "Postiz is rate limiting (30 analytics requests an hour); 2 post(s) are read on the next refresh",
     );
     // Nothing more is asked once it is rate limiting.
     expect(sent).toHaveLength(3);
+  });
+
+  it("names exactly the posts it dealt with when an unreadable id comes first", async () => {
+    const mixed = [
+      { channel: "bad", postId: "../integrations" },
+      { channel: "p1", postId: "p1" },
+      { channel: "p2", postId: "p2" },
+      { channel: "p3", postId: "p3" },
+      { channel: "p4", postId: "p4" },
+    ];
+    const { ctx, target } = harness((request) =>
+      request.url.pathname.endsWith("/p2") ? 429 : ANALYTICS,
+    );
+    const failure = await target.metrics(ctx, { posts: mixed }, target.settings.parse({})).then(
+      () => undefined,
+      (error: unknown) => error,
+    );
+    // The skipped id and p1 were dealt with; p2 was refused, and p3 and p4 never asked.
+    expect(partlyRead(failure)?.asked).toEqual([
+      { channel: "bad", postId: "../integrations" },
+      { channel: "p1", postId: "p1" },
+    ]);
   });
 
   it("sends at most 25 analytics requests in one refresh", async () => {

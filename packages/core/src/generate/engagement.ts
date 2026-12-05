@@ -354,8 +354,8 @@ export async function refreshEngagement(
     }
     outcome.asked = posts.length;
     let answer: unknown;
-    /** How many posts, from the front of `posts`, the plugin got to. */
-    let reached = posts.length;
+    /** The posts the plugin dealt with: all of them, unless it stopped and said which. */
+    let dealt: readonly PostRef[] = posts;
     try {
       answer = await plugin.metrics(ctx, { posts }, parsed.data);
     } catch (error) {
@@ -370,7 +370,7 @@ export async function refreshEngagement(
         continue;
       }
       answer = partly.read;
-      reached = Math.max(0, Math.min(posts.length, partly.reached ?? 0));
+      dealt = partly.asked ?? [];
       outcome.partly = `it stopped${shown}`;
     }
     const fresh = ownPosts(answer, posts).map((post) => ({ ...post, readAt: now }));
@@ -385,8 +385,10 @@ export async function refreshEngagement(
     const kept = (before?.posts ?? []).filter(
       (post) => !answered.has(key(post)) && recorded[post.channel] === post.postId,
     );
-    // Every post it got to was asked about now, answered or not; the others keep their turn.
-    const askedNow = new Set([...posts.slice(0, reached), ...fresh].map(key));
+    // Every post it dealt with was asked about now, answered or not; only posts it was given
+    // count. The others keep their place at the front.
+    const given = new Set(posts.map(key));
+    const askedNow = new Set([...dealt.map(key).filter((k) => given.has(k)), ...fresh.map(key)]);
     const asked: AskedPost[] = Object.entries(recorded).flatMap(([channel, postId]) => {
       const post = { channel, postId };
       const at = askedNow.has(key(post)) ? now : lastAsked.get(key(post));

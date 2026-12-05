@@ -1,6 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 import { basename, extname } from "node:path";
-import { type Ctx, defineTargetPlugin, PartlyReadError, type PostMetrics } from "@justshipped/sdk";
+import {
+  type Ctx,
+  defineTargetPlugin,
+  PartlyReadError,
+  type PostMetrics,
+  type PostRef,
+} from "@justshipped/sdk";
 import { z } from "zod";
 import { readBundleFile, readSocialPosts } from "./bundle";
 import { discard, fetchWithRetry, realSleep, type Sleep } from "./retry";
@@ -224,6 +230,8 @@ export function createPostizTarget(options: PostizTargetOptions = {}) {
         );
       }
       const answers: PostMetrics[] = [];
+      // An id Postiz could never answer for counts as dealt with, so it does not stay first.
+      const dealt: PostRef[] = request.posts.filter((post) => !PLAIN_POST_ID.test(post.postId));
       let read = 0;
       for (const { channel, postId } of posts) {
         let numbers: Numbers | undefined;
@@ -236,9 +244,10 @@ export function createPostizTarget(options: PostizTargetOptions = {}) {
           throw new PartlyReadError(
             `${reason}; ${posts.length - read} post(s) are read on the next refresh`,
             answers,
-            { cause: error, reached: read },
+            { cause: error, asked: dealt },
           );
         }
+        dealt.push({ channel, postId });
         read++;
         if (numbers !== undefined && Object.keys(numbers).length > 0) {
           answers.push({ channel, postId, ...numbers });
