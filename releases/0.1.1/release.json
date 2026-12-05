@@ -8,9 +8,9 @@
   ],
   "range": {
     "from": "0.1.0",
-    "to": "d536ad0f1f341881225fe98e8b59ff6a189bc8c5"
+    "to": "781e53a5a322cdd0379f4882706e2eece81052c5"
   },
-  "generatedAt": "2026-12-05T05:51:17.797Z",
+  "generatedAt": "2026-12-05T05:52:12.969Z",
   "generator": {
     "name": "justshipped",
     "version": "0.2.0"
@@ -20,13 +20,13 @@
     "classify": "claude-haiku-5-5",
     "write": "claude-sonnet-5-5",
     "tokens": {
-      "input": 24357,
-      "output": 3889
+      "input": 31420,
+      "output": 4561
     }
   },
   "changes": [
     {
-      "id": "commit:d8152d6c5d20da5f9a16fc07ad288d49d09cc402",
+      "id": "commit:d160cb93776f1c308f76c06803d416c8bb3afd6e",
       "source": "git",
       "title": "chore: release 0.2.0",
       "labels": [],
@@ -57,6 +57,61 @@
         "embargoed": false,
         "excluded": false
       },
+      "folded": false
+    },
+    {
+      "id": "pr:github:136",
+      "source": "github",
+      "title": "feat(core): carry picture backdrops on the bundle branch",
+      "body": "- `createGitRunner` takes `{ encoding: \"base64\" }` so a blob can be read without lossy UTF-8 decoding. The default output is unchanged.\nCloses #104\n\n<!-- kody-pr-summary:start -->\n## Summary\n\nThe bundle branch (`justshipped/<version>`) now carries the **pictures behind the words** (`images/backdrops/<slug>.png`) alongside the bundle's text files. Previously the branch held text only, so a `ship` from the branch drew images without their backdrops. Now `preview` and `ship` restore the pictures from the branch and redraw each image with its backdrop.\n\n## What changed\n\n### Pushing to the bundle branch (`pushBundle`)\n- Besides text files, `pushBundle` now commits backdrop pictures as binary blobs through the same temporary index. The working tree, the index, `HEAD` and other branches are still untouched.\n- A picture is carried only if it passes the same checks `readBackdrop`/`withBackdrop` apply:\n  - path `images/backdrops/<slug>.png`\n  - inside the bundle\n  - no symlink on the way\n  - starts with the PNG signature\n- New size caps:\n  - `MAX_BRANCH_BACKDROP_BYTES` (8 MiB per picture)\n  - `MAX_BRANCH_BACKDROPS_BYTES` (32 MiB per bundle, applied in name order)\n- A picture over a cap is left off the branch and reported through a new optional `warn` callback. Its sidecar keeps `backdrop`, so rendering from the branch draws that image without it and warns, as for any missing picture.\n- Rendered images, screenshots, nested or non-PNG files under `backdrops/`, and the zip are still never committed.\n\n### Restoring the bundle branch (`restoreBundleBranch`)\n- Backdrop pictures on the branch are written back into the bundle folder, but only when:\n  - the path is `images/backdrops/<slug>.png`\n  - the entry is a regular file\n  - the blob is within the per-picture and per-bundle caps\n  - the bytes start with the PNG signature\n- Blobs that are too large or not a PNG are skipped, with a message through a new optional `warn` callback.\n- The symlink check now runs **before** any folder is created, so a linked folder is never written through.\n- A carried picture is byte-for-byte identical to the generated one, so its recorded `fileHashes` entry still matches.\n- Branches made before this change restore as before.\n\n### Git runner\n- `createGitRunner` now reads stdout as a buffer.\n- It accepts `encoding: \"base64\"` to return raw bytes for binary output such as blobs. The default is still UTF-8 text.\n\n### Release flow wiring\n- `preview` and `ship` pass their `warn` to both `restoreBundleBranch` and `pushBundle`.\n- In `preview`, a picture already on the branch is reused at no cost.\n- In `ship`, the restored pictures are in place before `renderBundle`, so `RenderJob.backdrop` is set again.\n\n### Exports and docs\n- `MAX_BRANCH_BACKDROP_BYTES` and `MAX_BRANCH_BACKDROPS_BYTES` are exported from core.\n- `CONTEXT.md`, `docs/decisions.md` (new 2026-12-05 decision under \"Bundle branch commits\"), `docs/outputs.md` and `docs/release-flow.md` are updated to describe the branch carrying pictures, the caps and the behavior for oversize pictures.\n\n## Tests\n- `branch.test.ts` checks that `pushBundle` carries only valid backdrop PNGs. It covers:\n  - the per-picture and per-bundle caps, with their warnings\n  - exclusion of non-PNGs, nested files, symlinks and rendered images\n  - a byte-exact blob round trip\n- `branch-read.test.ts` checks that restore writes back only valid pictures, warns on non-PNG and oversize ones, ignores links, and refuses to write through a symlinked `images` folder.\n- An end-to-end CLI test generates with backdrops, pushes to a bare remote, clones, restores and re-renders. It checks:\n  - the carried picture keeps its hash and is drawn as a backdrop\n  - the oversize picture is left off the branch with a warning\n  - its image is drawn without a backdrop, with a warning\n\n## Known gap (from code review)\n- **Medium:** the `warn` option on `PushBundleOptions` is optional. The review flags that the studio's push route drops oversize pictures from the branch without warning the user.\n<!-- kody-pr-summary:end -->",
+      "url": "https://github.com/cwaits6/justshipped/pull/136",
+      "labels": [],
+      "paths": [
+        "CONTEXT.md",
+        "docs/decisions.md",
+        "docs/outputs.md",
+        "docs/release-flow.md",
+        "packages/cli/src/generate.test.ts",
+        "packages/core/src/flow/branch.test.ts",
+        "packages/core/src/flow/branch.ts",
+        "packages/core/src/flow/git.ts",
+        "packages/core/src/generate/backdrops.ts",
+        "packages/core/src/generate/branch-read.test.ts",
+        "packages/core/src/generate/branch-read.ts",
+        "packages/core/src/generate/index.ts",
+        "packages/core/src/generate/preview.ts",
+        "packages/core/src/generate/ship.ts",
+        "packages/studio-server/src/app.ts",
+        "packages/studio-server/src/push.test.ts",
+        "packages/studio-ui/src/api.ts",
+        "packages/studio-ui/src/kit/KitScreen.test.tsx",
+        "packages/studio-ui/src/kit/ShareDialog.tsx"
+      ],
+      "author": "cwaits6",
+      "type": "feat",
+      "scope": "core",
+      "breaking": false,
+      "linked": [
+        "commit:1023167ec17461fd03a4949069566151ee748c0e",
+        "issue:github:104"
+      ],
+      "hints": {
+        "prNumbers": [],
+        "ticketRefs": [
+          "UTF-8"
+        ]
+      },
+      "classification": {
+        "audience": "public",
+        "kind": "new",
+        "importance": 4,
+        "decidedBy": "ai",
+        "reason": "The bundle branch now carries backdrop pictures, so a ship from the branch draws images with their backdrops, with size caps and warnings.",
+        "security": false,
+        "embargoed": false,
+        "excluded": false
+      },
+      "itemId": "item:pr:github:136",
       "folded": false
     },
     {
@@ -98,7 +153,7 @@
         "kind": "improved",
         "importance": 4,
         "decidedBy": "ai",
-        "reason": "Studio's \"Regenerate all\" now redraws kit images as well as text, with a confirmation step and fresh image URLs after a redraw.",
+        "reason": "Regenerate all in the studio now redraws images as well as text, instead of rewriting text only.",
         "security": false,
         "embargoed": false,
         "excluded": false
@@ -135,9 +190,9 @@
       "classification": {
         "audience": "public",
         "kind": "fixed",
-        "importance": 3,
+        "importance": 4,
         "decidedBy": "ai",
-        "reason": "The codex provider no longer loads the user's global AGENTS.md into release runs, using a private temporary Codex home instead, though symlink creation may fail on Windows.",
+        "reason": "The codex provider no longer reads the user's global AGENTS.md into release-writing runs, because each run now gets a private temporary Codex home.",
         "security": false,
         "embargoed": false,
         "excluded": false
@@ -182,7 +237,7 @@
         "kind": "fixed",
         "importance": 3,
         "decidedBy": "ai",
-        "reason": "Generated release notes now thank each contributor once and place generic and security lines under the Fixed section.",
+        "reason": "Contributors are now thanked once per person, and the generic and security lines sit under the Fixed section of the changelog.",
         "security": false,
         "embargoed": false,
         "excluded": false
@@ -324,9 +379,9 @@
       "classification": {
         "audience": "internal",
         "kind": "fixed",
-        "importance": 1,
+        "importance": 2,
         "decidedBy": "ai",
-        "reason": "The pin-action script now removes moving-reference comments above pinned action lines so they stay accurate after pinning.",
+        "reason": "The release script now removes moving-reference comments above the pinned action line, so pinned comments stay accurate.",
         "security": false,
         "embargoed": false,
         "excluded": false
@@ -357,9 +412,9 @@
       "classification": {
         "audience": "public",
         "kind": "fixed",
-        "importance": 3,
+        "importance": 4,
         "decidedBy": "ai",
-        "reason": "The published npm package keeps its justshipped bin entry, so npx justshipped works again after publishing.",
+        "reason": "The published npm package keeps its justshipped bin entry, so npx justshipped works again.",
         "security": false,
         "embargoed": false,
         "excluded": false
@@ -403,6 +458,61 @@
         "security": false,
         "embargoed": false,
         "excluded": false
+      },
+      "folded": false
+    },
+    {
+      "id": "commit:1023167ec17461fd03a4949069566151ee748c0e",
+      "source": "git",
+      "title": "feat(core): carry picture backdrops on the bundle branch (#136)",
+      "body": "- `createGitRunner` takes `{ encoding: \"base64\" }` so a blob can be read\nwithout lossy UTF-8 decoding. The default output is unchanged.\nCloses #104\n\n<!-- kody-pr-summary:start -->\n## Summary\n\nThe bundle branch (`justshipped/<version>`) now carries the **pictures\nbehind the words** (`images/backdrops/<slug>.png`) alongside the\nbundle's text files. Previously the branch held text only, so a `ship`\nfrom the branch drew images without their backdrops. Now `preview` and\n`ship` restore the pictures from the branch and redraw each image with\nits backdrop.\n\n## What changed\n\n### Pushing to the bundle branch (`pushBundle`)\n- Besides text files, `pushBundle` now commits backdrop pictures as\nbinary blobs through the same temporary index. The working tree, the\nindex, `HEAD` and other branches are still untouched.\n- A picture is carried only if it passes the same checks\n`readBackdrop`/`withBackdrop` apply:\n  - path `images/backdrops/<slug>.png`\n  - inside the bundle\n  - no symlink on the way\n  - starts with the PNG signature\n- New size caps:\n  - `MAX_BRANCH_BACKDROP_BYTES` (8 MiB per picture)\n- `MAX_BRANCH_BACKDROPS_BYTES` (32 MiB per bundle, applied in name\norder)\n- A picture over a cap is left off the branch and reported through a new\noptional `warn` callback. Its sidecar keeps `backdrop`, so rendering\nfrom the branch draws that image without it and warns, as for any\nmissing picture.\n- Rendered images, screenshots, nested or non-PNG files under\n`backdrops/`, and the zip are still never committed.\n\n### Restoring the bundle branch (`restoreBundleBranch`)\n- Backdrop pictures on the branch are written back into the bundle\nfolder, but only when:\n  - the path is `images/backdrops/<slug>.png`\n  - the entry is a regular file\n  - the blob is within the per-picture and per-bundle caps\n  - the bytes start with the PNG signature\n- Blobs that are too large or not a PNG are skipped, with a message\nthrough a new optional `warn` callback.\n- The symlink check now runs **before** any folder is created, so a\nlinked folder is never written through.\n- A carried picture is byte-for-byte identical to the generated one, so\nits recorded `fileHashes` entry still matches.\n- Branches made before this change restore as before.\n\n### Git runner\n- `createGitRunner` now reads stdout as a buffer.\n- It accepts `encoding: \"base64\"` to return raw bytes for binary output\nsuch as blobs. The default is still UTF-8 text.\n\n### Release flow wiring\n- `preview` and `ship` pass their `warn` to both `restoreBundleBranch`\nand `pushBundle`.\n- In `preview`, a picture already on the branch is reused at no cost.\n- In `ship`, the restored pictures are in place before `renderBundle`,\nso `RenderJob.backdrop` is set again.\n\n### Exports and docs\n- `MAX_BRANCH_BACKDROP_BYTES` and `MAX_BRANCH_BACKDROPS_BYTES` are\nexported from core.\n- `CONTEXT.md`, `docs/decisions.md` (new 2026-12-05 decision under\n\"Bundle branch commits\"), `docs/outputs.md` and `docs/release-flow.md`\nare updated to describe the branch carrying pictures, the caps and the\nbehavior for oversize pictures.\n\n## Tests\n- `branch.test.ts` checks that `pushBundle` carries only valid backdrop\nPNGs. It covers:\n  - the per-picture and per-bundle caps, with their warnings\n  - exclusion of non-PNGs, nested files, symlinks and rendered images\n  - a byte-exact blob round trip\n- `branch-read.test.ts` checks that restore writes back only valid\npictures, warns on non-PNG and oversize ones, ignores links, and refuses\nto write through a symlinked `images` folder.\n- An end-to-end CLI test generates with backdrops, pushes to a bare\nremote, clones, restores and re-renders. It checks:\n  - the carried picture keeps its hash and is drawn as a backdrop\n  - the oversize picture is left off the branch with a warning\n  - its image is drawn without a backdrop, with a warning\n\n## Known gap (from code review)\n- **Medium:** the `warn` option on `PushBundleOptions` is optional. The\nreview flags that the studio's push route drops oversize pictures from\nthe branch without warning the user.\n<!-- kody-pr-summary:end -->",
+      "labels": [],
+      "paths": [
+        "CONTEXT.md",
+        "docs/decisions.md",
+        "docs/outputs.md",
+        "docs/release-flow.md",
+        "packages/cli/src/generate.test.ts",
+        "packages/core/src/flow/branch.test.ts",
+        "packages/core/src/flow/branch.ts",
+        "packages/core/src/flow/git.ts",
+        "packages/core/src/generate/backdrops.ts",
+        "packages/core/src/generate/branch-read.test.ts",
+        "packages/core/src/generate/branch-read.ts",
+        "packages/core/src/generate/index.ts",
+        "packages/core/src/generate/preview.ts",
+        "packages/core/src/generate/ship.ts",
+        "packages/studio-server/src/app.ts",
+        "packages/studio-server/src/push.test.ts",
+        "packages/studio-ui/src/api.ts",
+        "packages/studio-ui/src/kit/KitScreen.test.tsx",
+        "packages/studio-ui/src/kit/ShareDialog.tsx"
+      ],
+      "author": "Cody Waits",
+      "type": "feat",
+      "scope": "core",
+      "breaking": false,
+      "linked": [
+        "pr:github:136"
+      ],
+      "hints": {
+        "prNumbers": [
+          136
+        ],
+        "ticketRefs": [
+          "UTF-8"
+        ]
+      },
+      "classification": {
+        "audience": "internal",
+        "kind": "new",
+        "importance": 1,
+        "decidedBy": "rule",
+        "rule": "covered-by-pr",
+        "reason": "Covered by its pull request.",
+        "security": false,
+        "embargoed": false,
+        "excluded": true
       },
       "folded": false
     },
@@ -764,9 +874,20 @@
   ],
   "items": [
     {
+      "id": "item:pr:github:136",
+      "title": "Bundle branch now carries backdrop pictures",
+      "summary": "The bundle branch now keeps the pictures behind the words along with the text files. The preview and ship commands restore them from the branch and redraw each image with its backdrop. Pictures over 8 MiB, or past 32 MiB per bundle, are left off the branch with a warning.",
+      "kind": "new",
+      "importance": 4,
+      "audience": "public",
+      "changeIds": [
+        "pr:github:136"
+      ]
+    },
+    {
       "id": "item:pr:github:135",
       "title": "Regenerate all now remakes images too",
-      "summary": "In the studio, Regenerate all (the Rewrite with these choices button on the release review screen) now redraws the kit's images as well as the text, the same way the command-line generate run does. It asks you to confirm first, keeps your own edits, and warns about cost when an image model is set up.",
+      "summary": "\"Regenerate all\" in the studio (**Rewrite with these choices**) now redraws the kit's images as well as the text, the same way the generate command does. It asks you to confirm first, keeps your own edits, and warns that new pictures may cost money if an image model is set.",
       "kind": "improved",
       "importance": 4,
       "audience": "public",
@@ -776,8 +897,8 @@
     },
     {
       "id": "item:pr:github:134",
-      "title": "Codex runs ignore your global instructions file",
-      "summary": "The Codex provider no longer loads your global Codex instructions file, history, sessions or memories into release-writing runs. Each run uses a private temporary Codex home that links only to your login file. If no login file is found, the error tells you to log in with Codex first.",
+      "title": "Codex runs ignore your global AGENTS.md",
+      "summary": "The Codex provider no longer pulls your global AGENTS.md, history, sessions or memories into release-writing runs. Each run uses a private temporary Codex home that links only your saved login file, and it is removed afterward. If there is no login file, the error tells you to run codex login.",
       "kind": "fixed",
       "importance": 3,
       "audience": "public",
@@ -787,8 +908,8 @@
     },
     {
       "id": "item:pr:github:132",
-      "title": "Credits thank each person once, fixes grouped under Fixed",
-      "summary": "A contributor is no longer thanked twice under their git name and their forge login. In the changelog, \"Bug fixes and performance improvements.\" and \"Security improvements.\" now appear as the last bullets under the Fixed heading.",
+      "title": "Thank each person once, keep fixed lines under Fixed",
+      "summary": "A contributor is now credited once, even when the git author name and the forge login differ. \"Bug fixes and performance improvements.\" and \"Security improvements.\" now appear as the last bullets in the Fixed section of the changelog.",
       "kind": "fixed",
       "importance": 3,
       "audience": "public",
@@ -798,8 +919,8 @@
     },
     {
       "id": "item:pr:github:100",
-      "title": "The justshipped command survives npm publish",
-      "summary": "The published package now keeps its command entry, so running the tool through npx works. npm 11 was dropping that entry during publish.",
+      "title": "Keep the justshipped command when publishing to npm",
+      "summary": "The published package now keeps its justshipped command, so running it through npx works. npm 11 had been dropping the command entry from the package manifest on publish.",
       "kind": "fixed",
       "importance": 2,
       "audience": "public",
@@ -825,15 +946,15 @@
       {
         "path": "images/feature-card-blog.png",
         "kind": "template",
-        "itemId": "item:pr:github:135"
+        "itemId": "item:pr:github:136"
       }
     ]
   },
   "fileHashes": {
-    "changelog.md": "283fd5f17c9935d22d37694aac5256fc9be9db017769809a089873e54c76b2bc",
-    "post.md": "0cd6f704d0219441b8e3405d98a533d64ee26b2a73a5cb783d42e1666f35ce22",
-    "images/feature-card-blog.json": "19b733a7fdc078d052e363b8a2e7e51ad4e4179acb6fa038c5004a420dc337aa",
-    "images/feature-card-blog.png": "dca70ef861740990e6a9a96d1a026dca2b2fe15fecc4f58c9961fa20fc0c8120"
+    "changelog.md": "17233bfeb87a83677399aaf6d37f050b80ae509a263d33aa258dbe0eeeec3678",
+    "post.md": "5619b3d7eebe6c30012f4211f0a15bd130d142a40818a7a1417a54f5b98488d6",
+    "images/feature-card-blog.json": "bdb46900ccfb60b1b9c9cd4e5c2d27eecb4476854229d52b6441e1f589513d1d",
+    "images/feature-card-blog.png": "47dabca0b30e6d8447d7da7e6cc6a13b9e06897d47c198585a930d279b7a8341"
   },
   "overrides": []
 }

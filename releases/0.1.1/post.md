@@ -1,35 +1,39 @@
 # Just Shipped 0.1.1
 
-This release makes Regenerate all do more, keeps Codex runs clean, and fixes a few rough edges in credits and publishing.
+This release brings backdrop pictures into the bundle branch, lets "Regenerate all" remake images, and fixes a few rough edges in Codex runs, contributor credits, and npm publishing.
 
-## Regenerate all now remakes images too
+## Bundle branch now carries backdrop pictures
 
-In the studio, Regenerate all (the Rewrite with these choices button on the release review screen) now redraws the kit's images as well as the text. This matches what the command-line generate run already does.
+The bundle branch now keeps the pictures behind the words, along with the text files. The preview and ship commands restore them from the branch and redraw each image with its backdrop.
+
+Size limits apply. A picture over 8 MiB is left off the branch with a warning. So is any picture that would push a bundle past 32 MiB.
+
+## "Regenerate all" now remakes images too
+
+"Regenerate all" in the studio (**Rewrite with these choices**) now redraws the kit's images as well as the text. This matches what the generate command does.
 
 - It asks you to confirm first.
 - It keeps your own edits.
-- It warns you about cost when an image model is set up.
+- If an image model is set, it warns you that new pictures may cost money.
 
-## Codex runs ignore your global instructions file
+## Codex runs ignore your global AGENTS.md
 
-The Codex provider no longer loads your global Codex instructions file, history, sessions or memories into release-writing runs.
+The Codex provider no longer pulls your global AGENTS.md, history, sessions, or memories into release-writing runs. Each run now uses a private temporary Codex home. That home links only your saved login file, and it is removed afterward.
 
-Each run now uses a private temporary Codex home that links only to your login file. If no login file is found, the error tells you to log in with Codex first.
+If there is no login file, the error tells you to run codex login.
 
-## Credits thank each person once
+## Contributors are thanked once
 
-A contributor is no longer thanked twice, once under their git name and again under their forge login. Each person now appears one time.
+A contributor is now credited once, even when the git author name and the forge login differ.
 
-## Fixes grouped under Fixed in the changelog
-
-"Bug fixes and performance improvements." and "Security improvements." now appear as the last bullets under the Fixed heading, so the specific fixes read first.
+Also, "Bug fixes and performance improvements." and "Security improvements." now appear as the last bullets in the Fixed section of the changelog.
 
 ## The justshipped command survives npm publish
 
-The published package now keeps its command entry, so the justshipped command works when you run the tool through npm's package runner. npm 11 was dropping that entry during publish.
+The published package now keeps its justshipped command, so running it through npx works. npm 11 had been dropping the command entry from the package manifest on publish.
 
 ## Also in this release
 
 Bug fixes and performance improvements.
 
-Project page: https://github.com/cwaits6/justshipped
+Full project: https://github.com/cwaits6/justshipped

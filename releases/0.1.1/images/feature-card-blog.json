@@ -1,8 +1,8 @@
 {
   "template": "feature-card",
   "fields": {
-    "title": "Regenerate all now remakes images too",
-    "summary": "One click in the studio redraws your images along with the text. It asks first and keeps your edits.",
+    "title": "Backdrop pictures now travel with your bundle",
+    "summary": "Preview and ship bring your images back with their backdrops. Very large pictures are left off with a warning.",
     "version": "0.1.1",
     "app": "Just Shipped",
     "variant": "poster",
@@ -16,25 +16,25 @@
     {
       "template": "feature-card",
       "fields": {
-        "title": "Regenerate all now remakes images too",
-        "summary": "One click in the studio redraws your images along with the text. It asks first and keeps your edits.",
+        "title": "Backdrop pictures now travel with your bundle",
+        "summary": "Preview and ship bring your images back with their backdrops. Very large pictures are left off with a warning.",
         "version": "0.1.1",
         "app": "Just Shipped",
         "variant": "poster",
         "emphasis": "bold"
       },
-      "itemId": "item:pr:github:135"
+      "itemId": "item:pr:github:136"
     },
     {
       "template": "release-summary",
       "fields": {
         "title": "Just Shipped 0.1.1",
-        "summary": "Images now regenerate with your text, Codex runs stay private, and credits thank each person once.",
+        "summary": "Backdrops in bundles, images remade with Regenerate all, and cleaner release-writing runs.",
         "version": "0.1.1",
         "app": "Just Shipped",
         "item1": "Regenerate all now remakes images too",
-        "item2": "Codex runs ignore your global instructions file",
-        "item3": "Credits thank each person once, fixes grouped under Fixed",
+        "item2": "Bundle branch now carries backdrop pictures",
+        "item3": "Codex runs ignore your global AGENTS.md",
         "variant": "list",
         "emphasis": "quiet"
       },
@@ -43,14 +43,14 @@
     {
       "template": "feature-card",
       "fields": {
-        "title": "Codex runs keep your own files out",
-        "summary": "Each run uses a private temporary home and links only to your login.",
+        "title": "Regenerate all now remakes images too",
+        "summary": "It asks first and keeps your own edits.",
         "version": "0.1.1",
         "app": "Just Shipped",
         "variant": "minimal",
         "emphasis": "quiet"
       },
-      "itemId": "item:pr:github:134"
+      "itemId": "item:pr:github:135"
     }
   ]
 }
