@@ -9,6 +9,7 @@ const RUNTIME_AGNOSTIC = [
   "packages/core/src",
   "packages/sdk/src",
   "packages/studio-server/src",
+  "packages/widget/src",
   "plugins",
 ];
 /**

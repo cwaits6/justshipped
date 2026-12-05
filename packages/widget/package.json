@@ -1,0 +1,20 @@
+{
+  "name": "@justshipped/widget",
+  "version": "0.0.0",
+  "private": true,
+  "description": "The \"What's new\" widget the changelog site carries: one small script, text only, no tracking.",
+  "license": "Apache-2.0",
+  "type": "module",
+  "exports": {
+    ".": {
+      "source": "./src/index.ts",
+      "default": "./src/index.ts"
+    }
+  },
+  "scripts": {
+    "gen:script": "node --experimental-strip-types scripts/gen-script.ts"
+  },
+  "devDependencies": {
+    "jsdom": "31.0.1"
+  }
+}

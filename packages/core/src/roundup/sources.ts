@@ -139,34 +139,60 @@ function isHidden(change: Change, hiding: Hiding): boolean {
   return hiddenWhenMade(change) || hiddenSinceMade(change, hiding);
 }
 
+/**
+ * The bundle's items a public page may list: those whose audience is `public`, that have a
+ * title, and all of whose changes may be shown (none security, embargoed, excluded other than
+ * as covered by its pull request, excluded by an override, or stored with a label the current
+ * config names for embargo or security), since an item's text may repeat any of them.
+ */
+export function shownItems(bundle: ReleaseBundle, config: Config): ReleaseBundle["items"] {
+  const hiding = hidingFor(bundle, config);
+  const changes = new Map(bundle.changes.map((change) => [change.id, change]));
+  return bundle.items.filter((item) => {
+    const own = item.changeIds.map((id) => changes.get(id));
+    const shown =
+      own.length > 0 && own.every((change) => change !== undefined && !isHidden(change, hiding));
+    return shown && item.audience === PUBLIC && item.title.trim() !== "";
+  });
+}
+
+/**
+ * Whether a change the bundle's stored classification shows is now hidden, by a label name the
+ * current config gained or a person's exclude override: the notes, written before, may still
+ * name it.
+ */
+export function hiddenSinceWritten(bundle: ReleaseBundle, config: Config): boolean {
+  const hiding = hidingFor(bundle, config);
+  return bundle.changes.some(
+    (change) => !hiddenWhenMade(change) && hiddenSinceMade(change, hiding),
+  );
+}
+
+/**
+ * Whether notes repeat the title or link of a change that stays private, or hold something
+ * shaped like a credential.
+ */
+export function repeatsPrivateText(notes: string, bundle: ReleaseBundle, config: Config): boolean {
+  return repeatsHidden(notes, bundle, hidingFor(bundle, config)) || looksLikeSecret(notes);
+}
+
 async function sourceRelease(
   dir: string,
   bundle: ReleaseBundle,
   releaseHash: string,
   options: ReadSourcesOptions,
 ): Promise<RoundupRelease> {
-  const hiding = hidingFor(bundle, options.config);
-  const changes = new Map(bundle.changes.map((change) => [change.id, change]));
-  // An item is listed only when every change it was grouped from may be shown: its text may
-  // repeat any of them.
-  const items: RoundupCandidate[] = bundle.items.flatMap((item) => {
-    const own = item.changeIds.map((id) => changes.get(id));
-    const shown =
-      own.length > 0 && own.every((change) => change !== undefined && !isHidden(change, hiding));
-    if (!shown || item.audience !== PUBLIC || item.title.trim() === "") return [];
-    return [
-      {
-        id: `${bundle.version}/${item.id}`,
-        version: bundle.version,
-        itemId: item.id,
-        generatedAt: bundle.generatedAt,
-        title: item.title,
-        summary: item.summary,
-        kind: item.kind,
-        importance: item.importance,
-      },
-    ];
-  });
+  // An item is listed only when every change it was grouped from may be shown.
+  const items: RoundupCandidate[] = shownItems(bundle, options.config).map((item) => ({
+    id: `${bundle.version}/${item.id}`,
+    version: bundle.version,
+    itemId: item.id,
+    generatedAt: bundle.generatedAt,
+    title: item.title,
+    summary: item.summary,
+    kind: item.kind,
+    importance: item.importance,
+  }));
   const release: RoundupRelease = {
     version: bundle.version,
     generatedAt: bundle.generatedAt,
@@ -175,10 +201,7 @@ async function sourceRelease(
   };
   // A change hidden only by the current config's label names or an exclude override may still
   // be in that changelog, which was written before.
-  const hiddenLater = bundle.changes.some(
-    (change) => !hiddenWhenMade(change) && hiddenSinceMade(change, hiding),
-  );
-  if (hiddenLater) {
+  if (hiddenSinceWritten(bundle, options.config)) {
     options.warn(
       `${bundle.version} has a change its bundle still shows that is now hidden (it was excluded, or a label it was stored with is the config's embargo or security label), so its notes are left out of the roundup. A label added on the forge since is not seen: exclude the change in that release, or generate it again, then make the roundup again.`,
     );
@@ -186,7 +209,7 @@ async function sourceRelease(
   }
   const notes = await releaseNotes(dir, bundle);
   if (notes === undefined) return release;
-  if (repeatsHidden(notes, bundle, hiding) || looksLikeSecret(notes)) {
+  if (repeatsPrivateText(notes, bundle, options.config)) {
     options.warn(
       `The notes of ${bundle.version} repeat text of a change that stays private, so they are left out of the roundup.`,
     );
