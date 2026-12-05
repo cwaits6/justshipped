@@ -46,6 +46,8 @@ interface Sent {
   text?: string;
   /** What the recorded service answered, when the recorder keeps it. */
   answer?: unknown;
+  /** A multipart body, when the recorder keeps it (a blog target's image upload). */
+  form?: FormData;
 }
 
 interface Service {
@@ -543,11 +545,139 @@ async function storeEnvironment(): Promise<Record<string, string>> {
   };
 }
 
+/**
+ * Blog targets: each may only save the post as a draft. Every request must be one of the
+ * listed ones (reads included), every post a write carries must be `status: "draft"`, and any
+ * body key, form field or query but the listed ones fails, so nothing can publish, schedule or
+ * email a post.
+ */
+interface BlogService {
+  settings: Record<string, unknown>;
+  keyEnv: string;
+  origin: string;
+  /** Every request the target may send, reads included, as `METHOD /path`. */
+  requests: RegExp[];
+  /** Every key a JSON body may hold, compared exactly. */
+  allowed: string[];
+  /** Writes sent as a multipart form, and the only fields (and fixed values) the form may hold. */
+  forms: { write: RegExp; fields: Record<string, string | null> }[];
+  /** The only query a JSON write may carry, key to exact value. */
+  writeQuery: Record<string, string>;
+  /** The posts a JSON write carries, each of which must be a draft. */
+  posts: (sent: Sent) => unknown[];
+  respond: (sent: Sent, status: string) => unknown;
+}
+
+const GHOST_POST = "6745f0c2a1b2c3d4e5f60718";
+const GHOST_ADMIN = "/ghost/api/admin";
+const BLOG_SERVICES: Record<string, BlogService> = {
+  ghost: {
+    settings: { url: "https://pebble.example.com", upload_image: true, tags: ["Release notes"] },
+    keyEnv: "GHOST_ADMIN_API_KEY",
+    origin: "https://pebble.example.com",
+    requests: [
+      new RegExp(`^GET ${GHOST_ADMIN}/posts/[A-Za-z0-9]+/$`),
+      new RegExp(`^POST ${GHOST_ADMIN}/posts/$`),
+      new RegExp(`^PUT ${GHOST_ADMIN}/posts/[A-Za-z0-9]+/$`),
+      new RegExp(`^POST ${GHOST_ADMIN}/images/upload/$`),
+    ],
+    allowed: ["posts", "title", "html", "status", "tags", "feature_image", "updated_at"],
+    forms: [
+      {
+        write: new RegExp(`^POST ${GHOST_ADMIN}/images/upload/$`),
+        fields: { file: null, purpose: "image", ref: null },
+      },
+    ],
+    // HTML in, and nothing else: no `newsletter`, `email_segment` or `save_revision`.
+    writeQuery: { source: "html" },
+    posts: (sent) => {
+      const posts = at(sent.body, "posts");
+      return Array.isArray(posts) ? posts : [];
+    },
+    respond(sent, status) {
+      const path = sent.url.pathname;
+      if (path.endsWith("/images/upload/")) {
+        return { images: [{ url: "https://pebble.example.com/content/images/card.png" }] };
+      }
+      const updated = "2026-12-05T11:30:00.000Z";
+      if (sent.method === "GET") {
+        return { posts: [{ id: GHOST_POST, status, updated_at: updated }] };
+      }
+      return { posts: [{ id: GHOST_POST, status: "draft", updated_at: updated }] };
+    },
+  },
+};
+
+function blogViolations(service: BlogService, requests: readonly Sent[]): string[] {
+  const found: string[] = [];
+  const allowed = new Set(service.allowed);
+  const scan = (value: unknown, where: string): void => {
+    if (Array.isArray(value)) {
+      for (const entry of value) scan(entry, where);
+    } else if (typeof value === "object" && value !== null) {
+      for (const [key, entry] of Object.entries(value)) {
+        if (!allowed.has(key)) found.push(`${where}: the key ${key}, which is not listed`);
+        // Tags are names: their values are not keys to check further.
+        if (key !== "tags") scan(entry, where);
+      }
+    }
+  };
+  for (const sent of requests) {
+    const name = `${sent.method} ${sent.url.pathname}`;
+    if (sent.url.origin !== service.origin) found.push(`${name}: sent to ${sent.url.origin}`);
+    if (!service.requests.some((request) => request.test(name))) {
+      found.push(`${name}: not an allowed request`);
+    }
+    if (sent.method === "GET") {
+      if ([...sent.url.searchParams.keys()].length > 0) found.push(`${name}: a read with a query`);
+      continue;
+    }
+    const form = service.forms.find((entry) => entry.write.test(name));
+    if (form !== undefined) {
+      if (sent.form === undefined) {
+        found.push(`${name}: not a form`);
+        continue;
+      }
+      if ([...sent.url.searchParams.keys()].length > 0) found.push(`${name}: a form with a query`);
+      for (const [key, value] of sent.form) {
+        if (!Object.hasOwn(form.fields, key)) found.push(`${name}: the field ${key}`);
+        else if (form.fields[key] !== null && form.fields[key] !== value) {
+          found.push(`${name}: the field ${key} is ${String(value)}`);
+        }
+      }
+      continue;
+    }
+    const query = [...sent.url.searchParams];
+    if (
+      query.length !== Object.keys(service.writeQuery).length ||
+      query.some(([key, value]) => service.writeQuery[key] !== value)
+    ) {
+      found.push(`${name}: a write with the query ${sent.url.search}`);
+    }
+    if (sent.body === undefined) {
+      found.push(`${name}: a write with no JSON body`);
+      continue;
+    }
+    scan(sent.body, name);
+    const posts = service.posts(sent);
+    if (posts.length === 0) found.push(`${name}: a write with no post`);
+    for (const post of posts) {
+      const status = at(post, "status");
+      if (status !== "draft") found.push(`${name}: a post with status ${String(status)}`);
+    }
+  }
+  return found;
+}
+
 const targets = await discoverTargets();
 const storeTargets = targets.filter((target) => Object.hasOwn(STORE_SERVICES, target.id));
 const schedulers = targets.filter(
-  (target) => !NOT_SCHEDULERS.has(target.id) && !Object.hasOwn(STORE_SERVICES, target.id),
+  (target) =>
+    !NOT_SCHEDULERS.has(target.id) &&
+    !Object.hasOwn(STORE_SERVICES, target.id) &&
+    !Object.hasOwn(BLOG_SERVICES, target.id),
 );
+const blogTargets = targets.filter((target) => Object.hasOwn(BLOG_SERVICES, target.id));
 
 const bundle: ReleaseBundle = {
   schemaVersion: 1,
@@ -990,6 +1120,185 @@ describe("the store-version contract", () => {
   });
 });
 
+describe("the blog-draft contract", () => {
+  let blogDir: string;
+  let env: Record<string, string>;
+  beforeAll(async () => {
+    blogDir = await mkdtemp(join(tmpdir(), "justshipped-blog-only-"));
+    await writeBundle(
+      blogDir,
+      {
+        ...bundle,
+        outputs: {
+          ...bundle.outputs,
+          post: { path: "post.md", images: ["images/card-blog.png"] },
+          images: [{ path: "images/card-blog.png", kind: "template" }],
+        },
+      },
+      {
+        "changelog.md": "## New\n\n- Streak reminders\n",
+        "social/x.md": "Pebble 1.2.0\n",
+        "social/bluesky.md": "Pebble 1.2.0\n",
+        "post.md": "# Pebble 1.2.0\n\nStreak reminders nudge you before a streak ends.\n",
+        "images/card-blog.png": new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+      },
+    );
+    // A throwaway Admin API key made for this run, in Ghost's `<id>:<secret>` hex form.
+    const hex = (length: number) =>
+      Buffer.from(crypto.getRandomValues(new Uint8Array(length))).toString("hex");
+    env = { GHOST_ADMIN_API_KEY: `${hex(12)}:${hex(32)}` };
+  });
+  afterAll(async () => {
+    await rm(blogDir, { recursive: true, force: true });
+  });
+
+  function blogRecord(service: BlogService, status = "draft") {
+    const requests: Sent[] = [];
+    const fetch = (async (input: string | URL | Request, init?: RequestInit) => {
+      const request = new Request(input, init);
+      const sent: Sent = {
+        method: request.method.toUpperCase(),
+        url: new URL(request.url),
+        body: undefined,
+      };
+      if ((request.headers.get("content-type") ?? "").startsWith("multipart/form-data")) {
+        sent.form = await request.formData();
+      } else {
+        try {
+          sent.body = JSON.parse(await request.text());
+        } catch {
+          sent.body = undefined;
+        }
+      }
+      requests.push(sent);
+      return Response.json(service.respond(sent, status));
+    }) as typeof globalThis.fetch;
+    const ctx: Ctx = {
+      cwd: blogDir,
+      fetch,
+      env: (name) => env[name],
+      signal: new AbortController().signal,
+      logger: { debug() {}, info() {}, warn() {}, error() {} },
+    };
+    return { ctx, requests };
+  }
+
+  it("finds the ghost target, and each blog target has a recorded service", () => {
+    expect(blogTargets.map((target) => target.id).sort()).toEqual(
+      Object.keys(BLOG_SERVICES).sort(),
+    );
+  });
+
+  describe.each(blogTargets.map((target) => [target.id, target] as const))("%s", (id, target) => {
+    const service = BLOG_SERVICES[id] as BlogService;
+
+    it("says it makes drafts", () => {
+      expect(target.capabilities.drafts).toBe(true);
+    });
+
+    it("plans without sending anything", async () => {
+      const { ctx, requests } = blogRecord(service);
+      await target.plan(ctx, { dir: blogDir }, target.settings.parse(service.settings));
+      expect(requests).toEqual([]);
+    });
+
+    it("creates a draft, then updates it, with no request that could publish, schedule or email", async () => {
+      const { ctx, requests } = blogRecord(service);
+      const created = await target.publish(
+        ctx,
+        { dir: blogDir },
+        target.settings.parse(service.settings),
+      );
+      expect(requests.some((sent) => sent.method !== "GET")).toBe(true);
+      expect(blogViolations(service, requests.splice(0))).toEqual([]);
+
+      const again = target.settings.parse({ ...service.settings, existing: created.ids });
+      const updated = await target.publish(ctx, { dir: blogDir }, again);
+      expect(updated.ids).toEqual(created.ids);
+      expect(requests.some((sent) => sent.method === "PUT")).toBe(true);
+      expect(blogViolations(service, requests)).toEqual([]);
+    });
+
+    it.each(["published", "scheduled", "sent"])(
+      "sends no write to a post that is %s",
+      async (status) => {
+        const { ctx, requests } = blogRecord(service, status);
+        const settings = target.settings.parse({
+          ...service.settings,
+          existing: { post: GHOST_POST },
+        });
+        await target.publish(ctx, { dir: blogDir }, settings);
+        expect(requests.length).toBeGreaterThan(0);
+        expect(requests.every((sent) => sent.method === "GET")).toBe(true);
+        expect(blogViolations(service, requests)).toEqual([]);
+      },
+    );
+  });
+
+  it("fails a request that publishes, schedules, emails, or goes elsewhere", () => {
+    const service = BLOG_SERVICES.ghost as BlogService;
+    const site = "https://pebble.example.com";
+    const posts = `${site}${GHOST_ADMIN}/posts/`;
+    const one = `${posts}${GHOST_POST}/`;
+    const sent = (method: string, url: string, body?: unknown): Sent => ({
+      method,
+      url: new URL(url),
+      body,
+    });
+    const draft = { posts: [{ title: "Pebble 1.2.0", html: "<p>Hi</p>", status: "draft" }] };
+    const withPost = (extra: Record<string, unknown>) => ({
+      posts: [{ ...draft.posts[0], ...extra }],
+    });
+    const form = (fields: Record<string, string>) => {
+      const data = new FormData();
+      for (const [key, value] of Object.entries(fields)) data.append(key, value);
+      return { ...sent("POST", `${site}${GHOST_ADMIN}/images/upload/`), form: data };
+    };
+    expect(
+      blogViolations(service, [
+        sent("GET", one),
+        sent("POST", `${posts}?source=html`, draft),
+        sent("PUT", `${one}?source=html`, withPost({ updated_at: "2026-12-05T11:30:00.000Z" })),
+        form({ file: "x", purpose: "image", ref: "card.png" }),
+      ]),
+    ).toEqual([]);
+    for (const bad of [
+      // A status other than draft, or none at all.
+      sent("POST", `${posts}?source=html`, withPost({ status: "published" })),
+      sent("POST", `${posts}?source=html`, withPost({ status: "scheduled" })),
+      sent("PUT", `${one}?source=html`, withPost({ status: "sent" })),
+      sent("POST", `${posts}?source=html`, { posts: [{ title: "Pebble 1.2.0", html: "" }] }),
+      sent("POST", `${posts}?source=html`, { posts: [] }),
+      // A field that publishes, schedules or emails.
+      sent("POST", `${posts}?source=html`, withPost({ published_at: "2026-12-08T09:00:00Z" })),
+      sent("POST", `${posts}?source=html`, withPost({ newsletter: "weekly" })),
+      sent("POST", `${posts}?source=html`, withPost({ email_segment: "all" })),
+      sent("POST", `${posts}?source=html`, withPost({ email_only: true })),
+      sent("POST", `${posts}?source=html`, withPost({ visibility: "members" })),
+      // A query that emails the post, or none that marks it as HTML.
+      sent("PUT", `${one}?source=html&newsletter=weekly`, draft),
+      sent("PUT", `${one}?source=html&email_segment=all`, draft),
+      sent("POST", posts, draft),
+      sent("GET", `${one}?newsletter=weekly`),
+      // Another endpoint: pages, newsletters, members, emails, or a delete.
+      sent("POST", `${site}${GHOST_ADMIN}/pages/?source=html`, draft),
+      sent("PUT", `${site}${GHOST_ADMIN}/newsletters/n1/`, { newsletters: [{}] }),
+      sent("POST", `${site}${GHOST_ADMIN}/members/`, { members: [{}] }),
+      sent("POST", `${site}${GHOST_ADMIN}/emails/e1/retry/`, {}),
+      sent("GET", `${site}${GHOST_ADMIN}/members/`),
+      sent("DELETE", one),
+      sent("POST", `${posts}${GHOST_POST}/copy/`, {}),
+      // Somewhere else, or a form with more in it.
+      sent("POST", `https://elsewhere.example.com${GHOST_ADMIN}/posts/?source=html`, draft),
+      form({ file: "x", purpose: "profile_image" }),
+      form({ file: "x", newsletter: "weekly" }),
+      sent("POST", `${site}${GHOST_ADMIN}/images/upload/`, draft),
+    ]) {
+      expect(blogViolations(service, [bad])).not.toEqual([]);
+    }
+  });
+});
+
 /**
  * The internal-files contract. Files under `internal/` (the support memo) are for the owner's
  * team and never reach a public place. Every target runs through `publishTargets`, which hands
@@ -1040,6 +1349,8 @@ describe("the internal-files contract", () => {
     ...bundle,
     outputs: {
       ...bundle.outputs,
+      post: { path: "post.md", images: ["images/card-blog.png"] },
+      images: [{ path: "images/card-blog.png", kind: "template" }],
       store: { appStore: { path: "store/app-store.txt" }, play: { path: "store/play.txt" } },
       versions: { support: { path: "internal/support.md" }, developer: { path: "developer.md" } },
     },
@@ -1056,9 +1367,18 @@ describe("the internal-files contract", () => {
       "store/app-store.txt": "Streak reminders nudge you before a streak ends.\n",
       "store/play.txt": "Streak reminders nudge you before a streak ends.\n",
       "developer.md": "## Changes\n\n- Streak reminders (#12)\n",
+      "post.md": "# Pebble 1.2.0\n\nStreak reminders nudge you before a streak ends.\n",
+      "images/card-blog.png": new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
       "internal/support.md": `${MEMO}\n`,
     });
-    env = { ...(await storeEnvironment()), GITHUB_TOKEN: KEY };
+    // A throwaway Ghost Admin API key, in its `<id>:<secret>` hex form.
+    const hex = (length: number) =>
+      Buffer.from(crypto.getRandomValues(new Uint8Array(length))).toString("hex");
+    env = {
+      ...(await storeEnvironment()),
+      GITHUB_TOKEN: KEY,
+      GHOST_ADMIN_API_KEY: `${hex(12)}:${hex(32)}`,
+    };
   });
   afterAll(async () => {
     await rm(privateDir, { recursive: true, force: true });
@@ -1123,6 +1443,7 @@ describe("the internal-files contract", () => {
     const real = new Set([
       ...Object.keys(SERVICES),
       ...Object.keys(STORE_SERVICES),
+      ...Object.keys(BLOG_SERVICES),
       "webhook",
       "github-release",
       "pull-request",
@@ -1178,6 +1499,16 @@ describe("the internal-files contract", () => {
       const { fetch, seen } = recorder((sent) => service.respond(sent));
       for (const plan of [true, false]) await run(target, service.settings, { plan, fetch });
       expect(seen.length).toBeGreaterThan(0);
+      expect(seen.filter(leaks)).toEqual([]);
+    });
+  });
+
+  describe.each(blogTargets.map((target) => [target.id, target] as const))("%s", (id, target) => {
+    it("sends only the post and its image, nothing from internal/", async () => {
+      const service = BLOG_SERVICES[id] as BlogService;
+      const { fetch, seen } = recorder((sent) => service.respond(sent, "draft"));
+      for (const plan of [true, false]) await run(target, service.settings, { plan, fetch });
+      expect(seen.some((text) => text.includes("Streak reminders nudge you"))).toBe(true);
       expect(seen.filter(leaks)).toEqual([]);
     });
   });

@@ -1,0 +1,18 @@
+{
+  "errors": [
+    {
+      "message": "Saving failed! Someone else is editing this post.",
+      "context": null,
+      "type": "UpdateCollisionError",
+      "details": {
+        "clientUpdatedAt": "2026-12-05T11:30:00.000Z",
+        "serverUpdatedAt": "2026-12-05T11:45:00.000Z"
+      },
+      "property": null,
+      "help": null,
+      "code": "UPDATE_COLLISION",
+      "id": "2e1d0a61-b2f1-11ef-9a4c-0b7f2d8e6a31",
+      "ghostErrorCode": null
+    }
+  ]
+}

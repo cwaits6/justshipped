@@ -36,6 +36,7 @@
         "@justshipped/plugin-target-app-store": "workspace:*",
         "@justshipped/plugin-target-buffer": "workspace:*",
         "@justshipped/plugin-target-folder": "workspace:*",
+        "@justshipped/plugin-target-ghost": "workspace:*",
         "@justshipped/plugin-target-gitea-release": "workspace:*",
         "@justshipped/plugin-target-github-release": "workspace:*",
         "@justshipped/plugin-target-gitlab-release": "workspace:*",
@@ -266,6 +267,23 @@
         "zod": "4.6.7",
       },
     },
+    "plugins/target-ghost": {
+      "name": "@justshipped/plugin-target-ghost",
+      "version": "0.0.0",
+      "dependencies": {
+        "@justshipped/core": "workspace:*",
+        "@justshipped/sdk": "workspace:*",
+        "mdast-util-from-markdown": "2.1.0",
+        "mdast-util-frontmatter": "2.0.1",
+        "mdast-util-gfm": "3.1.0",
+        "micromark-extension-frontmatter": "2.0.0",
+        "micromark-extension-gfm": "3.0.0",
+        "zod": "4.6.7",
+      },
+      "devDependencies": {
+        "@types/mdast": "4.0.4",
+      },
+    },
     "plugins/target-gitea-release": {
       "name": "@justshipped/plugin-target-gitea-release",
       "version": "0.0.0",
@@ -451,6 +469,8 @@
     "@justshipped/plugin-target-buffer": ["@justshipped/plugin-target-buffer@workspace:plugins/target-buffer"],
 
     "@justshipped/plugin-target-folder": ["@justshipped/plugin-target-folder@workspace:plugins/target-folder"],
+
+    "@justshipped/plugin-target-ghost": ["@justshipped/plugin-target-ghost@workspace:plugins/target-ghost"],
 
     "@justshipped/plugin-target-gitea-release": ["@justshipped/plugin-target-gitea-release@workspace:plugins/target-gitea-release"],
 

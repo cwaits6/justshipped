@@ -17,6 +17,7 @@ import { linearSource } from "@justshipped/plugin-source-linear";
 import { appStoreTarget } from "@justshipped/plugin-target-app-store";
 import { bufferTarget } from "@justshipped/plugin-target-buffer";
 import { folderTarget } from "@justshipped/plugin-target-folder";
+import { ghostTarget } from "@justshipped/plugin-target-ghost";
 import { giteaReleaseTarget } from "@justshipped/plugin-target-gitea-release";
 import { githubReleaseTarget } from "@justshipped/plugin-target-github-release";
 import { gitlabReleaseTarget } from "@justshipped/plugin-target-gitlab-release";
@@ -64,6 +65,7 @@ export const TARGETS: readonly TargetPlugin[] = [
   typefullyTarget,
   appStoreTarget,
   playTarget,
+  ghostTarget,
 ];
 /** Every first-party renderer. The first one draws the images. */
 export const RENDERERS: readonly RendererPlugin[] = [satoriRenderer, playwrightRenderer];
