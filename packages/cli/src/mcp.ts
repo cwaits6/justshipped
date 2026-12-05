@@ -40,6 +40,8 @@ export interface McpEnv extends DoctorEnv, StudioEnv {}
 export interface McpServerOptions {
   /** The config file, relative to `env.cwd`. Set when the server starts; no tool changes it. */
   configPath?: string | undefined;
+  /** Starts the studio. Tests pass their own to control when a start finishes. */
+  startStudio?: typeof startStudio;
 }
 
 export interface JustShippedMcp {
@@ -560,7 +562,7 @@ export function createMcpServer(options: McpServerOptions, env: McpEnv): JustShi
         if (closed) throw stopping();
         return plain({ url: running.url, started: false, opened: false });
       }
-      const start = startStudio(
+      const start = (options.startStudio ?? startStudio)(
         // Always loopback: the agent cannot put the studio on the network.
         { port: port ?? 0, host: "127.0.0.1", open, configPath: options.configPath },
         env,
