@@ -29,6 +29,7 @@ button:focus-visible, a:focus-visible, h2:focus-visible { outline: 3px solid var
 h2 { font-size: 1.05em; margin: 0.1em 0 0.5em; }
 h3 { font-size: 1em; margin: 0.9em 0 0.1em; }
 time { font-size: 0.85em; opacity: 0.75; }
+.summary { display: block; }
 ul { margin: 0.3em 0 0; padding-inline-start: 1.1em; }
 li { margin: 0.25em 0; }
 a { color: inherit; text-decoration-color: var(--jsw-accent); }
@@ -210,7 +211,7 @@ a { color: inherit; text-decoration-color: var(--jsw-accent); }
         "section",
         {},
         el("h3", {}, title),
-        entry.date ? el("time", { datetime: entry.date }, entry.date) : null,
+        entry.date ? el("time", { datetime: entry.date }, this.date(entry.date)) : null,
         entry.items.length === 0
           ? null
           : el(
@@ -221,11 +222,24 @@ a { color: inherit; text-decoration-color: var(--jsw-accent); }
                   "li",
                   {},
                   el("strong", {}, item.title),
-                  item.summary ? ` ${item.summary}` : null,
+                  item.summary ? el("span", { class: "summary" }, item.summary) : null,
                 ),
               ),
             ),
       );
+    }
+
+    /** `2026-05-04` as `May 4, 2026` in the page's language, else as it is. */
+    date(iso) {
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(iso)) return iso;
+      const lang = this.closest("[lang]")?.getAttribute("lang") || navigator.language || undefined;
+      try {
+        return new Intl.DateTimeFormat(lang, { dateStyle: "long", timeZone: "UTC" }).format(
+          new Date(`${iso}T00:00:00Z`),
+        );
+      } catch {
+        return iso;
+      }
     }
 
     mark(unread) {

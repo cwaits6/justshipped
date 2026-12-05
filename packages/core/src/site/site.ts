@@ -111,9 +111,8 @@ export async function buildSite(options: SiteOptions): Promise<SiteResult> {
   const { config } = loaded;
   const app = config.app.name ?? "Untitled";
   const url = siteUrl(options.url ?? config.outputs.site.url);
-  const basePath = normalizeBasePath(
-    options.basePath ?? config.outputs.site.base_path ?? (url ? new URL(url).pathname : "/"),
-  );
+  const explicit = options.basePath ?? config.outputs.site.base_path;
+  const basePath = explicit !== undefined ? normalizeBasePath(explicit) : basePathOfUrl(url, warn);
   const bundleDir = resolve(cwd, config.outputs.bundle_dir);
   const outDir = resolve(cwd, options.out ?? "site");
   refuseOverlap(outDir, bundleDir, cwd);
@@ -187,6 +186,27 @@ function siteUrl(value: string | undefined): string | undefined {
   parsed.hash = "";
   if (!parsed.pathname.endsWith("/")) parsed.pathname += "/";
   return parsed.href;
+}
+
+/**
+ * The base path taken from the site's address when none is set. An address whose path is not
+ * plain folders (`/my%20notes/`) is a valid URL nobody chose a base path for, so it falls back to
+ * `/` with a warning instead of failing the build.
+ */
+function basePathOfUrl(url: string | undefined, warn: (message: string) => void): string {
+  if (url === undefined) return "/";
+  const { pathname } = new URL(url);
+  let decoded: string;
+  try {
+    decoded = decodeURIComponent(pathname);
+  } catch {
+    decoded = "";
+  }
+  if (decoded === pathname && BASE_PATH.test(pathname)) return pathname;
+  warn(
+    `The path of the site's address (${pathname}) is not plain folders, so 404.html links from /. Set outputs.site.base_path (or --base-path) to the path it is served under.`,
+  );
+  return "/";
 }
 
 function normalizeBasePath(value: string): string {
@@ -479,9 +499,10 @@ async function repoFile(cwd: string, path: string, what: string): Promise<Uint8A
  * `.justshipped-site.json`), never through a symlink. Files the earlier build wrote that this one
  * does not are removed; nothing else in the folder is touched. Returns the removed paths.
  */
-async function writeSite(
+export async function writeSite(
   outDir: string,
   files: Map<string, string | Uint8Array>,
+  write: (path: string, data: string | Uint8Array) => Promise<void> = writeFile,
 ): Promise<string[]> {
   const exists = await refuseLinkedFolder(outDir);
   const previous = exists ? await previousFiles(outDir) : [];
@@ -492,10 +513,13 @@ async function writeSite(
     await refuseSymlinks(outDir, key);
     await refuseFolderConflicts(outDir, key);
   }
+  // Recorded before any page is written, the earlier build's files and this one's together, so a
+  // build that stops partway leaves a folder the next build recognizes, resumes and cleans up.
+  await writeManifest(outDir, [...new Set([...previous, ...keys])].sort());
   for (const key of keys) {
     const path = safeJoin(outDir, key);
     await mkdir(dirname(path), { recursive: true });
-    await writeFile(path, files.get(key) as string | Uint8Array);
+    await write(path, files.get(key) as string | Uint8Array);
   }
   const removed: string[] = [];
   const kept = new Set(keys);
@@ -513,10 +537,14 @@ async function writeSite(
     removed.push(key);
     await removeEmptyFolders(outDir, dirname(key));
   }
-  const manifest = { generator: "justshipped", files: keys };
-  await refuseSymlinks(outDir, SITE_MANIFEST);
-  await writeFile(safeJoin(outDir, SITE_MANIFEST), `${JSON.stringify(manifest, null, 2)}\n`);
+  await writeManifest(outDir, keys);
   return removed.sort();
+}
+
+async function writeManifest(outDir: string, files: readonly string[]): Promise<void> {
+  await refuseSymlinks(outDir, SITE_MANIFEST);
+  const manifest = { generator: "justshipped", files };
+  await writeFile(safeJoin(outDir, SITE_MANIFEST), `${JSON.stringify(manifest, null, 2)}\n`);
 }
 
 /** What the earlier build wrote; a folder with other files and no record is refused. */

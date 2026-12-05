@@ -8,7 +8,14 @@ import { XMLParser } from "fast-xml-parser";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { writeBundle } from "../bundle";
 import { escapeHtml, markdownToHtml } from "./html";
-import { buildSite, SITE_MANIFEST, SiteError, type SiteOptions, WIDGET_PATH } from "./site";
+import {
+  buildSite,
+  SITE_MANIFEST,
+  SiteError,
+  type SiteOptions,
+  WIDGET_PATH,
+  writeSite,
+} from "./site";
 
 const MEMO = "Tell support the sync rework ships behind the beta flag.";
 const SECURITY_TITLE = "fix(auth): stop leaking the sync token in logs";
@@ -316,6 +323,17 @@ describe("buildSite", () => {
     expect(notFound).toContain('href="/changelog/index.html"');
   });
 
+  it("falls back to / with a warning when the address's path is not plain folders", async () => {
+    await config({ outputs: { site: { url: "https://pebble.example.com/my%20notes/" } } });
+    const result = await buildSite(options());
+    expect(result.url).toBe("https://pebble.example.com/my%20notes/");
+    expect(result.basePath).toBe("/");
+    expect(warnings.filter((w) => w.includes("base_path"))).toHaveLength(1);
+    expect(await read("404.html")).toContain('href="/assets/site.css"');
+    // An explicit base path is still held to the strict rule.
+    await expect(buildSite(options({ basePath: "/my%20notes/" }))).rejects.toThrow(SiteError);
+  });
+
   it("takes the base path from the config, and refuses one that is not a plain path", async () => {
     await config({ outputs: { site: { base_path: "/notes/" } } });
     const result = await buildSite(options());
@@ -437,6 +455,33 @@ describe("buildSite", () => {
     } finally {
       await rm(elsewhere, { recursive: true, force: true });
     }
+  });
+
+  it("resumes after a first build that stopped partway, and cleans up what it left", async () => {
+    const out = join(cwd, "site");
+    const files = new Map<string, string>([
+      ["a.html", "a"],
+      ["b/old.html", "old"],
+      ["c.html", "c"],
+    ]);
+    let written = 0;
+    const failing = async (path: string, data: string | Uint8Array) => {
+      if (++written === 3) throw new Error("disk full");
+      await writeFile(path, data);
+    };
+    await expect(writeSite(out, files, failing)).rejects.toThrow("disk full");
+    expect(existsSync(join(out, "b/old.html"))).toBe(true);
+    const listed = JSON.parse(await readFile(join(out, SITE_MANIFEST), "utf8"));
+    expect(listed.files).toEqual(["a.html", "b/old.html", "c.html"]);
+
+    // The rerun is not refused, and removes the partial build's file it no longer makes.
+    await writeFile(join(out, "CNAME"), "pebble.example.com\n");
+    const result = await buildSite(options());
+    // c.html was never written, so there is nothing of it to remove.
+    expect(result.removed).toEqual(["a.html", "b/old.html"]);
+    expect(existsSync(join(out, "b"))).toBe(false);
+    expect(await read("CNAME")).toBe("pebble.example.com\n");
+    expect(JSON.parse(await read(SITE_MANIFEST)).files).toEqual(result.files);
   });
 
   it("removes what an earlier build wrote and this one does not, and nothing else", async () => {

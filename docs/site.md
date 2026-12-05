@@ -31,7 +31,7 @@ Pages are in the language of each folder (`<html lang>`), and a release links to
 | Key | Flag | What |
 | --- | --- | --- |
 | `outputs.site.url` | `--url` | Where the site's index is served, such as `https://pebble.example.com/changelog/`. With it, `feed.xml` and `whats-new.json` link each release's page, and the command prints the widget's snippet with the real address. |
-| `outputs.site.base_path` | `--base-path` | The path the site is served under, such as `/changelog/`. Default: the path of `url`, else `/`. Only `404.html` uses it, since a host shows that page at any path. |
+| `outputs.site.base_path` | `--base-path` | The path the site is served under, such as `/changelog/`. Default: the path of `url` (or `/`, with a warning, when that path is not plain folders), else `/`. Only `404.html` uses it, since a host shows that page at any path. |
 | | `--out` | The folder to write, default `site/`. |
 
 The bundles are read from [`outputs.bundle_dir`](config.md#outputs) in your checkout. Roundups are not part of the site.

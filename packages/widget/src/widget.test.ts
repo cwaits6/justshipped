@@ -170,13 +170,41 @@ describe("<justshipped-whats-new>", () => {
     ]);
     expect(sections[0]?.querySelector("a")?.getAttribute("href")).toBe(FEED.entries[0]?.url);
     expect(sections[1]?.querySelector("a")).toBeNull();
-    expect(sections[0]?.querySelector("li")?.textContent).toBe(
-      "Streak freeze Pause a streak on a day off.",
+    // The title and the summary are separate lines, as in the changelog.
+    expect(sections[0]?.querySelector("li strong")?.textContent).toBe("Streak freeze");
+    expect(sections[0]?.querySelector("li .summary")?.textContent).toBe(
+      "Pause a streak on a day off.",
     );
-    expect(sections[0]?.querySelector("time")?.getAttribute("datetime")).toBe("2026-06-01");
+    expect(sections[1]?.querySelector("li .summary")).toBeNull();
+    const time = sections[0]?.querySelector("time");
+    expect(time?.getAttribute("datetime")).toBe("2026-06-01");
+    expect(time?.textContent).toBe(
+      new Intl.DateTimeFormat(navigator.language, { dateStyle: "long", timeZone: "UTC" }).format(
+        new Date("2026-06-01T00:00:00Z"),
+      ),
+    );
     const all = panel.querySelector("a.all");
     expect(all?.getAttribute("href")).toBe("https://pebble.example.com/changelog/");
     expect(all?.textContent).toBe("All releases");
+  });
+
+  it("writes dates in the page's language, keeping the ISO date for machines", async () => {
+    document.documentElement.setAttribute("lang", "fr");
+    try {
+      const { panel, button } = await mount();
+      button.click();
+      const time = panel.querySelector("time");
+      expect(time?.getAttribute("datetime")).toBe("2026-06-01");
+      expect(time?.textContent).toBe("1 juin 2026");
+    } finally {
+      document.documentElement.removeAttribute("lang");
+    }
+    feed = {
+      schemaVersion: 1,
+      entries: [{ version: "1.0.0", date: "soon", title: "x", items: [] }],
+    };
+    const { panel } = await mount();
+    expect(panel.querySelector("time")?.textContent).toBe("soon");
   });
 
   it("is labeled for assistive technology and closes with Escape", async () => {

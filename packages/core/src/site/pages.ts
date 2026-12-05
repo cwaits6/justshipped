@@ -147,7 +147,7 @@ function itemList(items: readonly PageItem[]): string {
     .map((item) =>
       item.summary.trim() === ""
         ? `<li><strong>${escapeHtml(item.title)}</strong></li>`
-        : `<li><strong>${escapeHtml(item.title)}</strong> ${escapeHtml(item.summary)}</li>`,
+        : `<li><strong>${escapeHtml(item.title)}</strong><span class="summary">${escapeHtml(item.summary)}</span></li>`,
     )
     .join("\n")}\n</ul>`;
 }
@@ -293,7 +293,8 @@ a:focus-visible, .skip:focus { outline: 3px solid var(--accent); outline-offset:
 .meta { margin: 0 0 0.75rem; opacity: 0.75; font-size: 0.95rem; }
 .badge { display: inline-block; margin-left: 0.5rem; padding: 0 0.5rem; border: 1px solid var(--accent); border-radius: 999px; font-size: 0.8rem; }
 .items { padding-left: 1.2rem; }
-.items li { margin: 0.35rem 0; }
+.items li { margin: 0.5rem 0; }
+.items .summary { display: block; }
 .back { margin: 1.5rem 0 0; font-size: 0.95rem; }
 .hero { display: block; width: 100%; height: auto; margin: 1rem 0; border-radius: 0.75rem; }
 .notes li { margin: 0.4rem 0; }
