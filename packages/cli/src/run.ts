@@ -7,6 +7,7 @@ import { doctorCommand } from "./doctor";
 import { previewCommand, shipCommand } from "./flow";
 import { type CommandResult, type GenerateEnv, generateCommand } from "./generate";
 import { initCommand } from "./init";
+import { mcpCommand } from "./mcp";
 import { pluginsCommand } from "./plugins";
 import { publishCommand } from "./publish";
 import { renderCommand } from "./render";
@@ -24,6 +25,7 @@ const COMMANDS = [
   ["generate [range]", "Collect, classify, and write a release bundle"],
   ["render [bundle]", "Re-render images from their sidecars"],
   ["studio", "Open the local web app to refine a bundle"],
+  ["mcp", "Let a coding agent drive Just Shipped over MCP (stdio)"],
   ["preview", "Show a release PR its notes: bundle branch and comment"],
   ["ship", "Write the Release body from the bundle and attach its zip"],
   ["publish [bundle]", "Send a bundle to its targets (drafts only)"],
@@ -37,6 +39,7 @@ const BUILT: Partial<
   generate: generateCommand,
   render: renderCommand,
   studio: studioCommand,
+  mcp: mcpCommand,
   preview: previewCommand,
   ship: shipCommand,
   publish: publishCommand,
