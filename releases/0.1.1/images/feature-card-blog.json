@@ -1,0 +1,56 @@
+{
+  "template": "feature-card",
+  "fields": {
+    "title": "\"Regenerate all\" now remakes images too",
+    "summary": "It redraws your images along with the text. Your own edits are kept.",
+    "version": "0.1.1",
+    "app": "Just Shipped",
+    "variant": "poster",
+    "emphasis": "bold"
+  },
+  "width": 1200,
+  "height": 630,
+  "brandHash": "6db213b86a71462c17e52d32ae04d0f856b668534edefbe1bd319c06625a7881",
+  "variation": 0,
+  "variations": [
+    {
+      "template": "feature-card",
+      "fields": {
+        "title": "\"Regenerate all\" now remakes images too",
+        "summary": "It redraws your images along with the text. Your own edits are kept.",
+        "version": "0.1.1",
+        "app": "Just Shipped",
+        "variant": "poster",
+        "emphasis": "bold"
+      },
+      "itemId": "item:pr:github:135"
+    },
+    {
+      "template": "release-summary",
+      "fields": {
+        "title": "Just Shipped 0.1.1",
+        "summary": "Images regenerate with your text, and the justshipped command works with npx again.",
+        "version": "0.1.1",
+        "app": "Just Shipped",
+        "item1": "\"Regenerate all\" now remakes images too",
+        "item2": "Global Codex instructions no longer leak into Codex runs",
+        "item3": "Each person is thanked once, and generic lines sit under Fixed",
+        "variant": "list",
+        "emphasis": "quiet"
+      },
+      "itemId": "item:pr:github:135"
+    },
+    {
+      "template": "feature-card",
+      "fields": {
+        "title": "The justshipped command works with npx again",
+        "summary": "npm 11 no longer drops the command when the package is published.",
+        "version": "0.1.1",
+        "app": "Just Shipped",
+        "variant": "minimal",
+        "emphasis": "quiet"
+      },
+      "itemId": "item:pr:github:100"
+    }
+  ]
+}

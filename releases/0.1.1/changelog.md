@@ -4,12 +4,21 @@ version: 0.1.1
 date: 2026-12-05
 ---
 
+## Improved
+
+- "Regenerate all" now remakes images too
+
+  In the studio, "Regenerate all" (**Rewrite with these choices** on the release review screen) now redraws the kit's images as well as the text, the same way the generate command does. It first asks you to confirm with **Rewrite** or **Not now**, and notes that new pictures may cost money when an image model is set up. Your own edits are kept.
+
 ## Fixed
 
-- Each person is thanked once, and fixed lines move under Fixed
+- Global Codex instructions no longer leak into Codex runs
 
-  A contributor is no longer credited twice, once by git author name and once by forge login. The generic "Bug fixes and performance improvements." and "Security improvements." lines now appear as the last bullets in the Fixed section instead of as loose sentences after the list. If no item is a fix, a Fixed section is added for them.
-- The justshipped command now survives npm publish
+  The Codex provider no longer loads your global Codex instructions file, history, sessions or memories into release-writing runs. Each run uses a private temporary Codex home that links only your saved login file and is deleted afterward. If no login file is found, the error now tells you to log in with Codex first.
+- Each person is thanked once, and generic lines sit under Fixed
 
-  npm 11 dropped the command entry from the published package, so running the tool through npx would fail. The path is now written so npm keeps it, and the command works after install.
+  Contributors are no longer credited twice under both their git author name and their forge login. In the changelog, "Bug fixes and performance improvements." and "Security improvements." now appear as the last bullets under the Fixed heading, and that heading is added if there wasn't one.
+- The justshipped command is kept when publishing to npm
+
+  The published package now keeps its command entry under npm 11, so running it through npx works. Before, npm 11 dropped the entry on publish and the package shipped without the command.
 - Bug fixes and performance improvements.

@@ -8,27 +8,27 @@
   ],
   "range": {
     "from": "0.1.0",
-    "to": "fb37d6b2ab33b2d0c1cc21909a7d579894c5f009"
+    "to": "bc8416d279fce0d20f9b46504b6870509e39229a"
   },
-  "generatedAt": "2026-12-05T05:21:16.373Z",
+  "generatedAt": "2026-12-05T05:50:35.131Z",
   "generator": {
     "name": "justshipped",
-    "version": "0.1.1"
+    "version": "0.2.0"
   },
   "model": {
     "provider": "anthropic",
     "classify": "claude-haiku-5-5",
     "write": "claude-sonnet-5-5",
     "tokens": {
-      "input": 10188,
-      "output": 1230
+      "input": 24763,
+      "output": 4338
     }
   },
   "changes": [
     {
-      "id": "commit:f59535273609b030fd9592a697f94782bf4aa7fa",
+      "id": "commit:bea43bd0641e5128989351cbeef5333c586d2a8c",
       "source": "git",
-      "title": "chore: release 0.1.1",
+      "title": "chore: release 0.2.0",
       "labels": [],
       "paths": [
         ".release-please-manifest.json",
@@ -57,6 +57,92 @@
         "embargoed": false,
         "excluded": false
       },
+      "folded": false
+    },
+    {
+      "id": "pr:github:135",
+      "source": "github",
+      "title": "feat(studio-server): make \"Regenerate all\" remake images too",
+      "body": "Closes #105\n\n<!-- kody-pr-summary:start -->\n## Summary\n\n\"Regenerate all\" in the studio (**Rewrite with these choices** on the release review screen) now remakes the kit's images as well as its text. It does this the same way `justshipped generate` does. Before this change, a full regeneration from the studio rewrote the text only and wrote no images.\n\n## What changed\n\n### Server (`studio-server`, `cli`)\n- `StudioOptions` / `Studio` take a new optional `visuals` renderer (`VisualsRenderer`). This is the renderer `generate` draws images with. Without it, a full regeneration writes no image.\n- `justshipped studio` passes `rendererOf(env)` as `visuals`, so the studio uses the same renderer as the CLI's `generate`.\n- `regenerateAll` now passes these to core `generate`:\n  - `loadPlugin`\n  - `renderer` (the visuals renderer)\n  - `screenshots` (the studio's renderer plugins)\n  - `imageModels`\n\n  With these, a full regeneration:\n  - Redraws the images and lists them in `release.json`, with file hashes.\n  - Keeps sidecars a person edited, and draws those images from the edited words.\n  - Reuses backdrop pictures already in the bundle at no cost. New pictures stay within `max_per_run`.\n- The `loadPlugin` doc comment now says it covers sources as well as targets.\n\n### UI (`studio-ui`)\n- **Confirmation before rewriting.** **Rewrite with these choices** no longer regenerates right away. It shows an inline confirmation in place of the bar: \"Rewrite all the text and draw the images again? Your own edits are kept.\"\n  - When an image model is configured (`outputs.images.backdrop`), the message adds that new pictures may cost money.\n  - **Rewrite** runs the regeneration. **Not now** closes the confirmation.\n  - Focus moves to the confirm button when the confirmation opens and back to the trigger button when it closes.\n- **Fresh images after a redraw.** `AppInfo` gains a `pictures` flag, derived from the config, which drives the cost note. `imageSrc` now adds a hash-based query (`?h=<first 16 chars of the file hash>`), alongside the existing stamp. A redrawn image therefore gets a new URL, so kit cards, header images and Refine image frames show the new image instead of a cached one.\n- New CSS for the confirmation layout.\n\n### Docs\n- `docs/studio.md` describes the new confirmation, image regeneration, edit preservation and backdrop cost behavior.\n- It also notes that a full regeneration uses the same renderer as `generate` and retakes screenshots when `outputs.screenshots` is set.\n\n## Tests\n- New `regenerate-images.test.ts` covers three cases:\n  - Images are drawn and recorded in `release.json`.\n  - An edited sidecar is preserved and existing backdrops are reused, with no new image-model calls.\n  - No images are written when no renderer is given.\n- A CLI studio test checks that \"Regenerate all\" redraws the images with the renderer `generate` uses.\n- UI tests cover:\n  - The confirmation flow, including the cost note and **Not now**.\n  - Cache-busting image URLs when a file's hash changes.\n\n## Review note\n\nAutomated review flagged one medium-severity issue at `packages/studio-server/src/regenerate.ts:78`. \"Regenerate all\" passes every renderer plugin the studio has as `screenshots`, so it accepts any renderer for screenshots, unlike the CLI.\n<!-- kody-pr-summary:end -->",
+      "url": "https://github.com/cwaits6/justshipped/pull/135",
+      "labels": [],
+      "paths": [
+        "docs/studio.md",
+        "packages/cli/src/studio.test.ts",
+        "packages/cli/src/studio.ts",
+        "packages/studio-server/src/regenerate-images.test.ts",
+        "packages/studio-server/src/regenerate.ts",
+        "packages/studio-server/src/studio.ts",
+        "packages/studio-ui/src/App.tsx",
+        "packages/studio-ui/src/app.css",
+        "packages/studio-ui/src/kit/KitScreen.test.tsx",
+        "packages/studio-ui/src/kit/Previews.tsx",
+        "packages/studio-ui/src/refine/ImageFrames.tsx",
+        "packages/studio-ui/src/review/ReviewScreen.test.tsx",
+        "packages/studio-ui/src/review/ReviewScreen.tsx"
+      ],
+      "author": "cwaits6",
+      "type": "feat",
+      "scope": "studio-server",
+      "breaking": false,
+      "linked": [
+        "commit:4c7c43d2074dc6b52df922f4fee2ba17ee3ccd93",
+        "issue:github:105"
+      ],
+      "hints": {
+        "prNumbers": [],
+        "ticketRefs": []
+      },
+      "classification": {
+        "audience": "public",
+        "kind": "improved",
+        "importance": 4,
+        "decidedBy": "ai",
+        "reason": "Studio's Regenerate all now redraws the kit's images as well as the text, with a confirmation step before rewriting.",
+        "security": false,
+        "embargoed": false,
+        "excluded": false
+      },
+      "itemId": "item:pr:github:135",
+      "folded": false
+    },
+    {
+      "id": "pr:github:134",
+      "source": "github",
+      "title": "fix(model-agent-cli): keep the user's global Codex AGENTS.md out of codex runs",
+      "body": "Closes #106\n\n<!-- kody-pr-summary:start -->\n## Summary\n\nThe `codex` provider no longer loads the user's global `~/.codex/AGENTS.md` (or history, sessions and memories) into release-writing runs. Codex reads `AGENTS.md` from its home (`CODEX_HOME`) even with `--ignore-user-config`, and `-c project_doc_max_bytes=0` does not stop it (checked with codex-cli 0.167.1). Each run now gets its own private, temporary Codex home instead.\n\n## What changed\n\n### Per-run private Codex home (`plugins/model-agent-cli/src/codex.ts`)\n- Each run creates one temporary root folder (`justshipped-codex-*`) with two subfolders, both mode `0700`:\n  - `home`: passed to Codex as `CODEX_HOME`.\n  - `work`: the empty working folder, so there is no project `AGENTS.md` to read.\n- The private home holds only a symbolic link to the user's `auth.json`. The plugin finds that file in `CODEX_HOME` if it is set, otherwise in `~/.codex`.\n  - The link is made by path. The plugin checks that the login file exists with `lstat` and never opens, reads or copies it.\n  - A login that Codex refreshes during the run is written through the link back into the user's own file.\n- Caches, logs and state that Codex writes into the temporary home are discarded. The whole root is removed after every run: on success, failure, timeout and abort. Removal uses `maxRetries: 3`.\n- If folder setup fails partway, the root is cleaned up before the error is rethrown.\n- If there is no login file, nothing is linked. If the CLI then exits non-zero, the error message adds that Codex has no saved login file, that the user should run `codex login`, and that a login kept only in the OS keyring is not supported.\n\n### Child process environment (`plugins/model-agent-cli/src/process.ts`)\n- `RunOptions` gains an optional `env` map. Its values are set on top of the inherited, credential-stripped environment. It is documented as never holding secrets.\n\n### Docs\n- `docs/decisions.md` and `docs/security.md` now describe the private `CODEX_HOME`, how the login link works, and that keyring-only logins are not supported. They no longer say Codex still reads the user's own `AGENTS.md`.\n\n### Tests (`codex.test.ts`)\n- The fake CLI now records:\n  - the value of `CODEX_HOME`\n  - the folder's permission mode\n  - the folder's entries, including symlink targets\n- The fake CLI also writes a state file into the home, to prove it gets cleaned up.\n- New coverage:\n  - The private home holds only an `auth.json` link to the user's file, is `0700`, and is removed afterwards.\n  - The user's `AGENTS.md` is not present in the run's home, and the user's files are left untouched.\n  - Mocked `fs` calls show the user's login file is never opened, read, copied or `stat`ed, only symlinked.\n  - The home is cleaned up after a non-zero exit, a timeout (new `hang` mode) and an abort.\n  - With no login file, nothing is linked and the error names the missing login.\n\n## Review findings to note\n- **High:** creating the `auth.json` symlink (`codex.ts`, around line 152) fails with `EPERM` on most Windows setups. Symlinks there need admin rights or Developer Mode, so the `codex` provider may fail on Windows.\n- **Medium:** the scratch-folder `rm` in `finally` (`codex.ts`, around line 110) can throw. If it does, its error replaces the real run error.\n<!-- kody-pr-summary:end -->",
+      "url": "https://github.com/cwaits6/justshipped/pull/134",
+      "labels": [],
+      "paths": [
+        "docs/decisions.md",
+        "docs/security.md",
+        "plugins/model-agent-cli/src/codex.test.ts",
+        "plugins/model-agent-cli/src/codex.ts",
+        "plugins/model-agent-cli/src/process.ts"
+      ],
+      "author": "cwaits6",
+      "type": "fix",
+      "scope": "model-agent-cli",
+      "breaking": false,
+      "linked": [
+        "commit:de758b148f5e9c4ec90ee964796ef892302da47b",
+        "issue:github:106"
+      ],
+      "hints": {
+        "prNumbers": [],
+        "ticketRefs": []
+      },
+      "classification": {
+        "audience": "public",
+        "kind": "fixed",
+        "importance": 4,
+        "decidedBy": "ai",
+        "reason": "The codex provider no longer loads the user's global AGENTS.md into release runs, using a private temporary Codex home instead, though symlink creation may fail on Windows.",
+        "security": false,
+        "embargoed": false,
+        "excluded": false
+      },
+      "itemId": "item:pr:github:134",
       "folded": false
     },
     {
@@ -96,7 +182,7 @@
         "kind": "fixed",
         "importance": 3,
         "decidedBy": "ai",
-        "reason": "Contributors are no longer thanked twice under different names, and the generic and security lines now sit under the Fixed section of the changelog.",
+        "reason": "Contributors are now thanked once even when their git name and forge login differ, and generic and security lines appear under the Fixed section.",
         "security": false,
         "embargoed": false,
         "excluded": false
@@ -238,9 +324,9 @@
       "classification": {
         "audience": "internal",
         "kind": "fixed",
-        "importance": 1,
+        "importance": 2,
         "decidedBy": "ai",
-        "reason": "The release script now removes moving-reference comments when it pins the action, which only matters to people who run the release tooling.",
+        "reason": "The pin-action script now removes moving-reference comments above the pinned action line, keeping unrelated comments.",
         "security": false,
         "embargoed": false,
         "excluded": false
@@ -271,9 +357,9 @@
       "classification": {
         "audience": "public",
         "kind": "fixed",
-        "importance": 3,
+        "importance": 4,
         "decidedBy": "ai",
-        "reason": "The published npm package keeps its justshipped bin entry, so the npx justshipped command works again.",
+        "reason": "The published npm package keeps its justshipped bin entry, so npx justshipped works again.",
         "security": false,
         "embargoed": false,
         "excluded": false
@@ -317,6 +403,92 @@
         "security": false,
         "embargoed": false,
         "excluded": false
+      },
+      "folded": false
+    },
+    {
+      "id": "commit:4c7c43d2074dc6b52df922f4fee2ba17ee3ccd93",
+      "source": "git",
+      "title": "feat(studio-server): make \"Regenerate all\" remake images too (#135)",
+      "body": "Closes #105\n\n<!-- kody-pr-summary:start -->\n## Summary\n\n\"Regenerate all\" in the studio (**Rewrite with these choices** on the\nrelease review screen) now remakes the kit's images as well as its text.\nIt does this the same way `justshipped generate` does. Before this\nchange, a full regeneration from the studio rewrote the text only and\nwrote no images.\n\n## What changed\n\n### Server (`studio-server`, `cli`)\n- `StudioOptions` / `Studio` take a new optional `visuals` renderer\n(`VisualsRenderer`). This is the renderer `generate` draws images with.\nWithout it, a full regeneration writes no image.\n- `justshipped studio` passes `rendererOf(env)` as `visuals`, so the\nstudio uses the same renderer as the CLI's `generate`.\n- `regenerateAll` now passes these to core `generate`:\n  - `loadPlugin`\n  - `renderer` (the visuals renderer)\n  - `screenshots` (the studio's renderer plugins)\n  - `imageModels`\n\n  With these, a full regeneration:\n- Redraws the images and lists them in `release.json`, with file hashes.\n- Keeps sidecars a person edited, and draws those images from the edited\nwords.\n- Reuses backdrop pictures already in the bundle at no cost. New\npictures stay within `max_per_run`.\n- The `loadPlugin` doc comment now says it covers sources as well as\ntargets.\n\n### UI (`studio-ui`)\n- **Confirmation before rewriting.** **Rewrite with these choices** no\nlonger regenerates right away. It shows an inline confirmation in place\nof the bar: \"Rewrite all the text and draw the images again? Your own\nedits are kept.\"\n- When an image model is configured (`outputs.images.backdrop`), the\nmessage adds that new pictures may cost money.\n- **Rewrite** runs the regeneration. **Not now** closes the\nconfirmation.\n- Focus moves to the confirm button when the confirmation opens and back\nto the trigger button when it closes.\n- **Fresh images after a redraw.** `AppInfo` gains a `pictures` flag,\nderived from the config, which drives the cost note. `imageSrc` now adds\na hash-based query (`?h=<first 16 chars of the file hash>`), alongside\nthe existing stamp. A redrawn image therefore gets a new URL, so kit\ncards, header images and Refine image frames show the new image instead\nof a cached one.\n- New CSS for the confirmation layout.\n\n### Docs\n- `docs/studio.md` describes the new confirmation, image regeneration,\nedit preservation and backdrop cost behavior.\n- It also notes that a full regeneration uses the same renderer as\n`generate` and retakes screenshots when `outputs.screenshots` is set.\n\n## Tests\n- New `regenerate-images.test.ts` covers three cases:\n  - Images are drawn and recorded in `release.json`.\n- An edited sidecar is preserved and existing backdrops are reused, with\nno new image-model calls.\n  - No images are written when no renderer is given.\n- A CLI studio test checks that \"Regenerate all\" redraws the images with\nthe renderer `generate` uses.\n- UI tests cover:\n  - The confirmation flow, including the cost note and **Not now**.\n  - Cache-busting image URLs when a file's hash changes.\n\n## Review note\n\nAutomated review flagged one medium-severity issue at\n`packages/studio-server/src/regenerate.ts:78`. \"Regenerate all\" passes\nevery renderer plugin the studio has as `screenshots`, so it accepts any\nrenderer for screenshots, unlike the CLI.\n<!-- kody-pr-summary:end -->",
+      "labels": [],
+      "paths": [
+        "docs/studio.md",
+        "packages/cli/src/studio.test.ts",
+        "packages/cli/src/studio.ts",
+        "packages/studio-server/src/regenerate-images.test.ts",
+        "packages/studio-server/src/regenerate.ts",
+        "packages/studio-server/src/studio.ts",
+        "packages/studio-ui/src/App.tsx",
+        "packages/studio-ui/src/app.css",
+        "packages/studio-ui/src/kit/KitScreen.test.tsx",
+        "packages/studio-ui/src/kit/Previews.tsx",
+        "packages/studio-ui/src/refine/ImageFrames.tsx",
+        "packages/studio-ui/src/review/ReviewScreen.test.tsx",
+        "packages/studio-ui/src/review/ReviewScreen.tsx"
+      ],
+      "author": "Cody Waits",
+      "type": "feat",
+      "scope": "studio-server",
+      "breaking": false,
+      "linked": [
+        "pr:github:135"
+      ],
+      "hints": {
+        "prNumbers": [
+          135
+        ],
+        "ticketRefs": []
+      },
+      "classification": {
+        "audience": "internal",
+        "kind": "new",
+        "importance": 1,
+        "decidedBy": "rule",
+        "rule": "covered-by-pr",
+        "reason": "Covered by its pull request.",
+        "security": false,
+        "embargoed": false,
+        "excluded": true
+      },
+      "folded": false
+    },
+    {
+      "id": "commit:de758b148f5e9c4ec90ee964796ef892302da47b",
+      "source": "git",
+      "title": "fix(model-agent-cli): keep the user's global Codex AGENTS.md out of codex runs (#134)",
+      "body": "Closes #106\n\n<!-- kody-pr-summary:start -->\n## Summary\n\nThe `codex` provider no longer loads the user's global\n`~/.codex/AGENTS.md` (or history, sessions and memories) into\nrelease-writing runs. Codex reads `AGENTS.md` from its home\n(`CODEX_HOME`) even with `--ignore-user-config`, and `-c\nproject_doc_max_bytes=0` does not stop it (checked with codex-cli\n0.167.1). Each run now gets its own private, temporary Codex home\ninstead.\n\n## What changed\n\n### Per-run private Codex home (`plugins/model-agent-cli/src/codex.ts`)\n- Each run creates one temporary root folder (`justshipped-codex-*`)\nwith two subfolders, both mode `0700`:\n  - `home`: passed to Codex as `CODEX_HOME`.\n- `work`: the empty working folder, so there is no project `AGENTS.md`\nto read.\n- The private home holds only a symbolic link to the user's `auth.json`.\nThe plugin finds that file in `CODEX_HOME` if it is set, otherwise in\n`~/.codex`.\n- The link is made by path. The plugin checks that the login file exists\nwith `lstat` and never opens, reads or copies it.\n- A login that Codex refreshes during the run is written through the\nlink back into the user's own file.\n- Caches, logs and state that Codex writes into the temporary home are\ndiscarded. The whole root is removed after every run: on success,\nfailure, timeout and abort. Removal uses `maxRetries: 3`.\n- If folder setup fails partway, the root is cleaned up before the error\nis rethrown.\n- If there is no login file, nothing is linked. If the CLI then exits\nnon-zero, the error message adds that Codex has no saved login file,\nthat the user should run `codex login`, and that a login kept only in\nthe OS keyring is not supported.\n\n### Child process environment (`plugins/model-agent-cli/src/process.ts`)\n- `RunOptions` gains an optional `env` map. Its values are set on top of\nthe inherited, credential-stripped environment. It is documented as\nnever holding secrets.\n\n### Docs\n- `docs/decisions.md` and `docs/security.md` now describe the private\n`CODEX_HOME`, how the login link works, and that keyring-only logins are\nnot supported. They no longer say Codex still reads the user's own\n`AGENTS.md`.\n\n### Tests (`codex.test.ts`)\n- The fake CLI now records:\n  - the value of `CODEX_HOME`\n  - the folder's permission mode\n  - the folder's entries, including symlink targets\n- The fake CLI also writes a state file into the home, to prove it gets\ncleaned up.\n- New coverage:\n- The private home holds only an `auth.json` link to the user's file, is\n`0700`, and is removed afterwards.\n- The user's `AGENTS.md` is not present in the run's home, and the\nuser's files are left untouched.\n- Mocked `fs` calls show the user's login file is never opened, read,\ncopied or `stat`ed, only symlinked.\n- The home is cleaned up after a non-zero exit, a timeout (new `hang`\nmode) and an abort.\n- With no login file, nothing is linked and the error names the missing\nlogin.\n\n## Review findings to note\n- **High:** creating the `auth.json` symlink (`codex.ts`, around line\n152) fails with `EPERM` on most Windows setups. Symlinks there need\nadmin rights or Developer Mode, so the `codex` provider may fail on\nWindows.\n- **Medium:** the scratch-folder `rm` in `finally` (`codex.ts`, around\nline 110) can throw. If it does, its error replaces the real run error.\n<!-- kody-pr-summary:end -->",
+      "labels": [],
+      "paths": [
+        "docs/decisions.md",
+        "docs/security.md",
+        "plugins/model-agent-cli/src/codex.test.ts",
+        "plugins/model-agent-cli/src/codex.ts",
+        "plugins/model-agent-cli/src/process.ts"
+      ],
+      "author": "Cody Waits",
+      "type": "fix",
+      "scope": "model-agent-cli",
+      "breaking": false,
+      "linked": [
+        "pr:github:134"
+      ],
+      "hints": {
+        "prNumbers": [
+          134
+        ],
+        "ticketRefs": []
+      },
+      "classification": {
+        "audience": "internal",
+        "kind": "fixed",
+        "importance": 1,
+        "decidedBy": "rule",
+        "rule": "covered-by-pr",
+        "reason": "Covered by its pull request.",
+        "security": false,
+        "embargoed": false,
+        "excluded": true
       },
       "folded": false
     },
@@ -592,9 +764,31 @@
   ],
   "items": [
     {
+      "id": "item:pr:github:135",
+      "title": "\"Regenerate all\" now remakes images too",
+      "summary": "In the studio, \"Regenerate all\" (**Rewrite with these choices** on the release review screen) now redraws the kit's images as well as the text, the same way the generate command does. It first asks you to confirm with **Rewrite** or **Not now**, and notes that new pictures may cost money when an image model is set up. Your own edits are kept.",
+      "kind": "improved",
+      "importance": 4,
+      "audience": "public",
+      "changeIds": [
+        "pr:github:135"
+      ]
+    },
+    {
+      "id": "item:pr:github:134",
+      "title": "Global Codex instructions no longer leak into Codex runs",
+      "summary": "The Codex provider no longer loads your global Codex instructions file, history, sessions or memories into release-writing runs. Each run uses a private temporary Codex home that links only your saved login file and is deleted afterward. If no login file is found, the error now tells you to log in with Codex first.",
+      "kind": "fixed",
+      "importance": 3,
+      "audience": "public",
+      "changeIds": [
+        "pr:github:134"
+      ]
+    },
+    {
       "id": "item:pr:github:132",
-      "title": "Each person is thanked once, and fixed lines move under Fixed",
-      "summary": "A contributor is no longer credited twice, once by git author name and once by forge login. The generic \"Bug fixes and performance improvements.\" and \"Security improvements.\" lines now appear as the last bullets in the Fixed section instead of as loose sentences after the list. If no item is a fix, a Fixed section is added for them.",
+      "title": "Each person is thanked once, and generic lines sit under Fixed",
+      "summary": "Contributors are no longer credited twice under both their git author name and their forge login. In the changelog, \"Bug fixes and performance improvements.\" and \"Security improvements.\" now appear as the last bullets under the Fixed heading, and that heading is added if there wasn't one.",
       "kind": "fixed",
       "importance": 3,
       "audience": "public",
@@ -604,8 +798,8 @@
     },
     {
       "id": "item:pr:github:100",
-      "title": "The justshipped command now survives npm publish",
-      "summary": "npm 11 dropped the command entry from the published package, so running the tool through npx would fail. The path is now written so npm keeps it, and the command works after install.",
+      "title": "The justshipped command is kept when publishing to npm",
+      "summary": "The published package now keeps its command entry under npm 11, so running it through npx works. Before, npm 11 dropped the entry on publish and the package shipped without the command.",
       "kind": "fixed",
       "importance": 3,
       "audience": "public",
@@ -620,11 +814,26 @@
     "changelog": {
       "path": "changelog.md"
     },
+    "post": {
+      "path": "post.md",
+      "images": [
+        "images/feature-card-blog.png"
+      ]
+    },
     "social": [],
-    "images": []
+    "images": [
+      {
+        "path": "images/feature-card-blog.png",
+        "kind": "template",
+        "itemId": "item:pr:github:135"
+      }
+    ]
   },
   "fileHashes": {
-    "changelog.md": "b9d5d3f1ed03b560872e2b721d0c34498e23b3835ea5c6b4c999a7ee1b629ade"
+    "changelog.md": "5aba0295f1a714e79e37afeb81369777a480b1a65e1b727f50652ba1d1592834",
+    "post.md": "49493a365802344eb9871e6627978026e52269b46a67d7633049c365a0d0c9bb",
+    "images/feature-card-blog.json": "3d610d47825a3a1a594b38a0a1d48ed18978919210b8b7820b50e61b75a74ddb",
+    "images/feature-card-blog.png": "e06ab4a07bcf9c943061a76a1d07f515b7b942dc2fe41fb84d9483eacda6f185"
   },
   "overrides": []
 }
