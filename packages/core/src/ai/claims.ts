@@ -5,7 +5,7 @@ import type { Claim } from "@justshipped/sdk";
 import { z } from "zod";
 import { looksLikeSecret } from "../bundle/secrets";
 import { type ClaimContext, isHiddenChange, splitSentences } from "../write/claims";
-import { roughly } from "../write/impact";
+import { roughly } from "../write/counts";
 import { callModel, type ModelSession } from "./call";
 import { BudgetExhaustedError, ModelError, ModelOutputError } from "./errors";
 import { dataBlock, UNTRUSTED_NOTICE } from "./prompt";

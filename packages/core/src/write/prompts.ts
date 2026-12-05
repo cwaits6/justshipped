@@ -52,7 +52,20 @@ export interface WrittenItem {
   summary: string;
   kind: string;
   importance: number;
+  /**
+   * How much the features the item touches were used, from analytics: rounded aggregate
+   * counts, shaped like an error tracker's `impact` (`people`, `events`).
+   */
+  usage?: { people: number; events: number } | undefined;
 }
+
+/**
+ * Said once when any item carries usage counts. Unlike an error's impact, these numbers are
+ * the app's own analytics, which the owner may not want public, so they are never quoted (and
+ * the claim check does not accept them).
+ */
+export const USAGE_NOTE =
+  'An item\'s "usage", when given, is roughly how many people ("people") used the features it touches before this release, and how many times ("events"), from the app\'s analytics. Use it only to judge what matters most to readers; never quote these numbers or say how many people use something.';
 
 export type Output =
   | { kind: "post" }
@@ -220,9 +233,13 @@ export function outputPrompt(output: Output, input: OutputPromptInput): string {
         summary: item.summary,
         kind: item.kind,
         importance: item.importance,
+        ...(item.usage === undefined
+          ? {}
+          : { usage: { people: item.usage.people, events: item.usage.events } }),
       })),
     ),
   ];
+  if (input.items.some((item) => item.usage !== undefined)) parts.push(USAGE_NOTE);
   parts.push(...toolNotesSection(input.toolNotes));
   if (fixedLines.length > 0) {
     parts.push(

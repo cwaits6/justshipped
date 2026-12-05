@@ -428,6 +428,48 @@
           "minimum": 1,
           "maximum": 5
         },
+        "features": {
+          "default": [],
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 80
+              },
+              "paths": {
+                "default": [],
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "labels": {
+                "default": [],
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "events": {
+                "minItems": 1,
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9_$][A-Za-z0-9 _$.:/-]{0,199}$"
+                }
+              }
+            },
+            "required": [
+              "name",
+              "events"
+            ]
+          }
+        },
         "generic_line": {
           "default": "Bug fixes and performance improvements.",
           "type": "string"

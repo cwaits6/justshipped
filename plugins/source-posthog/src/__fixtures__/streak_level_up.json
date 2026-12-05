@@ -1,0 +1,19 @@
+{
+  "cache_key": "cache_pebble_streak_level_up",
+  "is_cached": false,
+  "last_refresh": "2026-12-01T09:30:00.000000Z",
+  "next_allowed_client_refresh": "2026-12-01T09:31:00.000000Z",
+  "timezone": "UTC",
+  "columns": ["events", "users"],
+  "types": [["events", "UInt64"], ["users", "UInt64"]],
+  "results": [[48210, 1312]],
+  "hasMore": false,
+  "limit": 100,
+  "offset": 0,
+  "hogql": "SELECT count() AS events, count(DISTINCT person_id) AS users FROM events WHERE and(equals(event, 'streak_level_up'), ...)",
+  "clickhouse": "SELECT count() AS events, count(DISTINCT events.person_id) AS users FROM events WHERE ...",
+  "timings": [{ "k": "./query", "t": 0.041 }],
+  "modifiers": { "personsOnEventsMode": "person_id_override_properties_joined" },
+  "query_status": null,
+  "error": null
+}

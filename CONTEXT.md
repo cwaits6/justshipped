@@ -37,7 +37,8 @@ The vocabulary used across code, docs, and issues. Use these words; avoid the al
 
 ## Parts
 
-- **Source**: a plugin that collects changes (git, GitHub, GitLab, Gitea/Forgejo) or resolves the tickets and error reports they name (Linear, Jira, Shortcut, GitHub Issues, Sentry).
+- **Source**: a plugin that collects changes (git, GitHub, GitLab, Gitea/Forgejo), resolves the tickets and error reports they name (Linear, Jira, Shortcut, GitHub Issues, Sentry), or counts feature usage (PostHog).
+- **Feature usage**: aggregate counts (times and distinct people) of the analytics events `rules.features` maps to a feature, used to rank items. Counts only, never a person. Not "analytics data" or "metrics".
 - **Model**: a plugin that talks to an AI provider.
 - **Renderer**: a plugin that makes images (templates, screenshots).
 - **Target**: a plugin that sends a bundle somewhere (Release body, pull request, webhook, folder, zip, social scheduler). A scheduler target may only create drafts or needs-approval posts.

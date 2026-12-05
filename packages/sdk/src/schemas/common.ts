@@ -8,6 +8,17 @@ export const EnvVarName = z
 
 export const Importance = z.number().int().min(1).max(5);
 
+/**
+ * An analytics event name from the config (`streak_level_up`, `$pageview`): it is sent to the
+ * analytics tool as a query parameter, so it is kept to a plain, printable shape.
+ */
+export const AnalyticsEventName = z
+  .string()
+  .regex(
+    /^[A-Za-z0-9_$][A-Za-z0-9 _$.:/-]{0,199}$/,
+    "must be an event name of letters, digits, spaces and _ $ . : / - (at most 200 characters)",
+  );
+
 export const HexColor = z
   .string()
   .regex(/^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/, "must be a hex color");

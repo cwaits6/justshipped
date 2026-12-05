@@ -1,0 +1,13 @@
+{
+  "is_cached": true,
+  "columns": ["events", "users", "distinct_id", "email"],
+  "types": [
+    ["events", "UInt64"],
+    ["users", "UInt64"],
+    ["distinct_id", "String"],
+    ["email", "String"]
+  ],
+  "results": [["902", "57", "pebble-person-0001", "someone@pebble.example.com"]],
+  "hasMore": false,
+  "timings": []
+}

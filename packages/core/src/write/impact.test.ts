@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import { describe, expect, it } from "vitest";
-import { countKind, countNumbers, itemImpact, roughly, scaleFits } from "./impact";
+import { roughly } from "./counts";
+import { countKind, countNumbers, itemImpact, scaleFits } from "./impact";
 
 describe("roughly", () => {
   it("keeps two significant digits from 100 up", () => {

@@ -6,7 +6,7 @@ Everything that touches the outside world is a plugin. This page shows how to wr
 
 | Kind | Does | First-party plugins |
 | --- | --- | --- |
-| **source** | Collects the changes of a release | `git`, `github`, `gitlab`, `gitea`, `linear`, `jira`, `shortcut`, `sentry` |
+| **source** | Collects the changes of a release | `git`, `github`, `gitlab`, `gitea`, `linear`, `jira`, `shortcut`, `sentry`, `posthog` (feature usage) |
 | **model** | Talks to an AI provider | `ai-sdk` (every API provider), `claude-code`, `codex` |
 | **renderer** | Makes images | `satori` (templates); screenshots are an optional one |
 | **target** | Sends a bundle somewhere | `github-release`, `gitlab-release`, `gitea-release`, `pull-request`, `webhook`, `folder`, `zip`, `buffer`, `mixpost`, `postiz`, `publer`, `typefully`, `app-store`, `play`, `ghost`, `wordpress`, `devto`, `hashnode`, `resend`, `mailchimp`, `loops` |
@@ -47,6 +47,13 @@ interface Ctx {
 interface SourcePlugin<S> extends PluginBase<S> {
   kind: "source";
   collect(ctx: Ctx, range: { from: string | null; to: string }, settings: z.infer<S>): Promise<CollectedChange[]>;
+  // Optional, for an analytics tool: aggregate counts for the events `rules.features` names,
+  // over ISO 8601 date-times. Counts only: never a person, a property or a session.
+  usage?(
+    ctx: Ctx,
+    query: { events: readonly string[]; from: string; to: string },
+    settings: z.infer<S>,
+  ): Promise<{ event: string; events: number; users: number }[]>;
 }
 
 interface ModelPlugin<S> extends PluginBase<S> {

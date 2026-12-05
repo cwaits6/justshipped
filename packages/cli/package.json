@@ -46,6 +46,7 @@
     "@justshipped/plugin-source-gitlab": "workspace:*",
     "@justshipped/plugin-source-jira": "workspace:*",
     "@justshipped/plugin-source-linear": "workspace:*",
+    "@justshipped/plugin-source-posthog": "workspace:*",
     "@justshipped/plugin-source-sentry": "workspace:*",
     "@justshipped/plugin-source-shortcut": "workspace:*",
     "@justshipped/plugin-target-app-store": "workspace:*",

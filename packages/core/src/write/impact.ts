@@ -2,6 +2,7 @@
 // The reach of the errors an item fixes, from an error tracker's counts (`Change.impact`).
 // Only numbers and the level go anywhere: an error tracker's text is never collected.
 import type { Change, Impact } from "@justshipped/sdk";
+import { roughly } from "./counts";
 
 /** An item's impact as the writer sees it: rounded counts, and whether it was a crash. */
 export interface ItemImpact {
@@ -10,13 +11,6 @@ export interface ItemImpact {
   /** Times it happened, rounded the same way. */
   events: number;
   crash: boolean;
-}
-
-/** Two significant digits from 100 up (1,234 is 1,200); smaller counts as they are. */
-export function roughly(count: number): number {
-  if (!Number.isFinite(count) || count < 100) return Math.max(0, Math.round(count));
-  const step = 10 ** (Math.floor(Math.log10(count)) - 1);
-  return Math.round(count / step) * step;
 }
 
 function oneDigit(count: number): number {
