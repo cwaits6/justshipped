@@ -267,7 +267,22 @@ export function createStudioApp(options: StudioOptions): Hono {
         message: `chore: refine ${bundle.app} ${bundle.version} in the studio`,
       });
     });
-    return c.json({ commit: result.commit, created: result.created, changed: result.changed });
+    // Said in plain words, with no path: the person only needs to know an image lost its picture.
+    const left = result.leftOff.length;
+    const warnings =
+      left === 0
+        ? []
+        : [
+            left === 1
+              ? "1 picture was too large to save on the release branch, so that image will be drawn without it."
+              : `${left} pictures were too large to save on the release branch, so those images will be drawn without them.`,
+          ];
+    return c.json({
+      commit: result.commit,
+      created: result.created,
+      changed: result.changed,
+      warnings,
+    });
   });
 
   app.get("/api/bundles/:version/zip", async (c) => {

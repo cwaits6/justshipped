@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 import { execFile } from "node:child_process";
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
-import { writeBundle } from "@justshipped/core";
+import { MAX_BRANCH_BACKDROP_BYTES, writeBundle } from "@justshipped/core";
 import { buildFixtureRepo, type FixtureRepo, isolatedGitEnv } from "@justshipped/core/testing";
 import { Config } from "@justshipped/sdk";
 import { afterEach, describe, expect, it } from "vitest";
@@ -52,8 +52,13 @@ describe("push to release", () => {
 
     const response = await app.request(`/api/bundles/${VERSION}/push`, { method: "POST" });
     expect(response.status).toBe(200);
-    const pushed = (await response.json()) as { commit: string; created: boolean };
+    const pushed = (await response.json()) as {
+      commit: string;
+      created: boolean;
+      warnings: string[];
+    };
     expect(pushed.created).toBe(true);
+    expect(pushed.warnings).toEqual([]);
     const ref = `refs/heads/justshipped/${VERSION}`;
     expect(await git(["ls-remote", "origin", ref])).toBe(`${pushed.commit}\t${ref}`);
     expect(await git(["show", `${pushed.commit}:releases/${VERSION}/changelog.md`], remote)).toBe(
@@ -79,6 +84,23 @@ describe("push to release", () => {
     expect(again.created).toBe(false);
     expect(await git(["rev-parse", `${again.commit}^`], remote)).toBe(pushed.commit);
     expect(await readFile(join(dir, "email.md"), "utf8")).toBe("## Pebble\n");
+
+    // A picture too large for the branch is left off, and the answer says so in plain words.
+    const big = new Uint8Array(MAX_BRANCH_BACKDROP_BYTES + 1).fill(7);
+    big.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+    await mkdir(join(dir, "images", "backdrops"), { recursive: true });
+    await writeFile(join(dir, "images", "backdrops", "feature-card-x.png"), big);
+    const third = (await (
+      await app.request(`/api/bundles/${VERSION}/push`, { method: "POST" })
+    ).json()) as { commit: string; warnings: string[] };
+    expect(third.warnings).toEqual([
+      "1 picture was too large to save on the release branch, so that image will be drawn without it.",
+    ]);
+    expect(third.warnings.join("")).not.toContain(scratch as string);
+    expect(third.warnings.join("")).not.toContain(cwd);
+    expect(await git(["ls-tree", "-r", "--name-only", third.commit], remote)).not.toContain(
+      "backdrops",
+    );
   });
 
   it("answers 404 for a version with no bundle", async () => {

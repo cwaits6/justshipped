@@ -230,6 +230,7 @@ describe("pushBundle", () => {
       "releases/1.3.0/release.json",
     ]);
     expect(result.files.sort()).toEqual(tree);
+    expect(result.leftOff).toEqual(["images/backdrops/e.png", "images/backdrops/too-big.png"]);
     expect(warnings).toHaveLength(2);
     expect(warnings[0]).toContain("images/backdrops/e.png");
     expect(warnings[0]).toContain("32 MiB");

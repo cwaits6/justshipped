@@ -48,6 +48,8 @@ export interface PushBundleResult {
   changed: boolean;
   /** Paths committed, relative to the repository root. */
   files: string[];
+  /** Pictures behind the words left off the branch for their size, relative to the bundle. */
+  leftOff: string[];
 }
 
 /** `justshipped/<version>`, with the version made safe for a ref name. */
@@ -61,8 +63,9 @@ export function bundleBranch(version: string): string {
 
 /**
  * Commits the bundle's text files, and its pictures behind the words, to the bundle branch on
- * the remote, creating it or adding a commit on top. The commit is built with git plumbing against a temporary index, so the
- * working tree, the index, `HEAD` and every other branch stay exactly as they were.
+ * the remote, creating it or adding a commit on top. The commit is built with git plumbing
+ * against a temporary index, so the working tree, the index, `HEAD` and every other branch
+ * stay exactly as they were.
  */
 export async function pushBundle(options: PushBundleOptions): Promise<PushBundleResult> {
   const { git, branch, message } = options;
@@ -76,8 +79,10 @@ export async function pushBundle(options: PushBundleOptions): Promise<PushBundle
   const listed = await bundleFiles(dir);
   const names = listed.text;
   if (names.length === 0) throw new Error("The bundle folder has no text files to commit.");
-  names.push(...(await branchBackdrops(dir, listed.backdrops, options.warn)));
+  const pictures = await branchBackdrops(dir, listed.backdrops, options.warn);
+  names.push(...pictures.kept);
   names.sort();
+  const { leftOff } = pictures;
 
   const ref = `refs/heads/${branch}`;
   const tip = await remoteTip(git, remote, ref);
@@ -103,7 +108,7 @@ export async function pushBundle(options: PushBundleOptions): Promise<PushBundle
     const tree = (await git(["write-tree"], { env })).trim();
     if (tip !== undefined) {
       const tipTree = (await git(["rev-parse", "--verify", `${tip}^{tree}`])).trim();
-      if (tipTree === tree) return { commit: tip, created: false, changed: false, files };
+      if (tipTree === tree) return { commit: tip, created: false, changed: false, files, leftOff };
     }
     const identity = options.author && {
       GIT_AUTHOR_NAME: options.author.name,
@@ -119,7 +124,7 @@ export async function pushBundle(options: PushBundleOptions): Promise<PushBundle
     // No force: if someone pushed to the bundle branch meanwhile, this fails instead of
     // discarding their edit.
     await git(["push", "--quiet", remote, `${commit}:${ref}`]);
-    return { commit, created: tip === undefined, changed: true, files };
+    return { commit, created: tip === undefined, changed: true, files, leftOff };
   } finally {
     await rm(scratch, { recursive: true, force: true });
   }
@@ -219,8 +224,9 @@ async function branchBackdrops(
   dir: string,
   names: readonly string[],
   warn: ((message: string) => void) | undefined,
-): Promise<string[]> {
+): Promise<{ kept: string[]; leftOff: string[] }> {
   const kept: string[] = [];
+  const leftOff: string[] = [];
   let total = 0;
   for (const name of names) {
     const size = (await lstat(join(dir, ...name.split("/")))).size;
@@ -228,12 +234,14 @@ async function branchBackdrops(
       warn?.(
         `The picture ${name} is larger than ${MAX_BRANCH_BACKDROP_BYTES / 1024 / 1024} MiB, so it was left off the bundle branch and its image is drawn without it from there.`,
       );
+      leftOff.push(name);
       continue;
     }
     if (total + size > MAX_BRANCH_BACKDROPS_BYTES) {
       warn?.(
         `The pictures behind the words pass ${MAX_BRANCH_BACKDROPS_BYTES / 1024 / 1024} MiB together, so ${name} was left off the bundle branch and its image is drawn without it from there.`,
       );
+      leftOff.push(name);
       continue;
     }
     try {
@@ -244,5 +252,5 @@ async function branchBackdrops(
     total += size;
     kept.push(name);
   }
-  return kept;
+  return { kept, leftOff };
 }

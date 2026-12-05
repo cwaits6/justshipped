@@ -99,6 +99,7 @@ export function ShareDialog({ version, title, onClose, onShared, onBusy, announc
   };
   const [results, setResults] = useState<Record<string, PublishResult | string>>({});
   const [commit, setCommit] = useState<string>();
+  const [pushWarnings, setPushWarnings] = useState<string[]>([]);
   const heading = useId();
   const box = useRef<HTMLDivElement>(null);
 
@@ -171,7 +172,9 @@ export function ShareDialog({ version, title, onClose, onShared, onBusy, announc
     try {
       const result = await push(version);
       setCommit(result.commit);
-      announce("Saved your edits to the release branch.");
+      const warnings = result.warnings ?? [];
+      setPushWarnings(warnings);
+      announce(["Saved your edits to the release branch.", ...warnings].join(" "));
     } catch (error) {
       announce(`Could not push: ${errorMessage(error)}`);
     } finally {
@@ -253,6 +256,11 @@ export function ShareDialog({ version, title, onClose, onShared, onBusy, announc
               Pushed commit <code>{commit}</code>.
             </span>
           )}
+          {pushWarnings.map((warning) => (
+            <span key={warning} className="warning">
+              {warning}
+            </span>
+          ))}
         </div>
         <button type="button" className="sm" disabled={busy} onClick={() => void pushEdits()}>
           Push to release

@@ -138,6 +138,21 @@ test("after a push that takes a moment, the focus is back in the dialog and Esca
   expect(screen.queryByRole("dialog")).toBeNull();
 });
 
+test("after a push, says in plain words when a picture was too large for the release branch", async () => {
+  const user = userEvent.setup();
+  vi.mocked(api.getConfig).mockResolvedValue({ targets: [] } as unknown as Config);
+  const warning =
+    "1 picture was too large to save on the release branch, so that image will be drawn without it.";
+  vi.mocked(api.push).mockResolvedValue({ commit: "abc1234", warnings: [warning] });
+  renderKit();
+
+  await user.click(screen.getByRole("button", { name: "Share…" }));
+  const dialog = within(screen.getByRole("dialog", { name: "Share Pebble 1.4.0" }));
+  await user.click(dialog.getByRole("button", { name: "Push to release" }));
+  expect(await dialog.findByText("abc1234")).toBeTruthy();
+  expect(dialog.getByText(warning).className).toBe("warning");
+});
+
 test("share lists each place with its plan, shares to the chosen ones and pushes", async () => {
   const user = userEvent.setup();
   vi.mocked(api.getConfig).mockResolvedValue({
