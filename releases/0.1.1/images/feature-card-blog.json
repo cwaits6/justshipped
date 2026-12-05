@@ -1,14 +1,14 @@
 {
   "template": "release-summary",
   "fields": {
-    "title": "Just Shipped 0.1.1",
-    "summary": "Blog drafts in WordPress, Ghost and dev.to, plus a static changelog site.",
+    "title": "Your changelog, now a static site",
+    "summary": "Build a changelog site from your release bundles and add a What's new widget to your app.",
     "version": "0.1.1",
     "app": "Just Shipped",
     "item1": "Static changelog site and What's new widget",
-    "item2": "Blog post drafts in WordPress",
-    "item3": "Article drafts on dev.to",
-    "variant": "list",
+    "item2": "Roundups in the studio",
+    "item3": "Versions for each audience",
+    "variant": "spotlight",
     "emphasis": "bold"
   },
   "width": 1200,
@@ -19,14 +19,14 @@
     {
       "template": "release-summary",
       "fields": {
-        "title": "Just Shipped 0.1.1",
-        "summary": "Blog drafts in WordPress, Ghost and dev.to, plus a static changelog site.",
+        "title": "Your changelog, now a static site",
+        "summary": "Build a changelog site from your release bundles and add a What's new widget to your app.",
         "version": "0.1.1",
         "app": "Just Shipped",
         "item1": "Static changelog site and What's new widget",
-        "item2": "Blog post drafts in WordPress",
-        "item3": "Article drafts on dev.to",
-        "variant": "list",
+        "item2": "Roundups in the studio",
+        "item3": "Versions for each audience",
+        "variant": "spotlight",
         "emphasis": "bold"
       },
       "itemId": "item:pr:github:155"
@@ -34,26 +34,26 @@
     {
       "template": "feature-card",
       "fields": {
-        "title": "Your changelog, now its own site",
-        "summary": "Build a static changelog site and a What's new widget for your app. Host it anywhere.",
+        "title": "Write each release for every reader",
+        "summary": "Add a support memo and developer notes next to your usual release text. Both are off by default.",
+        "version": "0.1.1",
+        "app": "Just Shipped",
+        "variant": "panel",
+        "emphasis": "quiet"
+      },
+      "itemId": "item:pr:github:149"
+    },
+    {
+      "template": "feature-card",
+      "fields": {
+        "title": "Short video clips from your release images",
+        "summary": "Make vertical or square MP4 clips on your own machine. Off by default.",
         "version": "0.1.1",
         "app": "Just Shipped",
         "variant": "poster",
         "emphasis": "bold"
       },
-      "itemId": "item:pr:github:155"
-    },
-    {
-      "template": "feature-card",
-      "fields": {
-        "title": "Save blog drafts straight to WordPress",
-        "summary": "Re-run to update the draft. You publish when you're ready.",
-        "version": "0.1.1",
-        "app": "Just Shipped",
-        "variant": "minimal",
-        "emphasis": "quiet"
-      },
-      "itemId": "item:pr:github:154"
+      "itemId": "item:pr:github:146"
     }
   ]
 }
