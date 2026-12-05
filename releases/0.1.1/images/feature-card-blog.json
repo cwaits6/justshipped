@@ -1,8 +1,8 @@
 {
   "template": "feature-card",
   "fields": {
-    "title": "Let your coding agent run Just Shipped",
-    "summary": "The new MCP server works with Claude Code, Codex, Cursor and more. Publishing stays your step.",
+    "title": "Release files for every language",
+    "summary": "Each language you list in outputs.languages now gets its own files, with a translate step that checks your voice settings.",
     "version": "0.1.1",
     "app": "Just Shipped",
     "variant": "poster",
@@ -16,26 +16,26 @@
     {
       "template": "feature-card",
       "fields": {
-        "title": "Let your coding agent run Just Shipped",
-        "summary": "The new MCP server works with Claude Code, Codex, Cursor and more. Publishing stays your step.",
+        "title": "Release files for every language",
+        "summary": "Each language you list in outputs.languages now gets its own files, with a translate step that checks your voice settings.",
         "version": "0.1.1",
         "app": "Just Shipped",
         "variant": "poster",
         "emphasis": "bold"
       },
-      "itemId": "item:pr:github:137"
+      "itemId": "item:pr:github:147"
     },
     {
       "template": "release-summary",
       "fields": {
-        "title": "Just Shipped 0.1.1: roundups, store notes and more",
-        "summary": "Monthly roundups, Google Play and App Store release notes, and a voice that learns from your edits.",
+        "title": "Just Shipped 0.1.1",
+        "summary": "Roundups, App Store and Google Play notes, and files for every language.",
         "version": "0.1.1",
         "app": "Just Shipped",
         "item1": "Monthly and quarterly roundups",
-        "item2": "New justshipped mcp server for coding agents",
+        "item2": "Outputs per language",
         "item3": "Set release notes on a Google Play draft release",
-        "variant": "list",
+        "variant": "cards",
         "emphasis": "quiet"
       },
       "itemId": "item:pr:github:144"
@@ -43,14 +43,14 @@
     {
       "template": "feature-card",
       "fields": {
-        "title": "Release notes that sound like you",
-        "summary": "A voice profile learns from your edits to past notes. Nothing is saved unless you ask.",
+        "title": "Set Google Play release notes from your bundle",
+        "summary": "Fills in a draft release on a track. You still release it in Play Console.",
         "version": "0.1.1",
         "app": "Just Shipped",
         "variant": "panel",
         "emphasis": "bold"
       },
-      "itemId": "item:pr:github:139"
+      "itemId": "item:pr:github:142"
     }
   ]
 }

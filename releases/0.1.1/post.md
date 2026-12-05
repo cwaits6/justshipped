@@ -1,68 +1,69 @@
 # Just Shipped 0.1.1
 
-This release lets coding agents run Just Shipped for you, adds roundups, and sends release notes straight to Google Play and the App Store. It also fixes a few problems with Codex and npm.
+This release adds multi-language output, roundups, new ways to hand off to stores and coding agents, and a few fixes to how Just Shipped runs.
 
-## New: justshipped mcp server for coding agents
+## Outputs per language
 
-The new justshipped mcp command starts a local MCP server over stdin/stdout. Claude Code, Codex, Cursor or any MCP client can use it to:
+Every language you list in the outputs.languages setting now gets its own release files, not only the first. The first language keeps the plain paths. Each other language gets a folder named for its language tag, such as fr for French.
+
+A new translate step checks the results against your voice settings. It keeps the security line word for word.
+
+## Monthly and quarterly roundups
+
+The new justshipped roundup command builds a post, social posts, an email and images from your reviewed releases.
+
+- Pick a range with --month, --quarter, or --from and --to.
+- It reads bundles already on disk and skips hidden changes.
+- It also takes --name, --dry-run, --no-ai, --fresh and --json.
+
+## Set What's New on the editable App Store version
+
+The new app-store target writes the bundle's App Store text into App Store Connect. It becomes the What's New text of the version being prepared.
+
+It handles one language, set by the locale setting. It only edits versions that have not been submitted. It never submits for review.
+
+## Set release notes on a Google Play draft release
+
+The new play target puts the bundle's Google Play text into the release notes of a draft release on a track. It edits only one draft's notes, for the language you set. It never rolls anything out. You still release it in Play Console.
+
+## Justshipped mcp, a local MCP server for coding agents
+
+The new justshipped mcp command starts a local MCP server over stdin and stdout. A coding agent can use it to:
 
 - check setup
 - generate a bundle
 - read and edit its files
 - redraw images
-- preview publishing
-- start the studio
+- preview a publish
 
-The agent cannot publish. That stays your step, in the studio or with the publish command.
+There is no publish tool, so sending to targets stays your step. Collected text is passed to the agent as untrusted data.
 
-## New: monthly and quarterly roundups
+## Learn the owner's voice from their edits
 
-The new roundup command builds notes from your reviewed releases. Pick a month, a quarter or a date range. It writes a post, social posts, an email and images into a roundups folder in your bundle directory.
+A new voice profile, set with voice.profile, is a short Markdown file of notes on how you write. You can write it by hand or learn it from your edits to past release notes.
 
-It never collects again, and it leaves out changes you hid.
+It is added to model prompts only when a model writes. Nothing is learned or saved unless you ask.
 
-## New: set release notes on a Google Play draft release
+## Agent skill for Claude Code and Codex
 
-The new play target puts the bundle's Google Play text into a draft release on a Google Play track as its release notes.
+A new agent skill teaches Claude Code and Codex a review-first way to run Just Shipped. It stops once the publish plan is shown.
 
-- It changes the notes for the one language you set.
-- It never rolls out the release. You do that in Play Console.
-- Text over 500 characters is refused.
+The new --agent-skill option on justshipped init writes it into your project for both tools. Existing files block the write unless you pass --force. It never writes through a symlink.
 
-## New: learn your voice from your edits
+## Picture backdrops on the bundle branch
 
-A voice profile is a short Markdown file of notes on how you write. Write it by hand, or learn it from your edits to past notes. By default it sits beside your config file, named justshipped.voice.md.
+The bundle branch for a version now carries the pictures behind the words, so preview and ship redraw each image with its backdrop. Pictures over the size limits are left off with a warning. That image is then drawn without its backdrop.
 
-When a model writes, the profile is added to its prompts. Nothing is learned or saved unless you ask.
+## "Regenerate all" remakes images too
 
-## New: set What's New on the editable App Store version
+"Regenerate all" in the studio, the **Rewrite with these choices** button, now redraws images as well as text, the same way the generate command does. It asks for confirmation first and keeps your edits. When an image model is set, it warns that new pictures may cost money.
 
-The new app-store target writes the bundle's App Store text as the What's New text of the App Store version being prepared.
+## Fixes
 
-- It only edits a version that is not yet submitted.
-- It only edits the one locale you set.
-- It never submits for review.
-
-## New: agent skill for Claude Code and Codex
-
-A new skill teaches Claude Code and Codex how to run Just Shipped, step by step. It stops after showing the publish plan.
-
-The init command's new agent-skill option writes the skill into your project for both agents. Existing files block the write unless you ask to overwrite them. It never writes through a symlink.
-
-## Improved: bundle branch carries picture backdrops
-
-The bundle branch for each version now holds the pictures behind the words. Preview and ship restore them and redraw each image with its backdrop. A picture over the size limit is left off the branch, and you get a warning.
-
-## Improved: "Regenerate all" remakes images too
-
-In the studio, **Rewrite with these choices** now redraws the kit's images as well as the text, the same way the generate command does. It asks you to confirm first, and your own edits are kept. If an image model is set, the prompt warns that new pictures may cost money.
-
-## Fixed
-
-- **Codex runs no longer read your global AGENTS.md.** The codex provider no longer loads your global Codex AGENTS.md, history, sessions or memories when it writes release notes. Each run uses a private temporary Codex home that links only to your login file. If Codex has no saved login file, the error tells you to log in with codex login.
-- **The justshipped command survives npm publish.** The published package keeps its command-line tool, so running it with npx works. Before, npm 11 dropped the command entry when you published.
-- **Each person is thanked once.** A contributor is no longer thanked twice under a git name and a forge login.
-- **Fixed lines stay under Fixed in the changelog.** "Bug fixes and performance improvements." and "Security improvements." now sit at the end of the Fixed section instead of after the list.
+- **Codex runs are cleaner.** The codex provider no longer pulls your global Codex instructions file, history, sessions or memories into release-writing runs. Each run gets a private temporary Codex home that links only your login file. It is removed afterward. If no login file is found, the error tells you to run codex login.
+- **The npm package keeps its command.** The published package now keeps its justshipped command, so running it with npx works. npm 11 had dropped the command entry because of how its path was written.
+- **Contributors are thanked once.** People are no longer thanked twice, once under a git name and once under a forge login.
+- **Changelog order.** The generic and security lines now sit as the last bullets in the Fixed section. A Fixed section is added for them if there is none.
 
 Bug fixes and performance improvements.
 

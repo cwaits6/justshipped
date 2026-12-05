@@ -8,9 +8,9 @@
   ],
   "range": {
     "from": "0.1.0",
-    "to": "f39a17294145841aa70dcc6cb8033aa38fc56cd3"
+    "to": "4f559bd13321e15a49a6c4be85b3c1190029a031"
   },
-  "generatedAt": "2026-12-05T07:22:33.333Z",
+  "generatedAt": "2026-12-05T07:30:20.641Z",
   "generator": {
     "name": "justshipped",
     "version": "0.2.0"
@@ -20,13 +20,13 @@
     "classify": "claude-haiku-5-5",
     "write": "claude-sonnet-5-5",
     "tokens": {
-      "input": 72518,
-      "output": 8205
+      "input": 81422,
+      "output": 9059
     }
   },
   "changes": [
     {
-      "id": "commit:89bfbcc314b573db77839d624bffd72a46a3463d",
+      "id": "commit:e2e0fd5830cf35bf308f3b469d2807700a4cdffa",
       "source": "git",
       "title": "chore: release 0.2.0",
       "labels": [],
@@ -57,6 +57,83 @@
         "embargoed": false,
         "excluded": false
       },
+      "folded": false
+    },
+    {
+      "id": "pr:github:147",
+      "source": "github",
+      "title": "feat(core): outputs per language",
+      "body": "Closes #110\n\n<!-- kody-pr-summary:start -->\nAdds support for writing every release output in each language listed in `outputs.languages`, not only the first.\n\n## What changes\n\n**Bundle layout**\n- The first language keeps the plain paths (`changelog.md`, `social/x.md`, …).\n- Each other language gets the same files under a folder named for its tag (`fr/changelog.md`, `fr/social/x.md`, `fr/store/app-store.txt`, `fr/images/…`, `fr/whats-new.json`, `fr/feed.xml`).\n- `localizedPath` now produces `<tag>/<file>` instead of `file.<tag>.ext`. It refuses any value that is not a plain language tag, because the tag names a folder.\n- `release.json` changes:\n  - `languages` lists the first language plus each language actually written this run.\n  - A new optional `translations.<tag>` holds that language's translated `items` and its `outputs`.\n  - A one-language bundle is unchanged.\n\n**Translation**\n- After the first language's files are final (with any human edits applied), a new `translateRelease` stage translates each other language in one write-model call. The call counts against `model.max_tokens`.\n- The call receives only finished text, not change, commit or ticket data:\n  - the prose files\n  - the shown items' titles and summaries\n  - the image words (`title`, `summary`, `item1`–`item3`)\n- Texts and images are sent under opaque keys, and items under their ids. Any key in the reply that was not sent is ignored.\n- Results are checked the same way the write stage checks text:\n  - banned words and glossary, from `voice` plus `voice.languages.<tag>`\n  - platform length limits\n  - technical references\n  - fixed lines kept word for word\n- Text that fails a check is sent back up to twice, then kept with a warning.\n- **Fixed lines:**\n  - The security line is `rules.lines.<tag>.security`, otherwise the first language's line word for word. The model never writes it.\n  - The generic line is `rules.lines.<tag>.generic`, otherwise the model translates it.\n- A file a person edited under `<tag>/` is kept as a text override and is not sent for translation again.\n- With no model, a failed call, or the token cap already reached, that language is skipped with a warning. Its earlier generated files are then handled as stale files.\n\n**Feeds**\n- Each language's `whats-new.json` and `feed.xml` are built from its translated items.\n- An earlier bundle that has no translation for a language is left out of that language's feed.\n\n**Images and fonts**\n- Each language gets its own sidecar: the first language's design, with its words translated and without variations. It is drawn with the same template and backdrop.\n- `renderBundle` now also draws every translation's images.\n- New `brand.fonts.fallback` (TTF/OTF/WOFF, confined to the repo) lists fonts tried after the vendored ones. These fonts are added to the brand hash only when set.\n- The Satori renderer now warns when a character has no font. The warning names it by code point (e.g. `U+7FD2`), never by the text itself.\n\n**Store targets**\n- New `outputs.store.locales.<tag>` maps a language to its `app_store` / `play` locale codes. The locale is recorded on that language's store output.\n- A new shared core helper, `readStoreTexts`, reads every language's store text safely (inside the bundle, through no symlink).\n- `app-store` target:\n  - Writes What's New for each language's locale.\n  - Finds every localization before writing any of them.\n- `play` target:\n  - Writes each language's notes into the one draft release, in a single track write.\n- In both targets:\n  - `locale` / `language` no longer default to `en-US`. When unset they fall back to the first language's recorded locale, then `en-US`.\n  - A language with no mapped locale is skipped with a note.\n  - Two languages mapped to the same locale stop the run before any request.\n\n**Config schema**\n- `outputs.languages` entries must be valid language tags (`^[a-z]{2,3}(?:-[A-Za-z0-9]{2,8})*$`) with no duplicates.\n- New settings: `voice.languages`, `rules.lines`, `outputs.store.locales`, `brand.fonts.fallback`.\n\n**Voice learning**\n- `collectEditPairs` skips text overrides under a translated language's folder, so translations are not learned as the owner's voice.\n\n**Studio**\n- The kit and refine screens get a language picker, which appears only when the release has more than one written language.\n- Another language's pieces show that language's files and are edited by hand only. Rewrite and reset are hidden, because they write the first language.\n\n**Docs**\n- Updated `CONTEXT.md`, `config.md`, `outputs.md`, `targets.md` and `decisions.md` to describe the layout, settings and behavior above.\n\n## Tests\n- New end-to-end CLI test with a fake translating model and the real renderer. It covers:\n  - paths and hashes\n  - the rewrite on a French banned word\n  - the security line, and that no security-change text appears in any prompt\n  - French image sidecar and PNG\n  - French feeds\n  - preserving a French edit across regeneration\n  - the no-model warning\n- Unit tests for `translateRelease`, `localizedPath`, voice learning, fallback fonts, the multi-locale App Store / Play targets, and the studio language switching.\n\n## Known issue from review\n- **Medium**, `packages/core/src/voice/learn.ts:129`: the translated-folder filter is built from `bundle.languages.slice(1)`, which lists only languages written in that run. If a language's translation fails, it drops out of `languages`. Any kept hand edit under its folder (e.g. `fr/changelog.md`) is then no longer filtered and can be learned as first-language voice.\n<!-- kody-pr-summary:end -->",
+      "url": "https://github.com/cwaits6/justshipped/pull/147",
+      "labels": [],
+      "paths": [
+        "CONTEXT.md",
+        "docs/config.md",
+        "docs/decisions.md",
+        "docs/outputs.md",
+        "docs/targets.md",
+        "packages/cli/src/languages.test.ts",
+        "packages/core/src/bundle/index.ts",
+        "packages/core/src/bundle/paths.test.ts",
+        "packages/core/src/bundle/paths.ts",
+        "packages/core/src/bundle/store-texts.ts",
+        "packages/core/src/generate/feed.ts",
+        "packages/core/src/generate/languages.ts",
+        "packages/core/src/generate/pipeline.ts",
+        "packages/core/src/generate/visuals.ts",
+        "packages/core/src/voice/learn.test.ts",
+        "packages/core/src/voice/learn.ts",
+        "packages/core/src/voice/propose.ts",
+        "packages/core/src/write/translate.test.ts",
+        "packages/core/src/write/translate.ts",
+        "packages/sdk/schemas/config.schema.json",
+        "packages/sdk/schemas/release.schema.json",
+        "packages/sdk/schemas/webhook-payload.schema.json",
+        "packages/sdk/src/schemas/common.ts",
+        "packages/sdk/src/schemas/config.ts",
+        "packages/sdk/src/schemas/release.ts",
+        "packages/studio-server/src/preview.ts",
+        "packages/studio-ui/src/App.tsx",
+        "packages/studio-ui/src/app.css",
+        "packages/studio-ui/src/kit/KitScreen.test.tsx",
+        "packages/studio-ui/src/kit/KitScreen.tsx",
+        "packages/studio-ui/src/kit/LanguagePicker.tsx",
+        "packages/studio-ui/src/kit/pieces.test.ts",
+        "packages/studio-ui/src/kit/pieces.ts",
+        "packages/studio-ui/src/refine/RefineScreen.test.tsx",
+        "packages/studio-ui/src/refine/RefineScreen.tsx",
+        "plugins/renderer-satori/src/brand.ts",
+        "plugins/renderer-satori/src/index.test.ts",
+        "plugins/renderer-satori/src/index.ts",
+        "plugins/renderer-satori/src/render.ts",
+        "plugins/target-app-store/src/index.test.ts",
+        "plugins/target-app-store/src/index.ts",
+        "plugins/target-play/src/index.test.ts",
+        "plugins/target-play/src/index.ts"
+      ],
+      "author": "cwaits6",
+      "type": "feat",
+      "scope": "core",
+      "breaking": false,
+      "linked": [
+        "commit:9b23628116e6c9dc6268e07b5b4f0afe5c88921d",
+        "issue:github:110"
+      ],
+      "hints": {
+        "prNumbers": [],
+        "ticketRefs": []
+      },
+      "classification": {
+        "audience": "public",
+        "kind": "new",
+        "importance": 5,
+        "decidedBy": "ai",
+        "reason": "Release outputs can now be written in every listed language, not just the first, with translated files, feeds and store text.",
+        "security": false,
+        "embargoed": false,
+        "excluded": false
+      },
+      "itemId": "item:pr:github:147",
       "folded": false
     },
     {
@@ -107,7 +184,7 @@
         "kind": "new",
         "importance": 4,
         "decidedBy": "ai",
-        "reason": "Adds monthly and quarterly roundup notes built from reviewed release bundles, with publishing to drafts.",
+        "reason": "A new roundup command builds monthly, quarterly or custom-range notes from existing release bundles and can publish them.",
         "security": false,
         "embargoed": false,
         "excluded": false
@@ -164,7 +241,7 @@
         "kind": "new",
         "importance": 4,
         "decidedBy": "ai",
-        "reason": "Adds a play target that sets release notes on a Google Play draft release for one language.",
+        "reason": "A new play target sets release notes on a Google Play draft release without ever rolling it out.",
         "security": false,
         "embargoed": false,
         "excluded": false
@@ -241,7 +318,7 @@
         "kind": "new",
         "importance": 3,
         "decidedBy": "ai",
-        "reason": "Adds an agent skill for Claude Code and Codex and an init option that writes it into a project.",
+        "reason": "A new init option writes an agent skill that teaches Claude Code and Codex how to run the tool safely.",
         "security": false,
         "embargoed": false,
         "excluded": false
@@ -324,7 +401,7 @@
         "kind": "new",
         "importance": 4,
         "decidedBy": "ai",
-        "reason": "Adds a voice profile that is learned from owner edits and used in model prompts.",
+        "reason": "The tool can now learn a voice profile from the owner's past edits and use it in model prompts, with a new voice learn command.",
         "security": false,
         "embargoed": false,
         "excluded": false
@@ -400,9 +477,9 @@
       "classification": {
         "audience": "public",
         "kind": "new",
-        "importance": 5,
+        "importance": 4,
         "decidedBy": "ai",
-        "reason": "Adds a local MCP server so coding agents can drive Just Shipped, without any publish tool.",
+        "reason": "A new local MCP server lets coding agents check setup, generate releases and edit files, but it cannot publish.",
         "security": false,
         "embargoed": false,
         "excluded": false
@@ -458,7 +535,7 @@
         "kind": "new",
         "importance": 4,
         "decidedBy": "ai",
-        "reason": "Adds an app-store target that sets What's New text on an editable App Store version for one locale.",
+        "reason": "A new app-store target sets the What's New text on an editable App Store Connect version without submitting it for review.",
         "security": false,
         "embargoed": false,
         "excluded": false
@@ -513,7 +590,7 @@
         "kind": "improved",
         "importance": 3,
         "decidedBy": "ai",
-        "reason": "The bundle branch now carries backdrop pictures so preview and ship draw images with their backdrops.",
+        "reason": "The bundle branch now keeps backdrop pictures, so previews and ships from the branch draw images with their backgrounds.",
         "security": false,
         "embargoed": false,
         "excluded": false
@@ -560,7 +637,7 @@
         "kind": "improved",
         "importance": 3,
         "decidedBy": "ai",
-        "reason": "Regenerate all in the studio now redraws images as well as text, with a confirmation first.",
+        "reason": "Regenerate all in the studio now redraws images as well as text, using the same renderer as generate.",
         "security": false,
         "embargoed": false,
         "excluded": false
@@ -599,7 +676,7 @@
         "kind": "fixed",
         "importance": 3,
         "decidedBy": "ai",
-        "reason": "The codex provider no longer loads the user's global AGENTS.md into release-writing runs.",
+        "reason": "The codex provider no longer reads the user's global AGENTS.md into release-writing runs, because each run uses a private Codex home.",
         "security": false,
         "embargoed": false,
         "excluded": false
@@ -644,7 +721,7 @@
         "kind": "fixed",
         "importance": 2,
         "decidedBy": "ai",
-        "reason": "Contributors are thanked once, and the generic and security lines now sit under the Fixed section.",
+        "reason": "Contributors are now thanked once, and the generic and security lines sit under the Fixed section instead of as loose sentences.",
         "security": false,
         "embargoed": false,
         "excluded": false
@@ -788,7 +865,7 @@
         "kind": "fixed",
         "importance": 1,
         "decidedBy": "ai",
-        "reason": "The pin script now removes moving-reference comments above the pinned action line.",
+        "reason": "The pin-action script now removes moving-reference comments above the pinned action line so they stay accurate.",
         "security": false,
         "embargoed": false,
         "excluded": false
@@ -821,7 +898,7 @@
         "kind": "fixed",
         "importance": 3,
         "decidedBy": "ai",
-        "reason": "The npm package keeps its justshipped bin entry, so npx justshipped works after publishing.",
+        "reason": "The published npm package keeps its justshipped command, so npx justshipped works again.",
         "security": false,
         "embargoed": false,
         "excluded": false
@@ -865,6 +942,83 @@
         "security": false,
         "embargoed": false,
         "excluded": false
+      },
+      "folded": false
+    },
+    {
+      "id": "commit:9b23628116e6c9dc6268e07b5b4f0afe5c88921d",
+      "source": "git",
+      "title": "feat(core): outputs per language (#147)",
+      "body": "Closes #110\n\n<!-- kody-pr-summary:start -->\nAdds support for writing every release output in each language listed in\n`outputs.languages`, not only the first.\n\n## What changes\n\n**Bundle layout**\n- The first language keeps the plain paths (`changelog.md`,\n`social/x.md`, …).\n- Each other language gets the same files under a folder named for its\ntag (`fr/changelog.md`, `fr/social/x.md`, `fr/store/app-store.txt`,\n`fr/images/…`, `fr/whats-new.json`, `fr/feed.xml`).\n- `localizedPath` now produces `<tag>/<file>` instead of\n`file.<tag>.ext`. It refuses any value that is not a plain language tag,\nbecause the tag names a folder.\n- `release.json` changes:\n- `languages` lists the first language plus each language actually\nwritten this run.\n- A new optional `translations.<tag>` holds that language's translated\n`items` and its `outputs`.\n  - A one-language bundle is unchanged.\n\n**Translation**\n- After the first language's files are final (with any human edits\napplied), a new `translateRelease` stage translates each other language\nin one write-model call. The call counts against `model.max_tokens`.\n- The call receives only finished text, not change, commit or ticket\ndata:\n  - the prose files\n  - the shown items' titles and summaries\n  - the image words (`title`, `summary`, `item1`–`item3`)\n- Texts and images are sent under opaque keys, and items under their\nids. Any key in the reply that was not sent is ignored.\n- Results are checked the same way the write stage checks text:\n  - banned words and glossary, from `voice` plus `voice.languages.<tag>`\n  - platform length limits\n  - technical references\n  - fixed lines kept word for word\n- Text that fails a check is sent back up to twice, then kept with a\nwarning.\n- **Fixed lines:**\n- The security line is `rules.lines.<tag>.security`, otherwise the first\nlanguage's line word for word. The model never writes it.\n- The generic line is `rules.lines.<tag>.generic`, otherwise the model\ntranslates it.\n- A file a person edited under `<tag>/` is kept as a text override and\nis not sent for translation again.\n- With no model, a failed call, or the token cap already reached, that\nlanguage is skipped with a warning. Its earlier generated files are then\nhandled as stale files.\n\n**Feeds**\n- Each language's `whats-new.json` and `feed.xml` are built from its\ntranslated items.\n- An earlier bundle that has no translation for a language is left out\nof that language's feed.\n\n**Images and fonts**\n- Each language gets its own sidecar: the first language's design, with\nits words translated and without variations. It is drawn with the same\ntemplate and backdrop.\n- `renderBundle` now also draws every translation's images.\n- New `brand.fonts.fallback` (TTF/OTF/WOFF, confined to the repo) lists\nfonts tried after the vendored ones. These fonts are added to the brand\nhash only when set.\n- The Satori renderer now warns when a character has no font. The\nwarning names it by code point (e.g. `U+7FD2`), never by the text\nitself.\n\n**Store targets**\n- New `outputs.store.locales.<tag>` maps a language to its `app_store` /\n`play` locale codes. The locale is recorded on that language's store\noutput.\n- A new shared core helper, `readStoreTexts`, reads every language's\nstore text safely (inside the bundle, through no symlink).\n- `app-store` target:\n  - Writes What's New for each language's locale.\n  - Finds every localization before writing any of them.\n- `play` target:\n- Writes each language's notes into the one draft release, in a single\ntrack write.\n- In both targets:\n- `locale` / `language` no longer default to `en-US`. When unset they\nfall back to the first language's recorded locale, then `en-US`.\n  - A language with no mapped locale is skipped with a note.\n- Two languages mapped to the same locale stop the run before any\nrequest.\n\n**Config schema**\n- `outputs.languages` entries must be valid language tags\n(`^[a-z]{2,3}(?:-[A-Za-z0-9]{2,8})*$`) with no duplicates.\n- New settings: `voice.languages`, `rules.lines`,\n`outputs.store.locales`, `brand.fonts.fallback`.\n\n**Voice learning**\n- `collectEditPairs` skips text overrides under a translated language's\nfolder, so translations are not learned as the owner's voice.\n\n**Studio**\n- The kit and refine screens get a language picker, which appears only\nwhen the release has more than one written language.\n- Another language's pieces show that language's files and are edited by\nhand only. Rewrite and reset are hidden, because they write the first\nlanguage.\n\n**Docs**\n- Updated `CONTEXT.md`, `config.md`, `outputs.md`, `targets.md` and\n`decisions.md` to describe the layout, settings and behavior above.\n\n## Tests\n- New end-to-end CLI test with a fake translating model and the real\nrenderer. It covers:\n  - paths and hashes\n  - the rewrite on a French banned word\n- the security line, and that no security-change text appears in any\nprompt\n  - French image sidecar and PNG\n  - French feeds\n  - preserving a French edit across regeneration\n  - the no-model warning\n- Unit tests for `translateRelease`, `localizedPath`, voice learning,\nfallback fonts, the multi-locale App Store / Play targets, and the\nstudio language switching.\n\n## Known issue from review\n- **Medium**, `packages/core/src/voice/learn.ts:129`: the\ntranslated-folder filter is built from `bundle.languages.slice(1)`,\nwhich lists only languages written in that run. If a language's\ntranslation fails, it drops out of `languages`. Any kept hand edit under\nits folder (e.g. `fr/changelog.md`) is then no longer filtered and can\nbe learned as first-language voice.\n<!-- kody-pr-summary:end -->",
+      "labels": [],
+      "paths": [
+        "CONTEXT.md",
+        "docs/config.md",
+        "docs/decisions.md",
+        "docs/outputs.md",
+        "docs/targets.md",
+        "packages/cli/src/languages.test.ts",
+        "packages/core/src/bundle/index.ts",
+        "packages/core/src/bundle/paths.test.ts",
+        "packages/core/src/bundle/paths.ts",
+        "packages/core/src/bundle/store-texts.ts",
+        "packages/core/src/generate/feed.ts",
+        "packages/core/src/generate/languages.ts",
+        "packages/core/src/generate/pipeline.ts",
+        "packages/core/src/generate/visuals.ts",
+        "packages/core/src/voice/learn.test.ts",
+        "packages/core/src/voice/learn.ts",
+        "packages/core/src/voice/propose.ts",
+        "packages/core/src/write/translate.test.ts",
+        "packages/core/src/write/translate.ts",
+        "packages/sdk/schemas/config.schema.json",
+        "packages/sdk/schemas/release.schema.json",
+        "packages/sdk/schemas/webhook-payload.schema.json",
+        "packages/sdk/src/schemas/common.ts",
+        "packages/sdk/src/schemas/config.ts",
+        "packages/sdk/src/schemas/release.ts",
+        "packages/studio-server/src/preview.ts",
+        "packages/studio-ui/src/App.tsx",
+        "packages/studio-ui/src/app.css",
+        "packages/studio-ui/src/kit/KitScreen.test.tsx",
+        "packages/studio-ui/src/kit/KitScreen.tsx",
+        "packages/studio-ui/src/kit/LanguagePicker.tsx",
+        "packages/studio-ui/src/kit/pieces.test.ts",
+        "packages/studio-ui/src/kit/pieces.ts",
+        "packages/studio-ui/src/refine/RefineScreen.test.tsx",
+        "packages/studio-ui/src/refine/RefineScreen.tsx",
+        "plugins/renderer-satori/src/brand.ts",
+        "plugins/renderer-satori/src/index.test.ts",
+        "plugins/renderer-satori/src/index.ts",
+        "plugins/renderer-satori/src/render.ts",
+        "plugins/target-app-store/src/index.test.ts",
+        "plugins/target-app-store/src/index.ts",
+        "plugins/target-play/src/index.test.ts",
+        "plugins/target-play/src/index.ts"
+      ],
+      "author": "Cody Waits",
+      "type": "feat",
+      "scope": "core",
+      "breaking": false,
+      "linked": [
+        "pr:github:147"
+      ],
+      "hints": {
+        "prNumbers": [
+          147
+        ],
+        "ticketRefs": []
+      },
+      "classification": {
+        "audience": "internal",
+        "kind": "new",
+        "importance": 1,
+        "decidedBy": "rule",
+        "rule": "covered-by-pr",
+        "reason": "Covered by its pull request.",
+        "security": false,
+        "embargoed": false,
+        "excluded": true
       },
       "folded": false
     },
@@ -1690,20 +1844,20 @@
   ],
   "items": [
     {
-      "id": "item:pr:github:137",
-      "title": "New justshipped mcp server for coding agents",
-      "summary": "The new justshipped mcp command starts a local MCP server over stdin/stdout. Claude Code, Codex, Cursor or any MCP client can check setup, generate a bundle, read and edit its files, redraw images, preview publishing and start the studio. The agent cannot publish; that stays your step in the studio or with the publish command.",
+      "id": "item:pr:github:147",
+      "title": "Outputs per language",
+      "summary": "Every language you list in outputs.languages now gets its own release files, not only the first. The first language keeps the plain paths, and each other language gets a folder named for its language tag, such as fr. A new translate step checks the results against your voice settings and keeps the security line word for word.",
       "kind": "new",
       "importance": 5,
       "audience": "public",
       "changeIds": [
-        "pr:github:137"
+        "pr:github:147"
       ]
     },
     {
       "id": "item:pr:github:144",
       "title": "Monthly and quarterly roundups",
-      "summary": "The new roundup command builds notes from your reviewed releases. Pick a month, a quarter or a date range. It writes a post, social posts, an email and images into a roundups folder in your bundle directory. It never collects again, and it leaves out changes that were hidden.",
+      "summary": "The new justshipped roundup command builds a post, social posts, an email and images from your reviewed releases. Pick a range with --month, --quarter, or --from and --to. It reads bundles already on disk, skips hidden changes, and also takes --name, --dry-run, --no-ai, --fresh and --json.",
       "kind": "new",
       "importance": 4,
       "audience": "public",
@@ -1714,7 +1868,7 @@
     {
       "id": "item:pr:github:142",
       "title": "Set release notes on a Google Play draft release",
-      "summary": "The new play target puts the bundle's Google Play text into a draft release on a Google Play track as its release notes. It changes the notes for the one language you set and never rolls out the release. You do that in Play Console. Text over 500 characters is refused.",
+      "summary": "The new play target puts the bundle's Google Play text into the release notes of a draft release on a track. It edits only one draft's notes, for the language you set, and never rolls anything out. You still release it in Play Console.",
       "kind": "new",
       "importance": 4,
       "audience": "public",
@@ -1724,8 +1878,8 @@
     },
     {
       "id": "item:pr:github:139",
-      "title": "Learn your voice from your edits",
-      "summary": "A new voice profile is a short Markdown file of notes on how you write. Write it by hand or learn it from your edits to past notes. By default it sits beside your config file, named justshipped.voice.md. When a model writes, the profile is added to its prompts, and nothing is learned or saved unless you ask.",
+      "title": "Learn the owner's voice from their edits",
+      "summary": "A new voice profile, set with voice.profile, is a short Markdown file of notes on how you write. You can write it by hand or learn it from your edits to past release notes. It is added to model prompts only when a model writes, and nothing is learned or saved unless you ask.",
       "kind": "new",
       "importance": 4,
       "audience": "public",
@@ -1734,9 +1888,20 @@
       ]
     },
     {
+      "id": "item:pr:github:137",
+      "title": "Justshipped mcp, a local MCP server for coding agents",
+      "summary": "The new justshipped mcp command starts a local MCP server over stdin and stdout. A coding agent can use it to check setup, generate a bundle, read and edit its files, redraw images and preview a publish. It has no publish tool, so sending to targets stays your step. Collected text is passed to the agent as untrusted data.",
+      "kind": "new",
+      "importance": 4,
+      "audience": "public",
+      "changeIds": [
+        "pr:github:137"
+      ]
+    },
+    {
       "id": "item:pr:github:138",
       "title": "Set What's New on the editable App Store version",
-      "summary": "The new app-store target writes the bundle's App Store text as the What's New text of the App Store version being prepared. It only edits a version that is not yet submitted, and only for the one locale you set. It never submits for review.",
+      "summary": "The new app-store target writes the bundle's App Store text into App Store Connect as the What's New text of the version being prepared. It handles one language, set by the locale setting, and only edits versions that have not been submitted. It never submits for review.",
       "kind": "new",
       "importance": 4,
       "audience": "public",
@@ -1747,7 +1912,7 @@
     {
       "id": "item:pr:github:141",
       "title": "Agent skill for Claude Code and Codex",
-      "summary": "A new skill teaches Claude Code and Codex how to run Just Shipped, step by step. It stops after showing the publish plan. The init command's new agent-skill option writes it into your project for both agents. Existing files block the write unless you ask to overwrite them, and it never writes through a symlink.",
+      "summary": "A new agent skill teaches Claude Code and Codex a review-first way to run Just Shipped. It stops once the publish plan is shown. The new --agent-skill option on justshipped init writes it into your project for both tools. Existing files block the write unless you pass --force, and it never writes through a symlink.",
       "kind": "new",
       "importance": 3,
       "audience": "public",
@@ -1757,8 +1922,8 @@
     },
     {
       "id": "item:pr:github:136",
-      "title": "Bundle branch now carries picture backdrops",
-      "summary": "The bundle branch for each version now holds the pictures behind the words. Preview and ship restore them and redraw each image with its backdrop. A picture over the size limit is left off the branch and you get a warning.",
+      "title": "Carry picture backdrops on the bundle branch",
+      "summary": "The bundle branch for a version now carries the pictures behind the words. So preview and ship redraw each image with its backdrop. Pictures over the size limits are left off with a warning, and that image is then drawn without its backdrop.",
       "kind": "improved",
       "importance": 3,
       "audience": "public",
@@ -1768,8 +1933,8 @@
     },
     {
       "id": "item:pr:github:135",
-      "title": "\"Regenerate all\" now remakes images too",
-      "summary": "In the studio, **Rewrite with these choices** now redraws the kit's images as well as the text, the same way the generate command does. It asks you to confirm first, and your own edits are kept. If an image model is set, the prompt warns that new pictures may cost money.",
+      "title": "Make \"Regenerate all\" remake images too",
+      "summary": "\"Regenerate all\" in the studio, the **Rewrite with these choices** button, now redraws images as well as text, the same way the generate command does. It asks for confirmation first, keeps your edits, and warns that new pictures may cost money when an image model is set.",
       "kind": "improved",
       "importance": 3,
       "audience": "public",
@@ -1779,8 +1944,8 @@
     },
     {
       "id": "item:pr:github:134",
-      "title": "Codex runs no longer read your global AGENTS.md",
-      "summary": "The codex provider no longer loads your global Codex AGENTS.md, history, sessions or memories when it writes release notes. Each run uses a private temporary Codex home that links only to your login file. If Codex has no saved login file, the error tells you to log in with codex login.",
+      "title": "Keep the user's global Codex AGENTS.md out of codex runs",
+      "summary": "The codex provider no longer pulls your global Codex instructions file, history, sessions or memories into release-writing runs. Each run gets a private temporary Codex home that links only your login file, and it is removed afterward. If no login file is found, the error tells you to run codex login.",
       "kind": "fixed",
       "importance": 3,
       "audience": "public",
@@ -1790,8 +1955,8 @@
     },
     {
       "id": "item:pr:github:100",
-      "title": "The justshipped command now survives npm publish",
-      "summary": "The published package keeps its command-line tool, so running it with npx works. Before, npm 11 dropped the command entry when you published.",
+      "title": "Keep the justshipped bin when publishing to npm",
+      "summary": "The published npm package now keeps its justshipped command, so running it with npx works. npm 11 had dropped the command entry because of how its path was written.",
       "kind": "fixed",
       "importance": 3,
       "audience": "public",
@@ -1801,8 +1966,8 @@
     },
     {
       "id": "item:pr:github:132",
-      "title": "Thank each person once, and keep fixed lines under Fixed",
-      "summary": "A contributor is no longer thanked twice under a git name and a forge login. In the changelog, \"Bug fixes and performance improvements.\" and \"Security improvements.\" now sit at the end of the Fixed section instead of after the list.",
+      "title": "Thank each person once and keep the fixed lines under Fixed",
+      "summary": "Contributors are now thanked once, not twice under a git name and a forge login. In the changelog, the generic and security lines now sit as the last bullets in the Fixed section, and a Fixed section is added for them if there is none.",
       "kind": "fixed",
       "importance": 2,
       "audience": "public",
@@ -1828,15 +1993,15 @@
       {
         "path": "images/feature-card-blog.png",
         "kind": "template",
-        "itemId": "item:pr:github:137"
+        "itemId": "item:pr:github:147"
       }
     ]
   },
   "fileHashes": {
-    "changelog.md": "ea98b64d69a501d42e3cd48a695879e5113d57ab2fd710386c1800614f342c62",
-    "post.md": "0ac23d0c71e75287d17c274b789c4a0ec9d148d78de762f48f92688957de408e",
-    "images/feature-card-blog.json": "fc5013c37372c44cfa0c95f3d66f66c2b387a78e96d461966838e7d49c41fc6b",
-    "images/feature-card-blog.png": "b16731fe9e1c1ac7d7722274ced5bdf28765fc5fcd0e794b7108e5894e7b8b64"
+    "changelog.md": "9777d5a1853570d518fd7df26d7d29bd6738ae1c70988daffee7c8c1a8de98c9",
+    "post.md": "2eabb38e2f3c6430b84d710a481e3d645f4c28af1c18f9de6abdc32c7e53a3d8",
+    "images/feature-card-blog.json": "2693797733b0238d63a0df3051c1c792ce85a67fa2d7526420dc501de69f2b11",
+    "images/feature-card-blog.png": "b6d14152948b26ec825d5ded5ada8d7c5f2cb49d739a581a30396d4cf0b80e59"
   },
   "overrides": []
 }
