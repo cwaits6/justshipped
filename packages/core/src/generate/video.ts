@@ -40,6 +40,8 @@ const OUTRO_MS = 3000;
 /** The most items one clip shows. */
 const MAX_ITEMS = 5;
 const MAX_FRAME_BYTES = 25 * 1024 * 1024;
+/** The most bytes a kept clip may be read back as, as the plugin caps what ffmpeg writes. */
+const MAX_CLIP_BYTES = 200 * 1024 * 1024;
 const PNG_SIGNATURE = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
 
 /**
@@ -467,7 +469,11 @@ function isPng(bytes: Uint8Array): boolean {
 }
 
 /** A bundle file's bytes, or `undefined` when it is missing, too large or reached through a link. */
-async function readBundleFile(dir: string, rel: string): Promise<Uint8Array | undefined> {
+async function readBundleFile(
+  dir: string,
+  rel: string,
+  maxBytes = MAX_FRAME_BYTES,
+): Promise<Uint8Array | undefined> {
   try {
     safeJoin(dir, rel);
     let at = dir;
@@ -476,11 +482,30 @@ async function readBundleFile(dir: string, rel: string): Promise<Uint8Array | un
       if ((await lstat(at)).isSymbolicLink()) return undefined;
     }
     const stat = await lstat(at);
-    if (!stat.isFile() || stat.size > MAX_FRAME_BYTES) return undefined;
+    if (!stat.isFile() || stat.size > maxBytes) return undefined;
     return new Uint8Array(await readFile(at));
   } catch {
     return undefined;
   }
+}
+
+/**
+ * The MP4s of `clips` that the bundle being replaced generated (they are in its `fileHashes`)
+ * and that are still in the folder, by path: written again as they are by a run that does not
+ * make clips, so they are not deleted as stale.
+ */
+export async function keptClips(
+  dir: string,
+  clips: readonly ClipEntry[],
+  hashes: Readonly<Record<string, string>>,
+): Promise<Record<string, Uint8Array<ArrayBuffer>>> {
+  const kept: Record<string, Uint8Array<ArrayBuffer>> = {};
+  for (const clip of clips) {
+    if (clip.path !== clipPath(clip.shape) || !Object.hasOwn(hashes, clip.path)) continue;
+    const bytes = await readBundleFile(dir, clip.path, MAX_CLIP_BYTES);
+    if (bytes !== undefined) kept[clip.path] = new Uint8Array(bytes);
+  }
+  return kept;
 }
 
 /** The clips a bundle lists, each checked against where clips go. */

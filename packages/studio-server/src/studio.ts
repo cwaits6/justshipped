@@ -15,6 +15,7 @@ import type {
   RendererPlugin,
   SourcePlugin,
   TargetPlugin,
+  VideoPlugin,
 } from "@justshipped/sdk";
 
 export interface StudioOptions {
@@ -67,6 +68,8 @@ export interface Studio {
   readonly targets: readonly TargetPlugin[];
   /** The image models `outputs.images.backdrop` may name. */
   readonly images: readonly ImagePlugin[];
+  /** The video plugins `outputs.video.plugin` may name. */
+  readonly videos: readonly VideoPlugin[];
   readonly plugins: readonly Plugin[];
   readonly loadPlugin: LoadPlugin | undefined;
   /** What `generate` draws images with on a full regeneration. */
@@ -104,6 +107,7 @@ export function createStudio(options: StudioOptions): Studio {
     renderers: plugins.filter((p): p is RendererPlugin => p.kind === "renderer"),
     targets: plugins.filter((p): p is TargetPlugin => p.kind === "target"),
     images: plugins.filter((p): p is ImagePlugin => p.kind === "image"),
+    videos: plugins.filter((p): p is VideoPlugin => p.kind === "video"),
     configPath: options.configPath,
     modelDefaults: options.modelDefaults ?? {},
     env,

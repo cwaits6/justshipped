@@ -81,6 +81,7 @@ async function regenerateAll(studio: Studio, bundle: ReleaseBundle): Promise<voi
     renderer: studio.visuals,
     screenshots: studio.screenshots,
     imageModels: studio.images,
+    videos: studio.videos,
     models: { plugins: studio.models, defaults: studio.modelDefaults },
     noAi: false,
     now: studio.now,

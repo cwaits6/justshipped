@@ -62,7 +62,7 @@ import { groupWithoutAi } from "./group";
 import { type Origin, originAddress, originRemote, repoFromEnv } from "./origin";
 import { assignScreenshots, captureScreenshots } from "./screenshots";
 import { readChangelogTemplate } from "./template";
-import { drawFrames, makeClips, planClips } from "./video";
+import { drawFrames, keptClips, makeClips, planClips } from "./video";
 import {
   chosenItemId,
   type PlannedImage,
@@ -127,7 +127,10 @@ export interface GenerateOptions {
   screenshots?: readonly RendererPlugin[] | undefined;
   /** The image plugins `outputs.images.backdrop` may name, matched by id. */
   imageModels?: readonly ImagePlugin[] | undefined;
-  /** The video plugins `outputs.video.plugin` may name, matched by id. */
+  /**
+   * The video plugins `outputs.video.plugin` may name, matched by id. Without them no clip is
+   * made: the clips the bundle already has are kept as they are.
+   */
   videos?: readonly VideoPlugin[] | undefined;
 }
 
@@ -475,9 +478,17 @@ export async function generate(options: GenerateOptions): Promise<GenerateResult
   const clipTexts = applyTextOverrides(dir, clips.sidecars, overrides);
   Object.assign(files, clipTexts.files);
   kept.push(...clipTexts.kept);
+  // A caller with no video plugins (one that does not make clips) keeps the clips the bundle
+  // has, so they are neither remade nor deleted as stale.
+  const earlierClips =
+    options.videos === undefined
+      ? await keptClips(dir, clips.clips, previous?.fileHashes ?? {})
+      : {};
+  Object.assign(files, earlierClips);
   if (options.renderer !== undefined && clips.clips.length > 0) {
     if (options.dryRun) {
-      for (const path of [...clips.frames, ...clips.clips].map((entry) => entry.path)) {
+      const made = options.videos === undefined ? [] : clips.clips;
+      for (const path of [...clips.frames, ...made].map((entry) => entry.path)) {
         files[path] = new Uint8Array();
       }
     } else {
@@ -490,19 +501,21 @@ export async function generate(options: GenerateOptions): Promise<GenerateResult
         warn: options.warn,
       });
       Object.assign(files, frames);
-      Object.assign(
-        files,
-        await makeClips({
-          config,
-          clips: clips.clips,
-          sidecars: clipTexts.files,
-          pending: frames,
-          plugins: options.videos ?? [],
-          dir,
-          ctx,
-          warn: options.warn,
-        }),
-      );
+      if (options.videos !== undefined) {
+        Object.assign(
+          files,
+          await makeClips({
+            config,
+            clips: clips.clips,
+            sidecars: clipTexts.files,
+            pending: frames,
+            plugins: options.videos,
+            dir,
+            ctx,
+            warn: options.warn,
+          }),
+        );
+      }
     }
   }
   // Even with `fresh`, the old bundle's hashes say which files it generated and so may go.

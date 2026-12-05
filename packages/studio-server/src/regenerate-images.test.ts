@@ -13,6 +13,7 @@ import { gitSource } from "@justshipped/plugin-source-git";
 import {
   defineImagePlugin,
   defineRendererPlugin,
+  defineVideoPlugin,
   type ModelRequest,
   type Plugin,
   type RendererPlugin,
@@ -268,5 +269,75 @@ describe("regenerate all with images", () => {
     const withShots = await studioOver(cwd, [], undefined, [given.plugin]);
     expect((await regenerateAll(withShots, version)).status).toBe(204);
     expect(given.matched).toEqual(["satori"]);
+  });
+});
+
+describe("regenerate all with clips", () => {
+  const WITH_VIDEO = CONFIG.replace("outputs:\n", "outputs:\n  video: { enabled: true }\n");
+
+  /** A video plugin that answers with stub bytes, numbered by call. */
+  function clipper() {
+    let calls = 0;
+    const plugin = defineVideoPlugin({
+      id: "ffmpeg",
+      kind: "video",
+      version: "0.0.0",
+      settings: z.object({}),
+      async compose(_ctx, req) {
+        calls += 1;
+        return {
+          mp4: new TextEncoder().encode(`mp4 ${calls} ${req.width}x${req.height}`),
+          durationMs: 1,
+        };
+      },
+    });
+    return { plugin, calls: () => calls };
+  }
+
+  it("makes the clips with the studio's video plugins, as generate does", async () => {
+    const { cwd, dir, version } = await setup(WITH_VIDEO);
+    const video = clipper();
+    const app = await studioOver(cwd, [video.plugin], renderer);
+    expect((await regenerateAll(app, version)).status).toBe(204);
+    expect(video.calls()).toBe(2);
+    expect(await readFile(join(dir, "video", "release-vertical.mp4"), "utf8")).toBe(
+      "mp4 1 1080x1920",
+    );
+    // Again: the clips are made again, not dropped.
+    expect((await regenerateAll(app, version)).status).toBe(204);
+    expect(video.calls()).toBe(4);
+    const bundle = await readBundle(dir);
+    expect(bundle.fileHashes["video/release-square.mp4"]).toMatch(/^[0-9a-f]{64}$/);
+    expect(bundle.outputs.video?.map((clip) => clip.shape)).toEqual(["vertical", "square"]);
+  });
+
+  it("a generate given no video plugins keeps the clips the bundle has", async () => {
+    const { cwd, dir, version } = await setup(WITH_VIDEO);
+    const app = await studioOver(cwd, [clipper().plugin], renderer);
+    expect((await regenerateAll(app, version)).status).toBe(204);
+    const clip = join(dir, "video", "release-vertical.mp4");
+    const before = await readFile(clip, "utf8");
+    const warnings: string[] = [];
+    await generate({
+      cwd,
+      version,
+      range: "v1.0.0..v1.1.0",
+      sources: [gitSource],
+      models: { plugins: [], defaults: {} },
+      noAi: true,
+      now: () => new Date("2026-03-04T12:00:00.000Z"),
+      generatorVersion: "0.0.0",
+      dryRun: false,
+      fresh: false,
+      fetch: noNetwork,
+      env: () => undefined,
+      renderer,
+      warn: (message) => warnings.push(message),
+    });
+    expect(warnings.filter((message) => /clip/i.test(message))).toEqual([]);
+    expect(await readFile(clip, "utf8")).toBe(before);
+    const bundle = await readBundle(dir);
+    expect(bundle.fileHashes["video/release-vertical.mp4"]).toMatch(/^[0-9a-f]{64}$/);
+    expect(bundle.outputs.video).toHaveLength(2);
   });
 });
