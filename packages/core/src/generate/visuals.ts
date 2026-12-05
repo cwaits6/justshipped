@@ -671,7 +671,14 @@ export async function renderBundle(options: RenderBundleOptions): Promise<string
   const candidates = new Map<string, string>();
   const templates = new Set<string>();
   const screenshots = new Set<string>();
-  for (const image of bundle.outputs.images) {
+  // Every language's images: the first language's, and each other one's under `<tag>/images/`.
+  const listed = [
+    ...bundle.outputs.images,
+    ...Object.values(bundle.translations ?? {}).flatMap(
+      (translation) => translation.outputs.images,
+    ),
+  ];
+  for (const image of listed) {
     if (!/\.png$/i.test(image.path)) continue;
     const folded = image.path.toLowerCase();
     if (!candidates.has(folded)) candidates.set(folded, image.path);

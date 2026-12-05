@@ -21,6 +21,8 @@ export interface ResolvedBrand {
   props: TemplateBrand;
   /** The app's own font files, ahead of the vendored ones in Satori's font list. */
   fonts: BrandFont[];
+  /** `brand.fonts.fallback`, after the vendored fonts: tried for characters the others lack. */
+  fallback: BrandFont[];
   hash: string;
 }
 
@@ -69,6 +71,18 @@ export async function resolveBrand(
     fontHashes[role] = await sha256(data);
     props.fonts[role] = font.name;
   }
+  // Fonts for characters the others lack, such as another script's, tried after them in order.
+  const fallback: BrandFont[] = [];
+  const fallbackHashes: [string, string][] = [];
+  for (const [index, font] of (config.fonts?.fallback ?? []).entries()) {
+    const what = `Brand fallback font ${index + 1}`;
+    if (!/\.(ttf|otf|woff)$/i.test(font.file)) {
+      throw new Error(`${what} must be a .ttf, .otf or .woff file: ${font.file}`);
+    }
+    const data = new Uint8Array(await readFile(await confinedPath(cwd, font.file, what)));
+    fallback.push({ name: font.name, weight: 400, style: "normal", data });
+    fallbackHashes.push([font.name, await sha256(data)]);
+  }
   let logoHash: string | null = null;
   if (config.logo !== undefined) {
     const type = LOGO_TYPES[extname(config.logo).toLowerCase()];
@@ -84,6 +98,8 @@ export async function resolveBrand(
       [props.fonts.body, fontHashes.body ?? null],
     ],
     logo: logoHash,
+    // Only when set, so a brand without fallback fonts keeps the hash it had.
+    ...(fallbackHashes.length === 0 ? {} : { fallback: fallbackHashes }),
   });
-  return { props, fonts, hash: await sha256(new TextEncoder().encode(canonical)) };
+  return { props, fonts, fallback, hash: await sha256(new TextEncoder().encode(canonical)) };
 }

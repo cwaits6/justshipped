@@ -52,6 +52,7 @@ How the text should sound. Only used when a model writes.
 | `voice.glossary` | map of string to list of string | `{}` | |
 | `voice.examples` | list of string | `[]` | |
 | `voice.profile` | string | | not empty |
+| `voice.languages` | map of string to object | | |
 <!-- generated:voice:end -->
 
 - `tone` and `rules` are plain sentences handed to the model.
@@ -59,6 +60,7 @@ How the text should sound. Only used when a model writes.
 - `glossary` maps a preferred term to the alternatives that must not be used: `check-in: [log, entry]` means "say check-in, never log or entry".
 - `examples` are paths, relative to the repository and inside it, to past notes you like. They are shown to the model as the style to match, up to a total length cap.
 - `profile` is the path, relative to the repository and inside it, of your voice profile. Default: `justshipped.voice.md` beside the config file. See below.
+- `languages` adds checks for each language after the first, by language tag: `languages.fr.banned_words` and `languages.fr.glossary` apply to the French text beside `banned_words` and `glossary` above (a `glossary` term set for the language wins). See [Languages](outputs.md#languages).
 
 ### Learning your voice
 
@@ -96,11 +98,15 @@ The look of generated images. Unset values fall back to a dark default.
 | `brand.fonts.body` | object | | |
 | `brand.fonts.body.file` | string | | required |
 | `brand.fonts.body.name` | string | | required |
+| `brand.fonts.fallback` | list of object | | |
+| `brand.fonts.fallback[].file` | string | | required |
+| `brand.fonts.fallback[].name` | string | | required |
 | `brand.logo` | string | | |
 <!-- generated:brand:end -->
 
 - `colors.ink` is the background, `colors.paper` the text, `colors.accent` the highlight. `colors.primary` stands in for `accent` when `accent` is unset.
 - `fonts.heading` and `fonts.body` each name a font file (`file`, a TTF or OTF path inside the repository) and the family `name` templates use.
+- `fonts.fallback` lists more fonts (TTF, OTF or WOFF, inside the repository), tried in order for characters the others lack, such as another script's for a translated image. A character no font has draws as the missing glyph, and the run warns with its code point.
 - `logo` is an image path inside the repository.
 
 After changing any of these, `justshipped render` draws the images of an existing bundle again.
@@ -227,12 +233,14 @@ How changes are sorted before, or without, a model. The order is: a person's ove
 | `rules.security.line` | string | `"Security improvements."` | |
 | `rules.min_public_importance` | integer | `2` | 1 to 5 |
 | `rules.generic_line` | string | `"Bug fixes and performance improvements."` | |
+| `rules.lines` | map of string to object | | |
 <!-- generated:rules:end -->
 
 - `internal_commit_types`, `internal_paths` and `internal_authors` mark a change as internal, so it stays out of the notes.
 - `labels` are the pull request labels that force a decision: `public`, `skip` (excluded), `embargo` (held back from every output until the label is removed) and `security`.
 - `security.paths` marks changes touching those paths as security changes. Every security change is folded into `security.line`, and its details never reach the writing model.
 - `min_public_importance`: a public change the model rates below this is folded into `generic_line` instead of being listed.
+- `lines` gives the generic and security lines of each language after the first, by language tag: `lines.fr.generic` and `lines.fr.security`. A language with no `security` keeps `security.line` word for word: the model never writes a security line. A language with no `generic` has `generic_line` translated by the model.
 
 ## `outputs`
 
@@ -243,7 +251,7 @@ Which files a bundle holds. See [Outputs](outputs.md) for each file.
 | --- | --- | --- | --- |
 | `outputs` | object | | |
 | `outputs.bundle_dir` | string | `"releases"` | |
-| `outputs.languages` | list of string | `["en"]` | at least 2 characters; at least 1 |
+| `outputs.languages` | list of string | `["en"]` | matches `^[a-z]{2,3}(?:-[A-Za-z0-9]{2,8})*$`; at least 1 |
 | `outputs.changelog_template` | string | | |
 | `outputs.post` | object | | |
 | `outputs.post.enabled` | boolean | `true` | |
@@ -254,6 +262,7 @@ Which files a bundle holds. See [Outputs](outputs.md) for each file.
 | `outputs.store` | object | | |
 | `outputs.store.app_store` | boolean | `false` | |
 | `outputs.store.play` | boolean | `false` | |
+| `outputs.store.locales` | map of string to object | | |
 | `outputs.feed` | object | | |
 | `outputs.feed.json` | boolean | `false` | |
 | `outputs.feed.rss` | boolean | `false` | |
@@ -281,13 +290,14 @@ Which files a bundle holds. See [Outputs](outputs.md) for each file.
 <!-- generated:outputs:end -->
 
 - `bundle_dir` is the folder bundles are written under, one sub-folder per version.
+- `languages` lists the languages to write, by language tag (`en`, `fr`, `pt-BR`). The first keeps the plain file paths; each other one is translated from it by the model into a folder of its own (`fr/changelog.md`). See [Languages](outputs.md#languages).
 - `changelog_template` is a path inside the repository to your own changelog layout.
 - `post.enabled` turns the blog post off; `post.min_importance`: it is written only when an item is at least this important.
 - `social.channels` lists the platforms to write a post for (`linkedin`, `instagram`, `x`, `bluesky`, `mastodon`, `threads`, `facebook`, `producthunt`), each kept under the platform's length limit. A platform that is not listed gets nothing: no post and no image. A name of your own (lowercase letters, digits, `-` and `_`) is written too, with no length check. `social.image_templates` lists template ids or template file paths; the first is used for every image.
 - `images.enabled` (on by default) makes one image per social post at its platform's size, plus a 1200×630 share image for the blog post and a 1200×600 header for the newsletter when those are made. See [Images](outputs.md#images) for the sizes.
 - `images.variations` is how many designs each image is offered in, to pick from in the studio (1 turns this off).
 - `images.backdrop` turns on a picture painted behind each image's words by an image model plugin (`plugin: openai`), with the plugin's own `settings` (`api_key_env`, `model`, `quality`, `moderation`) and `max_per_run`, the most new pictures one run makes (default 4). Absent, nothing is painted and nothing is sent. Each picture is a paid call. Collected text is never sent to the image provider directly, but the art director's description of each picture may reflect the featured item; it is checked, then sent. See [A picture behind the words](outputs.md#a-picture-behind-the-words).
-- `store.app_store` and `store.play` write the stores' "What's New" text (4000 and 500 characters).
+- `store.app_store` and `store.play` write the stores' "What's New" text (4000 and 500 characters). `store.locales` maps a language to each store's locale code (`fr: { app_store: fr-FR, play: fr-FR }`), which the `app-store` and `play` targets write that language's text to.
 - `feed.json` writes `whats-new.json`; `feed.rss` writes `feed.xml`.
 - `email` writes a newsletter snippet.
 

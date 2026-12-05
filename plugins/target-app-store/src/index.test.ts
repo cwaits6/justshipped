@@ -143,8 +143,9 @@ describe("app-store target", () => {
       key_id_env: "ASC_KEY_ID",
       issuer_id_env: "ASC_ISSUER_ID",
       private_key_env: "ASC_PRIVATE_KEY",
-      locale: "en-US",
     });
+    // Unset, the first language goes to the locale the bundle records for it, else en-US.
+    expect(settings().locale).toBeUndefined();
     expect(target.settings.safeParse({ app_id: "../apps" }).success).toBe(false);
     expect(target.settings.safeParse({ app_id: "1", key_id_env: "-----BEGIN" }).success).toBe(
       false,
@@ -331,5 +332,113 @@ describe("app-store target", () => {
       /no en-US localization/,
     );
     expect(requests.every((r) => r.url.origin === API_ORIGIN)).toBe(true);
+  });
+
+  describe("with a bundle in more than one language", () => {
+    const DE_DE = "9e2d7c41-3b5a-4f60-8d1e-6a7c2b9f0e33";
+    const GERMAN = "Serien-Erinnerungen melden sich, bevor eine Serie endet.";
+
+    async function localized(locales: { en?: string; de?: string }): Promise<void> {
+      const store = (path: string, locale: string | undefined) => ({
+        appStore: { path, ...(locale === undefined ? {} : { locale }) },
+      });
+      const release: ReleaseBundle = {
+        schemaVersion: 1,
+        app: "Pebble",
+        version: "1.2.0",
+        prerelease: false,
+        languages: ["en", "de"],
+        range: { from: "v1.1.0", to: "v1.2.0" },
+        generatedAt: "2026-12-01T12:00:00.000Z",
+        generator: { name: "justshipped", version: "0.0.0" },
+        model: null,
+        changes: [],
+        items: [],
+        genericLine: null,
+        securityLine: null,
+        outputs: {
+          changelog: { path: "changelog.md" },
+          social: [],
+          images: [],
+          store: store("store/app-store.txt", locales.en),
+        },
+        translations: {
+          de: {
+            items: [],
+            outputs: {
+              changelog: { path: "de/changelog.md" },
+              social: [],
+              images: [],
+              store: store("de/store/app-store.txt", locales.de),
+            },
+          },
+        },
+        fileHashes: {},
+        overrides: [],
+      };
+      await writeBundle(dir, release, {
+        "changelog.md": "## New\n\n- Streak reminders\n",
+        "store/app-store.txt": `${TEXT}\n`,
+        "de/changelog.md": "## Neu\n\n- Serien-Erinnerungen\n",
+        "de/store/app-store.txt": `${GERMAN}\n`,
+      });
+    }
+
+    it("sets What's New on each language's locale, after finding every one", async () => {
+      await localized({ de: "de-DE" });
+      const routes = { ...editable, [`PATCH /v1/appStoreVersionLocalizations/${DE_DE}`]: {} };
+      const { requests, fetch } = recorder(routes);
+      const result = await target.publish(context(fetch).ctx, { dir }, settings());
+      expect(calls(requests)).toEqual([
+        VERSIONS,
+        LOCALIZATIONS,
+        PATCH,
+        `PATCH /v1/appStoreVersionLocalizations/${DE_DE}`,
+      ]);
+      expect((requests[3] as Sent).body).toEqual({
+        data: { type: "appStoreVersionLocalizations", id: DE_DE, attributes: { whatsNew: GERMAN } },
+      });
+      expect(result.ids).toEqual({ version: VERSION_ID, "en-US": EN_US, "de-DE": DE_DE });
+
+      const plan = await target.plan(context(recorder(routes).fetch).ctx, { dir }, settings());
+      expect(plan.summary).toBe("Set What's New (en-US, de-DE) on the App Store IOS version 1.2.0");
+    });
+
+    it("uses the first language's recorded locale when locale is unset", async () => {
+      await localized({ en: "en-US", de: "de-DE" });
+      const { requests, fetch } = recorder({
+        ...editable,
+        [`PATCH /v1/appStoreVersionLocalizations/${DE_DE}`]: {},
+      });
+      await target.publish(context(fetch).ctx, { dir }, settings());
+      expect(calls(requests)).toContain(PATCH);
+    });
+
+    it("skips a language with no locale, with a note", async () => {
+      await localized({});
+      const { requests, fetch } = recorder(editable);
+      const { ctx, lines } = context(fetch);
+      await target.publish(ctx, { dir }, settings());
+      expect(calls(requests)).toEqual([VERSIONS, LOCALIZATIONS, PATCH]);
+      expect(lines.join("\n")).toContain("outputs.store.locales.de.app_store");
+    });
+
+    it("writes nothing when one language's localization is missing", async () => {
+      await localized({ de: "fr-FR" });
+      const { requests, fetch } = recorder(editable);
+      await expect(target.publish(context(fetch).ctx, { dir }, settings())).rejects.toThrow(
+        /no fr-FR localization/,
+      );
+      expect(requests.every((r) => r.method === "GET")).toBe(true);
+    });
+
+    it("refuses two languages set to the same locale", async () => {
+      await localized({ de: "en-US" });
+      const { requests, fetch } = recorder(editable);
+      await expect(target.publish(context(fetch).ctx, { dir }, settings())).rejects.toThrow(
+        /locale en-US/,
+      );
+      expect(requests).toEqual([]);
+    });
   });
 });

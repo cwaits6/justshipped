@@ -59,16 +59,45 @@ export const satoriRenderer = defineRendererPlugin({
       ...(job.backdrop === undefined ? {} : { backdrop: job.backdrop }),
     });
     const regions: FieldRegion[] = [];
+    const missing: string[] = [];
     const bytes = await renderPng(
       element,
       job.width,
       job.height,
-      [...brand.fonts, ...fonts()],
+      [...brand.fonts, ...fonts(), ...brand.fallback],
       regions,
+      missing,
     );
+    const points = codePoints(missing);
+    if (points.length > 0) {
+      ctx.logger.warn(
+        `satori: no font has ${points.join(", ")}, so the ${template.meta.id} image draws ${points.length === 1 ? "it" : "them"} as the missing glyph. Add a font that has ${points.length === 1 ? "it" : "them"} to brand.fonts.fallback.`,
+      );
+    }
     return { files: [{ path: `${template.meta.id}.png`, bytes }], regions };
   },
 });
+
+/** At most this many characters are named in the missing-glyph warning. */
+const MAX_NAMED = 8;
+
+/**
+ * The characters of text no font covers, as `U+65E5` code points: never the text itself, which
+ * may come from the model or from collected changes.
+ */
+function codePoints(segments: readonly string[]): string[] {
+  const seen = new Set<string>();
+  for (const segment of segments) {
+    for (const char of segment) {
+      if (/\s/u.test(char)) continue;
+      seen.add(`U+${(char.codePointAt(0) ?? 0).toString(16).toUpperCase().padStart(4, "0")}`);
+    }
+  }
+  const named = [...seen];
+  return named.length > MAX_NAMED
+    ? [...named.slice(0, MAX_NAMED), `${named.length - MAX_NAMED} more`]
+    : named;
+}
 
 export interface RenderSidecar {
   template: string;

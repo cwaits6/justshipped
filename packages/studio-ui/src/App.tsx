@@ -210,6 +210,8 @@ function ReleaseView({ version, route, published, info, onShared, announce }: Re
   const [edited, setEdited] = useState<ReadonlySet<string>>(new Set());
   // Lives here, not in the review screen, so it survives a visit to the kit.
   const [pendingRewrite, setPendingRewrite] = useState(false);
+  // The language the kit and the refine screen show; the release's first until one is picked.
+  const [language, setLanguage] = useState<string>();
 
   const reload = useCallback(async () => {
     try {
@@ -279,6 +281,8 @@ function ReleaseView({ version, route, published, info, onShared, announce }: Re
           pieceId={route.piece}
           release={release}
           files={files}
+          language={language ?? release.languages[0] ?? ""}
+          onLanguage={setLanguage}
           edited={edited}
           stale={error !== undefined}
           info={info}
@@ -290,6 +294,8 @@ function ReleaseView({ version, route, published, info, onShared, announce }: Re
           version={version}
           release={release}
           files={files}
+          language={language ?? release.languages[0] ?? ""}
+          onLanguage={setLanguage}
           edited={edited}
           published={published}
           info={info}

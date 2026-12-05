@@ -46,6 +46,7 @@ export async function proposeVoiceProfile(input: ProposeVoiceInput): Promise<Voi
   const collected = await collectEditPairs(resolve(cwd, config.outputs.bundle_dir), {
     app: config.app.name,
     since: input.since,
+    languages: config.outputs.languages,
   });
   const base = {
     path,

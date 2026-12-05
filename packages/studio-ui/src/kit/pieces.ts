@@ -76,9 +76,44 @@ function picturesOf(files: Readonly<Record<string, string>>, images: readonly st
   return ` and ${images.length}${size ? ` ${size}` : ""} images`;
 }
 
+/**
+ * The languages a release was written in: the first, then each other one it has files for.
+ * A release written in one language gives one.
+ */
+export function languagesOf(release: ReleaseBundle): string[] {
+  const [first, ...others] = release.languages;
+  const translations = release.translations ?? {};
+  return [
+    ...(first === undefined ? [] : [first]),
+    ...others.filter((language) => Object.hasOwn(translations, language)),
+  ];
+}
+
+/**
+ * The release's pieces in one language: the first language's by default. Another language's
+ * pieces are its own files under its folder; they are edited by hand, since a rewrite writes
+ * the first language.
+ */
 export function piecesOf(
   release: ReleaseBundle,
   files: Readonly<Record<string, string>> = {},
+  language?: string,
+): Piece[] {
+  const translation =
+    language !== undefined &&
+    language !== release.languages[0] &&
+    Object.hasOwn(release.translations ?? {}, language)
+      ? release.translations?.[language]
+      : undefined;
+  if (translation === undefined) return firstLanguagePieces(release, files);
+  return firstLanguagePieces({ ...release, outputs: translation.outputs }, files).map(
+    ({ rewrite: _rewrite, ...piece }) => piece,
+  );
+}
+
+function firstLanguagePieces(
+  release: ReleaseBundle,
+  files: Readonly<Record<string, string>>,
 ): Piece[] {
   const { outputs } = release;
   const pieces: Piece[] = [];

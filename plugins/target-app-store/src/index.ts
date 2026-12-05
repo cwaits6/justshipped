@@ -1,7 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-import { readFile, realpath } from "node:fs/promises";
-import { relative, resolve } from "node:path";
-import { graphemeLength, readBundle, STORE_LIMITS, safeJoin } from "@justshipped/core";
+import { graphemeLength, readStoreTexts, STORE_LIMITS } from "@justshipped/core";
 import { type Ctx, defineTargetPlugin, EnvVarName } from "@justshipped/sdk";
 import { z } from "zod";
 import { KeyError, signToken } from "./jwt";
@@ -38,11 +36,15 @@ const AppStoreSettings = z.object({
   issuer_id_env: EnvVarName.default("ASC_ISSUER_ID"),
   /** Name of the env var holding the `.p8` private key's contents. */
   private_key_env: EnvVarName.default("ASC_PRIVATE_KEY"),
-  /** The App Store localization the bundle's store text is written to. */
+  /**
+   * The App Store localization the bundle's first language is written to. Unset: the locale
+   * `outputs.store.locales` maps that language to, else `en-US`. Each other language goes to
+   * the locale `outputs.store.locales` maps it to.
+   */
   locale: z
     .string()
     .regex(/^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8})*$/, "must be a locale such as en-US")
-    .default("en-US"),
+    .optional(),
   /** Bundle version to App Store version string, for when the two differ. */
   version_map: z.record(z.string(), VersionString).default({}),
 });
@@ -80,12 +82,21 @@ interface Credentials {
   privateKey: string;
 }
 
+/** The locale every App Store version has unless the config says otherwise. */
+const DEFAULT_LOCALE = "en-US";
+
+/** One language's What's New, and the localization it is written to. */
+interface Localized {
+  locale: string;
+  text: string;
+}
+
 interface Found {
   versionId: string;
   versionString: string;
   state: string;
-  localizationId: string;
-  current: string;
+  /** By locale: the localization's id and its current What's New. */
+  localizations: Map<string, { id: string; current: string }>;
 }
 
 /** Why nothing can be written: told by `plan`, thrown by `publish`. */
@@ -105,21 +116,29 @@ export function createAppStoreTarget(options: { now?: () => number } = {}) {
     capabilities: { drafts: true, approval: false, media: "none", channels: [] },
     settings: AppStoreSettings,
     async plan(ctx, handle, settings) {
-      const { version, text } = await readStoreText(handle.dir, settings);
+      const { version, texts, skipped } = await readStoreText(handle.dir, settings);
       const what = `${settings.platform} version ${version}`;
-      const summary = `Set What's New (${settings.locale}) on the App Store ${what}`;
+      const locales = texts.map((entry) => entry.locale).join(", ");
+      const summary = `Set What's New (${locales}) on the App Store ${what}`;
       const credentials = readCredentials(ctx, settings);
       if (typeof credentials === "string") {
-        return { summary, actions: [`not checked against App Store Connect: ${credentials}`] };
+        return {
+          summary,
+          actions: [...skipped, `not checked against App Store Connect: ${credentials}`],
+        };
       }
       try {
-        const found = await find(ctx, await token(credentials, now), settings, version);
+        const found = await find(ctx, await token(credentials, now), settings, version, texts);
+        const one = texts.length === 1;
         return {
           summary,
           actions: [
-            found.current === text
-              ? `leave What's New as it is (${found.state}): it already matches`
-              : `set What's New (${graphemeLength(text)} characters) on the version in ${found.state}`,
+            ...skipped,
+            ...texts.map(({ locale, text }) =>
+              found.localizations.get(locale)?.current === text
+                ? `leave What's New${one ? "" : ` (${locale})`} as it is (${found.state}): it already matches`
+                : `set What's New (${one ? "" : `${locale}, `}${graphemeLength(text)} characters) on the version in ${found.state}`,
+            ),
           ],
         };
       } catch (error) {
@@ -128,21 +147,28 @@ export function createAppStoreTarget(options: { now?: () => number } = {}) {
       }
     },
     async publish(ctx, handle, settings) {
-      const { version, text } = await readStoreText(handle.dir, settings);
+      const { version, texts, skipped } = await readStoreText(handle.dir, settings);
+      for (const note of skipped) ctx.logger.warn(`app-store: ${note}`);
       const credentials = readCredentials(ctx, settings);
       if (typeof credentials === "string") throw new Error(`App Store Connect: ${credentials}`);
       const jwt = await token(credentials, now);
-      const found = await find(ctx, jwt, settings, version);
-      const where = `${settings.platform} ${found.versionString} (${settings.locale})`;
-      if (found.current === text) {
-        ctx.logger.info(`app-store: What's New on ${where} already matches, left as it is`);
-      } else {
-        const path = `/v1/appStoreVersionLocalizations/${found.localizationId}`;
+      // Every localization is found before any is written, so a missing one writes nothing.
+      const found = await find(ctx, jwt, settings, version, texts);
+      const ids: Record<string, string> = { version: found.versionId };
+      for (const { locale, text } of texts) {
+        const localization = found.localizations.get(locale) as { id: string; current: string };
+        ids[locale] = localization.id;
+        const where = `${settings.platform} ${found.versionString} (${locale})`;
+        if (localization.current === text) {
+          ctx.logger.info(`app-store: What's New on ${where} already matches, left as it is`);
+          continue;
+        }
+        const path = `/v1/appStoreVersionLocalizations/${localization.id}`;
         // `whatsNew` is the only attribute ever sent.
         await call(ctx, jwt, "PATCH", path, {
           data: {
             type: "appStoreVersionLocalizations",
-            id: found.localizationId,
+            id: localization.id,
             attributes: { whatsNew: text },
           },
         });
@@ -155,7 +181,7 @@ export function createAppStoreTarget(options: { now?: () => number } = {}) {
             url: `https://appstoreconnect.apple.com/apps/${settings.app_id}`,
           },
         ],
-        ids: { version: found.versionId, [settings.locale]: found.localizationId },
+        ids,
       };
     },
   });
@@ -163,38 +189,51 @@ export function createAppStoreTarget(options: { now?: () => number } = {}) {
 
 export const appStoreTarget = createAppStoreTarget();
 
-/** The bundle's App Store text and the store version it belongs to, checked against the limit. */
+/**
+ * The bundle's App Store text in each language, the localization each goes to, and the store
+ * version they belong to, each checked against the limit. The first language goes to `locale`,
+ * else the locale the bundle records for it, else `en-US`; another language goes to the locale
+ * the bundle records for it, and one with none is skipped with a note.
+ */
 async function readStoreText(
   dir: string,
   settings: Settings,
-): Promise<{ version: string; text: string }> {
-  const bundle = await readBundle(dir);
+): Promise<{ version: string; texts: Localized[]; skipped: string[] }> {
+  const { bundle, texts: read } = await readStoreTexts(dir, "appStore");
   const version = Object.hasOwn(settings.version_map, bundle.version)
     ? (settings.version_map[bundle.version] as string)
     : bundle.version;
   if (!VersionString.safeParse(version).success) {
     throw new Error(`The version ${JSON.stringify(version)} is not an App Store version string`);
   }
-  const rel = bundle.outputs.store?.appStore?.path;
-  if (rel === undefined) {
+  if (!read.some((entry) => entry.first)) {
     throw new Error(
       "The bundle has no App Store text (outputs.store.appStore). Turn on the store output and generate again.",
     );
   }
-  const path = safeJoin(dir, rel);
-  const real = await realpath(path);
-  if (relative(resolve(dir), path) !== relative(await realpath(dir), real)) {
-    throw new Error("Refusing the bundle's App Store text: it passes through a symlink");
+  const texts: Localized[] = [];
+  const skipped: string[] = [];
+  for (const entry of read) {
+    const locale = entry.first ? (settings.locale ?? entry.locale ?? DEFAULT_LOCALE) : entry.locale;
+    if (locale === undefined) {
+      skipped.push(
+        `skip the ${entry.language} text: no App Store locale is set for it (outputs.store.locales.${entry.language}.app_store)`,
+      );
+      continue;
+    }
+    if (entry.text === "") throw new Error(`The bundle's App Store text (${entry.path}) is empty`);
+    const length = graphemeLength(entry.text);
+    if (length > STORE_LIMITS.app_store) {
+      throw new Error(
+        `The bundle's App Store text${entry.first ? "" : ` (${entry.path})`} is ${length} characters; What's New takes at most ${STORE_LIMITS.app_store}`,
+      );
+    }
+    if (texts.some((other) => other.locale === locale)) {
+      throw new Error(`Two of the bundle's languages are set to the App Store locale ${locale}`);
+    }
+    texts.push({ locale, text: entry.text });
   }
-  const text = (await readFile(real, "utf8")).trim();
-  if (text === "") throw new Error(`The bundle's App Store text (${rel}) is empty`);
-  const length = graphemeLength(text);
-  if (length > STORE_LIMITS.app_store) {
-    throw new Error(
-      `The bundle's App Store text is ${length} characters; What's New takes at most ${STORE_LIMITS.app_store}`,
-    );
-  }
-  return { version, text };
+  return { version, texts, skipped };
 }
 
 /** The three values, or a message naming the variable that is missing. Never a value. */
@@ -227,8 +266,14 @@ async function token(credentials: Credentials, now: () => number): Promise<strin
   }
 }
 
-/** The bundle version's App Store version, if it is editable, and its localization. */
-async function find(ctx: Ctx, jwt: string, settings: Settings, version: string): Promise<Found> {
+/** The bundle version's App Store version, if it is editable, and a localization per text. */
+async function find(
+  ctx: Ctx,
+  jwt: string,
+  settings: Settings,
+  version: string,
+  texts: readonly Localized[],
+): Promise<Found> {
   const query = new URLSearchParams({
     "filter[platform]": settings.platform,
     "filter[versionString]": version,
@@ -267,26 +312,39 @@ async function find(ctx: Ctx, jwt: string, settings: Settings, version: string):
       "fields[appStoreVersionLocalizations]": "locale,whatsNew",
       limit: "200",
     })}`;
-  for (let page = 0; path !== undefined && page < MAX_PAGES; page++) {
+  const wanted = new Set(texts.map((entry) => entry.locale));
+  const localizations = new Map<string, { id: string; current: string }>();
+  for (
+    let page = 0;
+    path !== undefined && page < MAX_PAGES && localizations.size < wanted.size;
+    page++
+  ) {
     const body = parse(Localizations, await call(ctx, jwt, "GET", path), "the localizations");
-    const match = body.data.find((entry) => entry.attributes.locale === settings.locale);
-    if (match !== undefined) {
-      if (!PathId.test(match.id)) {
+    for (const entry of body.data) {
+      const locale = entry.attributes.locale;
+      if (locale == null || !wanted.has(locale) || localizations.has(locale)) continue;
+      if (!PathId.test(entry.id)) {
         throw new Error("App Store Connect sent a localization id that is not plain");
       }
-      return {
-        versionId: editable.id,
-        versionString: version,
-        state: stateOf(editable),
-        localizationId: match.id,
-        current: (match.attributes.whatsNew ?? "").trim(),
-      };
+      localizations.set(locale, {
+        id: entry.id,
+        current: (entry.attributes.whatsNew ?? "").trim(),
+      });
     }
     path = nextPage(body.links?.next);
   }
-  throw new NotEditable(
-    `the ${named} has no ${settings.locale} localization. Add it in App Store Connect, or set locale to one the version has.`,
-  );
+  const missing = [...wanted].filter((locale) => !localizations.has(locale));
+  if (missing.length > 0) {
+    throw new NotEditable(
+      `the ${named} has no ${missing.join(", ")} localization. Add it in App Store Connect, or set locale to one the version has.`,
+    );
+  }
+  return {
+    versionId: editable.id,
+    versionString: version,
+    state: stateOf(editable),
+    localizations,
+  };
 }
 
 /** A next-page link is followed only on the API's own origin. */

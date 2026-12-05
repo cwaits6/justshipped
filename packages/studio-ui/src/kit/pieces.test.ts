@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import { expect, test } from "vitest";
 import { detail, release } from "../testing/fixtures.js";
-import { editedPaths, pieceStatus, piecesOf, sidecarOf } from "./pieces.js";
+import { editedPaths, languagesOf, pieceStatus, piecesOf, sidecarOf } from "./pieces.js";
 
 test("one piece per output the release has, social posts first", () => {
   const pieces = piecesOf(release());
@@ -98,4 +98,33 @@ test("the blog post and the newsletter carry their header images", () => {
     images: ["en/images/newsletter.png"],
     meta: "An email for your subscribers and an image",
   });
+});
+
+test("another language's pieces are its own files, edited by hand", () => {
+  const bundle = release();
+  bundle.languages = ["en", "fr", "de"];
+  bundle.translations = {
+    fr: {
+      items: [],
+      outputs: {
+        changelog: { path: "fr/changelog.md" },
+        social: [{ channel: "x", path: "fr/social/x.md", images: ["fr/images/x.png"] }],
+        images: [],
+        store: { appStore: { path: "fr/store/app-store.txt", locale: "fr-FR" } },
+      },
+    },
+  };
+  // A language listed but not written (no translation) is not offered.
+  expect(languagesOf(bundle)).toEqual(["en", "fr"]);
+  expect(piecesOf(bundle, {}, "en")).toEqual(piecesOf(bundle));
+  const french = piecesOf(bundle, {}, "fr");
+  expect(french.map((piece) => piece.id)).toEqual(["social-x", "changelog", "app-store"]);
+  expect(french.find((piece) => piece.id === "social-x")).toMatchObject({
+    path: "fr/social/x.md",
+    images: ["fr/images/x.png"],
+    limit: 280,
+  });
+  expect(french.every((piece) => piece.rewrite === undefined)).toBe(true);
+  // A language the release has no files for shows the first language's pieces.
+  expect(piecesOf(bundle, {}, "de")).toEqual(piecesOf(bundle));
 });

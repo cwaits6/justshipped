@@ -102,6 +102,48 @@ export const Override = z.discriminatedUnion("kind", [
 const OutputFile = z.object({ path: z.string(), title: z.string().optional() });
 /** A text output that may carry images of its own: the blog post's and the newsletter's header. */
 const OutputWithImages = OutputFile.extend({ images: z.array(z.string()).optional() });
+/** Store text, with the store's locale code for its language when the config maps one. */
+const StoreFile = OutputFile.extend({ locale: z.string().optional() });
+
+/** Every output file of one language. */
+export const ReleaseOutputs = z.object({
+  changelog: OutputFile,
+  post: OutputWithImages.optional(),
+  social: z
+    .array(z.object({ channel: z.string(), path: z.string(), images: z.array(z.string()) }))
+    .default([]),
+  images: z
+    .array(
+      z.object({
+        path: z.string(),
+        kind: z.enum(["template", "screenshot"]),
+        itemId: z.string().optional(),
+      }),
+    )
+    .default([]),
+  store: z.object({ appStore: StoreFile.optional(), play: StoreFile.optional() }).optional(),
+  feed: z.object({ json: OutputFile.optional(), rss: OutputFile.optional() }).optional(),
+  email: OutputWithImages.optional(),
+  /**
+   * The clips (`outputs.video`), first language only: the MP4 and the sidecar that makes it
+   * again. The MP4 is absent when no video plugin could make it, and on the bundle branch.
+   */
+  video: z
+    .array(
+      z.object({
+        path: z.string(),
+        sidecar: z.string(),
+        shape: z.enum(["vertical", "square"]),
+      }),
+    )
+    .optional(),
+});
+
+/** One language after the first: its items' words and its files, under `<tag>/`. */
+export const Translation = z.object({
+  items: z.array(z.object({ id: z.string(), title: z.string(), summary: z.string() })),
+  outputs: ReleaseOutputs,
+});
 
 export const ReleaseBundle = z.object({
   schemaVersion: z.literal(1),
@@ -128,38 +170,12 @@ export const ReleaseBundle = z.object({
   items: z.array(Item),
   genericLine: z.string().nullable(),
   securityLine: z.string().nullable().default(null),
-  outputs: z.object({
-    changelog: OutputFile,
-    post: OutputWithImages.optional(),
-    social: z
-      .array(z.object({ channel: z.string(), path: z.string(), images: z.array(z.string()) }))
-      .default([]),
-    images: z
-      .array(
-        z.object({
-          path: z.string(),
-          kind: z.enum(["template", "screenshot"]),
-          itemId: z.string().optional(),
-        }),
-      )
-      .default([]),
-    store: z.object({ appStore: OutputFile.optional(), play: OutputFile.optional() }).optional(),
-    feed: z.object({ json: OutputFile.optional(), rss: OutputFile.optional() }).optional(),
-    email: OutputWithImages.optional(),
-    /**
-     * The clips (`outputs.video`): the MP4 and the sidecar that makes it again. The MP4 is
-     * absent when no video plugin could make it, and on the bundle branch.
-     */
-    video: z
-      .array(
-        z.object({
-          path: z.string(),
-          sidecar: z.string(),
-          shape: z.enum(["vertical", "square"]),
-        }),
-      )
-      .optional(),
-  }),
+  outputs: ReleaseOutputs,
+  /**
+   * Each language after the first, by language tag, when more than one is written. The first
+   * language's files and items are the ones above.
+   */
+  translations: z.record(z.string(), Translation).optional(),
   /** sha256 of each generated file as written. A mismatch means a person edited it. */
   fileHashes: z.record(z.string(), z.string().regex(/^[0-9a-f]{64}$/)).default({}),
   overrides: z.array(Override).default([]),
@@ -170,3 +186,5 @@ export type Change = z.infer<typeof Change>;
 export type CollectedChange = z.infer<typeof CollectedChange>;
 export type Item = z.infer<typeof Item>;
 export type Override = z.infer<typeof Override>;
+export type ReleaseOutputs = z.infer<typeof ReleaseOutputs>;
+export type Translation = z.infer<typeof Translation>;

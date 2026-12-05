@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-import { extname, isAbsolute, relative, resolve, sep, win32 } from "node:path";
+import { isAbsolute, relative, resolve, sep, win32 } from "node:path";
 import { looksLikeSecret } from "./secrets";
 
 /**
@@ -38,14 +38,22 @@ export function bundleFolderName(version: string): string {
   return name;
 }
 
-/** The first configured language keeps the plain name; others get `.<lang>` before the extension. */
+/** A language tag a bundle folder may be named after, as the config schema checks it. */
+const LANGUAGE_FOLDER = /^[a-z]{2,3}(?:-[A-Za-z0-9]{2,8})*$/;
+
+/**
+ * The first configured language keeps the plain path; every other one puts the file under a
+ * folder named for it: `fr/changelog.md`, `fr/social/x.md`, `fr/images/feature-card-x.png`.
+ */
 export function localizedPath(file: string, lang: string, languages: readonly string[]): string {
   if (!languages.includes(lang)) {
     throw new Error(`Language ${JSON.stringify(lang)} is not one of the configured languages`);
   }
   if (lang === languages[0]) return file;
-  const ext = extname(file);
-  return `${file.slice(0, file.length - ext.length)}.${lang}${ext}`;
+  if (!LANGUAGE_FOLDER.test(lang)) {
+    throw new Error(`Language ${JSON.stringify(lang)} is not a language tag such as fr or pt-BR`);
+  }
+  return `${lang}/${file}`;
 }
 
 /** A bundle path quoted for an error message, unless it is shaped like a credential. */

@@ -135,6 +135,53 @@ describe("collectEditPairs", () => {
     expect(await collectEditPairs(root)).toEqual({ pairs: [], leftOut: 0, withheld: 2 });
   });
 
+  it("learns from the first language only, not a translation's edits", async () => {
+    const dir = join(root, "1.1.0");
+    const overrides: Override[] = [
+      { kind: "text", target: "changelog.md", value: AFTER, generated: BEFORE },
+      {
+        kind: "text",
+        target: "fr/changelog.md",
+        value: "Votre semaine.\n",
+        generated: "Bonjour.\n",
+      },
+    ];
+    const release = ReleaseBundle.parse({
+      ...bundle("1.1.0", "2026-02-01T00:00:00.000Z", overrides),
+      languages: ["en", "fr"],
+    });
+    await writeBundle(dir, release, { "changelog.md": BEFORE, "fr/changelog.md": "Bonjour.\n" });
+    await writeFile(join(dir, "changelog.md"), AFTER);
+    await writeFile(join(dir, "fr/changelog.md"), "Votre semaine.\n");
+    const { pairs } = await collectEditPairs(root);
+    expect(pairs.map((pair) => pair.file)).toEqual(["changelog.md"]);
+  });
+
+  it("does not learn a translation's edit kept from a run whose translation failed", async () => {
+    const dir = join(root, "1.2.0");
+    const overrides: Override[] = [
+      { kind: "text", target: "changelog.md", value: AFTER, generated: BEFORE },
+      { kind: "text", target: "social/x.md", value: "Edited.\n", generated: "Made.\n" },
+      {
+        kind: "text",
+        target: "fr/changelog.md",
+        value: "Votre semaine.\n",
+        generated: "Bonjour.\n",
+      },
+      { kind: "text", target: "de/email.md", value: "Hallo du.\n", generated: "Hallo.\n" },
+    ];
+    // This run wrote English only: fr and de are in no `languages` and no `translations`.
+    await writeBundle(dir, bundle("1.2.0", "2026-02-01T00:00:00.000Z", overrides), {
+      "changelog.md": BEFORE,
+      "social/x.md": "Made.\n",
+      "fr/changelog.md": "Bonjour.\n",
+      "de/email.md": "Hallo.\n",
+    });
+    for (const o of overrides) if (o.kind === "text") await writeFile(join(dir, o.target), o.value);
+    const { pairs } = await collectEditPairs(root, { languages: ["en", "fr"] });
+    expect(pairs.map((pair) => pair.file).sort()).toEqual(["changelog.md", "social/x.md"]);
+  });
+
   it("finds no pairs when there is no bundle folder", async () => {
     expect(await collectEditPairs(join(root, "missing"))).toEqual({
       pairs: [],

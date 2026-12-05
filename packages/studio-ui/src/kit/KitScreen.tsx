@@ -15,8 +15,16 @@ import {
 import { countGroups, securityLine, smallLine } from "../review/groups.js";
 import { refineHref, reviewHref, routeHref } from "../routes.js";
 import { type Announce, errorMessage } from "../util.js";
+import { LanguagePicker } from "./LanguagePicker.js";
 import { type AppInfo, PiecePreview, shortDate } from "./Previews.js";
-import { type Piece, type PieceStatus, pieceStatus, piecesOf, STATUS_LABELS } from "./pieces.js";
+import {
+  languagesOf,
+  type Piece,
+  type PieceStatus,
+  pieceStatus,
+  piecesOf,
+  STATUS_LABELS,
+} from "./pieces.js";
 import { ShareDialog } from "./ShareDialog.js";
 
 export function StatusChip({ status }: { status: PieceStatus }) {
@@ -33,6 +41,9 @@ interface Props {
   version: string;
   release: ReleaseBundle;
   files: Record<string, string>;
+  /** The language whose pieces are shown. */
+  language?: string | undefined;
+  onLanguage?: ((language: string) => void) | undefined;
   edited: ReadonlySet<string>;
   published: boolean;
   info: AppInfo;
@@ -44,6 +55,8 @@ export function KitScreen({
   version,
   release,
   files,
+  language,
+  onLanguage,
   edited,
   published,
   info,
@@ -55,7 +68,8 @@ export function KitScreen({
   const shareBusy = useRef(false);
   const shareButton = useRef<HTMLButtonElement>(null);
   const shareArea = useRef<HTMLDivElement>(null);
-  const pieces = piecesOf(release, files);
+  const pieces = piecesOf(release, files, language);
+  const languages = languagesOf(release);
   const counts = countGroups(release);
   const app = info.name ?? release.app;
   const brandNote = useBrandNote(info.brandSet);
@@ -169,6 +183,13 @@ export function KitScreen({
 
       <div className="section-h">
         <h2>Your kit</h2>
+        {onLanguage !== undefined && (
+          <LanguagePicker
+            languages={languages}
+            value={language ?? release.languages[0] ?? ""}
+            onChange={onLanguage}
+          />
+        )}
         <span>
           Written in {app}'s voice ·{" "}
           <a className="quiet" href={routeHref({ view: "settings", section: "outputs" })}>
