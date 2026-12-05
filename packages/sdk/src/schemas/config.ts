@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import { z } from "zod";
-import { EnvVarName, HexColor, Importance } from "./common.js";
+import { EnvVarName, HexColor, Importance, LanguageTag, LocaleCode } from "./common.js";
 
 /**
  * `justshipped.config.yaml`. Every field is optional: with no config file the tool
@@ -36,6 +36,19 @@ export const VoiceConfig = z.object({
    * `justshipped.voice.md` beside the config file.
    */
   profile: z.string().min(1).optional(),
+  /**
+   * Checks for each language after the first, by language tag: its own banned words and
+   * glossary, used beside the ones above.
+   */
+  languages: z
+    .record(
+      LanguageTag,
+      z.object({
+        banned_words: z.array(z.string()).default([]),
+        glossary: z.record(z.string(), z.array(z.string())).default({}),
+      }),
+    )
+    .optional(),
 });
 
 export const BrandConfig = z.object({
@@ -47,7 +60,17 @@ export const BrandConfig = z.object({
       paper: HexColor.optional(),
     })
     .optional(),
-  fonts: z.object({ heading: Font.optional(), body: Font.optional() }).optional(),
+  fonts: z
+    .object({
+      heading: Font.optional(),
+      body: Font.optional(),
+      /**
+       * Fonts tried, in order, for characters the heading and body fonts lack, such as another
+       * script's (TTF, OTF or WOFF, relative to the repo and inside it).
+       */
+      fallback: z.array(Font).optional(),
+    })
+    .optional(),
   logo: z.string().optional(),
 });
 
@@ -122,11 +145,30 @@ export const RulesConfig = z.object({
   ),
   min_public_importance: Importance.default(2),
   generic_line: z.string().default("Bug fixes and performance improvements."),
+  /**
+   * The generic and security lines for each language after the first, by language tag. With
+   * no security line for a language, its text keeps `security.line` word for word; with no
+   * generic line, the model translates `generic_line`.
+   */
+  lines: z
+    .record(
+      LanguageTag,
+      z.object({ generic: z.string().min(1).optional(), security: z.string().min(1).optional() }),
+    )
+    .optional(),
 });
 
 export const OutputsConfig = z.object({
   bundle_dir: z.string().default("releases"),
-  languages: z.array(z.string().min(2)).min(1).default(["en"]),
+  /**
+   * The languages to write, by language tag. The first keeps the plain paths; each other one
+   * is translated from it into a `<tag>/` folder of the bundle.
+   */
+  languages: z
+    .array(LanguageTag)
+    .min(1)
+    .refine((tags) => new Set(tags).size === tags.length, "must not list a language twice")
+    .default(["en"]),
   changelog_template: z.string().optional(),
   /** The blog post, written when an item reaches `min_importance`. */
   post: z.prefault(
@@ -141,7 +183,17 @@ export const OutputsConfig = z.object({
     {},
   ),
   store: z.prefault(
-    z.object({ app_store: z.boolean().default(false), play: z.boolean().default(false) }),
+    z.object({
+      app_store: z.boolean().default(false),
+      play: z.boolean().default(false),
+      /** Each language's App Store and Google Play locale codes, such as `fr` to `fr-FR`. */
+      locales: z
+        .record(
+          LanguageTag,
+          z.object({ app_store: LocaleCode.optional(), play: LocaleCode.optional() }),
+        )
+        .optional(),
+    }),
     {},
   ),
   feed: z.prefault(

@@ -180,7 +180,7 @@ targets:
 
 Puts the bundle's App Store text (`store/app-store.txt`) into App Store Connect as the "What's New" text of the version you are preparing. A person submits the version for review in App Store Connect; this target never does.
 
-It finds the app's version whose version string is the bundle's version (or its `version_map` entry) on `platform`. Only a version that has not been submitted is edited: `PREPARE_FOR_SUBMISSION`, `DEVELOPER_REJECTED`, `REJECTED`, `METADATA_REJECTED` or `INVALID_BINARY`. It reads that version's localizations and sets `whatsNew` on the one for `locale`, and on nothing else. When the text there already matches, nothing is written, so a re-run changes nothing.
+It finds the app's version whose version string is the bundle's version (or its `version_map` entry) on `platform`. Only a version that has not been submitted is edited: `PREPARE_FOR_SUBMISSION`, `DEVELOPER_REJECTED`, `REJECTED`, `METADATA_REJECTED` or `INVALID_BINARY`. It reads that version's localizations and sets `whatsNew` on the one for each language's locale, and on nothing else. Every localization is found before any is written, so a missing one writes nothing. When the text there already matches, nothing is written, so a re-run changes nothing.
 
 It never creates a version, submits for review, releases, or changes any other field (description, keywords, builds, pricing, screenshots). When there is no such version, or it is waiting for or in review, `--plan` says so and `publish` stops with that message: create the version in App Store Connect first. The very first version of an app has no What's New, and App Store Connect refuses it.
 
@@ -188,7 +188,7 @@ It never creates a version, submits for review, releases, or changes any other f
 | --- | --- | --- |
 | `app_id` | (required) | The app's Apple ID, the number in its App Store Connect address |
 | `platform` | `IOS` | `IOS`, `MAC_OS`, `TV_OS` or `VISION_OS` |
-| `locale` | `en-US` | The App Store localization the text is written to |
+| `locale` | | The App Store localization the first language's text is written to. Unset: the locale `outputs.store.locales` maps that language to, else `en-US` |
 | `version_map` | | Bundle version to App Store version string, when the two differ |
 | `key_id_env` | `ASC_KEY_ID` | Env var holding the API key's id |
 | `issuer_id_env` | `ASC_ISSUER_ID` | Env var holding the team's issuer id |
@@ -196,7 +196,7 @@ It never creates a version, submits for review, releases, or changes any other f
 
 Make a team API key in App Store Connect (Users and Access, Integrations) with the App Manager role. Each run signs a short-lived token (ES256, 10 minutes) with it; the key and the token are never logged, written, or put in an error. Requests go only to `https://api.appstoreconnect.apple.com`.
 
-The text is the bundle's one App Store text, written to one locale. Text per language comes with localized bundles: until then, set `locale` to the language the bundle is written in. The App Store takes at most 4000 characters, the limit the store output is written within.
+The first language's text (`store/app-store.txt`) goes to `locale`. In a bundle written in [more than one language](outputs.md#languages), each other language's text (`fr/store/app-store.txt`) goes to the App Store locale [`outputs.store.locales`](config.md#outputs) maps it to (`fr: { app_store: fr-FR }`); a language with none is skipped with a note, and two languages set to the same locale stop the run before any request. The App Store takes at most 4000 characters per locale, the limit the store output is written within.
 
 This target was built against Apple's published API reference and recorded responses. It has not yet been run against the live App Store Connect API.
 
@@ -211,7 +211,7 @@ targets:
 
 Puts the bundle's Google Play text (`store/play.txt`) into Google Play Console as the release notes of a **draft** release on a track. A person rolls the release out in Play Console; this target never does.
 
-Each run opens an edit, reads the track, and picks the draft release: the one whose version codes include `version_code`, or, with no `version_code`, the draft with the highest version code. It sets that release's notes for `language` and sends the track back exactly as it was read otherwise: every other field, release and language is kept, and the target checks that before it sends. Then it commits the edit with `changesNotSentForReview=true`, so nothing is sent for review. When the notes there already match, nothing is written and the edit is deleted, so a re-run changes nothing.
+Each run opens an edit, reads the track, and picks the draft release: the one whose version codes include `version_code`, or, with no `version_code`, the draft with the highest version code. It sets that release's notes for each language's Play language and sends the track back exactly as it was read otherwise: every other field, release and language is kept, and the target checks that before it sends. Then it commits the edit with `changesNotSentForReview=true`, so nothing is sent for review. When the notes there already match, nothing is written and the edit is deleted, so a re-run changes nothing.
 
 It never creates a release, changes a status, a rollout fraction (`userFraction`) or version codes, or touches a release that is `inProgress`, `halted` or `completed`, another track, the store listing, or a build. When the track has no draft release, or `version_code` names a release that is not a draft, `--plan` says so and `publish` stops with that message: create the draft release in Play Console first. The edit is deleted whenever the run stops or fails, so none is left open. `--plan` opens an edit only to read the track, and deletes it.
 
@@ -219,13 +219,13 @@ It never creates a release, changes a status, a rollout fraction (`userFraction`
 | --- | --- | --- |
 | `package_name` | (required) | The app's package name, such as `com.example.pebble` |
 | `track` | `production` | The track: `production`, `beta`, `alpha`, `internal`, or a custom track's name |
-| `language` | `en-US` | The Play language the notes are written to |
+| `language` | | The Play language the first language's notes are written to. Unset: the locale `outputs.store.locales` maps that language to, else `en-US` |
 | `version_code` | | The version code of the draft release to edit. Unset: the newest draft on the track |
 | `service_account_env` | `PLAY_SERVICE_ACCOUNT_JSON` | Env var holding the contents of a service account's JSON key file |
 
 Make a service account in Google Cloud, create a JSON key for it, and invite its email in Play Console (Users and permissions) with permission to manage releases for the app. Each run signs a short-lived assertion (RS256, 10 minutes) with the key and trades it at Google's OAuth endpoint for an access token scoped to the Android Publisher API. The key file, the assertion and the token are never logged, written, or put in an error. Requests go only to `https://oauth2.googleapis.com/token` and `https://androidpublisher.googleapis.com`, with redirects refused; the key file's own `token_uri` is not used.
 
-The text is the bundle's one Play text, written to one language. Text per language comes with localized bundles: until then, set `language` to the language the bundle is written in. Play takes at most 500 characters per language, the limit the store output is written within.
+The first language's text (`store/play.txt`) goes to `language`. In a bundle written in [more than one language](outputs.md#languages), each other language's text (`fr/store/play.txt`) goes to the Play language [`outputs.store.locales`](config.md#outputs) maps it to (`fr: { play: fr-FR }`), all in the one track write; a language with none is skipped with a note, and two languages set to the same Play language stop the run before any request. Play takes at most 500 characters per language, the limit the store output is written within.
 
 This target was built against Google's published Android Publisher API reference and recorded responses. It has not yet been run against the live Google Play Developer API.
 

@@ -161,8 +161,9 @@ describe("play target", () => {
     expect(settings()).toMatchObject({
       track: "production",
       service_account_env: "PLAY_SERVICE_ACCOUNT_JSON",
-      language: "en-US",
     });
+    // Unset, the first language goes to the locale the bundle records for it, else en-US.
+    expect(settings().language).toBeUndefined();
     expect(settings().version_code).toBeUndefined();
     expect(settings({ version_code: 120 }).version_code).toBe("120");
     for (const bad of [
@@ -255,6 +256,72 @@ describe("play target", () => {
       { language: "en-US", text: "Bug fixes." },
       { language: "fr-FR", text: TEXT },
     ]);
+  });
+
+  it("sets each language's notes on the one draft, in one track write", async () => {
+    const german = "Serien-Erinnerungen melden sich, bevor eine Serie endet.";
+    const release: ReleaseBundle = {
+      schemaVersion: 1,
+      app: "Pebble",
+      version: "1.2.0",
+      prerelease: false,
+      languages: ["en", "de", "fr"],
+      range: { from: "v1.1.0", to: "v1.2.0" },
+      generatedAt: "2026-12-01T12:00:00.000Z",
+      generator: { name: "justshipped", version: "0.0.0" },
+      model: null,
+      changes: [],
+      items: [],
+      genericLine: null,
+      securityLine: null,
+      outputs: {
+        changelog: { path: "changelog.md" },
+        social: [],
+        images: [],
+        store: { play: { path: "store/play.txt" } },
+      },
+      translations: {
+        de: {
+          items: [],
+          outputs: {
+            changelog: { path: "de/changelog.md" },
+            social: [],
+            images: [],
+            store: { play: { path: "de/store/play.txt", locale: "de-DE" } },
+          },
+        },
+        fr: {
+          items: [],
+          outputs: {
+            changelog: { path: "fr/changelog.md" },
+            social: [],
+            images: [],
+            store: { play: { path: "fr/store/play.txt" } },
+          },
+        },
+      },
+      fileHashes: {},
+      overrides: [],
+    };
+    await writeBundle(dir, release, {
+      "changelog.md": "## New\n",
+      "store/play.txt": `${TEXT}\n`,
+      "de/changelog.md": "## Neu\n",
+      "de/store/play.txt": `${german}\n`,
+      "fr/changelog.md": "## Nouveau\n",
+      "fr/store/play.txt": "Des rappels de série.\n",
+    });
+    const { requests, fetch } = recorder(routes());
+    const { ctx, lines } = context(fetch);
+    await target.publish(ctx, { dir }, settings());
+    expect(calls(requests)).toEqual([TOKEN, INSERT, TRACK, UPDATE, COMMIT]);
+    const body = find(requests, UPDATE).body as { releases: { releaseNotes: unknown[] }[] };
+    expect(body.releases[0]?.releaseNotes).toEqual([
+      { language: "de-DE", text: german },
+      { language: "en-US", text: TEXT },
+    ]);
+    // French has no Play language in the bundle: left out, with a note.
+    expect(lines.join("\n")).toContain("outputs.store.locales.fr.play");
   });
 
   it("is idempotent: a re-run with the same text writes nothing and deletes the edit", async () => {

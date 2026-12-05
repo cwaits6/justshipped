@@ -1,7 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-import { readFile, realpath } from "node:fs/promises";
-import { relative, resolve } from "node:path";
-import { graphemeLength, readBundle, STORE_LIMITS, safeJoin } from "@justshipped/core";
+import { graphemeLength, readStoreTexts, STORE_LIMITS } from "@justshipped/core";
 import { type Ctx, defineTargetPlugin, EnvVarName } from "@justshipped/sdk";
 import { z } from "zod";
 import { KeyError, parseServiceAccount, signAssertion, TOKEN_URL } from "./jwt";
@@ -33,11 +31,15 @@ const PlaySettings = z.object({
     .default("production"),
   /** Name of the env var holding the service account JSON key file's contents. */
   service_account_env: EnvVarName.default("PLAY_SERVICE_ACCOUNT_JSON"),
-  /** The Play language the bundle's store text is written to. */
+  /**
+   * The Play language the bundle's first language is written to. Unset: the locale
+   * `outputs.store.locales` maps that language to, else `en-US`. Each other language goes to
+   * the locale `outputs.store.locales` maps it to.
+   */
   language: z
     .string()
     .regex(/^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8})*$/, "must be a language such as en-US")
-    .default("en-US"),
+    .optional(),
   /** The version code of the draft release to edit. Unset: the newest draft on the track. */
   version_code: z
     .union([z.number().int().positive(), z.string().regex(/^[1-9]\d*$/)])
@@ -61,12 +63,22 @@ type Release = z.infer<typeof Release>;
 /** The only release status this target edits. Any other is a release a person has rolled out. */
 export const DRAFT = "draft";
 
+/** The Play language every app has unless the config says otherwise. */
+const DEFAULT_LANGUAGE = "en-US";
+
+/** One language's release notes, and the Play language they are written to. */
+export interface Notes {
+  language: string;
+  text: string;
+}
+
 interface Found {
   /** The track exactly as Play sent it. */
   raw: Record<string, unknown>;
   index: number;
   release: Release;
-  current: string;
+  /** The draft's current notes, by Play language. */
+  current: Map<string, string>;
 }
 
 /** Why nothing can be written: told by `plan`, thrown by `publish`. */
@@ -86,13 +98,15 @@ export function createPlayTarget(options: { now?: () => number } = {}) {
     capabilities: { drafts: true, approval: false, media: "none", channels: [] },
     settings: PlaySettings,
     async plan(ctx, handle, settings) {
-      const text = await readStoreText(handle.dir);
-      const summary = `Set the release notes (${settings.language}) on the draft Google Play release on ${settings.track}`;
+      const { notes, skipped } = await readStoreText(handle.dir, settings);
+      const languages = notes.map((entry) => entry.language).join(", ");
+      const summary = `Set the release notes (${languages}) on the draft Google Play release on ${settings.track}`;
       const json = ctx.env(settings.service_account_env);
       if (!json) {
         return {
           summary,
           actions: [
+            ...skipped,
             `not checked against Google Play: set the ${settings.service_account_env} environment variable`,
           ],
         };
@@ -100,12 +114,16 @@ export function createPlayTarget(options: { now?: () => number } = {}) {
       const api = await connect(ctx, settings, json, now);
       try {
         const found = await withEdit(api, settings, (editId) => find(api, settings, editId));
+        const one = notes.length === 1;
         return {
           summary,
           actions: [
-            found.current === text
-              ? `leave the release notes of ${describe(found.release)} as they are: they already match`
-              : `set the release notes (${graphemeLength(text)} characters) of ${describe(found.release)}`,
+            ...skipped,
+            ...notes.map(({ language, text }) =>
+              found.current.get(language) === text
+                ? `leave the release notes${one ? "" : ` (${language})`} of ${describe(found.release)} as they are: they already match`
+                : `set the release notes (${one ? "" : `${language}, `}${graphemeLength(text)} characters) of ${describe(found.release)}`,
+            ),
           ],
         };
       } catch (error) {
@@ -114,7 +132,8 @@ export function createPlayTarget(options: { now?: () => number } = {}) {
       }
     },
     async publish(ctx, handle, settings) {
-      const text = await readStoreText(handle.dir);
+      const { notes, skipped } = await readStoreText(handle.dir, settings);
+      for (const note of skipped) ctx.logger.warn(`play: ${note}`);
       const json = ctx.env(settings.service_account_env);
       if (!json) {
         throw new Error(
@@ -124,12 +143,14 @@ export function createPlayTarget(options: { now?: () => number } = {}) {
       const api = await connect(ctx, settings, json, now);
       const done = await withEdit(api, settings, async (editId, commit) => {
         const found = await find(api, settings, editId);
-        const what = `${describe(found.release)} on ${settings.track} (${settings.language})`;
-        if (found.current === text) {
+        const languages = notes.map((entry) => entry.language).join(", ");
+        const what = `${describe(found.release)} on ${settings.track} (${languages})`;
+        const changed = notes.filter(({ language, text }) => found.current.get(language) !== text);
+        if (changed.length === 0) {
           ctx.logger.info(`play: the release notes of ${what} already match, left as they are`);
           return found;
         }
-        const body = withNotes(found, settings.language, text);
+        const body = withNotes(found, changed);
         await api.call("PUT", trackPath(settings, editId), body);
         await commit();
         ctx.logger.info(`play: set the release notes of ${what}`);
@@ -149,29 +170,49 @@ export function createPlayTarget(options: { now?: () => number } = {}) {
 
 export const playTarget = createPlayTarget();
 
-/** The bundle's Play text, checked against Play's limit. */
-async function readStoreText(dir: string): Promise<string> {
-  const bundle = await readBundle(dir);
-  const rel = bundle.outputs.store?.play?.path;
-  if (rel === undefined) {
+/**
+ * The bundle's Play text in each language and the Play language each goes to, each checked
+ * against Play's limit. The first language goes to `language`, else the locale the bundle
+ * records for it, else `en-US`; another language goes to the locale the bundle records for it,
+ * and one with none is skipped with a note.
+ */
+async function readStoreText(
+  dir: string,
+  settings: Settings,
+): Promise<{ notes: Notes[]; skipped: string[] }> {
+  const { texts } = await readStoreTexts(dir, "play");
+  if (!texts.some((entry) => entry.first)) {
     throw new Error(
       "The bundle has no Google Play text (outputs.store.play). Turn on the store output and generate again.",
     );
   }
-  const path = safeJoin(dir, rel);
-  const real = await realpath(path);
-  if (relative(resolve(dir), path) !== relative(await realpath(dir), real)) {
-    throw new Error("Refusing the bundle's Google Play text: it passes through a symlink");
+  const notes: Notes[] = [];
+  const skipped: string[] = [];
+  for (const entry of texts) {
+    const language = entry.first
+      ? (settings.language ?? entry.locale ?? DEFAULT_LANGUAGE)
+      : entry.locale;
+    if (language === undefined) {
+      skipped.push(
+        `skip the ${entry.language} text: no Play language is set for it (outputs.store.locales.${entry.language}.play)`,
+      );
+      continue;
+    }
+    if (entry.text === "") {
+      throw new Error(`The bundle's Google Play text (${entry.path}) is empty`);
+    }
+    const length = graphemeLength(entry.text);
+    if (length > STORE_LIMITS.play) {
+      throw new Error(
+        `The bundle's Google Play text${entry.first ? "" : ` (${entry.path})`} is ${length} characters; release notes take at most ${STORE_LIMITS.play}`,
+      );
+    }
+    if (notes.some((other) => other.language === language)) {
+      throw new Error(`Two of the bundle's languages are set to the Play language ${language}`);
+    }
+    notes.push({ language, text: entry.text });
   }
-  const text = (await readFile(real, "utf8")).trim();
-  if (text === "") throw new Error(`The bundle's Google Play text (${rel}) is empty`);
-  const length = graphemeLength(text);
-  if (length > STORE_LIMITS.play) {
-    throw new Error(
-      `The bundle's Google Play text is ${length} characters; release notes take at most ${STORE_LIMITS.play}`,
-    );
-  }
-  return text;
+  return { notes, skipped };
 }
 
 const describe = (release: Release) => {
@@ -303,13 +344,11 @@ async function find(api: Api, settings: Settings, editId: string): Promise<Found
     }
   }
   const release = releases[index] as Release;
-  const note = (release.releaseNotes ?? []).find((entry) => entry.language === settings.language);
-  return {
-    raw: raw as Record<string, unknown>,
-    index,
-    release,
-    current: (note?.text ?? "").trim(),
-  };
+  const current = new Map<string, string>();
+  for (const note of release.releaseNotes ?? []) {
+    if (!current.has(note.language)) current.set(note.language, note.text.trim());
+  }
+  return { raw: raw as Record<string, unknown>, index, release, current };
 }
 
 /** The draft with the highest version code; a draft with none counts lowest. */
@@ -337,25 +376,28 @@ function newestDraft(releases: readonly Release[]): number {
 }
 
 /**
- * The track as Play sent it, with only the draft release's notes for `language` set. Every
- * other field, release and language is kept exactly, and that is checked before it is sent.
+ * The track as Play sent it, with only the draft release's notes for the given languages set.
+ * Every other field, release and language is kept exactly, and that is checked before it is
+ * sent.
  */
 export function withNotes(
   found: Pick<Found, "raw" | "index">,
-  language: string,
-  text: string,
+  changes: readonly Notes[],
 ): Record<string, unknown> {
   const body = structuredClone(found.raw);
   const releases = body.releases as Record<string, unknown>[];
   const release = releases[found.index] as Record<string, unknown>;
-  const notes = Array.isArray(release.releaseNotes)
+  let notes = Array.isArray(release.releaseNotes)
     ? (release.releaseNotes as Record<string, unknown>[])
     : [];
-  const at = notes.findIndex((entry) => entry.language === language);
-  release.releaseNotes =
-    at === -1
-      ? [...notes, { language, text }]
-      : notes.map((entry, i) => (i === at ? { ...entry, text } : entry));
+  for (const { language, text } of changes) {
+    const at = notes.findIndex((entry) => entry.language === language);
+    notes =
+      at === -1
+        ? [...notes, { language, text }]
+        : notes.map((entry, i) => (i === at ? { ...entry, text } : entry));
+  }
+  release.releaseNotes = notes;
   const changed = notesOnlyChange(found.raw, body);
   if (changed !== undefined) throw new Error(`Google Play: refusing to send the track: ${changed}`);
   return body;

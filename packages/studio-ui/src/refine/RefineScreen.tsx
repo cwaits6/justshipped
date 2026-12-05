@@ -7,8 +7,9 @@ import { ChangelogEditor } from "../changelog/ChangelogEditor.js";
 import { BackIcon, SparkIcon } from "../icons.js";
 import { countCharacters } from "../kit/channels.js";
 import { StatusChip } from "../kit/KitScreen.js";
+import { LanguagePicker } from "../kit/LanguagePicker.js";
 import { type AppInfo, LimitBar, PiecePreview } from "../kit/Previews.js";
-import { type Piece, pieceStatus, piecesOf, sidecarOf } from "../kit/pieces.js";
+import { languagesOf, type Piece, pieceStatus, piecesOf, sidecarOf } from "../kit/pieces.js";
 import { kitHref } from "../routes.js";
 import { type Announce, errorMessage } from "../util.js";
 import { type FrameId, framesOf, ImageFrame } from "./ImageFrames.js";
@@ -26,6 +27,9 @@ interface Props {
   pieceId: string;
   release: ReleaseBundle;
   files: Record<string, string>;
+  /** The language whose piece is refined. */
+  language?: string | undefined;
+  onLanguage?: ((language: string) => void) | undefined;
   edited: ReadonlySet<string>;
   /** True when the files may be older than those on the server; saving is then held back. */
   stale: boolean;
@@ -36,7 +40,9 @@ interface Props {
 
 export function RefineScreen(props: Props) {
   const { version, pieceId, release, info } = props;
-  const piece = piecesOf(release, props.files).find((candidate) => candidate.id === pieceId);
+  const piece = piecesOf(release, props.files, props.language).find(
+    (candidate) => candidate.id === pieceId,
+  );
   const app = info.name ?? release.app;
 
   if (!piece || piece.path === undefined) {
@@ -61,7 +67,7 @@ export function RefineScreen(props: Props) {
   return (
     <TextRefine
       // One editor per piece: a save or a reload never resets what is being typed.
-      key={piece.id}
+      key={`${props.language}:${piece.id}`}
       {...props}
       piece={{ ...piece, path }}
       saved={text}
@@ -81,6 +87,8 @@ function TextRefine({
   piece,
   release,
   files,
+  language,
+  onLanguage,
   edited,
   stale,
   info,
@@ -115,7 +123,10 @@ function TextRefine({
   const countId = useId();
   const textId = useId();
   const dirty = draft !== saved;
-  const changelog = piece.kind === "changelog";
+  // Another language's changelog is edited as plain text: its paragraphs are rewritten in the
+  // first language.
+  const changelog = piece.kind === "changelog" && piece.rewrite !== undefined;
+  const canRewrite = piece.rewrite !== undefined;
   const { status } = pieceStatus(piece, changelog ? saved : draft, edited);
   const count = countCharacters(draft);
   const image = piece.images[imageIndex];
@@ -183,6 +194,13 @@ function TextRefine({
             {app} <span className="mono">{release.version}</span> · nothing is posted until you
             share
           </span>
+          {onLanguage !== undefined && (
+            <LanguagePicker
+              languages={languagesOf(release)}
+              value={language ?? release.languages[0] ?? ""}
+              onChange={onLanguage}
+            />
+          )}
         </div>
         {stale && (
           <p className="error">
@@ -299,21 +317,23 @@ function TextRefine({
               <section className="panel" aria-labelledby={textId}>
                 <div className="panel-h">
                   <h2 id={textId}>Text</h2>
-                  <div className="rewrite">
-                    <span>Rewrite</span>
-                    {PRESETS.map(({ label, instruction }) => (
-                      <button
-                        key={label}
-                        type="button"
-                        className="sm"
-                        disabled={busy || stale || dirty}
-                        aria-label={`Rewrite: ${label}`}
-                        onClick={() => void rewrite(instruction)}
-                      >
-                        {label}
-                      </button>
-                    ))}
-                  </div>
+                  {canRewrite && (
+                    <div className="rewrite">
+                      <span>Rewrite</span>
+                      {PRESETS.map(({ label, instruction }) => (
+                        <button
+                          key={label}
+                          type="button"
+                          className="sm"
+                          disabled={busy || stale || dirty}
+                          aria-label={`Rewrite: ${label}`}
+                          onClick={() => void rewrite(instruction)}
+                        >
+                          {label}
+                        </button>
+                      ))}
+                    </div>
+                  )}
                 </div>
                 <div className="panel-b">
                   <textarea
@@ -333,24 +353,33 @@ function TextRefine({
                       {count.toLocaleString("en")} characters
                     </p>
                   )}
-                  <form className="ask" onSubmit={submitAsk}>
-                    <SparkIcon />
-                    <input
-                      type="text"
-                      aria-label="Ask for a change"
-                      placeholder="Ask for a change"
-                      value={ask}
-                      onChange={(event) => setAsk(event.target.value)}
-                    />
-                    <button
-                      type="submit"
-                      className="sm"
-                      disabled={busy || stale || dirty || !ask.trim()}
-                    >
-                      Rewrite
-                    </button>
-                  </form>
-                  {dirty && <p className="muted small">Save or reset your edit to rewrite it.</p>}
+                  {canRewrite ? (
+                    <form className="ask" onSubmit={submitAsk}>
+                      <SparkIcon />
+                      <input
+                        type="text"
+                        aria-label="Ask for a change"
+                        placeholder="Ask for a change"
+                        value={ask}
+                        onChange={(event) => setAsk(event.target.value)}
+                      />
+                      <button
+                        type="submit"
+                        className="sm"
+                        disabled={busy || stale || dirty || !ask.trim()}
+                      >
+                        Rewrite
+                      </button>
+                    </form>
+                  ) : (
+                    <p className="muted small">
+                      This text was translated from the release's first language. Edit it here: your
+                      edit is kept when the release is made again.
+                    </p>
+                  )}
+                  {canRewrite && dirty && (
+                    <p className="muted small">Save or reset your edit to rewrite it.</p>
+                  )}
                 </div>
               </section>
             )}
