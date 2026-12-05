@@ -1,11 +1,14 @@
 {
-  "template": "feature-card",
+  "template": "release-summary",
   "fields": {
-    "title": "Release files in every language",
-    "summary": "Each language you list now gets its own files, not only the first.",
+    "title": "Just Shipped 0.1.1: more ways to share a release",
+    "summary": "Roundups, versions for each audience, outputs per language and short clips.",
     "version": "0.1.1",
     "app": "Just Shipped",
-    "variant": "poster",
+    "item1": "Monthly and quarterly roundups",
+    "item2": "Versions for each audience",
+    "item3": "Flag sentences no change supports",
+    "variant": "list",
     "emphasis": "bold"
   },
   "width": 1200,
@@ -14,40 +17,40 @@
   "variation": 0,
   "variations": [
     {
-      "template": "feature-card",
-      "fields": {
-        "title": "Release files in every language",
-        "summary": "Each language you list now gets its own files, not only the first.",
-        "version": "0.1.1",
-        "app": "Just Shipped",
-        "variant": "poster",
-        "emphasis": "bold"
-      },
-      "itemId": "item:pr:github:147"
-    },
-    {
       "template": "release-summary",
       "fields": {
-        "title": "Just Shipped 0.1.1",
-        "summary": "Roundups, clips, a local MCP server and more languages.",
+        "title": "Just Shipped 0.1.1: more ways to share a release",
+        "summary": "Roundups, versions for each audience, outputs per language and short clips.",
         "version": "0.1.1",
         "app": "Just Shipped",
         "item1": "Monthly and quarterly roundups",
-        "item2": "Outputs per language",
+        "item2": "Versions for each audience",
         "item3": "Flag sentences no change supports",
-        "variant": "cards",
-        "emphasis": "quiet"
+        "variant": "list",
+        "emphasis": "bold"
       },
       "itemId": "item:pr:github:144"
     },
     {
       "template": "feature-card",
       "fields": {
-        "title": "Roundups for any month or quarter",
-        "summary": "Build a post, social posts, an email and images from your past releases.",
+        "title": "Write the same release for each audience",
+        "summary": "Add a support memo or developer notes. Both are off by default, and security changes never reach them.",
         "version": "0.1.1",
         "app": "Just Shipped",
         "variant": "panel",
+        "emphasis": "quiet"
+      },
+      "itemId": "item:pr:github:149"
+    },
+    {
+      "template": "feature-card",
+      "fields": {
+        "title": "Monthly and quarterly roundups",
+        "summary": "Build a post, social posts, email and images from your reviewed releases.",
+        "version": "0.1.1",
+        "app": "Just Shipped",
+        "variant": "poster",
         "emphasis": "bold"
       },
       "itemId": "item:pr:github:144"
