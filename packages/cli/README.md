@@ -1,0 +1,34 @@
+# justshipped
+
+Release notes nobody has to write. Dev notes in, changelog and social posts out.
+
+Just Shipped turns the commits, pull requests and tickets in a release into material regular people can read: a plain-language changelog, a longer post, social posts per channel, App Store and Play "What's New" text, a feed and branded images. Everything lands in a **release bundle**, a folder of plain files you review before anything goes public. You bring your own AI key, use a local agent CLI on your subscription, or use none. It only ever drafts: it never posts live.
+
+```sh
+npx justshipped init
+npx justshipped generate --dry-run --no-ai
+npx justshipped studio
+```
+
+Needs Node 22 or newer. Single-file executables and a Docker image are on the [releases page](https://github.com/cwaits6/justshipped/releases).
+
+| Command | What it does |
+| --- | --- |
+| `init` | Write a starter config from what the repo already says |
+| `brand` | Find the app's logo, colors and fonts in the repo |
+| `generate [range]` | Collect, classify and write a release bundle |
+| `render [bundle]` | Re-render images from their sidecars |
+| `studio` | Open the local web app to refine a bundle |
+| `preview` | Show a release PR its notes: bundle branch and comment |
+| `ship` | Write the Release body from the bundle and attach its zip |
+| `publish [bundle]` | Send a bundle to its targets (drafts only) |
+| `plugins` | List plugins and check their settings |
+| `doctor` | Check git, config, keys and browser |
+
+- [Getting started](https://github.com/cwaits6/justshipped/blob/main/docs/getting-started.md)
+- [Configuration](https://github.com/cwaits6/justshipped/blob/main/docs/config.md)
+- [The studio](https://github.com/cwaits6/justshipped/blob/main/docs/studio.md)
+- [Running in CI](https://github.com/cwaits6/justshipped/blob/main/docs/ci.md)
+- [Plugins](https://github.com/cwaits6/justshipped/blob/main/docs/plugins.md)
+
+Apache-2.0.

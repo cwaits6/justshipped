@@ -13,7 +13,7 @@ permissions:
 jobs:
   release:
     # Opens and updates the release PR; merging it tags X.Y.Z (no v) and creates the
-    # GitHub Release. Nothing is published to npm from here yet.
+    # GitHub Release. The release then triggers npm.yml, which publishes to npm.
     uses: krypsis-io/.github/.github/workflows/release-please.yml@f8ca1d625e8b88474b21b3ea46a84a2b62769ccc # main
     with:
       bootstrap-config: false

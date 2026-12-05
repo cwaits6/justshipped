@@ -1,0 +1,59 @@
+name: npm
+
+# Publishes `justshipped` and `@justshipped/sdk` to npm when a release is published, with
+# trusted publishing (no npm token) and a provenance attestation for each version.
+# A version already on npm is skipped, so a re-run is safe.
+#
+# To publish a release that already exists, run this workflow from its tag:
+#   gh workflow run npm.yml --ref 1.2.3
+# Provenance names the commit the run was started from, so it must be the tag, not main.
+#
+# On npmjs.com each package's "Trusted publisher" must name this repository and this
+# workflow file (npm.yml).
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      dry-run:
+        description: Build and run npm publish with --dry-run, uploading nothing
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: npm-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  check-ref:
+    name: Check the run is on a release tag
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Refuse anything but a version tag
+        env:
+          REF: ${{ github.ref }}
+        run: |
+          case "$REF" in
+            refs/tags/[0-9]*.[0-9]*.[0-9]*) echo "Publishing from $REF" ;;
+            *) echo "::error::Run this from a release tag, such as --ref 1.2.3, not $REF."; exit 1 ;;
+          esac
+
+  publish:
+    name: Publish
+    needs: check-ref
+    permissions:
+      contents: read
+      id-token: write # npm trusted publishing and provenance
+    uses: krypsis-io/.github/.github/workflows/npm-publish.yml@ad1603facd6cbdb665b74e0ce56e5468ddbfedb2 # main
+    with:
+      # The SDK first: the CLI bundles its code but names the same version.
+      packages: packages/sdk packages/cli
+      bun-version: 1.4.4
+      install-command: bun install --frozen-lockfile
+      # npm packs only what is in each package folder, so copy the license files in.
+      build-command: bun run build && cp LICENSE NOTICE packages/sdk/ && cp LICENSE NOTICE packages/cli/
+      dry-run: ${{ inputs.dry-run == true }}
