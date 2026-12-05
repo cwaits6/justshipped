@@ -4,6 +4,8 @@
 
 It is a local [MCP](https://modelcontextprotocol.io) server that talks over stdin and stdout only. It opens no network port of its own; the `studio` tool starts the studio on `127.0.0.1` when the agent asks for it. The agent **cannot publish**: there is no publish tool. Sending drafts to a scheduler or writing a Release body stays your step, in the studio or with `justshipped publish`.
 
+To teach the agent when and how to use these tools, add the Just Shipped skill too: `npx justshipped init --agent-skill` (see [Getting started](getting-started.md#let-a-coding-agent-run-it)).
+
 The server works on the repository in the folder it starts in, with that folder's `justshipped.config.yaml` (or the file `--config` names when the server starts; the agent cannot change it).
 
 ## Setup
