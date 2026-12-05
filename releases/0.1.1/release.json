@@ -8,9 +8,9 @@
   ],
   "range": {
     "from": "0.1.0",
-    "to": "781e53a5a322cdd0379f4882706e2eece81052c5"
+    "to": "8dc4f939491810c0ea145f8c842cd1d74664a93a"
   },
-  "generatedAt": "2026-12-05T05:52:12.969Z",
+  "generatedAt": "2026-12-05T06:14:12.786Z",
   "generator": {
     "name": "justshipped",
     "version": "0.2.0"
@@ -20,13 +20,13 @@
     "classify": "claude-haiku-5-5",
     "write": "claude-sonnet-5-5",
     "tokens": {
-      "input": 31420,
-      "output": 4561
+      "input": 37890,
+      "output": 5246
     }
   },
   "changes": [
     {
-      "id": "commit:d160cb93776f1c308f76c06803d416c8bb3afd6e",
+      "id": "commit:b19da992a4528b861f7d3666e4e560d65cda04ea",
       "source": "git",
       "title": "chore: release 0.2.0",
       "labels": [],
@@ -57,6 +57,62 @@
         "embargoed": false,
         "excluded": false
       },
+      "folded": false
+    },
+    {
+      "id": "pr:github:138",
+      "source": "github",
+      "title": "feat(target-app-store): set What's New on the editable App Store version",
+      "body": "- **Auth:** an ES256 JWT (`kid`, `iss`, `aud: appstoreconnect-v1`, 10-minute expiry) signed with Web Crypto (ECDSA P-256 / SHA-256, raw r||s signature). There is no new dependency and no Bun API.\nFor now it handles one locale, the `locale` setting. Text per language comes with #110. This is documented in `docs/targets.md`.\nCloses #116\n\n<!-- kody-pr-summary:start -->\n## Summary\n\nAdds a new `app-store` target plugin (`plugins/target-app-store`) that writes the bundle's App Store text (`store/app-store.txt`) into App Store Connect as the **What's New** text of the version being prepared. A person still submits the version for review; this target never does.\n\n## What the target does\n\n- Looks up the app's App Store version on the configured `platform` whose version string matches the bundle's version, or its `version_map` entry.\n- Edits it only when it has not been submitted. The editable states are `PREPARE_FOR_SUBMISSION`, `DEVELOPER_REJECTED`, `REJECTED`, `METADATA_REJECTED` and `INVALID_BINARY`.\n- Reads the version's localizations and sets `whatsNew` on the one matching `locale`, and on nothing else.\n- **Idempotent:** when the existing text already matches, nothing is written.\n- **Never** creates a version, submits for review, releases, or changes any other field. When there is no matching editable version, or the locale is missing:\n  - `plan` reports \"Nothing to set\".\n  - `publish` fails without writing.\n- **Text checks happen before any request:**\n  - Store text over 4000 characters is refused.\n  - An empty or missing App Store text is refused.\n  - A text path that goes through a symlink is refused.\n- Returns an App Store Connect link and the version and localization ids for `published.json`.\n\n### Settings\n\n| Setting | Default |\n| --- | --- |\n| `app_id` | required, numeric Apple ID |\n| `platform` | `IOS` (also `MAC_OS`, `TV_OS`, `VISION_OS`) |\n| `locale` | `en-US` |\n| `version_map` | none |\n| `key_id_env` | `ASC_KEY_ID` |\n| `issuer_id_env` | `ASC_ISSUER_ID` |\n| `private_key_env` | `ASC_PRIVATE_KEY` |\n\n## Security\n\n- **Fixed host:** requests go only to `https://api.appstoreconnect.apple.com`.\n  - This is a constant, not a setting.\n  - Redirects are refused.\n  - Next-page links to other origins are not followed.\n- **Token signing:** authentication uses a short-lived ES256 JWT (10 minutes), signed with Web Crypto from the `.p8` key.\n  - Line breaks pasted as `\\n` in the key are accepted.\n- **No secrets in output:** errors name only the method, path and status, with hints for 401, 403, 404 and 409. They never include the key, the token or the response body. Missing credentials are reported by variable name only.\n- **Plain ids only:** ids returned by the API must be plain before they are used in paths.\n\n## Drafts-only contract\n\nThe contract test (`drafts-only.contract.test.ts`) gains a **store-version contract**. Store targets are excluded from the scheduler checks and held to their own recorded service instead. The test fails on any of the following:\n\n- A request to another origin.\n- Any path containing `submission`, `review` or `release`, including reads.\n- Any write other than `PATCH /v1/appStoreVersionLocalizations/{id}`.\n- A write with a query string or with no JSON body.\n- Any body key other than `data`, `type`, `id`, `attributes` or `whatsNew`.\n\nThe test also checks that `plan` uses only GET requests and includes negative cases for submission, release and other-field writes.\n\n## Other changes\n\n- Registers `appStoreTarget` in the CLI's `TARGETS`.\n- Documentation:\n  - New `app-store` section in `docs/targets.md`.\n  - Target listed in `docs/plugins.md`.\n  - Drafts-only note in `docs/security.md`.\n  - Decision record in `docs/decisions.md`.\n- Adds unit tests for the target and for JWT signing, using throwaway keys and recorded response fixtures.\n\n## Limitations\n\n- Writes the bundle's single App Store text to one locale. Per-language text waits on localized bundles (#110).\n- Built against Apple's API reference and recorded responses; not yet run against the live App Store Connect API.\n<!-- kody-pr-summary:end -->",
+      "url": "https://github.com/cwaits6/justshipped/pull/138",
+      "labels": [],
+      "paths": [
+        "bun.lock",
+        "docs/decisions.md",
+        "docs/plugins.md",
+        "docs/security.md",
+        "docs/targets.md",
+        "packages/cli/package.json",
+        "packages/cli/src/drafts-only.contract.test.ts",
+        "packages/cli/src/registry.ts",
+        "plugins/target-app-store/package.json",
+        "plugins/target-app-store/src/__fixtures__/error-unauthorized.json",
+        "plugins/target-app-store/src/__fixtures__/localization-patched.json",
+        "plugins/target-app-store/src/__fixtures__/localizations.json",
+        "plugins/target-app-store/src/__fixtures__/versions-editable.json",
+        "plugins/target-app-store/src/__fixtures__/versions-in-review.json",
+        "plugins/target-app-store/src/__fixtures__/versions-none.json",
+        "plugins/target-app-store/src/index.test.ts",
+        "plugins/target-app-store/src/index.ts",
+        "plugins/target-app-store/src/jwt.test.ts",
+        "plugins/target-app-store/src/jwt.ts",
+        "plugins/target-app-store/src/test-key.ts"
+      ],
+      "author": "cwaits6",
+      "type": "feat",
+      "scope": "target-app-store",
+      "breaking": false,
+      "linked": [
+        "commit:b8e393c182b4a9ac900b6e36d281b6c3b9a0b131",
+        "issue:github:116"
+      ],
+      "hints": {
+        "prNumbers": [],
+        "ticketRefs": [
+          "SHA-256"
+        ]
+      },
+      "classification": {
+        "audience": "public",
+        "kind": "new",
+        "importance": 4,
+        "decidedBy": "ai",
+        "reason": "Adds an App Store target that sets the What's New text on the editable App Store version without submitting it for review.",
+        "security": false,
+        "embargoed": false,
+        "excluded": false
+      },
+      "itemId": "item:pr:github:138",
       "folded": false
     },
     {
@@ -103,10 +159,10 @@
       },
       "classification": {
         "audience": "public",
-        "kind": "new",
-        "importance": 4,
+        "kind": "improved",
+        "importance": 3,
         "decidedBy": "ai",
-        "reason": "The bundle branch now carries backdrop pictures, so a ship from the branch draws images with their backdrops, with size caps and warnings.",
+        "reason": "The bundle branch now carries backdrop pictures, so a ship from the branch keeps its images with their backdrops.",
         "security": false,
         "embargoed": false,
         "excluded": false
@@ -150,10 +206,10 @@
       },
       "classification": {
         "audience": "public",
-        "kind": "improved",
-        "importance": 4,
+        "kind": "fixed",
+        "importance": 3,
         "decidedBy": "ai",
-        "reason": "Regenerate all in the studio now redraws images as well as text, instead of rewriting text only.",
+        "reason": "Regenerate all in the studio now redraws images as well as text, and asks for confirmation before rewriting.",
         "security": false,
         "embargoed": false,
         "excluded": false
@@ -190,9 +246,9 @@
       "classification": {
         "audience": "public",
         "kind": "fixed",
-        "importance": 4,
+        "importance": 3,
         "decidedBy": "ai",
-        "reason": "The codex provider no longer reads the user's global AGENTS.md into release-writing runs, because each run now gets a private temporary Codex home.",
+        "reason": "The codex provider no longer reads the user's global AGENTS.md, since each run now uses its own private Codex home.",
         "security": false,
         "embargoed": false,
         "excluded": false
@@ -235,9 +291,9 @@
       "classification": {
         "audience": "public",
         "kind": "fixed",
-        "importance": 3,
+        "importance": 2,
         "decidedBy": "ai",
-        "reason": "Contributors are now thanked once per person, and the generic and security lines sit under the Fixed section of the changelog.",
+        "reason": "Contributors are now thanked once, and the generic and security lines appear under the Fixed section of the changelog.",
         "security": false,
         "embargoed": false,
         "excluded": false
@@ -379,9 +435,9 @@
       "classification": {
         "audience": "internal",
         "kind": "fixed",
-        "importance": 2,
+        "importance": 1,
         "decidedBy": "ai",
-        "reason": "The release script now removes moving-reference comments above the pinned action line, so pinned comments stay accurate.",
+        "reason": "The pin script now removes moving-reference comments above the pinned action line, so the pinned lines stay clean.",
         "security": false,
         "embargoed": false,
         "excluded": false
@@ -412,9 +468,9 @@
       "classification": {
         "audience": "public",
         "kind": "fixed",
-        "importance": 4,
+        "importance": 3,
         "decidedBy": "ai",
-        "reason": "The published npm package keeps its justshipped bin entry, so npx justshipped works again.",
+        "reason": "The published npm package keeps its justshipped command, so npx justshipped works again.",
         "security": false,
         "embargoed": false,
         "excluded": false
@@ -458,6 +514,62 @@
         "security": false,
         "embargoed": false,
         "excluded": false
+      },
+      "folded": false
+    },
+    {
+      "id": "commit:b8e393c182b4a9ac900b6e36d281b6c3b9a0b131",
+      "source": "git",
+      "title": "feat(target-app-store): set What's New on the editable App Store version (#138)",
+      "body": "- **Auth:** an ES256 JWT (`kid`, `iss`, `aud: appstoreconnect-v1`,\n10-minute expiry) signed with Web Crypto (ECDSA P-256 / SHA-256, raw\nr||s signature). There is no new dependency and no Bun API.\nFor now it handles one locale, the `locale` setting. Text per language\ncomes with #110. This is documented in `docs/targets.md`.\nCloses #116\n\n<!-- kody-pr-summary:start -->\n## Summary\n\nAdds a new `app-store` target plugin (`plugins/target-app-store`) that\nwrites the bundle's App Store text (`store/app-store.txt`) into App\nStore Connect as the **What's New** text of the version being prepared.\nA person still submits the version for review; this target never does.\n\n## What the target does\n\n- Looks up the app's App Store version on the configured `platform`\nwhose version string matches the bundle's version, or its `version_map`\nentry.\n- Edits it only when it has not been submitted. The editable states are\n`PREPARE_FOR_SUBMISSION`, `DEVELOPER_REJECTED`, `REJECTED`,\n`METADATA_REJECTED` and `INVALID_BINARY`.\n- Reads the version's localizations and sets `whatsNew` on the one\nmatching `locale`, and on nothing else.\n- **Idempotent:** when the existing text already matches, nothing is\nwritten.\n- **Never** creates a version, submits for review, releases, or changes\nany other field. When there is no matching editable version, or the\nlocale is missing:\n  - `plan` reports \"Nothing to set\".\n  - `publish` fails without writing.\n- **Text checks happen before any request:**\n  - Store text over 4000 characters is refused.\n  - An empty or missing App Store text is refused.\n  - A text path that goes through a symlink is refused.\n- Returns an App Store Connect link and the version and localization ids\nfor `published.json`.\n\n### Settings\n\n| Setting | Default |\n| --- | --- |\n| `app_id` | required, numeric Apple ID |\n| `platform` | `IOS` (also `MAC_OS`, `TV_OS`, `VISION_OS`) |\n| `locale` | `en-US` |\n| `version_map` | none |\n| `key_id_env` | `ASC_KEY_ID` |\n| `issuer_id_env` | `ASC_ISSUER_ID` |\n| `private_key_env` | `ASC_PRIVATE_KEY` |\n\n## Security\n\n- **Fixed host:** requests go only to\n`https://api.appstoreconnect.apple.com`.\n  - This is a constant, not a setting.\n  - Redirects are refused.\n  - Next-page links to other origins are not followed.\n- **Token signing:** authentication uses a short-lived ES256 JWT (10\nminutes), signed with Web Crypto from the `.p8` key.\n  - Line breaks pasted as `\\n` in the key are accepted.\n- **No secrets in output:** errors name only the method, path and\nstatus, with hints for 401, 403, 404 and 409. They never include the\nkey, the token or the response body. Missing credentials are reported by\nvariable name only.\n- **Plain ids only:** ids returned by the API must be plain before they\nare used in paths.\n\n## Drafts-only contract\n\nThe contract test (`drafts-only.contract.test.ts`) gains a\n**store-version contract**. Store targets are excluded from the\nscheduler checks and held to their own recorded service instead. The\ntest fails on any of the following:\n\n- A request to another origin.\n- Any path containing `submission`, `review` or `release`, including\nreads.\n- Any write other than `PATCH /v1/appStoreVersionLocalizations/{id}`.\n- A write with a query string or with no JSON body.\n- Any body key other than `data`, `type`, `id`, `attributes` or\n`whatsNew`.\n\nThe test also checks that `plan` uses only GET requests and includes\nnegative cases for submission, release and other-field writes.\n\n## Other changes\n\n- Registers `appStoreTarget` in the CLI's `TARGETS`.\n- Documentation:\n  - New `app-store` section in `docs/targets.md`.\n  - Target listed in `docs/plugins.md`.\n  - Drafts-only note in `docs/security.md`.\n  - Decision record in `docs/decisions.md`.\n- Adds unit tests for the target and for JWT signing, using throwaway\nkeys and recorded response fixtures.\n\n## Limitations\n\n- Writes the bundle's single App Store text to one locale. Per-language\ntext waits on localized bundles (#110).\n- Built against Apple's API reference and recorded responses; not yet\nrun against the live App Store Connect API.\n<!-- kody-pr-summary:end -->",
+      "labels": [],
+      "paths": [
+        "bun.lock",
+        "docs/decisions.md",
+        "docs/plugins.md",
+        "docs/security.md",
+        "docs/targets.md",
+        "packages/cli/package.json",
+        "packages/cli/src/drafts-only.contract.test.ts",
+        "packages/cli/src/registry.ts",
+        "plugins/target-app-store/package.json",
+        "plugins/target-app-store/src/__fixtures__/error-unauthorized.json",
+        "plugins/target-app-store/src/__fixtures__/localization-patched.json",
+        "plugins/target-app-store/src/__fixtures__/localizations.json",
+        "plugins/target-app-store/src/__fixtures__/versions-editable.json",
+        "plugins/target-app-store/src/__fixtures__/versions-in-review.json",
+        "plugins/target-app-store/src/__fixtures__/versions-none.json",
+        "plugins/target-app-store/src/index.test.ts",
+        "plugins/target-app-store/src/index.ts",
+        "plugins/target-app-store/src/jwt.test.ts",
+        "plugins/target-app-store/src/jwt.ts",
+        "plugins/target-app-store/src/test-key.ts"
+      ],
+      "author": "Cody Waits",
+      "type": "feat",
+      "scope": "target-app-store",
+      "breaking": false,
+      "linked": [
+        "pr:github:138"
+      ],
+      "hints": {
+        "prNumbers": [
+          138
+        ],
+        "ticketRefs": [
+          "SHA-256"
+        ]
+      },
+      "classification": {
+        "audience": "internal",
+        "kind": "new",
+        "importance": 1,
+        "decidedBy": "rule",
+        "rule": "covered-by-pr",
+        "reason": "Covered by its pull request.",
+        "security": false,
+        "embargoed": false,
+        "excluded": true
       },
       "folded": false
     },
@@ -874,11 +986,22 @@
   ],
   "items": [
     {
-      "id": "item:pr:github:136",
-      "title": "Bundle branch now carries backdrop pictures",
-      "summary": "The bundle branch now keeps the pictures behind the words along with the text files. The preview and ship commands restore them from the branch and redraw each image with its backdrop. Pictures over 8 MiB, or past 32 MiB per bundle, are left off the branch with a warning.",
+      "id": "item:pr:github:138",
+      "title": "Set What's New on App Store Connect",
+      "summary": "The new App Store target writes your bundle's App Store text as the What's New text of the version you are preparing. It only edits a version that has not been submitted, handles one language for now, and never submits for review.",
       "kind": "new",
       "importance": 4,
+      "audience": "public",
+      "changeIds": [
+        "pr:github:138"
+      ]
+    },
+    {
+      "id": "item:pr:github:136",
+      "title": "Bundle branch now carries picture backdrops",
+      "summary": "The bundle branch now also holds the pictures behind the words. When you run preview or ship from the branch, it restores them and redraws each image with its backdrop. Pictures over the size limits are left off, with a warning.",
+      "kind": "improved",
+      "importance": 3,
       "audience": "public",
       "changeIds": [
         "pr:github:136"
@@ -886,10 +1009,10 @@
     },
     {
       "id": "item:pr:github:135",
-      "title": "Regenerate all now remakes images too",
-      "summary": "\"Regenerate all\" in the studio (**Rewrite with these choices**) now redraws the kit's images as well as the text, the same way the generate command does. It asks you to confirm first, keeps your own edits, and warns that new pictures may cost money if an image model is set.",
-      "kind": "improved",
-      "importance": 4,
+      "title": "\"Regenerate all\" now remakes images",
+      "summary": "Rewrite with these choices in the studio now redraws the images as well as the text, the same way justshipped generate does. It asks you to confirm first, and your own edits are kept.",
+      "kind": "fixed",
+      "importance": 3,
       "audience": "public",
       "changeIds": [
         "pr:github:135"
@@ -898,7 +1021,7 @@
     {
       "id": "item:pr:github:134",
       "title": "Codex runs ignore your global AGENTS.md",
-      "summary": "The Codex provider no longer pulls your global AGENTS.md, history, sessions or memories into release-writing runs. Each run uses a private temporary Codex home that links only your saved login file, and it is removed afterward. If there is no login file, the error tells you to run codex login.",
+      "summary": "The codex provider no longer reads your global Codex AGENTS.md file, history, sessions or memories. Each run uses a private temporary Codex home that links only your login file. If Codex has no saved login, the error now tells you to run codex login.",
       "kind": "fixed",
       "importance": 3,
       "audience": "public",
@@ -907,25 +1030,25 @@
       ]
     },
     {
-      "id": "item:pr:github:132",
-      "title": "Thank each person once, keep fixed lines under Fixed",
-      "summary": "A contributor is now credited once, even when the git author name and the forge login differ. \"Bug fixes and performance improvements.\" and \"Security improvements.\" now appear as the last bullets in the Fixed section of the changelog.",
+      "id": "item:pr:github:100",
+      "title": "npm package keeps the justshipped command",
+      "summary": "npm 11 dropped the justshipped command when publishing, so npx justshipped would have failed. The published package now keeps the command.",
       "kind": "fixed",
       "importance": 3,
       "audience": "public",
       "changeIds": [
-        "pr:github:132"
+        "pr:github:100"
       ]
     },
     {
-      "id": "item:pr:github:100",
-      "title": "Keep the justshipped command when publishing to npm",
-      "summary": "The published package now keeps its justshipped command, so running it through npx works. npm 11 had been dropping the command entry from the package manifest on publish.",
+      "id": "item:pr:github:132",
+      "title": "Fixed credits and changelog layout",
+      "summary": "Each contributor is now thanked once, not twice under a git name and a forge login. \"Bug fixes and performance improvements.\" and \"Security improvements.\" now appear as the last bullets in the Fixed section of the changelog.",
       "kind": "fixed",
       "importance": 2,
       "audience": "public",
       "changeIds": [
-        "pr:github:100"
+        "pr:github:132"
       ]
     }
   ],
@@ -946,15 +1069,15 @@
       {
         "path": "images/feature-card-blog.png",
         "kind": "template",
-        "itemId": "item:pr:github:136"
+        "itemId": "item:pr:github:138"
       }
     ]
   },
   "fileHashes": {
-    "changelog.md": "17233bfeb87a83677399aaf6d37f050b80ae509a263d33aa258dbe0eeeec3678",
-    "post.md": "5619b3d7eebe6c30012f4211f0a15bd130d142a40818a7a1417a54f5b98488d6",
-    "images/feature-card-blog.json": "bdb46900ccfb60b1b9c9cd4e5c2d27eecb4476854229d52b6441e1f589513d1d",
-    "images/feature-card-blog.png": "47dabca0b30e6d8447d7da7e6cc6a13b9e06897d47c198585a930d279b7a8341"
+    "changelog.md": "6ad8de6242385973196c75e64fa5d94596965382c760a8d9604b17e6e43e708c",
+    "post.md": "3735643a6fd75500bf8eaedbf6e3512aa16ffc112a28d407ebc6e34a25f8cd50",
+    "images/feature-card-blog.json": "c50ccd072aca5c78789495a1a4360ff98fb45a65d3d216abf33a93af4604b7b6",
+    "images/feature-card-blog.png": "59a63209f44cc1ddbe253f92d46123b006d97117d7f42aef4f2eea9bfa58449b"
   },
   "overrides": []
 }

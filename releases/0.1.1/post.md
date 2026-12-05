@@ -1,38 +1,37 @@
 # Just Shipped 0.1.1
 
-This release brings backdrop pictures into the bundle branch, lets "Regenerate all" remake images, and fixes a few rough edges in Codex runs, contributor credits, and npm publishing.
+This release adds an App Store target, brings picture backdrops into the bundle branch, and fixes a few things that could trip up your runs.
 
-## Bundle branch now carries backdrop pictures
+## Set What's New on App Store Connect
 
-The bundle branch now keeps the pictures behind the words, along with the text files. The preview and ship commands restore them from the branch and redraw each image with its backdrop.
+The new App Store target writes your bundle's App Store text as the What's New text of the version you are preparing.
 
-Size limits apply. A picture over 8 MiB is left off the branch with a warning. So is any picture that would push a bundle past 32 MiB.
+- It only edits a version that has not been submitted.
+- It handles one language for now.
+- It never submits for review. You stay in control of that step.
 
-## "Regenerate all" now remakes images too
+## Bundle branch now carries picture backdrops
 
-"Regenerate all" in the studio (**Rewrite with these choices**) now redraws the kit's images as well as the text. This matches what the generate command does.
+The bundle branch now holds the pictures behind the words as well. When you run preview or ship from the branch, Just Shipped restores them and redraws each image with its backdrop. Pictures over the size limits are left off, and you get a warning.
 
-- It asks you to confirm first.
-- It keeps your own edits.
-- If an image model is set, it warns you that new pictures may cost money.
+## "Regenerate all" now remakes images
+
+Rewrite with these choices in the studio now redraws the images as well as the text. This is the same way the generate command works. It asks you to confirm first, and your own edits are kept.
 
 ## Codex runs ignore your global AGENTS.md
 
-The Codex provider no longer pulls your global AGENTS.md, history, sessions, or memories into release-writing runs. Each run now uses a private temporary Codex home. That home links only your saved login file, and it is removed afterward.
+The codex provider no longer reads your global Codex AGENTS.md file, history, sessions or memories. Each run uses a private temporary Codex home that links only your login file. Your personal Codex setup can't leak into your release text.
 
-If there is no login file, the error tells you to run codex login.
+If Codex has no saved login, the error now tells you to log in with Codex first, then try again.
 
-## Contributors are thanked once
+## npm package keeps the justshipped command
 
-A contributor is now credited once, even when the git author name and the forge login differ.
+npm 11 dropped the justshipped command when publishing, so running the package through npx would have failed. The published package now keeps the command.
 
-Also, "Bug fixes and performance improvements." and "Security improvements." now appear as the last bullets in the Fixed section of the changelog.
+## Fixed credits and changelog layout
 
-## The justshipped command survives npm publish
-
-The published package now keeps its justshipped command, so running it through npx works. npm 11 had been dropping the command entry from the package manifest on publish.
-
-## Also in this release
+- Each contributor is now thanked once, not twice under a git name and a forge login.
+- "Bug fixes and performance improvements." and "Security improvements." now appear as the last bullets in the Fixed section of the changelog.
 
 Bug fixes and performance improvements.
 

@@ -1,8 +1,8 @@
 {
   "template": "feature-card",
   "fields": {
-    "title": "Backdrop pictures now travel with your bundle",
-    "summary": "Preview and ship bring your images back with their backdrops. Very large pictures are left off with a warning.",
+    "title": "Set What's New on App Store Connect",
+    "summary": "The new App Store target writes your App Store text as the What's New text of the version you're preparing.",
     "version": "0.1.1",
     "app": "Just Shipped",
     "variant": "poster",
@@ -16,35 +16,35 @@
     {
       "template": "feature-card",
       "fields": {
-        "title": "Backdrop pictures now travel with your bundle",
-        "summary": "Preview and ship bring your images back with their backdrops. Very large pictures are left off with a warning.",
+        "title": "Set What's New on App Store Connect",
+        "summary": "The new App Store target writes your App Store text as the What's New text of the version you're preparing.",
         "version": "0.1.1",
         "app": "Just Shipped",
         "variant": "poster",
         "emphasis": "bold"
       },
-      "itemId": "item:pr:github:136"
+      "itemId": "item:pr:github:138"
     },
     {
       "template": "release-summary",
       "fields": {
         "title": "Just Shipped 0.1.1",
-        "summary": "Backdrops in bundles, images remade with Regenerate all, and cleaner release-writing runs.",
+        "summary": "App Store What's New, picture backdrops, and fixes for image regeneration and npx.",
         "version": "0.1.1",
         "app": "Just Shipped",
-        "item1": "Regenerate all now remakes images too",
-        "item2": "Bundle branch now carries backdrop pictures",
-        "item3": "Codex runs ignore your global AGENTS.md",
+        "item1": "Set What's New on App Store Connect",
+        "item2": "Bundle branch now carries picture backdrops",
+        "item3": "\"Regenerate all\" now remakes images",
         "variant": "list",
         "emphasis": "quiet"
       },
-      "itemId": "item:pr:github:135"
+      "itemId": "item:pr:github:138"
     },
     {
       "template": "feature-card",
       "fields": {
-        "title": "Regenerate all now remakes images too",
-        "summary": "It asks first and keeps your own edits.",
+        "title": "Regenerate all now remakes images",
+        "summary": "Rewrite with these choices redraws images as well as text. Your own edits are kept.",
         "version": "0.1.1",
         "app": "Just Shipped",
         "variant": "minimal",
