@@ -227,7 +227,8 @@ describe("versions for each audience", () => {
       return Response.json({});
     }) as typeof globalThis.fetch;
     const published = await cli(cwd, ["publish"], fakeModel(respond), fetch);
-    expect(published).toMatchObject({ code: 0 });
+    // On failure, stderr names the target that failed and why.
+    expect(published, published.stderr).toMatchObject({ code: 0 });
     expect(bodies).toHaveLength(1);
     expect(bodies[0]).toContain("developer.md");
     expect(bodies[0]).not.toContain("internal/");
