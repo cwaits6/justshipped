@@ -48,6 +48,7 @@
     "@justshipped/plugin-target-app-store": "workspace:*",
     "@justshipped/plugin-target-buffer": "workspace:*",
     "@justshipped/plugin-target-folder": "workspace:*",
+    "@justshipped/plugin-target-ghost": "workspace:*",
     "@justshipped/plugin-target-gitea-release": "workspace:*",
     "@justshipped/plugin-target-github-release": "workspace:*",
     "@justshipped/plugin-target-gitlab-release": "workspace:*",

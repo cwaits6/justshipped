@@ -34,6 +34,8 @@ A shared contract test discovers every scheduler plugin in the repository and fa
 
 The [`app-store`](#app-store) and [`play`](#play) targets are held to the same rule: they only set text on a version or release nobody has submitted or rolled out yet. Their own contract test fails on any request to a submission, review or release endpoint, and on any write but that text. For Play it also fails on any change to a release's status, rollout fraction or version codes, on a new or dropped release, on another track, and on a commit that could send changes for review.
 
+The [`ghost`](#ghost) target only saves a **draft** post. Its contract test fails on any post sent with a status other than `draft`, on a `published_at`, `newsletter` or `email_segment` field or query, and on any request but reading a post, creating or updating one, and uploading an image.
+
 ## Re-runs
 
 After a publish, `published.json` in the bundle records what each target made:
@@ -235,6 +237,33 @@ targets:
     package_name: com.example.pebble
     track: production
     language: en-US
+```
+
+## `ghost`
+
+Saves the bundle's blog post (`post.md`) as a **draft** post in Ghost. A person publishes it, and chooses whether to email it to members, in Ghost; this target never does.
+
+The post's leading `#` heading becomes the post's title (else the bundle's title for the post, else the app and version) and the rest is sent as HTML. Raw HTML in the Markdown is dropped, links keep only `http`, `https` and `mailto` addresses, and an image keeps only an `https` address; any other is shown as its alt text. Only the first language's post is sent.
+
+On a re-run it updates the draft it made (its id is in `published.json`, or set `existing: { post: <id> }`). When that post is no longer a draft, because someone published, scheduled or sent it, it is left as it is with a warning, and nothing is written. When the post is gone, a new draft is made.
+
+| Setting | Default | What |
+| --- | --- | --- |
+| `url` | (required) | The site's address, or its admin address where that differs, such as `https://pebble.example.com`. A site in a subfolder includes it (`https://pebble.example.com/blog`); leave off `/ghost`. `https` only, or `http` for `localhost` |
+| `admin_key_env` | `GHOST_ADMIN_API_KEY` | Env var holding the Admin API key (`<id>:<secret>`) |
+| `tags` | | Tag names the draft gets. Ghost makes a tag it does not have. Unset: tags are left as they are |
+| `upload_image` | `false` | Upload the blog post's share image and set it as the draft's feature image. Each run uploads it again |
+| `existing` | from `published.json` | `post`: the id of the draft an earlier run made |
+
+Make a custom integration in Ghost Admin (Settings, Integrations) and copy its Admin API key. Each request carries a short-lived token (HS256, 5 minutes) signed with it; the key and the token are never logged, written, or put in an error. Requests go only to `url`, with redirects refused.
+
+This target was built against Ghost's published Admin API documentation and recorded responses. It has not yet been run against a live Ghost site.
+
+```yaml
+targets:
+  - plugin: ghost
+    url: https://pebble.example.com
+    tags: [Release notes]
 ```
 
 ## Schedulers

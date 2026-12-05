@@ -1,0 +1,15 @@
+{
+  "errors": [
+    {
+      "message": "Authorization failed",
+      "context": "Unable to determine the authenticated user or integration. Check that cookies are being passed through if using session authentication.",
+      "type": "NoPermissionError",
+      "details": null,
+      "property": null,
+      "help": null,
+      "code": null,
+      "id": "1d0c9f50-b2f1-11ef-9a4c-0b7f2d8e6a31",
+      "ghostErrorCode": null
+    }
+  ]
+}
