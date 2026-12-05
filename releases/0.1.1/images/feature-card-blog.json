@@ -1,15 +1,15 @@
 {
   "template": "release-summary",
   "fields": {
-    "title": "Just Shipped 0.1.1: more places to publish",
-    "summary": "Slack, Discord, newsletter and blog drafts, plus a static changelog site.",
+    "title": "Just Shipped 0.1.1",
+    "summary": "Changelog site, chat copy, more ticket sources and drafts for every audience.",
     "version": "0.1.1",
     "app": "Just Shipped",
-    "item1": "Static changelog site and What's new widget",
+    "item1": "Static changelog site and in-app What's new widget",
     "item2": "Roundups get render and picture backdrops",
     "item3": "Slack and Discord announcement copy",
     "variant": "list",
-    "emphasis": "bold"
+    "emphasis": "quiet"
   },
   "width": 1200,
   "height": 630,
@@ -19,23 +19,23 @@
     {
       "template": "release-summary",
       "fields": {
-        "title": "Just Shipped 0.1.1: more places to publish",
-        "summary": "Slack, Discord, newsletter and blog drafts, plus a static changelog site.",
+        "title": "Just Shipped 0.1.1",
+        "summary": "Changelog site, chat copy, more ticket sources and drafts for every audience.",
         "version": "0.1.1",
         "app": "Just Shipped",
-        "item1": "Static changelog site and What's new widget",
+        "item1": "Static changelog site and in-app What's new widget",
         "item2": "Roundups get render and picture backdrops",
         "item3": "Slack and Discord announcement copy",
         "variant": "list",
-        "emphasis": "bold"
+        "emphasis": "quiet"
       },
       "itemId": "item:pr:github:155"
     },
     {
       "template": "feature-card",
       "fields": {
-        "title": "Your changelog, now its own site",
-        "summary": "Build a static changelog with a feed and a What's new widget for your app.",
+        "title": "Publish a changelog site",
+        "summary": "Build a static changelog with a feed and an embeddable What's new widget.",
         "version": "0.1.1",
         "app": "Just Shipped",
         "variant": "poster",
@@ -46,14 +46,14 @@
     {
       "template": "feature-card",
       "fields": {
-        "title": "Versions for each audience",
-        "summary": "Get a support memo and developer notes, with breaking changes listed first.",
+        "title": "Announcements for Slack and Discord",
+        "summary": "Get ready-to-paste text. Nothing is posted for you.",
         "version": "0.1.1",
         "app": "Just Shipped",
-        "variant": "minimal",
-        "emphasis": "quiet"
+        "variant": "panel",
+        "emphasis": "bold"
       },
-      "itemId": "item:pr:github:149"
+      "itemId": "item:pr:github:159"
     }
   ]
 }
