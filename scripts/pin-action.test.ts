@@ -45,6 +45,15 @@ describe("pinText and the comments above a pinned line", () => {
     );
   });
 
+  it("drops them with Windows line endings too", () => {
+    const text = [
+      "      # The major tag follows releases. To pin, use a release's commit SHA instead.",
+      "      # nosemgrep: yaml.github-actions.security.github-actions-mutable-action-tag.github-actions-mutable-action-tag",
+      "      - uses: cwaits6/justshipped@main",
+    ].join("\r\n");
+    expect(pinText(text, "1.2.3", SHA)).toBe(`      - uses: cwaits6/justshipped@${SHA} # 1.2.3`);
+  });
+
   it("keeps other comments above the line", () => {
     const text = [
       "      # optional: runs after the release",

@@ -25,8 +25,8 @@ const USES =
  * to a commit they are wrong, so pinning drops them.
  */
 const MOVING_REF_COMMENTS = [
-  /^[ \t]*# The major tag follows releases\. To pin, use a release's commit SHA instead\.[ \t]*$/,
-  /^[ \t]*# nosemgrep: [^\n]*github-actions-mutable-action-tag[ \t]*$/,
+  /^[ \t]*# The major tag follows releases\. To pin, use a release's commit SHA instead\.[ \t]*\r?$/,
+  /^[ \t]*# nosemgrep: [^\n]*github-actions-mutable-action-tag[ \t]*\r?$/,
 ];
 
 const isMovingRefComment = (line: string) => MOVING_REF_COMMENTS.some((re) => re.test(line));
