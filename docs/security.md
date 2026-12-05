@@ -47,7 +47,7 @@ Change titles, bodies and paths, your voice settings, and the release tool's own
 
 With OpenAI, responses are requested with `store: false`. That does not turn off a provider's own abuse-monitoring logs, which can keep prompts for a time; check your provider's terms.
 
-The `claude-code` and `codex` providers run your installed CLI with its tools turned off, send the prompt on stdin, and do not pass API credential variables to it. `codex` also runs from a fresh private folder without your Codex config, and refuses any reply from a run in which a tool ran. Your ChatGPT login stays inside Codex, and an API key saved in Codex is not used. Codex still reads your own `~/.codex/AGENTS.md`, so keep instructions there that you are happy to have in release-writing prompts.
+The `claude-code` and `codex` providers run your installed CLI with its tools turned off, send the prompt on stdin, and do not pass API credential variables to it. `codex` also runs from a fresh private folder without your Codex config, and refuses any reply from a run in which a tool ran. It gets its own temporary Codex home (`CODEX_HOME`, readable only by you and removed after the run), so your own `~/.codex/AGENTS.md`, history, sessions and memories are not loaded. That home holds only a link to your `~/.codex/auth.json`: Just Shipped checks that the file exists but never reads, copies or logs it, and a login Codex refreshes during the run is written back to your file through the link. Your ChatGPT login stays inside Codex, and an API key saved in Codex is not used. A login kept only in your OS keyring is not supported.
 
 Just Shipped itself has no server, no accounts and no telemetry.
 
