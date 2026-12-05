@@ -201,5 +201,19 @@
   "fileHashes": {
     "changelog.md": "68b7f8f3b30538e1ea5157478d3482c0a8e50021c880a1b3d24f91d06831a756"
   },
-  "overrides": []
+  "overrides": [],
+  "claims": [
+    {
+      "file": "changelog.md",
+      "start": 106,
+      "end": 131,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "commit:1cf2135ee6299da074d77606c79d9eaa25460970"
+      ],
+      "text": "Load habit history faster",
+      "by": "rule"
+    }
+  ]
 }

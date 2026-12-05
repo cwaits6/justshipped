@@ -2320,3 +2320,49 @@ a.quiet:focus-visible {
   color: var(--pv-muted);
   font-size: var(--fs-xs);
 }
+
+/* ---------- Sentences to check ---------- */
+.claim-lines {
+  margin: 10px 0 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 10px;
+  font-size: var(--fs-sm);
+  line-height: 1.55;
+}
+
+.claim-wrap {
+  position: relative;
+}
+
+.claim {
+  text-decoration: underline wavy var(--look-text);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+  border-radius: 2px;
+  cursor: help;
+}
+
+.claim-tip {
+  display: none;
+  position: absolute;
+  left: 0;
+  top: calc(100% + 6px);
+  z-index: 5;
+  width: max-content;
+  max-width: 28ch;
+  padding: 6px 9px;
+  border-radius: var(--r);
+  background: var(--look-bg);
+  color: var(--look-text);
+  border: 1px solid var(--line-strong);
+  font-size: var(--fs-xs);
+  line-height: 1.4;
+  white-space: normal;
+}
+
+.claim:hover + .claim-tip,
+.claim:focus + .claim-tip {
+  display: block;
+}

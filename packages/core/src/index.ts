@@ -45,6 +45,17 @@ export {
 } from "./range";
 export * from "./roundup";
 export * from "./voice";
+export {
+  type ClaimContext,
+  claimContextOf,
+  claimFiles,
+  flaggedClaims,
+  mergeClaims,
+  refreshClaims,
+  ruleClaims,
+  type Sentence,
+  splitSentences,
+} from "./write/claims";
 export { voiceProfileSection } from "./write/prompts";
 export {
   MAX_REWRITES,

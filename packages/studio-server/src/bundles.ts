@@ -12,6 +12,7 @@ import {
   publishedText,
   readBundle,
   readPublished as readPublishedFile,
+  refreshClaims,
   safeJoin,
   writeBundle,
 } from "@justshipped/core";
@@ -269,7 +270,12 @@ export async function saveEdits(
     await writeFile(path, text);
   }
   const byModel = options.byModel === true ? Object.keys(edits) : [];
-  return writeBundle(dir, await detectEdits(dir, bundle, { before, byModel }), {});
+  const edited = await detectEdits(dir, bundle, { before, byModel });
+  // The sentences of each saved file are checked again, so the flags and their offsets match
+  // the new text; a model's verdict stays only on a sentence that is still there word for word.
+  const { claims: _old, ...rest } = edited;
+  const claims = refreshClaims(edited, edits);
+  return writeBundle(dir, claims === undefined ? rest : { ...rest, claims }, {});
 }
 
 /**

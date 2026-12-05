@@ -20,8 +20,8 @@
     "classify": "claude-haiku-5-5",
     "write": "claude-sonnet-5-5",
     "tokens": {
-      "input": 6323,
-      "output": 1835
+      "input": 7290,
+      "output": 2336
     }
   },
   "changes": [
@@ -425,5 +425,221 @@
     "images/streak-card-blog.png": "6f4d831ac6e150829b6f57265e3dd478d7b2643e2bf272eb2c0fb2c6d0ace36c",
     "images/streak-card-newsletter.png": "acd5b1e56fe1b52e555d3d6b7b9b922eb953b472e60d3a2da666c128292405c6"
   },
-  "overrides": []
+  "overrides": [],
+  "claims": [
+    {
+      "file": "changelog.md",
+      "start": 63,
+      "end": 76,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "commit:d845d6591fec1b24782df2ba099f51c657417a23"
+      ],
+      "text": "Streak levels",
+      "by": "model"
+    },
+    {
+      "file": "changelog.md",
+      "start": 117,
+      "end": 201,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "commit:d845d6591fec1b24782df2ba099f51c657417a23"
+      ],
+      "text": "Streak levels replace habit points, and the points you already earned became levels.",
+      "by": "model"
+    },
+    {
+      "file": "changelog.md",
+      "start": 204,
+      "end": 222,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "commit:597f7040f78996e36636411c0c6f0c5823da7e29"
+      ],
+      "text": "Notes on check-ins",
+      "by": "model"
+    },
+    {
+      "file": "email.md",
+      "start": 21,
+      "end": 35,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "commit:d845d6591fec1b24782df2ba099f51c657417a23"
+      ],
+      "text": "Streak levels.",
+      "by": "model"
+    },
+    {
+      "file": "email.md",
+      "start": 79,
+      "end": 98,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "commit:597f7040f78996e36636411c0c6f0c5823da7e29"
+      ],
+      "text": "Notes on check-ins.",
+      "by": "model"
+    },
+    {
+      "file": "post.md",
+      "start": 31,
+      "end": 72,
+      "status": "unsupported",
+      "reason": "No change says that showing up every day counts for more.",
+      "changeIds": [],
+      "text": "Showing up every day now counts for more.",
+      "by": "model"
+    },
+    {
+      "file": "post.md",
+      "start": 129,
+      "end": 233,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "commit:d845d6591fec1b24782df2ba099f51c657417a23"
+      ],
+      "text": "Streak levels replace habit points, and the points you already earned became levels, so nothing is lost.",
+      "by": "model"
+    },
+    {
+      "file": "social/bluesky.md",
+      "start": 22,
+      "end": 94,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "commit:d845d6591fec1b24782df2ba099f51c657417a23"
+      ],
+      "text": "Keep a habit going and it levels up: streak levels replace habit points.",
+      "by": "model"
+    },
+    {
+      "file": "social/instagram.md",
+      "start": 51,
+      "end": 127,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "commit:d845d6591fec1b24782df2ba099f51c657417a23"
+      ],
+      "text": "Streak levels replace habit points, and the points you earned became levels.",
+      "by": "model"
+    },
+    {
+      "file": "social/linkedin.md",
+      "start": 68,
+      "end": 119,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "commit:d845d6591fec1b24782df2ba099f51c657417a23"
+      ],
+      "text": "Streak levels: keep a habit going and it levels up.",
+      "by": "model"
+    },
+    {
+      "file": "social/linkedin.md",
+      "start": 120,
+      "end": 224,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "commit:d845d6591fec1b24782df2ba099f51c657417a23"
+      ],
+      "text": "Streak levels replace habit points, and the points you already earned became levels, so nothing is lost.",
+      "by": "model"
+    },
+    {
+      "file": "social/linkedin.md",
+      "start": 226,
+      "end": 315,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "commit:597f7040f78996e36636411c0c6f0c5823da7e29"
+      ],
+      "text": "Notes on check-ins: add a short note when you check in, so you remember how the day went.",
+      "by": "model"
+    },
+    {
+      "file": "social/mastodon.md",
+      "start": 22,
+      "end": 135,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "commit:d845d6591fec1b24782df2ba099f51c657417a23"
+      ],
+      "text": "Keep a habit going and it levels up: streak levels replace habit points, and the points you earned became levels.",
+      "by": "model"
+    },
+    {
+      "file": "social/producthunt.md",
+      "start": 0,
+      "end": 120,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "commit:d845d6591fec1b24782df2ba099f51c657417a23"
+      ],
+      "text": "Pebble 2.0.0 brings streak levels: keep a habit going and it levels up, and the points you already earned became levels.",
+      "by": "model"
+    },
+    {
+      "file": "store/app-store.txt",
+      "start": 0,
+      "end": 51,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "commit:d845d6591fec1b24782df2ba099f51c657417a23"
+      ],
+      "text": "Streak levels: keep a habit going and it levels up.",
+      "by": "model"
+    },
+    {
+      "file": "store/app-store.txt",
+      "start": 85,
+      "end": 140,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "commit:597f7040f78996e36636411c0c6f0c5823da7e29"
+      ],
+      "text": "Notes on check-ins: add a short note when you check in.",
+      "by": "model"
+    },
+    {
+      "file": "store/play.txt",
+      "start": 0,
+      "end": 51,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "commit:d845d6591fec1b24782df2ba099f51c657417a23"
+      ],
+      "text": "Streak levels: keep a habit going and it levels up.",
+      "by": "model"
+    },
+    {
+      "file": "store/play.txt",
+      "start": 52,
+      "end": 71,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "commit:597f7040f78996e36636411c0c6f0c5823da7e29"
+      ],
+      "text": "Notes on check-ins.",
+      "by": "model"
+    }
+  ]
 }

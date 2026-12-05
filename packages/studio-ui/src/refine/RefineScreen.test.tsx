@@ -13,12 +13,12 @@ vi.mock("../api.js");
 const onChanged = vi.fn();
 const announce = vi.fn();
 
-function renderRefine(pieceId: string, files = detail().files) {
+function renderRefine(pieceId: string, files = detail().files, release = detail().release) {
   return render(
     <RefineScreen
       version="1.4.0"
       pieceId={pieceId}
-      release={detail().release}
+      release={release}
       files={files}
       edited={new Set()}
       stale={false}
@@ -85,6 +85,47 @@ test("text over the platform's limit is marked and counted", async () => {
   expect(screen.getByRole("textbox", { name: "X post text" }).getAttribute("aria-invalid")).toBe(
     "true",
   );
+});
+
+test("underlines a sentence no change backs, with its reason on hover and keyboard focus", async () => {
+  const user = userEvent.setup();
+  const text = "Pebble 1.4.0 is out: rest days keep your streak alive.";
+  const reason = "<b>No change</b> says streaks stay alive.";
+  const release = {
+    ...detail().release,
+    claims: [
+      {
+        file: "en/social/x.md",
+        start: 0,
+        end: text.length,
+        status: "unsupported" as const,
+        reason,
+        changeIds: [],
+        text,
+        by: "model" as const,
+      },
+    ],
+  };
+  renderRefine("social-x", detail().files, release);
+  expect(screen.getByText("Needs a look")).toBeTruthy();
+  const panel = within(screen.getByRole("region", { name: "Sentences to check" }));
+  const sentence = panel.getByText(text);
+  expect(sentence.className).toBe("claim");
+  const tip = document.getElementById(sentence.getAttribute("aria-describedby") ?? "");
+  expect(tip?.getAttribute("role")).toBe("tooltip");
+  // The model's reason is shown as text, never as markup.
+  expect(tip?.textContent).toBe(reason);
+  expect(tip?.querySelector("b")).toBeNull();
+  await user.tab();
+  while (document.activeElement !== sentence && document.activeElement !== document.body) {
+    await user.tab();
+  }
+  // Reachable by keyboard; the tooltip shows on :hover and :focus (app.css).
+  expect(document.activeElement).toBe(sentence);
+  // A sentence that is gone from the text is not shown.
+  cleanup();
+  renderRefine("social-x", { ...detail().files, "en/social/x.md": "Something else." }, release);
+  expect(screen.queryByRole("region", { name: "Sentences to check" })).toBeNull();
 });
 
 test("rewrites through the regenerate request, with presets and the person's own words", async () => {

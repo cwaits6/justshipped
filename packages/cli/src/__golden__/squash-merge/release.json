@@ -155,5 +155,31 @@
   "fileHashes": {
     "changelog.md": "08d5b3323cca4655d5dfb3cc5f261c9c71c94432d4a642d901ef29c7985329bc"
   },
-  "overrides": []
+  "overrides": [],
+  "claims": [
+    {
+      "file": "changelog.md",
+      "start": 63,
+      "end": 89,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "commit:f9c2b2e1d66fbb62541ef8c463085a6c0acd2151"
+      ],
+      "text": "Add streak reminders (#12)",
+      "by": "rule"
+    },
+    {
+      "file": "changelog.md",
+      "start": 103,
+      "end": 146,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "commit:888bea6bd8f8e53313236e908d9e8500918caff2"
+      ],
+      "text": "Stop duplicate reminder notifications (#13)",
+      "by": "rule"
+    }
+  ]
 }

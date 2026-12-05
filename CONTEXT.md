@@ -11,6 +11,7 @@ The vocabulary used across code, docs, and issues. Use these words; avoid the al
 - **Generic line**: the single catch-all sentence, such as "Bug fixes and performance improvements."
 - **Security line**: the fixed line that security-related changes are always folded into. Their details never reach the writing model.
 - **Embargoed**: a change excluded from all output until its embargo label is removed.
+- **Claim**: the verdict on one written sentence: backed by a change (supported) or not (unsupported). An unsupported sentence is **flagged** for a person to check; nothing is blocked.
 - **Decided by**: what settled a change's classification: `human`, `label`, `rule`, or `ai`. Every decision carries a one-sentence reason.
 
 ## Bundle
