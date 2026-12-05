@@ -20,8 +20,28 @@ const ROOT = fileURLToPath(new URL("..", import.meta.url));
 const USES =
   /(uses:[ \t]*(?:https:\/\/github\.com\/)?cwaits6\/justshipped)@[^\s#`]+(?:[ \t]+#[^\n]*)?/g;
 
+/**
+ * Comment lines that only fit a moving `@main` reference: once the line under them is pinned
+ * to a commit they are wrong, so pinning drops them.
+ */
+const MOVING_REF_COMMENTS = [
+  /^[ \t]*# The major tag follows releases\. To pin, use a release's commit SHA instead\.[ \t]*\r?$/,
+  /^[ \t]*# nosemgrep: [^\n]*github-actions-mutable-action-tag[ \t]*\r?$/,
+];
+
+const isMovingRefComment = (line: string) => MOVING_REF_COMMENTS.some((re) => re.test(line));
+
 export function pinText(text: string, version: string, sha: string): string {
-  return text.replace(USES, (_match, uses: string) => `${uses}@${sha} # ${version}`);
+  const pinned = text.replace(USES, (_match, uses: string) => `${uses}@${sha} # ${version}`);
+  const lines = pinned.split("\n");
+  const kept: string[] = [];
+  for (const line of lines) {
+    if (/^[ \t]*(?:- )?uses:[ \t]*(?:https:\/\/github\.com\/)?cwaits6\/justshipped@/.test(line)) {
+      while (kept.length > 0 && isMovingRefComment(kept[kept.length - 1] ?? "")) kept.pop();
+    }
+    kept.push(line);
+  }
+  return kept.join("\n");
 }
 
 export function pinnedFiles(root = ROOT): string[] {

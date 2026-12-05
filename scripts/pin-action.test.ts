@@ -32,6 +32,42 @@ describe("pinText", () => {
   });
 });
 
+describe("pinText and the comments above a pinned line", () => {
+  it("drops the comments that only fit a moving reference", () => {
+    const text = [
+      "      # The major tag follows releases. To pin, use a release's commit SHA instead.",
+      "      # nosemgrep: yaml.github-actions.security.github-actions-mutable-action-tag.github-actions-mutable-action-tag",
+      "      - uses: cwaits6/justshipped@main # pinned to a release commit by each release",
+      "        with:",
+    ].join("\n");
+    expect(pinText(text, "1.2.3", SHA)).toBe(
+      [`      - uses: cwaits6/justshipped@${SHA} # 1.2.3`, "        with:"].join("\n"),
+    );
+  });
+
+  it("drops them with Windows line endings too", () => {
+    const text = [
+      "      # The major tag follows releases. To pin, use a release's commit SHA instead.",
+      "      # nosemgrep: yaml.github-actions.security.github-actions-mutable-action-tag.github-actions-mutable-action-tag",
+      "      - uses: cwaits6/justshipped@main",
+    ].join("\r\n");
+    expect(pinText(text, "1.2.3", SHA)).toBe(`      - uses: cwaits6/justshipped@${SHA} # 1.2.3`);
+  });
+
+  it("keeps other comments above the line", () => {
+    const text = [
+      "      # optional: runs after the release",
+      "      - uses: cwaits6/justshipped@main",
+    ].join("\n");
+    expect(pinText(text, "1.2.3", SHA)).toBe(
+      [
+        "      # optional: runs after the release",
+        `      - uses: cwaits6/justshipped@${SHA} # 1.2.3`,
+      ].join("\n"),
+    );
+  });
+});
+
 describe("pinText outside uses lines", () => {
   it("leaves prose and inline code that mention the action alone", () => {
     const text = "rewrites every `cwaits6/justshipped@...` in the docs # see below";
