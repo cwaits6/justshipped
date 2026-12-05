@@ -8,6 +8,7 @@ import {
   ModelError,
   ModelOutputError,
   ReleaseRangeError,
+  RoundupError,
   SourceError,
   withPublicBundle,
   zipBundle,
@@ -36,6 +37,15 @@ import { OverridePatch, patchOverrides } from "./overrides";
 import { ImagePreviewRequest, previewImage } from "./preview";
 import { RegenerateRequest, regenerate } from "./regenerate";
 import { renderImages } from "./render";
+import {
+  listRoundups,
+  locateRoundup,
+  planRoundupTarget,
+  publishRoundupTarget,
+  regenerateRoundup,
+  renderRoundupImages,
+  saveRoundupEdits,
+} from "./roundups";
 import { crossSiteGuard, hostGuard, isLoopbackHost, passwordGuard } from "./security";
 import { contentType, serveAsset } from "./static";
 import { createStudio, type StudioOptions } from "./studio";
@@ -108,6 +118,26 @@ function filePath(c: Context): string {
   return decoded.join("/");
 }
 
+/** One file of a bundle or roundup folder, checked for links and for text shaped like a secret. */
+async function serveFile(dir: string, rel: string): Promise<Response> {
+  const file = await bundleFile(dir, rel);
+  if (!file.exists) throw new HttpError(404, "The bundle has no file at that path.");
+  const bytes = await readFile(file.path);
+  if (bytesHoldSecret(bytes)) {
+    throw new HttpError(409, "That file holds text shaped like a secret, so it is not shown.");
+  }
+  return new Response(new Uint8Array(bytes), {
+    status: 200,
+    headers: {
+      "content-type": contentType(rel),
+      "x-content-type-options": "nosniff",
+      // A bundle file can hold collected text; it is shown as a file, never run as a page.
+      "content-security-policy": "default-src 'none'; sandbox",
+      "cache-control": "no-store",
+    },
+  });
+}
+
 /**
  * The studio's HTTP app: the API under `/api`, and the UI's files everywhere else. Every route
  * reads and writes the bundle folder through the core, so what the studio saves is what
@@ -148,6 +178,7 @@ export function createStudioApp(options: StudioOptions): Hono {
         .map((issue) => `${issue.path.join(".") || "(body)"}: ${issue.message}`);
       return c.json({ error: `The request is not valid: ${problems.join("; ")}` }, 400);
     }
+    if (error instanceof RoundupError) return c.json({ error: error.message }, 409);
     if (error instanceof ConfigError || error instanceof ReleaseRangeError) {
       return c.json({ error: error.message }, 400);
     }
@@ -199,19 +230,7 @@ export function createStudioApp(options: StudioOptions): Hono {
   app.get("/api/bundles/:version/files/*", async (c) => {
     const rel = filePath(c);
     const { dir } = await bundleOf(c);
-    const file = await bundleFile(dir, rel);
-    if (!file.exists) throw new HttpError(404, "The bundle has no file at that path.");
-    const bytes = await readFile(file.path);
-    if (bytesHoldSecret(bytes)) {
-      throw new HttpError(409, "That file holds text shaped like a secret, so it is not shown.");
-    }
-    return c.body(new Uint8Array(bytes), 200, {
-      "content-type": contentType(rel),
-      "x-content-type-options": "nosniff",
-      // A bundle file can hold collected text; it is shown as a file, never run as a page.
-      "content-security-policy": "default-src 'none'; sandbox",
-      "cache-control": "no-store",
-    });
+    return serveFile(dir, rel);
   });
 
   app.post("/api/bundles/:version/regenerate", async (c) => {
@@ -302,6 +321,95 @@ export function createStudioApp(options: StudioOptions): Hono {
       return { bundle: located.bundle, bytes: await withPublicBundle(located.dir, zipBundle) };
     });
     const name = `${bundleFolderName(bundle.app)}-${bundleFolderName(bundle.version)}.zip`;
+    return c.body(new Uint8Array(bytes), 200, {
+      "content-type": "application/zip",
+      "content-disposition": `attachment; filename="${name}"`,
+      "cache-control": "no-store",
+    });
+  });
+
+  // Roundups, beside the releases: the same file routes and checks, through the core's
+  // roundup paths for writing again and sharing.
+  const roundupOf = (c: Context) => locateRoundup(studio, c.req.param("name") ?? "");
+
+  app.get("/api/roundups", async (c) => c.json(await listRoundups(studio)));
+
+  app.get("/api/roundups/:name", async (c) => {
+    const { dir, roundup } = await roundupOf(c);
+    if (holdsSecret(JSON.stringify(roundup))) {
+      throw new HttpError(
+        409,
+        "This roundup's roundup.json holds text shaped like a secret, so it is not shown. Remove it from the file.",
+      );
+    }
+    return c.json({ roundup, files: await textFiles(dir) });
+  });
+
+  app.put("/api/roundups/:name/files/*", async (c) => {
+    const rel = filePath(c);
+    const text = await c.req.text();
+    await studio.exclusive(async () => {
+      const { dir, roundup } = await roundupOf(c);
+      await saveRoundupEdits(dir, roundup, { [generatedKey(roundup, rel)]: text });
+    });
+    return c.body(null, 204);
+  });
+
+  app.get("/api/roundups/:name/files/*", async (c) => {
+    const rel = filePath(c);
+    const { dir } = await roundupOf(c);
+    return serveFile(dir, rel);
+  });
+
+  app.post("/api/roundups/:name/regenerate", async (c) => {
+    const request = RegenerateRequest.parse(await jsonBody(c));
+    await studio.exclusive(async () => regenerateRoundup(studio, await roundupOf(c), request));
+    return c.body(null, 204);
+  });
+
+  app.post("/api/roundups/:name/render", async (c) => {
+    const text = await c.req.text();
+    const { images } = RenderRequest.parse(text.trim() === "" ? {} : parseJson(text));
+    await studio.exclusive(async () => renderRoundupImages(studio, await roundupOf(c), images));
+    return c.body(null, 204);
+  });
+
+  app.post("/api/roundups/:name/images/preview", async (c) => {
+    const request = ImagePreviewRequest.parse(await jsonBody(c));
+    return c.json(await previewImage(studio, await roundupOf(c), request), 200, {
+      "cache-control": "no-store",
+    });
+  });
+
+  // A roundup's images have no picture behind their words yet, so none is offered.
+  app.get("/api/roundups/:name/images/backdrop", async (c) => {
+    const { image } = BackdropRequest.parse({ image: c.req.query("image") });
+    const status = await backdropStatus(studio, await roundupOf(c), image);
+    return c.json({ ...status, model: false }, 200, { "cache-control": "no-store" });
+  });
+
+  app.post("/api/roundups/:name/images/backdrop", () => {
+    throw new HttpError(409, "Pictures behind the words are not made for roundups yet.");
+  });
+
+  app.get("/api/roundups/:name/targets/:id/plan", async (c) =>
+    c.json(await planRoundupTarget(studio, await roundupOf(c), c.req.param("id"))),
+  );
+
+  app.post("/api/roundups/:name/targets/:id/publish", async (c) =>
+    c.json(
+      await studio.exclusive(async () =>
+        publishRoundupTarget(studio, await roundupOf(c), c.req.param("id")),
+      ),
+    ),
+  );
+
+  app.get("/api/roundups/:name/zip", async (c) => {
+    const { roundup, bytes } = await studio.exclusive(async () => {
+      const located = await roundupOf(c);
+      return { roundup: located.roundup, bytes: await zipBundle(located.dir) };
+    });
+    const name = `${bundleFolderName(roundup.app)}-roundup-${roundup.name}.zip`;
     return c.body(new Uint8Array(bytes), 200, {
       "content-type": "application/zip",
       "content-disposition": `attachment; filename="${name}"`,

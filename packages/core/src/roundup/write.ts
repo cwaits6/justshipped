@@ -59,6 +59,11 @@ export interface RoundupWriteResult {
   items: RoundupItem[];
   /** Bundle path -> text. */
   texts: Record<string, string>;
+  /**
+   * True when any text was made by rules instead of the model: no model, no candidate, a
+   * failed call, or a piece the model left empty. A caller that asked the model can tell from it.
+   */
+  byRules: boolean;
   warnings: string[];
 }
 
@@ -131,6 +136,7 @@ export async function writeRoundup(input: RoundupWriteInput): Promise<RoundupWri
   const rulesOnly = (): RoundupWriteResult => ({
     items: byRules,
     texts: Object.fromEntries(pieces.map((piece) => [pathOf(piece), byRule(piece, byRules)])),
+    byRules: true,
     warnings,
   });
   const byRule = (piece: Piece, items: readonly RoundupItem[]): string => {
@@ -220,12 +226,14 @@ export async function writeRoundup(input: RoundupWriteInput): Promise<RoundupWri
     return reply.social.find((post) => post.channel === piece.channel)?.text.trim() ?? "";
   };
   let failed = false;
+  let anyByRule = false;
   const texts: Record<string, string> = {};
   for (const piece of pieces) {
     const path = pathOf(piece);
     const limit = limitOf(piece);
     let text = replyText(piece);
     if (text === "" || failed) {
+      anyByRule = true;
       if (text === "" && !failed)
         warnings.push(`${path} was not written by the model, so it was made by rules.`);
       texts[path] = byRule(piece, items);
@@ -253,6 +261,7 @@ export async function writeRoundup(input: RoundupWriteInput): Promise<RoundupWri
       violations = checkText(text, rulesFor(limit));
     }
     if (failed) {
+      anyByRule = true;
       texts[path] = byRule(piece, items);
       continue;
     }
@@ -263,7 +272,7 @@ export async function writeRoundup(input: RoundupWriteInput): Promise<RoundupWri
     }
     texts[path] = text;
   }
-  return { items, texts, warnings };
+  return { items, texts, byRules: anyByRule, warnings };
 }
 
 function roundupPrompt(

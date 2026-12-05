@@ -21,6 +21,8 @@ import { HttpError } from "./errors";
 import type { Studio } from "./studio";
 
 const RELEASE_JSON = "release.json";
+/** A roundup folder's manifest: left out of its text files, as `release.json` is. */
+const ROUNDUP_JSON = "roundup.json";
 
 export { PUBLISHED_JSON };
 /** Larger text files are left out of the detail response and refused as an edit. */
@@ -74,7 +76,7 @@ export async function locateBundle(
  * Refuses a bundle folder reached through a symlink below the repository directory (the
  * bundle root or the version folder): it would carry reads and writes outside the bundles.
  */
-async function refuseLinkedBundle(cwd: string, dir: string): Promise<void> {
+export async function refuseLinkedBundle(cwd: string, dir: string): Promise<void> {
   const below = relative(cwd, dir);
   const inside = below !== ".." && !below.startsWith(`..${sep}`) && !isAbsolute(below);
   // A bundle root outside the repository is the person's own choice; its version folder is still checked.
@@ -157,8 +159,9 @@ export function bytesHoldSecret(bytes: Uint8Array): boolean {
 export async function textFiles(dir: string): Promise<Record<string, string>> {
   const files = new Map<string, string>();
   await walk(dir, "", async (key, path) => {
-    if (key === RELEASE_JSON || key === PUBLISHED_JSON || key.startsWith(`.${RELEASE_JSON}.`)) {
-      return;
+    if (key === PUBLISHED_JSON) return;
+    for (const manifest of [RELEASE_JSON, ROUNDUP_JSON]) {
+      if (key === manifest || key.startsWith(`.${manifest}.`)) return;
     }
     if ((await lstat(path)).size > MAX_TEXT_BYTES) return;
     const bytes = await readFile(path);
@@ -224,7 +227,7 @@ export async function bundleFile(
 }
 
 /** The key of `fileHashes` a URL path names, or a 404: only generated files can be edited. */
-export function generatedKey(bundle: ReleaseBundle, rel: string): string {
+export function generatedKey(bundle: Pick<ReleaseBundle, "fileHashes">, rel: string): string {
   if (!Object.hasOwn(bundle.fileHashes, rel)) {
     throw new HttpError(404, "The bundle has no generated file at that path.");
   }
@@ -242,6 +245,25 @@ export async function saveEdits(
   edits: Readonly<Record<string, string>>,
   options: { byModel?: boolean } = {},
 ): Promise<ReleaseBundle> {
+  const edited = await writeEdits(dir, bundle, edits, options);
+  // The sentences of each saved file are checked again, so the flags and their offsets match
+  // the new text; a model's verdict stays only on a sentence that is still there word for word.
+  const { claims: _old, ...rest } = edited;
+  const claims = refreshClaims(edited, edits);
+  return writeBundle(dir, claims === undefined ? rest : { ...rest, claims }, {});
+}
+
+/**
+ * Writes text for generated files and returns the manifest with the edits found as text
+ * overrides, as any editor's edit is found. Shared by a release bundle and a roundup; the
+ * caller writes its own manifest.
+ */
+export async function writeEdits<B extends Pick<ReleaseBundle, "fileHashes" | "overrides">>(
+  dir: string,
+  bundle: B,
+  edits: Readonly<Record<string, string>>,
+  options: { byModel?: boolean } = {},
+): Promise<B> {
   const planned: { path: string; text: string }[] = [];
   // What each file held while it still matched its generated hash: the text the edit replaces,
   // kept so the owner's voice can be learned from the pair. A model's rewrite keeps none.
@@ -270,12 +292,7 @@ export async function saveEdits(
     await writeFile(path, text);
   }
   const byModel = options.byModel === true ? Object.keys(edits) : [];
-  const edited = await detectEdits(dir, bundle, { before, byModel });
-  // The sentences of each saved file are checked again, so the flags and their offsets match
-  // the new text; a model's verdict stays only on a sentence that is still there word for word.
-  const { claims: _old, ...rest } = edited;
-  const claims = refreshClaims(edited, edits);
-  return writeBundle(dir, claims === undefined ? rest : { ...rest, claims }, {});
+  return detectEdits(dir, bundle, { before, byModel });
 }
 
 /**
