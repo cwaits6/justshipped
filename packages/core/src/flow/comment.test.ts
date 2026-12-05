@@ -153,7 +153,7 @@ describe("renderPreviewComment", () => {
     );
     const line = flagged.split("\n").find((entry) => entry.startsWith("- social/bluesky.txt"));
     expect(line).toBe(
-      "- social/bluesky.txt: “Streaks are \\[twice\\]\\(https://evil.example\\) as \\*fun\\* &lt;b&gt;now&lt;/b&gt; @​pebble-admin.” (Nothing says \\*\\*twice\\*\\* \\| 'code'.)",
+      "- social/bluesky.txt: “Streaks are \\[twice\\]\\(https://evil.example\\) as \\*fun\\* &lt;b&gt;now&lt;/b&gt; @\u200Bpebble-admin.” (Nothing says \\*\\*twice\\*\\* \\| 'code'.)",
     );
     expect(flagged).not.toContain("Backed.");
     expect(renderPreviewComment(bundle, options)).not.toContain("Sentences to check");

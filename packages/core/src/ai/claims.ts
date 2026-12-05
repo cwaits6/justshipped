@@ -55,7 +55,7 @@ function systemPrompt(): string {
 /** One line, first sentence only, no control characters, never empty or shaped like a credential. */
 function cleanReason(reason: string): string {
   const line = reason
-    .replace(/[\p{Cc}‪-‮⁦-⁩]/gu, " ")
+    .replace(/[\p{Cc}\u202A-\u202E\u2066-\u2069]/gu, " ")
     .replace(/\s+/g, " ")
     .trim();
   const sentence = (/^.*?[.!?](?=\s|$)/.exec(line)?.[0] ?? line).slice(0, MAX_REASON).trim();

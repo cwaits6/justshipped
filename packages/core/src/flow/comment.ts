@@ -252,6 +252,6 @@ function neutralise(value: string): string {
       // Raw HTML blocks that run to their closing tag would swallow the rest of the comment.
       .replace(/<(\/?)(details|summary|pre|script|style|textarea)/gi, "&lt;$1$2")
       // A zero-width space keeps `@name` from notifying anyone.
-      .replace(/@(?=[A-Za-z0-9])/g, "@​")
+      .replace(/@(?=[A-Za-z0-9])/g, "@\u200B")
   );
 }
