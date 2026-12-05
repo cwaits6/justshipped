@@ -180,7 +180,10 @@ export async function previewImage(
     settings,
     plain,
     picture,
-    await fileStamps(studio, template),
+    await brandFileStamps(
+      studio,
+      /[\\/]/.test(template) || /\.(?:[jt]sx|json)$/i.test(template) ? [template] : [],
+    ),
   ]);
   const known = cache.get(key);
   if (known !== undefined) {
@@ -205,11 +208,14 @@ export async function previewImage(
   return preview;
 }
 
-/** The size and change time of the files a preview reads: a template file, the logo, fonts. */
-async function fileStamps(studio: Studio, template: string): Promise<string[]> {
+/**
+ * The size and change time of the files a preview reads: the brand's logo and fonts, and the
+ * repo-relative `files` given (a template file, a template's background pictures).
+ */
+export async function brandFileStamps(studio: Studio, files: readonly string[]): Promise<string[]> {
   const { brand } = studio.config;
   const paths = [
-    ...(/[\\/]/.test(template) || /\.(?:[jt]sx|json)$/i.test(template) ? [template] : []),
+    ...files,
     ...(brand.logo === undefined ? [] : [brand.logo]),
     ...[brand.fonts?.heading?.file, brand.fonts?.body?.file].filter(
       (file): file is string => file !== undefined,

@@ -27,7 +27,7 @@ import { z } from "zod";
 import { bundleFile, holdsSecret, listBundles, locateBundle } from "./bundles";
 import { configFile, patchConfig } from "./config";
 import { HttpError } from "./errors";
-import { drawing, type ImagePreview, recall, remember, Sidecar } from "./preview";
+import { brandFileStamps, drawing, type ImagePreview, recall, remember, Sidecar } from "./preview";
 import type { Studio } from "./studio";
 
 /** The folder, relative to the repository, the studio saves templates in. */
@@ -383,6 +383,11 @@ export async function previewTemplate(
   };
   const withBrand = renderer.settings.safeParse({ brand: studio.config.brand });
   const settings = withBrand.success ? withBrand.data : renderer.settings.parse({});
+  // The files the drawing reads are part of the key as they are now (size and change time): a
+  // replaced logo, font, background picture or release picture draws anew.
+  const pictures = Object.values(request.spec.layouts).flatMap((layout) =>
+    layout.background.type === "image" ? [layout.background.path] : [],
+  );
   const key = JSON.stringify([
     "template",
     studio.cwd,
@@ -390,6 +395,10 @@ export async function previewTemplate(
     settings,
     plain,
     sample.backdrop,
+    await brandFileStamps(studio, [
+      ...new Set(pictures),
+      ...(sample.backdrop === undefined ? [] : [join(sample.backdrop.dir, sample.backdrop.path)]),
+    ]),
   ]);
   const known = recall(key);
   if (known !== undefined) return known;

@@ -154,6 +154,31 @@ describe("image templates", () => {
     expect(jobs).toHaveLength(1);
   });
 
+  it("draws the preview anew when its background picture or the brand's logo is replaced", async () => {
+    const { app, cwd, jobs } = await open({ brand: { logo: "brand/logo.png" } });
+    await mkdir(join(cwd, "brand"));
+    await writeFile(join(cwd, "brand", "bg.png"), "first picture");
+    await writeFile(join(cwd, "brand", "logo.png"), "first logo");
+    const spec = edited();
+    spec.layouts.square.background = {
+      type: "image",
+      path: "brand/bg.png",
+      color: "ink",
+      veil: 0.5,
+    };
+    const preview = () =>
+      app.request("/api/templates/preview", json("POST", { spec, width: 1080, height: 1080 }));
+    expect((await preview()).status).toBe(200);
+    expect((await preview()).status).toBe(200);
+    expect(jobs).toHaveLength(1);
+    await writeFile(join(cwd, "brand", "bg.png"), "a replaced, longer picture");
+    expect((await preview()).status).toBe(200);
+    expect(jobs).toHaveLength(2);
+    await writeFile(join(cwd, "brand", "logo.png"), "a replaced, longer logo");
+    expect((await preview()).status).toBe(200);
+    expect(jobs).toHaveLength(3);
+  });
+
   it("refuses a template with an outside URL, a path out of the repo, code or a raw color", async () => {
     const { app, jobs } = await open();
     const bad = (patch: (spec: TemplateSpec) => unknown) => {
