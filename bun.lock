@@ -40,6 +40,7 @@
         "@justshipped/plugin-target-github-release": "workspace:*",
         "@justshipped/plugin-target-gitlab-release": "workspace:*",
         "@justshipped/plugin-target-mixpost": "workspace:*",
+        "@justshipped/plugin-target-play": "workspace:*",
         "@justshipped/plugin-target-postiz": "workspace:*",
         "@justshipped/plugin-target-publer": "workspace:*",
         "@justshipped/plugin-target-pull-request": "workspace:*",
@@ -299,6 +300,15 @@
         "zod": "4.6.7",
       },
     },
+    "plugins/target-play": {
+      "name": "@justshipped/plugin-target-play",
+      "version": "0.0.0",
+      "dependencies": {
+        "@justshipped/core": "workspace:*",
+        "@justshipped/sdk": "workspace:*",
+        "zod": "4.6.7",
+      },
+    },
     "plugins/target-postiz": {
       "name": "@justshipped/plugin-target-postiz",
       "version": "0.0.0",
@@ -440,6 +450,8 @@
     "@justshipped/plugin-target-gitlab-release": ["@justshipped/plugin-target-gitlab-release@workspace:plugins/target-gitlab-release"],
 
     "@justshipped/plugin-target-mixpost": ["@justshipped/plugin-target-mixpost@workspace:plugins/target-mixpost"],
+
+    "@justshipped/plugin-target-play": ["@justshipped/plugin-target-play@workspace:plugins/target-play"],
 
     "@justshipped/plugin-target-postiz": ["@justshipped/plugin-target-postiz@workspace:plugins/target-postiz"],
 

@@ -32,7 +32,7 @@ A person reviews everything before it goes public. A scheduler target (Buffer, M
 
 A shared contract test discovers every scheduler plugin in the repository and fails if any request one sends could publish or schedule. A new scheduler is under that test without being added to a list.
 
-The [`app-store`](#app-store) target is held to the same rule: it only sets text on a version nobody has submitted yet. Its own contract test fails on any request to a submission, review or release endpoint, and on any write but the What's New text.
+The [`app-store`](#app-store) and [`play`](#play) targets are held to the same rule: they only set text on a version or release nobody has submitted or rolled out yet. Their own contract test fails on any request to a submission, review or release endpoint, and on any write but that text. For Play it also fails on any change to a release's status, rollout fraction or version codes, on a new or dropped release, on another track, and on a commit that could send changes for review.
 
 ## Re-runs
 
@@ -205,6 +205,36 @@ targets:
   - plugin: app-store
     app_id: "1234567890"
     locale: en-US
+```
+
+## `play`
+
+Puts the bundle's Google Play text (`store/play.txt`) into Google Play Console as the release notes of a **draft** release on a track. A person rolls the release out in Play Console; this target never does.
+
+Each run opens an edit, reads the track, and picks the draft release: the one whose version codes include `version_code`, or, with no `version_code`, the draft with the highest version code. It sets that release's notes for `language` and sends the track back exactly as it was read otherwise: every other field, release and language is kept, and the target checks that before it sends. Then it commits the edit with `changesNotSentForReview=true`, so nothing is sent for review. When the notes there already match, nothing is written and the edit is deleted, so a re-run changes nothing.
+
+It never creates a release, changes a status, a rollout fraction (`userFraction`) or version codes, or touches a release that is `inProgress`, `halted` or `completed`, another track, the store listing, or a build. When the track has no draft release, or `version_code` names a release that is not a draft, `--plan` says so and `publish` stops with that message: create the draft release in Play Console first. The edit is deleted whenever the run stops or fails, so none is left open. `--plan` opens an edit only to read the track, and deletes it.
+
+| Setting | Default | What |
+| --- | --- | --- |
+| `package_name` | (required) | The app's package name, such as `com.example.pebble` |
+| `track` | `production` | The track: `production`, `beta`, `alpha`, `internal`, or a custom track's name |
+| `language` | `en-US` | The Play language the notes are written to |
+| `version_code` | | The version code of the draft release to edit. Unset: the newest draft on the track |
+| `service_account_env` | `PLAY_SERVICE_ACCOUNT_JSON` | Env var holding the contents of a service account's JSON key file |
+
+Make a service account in Google Cloud, create a JSON key for it, and invite its email in Play Console (Users and permissions) with permission to manage releases for the app. Each run signs a short-lived assertion (RS256, 10 minutes) with the key and trades it at Google's OAuth endpoint for an access token scoped to the Android Publisher API. The key file, the assertion and the token are never logged, written, or put in an error. Requests go only to `https://oauth2.googleapis.com/token` and `https://androidpublisher.googleapis.com`, with redirects refused; the key file's own `token_uri` is not used.
+
+The text is the bundle's one Play text, written to one language. Text per language comes with localized bundles: until then, set `language` to the language the bundle is written in. Play takes at most 500 characters per language, the limit the store output is written within.
+
+This target was built against Google's published Android Publisher API reference and recorded responses. It has not yet been run against the live Google Play Developer API.
+
+```yaml
+targets:
+  - plugin: play
+    package_name: com.example.pebble
+    track: production
+    language: en-US
 ```
 
 ## Schedulers
