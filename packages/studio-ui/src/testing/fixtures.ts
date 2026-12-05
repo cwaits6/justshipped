@@ -1,7 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 // Test data for the invented app Pebble, a habit tracker.
-import { type Change, Config, type ReleaseBundle } from "@justshipped/sdk";
-import type { BundleDetail, BundleSummary, PluginInfo } from "../api.js";
+import { type Change, Config, type ReleaseBundle, type RoundupBundle } from "@justshipped/sdk";
+import type {
+  BundleDetail,
+  BundleSummary,
+  PluginInfo,
+  RoundupDetail,
+  RoundupSummary,
+} from "../api.js";
 
 type ChangeParts = Partial<Omit<Change, "classification">> & {
   classification?: Partial<Change["classification"]>;
@@ -144,6 +150,85 @@ export const SUMMARIES: BundleSummary[] = [
     version: "1.3.0",
     date: "2026-10-12",
     counts: { changes: 9, items: 4, public: 6, folded: 2 },
+    published: true,
+  },
+];
+
+/** Pebble's November roundup, made from two releases. */
+export function roundup(): RoundupBundle {
+  return {
+    schemaVersion: 1,
+    app: "Pebble",
+    name: "2026-11",
+    period: "November 2026",
+    range: { from: "2026-11-01", to: "2026-11-30" },
+    languages: ["en"],
+    generatedAt: "2026-12-01T09:00:00.000Z",
+    generator: { name: "justshipped", version: "0.1.0" },
+    sources: [
+      { version: "1.3.1", generatedAt: "2026-11-10T12:00:00.000Z", releaseHash: "a".repeat(64) },
+      { version: "1.4.0", generatedAt: "2026-11-30T12:00:00.000Z", releaseHash: "b".repeat(64) },
+    ],
+    items: [
+      {
+        id: "1.4.0/item-1",
+        version: "1.4.0",
+        itemId: "item-1",
+        title: "Rest days",
+        summary: "Take a day off and keep your streak.",
+        kind: "new",
+        importance: 4,
+      },
+      {
+        id: "1.3.1/item-2",
+        version: "1.3.1",
+        itemId: "item-2",
+        title: "Faster sync",
+        summary: "Your habits sync in a blink.",
+        kind: "improved",
+        importance: 3,
+      },
+    ],
+    model: null,
+    outputs: {
+      post: { path: "post.md" },
+      social: [{ channel: "bluesky", path: "social/bluesky.md", images: [] }],
+      images: [],
+      email: { path: "email.md" },
+    },
+    fileHashes: {},
+    overrides: [],
+  };
+}
+
+export function roundupDetail(): RoundupDetail {
+  return {
+    roundup: roundup(),
+    files: {
+      "post.md": "# What's new in Pebble: November 2026\n\n## Rest days\n\nKeep your streak.\n",
+      "social/bluesky.md": "What's new in Pebble, November 2026: Rest days, Faster sync.",
+      "email.md": "## What's new in Pebble: November 2026\n\n- **Rest days.**\n",
+    },
+  };
+}
+
+export const ROUNDUPS: RoundupSummary[] = [
+  {
+    name: "2026-11",
+    period: "November 2026",
+    range: { from: "2026-11-01", to: "2026-11-30" },
+    date: "2026-12-01",
+    releases: 2,
+    items: 2,
+    published: false,
+  },
+  {
+    name: "2026-q3",
+    period: "Q3 2026",
+    range: { from: "2026-07-01", to: "2026-09-30" },
+    date: "2026-10-01",
+    releases: 5,
+    items: 8,
     published: true,
   },
 ];

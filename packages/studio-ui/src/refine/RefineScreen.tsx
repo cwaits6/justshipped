@@ -18,6 +18,7 @@ import {
   sidecarOf,
   teamPiecesOf,
 } from "../kit/pieces.js";
+import type { RoundupInfo } from "../roundup.js";
 import { kitHref } from "../routes.js";
 import { type Announce, errorMessage } from "../util.js";
 import { FlaggedSentences } from "./FlaggedSentences.js";
@@ -42,6 +43,8 @@ interface Props {
   edited: ReadonlySet<string>;
   /** True when the files may be older than those on the server; saving is then held back. */
   stale: boolean;
+  /** Set when the piece is a roundup's. */
+  roundup?: RoundupInfo | undefined;
   info: AppInfo;
   onChanged: () => Promise<void> | void;
   announce: Announce;
@@ -101,6 +104,7 @@ function TextRefine({
   onLanguage,
   edited,
   stale,
+  roundup,
   info,
   saved,
   app,
@@ -202,8 +206,13 @@ function TextRefine({
           <h1>{piece.title}</h1>
           <StatusChip status={status} />
           <span className="ctx">
-            {app} <span className="mono">{release.version}</span> · nothing is posted until you
-            share
+            {app}{" "}
+            {roundup === undefined ? (
+              <span className="mono">{release.version}</span>
+            ) : (
+              release.version
+            )}{" "}
+            · nothing is posted until you share
           </span>
           {onLanguage !== undefined && (
             <LanguagePicker

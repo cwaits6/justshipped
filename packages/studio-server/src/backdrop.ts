@@ -74,7 +74,7 @@ function imageModel(studio: Studio) {
 
 export async function backdropStatus(
   studio: Studio,
-  { dir }: LocatedBundle,
+  { dir }: Pick<LocatedBundle, "dir">,
   image: string,
 ): Promise<BackdropStatus> {
   const paths = pathsOf(image);

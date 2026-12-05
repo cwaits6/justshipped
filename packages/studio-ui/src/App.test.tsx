@@ -11,6 +11,7 @@ vi.mock("./api.js");
 
 beforeEach(() => {
   vi.mocked(api.listBundles).mockResolvedValue(SUMMARIES);
+  vi.mocked(api.listRoundups).mockResolvedValue([]);
   vi.mocked(api.getConfig).mockResolvedValue(config());
   vi.mocked(api.getBundle).mockResolvedValue(detail());
   vi.mocked(api.getPlugins).mockResolvedValue([]);

@@ -25,8 +25,26 @@ export async function renderImages(
   { dir, bundle }: LocatedBundle,
   only?: readonly string[],
 ): Promise<string[]> {
+  const drawn = await drawImages(studio, dir, bundle, only);
+  if (drawn === undefined) return [];
+  const { files, images } = drawn;
+  const updated = { ...bundle, outputs: { ...bundle.outputs, images } };
+  if (Object.keys(files).length > 0) await writeBundle(dir, updated, files);
+  return Object.keys(files);
+}
+
+/**
+ * Draws the images of a release bundle or a roundup again from their sidecars, and writes
+ * nothing: the caller writes the files with its own manifest. Undefined with no renderer.
+ */
+export async function drawImages<E extends { path: string; itemId?: string | undefined }>(
+  studio: Studio,
+  dir: string,
+  bundle: { outputs: { images: readonly E[] }; items: readonly { id: string }[] },
+  only?: readonly string[],
+): Promise<{ files: Record<string, Uint8Array<ArrayBuffer>>; images: E[] } | undefined> {
   const renderer = studio.renderers[0];
-  if (renderer === undefined) return [];
+  if (renderer === undefined) return undefined;
   const wanted = only === undefined ? undefined : new Set(only.map((path) => path.toLowerCase()));
   const images: string[] = [];
   await walk(dir, "", async (key) => {
@@ -77,7 +95,5 @@ export async function renderImages(
       if (itemId !== undefined) entry.itemId = itemId;
     }
   }
-  const updated = { ...bundle, outputs: { ...bundle.outputs, images: listed } };
-  if (Object.keys(files).length > 0) await writeBundle(dir, updated, files);
-  return Object.keys(files);
+  return { files, images: listed };
 }

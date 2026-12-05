@@ -85,10 +85,20 @@ interface Props {
   onShared: () => void;
   /** Told when a share starts and ends, so the dialog stays open while one runs. */
   onBusy?: (busy: boolean) => void;
+  /** A roundup has no release branch to push to, and some places cannot take one. */
+  roundup?: boolean;
   announce: Announce;
 }
 
-export function ShareDialog({ version, title, onClose, onShared, onBusy, announce }: Props) {
+export function ShareDialog({
+  version,
+  title,
+  onClose,
+  onShared,
+  onBusy,
+  roundup = false,
+  announce,
+}: Props) {
   const [places, setPlaces] = useState<Place[]>();
   const [loadError, setLoadError] = useState<string>();
   const [chosen, setChosen] = useState<Set<string>>(new Set());
@@ -98,6 +108,8 @@ export function ShareDialog({ version, title, onClose, onShared, onBusy, announc
     onBusy?.(next);
   };
   const [results, setResults] = useState<Record<string, PublishResult | string>>({});
+  // Places that said they cannot take this kit: never picked.
+  const [unavailable, setUnavailable] = useState<ReadonlySet<string>>(new Set());
   const [commit, setCommit] = useState<string>();
   const [pushWarnings, setPushWarnings] = useState<string[]>([]);
   const heading = useId();
@@ -139,7 +151,9 @@ export function ShareDialog({ version, title, onClose, onShared, onBusy, announc
 
   async function share() {
     if (isSharing(version)) return;
-    const picked = (places ?? []).filter((place) => chosen.has(place.id));
+    const picked = (places ?? []).filter(
+      (place) => chosen.has(place.id) && !unavailable.has(place.id),
+    );
     for (const place of picked) running.add(runKey(version, place.id));
     setBusy(true);
     let done = 0;
@@ -182,7 +196,8 @@ export function ShareDialog({ version, title, onClose, onShared, onBusy, announc
     }
   }
 
-  const count = places?.filter((place) => chosen.has(place.id)).length ?? 0;
+  const count =
+    places?.filter((place) => chosen.has(place.id) && !unavailable.has(place.id)).length ?? 0;
 
   return (
     <div
@@ -215,9 +230,10 @@ export function ShareDialog({ version, title, onClose, onShared, onBusy, announc
               key={place.id}
               version={version}
               place={place}
-              checked={chosen.has(place.id)}
+              checked={chosen.has(place.id) && !unavailable.has(place.id)}
               disabled={busy}
               result={results[place.id]}
+              onUnavailable={() => setUnavailable((current) => new Set([...current, place.id]))}
               onToggle={(on) =>
                 setChosen((current) => {
                   const next = new Set(current);
@@ -245,27 +261,29 @@ export function ShareDialog({ version, title, onClose, onShared, onBusy, announc
           {count === 0 ? "Pick a place" : `Share to ${count} ${count === 1 ? "place" : "places"}`}
         </button>
       </div>
-      <div className="pop-push">
-        <div>
-          <b>Push your edits</b>
-          <span className="muted">
-            Save them to the release branch, so the release PR has them.
-          </span>
-          {commit && (
-            <span>
-              Pushed commit <code>{commit}</code>.
+      {!roundup && (
+        <div className="pop-push">
+          <div>
+            <b>Push your edits</b>
+            <span className="muted">
+              Save them to the release branch, so the release PR has them.
             </span>
-          )}
-          {pushWarnings.map((warning) => (
-            <span key={warning} className="warning">
-              {warning}
-            </span>
-          ))}
+            {commit && (
+              <span>
+                Pushed commit <code>{commit}</code>.
+              </span>
+            )}
+            {pushWarnings.map((warning) => (
+              <span key={warning} className="warning">
+                {warning}
+              </span>
+            ))}
+          </div>
+          <button type="button" className="sm" disabled={busy} onClick={() => void pushEdits()}>
+            Push to release
+          </button>
         </div>
-        <button type="button" className="sm" disabled={busy} onClick={() => void pushEdits()}>
-          Push to release
-        </button>
-      </div>
+      )}
       <button type="button" className="ghost sm pop-close" disabled={busy} onClick={onClose}>
         Close
       </button>
@@ -280,18 +298,32 @@ interface RowProps {
   disabled: boolean;
   result: PublishResult | string | undefined;
   onToggle: (on: boolean) => void;
+  /** Told when the place says it cannot take this kit. */
+  onUnavailable: () => void;
 }
 
-function PlaceRow({ version, place, checked, disabled, result, onToggle }: RowProps) {
+function PlaceRow({
+  version,
+  place,
+  checked,
+  disabled,
+  result,
+  onToggle,
+  onUnavailable,
+}: RowProps) {
   const [plan, setPlan] = useState<TargetPlan>();
   const [planError, setPlanError] = useState<string>();
   const id = useId();
+  const unavailableRef = useRef(onUnavailable);
+  unavailableRef.current = onUnavailable;
 
   useEffect(() => {
     let current = true;
     getPlan(version, place.id)
       .then((loaded) => {
-        if (current) setPlan(loaded);
+        if (!current) return;
+        setPlan(loaded);
+        if (loaded.unavailable !== undefined) unavailableRef.current();
       })
       .catch((error: unknown) => {
         if (current) setPlanError(errorMessage(error));
@@ -307,22 +339,26 @@ function PlaceRow({ version, place, checked, disabled, result, onToggle }: RowPr
         id={id}
         type="checkbox"
         checked={checked}
-        disabled={disabled}
+        disabled={disabled || plan?.unavailable !== undefined}
         onChange={(event) => onToggle(event.target.checked)}
         aria-describedby={`${id}-effect ${id}-plan`}
       />
       <div>
         <label htmlFor={id}>
           <b>{place.name}</b>
-          {place.effect.live && <span className="chip look live">Live</span>}
+          {plan?.unavailable !== undefined ? (
+            <span className="chip">Not available</span>
+          ) : (
+            place.effect.live && <span className="chip look live">Live</span>
+          )}
         </label>
         <p id={`${id}-effect`} className="effect">
-          {place.effect.text}
+          {plan?.unavailable ?? place.effect.text}
         </p>
         <div id={`${id}-plan`} className="muted">
           {planError && <span className="error">Could not check this place: {planError}</span>}
           {!plan && !planError && "Checking…"}
-          {plan && (
+          {plan && plan.unavailable === undefined && (
             <>
               <span>{plan.summary}</span>
               {plan.actions.length > 0 && (
