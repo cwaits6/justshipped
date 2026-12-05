@@ -1,0 +1,6 @@
+{
+  "type": "authentication_error",
+  "code": "authentication_failed",
+  "detail": "Incorrect authentication credentials.",
+  "attr": null
+}

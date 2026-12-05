@@ -237,6 +237,30 @@ describe("writeRelease", () => {
     expect(fake.calls[1]?.prompt).not.toContain("feat: add streak reminders");
   });
 
+  it("gives the output prompts an item's usage, rounded, and keeps it on the item", async () => {
+    const fake = model();
+    const usage = {
+      users: 1312,
+      events: 48_210,
+      features: ["streaks"],
+      since: "2026-11-01T00:00:00.000Z",
+      until: "2026-12-01T00:00:00.000Z",
+      raised: false,
+      reason: "Not raised: a fixed reason.",
+    };
+    const withUsage = [{ ...items[0], usage } as Item, items[1] as Item];
+    const result = await writeRelease(input(fake, ALL_OUTPUTS, { items: withUsage }));
+    expect(result.items[0]?.usage).toEqual(usage);
+    // Not for titles and summaries; for every output, as rounded numbers only.
+    expect(fake.calls[0]?.prompt).not.toContain('"usage"');
+    for (const call of fake.calls.slice(1)) {
+      expect(call.prompt).toContain('"people": 1300');
+      expect(call.prompt).toContain('"events": 48000');
+      expect(call.prompt).not.toContain("1312");
+      expect(call.prompt).not.toContain('streaks"');
+    }
+  });
+
   it("leaves out the post when no item is important enough, and outputs that are off", async () => {
     const fake = model();
     const result = await writeRelease(input(fake, { outputs: { post: { min_importance: 5 } } }));

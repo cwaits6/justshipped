@@ -71,6 +71,28 @@ export const Item = z.object({
   audience: z.string(),
   changeIds: z.array(z.string()).min(1),
   screenshot: z.object({ route: z.string(), note: z.string().optional() }).optional(),
+  /**
+   * How much the features the item touches were used (`rules.features`), from a source that
+   * answers usage. Aggregate counts only: summed over the item's features and their events, so
+   * a person who used two of them counts twice. Left out when no count was available.
+   */
+  usage: z
+    .object({
+      /** Distinct people, summed over the events. */
+      users: z.number().int().nonnegative(),
+      /** Times the events happened. */
+      events: z.number().int().nonnegative(),
+      /** The configured features the item touches, by name. */
+      features: z.array(z.string()).min(1),
+      /** The window counted over: `since` inclusive, `until` exclusive. */
+      since: z.iso.datetime(),
+      until: z.iso.datetime(),
+      /** Whether usage raised the item's importance by one step. */
+      raised: z.boolean(),
+      /** One sentence: why it was or was not raised. */
+      reason: z.string().min(1),
+    })
+    .optional(),
 });
 
 export const Override = z.discriminatedUnion("kind", [

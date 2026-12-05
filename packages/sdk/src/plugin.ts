@@ -41,9 +41,36 @@ export interface PluginBase<S extends z.ZodType> {
   settings: S;
 }
 
+/**
+ * What `SourcePlugin.usage` is asked: the event names the config's `rules.features` map to
+ * features, and the window to count over (ISO 8601 date-times, `from` inclusive, `to`
+ * exclusive). The names come from the config only, never from collected text.
+ */
+export interface FeatureUsageQuery {
+  events: readonly string[];
+  from: string;
+  to: string;
+}
+
+/**
+ * Aggregate counts for one event over the window: how many times it happened and how many
+ * distinct people it happened for. Counts only: never a person, a property or a session.
+ */
+export interface EventCount {
+  event: string;
+  events: number;
+  users: number;
+}
+
 export interface SourcePlugin<S extends z.ZodType = z.ZodType> extends PluginBase<S> {
   kind: "source";
   collect(ctx: Ctx, range: Range, settings: z.infer<S>): Promise<CollectedChange[]>;
+  /**
+   * Optional: feature usage from an analytics tool, which ranks items (see `rules.features`).
+   * Answers aggregate counts for the events it could count; an event it has no answer for is
+   * left out. With no credentials it warns and answers none. Read-only.
+   */
+  usage?(ctx: Ctx, query: FeatureUsageQuery, settings: z.infer<S>): Promise<EventCount[]>;
 }
 
 export interface ModelRequest<T> {
