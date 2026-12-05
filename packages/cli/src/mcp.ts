@@ -95,6 +95,12 @@ const TargetId = z
 class ToolError extends Error {}
 
 /**
+ * A command's or a library's failure. Its text can quote collected text, a bundle file or a
+ * path, so it is returned as data, like a result that holds collected text.
+ */
+class CommandError extends Error {}
+
+/**
  * A bundle-relative path from the agent, checked as the studio checks one from a URL: no
  * empty, `.` or `..` segment, no backslash or NUL. `bundleFile` then refuses symlinks.
  */
@@ -139,6 +145,11 @@ function failed(message: string): CallToolResult {
   return { isError: true, content: [{ type: "text", text: printable(message).trim() }] };
 }
 
+/** A failure whose text may hold collected text: said so, and wrapped as data. */
+function failedUntrusted(message: string): CallToolResult {
+  return { ...untrusted({ error: printable(message).trim() }), isError: true };
+}
+
 /** The lines a command wrote to stderr, without the `warning:` prefix. */
 function warningsOf(stderr: string): string[] {
   return stderr
@@ -179,7 +190,9 @@ export function createMcpServer(options: McpServerOptions, env: McpEnv): JustShi
     },
   );
   const configArgs = options.configPath === undefined ? [] : [`--config=${options.configPath}`];
-  let studio: RunningStudio | undefined;
+  // The studio's start, shared by every call, so concurrent calls make one server.
+  let studio: Promise<RunningStudio> | undefined;
+  let closed = false;
   let queue: Promise<unknown> = Promise.resolve();
 
   /** Runs one writing tool at a time, as the studio runs its writing requests. */
@@ -221,7 +234,7 @@ export function createMcpServer(options: McpServerOptions, env: McpEnv): JustShi
         if (error instanceof ToolError || error instanceof HttpError) {
           return guarded(failed(error.message));
         }
-        return guarded(failed(messageOf(error)));
+        return guarded(failedUntrusted(messageOf(error)));
       }
     };
 
@@ -290,7 +303,7 @@ export function createMcpServer(options: McpServerOptions, env: McpEnv): JustShi
         if (args.version !== undefined) argv.push(`--version=${args.version}`);
         if (args.range !== undefined) argv.push("--", args.range);
         const result = await generateCommand(argv, env);
-        if (result.code !== ExitCode.Ok) throw new ToolError(errorOf(result));
+        if (result.code !== ExitCode.Ok) throw new CommandError(errorOf(result));
         return untrusted({
           ...(JSON.parse(result.stdout) as object),
           warnings: warningsOf(result.stderr),
@@ -460,9 +473,10 @@ export function createMcpServer(options: McpServerOptions, env: McpEnv): JustShi
       exclusive(async () => {
         const { dir, bundle } = await locate(version);
         const result = await renderCommand(["--json", ...configArgs, "--", dir], env);
-        if (result.code !== ExitCode.Ok) throw new ToolError(errorOf(result));
+        if (result.code !== ExitCode.Ok) throw new CommandError(errorOf(result));
         const { files } = JSON.parse(result.stdout) as { files: string[] };
-        return plain({ version: bundle.version, files, warnings: warningsOf(result.stderr) });
+        // Warnings can quote a sidecar, which anyone editing the bundle can change.
+        return untrusted({ version: bundle.version, files, warnings: warningsOf(result.stderr) });
       }),
     ),
   );
@@ -496,7 +510,7 @@ export function createMcpServer(options: McpServerOptions, env: McpEnv): JustShi
         if (targets !== undefined && targets.length > 0) argv.push(`--to=${targets.join(",")}`);
         argv.push("--", dir);
         const result = await publishCommand(argv, env);
-        if (result.code !== ExitCode.Ok) throw new ToolError(errorOf(result));
+        if (result.code !== ExitCode.Ok) throw new CommandError(errorOf(result));
         const { targets: outcomes } = JSON.parse(result.stdout) as {
           targets: { id: string; plugin: string; plan?: { summary: string; actions: string[] } }[];
         };
@@ -536,33 +550,44 @@ export function createMcpServer(options: McpServerOptions, env: McpEnv): JustShi
       annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
     },
     tool(async ({ port, open }: { port?: number | undefined; open?: boolean | undefined }) => {
-      if (studio === undefined) {
-        try {
-          studio = await startStudio(
-            // Always loopback: the agent cannot put the studio on the network.
-            { port: port ?? 0, host: "127.0.0.1", open, configPath: options.configPath },
-            env,
-          );
-        } catch (error) {
-          if (error instanceof StudioStartError) throw new ToolError(error.message);
-          if (error instanceof Error && "code" in error && error.code === "EADDRINUSE") {
-            throw new ToolError(
-              `Port ${port} is already in use. Leave the port out to get a free one.`,
-            );
-          }
-          throw error;
-        }
-        return plain({ url: studio.url, started: true, opened: studio.opened });
+      if (closed) throw new ToolError("The MCP server is stopping, so the studio is not started.");
+      const starting = studio;
+      if (starting !== undefined) {
+        const running = await starting;
+        return plain({ url: running.url, started: false, opened: false });
       }
-      return plain({ url: studio.url, started: false, opened: false });
+      const start = startStudio(
+        // Always loopback: the agent cannot put the studio on the network.
+        { port: port ?? 0, host: "127.0.0.1", open, configPath: options.configPath },
+        env,
+      );
+      studio = start;
+      let running: RunningStudio;
+      try {
+        running = await start;
+      } catch (error) {
+        // A failed start is forgotten, so the next call can try again.
+        if (studio === start) studio = undefined;
+        if (error instanceof StudioStartError) throw new ToolError(error.message);
+        if (error instanceof Error && "code" in error && error.code === "EADDRINUSE") {
+          throw new ToolError(
+            `Port ${port} is already in use. Leave the port out to get a free one.`,
+          );
+        }
+        throw error;
+      }
+      return plain({ url: running.url, started: true, opened: running.opened });
     }),
   );
 
   return {
     server,
     async close() {
-      const running = studio;
+      closed = true;
+      const starting = studio;
       studio = undefined;
+      // A start still pending is waited for, so its listener is stopped too.
+      const running = await starting?.catch(() => undefined);
       await running?.close();
     },
   };

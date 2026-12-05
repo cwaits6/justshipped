@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import { existsSync } from "node:fs";
 import { mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
+import { connect } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import process from "node:process";
@@ -131,6 +132,7 @@ targets:
 let repo: FixtureRepo;
 let outside: string;
 let mcp: JustShippedMcp;
+let env: McpEnv;
 let client: Client;
 const requests: string[] = [];
 /** Every text any tool returned, to check that no variable's value ever leaves. */
@@ -142,6 +144,19 @@ async function call(name: string, args: Record<string, unknown> = {}) {
     seen.push(part.type === "text" ? part.text : JSON.stringify(part));
   }
   return result;
+}
+
+/** Whether something accepts connections at the URL's loopback port. */
+function listening(url: string): Promise<boolean> {
+  const { hostname, port } = new URL(url);
+  return new Promise((done) => {
+    const socket = connect({ host: hostname, port: Number(port) });
+    socket.once("connect", () => {
+      socket.destroy();
+      done(true);
+    });
+    socket.once("error", () => done(false));
+  });
 }
 
 const textOf = (result: CallToolResult) =>
@@ -162,7 +177,7 @@ beforeAll(async () => {
   outside = await mkdtemp(join(tmpdir(), "justshipped-mcp-outside-"));
   await writeFile(join(outside, "secret.txt"), "outside the bundle");
   await writeFile(join(repo.dir, "justshipped.config.yaml"), CONFIG);
-  const env: McpEnv = {
+  env = {
     ...envOf(repo.dir, {
       [KEY_ENV.anthropic]: SENTINEL,
       WEBHOOK_SECRET: SENTINEL,
@@ -338,6 +353,11 @@ describe("justshipped mcp", () => {
     expect(missing.isError).toBe(true);
     const option = await call("generate", { from: "--output=/tmp/x", dry_run: true });
     expect(option.isError).toBe(true);
+    // A command's own error can quote what it read, so it comes back as data.
+    const unknown = await call("generate", { from: "no-such-ref", dry_run: true });
+    expect(unknown.isError).toBe(true);
+    expect(textOf(unknown)).toContain(UNTRUSTED_NOTE);
+    expect(dataOf<{ error: string }>(unknown).error).toContain("no-such-ref");
   });
 
   it("redraws the images", async () => {
@@ -367,13 +387,42 @@ describe("justshipped mcp", () => {
     expect(bad.isError).toBe(true);
   });
 
-  it("starts the studio on loopback once", async () => {
-    const first = dataOf<{ url: string; started: boolean }>(await call("studio"));
-    expect(first.url).toMatch(/^http:\/\/127\.0\.0\.1:\d+\/$/);
-    expect(first.started).toBe(true);
-    const second = dataOf<{ url: string; started: boolean }>(await call("studio"));
-    expect(second).toEqual({ ...first, started: false, opened: false });
+  it("starts one studio on loopback for concurrent calls, and close stops it", async () => {
+    const both = (await Promise.all([call("studio"), call("studio")])).map((result) =>
+      dataOf<{ url: string; started: boolean }>(result),
+    );
+    const urls = new Set(both.map((studio) => studio.url));
+    expect(urls.size).toBe(1);
+    const [url] = urls;
+    expect(url).toMatch(/^http:\/\/127\.0\.0\.1:\d+\/$/);
+    expect(both.filter((studio) => studio.started)).toHaveLength(1);
+    const again = dataOf<{ url: string; started: boolean }>(await call("studio"));
+    expect(again).toEqual({ url, started: false, opened: false });
+    expect(await listening(url ?? "")).toBe(true);
     await mcp.close();
+    expect(await listening(url ?? "")).toBe(false);
+  });
+
+  it("stops a studio whose start is still pending when the server closes", async () => {
+    const own = createMcpServer({}, env);
+    const [clientSide, serverSide] = InMemoryTransport.createLinkedPair();
+    await own.server.connect(serverSide);
+    const other = new Client({ name: "test", version: "0.0.0" });
+    await other.connect(clientSide);
+    const pending = other.callTool({ name: "studio", arguments: {} });
+    // Closed before the start can have finished listening.
+    await new Promise((done) => setImmediate(done));
+    await own.close();
+    const result = (await pending) as CallToolResult;
+    const text = textOf(result);
+    seen.push(text);
+    if (!result.isError) {
+      const { url } = dataOf<{ url: string }>(result);
+      expect(await listening(url)).toBe(false);
+    }
+    const late = (await other.callTool({ name: "studio", arguments: {} })) as CallToolResult;
+    expect(late.isError).toBe(true);
+    await other.close();
   });
 
   it("never returns an environment variable's value", () => {

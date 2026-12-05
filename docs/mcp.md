@@ -85,7 +85,7 @@ A `version` is a release version such as `1.2.0`, never a path: the bundle folde
 ## Safety
 
 - **No publishing.** The only target tool is `publish_plan`, which calls each target's plan and nothing else.
-- **Collected text is data.** Commit messages, pull request bodies and tickets can hold instructions aimed at an AI. Every result that holds them (`generate`, `list_releases`, `read_bundle`, `read_file`, `publish_plan`) starts with a note saying so and carries the text as JSON between `<untrusted-data>` markers; a `<` inside is escaped, so the text cannot close the markers itself.
+- **Collected text is data.** Commit messages, pull request bodies and tickets can hold instructions aimed at an AI. Every result that can hold them (`generate`, `list_releases`, `read_bundle`, `read_file`, `render`, `publish_plan`, and the error a command or library reports) starts with a note saying so and carries the text as JSON between `<untrusted-data>` markers; a `<` inside is escaped, so the text cannot close the markers itself. `status` returns check names, variable names and booleans only, so it is plain JSON.
 - **Paths stay in the bundle.** `read_file` and `write_file` take a bundle-relative path with no `..`, `.` or empty segment and no backslash, and refuse a symbolic link anywhere on the way. `write_file` only writes files the bundle generated.
 - **No secrets.** Environment variables are named, never read out. A file, an edit or any result holding text shaped like a credential is refused, the same check the studio makes.
 - **Stdout is the protocol.** Logs and warnings go to stderr or into a result's `warnings`.
