@@ -24,9 +24,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
         run: gh release view "$TAG" > /dev/null 2>&1 || gh release create "$TAG" --verify-tag --title "$TAG" --notes ""
-      # The major tag follows releases. To pin, use a release's commit SHA instead.
-      # nosemgrep: yaml.github-actions.security.github-actions-mutable-action-tag.github-actions-mutable-action-tag
-      - uses: cwaits6/justshipped@main # pinned to a release commit by each release
+      - uses: cwaits6/justshipped@9107e15fb5cfd06b870493946fa40c78fd1676a2 # 0.1.0
         with:
           args: ship
         env:

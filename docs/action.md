@@ -24,7 +24,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0 # the full history and tags, so the release range can be resolved
-      - uses: cwaits6/justshipped@main # pinned to a release commit by each release
+      - uses: cwaits6/justshipped@9107e15fb5cfd06b870493946fa40c78fd1676a2 # 0.1.0
         with:
           args: generate
         env:
@@ -61,7 +61,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
-      - uses: cwaits6/justshipped@main # pinned to a release commit by each release
+      - uses: cwaits6/justshipped@9107e15fb5cfd06b870493946fa40c78fd1676a2 # 0.1.0
         with:
           args: preview
         env:
@@ -76,7 +76,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
-      - uses: cwaits6/justshipped@main # pinned to a release commit by each release
+      - uses: cwaits6/justshipped@9107e15fb5cfd06b870493946fa40c78fd1676a2 # 0.1.0
         with:
           args: ship
         env:
@@ -112,7 +112,7 @@ Complete workflows for each release tool are in [`examples/workflows/`](../examp
 Other settings, such as an AI provider key, are passed as environment variables on the step. Just Shipped reads secrets by environment variable name only.
 
 ```yaml
-      - uses: cwaits6/justshipped@main # pinned to a release commit by each release
+      - uses: cwaits6/justshipped@9107e15fb5cfd06b870493946fa40c78fd1676a2 # 0.1.0
         with:
           version: 1.2.3
           working-directory: apps/pebble
@@ -154,7 +154,7 @@ If the checksums differ, the file has no line in `SHA256SUMS`, or no checksum to
 The same action runs unchanged in Gitea Actions and Forgejo Actions. It is a composite action made of `bash` and `curl` steps plus `actions/cache`, all of which those runners support. Reference it by full URL if your instance does not resolve actions from GitHub by default:
 
 ```yaml
-      - uses: https://github.com/cwaits6/justshipped@main # pinned to a release commit by each release
+      - uses: https://github.com/cwaits6/justshipped@9107e15fb5cfd06b870493946fa40c78fd1676a2 # 0.1.0
 ```
 
 The executables are still downloaded from the Just Shipped release on GitHub, so the runner needs outbound access to `github.com`. `github-token` defaults to the instance's own job token.

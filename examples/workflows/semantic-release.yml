@@ -52,9 +52,7 @@ jobs:
             | sed -n 's/.*next release version is \([0-9][0-9A-Za-z.+-]*\).*/\1/p' | head -n 1)"
           echo "version=$version" >> "$GITHUB_OUTPUT"
       # With no version, the pull request releases nothing and there is nothing to preview.
-      # The major tag follows releases. To pin, use a release's commit SHA instead.
-      # nosemgrep: yaml.github-actions.security.github-actions-mutable-action-tag.github-actions-mutable-action-tag
-      - uses: cwaits6/justshipped@main # pinned to a release commit by each release
+      - uses: cwaits6/justshipped@9107e15fb5cfd06b870493946fa40c78fd1676a2 # 0.1.0
         if: steps.next.outputs.version != ''
         with:
           args: preview --version ${{ steps.next.outputs.version }}
@@ -70,9 +68,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
-      # The major tag follows releases. To pin, use a release's commit SHA instead.
-      # nosemgrep: yaml.github-actions.security.github-actions-mutable-action-tag.github-actions-mutable-action-tag
-      - uses: cwaits6/justshipped@main # pinned to a release commit by each release
+      - uses: cwaits6/justshipped@9107e15fb5cfd06b870493946fa40c78fd1676a2 # 0.1.0
         with:
           args: ship
         env:
