@@ -26,6 +26,7 @@ import {
   readBundle,
   removeStaleFiles,
   staleFiles,
+  withGeneratedText,
   writeBundle,
 } from "../bundle";
 import { classifyByRules, flagCovered, missingRuleAudiences } from "../classify/rules";
@@ -50,6 +51,7 @@ import {
   type ResolveRangeOptions,
   resolveRange,
 } from "../range";
+import { readVoiceProfile, voiceProfilePath } from "../voice/profile";
 import { writeRelease } from "../write/write";
 import { makeBackdrops, selectImagePlugin } from "./backdrops";
 import { renderChangelog } from "./changelog";
@@ -282,6 +284,14 @@ export async function generate(options: GenerateOptions): Promise<GenerateResult
   }
   const { changes } = grouped;
 
+  // The owner's voice profile, read only when a model will write: trusted config, checked here.
+  const profile =
+    model === undefined
+      ? undefined
+      : await readVoiceProfile(cwd, voiceProfilePath(cwd, config, loaded.file));
+  for (const warning of profile?.warnings ?? []) options.warn(warning);
+  const voiceProfile = profile?.text;
+
   // Write: item text, post, social, store, email.
   const written = await writeRelease({
     items: grouped.items,
@@ -299,6 +309,7 @@ export async function generate(options: GenerateOptions): Promise<GenerateResult
     genericLine,
     securityLine,
     ...(toolNotesFor(options.toolNotes, changes) ?? {}),
+    ...(voiceProfile === undefined ? {} : { voiceProfile }),
   });
   for (const warning of written.warnings) options.warn(warning);
   const items = assignScreenshots(written.items, changes);
@@ -349,6 +360,7 @@ export async function generate(options: GenerateOptions): Promise<GenerateResult
     ...(model === undefined ? {} : { art: { session: () => liveSession(), model: model.write } }),
     // Pictures behind the words only when an image plugin is configured and can be used.
     backdrops: "plugin" in (selectImagePlugin(config, options.imageModels ?? []) ?? {}),
+    ...(voiceProfile === undefined ? {} : { voiceProfile }),
     cwd,
     warn: options.warn,
   });
@@ -481,7 +493,8 @@ export async function generate(options: GenerateOptions): Promise<GenerateResult
     fileHashes: Object.fromEntries(
       Object.entries(previous?.fileHashes ?? {}).filter(([rel]) => !gone.has(rel)),
     ),
-    overrides,
+    // Each edit keeps the text it replaced, so `voice learn` has before-and-after pairs.
+    overrides: withGeneratedText(dir, overrides, generated),
   });
 
   const names = [...Object.keys(files), RELEASE_JSON];

@@ -43,6 +43,8 @@ export {
   type ResolveRangeOptions,
   resolveRange,
 } from "./range";
+export * from "./voice";
+export { voiceProfileSection } from "./write/prompts";
 export {
   MAX_REWRITES,
   type WriteInput,

@@ -58,6 +58,11 @@ export interface WriteInput {
    * The caller leaves them out when they could repeat a change that must stay hidden.
    */
   toolNotes?: string | undefined;
+  /**
+   * The owner's voice profile, read and checked by `readVoiceProfile`. Trusted config: it goes
+   * in every writing prompt after the voice settings, outside the data blocks.
+   */
+  voiceProfile?: string | undefined;
 }
 
 export interface WriteResult {
@@ -119,6 +124,7 @@ export async function writeRelease(input: WriteInput): Promise<WriteResult> {
     glossary: config.voice.glossary,
     bannedWords: config.voice.banned_words,
     examples: read.examples,
+    ...(session && input.voiceProfile !== undefined ? { profile: input.voiceProfile } : {}),
   };
   const rulesFor = (limit: number | undefined): CheckRules => ({
     bannedWords: config.voice.banned_words,

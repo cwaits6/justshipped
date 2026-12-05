@@ -15,6 +15,7 @@ import { BrandFinder } from "./BrandFinder.js";
 import { brandWarnings } from "./contrast.js";
 import { SchemaForm } from "./SchemaForm.js";
 import { diff, fieldId, isPlain, type JsonSchema, type Plain, validate } from "./schema.js";
+import { VoiceProfile } from "./VoiceProfile.js";
 import { outputsDraft, ownChannels, WhatToMake } from "./WhatToMake.js";
 
 const text = (title: string, more: JsonSchema = {}): JsonSchema => ({
@@ -408,6 +409,7 @@ export function Settings({ announce, section: focusSection, onSaved }: SettingsP
             </p>
           )}
         </div>
+        <VoiceProfile announce={announce} />
       </section>
 
       <section aria-labelledby="settings-brand">

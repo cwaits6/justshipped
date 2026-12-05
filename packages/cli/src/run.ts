@@ -13,6 +13,7 @@ import { publishCommand } from "./publish";
 import { renderCommand } from "./render";
 import { studioCommand } from "./studio";
 import { type ColorEnv, style } from "./style";
+import { voiceCommand } from "./voice";
 
 export type RunResult = CommandResult;
 
@@ -29,6 +30,7 @@ const COMMANDS = [
   ["preview", "Show a release PR its notes: bundle branch and comment"],
   ["ship", "Write the Release body from the bundle and attach its zip"],
   ["publish [bundle]", "Send a bundle to its targets (drafts only)"],
+  ["voice learn", "Propose a voice profile from your edits"],
   ["plugins", "List plugins and check their settings"],
   ["doctor", "Check git, config, keys, and browser"],
 ] as const;
@@ -47,6 +49,7 @@ const BUILT: Partial<
   brand: brandCommand,
   doctor: doctorCommand,
   plugins: pluginsCommand,
+  voice: voiceCommand,
 };
 
 function help(env: ColorEnv): string {

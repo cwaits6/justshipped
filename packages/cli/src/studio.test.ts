@@ -88,7 +88,7 @@ describe("justshipped studio", () => {
     const second = await release();
     expect(second.overrides).toEqual([
       exclude,
-      { kind: "text", target: "changelog.md", value: edited },
+      { kind: "text", target: "changelog.md", value: edited, generated: changelog },
     ]);
     expect(
       second.changes.find((candidate: { id: string }) => candidate.id === change.id).classification,

@@ -81,7 +81,21 @@ export const Override = z.discriminatedUnion("kind", [
     folded: z.boolean().optional(),
     importance: Importance.optional(),
   }),
-  z.object({ kind: z.literal("text"), target: z.string(), value: z.string() }),
+  z.object({
+    kind: z.literal("text"),
+    target: z.string(),
+    value: z.string(),
+    /**
+     * The text the tool wrote that this edit replaced, when known, so the owner's edits can be
+     * learned from (`justshipped voice learn`). Kept from the first time it is known.
+     */
+    generated: z.string().optional(),
+    /**
+     * Who wrote `value`: a person (the default), or the model rewriting at a person's request
+     * in the studio. A model's rewrite is never learned from.
+     */
+    by: z.enum(["person", "model"]).optional(),
+  }),
   z.object({ kind: z.literal("exclude"), changeId: z.string() }),
 ]);
 

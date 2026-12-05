@@ -594,6 +594,16 @@
               },
               "value": {
                 "type": "string"
+              },
+              "generated": {
+                "type": "string"
+              },
+              "by": {
+                "type": "string",
+                "enum": [
+                  "person",
+                  "model"
+                ]
               }
             },
             "required": [

@@ -96,6 +96,8 @@ export interface PlanVisualsInput {
    * one per design. Off unless `outputs.images.backdrop` is set.
    */
   backdrops?: boolean | undefined;
+  /** The owner's checked voice profile, for the art director. */
+  voiceProfile?: string | undefined;
   cwd: string;
   warn: (message: string) => void;
 }
@@ -358,7 +360,11 @@ async function designsFor(
       },
       logo: config.brand.logo !== undefined,
     },
-    voice: { tone: config.voice.tone, bannedWords: config.voice.banned_words },
+    voice: {
+      tone: config.voice.tone,
+      bannedWords: config.voice.banned_words,
+      ...(input.voiceProfile === undefined ? {} : { profile: input.voiceProfile }),
+    },
     check: {
       bannedWords: config.voice.banned_words,
       glossary: config.voice.glossary,

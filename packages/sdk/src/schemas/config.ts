@@ -30,6 +30,12 @@ export const VoiceConfig = z.object({
   glossary: z.record(z.string(), z.array(z.string())).default({}),
   /** Paths to past notes the owner likes, used as few-shot examples. */
   examples: z.array(z.string()).default([]),
+  /**
+   * The voice profile: a short Markdown file the owner reads and edits, learned from their
+   * edits by `justshipped voice learn`. Relative to the repo and inside it. Default:
+   * `justshipped.voice.md` beside the config file.
+   */
+  profile: z.string().min(1).optional(),
 });
 
 export const BrandConfig = z.object({

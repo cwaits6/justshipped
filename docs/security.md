@@ -45,6 +45,8 @@ In CI, store keys as secrets of your CI system and pass them as environment vari
 
 Change titles, bodies and paths, your voice settings, and the release tool's own notes for the version. Code diffs are not sent unless you set `model.send_diffs`, and `model.exclude_paths` (`.env*`, `**/secrets/**` by default) are never sent. `model.max_tokens` sets a token budget for a run, checked before each model call.
 
+Your voice profile (`justshipped.voice.md`), when there is one, goes to the writing and image-designing prompts as your own instructions. It is checked each time it is read: at most 4 KB, no links, nothing shaped like a credential; one that fails is not used, with a warning. `justshipped voice learn` and the studio's **Learn from my edits** send the text the tool wrote and your edited version of it, from the bundles on disk, to your configured model in one call and nowhere else. An edit that repeats a security or embargoed change's title or link, or holds anything shaped like a credential, is not sent. To learn from them, `release.json` keeps each edit's replaced text beside it (`overrides[].generated`), so that text travels wherever `release.json` does.
+
 With OpenAI, responses are requested with `store: false`. That does not turn off a provider's own abuse-monitoring logs, which can keep prompts for a time; check your provider's terms.
 
 The `claude-code` and `codex` providers run your installed CLI with its tools turned off, send the prompt on stdin, and do not pass API credential variables to it. `codex` also runs from a fresh private folder without your Codex config, and refuses any reply from a run in which a tool ran. It gets its own temporary Codex home (`CODEX_HOME`, readable only by you and removed after the run), so your own `~/.codex/AGENTS.md`, history, sessions and memories are not loaded. That home holds only a link to your `~/.codex/auth.json`: Just Shipped checks that the file exists but never reads, copies or logs it, and a login Codex refreshes during the run is written back to your file through the link. Your ChatGPT login stays inside Codex, and an API key saved in Codex is not used. A login kept only in your OS keyring is not supported. On Windows without Developer Mode, where the link cannot be made, Codex runs with your own Codex home and may read your global `AGENTS.md`; Just Shipped warns when that happens.
@@ -62,7 +64,7 @@ The key is read from the variable `api_key_env` names and sent only to the provi
 - First-party plugins are bundled with the CLI.
 - A plugin from npm, and a custom image template, are code from your own project that runs with the same access as the tool. Install only what you trust.
 - An `exec` plugin is started with an argument list taken from the config file only, with a minimal environment: `PATH`, `HOME`, locale and temp variables, plus the variables its `*_env` settings and `env` option name. It is killed on timeout.
-- Paths in the config (templates, fonts, logo, voice examples, changelog template) must be relative and stay inside the repository; symlinks leading outside are refused.
+- Paths in the config (templates, fonts, logo, voice examples, voice profile, changelog template) must be relative and stay inside the repository; symlinks leading outside are refused.
 
 ## The studio
 

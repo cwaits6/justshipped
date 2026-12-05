@@ -6,11 +6,14 @@ import {
   dataBlock,
   generate,
   type ModelSession,
+  readVoiceProfile,
   renderChangelog,
   renderCredits,
   selectModel,
   TokenBudget,
   UNTRUSTED_NOTICE,
+  voiceProfilePath,
+  voiceProfileSection,
   writeRelease,
 } from "@justshipped/core";
 import type { Change, Config, Item, ReleaseBundle } from "@justshipped/sdk";
@@ -19,6 +22,7 @@ import { gfmFromMarkdown } from "mdast-util-gfm";
 import { gfm } from "micromark-extension-gfm";
 import { z } from "zod";
 import { bundleFile, generatedKey, type LocatedBundle, saveEdits } from "./bundles";
+import { configFile } from "./config";
 import { readChangelogTemplate } from "./core-internals";
 import { HttpError } from "./errors";
 import type { Studio } from "./studio";
@@ -87,6 +91,16 @@ async function regenerateAll(studio: Studio, bundle: ReleaseBundle): Promise<voi
     env: studio.env,
     warn() {},
   });
+}
+
+/** The owner's checked voice profile, for the write prompts; nothing when there is none. */
+async function profileOf(studio: Studio): Promise<{ voiceProfile?: string }> {
+  const { file } = await configFile(studio);
+  const read = await readVoiceProfile(
+    studio.cwd,
+    voiceProfilePath(studio.cwd, studio.config, file),
+  );
+  return read.text === undefined ? {} : { voiceProfile: read.text };
 }
 
 interface Writer {
@@ -228,6 +242,7 @@ async function rewriteOutput(
     prerelease: false,
     genericLine: bundle.genericLine,
     securityLine: bundle.securityLine,
+    ...(await profileOf(studio)),
   });
   if (written.warnings.some((warning) => warning.endsWith(RULES_ONLY_WARNING))) {
     throw new HttpError(409, "The model could not rewrite this. Nothing was changed.");
@@ -256,7 +271,7 @@ async function rewriteOutput(
   if (text === undefined) {
     throw new HttpError(409, "This release has nothing to write there. Nothing was changed.");
   }
-  await saveEdits(dir, bundle, { [path]: text });
+  await saveEdits(dir, bundle, { [path]: text }, { byModel: true });
 }
 
 interface Block {
@@ -315,13 +330,17 @@ async function rewriteBlock(
         glossary: Object.entries(config.voice.glossary).map(([use, avoid]) => ({ use, avoid })),
         banned_words: config.voice.banned_words,
       }),
+      ...voiceProfileSection((await profileOf(studio)).voiceProfile),
       "Request:",
       dataBlock("request", instruction ?? "Rewrite it in the app's voice."),
     ].join("\n\n"),
   });
   const text = (reply.text ?? "").replace(/^(?:[ \t]*\r?\n)+/, "").trimEnd();
   if (text === "") throw new HttpError(409, "The model returned no text. Nothing was changed.");
-  await saveEdits(dir, bundle, {
-    [key]: source.slice(0, block.start) + text + source.slice(block.end),
-  });
+  await saveEdits(
+    dir,
+    bundle,
+    { [key]: source.slice(0, block.start) + text + source.slice(block.end) },
+    { byModel: true },
+  );
 }
