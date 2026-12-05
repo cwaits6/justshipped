@@ -1,0 +1,30 @@
+{
+  "name": "justshipped-docs",
+  "private": true,
+  "description": "The docs site at justshipped.codywaits.com/docs: Fumadocs on Next, exported to static files. Content comes from the repository's docs/.",
+  "type": "module",
+  "scripts": {
+    "sync": "node scripts/sync-docs.mjs",
+    "dev": "node scripts/sync-docs.mjs && next dev",
+    "build": "node scripts/sync-docs.mjs && next build",
+    "typecheck": "node scripts/sync-docs.mjs && next typegen && tsc --noEmit"
+  },
+  "dependencies": {
+    "fumadocs-core": "16.19.11",
+    "fumadocs-mdx": "15.6.6",
+    "fumadocs-ui": "npm:@fumadocs/base-ui@16.19.11",
+    "next": "16.5.0",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  },
+  "devDependencies": {
+    "@tailwindcss/postcss": "4.3.5",
+    "@types/mdx": "2.0.14",
+    "@types/node": "26.6.11",
+    "@types/react": "19.3.3",
+    "@types/react-dom": "19.3.0",
+    "postcss": "8.5.34",
+    "tailwindcss": "4.3.5",
+    "typescript": "7.0.2"
+  }
+}

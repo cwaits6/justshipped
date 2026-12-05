@@ -1,0 +1,74 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+/* Fumadocs, themed to brand/BRAND.md: ink and paper, mint used sparingly, mono headings. */
+@import "tailwindcss";
+@import "fumadocs-ui/css/neutral.css";
+@import "fumadocs-ui/css/preset.css";
+
+@theme {
+  --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-jbmono), ui-monospace, "SF Mono", Menlo, monospace;
+}
+
+:root {
+  --color-fd-background: #f5f6f7;
+  --color-fd-foreground: #101214;
+  --color-fd-muted: #eceef0;
+  --color-fd-muted-foreground: #4f565c;
+  --color-fd-card: #ffffff;
+  --color-fd-card-foreground: #101214;
+  --color-fd-popover: #ffffff;
+  --color-fd-popover-foreground: #101214;
+  --color-fd-border: #dfe2e5;
+  --color-fd-primary: #0a7f4a;
+  --color-fd-primary-foreground: #ffffff;
+  --color-fd-secondary: #eceef0;
+  --color-fd-secondary-foreground: #101214;
+  --color-fd-accent: #e3f6ec;
+  --color-fd-accent-foreground: #0a5c36;
+  --color-fd-ring: #0a7f4a;
+}
+
+.dark {
+  --color-fd-background: #101214;
+  --color-fd-foreground: #f5f6f7;
+  --color-fd-muted: #16191c;
+  --color-fd-muted-foreground: #9aa1a8;
+  --color-fd-card: #16191c;
+  --color-fd-card-foreground: #f5f6f7;
+  --color-fd-popover: #16191c;
+  --color-fd-popover-foreground: #f5f6f7;
+  --color-fd-border: #2a2e33;
+  --color-fd-primary: #3ee08f;
+  --color-fd-primary-foreground: #101214;
+  --color-fd-secondary: #1d2125;
+  --color-fd-secondary-foreground: #f5f6f7;
+  --color-fd-accent: #1a2a22;
+  --color-fd-accent-foreground: #b8f5d6;
+  --color-fd-ring: #3ee08f;
+}
+
+html {
+  scrollbar-gutter: stable;
+}
+
+html > body[data-scroll-locked] {
+  margin-right: 0px !important;
+  --removed-body-scroll-bar-size: 0px !important;
+}
+
+.js-logo {
+  font-family: var(--font-mono);
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+.js-logo b {
+  color: var(--color-fd-primary);
+}
+
+h1,
+h2,
+h3,
+.prose :where(h1, h2, h3, h4) {
+  font-family: var(--font-mono);
+  letter-spacing: -0.025em;
+}

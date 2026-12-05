@@ -1733,3 +1733,141 @@ pre {
     grid-column: 1 / -1;
   }
 }
+
+/* Try the rules */
+
+.try {
+  margin-top: clamp(56px, 7vw, 96px);
+  border: 1px solid var(--rule);
+  border-radius: 20px;
+  background: linear-gradient(180deg, var(--ink-2), rgb(22 25 28 / 0.5));
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.05);
+  padding: clamp(24px, 3vw, 40px);
+}
+.try-head h3 {
+  font-size: clamp(22px, 2vw, 28px);
+}
+.try-head p {
+  margin-top: 8px;
+  color: var(--text-2);
+  max-width: 60ch;
+}
+.try-grid {
+  margin-top: 28px;
+  display: grid;
+  grid-template-columns: minmax(0, 6fr) minmax(0, 5fr);
+  gap: clamp(24px, 3vw, 48px);
+  align-items: start;
+}
+.try-form {
+  display: grid;
+  gap: 18px;
+}
+.try-field {
+  display: grid;
+  gap: 8px;
+}
+.try-field > span,
+.try-labels legend {
+  font: 700 12px / 1 var(--mono);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--text-3);
+}
+.try input[type="text"],
+.try select {
+  width: 100%;
+  font: 400 15px / 1.4 var(--mono);
+  color: var(--paper);
+  background: var(--ink);
+  border: 1px solid var(--rule);
+  border-radius: 10px;
+  padding: 13px 14px;
+}
+.try select {
+  font-family: var(--sans);
+}
+.try input[type="text"]:focus-visible,
+.try select:focus-visible {
+  outline: 2px solid var(--mint);
+  outline-offset: 2px;
+}
+.try-examples {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.try-examples button {
+  font: 400 13px / 1 var(--mono);
+  color: var(--text-2);
+  background: transparent;
+  border: 1px solid var(--rule);
+  border-radius: 999px;
+  padding: 8px 12px;
+  cursor: pointer;
+}
+.try-examples button:hover {
+  color: var(--paper);
+  border-color: var(--text-3);
+}
+.try-labels {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 18px;
+}
+.try-labels legend {
+  margin-bottom: 10px;
+}
+.try-labels label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font: 400 14px / 1 var(--mono);
+  color: var(--text-2);
+  cursor: pointer;
+}
+.try-labels input {
+  accent-color: var(--mint);
+  width: 16px;
+  height: 16px;
+}
+.try-out {
+  display: grid;
+  gap: 12px;
+  align-content: start;
+  border: 1px solid var(--rule);
+  border-radius: 14px;
+  background: var(--ink);
+  padding: 24px;
+  min-height: 220px;
+}
+.try-out .chip {
+  justify-self: start;
+}
+.try-reason {
+  font-size: 18px;
+  font-weight: 700;
+  color: var(--paper);
+}
+.try-by {
+  font: 400 13px / 1.4 var(--mono);
+  color: var(--text-3);
+}
+.try-next {
+  color: var(--text-2);
+  font-size: 15px;
+  border-top: 1px solid var(--rule);
+  padding-top: 12px;
+}
+@media (max-width: 900px) {
+  .try-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.chip.is-ai {
+  color: var(--paper);
+  border-color: var(--text-3);
+}

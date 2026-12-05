@@ -106,6 +106,144 @@ if (ledger) {
   }
 }
 
+// Try the rules: the default classification rules from packages/core/src/classify/rules.ts,
+// in the same order, on one commit title. It runs locally and sends nothing anywhere.
+const INTERNAL_TYPES = ["chore", "ci", "test", "docs", "build", "refactor", "style"];
+const INTERNAL_AUTHORS = ["renovate[bot]", "dependabot[bot]"];
+const CVE = /\bCVE-\d{4}-\d{4,}\b/i;
+const GHSA = /\bGHSA-[0-9a-z]{4}-[0-9a-z]{4}-[0-9a-z]{4}\b/i;
+const KINDS = { feat: "New", fix: "Fixed", perf: "Improved" };
+const FOLD = "so it is folded into the security line";
+
+function classify(title, labels, author) {
+  const header = /^([A-Za-z][\w-]*)(?:\(([^()\r\n]+)\))?!?: \S/.exec(title.trim());
+  const type = header?.[1]?.toLowerCase();
+  const scopes = header?.[2]?.split(/[,/]/).map((part) => part.trim().toLowerCase()) ?? [];
+  const kind = KINDS[type] ?? "Other";
+  const has = (label) => labels.includes(label);
+  const result = (chip, tone, by, rule, reason) => ({ chip, tone, by, rule, reason, kind });
+
+  if (has("release:embargo"))
+    return result(
+      "Held back",
+      "out",
+      "label",
+      "labels.embargo",
+      "It carries the embargo label, so it stays out of every output until the label is removed.",
+    );
+  if (has("release:skip"))
+    return result(
+      "Left out",
+      "out",
+      "label",
+      "labels.skip",
+      "It carries the skip label, so it stays out of every output.",
+    );
+  if (has("security"))
+    return result(
+      "Security line",
+      "security",
+      "label",
+      "labels.security",
+      `It carries the security label, ${FOLD}.`,
+    );
+  if (type === "security" || scopes.includes("security"))
+    return result(
+      "Security line",
+      "security",
+      "rule",
+      "security.type",
+      `Its type or scope is security, ${FOLD}.`,
+    );
+  if (CVE.test(title) || GHSA.test(title))
+    return result(
+      "Security line",
+      "security",
+      "rule",
+      "security.reference",
+      `It references a CVE or GHSA advisory, ${FOLD}.`,
+    );
+  if (has("release:public"))
+    return result(
+      `Public · ${kind}`,
+      "public",
+      "label",
+      "labels.public",
+      "It carries the public label.",
+    );
+  if (type && INTERNAL_TYPES.includes(type))
+    return result(
+      "Left out",
+      "out",
+      "rule",
+      "internal_commit_types",
+      "Its commit type is configured as internal.",
+    );
+  if (INTERNAL_AUTHORS.includes(author))
+    return result(
+      "Left out",
+      "out",
+      "rule",
+      "internal_authors",
+      "Its author is configured as internal.",
+    );
+  return result(
+    "Model decides",
+    "ai",
+    "ai",
+    "",
+    "No rule decides this one, so it goes to the model, which judges whether people who use the app would notice it.",
+  );
+}
+
+const NEXT = {
+  public:
+    "In the notes, a model rewrites it in plain words. With --no-ai, the title is kept as written.",
+  security:
+    "It becomes the single line “Security improvements.” Its details are never sent to the model.",
+  out: "It appears in no output: not the changelog, a post, or the store text.",
+};
+
+const tryBox = document.querySelector("[data-try]");
+if (tryBox) {
+  tryBox.hidden = false;
+  const title = tryBox.querySelector("#try-title");
+  const author = tryBox.querySelector("#try-author");
+  const boxes = [...tryBox.querySelectorAll('.try-labels input[type="checkbox"]')];
+  const chip = tryBox.querySelector("[data-out-chip]");
+  const reason = tryBox.querySelector("[data-out-reason]");
+  const by = tryBox.querySelector("[data-out-by]");
+  const next = tryBox.querySelector("[data-out-next]");
+  const render = () => {
+    const labels = boxes.filter((box) => box.checked).map((box) => box.value);
+    const out = classify(title.value, labels, author.value);
+    chip.textContent = out.chip;
+    chip.className = `chip is-${out.tone}`;
+    reason.textContent = out.reason;
+    by.textContent =
+      out.by === "ai"
+        ? "Decided by: the model, if you use one"
+        : `Decided by: ${out.by} · ${out.rule}`;
+    next.textContent =
+      out.tone === "ai"
+        ? `If the model says yes, it goes in as a ${out.kind.toLowerCase()} item, rewritten in plain words; if no, it is left out. With --no-ai, every change no rule decides goes in as written.`
+        : NEXT[out.tone];
+    tryBox
+      .querySelector(".try-out")
+      ?.animate?.(reduceMotion ? [] : [{ opacity: 0.4 }, { opacity: 1 }], { duration: 220 });
+  };
+  title.addEventListener("input", render);
+  author.addEventListener("change", render);
+  for (const box of boxes) box.addEventListener("change", render);
+  for (const button of tryBox.querySelectorAll("[data-example]")) {
+    button.addEventListener("click", () => {
+      title.value = button.dataset.example ?? "";
+      render();
+    });
+  }
+  render();
+}
+
 // Tabs, with arrow-key movement (vertical or horizontal) as the ARIA pattern expects.
 function setupTabs(list, onSelect) {
   const tabs = [...list.querySelectorAll('[role="tab"]')];
