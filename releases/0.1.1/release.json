@@ -8,9 +8,9 @@
   ],
   "range": {
     "from": "0.1.0",
-    "to": "9201c4ce4071b255021829de3b11fb8fa2a28954"
+    "to": "ff6ae935fb22a2204fb75fefe908e4b717a25a45"
   },
-  "generatedAt": "2026-12-05T09:37:28.459Z",
+  "generatedAt": "2026-12-05T09:49:49.163Z",
   "generator": {
     "name": "justshipped",
     "version": "0.2.0"
@@ -20,13 +20,13 @@
     "classify": "claude-haiku-5-5",
     "write": "claude-sonnet-5-5",
     "tokens": {
-      "input": 260480,
-      "output": 26949
+      "input": 267743,
+      "output": 26903
     }
   },
   "changes": [
     {
-      "id": "commit:106491721894cdcd97e45bd092303e7129600127",
+      "id": "commit:7bccb255a145178ebeb08ae097ca72ab624b48b5",
       "source": "git",
       "title": "chore: release 0.2.0",
       "labels": [],
@@ -57,6 +57,61 @@
         "embargoed": false,
         "excluded": false
       },
+      "folded": false
+    },
+    {
+      "id": "pr:github:162",
+      "source": "github",
+      "title": "feat(core): render command and picture backdrops for roundups",
+      "body": "Closes #152\n\n<!-- kody-pr-summary:start -->\n## Summary\n\nRoundups now get the same image handling as releases:\n\n- `justshipped render` accepts a roundup folder.\n- Roundup images can have a picture behind the words (a backdrop), both from the CLI and in the studio.\n\nThis removes two \"not yet\" limitations noted in the docs (#152).\n\n## Changes\n\n### `justshipped render` on a roundup folder\n\n- The CLI now detects a folder holding a `roundup.json` (`isRoundupFolder`) and sends it to a new core function, `renderRoundup` (`roundup/render.ts`). A release bundle still goes to `renderBundle`.\n- Images are drawn again from their sidecars with no AI call. Only the PNGs are written back, through `writeRoundup`, so their hashes in `roundup.json` are updated.\n- A sidecar a person edited keeps its generated hash. It is drawn as edited and still counts as an edit, so the next `justshipped roundup` keeps it.\n- Release-only steps never run for a roundup: video clips, translations and `release.json`.\n- A version, or no argument, still names a release bundle only.\n- Help text and error messages now mention roundup folders.\n- The drawing logic is pulled out of `renderBundle` into a shared `drawFolder` in `generate/visuals.ts`. It covers listed images, PNGs on disk, loose sidecars, the template check and `withBackdrop`. It takes the manifest file name, so `roundup.json` (like `release.json`) is never read as a sidecar.\n\n### Picture backdrops for roundups\n\n- `RoundupOptions` gains `imageModels`. The CLI passes its `IMAGES` registry, and the studio's **Regenerate all** passes its image plugins.\n- The backdrop flow that lived inside the release pipeline is extracted into a shared `paintPlanned` (`generate/backdrops.ts`), used by both releases and roundups. The rules are the same as for a release:\n  - one picture per image, with at most `max_per_run` new pictures per run and a single warning for the rest;\n  - pictures already in the folder are reused at no cost;\n  - a sidecar a person edited that no longer names a picture is not painted for;\n  - `--dry-run`, `--no-ai` and a missing image plugin paint nothing.\n- Pictures are stored in the roundup's own `images/backdrops/`, hashed in `roundup.json`, and passed to the renderer when images are drawn.\n\n### Studio\n\n- `GET /api/roundups/<name>/images/backdrop` now reports the real image-model status. It no longer forces `model: false`.\n- `POST /api/roundups/<name>/images/backdrop` no longer answers 409 \"not made for roundups yet\". It now makes one picture, then:\n  - writes it with `writeRoundupBundle`;\n  - saves the sidecar as a person's edit with `saveRoundupEdits`;\n  - draws the image again.\n- The release and roundup paths share a new `makePicture` helper, built around a `PictureHost` abstraction that supplies the folder, app name, version and save step.\n- For a roundup, the prompt check uses the roundup's period where a release would use its version.\n\n### Docs\n\n`README.md`, `docs/outputs.md`, `docs/studio.md` and `docs/decisions.md` are updated to describe both features and to remove the corresponding \"not yet\" notes.\n\n## Tests\n\n- **CLI:** `render` on a roundup redraws a removed PNG, updates its hash in `roundup.json`, creates no `release.json`, and keeps a sidecar edit across a later `roundup` run.\n- **Core, roundup backdrops:**\n  - `max_per_run` is enforced, with one warning;\n  - pictures are reused across runs, and a dry run paints nothing;\n  - no picture is made on a rules-only run or when no backdrop plugin is configured;\n  - sidecar and manifest entries are checked.\n- **Core, `renderRoundup`:** it redraws images (including with a backdrop), preserves the hashes of edited sidecars, and refuses a folder without `roundup.json`.\n- **Studio server:** making a roundup backdrop issues a single model call. The test checks the hashing, the redraw and the recorded override, rejects a path outside the roundup, and checks the 409 \"No image model\" response when none is configured.\n- **Studio UI:** backdrop API calls for a `roundup:<name>` key go to the roundup routes.\n<!-- kody-pr-summary:end -->",
+      "url": "https://github.com/cwaits6/justshipped/pull/162",
+      "labels": [],
+      "paths": [
+        "README.md",
+        "docs/decisions.md",
+        "docs/outputs.md",
+        "docs/studio.md",
+        "packages/cli/src/render.test.ts",
+        "packages/cli/src/render.ts",
+        "packages/cli/src/roundup.ts",
+        "packages/core/src/generate/backdrops.ts",
+        "packages/core/src/generate/index.ts",
+        "packages/core/src/generate/pipeline.ts",
+        "packages/core/src/generate/visuals.ts",
+        "packages/core/src/roundup/index.ts",
+        "packages/core/src/roundup/render.ts",
+        "packages/core/src/roundup/roundup.test.ts",
+        "packages/core/src/roundup/roundup.ts",
+        "packages/studio-server/src/app.ts",
+        "packages/studio-server/src/backdrop.ts",
+        "packages/studio-server/src/roundups.test.ts",
+        "packages/studio-server/src/roundups.ts",
+        "packages/studio-ui/src/api.test.ts"
+      ],
+      "author": "cwaits6",
+      "type": "feat",
+      "scope": "core",
+      "breaking": false,
+      "linked": [
+        "commit:740e866e10d96c790e6b4f6ad104b364833e51b0",
+        "issue:github:152",
+        "ticket:github:152"
+      ],
+      "hints": {
+        "prNumbers": [],
+        "ticketRefs": []
+      },
+      "classification": {
+        "audience": "public",
+        "kind": "new",
+        "importance": 3,
+        "decidedBy": "ai",
+        "reason": "Roundups now accept the render command and can carry picture backdrops, matching what releases already do.",
+        "security": false,
+        "embargoed": false,
+        "excluded": false
+      },
+      "itemId": "item:pr:github:162",
       "folded": false
     },
     {
@@ -128,7 +183,7 @@
         "kind": "new",
         "importance": 4,
         "decidedBy": "ai",
-        "reason": "Adds ready-to-paste Slack and Discord announcement copy with platform limits, but nothing is ever posted for the user.",
+        "reason": "Adds ready-to-paste Slack and Discord announcement copy, with no posting, for each release.",
         "security": false,
         "embargoed": false,
         "excluded": false
@@ -216,7 +271,7 @@
         "kind": "new",
         "importance": 4,
         "decidedBy": "ai",
-        "reason": "Adds Resend, Loops and Mailchimp targets that save the newsletter as a draft, though the live APIs are untested.",
+        "reason": "Adds targets that save the newsletter as a draft in Resend, Mailchimp and Loops, where a person sends it.",
         "security": false,
         "embargoed": false,
         "excluded": false
@@ -291,7 +346,7 @@
         "kind": "new",
         "importance": 4,
         "decidedBy": "ai",
-        "reason": "Adds Jira, Shortcut and GitHub Issues as ticket sources so referenced tickets appear in the release notes.",
+        "reason": "Tickets from Jira, Shortcut and GitHub Issues now resolve into release notes, as Linear tickets already do.",
         "security": false,
         "embargoed": false,
         "excluded": false
@@ -352,7 +407,7 @@
         "kind": "new",
         "importance": 3,
         "decidedBy": "ai",
-        "reason": "Adds a Hashnode target that saves the blog post as a draft and never publishes it.",
+        "reason": "Adds a Hashnode target that saves the blog post as a draft for a person to publish.",
         "security": false,
         "embargoed": false,
         "excluded": false
@@ -485,12 +540,12 @@
         "kind": "new",
         "importance": 3,
         "decidedBy": "ai",
-        "reason": "Adds a WordPress target that saves the blog post as a draft through the REST API.",
+        "reason": "Adds a WordPress target that saves the blog post as a draft for a person to publish.",
         "security": false,
         "embargoed": false,
         "excluded": false
       },
-      "itemId": "item:pr:github:154",
+      "itemId": "item:pr:github:156",
       "folded": false
     },
     {
@@ -539,12 +594,12 @@
         "kind": "new",
         "importance": 3,
         "decidedBy": "ai",
-        "reason": "Adds a dev.to target that saves the blog post as an unpublished article.",
+        "reason": "Adds a dev.to target that saves the blog post as an unpublished article for a person to publish.",
         "security": false,
         "embargoed": false,
         "excluded": false
       },
-      "itemId": "item:pr:github:153",
+      "itemId": "item:pr:github:156",
       "folded": false
     },
     {
@@ -598,15 +653,15 @@
       },
       "classification": {
         "audience": "public",
-        "kind": "improved",
+        "kind": "new",
         "importance": 3,
         "decidedBy": "ai",
-        "reason": "The studio now lists roundups beside releases and can refine, share and regenerate them.",
+        "reason": "Roundups now appear in the studio with launch kit, refine and share screens.",
         "security": false,
         "embargoed": false,
         "excluded": false
       },
-      "itemId": "item:pr:github:151",
+      "itemId": "item:pr:github:162",
       "folded": false
     },
     {
@@ -659,12 +714,12 @@
         "kind": "new",
         "importance": 3,
         "decidedBy": "ai",
-        "reason": "Adds a Ghost target that saves the blog post as a draft and never publishes or emails it.",
+        "reason": "Adds a Ghost target that saves the blog post as a draft for a person to publish.",
         "security": false,
         "embargoed": false,
         "excluded": false
       },
-      "itemId": "item:pr:github:150",
+      "itemId": "item:pr:github:156",
       "folded": false
     },
     {
@@ -741,7 +796,7 @@
         "kind": "new",
         "importance": 4,
         "decidedBy": "ai",
-        "reason": "Adds optional support memo and developer notes versions, and keeps the internal folder from leaving the bundle.",
+        "reason": "Adds optional support memo and developer notes versions, and keeps internal files out of every public place.",
         "security": false,
         "embargoed": false,
         "excluded": false
@@ -817,7 +872,7 @@
         "kind": "new",
         "importance": 4,
         "decidedBy": "ai",
-        "reason": "Flags sentences in the release text that no change supports, so a person can review them.",
+        "reason": "Flags sentences in generated text that no change supports, so a person can review them.",
         "security": false,
         "embargoed": false,
         "excluded": false
@@ -909,7 +964,7 @@
         "kind": "new",
         "importance": 4,
         "decidedBy": "ai",
-        "reason": "Adds optional short MP4 clips made locally from release images and screenshots with ffmpeg.",
+        "reason": "Adds optional short vertical and square video clips made locally with ffmpeg from release images.",
         "security": false,
         "embargoed": false,
         "excluded": false
@@ -985,9 +1040,9 @@
       "classification": {
         "audience": "public",
         "kind": "new",
-        "importance": 5,
+        "importance": 4,
         "decidedBy": "ai",
-        "reason": "Writes every release output in each language listed in the config, with translated feeds, images and store text.",
+        "reason": "Release outputs are now written and translated for every language listed in the config.",
         "security": false,
         "embargoed": false,
         "excluded": false
@@ -1044,12 +1099,12 @@
         "kind": "new",
         "importance": 4,
         "decidedBy": "ai",
-        "reason": "Adds the roundup command that writes a monthly or quarterly summary from saved releases.",
+        "reason": "Adds a roundup command that builds monthly, quarterly or custom-range notes from past releases.",
         "security": false,
         "embargoed": false,
         "excluded": false
       },
-      "itemId": "item:pr:github:144",
+      "itemId": "item:pr:github:162",
       "folded": false
     },
     {
@@ -1103,7 +1158,7 @@
         "kind": "new",
         "importance": 3,
         "decidedBy": "ai",
-        "reason": "Adds a Google Play target that sets release notes on a draft release and never rolls it out.",
+        "reason": "Adds a Play target that sets release notes on a draft Google Play release without rolling it out.",
         "security": false,
         "embargoed": false,
         "excluded": false
@@ -1181,7 +1236,7 @@
         "kind": "new",
         "importance": 3,
         "decidedBy": "ai",
-        "reason": "Adds an agent skill and an init option that teach Claude Code and Codex how to run the tool safely.",
+        "reason": "Adds an agent skill for Claude Code and Codex and an init option that writes it into a project.",
         "security": false,
         "embargoed": false,
         "excluded": false
@@ -1265,7 +1320,7 @@
         "kind": "new",
         "importance": 4,
         "decidedBy": "ai",
-        "reason": "Adds a voice profile and a command that learns the owner's writing style from their past edits.",
+        "reason": "Adds a voice profile that is learned from past edits and used when a model writes.",
         "security": false,
         "embargoed": false,
         "excluded": false
@@ -1344,12 +1399,12 @@
         "kind": "new",
         "importance": 4,
         "decidedBy": "ai",
-        "reason": "Adds a local MCP server so coding agents can generate and edit release bundles, but not publish them.",
+        "reason": "Adds a local MCP server so coding agents can generate, edit and preview releases, without the ability to publish.",
         "security": false,
         "embargoed": false,
         "excluded": false
       },
-      "itemId": "item:pr:github:137",
+      "itemId": "item:pr:github:141",
       "folded": false
     },
     {
@@ -1402,12 +1457,12 @@
         "kind": "new",
         "importance": 3,
         "decidedBy": "ai",
-        "reason": "Adds an App Store target that sets What's New on the editable version and never submits it for review.",
+        "reason": "Adds an App Store target that sets What's New text on an editable App Store version without submitting it.",
         "security": false,
         "embargoed": false,
         "excluded": false
       },
-      "itemId": "item:pr:github:138",
+      "itemId": "item:pr:github:142",
       "folded": false
     },
     {
@@ -1456,9 +1511,9 @@
       "classification": {
         "audience": "public",
         "kind": "improved",
-        "importance": 3,
+        "importance": 2,
         "decidedBy": "ai",
-        "reason": "The bundle branch now carries picture backdrops, so ship and preview from the branch draw images correctly.",
+        "reason": "The bundle branch now keeps picture backdrops, so a ship from the branch draws them again.",
         "security": false,
         "embargoed": false,
         "excluded": false
@@ -1506,7 +1561,7 @@
         "kind": "improved",
         "importance": 3,
         "decidedBy": "ai",
-        "reason": "Regenerate all in the studio now redraws the images as well as the text, after a confirmation.",
+        "reason": "Regenerate all in the studio now redraws images as well as text, as generate does.",
         "security": false,
         "embargoed": false,
         "excluded": false
@@ -1546,7 +1601,7 @@
         "kind": "fixed",
         "importance": 3,
         "decidedBy": "ai",
-        "reason": "Codex runs no longer load the user's global AGENTS.md into release writing.",
+        "reason": "The codex provider no longer loads the user's global AGENTS.md into release-writing runs.",
         "security": false,
         "embargoed": false,
         "excluded": false
@@ -1591,7 +1646,7 @@
         "kind": "fixed",
         "importance": 2,
         "decidedBy": "ai",
-        "reason": "Contributors are thanked once, and the generic and security lines now sit under the Fixed heading.",
+        "reason": "Contributors are now thanked once, and the generic and security lines sit under the Fixed section.",
         "security": false,
         "embargoed": false,
         "excluded": false
@@ -1735,7 +1790,7 @@
         "kind": "fixed",
         "importance": 1,
         "decidedBy": "ai",
-        "reason": "The pin-action script now removes moving-reference comments above the pinned action line.",
+        "reason": "The release script now removes moving-reference comments when it pins the action to a commit.",
         "security": false,
         "embargoed": false,
         "excluded": false
@@ -1768,7 +1823,7 @@
         "kind": "fixed",
         "importance": 3,
         "decidedBy": "ai",
-        "reason": "The published npm package keeps its justshipped command, so npx works again.",
+        "reason": "The published npm package keeps its justshipped command, so npx justshipped works again.",
         "security": false,
         "embargoed": false,
         "excluded": false
@@ -1816,6 +1871,38 @@
       "folded": false
     },
     {
+      "id": "ticket:github:152",
+      "source": "github",
+      "title": "feat(core): render command and picture backdrops for roundups",
+      "body": "> **Before starting:** read `AGENTS.md` (hard rules, commands), `CONTEXT.md` (vocabulary), and `docs/decisions.md`. Run `bun run verify` and `bun run test:bun` before opening the PR. The PR title must be a conventional commit.\n\n## Goal\n\nRoundups get the two image features releases have and the studio support (#145 / PR #151) left out.\n\n## Depends on\n\n#109 (roundups), #145 (roundups in the studio).\n\n## Scope\n\n- `justshipped render <roundup folder>`: redraw a roundup's images from their sidecars. The core's `renderBundle` handles releases only (videos, translations, `release.json`); add a roundup path that writes `roundup.json` and leaves release-only steps out.\n- Picture backdrops on roundup images: the image plugin (`outputs.images.backdrop`) can paint a picture for a roundup image, with the same `max_per_run`, reuse and confinement rules as releases; the studio offers \"Make a new picture\" on roundup images (today it answers 409).\n\n## Acceptance criteria\n\n- [ ] `render` on a roundup redraws its PNGs and updates hashes in `roundup.json`; edits to sidecars are kept\n- [ ] A roundup image can carry a backdrop; existing pictures are reused at no cost\n- [ ] Studio: \"Make a new picture\" works on a roundup image\n- [ ] No network, no real keys\n- [ ] `bun run verify` and `bun run test:bun` pass\n\n## Out of scope\n\nVideo clips and translations for roundups.",
+      "url": "https://github.com/cwaits6/justshipped/issues/152",
+      "labels": [
+        "enhancement",
+        "area:core"
+      ],
+      "paths": [],
+      "breaking": false,
+      "linked": [
+        "commit:740e866e10d96c790e6b4f6ad104b364833e51b0",
+        "pr:github:162"
+      ],
+      "hints": {
+        "prNumbers": [],
+        "ticketRefs": []
+      },
+      "classification": {
+        "audience": "internal",
+        "kind": "other",
+        "importance": 1,
+        "decidedBy": "ai",
+        "reason": "This is the planning ticket for roundup render and backdrops, already covered by pull request 162.",
+        "security": false,
+        "embargoed": false,
+        "excluded": false
+      },
+      "folded": false
+    },
+    {
       "id": "ticket:github:122",
       "source": "github",
       "title": "feat(core): Slack and Discord announcement copy",
@@ -1841,7 +1928,7 @@
         "kind": "other",
         "importance": 1,
         "decidedBy": "ai",
-        "reason": "This is an open planning ticket for Slack and Discord copy that is covered by a separate change.",
+        "reason": "This is the planning ticket for Slack and Discord copy, already covered by pull request 159.",
         "security": false,
         "embargoed": false,
         "excluded": false
@@ -1875,7 +1962,7 @@
         "kind": "other",
         "importance": 1,
         "decidedBy": "ai",
-        "reason": "This is an open planning ticket for newsletter drafts that is covered by a separate change.",
+        "reason": "This is the planning ticket for email drafts in Resend, Loops and Mailchimp, already covered by pull request 157.",
         "security": false,
         "embargoed": false,
         "excluded": false
@@ -1907,7 +1994,7 @@
         "kind": "other",
         "importance": 1,
         "decidedBy": "ai",
-        "reason": "This is an open planning ticket for ticket sources that is covered by a separate change.",
+        "reason": "This is the planning ticket for Jira, Shortcut and GitHub Issues sources, already covered by pull request 158.",
         "security": false,
         "embargoed": false,
         "excluded": false
@@ -1935,15 +2022,16 @@
         "ticketRefs": []
       },
       "classification": {
-        "audience": "internal",
-        "kind": "other",
-        "importance": 1,
+        "audience": "public",
+        "kind": "new",
+        "importance": 3,
         "decidedBy": "ai",
-        "reason": "This is an open planning ticket for the Hashnode target that is covered by a separate change.",
+        "reason": "Adds a Hashnode target that sends post.md to Hashnode as a draft and never publishes.",
         "security": false,
         "embargoed": false,
         "excluded": false
       },
+      "itemId": "item:pr:github:156",
       "folded": false
     },
     {
@@ -1968,15 +2056,16 @@
         "ticketRefs": []
       },
       "classification": {
-        "audience": "internal",
-        "kind": "other",
-        "importance": 1,
+        "audience": "public",
+        "kind": "new",
+        "importance": 4,
         "decidedBy": "ai",
-        "reason": "This is an open planning ticket for the static site and widget that is covered by a separate change.",
+        "reason": "Adds a justshipped site command that builds a static changelog site and an in-app What's new widget.",
         "security": false,
         "embargoed": false,
         "excluded": false
       },
+      "itemId": "item:pr:github:155",
       "folded": false
     },
     {
@@ -2004,12 +2093,12 @@
         "kind": "new",
         "importance": 3,
         "decidedBy": "ai",
-        "reason": "Adds a WordPress target that sends post.md to a WordPress site as a draft without publishing it.",
+        "reason": "Adds a WordPress target that sends post.md to a WordPress site as a draft post.",
         "security": false,
         "embargoed": false,
         "excluded": false
       },
-      "itemId": "item:pr:github:154",
+      "itemId": "item:pr:github:156",
       "folded": false
     },
     {
@@ -2037,12 +2126,12 @@
         "kind": "new",
         "importance": 3,
         "decidedBy": "ai",
-        "reason": "Adds a dev.to target that sends post.md as an unpublished article draft.",
+        "reason": "Adds a dev.to target that sends post.md as an unpublished article.",
         "security": false,
         "embargoed": false,
         "excluded": false
       },
-      "itemId": "item:pr:github:153",
+      "itemId": "item:pr:github:156",
       "folded": false
     },
     {
@@ -2074,12 +2163,12 @@
         "kind": "new",
         "importance": 4,
         "decidedBy": "ai",
-        "reason": "Adds roundup kits that combine several releases over a date range into one post, social posts, newsletter and images.",
+        "reason": "Adds roundup kits that combine several releases into one post, social posts, newsletter and images over a date range.",
         "security": false,
         "embargoed": false,
         "excluded": false
       },
-      "itemId": "item:pr:github:151",
+      "itemId": "item:pr:github:162",
       "folded": false
     },
     {
@@ -2107,12 +2196,12 @@
         "kind": "new",
         "importance": 3,
         "decidedBy": "ai",
-        "reason": "Shows roundups in the studio with the same kit, refine and share screens as releases.",
+        "reason": "Shows roundups in the studio so they can be reviewed and edited like releases.",
         "security": false,
         "embargoed": false,
         "excluded": false
       },
-      "itemId": "item:pr:github:151",
+      "itemId": "item:pr:github:162",
       "folded": false
     },
     {
@@ -2140,12 +2229,12 @@
         "kind": "new",
         "importance": 3,
         "decidedBy": "ai",
-        "reason": "Adds a Ghost target that sends post.md to a Ghost site as a draft post.",
+        "reason": "Adds a Ghost target that creates draft posts and can upload a feature image.",
         "security": false,
         "embargoed": false,
         "excluded": false
       },
-      "itemId": "item:pr:github:150",
+      "itemId": "item:pr:github:156",
       "folded": false
     },
     {
@@ -2206,9 +2295,9 @@
       "classification": {
         "audience": "public",
         "kind": "new",
-        "importance": 4,
+        "importance": 3,
         "decidedBy": "ai",
-        "reason": "Flags written sentences that no change, pull request or ticket supports so a person can check them before publishing.",
+        "reason": "Flags written sentences that no change, pull request or ticket supports so a person can check them.",
         "security": false,
         "embargoed": false,
         "excluded": false
@@ -2243,7 +2332,7 @@
         "kind": "new",
         "importance": 4,
         "decidedBy": "ai",
-        "reason": "Makes short vertical and square video clips from release images and screenshots using optional local ffmpeg.",
+        "reason": "Makes short vertical and square video clips locally from release images and screenshots when ffmpeg is present.",
         "security": false,
         "embargoed": false,
         "excluded": false
@@ -2282,7 +2371,7 @@
         "kind": "new",
         "importance": 5,
         "decidedBy": "ai",
-        "reason": "Writes every output in each language listed in config, with per-language checks, store locales and edits kept.",
+        "reason": "Writes every output in each language listed in config, with per-language checks and kept edits.",
         "security": false,
         "embargoed": false,
         "excluded": false
@@ -2315,7 +2404,7 @@
         "kind": "new",
         "importance": 3,
         "decidedBy": "ai",
-        "reason": "Sets the release notes on a Google Play draft release per locale without changing its rollout status.",
+        "reason": "Adds a Google Play target that sets release notes on a draft release without changing its status.",
         "security": false,
         "embargoed": false,
         "excluded": false
@@ -2349,7 +2438,7 @@
         "kind": "new",
         "importance": 3,
         "decidedBy": "ai",
-        "reason": "Adds an init option that writes a ready-made agent skill for Claude Code and Codex.",
+        "reason": "Adds a ready-made agent skill and an init flag that writes it for Claude Code and Codex.",
         "security": false,
         "embargoed": false,
         "excluded": false
@@ -2381,9 +2470,9 @@
       "classification": {
         "audience": "public",
         "kind": "new",
-        "importance": 4,
+        "importance": 3,
         "decidedBy": "ai",
-        "reason": "Learns a voice profile from the owner's edits and uses it in later writing, with a readable file the owner can change.",
+        "reason": "Adds a voice learn command that builds a readable voice profile from the owner's edits.",
         "security": false,
         "embargoed": false,
         "excluded": false
@@ -2417,12 +2506,12 @@
         "kind": "new",
         "importance": 4,
         "decidedBy": "ai",
-        "reason": "Adds a local MCP server so coding agents can generate, read, render, plan publishing and open the studio.",
+        "reason": "Adds a local MCP server so coding agents can generate kits, read bundles and open the studio, with no publish tool.",
         "security": false,
         "embargoed": false,
         "excluded": false
       },
-      "itemId": "item:pr:github:137",
+      "itemId": "item:pr:github:141",
       "folded": false
     },
     {
@@ -2450,12 +2539,12 @@
         "kind": "new",
         "importance": 3,
         "decidedBy": "ai",
-        "reason": "Sets the What's New text on an editable App Store Connect version per locale without submitting it for review.",
+        "reason": "Adds an App Store target that sets What's New text on an editable version without submitting it.",
         "security": false,
         "embargoed": false,
         "excluded": false
       },
-      "itemId": "item:pr:github:138",
+      "itemId": "item:pr:github:142",
       "folded": false
     },
     {
@@ -2480,10 +2569,10 @@
       },
       "classification": {
         "audience": "public",
-        "kind": "fixed",
+        "kind": "improved",
         "importance": 3,
         "decidedBy": "ai",
-        "reason": "Keeps picture backdrops on the bundle branch so ship from the branch draws images with their pictures.",
+        "reason": "Carries picture backdrops on the bundle branch so ship keeps the pictures that preview drew.",
         "security": false,
         "embargoed": false,
         "excluded": false
@@ -2516,7 +2605,7 @@
         "kind": "improved",
         "importance": 3,
         "decidedBy": "ai",
-        "reason": "Makes Regenerate all in the studio redraw images along with the text, as generate does.",
+        "reason": "Makes Regenerate all in the studio redraw images as well as text, like the CLI generate command.",
         "security": false,
         "embargoed": false,
         "excluded": false
@@ -2555,6 +2644,61 @@
         "excluded": false
       },
       "itemId": "item:pr:github:134",
+      "folded": false
+    },
+    {
+      "id": "commit:740e866e10d96c790e6b4f6ad104b364833e51b0",
+      "source": "git",
+      "title": "feat(core): render command and picture backdrops for roundups (#162)",
+      "body": "Closes #152\n\n<!-- kody-pr-summary:start -->\n## Summary\n\nRoundups now get the same image handling as releases:\n\n- `justshipped render` accepts a roundup folder.\n- Roundup images can have a picture behind the words (a backdrop), both\nfrom the CLI and in the studio.\n\nThis removes two \"not yet\" limitations noted in the docs (#152).\n\n## Changes\n\n### `justshipped render` on a roundup folder\n\n- The CLI now detects a folder holding a `roundup.json`\n(`isRoundupFolder`) and sends it to a new core function, `renderRoundup`\n(`roundup/render.ts`). A release bundle still goes to `renderBundle`.\n- Images are drawn again from their sidecars with no AI call. Only the\nPNGs are written back, through `writeRoundup`, so their hashes in\n`roundup.json` are updated.\n- A sidecar a person edited keeps its generated hash. It is drawn as\nedited and still counts as an edit, so the next `justshipped roundup`\nkeeps it.\n- Release-only steps never run for a roundup: video clips, translations\nand `release.json`.\n- A version, or no argument, still names a release bundle only.\n- Help text and error messages now mention roundup folders.\n- The drawing logic is pulled out of `renderBundle` into a shared\n`drawFolder` in `generate/visuals.ts`. It covers listed images, PNGs on\ndisk, loose sidecars, the template check and `withBackdrop`. It takes\nthe manifest file name, so `roundup.json` (like `release.json`) is never\nread as a sidecar.\n\n### Picture backdrops for roundups\n\n- `RoundupOptions` gains `imageModels`. The CLI passes its `IMAGES`\nregistry, and the studio's **Regenerate all** passes its image plugins.\n- The backdrop flow that lived inside the release pipeline is extracted\ninto a shared `paintPlanned` (`generate/backdrops.ts`), used by both\nreleases and roundups. The rules are the same as for a release:\n- one picture per image, with at most `max_per_run` new pictures per run\nand a single warning for the rest;\n  - pictures already in the folder are reused at no cost;\n- a sidecar a person edited that no longer names a picture is not\npainted for;\n  - `--dry-run`, `--no-ai` and a missing image plugin paint nothing.\n- Pictures are stored in the roundup's own `images/backdrops/`, hashed\nin `roundup.json`, and passed to the renderer when images are drawn.\n\n### Studio\n\n- `GET /api/roundups/<name>/images/backdrop` now reports the real\nimage-model status. It no longer forces `model: false`.\n- `POST /api/roundups/<name>/images/backdrop` no longer answers 409 \"not\nmade for roundups yet\". It now makes one picture, then:\n  - writes it with `writeRoundupBundle`;\n  - saves the sidecar as a person's edit with `saveRoundupEdits`;\n  - draws the image again.\n- The release and roundup paths share a new `makePicture` helper, built\naround a `PictureHost` abstraction that supplies the folder, app name,\nversion and save step.\n- For a roundup, the prompt check uses the roundup's period where a\nrelease would use its version.\n\n### Docs\n\n`README.md`, `docs/outputs.md`, `docs/studio.md` and `docs/decisions.md`\nare updated to describe both features and to remove the corresponding\n\"not yet\" notes.\n\n## Tests\n\n- **CLI:** `render` on a roundup redraws a removed PNG, updates its hash\nin `roundup.json`, creates no `release.json`, and keeps a sidecar edit\nacross a later `roundup` run.\n- **Core, roundup backdrops:**\n  - `max_per_run` is enforced, with one warning;\n  - pictures are reused across runs, and a dry run paints nothing;\n- no picture is made on a rules-only run or when no backdrop plugin is\nconfigured;\n  - sidecar and manifest entries are checked.\n- **Core, `renderRoundup`:** it redraws images (including with a\nbackdrop), preserves the hashes of edited sidecars, and refuses a folder\nwithout `roundup.json`.\n- **Studio server:** making a roundup backdrop issues a single model\ncall. The test checks the hashing, the redraw and the recorded override,\nrejects a path outside the roundup, and checks the 409 \"No image model\"\nresponse when none is configured.\n- **Studio UI:** backdrop API calls for a `roundup:<name>` key go to the\nroundup routes.\n<!-- kody-pr-summary:end -->",
+      "labels": [],
+      "paths": [
+        "README.md",
+        "docs/decisions.md",
+        "docs/outputs.md",
+        "docs/studio.md",
+        "packages/cli/src/render.test.ts",
+        "packages/cli/src/render.ts",
+        "packages/cli/src/roundup.ts",
+        "packages/core/src/generate/backdrops.ts",
+        "packages/core/src/generate/index.ts",
+        "packages/core/src/generate/pipeline.ts",
+        "packages/core/src/generate/visuals.ts",
+        "packages/core/src/roundup/index.ts",
+        "packages/core/src/roundup/render.ts",
+        "packages/core/src/roundup/roundup.test.ts",
+        "packages/core/src/roundup/roundup.ts",
+        "packages/studio-server/src/app.ts",
+        "packages/studio-server/src/backdrop.ts",
+        "packages/studio-server/src/roundups.test.ts",
+        "packages/studio-server/src/roundups.ts",
+        "packages/studio-ui/src/api.test.ts"
+      ],
+      "author": "Cody Waits",
+      "type": "feat",
+      "scope": "core",
+      "breaking": false,
+      "linked": [
+        "pr:github:162",
+        "ticket:github:152"
+      ],
+      "hints": {
+        "prNumbers": [
+          162
+        ],
+        "ticketRefs": []
+      },
+      "classification": {
+        "audience": "internal",
+        "kind": "new",
+        "importance": 1,
+        "decidedBy": "rule",
+        "rule": "covered-by-pr",
+        "reason": "Covered by its pull request.",
+        "security": false,
+        "embargoed": false,
+        "excluded": true
+      },
       "folded": false
     },
     {
@@ -4325,21 +4469,24 @@
   ],
   "items": [
     {
-      "id": "item:pr:github:147",
-      "title": "Outputs per language",
-      "summary": "Every language listed in the outputs.languages setting now gets its own full set of outputs, not just the first. The first language keeps the plain paths. Each other language goes in a folder named for its language tag, such as a fr folder for French. Translated text goes through the same checks as the first language.",
+      "id": "item:pr:github:162",
+      "title": "Roundups get render and picture backdrops",
+      "summary": "justshipped render now accepts a roundup folder and redraws its images from their sidecars with no AI call. Roundup images can also have a picture behind the words, from the CLI and in the studio. Roundups also show in the studio next to releases, and the new justshipped roundup command builds a monthly, quarterly or date-range roundup from your reviewed releases.",
       "kind": "new",
-      "importance": 5,
+      "importance": 4,
       "audience": "public",
       "changeIds": [
-        "pr:github:147",
-        "ticket:github:110"
+        "pr:github:162",
+        "pr:github:151",
+        "pr:github:144",
+        "ticket:github:109",
+        "ticket:github:145"
       ]
     },
     {
       "id": "item:pr:github:159",
       "title": "Slack and Discord announcement copy",
-      "summary": "Turn on slack or discord under the outputs.chat setting to get a ready-to-paste announcement in the chat folder of the bundle. Nothing is posted for you. Mass mentions are defused, and your own edits are kept when you regenerate.",
+      "summary": "Turn on the slack or discord switch under the chat outputs in your config to get a ready-to-paste announcement file for each in the bundle. It is copy only, and nothing is posted. Mentions that would ping a whole channel are defused, and your edits are kept.",
       "kind": "new",
       "importance": 4,
       "audience": "public",
@@ -4350,7 +4497,7 @@
     {
       "id": "item:pr:github:157",
       "title": "Newsletter drafts in Resend, Loops and Mailchimp",
-      "summary": "New resend, mailchimp and loops targets save the newsletter snippet as a draft. You send it from the service. These targets never send, schedule or test-send. They were built from the public API docs and have not been tried against the live services.",
+      "summary": "New resend, mailchimp and loops targets save the bundle's newsletter snippet as a draft. You send it from the service. These targets never send, schedule or test-send, and they have not been tested against the live services.",
       "kind": "new",
       "importance": 4,
       "audience": "public",
@@ -4361,7 +4508,7 @@
     {
       "id": "item:pr:github:158",
       "title": "Resolve tickets from Jira, Shortcut and GitHub Issues",
-      "summary": "New Jira, Shortcut and GitHub Issues sources look up the tickets named in your changes and add them as linked changes. If two trackers claim the same ticket key, the run warns and skips that key for both.",
+      "summary": "New jira, shortcut and github ticket sources sit beside Linear. They look up only the tickets named in your collected changes and add each one as a linked change. If two trackers claim the same key, you get a warning and that key is skipped.",
       "kind": "new",
       "importance": 4,
       "audience": "public",
@@ -4371,19 +4518,20 @@
     },
     {
       "id": "item:pr:github:155",
-      "title": "Static changelog site and in-app What's new widget",
-      "summary": "The new justshipped site command builds a static changelog site from your release bundles. You can host it anywhere, such as GitHub Pages. It also includes a \"What's new\" widget you can embed in your app. It takes the options --out, --url, --base-path, --config and --json.",
+      "title": "Static changelog site and What's new widget",
+      "summary": "justshipped site builds a static changelog site from every release bundle, with a feed and a list of recent releases. It takes --out, --url, --base-path, --config and --json. The site also includes a small What's new widget you can embed in your app, and it only shows public content.",
       "kind": "new",
       "importance": 4,
       "audience": "public",
       "changeIds": [
-        "pr:github:155"
+        "pr:github:155",
+        "ticket:github:124"
       ]
     },
     {
       "id": "item:pr:github:149",
       "title": "Versions for each audience",
-      "summary": "Turn on support or developer under the outputs.versions setting to get a support memo and developer notes for the same release. Both are off by default. Files meant for your team stay out of public targets.",
+      "summary": "Turn on the versions outputs in your config to get a support memo and developer notes. Developer notes list breaking changes first, each with a reference. Files meant for your team never go to public targets, and security and embargoed changes stay out of both.",
       "kind": "new",
       "importance": 4,
       "audience": "public",
@@ -4395,7 +4543,7 @@
     {
       "id": "item:pr:github:148",
       "title": "Flag sentences no change supports",
-      "summary": "Claim checks now compare each written sentence with the changes behind it. Sentences with unbacked numbers, claim words or quoted names are flagged for review. Nothing is blocked or rewritten. An optional model check runs unless you pass --no-ai.",
+      "summary": "Claim checks now compare each sentence in your first-language outputs with the changes it came from. Unsupported numbers, claim words and quoted names are flagged for review. Nothing is blocked or rewritten.",
       "kind": "new",
       "importance": 4,
       "audience": "public",
@@ -4407,7 +4555,7 @@
     {
       "id": "item:pr:github:146",
       "title": "Short clips from release images and screenshots",
-      "summary": "With outputs.video enabled, the tool makes short vertical and square MP4 clips from release frames and screenshots. It uses ffmpeg, which you install yourself. It is off by default, and a missing ffmpeg only gives a warning.",
+      "summary": "Turn on the video outputs in your config to make short vertical or square MP4 clips locally with your own ffmpeg. Clips are built from title, item and outro frames plus your screenshots. It is off by default and uses no AI video model or network.",
       "kind": "new",
       "importance": 4,
       "audience": "public",
@@ -4417,20 +4565,35 @@
       ]
     },
     {
-      "id": "item:pr:github:144",
-      "title": "Monthly and quarterly roundups",
-      "summary": "The new justshipped roundup command combines several releases into one post, social posts, an email and images. Pick a range with --month, --quarter, or --from and --to. It reads your reviewed bundles, edits included, and keeps hidden changes out.",
+      "id": "item:pr:github:147",
+      "title": "Outputs per language",
+      "summary": "Every language you list under the languages outputs setting now gets its own set of outputs. The first language keeps the plain paths and the others go under a folder named for the language tag. Translations come from the first language's final text, with the same checks, and your edits are kept.",
       "kind": "new",
       "importance": 4,
       "audience": "public",
       "changeIds": [
-        "pr:github:144"
+        "pr:github:147",
+        "ticket:github:110"
+      ]
+    },
+    {
+      "id": "item:pr:github:141",
+      "title": "Agent skill and local MCP server for coding agents",
+      "summary": "justshipped init --agent-skill writes a skill for Claude Code and Codex into your project. The new justshipped mcp command starts a local MCP server so an agent can generate a bundle, edit its files, redraw images and preview publishing. The agent has no publish tool.",
+      "kind": "new",
+      "importance": 4,
+      "audience": "public",
+      "changeIds": [
+        "pr:github:141",
+        "pr:github:137",
+        "ticket:github:115",
+        "ticket:github:114"
       ]
     },
     {
       "id": "item:pr:github:139",
-      "title": "Learn the owner's voice from their edits",
-      "summary": "A new voice profile file, set with the voice.profile setting, holds notes on how you write and is added to the model's prompts. You can write it by hand or learn it from your past edits. Nothing is learned or saved unless you ask.",
+      "title": "Learn your voice from your edits",
+      "summary": "A voice profile file, set by voice.profile and defaulting to justshipped.voice.md, now feeds the model's prompts. It can be written by hand or learned from the edits you made to past notes. Nothing is learned or saved unless you ask.",
       "kind": "new",
       "importance": 4,
       "audience": "public",
@@ -4440,129 +4603,41 @@
       ]
     },
     {
-      "id": "item:pr:github:137",
-      "title": "Justshipped mcp, a local MCP server for coding agents",
-      "summary": "The new justshipped mcp command starts a local MCP server over stdin and stdout. Coding agents can check setup, generate, read and edit bundle files, render images and preview publishing. There is no publish tool, so publishing stays your step.",
-      "kind": "new",
-      "importance": 4,
-      "audience": "public",
-      "changeIds": [
-        "pr:github:137",
-        "ticket:github:114"
-      ]
-    },
-    {
       "id": "item:pr:github:156",
-      "title": "Post drafts on Hashnode",
-      "summary": "The new hashnode target saves your blog post as a draft on your Hashnode publication. You publish it on Hashnode. It never publishes or schedules, and on a re-run it updates its own draft.",
+      "title": "Blog post drafts in Hashnode, WordPress, dev.to and Ghost",
+      "summary": "New hashnode, wordpress, devto and ghost targets save your blog post as a draft. You publish it on the site yourself. On a re-run they update the draft, and leave a post alone if it was already published.",
       "kind": "new",
       "importance": 3,
       "audience": "public",
       "changeIds": [
-        "pr:github:156"
-      ]
-    },
-    {
-      "id": "item:pr:github:154",
-      "title": "Blog post drafts in WordPress",
-      "summary": "The new wordpress target saves your blog post as a draft through the WordPress REST API. You publish it in WordPress. It leaves posts alone once they are no longer drafts. It was not tested against a live site.",
-      "kind": "new",
-      "importance": 3,
-      "audience": "public",
-      "changeIds": [
+        "pr:github:156",
         "pr:github:154",
-        "ticket:github:119"
-      ]
-    },
-    {
-      "id": "item:pr:github:153",
-      "title": "Article drafts on dev.to",
-      "summary": "The new devto target saves your blog post as an unpublished dev.to article and updates it on re-runs. You publish it on dev.to. If the article was already published, the target leaves it alone and warns.",
-      "kind": "new",
-      "importance": 3,
-      "audience": "public",
-      "changeIds": [
         "pr:github:153",
-        "ticket:github:120"
-      ]
-    },
-    {
-      "id": "item:pr:github:150",
-      "title": "Blog post drafts in Ghost",
-      "summary": "The new ghost target saves your blog post as a draft through the Ghost Admin API. You publish it, and choose whether to email members, in Ghost. A post that is no longer a draft is left alone with a warning.",
-      "kind": "new",
-      "importance": 3,
-      "audience": "public",
-      "changeIds": [
         "pr:github:150",
+        "ticket:github:121",
+        "ticket:github:119",
+        "ticket:github:120",
         "ticket:github:118"
       ]
     },
     {
       "id": "item:pr:github:142",
-      "title": "Set release notes on a Google Play draft release",
-      "summary": "The new play target puts your Google Play store text into the release notes of a draft release on a track in Google Play Console. You roll it out yourself. It never creates a release and handles one language for now.",
+      "title": "Store text for Google Play and the App Store",
+      "summary": "New play and app-store targets set your store text on a draft. The play target sets release notes on a draft release, and app-store sets What's New on the editable version. They never submit or roll out, and handle one language for now.",
       "kind": "new",
       "importance": 3,
       "audience": "public",
       "changeIds": [
         "pr:github:142",
-        "ticket:github:117"
-      ]
-    },
-    {
-      "id": "item:pr:github:141",
-      "title": "Agent skill for Claude Code and Codex",
-      "summary": "A new agent skill teaches Claude Code and Codex to run Just Shipped review-first. The new --agent-skill option on init writes it into your project. It does not overwrite existing files unless you pass --force.",
-      "kind": "new",
-      "importance": 3,
-      "audience": "public",
-      "changeIds": [
-        "pr:github:141",
-        "ticket:github:115"
-      ]
-    },
-    {
-      "id": "item:pr:github:138",
-      "title": "Set What's New on the editable App Store version",
-      "summary": "The new app-store target writes your App Store text as the What's New text of an editable App Store version. You submit for review yourself. It handles one locale for now, chosen with the locale setting.",
-      "kind": "new",
-      "importance": 3,
-      "audience": "public",
-      "changeIds": [
         "pr:github:138",
+        "ticket:github:117",
         "ticket:github:116"
       ]
     },
     {
-      "id": "item:pr:github:151",
-      "title": "Show roundups in the studio",
-      "summary": "Roundups now appear in the studio next to releases. You can open, edit, regenerate, render and plan publishing on the same screens. Targets that only work for releases show as unavailable for a roundup.",
-      "kind": "improved",
-      "importance": 3,
-      "audience": "public",
-      "changeIds": [
-        "pr:github:151",
-        "ticket:github:109",
-        "ticket:github:145"
-      ]
-    },
-    {
-      "id": "item:pr:github:136",
-      "title": "Carry picture backdrops on the bundle branch",
-      "summary": "The bundle branch now carries the pictures behind the words, so preview and ship redraw images with them. Pictures over the size caps are left off with a warning, and those images are drawn without the picture.",
-      "kind": "improved",
-      "importance": 3,
-      "audience": "public",
-      "changeIds": [
-        "pr:github:136",
-        "ticket:github:104"
-      ]
-    },
-    {
       "id": "item:pr:github:135",
-      "title": "Make \"Regenerate all\" remake images too",
-      "summary": "In the studio, Rewrite with these choices now redraws images as well as text, the way generate does. It asks you to confirm first and warns about cost if an image model is set. Your edits are kept.",
+      "title": "Regenerate all now remakes images too",
+      "summary": "In the studio, Rewrite with these choices now redraws the kit's images along with the text, as the generate command does. It asks for confirmation first, and mentions possible cost when an image model is set. Your edits are kept.",
       "kind": "improved",
       "importance": 3,
       "audience": "public",
@@ -4573,8 +4648,8 @@
     },
     {
       "id": "item:pr:github:134",
-      "title": "Keep the user's global Codex AGENTS.md out of codex runs",
-      "summary": "The codex provider no longer picks up your personal global AGENTS.md from your Codex home when writing release notes. Each run uses a private temporary Codex home. If you have no saved login file, the error now tells you to run codex login.",
+      "title": "Global Codex AGENTS.md no longer leaks into runs",
+      "summary": "The codex provider now runs in a private temporary Codex home, so your own global AGENTS.md file is not loaded into release writing. It only links your login file, and the temporary folder is removed after each run.",
       "kind": "fixed",
       "importance": 3,
       "audience": "public",
@@ -4584,25 +4659,37 @@
       ]
     },
     {
+      "id": "item:pr:github:100",
+      "title": "The justshipped command survives npm publish",
+      "summary": "The published package now keeps its justshipped command, so running it with npx works. npm 11 had been dropping it from the package.",
+      "kind": "fixed",
+      "importance": 3,
+      "audience": "public",
+      "changeIds": [
+        "pr:github:100"
+      ]
+    },
+    {
+      "id": "item:pr:github:136",
+      "title": "Picture backdrops now travel on the bundle branch",
+      "summary": "The bundle branch now carries your backdrop pictures, so preview and ship redraw images with their backdrops. Pictures over 8 MiB, or past 32 MiB per bundle, are left off with a warning.",
+      "kind": "improved",
+      "importance": 2,
+      "audience": "public",
+      "changeIds": [
+        "pr:github:136",
+        "ticket:github:104"
+      ]
+    },
+    {
       "id": "item:pr:github:132",
-      "title": "Thank each person once and keep the fixed lines under Fixed",
-      "summary": "Contributors are now thanked once, not twice under a git name and a forge login. The generic and security lines now appear as the last bullets in the Fixed section of the changelog.",
+      "title": "Credit each person once and keep fixed lines under Fixed",
+      "summary": "Contributors are no longer thanked twice under a git name and a forge login. The generic and security lines now appear as the last bullets in the Fixed section of the changelog, instead of loose sentences.",
       "kind": "fixed",
       "importance": 2,
       "audience": "public",
       "changeIds": [
         "pr:github:132"
-      ]
-    },
-    {
-      "id": "item:pr:github:100",
-      "title": "Keep the justshipped bin when publishing to npm",
-      "summary": "The published npm package now keeps its justshipped command, so npx justshipped works. Before, npm 11 dropped it on publish.",
-      "kind": "fixed",
-      "importance": 2,
-      "audience": "public",
-      "changeIds": [
-        "pr:github:100"
       ]
     }
   ],
@@ -4623,84 +4710,71 @@
       {
         "path": "images/feature-card-blog.png",
         "kind": "template",
-        "itemId": "item:pr:github:147"
+        "itemId": "item:pr:github:155"
       }
     ]
   },
   "fileHashes": {
-    "changelog.md": "32abc919e3ad0fd3648d0273d7db0a562a7bba4d8fd1f8fe672992e0be381989",
-    "post.md": "7ff68d96f05170e2848faa31c70822310dfee1cf5dccb53f82bba4b3577697f3",
-    "images/feature-card-blog.json": "9bd5043ae8d5070a211be6a554a3abaecda90b58d86c6c0b66aa1b240a5ba7f8",
-    "images/feature-card-blog.png": "538a7fc5ecad6e819352c2d820dc032927a8cd1323a63b46a0226e91bd1feb4e"
+    "changelog.md": "35089c94281191932ecd31c4984578d163739bef6eb4373c368053260e790fe1",
+    "post.md": "b15fcee49b14ef0165a5f6e5a0ba5f40539f3f883a335d773870b48f1ced6cae",
+    "images/feature-card-blog.json": "c54517def371c410c75c159a42349cffe9ca3020b8798f4e55fdbe91902a4509",
+    "images/feature-card-blog.png": "8f518e965484a228b28f0ffac01331ecd465c1dfc1c2eee306e24f09c9369c4b"
   },
   "overrides": [],
   "claims": [
     {
       "file": "changelog.md",
       "start": 69,
-      "end": 89,
+      "end": 110,
       "status": "supported",
       "reason": "",
       "changeIds": [
-        "pr:github:147",
-        "ticket:github:110"
+        "pr:github:162"
       ],
-      "text": "Outputs per language",
+      "text": "Roundups get render and picture backdrops",
       "by": "model"
     },
     {
       "file": "changelog.md",
-      "start": 93,
-      "end": 205,
+      "start": 114,
+      "end": 221,
       "status": "supported",
       "reason": "",
       "changeIds": [
-        "pr:github:147",
-        "ticket:github:110"
+        "pr:github:162"
       ],
-      "text": "Every language listed in the outputs.languages setting now gets its own full set of outputs, not just the first.",
-      "by": "rule"
-    },
-    {
-      "file": "changelog.md",
-      "start": 206,
-      "end": 247,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "pr:github:147"
-      ],
-      "text": "The first language keeps the plain paths.",
+      "text": "justshipped render now accepts a roundup folder and redraws its images from their sidecars with no AI call.",
       "by": "model"
     },
     {
       "file": "changelog.md",
-      "start": 248,
-      "end": 344,
+      "start": 222,
+      "end": 310,
       "status": "supported",
       "reason": "",
       "changeIds": [
-        "pr:github:147"
+        "pr:github:162"
       ],
-      "text": "Each other language goes in a folder named for its language tag, such as a fr folder for French.",
+      "text": "Roundup images can also have a picture behind the words, from the CLI and in the studio.",
       "by": "model"
     },
     {
       "file": "changelog.md",
-      "start": 345,
-      "end": 412,
+      "start": 311,
+      "end": 480,
       "status": "supported",
       "reason": "",
       "changeIds": [
-        "pr:github:147"
+        "pr:github:151",
+        "pr:github:144"
       ],
-      "text": "Translated text goes through the same checks as the first language.",
+      "text": "Roundups also show in the studio next to releases, and the new justshipped roundup command builds a monthly, quarterly or date-range roundup from your reviewed releases.",
       "by": "model"
     },
     {
       "file": "changelog.md",
-      "start": 415,
-      "end": 450,
+      "start": 483,
+      "end": 518,
       "status": "supported",
       "reason": "",
       "changeIds": [
@@ -4711,44 +4785,44 @@
     },
     {
       "file": "changelog.md",
-      "start": 454,
-      "end": 580,
+      "start": 522,
+      "end": 661,
       "status": "supported",
       "reason": "",
       "changeIds": [
         "pr:github:159"
       ],
-      "text": "Turn on slack or discord under the outputs.chat setting to get a ready-to-paste announcement in the chat folder of the bundle.",
+      "text": "Turn on the slack or discord switch under the chat outputs in your config to get a ready-to-paste announcement file for each in the bundle.",
       "by": "model"
     },
     {
       "file": "changelog.md",
-      "start": 581,
-      "end": 607,
+      "start": 662,
+      "end": 701,
       "status": "supported",
       "reason": "",
       "changeIds": [
         "pr:github:159"
       ],
-      "text": "Nothing is posted for you.",
+      "text": "It is copy only, and nothing is posted.",
       "by": "model"
     },
     {
       "file": "changelog.md",
-      "start": 608,
-      "end": 683,
+      "start": 702,
+      "end": 780,
       "status": "supported",
       "reason": "",
       "changeIds": [
         "pr:github:159"
       ],
-      "text": "Mass mentions are defused, and your own edits are kept when you regenerate.",
+      "text": "Mentions that would ping a whole channel are defused, and your edits are kept.",
       "by": "model"
     },
     {
       "file": "changelog.md",
-      "start": 686,
-      "end": 734,
+      "start": 783,
+      "end": 831,
       "status": "supported",
       "reason": "",
       "changeIds": [
@@ -4759,20 +4833,20 @@
     },
     {
       "file": "changelog.md",
-      "start": 738,
-      "end": 817,
+      "start": 835,
+      "end": 923,
       "status": "supported",
       "reason": "",
       "changeIds": [
         "pr:github:157"
       ],
-      "text": "New resend, mailchimp and loops targets save the newsletter snippet as a draft.",
+      "text": "New resend, mailchimp and loops targets save the bundle's newsletter snippet as a draft.",
       "by": "model"
     },
     {
       "file": "changelog.md",
-      "start": 818,
-      "end": 847,
+      "start": 924,
+      "end": 953,
       "status": "supported",
       "reason": "",
       "changeIds": [
@@ -4783,32 +4857,20 @@
     },
     {
       "file": "changelog.md",
-      "start": 848,
-      "end": 896,
+      "start": 954,
+      "end": 1059,
       "status": "supported",
       "reason": "",
       "changeIds": [
         "pr:github:157"
       ],
-      "text": "These targets never send, schedule or test-send.",
+      "text": "These targets never send, schedule or test-send, and they have not been tested against the live services.",
       "by": "rule"
     },
     {
       "file": "changelog.md",
-      "start": 897,
-      "end": 988,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "pr:github:157"
-      ],
-      "text": "They were built from the public API docs and have not been tried against the live services.",
-      "by": "model"
-    },
-    {
-      "file": "changelog.md",
-      "start": 991,
-      "end": 1044,
+      "start": 1062,
+      "end": 1115,
       "status": "supported",
       "reason": "",
       "changeIds": [
@@ -4819,92 +4881,92 @@
     },
     {
       "file": "changelog.md",
-      "start": 1048,
-      "end": 1166,
+      "start": 1119,
+      "end": 1182,
       "status": "supported",
       "reason": "",
       "changeIds": [
         "pr:github:158"
       ],
-      "text": "New Jira, Shortcut and GitHub Issues sources look up the tickets named in your changes and add them as linked changes.",
+      "text": "New jira, shortcut and github ticket sources sit beside Linear.",
       "by": "model"
     },
     {
       "file": "changelog.md",
-      "start": 1167,
-      "end": 1252,
+      "start": 1183,
+      "end": 1281,
       "status": "supported",
       "reason": "",
       "changeIds": [
         "pr:github:158"
       ],
-      "text": "If two trackers claim the same ticket key, the run warns and skips that key for both.",
+      "text": "They look up only the tickets named in your collected changes and add each one as a linked change.",
       "by": "model"
     },
     {
       "file": "changelog.md",
-      "start": 1255,
-      "end": 1305,
+      "start": 1282,
+      "end": 1360,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:158"
+      ],
+      "text": "If two trackers claim the same key, you get a warning and that key is skipped.",
+      "by": "model"
+    },
+    {
+      "file": "changelog.md",
+      "start": 1363,
+      "end": 1406,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:155",
+        "ticket:github:124"
+      ],
+      "text": "Static changelog site and What's new widget",
+      "by": "model"
+    },
+    {
+      "file": "changelog.md",
+      "start": 1410,
+      "end": 1527,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:155",
+        "ticket:github:124"
+      ],
+      "text": "justshipped site builds a static changelog site from every release bundle, with a feed and a list of recent releases.",
+      "by": "rule"
+    },
+    {
+      "file": "changelog.md",
+      "start": 1528,
+      "end": 1584,
       "status": "supported",
       "reason": "",
       "changeIds": [
         "pr:github:155"
       ],
-      "text": "Static changelog site and in-app What's new widget",
-      "by": "model"
-    },
-    {
-      "file": "changelog.md",
-      "start": 1309,
-      "end": 1399,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "pr:github:155"
-      ],
-      "text": "The new justshipped site command builds a static changelog site from your release bundles.",
-      "by": "model"
-    },
-    {
-      "file": "changelog.md",
-      "start": 1400,
-      "end": 1447,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "pr:github:155"
-      ],
-      "text": "You can host it anywhere, such as GitHub Pages.",
-      "by": "model"
-    },
-    {
-      "file": "changelog.md",
-      "start": 1448,
-      "end": 1513,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "pr:github:155"
-      ],
-      "text": "It also includes a \"What's new\" widget you can embed in your app.",
-      "by": "model"
-    },
-    {
-      "file": "changelog.md",
-      "start": 1514,
-      "end": 1582,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "pr:github:155"
-      ],
-      "text": "It takes the options --out, --url, --base-path, --config and --json.",
+      "text": "It takes --out, --url, --base-path, --config and --json.",
       "by": "model"
     },
     {
       "file": "changelog.md",
       "start": 1585,
-      "end": 1611,
+      "end": 1694,
+      "status": "unsupported",
+      "reason": "The changes do not say the widget shows only public content.",
+      "changeIds": [],
+      "text": "The site also includes a small What's new widget you can embed in your app, and it only shows public content.",
+      "by": "model"
+    },
+    {
+      "file": "changelog.md",
+      "start": 1697,
+      "end": 1723,
       "status": "supported",
       "reason": "",
       "changeIds": [
@@ -4916,82 +4978,81 @@
     },
     {
       "file": "changelog.md",
-      "start": 1615,
-      "end": 1742,
+      "start": 1727,
+      "end": 1813,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:149"
+      ],
+      "text": "Turn on the versions outputs in your config to get a support memo and developer notes.",
+      "by": "model"
+    },
+    {
+      "file": "changelog.md",
+      "start": 1814,
+      "end": 1881,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:149"
+      ],
+      "text": "Developer notes list breaking changes first, each with a reference.",
+      "by": "model"
+    },
+    {
+      "file": "changelog.md",
+      "start": 1882,
+      "end": 1988,
       "status": "supported",
       "reason": "",
       "changeIds": [
         "pr:github:149",
         "ticket:github:112"
       ],
-      "text": "Turn on support or developer under the outputs.versions setting to get a support memo and developer notes for the same release.",
-      "by": "model"
+      "text": "Files meant for your team never go to public targets, and security and embargoed changes stay out of both.",
+      "by": "rule"
     },
     {
       "file": "changelog.md",
-      "start": 1743,
-      "end": 1767,
+      "start": 1991,
+      "end": 2024,
       "status": "supported",
       "reason": "",
       "changeIds": [
-        "pr:github:149"
-      ],
-      "text": "Both are off by default.",
-      "by": "model"
-    },
-    {
-      "file": "changelog.md",
-      "start": 1768,
-      "end": 1821,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "ticket:github:112"
-      ],
-      "text": "Files meant for your team stay out of public targets.",
-      "by": "model"
-    },
-    {
-      "file": "changelog.md",
-      "start": 1824,
-      "end": 1857,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "pr:github:148",
-        "ticket:github:113"
+        "pr:github:148"
       ],
       "text": "Flag sentences no change supports",
       "by": "model"
     },
     {
       "file": "changelog.md",
-      "start": 1861,
-      "end": 1935,
+      "start": 2028,
+      "end": 2128,
       "status": "supported",
       "reason": "",
       "changeIds": [
         "pr:github:148"
       ],
-      "text": "Claim checks now compare each written sentence with the changes behind it.",
+      "text": "Claim checks now compare each sentence in your first-language outputs with the changes it came from.",
       "by": "model"
     },
     {
       "file": "changelog.md",
-      "start": 1936,
-      "end": 2020,
+      "start": 2129,
+      "end": 2202,
       "status": "supported",
       "reason": "",
       "changeIds": [
         "pr:github:148"
       ],
-      "text": "Sentences with unbacked numbers, claim words or quoted names are flagged for review.",
+      "text": "Unsupported numbers, claim words and quoted names are flagged for review.",
       "by": "model"
     },
     {
       "file": "changelog.md",
-      "start": 2021,
-      "end": 2053,
+      "start": 2203,
+      "end": 2235,
       "status": "supported",
       "reason": "",
       "changeIds": [
@@ -5002,20 +5063,8 @@
     },
     {
       "file": "changelog.md",
-      "start": 2054,
-      "end": 2107,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "ticket:github:113"
-      ],
-      "text": "An optional model check runs unless you pass --no-ai.",
-      "by": "model"
-    },
-    {
-      "file": "changelog.md",
-      "start": 2110,
-      "end": 2157,
+      "start": 2238,
+      "end": 2285,
       "status": "supported",
       "reason": "",
       "changeIds": [
@@ -5027,131 +5076,188 @@
     },
     {
       "file": "changelog.md",
-      "start": 2161,
-      "end": 2276,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "pr:github:146"
-      ],
-      "text": "With outputs.video enabled, the tool makes short vertical and square MP4 clips from release frames and screenshots.",
-      "by": "model"
-    },
-    {
-      "file": "changelog.md",
-      "start": 2277,
-      "end": 2320,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "pr:github:146"
-      ],
-      "text": "It uses ffmpeg, which you install yourself.",
-      "by": "model"
-    },
-    {
-      "file": "changelog.md",
-      "start": 2321,
-      "end": 2385,
+      "start": 2289,
+      "end": 2402,
       "status": "supported",
       "reason": "",
       "changeIds": [
         "pr:github:146",
         "ticket:github:111"
       ],
-      "text": "It is off by default, and a missing ffmpeg only gives a warning.",
+      "text": "Turn on the video outputs in your config to make short vertical or square MP4 clips locally with your own ffmpeg.",
       "by": "model"
     },
     {
       "file": "changelog.md",
-      "start": 2388,
-      "end": 2418,
+      "start": 2403,
+      "end": 2475,
       "status": "supported",
       "reason": "",
       "changeIds": [
-        "pr:github:144"
+        "pr:github:146"
       ],
-      "text": "Monthly and quarterly roundups",
+      "text": "Clips are built from title, item and outro frames plus your screenshots.",
       "by": "model"
     },
     {
       "file": "changelog.md",
-      "start": 2422,
-      "end": 2533,
+      "start": 2476,
+      "end": 2535,
       "status": "supported",
       "reason": "",
       "changeIds": [
-        "pr:github:144"
+        "pr:github:146"
       ],
-      "text": "The new justshipped roundup command combines several releases into one post, social posts, an email and images.",
+      "text": "It is off by default and uses no AI video model or network.",
       "by": "model"
     },
     {
       "file": "changelog.md",
-      "start": 2534,
-      "end": 2591,
+      "start": 2538,
+      "end": 2558,
       "status": "supported",
       "reason": "",
       "changeIds": [
-        "pr:github:144"
+        "pr:github:147",
+        "ticket:github:110"
       ],
-      "text": "Pick a range with --month, --quarter, or --from and --to.",
+      "text": "Outputs per language",
       "by": "model"
     },
     {
       "file": "changelog.md",
-      "start": 2592,
-      "end": 2669,
+      "start": 2562,
+      "end": 2654,
       "status": "supported",
       "reason": "",
       "changeIds": [
-        "pr:github:144"
+        "pr:github:147",
+        "ticket:github:110"
       ],
-      "text": "It reads your reviewed bundles, edits included, and keeps hidden changes out.",
+      "text": "Every language you list under the languages outputs setting now gets its own set of outputs.",
+      "by": "rule"
+    },
+    {
+      "file": "changelog.md",
+      "start": 2655,
+      "end": 2756,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:147"
+      ],
+      "text": "The first language keeps the plain paths and the others go under a folder named for the language tag.",
       "by": "model"
     },
     {
       "file": "changelog.md",
-      "start": 2672,
-      "end": 2712,
+      "start": 2757,
+      "end": 2859,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:147",
+        "ticket:github:110"
+      ],
+      "text": "Translations come from the first language's final text, with the same checks, and your edits are kept.",
+      "by": "model"
+    },
+    {
+      "file": "changelog.md",
+      "start": 2862,
+      "end": 2912,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:141",
+        "pr:github:137",
+        "ticket:github:115",
+        "ticket:github:114"
+      ],
+      "text": "Agent skill and local MCP server for coding agents",
+      "by": "model"
+    },
+    {
+      "file": "changelog.md",
+      "start": 2916,
+      "end": 3006,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:141",
+        "ticket:github:115"
+      ],
+      "text": "justshipped init --agent-skill writes a skill for Claude Code and Codex into your project.",
+      "by": "model"
+    },
+    {
+      "file": "changelog.md",
+      "start": 3007,
+      "end": 3153,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:137",
+        "ticket:github:114"
+      ],
+      "text": "The new justshipped mcp command starts a local MCP server so an agent can generate a bundle, edit its files, redraw images and preview publishing.",
+      "by": "model"
+    },
+    {
+      "file": "changelog.md",
+      "start": 3154,
+      "end": 3184,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:137",
+        "ticket:github:114"
+      ],
+      "text": "The agent has no publish tool.",
+      "by": "model"
+    },
+    {
+      "file": "changelog.md",
+      "start": 3187,
+      "end": 3219,
       "status": "supported",
       "reason": "",
       "changeIds": [
         "pr:github:139",
         "ticket:github:108"
       ],
-      "text": "Learn the owner's voice from their edits",
+      "text": "Learn your voice from your edits",
       "by": "model"
     },
     {
       "file": "changelog.md",
-      "start": 2716,
-      "end": 2843,
+      "start": 3223,
+      "end": 3336,
       "status": "supported",
       "reason": "",
       "changeIds": [
         "pr:github:139"
       ],
-      "text": "A new voice profile file, set with the voice.profile setting, holds notes on how you write and is added to the model's prompts.",
+      "text": "A voice profile file, set by voice.profile and defaulting to justshipped.voice.md, now feeds the model's prompts.",
       "by": "model"
     },
     {
       "file": "changelog.md",
-      "start": 2844,
-      "end": 2902,
+      "start": 3337,
+      "end": 3412,
       "status": "supported",
       "reason": "",
       "changeIds": [
         "pr:github:139",
         "ticket:github:108"
       ],
-      "text": "You can write it by hand or learn it from your past edits.",
+      "text": "It can be written by hand or learned from the edits you made to past notes.",
       "by": "model"
     },
     {
       "file": "changelog.md",
-      "start": 2903,
-      "end": 2946,
+      "start": 3413,
+      "end": 3456,
       "status": "supported",
       "reason": "",
       "changeIds": [
@@ -5162,538 +5268,171 @@
     },
     {
       "file": "changelog.md",
-      "start": 2949,
-      "end": 3002,
+      "start": 3459,
+      "end": 3516,
       "status": "supported",
       "reason": "",
       "changeIds": [
-        "pr:github:137",
-        "ticket:github:114"
-      ],
-      "text": "Justshipped mcp, a local MCP server for coding agents",
-      "by": "model"
-    },
-    {
-      "file": "changelog.md",
-      "start": 3006,
-      "end": 3086,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "pr:github:137"
-      ],
-      "text": "The new justshipped mcp command starts a local MCP server over stdin and stdout.",
-      "by": "model"
-    },
-    {
-      "file": "changelog.md",
-      "start": 3087,
-      "end": 3193,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "pr:github:137"
-      ],
-      "text": "Coding agents can check setup, generate, read and edit bundle files, render images and preview publishing.",
-      "by": "model"
-    },
-    {
-      "file": "changelog.md",
-      "start": 3194,
-      "end": 3250,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "pr:github:137"
-      ],
-      "text": "There is no publish tool, so publishing stays your step.",
-      "by": "model"
-    },
-    {
-      "file": "changelog.md",
-      "start": 3253,
-      "end": 3276,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "pr:github:156"
-      ],
-      "text": "Post drafts on Hashnode",
-      "by": "model"
-    },
-    {
-      "file": "changelog.md",
-      "start": 3280,
-      "end": 3365,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "pr:github:156"
-      ],
-      "text": "The new hashnode target saves your blog post as a draft on your Hashnode publication.",
-      "by": "model"
-    },
-    {
-      "file": "changelog.md",
-      "start": 3366,
-      "end": 3393,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "pr:github:156"
-      ],
-      "text": "You publish it on Hashnode.",
-      "by": "model"
-    },
-    {
-      "file": "changelog.md",
-      "start": 3394,
-      "end": 3468,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "pr:github:156"
-      ],
-      "text": "It never publishes or schedules, and on a re-run it updates its own draft.",
-      "by": "rule"
-    },
-    {
-      "file": "changelog.md",
-      "start": 3471,
-      "end": 3500,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
+        "pr:github:156",
         "pr:github:154",
-        "ticket:github:119"
-      ],
-      "text": "Blog post drafts in WordPress",
-      "by": "model"
-    },
-    {
-      "file": "changelog.md",
-      "start": 3504,
-      "end": 3592,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "pr:github:154"
-      ],
-      "text": "The new wordpress target saves your blog post as a draft through the WordPress REST API.",
-      "by": "model"
-    },
-    {
-      "file": "changelog.md",
-      "start": 3593,
-      "end": 3621,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "pr:github:154"
-      ],
-      "text": "You publish it in WordPress.",
-      "by": "model"
-    },
-    {
-      "file": "changelog.md",
-      "start": 3622,
-      "end": 3675,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "pr:github:154"
-      ],
-      "text": "It leaves posts alone once they are no longer drafts.",
-      "by": "model"
-    },
-    {
-      "file": "changelog.md",
-      "start": 3676,
-      "end": 3714,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "pr:github:154"
-      ],
-      "text": "It was not tested against a live site.",
-      "by": "model"
-    },
-    {
-      "file": "changelog.md",
-      "start": 3717,
-      "end": 3741,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
         "pr:github:153",
-        "ticket:github:120"
-      ],
-      "text": "Article drafts on dev.to",
-      "by": "model"
-    },
-    {
-      "file": "changelog.md",
-      "start": 3745,
-      "end": 3846,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "pr:github:153"
-      ],
-      "text": "The new devto target saves your blog post as an unpublished dev.to article and updates it on re-runs.",
-      "by": "model"
-    },
-    {
-      "file": "changelog.md",
-      "start": 3847,
-      "end": 3872,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "pr:github:153"
-      ],
-      "text": "You publish it on dev.to.",
-      "by": "model"
-    },
-    {
-      "file": "changelog.md",
-      "start": 3873,
-      "end": 3948,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "pr:github:153"
-      ],
-      "text": "If the article was already published, the target leaves it alone and warns.",
-      "by": "model"
-    },
-    {
-      "file": "changelog.md",
-      "start": 3951,
-      "end": 3976,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
         "pr:github:150",
+        "ticket:github:121",
+        "ticket:github:119",
+        "ticket:github:120",
         "ticket:github:118"
       ],
-      "text": "Blog post drafts in Ghost",
+      "text": "Blog post drafts in Hashnode, WordPress, dev.to and Ghost",
       "by": "model"
     },
     {
       "file": "changelog.md",
-      "start": 3980,
-      "end": 4061,
+      "start": 3520,
+      "end": 3600,
       "status": "supported",
       "reason": "",
       "changeIds": [
+        "pr:github:156",
+        "pr:github:154",
+        "pr:github:153",
         "pr:github:150"
       ],
-      "text": "The new ghost target saves your blog post as a draft through the Ghost Admin API.",
+      "text": "New hashnode, wordpress, devto and ghost targets save your blog post as a draft.",
       "by": "model"
     },
     {
       "file": "changelog.md",
-      "start": 4062,
-      "end": 4124,
+      "start": 3601,
+      "end": 3637,
       "status": "supported",
       "reason": "",
       "changeIds": [
+        "pr:github:156",
+        "pr:github:154",
+        "pr:github:153",
         "pr:github:150"
       ],
-      "text": "You publish it, and choose whether to email members, in Ghost.",
+      "text": "You publish it on the site yourself.",
       "by": "model"
     },
     {
       "file": "changelog.md",
-      "start": 4125,
-      "end": 4187,
+      "start": 3638,
+      "end": 3724,
       "status": "supported",
       "reason": "",
       "changeIds": [
+        "pr:github:156",
+        "pr:github:154",
+        "pr:github:153",
         "pr:github:150"
       ],
-      "text": "A post that is no longer a draft is left alone with a warning.",
+      "text": "On a re-run they update the draft, and leave a post alone if it was already published.",
       "by": "model"
     },
     {
       "file": "changelog.md",
-      "start": 4190,
-      "end": 4238,
+      "start": 3727,
+      "end": 3771,
       "status": "supported",
       "reason": "",
       "changeIds": [
         "pr:github:142",
-        "ticket:github:117"
-      ],
-      "text": "Set release notes on a Google Play draft release",
-      "by": "model"
-    },
-    {
-      "file": "changelog.md",
-      "start": 4242,
-      "end": 4371,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "pr:github:142"
-      ],
-      "text": "The new play target puts your Google Play store text into the release notes of a draft release on a track in Google Play Console.",
-      "by": "model"
-    },
-    {
-      "file": "changelog.md",
-      "start": 4372,
-      "end": 4397,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "pr:github:142"
-      ],
-      "text": "You roll it out yourself.",
-      "by": "model"
-    },
-    {
-      "file": "changelog.md",
-      "start": 4398,
-      "end": 4458,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "pr:github:142",
-        "ticket:github:117"
-      ],
-      "text": "It never creates a release and handles one language for now.",
-      "by": "rule"
-    },
-    {
-      "file": "changelog.md",
-      "start": 4461,
-      "end": 4498,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "pr:github:141",
-        "ticket:github:115"
-      ],
-      "text": "Agent skill for Claude Code and Codex",
-      "by": "model"
-    },
-    {
-      "file": "changelog.md",
-      "start": 4502,
-      "end": 4583,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "pr:github:141"
-      ],
-      "text": "A new agent skill teaches Claude Code and Codex to run Just Shipped review-first.",
-      "by": "model"
-    },
-    {
-      "file": "changelog.md",
-      "start": 4584,
-      "end": 4649,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "pr:github:141"
-      ],
-      "text": "The new --agent-skill option on init writes it into your project.",
-      "by": "model"
-    },
-    {
-      "file": "changelog.md",
-      "start": 4650,
-      "end": 4711,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "pr:github:141",
-        "ticket:github:115"
-      ],
-      "text": "It does not overwrite existing files unless you pass --force.",
-      "by": "model"
-    },
-    {
-      "file": "changelog.md",
-      "start": 4714,
-      "end": 4762,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
         "pr:github:138",
+        "ticket:github:117",
         "ticket:github:116"
       ],
-      "text": "Set What's New on the editable App Store version",
+      "text": "Store text for Google Play and the App Store",
       "by": "model"
     },
     {
       "file": "changelog.md",
-      "start": 4766,
-      "end": 4874,
+      "start": 3775,
+      "end": 3837,
       "status": "supported",
       "reason": "",
       "changeIds": [
-        "pr:github:138"
+        "pr:github:142",
+        "pr:github:138",
+        "ticket:github:117",
+        "ticket:github:116"
       ],
-      "text": "The new app-store target writes your App Store text as the What's New text of an editable App Store version.",
+      "text": "New play and app-store targets set your store text on a draft.",
       "by": "model"
     },
     {
       "file": "changelog.md",
-      "start": 4875,
-      "end": 4906,
+      "start": 3838,
+      "end": 3947,
       "status": "supported",
       "reason": "",
       "changeIds": [
-        "pr:github:138"
+        "pr:github:142",
+        "pr:github:138",
+        "ticket:github:117",
+        "ticket:github:116"
       ],
-      "text": "You submit for review yourself.",
+      "text": "The play target sets release notes on a draft release, and app-store sets What's New on the editable version.",
       "by": "model"
     },
     {
       "file": "changelog.md",
-      "start": 4907,
-      "end": 4969,
+      "start": 3948,
+      "end": 4011,
       "status": "supported",
       "reason": "",
       "changeIds": [
-        "pr:github:138"
+        "pr:github:142",
+        "pr:github:138",
+        "ticket:github:117",
+        "ticket:github:116"
       ],
-      "text": "It handles one locale for now, chosen with the locale setting.",
-      "by": "model"
-    },
-    {
-      "file": "changelog.md",
-      "start": 4986,
-      "end": 5013,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "pr:github:151",
-        "ticket:github:145"
-      ],
-      "text": "Show roundups in the studio",
-      "by": "model"
-    },
-    {
-      "file": "changelog.md",
-      "start": 5017,
-      "end": 5068,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "pr:github:151"
-      ],
-      "text": "Roundups now appear in the studio next to releases.",
-      "by": "model"
-    },
-    {
-      "file": "changelog.md",
-      "start": 5069,
-      "end": 5148,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "pr:github:151"
-      ],
-      "text": "You can open, edit, regenerate, render and plan publishing on the same screens.",
-      "by": "model"
-    },
-    {
-      "file": "changelog.md",
-      "start": 5149,
-      "end": 5219,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "pr:github:151",
-        "ticket:github:145"
-      ],
-      "text": "Targets that only work for releases show as unavailable for a roundup.",
-      "by": "model"
-    },
-    {
-      "file": "changelog.md",
-      "start": 5222,
-      "end": 5266,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "pr:github:136",
-        "ticket:github:104"
-      ],
-      "text": "Carry picture backdrops on the bundle branch",
-      "by": "model"
-    },
-    {
-      "file": "changelog.md",
-      "start": 5270,
-      "end": 5375,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "pr:github:136"
-      ],
-      "text": "The bundle branch now carries the pictures behind the words, so preview and ship redraw images with them.",
-      "by": "model"
-    },
-    {
-      "file": "changelog.md",
-      "start": 5376,
-      "end": 5480,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "pr:github:136"
-      ],
-      "text": "Pictures over the size caps are left off with a warning, and those images are drawn without the picture.",
-      "by": "model"
-    },
-    {
-      "file": "changelog.md",
-      "start": 5483,
-      "end": 5522,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "pr:github:135",
-        "ticket:github:105"
-      ],
-      "text": "Make \"Regenerate all\" remake images too",
+      "text": "They never submit or roll out, and handle one language for now.",
       "by": "rule"
     },
     {
       "file": "changelog.md",
-      "start": 5526,
-      "end": 5626,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "pr:github:135"
-      ],
-      "text": "In the studio, Rewrite with these choices now redraws images as well as text, the way generate does.",
-      "by": "model"
-    },
-    {
-      "file": "changelog.md",
-      "start": 5627,
-      "end": 5702,
+      "start": 4028,
+      "end": 4065,
       "status": "supported",
       "reason": "",
       "changeIds": [
         "pr:github:135",
         "ticket:github:105"
       ],
-      "text": "It asks you to confirm first and warns about cost if an image model is set.",
+      "text": "Regenerate all now remakes images too",
+      "by": "rule"
+    },
+    {
+      "file": "changelog.md",
+      "start": 4069,
+      "end": 4190,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:135",
+        "ticket:github:105"
+      ],
+      "text": "In the studio, Rewrite with these choices now redraws the kit's images along with the text, as the generate command does.",
       "by": "model"
     },
     {
       "file": "changelog.md",
-      "start": 5703,
-      "end": 5723,
+      "start": 4191,
+      "end": 4277,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:135",
+        "ticket:github:105"
+      ],
+      "text": "It asks for confirmation first, and mentions possible cost when an image model is set.",
+      "by": "model"
+    },
+    {
+      "file": "changelog.md",
+      "start": 4278,
+      "end": 4298,
       "status": "supported",
       "reason": "",
       "changeIds": [
@@ -5705,707 +5444,342 @@
     },
     {
       "file": "changelog.md",
-      "start": 5737,
-      "end": 5793,
+      "start": 4301,
+      "end": 4350,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:136",
+        "ticket:github:104"
+      ],
+      "text": "Picture backdrops now travel on the bundle branch",
+      "by": "model"
+    },
+    {
+      "file": "changelog.md",
+      "start": 4354,
+      "end": 4463,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:136",
+        "ticket:github:104"
+      ],
+      "text": "The bundle branch now carries your backdrop pictures, so preview and ship redraw images with their backdrops.",
+      "by": "model"
+    },
+    {
+      "file": "changelog.md",
+      "start": 4464,
+      "end": 4540,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:136",
+        "ticket:github:104"
+      ],
+      "text": "Pictures over 8 MiB, or past 32 MiB per bundle, are left off with a warning.",
+      "by": "rule"
+    },
+    {
+      "file": "changelog.md",
+      "start": 4554,
+      "end": 4602,
       "status": "supported",
       "reason": "",
       "changeIds": [
         "pr:github:134",
         "ticket:github:106"
       ],
-      "text": "Keep the user's global Codex AGENTS.md out of codex runs",
+      "text": "Global Codex AGENTS.md no longer leaks into runs",
       "by": "model"
     },
     {
       "file": "changelog.md",
-      "start": 5797,
-      "end": 5914,
+      "start": 4606,
+      "end": 4738,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:134",
+        "ticket:github:106"
+      ],
+      "text": "The codex provider now runs in a private temporary Codex home, so your own global AGENTS.md file is not loaded into release writing.",
+      "by": "model"
+    },
+    {
+      "file": "changelog.md",
+      "start": 4739,
+      "end": 4821,
       "status": "supported",
       "reason": "",
       "changeIds": [
         "pr:github:134"
       ],
-      "text": "The codex provider no longer picks up your personal global AGENTS.md from your Codex home when writing release notes.",
+      "text": "It only links your login file, and the temporary folder is removed after each run.",
       "by": "model"
     },
     {
       "file": "changelog.md",
-      "start": 5915,
-      "end": 5960,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "pr:github:134"
-      ],
-      "text": "Each run uses a private temporary Codex home.",
-      "by": "model"
-    },
-    {
-      "file": "changelog.md",
-      "start": 5961,
-      "end": 6037,
-      "status": "unsupported",
-      "reason": "No change text says the codex login error message was changed.",
-      "changeIds": [],
-      "text": "If you have no saved login file, the error now tells you to run codex login.",
-      "by": "model"
-    },
-    {
-      "file": "changelog.md",
-      "start": 6040,
-      "end": 6099,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "pr:github:132"
-      ],
-      "text": "Thank each person once and keep the fixed lines under Fixed",
-      "by": "model"
-    },
-    {
-      "file": "changelog.md",
-      "start": 6103,
-      "end": 6183,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "pr:github:132"
-      ],
-      "text": "Contributors are now thanked once, not twice under a git name and a forge login.",
-      "by": "model"
-    },
-    {
-      "file": "changelog.md",
-      "start": 6184,
-      "end": 6284,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "pr:github:132"
-      ],
-      "text": "The generic and security lines now appear as the last bullets in the Fixed section of the changelog.",
-      "by": "model"
-    },
-    {
-      "file": "changelog.md",
-      "start": 6287,
-      "end": 6334,
+      "start": 4824,
+      "end": 4868,
       "status": "supported",
       "reason": "",
       "changeIds": [
         "pr:github:100"
       ],
-      "text": "Keep the justshipped bin when publishing to npm",
+      "text": "The justshipped command survives npm publish",
       "by": "model"
     },
     {
       "file": "changelog.md",
-      "start": 6338,
-      "end": 6424,
+      "start": 4872,
+      "end": 5004,
       "status": "supported",
       "reason": "",
       "changeIds": [
         "pr:github:100"
       ],
-      "text": "The published npm package now keeps its justshipped command, so npx justshipped works.",
-      "by": "model"
-    },
-    {
-      "file": "changelog.md",
-      "start": 6425,
-      "end": 6462,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "pr:github:100"
-      ],
-      "text": "Before, npm 11 dropped it on publish.",
+      "text": "The published package now keeps its justshipped command, so running it with npx works. npm 11 had been dropping it from the package.",
       "by": "rule"
     },
     {
-      "file": "post.md",
-      "start": 47,
-      "end": 138,
+      "file": "changelog.md",
+      "start": 5007,
+      "end": 5063,
       "status": "supported",
       "reason": "",
       "changeIds": [
-        "pr:github:157",
-        "pr:github:149",
-        "ticket:github:112",
-        "pr:github:148",
-        "pr:github:156",
-        "pr:github:154",
-        "pr:github:153",
-        "pr:github:150",
-        "pr:github:142",
-        "pr:github:138"
+        "pr:github:132"
       ],
-      "text": "You can now ship to more places, write for more audiences, and check the copy more closely.",
+      "text": "Credit each person once and keep fixed lines under Fixed",
+      "by": "model"
+    },
+    {
+      "file": "changelog.md",
+      "start": 5067,
+      "end": 5143,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:132"
+      ],
+      "text": "Contributors are no longer thanked twice under a git name and a forge login.",
+      "by": "model"
+    },
+    {
+      "file": "changelog.md",
+      "start": 5144,
+      "end": 5272,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:132"
+      ],
+      "text": "The generic and security lines now appear as the last bullets in the Fixed section of the changelog, instead of loose sentences.",
       "by": "model"
     },
     {
       "file": "post.md",
-      "start": 139,
-      "end": 173,
+      "start": 22,
+      "end": 69,
       "status": "supported",
       "reason": "",
       "changeIds": [
-        "pr:github:157",
-        "pr:github:156",
-        "pr:github:154",
-        "pr:github:153",
-        "pr:github:150",
-        "pr:github:142",
-        "pr:github:138"
-      ],
-      "text": "Most new targets save drafts only.",
-      "by": "model"
-    },
-    {
-      "file": "post.md",
-      "start": 174,
-      "end": 207,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "pr:github:137",
-        "pr:github:156",
-        "pr:github:154",
-        "pr:github:153",
-        "pr:github:150",
-        "pr:github:142",
-        "pr:github:138"
-      ],
-      "text": "You stay in charge of publishing.",
-      "by": "model"
-    },
-    {
-      "file": "post.md",
-      "start": 234,
-      "end": 343,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "pr:github:147",
-        "ticket:github:110",
         "pr:github:159",
         "pr:github:157",
         "pr:github:158",
         "pr:github:155",
         "pr:github:149",
-        "ticket:github:112",
-        "pr:github:148",
-        "ticket:github:113",
         "pr:github:146",
-        "pr:github:144",
-        "pr:github:139",
-        "ticket:github:108",
-        "pr:github:137",
-        "ticket:github:114",
+        "pr:github:147",
         "pr:github:156",
-        "pr:github:154",
-        "pr:github:153",
-        "pr:github:150",
-        "pr:github:142",
-        "ticket:github:117",
+        "pr:github:142"
+      ],
+      "text": "This release adds many new outputs and targets.",
+      "by": "model"
+    },
+    {
+      "file": "post.md",
+      "start": 70,
+      "end": 176,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:159",
+        "pr:github:157",
+        "pr:github:155",
         "pr:github:141",
-        "ticket:github:115",
-        "pr:github:138",
-        "ticket:github:116",
-        "pr:github:151",
-        "ticket:github:109",
-        "ticket:github:145",
-        "pr:github:136",
-        "ticket:github:104",
-        "pr:github:135",
-        "ticket:github:105",
-        "pr:github:134",
-        "ticket:github:106",
-        "pr:github:132"
+        "pr:github:156",
+        "pr:github:142"
       ],
-      "text": "Every language in the **outputs.languages** setting now gets its own full set of outputs, not just the first.",
-      "by": "rule"
-    },
-    {
-      "file": "post.md",
-      "start": 344,
-      "end": 385,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "pr:github:147"
-      ],
-      "text": "The first language keeps the plain paths.",
+      "text": "One release bundle can now reach chat, newsletters, blogs, app stores, a changelog site and coding agents.",
       "by": "model"
     },
     {
       "file": "post.md",
-      "start": 386,
-      "end": 478,
+      "start": 177,
+      "end": 234,
       "status": "supported",
       "reason": "",
       "changeIds": [
-        "pr:github:147"
-      ],
-      "text": "Each other language goes in a folder named for its language tag, such as the tag for French.",
-      "by": "model"
-    },
-    {
-      "file": "post.md",
-      "start": 479,
-      "end": 546,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "pr:github:147"
-      ],
-      "text": "Translated text goes through the same checks as the first language.",
-      "by": "model"
-    },
-    {
-      "file": "post.md",
-      "start": 577,
-      "end": 692,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "pr:github:144"
-      ],
-      "text": "The new **justshipped roundup** command combines several releases into one post, social posts, an email and images.",
-      "by": "model"
-    },
-    {
-      "file": "post.md",
-      "start": 693,
-      "end": 742,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "pr:github:144"
-      ],
-      "text": "Pick a month, a quarter, or a start and end date.",
-      "by": "model"
-    },
-    {
-      "file": "post.md",
-      "start": 743,
-      "end": 820,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "pr:github:144"
-      ],
-      "text": "It reads your reviewed bundles, edits included, and keeps hidden changes out.",
-      "by": "model"
-    },
-    {
-      "file": "post.md",
-      "start": 822,
-      "end": 875,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "pr:github:151",
-        "ticket:github:145"
-      ],
-      "text": "Roundups also show up in the studio next to releases.",
-      "by": "model"
-    },
-    {
-      "file": "post.md",
-      "start": 876,
-      "end": 955,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "pr:github:151"
-      ],
-      "text": "You can open, edit, regenerate, render and plan publishing on the same screens.",
-      "by": "model"
-    },
-    {
-      "file": "post.md",
-      "start": 956,
-      "end": 1026,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "pr:github:151",
-        "ticket:github:145"
-      ],
-      "text": "Targets that only work for releases show as unavailable for a roundup.",
-      "by": "model"
-    },
-    {
-      "file": "post.md",
-      "start": 1073,
-      "end": 1167,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "pr:github:155"
-      ],
-      "text": "The new **justshipped site** command builds a static changelog site from your release bundles.",
-      "by": "model"
-    },
-    {
-      "file": "post.md",
-      "start": 1168,
-      "end": 1207,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "pr:github:155"
-      ],
-      "text": "Host it anywhere, such as GitHub Pages.",
-      "by": "model"
-    },
-    {
-      "file": "post.md",
-      "start": 1208,
-      "end": 1273,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "pr:github:155"
-      ],
-      "text": "It also includes a \"What's new\" widget you can embed in your app.",
-      "by": "model"
-    },
-    {
-      "file": "post.md",
-      "start": 1274,
-      "end": 1371,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "pr:github:155"
-      ],
-      "text": "Options let you set the output folder, the site URL, a base path, a config file, and JSON output.",
-      "by": "model"
-    },
-    {
-      "file": "post.md",
-      "start": 1411,
-      "end": 1485,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "pr:github:148"
-      ],
-      "text": "Claim checks now compare each written sentence with the changes behind it.",
-      "by": "model"
-    },
-    {
-      "file": "post.md",
-      "start": 1486,
-      "end": 1570,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "pr:github:148"
-      ],
-      "text": "Sentences with unbacked numbers, claim words or quoted names are flagged for review.",
-      "by": "model"
-    },
-    {
-      "file": "post.md",
-      "start": 1571,
-      "end": 1603,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "pr:github:148"
-      ],
-      "text": "Nothing is blocked or rewritten.",
-      "by": "model"
-    },
-    {
-      "file": "post.md",
-      "start": 1604,
-      "end": 1686,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "ticket:github:113"
-      ],
-      "text": "An optional model check runs unless you turn it off with the option that skips AI.",
-      "by": "model"
-    },
-    {
-      "file": "post.md",
-      "start": 1741,
-      "end": 1859,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "pr:github:158"
-      ],
-      "text": "New Jira, Shortcut and GitHub Issues sources look up the tickets named in your changes and add them as linked changes.",
-      "by": "model"
-    },
-    {
-      "file": "post.md",
-      "start": 1860,
-      "end": 1945,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "pr:github:158"
-      ],
-      "text": "If two trackers claim the same ticket key, the run warns and skips that key for both.",
-      "by": "model"
-    },
-    {
-      "file": "post.md",
-      "start": 1978,
-      "end": 2092,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
+        "pr:github:159",
         "pr:github:149",
-        "ticket:github:112"
-      ],
-      "text": "Turn on a support memo or developer notes under the **outputs.versions** setting to get them for the same release.",
-      "by": "model"
-    },
-    {
-      "file": "post.md",
-      "start": 2093,
-      "end": 2117,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "pr:github:149"
-      ],
-      "text": "Both are off by default.",
-      "by": "model"
-    },
-    {
-      "file": "post.md",
-      "start": 2118,
-      "end": 2171,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "ticket:github:112"
-      ],
-      "text": "Files meant for your team stay out of public targets.",
-      "by": "model"
-    },
-    {
-      "file": "post.md",
-      "start": 2191,
-      "end": 2282,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "pr:github:139"
-      ],
-      "text": "A voice profile file, set with the **voice.profile** setting, holds notes on how you write.",
-      "by": "model"
-    },
-    {
-      "file": "post.md",
-      "start": 2283,
-      "end": 2318,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "pr:github:139"
-      ],
-      "text": "It is added to the model's prompts.",
-      "by": "model"
-    },
-    {
-      "file": "post.md",
-      "start": 2319,
-      "end": 2377,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "pr:github:139",
-        "ticket:github:108"
-      ],
-      "text": "You can write it by hand or learn it from your past edits.",
-      "by": "model"
-    },
-    {
-      "file": "post.md",
-      "start": 2378,
-      "end": 2421,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "pr:github:139"
-      ],
-      "text": "Nothing is learned or saved unless you ask.",
-      "by": "model"
-    },
-    {
-      "file": "post.md",
-      "start": 2464,
-      "end": 2548,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "pr:github:137"
-      ],
-      "text": "The new **justshipped mcp** command starts a local MCP server over stdin and stdout.",
-      "by": "model"
-    },
-    {
-      "file": "post.md",
-      "start": 2549,
-      "end": 2655,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "pr:github:137"
-      ],
-      "text": "Coding agents can check setup, generate, read and edit bundle files, render images and preview publishing.",
-      "by": "model"
-    },
-    {
-      "file": "post.md",
-      "start": 2656,
-      "end": 2712,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "pr:github:137"
-      ],
-      "text": "There is no publish tool, so publishing stays your step.",
-      "by": "model"
-    },
-    {
-      "file": "post.md",
-      "start": 2714,
-      "end": 2800,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "pr:github:141",
-        "ticket:github:115"
-      ],
-      "text": "A new agent skill also teaches Claude Code and Codex to run Just Shipped review-first.",
-      "by": "model"
-    },
-    {
-      "file": "post.md",
-      "start": 2801,
-      "end": 2882,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "pr:github:141"
-      ],
-      "text": "The new **--agent-skill** option on the init command writes it into your project.",
-      "by": "model"
-    },
-    {
-      "file": "post.md",
-      "start": 2883,
-      "end": 2948,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "pr:github:141",
-        "ticket:github:115"
-      ],
-      "text": "It does not overwrite existing files unless you pass **--force**.",
-      "by": "model"
-    },
-    {
-      "file": "post.md",
-      "start": 2977,
-      "end": 3107,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "pr:github:159"
-      ],
-      "text": "Turn on Slack or Discord under the **outputs.chat** setting to get a ready-to-paste announcement in the chat folder of the bundle.",
-      "by": "model"
-    },
-    {
-      "file": "post.md",
-      "start": 3108,
-      "end": 3134,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "pr:github:159"
-      ],
-      "text": "Nothing is posted for you.",
-      "by": "model"
-    },
-    {
-      "file": "post.md",
-      "start": 3135,
-      "end": 3210,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "pr:github:159"
-      ],
-      "text": "Mass mentions are defused, and your own edits are kept when you regenerate.",
-      "by": "model"
-    },
-    {
-      "file": "post.md",
-      "start": 3234,
-      "end": 3353,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
         "pr:github:146"
       ],
-      "text": "With **outputs.video** enabled, the tool makes short vertical and square MP4 clips from release frames and screenshots.",
+      "text": "Most of it stays off until you turn it on in your config.",
       "by": "model"
     },
     {
       "file": "post.md",
-      "start": 3354,
-      "end": 3397,
+      "start": 266,
+      "end": 308,
       "status": "supported",
       "reason": "",
       "changeIds": [
-        "pr:github:146",
-        "ticket:github:111"
+        "pr:github:162"
       ],
-      "text": "It uses ffmpeg, which you install yourself.",
+      "text": "Roundups get render and picture backdrops.",
       "by": "model"
     },
     {
       "file": "post.md",
-      "start": 3398,
-      "end": 3462,
+      "start": 308,
+      "end": 419,
       "status": "supported",
       "reason": "",
       "changeIds": [
-        "pr:github:146",
-        "ticket:github:111"
+        "pr:github:162"
       ],
-      "text": "It is off by default, and a missing ffmpeg only gives a warning.",
+      "text": "** The render command now accepts a roundup folder and redraws its images from their sidecars, with no AI call.",
       "by": "model"
     },
     {
       "file": "post.md",
-      "start": 3486,
-      "end": 3565,
+      "start": 420,
+      "end": 512,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:162"
+      ],
+      "text": "Roundup images can have a picture behind the words, from the command line and in the studio.",
+      "by": "model"
+    },
+    {
+      "file": "post.md",
+      "start": 513,
+      "end": 563,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:151",
+        "ticket:github:145"
+      ],
+      "text": "Roundups also show in the studio next to releases.",
+      "by": "model"
+    },
+    {
+      "file": "post.md",
+      "start": 564,
+      "end": 664,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:144",
+        "ticket:github:109"
+      ],
+      "text": "A new roundup command builds a monthly, quarterly or date-range roundup from your reviewed releases.",
+      "by": "model"
+    },
+    {
+      "file": "post.md",
+      "start": 668,
+      "end": 704,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:159"
+      ],
+      "text": "Slack and Discord announcement copy.",
+      "by": "model"
+    },
+    {
+      "file": "post.md",
+      "start": 704,
+      "end": 781,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:159"
+      ],
+      "text": "** Turn on the Slack or Discord switch under the chat outputs in your config.",
+      "by": "model"
+    },
+    {
+      "file": "post.md",
+      "start": 782,
+      "end": 848,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:159"
+      ],
+      "text": "You get a ready-to-paste announcement file for each in the bundle.",
+      "by": "model"
+    },
+    {
+      "file": "post.md",
+      "start": 849,
+      "end": 888,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:159"
+      ],
+      "text": "It is copy only, and nothing is posted.",
+      "by": "model"
+    },
+    {
+      "file": "post.md",
+      "start": 889,
+      "end": 967,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:159"
+      ],
+      "text": "Mentions that would ping a whole channel are defused, and your edits are kept.",
+      "by": "model"
+    },
+    {
+      "file": "post.md",
+      "start": 971,
+      "end": 1020,
       "status": "supported",
       "reason": "",
       "changeIds": [
         "pr:github:157"
       ],
-      "text": "New Resend, Mailchimp and Loops targets save the newsletter snippet as a draft.",
+      "text": "Newsletter drafts in Resend, Loops and Mailchimp.",
       "by": "model"
     },
     {
       "file": "post.md",
-      "start": 3566,
-      "end": 3595,
+      "start": 1020,
+      "end": 1115,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:157"
+      ],
+      "text": "** The new Resend, Mailchimp and Loops targets save the bundle's newsletter snippet as a draft.",
+      "by": "model"
+    },
+    {
+      "file": "post.md",
+      "start": 1116,
+      "end": 1145,
       "status": "supported",
       "reason": "",
       "changeIds": [
@@ -6416,111 +5790,184 @@
     },
     {
       "file": "post.md",
-      "start": 3596,
-      "end": 3644,
+      "start": 1146,
+      "end": 1194,
       "status": "supported",
       "reason": "",
       "changeIds": [
-        "pr:github:147",
-        "ticket:github:110",
-        "pr:github:159",
-        "pr:github:157",
-        "pr:github:158",
-        "pr:github:155",
-        "pr:github:149",
-        "ticket:github:112",
-        "pr:github:148",
-        "pr:github:146",
-        "pr:github:144",
-        "pr:github:139",
-        "ticket:github:108",
-        "pr:github:137",
-        "pr:github:156",
-        "pr:github:154",
-        "ticket:github:119",
-        "pr:github:153",
-        "ticket:github:120",
-        "pr:github:150",
-        "ticket:github:118",
-        "pr:github:142",
-        "ticket:github:117",
-        "pr:github:141",
-        "ticket:github:115",
-        "pr:github:138",
-        "ticket:github:116",
-        "pr:github:151",
-        "pr:github:136",
-        "ticket:github:104",
-        "pr:github:135",
-        "pr:github:134",
-        "ticket:github:106"
+        "pr:github:157"
       ],
       "text": "These targets never send, schedule or test-send.",
       "by": "rule"
     },
     {
       "file": "post.md",
-      "start": 3645,
-      "end": 3736,
+      "start": 1195,
+      "end": 1247,
       "status": "supported",
       "reason": "",
       "changeIds": [
         "pr:github:157"
       ],
-      "text": "They were built from the public API docs and have not been tried against the live services.",
+      "text": "They have not been tested against the live services.",
       "by": "model"
     },
     {
       "file": "post.md",
-      "start": 3759,
-      "end": 3813,
+      "start": 1251,
+      "end": 1297,
       "status": "supported",
       "reason": "",
       "changeIds": [
-        "pr:github:156",
-        "pr:github:154",
-        "pr:github:153",
-        "pr:github:150"
+        "pr:github:158"
       ],
-      "text": "Each of these targets saves your blog post as a draft.",
+      "text": "Tickets from Jira, Shortcut and GitHub Issues.",
       "by": "model"
     },
     {
       "file": "post.md",
-      "start": 3814,
-      "end": 3845,
+      "start": 1297,
+      "end": 1352,
       "status": "supported",
       "reason": "",
       "changeIds": [
-        "pr:github:156",
-        "pr:github:154",
-        "pr:github:153",
-        "pr:github:150"
+        "pr:github:158"
       ],
-      "text": "You publish it on the platform.",
+      "text": "** These are new ticket sources that sit beside Linear.",
       "by": "model"
     },
     {
       "file": "post.md",
-      "start": 3851,
-      "end": 3906,
+      "start": 1353,
+      "end": 1451,
       "status": "supported",
       "reason": "",
       "changeIds": [
-        "pr:github:156"
+        "pr:github:158"
       ],
-      "text": "Hashnode:** saves a draft on your Hashnode publication.",
+      "text": "They look up only the tickets named in your collected changes and add each one as a linked change.",
       "by": "model"
     },
     {
       "file": "post.md",
-      "start": 3907,
-      "end": 3981,
+      "start": 1452,
+      "end": 1530,
       "status": "supported",
       "reason": "",
       "changeIds": [
-        "pr:github:147",
-        "ticket:github:110",
+        "pr:github:158"
+      ],
+      "text": "If two trackers claim the same key, you get a warning and that key is skipped.",
+      "by": "model"
+    },
+    {
+      "file": "post.md",
+      "start": 1534,
+      "end": 1578,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:155",
+        "ticket:github:124"
+      ],
+      "text": "Static changelog site and What's new widget.",
+      "by": "model"
+    },
+    {
+      "file": "post.md",
+      "start": 1578,
+      "end": 1702,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:155",
+        "ticket:github:124"
+      ],
+      "text": "** The new site command builds a static changelog site from every release bundle, with a feed and a list of recent releases.",
+      "by": "rule"
+    },
+    {
+      "file": "post.md",
+      "start": 1703,
+      "end": 1807,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:155"
+      ],
+      "text": "You can set the output folder, the site URL, the base path and the config file, and ask for JSON output.",
+      "by": "model"
+    },
+    {
+      "file": "post.md",
+      "start": 1808,
+      "end": 1878,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:155",
+        "ticket:github:124"
+      ],
+      "text": "The site includes a small What's new widget you can embed in your app.",
+      "by": "model"
+    },
+    {
+      "file": "post.md",
+      "start": 1879,
+      "end": 1908,
+      "status": "unsupported",
+      "reason": "The changes do not say the widget shows only public content.",
+      "changeIds": [],
+      "text": "It only shows public content.",
+      "by": "model"
+    },
+    {
+      "file": "post.md",
+      "start": 1912,
+      "end": 1938,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:149",
+        "ticket:github:112"
+      ],
+      "text": "Outputs for each audience.",
+      "by": "model"
+    },
+    {
+      "file": "post.md",
+      "start": 1938,
+      "end": 2031,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:149"
+      ],
+      "text": "** Turn on the per-audience outputs in your config to get a support memo and developer notes.",
+      "by": "model"
+    },
+    {
+      "file": "post.md",
+      "start": 2032,
+      "end": 2099,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:149"
+      ],
+      "text": "Developer notes list breaking changes first, each with a reference.",
+      "by": "model"
+    },
+    {
+      "file": "post.md",
+      "start": 2100,
+      "end": 2153,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:162",
+        "pr:github:151",
+        "pr:github:144",
         "pr:github:159",
         "pr:github:157",
         "pr:github:158",
@@ -6529,112 +5976,712 @@
         "ticket:github:112",
         "pr:github:148",
         "pr:github:146",
-        "pr:github:144",
+        "pr:github:147",
+        "ticket:github:110",
+        "pr:github:141",
+        "pr:github:137",
+        "ticket:github:115",
         "pr:github:139",
         "ticket:github:108",
-        "pr:github:137",
         "pr:github:156",
         "pr:github:154",
-        "ticket:github:119",
         "pr:github:153",
-        "ticket:github:120",
         "pr:github:150",
+        "ticket:github:121",
+        "ticket:github:119",
+        "ticket:github:120",
         "ticket:github:118",
         "pr:github:142",
-        "ticket:github:117",
-        "pr:github:141",
-        "ticket:github:115",
         "pr:github:138",
+        "ticket:github:117",
         "ticket:github:116",
-        "pr:github:151",
-        "pr:github:136",
-        "ticket:github:104",
         "pr:github:135",
         "pr:github:134",
-        "ticket:github:106"
+        "ticket:github:106",
+        "pr:github:136",
+        "ticket:github:104"
       ],
-      "text": "It never publishes or schedules, and on a re-run it updates its own draft.",
+      "text": "Files meant for your team never go to public targets.",
       "by": "rule"
     },
     {
       "file": "post.md",
-      "start": 3986,
-      "end": 4044,
+      "start": 2154,
+      "end": 2202,
       "status": "supported",
       "reason": "",
       "changeIds": [
-        "pr:github:154"
+        "pr:github:149",
+        "ticket:github:112"
       ],
-      "text": "WordPress:** saves a draft through the WordPress REST API.",
+      "text": "Security and embargoed changes stay out of both.",
       "by": "model"
     },
     {
       "file": "post.md",
-      "start": 4045,
-      "end": 4098,
+      "start": 2206,
+      "end": 2240,
       "status": "supported",
       "reason": "",
       "changeIds": [
-        "pr:github:154"
+        "pr:github:148"
       ],
-      "text": "It leaves posts alone once they are no longer drafts.",
+      "text": "Flag sentences no change supports.",
       "by": "model"
     },
     {
       "file": "post.md",
-      "start": 4662,
-      "end": 4722,
+      "start": 2240,
+      "end": 2343,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:148"
+      ],
+      "text": "** Claim checks now compare each sentence in your first-language outputs with the changes it came from.",
+      "by": "model"
+    },
+    {
+      "file": "post.md",
+      "start": 2344,
+      "end": 2417,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:148"
+      ],
+      "text": "Unsupported numbers, claim words and quoted names are flagged for review.",
+      "by": "model"
+    },
+    {
+      "file": "post.md",
+      "start": 2418,
+      "end": 2450,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:148"
+      ],
+      "text": "Nothing is blocked or rewritten.",
+      "by": "model"
+    },
+    {
+      "file": "post.md",
+      "start": 2454,
+      "end": 2502,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:146",
+        "ticket:github:111"
+      ],
+      "text": "Short clips from release images and screenshots.",
+      "by": "model"
+    },
+    {
+      "file": "post.md",
+      "start": 2502,
+      "end": 2623,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:146",
+        "ticket:github:111"
+      ],
+      "text": "** Turn on the short-clip outputs in your config to make short vertical or square MP4 clips locally with your own ffmpeg.",
+      "by": "model"
+    },
+    {
+      "file": "post.md",
+      "start": 2624,
+      "end": 2696,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:146"
+      ],
+      "text": "Clips are built from title, item and outro frames plus your screenshots.",
+      "by": "model"
+    },
+    {
+      "file": "post.md",
+      "start": 2697,
+      "end": 2720,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:146"
+      ],
+      "text": "This is off by default.",
+      "by": "model"
+    },
+    {
+      "file": "post.md",
+      "start": 2721,
+      "end": 2762,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:146"
+      ],
+      "text": "It uses no AI video model and no network.",
+      "by": "model"
+    },
+    {
+      "file": "post.md",
+      "start": 2766,
+      "end": 2787,
       "status": "supported",
       "reason": "",
       "changeIds": [
         "pr:github:147",
-        "ticket:github:110",
-        "pr:github:159",
-        "pr:github:157",
-        "pr:github:158",
-        "pr:github:155",
-        "pr:github:149",
-        "ticket:github:112",
-        "pr:github:148",
-        "pr:github:146",
-        "pr:github:144",
-        "pr:github:139",
-        "ticket:github:108",
-        "pr:github:137",
-        "pr:github:156",
-        "pr:github:154",
-        "ticket:github:119",
-        "pr:github:153",
-        "ticket:github:120",
-        "pr:github:150",
-        "ticket:github:118",
-        "pr:github:142",
-        "ticket:github:117",
-        "pr:github:141",
-        "ticket:github:115",
-        "pr:github:138",
-        "ticket:github:116",
-        "pr:github:151",
-        "pr:github:136",
-        "ticket:github:104",
-        "pr:github:135",
-        "pr:github:134",
-        "ticket:github:106"
+        "ticket:github:110"
       ],
-      "text": "It never creates a release and handles one language for now.",
+      "text": "Outputs per language.",
+      "by": "model"
+    },
+    {
+      "file": "post.md",
+      "start": 2787,
+      "end": 2882,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:147",
+        "ticket:github:110"
+      ],
+      "text": "** Every language you list in the language setting for outputs now gets its own set of outputs.",
       "by": "rule"
     },
     {
       "file": "post.md",
-      "start": 5948,
-      "end": 5985,
+      "start": 2883,
+      "end": 2924,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:147"
+      ],
+      "text": "The first language keeps the plain paths.",
+      "by": "model"
+    },
+    {
+      "file": "post.md",
+      "start": 2925,
+      "end": 2981,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:147"
+      ],
+      "text": "The others go under a folder named for the language tag.",
+      "by": "model"
+    },
+    {
+      "file": "post.md",
+      "start": 2982,
+      "end": 3084,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:147",
+        "ticket:github:110"
+      ],
+      "text": "Translations come from the first language's final text, with the same checks, and your edits are kept.",
+      "by": "model"
+    },
+    {
+      "file": "post.md",
+      "start": 3088,
+      "end": 3121,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:141",
+        "pr:github:137",
+        "ticket:github:115",
+        "ticket:github:114"
+      ],
+      "text": "Agent skill and local MCP server.",
+      "by": "model"
+    },
+    {
+      "file": "post.md",
+      "start": 3121,
+      "end": 3224,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:141",
+        "ticket:github:115"
+      ],
+      "text": "** Running init with its agent-skill option writes a skill for Claude Code and Codex into your project.",
+      "by": "model"
+    },
+    {
+      "file": "post.md",
+      "start": 3225,
+      "end": 3271,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:137",
+        "ticket:github:114"
+      ],
+      "text": "The new mcp command starts a local MCP server.",
+      "by": "model"
+    },
+    {
+      "file": "post.md",
+      "start": 3272,
+      "end": 3367,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:137",
+        "ticket:github:114"
+      ],
+      "text": "An agent can use it to generate a bundle, edit its files, redraw images and preview publishing.",
+      "by": "model"
+    },
+    {
+      "file": "post.md",
+      "start": 3368,
+      "end": 3398,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:137",
+        "ticket:github:114"
+      ],
+      "text": "The agent has no publish tool.",
+      "by": "model"
+    },
+    {
+      "file": "post.md",
+      "start": 3402,
+      "end": 3435,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:139",
+        "ticket:github:108"
+      ],
+      "text": "Learn your voice from your edits.",
+      "by": "model"
+    },
+    {
+      "file": "post.md",
+      "start": 3435,
+      "end": 3513,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:139"
+      ],
+      "text": "** A voice profile file, chosen in your config, now feeds the model's prompts.",
+      "by": "model"
+    },
+    {
+      "file": "post.md",
+      "start": 3514,
+      "end": 3589,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:139",
+        "ticket:github:108"
+      ],
+      "text": "You can write it by hand or learn it from the edits you made to past notes.",
+      "by": "model"
+    },
+    {
+      "file": "post.md",
+      "start": 3590,
+      "end": 3633,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:139"
+      ],
+      "text": "Nothing is learned or saved unless you ask.",
+      "by": "model"
+    },
+    {
+      "file": "post.md",
+      "start": 3637,
+      "end": 3695,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:156",
+        "pr:github:154",
+        "pr:github:153",
+        "pr:github:150"
+      ],
+      "text": "Blog post drafts in Hashnode, WordPress, dev.to and Ghost.",
+      "by": "model"
+    },
+    {
+      "file": "post.md",
+      "start": 3695,
+      "end": 3747,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:156",
+        "pr:github:154",
+        "pr:github:153",
+        "pr:github:150"
+      ],
+      "text": "** These new targets save your blog post as a draft.",
+      "by": "model"
+    },
+    {
+      "file": "post.md",
+      "start": 3748,
+      "end": 3784,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:156",
+        "pr:github:154",
+        "pr:github:153",
+        "pr:github:150"
+      ],
+      "text": "You publish it on the site yourself.",
+      "by": "model"
+    },
+    {
+      "file": "post.md",
+      "start": 3785,
+      "end": 3819,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:156",
+        "pr:github:154",
+        "pr:github:153",
+        "pr:github:150"
+      ],
+      "text": "On a re-run they update the draft.",
+      "by": "model"
+    },
+    {
+      "file": "post.md",
+      "start": 3820,
+      "end": 3872,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:156",
+        "pr:github:154",
+        "pr:github:153",
+        "pr:github:150"
+      ],
+      "text": "They leave a post alone if it was already published.",
+      "by": "model"
+    },
+    {
+      "file": "post.md",
+      "start": 3876,
+      "end": 3921,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:142",
+        "pr:github:138",
+        "ticket:github:117",
+        "ticket:github:116"
+      ],
+      "text": "Store text for Google Play and the App Store.",
+      "by": "model"
+    },
+    {
+      "file": "post.md",
+      "start": 3921,
+      "end": 3973,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:142",
+        "pr:github:138",
+        "ticket:github:117",
+        "ticket:github:116"
+      ],
+      "text": "** These new targets set your store text on a draft.",
+      "by": "model"
+    },
+    {
+      "file": "post.md",
+      "start": 3974,
+      "end": 4035,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:142",
+        "ticket:github:117"
+      ],
+      "text": "The Google Play target sets release notes on a draft release.",
+      "by": "model"
+    },
+    {
+      "file": "post.md",
+      "start": 4036,
+      "end": 4097,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:138",
+        "ticket:github:116"
+      ],
+      "text": "The App Store target sets What's New on the editable version.",
+      "by": "model"
+    },
+    {
+      "file": "post.md",
+      "start": 4098,
+      "end": 4128,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:142",
+        "pr:github:138",
+        "ticket:github:117",
+        "ticket:github:116"
+      ],
+      "text": "They never submit or roll out.",
+      "by": "rule"
+    },
+    {
+      "file": "post.md",
+      "start": 4129,
+      "end": 4162,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:142",
+        "pr:github:138",
+        "ticket:github:117",
+        "ticket:github:116"
+      ],
+      "text": "They handle one language for now.",
+      "by": "model"
+    },
+    {
+      "file": "post.md",
+      "start": 4185,
+      "end": 4223,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:135",
+        "ticket:github:105"
+      ],
+      "text": "Regenerate all now remakes images too.",
+      "by": "rule"
+    },
+    {
+      "file": "post.md",
+      "start": 4223,
+      "end": 4351,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:135",
+        "ticket:github:105"
+      ],
+      "text": "** In the studio, **Rewrite with these choices** now redraws the kit's images along with the text, as the generate command does.",
+      "by": "model"
+    },
+    {
+      "file": "post.md",
+      "start": 4352,
+      "end": 4383,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:135"
+      ],
+      "text": "It asks for confirmation first.",
+      "by": "model"
+    },
+    {
+      "file": "post.md",
+      "start": 4384,
+      "end": 4437,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:135",
+        "ticket:github:105"
+      ],
+      "text": "It mentions possible cost when an image model is set.",
+      "by": "model"
+    },
+    {
+      "file": "post.md",
+      "start": 4438,
+      "end": 4458,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:135",
+        "ticket:github:105"
+      ],
+      "text": "Your edits are kept.",
+      "by": "model"
+    },
+    {
+      "file": "post.md",
+      "start": 4463,
+      "end": 4509,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:136",
+        "ticket:github:104"
+      ],
+      "text": "Picture backdrops travel on the bundle branch.",
+      "by": "model"
+    },
+    {
+      "file": "post.md",
+      "start": 4509,
+      "end": 4621,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:136",
+        "ticket:github:104"
+      ],
+      "text": "** The bundle branch now carries your backdrop pictures, so preview and ship redraw images with their backdrops.",
+      "by": "model"
+    },
+    {
+      "file": "post.md",
+      "start": 4622,
+      "end": 4698,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:144",
+        "pr:github:137",
+        "pr:github:136",
+        "ticket:github:104"
+      ],
+      "text": "Pictures over 8 MiB, or past 32 MiB per bundle, are left off with a warning.",
+      "by": "rule"
+    },
+    {
+      "file": "post.md",
+      "start": 4714,
+      "end": 4770,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:134",
+        "ticket:github:106"
+      ],
+      "text": "Your global Codex instructions no longer leak into runs.",
+      "by": "model"
+    },
+    {
+      "file": "post.md",
+      "start": 4770,
+      "end": 4835,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:134",
+        "ticket:github:106"
+      ],
+      "text": "** The Codex provider now runs in a private temporary Codex home.",
+      "by": "model"
+    },
+    {
+      "file": "post.md",
+      "start": 4836,
+      "end": 4905,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:134"
+      ],
+      "text": "Your own global instructions file is not loaded into release writing.",
+      "by": "model"
+    },
+    {
+      "file": "post.md",
+      "start": 4906,
+      "end": 4989,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:134"
+      ],
+      "text": "Only your login file is linked, and the temporary folder is removed after each run.",
+      "by": "model"
+    },
+    {
+      "file": "post.md",
+      "start": 4994,
+      "end": 5027,
       "status": "supported",
       "reason": "",
       "changeIds": [
         "pr:github:100"
       ],
-      "text": "Before, npm 11 dropped it on publish.",
+      "text": "The command survives npm publish.",
+      "by": "model"
+    },
+    {
+      "file": "post.md",
+      "start": 5027,
+      "end": 5159,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:100"
+      ],
+      "text": "** The published package now keeps its command, so running it straight from npm works. npm 11 had been dropping it from the package.",
       "by": "rule"
+    },
+    {
+      "file": "post.md",
+      "start": 5164,
+      "end": 5188,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:132"
+      ],
+      "text": "Credit each person once.",
+      "by": "model"
+    },
+    {
+      "file": "post.md",
+      "start": 5188,
+      "end": 5267,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:132"
+      ],
+      "text": "** Contributors are no longer thanked twice under a git name and a forge login.",
+      "by": "model"
+    },
+    {
+      "file": "post.md",
+      "start": 5272,
+      "end": 5301,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:132"
+      ],
+      "text": "Fixed lines stay under Fixed.",
+      "by": "model"
     }
   ]
 }

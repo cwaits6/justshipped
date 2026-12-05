@@ -1,11 +1,14 @@
 {
-  "template": "feature-card",
+  "template": "release-summary",
   "fields": {
-    "title": "Every language gets its own outputs",
-    "summary": "Each language in your outputs.languages setting now gets a full set, not just the first.",
+    "title": "Just Shipped 0.1.1: more places to publish",
+    "summary": "Slack, Discord, newsletter and blog drafts, plus a static changelog site.",
     "version": "0.1.1",
     "app": "Just Shipped",
-    "variant": "poster",
+    "item1": "Static changelog site and What's new widget",
+    "item2": "Roundups get render and picture backdrops",
+    "item3": "Slack and Discord announcement copy",
+    "variant": "list",
     "emphasis": "bold"
   },
   "width": 1200,
@@ -14,43 +17,43 @@
   "variation": 0,
   "variations": [
     {
+      "template": "release-summary",
+      "fields": {
+        "title": "Just Shipped 0.1.1: more places to publish",
+        "summary": "Slack, Discord, newsletter and blog drafts, plus a static changelog site.",
+        "version": "0.1.1",
+        "app": "Just Shipped",
+        "item1": "Static changelog site and What's new widget",
+        "item2": "Roundups get render and picture backdrops",
+        "item3": "Slack and Discord announcement copy",
+        "variant": "list",
+        "emphasis": "bold"
+      },
+      "itemId": "item:pr:github:155"
+    },
+    {
       "template": "feature-card",
       "fields": {
-        "title": "Every language gets its own outputs",
-        "summary": "Each language in your outputs.languages setting now gets a full set, not just the first.",
+        "title": "Your changelog, now its own site",
+        "summary": "Build a static changelog with a feed and a What's new widget for your app.",
         "version": "0.1.1",
         "app": "Just Shipped",
         "variant": "poster",
         "emphasis": "bold"
       },
-      "itemId": "item:pr:github:147"
-    },
-    {
-      "template": "release-summary",
-      "fields": {
-        "title": "Just Shipped 0.1.1: more places to publish",
-        "summary": "Chat copy, newsletter drafts and blog drafts, all ready for you to review and send.",
-        "version": "0.1.1",
-        "app": "Just Shipped",
-        "item1": "Slack and Discord announcement copy",
-        "item2": "Outputs per language",
-        "item3": "Newsletter drafts in Resend, Loops and Mailchimp",
-        "variant": "list",
-        "emphasis": "quiet"
-      },
-      "itemId": "item:pr:github:159"
+      "itemId": "item:pr:github:155"
     },
     {
       "template": "feature-card",
       "fields": {
-        "title": "Roundups for the month or quarter",
-        "summary": "Combine several releases into one post, social posts, an email and images.",
+        "title": "Versions for each audience",
+        "summary": "Get a support memo and developer notes, with breaking changes listed first.",
         "version": "0.1.1",
         "app": "Just Shipped",
-        "variant": "panel",
-        "emphasis": "bold"
+        "variant": "minimal",
+        "emphasis": "quiet"
       },
-      "itemId": "item:pr:github:144"
+      "itemId": "item:pr:github:149"
     }
   ]
 }
