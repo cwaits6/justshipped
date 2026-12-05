@@ -35,6 +35,7 @@
         "@justshipped/plugin-source-linear": "workspace:*",
         "@justshipped/plugin-target-app-store": "workspace:*",
         "@justshipped/plugin-target-buffer": "workspace:*",
+        "@justshipped/plugin-target-devto": "workspace:*",
         "@justshipped/plugin-target-folder": "workspace:*",
         "@justshipped/plugin-target-ghost": "workspace:*",
         "@justshipped/plugin-target-gitea-release": "workspace:*",
@@ -266,6 +267,15 @@
         "zod": "4.6.7",
       },
     },
+    "plugins/target-devto": {
+      "name": "@justshipped/plugin-target-devto",
+      "version": "0.0.0",
+      "dependencies": {
+        "@justshipped/core": "workspace:*",
+        "@justshipped/sdk": "workspace:*",
+        "zod": "4.6.7",
+      },
+    },
     "plugins/target-folder": {
       "name": "@justshipped/plugin-target-folder",
       "version": "0.0.0",
@@ -475,6 +485,8 @@
     "@justshipped/plugin-target-app-store": ["@justshipped/plugin-target-app-store@workspace:plugins/target-app-store"],
 
     "@justshipped/plugin-target-buffer": ["@justshipped/plugin-target-buffer@workspace:plugins/target-buffer"],
+
+    "@justshipped/plugin-target-devto": ["@justshipped/plugin-target-devto@workspace:plugins/target-devto"],
 
     "@justshipped/plugin-target-folder": ["@justshipped/plugin-target-folder@workspace:plugins/target-folder"],
 

@@ -36,6 +36,8 @@ The [`app-store`](#app-store) and [`play`](#play) targets are held to the same r
 
 The [`ghost`](#ghost) target only saves a **draft** post. Its contract test fails on any post sent with a status other than `draft`, on a `published_at`, `newsletter` or `email_segment` field or query, and on any request but reading a post, creating or updating one, and uploading an image.
 
+The [`devto`](#devto) target only saves an **unpublished** article. Its contract test fails on any article sent without `published: false`, on Markdown that starts a front matter block (which dev.to would read, and which could publish it), on a `published_at`, series or organization field, on any query but paging the account's article list, and on any request but listing the account's articles, creating an article and updating one.
+
 ## Files for the team stay private
 
 Files under `internal/` (the [support memo](outputs.md#versions-for-each-audience)) are never handed to a target, so no target can send them: each one gets a copy of the bundle without that folder, and a `release.json` that no longer names it. The `folder` and `zip` targets take it only with `include_internal: true`. A contract test runs every target in the repository against a bundle with a memo and fails if any is handed, sends or writes a word of it.
@@ -270,6 +272,35 @@ targets:
   - plugin: ghost
     url: https://pebble.example.com
     tags: [Release notes]
+```
+
+## `devto`
+
+Saves the bundle's blog post (`post.md`) as an **unpublished** article on dev.to. A person publishes it on dev.to; this target never does.
+
+The post's leading `#` heading becomes the article's title (else the bundle's title for the post, else the app and version) and the rest is sent as Markdown, which dev.to takes as it is. dev.to reads front matter at the start of an article's Markdown and lets it set fields such as `published`, so every front matter block at the start of the post is removed, and a post that would still start one has its first line rewritten so it shows the same but cannot. Every article is sent with `published: false`. Only the first language's post is sent.
+
+On a re-run it updates the draft it made (its id is in `published.json`, or set `existing: { article: <id> }`). It finds that article in the account's own list of articles (`GET /api/articles/me/all`, since the single-article endpoint answers only for published ones). When the article is published, or set to publish later, it is left as it is with a warning, and nothing is written. When it is gone, a new draft is made.
+
+dev.to has no image upload in its API, so the article gets a cover image only when `main_image` names one.
+
+| Setting | Default | What |
+| --- | --- | --- |
+| `api_key_env` | `DEVTO_API_KEY` | Env var holding the dev.to API key |
+| `tags` | | Up to four tags, letters and digits only. Unset: tags are left as they are |
+| `canonical_url` | | The post's original address, when it is also on the app's own site. `https` only |
+| `main_image` | | The `https` address of a cover image |
+| `existing` | from `published.json` | `article`: the id of the draft an earlier run made |
+
+Make an API key on dev.to under Settings, Extensions, "DEV Community API Keys". It is sent in the `api-key` header, only to `https://dev.to`, with redirects refused; it is never logged, written, or put in an error. Series and organizations are not supported.
+
+This target was built against Forem's published API documentation and recorded responses. It has not yet been run against the live dev.to API.
+
+```yaml
+targets:
+  - plugin: devto
+    tags: [release, changelog]
+    canonical_url: https://pebble.example.com/blog/pebble-1-2-0
 ```
 
 ## Schedulers
