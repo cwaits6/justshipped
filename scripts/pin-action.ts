@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Points every `uses: cwaits6/justshipped@...` in the docs and example workflows at a release
+// Points every `uses: cwaits6/justshipped@...` in the docs, example workflows and website at a release
 // commit, with the version as a comment, so copied snippets are pinned and never stale:
 //
 //   uses: cwaits6/justshipped@<40-hex sha> # 1.2.3
@@ -49,7 +49,12 @@ export function pinnedFiles(root = ROOT): string[] {
     readdirSync(join(root, dir), { recursive: true, encoding: "utf8" })
       .filter((name) => name.endsWith(ext))
       .map((name) => join(dir, name));
-  return ["README.md", ...list("docs", ".md"), ...list("examples/workflows", ".yml")];
+  return [
+    "README.md",
+    "website/index.html",
+    ...list("docs", ".md"),
+    ...list("examples/workflows", ".yml"),
+  ];
 }
 
 if (import.meta.main) {

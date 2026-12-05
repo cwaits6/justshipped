@@ -87,6 +87,7 @@ Order, first decision wins: human overrides, labels, rules, AI. Security changes
 | Topic | Decision |
 | --- | --- |
 | License | Apache 2.0, with `NOTICE` and SPDX headers |
+| Project website | Added 2026-12-05. The landing page lives in `website/` (not `site/`, which is `justshipped site`'s default output folder) as plain static HTML, CSS and JS with no build step, self-hosted fonts and a CSP that allows only its own files. `.github/workflows/website.yml` deploys it to GitHub Pages on pushes to `main` that touch it; the custom domain `justshipped.codywaits.com` is set in the repository's Pages settings. Its only proof is the Pebble example bundle, labeled as a made-up app wherever it appears. Docs pages, when added, go under `website/docs/` on the same stylesheet. |
 | Language | TypeScript, strict |
 | Runtime | Bun for development and packaging; the core, SDK, plugins, and CLI source also run on Node 22+ (Node 20 reached end of life in April 2026) with web-standard APIs only. Enforced by `check:boundaries`. |
 | Distribution | Single-file executables (linux x64/arm64, darwin x64/arm64, windows x64), npm `justshipped` (with `npx`), Docker image with Chromium |
