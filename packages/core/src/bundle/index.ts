@@ -22,6 +22,7 @@ export {
   SUPPORT_MEMO,
   targetSeesInternal,
   withPublicBundle,
+  withPublicFolder,
   withTargetBundle,
 } from "./internal";
 export {

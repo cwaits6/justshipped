@@ -19,6 +19,8 @@ const RELEASE_JSON = "release.json";
  * (`images/backdrops/<slug>.png`) qualify; rendered images, screenshots and the zip never do.
  */
 const TEXT_EXTENSIONS = new Set([".json", ".md", ".txt", ".xml", ".html", ".yaml", ".yml"]);
+/** `justshipped engagement`'s snapshot: the owner's own numbers, kept on the machine. */
+const ENGAGEMENT_JSON = "engagement.json";
 
 export interface PushBundleOptions {
   git: GitRunner;
@@ -232,6 +234,8 @@ async function bundleFiles(
     const name = prefix === "" ? entry.name : `${prefix}/${entry.name}`;
     // The team's own files never go on the branch, which may be public.
     if (isInternalPath(name)) continue;
+    // How the posts did is never put on the branch, which may be public.
+    if (name === ENGAGEMENT_JSON) continue;
     if (entry.isDirectory()) {
       if (entry.name !== ".git") await bundleFiles(join(dir, entry.name), name, found);
     } else if (entry.isFile() && TEXT_EXTENSIONS.has(extname(entry.name).toLowerCase())) {

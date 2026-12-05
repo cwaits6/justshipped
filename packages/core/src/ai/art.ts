@@ -7,7 +7,7 @@
 import { z } from "zod";
 import { checkBackdropPrompt, MAX_BACKDROP_PROMPT } from "../generate/backdrops";
 import { type CheckRules, checkText } from "../write/check";
-import { voiceProfileSection } from "../write/prompts";
+import { pastPostsSection, voiceProfileSection } from "../write/prompts";
 import { callModel, type ModelSession } from "./call";
 import { isModelFailure } from "./classify";
 import { dataBlock, UNTRUSTED_NOTICE } from "./prompt";
@@ -57,6 +57,8 @@ export interface ArtBrief {
         bannedWords: readonly string[];
         /** The owner's checked voice profile: trusted config, outside the data blocks. */
         profile?: string | undefined;
+        /** How earlier posts did (`outputs.learn_from_engagement`): numbers and plain names. */
+        pastPosts?: string | undefined;
       }
     | undefined;
   /** The rules model-written words must pass, as the write stage checks them. */
@@ -212,6 +214,7 @@ export function artPrompt(brief: ArtBrief): string {
       banned_words: brief.voice?.bannedWords ?? [],
     }),
     ...voiceProfileSection(brief.voice?.profile),
+    ...pastPostsSection(brief.voice?.pastPosts),
     dataBlock(
       "templates",
       brief.templates.map((template) => ({ id: template.id, variants: template.variants })),

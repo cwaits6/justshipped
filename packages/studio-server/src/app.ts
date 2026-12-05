@@ -10,7 +10,7 @@ import {
   ReleaseRangeError,
   RoundupError,
   SourceError,
-  withPublicBundle,
+  withPublicFolder,
   zipBundle,
 } from "@justshipped/core";
 import { type Context, Hono } from "hono";
@@ -31,6 +31,7 @@ import {
 } from "./bundles";
 import { patchConfig } from "./config";
 import { bundleBranch, createGitRunner, pushBundle } from "./core-internals";
+import { engagementView, refreshEngagementView } from "./engagement";
 import { envStatus } from "./env-status";
 import { HttpError, StudioStartError } from "./errors";
 import { OverridePatch, patchOverrides } from "./overrides";
@@ -293,6 +294,20 @@ export function createStudioApp(options: StudioOptions): Hono {
     ),
   );
 
+  // How the posts did: the last numbers read, and a refresh that only reads (GET) the posts
+  // `published.json` records. Nothing is posted, edited or sent to a target.
+  app.get("/api/bundles/:version/engagement", async (c) =>
+    c.json(await engagementView(studio, (await bundleOf(c)).dir), 200, {
+      "cache-control": "no-store",
+    }),
+  );
+
+  app.post("/api/bundles/:version/engagement", async (c) =>
+    c.json(
+      await studio.exclusive(async () => refreshEngagementView(studio, (await bundleOf(c)).dir)),
+    ),
+  );
+
   app.post("/api/bundles/:version/push", async (c) => {
     const result = await studio.exclusive(async () => {
       const { dir, bundle } = await bundleOf(c);
@@ -327,7 +342,7 @@ export function createStudioApp(options: StudioOptions): Hono {
       const located = await bundleOf(c);
       // Without `internal/`: the support memo is copied or downloaded on its own, so a zip
       // shared outside the team never carries it.
-      return { bundle: located.bundle, bytes: await withPublicBundle(located.dir, zipBundle) };
+      return { bundle: located.bundle, bytes: await withPublicFolder(located.dir, zipBundle) };
     });
     const name = `${bundleFolderName(bundle.app)}-${bundleFolderName(bundle.version)}.zip`;
     return c.body(new Uint8Array(bytes), 200, {
@@ -419,10 +434,23 @@ export function createStudioApp(options: StudioOptions): Hono {
     ),
   );
 
+  app.get("/api/roundups/:name/engagement", async (c) =>
+    c.json(await engagementView(studio, (await roundupOf(c)).dir), 200, {
+      "cache-control": "no-store",
+    }),
+  );
+
+  app.post("/api/roundups/:name/engagement", async (c) =>
+    c.json(
+      await studio.exclusive(async () => refreshEngagementView(studio, (await roundupOf(c)).dir)),
+    ),
+  );
+
   app.get("/api/roundups/:name/zip", async (c) => {
     const { roundup, bytes } = await studio.exclusive(async () => {
       const located = await roundupOf(c);
-      return { roundup: located.roundup, bytes: await zipBundle(located.dir) };
+      // Without `internal/`, `published.json` and `engagement.json`, as a release's zip.
+      return { roundup: located.roundup, bytes: await withPublicFolder(located.dir, zipBundle) };
     });
     const name = `${bundleFolderName(roundup.app)}-roundup-${roundup.name}.zip`;
     return c.body(new Uint8Array(bytes), 200, {

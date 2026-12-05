@@ -369,6 +369,7 @@ Which files a bundle holds. See [Outputs](outputs.md) for each file.
 | `outputs.versions.support.enabled` | boolean | `false` | |
 | `outputs.versions.developer` | object | | |
 | `outputs.versions.developer.enabled` | boolean | `false` | |
+| `outputs.learn_from_engagement` | boolean | `false` | |
 <!-- generated:outputs:end -->
 
 - `bundle_dir` is the folder bundles are written under, one sub-folder per version.
@@ -388,6 +389,7 @@ The studio's **Settings → What to make** turns each of these on and off: every
 - `credits` says where contributors are thanked.
 - `screenshots` names an optional screenshot renderer plugin, which needs a browser. Nothing else depends on it.
 - `versions.support.enabled` writes `internal/support.md`, notes for support and sales that no public target is ever sent; `versions.developer.enabled` writes `developer.md`, notes for developers. Both are off by default and written in the first language only. See [Versions for each audience](outputs.md#versions-for-each-audience).
+- `learn_from_engagement` (off by default) gives the writing and art-direction model a short summary of how earlier releases' posts did, from their `engagement.json` (see "How the posts did" in [Targets](targets.md)): averages of views, likes, shares, replies and clicks per channel, per image template, and for shorter against longer posts, from the 10 newest other bundles that have numbers. It is built from numbers, channel names and template ids only, the model is told never to quote it, and with it off no engagement number reaches a prompt.
 
 ## `targets`
 

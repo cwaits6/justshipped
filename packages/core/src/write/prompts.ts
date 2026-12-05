@@ -19,6 +19,25 @@ export interface Voice {
    * config: it goes in the prompt as instructions, outside the data blocks.
    */
   profile?: string | undefined;
+  /**
+   * How earlier releases' posts did (`outputs.learn_from_engagement`), as `engagementLessons`
+   * built it from numbers and plain names only. Trusted: it goes outside the data blocks.
+   */
+  pastPosts?: string | undefined;
+}
+
+/**
+ * The summary of how earlier posts did, as guidance, when `outputs.learn_from_engagement` is on.
+ * It is built by the tool from counts, channel names and template ids, never from collected or
+ * audience text, so it sits beside the voice settings rather than in a data block.
+ */
+export function pastPostsSection(summary: string | undefined): string[] {
+  const text = summary?.trim() ?? "";
+  if (text === "") return [];
+  return [
+    "How the app's earlier posts did, as the schedulers counted them. Use it only to judge what to lead with and how long to be; never quote these numbers, and the voice settings still win:",
+    `--- past posts ---\n${text}\n--- end of past posts ---`,
+  ];
 }
 
 /**
@@ -110,6 +129,7 @@ export function voiceSection(voice: Voice, limit: number | undefined): string {
       banned_words: voice.bannedWords,
     }),
     ...voiceProfileSection(voice.profile),
+    ...pastPostsSection(voice.pastPosts),
     limit === undefined
       ? "Length limit: none, but stay brief."
       : `Length limit: at most ${limit} characters, counting everything in your reply.`,

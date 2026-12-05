@@ -1,6 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 import { basename, extname } from "node:path";
-import { type Ctx, defineTargetPlugin } from "@justshipped/sdk";
+import {
+  type Ctx,
+  defineTargetPlugin,
+  PartlyReadError,
+  type PostMetrics,
+  type PostRef,
+} from "@justshipped/sdk";
 import { z } from "zod";
 import { readBundleFile, readSocialPosts } from "./bundle";
 import { discard, fetchWithRetry, realSleep, type Sleep } from "./retry";
@@ -101,6 +107,8 @@ export function createPostizTarget(options: PostizTargetOptions = {}) {
     version: "0.0.0",
     settings: PostizSettings,
     capabilities: { drafts: true, approval: false, media: "upload", channels: [] },
+    // Postiz allows 30 analytics requests an hour, so the host asks about 25 posts at a time.
+    metricsLimit: MAX_READS,
 
     async plan(_ctx, bundle, settings) {
       const posts = await readSocialPosts(bundle.dir);
@@ -204,7 +212,148 @@ export function createPostizTarget(options: PostizTargetOptions = {}) {
       // Postiz documents no address for a single post, so there is nothing to link to.
       return { links: [], ids };
     },
+
+    async metrics(ctx, request, settings) {
+      if (request.posts.length === 0) return [];
+      const key = ctx.env(settings.api_key_env);
+      if (key === undefined || key === "") {
+        ctx.logger.warn(`Postiz: set ${settings.api_key_env} to read how posts did`);
+        return [];
+      }
+      // Postiz allows 30 analytics requests an hour: one refresh sends at most MAX_READS, and
+      // the host asks about the rest first on the next one.
+      const asked = request.posts.filter((post) => PLAIN_POST_ID.test(post.postId));
+      const posts = asked.slice(0, MAX_READS);
+      if (asked.length > posts.length) {
+        ctx.logger.warn(
+          `Postiz: ${asked.length - posts.length} post(s) not read this time: Postiz allows 30 analytics requests an hour, so a refresh reads ${MAX_READS}. They are read on the next refresh.`,
+        );
+      }
+      const answers: PostMetrics[] = [];
+      // An id Postiz could never answer for counts as dealt with, so it does not stay first.
+      const dealt: PostRef[] = request.posts.filter((post) => !PLAIN_POST_ID.test(post.postId));
+      let read = 0;
+      for (const { channel, postId } of posts) {
+        let numbers: Numbers | undefined;
+        try {
+          numbers = await readPost(ctx, settings, key, postId);
+        } catch (error) {
+          // What was read is kept; the host asks about the rest first next time.
+          if (read === 0 || ctx.signal.aborted) throw error;
+          const reason = error instanceof Error ? error.message : String(error);
+          throw new PartlyReadError(
+            `${reason}; ${posts.length - read} post(s) are read on the next refresh`,
+            answers,
+            { cause: error, asked: dealt },
+          );
+        }
+        dealt.push({ channel, postId });
+        read++;
+        if (numbers !== undefined && Object.keys(numbers).length > 0) {
+          answers.push({ channel, postId, ...numbers });
+        }
+      }
+      return answers;
+    },
   });
+}
+
+/** The most analytics requests one refresh sends, under Postiz's 30 an hour. */
+export const MAX_READS = 25;
+/** Only an id shaped like the ones Postiz gives goes into a path. */
+const PLAIN_POST_ID = /^[A-Za-z0-9][A-Za-z0-9_-]{0,99}$/;
+
+/**
+ * One post's numbers, with one GET. A rate limit is not waited out here (`ctx.fetch` already
+ * retried a short one): it stops the refresh, which keeps what was read. `undefined` for a post
+ * Postiz has no numbers for (gone, or not published yet).
+ */
+async function readPost(
+  ctx: Ctx,
+  settings: PostizSettings,
+  key: string,
+  postId: string,
+): Promise<Numbers | undefined> {
+  const path = `/analytics/post/${encodeURIComponent(postId)}?date=${ANALYTICS_DAYS}`;
+  const response = await ctx.fetch(`${apiBase(settings.host)}${path}`, {
+    method: "GET",
+    headers: { authorization: key },
+    signal: ctx.signal,
+  });
+  if (response.status === 404 || response.status === 400) {
+    await discard(response);
+    return undefined;
+  }
+  if (response.status === 401 || response.status === 403) {
+    await discard(response);
+    throw new Error(`Postiz answered ${response.status}: check the key in ${settings.api_key_env}`);
+  }
+  if (response.status === 429) {
+    await discard(response);
+    throw new Error("Postiz is rate limiting (30 analytics requests an hour)");
+  }
+  if (!response.ok) {
+    await discard(response);
+    throw new Error(`Postiz answered ${response.status} when asked how posts did`);
+  }
+  const parsed = AnalyticsData.safeParse(await response.json().catch(() => null));
+  if (!parsed.success) throw new Error("Postiz answered how posts did with an unexpected body");
+  const numbers: Numbers = {};
+  for (const series of parsed.data) {
+    const name = metricOf(series.label);
+    const value = name === undefined ? undefined : totalOf(series);
+    if (name === undefined || value === undefined) continue;
+    // The first series for a number counts: "Views" beside "Impressions" is not added.
+    numbers[name] ??= value;
+  }
+  return numbers;
+}
+
+/** The days of numbers Postiz is asked for: it documents 7, 30 and 90. */
+const ANALYTICS_DAYS = 90;
+
+type Numbers = Pick<PostMetrics, "impressions" | "likes" | "reposts" | "replies" | "clicks">;
+
+const NumberText = z.union([z.number(), z.string()]).transform((value) => Number(value));
+/**
+ * Postiz answers each number as a series under a label, such as "Likes". Only the label, the
+ * series' totals and how they add up are read; the labels are matched to numbers below.
+ */
+const AnalyticsData = z.array(
+  z.object({
+    label: z.string(),
+    data: z.array(z.object({ total: NumberText })).default([]),
+    total: NumberText.optional(),
+    aggregation: z.string().optional(),
+  }),
+);
+
+/**
+ * Postiz names each series for a person ("Impressions", "Likes", ...), differently per network,
+ * and documents no fixed list, so the label is matched by its words. One that matches none is
+ * left out.
+ */
+function metricOf(label: string): keyof Numbers | undefined {
+  const words = label.toLowerCase();
+  if (/\b(impressions?|views?)\b/.test(words)) return "impressions";
+  if (/\b(likes?|reactions?|favou?rites?)\b/.test(words)) return "likes";
+  if (/\b(reposts?|retweets?|shares?|reblogs?|boosts?)\b/.test(words)) return "reposts";
+  if (/\b(replies|reply|comments?)\b/.test(words)) return "replies";
+  if (/\bclicks?\b/.test(words)) return "clicks";
+  return undefined;
+}
+
+/** A series' total: the one Postiz gives, else its last day for a running count, else the sum. */
+function totalOf(series: z.infer<typeof AnalyticsData>[number]): number | undefined {
+  const finite = (value: number | undefined) =>
+    value !== undefined && Number.isFinite(value) && value >= 0 ? value : undefined;
+  const given = finite(series.total);
+  if (given !== undefined) return given;
+  const days = series.data.map((day) => finite(day.total)).filter((v) => v !== undefined);
+  if (days.length === 0) return undefined;
+  if (series.aggregation === "latest") return days[days.length - 1];
+  if (series.aggregation === "average") return undefined;
+  return days.reduce((sum, value) => sum + value, 0);
 }
 
 /** Creates one Postiz draft per mapped channel from a bundle's social posts. Drafts only. */

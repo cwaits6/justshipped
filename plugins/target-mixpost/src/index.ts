@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-import { type Ctx, defineTargetPlugin } from "@justshipped/sdk";
+import { type Ctx, defineTargetPlugin, type PostMetrics } from "@justshipped/sdk";
 import { z } from "zod";
 import { readSocialPosts, type SocialImage } from "./bundle";
 
@@ -26,7 +26,18 @@ const MixpostSettings = z.object({
 
 const MediaResponse = z.object({ id: z.coerce.number().int() });
 const PostResponse = z.object({ uuid: z.string().min(1) });
-const PostStatus = z.object({ status: z.string().optional() });
+/**
+ * What is read of a post: its status and, for `metrics`, when it went out and the address it
+ * has on each network. Nothing else (names, text, users) is kept.
+ */
+const PostStatus = z.object({
+  status: z.string().optional(),
+  published_at: z.string().nullish(),
+  accounts: z
+    .array(z.object({ external_url: z.string().nullish() }))
+    .nullish()
+    .catch(undefined),
+});
 /** A post read back after an update was refused; Laravel may wrap a resource in `data`. */
 const PostRead = PostStatus.extend({ data: PostStatus.optional() });
 /** Validation errors are keyed by field name; only the names are shown, never the values. */
@@ -121,7 +132,84 @@ export const mixpostTarget = defineTargetPlugin({
     }
     return { links: [], ids };
   },
+  async metrics(ctx, request, settings) {
+    if (request.posts.length === 0) return [];
+    const key = ctx.env(settings.api_key_env);
+    if (!key) {
+      ctx.logger.warn(`Mixpost: set ${settings.api_key_env} to read how posts did`);
+      return [];
+    }
+    const root = `${settings.host.replace(/\/+$/, "")}/api/${encodeURIComponent(settings.workspace)}`;
+    const answers: PostMetrics[] = [];
+    for (const { channel, postId } of request.posts) {
+      // Only an id shaped like the ones this target records goes into a path.
+      if (!PathId.safeParse(postId).success) continue;
+      const path = `/posts/${encodeURIComponent(postId)}`;
+      const res = await request_(ctx, key, root + path);
+      if (res.status === 404) continue;
+      if (!res.ok) throw failure("GET", path, res, settings.api_key_env);
+      const post = PostRead.safeParse(await res.json().catch(() => undefined));
+      if (!post.success) throw new Error(`Mixpost GET ${path} answered an unexpected body`);
+      const read = post.data.data ?? post.data;
+      // A draft, scheduled or failed post has nothing to count.
+      if (read.status?.toLowerCase() !== "published") continue;
+
+      const analyticsPath = `${path}/analytics`;
+      const got = await request_(ctx, key, root + analyticsPath);
+      if (got.status === 404) continue;
+      if (!got.ok) throw failure("GET", analyticsPath, got, settings.api_key_env);
+      const analytics = Analytics.safeParse(await got.json().catch(() => undefined));
+      if (!analytics.success) {
+        throw new Error(`Mixpost GET ${analyticsPath} answered an unexpected body`);
+      }
+      const totals = analytics.data.summary?.totals ?? {};
+      const url = read.accounts?.find((account) => account.external_url)?.external_url;
+      answers.push({
+        channel,
+        postId,
+        ...(url ? { url } : {}),
+        ...(read.published_at ? { at: utc(read.published_at) } : {}),
+        ...(totals.views == null ? {} : { impressions: totals.views }),
+        ...(totals.likes == null ? {} : { likes: totals.likes }),
+        ...(totals.shares == null ? {} : { reposts: totals.shares }),
+        ...(totals.comments == null ? {} : { replies: totals.comments }),
+        ...(totals.clicks == null ? {} : { clicks: totals.clicks }),
+      });
+    }
+    return answers;
+  },
 });
+
+/**
+ * A post's analytics, narrowed at once to the totals: no account names, trends or breakdowns
+ * are kept. Mixpost documents `views`, `likes`, `comments` and `shares`; `clicks` is read when
+ * a provider adds it.
+ */
+const Count = z.number().nonnegative().nullish();
+const Analytics = z.object({
+  summary: z
+    .object({
+      totals: z
+        .object({ views: Count, likes: Count, comments: Count, shares: Count, clicks: Count })
+        .partial()
+        .nullish(),
+    })
+    .nullish()
+    // An unpublished post answers an empty summary, which PHP may encode as a list.
+    .or(z.array(z.unknown()).transform(() => undefined)),
+});
+
+/** Mixpost writes `published_at` as `Y-m-d H:i:s` in UTC. */
+function utc(value: string): string {
+  return /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/.test(value)
+    ? `${value.replace(" ", "T")}Z`
+    : value;
+}
+
+/** A GET, the only method `metrics` sends. */
+function request_(ctx: Ctx, key: string, url: string): Promise<Response> {
+  return request(ctx, key, "GET", url, undefined);
+}
 
 type Send = (method: string, path: string, body?: FormData | object) => Promise<Response>;
 
@@ -167,6 +255,10 @@ function request(
   return ctx.fetch(url, { method, headers, body: JSON.stringify(body), signal: ctx.signal });
 }
 
-function failure(method: string, path: string, res: Response): Error {
-  return new Error(`Mixpost ${method} ${path} failed: ${res.status}`);
+function failure(method: string, path: string, res: Response, keyEnv?: string): Error {
+  const key =
+    keyEnv !== undefined && (res.status === 401 || res.status === 403)
+      ? ` (check the token in ${keyEnv})`
+      : "";
+  return new Error(`Mixpost ${method} ${path} failed: ${res.status}${key}`);
 }

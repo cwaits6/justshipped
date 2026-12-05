@@ -2,7 +2,7 @@
 import { mkdir, readFile, symlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { readRoundup, roundup, type VisualsRenderer } from "@justshipped/core";
-import { type FakeModel, fakeModel } from "@justshipped/core/testing";
+import { type FakeModel, fakeModel, readZip } from "@justshipped/core/testing";
 import {
   defineImagePlugin,
   defineRendererPlugin,
@@ -442,7 +442,12 @@ describe("roundups in the studio", () => {
   });
 
   it("says no image model is set up for a roundup without one, and downloads the roundup", async () => {
-    await roundupStudio();
+    const dir = await roundupStudio();
+    // The run's own records and the team's files are never part of a download.
+    await writeFile(join(dir, "engagement.json"), '{"schemaVersion":1,"readAt":"","targets":{}}\n');
+    await writeFile(join(dir, "published.json"), '{"schemaVersion":1,"targets":{}}\n');
+    await mkdir(join(dir, "internal"));
+    await writeFile(join(dir, "internal", "support.md"), "For the team only.\n");
     const make = await studio.app.request(
       `${base}/images/backdrop`,
       json("POST", { image: "images/post.png" }),
@@ -454,5 +459,10 @@ describe("roundups in the studio", () => {
     expect(zip.headers.get("content-disposition")).toBe(
       `attachment; filename="Pebble-roundup-${NAME}.zip"`,
     );
+    const names = Object.keys(readZip(new Uint8Array(await zip.arrayBuffer())));
+    expect(names).toContain("roundup.json");
+    expect(names).not.toContain("engagement.json");
+    expect(names).not.toContain("published.json");
+    expect(names.some((name) => name.startsWith("internal/"))).toBe(false);
   });
 });

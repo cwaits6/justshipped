@@ -2773,3 +2773,22 @@ a.quiet:focus-visible {
 .tpl-row .field {
   align-content: start;
 }
+
+/* How the shared posts did: counts only, quiet beside the kit. */
+.numbers {
+  margin: 10px 14px 0;
+  font-size: var(--fs-sm);
+  color: var(--muted);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.numbers span {
+  color: var(--text);
+}
+
+.numbers-summary button {
+  white-space: nowrap;
+}
