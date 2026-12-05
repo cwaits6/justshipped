@@ -47,6 +47,26 @@ export async function commitOf(cwd: string, ref: string, what: string): Promise<
   return commit;
 }
 
+/**
+ * When the commit `ref` names was committed. `--end-of-options` keeps a ref such as
+ * `--output=x` from being read as an option.
+ */
+export async function commitTime(cwd: string, ref: string): Promise<Date> {
+  const stdout = await git(cwd, [
+    "log",
+    "-1",
+    "--no-show-signature",
+    "--format=%ct",
+    "--end-of-options",
+    `${ref}^{commit}`,
+  ]);
+  const seconds = Number(stdout.trim());
+  if (stdout.trim() === "" || !Number.isFinite(seconds)) {
+    throw new Error(`Could not read the commit date of ${ref}.`);
+  }
+  return new Date(seconds * 1000);
+}
+
 export interface Tag {
   name: string;
   commit: string;

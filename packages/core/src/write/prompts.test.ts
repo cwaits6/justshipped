@@ -10,8 +10,10 @@ import {
   outputPrompt,
   rewritePrompt,
   systemPrompt,
+  USAGE_NOTE,
   type Voice,
   voiceSection,
+  type WrittenItem,
 } from "./prompts";
 
 const voice: Voice = {
@@ -120,6 +122,24 @@ describe("outputPrompt", () => {
     );
     expect(prompt.startsWith("Output: social post for bluesky\n")).toBe(true);
     expect(prompt).not.toContain("fixed_lines");
+  });
+
+  it("gives an item's usage as numbers in the items block, and says what they are once", () => {
+    expect(outputPrompt({ kind: "email" }, input)).not.toContain(USAGE_NOTE);
+    const prompt = outputPrompt(
+      { kind: "email" },
+      {
+        ...input,
+        items: [
+          { ...input.items[0], usage: { people: 1300, events: 48000 } } as WrittenItem,
+          { title: "Calmer colors", summary: "", kind: "improved", importance: 2 },
+        ],
+      },
+    );
+    const items = prompt.slice(prompt.indexOf('<data name="items">'));
+    expect(items).toContain('"usage": {\n      "people": 1300,\n      "events": 48000\n    }');
+    expect(prompt.split(USAGE_NOTE)).toHaveLength(2);
+    expect(USAGE_NOTE).toContain("never quote these numbers");
   });
 });
 

@@ -662,3 +662,164 @@ describe("generate with screenshots", () => {
     expect(result.written).toBe(true);
   });
 });
+
+describe("generate with feature usage", () => {
+  const NOW = new Date("2026-05-04T12:00:00.000Z");
+  let repo: FixtureRepo;
+  const warnings: string[] = [];
+  const queries: { events: readonly string[]; from: string; to: string; project: string }[] = [];
+  const commit = (id: string, title: string, rest: object = {}) => ({
+    id,
+    source: "git",
+    title,
+    labels: [],
+    paths: [],
+    breaking: false,
+    type: "feat",
+    linked: [],
+    hints: { prNumbers: [], ticketRefs: [] },
+    ...rest,
+  });
+  const gitSource = defineSourcePlugin({
+    id: "git",
+    kind: "source",
+    version: "0.0.0",
+    settings: z.object({ paths: z.array(z.string()).default([]) }),
+    async collect() {
+      return [
+        commit("commit:a1", "feat: snooze a reminder", { paths: ["src/reminders/snooze.ts"] }),
+        commit("commit:b2", "feat: streak levels", { paths: ["src/streaks/levels.ts"] }),
+        commit("commit:c3", "feat: export to CSV", { labels: ["release:public", "area:export"] }),
+      ];
+    },
+  });
+  let counts: Record<string, { events: number; users: number }> = {};
+  let failure: Error | undefined;
+  // Stands in for the posthog plugin: the core never imports a plugin package.
+  const analytics = defineSourcePlugin({
+    id: "pebble-analytics",
+    kind: "source",
+    version: "0.0.0",
+    settings: z.object({ project_id: z.string() }),
+    collect: async () => [],
+    async usage(_ctx, query, settings) {
+      queries.push({ ...query, project: settings.project_id });
+      if (failure !== undefined) throw failure;
+      return query.events.flatMap((event) => {
+        const count = counts[event];
+        return count === undefined ? [] : [{ event, ...count }];
+      });
+    },
+  });
+  const features = [
+    { name: "reminders", paths: ["src/reminders"], events: ["reminder_snoozed"] },
+    { name: "streaks", paths: ["src/streaks/**"], events: ["streak_level_up", "streak_viewed"] },
+    { name: "export", labels: ["area:export"], events: ["export_done"] },
+    { name: "widgets", paths: ["src/widgets"], events: ["widget_added"] },
+  ];
+
+  beforeAll(async () => {
+    repo = await buildFixtureRepo("squash-merge");
+  });
+  afterAll(async () => {
+    await repo.cleanup();
+  });
+
+  function run(config: object) {
+    warnings.length = 0;
+    queries.length = 0;
+    const path = join(repo.dir, "justshipped.usage.json");
+    writeFileSync(path, JSON.stringify({ app: { name: "Pebble" }, ...config }));
+    return generate({
+      cwd: repo.dir,
+      version: "1.1.0",
+      configPath: path,
+      sources: [gitSource, analytics],
+      models: { plugins: [], defaults: {} },
+      noAi: true,
+      now: () => NOW,
+      generatorVersion: "0.0.0",
+      dryRun: true,
+      fresh: false,
+      fetch: () => Promise.reject(new Error("no network in tests")),
+      env: () => undefined,
+      warn: (message) => void warnings.push(message),
+    });
+  }
+  const sources = [{ plugin: "git" }, { plugin: "pebble-analytics", project_id: "4242" }];
+
+  it("asks for the touched features' events over the release and ranks the items", async () => {
+    counts = {
+      reminder_snoozed: { events: 900, users: 57 },
+      streak_level_up: { events: 40000, users: 1200 },
+      streak_viewed: { events: 9000, users: 112 },
+      export_done: { events: 3000, users: 1000 },
+    };
+    failure = undefined;
+    const { bundle } = await run({ sources, rules: { features } });
+    expect(warnings).toEqual([]);
+    expect(queries).toHaveLength(1);
+    const query = queries[0];
+    // The untouched feature's event is never asked for.
+    expect(query?.events).toEqual([
+      "reminder_snoozed",
+      "streak_level_up",
+      "streak_viewed",
+      "export_done",
+    ]);
+    expect(query?.project).toBe("4242");
+    const head = (await createGitRunner(repo.dir)(["log", "-1", "--format=%ct", "HEAD"])).trim();
+    expect(query?.to).toBe(new Date(Number(head) * 1000).toISOString());
+    expect(Date.parse(query?.from ?? "")).toBeLessThan(Date.parse(query?.to ?? ""));
+
+    // Streaks (1312 people) is raised to 3 and leads on usage; the label decided export's 3,
+    // which usage does not change; reminders (57) stays at 2.
+    expect(bundle.items.map((item) => [item.title, item.importance])).toEqual([
+      ["Streak levels", 3],
+      ["Export to CSV", 3],
+      ["Snooze a reminder", 2],
+    ]);
+    const [streaks, exported, reminders] = bundle.items;
+    expect(streaks?.usage).toEqual({
+      users: 1312,
+      events: 49000,
+      features: ["streaks"],
+      since: query?.from,
+      until: query?.to,
+      raised: true,
+      reason:
+        "Raised one step: its features had 1312 people, at least half the 1312 of the most used.",
+    });
+    expect(exported?.usage).toMatchObject({ users: 1000, raised: false });
+    expect(exported?.usage?.reason).toContain("a label set its importance");
+    expect(reminders?.usage).toMatchObject({ users: 57, raised: false, features: ["reminders"] });
+  });
+
+  it("asks nothing without features, and ranks as before", async () => {
+    const { bundle } = await run({ sources });
+    expect(queries).toEqual([]);
+    expect(bundle.items.every((item) => item.usage === undefined)).toBe(true);
+    expect(bundle.items.map((item) => item.title)).toEqual([
+      "Export to CSV",
+      "Snooze a reminder",
+      "Streak levels",
+    ]);
+  });
+
+  it("warns and ranks without usage when the source fails", async () => {
+    failure = new Error("PostHog request failed with HTTP 401.");
+    const { bundle } = await run({ sources, rules: { features } });
+    failure = undefined;
+    expect(warnings).toEqual([
+      'Feature usage from "pebble-analytics" was not counted, so items are ranked without it: PostHog request failed with HTTP 401.',
+    ]);
+    expect(bundle.items.every((item) => item.usage === undefined)).toBe(true);
+  });
+
+  it("records no usage when the source answers no counts (a missing key)", async () => {
+    counts = {};
+    const { bundle } = await run({ sources, rules: { features } });
+    expect(queries).toHaveLength(1);
+    expect(bundle.items.every((item) => item.usage === undefined)).toBe(true);
+  });
+});

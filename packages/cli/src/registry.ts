@@ -15,6 +15,7 @@ import { githubSource } from "@justshipped/plugin-source-github";
 import { gitlabSource } from "@justshipped/plugin-source-gitlab";
 import { jiraSource } from "@justshipped/plugin-source-jira";
 import { linearSource } from "@justshipped/plugin-source-linear";
+import { posthogSource } from "@justshipped/plugin-source-posthog";
 import { shortcutSource } from "@justshipped/plugin-source-shortcut";
 import { appStoreTarget } from "@justshipped/plugin-target-app-store";
 import { bufferTarget } from "@justshipped/plugin-target-buffer";
@@ -57,6 +58,7 @@ export const SOURCES: readonly SourcePlugin[] = [
   linearSource,
   jiraSource,
   shortcutSource,
+  posthogSource,
 ];
 export const MODELS: readonly ModelPlugin[] = [aiSdkModel, agentCliModel, codexModel];
 /** Every first-party target, matched to a `targets` entry by id. */

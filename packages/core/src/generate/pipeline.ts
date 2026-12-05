@@ -50,6 +50,7 @@ import { collectCredits, renderCredits } from "../outputs/credits";
 import { renderAtom, renderWhatsNewJson } from "../outputs/feed";
 import { type LoadPlugin, resolvePluginEntry } from "../plugins/resolve";
 import {
+  commitTime,
   ReleaseRangeError,
   type ResolvedRange,
   type ResolveRangeOptions,
@@ -68,6 +69,7 @@ import { writeLanguages } from "./languages";
 import { type Origin, originAddress, originRemote, repoFromEnv } from "./origin";
 import { assignScreenshots, captureScreenshots } from "./screenshots";
 import { readChangelogTemplate } from "./template";
+import { answersUsage, applyUsage, type UsageSource, usageWindow } from "./usage";
 import { drawFrames, keptClips, makeClips, planClips } from "./video";
 import {
   chosenItemId,
@@ -216,16 +218,15 @@ export async function generate(options: GenerateOptions): Promise<GenerateResult
     logger: { debug() {}, info() {}, warn: options.warn, error: options.warn },
   };
   const sources = await resolveSources(config, options);
-  const linked = linkChanges(
-    await collect(
-      options.sources,
-      { ...config, sources },
-      range,
-      ctx,
-      configFile,
-      options.loadPlugin,
-    ),
+  const sourced = await collectSources(
+    options.sources,
+    { ...config, sources },
+    range,
+    ctx,
+    configFile,
+    options.loadPlugin,
   );
+  const linked = linkChanges(sourced.changes);
   const collected = linked.changes;
   // A covered commit is not classified, but its ticket still hides with a security one.
   const covered = flagCovered(linked.covered, config.rules);
@@ -298,6 +299,20 @@ export async function generate(options: GenerateOptions): Promise<GenerateResult
     grouped = ai;
   }
   const { changes } = grouped;
+  // Feature usage: breaks importance ties and may raise an item one step (`rules.features`).
+  const ranked = await applyUsage({
+    items: grouped.items,
+    changes,
+    features: config.rules.features,
+    source: sourced.usage,
+    window: async () =>
+      usageWindow(
+        range.from === null ? undefined : await commitTime(cwd, range.from),
+        await commitTime(cwd, range.to),
+      ),
+    ctx,
+    warn: options.warn,
+  });
 
   // The owner's voice profile, read only when a model will write: trusted config, checked here.
   const profile =
@@ -309,7 +324,7 @@ export async function generate(options: GenerateOptions): Promise<GenerateResult
 
   // Write: item text, post, social, store, email, chat copy.
   const written = await writeRelease({
-    items: grouped.items,
+    items: ranked,
     changes,
     app,
     version: range.version,
@@ -927,6 +942,22 @@ export async function collect(
   configFile: string,
   load?: LoadPlugin,
 ): Promise<CollectedChange[]> {
+  return (await collectSources(plugins, config, range, ctx, configFile, load)).changes;
+}
+
+/**
+ * `collect`, and the first configured source that answers feature usage (`posthog`), with its
+ * settings, for ranking items. A later one is not asked, with a warning.
+ */
+async function collectSources(
+  plugins: readonly SourcePlugin[],
+  config: Config,
+  range: ResolvedRange,
+  ctx: Ctx,
+  configFile: string,
+  load?: LoadPlugin,
+): Promise<{ changes: CollectedChange[]; usage: UsageSource | undefined }> {
+  let usage: UsageSource | undefined;
   const changes: CollectedChange[] = [];
   const resolvers: { plugin: SourcePlugin; settings: unknown }[] = [];
   for (const [index, entry] of config.sources.entries()) {
@@ -958,6 +989,14 @@ export async function collect(
       );
     }
     if (isTicketResolver(plugin)) resolvers.push({ plugin, settings: parsed.data });
+    if (answersUsage(plugin)) {
+      if (usage === undefined) usage = { plugin, settings: parsed.data };
+      else {
+        ctx.logger.warn(
+          `${where}: feature usage is already counted by "${usage.plugin.id}", so "${plugin.id}" is not asked for it.`,
+        );
+      }
+    }
   }
   // A key two trackers claim (a Linear team and a Jira project both `PEB`) is looked up in neither.
   const collisions = ticketKeyCollisions(
@@ -983,7 +1022,7 @@ export async function collect(
       );
     }
   }
-  return changes;
+  return { changes, usage };
 }
 
 /** A release path names a folder (`apps/web`) as often as a glob, so it also matches what is inside. */
