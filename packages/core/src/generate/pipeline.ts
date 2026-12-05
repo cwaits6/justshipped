@@ -478,11 +478,12 @@ export async function generate(options: GenerateOptions): Promise<GenerateResult
   const clipTexts = applyTextOverrides(dir, clips.sidecars, overrides);
   Object.assign(files, clipTexts.files);
   kept.push(...clipTexts.kept);
-  // A caller with no video plugins (one that does not make clips) keeps the clips the bundle
-  // has, so they are neither remade nor deleted as stale.
+  // A caller with no video plugins (one that does not make clips) keeps a clip the bundle has
+  // only while what it was made from is unchanged; a stale one is dropped (and deleted as
+  // stale) but stays listed, so `render` and `ship` make it again.
   const earlierClips =
     options.videos === undefined
-      ? await keptClips(dir, clips.clips, previous?.fileHashes ?? {})
+      ? await keptClips(dir, clips.clips, previous?.fileHashes ?? {}, files)
       : {};
   Object.assign(files, earlierClips);
   if (options.renderer !== undefined && clips.clips.length > 0) {

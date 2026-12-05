@@ -2,7 +2,13 @@
 import { existsSync } from "node:fs";
 import { readdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { generate, loadConfig, readBundle, type VisualsRenderer } from "@justshipped/core";
+import {
+  generate,
+  loadConfig,
+  readBundle,
+  renderBundle,
+  type VisualsRenderer,
+} from "@justshipped/core";
 import {
   buildFixtureRepo,
   type FakeReply,
@@ -311,14 +317,9 @@ describe("regenerate all with clips", () => {
     expect(bundle.outputs.video?.map((clip) => clip.shape)).toEqual(["vertical", "square"]);
   });
 
-  it("a generate given no video plugins keeps the clips the bundle has", async () => {
-    const { cwd, dir, version } = await setup(WITH_VIDEO);
-    const app = await studioOver(cwd, [clipper().plugin], renderer);
-    expect((await regenerateAll(app, version)).status).toBe(204);
-    const clip = join(dir, "video", "release-vertical.mp4");
-    const before = await readFile(clip, "utf8");
-    const warnings: string[] = [];
-    await generate({
+  /** A generate given no video plugins, as a caller that does not make clips runs it. */
+  async function generateWithoutVideo(cwd: string, version: string, warnings: string[]) {
+    return generate({
       cwd,
       version,
       range: "v1.0.0..v1.1.0",
@@ -334,6 +335,60 @@ describe("regenerate all with clips", () => {
       renderer,
       warn: (message) => warnings.push(message),
     });
+  }
+
+  it("a generate given no video plugins drops a clip whose frames changed, for render to make again", async () => {
+    const { cwd, dir, version } = await setup(WITH_VIDEO);
+    const app = await studioOver(cwd, [clipper().plugin], renderer);
+    expect((await regenerateAll(app, version)).status).toBe(204);
+    const clip = join(dir, "video", "release-vertical.mp4");
+    expect(existsSync(clip)).toBe(true);
+    const outro = join(dir, "video", "frames", "vertical-01.json");
+    const before = await readFile(outro, "utf8");
+    // The words on the frames change: the app is renamed.
+    await writeFile(
+      join(cwd, "justshipped.config.yaml"),
+      WITH_VIDEO.replace("name: Pebble", "name: Pebble Pro"),
+    );
+    const warnings: string[] = [];
+    await generateWithoutVideo(cwd, version, warnings);
+    expect(warnings.filter((message) => /clip/i.test(message))).toEqual([]);
+    expect(await readFile(outro, "utf8")).not.toBe(before);
+    expect(await readFile(outro, "utf8")).toContain("Pebble Pro");
+    // The stale clip is gone and not hashed, but still listed for render to make.
+    expect(existsSync(clip)).toBe(false);
+    const bundle = await readBundle(dir);
+    expect(Object.hasOwn(bundle.fileHashes, "video/release-vertical.mp4")).toBe(false);
+    expect(bundle.outputs.video?.map((entry) => entry.path)).toEqual([
+      "video/release-vertical.mp4",
+      "video/release-square.mp4",
+    ]);
+    const remade = clipper();
+    const written = await renderBundle({
+      dir,
+      renderer,
+      config: (await loadConfig({ cwd })).config,
+      ctx: {
+        cwd,
+        fetch: noNetwork,
+        env: () => undefined,
+        signal: new AbortController().signal,
+        logger: { debug() {}, info() {}, warn() {}, error() {} },
+      },
+      video: [remade.plugin],
+    });
+    expect(written).toContain("video/release-vertical.mp4");
+    expect(existsSync(clip)).toBe(true);
+  });
+
+  it("a generate given no video plugins keeps a clip whose inputs are unchanged, byte for byte", async () => {
+    const { cwd, dir, version } = await setup(WITH_VIDEO);
+    const app = await studioOver(cwd, [clipper().plugin], renderer);
+    expect((await regenerateAll(app, version)).status).toBe(204);
+    const clip = join(dir, "video", "release-vertical.mp4");
+    const before = await readFile(clip, "utf8");
+    const warnings: string[] = [];
+    await generateWithoutVideo(cwd, version, warnings);
     expect(warnings.filter((message) => /clip/i.test(message))).toEqual([]);
     expect(await readFile(clip, "utf8")).toBe(before);
     const bundle = await readBundle(dir);

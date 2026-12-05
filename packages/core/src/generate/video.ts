@@ -490,22 +490,54 @@ async function readBundleFile(
 }
 
 /**
- * The MP4s of `clips` that the bundle being replaced generated (they are in its `fileHashes`)
- * and that are still in the folder, by path: written again as they are by a run that does not
- * make clips, so they are not deleted as stale.
+ * The MP4s of `clips` that the bundle being replaced generated (they are in its `fileHashes`),
+ * that are still in the folder, and whose inputs this run leaves as they were, by path: written
+ * again as they are by a run that does not make clips, so they are not deleted as stale. The
+ * inputs are the clip's sidecar, the sidecar of each frame it names and each screenshot it
+ * names, compared byte for byte between what this run writes (`current`) and the folder. A
+ * clip whose inputs changed is left out, so it is deleted as stale and made again later.
  */
 export async function keptClips(
   dir: string,
   clips: readonly ClipEntry[],
   hashes: Readonly<Record<string, string>>,
+  current: Readonly<Record<string, string | Uint8Array>>,
 ): Promise<Record<string, Uint8Array<ArrayBuffer>>> {
   const kept: Record<string, Uint8Array<ArrayBuffer>> = {};
   for (const clip of clips) {
     if (clip.path !== clipPath(clip.shape) || !Object.hasOwn(hashes, clip.path)) continue;
+    const text = current[clip.sidecar];
+    if (typeof text !== "string" || !(await sameAsOnDisk(dir, clip.sidecar, text))) continue;
+    const sidecar = parseClipSidecar(text);
+    if (sidecar === undefined) continue;
+    let unchanged = true;
+    for (const frame of sidecar.frames) {
+      const input = frame.image.startsWith(`${FRAMES_DIR}/`)
+        ? `${frame.image.slice(0, -".png".length)}.json`
+        : frame.image;
+      const now = current[input];
+      if (now === undefined || !(await sameAsOnDisk(dir, input, now))) {
+        unchanged = false;
+        break;
+      }
+    }
+    if (!unchanged) continue;
     const bytes = await readBundleFile(dir, clip.path, MAX_CLIP_BYTES);
     if (bytes !== undefined) kept[clip.path] = new Uint8Array(bytes);
   }
   return kept;
+}
+
+/** Whether the bundle file at `rel` holds exactly `content`. */
+async function sameAsOnDisk(
+  dir: string,
+  rel: string,
+  content: string | Uint8Array,
+): Promise<boolean> {
+  const disk = await readBundleFile(dir, rel);
+  if (disk === undefined) return false;
+  const bytes = typeof content === "string" ? new TextEncoder().encode(content) : content;
+  return disk.length === bytes.length && disk.every((byte, index) => byte === bytes[index]);
 }
 
 /** The clips a bundle lists, each checked against where clips go. */
