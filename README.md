@@ -82,7 +82,7 @@ A run with no config writes `release.json` and `changelog.md`; the rest is turne
 | `justshipped generate [range]` | Collect, classify, and write a bundle |
 | `justshipped studio` | Refine a bundle in a local web app |
 | `justshipped mcp` | Let a coding agent (Claude Code, Codex, Cursor) generate, read and refine bundles over MCP; it cannot publish |
-| `justshipped render [bundle]` | Draw a bundle's images again from their sidecars |
+| `justshipped render [bundle]` | Draw a bundle's (or a roundup's) images again from their sidecars |
 | `justshipped roundup --month <YYYY-MM>` | Combine a month's (or `--quarter`'s, or `--from`/`--to`'s) releases into one kit of posts and images |
 | `justshipped site` | Build a static changelog site from every bundle, with an in-app "What's new" widget |
 | `justshipped preview` | In CI, on a release pull request: bundle branch and preview comment |
