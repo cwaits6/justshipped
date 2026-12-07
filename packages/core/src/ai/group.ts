@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import { type Change, type Config, Importance, type Item, ItemKind } from "@justshipped/sdk";
 import { z } from "zod";
+import { knownAreas } from "../generate/areas";
 import {
   attachTickets,
   compareItems,
@@ -34,11 +35,20 @@ const Group = z.object({
   screenshot: z.object({ route: z.string() }).nullable().default(null),
 });
 const GroupReply = z.object({ groups: z.array(Group) });
+
 /** With configured flows, a group may also name one by id: an id only, never a step. */
-const GroupReplyWithDemo = z.object({
-  groups: z.array(Group.extend({ demo: z.object({ flow: z.string() }).nullable().default(null) })),
+const DemoField = { demo: z.object({ flow: z.string() }).nullable().default(null) };
+/** With `app.areas` set, each group also names the areas it touches. */
+const AreasField = { areas: z.array(z.string()).default([]) };
+
+const GroupReplyWithDemo = z.object({ groups: z.array(Group.extend(DemoField)) });
+/** The reply when `app.areas` is set. */
+const GroupWithAreasReply = z.object({ groups: z.array(Group.extend(AreasField)) });
+const GroupWithDemoAndAreasReply = z.object({
+  groups: z.array(Group.extend({ ...DemoField, ...AreasField })),
 });
-type GroupDraft = z.infer<typeof Group> & { demo?: { flow: string } | null };
+
+type ReplyGroup = z.infer<typeof Group> & { demo?: { flow: string } | null; areas?: string[] };
 
 const SYSTEM_LINES = [
   "You group the public changes in a software release into items for its release notes.",
@@ -70,6 +80,9 @@ function systemFor(config: Config, withDiffs: boolean): string {
   return lines.join("\n");
 }
 
+const AREAS_RULE =
+  'Set "areas" to the ids from the "areas" data block of the parts of the app a group\'s changes touch, and to [] when none fits. Use only ids from that block.';
+
 /**
  * The AI half of Group: listed public changes that describe one feature become one item.
  * Whatever the model replies, every listed change ends up in exactly one item; when the
@@ -85,22 +98,45 @@ export async function groupWithAi(
 
   const excluded = excludedPathMatcher(config.model.exclude_paths);
   const flowIds = new Set(config.outputs.demos.flows.map((flow) => flow.id));
-  let groups: GroupDraft[];
+  const withDemo = flowIds.size > 0;
+  const areas = config.app.areas;
+  // Only with `app.areas` set is the model asked for areas, so a run without them sends what
+  // it always did.
+  const withAreas = Object.keys(areas).length > 0;
+  const changesBlock = dataBlock(
+    "changes",
+    listed.map((change) => ({
+      ...promptChange(change, excluded, diffs),
+      kind: change.classification.kind,
+      importance: change.classification.importance,
+    })),
+  );
+  let groups: ReplyGroup[];
   try {
+    const system = systemFor(config, diffs !== undefined);
     const reply = await carrying(diffs, listed, () =>
-      callModel<{ groups: GroupDraft[] }>(session, {
+      callModel<{ groups: ReplyGroup[] }>(session, {
         stage: "group",
         model,
-        system: systemFor(config, diffs !== undefined),
-        prompt: `Group the changes in the data block.\n${dataBlock(
-          "changes",
-          listed.map((change) => ({
-            ...promptChange(change, excluded, diffs),
-            kind: change.classification.kind,
-            importance: change.classification.importance,
-          })),
-        )}`,
-        schema: flowIds.size > 0 ? GroupReplyWithDemo : GroupReply,
+        ...(withAreas
+          ? {
+              system: `${system}\n${AREAS_RULE}`,
+              prompt: `Group the changes in the data block.\n${changesBlock}\n${dataBlock(
+                "areas",
+                Object.entries(areas).map(([id, area]) => ({
+                  id,
+                  ...(area.name === undefined ? {} : { name: area.name }),
+                })),
+              )}`,
+            }
+          : { system, prompt: `Group the changes in the data block.\n${changesBlock}` }),
+        schema: withAreas
+          ? withDemo
+            ? GroupWithDemoAndAreasReply
+            : GroupWithAreasReply
+          : withDemo
+            ? GroupReplyWithDemo
+            : GroupReply,
       }),
     );
     groups = reply.object?.groups ?? [];
@@ -121,6 +157,7 @@ export async function groupWithAi(
     importance: number;
     route?: string;
     flow?: string;
+    areas?: string[];
   }[] = [];
   for (const group of groups) {
     const ids = [...new Set(group.changeIds)].filter((id) => byId.has(id) && !placed.has(id));
@@ -128,6 +165,8 @@ export async function groupWithAi(
     for (const id of ids) placed.add(id);
     // Collected order, so the item id does not depend on the order the model listed members in.
     ids.sort((a, b) => (position.get(a) ?? 0) - (position.get(b) ?? 0));
+    // Only ids `app.areas` lists: the model names none of its own.
+    const named = knownAreas(group.areas ?? [], areas);
     drafts.push({
       ids,
       kind: group.kind,
@@ -135,6 +174,7 @@ export async function groupWithAi(
       ...(group.screenshot ? { route: group.screenshot.route } : {}),
       // Only an id the config has: anything else the model says is dropped.
       ...(group.demo && flowIds.has(group.demo.flow) ? { flow: group.demo.flow } : {}),
+      ...(named.length > 0 ? { areas: named } : {}),
     });
   }
   for (const change of listed) {
@@ -145,7 +185,7 @@ export async function groupWithAi(
   drafts.sort((a, b) => (position.get(a.ids[0] ?? "") ?? 0) - (position.get(b.ids[0] ?? "") ?? 0));
 
   const itemIdOf = new Map<string, string>();
-  const items = drafts.map(({ ids, kind, importance, route, flow }): Item => {
+  const items = drafts.map(({ ids, kind, importance, route, flow, areas: named }): Item => {
     const first = byId.get(ids[0] ?? "") as Change;
     const id = `item:${first.id}`;
     for (const changeId of ids) itemIdOf.set(changeId, id);
@@ -157,6 +197,8 @@ export async function groupWithAi(
       importance,
       audience: first.classification.audience,
       changeIds: ids,
+      // Joined with the areas its changes touch by rule in `applyAreas`.
+      ...(named === undefined ? {} : { areas: named }),
       // Checked again by `assignScreenshots`, whatever the model says.
       ...(route === undefined ? {} : { screenshot: { route } }),
       // Checked again by `assignDemos`: a flow id from the config, never steps.

@@ -2,6 +2,7 @@
 import { z } from "zod";
 import {
   AnalyticsEventName,
+  AreaId,
   EnvVarName,
   HexColor,
   Importance,
@@ -23,11 +24,31 @@ const PluginEntry = z.looseObject({
 
 const Font = z.object({ file: z.string(), name: z.string() });
 
+/**
+ * One part of the app, such as `streaks`. Trusted config: an item touches the area when one of
+ * its changes changes a path the globs match or carries one of the labels; a model may also
+ * name it, but only from these ids.
+ */
+export const AreaConfig = z.object({
+  /** How a person names the area (`Streaks`). Shown to the model beside the id. */
+  name: z.string().trim().min(1).max(80).optional(),
+  /** Globs (or folders) of the paths a change touching the area changes. */
+  paths: z.array(z.string().min(1)).default([]),
+  /** Labels that mark a change as touching the area. */
+  labels: z.array(z.string().min(1)).default([]),
+});
+
 export const AppConfig = z.object({
   name: z.string().min(1).optional(),
   site: z.url().optional(),
   audience: z.string().optional(),
   audiences: z.array(z.string().min(1)).min(1).default(["public", "internal"]),
+  /**
+   * The parts of the app, by short id. Each item of the notes records the areas it touches
+   * (`items[].areas` in `release.json` and `whats-new.json`), so the What's new widget can show
+   * each person the news about what they use, on their own device.
+   */
+  areas: z.record(AreaId, AreaConfig).default({}),
 });
 
 export const VoiceConfig = z.object({
@@ -135,6 +156,11 @@ export const ReleaseConfig = z.object({
     }),
     {},
   ),
+  /**
+   * Paths whose changes usually need the docs updated, each a folder or a glob (`app/settings/**`).
+   * `justshipped check` warns when a listed item touches one and no file under `docs/` changed.
+   */
+  docs_paths: z.array(z.string()).default([]),
   untagged: z.prefault(
     z.object({
       mode: z.enum(["marker", "bundle", "explicit"]).default("marker"),

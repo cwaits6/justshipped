@@ -31,12 +31,22 @@ Who the notes are about and who reads them.
 | `app.site` | string | | a URL |
 | `app.audience` | string | | |
 | `app.audiences` | list of string | `["public","internal"]` | not empty; at least 1 |
+| `app.areas` | map of string to object | `{}` | |
 <!-- generated:app:end -->
 
 - `name` appears in headings, feed titles and image fields. Inferred from the repository when unset.
 - `site` is the link used in feeds and `whats-new.json`.
 - `audience` is one or two sentences describing the readers. It goes to the writing model as part of the voice.
 - `audiences` are the groups a change can be sorted into. Only `public` changes reach the notes; add your own (for example `admins`) to sort changes further in the studio.
+- `areas` names the parts of your app, by a short id of lowercase letters, digits, `-` and `_` (at most 40). Each area has optional `paths` (globs; a folder also matches what is inside it), `labels`, and a `name` people read. An item touches an area when one of its changes changes a matching path or carries one of its labels; with a model, grouping may add an area too, but only one listed here. Each item records its areas in `release.json` (`items[].areas`) and `whats-new.json`, so the [What's new widget](site.md#show-each-person-their-news) can show each person the news about what they use.
+
+```yaml
+app:
+  areas:
+    streaks: { name: Streaks, paths: ["app/streaks/**"] }
+    reminders: { name: Reminders, paths: [app/reminders], labels: ["area:reminders"] }
+    billing: { name: Billing, labels: ["area:billing"] }
+```
 
 ## `voice`
 
@@ -183,6 +193,7 @@ How versions and ranges are found.
 | `release.prerelease` | object | | |
 | `release.prerelease.social` | boolean | `false` | |
 | `release.prerelease.store` | boolean | `false` | |
+| `release.docs_paths` | list of string | `[]` | |
 | `release.untagged` | object | | |
 | `release.untagged.mode` | string | `"marker"` | `marker`, `bundle`, `explicit` |
 | `release.untagged.marker_ref` | string | `"justshipped/{app}/last"` | |
@@ -194,6 +205,7 @@ How versions and ranges are found.
 - `version_source` says where the version comes from when the end of the range has no release tag: `package_json` reads `version` from `package.json`, `date` formats the commit date, and `build_number` treats tags as build numbers.
 - `tool` is the release tool that opens your release pull request. Inferred when unset.
 - `prerelease.social` and `prerelease.store` turn those outputs on for pre-release versions, which skip them by default.
+- `docs_paths` lists folders or globs (`app/settings/**`) whose changes usually need your docs updated. When a listed item touches one and no file under `docs/` changed in the release, [`justshipped check`](release-flow.md#is-it-ready) says the docs may need an update. Nothing else reads it.
 - `untagged` is for continuous deployment with no tags. `mode: marker` starts each release where the last run ended, kept in the git ref `marker_ref` (`{app}` is replaced by the app name); `bundle` starts after the newest bundle on disk; `explicit` requires `--from`. `version_format` builds the version from the commit date.
 
 See [Release flow](release-flow.md).

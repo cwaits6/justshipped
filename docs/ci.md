@@ -51,6 +51,18 @@ docker run --rm \
 - `-e ANTHROPIC_API_KEY` passes the variable through by name; its value never appears in the command.
 - Pin the image to a version tag, or to a digest.
 
+## Gate ship on the check
+
+`justshipped check --strict` exits **7** when the launch has an error finding: a target with no credentials or settings `doctor` would fail, or store text or a social post over its limit. It exits 0 when there is none (warnings do not fail it), and 2 when the config is not valid. Without `--strict` it only reports and exits 0. It checks a bundle already in the job (`releases/<version>/`) and exits 1 when there is none, so run it after the step that makes or restores the bundle and before the step that sends it, with the same secrets:
+
+```sh
+justshipped generate && justshipped check --strict && justshipped publish
+```
+
+`ship` fetches its bundle from the bundle branch itself, so to gate it, check out that branch's files into `releases/<version>/` first (or let the preview comment's "Is it ready?" list, which comes from the same check, stop the release PR from merging).
+
+The findings and their ids are listed under [Is it ready?](release-flow.md#is-it-ready).
+
 ## Woodpecker
 
 `.woodpecker/release-notes.yaml` in the Pebble repository:

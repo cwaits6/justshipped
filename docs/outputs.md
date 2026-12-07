@@ -13,7 +13,7 @@ A run writes one **release bundle**: a folder of plain files, `releases/<version
 | `store/app-store.txt`, `store/play.txt` | `outputs.store` | "What's New" text, within 4000 and 500 characters. |
 | `email.md` | `outputs.email` | A newsletter snippet. The [email targets](targets.md#email-targets) save it as a draft in Resend, Mailchimp or Loops. |
 | `chat/slack.md`, `chat/discord.md` | `outputs.chat` | An announcement to paste into a Slack workspace or a Discord server, in each app's formatting, within 4000 and 2000 characters. Copy only: see [Slack and Discord](#slack-and-discord). |
-| `whats-new.json` | `outputs.feed.json` | The release as JSON for an in-app "What's New" screen. Schema: `whats-new.schema.json`. |
+| `whats-new.json` | `outputs.feed.json` | The release as JSON for an in-app "What's New" screen, each item with the [`app.areas`](config.md#app) it touches. Schema: `whats-new.schema.json` (version 2; version 1 files, from before areas, still read). |
 | `feed.xml` | `outputs.feed.rss` | An Atom feed of this release and the other bundles in the bundle folder, newest 20. |
 | `images/<template>-<channel>.png` | `outputs.images.enabled` and a social post | One image per social post, at its platform's size. |
 | `images/<template>-blog.png`, `images/<template>-newsletter.png` | `outputs.images.enabled` and the post or the email | The blog post's share image and the newsletter's header. |

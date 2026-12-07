@@ -4,6 +4,7 @@ import {
   BudgetExhaustedError,
   bundleFolderName,
   ConfigError,
+  checkReadiness,
   ModelConfigError,
   ModelError,
   ModelOutputError,
@@ -334,6 +335,26 @@ export function createStudioApp(options: StudioOptions): Hono {
     const { dir, bundle } = await bundleOf(c);
     return piecesOf(dir, bundle);
   };
+
+  // "Is it ready?": the list `justshipped check` prints and the preview comment shows. Reads only.
+  app.get("/api/bundles/:version/check", async (c) => {
+    const { dir, bundle } = await bundleOf(c);
+    const findings = await checkReadiness({
+      dir,
+      bundle,
+      config: studio.config,
+      plugins: studio.targets,
+      env: studio.env,
+    });
+    // A message may quote an item's title from a hand-edited release.json.
+    if (holdsSecret(JSON.stringify(findings))) {
+      throw new HttpError(
+        409,
+        "This bundle's release.json holds text shaped like a secret, so it is not shown. Remove it from the file.",
+      );
+    }
+    return c.json({ findings }, 200, { "cache-control": "no-store" });
+  });
 
   app.get("/api/bundles/:version/reviews", async (c) =>
     c.json(await reviewsOf(studio, await releaseReviews(c)), 200, { "cache-control": "no-store" }),

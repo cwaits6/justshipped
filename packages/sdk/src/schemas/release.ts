@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import { z } from "zod";
-import { Importance } from "./common.js";
+import { AreaId, Importance } from "./common.js";
 import { DemoFlowId } from "./demo.js";
 
 /** `release.json`: the source of truth inside a release bundle. */
@@ -108,6 +108,12 @@ export const Item = z.object({
   importance: Importance,
   audience: z.string(),
   changeIds: z.array(z.string()).min(1),
+  /**
+   * The parts of the app the item touches, ids from `app.areas`, in config order: by the paths
+   * and labels of its changes, and, with a model, any the model named from that list. Left out
+   * when there are none.
+   */
+  areas: z.array(AreaId).min(1).optional(),
   screenshot: z.object({ route: z.string(), note: z.string().optional() }).optional(),
   /**
    * The flow recorded for the item: a flow id from `outputs.demos.flows`, or the change whose

@@ -318,4 +318,45 @@ describe("groupWithAi", () => {
     expect(prompt).not.toContain(".env");
     expect(prompt).toContain("src/streaks.ts");
   });
+
+  it("asks for areas only with app.areas, and keeps only the ids it lists", async () => {
+    const withAreas = Config.parse({
+      app: {
+        name: "Pebble",
+        areas: { streaks: { name: "Streaks", paths: ["app/streaks/**"] }, reminders: {} },
+      },
+    });
+    const fake = fakeModel(() => ({
+      object: {
+        groups: [
+          {
+            changeIds: ["commit:a", "commit:c"],
+            kind: "new",
+            importance: 4,
+            areas: ["streaks", "billing", "streaks"],
+          },
+          { changeIds: ["commit:b"], kind: "fixed", importance: 2, areas: ["admin"] },
+          { changeIds: ["commit:g"], kind: "improved", importance: 2 },
+        ],
+      },
+    }));
+    const result = await groupWithAi(changes, {
+      session: session(fake),
+      model,
+      config: withAreas,
+    });
+    expect(result.items.map((item) => item.areas)).toEqual([["streaks"], undefined, undefined]);
+    const { system, prompt } = fake.calls[0] ?? { system: "", prompt: "" };
+    expect(system).toContain('"areas"');
+    expect(prompt).toContain('<data name="areas">');
+    expect(prompt).toContain('"id": "reminders"');
+    expect(prompt).toContain('"name": "Streaks"');
+
+    // Without app.areas, the request is the one it always was.
+    const { fake: plain } = await run([
+      { changeIds: ["commit:a", "commit:c"], kind: "new", importance: 4 },
+    ]);
+    expect(plain.calls[0]?.system).not.toContain('"areas"');
+    expect(plain.calls[0]?.prompt).not.toContain('<data name="areas">');
+  });
 });

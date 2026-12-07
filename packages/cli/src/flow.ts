@@ -178,7 +178,7 @@ export async function previewCommand(
   const { values, flow, warnings } = prepared;
   let result: Awaited<ReturnType<typeof preview>>;
   try {
-    result = await preview({ ...flow, bot: values.bot ?? DEFAULT_BOT });
+    result = await preview({ ...flow, bot: values.bot ?? DEFAULT_BOT, targets: TARGETS });
   } catch (error) {
     return failed("preview", error, warnings());
   }
