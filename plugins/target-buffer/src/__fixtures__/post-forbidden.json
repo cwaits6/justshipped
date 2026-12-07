@@ -1,0 +1,4 @@
+{
+  "data": null,
+  "errors": [{ "message": "Not allowed to read this post", "extensions": { "code": "FORBIDDEN" } }]
+}
