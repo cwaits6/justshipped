@@ -98,7 +98,7 @@ jobs:
         with:
           persist-credentials: false
       - uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
-      - uses: cwaits6/justshipped@87687d585fef1f457b68c17be3c3a47e94e340cf # 0.2.0
+      - uses: cwaits6/justshipped@ec45e4696a97917267a7b6f4f87c61613fde687d # 0.2.1
         with:
           args: site --out site
       - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
