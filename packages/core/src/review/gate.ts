@@ -1,8 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 // `review.require_approval`: what a target may send when only approved pieces go out. A target
 // whose own piece is not approved is skipped, with the pieces named; every other target is
-// handed the bundle without the pieces that are not approved.
-import type { ReleaseBundle, ReleaseOutputs } from "@justshipped/sdk";
+// handed the bundle without the pieces that are not approved. Which pieces a target sends is
+// known only for the first-party plugin objects the host was given, never from a target's id:
+// an `exec` target's id is whatever its config entry says, and a plugin of your own declares
+// its own.
+import type { ReleaseBundle, ReleaseOutputs, RoundupBundle, TargetPlugin } from "@justshipped/sdk";
 import { type PieceOutputs, type ReviewPiece, reviewPieces, reviewStatus } from "./reviews";
 
 /** What `require_approval` holds back from the targets of one publish. */
@@ -33,6 +36,18 @@ const TARGET_PIECES: Readonly<Record<string, readonly string[] | "social">> = {
   publer: "social",
   typefully: "social",
 };
+
+/**
+ * The pieces a target sends, from `TARGET_PIECES`: only for the very first-party plugin objects
+ * the host knows (`firstParty`), not a plugin that takes one of their ids.
+ */
+function firstPartyPieces(
+  plugin: TargetPlugin,
+  firstParty: readonly TargetPlugin[],
+): readonly string[] | "social" | undefined {
+  if (!firstParty.includes(plugin) || !Object.hasOwn(TARGET_PIECES, plugin.id)) return undefined;
+  return TARGET_PIECES[plugin.id];
+}
 
 /** The review state of a bundle's pieces, for the publish that sends them. */
 export async function reviewGate(
@@ -71,13 +86,19 @@ function socialPieces(pieces: readonly ReviewPiece[], settings: unknown): Review
 /**
  * Why a target is skipped, or `undefined` when it runs. A target that sends one kind of piece
  * is skipped when that piece is not approved; a scheduler when none of the social posts on the
- * channels its settings map is; any other target (a folder, a zip, a webhook, a plugin of your
- * own) is handed the bundle without the pieces not approved, and skipped only when the
- * changelog, which every release has, is one of them.
+ * channels its settings map is; any other target (a folder, a zip, a webhook, an `exec` target or
+ * a plugin of your own, whatever its id) is handed the bundle without the pieces not approved,
+ * and skipped only when the changelog, which every release has, is one of them. `firstParty` is
+ * the host's own target plugins, as for `targetSeesInternal`.
  */
-export function gateSkip(plugin: string, gate: ReviewGate, settings?: unknown): string | undefined {
+export function gateSkip(
+  plugin: TargetPlugin,
+  firstParty: readonly TargetPlugin[],
+  gate: ReviewGate,
+  settings?: unknown,
+): string | undefined {
   if (gate.unapproved.length === 0) return undefined;
-  const sends = TARGET_PIECES[plugin];
+  const sends = firstPartyPieces(plugin, firstParty);
   if (sends === "social") {
     const own = socialPieces(gate.pieces, settings);
     const waiting = socialPieces(gate.unapproved, settings);
@@ -93,9 +114,14 @@ export function gateSkip(plugin: string, gate: ReviewGate, settings?: unknown): 
 }
 
 /** What a target that runs leaves out, in a sentence, or `undefined` when it sends everything. */
-export function gateNote(plugin: string, gate: ReviewGate, settings?: unknown): string | undefined {
+export function gateNote(
+  plugin: TargetPlugin,
+  firstParty: readonly TargetPlugin[],
+  gate: ReviewGate,
+  settings?: unknown,
+): string | undefined {
   if (gate.unapproved.length === 0) return undefined;
-  const sends = TARGET_PIECES[plugin];
+  const sends = firstPartyPieces(plugin, firstParty);
   const left =
     sends === "social"
       ? socialPieces(gate.unapproved, settings)
@@ -105,13 +131,23 @@ export function gateNote(plugin: string, gate: ReviewGate, settings?: unknown): 
   return left.length === 0 ? undefined : `Left out, not approved yet: ${named(left)}.`;
 }
 
-/** Every path a left-out piece holds, lower-cased: its text, sidecars and images. */
+/** Every path a left-out piece holds, in one compared form: its text, sidecars and images. */
 export function leftOutPaths(pieces: readonly ReviewPiece[]): Set<string> {
   return new Set(pieces.flatMap((piece) => [...piece.files, ...piece.images]).map(lower));
 }
 
+/**
+ * One form for comparing bundle paths: forward slashes, no empty or `.` segments, lower case,
+ * so `./post.md`, `post.md` and `POST.md` match. `..` segments are left alone: `safeJoin`
+ * refuses them before any file is read.
+ */
 function lower(path: string): string {
-  return path.replace(/\\/g, "/").toLowerCase();
+  return path
+    .replace(/\\/g, "/")
+    .split("/")
+    .filter((segment) => segment !== "" && segment !== ".")
+    .join("/")
+    .toLowerCase();
 }
 
 function withoutPieces(outputs: ReleaseOutputs, ids: ReadonlySet<string>): ReleaseOutputs {
@@ -180,5 +216,35 @@ export function releaseWithout(
     ...(bundle.claims === undefined
       ? {}
       : { claims: bundle.claims.filter((claim) => kept(claim.file)) }),
+  };
+}
+
+/**
+ * `roundup.json` without the pieces left out: their outputs, images, file hashes and text
+ * edits, so a target handed a roundup's copy gets none of their text.
+ */
+export function roundupWithout(
+  roundup: RoundupBundle,
+  pieces: readonly ReviewPiece[],
+): RoundupBundle {
+  if (pieces.length === 0) return roundup;
+  const ids = new Set(pieces.map((piece) => piece.id));
+  const paths = leftOutPaths(pieces);
+  const kept = (path: string) => !paths.has(lower(path));
+  const { post, email, social, images } = roundup.outputs;
+  return {
+    ...roundup,
+    outputs: {
+      ...(post && !ids.has("post") ? { post } : {}),
+      social: social.filter((entry) => !ids.has(`social-${entry.channel}`)),
+      images: images.filter((image) => kept(image.path)),
+      ...(email && !ids.has("email") ? { email } : {}),
+    },
+    fileHashes: Object.fromEntries(
+      Object.entries(roundup.fileHashes).filter(([path]) => kept(path)),
+    ),
+    overrides: roundup.overrides.filter(
+      (override) => override.kind !== "text" || kept(override.target),
+    ),
   };
 }
