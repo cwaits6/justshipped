@@ -3,7 +3,7 @@ import { mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { checkReadiness, readBundle } from "@justshipped/core";
-import { writeLaunchFixture } from "@justshipped/core/testing";
+import { writeLaunchFixture } from "@justshipped/core/testing/launch";
 import { Config, defineTargetPlugin } from "@justshipped/sdk";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { z } from "zod";

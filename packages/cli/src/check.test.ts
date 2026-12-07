@@ -3,7 +3,7 @@ import { mkdtemp, readdir, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { ExitCode, FINDING_IDS } from "@justshipped/core";
-import { writeLaunchFixture } from "@justshipped/core/testing";
+import { writeLaunchFixture } from "@justshipped/core/testing/launch";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { type RunEnv, run } from "./run";
 
