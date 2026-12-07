@@ -138,9 +138,17 @@ function indexPage(page: DocsPage): Indexed {
   };
 }
 
+const LETTER_OR_DIGIT = /^[\p{L}\p{N}]$/u;
+
+/** Whether `word` occurs in `haystack` at the start or right after a non-letter, non-digit. */
 function hasWord(haystack: string, word: string): boolean {
-  const escaped = word.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  return new RegExp(`(^|[^\\p{L}\\p{N}])${escaped}`, "u").test(haystack);
+  if (word === "") return true;
+  for (let at = haystack.indexOf(word); at !== -1; at = haystack.indexOf(word, at + 1)) {
+    if (at === 0) return true;
+    const before = Array.from(haystack.slice(Math.max(0, at - 2), at)).pop() ?? "";
+    if (!LETTER_OR_DIGIT.test(before)) return true;
+  }
+  return false;
 }
 
 /** How well a page matches an item's terms: a path hit weighs most, then a heading, then the text. */
