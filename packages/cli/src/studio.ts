@@ -1,13 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
 import { spawn } from "node:child_process";
+import { chmod, mkdtemp, rm, writeFile } from "node:fs/promises";
 import type { AddressInfo } from "node:net";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import process from "node:process";
+import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 import { createAdaptorServer } from "@hono/node-server";
 import { ExitCode, loadConfig } from "@justshipped/core";
 import { DEFAULT_MODELS } from "@justshipped/plugin-model-ai-sdk";
 import type { Plugin } from "@justshipped/sdk";
-import { createStudioApp, StudioStartError } from "@justshipped/studio-server";
+import {
+  createStudioApp,
+  isLoopbackHost,
+  SESSION_PATH,
+  StudioStartError,
+} from "@justshipped/studio-server";
 import pkg from "../package.json" with { type: "json" };
 import {
   type CommandResult,
@@ -27,6 +36,7 @@ const PASSWORD_ENV = "STUDIO_PASSWORD";
 const OPTIONS = {
   port: { type: "string" },
   host: { type: "string" },
+  "allowed-host": { type: "string", multiple: true },
   open: { type: "boolean" },
   config: { type: "string" },
   help: { type: "boolean", short: "h" },
@@ -40,20 +50,36 @@ change there is saved in the bundle folder, so the next generate keeps it.
 Options:
   --port <n>         The port to listen on (default: ${DEFAULT_PORT})
   --host <address>   The address to listen on (default: ${DEFAULT_HOST})
+  --allowed-host <name[:port]>
+                     Another name the studio is reached under, such as a TLS
+                     proxy's (repeatable; without a port, any port)
   --open             Open the studio in the browser (not when CI=true)
   --config <path>    Config file (default: justshipped.config.yaml if present)
   -h, --help         Show this help
 
-Listening beyond this computer (a --host that is not loopback) needs a password
-in ${PASSWORD_ENV}. Stop the studio with Ctrl+C.
+The printed link carries a session token made for this start; open it to use the
+studio. Listening beyond this computer (a --host that is not loopback) needs a
+password in ${PASSWORD_ENV} instead, and the studio speaks plain HTTP: put a
+TLS-terminating proxy in front and name it with --allowed-host. Stop the studio
+with Ctrl+C.
 `;
+
+/**
+ * Said when the studio listens beyond this computer. The server has no TLS of its own, so the
+ * password crosses the network as plain text unless a proxy ends TLS in front of it.
+ */
+export const PLAIN_HTTP_WARNING =
+  "The studio speaks plain HTTP, so the password crosses the network readable by anyone on the path. Put a TLS-terminating proxy in front and pass its name with --allowed-host (see docs/studio.md).";
 
 export interface StudioEnv extends GenerateEnv {
   /** Replaces the embedded UI files. Tests pass a small set here. */
   assets?: UiAssets;
   /** Replaces the bundled plugins the studio is given. */
   plugins?: readonly Plugin[];
-  /** Replaces starting the platform's opener. Tests record the URL here. */
+  /**
+   * Replaces starting the platform's opener. Tests record the URL here. With a session token
+   * it is handed the launch file's `file:` URL, never the token.
+   */
   opener?: (url: string) => void;
   /** Where the URL is printed while the studio runs. Default: the process's stdout. */
   write?: (text: string) => void;
@@ -64,15 +90,28 @@ export interface StudioEnv extends GenerateEnv {
 export interface StartStudioOptions {
   port?: number | undefined;
   host?: string | undefined;
+  /** More names the studio is reached under, such as a TLS proxy's. */
+  allowedHosts?: readonly string[] | undefined;
   open?: boolean | undefined;
   configPath?: string | undefined;
 }
 
 export interface RunningStudio {
+  /**
+   * The link to open. With no password it carries this start's session token, which gives
+   * the studio's full authority: show it only to the person who started it.
+   */
   url: string;
+  /** The studio's address, with no token. */
+  address: string;
   port: number;
   /** True when the browser was asked to open the URL. */
   opened: boolean;
+  /**
+   * Opens the studio in the person's browser. With a session token, the opener is handed a
+   * launch file rather than the link, so the token is never in a process's arguments.
+   */
+  open(): Promise<void>;
   close(): Promise<void>;
 }
 
@@ -88,6 +127,60 @@ export function openInBrowser(url: string): void {
   // No opener on this computer: the URL is printed, so nothing more is needed.
   child.on("error", () => {});
   child.unref();
+}
+
+function escapeHtml(text: string): string {
+  return text.replace(/[&<>"']/g, (ch) => `&#${ch.charCodeAt(0)};`);
+}
+
+/**
+ * The launch file's page: a form that posts the session token to the studio, which trades it
+ * for the cookie. The token is in the file, which only its owner can read, not in a URL. The
+ * `launch` id, not a secret, tells the studio which launch file was used, so only that one is
+ * removed and a second tab's file stays until it is opened.
+ */
+export function launchPage(address: string, token: string, launch: string): string {
+  const action = escapeHtml(new URL(SESSION_PATH, address).href);
+  return [
+    "<!DOCTYPE html>",
+    '<html lang="en"><head><meta charset="utf-8"><meta name="referrer" content="no-referrer">',
+    "<title>Opening the studio</title></head><body>",
+    `<form id="open" method="post" action="${action}">`,
+    `<input type="hidden" name="token" value="${escapeHtml(token)}">`,
+    `<input type="hidden" name="launch" value="${escapeHtml(launch)}">`,
+    "<noscript><button>Open the studio</button></noscript>",
+    "</form>",
+    '<script>document.getElementById("open").submit();</script>',
+    "</body></html>",
+    "",
+  ].join("\n");
+}
+
+/** Writes the launch page into a new folder only this user can open; returns the folder. */
+async function writeLaunchFile(
+  address: string,
+  token: string,
+  launch: string,
+): Promise<{ dir: string; file: string }> {
+  const dir = await mkdtemp(join(tmpdir(), "justshipped-studio-"));
+  try {
+    await chmod(dir, 0o700);
+    const file = join(dir, "open-studio.html");
+    await writeFile(file, launchPage(address, token, launch), { mode: 0o600, flag: "wx" });
+    return { dir, file };
+  } catch (error) {
+    await rm(dir, { recursive: true, force: true }).catch(() => {});
+    throw error;
+  }
+}
+
+/** 256 random bits, base64url: the credential a studio started with no password asks for. */
+function sessionToken(): string {
+  const bytes = crypto.getRandomValues(new Uint8Array(32));
+  return btoa(String.fromCharCode(...bytes))
+    .replace(/\+/g, "-")
+    .replace(/\//g, "_")
+    .replace(/=+$/, "");
 }
 
 /**
@@ -106,6 +199,25 @@ export async function startStudio(
     ...(options.configPath === undefined ? {} : { path: options.configPath }),
   });
   const assets = env.assets ?? (await uiAssets());
+  const password = env.getEnv(PASSWORD_ENV) ?? "";
+  // One token per start, shared by both apps when the port is picked after listening.
+  const token = password === "" ? sessionToken() : undefined;
+  // Launch files not yet used, by launch id: each is removed once the browser has traded the
+  // token through it, or when the studio stops. Other launches' files stay, so a second tab
+  // opened from its own file still works.
+  const launchDirs = new Map<string, string>();
+  const removeLaunchFile = async (launch: string | undefined) => {
+    // The id comes from the request: it only looks up a folder this process made.
+    const dir = launch === undefined ? undefined : launchDirs.get(launch);
+    if (launch === undefined || dir === undefined) return;
+    launchDirs.delete(launch);
+    await rm(dir, { recursive: true, force: true });
+  };
+  const removeLaunchFiles = async () => {
+    const dirs = [...launchDirs.values()];
+    launchDirs.clear();
+    await Promise.all(dirs.map((dir) => rm(dir, { recursive: true, force: true })));
+  };
   const appFor = (listening: number | undefined) =>
     createStudioApp({
       cwd: env.cwd,
@@ -117,9 +229,12 @@ export async function startStudio(
       // The renderers `outputs.screenshots` may name, as `generate` takes them.
       screenshots: env.screenshots ?? SCREENSHOTS,
       assets,
-      password: env.getEnv(PASSWORD_ENV),
+      password,
+      token,
+      onSession: (launch) => void removeLaunchFile(launch).catch(() => {}),
       host,
       port: listening,
+      allowedHosts: options.allowedHosts,
       configPath: options.configPath,
       modelDefaults: DEFAULT_MODELS,
       env: env.getEnv,
@@ -144,19 +259,45 @@ export async function startStudio(
   // With port 0 the system picks one, and the address checks need to know which.
   if (listening !== port) app = appFor(listening);
   const shownHost = host.includes(":") ? `[${host}]` : host;
-  const url = `http://${shownHost}:${listening}/`;
-  const opened = options.open === true && env.CI !== "true";
-  if (opened) (env.opener ?? openInBrowser)(url);
+  const address = `http://${shownHost}:${listening}/`;
+  const url = token === undefined ? address : `${address}?token=${token}`;
+  const opener = env.opener ?? openInBrowser;
+  const open = async () => {
+    if (token === undefined) {
+      opener(address);
+      return;
+    }
+    // Another user on this computer can read a process's arguments, so the opener (and the
+    // browser it starts) is handed a file only this user can read, not the link.
+    const id = crypto.randomUUID();
+    const launch = await writeLaunchFile(address, token, id);
+    launchDirs.set(id, launch.dir);
+    opener(pathToFileURL(launch.file).href);
+  };
+  let opened = options.open === true && env.CI !== "true";
+  if (opened) {
+    try {
+      await open();
+    } catch {
+      // The studio is running and the printed link still opens it; only the browser launch
+      // failed, so report it as not opened rather than leave a listening server behind.
+      opened = false;
+    }
+  }
   return {
     url,
+    address,
     port: listening,
     opened,
-    close: () =>
-      new Promise<void>((done) => {
+    open,
+    close: async () => {
+      await new Promise<void>((done) => {
         server.close(() => done());
         // Browsers hold connections open, which would keep `close` waiting.
         if ("closeAllConnections" in server) server.closeAllConnections();
-      }),
+      });
+      await removeLaunchFiles();
+    },
   };
 }
 
@@ -184,7 +325,13 @@ export async function studioCommand(
   let studio: RunningStudio;
   try {
     studio = await startStudio(
-      { port, host: values.host, open: values.open, configPath: values.config },
+      {
+        port,
+        host: values.host,
+        allowedHosts: values["allowed-host"],
+        open: values.open,
+        configPath: values.config,
+      },
       env,
     );
   } catch (error) {
@@ -196,6 +343,9 @@ export async function studioCommand(
   }
   const { prompt } = style(env);
   const write = env.write ?? ((text: string) => void process.stdout.write(text));
+  if (!isLoopbackHost(values.host ?? DEFAULT_HOST)) {
+    write(`${prompt} Warning: ${PLAIN_HTTP_WARNING}\n`);
+  }
   write(`${prompt} Studio is running at ${studio.url}\nPress Ctrl+C to stop.\n`);
 
   await new Promise<void>((stop) => {

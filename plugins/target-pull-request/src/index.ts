@@ -12,7 +12,8 @@ import { branchName, bundleFiles, readBundleFile, safeVersion } from "./files";
 import { giteaAdapter } from "./hosts/gitea";
 import { githubAdapter } from "./hosts/github";
 import { gitlabAdapter } from "./hosts/gitlab";
-import type { Client, HostAdapter, RepoFile } from "./hosts/types";
+import { isOwnCommit, isOwnPull } from "./hosts/ownership";
+import type { Client, HostAdapter, OpenPull, PullRef, RepoFile } from "./hosts/types";
 
 const PullRequestTargetSettings = z.object({
   host: z.enum(["github", "gitlab", "gitea"]),
@@ -74,7 +75,9 @@ interface Prepared {
 /**
  * Commits a release bundle to a branch through the host's API and opens a draft pull request
  * with the changelog and the classification table. A re-run updates the same branch and
- * description. There is no setting that opens anything but a draft.
+ * description, but only when every commit on the branch since the base is the target's own and
+ * the open pull request is a draft the token's account opened. There is no setting that opens
+ * anything but a draft.
  */
 export const pullRequestTarget = defineTargetPlugin({
   id: "pull-request",
@@ -90,9 +93,9 @@ export const pullRequestTarget = defineTargetPlugin({
     return {
       summary: `Draft pull request on ${label} ${settings.repo}: ${prepared.branch} into ${into}`,
       actions: [
-        `Commit ${prepared.files.length} files to ${prepared.branch}, creating it from ${into} if it is missing`,
+        `Commit ${prepared.files.length} files to ${prepared.branch}, creating it from ${into} if it is missing; a branch with commits the target did not make is left alone`,
         ...prepared.files.map((file) => `Write ${file.path}`),
-        "Open a draft pull request, or update the description of the one already open",
+        "Open a draft pull request, or update the description of the draft it opened earlier",
       ],
     };
   },
@@ -114,7 +117,73 @@ export const pullRequestTarget = defineTargetPlugin({
       );
     }
 
-    const result = await host.commit(prepared.branch, base, prepared.files, prepared.title);
+    let identity: string[] | undefined;
+    const who = async () => {
+      identity ??= await host.identity();
+      return identity;
+    };
+
+    const existing = await host.branchHead(prepared.branch);
+    let open: OpenPull[] | undefined;
+    let check: ((sha: string) => Promise<boolean>) | undefined;
+    // The account the host attributes the commit `check` accepted to.
+    let vouched: string[] | undefined;
+    if (existing !== undefined) {
+      const commits = await host.commitsSince(prepared.branch, existing, base);
+      if (commits === undefined) {
+        ctx.logger.warn(
+          `${prepared.branch} already exists and its commits could not all be listed, so it is left alone. Delete the branch, or set another branch, and run again.`,
+        );
+        return { links: [], ids: {} };
+      }
+      const own = await who();
+      const foreign = commits.filter((commit) => !isOwnCommit(commit, own)).length;
+      if (foreign > 0) {
+        ctx.logger.warn(
+          `${prepared.branch} has ${foreign} ${foreign === 1 ? "commit" : "commits"} since ${base} that this target did not make, so it is left alone. Delete the branch, or set another branch, and run again.`,
+        );
+        return { links: [], ids: {} };
+      }
+      // Checked before the branch moves, so a pull request a person marked ready, or one another
+      // account opened, does not get a new commit under review.
+      open = await host.findOpen(prepared.branch, base);
+      const candidates = open;
+      if (candidates.length > 0 && own.length > 0) {
+        if (!candidates.some((candidate) => isOwnPull(candidate, own, [existing]))) {
+          ctx.logger.warn(notOwnWarning(prepared.branch));
+          return { links: [], ids: {} };
+        }
+      } else if (candidates.length > 0) {
+        // The host will not name the token's account. Only a commit this run makes is sure to be
+        // the token's (an older head may have been pushed by anyone who copied the trailer), so
+        // the account the host attributes it to stands in, checked before the branch moves. A
+        // host that moves the branch as it commits cannot be checked first, so nothing is sent.
+        const authorOf = host.authorOf?.bind(host);
+        if (authorOf === undefined || host.checksBeforeMoving !== true) {
+          ctx.logger.warn(unknownAccountWarning(prepared.branch));
+          return { links: [], ids: {} };
+        }
+        check = async (sha) => {
+          const author = await authorOf(sha);
+          const by = author === undefined ? [] : [author];
+          vouched = by;
+          return candidates.some((candidate) => isOwnPull(candidate, by, [existing]));
+        };
+      }
+    }
+
+    const result = await host.commit(
+      prepared.branch,
+      base,
+      existing,
+      prepared.files,
+      prepared.title,
+      check,
+    );
+    if (result.stopped === true) {
+      ctx.logger.warn(notOwnWarning(prepared.branch));
+      return { links: [], ids: {} };
+    }
     if (!result.exists) {
       ctx.logger.info(
         `Nothing to commit: ${base} already has these files. No pull request opened.`,
@@ -127,15 +196,56 @@ export const pullRequestTarget = defineTargetPlugin({
         : `${prepared.branch} already has these files.`,
     );
 
-    const open = await host.findOpen(prepared.branch, base);
-    if (open !== undefined) await host.updateBody(open, prepared.body);
-    const pull = open ?? (await host.create(prepared.branch, base, prepared.title, prepared.body));
+    open ??= await host.findOpen(prepared.branch, base);
+    let pull: PullRef;
+    if (open.length === 0) {
+      pull = await host.create(prepared.branch, base, prepared.title, prepared.body);
+    } else {
+      let own = vouched ?? (await who());
+      if (
+        own.length === 0 &&
+        existing === undefined &&
+        result.committed &&
+        result.head !== undefined &&
+        host.authorOf !== undefined
+      ) {
+        // The branch was just created with this run's commit alone, so the account the host
+        // attributes that commit to stands in for the token's.
+        const author = await host.authorOf(result.head);
+        own = author === undefined ? [] : [author];
+      }
+      const heads = [result.head, existing];
+      const adopted = open.find((candidate) => isOwnPull(candidate, own, heads));
+      if (adopted === undefined && own.length === 0) {
+        ctx.logger.warn(unknownAccountWarning(prepared.branch));
+        return { links: [], ids: {} };
+      }
+      if (adopted === undefined) {
+        ctx.logger.warn(
+          `A pull request from ${prepared.branch} is already open that is not a draft this target opened, so it was not updated and no other was opened. Close it and run again.`,
+        );
+        return { links: [], ids: {} };
+      }
+      await host.updateBody(adopted, prepared.body);
+      pull = adopted;
+    }
+    if (!pull.draft) {
+      ctx.logger.warn(`The host reports the pull request at ${pull.url} as not a draft.`);
+    }
     return {
-      links: [{ label: "Draft pull request", url: pull.url }],
+      links: [{ label: pull.draft ? "Draft pull request" : "Pull request", url: pull.url }],
       ids: { pull_request: pull.id, branch: prepared.branch },
     };
   },
 });
+
+function notOwnWarning(branch: string): string {
+  return `A pull request from ${branch} is already open that is not a draft this target opened, so neither it nor the branch was updated and no other was opened. Close it and run again.`;
+}
+
+function unknownAccountWarning(branch: string): string {
+  return `A pull request from ${branch} is already open, and the host does not say which account the token belongs to, so neither it nor the branch was updated and no other was opened. Give the token permission to read its own user, or close the pull request, and run again.`;
+}
 
 async function prepare(handle: BundleHandle, settings: Settings): Promise<Prepared> {
   const apiUrl = (settings.api_url ?? HOSTS[settings.host].apiUrl)?.replace(/\/+$/, "");

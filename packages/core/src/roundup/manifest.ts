@@ -16,6 +16,7 @@ import {
 import { sha256Hex } from "../bundle/hash";
 import { safeJoin, shownPath } from "../bundle/paths";
 import { assertNoSecrets, looksLikeSecret } from "../bundle/secrets";
+import { trimEndChars } from "../outputs/trim";
 
 export const ROUNDUP_JSON = "roundup.json";
 /** The folder under `bundle_dir` that holds one folder per roundup. */
@@ -25,7 +26,7 @@ const TEMP_PREFIX = `.${ROUNDUP_JSON}.`;
 /** The key of a roundup file, refusing the manifest's own name and its temp files. */
 function roundupKey(dir: string, rel: string): { path: string; key: string } {
   const located = locate(dir, rel);
-  const head = (located.key.split("/")[0] ?? "").toLowerCase().replace(/[. ]+$/, "");
+  const head = trimEndChars((located.key.split("/")[0] ?? "").toLowerCase(), ". ");
   if (head === ROUNDUP_JSON || head.startsWith(TEMP_PREFIX)) {
     throw new Error(`${shownPath(rel)} is reserved for the roundup's own ${ROUNDUP_JSON}`);
   }

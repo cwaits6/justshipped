@@ -26,8 +26,7 @@ import {
 } from "@justshipped/sdk";
 import { afterEach, describe, expect, it } from "vitest";
 import { z } from "zod";
-import { createStudioApp } from "./app";
-import { json, noNetwork } from "./test-helpers";
+import { json, noNetwork, testApp } from "./test-helpers";
 
 let repo: FixtureRepo | undefined;
 afterEach(() => repo?.cleanup());
@@ -157,7 +156,7 @@ async function studioOver(
   visuals?: VisualsRenderer,
   screenshots?: readonly RendererPlugin[],
 ) {
-  return createStudioApp({
+  return testApp({
     cwd,
     config: (await loadConfig({ cwd })).config,
     plugins: [gitSource, { ...fakeModel(respond), id: "ai-sdk" }, ...plugins],

@@ -281,6 +281,23 @@ describe("splitSentences", () => {
   });
 });
 
+describe("splitSentences on long runs", () => {
+  it("still exempts a fixed line with its end punctuation changed", () => {
+    const sentences = splitSentences("Small fixes and polish!?。\n", context);
+    expect(sentences.map((s) => [s.text, s.exempt])).toEqual([
+      ["Small fixes and polish!?。", true],
+    ]);
+  });
+
+  it("runs in linear time on a line with a long run of end punctuation inside it", () => {
+    const text = `Background sync ${".".repeat(100_000)}x\n`;
+    const start = performance.now();
+    splitSentences(text, context);
+    ruleClaims("post.md", text, context);
+    expect(performance.now() - start).toBeLessThan(1000);
+  });
+});
+
 describe("mergeClaims", () => {
   const at = { file: "post.md", start: 0, end: 10, text: "A sentence" };
   it("keeps a flag from either side and joins backing changes", () => {

@@ -8,8 +8,7 @@ import { MAX_BRANCH_BACKDROP_BYTES, writeBundle } from "@justshipped/core";
 import { buildFixtureRepo, type FixtureRepo, isolatedGitEnv } from "@justshipped/core/testing";
 import { Config } from "@justshipped/sdk";
 import { afterEach, describe, expect, it } from "vitest";
-import { createStudioApp } from "./app";
-import { CHANGELOG, FILES, pebbleBundle, VERSION } from "./test-helpers";
+import { CHANGELOG, FILES, pebbleBundle, testApp, VERSION } from "./test-helpers";
 
 const run = promisify(execFile);
 let repo: FixtureRepo | undefined;
@@ -42,7 +41,7 @@ describe("push to release", () => {
     await writeBundle(dir, pebbleBundle(), FILES);
     // The team's reviews stay on this computer unless the config shares them.
     await writeFile(join(dir, "reviews.json"), '{ "schemaVersion": 1, "pieces": {} }\n');
-    const app = createStudioApp({
+    const app = testApp({
       cwd,
       config: Config.parse({ app: { name: "Pebble" } }),
       plugins: [],
@@ -108,7 +107,7 @@ describe("push to release", () => {
     );
 
     // With `review.share_on_branch`, the next push puts them on the branch for the team.
-    const sharing = createStudioApp({
+    const sharing = testApp({
       cwd,
       config: Config.parse({ app: { name: "Pebble" }, review: { share_on_branch: true } }),
       plugins: [],
@@ -125,7 +124,7 @@ describe("push to release", () => {
   });
 
   it("answers 404 for a version with no bundle", async () => {
-    const app = createStudioApp({
+    const app = testApp({
       cwd: tmpdir(),
       config: Config.parse({ outputs: { bundle_dir: "justshipped-no-such-folder" } }),
       plugins: [],

@@ -2,6 +2,7 @@
 // Checks that each sentence of a written text is backed by a change. Deterministic and
 // conservative: a sentence is flagged for a person to look at, never blocked or rewritten.
 import type { Change, Claim, Impact, Item, ReleaseBundle } from "@justshipped/sdk";
+import { trimEndChars } from "../outputs/trim";
 import { maskUrls } from "./check";
 import { countKind, countNumbers, type Scale, scaleFits } from "./impact";
 
@@ -67,11 +68,7 @@ function linesOf(text: string): Line[] {
 
 /** The comparable form of a fixed line: lower case, no outer space or end punctuation. */
 function lineKey(text: string): string {
-  return normal(text)
-    .replace(/\s+/g, " ")
-    .trim()
-    .replace(/[.!?。]+$/u, "")
-    .trim();
+  return trimEndChars(normal(text).replace(/\s+/g, " ").trim(), ".!?。").trim();
 }
 
 /**
