@@ -182,6 +182,73 @@ function best<T>(list: readonly Found<T>[]): Found<T> | undefined {
   return winner;
 }
 
+/** Words in a logo's file name that mark a light or dark version of it. */
+const VARIANT_WORD =
+  /(?:^|[-_.])(on[-_]?dark|on[-_]?light|dark|light|black|white|inverse|inverted|reversed|negative|night|day|mono)(?=$|[-_.@])/g;
+/** Names that say the logo is drawn to sit on a dark background, or on a light one. */
+const FOR_DARK =
+  /(?:^|[-_.])(on[-_]?dark|dark|white|inverse|inverted|reversed|negative|night)(?=$|[-_.@])/;
+const FOR_LIGHT = /(?:^|[-_.])(on[-_]?light|light|black|day)(?=$|[-_.@])/;
+/** A color this close to the background barely shows on it. */
+const FADES = 1.5;
+
+/**
+ * Light and dark versions of one logo (`logo.svg` and `logo-dark.svg`) tie on every other score,
+ * so the version that shows on the brand's background goes first. An SVG is judged by its own
+ * colors: the one whose least visible color stands out most wins. A raster by its file name. A
+ * logo with no sibling version is left alone, so a white mark on a colored tile keeps its place.
+ */
+async function preferVisibleVariants(
+  logos: Found<string>[],
+  ink: string | undefined,
+  text: (path: string) => Promise<string | undefined>,
+): Promise<void> {
+  if (ink === undefined) return;
+  // Versions of one logo share a folder, a type, and a file name once its variant words are gone.
+  const groups = new Map<string, Found<string>[]>();
+  for (const logo of logos) {
+    const base = stemOf(logo.value).toLowerCase().replace(VARIANT_WORD, "");
+    const key = `${dirOf(logo.value)}/${base}.${extOf(logo.value)}`;
+    groups.set(key, [...(groups.get(key) ?? []), logo]);
+  }
+  for (const group of groups.values()) {
+    if (group.length < 2) continue;
+    const scores = await Promise.all(group.map((logo) => visibility(logo.value, ink, text)));
+    const top = Math.max(...scores);
+    for (const [index, logo] of group.entries()) {
+      const score = scores[index] ?? top;
+      if (score >= top) continue;
+      logo.rank += 50;
+      logo.note += score < FADES ? ", but part of it barely shows on the background" : "";
+    }
+  }
+}
+
+/** How well a logo shows on the background: its least visible color's contrast, or a guess. */
+async function visibility(
+  path: string,
+  ink: string,
+  text: (path: string) => Promise<string | undefined>,
+): Promise<number> {
+  if (extOf(path) === "svg") {
+    const body = await text(path);
+    const colors = new Set<string>();
+    // A commented-out color is not drawn, so it does not count.
+    for (const match of withoutXmlComments(body ?? "").matchAll(
+      /(?:fill|stroke|stop-color)\s*[:=]\s*["']?\s*(#[0-9a-f]{3,8}\b|rgba?\([^)]{1,60}\)|\b(?:black|white)\b)/gi,
+    )) {
+      const hex = parseColor(match[1] ?? "");
+      if (hex !== undefined) colors.add(hex);
+    }
+    if (colors.size > 0) return Math.min(...[...colors].map((hex) => contrast(hex, ink)));
+  }
+  const stem = stemOf(path).toLowerCase();
+  const light = isLight(ink);
+  if (FOR_DARK.test(stem)) return light ? 1 : 21;
+  if (FOR_LIGHT.test(stem)) return light ? 21 : 1;
+  return FADES;
+}
+
 /** Width times height of a PNG, from its header, or 0. */
 function pngArea(bytes: Uint8Array | undefined): number {
   if (!bytes || bytes.length < 24 || bytes[0] !== 0x89 || bytes[1] !== 0x50) return 0;
@@ -900,6 +967,7 @@ export async function detectBrand(
   chooseInkAndPaper(result, best(darks), best(lights));
 
   // ---- Logo ----
+  await preferVisibleVariants(logos, result.colors.ink, text);
   const logo = best(logos);
   if (logo !== undefined) {
     result.logo = logo.value;

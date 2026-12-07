@@ -296,6 +296,89 @@ describe("detectBrand", () => {
     expect(found.logo).toBe("assets/pebble-logo.png");
   });
 
+  describe("light and dark versions of one logo", () => {
+    /** A two-color wordmark: its name in `word`, its mark in the brand's clay. */
+    const wordmark = (word: string) =>
+      `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 100"><path fill="${word}" d="M0 0h300v100H0z"/><path fill="#b85c38" d="M300 0h100v100H300z"/></svg>`;
+    const css = (background: string, foreground: string) =>
+      `:root { --brand: #b85c38; --background: ${background}; --foreground: ${foreground}; }`;
+
+    it("picks the version that shows on a light background", async () => {
+      const cwd = await repo({
+        "app/globals.css": css("#f4eee2", "#2a211a"),
+        "public/brand/pebble-wordmark.svg": wordmark("#2a211a"),
+        "public/brand/pebble-wordmark-dark.svg": wordmark("#f4eee2"),
+      });
+      const found = await detectBrand(cwd, { appName: "Pebble" });
+      expect(found.colors.ink).toBe("#f4eee2");
+      expect(found.logo).toBe("public/brand/pebble-wordmark.svg");
+    });
+
+    it("picks the version that shows on a dark background", async () => {
+      const cwd = await repo({
+        "app/globals.css": css("#14110e", "#f4eee2"),
+        "public/brand/pebble-wordmark.svg": wordmark("#2a211a"),
+        "public/brand/pebble-wordmark-dark.svg": wordmark("#f4eee2"),
+      });
+      const found = await detectBrand(cwd, { appName: "Pebble" });
+      expect(found.colors.ink).toBe("#14110e");
+      expect(found.logo).toBe("public/brand/pebble-wordmark-dark.svg");
+    });
+
+    it("goes by the file name for a picture", async () => {
+      const cwd = await repo({
+        "app/globals.css": css("#f4eee2", "#2a211a"),
+        "brand/logo-on-dark.png": png(400, 100),
+        "brand/logo.png": png(400, 100),
+      });
+      expect((await detectBrand(cwd)).logo).toBe("brand/logo.png");
+    });
+
+    it("reads a bare dark or light in a picture's name", async () => {
+      const cwd = await repo({
+        "app/globals.css": css("#f4eee2", "#2a211a"),
+        "brand/logo-dark.png": png(800, 200),
+        "brand/logo.png": png(400, 100),
+      });
+      expect((await detectBrand(cwd)).logo).toBe("brand/logo.png");
+    });
+
+    it("reads black and white by name in an SVG", async () => {
+      const mark = (fill: string) =>
+        `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 100"><path fill="${fill}" d="M0 0h400v100H0z"/></svg>`;
+      const cwd = await repo({
+        "app/globals.css": css("#f4eee2", "#2a211a"),
+        "brand/logo.svg": mark("white"),
+        "brand/logo-night.svg": mark("black"),
+      });
+      expect((await detectBrand(cwd)).logo).toBe("brand/logo-night.svg");
+    });
+
+    it("leaves out colors in an SVG comment", async () => {
+      const commented = wordmark("#2a211a").replace(
+        "<path",
+        '<!-- <path fill="#f4eee2" d="M0 0h1v1H0z"/> --><path',
+      );
+      const cwd = await repo({
+        "app/globals.css": css("#f4eee2", "#2a211a"),
+        "public/brand/pebble-wordmark.svg": commented,
+        "public/brand/pebble-wordmark-dark.svg": wordmark("#e8e0d0"),
+      });
+      const found = await detectBrand(cwd, { appName: "Pebble" });
+      expect(found.logo).toBe("public/brand/pebble-wordmark.svg");
+    });
+
+    it("leaves a logo with no other version alone, even with a white part", async () => {
+      const tile =
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><rect fill="#b85c38" width="10" height="10"/><path fill="#ffffff" d="M2 2h6v6H2z"/></svg>';
+      const cwd = await repo({
+        "app/globals.css": css("#f4eee2", "#2a211a"),
+        "brand/logo.svg": tile,
+      });
+      expect((await detectBrand(cwd)).logo).toBe("brand/logo.svg");
+    });
+  });
+
   it("gives a found logo as a data URL", async () => {
     const cwd = await repo({ "brand/logo.svg": SVG });
     expect(await logoDataUrl(cwd, "brand/logo.svg")).toBe(

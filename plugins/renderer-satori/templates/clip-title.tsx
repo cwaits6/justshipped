@@ -110,17 +110,22 @@ function fitText(blocks, width, height) {
 
 export default function ClipTitle({ fields, brand, width, height }) {
   const unit = Math.min(width, height) / 1080;
+  // A logo much wider than it is tall is a wordmark: it already spells the app's name.
+  const wordmark = Boolean(brand.logo) && (brand.logoAspect ?? 1) >= 1.6;
   const tall = height > width * 1.2;
   const padding = 96 * unit;
   const inner = width - 2 * padding;
   // The name sits beside the logo, so it is given half the row when there is one.
   const nameWidth = brand.logo ? inner / 2 : inner;
-  const nameRow = Math.max(
-    brand.logo ? 96 * unit : 0,
-    fields.app
-      ? lineCount(measure(fields.app).words, 56 * unit, 0.62, nameWidth) * 56 * unit * 1.35
-      : 0,
-  );
+  // A wordmark stands alone, a little taller, with no name beside it.
+  const nameRow = wordmark
+    ? 112 * unit
+    : Math.max(
+        brand.logo ? 96 * unit : 0,
+        fields.app
+          ? lineCount(measure(fields.app).words, 56 * unit, 0.62, nameWidth) * 56 * unit * 1.35
+          : 0,
+      );
   const fit = fitText(
     [
       {
@@ -163,22 +168,29 @@ export default function ClipTitle({ fields, brand, width, height }) {
           <img
             src={brand.logo}
             alt=""
-            style={{ height: 96 * unit, marginRight: 32 * unit, objectFit: "contain" }}
+            style={{
+              height: (wordmark ? 112 : 96) * unit,
+              maxWidth: width - 192 * unit,
+              marginRight: 32 * unit,
+              objectFit: "contain",
+            }}
           />
         ) : null}
-        <div
-          data-field="app"
-          style={{
-            display: "block",
-            fontSize: 56 * unit,
-            fontWeight: 700,
-            color: brand.colors.accent,
-            fontFamily: brand.fonts.heading,
-            wordBreak: "break-word",
-          }}
-        >
-          {fields.app}
-        </div>
+        {wordmark ? null : (
+          <div
+            data-field="app"
+            style={{
+              display: "block",
+              fontSize: 56 * unit,
+              fontWeight: 700,
+              color: brand.colors.accent,
+              fontFamily: brand.fonts.heading,
+              wordBreak: "break-word",
+            }}
+          >
+            {fields.app}
+          </div>
+        )}
       </div>
       <div
         data-field="title"
