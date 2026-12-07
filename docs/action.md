@@ -1,6 +1,6 @@
 # GitHub Action
 
-The action downloads the Just Shipped executable for the runner, checks it against the release's `SHA256SUMS`, and runs it. Nothing else is installed: no Node, no Bun, no npm.
+The action downloads the Just Shipped executable for the runner, checks it against the checksum committed with the action for that release, and runs it. Nothing else is installed: no Node, no Bun, no npm.
 
 ## Usage
 
@@ -31,7 +31,7 @@ jobs:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }} # optional: without a provider key the run is rules-only
 ```
 
-The snippets here are pinned to the latest release's commit, with its version as a comment; each release updates them. Pin to a commit SHA like this rather than a tag, which can be moved. By default the action installs the executable of the release it is pinned to, so the SHA pins both.
+The snippets here are pinned to the latest release's commit, with its version as a comment; each release updates them. Pin to a commit SHA like this rather than a tag, which can be moved. By default the action installs the executable of the release it is pinned to and accepts only the checksum recorded for it in the pinned commit, so the SHA pins both the action and the executable.
 
 ## Preview and ship
 
@@ -105,7 +105,7 @@ Complete workflows for each release tool are in [`examples/workflows/`](../examp
 | Input | Default | What it does |
 | --- | --- | --- |
 | `args` | `generate` | Arguments passed to `justshipped`. Split on whitespace; no shell expansion or globbing is applied. |
-| `version` | the pinned release | Release to run: `latest` or `1.2.3` (a leading `v` is dropped). Unset, it is the release the action is pinned to. Anything else fails before a download. |
+| `version` | the pinned release | Release to run: `1.2.3` (a leading `v` is dropped) or `latest`. Unset, it is the release the action is pinned to. A release is accepted only if the pinned commit records its checksums: a stable release up to the pinned one, back to the first release that recorded them. A newer release, a pre-release, or `latest` resolving past the pin fails before a download; pin the action to a newer commit instead. |
 | `working-directory` | `.` | Directory to run in. |
 | `github-token` | `${{ github.token }}` | Token given to the run as `GITHUB_TOKEN`. |
 
@@ -141,13 +141,13 @@ Any other platform fails with a message naming the supported set. The runner nee
 
 ## Checksum verification
 
-Every release carries the executables and a `SHA256SUMS` file. The action runs [`action/install.sh`](../action/install.sh), which:
+After each stable release, the release workflow records the SHA-256 of every executable in `action/checksums/<version>.sha256` and pins the snippets in these docs to that commit. The action runs [`action/install.sh`](../action/install.sh), which:
 
-1. resolves the version (unset means the release the action is pinned to; `latest` follows the release redirect, so no API token is needed);
-2. downloads the executable for the runner and `SHA256SUMS` from that release;
-3. computes the SHA-256 of the download and compares it with the line for that file.
+1. resolves the version (unset means the release the action is pinned to; `latest` follows the release redirect, so no API token is needed) and reads the expected checksum for the runner's executable from the file committed with the action. Without one, the step fails before any download;
+2. downloads the executable from that release;
+3. computes its SHA-256 and compares it with the committed checksum. The release's own `SHA256SUMS` is not used.
 
-If the checksums differ, the file has no line in `SHA256SUMS`, or no checksum tool is available, the step fails and nothing is installed or cached. Only a verified executable is saved with `actions/cache`, keyed on version and platform, so later runs skip the download.
+If the checksums differ, the version or platform has no committed checksum, or no checksum tool is available, the step fails and nothing is installed or cached. The executable is saved with `actions/cache`, keyed on version, platform and the expected checksum, so later runs skip the download. A restored executable is checked against the committed checksum again before every run; if it differs, it is deleted and the step fails (delete the cache entry to download it again).
 
 ## Gitea and Forgejo Actions
 
