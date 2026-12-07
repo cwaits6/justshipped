@@ -56,7 +56,8 @@ const PullRequestTargetSettings = z.object({
   bundle_dir: z.string().min(1).default("releases/{version}"),
   /**
    * The commit message and pull request title, one line. Defaults to "docs: release notes for
-   * <app> <version>". The core sets it for the docs pull request (`outputs.docs`).
+   * <app> <version>". The title is set when the pull request is opened; a re-run that finds it
+   * updates the description only. The core sets it for the docs pull request (`outputs.docs`).
    */
   title: z
     .string()

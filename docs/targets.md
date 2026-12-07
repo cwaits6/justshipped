@@ -156,7 +156,7 @@ The default `branch` is also the name of the bundle branch that `justshipped pre
 | `branch` | `justshipped/{version}` | Branch the files are committed to |
 | `copy` | | Bundle file to repository path, `{version}` allowed. Without it the whole bundle is committed |
 | `bundle_dir` | `releases/{version}` | Repository folder for the whole bundle when `copy` is not set |
-| `title` | `docs: release notes for <app> <version>` | The commit message and pull request title, one line |
+| `title` | `docs: release notes for <app> <version>` | The commit message, and the pull request title when the run opens the pull request (a re-run updates the description only), one line |
 | `body` | the changelog and the table | The pull request description |
 | `existing` | from `published.json` | `branch`, `head`: the branch and the commit an earlier run left it at; `pull_request`: its number |
 
