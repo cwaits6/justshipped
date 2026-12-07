@@ -16,12 +16,20 @@ import { TRAILER } from "./ownership";
 const API = "https://api.github.com/repos/example/pebble";
 const HEAD_REF = `${API}/git/ref/heads/justshipped/1.4.0`;
 const PULLS = `${API}/pulls?state=open&head=example%3Ajustshipped%2F1.4.0&base=main`;
-const COMPARE = `${API}/compare/main...3333333333333333333333333333333333333333?per_page=100`;
 const USER = "https://api.github.com/user";
 const HEAD_COMMIT = `${API}/git/commits/3333333333333333333333333333333333333333`;
 const REF_UPDATE = `${API}/git/refs/heads/justshipped/1.4.0`;
 const WRITES = /^(POST|PATCH|PUT|DELETE) /;
 const settings = pullRequestTarget.settings.parse({ host: "github", repo: "example/pebble" });
+const OLD_HEAD = "3333333333333333333333333333333333333333";
+const NEW_HEAD = "4444444444444444444444444444444444444444";
+/** What the earlier run recorded in published.json: the branch and the commit it left it at. */
+const ids = { branch: "justshipped/1.4.0", head: OLD_HEAD, pull_request: "12" };
+const recorded = pullRequestTarget.settings.parse({
+  host: "github",
+  repo: "example/pebble",
+  existing: ids,
+});
 const env = { GITHUB_TOKEN: "pebble-test-token" };
 
 afterEach(cleanBundles);
@@ -99,7 +107,7 @@ describe("GitHub", () => {
     });
     expect(result).toEqual({
       links: [{ label: "Draft pull request", url: "https://github.com/example/pebble/pull/12" }],
-      ids: { pull_request: "12", branch: "justshipped/1.4.0" },
+      ids: { pull_request: "12", branch: "justshipped/1.4.0", head: OLD_HEAD },
     });
     for (const request of host.requests) {
       expect(request.headers.authorization).toBe("Bearer pebble-test-token");
@@ -112,7 +120,6 @@ describe("GitHub", () => {
     recorder({
       [`GET ${API}`]: { body: data.repo },
       [`GET ${HEAD_REF}`]: { body: data.headRef },
-      [`GET ${COMPARE}`]: { body: data.compare },
       [`GET ${USER}`]: { body: data.user },
       [`GET ${HEAD_COMMIT}`]: { body: data.headCommit },
       [`POST ${API}/git/blobs`]: { status: 201, body: data.blob },
@@ -130,7 +137,7 @@ describe("GitHub", () => {
     const host = rerun(data);
     const dir = await changedBundle();
 
-    const result = await pullRequestTarget.publish(testCtx(host.fetch, env).ctx, { dir }, settings);
+    const result = await pullRequestTarget.publish(testCtx(host.fetch, env).ctx, { dir }, recorded);
 
     expect(host.calls()).not.toContain(`POST ${API}/pulls`);
     expect(host.calls()).not.toContain(`POST ${API}/git/refs`);
@@ -148,27 +155,8 @@ describe("GitHub", () => {
     expect(JSON.stringify(updates[0]?.body)).toContain("Faster start.");
     expect(result).toEqual({
       links: [{ label: "Draft pull request", url: "https://github.com/example/pebble/pull/12" }],
-      ids: { pull_request: "12", branch: "justshipped/1.4.0" },
+      ids: { pull_request: "12", branch: "justshipped/1.4.0", head: NEW_HEAD },
     });
-  });
-
-  it("reuses a branch whose commits the token's account made without the trailer", async () => {
-    const data = await fixture("github");
-    const compare = data.compare as { commits: { commit: { message: string } }[] };
-    const untagged = {
-      ...compare,
-      commits: compare.commits.map((commit) => ({
-        ...commit,
-        commit: { message: "docs: release notes for Pebble 1.4.0" },
-      })),
-    };
-    const host = rerun(data, { [`GET ${COMPARE}`]: { body: untagged } });
-    const dir = await changedBundle();
-
-    await pullRequestTarget.publish(testCtx(host.fetch, env).ctx, { dir }, settings);
-
-    expect(host.sent("PATCH", REF_UPDATE)).toHaveLength(1);
-    expect(host.sent("PATCH", `${API}/pulls/12`)).toHaveLength(1);
   });
 
   it("makes no commit when the branch already has the same files", async () => {
@@ -176,7 +164,7 @@ describe("GitHub", () => {
     const host = rerun(data, { [`POST ${API}/git/trees`]: { status: 201, body: data.tree } });
     const dir = await pebbleBundle();
 
-    await pullRequestTarget.publish(testCtx(host.fetch, env).ctx, { dir }, settings);
+    await pullRequestTarget.publish(testCtx(host.fetch, env).ctx, { dir }, recorded);
 
     expect(host.calls().filter((call) => /git\/(commits|refs)/.test(call))).toEqual([
       `GET ${HEAD_COMMIT}`,
@@ -185,32 +173,69 @@ describe("GitHub", () => {
     expect(host.calls()).not.toContain(`POST ${API}/pulls`);
   });
 
-  it("leaves a branch alone that has a commit the target did not make", async () => {
+  it("leaves a branch alone when no head was recorded, even if its commit carries the trailer", async () => {
     const data = await fixture("github");
-    const host = rerun(data, { [`GET ${COMPARE}`]: { body: data.compareForeign } });
+    expect((data.headCommit as { message: string }).message).toContain(TRAILER);
+    const host = rerun(data);
     const { ctx, logs } = testCtx(host.fetch, env);
     const dir = await changedBundle();
 
     const result = await pullRequestTarget.publish(ctx, { dir }, settings);
 
     expect(result).toEqual({ links: [], ids: {} });
-    expect(host.calls().filter((call) => WRITES.test(call))).toEqual([]);
-    expect(host.calls()).not.toContain(`GET ${PULLS}`);
+    expect(host.calls()).toEqual([`GET ${API}`, `GET ${HEAD_REF}`]);
     expect(logs.join("\n")).toMatch(
-      /justshipped\/1\.4\.0 has 1 commit since main that this target did not make/,
+      /justshipped\/1\.4\.0 already exists and this target has no record of the commit it left there/,
     );
   });
 
-  it("leaves a branch alone when the host cannot list all its commits", async () => {
+  it("leaves a branch alone that no longer points at the recorded head", async () => {
     const data = await fixture("github");
-    const partial = { ...(data.compare as object), total_commits: 300 };
-    const host = rerun(data, { [`GET ${COMPARE}`]: { body: partial } });
+    const host = rerun(data, { [`GET ${HEAD_REF}`]: { body: data.pushedRef } });
     const { ctx, logs } = testCtx(host.fetch, env);
     const dir = await changedBundle();
 
-    expect(await pullRequestTarget.publish(ctx, { dir }, settings)).toEqual({ links: [], ids: {} });
+    const result = await pullRequestTarget.publish(ctx, { dir }, recorded);
+
+    // What the earlier run recorded is kept, and nothing is sent.
+    expect(result).toEqual({ links: [], ids });
+    expect(host.calls()).toEqual([`GET ${API}`, `GET ${HEAD_REF}`]);
+    expect(logs.join("\n")).toMatch(/no longer points at the commit this target recorded/);
+  });
+
+  it("does not take a head recorded for another branch", async () => {
+    const data = await fixture("github");
+    const host = rerun(data);
+    const other = pullRequestTarget.settings.parse({
+      host: "github",
+      repo: "example/pebble",
+      existing: { ...ids, branch: "justshipped/1.3.0" },
+    });
+
+    await pullRequestTarget.publish(
+      testCtx(host.fetch, env).ctx,
+      { dir: await changedBundle() },
+      other,
+    );
+
     expect(host.calls().filter((call) => WRITES.test(call))).toEqual([]);
-    expect(logs.join("\n")).toMatch(/could not all be listed/);
+  });
+
+  it("records the head it committed even when opening the pull request fails", async () => {
+    const data = await fixture("github");
+    const host = rerun(data, {
+      [`GET ${PULLS}`]: { body: [] },
+      [`POST ${API}/pulls`]: { status: 422, body: { message: "Validation Failed" } },
+    });
+    const dir = await changedBundle();
+
+    const failed = pullRequestTarget.publish(testCtx(host.fetch, env).ctx, { dir }, recorded);
+
+    await expect(failed).rejects.toMatchObject({
+      name: "PartlyPublishedError",
+      made: { links: [], ids: { branch: "justshipped/1.4.0", head: NEW_HEAD } },
+    });
+    expect(host.sent("PATCH", REF_UPDATE)).toHaveLength(1);
   });
 
   const pull = (data: Record<string, unknown>, changes: Record<string, unknown>) => ({
@@ -237,9 +262,9 @@ describe("GitHub", () => {
     const { ctx, logs } = testCtx(host.fetch, env);
     const dir = await changedBundle();
 
-    const result = await pullRequestTarget.publish(ctx, { dir }, settings);
+    const result = await pullRequestTarget.publish(ctx, { dir }, recorded);
 
-    expect(result).toEqual({ links: [], ids: {} });
+    expect(result).toEqual({ links: [], ids });
     expect(host.calls().filter((call) => WRITES.test(call))).toEqual([]);
     expect(logs.join("\n")).toMatch(/not a draft this target opened/);
   });
@@ -261,7 +286,7 @@ describe("GitHub", () => {
     await pullRequestTarget.publish(
       testCtx(host.fetch, env).ctx,
       { dir: await changedBundle() },
-      settings,
+      recorded,
     );
 
     expect(host.calls()).not.toContain(`PATCH ${API}/pulls/12`);
@@ -281,7 +306,7 @@ describe("GitHub", () => {
     const result = await pullRequestTarget.publish(
       testCtx(host.fetch, env).ctx,
       { dir: await changedBundle() },
-      settings,
+      recorded,
     );
 
     expect(host.sent("PATCH", REF_UPDATE)).toHaveLength(1);
@@ -301,9 +326,9 @@ describe("GitHub", () => {
     });
     const { ctx, logs } = testCtx(host.fetch, env);
 
-    const result = await pullRequestTarget.publish(ctx, { dir: await pebbleBundle() }, settings);
+    const result = await pullRequestTarget.publish(ctx, { dir: await pebbleBundle() }, recorded);
 
-    expect(result).toEqual({ links: [], ids: {} });
+    expect(result).toEqual({ links: [], ids: { branch: "justshipped/1.4.0", head: OLD_HEAD } });
     expect(host.calls().filter((call) => /\/commits\//.test(call) && !/git\//.test(call))).toEqual(
       [],
     );
@@ -350,9 +375,9 @@ describe("GitHub", () => {
     });
     const { ctx, logs } = testCtx(host.fetch, env);
 
-    const result = await pullRequestTarget.publish(ctx, { dir: await changedBundle() }, settings);
+    const result = await pullRequestTarget.publish(ctx, { dir: await changedBundle() }, recorded);
 
-    expect(result).toEqual({ links: [], ids: {} });
+    expect(result).toEqual({ links: [], ids });
     // The commit is checked before any ref points at it, and then left unreferenced.
     expect(host.calls()).toContain(`GET ${API}/commits/4444444444444444444444444444444444444444`);
     expect(host.sent("PATCH", REF_UPDATE)).toEqual([]);

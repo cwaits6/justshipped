@@ -6,7 +6,8 @@
   "branch": {
     "name": "justshipped/1.4.0",
     "commit": {
-      "id": "3333333333333333333333333333333333333333"
+      "id": "3333333333333333333333333333333333333333",
+      "message": "docs: release notes for Pebble 1.4.0\n\nJustshipped-Target: pull-request"
     }
   },
   "missing": {
@@ -58,43 +59,6 @@
     "login": "pebble-bot",
     "email": "pebble-bot@pebble.example.com"
   },
-  "compare": {
-    "total_commits": 1,
-    "commits": [
-      {
-        "sha": "3333333333333333333333333333333333333333",
-        "commit": {
-          "message": "docs: release notes for Pebble 1.4.0\n\nJustshipped-Target: pull-request"
-        },
-        "author": {
-          "login": "pebble-bot"
-        }
-      }
-    ]
-  },
-  "compareForeign": {
-    "total_commits": 2,
-    "commits": [
-      {
-        "sha": "5555555555555555555555555555555555555555",
-        "commit": {
-          "message": "Update build script"
-        },
-        "author": {
-          "login": "someone-else"
-        }
-      },
-      {
-        "sha": "3333333333333333333333333333333333333333",
-        "commit": {
-          "message": "docs: release notes for Pebble 1.4.0\n\nJustshipped-Target: pull-request"
-        },
-        "author": {
-          "login": "pebble-bot"
-        }
-      }
-    ]
-  },
   "commitAuthor": {
     "url": "https://git.pebble.example.com/api/v1/repos/example/pebble/git/commits/4444444444444444444444444444444444444444",
     "sha": "4444444444444444444444444444444444444444",
@@ -104,6 +68,13 @@
     "author": {
       "id": 7,
       "login": "pebble-bot"
+    }
+  },
+  "pushedBranch": {
+    "name": "justshipped/1.4.0",
+    "commit": {
+      "id": "5555555555555555555555555555555555555555",
+      "message": "Update build script"
     }
   }
 }

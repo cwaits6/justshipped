@@ -30,15 +30,6 @@ const Pull = z.object({
     })
     .optional(),
 });
-const Compare = z.object({
-  total_commits: z.number().int().nonnegative(),
-  commits: z.array(
-    z.object({
-      commit: z.object({ message: z.string() }),
-      author: User.nullish(),
-    }),
-  ),
-});
 const CommitAuthor = z.object({ author: User.nullish() });
 
 export function githubAdapter(client: Client, repo: string): HostAdapter {
@@ -70,21 +61,6 @@ export function githubAdapter(client: Client, repo: string): HostAdapter {
     },
 
     branchHead: headOf,
-
-    async commitsSince(_branch, head, base) {
-      const compare = Compare.parse(
-        await request(
-          client,
-          "GET",
-          `${root}/compare/${encodePath(base)}...${encodeURIComponent(head)}?per_page=100`,
-        ),
-      );
-      if (compare.commits.length < compare.total_commits) return undefined;
-      return compare.commits.map((commit) => ({
-        message: commit.commit.message,
-        author: commit.author ? [commit.author.login] : [],
-      }));
-    },
 
     // The commit is made with the git data API before any ref points at it.
     checksBeforeMoving: true,

@@ -4,7 +4,9 @@ import {
   type Ctx,
   defineTargetPlugin,
   EnvVarName,
+  PartlyPublishedError,
   ReleaseBundle,
+  type TargetResult,
 } from "@justshipped/sdk";
 import { z } from "zod";
 import { releaseTitle, renderBody } from "./body";
@@ -12,7 +14,7 @@ import { branchName, bundleFiles, readBundleFile, safeVersion } from "./files";
 import { giteaAdapter } from "./hosts/gitea";
 import { githubAdapter } from "./hosts/github";
 import { gitlabAdapter } from "./hosts/gitlab";
-import { isOwnCommit, isOwnPull } from "./hosts/ownership";
+import { isOwnPull } from "./hosts/ownership";
 import type { Client, HostAdapter, OpenPull, PullRef, RepoFile } from "./hosts/types";
 
 const PullRequestTargetSettings = z.object({
@@ -52,6 +54,18 @@ const PullRequestTargetSettings = z.object({
   copy: z.record(z.string(), z.string()).optional(),
   /** Repository folder the whole bundle goes under when `copy` is absent. */
   bundle_dir: z.string().min(1).default("releases/{version}"),
+  /**
+   * What an earlier run made, from `published.json`: the branch, the commit it left that branch
+   * at (`head`), and the pull request. An existing branch is reused only when it still points at
+   * `head`.
+   */
+  existing: z
+    .object({
+      branch: z.string().min(1).optional(),
+      head: z.string().min(1).optional(),
+      pull_request: z.string().min(1).optional(),
+    })
+    .default({}),
 });
 type Settings = z.infer<typeof PullRequestTargetSettings>;
 
@@ -75,9 +89,9 @@ interface Prepared {
 /**
  * Commits a release bundle to a branch through the host's API and opens a draft pull request
  * with the changelog and the classification table. A re-run updates the same branch and
- * description, but only when every commit on the branch since the base is the target's own and
- * the open pull request is a draft the token's account opened. There is no setting that opens
- * anything but a draft.
+ * description, but only when the branch still points at the commit the target recorded after
+ * its last run and the open pull request is a draft the token's account opened. There is no
+ * setting that opens anything but a draft.
  */
 export const pullRequestTarget = defineTargetPlugin({
   id: "pull-request",
@@ -93,7 +107,7 @@ export const pullRequestTarget = defineTargetPlugin({
     return {
       summary: `Draft pull request on ${label} ${settings.repo}: ${prepared.branch} into ${into}`,
       actions: [
-        `Commit ${prepared.files.length} files to ${prepared.branch}, creating it from ${into} if it is missing; a branch with commits the target did not make is left alone`,
+        `Commit ${prepared.files.length} files to ${prepared.branch}, creating it from ${into} if it is missing; an existing branch is used only when it still points at the commit this target recorded`,
         ...prepared.files.map((file) => `Write ${file.path}`),
         "Open a draft pull request, or update the description of the draft it opened earlier",
       ],
@@ -107,6 +121,8 @@ export const pullRequestTarget = defineTargetPlugin({
       throw new Error(`branch and base are both ${JSON.stringify(prepared.base)}`);
     }
     const host = adapterFor(ctx, settings, prepared);
+    // Refusals keep what an earlier run recorded, so a later run can still reuse it.
+    const kept: TargetResult = { links: [], ids: recordedIds(settings.existing) };
     // The default branch is always looked up, so a branch setting that names it is refused
     // even when the pull request targets another base.
     const defaultBranch = branchName(await host.defaultBranch());
@@ -129,21 +145,13 @@ export const pullRequestTarget = defineTargetPlugin({
     // The account the host attributes the commit `check` accepted to.
     let vouched: string[] | undefined;
     if (existing !== undefined) {
-      const commits = await host.commitsSince(prepared.branch, existing, base);
-      if (commits === undefined) {
-        ctx.logger.warn(
-          `${prepared.branch} already exists and its commits could not all be listed, so it is left alone. Delete the branch, or set another branch, and run again.`,
-        );
-        return { links: [], ids: {} };
+      // Only the commit this target recorded after its last run is proof the branch is its own:
+      // a commit's message and author can be written by anyone who can push.
+      if (!isRecordedHead(settings.existing, prepared.branch, existing)) {
+        ctx.logger.warn(notRecordedWarning(prepared.branch, settings.existing.head));
+        return kept;
       }
       const own = await who();
-      const foreign = commits.filter((commit) => !isOwnCommit(commit, own)).length;
-      if (foreign > 0) {
-        ctx.logger.warn(
-          `${prepared.branch} has ${foreign} ${foreign === 1 ? "commit" : "commits"} since ${base} that this target did not make, so it is left alone. Delete the branch, or set another branch, and run again.`,
-        );
-        return { links: [], ids: {} };
-      }
       // Checked before the branch moves, so a pull request a person marked ready, or one another
       // account opened, does not get a new commit under review.
       open = await host.findOpen(prepared.branch, base);
@@ -151,17 +159,17 @@ export const pullRequestTarget = defineTargetPlugin({
       if (candidates.length > 0 && own.length > 0) {
         if (!candidates.some((candidate) => isOwnPull(candidate, own, [existing]))) {
           ctx.logger.warn(notOwnWarning(prepared.branch));
-          return { links: [], ids: {} };
+          return kept;
         }
       } else if (candidates.length > 0) {
         // The host will not name the token's account. Only a commit this run makes is sure to be
-        // the token's (an older head may have been pushed by anyone who copied the trailer), so
-        // the account the host attributes it to stands in, checked before the branch moves. A
-        // host that moves the branch as it commits cannot be checked first, so nothing is sent.
+        // the token's, so the account the host attributes it to stands in, checked before the
+        // branch moves. A host that moves the branch as it commits cannot be checked first, so
+        // nothing is sent.
         const authorOf = host.authorOf?.bind(host);
         if (authorOf === undefined || host.checksBeforeMoving !== true) {
           ctx.logger.warn(unknownAccountWarning(prepared.branch));
-          return { links: [], ids: {} };
+          return kept;
         }
         check = async (sha) => {
           const author = await authorOf(sha);
@@ -182,13 +190,13 @@ export const pullRequestTarget = defineTargetPlugin({
     );
     if (result.stopped === true) {
       ctx.logger.warn(notOwnWarning(prepared.branch));
-      return { links: [], ids: {} };
+      return kept;
     }
     if (!result.exists) {
       ctx.logger.info(
         `Nothing to commit: ${base} already has these files. No pull request opened.`,
       );
-      return { links: [], ids: {} };
+      return kept;
     }
     ctx.logger.debug(
       result.committed
@@ -196,48 +204,86 @@ export const pullRequestTarget = defineTargetPlugin({
         : `${prepared.branch} already has these files.`,
     );
 
-    open ??= await host.findOpen(prepared.branch, base);
-    let pull: PullRef;
-    if (open.length === 0) {
-      pull = await host.create(prepared.branch, base, prepared.title, prepared.body);
-    } else {
-      let own = vouched ?? (await who());
-      if (
-        own.length === 0 &&
-        existing === undefined &&
-        result.committed &&
-        result.head !== undefined &&
-        host.authorOf !== undefined
-      ) {
-        // The branch was just created with this run's commit alone, so the account the host
-        // attributes that commit to stands in for the token's.
-        const author = await host.authorOf(result.head);
-        own = author === undefined ? [] : [author];
+    // The branch is at `result.head` now. That head is recorded however the rest goes, so the
+    // next run can reuse the branch.
+    const made: Record<string, string> = { branch: prepared.branch };
+    if (result.head !== undefined) made.head = result.head;
+    const head = result.head;
+    const committed = result.committed;
+    const finish = async (): Promise<TargetResult> => {
+      open ??= await host.findOpen(prepared.branch, base);
+      let pull: PullRef;
+      if (open.length === 0) {
+        pull = await host.create(prepared.branch, base, prepared.title, prepared.body);
+      } else {
+        let own = vouched ?? (await who());
+        if (
+          own.length === 0 &&
+          existing === undefined &&
+          committed &&
+          head !== undefined &&
+          host.authorOf !== undefined
+        ) {
+          // The branch was just created with this run's commit alone, so the account the host
+          // attributes that commit to stands in for the token's.
+          const author = await host.authorOf(head);
+          own = author === undefined ? [] : [author];
+        }
+        const heads = [head, existing];
+        const adopted = open.find((candidate) => isOwnPull(candidate, own, heads));
+        if (adopted === undefined && own.length === 0) {
+          ctx.logger.warn(unknownAccountWarning(prepared.branch));
+          return { links: [], ids: made };
+        }
+        if (adopted === undefined) {
+          ctx.logger.warn(
+            `A pull request from ${prepared.branch} is already open that is not a draft this target opened, so it was not updated and no other was opened. Close it and run again.`,
+          );
+          return { links: [], ids: made };
+        }
+        await host.updateBody(adopted, prepared.body);
+        pull = adopted;
       }
-      const heads = [result.head, existing];
-      const adopted = open.find((candidate) => isOwnPull(candidate, own, heads));
-      if (adopted === undefined && own.length === 0) {
-        ctx.logger.warn(unknownAccountWarning(prepared.branch));
-        return { links: [], ids: {} };
+      if (!pull.draft) {
+        ctx.logger.warn(`The host reports the pull request at ${pull.url} as not a draft.`);
       }
-      if (adopted === undefined) {
-        ctx.logger.warn(
-          `A pull request from ${prepared.branch} is already open that is not a draft this target opened, so it was not updated and no other was opened. Close it and run again.`,
-        );
-        return { links: [], ids: {} };
-      }
-      await host.updateBody(adopted, prepared.body);
-      pull = adopted;
-    }
-    if (!pull.draft) {
-      ctx.logger.warn(`The host reports the pull request at ${pull.url} as not a draft.`);
-    }
-    return {
-      links: [{ label: pull.draft ? "Draft pull request" : "Pull request", url: pull.url }],
-      ids: { pull_request: pull.id, branch: prepared.branch },
+      return {
+        links: [{ label: pull.draft ? "Draft pull request" : "Pull request", url: pull.url }],
+        ids: { ...made, pull_request: pull.id },
+      };
     };
+    try {
+      return await finish();
+    } catch (error) {
+      throw new PartlyPublishedError(
+        error instanceof Error ? error.message : String(error),
+        { links: [], ids: made },
+        { cause: error },
+      );
+    }
   },
 });
+
+/** Whether `head`, the branch's head now, is the commit the target recorded for `branch`. */
+function isRecordedHead(recorded: Settings["existing"], branch: string, head: string): boolean {
+  if (recorded.head === undefined) return false;
+  if (recorded.branch !== undefined && recorded.branch !== branch) return false;
+  return recorded.head.toLowerCase() === head.toLowerCase();
+}
+
+function recordedIds(recorded: Settings["existing"]): Record<string, string> {
+  return Object.fromEntries(
+    Object.entries(recorded).filter((entry): entry is [string, string] => entry[1] !== undefined),
+  );
+}
+
+function notRecordedWarning(branch: string, recorded: string | undefined): string {
+  const why =
+    recorded === undefined
+      ? "this target has no record of the commit it left there"
+      : "it no longer points at the commit this target recorded";
+  return `${branch} already exists and ${why}, so it is left alone and no pull request was opened or updated. Delete the branch, or set another branch, and run again.`;
+}
 
 function notOwnWarning(branch: string): string {
   return `A pull request from ${branch} is already open that is not a draft this target opened, so neither it nor the branch was updated and no other was opened. Close it and run again.`;

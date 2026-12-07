@@ -1,17 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-import type { BranchCommit, OpenPull } from "./types";
+import type { OpenPull } from "./types";
 
-/** Ends every commit the target makes, so a re-run can tell its own commits from anyone else's. */
+/**
+ * Ends every commit the target makes, so a person reading the branch can tell where it came
+ * from. Anyone who can push can write it too, so it is never taken as proof of anything.
+ */
 export const TRAILER = "Justshipped-Target: pull-request";
 
 export function withTrailer(message: string): string {
   return `${message}\n\n${TRAILER}`;
-}
-
-function hasTrailer(message: string): boolean {
-  const paragraphs = message.trimEnd().split(/\r?\n\s*\r?\n/);
-  const last = paragraphs.at(-1) ?? "";
-  return last.split(/\r?\n/).some((line) => line.trim() === TRAILER);
 }
 
 function isOneOf(identity: readonly string[], name: string | undefined): boolean {
@@ -20,15 +17,10 @@ function isOneOf(identity: readonly string[], name: string | undefined): boolean
   return identity.some((own) => own !== "" && own.toLowerCase() === wanted);
 }
 
-/** A commit the target made: it carries the trailer, or the token's account wrote it. */
-export function isOwnCommit(commit: BranchCommit, identity: readonly string[]): boolean {
-  return hasTrailer(commit.message) || commit.author.some((name) => isOneOf(identity, name));
-}
-
 /**
  * A pull request the target may update: a draft, opened by the token's account, whose head is
  * one of `heads` (the commit just made, or the head before it, which the host may still report
- * while it catches up; both hold only the target's own commits).
+ * while it catches up; the head the target recorded).
  */
 export function isOwnPull(
   pull: OpenPull,
