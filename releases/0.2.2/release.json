@@ -10,7 +10,7 @@
     "from": "0.2.1",
     "to": "ce99119cb5e895172a90253973ed894f25abf6a7"
   },
-  "generatedAt": "2026-12-07T18:32:22.075Z",
+  "generatedAt": "2026-12-07T18:33:13.476Z",
   "generator": {
     "name": "justshipped",
     "version": "0.2.2"
@@ -20,8 +20,8 @@
     "classify": "claude-haiku-5-5",
     "write": "claude-sonnet-5-5",
     "tokens": {
-      "input": 13178,
-      "output": 1649
+      "input": 13169,
+      "output": 1574
     }
   },
   "changes": [
@@ -157,7 +157,7 @@
         "kind": "fixed",
         "importance": 3,
         "decidedBy": "ai",
-        "reason": "The slow zoom on title cards no longer shakes, because the zoom now moves the picture in fractions of a pixel in one direction.",
+        "reason": "Slow zoom on title cards no longer shakes, because the zoom now moves by fractions of a pixel in one direction.",
         "security": false,
         "embargoed": false,
         "excluded": false
@@ -205,7 +205,7 @@
         "kind": "fixed",
         "importance": 3,
         "decidedBy": "ai",
-        "reason": "Brand logos now pick the version that shows on the background, and wide wordmarks keep their proportions instead of being squeezed into a square.",
+        "reason": "Wide wordmark logos now keep their shape and drop the typed app name beside them, and the logo version that suits the background is picked.",
         "security": false,
         "embargoed": false,
         "excluded": false
@@ -304,8 +304,8 @@
   "items": [
     {
       "id": "item:pr:github:197",
-      "title": "Smooth zoom on video title cards",
-      "summary": "The slow zoom on a clip's title card no longer shakes. The picture now moves by fractions of a pixel in one direction, so the text stays steady between frames.",
+      "title": "Smooth zoom on title cards",
+      "summary": "The slow zoom on a clip's title card no longer shakes. The picture now moves by fractions of a pixel in one steady direction, so text stops jumping between frames.",
       "kind": "fixed",
       "importance": 3,
       "audience": "public",
@@ -315,8 +315,8 @@
     },
     {
       "id": "item:pr:github:173",
-      "title": "Wordmark logos keep their shape and match the background",
-      "summary": "A wide wordmark logo now draws at its own width, and the typed app name no longer shows beside it. When a logo has light and dark versions, detection picks the one that shows on the background it finds for your brand.",
+      "title": "Wordmark logos keep their width and fit the background",
+      "summary": "Wide wordmark logos now draw at their own width, and the typed app name is left out beside them. When a logo has light and dark versions, detection picks the one that shows on the background it found.",
       "kind": "fixed",
       "importance": 3,
       "audience": "public",
@@ -335,26 +335,26 @@
     "images": []
   },
   "fileHashes": {
-    "changelog.md": "a84b2f1cdaa886d6909db9f97d6f9b9884e714d3ed37757340a6e7068d855c7c"
+    "changelog.md": "ef8678f1063397ffe3433258b0ad2bb42f30209400f2e121288393feb41e33ea"
   },
   "overrides": [],
   "claims": [
     {
       "file": "changelog.md",
       "start": 71,
-      "end": 103,
+      "end": 97,
       "status": "supported",
       "reason": "",
       "changeIds": [
         "pr:github:197"
       ],
-      "text": "Smooth zoom on video title cards",
+      "text": "Smooth zoom on title cards",
       "by": "model"
     },
     {
       "file": "changelog.md",
-      "start": 107,
-      "end": 161,
+      "start": 101,
+      "end": 155,
       "status": "supported",
       "reason": "",
       "changeIds": [
@@ -365,50 +365,50 @@
     },
     {
       "file": "changelog.md",
-      "start": 162,
-      "end": 266,
+      "start": 156,
+      "end": 264,
       "status": "supported",
       "reason": "",
       "changeIds": [
         "pr:github:197"
       ],
-      "text": "The picture now moves by fractions of a pixel in one direction, so the text stays steady between frames.",
+      "text": "The picture now moves by fractions of a pixel in one steady direction, so text stops jumping between frames.",
       "by": "model"
     },
     {
       "file": "changelog.md",
-      "start": 269,
-      "end": 325,
+      "start": 267,
+      "end": 321,
       "status": "supported",
       "reason": "",
       "changeIds": [
         "pr:github:173"
       ],
-      "text": "Wordmark logos keep their shape and match the background",
+      "text": "Wordmark logos keep their width and fit the background",
       "by": "model"
     },
     {
       "file": "changelog.md",
-      "start": 329,
-      "end": 427,
+      "start": 325,
+      "end": 421,
       "status": "supported",
       "reason": "",
       "changeIds": [
         "pr:github:173"
       ],
-      "text": "A wide wordmark logo now draws at its own width, and the typed app name no longer shows beside it.",
+      "text": "Wide wordmark logos now draw at their own width, and the typed app name is left out beside them.",
       "by": "model"
     },
     {
       "file": "changelog.md",
-      "start": 428,
-      "end": 546,
+      "start": 422,
+      "end": 525,
       "status": "supported",
       "reason": "",
       "changeIds": [
         "pr:github:173"
       ],
-      "text": "When a logo has light and dark versions, detection picks the one that shows on the background it finds for your brand.",
+      "text": "When a logo has light and dark versions, detection picks the one that shows on the background it found.",
       "by": "model"
     }
   ]

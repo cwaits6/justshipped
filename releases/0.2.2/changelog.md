@@ -6,9 +6,9 @@ date: 2026-12-07
 
 ## Fixed
 
-- Smooth zoom on video title cards
+- Smooth zoom on title cards
 
-  The slow zoom on a clip's title card no longer shakes. The picture now moves by fractions of a pixel in one direction, so the text stays steady between frames.
-- Wordmark logos keep their shape and match the background
+  The slow zoom on a clip's title card no longer shakes. The picture now moves by fractions of a pixel in one steady direction, so text stops jumping between frames.
+- Wordmark logos keep their width and fit the background
 
-  A wide wordmark logo now draws at its own width, and the typed app name no longer shows beside it. When a logo has light and dark versions, detection picks the one that shows on the background it finds for your brand.
+  Wide wordmark logos now draw at their own width, and the typed app name is left out beside them. When a logo has light and dark versions, detection picks the one that shows on the background it found.
