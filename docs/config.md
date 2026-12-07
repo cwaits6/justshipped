@@ -172,6 +172,7 @@ How versions and ranges are found.
 | `release` | object | | |
 | `release.tag_pattern` | string | | |
 | `release.paths` | list of string | `[]` | |
+| `release.docs_paths` | list of string | `[]` | not empty |
 | `release.version_source` | string | | `tag`, `package_json`, `build_number`, `date` |
 | `release.tool` | string | | `release-please`, `changesets`, `semantic-release`, `none` |
 | `release.prerelease` | object | | |
@@ -188,6 +189,7 @@ How versions and ranges are found.
 - `version_source` says where the version comes from when the end of the range has no release tag: `package_json` reads `version` from `package.json`, `date` formats the commit date, and `build_number` treats tags as build numbers.
 - `tool` is the release tool that opens your release pull request. Inferred when unset.
 - `prerelease.social` and `prerelease.store` turn those outputs on for pre-release versions, which skip them by default.
+- `docs_paths` lists globs of code paths whose changes may need a docs update, such as `app/settings/**`. Docs updates search the docs for their folder and file names when an item's changes touch one. See [Docs updates](outputs.md#docs-updates).
 - `untagged` is for continuous deployment with no tags. `mode: marker` starts each release where the last run ended, kept in the git ref `marker_ref` (`{app}` is replaced by the app name); `bundle` starts after the newest bundle on disk; `explicit` requires `--from`. `version_format` builds the version from the commit date.
 
 See [Release flow](release-flow.md).
@@ -372,6 +374,11 @@ Which files a bundle holds. See [Outputs](outputs.md) for each file.
 | `outputs.versions.developer` | object | | |
 | `outputs.versions.developer.enabled` | boolean | `false` | |
 | `outputs.learn_from_engagement` | boolean | `false` | |
+| `outputs.docs` | object | | |
+| `outputs.docs.enabled` | boolean | `false` | |
+| `outputs.docs.paths` | list of string | `["docs"]` | not empty; at least 1 |
+| `outputs.docs.target` | string | | not empty |
+| `outputs.docs.max_pages` | integer | `10` | 1 to 50 |
 <!-- generated:outputs:end -->
 
 - `bundle_dir` is the folder bundles are written under, one sub-folder per version.
@@ -391,6 +398,7 @@ The studio's **Settings → What to make** turns each of these on and off: every
 - `credits` says where contributors are thanked.
 - `screenshots` names an optional screenshot renderer plugin, which needs a browser. Nothing else depends on it.
 - `versions.support.enabled` writes `internal/support.md`, notes for support and sales that no public target is ever sent; `versions.developer.enabled` writes `developer.md`, notes for developers. Both are off by default and written in the first language only. See [Versions for each audience](outputs.md#versions-for-each-audience).
+- `docs` (off by default) drafts edits to the pages of your own docs that the release affects, as one draft pull request: `paths` is the docs folder (Markdown and MDX, default `docs`), `target` the id of the `pull-request` target that opens it (required when on), `max_pages` the most pages edited in one run. Needs a model. See [Docs updates](outputs.md#docs-updates).
 - `learn_from_engagement` (off by default) gives the writing and art-direction model a short summary of how earlier releases' posts did, from their `engagement.json` (see "How the posts did" in [Targets](targets.md)): averages of views, likes, shares, replies and clicks per channel, per image template, and for shorter against longer posts, from the 10 newest other bundles that have numbers. It is built from numbers, channel names and template ids only, the model is told never to quote it, and with it off no engagement number reaches a prompt.
 
 ## `targets`

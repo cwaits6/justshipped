@@ -191,6 +191,28 @@ export const ReleaseOutputs = z.object({
   versions: z
     .object({ support: OutputFile.optional(), developer: OutputFile.optional() })
     .optional(),
+  /**
+   * Docs updates (`outputs.docs`), first language only: each edited page of the app's own
+   * docs, written whole under `docs-updates/`, with the items it came from.
+   */
+  docs: z
+    .object({
+      pages: z
+        .array(
+          z.object({
+            /** The page's path in the repository, from the docs folder listing. */
+            path: z.string().min(1),
+            /** The edited page in the bundle: `docs-updates/<path>`. */
+            file: z.string().min(1),
+            /** The items the edit came from. */
+            itemIds: z.array(z.string()).min(1),
+            /** sha256 of the page the edit was made from. */
+            base: z.string().regex(/^[0-9a-f]{64}$/),
+          }),
+        )
+        .min(1),
+    })
+    .optional(),
 });
 
 /**

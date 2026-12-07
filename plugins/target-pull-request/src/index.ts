@@ -55,6 +55,21 @@ const PullRequestTargetSettings = z.object({
   /** Repository folder the whole bundle goes under when `copy` is absent. */
   bundle_dir: z.string().min(1).default("releases/{version}"),
   /**
+   * The commit message and pull request title, one line. Defaults to "docs: release notes for
+   * <app> <version>". The core sets it for the docs pull request (`outputs.docs`).
+   */
+  title: z
+    .string()
+    .min(1)
+    .max(200)
+    .refine((value) => !/[\r\n]/.test(value), { message: "title must be one line" })
+    .optional(),
+  /**
+   * The pull request description. Defaults to the changelog and the classification table. The
+   * core sets it for the docs pull request (`outputs.docs`).
+   */
+  body: z.string().min(1).max(60_000).optional(),
+  /**
    * What an earlier run made, from `published.json`: the branch, the commit it left that branch
    * at (`head`), and the pull request. An existing branch is reused only when it still points at
    * `head`.
@@ -309,8 +324,8 @@ async function prepare(handle: BundleHandle, settings: Settings): Promise<Prepar
     branch: branchName(settings.branch.replaceAll("{version}", version)),
     base: settings.base === undefined ? undefined : branchName(settings.base),
     files: await bundleFiles(handle.dir, bundle.version, settings),
-    title: releaseTitle(bundle),
-    body: renderBody(bundle, changelog),
+    title: settings.title ?? releaseTitle(bundle),
+    body: settings.body ?? renderBody(bundle, changelog),
     apiUrl,
     tokenEnv: settings.token_env ?? HOSTS[settings.host].tokenEnv,
   };

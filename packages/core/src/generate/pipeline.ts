@@ -44,6 +44,7 @@ import {
   ticketKeyCollisions,
 } from "../collect";
 import { ConfigError, loadConfig } from "../config";
+import { type DocsEdit, listDocsPages, pagesForItems, proposeDocsEdits } from "../docs";
 import { createGitRunner, type GitRunner } from "../flow";
 import { retryingFetch } from "../http/retry";
 import { collectCredits, renderCredits } from "../outputs/credits";
@@ -506,6 +507,38 @@ export async function generate(options: GenerateOptions): Promise<GenerateResult
   Object.assign(files, versionFiles.files);
   kept.push(...versionFiles.kept);
 
+  // Docs updates: a prose edit to each docs page the public items affect, first language only,
+  // proposed by the write model and kept only when it applies cleanly and changes prose alone.
+  // None without a model, and none for a pre-release.
+  const docsEdits: DocsEdit[] = [];
+  const docsSession =
+    config.outputs.docs.enabled && !range.prerelease && model !== undefined
+      ? liveSession()
+      : undefined;
+  if (docsSession !== undefined && model !== undefined) {
+    const listed = await listDocsPages(cwd, config.outputs.docs.paths, {
+      exclude: config.model.exclude_paths,
+    });
+    for (const warning of listed.warnings) options.warn(warning);
+    const proposed = await proposeDocsEdits({
+      pages: pagesForItems(written.shownItems, changes, listed.pages, {
+        docsPaths: config.release.docs_paths,
+        maxPages: config.outputs.docs.max_pages,
+      }),
+      items: written.shownItems,
+      changes,
+      session: () => liveSession(),
+      model: model.write,
+    });
+    for (const warning of proposed.warnings) options.warn(warning);
+    docsEdits.push(...proposed.edits);
+  }
+  const docsTexts = Object.fromEntries(docsEdits.map((edit) => [edit.file, edit.text]));
+  Object.assign(generated, docsTexts);
+  const docsFiles = applyTextOverrides(dir, docsTexts, overrides);
+  Object.assign(files, docsFiles.files);
+  kept.push(...docsFiles.kept);
+
   const firstLanguage = config.outputs.languages[0] ?? "en";
   const storeLocales = config.outputs.store.locales ?? {};
   const localesOf = (language: string) =>
@@ -599,6 +632,18 @@ export async function generate(options: GenerateOptions): Promise<GenerateResult
     }),
     // Clips are made in the first language only.
     ...(clips.clips.length > 0 ? { video: clips.clips } : {}),
+    ...(docsEdits.length > 0
+      ? {
+          docs: {
+            pages: docsEdits.map(({ path, file, itemIds, base }) => ({
+              path,
+              file,
+              itemIds,
+              base,
+            })),
+          },
+        }
+      : {}),
   };
   // Claims: each sentence of the first language's text, as it will be written, checked
   // against the changes it was written from. The rules always; the model when one is left.
@@ -882,7 +927,10 @@ function outputsOf(
   return outputs;
 }
 
-/** Classify and group run on the classify model, write and rewrite on the write model. */
+/**
+ * Classify, group and claims run on the classify model; write, rewrite, art and docs on the
+ * write model.
+ */
 function costOf(
   model: { provider: string; classify: string; write: string },
   byStage: Record<Stage, Usage>,
@@ -894,7 +942,7 @@ function costOf(
   let total = 0;
   for (const [id, usage] of [
     [model.classify, sum(sum(byStage.classify, byStage.group), byStage.claims)],
-    [model.write, sum(sum(byStage.write, byStage.rewrite), byStage.art)],
+    [model.write, sum(sum(sum(byStage.write, byStage.rewrite), byStage.art), byStage.docs)],
   ] as const) {
     if (usage.input + usage.output === 0) continue;
     const cost = estimateCost(model.provider, id, usage);

@@ -156,6 +156,8 @@ The default `branch` is also the name of the bundle branch that `justshipped pre
 | `branch` | `justshipped/{version}` | Branch the files are committed to |
 | `copy` | | Bundle file to repository path, `{version}` allowed. Without it the whole bundle is committed |
 | `bundle_dir` | `releases/{version}` | Repository folder for the whole bundle when `copy` is not set |
+| `title` | `docs: release notes for <app> <version>` | The commit message and pull request title, one line |
+| `body` | the changelog and the table | The pull request description |
 | `existing` | from `published.json` | `branch`, `head`: the branch and the commit an earlier run left it at; `pull_request`: its number |
 
 ```yaml
@@ -166,6 +168,8 @@ targets:
     copy:
       changelog.md: content/changelog/{version}.md
 ```
+
+When [`outputs.docs.target`](outputs.md#docs-updates) names a `pull-request` target, that target opens the docs pull request instead: it commits only the edited docs pages, at their own paths, to `justshipped/docs/{version}` unless its entry sets `branch`, with a description listing each page and the items its edit came from. Its `copy`, `title` and `body` are set by the docs updates and cannot be changed in its entry. Use another `pull-request` entry for the release notes.
 
 ## `webhook`
 

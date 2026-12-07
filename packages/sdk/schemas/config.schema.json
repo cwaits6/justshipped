@@ -265,6 +265,14 @@
             "type": "string"
           }
         },
+        "docs_paths": {
+          "default": [],
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
         "version_source": {
           "type": "string",
           "enum": [
@@ -784,6 +792,37 @@
         "learn_from_engagement": {
           "default": false,
           "type": "boolean"
+        },
+        "docs": {
+          "default": {},
+          "type": "object",
+          "properties": {
+            "enabled": {
+              "default": false,
+              "type": "boolean"
+            },
+            "paths": {
+              "default": [
+                "docs"
+              ],
+              "minItems": 1,
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "target": {
+              "type": "string",
+              "minLength": 1
+            },
+            "max_pages": {
+              "default": 10,
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 50
+            }
+          }
         }
       }
     },
