@@ -88,6 +88,7 @@ describe("docsPagesToSend", () => {
           path: "docs/guide/reminders.md",
           file: "docs-updates/docs/guide/reminders.md",
           itemIds: ["item:reminders"],
+          base: sha(PAGE),
         },
       ],
       warnings: [],
@@ -219,6 +220,27 @@ describe("docsTargetRun", () => {
       cwd: repo,
     });
     expect(run?.kind).toBe("nothing");
+  });
+
+  it("hands the target each page's base, so it checks the page on the base branch too", async () => {
+    await put("bundle/release.json", JSON.stringify(bundle([page("docs/guide/reminders.md")])));
+    const run = await docsTargetRun({
+      config,
+      configFile: "c",
+      id: "docs-pr",
+      plugin: pullRequest,
+      firstParty: [pullRequest],
+      dir,
+      cwd: repo,
+    });
+    expect(run).toMatchObject({
+      kind: "run",
+      defaults: { branch: "justshipped/docs/{version}" },
+      overrides: {
+        copy: { "docs-updates/docs/guide/reminders.md": "docs/guide/reminders.md" },
+        docs_bases: { "docs/guide/reminders.md": sha(PAGE) },
+      },
+    });
   });
 });
 

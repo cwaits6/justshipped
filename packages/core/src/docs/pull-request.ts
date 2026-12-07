@@ -101,8 +101,11 @@ export async function docsPagesToSend(input: {
   bundle: ReleaseBundle;
   cwd: string;
   paths: readonly string[];
-}): Promise<{ pages: { path: string; file: string; itemIds: string[] }[]; warnings: string[] }> {
-  const pages: { path: string; file: string; itemIds: string[] }[] = [];
+}): Promise<{
+  pages: { path: string; file: string; itemIds: string[]; base: string }[];
+  warnings: string[];
+}> {
+  const pages: { path: string; file: string; itemIds: string[]; base: string }[] = [];
   const warnings: string[] = [];
   const seen = new Set<string>();
   for (const page of input.bundle.outputs.docs?.pages ?? []) {
@@ -142,7 +145,7 @@ export async function docsPagesToSend(input: {
       );
       continue;
     }
-    pages.push({ path: page.path, file: page.file, itemIds: page.itemIds });
+    pages.push({ path: page.path, file: page.file, itemIds: page.itemIds, base: page.base });
   }
   return { pages, warnings };
 }
@@ -150,7 +153,7 @@ export async function docsPagesToSend(input: {
 /**
  * How the target `id` runs when it is the one `outputs.docs.target` names, or `undefined` when
  * it is not (or docs updates are off): it must be the first-party `pull-request` target, and it
- * sends the docs edits instead of the bundle. `copy`, `title` and `body` win over the config
+ * sends the docs edits instead of the bundle. `copy`, `title`, `body` and `docs_bases` win over the config
  * entry, so the config cannot send anything else through it; the branch defaults to
  * `justshipped/docs/{version}`.
  */
@@ -198,6 +201,8 @@ export async function docsTargetRun(input: {
       copy: Object.fromEntries(pages.map((page) => [page.file, page.path])),
       title,
       body,
+      // The target checks each page on the base branch too, so a newer page is not written over.
+      docs_bases: Object.fromEntries(pages.map((page) => [page.path, page.base])),
     },
     warnings,
   };

@@ -1,4 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
+
+import { createHash } from "node:crypto";
+import { docsPullRequestText } from "@justshipped/core";
 import {
   type BundleHandle,
   type Ctx,
@@ -71,6 +74,14 @@ const PullRequestTargetSettings = z.object({
    */
   body: z.string().min(1).max(60_000).optional(),
   /**
+   * Set by the core for the docs pull request (`outputs.docs`): each repository path `copy`
+   * writes → the sha256 of the page its edit was made from. Each such page is read from the
+   * base branch before anything is committed, and one that differs there, is missing, or cannot
+   * be read is left out with a warning, so a newer page is never written over. When the branch
+   * already exists, a run whose pages lack one the branch carries leaves it alone.
+   */
+  docs_bases: z.record(z.string(), z.string().regex(/^[0-9a-f]{64}$/)).optional(),
+  /**
    * What an earlier run made, from `published.json`: the branch, the commit it left that branch
    * at (`head`), and the pull request. An existing branch is reused only when it still points at
    * `head`.
@@ -80,6 +91,8 @@ const PullRequestTargetSettings = z.object({
       branch: z.string().min(1).optional(),
       head: z.string().min(1).optional(),
       pull_request: z.string().min(1).optional(),
+      /** The docs pull request's pages on the branch, as a JSON list of repository paths. */
+      pages: z.string().min(1).optional(),
     })
     .default({}),
 });
@@ -95,6 +108,7 @@ interface Prepared {
   bundle: ReleaseBundle;
   branch: string;
   base: string | undefined;
+  /** The docs pages left out on the base branch are taken out before anything is committed. */
   files: RepoFile[];
   title: string;
   body: string;
@@ -120,9 +134,17 @@ export const pullRequestTarget = defineTargetPlugin({
     const prepared = await prepare(bundle, settings);
     const { label } = HOSTS[settings.host];
     const into = prepared.base ?? "the default branch";
+    const docs =
+      settings.docs_bases === undefined
+        ? []
+        : [
+            `Read each page from ${into} first and leave out one that changed there since its edit was made`,
+            `Leave an existing ${prepared.branch} alone when it carries a page this run leaves out`,
+          ];
     return {
       summary: `Draft pull request on ${label} ${settings.repo}: ${prepared.branch} into ${into}`,
       actions: [
+        ...docs,
         `Commit ${prepared.files.length} files to ${prepared.branch}, creating it from ${into} if it is missing; an existing branch is used only when it still points at the commit this target recorded`,
         ...prepared.files.map((file) => `Write ${file.path}`),
         "Open a draft pull request, or update the description of the draft it opened earlier",
@@ -149,6 +171,25 @@ export const pullRequestTarget = defineTargetPlugin({
       );
     }
 
+    if (settings.docs_bases !== undefined) {
+      const left = await pagesStillOnBase(ctx, host, base, prepared.files, settings.docs_bases);
+      if (left.length === 0) {
+        ctx.logger.warn(
+          `No docs page is left to send, so no pull request was opened or updated on ${prepared.branch}.`,
+        );
+        return kept;
+      }
+      if (left.length < prepared.files.length) {
+        const paths = new Set(left.map((file) => file.path));
+        // Each kept page once, as the core listed them.
+        const pages = (prepared.bundle.outputs.docs?.pages ?? []).filter((page) =>
+          paths.delete(page.path),
+        );
+        prepared.body = docsPullRequestText(prepared.bundle, pages).body;
+        prepared.files = left;
+      }
+    }
+
     let identity: string[] | undefined;
     const who = async () => {
       identity ??= await host.identity();
@@ -166,6 +207,13 @@ export const pullRequestTarget = defineTargetPlugin({
       if (!isRecordedHead(settings.existing, prepared.branch, existing)) {
         ctx.logger.warn(notRecordedWarning(prepared.branch, settings.existing.head));
         return kept;
+      }
+      if (settings.docs_bases !== undefined) {
+        const missing = pagesLeftOut(settings.existing.pages, prepared.files);
+        if (missing !== undefined) {
+          ctx.logger.warn(outOfDateWarning(prepared.branch, missing));
+          return kept;
+        }
       }
       const own = await who();
       // Checked before the branch moves, so a pull request a person marked ready, or one another
@@ -225,6 +273,9 @@ export const pullRequestTarget = defineTargetPlugin({
     // Ids an earlier run recorded (such as its pull request) carry over, so a refusal below keeps them.
     const made: Record<string, string> = { ...kept.ids, branch: prepared.branch };
     if (result.head !== undefined) made.head = result.head;
+    if (settings.docs_bases !== undefined) {
+      made.pages = JSON.stringify(prepared.files.map((file) => file.path));
+    }
     const head = result.head;
     const committed = result.committed;
     const finish = async (): Promise<TargetResult> => {
@@ -300,6 +351,80 @@ function notRecordedWarning(branch: string, recorded: string | undefined): strin
       ? "this target has no record of the commit it left there"
       : "it no longer points at the commit this target recorded";
   return `${branch} already exists and ${why}, so it is left alone and no pull request was opened or updated. Delete the branch, or set another branch, and run again.`;
+}
+
+/**
+ * The files whose path `bases` names and whose content on `base` is still the one recorded
+ * there, with the rest of `files`; each page left out is said once.
+ */
+async function pagesStillOnBase(
+  ctx: Ctx,
+  host: HostAdapter,
+  base: string,
+  files: readonly RepoFile[],
+  bases: Readonly<Record<string, string>>,
+): Promise<RepoFile[]> {
+  const left: RepoFile[] = [];
+  for (const file of files) {
+    const expected = bases[file.path];
+    if (expected === undefined) {
+      left.push(file);
+      continue;
+    }
+    const shown = JSON.stringify(file.path);
+    let bytes: Uint8Array | undefined;
+    try {
+      bytes = await host.readFile(file.path, base);
+    } catch {
+      // Not knowing what is there, the page is not written over it.
+      ctx.logger.warn(
+        `Docs page ${shown} could not be read from ${base}, so its edit was left out rather than risk writing over a newer page.`,
+      );
+      continue;
+    }
+    if (bytes === undefined) {
+      ctx.logger.warn(`Docs page ${shown} is no longer on ${base}, so its edit was left out.`);
+      continue;
+    }
+    if (createHash("sha256").update(bytes).digest("hex") !== expected) {
+      ctx.logger.warn(
+        `Docs page ${shown} changed on ${base} since its edit was made, so the edit was left out. Generate the bundle again to make a new one.`,
+      );
+      continue;
+    }
+    left.push(file);
+  }
+  return left;
+}
+
+/**
+ * The pages the docs branch carries, as an earlier run recorded them, that `files` lacks;
+ * `undefined` when it lacks none. With no usable record every page is taken as possibly there.
+ */
+function pagesLeftOut(
+  recorded: string | undefined,
+  files: readonly RepoFile[],
+): string[] | undefined {
+  const paths = new Set(files.map((file) => file.path));
+  let carried: unknown;
+  try {
+    carried = recorded === undefined ? undefined : JSON.parse(recorded);
+  } catch {
+    carried = undefined;
+  }
+  if (!Array.isArray(carried) || !carried.every((path) => typeof path === "string")) {
+    return [];
+  }
+  const missing = (carried as string[]).filter((path) => !paths.has(path));
+  return missing.length === 0 ? undefined : missing;
+}
+
+function outOfDateWarning(branch: string, missing: readonly string[]): string {
+  const which =
+    missing.length === 0
+      ? "this target has no record of the pages it carries"
+      : `it carries ${missing.map((path) => JSON.stringify(path)).join(", ")}, which this run leaves out`;
+  return `The docs pull request from ${branch} is out of date: ${which}. Its branch and pull request were left alone so no stale edit stays in it. Close the pull request and delete the branch, then run again to get a fresh one.`;
 }
 
 function notOwnWarning(branch: string): string {

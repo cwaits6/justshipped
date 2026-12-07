@@ -300,6 +300,14 @@ describe("docs updates", () => {
     const host = recorder({
       [`GET ${api}`]: { body: data.repo },
       [`GET ${api}/git/ref/heads/${branch}`]: { status: 404, body: {} },
+      // The page on the base branch is still the one the edit was made from.
+      [`GET ${api}/contents/docs/guide/check-ins.md?ref=main`]: {
+        body: {
+          type: "file",
+          encoding: "base64",
+          content: Buffer.from(CHECK_INS).toString("base64"),
+        },
+      },
       [`GET ${api}/git/ref/heads/main`]: { body: data.baseRef },
       [`GET ${api}/git/commits/1111111111111111111111111111111111111111`]: {
         body: data.baseCommit,
@@ -337,6 +345,27 @@ describe("docs updates", () => {
     const sent = JSON.stringify(host.requests.map((request) => request.body));
     for (const words of SECRET_WORDS) expect(sent).not.toContain(words);
     expect(sent).not.toContain("changelog");
+  });
+
+  it("never writes over a page that changed on the base branch since its edit was made", async () => {
+    const data = await github();
+    const api = "https://api.github.com/repos/example/pebble";
+    const host = recorder({
+      [`GET ${api}`]: { body: data.repo },
+      [`GET ${api}/contents/docs/guide/check-ins.md?ref=main`]: {
+        body: {
+          type: "file",
+          encoding: "base64",
+          content: Buffer.from(`${CHECK_INS}\nA line a person added.\n`).toString("base64"),
+        },
+      },
+    });
+    const result = await cli(cwd, ["publish", "--to", "docs-pr"], { fetch: host.fetch });
+    expect(result).toMatchObject({ code: 0 });
+    expect(result.stderr).toContain(
+      'Docs page "docs/guide/check-ins.md" changed on main since its edit was made, so the edit was left out.',
+    );
+    expect(host.requests.filter((request) => request.method !== "GET")).toEqual([]);
   });
 
   it("keeps a person's edit tied to the page it was made from", async () => {
