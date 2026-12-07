@@ -84,7 +84,11 @@ export function WhatWorked({ learned }: { learned: Learned }) {
       ) : (
         <ul>
           {areas.map(([id, verdict]) => (
-            <Row key={`area:${id}`} label={learned.names[id] ?? id} verdict={verdict} />
+            <Row
+              key={`area:${id}`}
+              label={(Object.hasOwn(learned.names, id) ? learned.names[id] : undefined) ?? id}
+              verdict={verdict}
+            />
           ))}
           {kinds.map(([kind, verdict]) => (
             <Row key={`kind:${kind}`} label={KIND_LABELS[kind]} verdict={verdict} />

@@ -62,3 +62,20 @@ test("words the numbers plainly", () => {
   expect(usedText({ ratio: 0.8, releases: 1 })).toBe("-20% use over 1 release");
   expect(postsText({ ratio: 1.4, releases: 2 })).toBe("posts 1.4× the average when it led (2)");
 });
+
+test("labels an unnamed area by its id, even one named like an Object property", () => {
+  render(
+    <WhatWorked
+      learned={learned(true, {
+        updatedAt: "2026-11-30T12:00:00.000Z",
+        releases: 1,
+        areas: { constructor: { use: { ratio: 1.2, releases: 1 }, verdict: "up" as const } },
+        kinds: {},
+      })}
+    />,
+  );
+  const rows = [...screen.getByRole("region", { name: "What worked" }).querySelectorAll("li")];
+  expect(rows.map((li) => li.textContent)).toEqual([
+    "constructor: Did well · +20% use over 1 release",
+  ]);
+});
