@@ -292,6 +292,27 @@ describe("GitHub", () => {
     ]);
   });
 
+  it("updates no pull request when the token cannot read its user and makes no commit", async () => {
+    const data = await fixture("github");
+    const other = pull(data, { user: { login: "someone-else" } });
+    const host = rerun(data, {
+      [`GET ${USER}`]: { status: 403, body: { message: "Resource not accessible by integration" } },
+      [`POST ${API}/git/trees`]: { status: 201, body: data.tree },
+      [`GET ${PULLS}`]: { body: [other] },
+    });
+    const { ctx, logs } = testCtx(host.fetch, env);
+
+    const result = await pullRequestTarget.publish(ctx, { dir: await pebbleBundle() }, settings);
+
+    expect(result).toEqual({ links: [], ids: {} });
+    expect(host.calls().filter((call) => /\/commits\//.test(call) && !/git\//.test(call))).toEqual(
+      [],
+    );
+    expect(host.calls()).not.toContain(`PATCH ${API}/pulls/12`);
+    expect(host.calls()).not.toContain(`POST ${API}/pulls`);
+    expect(logs.join("\n")).toMatch(/does not say which account the token belongs to/);
+  });
+
   it("labels the pull request a draft only when the host says it is one", async () => {
     const data = await fixture("github");
     const host = recorder({

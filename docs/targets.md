@@ -140,7 +140,7 @@ The description has the changelog and a table of the changes a public page may l
 A re-run only reuses what the target made itself:
 
 - **The branch.** Every commit the target makes ends with a `Justshipped-Target: pull-request` trailer. When the branch already exists, each commit on it since the base must carry that trailer or be written by the token's account; otherwise the target warns, leaves the branch alone, and opens nothing. It never rebuilds or force-pushes a branch. Delete the branch, or set another `branch`, and run again. Commits made before the trailer existed count when the host names the token's account (a GitHub Actions `GITHUB_TOKEN` does not, so delete such a branch once).
-- **The pull request.** An open pull or merge request from the branch is updated only when it is a draft, was opened by the token's account, and its head is the target's commit. Otherwise the target warns and neither updates it nor opens another. One whose head repository the host does not name counts as someone else's.
+- **The pull request.** An open pull or merge request from the branch is updated only when it is a draft, was opened by the token's account, and its head is the target's commit. Otherwise the target warns and neither updates it nor opens another. One whose head repository the host does not name counts as someone else's. With a GitHub Actions `GITHUB_TOKEN`, the account is taken from the commit the run just made, so a re-run with nothing new to commit leaves the description as it is and warns.
 
 The link is labelled "Draft pull request" only when the host reports a draft.
 

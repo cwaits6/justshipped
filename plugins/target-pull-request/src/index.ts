@@ -167,14 +167,26 @@ export const pullRequestTarget = defineTargetPlugin({
       pull = await host.create(prepared.branch, base, prepared.title, prepared.body);
     } else {
       let own = await who();
-      if (own.length === 0 && result.head !== undefined && host.authorOf !== undefined) {
-        // The host will not name the token's account; the branch head is the target's own
-        // commit, so the account the host attributes it to stands in.
+      if (
+        own.length === 0 &&
+        result.committed &&
+        result.head !== undefined &&
+        host.authorOf !== undefined
+      ) {
+        // The host will not name the token's account. Only a commit this run made is sure to be
+        // the token's, so the account the host attributes it to stands in; an older head may
+        // have been pushed by anyone who copied the trailer.
         const author = await host.authorOf(result.head);
         own = author === undefined ? [] : [author];
       }
       const heads = [result.head, existing];
       const adopted = open.find((candidate) => isOwnPull(candidate, own, heads));
+      if (adopted === undefined && own.length === 0) {
+        ctx.logger.warn(
+          `A pull request from ${prepared.branch} is already open, and the host does not say which account the token belongs to, so it was not updated and no other was opened. Update its description by hand, or close it and run again.`,
+        );
+        return { links: [], ids: {} };
+      }
       if (adopted === undefined) {
         ctx.logger.warn(
           `A pull request from ${prepared.branch} is already open that is not a draft this target opened, so it was not updated and no other was opened. Close it and run again.`,
