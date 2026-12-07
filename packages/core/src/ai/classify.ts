@@ -10,6 +10,7 @@ import picomatch from "picomatch";
 import { z } from "zod";
 import { classifyByRules, foldedByImportance, kindOf, needsGenericLine } from "../classify/rules";
 import { callModel, type ModelSession } from "./call";
+import type { PromptDiffs } from "./diffs";
 import { BudgetExhaustedError, ModelError, ModelOutputError } from "./errors";
 import { dataBlock, UNTRUSTED_NOTICE } from "./prompt";
 
@@ -17,6 +18,11 @@ export interface AiStageOptions {
   session: ModelSession;
   model: string;
   config: Config;
+  /**
+   * With `model.send_diffs`, the diffs the classify and group prompts may carry. Without it a
+   * prompt is exactly what it was before diffs existed.
+   */
+  diffs?: PromptDiffs | undefined;
 }
 
 export interface AiClassification {
@@ -69,8 +75,16 @@ export function excludedPathMatcher(patterns: readonly string[]): PathMatcher | 
   return (path) => full(path) || base(path);
 }
 
-/** What a model sees of one change: no diff, author, or url, and no excluded paths. */
-export function promptChange(change: CollectedChange, excluded: PathMatcher | null) {
+/**
+ * What a model sees of one change: no author or url, and no excluded paths. Its diff only with
+ * `diffs` (`model.send_diffs`), and never for a change whose diff is withheld.
+ */
+export function promptChange(
+  change: CollectedChange,
+  excluded: PathMatcher | null,
+  diffs?: PromptDiffs,
+) {
+  const diff = diffs?.take(change);
   return {
     id: change.id,
     title: change.title,
@@ -79,10 +93,15 @@ export function promptChange(change: CollectedChange, excluded: PathMatcher | nu
     ...(change.type === undefined ? {} : { type: change.type }),
     ...(change.scope === undefined ? {} : { scope: change.scope }),
     paths: excluded === null ? change.paths : change.paths.filter((path) => !excluded(path)),
+    ...(diff === undefined ? {} : { diff }),
   };
 }
 
-function systemPrompt(config: Config): string {
+/** The system prompt line that says what a diff is. Only with `model.send_diffs`. */
+export const DIFF_NOTICE =
+  'A change may have a "diff": a count of changed lines per file, then the lines it removed (-) and added (+) under each file\'s "@@" hunk headers. Use it to tell what the change does when its title and body say little. "[cut: ...]" marks lines left out for length.';
+
+function systemPrompt(config: Config, withDiffs: boolean): string {
   const { audience, audiences } = config.app;
   return [
     "You classify the changes in a software release for its release notes.",
@@ -91,6 +110,7 @@ function systemPrompt(config: Config): string {
     "Importance is a whole number from 1 to 5: 1 is barely noticeable, 2 is a small fix or tweak, 3 is a clear improvement, 4 is a notable feature, 5 is the headline of the release.",
     'Kind is one of: "new" (a new capability), "improved" (something existing got better), "fixed" (a bug fix), "other".',
     "Reply with one classification for every change, using its id, one of the audiences, a kind, an importance, and a reason of exactly one sentence.",
+    ...(withDiffs ? [DIFF_NOTICE] : []),
     UNTRUSTED_NOTICE,
   ].join("\n");
 }
@@ -128,7 +148,7 @@ function aiChange(change: CollectedChange, verdict: Verdict | undefined, config:
  */
 export async function classifyWithAi(
   undecided: readonly CollectedChange[],
-  { session, model, config }: AiStageOptions,
+  { session, model, config, diffs }: AiStageOptions,
 ): Promise<AiClassification> {
   const warnings: string[] = [];
   // The rules-only decision for every change: the fallback, and the guard that keeps
@@ -160,7 +180,7 @@ export async function classifyWithAi(
   }
 
   const excluded = excludedPathMatcher(config.model.exclude_paths);
-  const system = systemPrompt(config);
+  const system = systemPrompt(config, diffs !== undefined);
 
   for (let start = 0; start < open.length; start += CLASSIFY_BATCH_SIZE) {
     const batch = open.slice(start, start + CLASSIFY_BATCH_SIZE);
@@ -173,7 +193,7 @@ export async function classifyWithAi(
         system,
         prompt: `Classify each change in the data block.\n${dataBlock(
           "changes",
-          sent.map((change) => promptChange(change, excluded)),
+          sent.map((change) => promptChange(change, excluded, diffs)),
         )}`,
         schema: ClassifyReply,
       });

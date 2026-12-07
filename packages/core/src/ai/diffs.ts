@@ -1,0 +1,428 @@
+// SPDX-License-Identifier: Apache-2.0
+import type { Change, CollectedChange, Config, DiffRecord } from "@justshipped/sdk";
+import picomatch from "picomatch";
+import type { GitRunner } from "../flow";
+
+/**
+ * Diffs for `model.send_diffs`: the changed lines of each change, read from the local
+ * repository, filtered, capped, and handed to the classify and group prompts only. A diff is
+ * never put on a change, so it can reach neither the write stage nor `release.json`; the bundle
+ * records only whether one was sent and its size (`DiffRecord`).
+ */
+
+/** The diff text of one change, as a prompt carries it. */
+export interface ChangeDiff {
+  text: string;
+  /** UTF-8 bytes of `text`. */
+  bytes: number;
+  /** Some files or hunks were left out to stay within the caps. */
+  cut: boolean;
+}
+
+export interface DiffLimits {
+  perFile: number;
+  perChange: number;
+  perRun: number;
+}
+
+type PathMatcher = (path: string) => boolean;
+
+/** Lockfiles: machine-written, long, and say nothing a reader notices. Matched by file name. */
+const LOCKFILES = [
+  "package-lock.json",
+  "npm-shrinkwrap.json",
+  "yarn.lock",
+  "pnpm-lock.yaml",
+  "bun.lock",
+  "bun.lockb",
+  "deno.lock",
+  "Cargo.lock",
+  "Gemfile.lock",
+  "Pipfile.lock",
+  "poetry.lock",
+  "uv.lock",
+  "composer.lock",
+  "go.sum",
+  "Podfile.lock",
+  "Package.resolved",
+  "pubspec.lock",
+  "mix.lock",
+  "flake.lock",
+  "gradle.lockfile",
+  "packages.lock.json",
+  "*.lock",
+];
+
+/** Generated and minified files. */
+const GENERATED = [
+  "**/*.generated.*",
+  "**/__generated__/**",
+  "**/dist/**",
+  "**/*.min.*",
+  "**/*.map",
+];
+
+/** A commit id as the sources write it. Anything else is never passed to git. */
+const COMMIT_ID = /^commit:([0-9a-f]{7,64})$/i;
+const TICKET_ID = /^ticket:/;
+
+/** Room for the longest marker a cut adds at the end of a change's diff. */
+const MARKER_ROOM = "\n[cut: 999999 more file(s) not sent]".length;
+
+const encoder = new TextEncoder();
+const byteLength = (text: string) => encoder.encode(text).length;
+
+/** The limits from the config. */
+export function diffLimits(config: Config): DiffLimits {
+  const { per_file, per_change, per_run } = config.model.diff_limits;
+  return { perFile: per_file, perChange: per_change, perRun: per_run };
+}
+
+/**
+ * True when a change's diff may never be sent: a ticket, or a change the rules made security,
+ * embargoed, skipped or excluded. Checked when diffs are read and again when a prompt is built.
+ */
+export function withholdsDiff(change: CollectedChange | Change): boolean {
+  if (TICKET_ID.test(change.id)) return true;
+  if (!("classification" in change)) return false;
+  const c = change.classification;
+  return c.security || c.embargoed || c.excluded;
+}
+
+/**
+ * The diffs one run may send, by change id, and which of them a prompt carried. A prompt asks
+ * with `take`, which never answers for a change `withholdsDiff` holds back.
+ */
+export class PromptDiffs {
+  readonly #diffs: ReadonlyMap<string, ChangeDiff>;
+  readonly #sent = new Set<string>();
+
+  constructor(diffs: ReadonlyMap<string, ChangeDiff>) {
+    this.#diffs = diffs;
+  }
+
+  /** The diff text to put in a prompt for `change`, if it has one it may send. */
+  take(change: CollectedChange | Change): string | undefined {
+    if (withholdsDiff(change)) return undefined;
+    const diff = this.#diffs.get(change.id);
+    if (diff === undefined) return undefined;
+    this.#sent.add(change.id);
+    return diff.text;
+  }
+
+  /** What `release.json` records for `change`: whether a prompt carried its diff, and its size. */
+  record(change: CollectedChange): DiffRecord {
+    const diff = this.#sent.has(change.id) ? this.#diffs.get(change.id) : undefined;
+    return diff === undefined
+      ? { sent: false, bytes: 0, cut: false }
+      : { sent: true, bytes: diff.bytes, cut: diff.cut };
+  }
+}
+
+/** One file of one commit's patch. */
+interface FilePatch {
+  path: string;
+  binary: boolean;
+  added: boolean;
+  deleted: boolean;
+  /** Each hunk: its `@@` line, then its `+` and `-` lines. */
+  hunks: string[];
+  additions: number;
+  deletions: number;
+}
+
+/*
+ * Pins every option a user's git config could change: no renames (so a path is one path), no
+ * relative paths, fixed prefixes, no external diff or text conversion, no color, and no context
+ * lines: only the lines the commit changed. A merge commit shows no diff.
+ */
+function showArgs(sha: string): string[] {
+  return [
+    "-c",
+    "core.quotePath=true",
+    "show",
+    "--format=",
+    "--patch",
+    "--unified=0",
+    "--no-color",
+    "--no-ext-diff",
+    "--no-textconv",
+    "--no-renames",
+    "--no-relative",
+    "--ignore-submodules=none",
+    "--diff-merges=off",
+    "--src-prefix=a/",
+    "--dst-prefix=b/",
+    "--end-of-options",
+    sha,
+    "--",
+  ];
+}
+
+/**
+ * Splits `git show` output into files. A path git had to quote (a tab, a newline, a quote or a
+ * non-ASCII byte in it) is skipped: it cannot be matched against the filters with certainty.
+ */
+export function parsePatch(output: string): FilePatch[] {
+  const files: FilePatch[] = [];
+  let file: FilePatch | undefined;
+  let hunk: string[] | undefined;
+  const closeHunk = () => {
+    if (file !== undefined && hunk !== undefined) file.hunks.push(hunk.join("\n"));
+    hunk = undefined;
+  };
+  for (const line of output.split("\n")) {
+    if (line.startsWith("diff --git ")) {
+      closeHunk();
+      file = undefined;
+      const path = headerPath(line.slice("diff --git ".length));
+      if (path === undefined) continue;
+      file = {
+        path,
+        binary: false,
+        added: false,
+        deleted: false,
+        hunks: [],
+        additions: 0,
+        deletions: 0,
+      };
+      files.push(file);
+      continue;
+    }
+    if (file === undefined) continue;
+    if (line.startsWith("@@")) {
+      closeHunk();
+      hunk = [line];
+    } else if (hunk !== undefined) {
+      if (line.startsWith("+")) {
+        file.additions++;
+        hunk.push(line);
+      } else if (line.startsWith("-")) {
+        file.deletions++;
+        hunk.push(line);
+      }
+      // Context lines (none with --unified=0) and "\ No newline at end of file" are dropped.
+    } else if (line.startsWith("Binary files ") || line === "GIT binary patch") {
+      file.binary = true;
+    } else if (line.startsWith("new file mode")) {
+      file.added = true;
+    } else if (line.startsWith("deleted file mode")) {
+      file.deleted = true;
+    }
+  }
+  closeHunk();
+  return files;
+}
+
+/** `a/<path> b/<path>`, the same path twice since renames are off; `undefined` when quoted. */
+function headerPath(rest: string): string | undefined {
+  if (rest.startsWith('"')) return undefined;
+  const length = (rest.length - 5) / 2;
+  if (!Number.isInteger(length) || length <= 0) return undefined;
+  const a = rest.slice(2, 2 + length);
+  if (rest !== `a/${a} b/${a}`) return undefined;
+  return a;
+}
+
+/** A file whose lines are never sent, whatever the config says. */
+export function neverSentFile(config: Config): PathMatcher {
+  const matchers: PathMatcher[] = [
+    excludedPaths(config.model.exclude_paths),
+    picomatch(LOCKFILES, { dot: true, basename: true }),
+    picomatch(GENERATED, { dot: true }),
+  ];
+  for (const patterns of [config.rules.internal_paths, config.rules.security.paths]) {
+    if (patterns.length > 0) matchers.push(picomatch([...patterns], { dot: true }));
+  }
+  return (path) => matchers.some((matches) => matches(path));
+}
+
+/** `model.exclude_paths`, as `excludedPathMatcher` reads them: a pattern without a slash matches at any depth. */
+function excludedPaths(patterns: readonly string[]): PathMatcher {
+  if (patterns.length === 0) return () => false;
+  const full = picomatch([...patterns], { dot: true });
+  const base = picomatch(
+    patterns.filter((pattern) => !pattern.includes("/")),
+    { dot: true, basename: true },
+  );
+  return (path) => full(path) || base(path);
+}
+
+/** The commits whose patches make up a change's diff: the commit itself, or a pull request's commits. */
+function commitsOf(change: CollectedChange): string[] {
+  const own = COMMIT_ID.exec(change.id)?.[1];
+  if (own !== undefined) return [own];
+  const shas: string[] = [];
+  for (const id of change.linked) {
+    const sha = COMMIT_ID.exec(id)?.[1];
+    if (sha !== undefined && !shas.includes(sha)) shas.push(sha);
+  }
+  return shas;
+}
+
+/** One file of a change, its hunks from every commit in order. */
+export interface ChangeFile {
+  path: string;
+  added: boolean;
+  deleted: boolean;
+  hunks: string[];
+  additions: number;
+  deletions: number;
+}
+
+/**
+ * The diff text of one change within `room` bytes: a stats header, then each file's hunks,
+ * files in path order. A cut is made at a hunk boundary and marked in the text.
+ */
+export function formatDiff(
+  files: readonly ChangeFile[],
+  limits: { perFile: number; room: number },
+): ChangeDiff | undefined {
+  if (files.length === 0) return undefined;
+  const sorted = [...files].sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
+  const additions = sorted.reduce((sum, file) => sum + file.additions, 0);
+  const deletions = sorted.reduce((sum, file) => sum + file.deletions, 0);
+  const header = [
+    `${sorted.length} file(s) changed, +${additions} -${deletions}`,
+    ...sorted.map((file) => `${file.path} +${file.additions} -${file.deletions}${note(file)}`),
+  ].join("\n");
+  // Room is kept for the closing marker, so a cut is always marked.
+  const usable = limits.room - MARKER_ROOM;
+  let text = header;
+  if (byteLength(text) > usable) return undefined;
+  let cut = false;
+  let left = 0;
+  for (const file of sorted) {
+    const room = Math.min(limits.perFile, usable - byteLength(text) - 1);
+    const section = fileSection(file, room);
+    if (section === undefined) {
+      left++;
+      cut = true;
+      continue;
+    }
+    text += `\n${section.text}`;
+    cut ||= section.cut;
+  }
+  if (left > 0) text += `\n[cut: ${left} more file(s) not sent]`;
+  return { text, bytes: byteLength(text), cut };
+}
+
+function note(file: ChangeFile): string {
+  if (file.added) return " (new)";
+  if (file.deleted) return " (deleted)";
+  return "";
+}
+
+/**
+ * One file's section within `cap` bytes: whole hunks only, with a marker when some are left
+ * out. `undefined` when not even its first hunk fits.
+ */
+function fileSection(file: ChangeFile, cap: number): { text: string; cut: boolean } | undefined {
+  let text = `--- ${file.path}`;
+  let sent = 0;
+  for (const [index, hunk] of file.hunks.entries()) {
+    const left = file.hunks.length - index - 1;
+    const marker = left > 0 ? `\n[cut: ${left} more hunk(s) not sent]` : "";
+    if (byteLength(`${text}\n${hunk}${marker}`) > cap) break;
+    text += `\n${hunk}`;
+    sent++;
+  }
+  if (sent === 0) return undefined;
+  const missing = file.hunks.length - sent;
+  if (missing === 0) return { text, cut: false };
+  return { text: `${text}\n[cut: ${missing} more hunk(s) not sent]`, cut: true };
+}
+
+export interface ReadDiffsOptions {
+  git: GitRunner;
+  config: Config;
+  warn: (message: string) => void;
+  /**
+   * Changes whose diff is withheld that are not in the list read, such as the commits a pull
+   * request covers. A change made of any of them sends no diff at all.
+   */
+  withheld?: readonly (CollectedChange | Change)[];
+}
+
+/**
+ * Reads the diff of each change that may send one, in the order given, within the caps. Only a
+ * file the change lists in `paths` is read into its diff, so a monorepo app never sends another
+ * app's lines. A commit git cannot show is skipped with one warning.
+ */
+export async function readDiffs(
+  changes: readonly (CollectedChange | Change)[],
+  { git, config, warn, withheld = [] }: ReadDiffsOptions,
+): Promise<PromptDiffs> {
+  const limits = diffLimits(config);
+  // The commits of a hidden change: a pull request that covers one of them sends no diff, so
+  // a security or embargoed commit's lines never ride along with it.
+  const hiddenCommits = new Set<string>();
+  for (const change of [...changes, ...withheld]) {
+    if (!withholdsDiff(change)) continue;
+    const own = COMMIT_ID.exec(change.id)?.[1];
+    if (own !== undefined) hiddenCommits.add(own.toLowerCase());
+  }
+  const never = neverSentFile(config);
+  const patches = new Map<string, FilePatch[]>();
+  let unreadable = 0;
+  const patchOf = async (sha: string): Promise<FilePatch[]> => {
+    const known = patches.get(sha);
+    if (known !== undefined) return known;
+    let files: FilePatch[] = [];
+    try {
+      files = parsePatch(await git(showArgs(sha)));
+    } catch {
+      unreadable++;
+    }
+    patches.set(sha, files);
+    return files;
+  };
+
+  const diffs = new Map<string, ChangeDiff>();
+  let runLeft = limits.perRun;
+  let skipped = 0;
+  for (const change of changes) {
+    if (withholdsDiff(change) || change.paths.length === 0) continue;
+    const shas = commitsOf(change);
+    if (shas.some((sha) => hiddenCommits.has(sha.toLowerCase()))) continue;
+    const listed = new Set(change.paths);
+    const byPath = new Map<string, ChangeFile>();
+    for (const sha of shas) {
+      for (const patch of await patchOf(sha)) {
+        if (patch.binary || !listed.has(patch.path) || never(patch.path)) continue;
+        if (patch.hunks.length === 0) continue;
+        const file = byPath.get(patch.path) ?? {
+          path: patch.path,
+          added: patch.added,
+          deleted: false,
+          hunks: [],
+          additions: 0,
+          deletions: 0,
+        };
+        file.hunks.push(...patch.hunks);
+        file.additions += patch.additions;
+        file.deletions += patch.deletions;
+        file.deleted = patch.deleted;
+        byPath.set(patch.path, file);
+      }
+    }
+    if (byPath.size === 0) continue;
+    const room = Math.min(limits.perChange, runLeft);
+    const diff = formatDiff([...byPath.values()], { perFile: limits.perFile, room });
+    if (diff === undefined) {
+      skipped++;
+      continue;
+    }
+    diffs.set(change.id, diff);
+    runLeft -= diff.bytes;
+  }
+  if (unreadable > 0) {
+    warn(`git could not show ${unreadable} commit(s); their changes were sent without a diff.`);
+  }
+  if (skipped > 0) {
+    warn(
+      `${skipped} change(s) were sent without a diff: it did not fit model.diff_limits (per_change or per_run).`,
+    );
+  }
+  return new PromptDiffs(diffs);
+}

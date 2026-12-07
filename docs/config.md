@@ -151,6 +151,10 @@ Which AI provider sorts the changes and writes the text. See [Getting started](g
 | `model.api_key_env` | string | | matches `^[A-Za-z_][A-Za-z0-9_]*$` |
 | `model.base_url` | string or null | | a URL |
 | `model.send_diffs` | boolean | `false` | |
+| `model.diff_limits` | object | | |
+| `model.diff_limits.per_file` | integer | `4000` | more than 0 |
+| `model.diff_limits.per_change` | integer | `12000` | more than 0 |
+| `model.diff_limits.per_run` | integer | `100000` | more than 0 |
 | `model.exclude_paths` | list of string | `[".env*","**/secrets/**"]` | |
 | `model.max_tokens` | integer | | more than 0 |
 <!-- generated:model:end -->
@@ -159,7 +163,9 @@ Which AI provider sorts the changes and writes the text. See [Getting started](g
 - `classify_model` and `write_model` override the provider's default model ids for sorting and for writing.
 - `api_key_env` is the **name** of the environment variable holding the key, never the key itself.
 - `base_url` points `openai` at any endpoint that serves the OpenAI Responses API, or `ollama` at another host.
-- `send_diffs` sends code diffs to the model. Off by default: only titles, bodies and paths are sent. `exclude_paths` are never sent even when it is on.
+- `send_diffs` sends what each change actually did to the model, so a pull request with a thin title and no description is still described correctly. Off by default: only titles, bodies and paths are sent. When it is on, each commit, and each pull or merge request through the commits it covers, gets a compact diff read from the local repository: a count of changed lines per file, then the lines it removed and added (no surrounding context), files in path order. Only the files the change lists in its paths are read. The diff goes to the classify and group prompts only, inside their data blocks as untrusted text like the rest; the writing prompts never get it, they get the classification and grouping the model made from it. A change from a source with no commits behind it (a ticket, an `exec` source's change) has no diff. See [Security](security.md#what-is-sent-to-a-model) for what is never sent.
+- `diff_limits` caps what `send_diffs` sends, in bytes of diff text: `per_file` for one file of one change, `per_change` for all of a change's files, and `per_run` for every change together. A cut is made at a hunk boundary and marked in the text (`[cut: 3 more hunk(s) not sent]`); a change that does not fit at all is sent without a diff, with a warning. `release.json` records for each change whether its diff was sent, its size in bytes, and whether it was cut (`"diff": { "sent": true, "bytes": 812, "cut": false }`), never the diff.
+- Cost: a token is about 4 bytes of diff text, and each diff is sent twice (classify, then group). A small release of ten changes with short diffs adds a few thousand input tokens; at the default caps the most a run can add is about 50,000 input tokens (2 × 100,000 bytes), on the classify model. The per-stage token counts the run prints include it, and `max_tokens` still caps the run.
 - `max_tokens` is the token budget of one run, shared by every stage. It is checked before each model call, not inside one, so the call that crosses it still finishes and the run's total can end a little above it. Once it is reached, the remaining stages run by rules with a warning.
 
 ## `release`

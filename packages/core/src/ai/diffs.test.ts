@@ -1,0 +1,368 @@
+// SPDX-License-Identifier: Apache-2.0
+import { type Change, type CollectedChange, Config } from "@justshipped/sdk";
+import { describe, expect, it } from "vitest";
+import type { GitRunner } from "../flow";
+import { type ChangeFile, formatDiff, parsePatch, readDiffs, withholdsDiff } from "./diffs";
+
+const SHA_A = "a".repeat(40);
+const SHA_B = "b".repeat(40);
+const SHA_C = "c".repeat(40);
+
+function patch(path: string, hunks: string[], header: string[] = []): string {
+  return [
+    `diff --git a/${path} b/${path}`,
+    ...header,
+    "index 1111111..2222222 100644",
+    `--- a/${path}`,
+    `+++ b/${path}`,
+    ...hunks,
+  ].join("\n");
+}
+
+const STREAK = patch("src/streaks.ts", [
+  "@@ -3 +3 @@ export function nextReset(day: Date) {",
+  "-export const STREAK_RESET_HOUR = 0;",
+  "+export const STREAK_RESET_HOUR = 4;",
+]);
+
+/** A git runner that answers `git show` from canned patches, and records every call. */
+function fakeGit(bySha: Record<string, string>): GitRunner & { calls: string[][] } {
+  const calls: string[][] = [];
+  const run = async (args: readonly string[]) => {
+    calls.push([...args]);
+    const sha = args[args.indexOf("--end-of-options") + 1] ?? "";
+    const out = bySha[sha];
+    if (out === undefined) throw new Error(`unknown commit ${sha}`);
+    return `${out}\n`;
+  };
+  return Object.assign(run, { calls });
+}
+
+function collected(id: string, paths: string[], extra: Partial<CollectedChange> = {}) {
+  return {
+    id,
+    source: "git",
+    title: "fix stuff",
+    labels: [],
+    paths,
+    breaking: false,
+    linked: [],
+    hints: { prNumbers: [], ticketRefs: [] },
+    ...extra,
+  } satisfies CollectedChange;
+}
+
+function ruled(change: CollectedChange, flags: Partial<Change["classification"]>): Change {
+  return {
+    ...change,
+    folded: false,
+    classification: {
+      audience: "internal",
+      kind: "fixed",
+      importance: 1,
+      decidedBy: "rule",
+      reason: "The rules decided it.",
+      security: false,
+      embargoed: false,
+      excluded: false,
+      ...flags,
+    },
+  };
+}
+
+const config = Config.parse({ app: { name: "Pebble" }, model: { send_diffs: true } });
+
+describe("parsePatch", () => {
+  it("reads files, hunks, line counts, new and binary files", () => {
+    const output = [
+      STREAK,
+      patch("src/new.ts", ["@@ -0,0 +1,2 @@", "+a", "+b"], ["new file mode 100644"]),
+      "diff --git a/icon.png b/icon.png",
+      "index 1111111..2222222 100644",
+      "Binary files a/icon.png and b/icon.png differ",
+      patch(
+        "src/old.ts",
+        ["@@ -1 +0,0 @@", "-gone", "\\ No newline at end of file"],
+        ["deleted file mode 100644"],
+      ),
+    ].join("\n");
+    const files = parsePatch(output);
+    expect(files.map((file) => file.path)).toEqual([
+      "src/streaks.ts",
+      "src/new.ts",
+      "icon.png",
+      "src/old.ts",
+    ]);
+    expect(files[0]).toMatchObject({ additions: 1, deletions: 1, binary: false });
+    expect(files[0]?.hunks).toEqual([
+      "@@ -3 +3 @@ export function nextReset(day: Date) {\n-export const STREAK_RESET_HOUR = 0;\n+export const STREAK_RESET_HOUR = 4;",
+    ]);
+    expect(files[1]).toMatchObject({ added: true, additions: 2 });
+    expect(files[2]).toMatchObject({ binary: true, hunks: [] });
+    expect(files[3]).toMatchObject({
+      deleted: true,
+      deletions: 1,
+      hunks: ["@@ -1 +0,0 @@\n-gone"],
+    });
+  });
+
+  it("skips a path git had to quote", () => {
+    const output = [
+      'diff --git "a/src/what\\342\\200\\231s new.ts" "b/src/what\\342\\200\\231s new.ts"',
+      "@@ -1 +1 @@",
+      "-a",
+      "+b",
+      STREAK,
+    ].join("\n");
+    expect(parsePatch(output).map((file) => file.path)).toEqual(["src/streaks.ts"]);
+  });
+});
+
+describe("formatDiff", () => {
+  const file = (path: string, hunks: string[]): ChangeFile => ({
+    path,
+    added: false,
+    deleted: false,
+    hunks,
+    additions: hunks.length,
+    deletions: hunks.length,
+  });
+
+  it("writes stats, then each file in path order", () => {
+    const diff = formatDiff(
+      [file("src/b.ts", ["@@ -1 +1 @@\n-b\n+B"]), file("src/a.ts", ["@@ -1 +1 @@\n-a\n+A"])],
+      { perFile: 1000, room: 1000 },
+    );
+    expect(diff).toEqual({
+      text: [
+        "2 file(s) changed, +2 -2",
+        "src/a.ts +1 -1",
+        "src/b.ts +1 -1",
+        "--- src/a.ts",
+        "@@ -1 +1 @@\n-a\n+A",
+        "--- src/b.ts",
+        "@@ -1 +1 @@\n-b\n+B",
+      ].join("\n"),
+      bytes: expect.any(Number),
+      cut: false,
+    });
+    expect(diff?.bytes).toBe(new TextEncoder().encode(diff?.text).length);
+  });
+
+  it("cuts a file at a hunk boundary and marks it", () => {
+    const hunks = Array.from(
+      { length: 10 },
+      (_, i) => `@@ -${i} +${i} @@\n-${"x".repeat(50)}\n+${"y".repeat(50)}`,
+    );
+    const diff = formatDiff([file("src/a.ts", hunks)], { perFile: 400, room: 10_000 });
+    expect(diff?.cut).toBe(true);
+    const section = diff?.text.split("--- src/a.ts\n")[1] ?? "";
+    // Whole hunks only: every one that is there ends with its full added line.
+    const sent = section.split("\n").filter((line) => line.startsWith("@@"));
+    expect(sent.length).toBeGreaterThan(0);
+    expect(sent.length).toBeLessThan(10);
+    expect(section).toContain(`[cut: ${10 - sent.length} more hunk(s) not sent]`);
+    expect(new TextEncoder().encode(`--- src/a.ts\n${section}`).length).toBeLessThanOrEqual(400);
+  });
+
+  it("leaves out files that do not fit and says how many", () => {
+    const big = `@@ -1 +1 @@\n-${"x".repeat(300)}\n+${"y".repeat(300)}`;
+    const diff = formatDiff(
+      [file("src/a.ts", [big]), file("src/b.ts", [big]), file("src/c.ts", ["@@ -1 +1 @@\n-c\n+C"])],
+      { perFile: 1000, room: 900 },
+    );
+    expect(diff?.cut).toBe(true);
+    expect(diff?.text).toContain("--- src/a.ts");
+    expect(diff?.text).not.toContain("--- src/b.ts");
+    expect(diff?.text).toContain("[cut: 1 more file(s) not sent]");
+    expect(diff?.bytes).toBeLessThanOrEqual(900);
+  });
+});
+
+describe("readDiffs", () => {
+  it("reads a commit's diff, and a pull request's from its commits", async () => {
+    const git = fakeGit({
+      [SHA_A]: STREAK,
+      [SHA_B]: patch("src/reminders.ts", ["@@ -1 +1 @@", "-old", "+new"]),
+      [SHA_C]: patch("src/reminders.ts", ["@@ -9 +9 @@", "-later", "+sooner"]),
+    });
+    const diffs = await readDiffs(
+      [
+        collected(`commit:${SHA_A}`, ["src/streaks.ts"]),
+        collected("pr:github:12", ["src/reminders.ts"], {
+          linked: [`commit:${SHA_B}`, `commit:${SHA_C}`, "ticket:linear:PEB-1"],
+        }),
+      ],
+      { git, config, warn: () => {} },
+    );
+    expect(diffs.take(collected(`commit:${SHA_A}`, []))).toContain(
+      "+export const STREAK_RESET_HOUR = 4;",
+    );
+    const pr = diffs.take(collected("pr:github:12", [])) ?? "";
+    expect(pr).toContain("src/reminders.ts +2 -2");
+    expect(pr.indexOf("+new")).toBeLessThan(pr.indexOf("+sooner"));
+    // Only commit ids reach git, each after --end-of-options.
+    expect(git.calls.map((args) => args.at(-2))).toEqual([SHA_A, SHA_B, SHA_C]);
+  });
+
+  it("never reads excluded, internal, security, lockfile, generated or binary files", async () => {
+    const strict = Config.parse({
+      app: { name: "Pebble" },
+      model: { send_diffs: true },
+      rules: { internal_paths: ["tools/**"], security: { paths: ["src/auth/**"] } },
+    });
+    const paths = [
+      ".env.local",
+      "config/secrets/key.pem",
+      "tools/seed.ts",
+      "src/auth/session.ts",
+      "package-lock.json",
+      "apps/web/yarn.lock",
+      "src/api.generated.ts",
+      "dist/app.js",
+      "public/app.min.js",
+      "icon.png",
+      "src/streaks.ts",
+    ];
+    const output = [
+      ...paths
+        .filter((path) => path !== "icon.png")
+        .map((path) => patch(path, ["@@ -1 +1 @@", `-SECRET-${path}`, `+SECRET-${path}`])),
+      "diff --git a/icon.png b/icon.png",
+      "Binary files a/icon.png and b/icon.png differ",
+    ].join("\n");
+    const diffs = await readDiffs([collected(`commit:${SHA_A}`, paths)], {
+      git: fakeGit({ [SHA_A]: output }),
+      config: strict,
+      warn: () => {},
+    });
+    const text = diffs.take(collected(`commit:${SHA_A}`, [])) ?? "";
+    expect(text).toContain("SECRET-src/streaks.ts");
+    expect(text.match(/SECRET-/g)).toHaveLength(2);
+    expect(text).not.toContain("icon.png");
+  });
+
+  it("keeps to the paths the change lists", async () => {
+    const output = [STREAK, patch("apps/admin/x.ts", ["@@ -1 +1 @@", "-a", "+b"])].join("\n");
+    const diffs = await readDiffs([collected(`commit:${SHA_A}`, ["src/streaks.ts"])], {
+      git: fakeGit({ [SHA_A]: output }),
+      config,
+      warn: () => {},
+    });
+    expect(diffs.take(collected(`commit:${SHA_A}`, []))).not.toContain("apps/admin");
+  });
+
+  it("reads nothing for a ticket or a change the rules hid, and never hands it out", async () => {
+    const git = fakeGit({ [SHA_A]: STREAK, [SHA_B]: STREAK, [SHA_C]: STREAK });
+    const security = ruled(collected(`commit:${SHA_A}`, ["src/streaks.ts"]), { security: true });
+    const embargoed = ruled(collected(`commit:${SHA_B}`, ["src/streaks.ts"]), {
+      embargoed: true,
+      excluded: true,
+    });
+    const skipped = ruled(collected(`commit:${SHA_C}`, ["src/streaks.ts"]), { excluded: true });
+    const ticket = collected("ticket:linear:PEB-1", ["src/streaks.ts"], {
+      linked: [`commit:${SHA_A}`],
+    });
+    const diffs = await readDiffs([security, embargoed, skipped, ticket], {
+      git,
+      config,
+      warn: () => {},
+    });
+    expect(git.calls).toEqual([]);
+    for (const change of [security, embargoed, skipped, ticket]) {
+      expect(withholdsDiff(change)).toBe(true);
+      expect(diffs.take(change)).toBeUndefined();
+    }
+  });
+
+  it("sends no diff for a pull request that covers a hidden commit", async () => {
+    const git = fakeGit({ [SHA_A]: STREAK, [SHA_B]: STREAK });
+    const covered = ruled(collected(`commit:${SHA_B}`, ["src/streaks.ts"]), { security: true });
+    const pr = collected("pr:github:12", ["src/streaks.ts"], {
+      linked: [`commit:${SHA_A}`, `commit:${SHA_B}`],
+    });
+    const diffs = await readDiffs([pr], { git, config, warn: () => {}, withheld: [covered] });
+    expect(diffs.take(pr)).toBeUndefined();
+    expect(git.calls).toEqual([]);
+  });
+
+  it("holds a diff back from a change classified as hidden after it was read", async () => {
+    const change = collected(`commit:${SHA_A}`, ["src/streaks.ts"]);
+    const diffs = await readDiffs([change], {
+      git: fakeGit({ [SHA_A]: STREAK }),
+      config,
+      warn: () => {},
+    });
+    expect(diffs.take(ruled(change, { excluded: true }))).toBeUndefined();
+    expect(diffs.record(change)).toEqual({ sent: false, bytes: 0, cut: false });
+    const text = diffs.take(change) ?? "";
+    expect(diffs.record(change)).toEqual({
+      sent: true,
+      bytes: new TextEncoder().encode(text).length,
+      cut: false,
+    });
+  });
+
+  it("holds the caps on a huge diff", async () => {
+    const limits = { per_file: 2_000, per_change: 5_000, per_run: 12_000 };
+    const capped = Config.parse({
+      app: { name: "Pebble" },
+      model: { send_diffs: true, diff_limits: limits },
+    });
+    const hunks = (file: number) =>
+      Array.from({ length: 400 }, (_, i) => [
+        `@@ -${i * 10} +${i * 10} @@`,
+        `-const habit${file}_${i} = "${"x".repeat(80)}";`,
+        `+const habit${file}_${i} = "${"y".repeat(80)}";`,
+      ]).flat();
+    const paths = Array.from({ length: 20 }, (_, i) => `src/habit-${i}.ts`);
+    const huge = paths.map((path, i) => patch(path, hunks(i))).join("\n");
+    const shas = Array.from({ length: 6 }, (_, i) => String(i + 1).repeat(40));
+    const changes = shas.map((sha) => collected(`commit:${sha}`, paths));
+    const warnings: string[] = [];
+    const diffs = await readDiffs(changes, {
+      git: fakeGit(Object.fromEntries(shas.map((sha) => [sha, huge]))),
+      config: capped,
+      warn: (message) => warnings.push(message),
+    });
+
+    let total = 0;
+    for (const change of changes) {
+      const text = diffs.take(change);
+      if (text === undefined) continue;
+      const bytes = new TextEncoder().encode(text).length;
+      expect(bytes).toBeLessThanOrEqual(limits.per_change);
+      for (const section of text.split(/^--- /m).slice(1)) {
+        const own = section.replace(/\n\[cut: \d+ more file\(s\) not sent\]$/, "");
+        expect(new TextEncoder().encode(`--- ${own}`).length).toBeLessThanOrEqual(limits.per_file);
+      }
+      expect(text).toMatch(/\[cut: \d+ more (?:hunk|file)\(s\) not sent\]/);
+      expect(diffs.record(change)).toMatchObject({ sent: true, bytes, cut: true });
+      // Every hunk that is there is whole: its header, then one removed and one added line.
+      for (const block of text.split("\n@@ ").slice(1)) {
+        const lines = block.split("\n");
+        expect(lines[1]).toMatch(/^-const habit/);
+        expect(lines[2]).toMatch(/^\+const habit\d+_\d+ = "y+";$/);
+      }
+      total += bytes;
+    }
+    expect(total).toBeGreaterThan(0);
+    expect(total).toBeLessThanOrEqual(limits.per_run);
+    expect(changes.filter((change) => diffs.record(change).sent).length).toBeLessThan(6);
+    expect(warnings.join("\n")).toContain("did not fit model.diff_limits");
+  });
+
+  it("warns once when git cannot show a commit, and sends that change without a diff", async () => {
+    const warnings: string[] = [];
+    const change = collected(`commit:${SHA_A}`, ["src/streaks.ts"]);
+    const diffs = await readDiffs([change], {
+      git: fakeGit({}),
+      config,
+      warn: (message) => warnings.push(message),
+    });
+    expect(diffs.take(change)).toBeUndefined();
+    expect(warnings).toEqual([
+      "git could not show 1 commit(s); their changes were sent without a diff.",
+    ]);
+  });
+});
