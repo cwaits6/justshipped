@@ -18,6 +18,7 @@ import { writeBundle } from "../bundle";
 import { PUBLISHED_JSON, publishTargets } from "../generate/publish";
 import { ROUNDUP_JSON, writeRoundup } from "../roundup/manifest";
 import { withRoundupAsRelease } from "../roundup/publish";
+import { roundupWithout } from "./gate";
 import { reviewPieces, setReviewState } from "./reviews";
 
 const NOW = () => new Date("2026-12-05T10:00:00.000Z");
@@ -237,6 +238,23 @@ describe("require_approval on a roundup", () => {
     expect(handed.outputs.social.map((post) => post.channel)).toEqual(["x"]);
     expect(Object.keys(handed.fileHashes)).toEqual(["social/x.md"]);
     expect(handed.overrides).toEqual([]);
+  });
+
+  it("leaves out a piece's files however its path is spelled", () => {
+    const aliased: RoundupBundle = {
+      ...roundupManifest,
+      outputs: { ...roundupManifest.outputs, post: { path: "./post.md" } },
+      fileHashes: { "post.md": "a", "social//x.md": "b" },
+      overrides: [
+        { kind: "text", target: "Post.md", value: EDITED, generated: "" },
+        { kind: "text", target: "social/./x.md", value: EDITED, generated: "" },
+      ],
+    };
+    const leftOut = reviewPieces(aliased.outputs).filter((piece) => piece.id === "post");
+    const handed = roundupWithout(aliased, leftOut);
+    expect(handed.outputs.post).toBeUndefined();
+    expect(Object.keys(handed.fileHashes)).toEqual(["social//x.md"]);
+    expect(handed.overrides).toEqual([aliased.overrides[1]]);
   });
 
   it("copies roundup.json as it is when nothing is left out", async () => {

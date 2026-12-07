@@ -131,13 +131,23 @@ export function gateNote(
   return left.length === 0 ? undefined : `Left out, not approved yet: ${named(left)}.`;
 }
 
-/** Every path a left-out piece holds, lower-cased: its text, sidecars and images. */
+/** Every path a left-out piece holds, in one compared form: its text, sidecars and images. */
 export function leftOutPaths(pieces: readonly ReviewPiece[]): Set<string> {
   return new Set(pieces.flatMap((piece) => [...piece.files, ...piece.images]).map(lower));
 }
 
+/**
+ * One form for comparing bundle paths: forward slashes, no empty or `.` segments, lower case,
+ * so `./post.md`, `post.md` and `POST.md` match. `..` segments are left alone: `safeJoin`
+ * refuses them before any file is read.
+ */
 function lower(path: string): string {
-  return path.replace(/\\/g, "/").toLowerCase();
+  return path
+    .replace(/\\/g, "/")
+    .split("/")
+    .filter((segment) => segment !== "" && segment !== ".")
+    .join("/")
+    .toLowerCase();
 }
 
 function withoutPieces(outputs: ReleaseOutputs, ids: ReadonlySet<string>): ReleaseOutputs {
