@@ -20,6 +20,14 @@ sums() {
   fi
 }
 
+hash_of() {
+  if command -v sha256sum >/dev/null 2>&1; then
+    sha256sum <"$1" | awk '{ print $1 }'
+  else
+    shasum -a 256 <"$1" | awk '{ print $1 }'
+  fi
+}
+
 # Runs install.sh for linux-x64 against the fake release; output goes to $work/out.
 run_install() {
   JUSTSHIPPED_RELEASE_DIR="$release" JUSTSHIPPED_INSTALL_DIR="$1" \
@@ -41,10 +49,31 @@ run_install "$work/good" || die "$case"
 [ "$("$work/good/justshipped")" = "0.0.0-pebble" ] || die "$case"
 ok "$case"
 
-case="resolve prints the tag and the asset name"
+case="resolve prints the tag, the asset name and the expected checksum"
+printf '#!/bin/sh\necho 0.0.0-pebble\n' >"$release/justshipped-windows-x64.exe"
+sums justshipped-linux-x64 justshipped-windows-x64.exe >"$release/SHA256SUMS"
 run_install "$work/unused" Windows X64 resolve || die "$case"
 grep -qx 'tag=local' "$work/out" || die "$case"
 grep -qx 'asset=justshipped-windows-x64.exe' "$work/out" || die "$case"
+grep -qx "sha256=$(awk '$2 == "justshipped-windows-x64.exe" { print $1 }' "$release/SHA256SUMS")" "$work/out" || die "$case"
+ok "$case"
+
+case="verify accepts the installed executable when it is unchanged"
+run_install "$work/good" Linux X64 verify || die "$case"
+grep -q 'verified justshipped-linux-x64' "$work/out" || die "$case"
+ok "$case"
+
+case="verify refuses and removes an installed executable that was changed"
+cp -R "$work/good" "$work/changed"
+printf 'echo changed\n' >>"$work/changed/justshipped"
+if run_install "$work/changed" Linux X64 verify; then die "$case"; fi
+grep -q 'checksum mismatch' "$work/out" || die "$case"
+[ ! -e "$work/changed/justshipped" ] || die "$case"
+ok "$case"
+
+case="verify fails when nothing is installed"
+if run_install "$work/nothing" Linux X64 verify; then die "$case"; fi
+grep -q 'no executable' "$work/out" || die "$case"
 ok "$case"
 
 case="a tampered executable is refused"
@@ -67,6 +96,59 @@ grep -q 'unsupported platform' "$work/out" || die "$case"
 [ ! -e "$work/unsupported" ] || die "$case"
 ok "$case"
 
+# Checksums committed with the action, as the release workflow records them.
+pinned="$work/checksums"
+mkdir -p "$pinned"
+digest="$(hash_of "$release/justshipped-linux-x64")"
+other="0000000000000000000000000000000000000000000000000000000000000000"
+for v in 1.2.3 1.2.3-rc.1 0.4.2 1.0.0; do
+  printf '%s  justshipped-linux-arm64\n%s  justshipped-linux-x64\n' "$other" "$digest" >"$pinned/$v.sha256"
+done
+
+# Runs install.sh for a released version with the committed checksums; no network.
+run_pinned() {
+  JUSTSHIPPED_CHECKSUMS_DIR="$pinned" JUSTSHIPPED_VERSION="$1" JUSTSHIPPED_INSTALL_DIR="$2" \
+    JUSTSHIPPED_OS=Linux JUSTSHIPPED_ARCH="${4:-X64}" \
+    sh "$here/install.sh" "$3" >"$work/out" 2>&1
+}
+
+case="resolve takes the expected checksum from the checksums committed with the action"
+run_pinned 1.2.3 "$work/unused" resolve || die "$case"
+grep -qx "sha256=$digest" "$work/out" || die "$case"
+ok "$case"
+
+case="an executable is verified against the committed checksum, not a SHA256SUMS beside it"
+mkdir -p "$work/pinned-good" "$work/pinned-bad"
+cp "$release/justshipped-linux-x64" "$work/pinned-good/justshipped"
+run_pinned 1.2.3 "$work/pinned-good" verify || die "$case"
+printf '#!/bin/sh\necho other\n' >"$work/pinned-bad/justshipped"
+printf '%s  justshipped-linux-x64\n' "$(hash_of "$work/pinned-bad/justshipped")" >"$work/pinned-bad/SHA256SUMS"
+if run_pinned 1.2.3 "$work/pinned-bad" verify; then die "$case"; fi
+grep -q 'checksum mismatch' "$work/out" || die "$case"
+[ ! -e "$work/pinned-bad/justshipped" ] || die "$case"
+ok "$case"
+
+case="a version with no committed checksums is refused before any download"
+if run_pinned 9.9.9 "$work/none" install; then die "$case"; fi
+grep -q 'no checksums for justshipped 9.9.9' "$work/out" || die "$case"
+[ ! -e "$work/none" ] || die "$case"
+ok "$case"
+
+case="a platform with no committed checksum is refused"
+printf '%s  justshipped-linux-x64\n' "$digest" >"$pinned/2.0.0.sha256"
+if run_pinned 2.0.0 "$work/none" resolve ARM64; then die "$case"; fi
+grep -q 'no checksum for justshipped-linux-arm64' "$work/out" || die "$case"
+ok "$case"
+
+case="a malformed committed checksum is refused"
+printf 'abc123  justshipped-linux-x64\n' >"$pinned/2.0.1.sha256"
+if run_pinned 2.0.1 "$work/none" resolve; then die "$case"; fi
+grep -q 'malformed' "$work/out" || die "$case"
+printf '%sZ  justshipped-linux-x64\n' "$(printf '%s' "$digest" | cut -c2-)" >"$pinned/2.0.2.sha256"
+if run_pinned 2.0.2 "$work/none" resolve; then die "$case"; fi
+grep -q 'malformed' "$work/out" || die "$case"
+ok "$case"
+
 # Version checks run before any URL is built, so these never reach the network.
 case="a malformed version is refused before any download"
 # shellcheck disable=SC2016 # literal, never expanded
@@ -80,23 +162,23 @@ done
 ok "$case"
 
 case="a v prefix is dropped: releases are tagged without one"
-JUSTSHIPPED_VERSION=v1.2.3-rc.1 JUSTSHIPPED_OS=Linux JUSTSHIPPED_ARCH=ARM64 \
+JUSTSHIPPED_CHECKSUMS_DIR="$pinned" JUSTSHIPPED_VERSION=v1.2.3-rc.1 JUSTSHIPPED_OS=Linux JUSTSHIPPED_ARCH=ARM64 \
   sh "$here/install.sh" resolve >"$work/out" 2>&1 || die "$case"
 grep -qx 'tag=1.2.3-rc.1' "$work/out" || die "$case"
 
 case="with no version, the action's own package.json version is used"
 printf '{\n  "name": "justshipped",\n  "version": "0.4.2",\n  "dependencies": { "x": { "version": "9.9.9" } }\n}\n' >"$work/package.json"
-JUSTSHIPPED_DEFAULT_VERSION_FILE="$work/package.json" JUSTSHIPPED_OS=Linux JUSTSHIPPED_ARCH=X64 \
+JUSTSHIPPED_CHECKSUMS_DIR="$pinned" JUSTSHIPPED_DEFAULT_VERSION_FILE="$work/package.json" JUSTSHIPPED_OS=Linux JUSTSHIPPED_ARCH=X64 \
   sh "$here/install.sh" resolve >"$work/out" 2>&1 || die "$case"
 grep -qx 'tag=0.4.2' "$work/out" || die "$case"
 
 case="an explicit version wins over the action's own"
-JUSTSHIPPED_VERSION=1.0.0 JUSTSHIPPED_DEFAULT_VERSION_FILE="$work/package.json" JUSTSHIPPED_OS=Linux JUSTSHIPPED_ARCH=X64 \
+JUSTSHIPPED_CHECKSUMS_DIR="$pinned" JUSTSHIPPED_VERSION=1.0.0 JUSTSHIPPED_DEFAULT_VERSION_FILE="$work/package.json" JUSTSHIPPED_OS=Linux JUSTSHIPPED_ARCH=X64 \
   sh "$here/install.sh" resolve >"$work/out" 2>&1 || die "$case"
 grep -qx 'tag=1.0.0' "$work/out" || die "$case"
 
 case="a plain version is used as it is"
-JUSTSHIPPED_VERSION=1.2.3 JUSTSHIPPED_OS=Linux JUSTSHIPPED_ARCH=ARM64 \
+JUSTSHIPPED_CHECKSUMS_DIR="$pinned" JUSTSHIPPED_VERSION=1.2.3 JUSTSHIPPED_OS=Linux JUSTSHIPPED_ARCH=ARM64 \
   sh "$here/install.sh" resolve >"$work/out" 2>&1 || die "$case"
 grep -qx 'tag=1.2.3' "$work/out" || die "$case"
 grep -qx 'asset=justshipped-linux-arm64' "$work/out" || die "$case"

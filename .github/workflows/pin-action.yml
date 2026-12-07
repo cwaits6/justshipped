@@ -1,7 +1,11 @@
-# Pins every `uses: cwaits6/justshipped@...` in the docs and example workflows to the commit of
-# the release just published, with the version as a comment, and commits it straight to main:
-# a generated change, like a lockfile, so no pull request. The pin script's tests and lint run
-# first. The GitHub App token lets the push run CI on main like any other.
+# Records the checksums of the release just published in action/checksums/, then pins every
+# `uses: cwaits6/justshipped@...` in the docs and example workflows to that commit, with the
+# version as a comment, and pushes both commits straight to main: a generated change, like a
+# lockfile, so no pull request. The action verifies the executable against the checksums in the
+# commit a workflow pins, so the docs are pinned to the commit that records them, not to the
+# release tag (which cannot contain its own executables' checksums). The executables are built
+# and attached by binaries.yml, so this waits for them first. The pin script's tests and lint run
+# before the push. The GitHub App token lets the push run CI on main like any other.
 #
 # To pin a release that already exists: gh workflow run pin-action.yml -f tag=1.2.3
 name: Pin the action in the docs
@@ -27,7 +31,7 @@ jobs:
     name: Pin
     if: ${{ github.event_name == 'workflow_dispatch' || !github.event.release.prerelease }}
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 40
     steps:
       - uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
         id: token
@@ -43,8 +47,7 @@ jobs:
         with:
           bun-version: 1.4.4
       - run: bun install --frozen-lockfile
-      - name: Pin
-        id: pin
+      - name: Wait for the release's executables
         env:
           TAG: ${{ github.event.release.tag_name || inputs.tag }}
           GH_TOKEN: ${{ steps.token.outputs.token }}
@@ -59,35 +62,62 @@ jobs:
             echo "$TAG is not a published stable release." >&2
             exit 1
           fi
-          sha="$(git rev-parse "refs/tags/$TAG^{commit}")"
-          bun scripts/pin-action.ts "$version" "$sha"
-          (cd packages/cli && bun run gen:assets)
-          if git diff --quiet; then
-            echo "Already pinned to $version."
-            echo "changed=false" >> "$GITHUB_OUTPUT"
-          else
-            echo "changed=true" >> "$GITHUB_OUTPUT"
-            echo "version=$version" >> "$GITHUB_OUTPUT"
-          fi
-      - name: Check the pinned files
-        if: steps.pin.outputs.changed == 'true'
-        run: |
-          bun run lint
-          bunx vitest run scripts/pin-action.test.ts
-      - name: Commit to main
-        if: steps.pin.outputs.changed == 'true'
+          # binaries.yml uploads them minutes after publication; the sums must match what was uploaded.
+          dir="$RUNNER_TEMP/release"
+          for attempt in $(seq 1 60); do
+            rm -rf "$dir"
+            if gh release download "$TAG" -D "$dir" -p SHA256SUMS -p 'justshipped-*' 2>/dev/null &&
+              [ "$(find "$dir" -name 'justshipped-*' | wc -l)" -eq 5 ] &&
+              (cd "$dir" && sha256sum -c SHA256SUMS); then
+              exit 0
+            fi
+            echo "the executables of $TAG are not all attached yet (attempt $attempt); waiting."
+            sleep 30
+          done
+          echo "The executables of $TAG never appeared on the release." >&2
+          exit 1
+      - name: Record checksums, pin, check and push
         env:
-          VERSION: ${{ steps.pin.outputs.version }}
+          TAG: ${{ github.event.release.tag_name || inputs.tag }}
         run: |
+          version="${TAG#v}"
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git commit -am "docs: pin the action to $VERSION"
-          # Main may have moved since the checkout: rebase onto it and try again. Never a force push.
+          sums="action/checksums/$version.sha256"
+          generate() {
+            bun scripts/action-checksums.ts "$version" "$RUNNER_TEMP/release/SHA256SUMS"
+            git add "$sums"
+            if ! git diff --cached --quiet; then
+              git commit -m "chore: record the checksums of $version for the action"
+            fi
+            # The action's default version comes from this file in the pinned commit.
+            pinned_version="$(jq -r .version packages/cli/package.json)"
+            if [ "$pinned_version" != "$version" ]; then
+              echo "main is at $pinned_version, not $version: pin by hand." >&2
+              exit 1
+            fi
+            sha="$(git log -n 1 --format=%H -- "$sums")"
+            bun scripts/pin-action.ts "$version" "$sha"
+            (cd packages/cli && bun run gen:assets)
+            if ! git diff --quiet; then
+              bun run lint
+              bunx vitest run scripts/pin-action.test.ts scripts/action-checksums.test.ts
+              git commit -am "docs: pin the action to $version"
+            fi
+          }
+          generate
+          # Main may have moved since the checkout. A rebase would change the checksums commit and
+          # leave the docs pinned to a commit not on main, so start again from it. Never a force push.
           for attempt in 1 2 3; do
+            if [ "$(git rev-list --count origin/main..HEAD)" -eq 0 ]; then
+              echo "Already recorded and pinned to $version."
+              exit 0
+            fi
             if git push origin HEAD:main; then exit 0; fi
-            echo "main moved; rebasing (attempt $attempt)."
+            echo "main moved; starting again from it (attempt $attempt)."
             git fetch origin main
-            git rebase origin/main
+            git reset --hard origin/main
+            generate
           done
           echo "Could not push to main after 3 attempts." >&2
           exit 1

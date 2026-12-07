@@ -12,7 +12,7 @@ type Job = {
   image: { name: string; entrypoint: string[] };
   variables: Record<string, unknown>;
   script: string[];
-  artifacts: { paths: string[] };
+  artifacts: { paths: string[]; exclude: string[] };
 };
 
 describe("GitLab CI/CD component", () => {
@@ -84,6 +84,11 @@ describe("GitLab CI/CD component", () => {
     const job = jobs.justshipped as Job;
     expect(Object.keys(job).sort()).toEqual(["artifacts", "image", "script", "stage", "variables"]);
     expect(Object.keys(job.image).sort()).toEqual(["entrypoint", "name"]);
-    expect(Object.keys(job.artifacts)).toEqual(["paths"]);
+    expect(Object.keys(job.artifacts).sort()).toEqual(["exclude", "paths"]);
+  });
+
+  it("leaves the team-only internal/ folder out of the artifact", () => {
+    const job = jobs.justshipped as Job;
+    expect(job.artifacts.exclude).toEqual(["releases/**/internal/**"]);
   });
 });

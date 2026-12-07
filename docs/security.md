@@ -77,4 +77,4 @@ The studio listens on `127.0.0.1` by default. Listening on any other address req
 
 ## Downloads
 
-The GitHub Action and the install snippet verify the executable against the release's `SHA256SUMS` and refuse to install on a mismatch: see [GitHub Action](action.md#checksum-verification) and [any CI](ci.md).
+The GitHub Action verifies the executable against checksums committed with the action, on every run including a cache hit, and the install snippet against the release's `SHA256SUMS`; both refuse to run it on a mismatch: see [GitHub Action](action.md#checksum-verification) and [any CI](ci.md).
