@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { writeBundle } from "@justshipped/core";
 import type { Ctx, ReleaseBundle } from "@justshipped/sdk";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { API_PATH, plainTitle, wordpressTarget as target } from "./index";
+import { API_PATH, neutralizeShortcodes, plainTitle, wordpressTarget as target } from "./index";
 
 const fixture = (name: string): unknown =>
   JSON.parse(readFileSync(new URL(`./__fixtures__/${name}.json`, import.meta.url), "utf8"));
@@ -191,6 +191,30 @@ describe("wordpress target", () => {
     for (const sent of requests) expect(sent.headers.get("authorization")).toBe(BASIC);
     expect(result.ids).toEqual({ post: POST_ID });
     expect(lines).toContain(`wordpress: updated draft post ${POST_ID}`);
+  });
+
+  it("sends shortcode-shaped text as character references, on create and update", async () => {
+    await bundle(
+      "# Pebble 1.2.0\n\nSee [gallery ids=5,6,7 link=file] and [audio src=x.mp3 loop=on].\n\nCode: `[caption]x[/caption]`\n",
+      false,
+    );
+    const { requests, fetch } = recorder({
+      [CREATE]: fixture("post-created"),
+      [READ]: fixture("post-draft"),
+      [UPDATE]: fixture("post-updated"),
+    });
+    const { ctx } = context(fetch);
+    await target.publish(ctx, { dir }, settings());
+    await target.publish(ctx, { dir }, settings({ existing: { post: POST_ID } }));
+    const writes = requests.filter((sent) => sent.method === "POST");
+    expect(writes).toHaveLength(2);
+    for (const sent of writes) {
+      const content = (sent.body as { content: string }).content;
+      expect(content).not.toMatch(/[[\]]/);
+      expect(content).toContain("&#91;gallery ids=5,6,7 link=file&#93;");
+      expect(content).toContain("&#91;audio src=x.mp3 loop=on&#93;");
+      expect(content).toContain("&#91;caption&#93;x&#91;/caption&#93;");
+    }
   });
 
   it("takes a post id written as a number", async () => {
@@ -530,5 +554,18 @@ describe("wordpress target", () => {
     }
     expect(target.settings.safeParse({ url: SITE, user_env: "lower case" }).success).toBe(false);
     expect(target.settings.safeParse({ url: SITE, app_password_env: "x y" }).success).toBe(false);
+  });
+});
+
+describe("neutralizeShortcodes", () => {
+  it("writes every square bracket as a character reference", () => {
+    expect(
+      neutralizeShortcodes(
+        '<p>[embed]https://pebble.example.com[/embed] <a href="/x?a[]=1">[1]</a></p>',
+      ),
+    ).toBe(
+      '<p>&#91;embed&#93;https://pebble.example.com&#91;/embed&#93; <a href="/x?a&#91;&#93;=1">&#91;1&#93;</a></p>',
+    );
+    expect(neutralizeShortcodes("<p>No brackets.</p>")).toBe("<p>No brackets.</p>");
   });
 });
