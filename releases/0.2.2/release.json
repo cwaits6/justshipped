@@ -10,7 +10,7 @@
     "from": "0.2.1",
     "to": "1772a678129b74141f255637bc05f88e1d96d059"
   },
-  "generatedAt": "2026-12-07T21:28:59.635Z",
+  "generatedAt": "2026-12-07T21:29:49.581Z",
   "generator": {
     "name": "justshipped",
     "version": "0.2.2"
@@ -20,8 +20,8 @@
     "classify": "claude-haiku-5-5",
     "write": "claude-sonnet-5-5",
     "tokens": {
-      "input": 28129,
-      "output": 6105
+      "input": 26161,
+      "output": 4603
     }
   },
   "changes": [
@@ -171,7 +171,7 @@
         "kind": "fixed",
         "importance": 4,
         "decidedBy": "ai",
-        "reason": "The model.send_diffs setting now works, so the model reads the real code diff of each change when it is turned on, and it stays off by default.",
+        "reason": "The model.send_diffs setting now actually sends change diffs to the classify and group stages when turned on, though it stays off by default.",
         "security": false,
         "embargoed": false,
         "excluded": false
@@ -208,7 +208,7 @@
         "kind": "fixed",
         "importance": 2,
         "decidedBy": "ai",
-        "reason": "The slow zoom on title cards no longer shakes, because the video filter now moves the picture in fractions of a pixel.",
+        "reason": "Slow zoom on video title cards no longer shakes because the zoom now uses perspective instead of zoompan.",
         "security": false,
         "embargoed": false,
         "excluded": false
@@ -256,7 +256,7 @@
         "kind": "fixed",
         "importance": 3,
         "decidedBy": "ai",
-        "reason": "Wide wordmark logos keep their shape and the right logo version is chosen for light or dark backgrounds, with the app name dropped beside wide logos.",
+        "reason": "Wide wordmark logos now keep their proportions and the right light or dark logo version is picked for the background.",
         "security": false,
         "embargoed": false,
         "excluded": false
@@ -290,7 +290,7 @@
         "kind": "other",
         "importance": 1,
         "decidedBy": "ai",
-        "reason": "This is a work ticket that describes the planned send_diffs feature and its acceptance criteria, and it is covered by pr:github:208, so it needs no release note of its own.",
+        "reason": "This is a tracking ticket for the send_diffs work and is covered by the pull request that closes it, so it needs no separate entry.",
         "security": false,
         "embargoed": false,
         "excluded": false
@@ -439,8 +439,8 @@
   "items": [
     {
       "id": "item:pr:github:208",
-      "title": "Sending diffs to the model now works",
-      "summary": "The setting that sends diffs to the model used to do nothing. Now the model sees what each change did when it classifies and groups, so a vague title like \"fix stuff\" still lands in the right place. Security, embargoed and excluded changes, lockfiles, generated and binary files, and files in your excluded, internal or security path lists are never sent. New size limits cap diffs per file, per change and per run, in bytes.",
+      "title": "Diffs now reach the model when you turn them on",
+      "summary": "The option to send diffs to the model used to do nothing. Now, with it on, the model sees what each change did when it classifies and groups, so a vague title like \"fix stuff\" still lands in the right place. Security, embargoed and excluded changes, lockfiles, generated and binary files, and files matched by your model exclude paths, internal paths or security paths settings are never sent. New diff limit settings cap the size per file, per change and per run.",
       "kind": "fixed",
       "importance": 4,
       "audience": "public",
@@ -450,8 +450,8 @@
     },
     {
       "id": "item:pr:github:173",
-      "title": "Wordmark logos keep their shape and the right version",
-      "summary": "When a logo has light and dark versions, brand detection now picks the one that shows on the detected background. Wide wordmark logos (about 1.6 times wider than tall or more) are drawn at their own width, and the app name is no longer typed beside them.",
+      "title": "Wordmark logos keep their shape and match the background",
+      "summary": "When a logo has a light and a dark version side by side, detection now picks the one that shows on your background color. Wide wordmarks are drawn at their own width, and the app name is left out beside them instead of showing twice.",
       "kind": "fixed",
       "importance": 3,
       "audience": "public",
@@ -461,8 +461,8 @@
     },
     {
       "id": "item:pr:github:197",
-      "title": "Smooth zoom on video title cards",
-      "summary": "The slow zoom on a clip's title card no longer shakes. The picture now moves in small, even steps, so the text stays steady.",
+      "title": "Smoother zoom on video title cards",
+      "summary": "The slow zoom on a clip's title card no longer shakes. The picture now moves in small steps that all go the same way, so the text stays steady.",
       "kind": "fixed",
       "importance": 2,
       "audience": "public",
@@ -493,125 +493,125 @@
     ]
   },
   "fileHashes": {
-    "changelog.md": "f7810cf40c3c6e02864e7e77e86796ad812bac3857d80b7c985cf80930d8c779",
-    "post.md": "ed59493d67d7a285d9e7eedfaaef28dc248879f3abbe419cd35a75297fdc5071",
-    "images/feature-card-blog.json": "601007fdaa8dd79a86ecdedde5075ab711e1647bebd6d4716d12d648ce0bf50d",
-    "images/feature-card-blog.png": "487ff671460e6613c0088b1070b95a1474caa748167e8e590c758d672e9be78a"
+    "changelog.md": "4fe8f493295fe7a58f52be5b78ed950c930e39c5ec996b1a19929021ace95b83",
+    "post.md": "d418759efa583e6c44deb0468cd12b0eb6bcaaa05139c4c637e75e3a38eeb9b7",
+    "images/feature-card-blog.json": "9005097d654fd990b18abe3a4a832d7cbee0d64f030f08518a63f59789cec4fe",
+    "images/feature-card-blog.png": "4e39648cbaa1e04082bc39226b118e6d65f36818eac7ce95bbab93b1d1474c3e"
   },
   "overrides": [],
   "claims": [
     {
       "file": "changelog.md",
       "start": 71,
-      "end": 107,
+      "end": 118,
       "status": "supported",
       "reason": "",
       "changeIds": [
         "pr:github:208"
       ],
-      "text": "Sending diffs to the model now works",
+      "text": "Diffs now reach the model when you turn them on",
       "by": "model"
     },
     {
       "file": "changelog.md",
-      "start": 111,
-      "end": 172,
+      "start": 122,
+      "end": 179,
       "status": "supported",
       "reason": "",
       "changeIds": [
         "pr:github:208"
       ],
-      "text": "The setting that sends diffs to the model used to do nothing.",
+      "text": "The option to send diffs to the model used to do nothing.",
       "by": "model"
     },
     {
       "file": "changelog.md",
-      "start": 173,
-      "end": 309,
+      "start": 180,
+      "end": 329,
       "status": "supported",
       "reason": "",
       "changeIds": [
         "pr:github:208"
       ],
-      "text": "Now the model sees what each change did when it classifies and groups, so a vague title like \"fix stuff\" still lands in the right place.",
+      "text": "Now, with it on, the model sees what each change did when it classifies and groups, so a vague title like \"fix stuff\" still lands in the right place.",
       "by": "rule"
     },
     {
       "file": "changelog.md",
-      "start": 310,
-      "end": 466,
+      "start": 330,
+      "end": 515,
       "status": "supported",
       "reason": "",
       "changeIds": [
         "pr:github:208"
       ],
-      "text": "Security, embargoed and excluded changes, lockfiles, generated and binary files, and files in your excluded, internal or security path lists are never sent.",
+      "text": "Security, embargoed and excluded changes, lockfiles, generated and binary files, and files matched by your model exclude paths, internal paths or security paths settings are never sent.",
       "by": "rule"
     },
     {
       "file": "changelog.md",
-      "start": 467,
-      "end": 536,
+      "start": 516,
+      "end": 586,
       "status": "supported",
       "reason": "",
       "changeIds": [
         "pr:github:208"
       ],
-      "text": "New size limits cap diffs per file, per change and per run, in bytes.",
+      "text": "New diff limit settings cap the size per file, per change and per run.",
       "by": "model"
     },
     {
       "file": "changelog.md",
-      "start": 539,
-      "end": 592,
+      "start": 589,
+      "end": 645,
       "status": "supported",
       "reason": "",
       "changeIds": [
         "pr:github:173"
       ],
-      "text": "Wordmark logos keep their shape and the right version",
+      "text": "Wordmark logos keep their shape and match the background",
       "by": "model"
     },
     {
       "file": "changelog.md",
-      "start": 596,
-      "end": 709,
+      "start": 649,
+      "end": 770,
       "status": "supported",
       "reason": "",
       "changeIds": [
         "pr:github:173"
       ],
-      "text": "When a logo has light and dark versions, brand detection now picks the one that shows on the detected background.",
+      "text": "When a logo has a light and a dark version side by side, detection now picks the one that shows on your background color.",
       "by": "model"
     },
     {
       "file": "changelog.md",
-      "start": 710,
-      "end": 850,
+      "start": 771,
+      "end": 882,
       "status": "supported",
       "reason": "",
       "changeIds": [
         "pr:github:173"
       ],
-      "text": "Wide wordmark logos (about 1.6 times wider than tall or more) are drawn at their own width, and the app name is no longer typed beside them.",
-      "by": "rule"
+      "text": "Wide wordmarks are drawn at their own width, and the app name is left out beside them instead of showing twice.",
+      "by": "model"
     },
     {
       "file": "changelog.md",
-      "start": 853,
-      "end": 885,
+      "start": 885,
+      "end": 919,
       "status": "supported",
       "reason": "",
       "changeIds": [
         "pr:github:197"
       ],
-      "text": "Smooth zoom on video title cards",
+      "text": "Smoother zoom on video title cards",
       "by": "model"
     },
     {
       "file": "changelog.md",
-      "start": 889,
-      "end": 943,
+      "start": 923,
+      "end": 977,
       "status": "supported",
       "reason": "",
       "changeIds": [
@@ -622,20 +622,20 @@
     },
     {
       "file": "changelog.md",
-      "start": 944,
-      "end": 1013,
+      "start": 978,
+      "end": 1066,
       "status": "supported",
       "reason": "",
       "changeIds": [
         "pr:github:197"
       ],
-      "text": "The picture now moves in small, even steps, so the text stays steady.",
-      "by": "model"
+      "text": "The picture now moves in small steps that all go the same way, so the text stays steady.",
+      "by": "rule"
     },
     {
       "file": "post.md",
-      "start": 22,
-      "end": 54,
+      "start": 53,
+      "end": 83,
       "status": "supported",
       "reason": "",
       "changeIds": [
@@ -643,74 +643,47 @@
         "pr:github:173",
         "pr:github:197"
       ],
-      "text": "This release fixes three things.",
+      "text": "This release fixes three bugs.",
       "by": "model"
     },
     {
       "file": "post.md",
-      "start": 55,
-      "end": 124,
+      "start": 84,
+      "end": 170,
+      "status": "unsupported",
+      "reason": "No change says the diff option fix is the biggest of the three fixes.",
+      "changeIds": [],
+      "text": "The biggest one is the option to send diffs to the model, which did nothing until now.",
+      "by": "model"
+    },
+    {
+      "file": "post.md",
+      "start": 224,
+      "end": 285,
       "status": "supported",
       "reason": "",
       "changeIds": [
         "pr:github:208"
       ],
-      "text": "The biggest one: the setting that sends diffs to the model now works.",
+      "text": "The option to send diffs to the model used to have no effect.",
       "by": "model"
     },
     {
       "file": "post.md",
-      "start": 125,
-      "end": 176,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "pr:github:173",
-        "pr:github:197"
-      ],
-      "text": "The other two clean up logos and video title cards.",
-      "by": "model"
-    },
-    {
-      "file": "post.md",
-      "start": 219,
-      "end": 280,
+      "start": 286,
+      "end": 369,
       "status": "supported",
       "reason": "",
       "changeIds": [
         "pr:github:208"
       ],
-      "text": "The setting that sends diffs to the model used to do nothing.",
+      "text": "Now, with it on, the model sees what each change did when it classifies and groups.",
       "by": "model"
     },
     {
       "file": "post.md",
-      "start": 281,
-      "end": 293,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "pr:github:208"
-      ],
-      "text": "Now it does.",
-      "by": "model"
-    },
-    {
-      "file": "post.md",
-      "start": 294,
-      "end": 391,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "pr:github:208"
-      ],
-      "text": "When it's on, the model sees what each change actually did when it classifies and groups changes.",
-      "by": "model"
-    },
-    {
-      "file": "post.md",
-      "start": 392,
-      "end": 454,
+      "start": 370,
+      "end": 432,
       "status": "supported",
       "reason": "",
       "changeIds": [
@@ -721,8 +694,8 @@
     },
     {
       "file": "post.md",
-      "start": 456,
-      "end": 483,
+      "start": 434,
+      "end": 461,
       "status": "supported",
       "reason": "",
       "changeIds": [
@@ -734,20 +707,44 @@
     },
     {
       "file": "post.md",
-      "start": 487,
-      "end": 527,
+      "start": 465,
+      "end": 481,
       "status": "supported",
       "reason": "",
       "changeIds": [
         "pr:github:208"
       ],
-      "text": "Security, embargoed and excluded changes",
+      "text": "Security changes",
       "by": "model"
     },
     {
       "file": "post.md",
-      "start": 530,
-      "end": 539,
+      "start": 484,
+      "end": 501,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:208"
+      ],
+      "text": "Embargoed changes",
+      "by": "model"
+    },
+    {
+      "file": "post.md",
+      "start": 504,
+      "end": 520,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:208"
+      ],
+      "text": "Excluded changes",
+      "by": "model"
+    },
+    {
+      "file": "post.md",
+      "start": 523,
+      "end": 532,
       "status": "supported",
       "reason": "",
       "changeIds": [
@@ -758,128 +755,116 @@
     },
     {
       "file": "post.md",
-      "start": 542,
-      "end": 568,
+      "start": 535,
+      "end": 550,
       "status": "supported",
       "reason": "",
       "changeIds": [
         "pr:github:208"
       ],
-      "text": "Generated and binary files",
+      "text": "Generated files",
       "by": "model"
     },
     {
       "file": "post.md",
-      "start": 571,
-      "end": 626,
+      "start": 553,
+      "end": 565,
       "status": "supported",
       "reason": "",
       "changeIds": [
         "pr:github:208"
       ],
-      "text": "Files in your excluded, internal or security path lists",
+      "text": "Binary files",
       "by": "model"
     },
     {
       "file": "post.md",
-      "start": 628,
-      "end": 707,
+      "start": 568,
+      "end": 652,
       "status": "supported",
       "reason": "",
       "changeIds": [
         "pr:github:208"
       ],
-      "text": "There are also new size limits that cap diffs per file, per change and per run.",
+      "text": "Files matched by your model exclude paths, internal paths or security paths settings",
       "by": "model"
     },
     {
       "file": "post.md",
-      "start": 708,
-      "end": 735,
+      "start": 654,
+      "end": 691,
       "status": "supported",
       "reason": "",
       "changeIds": [
         "pr:github:208"
       ],
-      "text": "They are measured in bytes.",
+      "text": "You also get new diff limit settings.",
       "by": "model"
     },
     {
       "file": "post.md",
-      "start": 736,
-      "end": 796,
+      "start": 692,
+      "end": 777,
       "status": "supported",
       "reason": "",
       "changeIds": [
         "pr:github:208"
       ],
-      "text": "Use them to keep how much code leaves your machine in check.",
+      "text": "They cap the size per file, per change and per run, so you control how much goes out.",
       "by": "model"
     },
     {
       "file": "post.md",
-      "start": 856,
-      "end": 886,
+      "start": 840,
+      "end": 899,
       "status": "supported",
       "reason": "",
       "changeIds": [
         "pr:github:173"
       ],
-      "text": "Two fixes for brand detection:",
+      "text": "Some logos come as a light and a dark version side by side.",
       "by": "model"
     },
     {
       "file": "post.md",
-      "start": 890,
-      "end": 998,
+      "start": 900,
+      "end": 964,
       "status": "supported",
       "reason": "",
       "changeIds": [
         "pr:github:173"
       ],
-      "text": "If a logo has light and dark versions, Just Shipped now picks the one that shows on the detected background.",
+      "text": "Detection now picks the one that shows on your background color.",
       "by": "model"
     },
     {
       "file": "post.md",
-      "start": 1001,
-      "end": 1050,
+      "start": 966,
+      "end": 1010,
       "status": "supported",
       "reason": "",
       "changeIds": [
         "pr:github:173"
       ],
-      "text": "Wide wordmark logos are drawn at their own width.",
+      "text": "Wide wordmarks are drawn at their own width.",
       "by": "model"
     },
     {
       "file": "post.md",
-      "start": 1051,
-      "end": 1105,
+      "start": 1011,
+      "end": 1077,
       "status": "supported",
       "reason": "",
       "changeIds": [
         "pr:github:173"
       ],
-      "text": "\"Wide\" means about 1.6 times wider than tall, or more.",
-      "by": "rule"
-    },
-    {
-      "file": "post.md",
-      "start": 1106,
-      "end": 1151,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "pr:github:173"
-      ],
-      "text": "The app name is no longer typed next to them.",
+      "text": "The app name is left out beside them, so it no longer shows twice.",
       "by": "model"
     },
     {
       "file": "post.md",
-      "start": 1190,
-      "end": 1244,
+      "start": 1118,
+      "end": 1172,
       "status": "supported",
       "reason": "",
       "changeIds": [
@@ -890,22 +875,24 @@
     },
     {
       "file": "post.md",
-      "start": 1245,
-      "end": 1314,
+      "start": 1173,
+      "end": 1261,
       "status": "supported",
       "reason": "",
       "changeIds": [
+        "pr:github:208",
+        "pr:github:173",
         "pr:github:197"
       ],
-      "text": "The picture now moves in small, even steps, so the text stays steady.",
-      "by": "model"
+      "text": "The picture now moves in small steps that all go the same way, so the text stays steady.",
+      "by": "rule"
     },
     {
       "file": "post.md",
-      "start": 1316,
-      "end": 1379,
+      "start": 1263,
+      "end": 1326,
       "status": "unsupported",
-      "reason": "No change mentions the project URL https://github.com/cwaits6/justshipped.",
+      "reason": "The repository URL https://github.com/cwaits6/justshipped does not appear in any change.",
       "changeIds": [],
       "text": "Full project and source: https://github.com/cwaits6/justshipped",
       "by": "model"

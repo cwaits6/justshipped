@@ -1,8 +1,8 @@
 {
   "template": "feature-card",
   "fields": {
-    "title": "Diffs now reach the model",
-    "summary": "The setting finally works, so vague titles like \"fix stuff\" still land in the right group.",
+    "title": "Diffs now reach the model when you turn them on",
+    "summary": "With the option on, the model sees what each change did, so a vague title like \"fix stuff\" still lands in the right place.",
     "version": "0.2.2",
     "app": "Just Shipped",
     "variant": "poster",
@@ -16,8 +16,8 @@
     {
       "template": "feature-card",
       "fields": {
-        "title": "Diffs now reach the model",
-        "summary": "The setting finally works, so vague titles like \"fix stuff\" still land in the right group.",
+        "title": "Diffs now reach the model when you turn them on",
+        "summary": "With the option on, the model sees what each change did, so a vague title like \"fix stuff\" still lands in the right place.",
         "version": "0.2.2",
         "app": "Just Shipped",
         "variant": "poster",
@@ -29,13 +29,13 @@
       "template": "release-summary",
       "fields": {
         "title": "Just Shipped 0.2.2",
-        "summary": "Diffs sent to the model, better wordmark logos and a steadier title card zoom.",
+        "summary": "Diffs reach the model, wordmark logos fit your background, and title card zooms stay steady.",
         "version": "0.2.2",
         "app": "Just Shipped",
-        "item1": "Sending diffs to the model now works",
-        "item2": "Wordmark logos keep their shape and the right version",
-        "item3": "Smooth zoom on video title cards",
-        "variant": "cards",
+        "item1": "Diffs now reach the model when you turn them on",
+        "item2": "Wordmark logos keep their shape and match the background",
+        "item3": "Smoother zoom on video title cards",
+        "variant": "list",
         "emphasis": "quiet"
       },
       "itemId": "item:pr:github:208"
@@ -43,8 +43,8 @@
     {
       "template": "feature-card",
       "fields": {
-        "title": "Wordmark logos look right",
-        "summary": "Brand detection picks the logo version that shows on the background, and wide logos keep their shape.",
+        "title": "Wordmark logos keep their shape and match the background",
+        "summary": "Detection picks the light or dark version that shows on your color, and the app name is not repeated beside wide wordmarks.",
         "version": "0.2.2",
         "app": "Just Shipped",
         "variant": "panel",
