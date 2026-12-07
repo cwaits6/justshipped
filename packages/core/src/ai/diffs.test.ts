@@ -408,6 +408,39 @@ describe("readDiffs", () => {
     expect(warnings.join("\n")).toContain("did not fit model.diff_limits");
   });
 
+  it("stops asking git once the run has no room left, and keeps only files a change may send", async () => {
+    const tiny = Config.parse({
+      app: { name: "Pebble" },
+      model: { send_diffs: true, diff_limits: { per_run: 200 } },
+    });
+    const shas = [SHA_A, SHA_B, SHA_C];
+    const big = (i: number) =>
+      [
+        patch("src/streaks.ts", [
+          "@@ -1 +1 @@",
+          `-${"x".repeat(40)}${i}`,
+          `+${"y".repeat(40)}${i}`,
+        ]),
+        patch("package-lock.json", ["@@ -1 +1 @@", "-a", "+b"]),
+        patch("src/unlisted.ts", ["@@ -1 +1 @@", "-a", "+b"]),
+      ].join("\n");
+    const git = fakeGit(Object.fromEntries(shas.map((sha, i) => [sha, big(i)])));
+    const warnings: string[] = [];
+    const changes = shas.map((sha) =>
+      collected(`commit:${sha}`, ["src/streaks.ts", "package-lock.json"]),
+    );
+    const diffs = await readDiffs(changes, {
+      git,
+      config: tiny,
+      warn: (message) => warnings.push(message),
+    });
+    expect(diffs.textFor(changes[0] as CollectedChange)).toContain("src/streaks.ts");
+    expect(diffs.textFor(changes[0] as CollectedChange)).not.toContain("package-lock");
+    // The first diff used up the run: the later commits are never shown.
+    expect(git.calls).toHaveLength(1);
+    expect(warnings.join("\n")).toContain("2 change(s) were sent without a diff");
+  });
+
   it("warns once when git cannot show a commit, and sends that change without a diff", async () => {
     const warnings: string[] = [];
     const change = collected(`commit:${SHA_A}`, ["src/streaks.ts"]);

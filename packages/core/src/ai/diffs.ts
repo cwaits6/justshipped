@@ -71,6 +71,13 @@ const TICKET_ID = /^ticket:/;
 /** Room for the longest marker a cut adds at the end of a change's diff. */
 const MARKER_ROOM = "\n[cut: 999999 more file(s) not sent]".length;
 
+/**
+ * Less than the smallest diff `formatDiff` can return (stats for one one-letter file, one hunk
+ * header, one line) plus `MARKER_ROOM`. Below it, no change's diff fits.
+ */
+const MIN_DIFF_ROOM =
+  MARKER_ROOM + "1 file(s) changed, +1 -0\nx +1 -0\n--- x\n@@ -1 +1 @@\n+".length;
+
 const encoder = new TextEncoder();
 const byteLength = (text: string) => encoder.encode(text).length;
 
@@ -405,6 +412,16 @@ export async function readDiffs(
     if (own !== undefined) hiddenCommits.add(own.toLowerCase());
   }
   const never = neverSentFile(config);
+  const sendable = (change: CollectedChange | Change): boolean =>
+    !withholdsDiff(change) &&
+    change.paths.length > 0 &&
+    !commitsOf(change).some((sha) => hiddenCommits.has(sha.toLowerCase()));
+  // Only files some change could send are kept from a patch: the rest is dropped as it is read.
+  const wanted = new Set<string>();
+  for (const change of changes) {
+    if (!sendable(change)) continue;
+    for (const path of change.paths) if (!never(path)) wanted.add(path);
+  }
   const patches = new Map<string, FilePatch[]>();
   let unreadable = 0;
   const patchOf = async (sha: string): Promise<FilePatch[]> => {
@@ -412,7 +429,9 @@ export async function readDiffs(
     if (known !== undefined) return known;
     let files: FilePatch[] = [];
     try {
-      files = parsePatch(await git(showArgs(sha)));
+      files = parsePatch(await git(showArgs(sha))).filter(
+        (patch) => !patch.binary && patch.hunks.length > 0 && wanted.has(patch.path),
+      );
     } catch {
       unreadable++;
     }
@@ -424,9 +443,13 @@ export async function readDiffs(
   let runLeft = limits.perRun;
   let skipped = 0;
   for (const change of changes) {
-    if (withholdsDiff(change) || change.paths.length === 0) continue;
+    if (!sendable(change)) continue;
+    // With no room left for the smallest diff, no later change fits: git is not asked again.
+    if (runLeft < MIN_DIFF_ROOM) {
+      skipped++;
+      continue;
+    }
     const shas = commitsOf(change);
-    if (shas.some((sha) => hiddenCommits.has(sha.toLowerCase()))) continue;
     const listed = new Set(change.paths);
     const byPath = new Map<string, ChangeFile>();
     for (const sha of shas) {
