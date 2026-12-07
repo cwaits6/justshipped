@@ -86,9 +86,9 @@ describe("ffmpegArgs", () => {
     const graph = args[args.indexOf("-filter_complex") + 1];
     expect(graph).toBe(
       [
-        "[0:v]scale=1080:1920:force_original_aspect_ratio=decrease,pad=1080:1920:(ow-iw)/2:(oh-ih)/2:color=0x000000,setsar=1,zoompan=z='1+0.06*on/90':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d=1:s=1080x1920:fps=30,fps=30,format=yuv420p[v0]",
+        "[0:v]scale=1080:1920:force_original_aspect_ratio=decrease,pad=1080:1920:(ow-iw)/2:(oh-ih)/2:color=0x000000,setsar=1,perspective=x0='W*(1-1/(1+0.06*in/90))/2':y0='H*(1-1/(1+0.06*in/90))/2':x1='W*(1+1/(1+0.06*in/90))/2':y1='H*(1-1/(1+0.06*in/90))/2':x2='W*(1-1/(1+0.06*in/90))/2':y2='H*(1+1/(1+0.06*in/90))/2':x3='W*(1+1/(1+0.06*in/90))/2':y3='H*(1+1/(1+0.06*in/90))/2':interpolation=cubic:eval=frame,fps=30,format=yuv420p[v0]",
         "[1:v]scale=1080:1920:force_original_aspect_ratio=decrease,pad=1080:1920:(ow-iw)/2:(oh-ih)/2:color=0x000000,setsar=1,fps=30,format=yuv420p[v1]",
-        "[2:v]scale=1080:1920:force_original_aspect_ratio=decrease,pad=1080:1920:(ow-iw)/2:(oh-ih)/2:color=0x000000,setsar=1,zoompan=z='1+0.06*on/90':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d=1:s=1080x1920:fps=30,fps=30,format=yuv420p[v2]",
+        "[2:v]scale=1080:1920:force_original_aspect_ratio=decrease,pad=1080:1920:(ow-iw)/2:(oh-ih)/2:color=0x000000,setsar=1,perspective=x0='W*(1-1/(1+0.06*in/90))/2':y0='H*(1-1/(1+0.06*in/90))/2':x1='W*(1+1/(1+0.06*in/90))/2':y1='H*(1-1/(1+0.06*in/90))/2':x2='W*(1-1/(1+0.06*in/90))/2':y2='H*(1+1/(1+0.06*in/90))/2':x3='W*(1+1/(1+0.06*in/90))/2':y3='H*(1+1/(1+0.06*in/90))/2':interpolation=cubic:eval=frame,fps=30,format=yuv420p[v2]",
         "[v0][v1]xfade=transition=fade:duration=0.5:offset=2.5[x1]",
         "[x1][v2]xfade=transition=fade:duration=0.5:offset=6[x2]",
       ].join(";"),
