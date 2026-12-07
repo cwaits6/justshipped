@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import { defineSourcePlugin, defineTargetPlugin } from "@justshipped/sdk";
 import { afterEach, describe, expect, it } from "vitest";
+import { z } from "zod";
 import { json, type TestStudio, testStudio } from "./test-helpers";
 
 let studio: TestStudio;
@@ -134,5 +136,204 @@ describe("config", () => {
     const shown = await studio.app.request("/api/config");
     expect(shown.status).toBe(409);
     expect(await shown.text()).not.toContain(pasted);
+  });
+
+  describe("settings that run a command or load code", () => {
+    const folder = defineTargetPlugin({
+      id: "folder",
+      kind: "target",
+      version: "0.0.0",
+      settings: z.looseObject({}),
+      capabilities: { drafts: false, approval: false, media: "none", channels: [] },
+      async plan() {
+        return { summary: "", actions: [] };
+      },
+      async publish() {
+        return { links: [], ids: {} };
+      },
+    });
+    const git = defineSourcePlugin({
+      id: "git",
+      kind: "source",
+      version: "0.0.0",
+      settings: z.looseObject({}),
+      async collect() {
+        return { changes: [] } as never;
+      },
+    });
+
+    const HELD = [
+      "app:",
+      "  name: Pebble",
+      "sources:",
+      "  - plugin: git",
+      "targets:",
+      "  - plugin: folder",
+      "    id: pebble-folder",
+      "    path: out/pebble",
+      "  - plugin: exec",
+      "    id: pebble-drafts",
+      "    command: [node, scripts/pebble-drafts.mjs]",
+      "    env: [PEBBLE_DRAFTS_TOKEN]",
+      "    channel: news",
+      "outputs:",
+      "  social:",
+      "    image_templates: [templates/pebble-card.tsx]",
+      "",
+    ].join("\n");
+
+    const folderEntry = { plugin: "folder", id: "pebble-folder", path: "out/pebble" };
+    const execEntry = {
+      plugin: "exec",
+      id: "pebble-drafts",
+      command: ["node", "scripts/pebble-drafts.mjs"],
+      env: ["PEBBLE_DRAFTS_TOKEN"],
+      channel: "news",
+    };
+
+    async function withFile(text = HELD) {
+      studio = await testStudio({ configPath: "justshipped.config.yaml", plugins: [folder, git] });
+      const file = join(studio.cwd, "justshipped.config.yaml");
+      await writeFile(file, text);
+      return file;
+    }
+
+    it.each([
+      [
+        "an exec target",
+        { targets: [folderEntry, execEntry, { plugin: "exec", command: ["node", "pebble.mjs"] }] },
+        "targets.2",
+      ],
+      [
+        "an exec source",
+        { sources: [{ plugin: "git" }, { plugin: "exec", command: ["node", "pebble.mjs"] }] },
+        "sources.1",
+      ],
+      [
+        "a changed exec command",
+        { targets: [folderEntry, { ...execEntry, command: ["node", "other.mjs"] }] },
+        "targets.1",
+      ],
+      [
+        "a changed exec env",
+        { targets: [folderEntry, { ...execEntry, env: ["PEBBLE_OTHER"] }] },
+        "targets.1",
+      ],
+      [
+        "a changed exec timeout",
+        { targets: [folderEntry, { ...execEntry, timeout_ms: 1000 }] },
+        "targets.1",
+      ],
+      [
+        "an entry turned into exec",
+        {
+          targets: [{ ...folderEntry, plugin: "exec", command: ["node", "pebble.mjs"] }, execEntry],
+        },
+        "targets.0",
+      ],
+      [
+        "a target plugin outside Just Shipped",
+        { targets: [folderEntry, execEntry, { plugin: "@example/pebble-target" }] },
+        "targets.2",
+      ],
+      [
+        "a source plugin outside Just Shipped",
+        { sources: [{ plugin: "pebble-source" }] },
+        "sources.0",
+      ],
+      [
+        "the video plugin",
+        { outputs: { video: { plugin: "pebble-video" } } },
+        "outputs.video.plugin",
+      ],
+      [
+        "the video program",
+        { outputs: { video: { settings: { ffmpeg_path: "/usr/local/bin/pebble" } } } },
+        "outputs.video.settings",
+      ],
+      [
+        "the backdrop plugin",
+        { outputs: { images: { backdrop: { plugin: "pebble-paint" } } } },
+        "outputs.images.backdrop.plugin",
+      ],
+      [
+        "the screenshots plugin",
+        { outputs: { screenshots: { plugin: "pebble-shots" } } },
+        "outputs.screenshots.plugin",
+      ],
+      [
+        "a code image template",
+        {
+          outputs: {
+            social: { image_templates: ["templates/pebble-card.tsx", "templates/other.jsx"] },
+          },
+        },
+        "outputs.social.image_templates.1",
+      ],
+      ["a model command", { model: { command: "pebble-agent" } }, "model.command"],
+      ["model arguments", { model: { args: ["--yes"] } }, "model.args"],
+    ])("refuses %s and writes nothing", async (_kind, body, path) => {
+      const file = await withFile();
+      const response = await studio.app.request("/api/config", json("PATCH", body));
+      expect(response.status).toBe(400);
+      const answer = (await response.json()) as {
+        error: string;
+        issues: { path: string; message: string }[];
+      };
+      expect(answer.error).toContain("does not add or change settings that run a command");
+      expect(answer.error).toContain("justshipped.config.yaml by hand");
+      expect(answer.issues.map((issue) => issue.path)).toEqual([path]);
+      expect(answer.issues[0]?.message).toContain("by hand");
+      expect(await readFile(file, "utf8")).toBe(HELD);
+    });
+
+    it("refuses an exec target in a JSON config file too", async () => {
+      studio = await testStudio({ configPath: "pebble.config.json", plugins: [folder] });
+      const file = join(studio.cwd, "pebble.config.json");
+      await writeFile(file, '{"app":{"name":"Pebble"}}');
+      const body = { targets: [{ plugin: "exec", command: ["node", "pebble.mjs"] }] };
+      expect((await studio.app.request("/api/config", json("PATCH", body))).status).toBe(400);
+      expect(await readFile(file, "utf8")).toBe('{"app":{"name":"Pebble"}}');
+    });
+
+    it("keeps a hand-written exec entry and code template when other settings change", async () => {
+      const file = await withFile();
+      const response = await studio.app.request(
+        "/api/config",
+        json("PATCH", {
+          targets: [
+            { ...folderEntry, path: "out/pebble-next" },
+            { ...execEntry, channel: "updates" },
+            { plugin: "folder", id: "pebble-archive" },
+          ],
+          outputs: {
+            email: true,
+            social: {
+              image_templates: ["templates/pebble-card.tsx", "templates/pebble.template.json"],
+            },
+            video: { enabled: true, max_seconds: 20 },
+          },
+          model: { provider: "ollama" },
+        }),
+      );
+      expect(response.status).toBe(200);
+      const written = await readFile(file, "utf8");
+      expect(written).toContain("path: out/pebble-next");
+      expect(written).toContain("channel: updates");
+      expect(written).toContain("id: pebble-archive");
+      expect(written).toContain("scripts/pebble-drafts.mjs");
+      expect(written).toContain("- templates/pebble.template.json");
+      expect(written).toContain("max_seconds: 20");
+    });
+
+    it("lets a change remove an exec entry", async () => {
+      const file = await withFile();
+      const response = await studio.app.request(
+        "/api/config",
+        json("PATCH", { targets: [folderEntry], outputs: { social: { image_templates: [] } } }),
+      );
+      expect(response.status).toBe(200);
+      expect(await readFile(file, "utf8")).not.toContain("exec");
+    });
   });
 });
