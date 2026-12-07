@@ -1,0 +1,56 @@
+{
+  "template": "feature-card",
+  "fields": {
+    "title": "Diffs now reach the model",
+    "summary": "The setting finally works, so vague titles like \"fix stuff\" still land in the right group.",
+    "version": "0.2.2",
+    "app": "Just Shipped",
+    "variant": "poster",
+    "emphasis": "bold"
+  },
+  "width": 1200,
+  "height": 630,
+  "brandHash": "6db213b86a71462c17e52d32ae04d0f856b668534edefbe1bd319c06625a7881",
+  "variation": 0,
+  "variations": [
+    {
+      "template": "feature-card",
+      "fields": {
+        "title": "Diffs now reach the model",
+        "summary": "The setting finally works, so vague titles like \"fix stuff\" still land in the right group.",
+        "version": "0.2.2",
+        "app": "Just Shipped",
+        "variant": "poster",
+        "emphasis": "bold"
+      },
+      "itemId": "item:pr:github:208"
+    },
+    {
+      "template": "release-summary",
+      "fields": {
+        "title": "Just Shipped 0.2.2",
+        "summary": "Diffs sent to the model, better wordmark logos and a steadier title card zoom.",
+        "version": "0.2.2",
+        "app": "Just Shipped",
+        "item1": "Sending diffs to the model now works",
+        "item2": "Wordmark logos keep their shape and the right version",
+        "item3": "Smooth zoom on video title cards",
+        "variant": "cards",
+        "emphasis": "quiet"
+      },
+      "itemId": "item:pr:github:208"
+    },
+    {
+      "template": "feature-card",
+      "fields": {
+        "title": "Wordmark logos look right",
+        "summary": "Brand detection picks the logo version that shows on the background, and wide logos keep their shape.",
+        "version": "0.2.2",
+        "app": "Just Shipped",
+        "variant": "panel",
+        "emphasis": "quiet"
+      },
+      "itemId": "item:pr:github:173"
+    }
+  ]
+}

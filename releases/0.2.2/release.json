@@ -8,9 +8,9 @@
   ],
   "range": {
     "from": "0.2.1",
-    "to": "ce99119cb5e895172a90253973ed894f25abf6a7"
+    "to": "1772a678129b74141f255637bc05f88e1d96d059"
   },
-  "generatedAt": "2026-12-07T18:33:13.476Z",
+  "generatedAt": "2026-12-07T21:28:59.635Z",
   "generator": {
     "name": "justshipped",
     "version": "0.2.2"
@@ -20,13 +20,13 @@
     "classify": "claude-haiku-5-5",
     "write": "claude-sonnet-5-5",
     "tokens": {
-      "input": 13169,
-      "output": 1574
+      "input": 28129,
+      "output": 6105
     }
   },
   "changes": [
     {
-      "id": "commit:c0b5dfaa07c5fdb8721f3128400151b6ec969916",
+      "id": "commit:6f1f859dabe41ab9d6c7eef17694630f751d1cbc",
       "source": "git",
       "title": "chore: release 0.2.2",
       "labels": [],
@@ -129,6 +129,57 @@
       "folded": false
     },
     {
+      "id": "pr:github:208",
+      "source": "github",
+      "title": "fix(core): send diffs to classify and group when model.send_diffs is on",
+      "body": "## What and why\n\n`model.send_diffs` was documented and in the config schema and studio form, but no code read it. Turning it on changed nothing. Now, with it on, the model sees what each change actually did, so a change titled \"fix stuff\" is still classified and grouped correctly.\n\n- **Reading** (`packages/core/src/ai/diffs.ts`): the core reads each change's diff from the local repository with `git show` (`--unified=0`, renames off, fixed prefixes, no external diff or textconv, every user-config-sensitive option pinned, only validated hex shas after `--end-of-options`). A commit uses its own diff. A pull or merge request uses the diffs of the `commit:` ids it links, which covers the forge sources without any forge API call. Only files listed in the change's `paths` are read, so monorepo apps stay scoped.\n- **Format**: a stats header (`N file(s) changed, +A -D`, then one line per file), then each file's `@@` hunks with only the changed lines, with files in path order.\n- **Never sent**: security, embargoed, skipped or excluded changes; tickets; a pull request that covers a hidden commit; files matching `model.exclude_paths`, `rules.internal_paths` or `rules.security.paths`; lockfiles; generated, minified and source-map files; binary files; and paths git has to quote.\n- **Caps**: new `model.diff_limits.{per_file, per_change, per_run}` in bytes (defaults 4000 / 12000 / 100000). Cuts happen at hunk boundaries and are marked `[cut: N more hunk(s)/file(s) not sent]`. A change that does not fit is sent without a diff, with a warning.\n- **Where diffs go**: the diff is kept in a side table keyed by change id and is never put on the change itself. So only the classify and group data blocks can carry it, as untrusted data. The write stage and `release.json` never see it. `PromptDiffs.take` checks a second time that the change is not hidden. When diffs are on, each system prompt gets one extra line saying what a diff is.\n- **`release.json`**: when `send_diffs` is on and a model ran, each change gets `diff: { sent, bytes, cut }`. The diff itself is never stored.\n- **Docs**: `docs/config.md` covers what is sent, the caps and a rough cost (each diff goes to two stages; the defaults add at most about 50k input tokens per run). `docs/security.md` lists what is never sent. The decision is recorded in `docs/decisions.md`.\n\n## Decisions\n\n- Owner decision: `send_diffs` stays **off by default**. With it off, prompts are byte for byte as before. A golden file captured from `main` before this change (`packages/core/src/ai/__golden__/prompts-without-diffs.json`) is compared against the classify and group prompts.\n- The diffs are read by the core from the local clone, not by each source plugin. The git, GitHub, GitLab and Gitea sources all read commits from that same clone and link `commit:<sha>` ids, so this covers them with no SDK interface change and no network. `exec` and third-party sources get no diff.\n- If any commit a pull request covers is security or embargoed, that pull request sends **no diff at all**. This was raised by a local CodeRabbit review.\n- The run cap counts the diffs that were read. Because each diff goes to both classify and group, a run sends at most about 2 × `per_run` bytes. This is documented.\n- The optional `visible` list (user-visible strings pulled from the diff) is **not** built.\n\n## Tests\n\n- `ai/__golden__` plus `ai/prompts-diffs.test.ts`: with diffs off, classify and group prompts match the golden file byte for byte. With diffs on, the diff is in both prompts and the system notice is present. Security, embargoed and excluded changes never get a diff, even when one was read.\n- `ai/diffs.test.ts`: covers patch parsing (new, deleted, binary and quoted paths), formatting, every file filter, the paths scope, tickets and rules-hidden changes (git is not even called), a pull request covering a hidden commit, git failures, and the caps on a huge diff (20 files × 400 hunks × 6 changes). For the caps it checks the per-file, per-change and per-run limits, that hunks stay whole, and the cut markers and record.\n- `generate/send-diffs.test.ts`: an end-to-end `generate` on a real Pebble git repo. The \"fix stuff\" change, whose diff moves the streak reset hour, is described from the diff, and `release.json` records `sent: true` without the diff text. The write and later prompts do not contain the diff. A security commit, an embargoed commit, `.env.local` and `package-lock.json` never reach any prompt. With diffs off, no diff is sent and none is recorded.\n- `bun run verify` passes (2971 tests). `bun run test:bun` passes (2971 tests).\n\nCloses #207\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai -->\n\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **New Features**\n  * AI-assisted release classification and grouping can now use local commit diffs when explicitly enabled. Diff sharing remains off by default, and sensitive or excluded changes and files are withheld.\n  * Added configurable limits for diff sizes per file, change, and run.\n  * Release metadata now records whether a diff was sent, its size, and whether it was truncated.\n* **Documentation**\n  * Expanded guidance on diff sharing, included content, exclusions, truncation, and estimated token costs.\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->",
+      "url": "https://github.com/cwaits6/justshipped/pull/208",
+      "labels": [],
+      "paths": [
+        "docs/config.md",
+        "docs/decisions.md",
+        "docs/security.md",
+        "packages/core/src/ai/__golden__/prompts-without-diffs.json",
+        "packages/core/src/ai/classify.ts",
+        "packages/core/src/ai/diffs.test.ts",
+        "packages/core/src/ai/diffs.ts",
+        "packages/core/src/ai/group.ts",
+        "packages/core/src/ai/prompts-diffs.test.ts",
+        "packages/core/src/generate/pipeline.ts",
+        "packages/core/src/generate/send-diffs.test.ts",
+        "packages/sdk/schemas/config.schema.json",
+        "packages/sdk/schemas/release.schema.json",
+        "packages/sdk/schemas/webhook-payload.schema.json",
+        "packages/sdk/src/schemas/config.ts",
+        "packages/sdk/src/schemas/release.ts"
+      ],
+      "author": "cwaits6",
+      "type": "fix",
+      "scope": "core",
+      "breaking": false,
+      "linked": [
+        "commit:c0354979e3aea4c4d330864a8591be51943d5108",
+        "issue:github:207",
+        "ticket:github:207"
+      ],
+      "hints": {
+        "prNumbers": [],
+        "ticketRefs": []
+      },
+      "classification": {
+        "audience": "public",
+        "kind": "fixed",
+        "importance": 4,
+        "decidedBy": "ai",
+        "reason": "The model.send_diffs setting now works, so the model reads the real code diff of each change when it is turned on, and it stays off by default.",
+        "security": false,
+        "embargoed": false,
+        "excluded": false
+      },
+      "itemId": "item:pr:github:208",
+      "folded": false
+    },
+    {
       "id": "pr:github:197",
       "source": "github",
       "title": "fix(video-ffmpeg): zoom smoothly instead of shaking on whole pixels",
@@ -155,9 +206,9 @@
       "classification": {
         "audience": "public",
         "kind": "fixed",
-        "importance": 3,
+        "importance": 2,
         "decidedBy": "ai",
-        "reason": "Slow zoom on title cards no longer shakes, because the zoom now moves by fractions of a pixel in one direction.",
+        "reason": "The slow zoom on title cards no longer shakes, because the video filter now moves the picture in fractions of a pixel.",
         "security": false,
         "embargoed": false,
         "excluded": false
@@ -205,12 +256,96 @@
         "kind": "fixed",
         "importance": 3,
         "decidedBy": "ai",
-        "reason": "Wide wordmark logos now keep their shape and drop the typed app name beside them, and the logo version that suits the background is picked.",
+        "reason": "Wide wordmark logos keep their shape and the right logo version is chosen for light or dark backgrounds, with the app name dropped beside wide logos.",
         "security": false,
         "embargoed": false,
         "excluded": false
       },
       "itemId": "item:pr:github:173",
+      "folded": false
+    },
+    {
+      "id": "ticket:github:207",
+      "source": "github",
+      "title": "fix(core): send_diffs is documented but never sends diffs",
+      "body": "> **Before starting:** read `AGENTS.md` (hard rules, commands), `CONTEXT.md` (vocabulary), and `docs/decisions.md`. Record new structural decisions in `docs/decisions.md` in the same PR.\n\n## Bug\n\n`model.send_diffs` is in the config schema, in `docs/config.md` (\"sends code diffs to the model\") and in the studio's Settings form, but no code reads it. It has been unused since the first scaffold. Turning it on changes nothing: the model only ever sees a change's title, body (up to 2000 characters), labels, type, scope and file paths (`promptChange` in `packages/core/src/ai/classify.ts`).\n\n## Goal\n\nMake `send_diffs: true` give the model what each change actually did, so a pull request with a thin title and no description is still described correctly.\n\n## Depends on\n\nNothing.\n\n## Scope\n\n- Sources that can read a diff (`source-git` locally; the forge sources from the commits they already collect) attach a compact diff to each change: file stats, then the changed lines of each file, in a stable order.\n- Never sent: files matching `model.exclude_paths`, lockfiles, generated files (`*.generated.*`, `dist/`, minified files), binary files, and files under `rules.internal_paths`. Caps per file, per change and per run (all configurable, sensible defaults), cut at a hunk boundary and marked as cut.\n- Security, embargoed, skipped and excluded changes never send a diff: they are decided by the rules before any AI runs, and the diff is dropped for them before any prompt is built (test).\n- Diffs go in the classify and group stages' data blocks only, as untrusted data like the rest. The write stage gets the model's own understanding (titles, summaries), not raw diffs.\n- Optional: from the diff, pull user-visible text (changed UI strings, new routes, setting names) into a short `visible` list per change, which the writer may use.\n- `release.json` records per change whether a diff was sent and its size, never the diff.\n- Token use per stage still printed; the docs give a rough cost difference.\n\n## Acceptance criteria\n\n- [ ] With `send_diffs: true`, a Pebble fixture change titled \"fix stuff\" whose diff changes the streak reset time is described from the diff\n- [ ] With it off, prompts are byte for byte as today (test)\n- [ ] No diff of a security, embargoed or excluded change, nor of any `exclude_paths` file, reaches a prompt (test)\n- [ ] Caps hold on a huge diff\n- [ ] Docs: `docs/config.md` describes what is sent; `docs/security.md` says what never is\n\n## Out of scope\n\nReading whole files or the repository beyond the changed lines.\n",
+      "url": "https://github.com/cwaits6/justshipped/issues/207",
+      "labels": [
+        "bug",
+        "enhancement",
+        "area:core"
+      ],
+      "paths": [],
+      "breaking": false,
+      "linked": [
+        "commit:c0354979e3aea4c4d330864a8591be51943d5108",
+        "pr:github:208"
+      ],
+      "hints": {
+        "prNumbers": [],
+        "ticketRefs": []
+      },
+      "classification": {
+        "audience": "internal",
+        "kind": "other",
+        "importance": 1,
+        "decidedBy": "ai",
+        "reason": "This is a work ticket that describes the planned send_diffs feature and its acceptance criteria, and it is covered by pr:github:208, so it needs no release note of its own.",
+        "security": false,
+        "embargoed": false,
+        "excluded": false
+      },
+      "folded": false
+    },
+    {
+      "id": "commit:c0354979e3aea4c4d330864a8591be51943d5108",
+      "source": "git",
+      "title": "fix(core): send diffs to classify and group when model.send_diffs is on (#208)",
+      "body": "## What and why\n\n`model.send_diffs` was documented and in the config schema and studio\nform, but no code read it. Turning it on changed nothing. Now, with it\non, the model sees what each change actually did, so a change titled\n\"fix stuff\" is still classified and grouped correctly.\n\n- **Reading** (`packages/core/src/ai/diffs.ts`): the core reads each\nchange's diff from the local repository with `git show` (`--unified=0`,\nrenames off, fixed prefixes, no external diff or textconv, every\nuser-config-sensitive option pinned, only validated hex shas after\n`--end-of-options`). A commit uses its own diff. A pull or merge request\nuses the diffs of the `commit:` ids it links, which covers the forge\nsources without any forge API call. Only files listed in the change's\n`paths` are read, so monorepo apps stay scoped.\n- **Format**: a stats header (`N file(s) changed, +A -D`, then one line\nper file), then each file's `@@` hunks with only the changed lines, with\nfiles in path order.\n- **Never sent**: security, embargoed, skipped or excluded changes;\ntickets; a pull request that covers a hidden commit; files matching\n`model.exclude_paths`, `rules.internal_paths` or `rules.security.paths`;\nlockfiles; generated, minified and source-map files; binary files; and\npaths git has to quote.\n- **Caps**: new `model.diff_limits.{per_file, per_change, per_run}` in\nbytes (defaults 4000 / 12000 / 100000). Cuts happen at hunk boundaries\nand are marked `[cut: N more hunk(s)/file(s) not sent]`. A change that\ndoes not fit is sent without a diff, with a warning.\n- **Where diffs go**: the diff is kept in a side table keyed by change\nid and is never put on the change itself. So only the classify and group\ndata blocks can carry it, as untrusted data. The write stage and\n`release.json` never see it. `PromptDiffs.take` checks a second time\nthat the change is not hidden. When diffs are on, each system prompt\ngets one extra line saying what a diff is.\n- **`release.json`**: when `send_diffs` is on and a model ran, each\nchange gets `diff: { sent, bytes, cut }`. The diff itself is never\nstored.\n- **Docs**: `docs/config.md` covers what is sent, the caps and a rough\ncost (each diff goes to two stages; the defaults add at most about 50k\ninput tokens per run). `docs/security.md` lists what is never sent. The\ndecision is recorded in `docs/decisions.md`.\n\n## Decisions\n\n- Owner decision: `send_diffs` stays **off by default**. With it off,\nprompts are byte for byte as before. A golden file captured from `main`\nbefore this change\n(`packages/core/src/ai/__golden__/prompts-without-diffs.json`) is\ncompared against the classify and group prompts.\n- The diffs are read by the core from the local clone, not by each\nsource plugin. The git, GitHub, GitLab and Gitea sources all read\ncommits from that same clone and link `commit:<sha>` ids, so this covers\nthem with no SDK interface change and no network. `exec` and third-party\nsources get no diff.\n- If any commit a pull request covers is security or embargoed, that\npull request sends **no diff at all**. This was raised by a local\nCodeRabbit review.\n- The run cap counts the diffs that were read. Because each diff goes to\nboth classify and group, a run sends at most about 2 × `per_run` bytes.\nThis is documented.\n- The optional `visible` list (user-visible strings pulled from the\ndiff) is **not** built.\n\n## Tests\n\n- `ai/__golden__` plus `ai/prompts-diffs.test.ts`: with diffs off,\nclassify and group prompts match the golden file byte for byte. With\ndiffs on, the diff is in both prompts and the system notice is present.\nSecurity, embargoed and excluded changes never get a diff, even when one\nwas read.\n- `ai/diffs.test.ts`: covers patch parsing (new, deleted, binary and\nquoted paths), formatting, every file filter, the paths scope, tickets\nand rules-hidden changes (git is not even called), a pull request\ncovering a hidden commit, git failures, and the caps on a huge diff (20\nfiles × 400 hunks × 6 changes). For the caps it checks the per-file,\nper-change and per-run limits, that hunks stay whole, and the cut\nmarkers and record.\n- `generate/send-diffs.test.ts`: an end-to-end `generate` on a real\nPebble git repo. The \"fix stuff\" change, whose diff moves the streak\nreset hour, is described from the diff, and `release.json` records\n`sent: true` without the diff text. The write and later prompts do not\ncontain the diff. A security commit, an embargoed commit, `.env.local`\nand `package-lock.json` never reach any prompt. With diffs off, no diff\nis sent and none is recorded.\n- `bun run verify` passes (2971 tests). `bun run test:bun` passes (2971\ntests).\n\nCloses #207\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **New Features**\n* AI-assisted release classification and grouping can now use local\ncommit diffs when explicitly enabled. Diff sharing remains off by\ndefault, and sensitive or excluded changes and files are withheld.\n  * Added configurable limits for diff sizes per file, change, and run.\n* Release metadata now records whether a diff was sent, its size, and\nwhether it was truncated.\n* **Documentation**\n* Expanded guidance on diff sharing, included content, exclusions,\ntruncation, and estimated token costs.\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->",
+      "labels": [],
+      "paths": [
+        "docs/config.md",
+        "docs/decisions.md",
+        "docs/security.md",
+        "packages/core/src/ai/__golden__/prompts-without-diffs.json",
+        "packages/core/src/ai/classify.ts",
+        "packages/core/src/ai/diffs.test.ts",
+        "packages/core/src/ai/diffs.ts",
+        "packages/core/src/ai/group.ts",
+        "packages/core/src/ai/prompts-diffs.test.ts",
+        "packages/core/src/generate/pipeline.ts",
+        "packages/core/src/generate/send-diffs.test.ts",
+        "packages/sdk/schemas/config.schema.json",
+        "packages/sdk/schemas/release.schema.json",
+        "packages/sdk/schemas/webhook-payload.schema.json",
+        "packages/sdk/src/schemas/config.ts",
+        "packages/sdk/src/schemas/release.ts"
+      ],
+      "author": "Cody Waits",
+      "type": "fix",
+      "scope": "core",
+      "breaking": false,
+      "linked": [
+        "pr:github:208",
+        "ticket:github:207"
+      ],
+      "hints": {
+        "prNumbers": [
+          208
+        ],
+        "ticketRefs": []
+      },
+      "classification": {
+        "audience": "internal",
+        "kind": "fixed",
+        "importance": 1,
+        "decidedBy": "rule",
+        "rule": "covered-by-pr",
+        "reason": "Covered by its pull request.",
+        "security": false,
+        "embargoed": false,
+        "excluded": true
+      },
       "folded": false
     },
     {
@@ -303,25 +438,36 @@
   ],
   "items": [
     {
-      "id": "item:pr:github:197",
-      "title": "Smooth zoom on title cards",
-      "summary": "The slow zoom on a clip's title card no longer shakes. The picture now moves by fractions of a pixel in one steady direction, so text stops jumping between frames.",
+      "id": "item:pr:github:208",
+      "title": "Sending diffs to the model now works",
+      "summary": "The setting that sends diffs to the model used to do nothing. Now the model sees what each change did when it classifies and groups, so a vague title like \"fix stuff\" still lands in the right place. Security, embargoed and excluded changes, lockfiles, generated and binary files, and files in your excluded, internal or security path lists are never sent. New size limits cap diffs per file, per change and per run, in bytes.",
       "kind": "fixed",
-      "importance": 3,
+      "importance": 4,
       "audience": "public",
       "changeIds": [
-        "pr:github:197"
+        "pr:github:208"
       ]
     },
     {
       "id": "item:pr:github:173",
-      "title": "Wordmark logos keep their width and fit the background",
-      "summary": "Wide wordmark logos now draw at their own width, and the typed app name is left out beside them. When a logo has light and dark versions, detection picks the one that shows on the background it found.",
+      "title": "Wordmark logos keep their shape and the right version",
+      "summary": "When a logo has light and dark versions, brand detection now picks the one that shows on the detected background. Wide wordmark logos (about 1.6 times wider than tall or more) are drawn at their own width, and the app name is no longer typed beside them.",
       "kind": "fixed",
       "importance": 3,
       "audience": "public",
       "changeIds": [
         "pr:github:173"
+      ]
+    },
+    {
+      "id": "item:pr:github:197",
+      "title": "Smooth zoom on video title cards",
+      "summary": "The slow zoom on a clip's title card no longer shakes. The picture now moves in small, even steps, so the text stays steady.",
+      "kind": "fixed",
+      "importance": 2,
+      "audience": "public",
+      "changeIds": [
+        "pr:github:197"
       ]
     }
   ],
@@ -331,30 +477,141 @@
     "changelog": {
       "path": "changelog.md"
     },
+    "post": {
+      "path": "post.md",
+      "images": [
+        "images/feature-card-blog.png"
+      ]
+    },
     "social": [],
-    "images": []
+    "images": [
+      {
+        "path": "images/feature-card-blog.png",
+        "kind": "template",
+        "itemId": "item:pr:github:208"
+      }
+    ]
   },
   "fileHashes": {
-    "changelog.md": "ef8678f1063397ffe3433258b0ad2bb42f30209400f2e121288393feb41e33ea"
+    "changelog.md": "f7810cf40c3c6e02864e7e77e86796ad812bac3857d80b7c985cf80930d8c779",
+    "post.md": "ed59493d67d7a285d9e7eedfaaef28dc248879f3abbe419cd35a75297fdc5071",
+    "images/feature-card-blog.json": "601007fdaa8dd79a86ecdedde5075ab711e1647bebd6d4716d12d648ce0bf50d",
+    "images/feature-card-blog.png": "487ff671460e6613c0088b1070b95a1474caa748167e8e590c758d672e9be78a"
   },
   "overrides": [],
   "claims": [
     {
       "file": "changelog.md",
       "start": 71,
-      "end": 97,
+      "end": 107,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:208"
+      ],
+      "text": "Sending diffs to the model now works",
+      "by": "model"
+    },
+    {
+      "file": "changelog.md",
+      "start": 111,
+      "end": 172,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:208"
+      ],
+      "text": "The setting that sends diffs to the model used to do nothing.",
+      "by": "model"
+    },
+    {
+      "file": "changelog.md",
+      "start": 173,
+      "end": 309,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:208"
+      ],
+      "text": "Now the model sees what each change did when it classifies and groups, so a vague title like \"fix stuff\" still lands in the right place.",
+      "by": "rule"
+    },
+    {
+      "file": "changelog.md",
+      "start": 310,
+      "end": 466,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:208"
+      ],
+      "text": "Security, embargoed and excluded changes, lockfiles, generated and binary files, and files in your excluded, internal or security path lists are never sent.",
+      "by": "rule"
+    },
+    {
+      "file": "changelog.md",
+      "start": 467,
+      "end": 536,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:208"
+      ],
+      "text": "New size limits cap diffs per file, per change and per run, in bytes.",
+      "by": "model"
+    },
+    {
+      "file": "changelog.md",
+      "start": 539,
+      "end": 592,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:173"
+      ],
+      "text": "Wordmark logos keep their shape and the right version",
+      "by": "model"
+    },
+    {
+      "file": "changelog.md",
+      "start": 596,
+      "end": 709,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:173"
+      ],
+      "text": "When a logo has light and dark versions, brand detection now picks the one that shows on the detected background.",
+      "by": "model"
+    },
+    {
+      "file": "changelog.md",
+      "start": 710,
+      "end": 850,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:173"
+      ],
+      "text": "Wide wordmark logos (about 1.6 times wider than tall or more) are drawn at their own width, and the app name is no longer typed beside them.",
+      "by": "rule"
+    },
+    {
+      "file": "changelog.md",
+      "start": 853,
+      "end": 885,
       "status": "supported",
       "reason": "",
       "changeIds": [
         "pr:github:197"
       ],
-      "text": "Smooth zoom on title cards",
+      "text": "Smooth zoom on video title cards",
       "by": "model"
     },
     {
       "file": "changelog.md",
-      "start": 101,
-      "end": 155,
+      "start": 889,
+      "end": 943,
       "status": "supported",
       "reason": "",
       "changeIds": [
@@ -365,50 +622,292 @@
     },
     {
       "file": "changelog.md",
-      "start": 156,
-      "end": 264,
+      "start": 944,
+      "end": 1013,
       "status": "supported",
       "reason": "",
       "changeIds": [
         "pr:github:197"
       ],
-      "text": "The picture now moves by fractions of a pixel in one steady direction, so text stops jumping between frames.",
+      "text": "The picture now moves in small, even steps, so the text stays steady.",
       "by": "model"
     },
     {
-      "file": "changelog.md",
-      "start": 267,
-      "end": 321,
+      "file": "post.md",
+      "start": 22,
+      "end": 54,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:208",
+        "pr:github:173",
+        "pr:github:197"
+      ],
+      "text": "This release fixes three things.",
+      "by": "model"
+    },
+    {
+      "file": "post.md",
+      "start": 55,
+      "end": 124,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:208"
+      ],
+      "text": "The biggest one: the setting that sends diffs to the model now works.",
+      "by": "model"
+    },
+    {
+      "file": "post.md",
+      "start": 125,
+      "end": 176,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:173",
+        "pr:github:197"
+      ],
+      "text": "The other two clean up logos and video title cards.",
+      "by": "model"
+    },
+    {
+      "file": "post.md",
+      "start": 219,
+      "end": 280,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:208"
+      ],
+      "text": "The setting that sends diffs to the model used to do nothing.",
+      "by": "model"
+    },
+    {
+      "file": "post.md",
+      "start": 281,
+      "end": 293,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:208"
+      ],
+      "text": "Now it does.",
+      "by": "model"
+    },
+    {
+      "file": "post.md",
+      "start": 294,
+      "end": 391,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:208"
+      ],
+      "text": "When it's on, the model sees what each change actually did when it classifies and groups changes.",
+      "by": "model"
+    },
+    {
+      "file": "post.md",
+      "start": 392,
+      "end": 454,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:208"
+      ],
+      "text": "A vague title like \"fix stuff\" still lands in the right place.",
+      "by": "rule"
+    },
+    {
+      "file": "post.md",
+      "start": 456,
+      "end": 483,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:208",
+        "pr:github:197"
+      ],
+      "text": "Some things are never sent:",
+      "by": "rule"
+    },
+    {
+      "file": "post.md",
+      "start": 487,
+      "end": 527,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:208"
+      ],
+      "text": "Security, embargoed and excluded changes",
+      "by": "model"
+    },
+    {
+      "file": "post.md",
+      "start": 530,
+      "end": 539,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:208"
+      ],
+      "text": "Lockfiles",
+      "by": "model"
+    },
+    {
+      "file": "post.md",
+      "start": 542,
+      "end": 568,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:208"
+      ],
+      "text": "Generated and binary files",
+      "by": "model"
+    },
+    {
+      "file": "post.md",
+      "start": 571,
+      "end": 626,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:208"
+      ],
+      "text": "Files in your excluded, internal or security path lists",
+      "by": "model"
+    },
+    {
+      "file": "post.md",
+      "start": 628,
+      "end": 707,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:208"
+      ],
+      "text": "There are also new size limits that cap diffs per file, per change and per run.",
+      "by": "model"
+    },
+    {
+      "file": "post.md",
+      "start": 708,
+      "end": 735,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:208"
+      ],
+      "text": "They are measured in bytes.",
+      "by": "model"
+    },
+    {
+      "file": "post.md",
+      "start": 736,
+      "end": 796,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:208"
+      ],
+      "text": "Use them to keep how much code leaves your machine in check.",
+      "by": "model"
+    },
+    {
+      "file": "post.md",
+      "start": 856,
+      "end": 886,
       "status": "supported",
       "reason": "",
       "changeIds": [
         "pr:github:173"
       ],
-      "text": "Wordmark logos keep their width and fit the background",
+      "text": "Two fixes for brand detection:",
       "by": "model"
     },
     {
-      "file": "changelog.md",
-      "start": 325,
-      "end": 421,
+      "file": "post.md",
+      "start": 890,
+      "end": 998,
       "status": "supported",
       "reason": "",
       "changeIds": [
         "pr:github:173"
       ],
-      "text": "Wide wordmark logos now draw at their own width, and the typed app name is left out beside them.",
+      "text": "If a logo has light and dark versions, Just Shipped now picks the one that shows on the detected background.",
       "by": "model"
     },
     {
-      "file": "changelog.md",
-      "start": 422,
-      "end": 525,
+      "file": "post.md",
+      "start": 1001,
+      "end": 1050,
       "status": "supported",
       "reason": "",
       "changeIds": [
         "pr:github:173"
       ],
-      "text": "When a logo has light and dark versions, detection picks the one that shows on the background it found.",
+      "text": "Wide wordmark logos are drawn at their own width.",
+      "by": "model"
+    },
+    {
+      "file": "post.md",
+      "start": 1051,
+      "end": 1105,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:173"
+      ],
+      "text": "\"Wide\" means about 1.6 times wider than tall, or more.",
+      "by": "rule"
+    },
+    {
+      "file": "post.md",
+      "start": 1106,
+      "end": 1151,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:173"
+      ],
+      "text": "The app name is no longer typed next to them.",
+      "by": "model"
+    },
+    {
+      "file": "post.md",
+      "start": 1190,
+      "end": 1244,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:197"
+      ],
+      "text": "The slow zoom on a clip's title card no longer shakes.",
+      "by": "model"
+    },
+    {
+      "file": "post.md",
+      "start": 1245,
+      "end": 1314,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:197"
+      ],
+      "text": "The picture now moves in small, even steps, so the text stays steady.",
+      "by": "model"
+    },
+    {
+      "file": "post.md",
+      "start": 1316,
+      "end": 1379,
+      "status": "unsupported",
+      "reason": "No change mentions the project URL https://github.com/cwaits6/justshipped.",
+      "changeIds": [],
+      "text": "Full project and source: https://github.com/cwaits6/justshipped",
       "by": "model"
     }
   ]
