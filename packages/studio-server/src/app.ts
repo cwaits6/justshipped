@@ -196,7 +196,7 @@ export function createStudioApp(options: StudioOptions): Hono {
   } else {
     // The UI's files hold no data, so only the API needs the session.
     const cookieName = sessionCookieName(options.port);
-    // The launch file's form holds the token and nothing else.
+    // The launch file's form holds the token and a launch id, nothing more.
     app.use(
       SESSION_PATH,
       bodyLimit({

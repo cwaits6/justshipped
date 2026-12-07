@@ -46,8 +46,11 @@ export interface StudioOptions {
    * to `/session`, sets the cookie.
    */
   token?: string | undefined;
-  /** Called each time the session token is traded for the cookie. */
-  onSession?: (() => void) | undefined;
+  /**
+   * Called each time the session token is traded for the cookie, with the `launch` field the
+   * launch file's form posted (an id the caller chose, not a secret), if any.
+   */
+  onSession?: ((launch: string | undefined) => void) | undefined;
   /** The address the server is bound to. Defaults to `127.0.0.1`. */
   host?: string | undefined;
   /** The port the server listens on. When given, `Host` and `Origin` must name it. */

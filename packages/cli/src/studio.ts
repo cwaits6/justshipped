@@ -135,9 +135,11 @@ function escapeHtml(text: string): string {
 
 /**
  * The launch file's page: a form that posts the session token to the studio, which trades it
- * for the cookie. The token is in the file, which only its owner can read, not in a URL.
+ * for the cookie. The token is in the file, which only its owner can read, not in a URL. The
+ * `launch` id, not a secret, tells the studio which launch file was used, so only that one is
+ * removed and a second tab's file stays until it is opened.
  */
-export function launchPage(address: string, token: string): string {
+export function launchPage(address: string, token: string, launch: string): string {
   const action = escapeHtml(new URL(SESSION_PATH, address).href);
   return [
     "<!DOCTYPE html>",
@@ -145,6 +147,7 @@ export function launchPage(address: string, token: string): string {
     "<title>Opening the studio</title></head><body>",
     `<form id="open" method="post" action="${action}">`,
     `<input type="hidden" name="token" value="${escapeHtml(token)}">`,
+    `<input type="hidden" name="launch" value="${escapeHtml(launch)}">`,
     "<noscript><button>Open the studio</button></noscript>",
     "</form>",
     '<script>document.getElementById("open").submit();</script>',
@@ -157,12 +160,18 @@ export function launchPage(address: string, token: string): string {
 async function writeLaunchFile(
   address: string,
   token: string,
+  launch: string,
 ): Promise<{ dir: string; file: string }> {
   const dir = await mkdtemp(join(tmpdir(), "justshipped-studio-"));
-  await chmod(dir, 0o700);
-  const file = join(dir, "open-studio.html");
-  await writeFile(file, launchPage(address, token), { mode: 0o600, flag: "wx" });
-  return { dir, file };
+  try {
+    await chmod(dir, 0o700);
+    const file = join(dir, "open-studio.html");
+    await writeFile(file, launchPage(address, token, launch), { mode: 0o600, flag: "wx" });
+    return { dir, file };
+  } catch (error) {
+    await rm(dir, { recursive: true, force: true }).catch(() => {});
+    throw error;
+  }
 }
 
 /** 256 random bits, base64url: the credential a studio started with no password asks for. */
@@ -193,11 +202,19 @@ export async function startStudio(
   const password = env.getEnv(PASSWORD_ENV) ?? "";
   // One token per start, shared by both apps when the port is picked after listening.
   const token = password === "" ? sessionToken() : undefined;
-  // Launch files not yet used: each is removed once the browser has traded its token, or
-  // when the studio stops.
-  const launchDirs = new Set<string>();
+  // Launch files not yet used, by launch id: each is removed once the browser has traded the
+  // token through it, or when the studio stops. Other launches' files stay, so a second tab
+  // opened from its own file still works.
+  const launchDirs = new Map<string, string>();
+  const removeLaunchFile = async (launch: string | undefined) => {
+    // The id comes from the request: it only looks up a folder this process made.
+    const dir = launch === undefined ? undefined : launchDirs.get(launch);
+    if (launch === undefined || dir === undefined) return;
+    launchDirs.delete(launch);
+    await rm(dir, { recursive: true, force: true });
+  };
   const removeLaunchFiles = async () => {
-    const dirs = [...launchDirs];
+    const dirs = [...launchDirs.values()];
     launchDirs.clear();
     await Promise.all(dirs.map((dir) => rm(dir, { recursive: true, force: true })));
   };
@@ -214,7 +231,7 @@ export async function startStudio(
       assets,
       password,
       token,
-      onSession: () => void removeLaunchFiles().catch(() => {}),
+      onSession: (launch) => void removeLaunchFile(launch).catch(() => {}),
       host,
       port: listening,
       allowedHosts: options.allowedHosts,
@@ -252,12 +269,21 @@ export async function startStudio(
     }
     // Another user on this computer can read a process's arguments, so the opener (and the
     // browser it starts) is handed a file only this user can read, not the link.
-    const launch = await writeLaunchFile(address, token);
-    launchDirs.add(launch.dir);
+    const id = crypto.randomUUID();
+    const launch = await writeLaunchFile(address, token, id);
+    launchDirs.set(id, launch.dir);
     opener(pathToFileURL(launch.file).href);
   };
-  const opened = options.open === true && env.CI !== "true";
-  if (opened) await open();
+  let opened = options.open === true && env.CI !== "true";
+  if (opened) {
+    try {
+      await open();
+    } catch {
+      // The studio is running and the printed link still opens it; only the browser launch
+      // failed, so report it as not opened rather than leave a listening server behind.
+      opened = false;
+    }
+  }
   return {
     url,
     address,

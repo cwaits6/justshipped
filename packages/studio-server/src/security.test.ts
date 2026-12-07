@@ -138,8 +138,15 @@ describe("session token", () => {
 
   it("trades a token posted by the launch file for a cookie", async () => {
     let sessions = 0;
-    studio = await testStudio({ port: 4680, onSession: () => (sessions += 1) });
-    const post = (token: string, headers: Record<string, string> = {}) =>
+    const launches: (string | undefined)[] = [];
+    studio = await testStudio({
+      port: 4680,
+      onSession: (launch) => {
+        sessions += 1;
+        launches.push(launch);
+      },
+    });
+    const post = (token: string, headers: Record<string, string> = {}, launch?: string) =>
       studio?.rawApp.request("http://127.0.0.1:4680/session", {
         method: "POST",
         headers: {
@@ -147,7 +154,7 @@ describe("session token", () => {
           "content-type": "application/x-www-form-urlencoded",
           ...headers,
         },
-        body: new URLSearchParams({ token }).toString(),
+        body: new URLSearchParams(launch === undefined ? { token } : { token, launch }).toString(),
       });
     // A file opened from disk: the browser sends `Origin: null` and calls it cross-site.
     const fromFile = { origin: "null", "sec-fetch-site": "cross-site" };
@@ -164,6 +171,9 @@ describe("session token", () => {
       new RegExp(`^justshipped-studio-4680=${TEST_TOKEN}; Path=/; HttpOnly; SameSite=Strict`),
     );
     expect(sessions).toBe(1);
+    // The launch id the form posted reaches the caller, so it can remove that file alone.
+    expect((await post(TEST_TOKEN, fromFile, "launch-2"))?.status).toBe(303);
+    expect(launches).toEqual([undefined, "launch-2"]);
 
     // Another site's page still cannot post here, and `null` opens nothing else.
     expect((await post(TEST_TOKEN, { origin: "https://evil.example.com" }))?.status).toBe(403);

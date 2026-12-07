@@ -186,26 +186,29 @@ export function sessionCookieName(port: number | undefined): string {
  * Trades the session token for an HttpOnly, SameSite=Strict cookie, then sends the browser to
  * the studio without the token, so it does not stay in the address bar or the history. The
  * token comes in the link the CLI prints (`?token=`), or as the `token` field of a form the
- * launch file posts to `SESSION_PATH`. `onSession` is called after each successful trade.
+ * launch file posts to `SESSION_PATH`. `onSession` is called after each successful trade, with
+ * the form's `launch` field when the launch file sent one, so the CLI can remove that file.
  */
 export function tokenExchange(
   token: string,
   cookieName: string,
-  onSession?: () => void,
+  onSession?: (launch: string | undefined) => void,
 ): MiddlewareHandler {
   const matches = matcher(token);
   return async (c, next) => {
     const url = new URL(c.req.url);
     const posted = c.req.method === "POST" && url.pathname === SESSION_PATH;
     let given: string | null;
+    let launch: string | undefined;
     if (posted) {
-      let field: unknown;
+      let body: Record<string, unknown> = {};
       try {
-        field = (await c.req.parseBody()).token;
+        body = await c.req.parseBody();
       } catch {
-        field = undefined;
+        body = {};
       }
-      given = typeof field === "string" ? field : "";
+      given = typeof body.token === "string" ? body.token : "";
+      if (typeof body.launch === "string") launch = body.launch;
     } else {
       given = url.searchParams.get("token");
       if (given === null || (c.req.method !== "GET" && c.req.method !== "HEAD")) return next();
@@ -220,7 +223,7 @@ export function tokenExchange(
     }
     url.searchParams.delete("token");
     c.header("Set-Cookie", `${cookieName}=${token}; Path=/; HttpOnly; SameSite=Strict`);
-    onSession?.();
+    onSession?.(launch);
     // Always a path on the studio itself: a Location starting `//` would name another host.
     const path = posted ? "/" : url.pathname.replace(/^[/\\]+/, "/");
     return c.redirect(`${path}${posted ? "" : url.search}`, 303);

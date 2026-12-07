@@ -65,6 +65,26 @@ function withToken(running: RunningStudio): typeof fetch {
   };
 }
 
+/** Posts a launch file's form the way a browser does when the page is opened from disk. */
+async function postLaunchFile(file: string): Promise<Response> {
+  const page = await readFile(file, "utf8");
+  const action = /<form id="open" method="post" action="([^"]+)">/.exec(page)?.[1] ?? "";
+  const fields = new URLSearchParams();
+  for (const [, name, value] of page.matchAll(/name="([^"]+)" value="([^"]+)"/g)) {
+    fields.set(name ?? "", value ?? "");
+  }
+  return fetch(action, {
+    method: "POST",
+    redirect: "manual",
+    headers: {
+      origin: "null",
+      "sec-fetch-site": "cross-site",
+      "content-type": "application/x-www-form-urlencoded",
+    },
+    body: fields.toString(),
+  });
+}
+
 /** Sends `request` as raw bytes over a TCP socket and resolves with the status line. */
 function rawStatus(port: number, request: string): Promise<string> {
   return new Promise((done, failed) => {
@@ -311,18 +331,10 @@ describe("justshipped studio", () => {
     expect(action).toBe(`${studio.address}session`);
     const posted = /name="token" value="([^"]+)"/.exec(page)?.[1];
     expect(posted).toBe(token);
+    expect(page).toMatch(/name="launch" value="[0-9a-f-]{36}"/);
 
     // What the browser sends when the page posts its form from disk.
-    const exchange = await fetch(action ?? "", {
-      method: "POST",
-      redirect: "manual",
-      headers: {
-        origin: "null",
-        "sec-fetch-site": "cross-site",
-        "content-type": "application/x-www-form-urlencoded",
-      },
-      body: new URLSearchParams({ token: posted ?? "" }).toString(),
-    });
+    const exchange = await postLaunchFile(file);
     expect(exchange.status).toBe(303);
     expect(exchange.headers.get("location")).toBe("/");
     const cookie = (exchange.headers.get("set-cookie") ?? "").split(";")[0] ?? "";
@@ -330,6 +342,53 @@ describe("justshipped studio", () => {
     expect((await fetch(`${studio.address}api/bundles`, { headers: { cookie } })).status).toBe(200);
     // Used once, the launch file is removed.
     await vi.waitFor(() => expect(access(dirname(file))).rejects.toThrow());
+  });
+
+  it("removes only the launch file that was used, so a second tab still opens", async () => {
+    const w = await world();
+    studio = await startStudio({ port: 0 }, w.env);
+    await studio.open();
+    await studio.open();
+    const [first, second] = w.opened.map((url) => fileURLToPath(url));
+    expect(first).not.toBe(second);
+
+    expect((await postLaunchFile(first ?? "")).status).toBe(303);
+    await vi.waitFor(() => expect(access(dirname(first ?? ""))).rejects.toThrow());
+    // The second launch file was not used yet: it is still there and still opens the studio.
+    await access(second ?? "");
+    // The printed link's trade names no launch file, so it removes none.
+    expect((await fetch(studio.url, { redirect: "manual" })).status).toBe(303);
+    await access(second ?? "");
+    expect((await postLaunchFile(second ?? "")).status).toBe(303);
+    await vi.waitFor(() => expect(access(dirname(second ?? ""))).rejects.toThrow());
+  });
+
+  it("keeps the studio running when the browser launch fails, and reports it as not opened", async () => {
+    const w = await world();
+    studio = await startStudio(
+      { port: 0, open: true },
+      {
+        ...w.env,
+        opener: (url) => {
+          w.opened.push(url);
+          throw new Error("no opener here");
+        },
+      },
+    );
+    expect(studio.opened).toBe(false);
+    const api = `${studio.address}api/bundles`;
+    expect(
+      (
+        await fetch(api, {
+          headers: { authorization: `Bearer ${new URL(studio.url).searchParams.get("token")}` },
+        })
+      ).status,
+    ).toBe(200);
+    // The launch file written before the failure goes when the studio stops.
+    const file = fileURLToPath(w.opened[0] ?? "");
+    await studio.close();
+    studio = undefined;
+    await expect(access(dirname(file))).rejects.toThrow();
   });
 
   it("removes a launch file nobody opened when the studio stops", async () => {
