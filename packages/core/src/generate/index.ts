@@ -50,7 +50,7 @@ export {
 export { MissingCredentialsError, SourceError, TargetError } from "./errors";
 export { readEvent, repoOf } from "./event";
 export { FEED_LENGTH, type FeedOptions, feedEntries } from "./feed";
-export { type Grouped, groupWithoutAi, itemTitle } from "./group";
+export { type Grouped, groupWithoutAi, isListed, itemTitle } from "./group";
 export { type Origin, originRemote, originRepo, repoFromEnv } from "./origin";
 export {
   collect,

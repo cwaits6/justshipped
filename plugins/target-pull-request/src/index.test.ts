@@ -1,6 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 import { afterEach, describe, expect, it } from "vitest";
-import { cleanBundles, fixture, pebbleBundle, recorder, testCtx } from "./__fixtures__/harness";
+import {
+  cleanBundles,
+  fixture,
+  pebbleBundle,
+  recorder,
+  releaseJson,
+  testCtx,
+} from "./__fixtures__/harness";
 import { pullRequestTarget } from "./index";
 
 const parse = (settings: Record<string, unknown>) =>
@@ -174,5 +181,68 @@ describe("pullRequestTarget", () => {
       parse({}),
     );
     expect(result).toEqual({ links: [], ids: {} });
+  });
+
+  it("keeps hidden changes out of the description and the commit", async () => {
+    const data = await fixture("github");
+    const api = "https://api.github.com/repos/example/pebble-site";
+    const host = recorder({
+      [`GET ${api}`]: { body: data.repo },
+      [`GET ${api}/git/ref/heads/justshipped/1.4.0`]: { status: 404, body: {} },
+      [`GET ${api}/git/ref/heads/main`]: { body: data.baseRef },
+      [`GET ${api}/git/commits/1111111111111111111111111111111111111111`]: {
+        body: data.baseCommit,
+      },
+      [`POST ${api}/git/blobs`]: { status: 201, body: data.blob },
+      [`POST ${api}/git/trees`]: { status: 201, body: data.tree },
+      [`POST ${api}/git/commits`]: { status: 201, body: data.commit },
+      [`POST ${api}/git/refs`]: { status: 201, body: data.headRef },
+      [`GET ${api}/pulls?state=open&head=example%3Ajustshipped%2F1.4.0&base=main`]: { body: [] },
+      [`POST ${api}/pulls`]: { status: 201, body: data.pull },
+    });
+    const { changes } = JSON.parse(releaseJson()) as { changes: Record<string, unknown>[] };
+    const [shown] = changes;
+    const hidden = (id: string, title: string, flags: Record<string, unknown>) => ({
+      ...shown,
+      id,
+      title,
+      classification: { ...(shown?.classification as object), ...flags },
+    });
+    const dir = await pebbleBundle(
+      {},
+      {
+        changes: [
+          shown,
+          hidden("commit:9a8b7c6", "fix(auth): token refresh check PEBBLE-SEC-1", {
+            security: true,
+          }),
+          hidden("commit:6c7b8a9", "feat: Pebble Pro subscriptions", {
+            embargoed: true,
+            excluded: true,
+          }),
+        ],
+      },
+    );
+    const settings = parse({
+      repo: "example/pebble-site",
+      copy: { "changelog.md": "content/changelog/{version}.md" },
+    });
+
+    await pullRequestTarget.publish(testCtx(host.fetch, env).ctx, { dir }, settings);
+
+    const sent = JSON.stringify(host.requests.map((request) => request.body));
+    const blobs = host.sent("POST", `${api}/git/blobs`);
+    expect(blobs).toHaveLength(1);
+    const [upload] = blobs;
+    if (upload === undefined) throw new Error("no blob sent");
+    const blob = Buffer.from((upload.body as { content: string }).content, "base64").toString();
+    expect(blob).not.toBe("");
+    expect(blob).not.toContain("PEBBLE-SEC-1");
+    expect(blob).not.toContain("Pebble Pro subscriptions");
+    expect(JSON.stringify(host.sent("POST", `${api}/pulls`)[0]?.body)).toContain(
+      "Streak reminders follow your time zone",
+    );
+    expect(sent).not.toContain("PEBBLE-SEC-1");
+    expect(sent).not.toContain("Pebble Pro subscriptions");
   });
 });

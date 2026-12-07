@@ -1,31 +1,131 @@
 {
-  "repo": { "full_name": "example/pebble", "default_branch": "main" },
+  "repo": {
+    "full_name": "example/pebble",
+    "default_branch": "main"
+  },
   "baseRef": {
     "ref": "refs/heads/main",
-    "object": { "type": "commit", "sha": "1111111111111111111111111111111111111111" }
+    "object": {
+      "type": "commit",
+      "sha": "1111111111111111111111111111111111111111"
+    }
   },
   "headRef": {
     "ref": "refs/heads/justshipped/1.4.0",
-    "object": { "type": "commit", "sha": "3333333333333333333333333333333333333333" }
+    "object": {
+      "type": "commit",
+      "sha": "3333333333333333333333333333333333333333"
+    }
   },
   "baseCommit": {
     "sha": "1111111111111111111111111111111111111111",
-    "tree": { "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" }
+    "tree": {
+      "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    }
   },
   "headCommit": {
     "sha": "3333333333333333333333333333333333333333",
-    "tree": { "sha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb" }
+    "tree": {
+      "sha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+    }
   },
-  "blob": { "sha": "2222222222222222222222222222222222222222" },
-  "tree": { "sha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb" },
-  "changedTree": { "sha": "cccccccccccccccccccccccccccccccccccccccc" },
-  "commit": { "sha": "3333333333333333333333333333333333333333" },
+  "blob": {
+    "sha": "2222222222222222222222222222222222222222"
+  },
+  "tree": {
+    "sha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+  },
+  "changedTree": {
+    "sha": "cccccccccccccccccccccccccccccccccccccccc"
+  },
+  "commit": {
+    "sha": "3333333333333333333333333333333333333333"
+  },
   "pull": {
     "number": 12,
     "state": "open",
     "draft": true,
     "html_url": "https://github.com/example/pebble/pull/12",
-    "head": { "ref": "justshipped/1.4.0" },
-    "base": { "ref": "main" }
+    "head": {
+      "ref": "justshipped/1.4.0",
+      "sha": "3333333333333333333333333333333333333333",
+      "repo": {
+        "full_name": "example/pebble"
+      }
+    },
+    "base": {
+      "ref": "main"
+    },
+    "user": {
+      "login": "pebble-bot"
+    }
+  },
+  "user": {
+    "login": "pebble-bot",
+    "id": 101
+  },
+  "newCommit": {
+    "sha": "4444444444444444444444444444444444444444"
+  },
+  "compare": {
+    "status": "ahead",
+    "ahead_by": 1,
+    "behind_by": 0,
+    "total_commits": 1,
+    "commits": [
+      {
+        "sha": "3333333333333333333333333333333333333333",
+        "commit": {
+          "message": "docs: release notes for Pebble 1.4.0\n\nJustshipped-Target: pull-request",
+          "author": {
+            "name": "pebble-bot",
+            "email": "pebble-bot@pebble.example.com"
+          }
+        },
+        "author": {
+          "login": "pebble-bot"
+        }
+      }
+    ]
+  },
+  "compareForeign": {
+    "status": "ahead",
+    "ahead_by": 2,
+    "behind_by": 0,
+    "total_commits": 2,
+    "commits": [
+      {
+        "sha": "5555555555555555555555555555555555555555",
+        "commit": {
+          "message": "Update build script",
+          "author": {
+            "name": "Someone",
+            "email": "someone@pebble.example.com"
+          }
+        },
+        "author": {
+          "login": "someone-else"
+        }
+      },
+      {
+        "sha": "3333333333333333333333333333333333333333",
+        "commit": {
+          "message": "docs: release notes for Pebble 1.4.0\n\nJustshipped-Target: pull-request",
+          "author": {
+            "name": "pebble-bot",
+            "email": "pebble-bot@pebble.example.com"
+          }
+        },
+        "author": {
+          "login": "pebble-bot"
+        }
+      }
+    ]
+  },
+  "headCommitAuthor": {
+    "sha": "4444444444444444444444444444444444444444",
+    "author": {
+      "login": "github-actions[bot]"
+    }
   }
 }
