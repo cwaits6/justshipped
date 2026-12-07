@@ -34,6 +34,11 @@ const PUBLISHED_JSON = "published.json";
  * numbers, kept in the bundle folder and never handed to a target.
  */
 const ENGAGEMENT_JSON = "engagement.json";
+/**
+ * The learned file (`outputs.learn_from_engagement`) lives beside the voice profile and may never
+ * be written in the bundle folder; one copied there by hand is still never public.
+ */
+const LEARNED_JSON = "justshipped.learned.json";
 /** The names `engagement.json` and `published.json` are written through before a rename. */
 const OWN_TEMP_FILE = /^(?:(?:published|engagement)\.json\.|\.roundup\.json\.).*\.tmp$/;
 /** The names `writeBundle` gives its `release.json` temp files. */
@@ -268,6 +273,7 @@ async function bundleFiles(root: string, keepInternal: boolean, prefix = ""): Pr
         entry.name === RELEASE_JSON ||
         entry.name === PUBLISHED_JSON ||
         entry.name === ENGAGEMENT_JSON ||
+        entry.name === LEARNED_JSON ||
         entry.name === REVIEWS_JSON ||
         OWN_TEMP_FILE.test(entry.name) ||
         REVIEWS_TEMP.test(entry.name);

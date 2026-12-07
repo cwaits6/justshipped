@@ -2937,3 +2937,30 @@ a.quiet:focus-visible {
 .numbers-summary button {
   white-space: nowrap;
 }
+
+.what-worked {
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--s-2);
+}
+
+.what-worked h2 {
+  font-size: var(--fs-md);
+  font-weight: 600;
+}
+
+.what-worked ul {
+  margin: 0;
+  padding-left: 1.2em;
+  font-size: var(--fs-md);
+  color: var(--muted);
+}
+
+.what-worked li b {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.what-worked li .numbers {
+  display: inline;
+}

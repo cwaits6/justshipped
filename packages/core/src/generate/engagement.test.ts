@@ -415,6 +415,14 @@ describe("refreshEngagement", () => {
       expect(await readdir(copy)).not.toContain(ENGAGEMENT_JSON);
     });
   });
+
+  it("never hands a learned file copied into the bundle to a target either", async () => {
+    const dir = await bundleAt("1.0.0");
+    await writeFile(join(dir, "justshipped.learned.json"), "{}");
+    await withPublicBundle(dir, async (copy) => {
+      expect(await readdir(copy)).not.toContain("justshipped.learned.json");
+    });
+  });
 });
 
 describe("learning from earlier posts", () => {

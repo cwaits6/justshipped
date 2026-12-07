@@ -140,13 +140,21 @@ describe("app.areas", () => {
       app: { areas: { streaks: { name: "Streaks", paths: ["app/streaks/**"] }, billing: {} } },
     });
     expect(config.app.areas).toEqual({
-      streaks: { name: "Streaks", paths: ["app/streaks/**"], labels: [] },
-      billing: { paths: [], labels: [] },
+      streaks: { name: "Streaks", paths: ["app/streaks/**"], labels: [], events: [] },
+      billing: { paths: [], labels: [], events: [] },
     });
     expect(Config.parse({}).app.areas).toEqual({});
     for (const id of ["Streaks", "a b", "_x", "-x", "x".repeat(41)]) {
       expect(Config.safeParse({ app: { areas: { [id]: {} } } }).success, id).toBe(false);
     }
+  });
+
+  it("takes analytics events per area, as plain event names", () => {
+    const config = Config.parse({ app: { areas: { streaks: { events: ["streak_level_up"] } } } });
+    expect(config.app.areas.streaks?.events).toEqual(["streak_level_up"]);
+    expect(
+      Config.safeParse({ app: { areas: { streaks: { events: ["bad\nname"] } } } }).success,
+    ).toBe(false);
   });
 });
 

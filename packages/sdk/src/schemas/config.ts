@@ -35,6 +35,12 @@ export const AreaConfig = z.object({
   paths: z.array(z.string().min(1)).default([]),
   /** Labels that mark a change as touching the area. */
   labels: z.array(z.string().min(1)).default([]),
+  /**
+   * Analytics events that show the area is used (`streak_level_up`). `justshipped engagement`
+   * counts them in the weeks before and after a release (adoption, counts only) for the learned
+   * file that `outputs.learn_from_engagement` ranks with. None by default.
+   */
+  events: z.array(AnalyticsEventName).default([]),
 });
 
 export const AppConfig = z.object({
@@ -391,8 +397,10 @@ export const OutputsConfig = z.object({
   /**
    * Give the writing and art-direction model a short summary of how earlier releases' posts
    * did (`engagement.json`, from `justshipped engagement`): averages per channel, image
-   * template and post length, numbers only. Off by default: without it no engagement number
-   * reaches a prompt.
+   * template and post length, numbers only; and nudge each item's importance at most one step
+   * from the learned file `justshipped engagement` keeps beside the voice profile (how earlier
+   * releases' posts did and whether use of their areas moved). Off by default: without it no
+   * engagement number reaches a prompt and ranking is as before.
    */
   learn_from_engagement: z.boolean().default(false),
 });

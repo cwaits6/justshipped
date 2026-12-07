@@ -272,6 +272,35 @@ export function refreshEngagement(version: string): Promise<Engagement> {
   return json(bundlePath(version, "/engagement"), send("POST"));
 }
 
+/** One area's or kind's verdict in the learned file: numbers only. */
+export interface LearnedVerdict {
+  /** Use after releases touching it ÷ before, median, and over how many releases. */
+  use?: { ratio: number; releases: number };
+  /** Posts when it led a release ÷ every release's average, and over how many releases. */
+  posts?: { ratio: number; releases: number };
+  verdict: "up" | "down" | "none";
+}
+
+/** What worked: the learned file's verdicts, for the kit's panel. */
+export interface Learned {
+  path: string;
+  /** Whether `outputs.learn_from_engagement` nudges ranking with it. */
+  on: boolean;
+  learned: {
+    updatedAt: string;
+    releases: number;
+    areas: Record<string, LearnedVerdict>;
+    kinds: Partial<Record<"new" | "improved" | "fixed", LearnedVerdict>>;
+  } | null;
+  /** Configured area names, by id. */
+  names: Record<string, string>;
+  notes: string[];
+}
+
+export function getLearned(): Promise<Learned> {
+  return json("api/learned");
+}
+
 export function push(version: string): Promise<PushResult> {
   return json(bundlePath(version, "/push"), send("POST"));
 }
