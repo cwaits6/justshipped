@@ -94,6 +94,13 @@ describe("proseOnlyProblem", () => {
     ).toBeUndefined();
   });
 
+  it("does not read a brace in an inline code span as an open expression", () => {
+    const page = "Use `{` to start an object.\n\nSome prose.\n";
+    expect(
+      proseOnlyProblem(page, page.replace("Some prose.", "Some other prose."), { mdx: true }),
+    ).toBeUndefined();
+  });
+
   it("refuses a change inside a multi-line MDX export or component", () => {
     const page =
       'export const options = {\n  theme: "light",\n};\n\n<Note\n  tone="calm"\n/>\n\nSome prose.\n';

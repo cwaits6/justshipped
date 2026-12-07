@@ -563,11 +563,20 @@ export async function generate(options: GenerateOptions): Promise<GenerateResult
   // A person's edit to a page this run proposed nothing for (the model made no edit, or the
   // page was not picked again) stays too, with the page and items it was made for and its
   // earlier hash, but only while every one of those items is still shown with a change that
-  // may be listed: an edit made from a change since embargoed or hidden is not carried over.
+  // may be listed and holds no security or embargoed change: the page records items, not
+  // changes, so an item that now holds one is treated as if the edit described it.
   if (config.outputs.docs.enabled && !range.prerelease) {
     const stillShown = new Set(
       written.shownItems
-        .filter((item) => shownChangesOf(item, changes).length > 0)
+        .filter(
+          (item) =>
+            shownChangesOf(item, changes).length > 0 &&
+            !changes.some(
+              (change) =>
+                (item.changeIds.includes(change.id) || change.itemId === item.id) &&
+                (change.classification.security || change.classification.embargoed),
+            ),
+        )
         .map((item) => item.id),
     );
     const unproposed = (previous?.outputs.docs?.pages ?? []).filter(

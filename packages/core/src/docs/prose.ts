@@ -75,7 +75,8 @@ function fixedParts(text: string, mdx: boolean): string[] {
       if (line.trim() === "") block = false;
       else if (depth === 0 && !block && /^\s*(?:(?:import|export)\s|[<{])/.test(line)) block = true;
       const open = depth > 0;
-      for (const char of line) {
+      // Braces in a code span are text, not an expression.
+      for (const char of line.replace(/(`+)[^`]*?\1/g, "")) {
         if (char === "{") depth++;
         else if (char === "}" && depth > 0) depth--;
       }
