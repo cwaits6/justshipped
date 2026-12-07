@@ -157,7 +157,9 @@ export async function publishTargets(options: PublishTargetsOptions): Promise<Ta
   }
 
   if (roundup) {
-    return withRoundupAsRelease(dir, (staged) => runTargets(options, runs, staged, gate));
+    return withRoundupAsRelease(dir, (staged) => runTargets(options, runs, staged, gate), {
+      leaveOut: gate?.unapproved,
+    });
   }
   return runTargets(options, runs, dir, gate);
 }
@@ -205,7 +207,8 @@ async function runEach(
   const { ctx, dir } = options;
   const outcomes: TargetOutcome[] = [];
   for (const [index, { id, plugin, settings }] of runs.entries()) {
-    const skipped = gate === undefined ? undefined : gateSkip(plugin.id, gate, settings);
+    const skipped =
+      gate === undefined ? undefined : gateSkip(plugin, options.targets, gate, settings);
     if (skipped !== undefined) {
       // Nothing is sent: the piece this target would send waits for an approval.
       if (!options.plan) ctx.logger.warn(`Target "${id}" was skipped. ${skipped}`);
@@ -217,7 +220,8 @@ async function runEach(
       });
       continue;
     }
-    const leftOut = gate === undefined ? undefined : gateNote(plugin.id, gate, settings);
+    const leftOut =
+      gate === undefined ? undefined : gateNote(plugin, options.targets, gate, settings);
     if (leftOut !== undefined && !options.plan) ctx.logger.warn(`Target "${id}": ${leftOut}`);
     const noted = leftOut === undefined ? {} : { leftOut };
     const handleDir = handleOf(index);
