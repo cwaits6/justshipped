@@ -135,6 +135,19 @@ describe("renderLaunchFallback", () => {
     expect(renderLaunchFallback("reddit", "title", marketing)).toBe("Pebble 2.4.0: Seamless sync");
   });
 
+  it("leaves out of the Hacker News parts a generic line using one of its banned words", () => {
+    const hype = { ...input, genericLine: "Amazing improvements." };
+    const rules = { bannedWords: [...LAUNCH_BANNED_WORDS["hacker-news"]], glossary: {} };
+    for (const { part } of LAUNCH_PARTS["hacker-news"]) {
+      const text = renderLaunchFallback("hacker-news", part, hype);
+      expect(checkText(text, rules)).toEqual([]);
+    }
+    expect(renderLaunchFallback("hacker-news", "first-comment", hype)).toContain(
+      "Streak reminders: A nudge",
+    );
+    expect(renderLaunchFallback("reddit", "body", hype)).toContain("Amazing improvements.");
+  });
+
   it("writes the Hacker News comment as plain paragraphs", () => {
     const text = renderLaunchFallback("hacker-news", "first-comment", input);
     expect(text).not.toMatch(/\*\*|^- |^#/m);

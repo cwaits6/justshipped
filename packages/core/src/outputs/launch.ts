@@ -271,31 +271,35 @@ function siteOf(input: LaunchFallbackInput): string {
   return input.site === undefined ? "" : oneLine(input.site);
 }
 
-/** The items whose title and summary use none of the site's built-in banned words. */
-function withinToneRules(
-  channel: LaunchChannel,
-  items: LaunchFallbackInput["items"],
-): LaunchFallbackInput["items"] {
+/** Whether the text uses none of the site's built-in banned words. */
+function passesToneRules(channel: LaunchChannel, text: string): boolean {
   const bannedWords = [...LAUNCH_BANNED_WORDS[channel]];
-  if (bannedWords.length === 0) return items;
-  const rules = { bannedWords, glossary: {} };
-  return items.filter(
-    (item) =>
-      checkText(item.title, rules).length === 0 && checkText(item.summary, rules).length === 0,
+  return bannedWords.length === 0 || checkText(text, { bannedWords, glossary: {} }).length === 0;
+}
+
+/** The input without the items or generic line that use one of the site's built-in banned words. */
+function withinToneRules(channel: LaunchChannel, input: LaunchFallbackInput): LaunchFallbackInput {
+  const genericLine =
+    input.genericLine !== null && passesToneRules(channel, input.genericLine)
+      ? input.genericLine
+      : null;
+  const items = input.items.filter(
+    (item) => passesToneRules(channel, item.title) && passesToneRules(channel, item.summary),
   );
+  return { ...input, items, genericLine };
 }
 
 /**
  * One part of the launch copy from the items, rules only: plain and factual, within the part's
- * limit. An item using one of the site's built-in banned words is left out, so the text passes
- * the site's tone rules without a model to rewrite it.
+ * limit. An item or generic line using one of the site's built-in banned words is left out, so
+ * the text passes the site's tone rules without a model to rewrite it.
  */
 export function renderLaunchFallback(
   channel: LaunchChannel,
   part: LaunchPart,
   fullInput: LaunchFallbackInput,
 ): string {
-  const input = { ...fullInput, items: withinToneRules(channel, fullInput.items) };
+  const input = withinToneRules(channel, fullInput);
   const spec = LAUNCH_PARTS[channel].find((candidate) => candidate.part === part);
   const limit = spec?.limit ?? Number.POSITIVE_INFINITY;
   const items = topItems(input.items);
