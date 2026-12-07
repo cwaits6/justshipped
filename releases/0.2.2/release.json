@@ -8,9 +8,9 @@
   ],
   "range": {
     "from": "0.2.1",
-    "to": "550f1197addfe09b1d0ccf155aad046797501155"
+    "to": "ce99119cb5e895172a90253973ed894f25abf6a7"
   },
-  "generatedAt": "2026-12-07T17:28:21.040Z",
+  "generatedAt": "2026-12-07T18:32:22.075Z",
   "generator": {
     "name": "justshipped",
     "version": "0.2.2"
@@ -20,13 +20,13 @@
     "classify": "claude-haiku-5-5",
     "write": "claude-sonnet-5-5",
     "tokens": {
-      "input": 7737,
-      "output": 846
+      "input": 13178,
+      "output": 1649
     }
   },
   "changes": [
     {
-      "id": "commit:393fc5e6da3be0d5916e7226565cda4daf2bcc28",
+      "id": "commit:c0b5dfaa07c5fdb8721f3128400151b6ec969916",
       "source": "git",
       "title": "chore: release 0.2.2",
       "labels": [],
@@ -129,6 +129,43 @@
       "folded": false
     },
     {
+      "id": "pr:github:197",
+      "source": "github",
+      "title": "fix(video-ffmpeg): zoom smoothly instead of shaking on whole pixels",
+      "body": "The slow zoom on a clip's title card shook. \\`zoompan\\` crops the picture on whole pixels, and a 6% zoom over 3 seconds moves less than a pixel a frame, so the crop rounded back and forth and the text jumped by up to about 0.8 px between frames.\n\nThe zoom now uses \\`perspective\\`: each frame samples a rectangle of the picture that shrinks evenly toward its centre, between pixels, so the picture moves by fractions of a pixel and always the same way. Measured on a real title frame (darkness-weighted centre of the text, per frame): before, steps alternated between about +0.7 and -0.7 px; after, every step is -0.03 to -0.22 px. It is also cheaper than scaling the frame up before \\`zoompan\\`, which only halved the shake.\n\n- \\`plugins/video-ffmpeg/src/args.ts\\`: \\`perspective\\` with per-frame corner expressions, cubic interpolation. Still only fixed strings and checked numbers in the filter graph.\n- The ffmpeg e2e test makes a real zoom clip of a dark bar, decodes it and checks that the bar never moves back between frames. It fails on the old \\`zoompan\\` filter.\n- \\`docs/decisions.md\\`: the short-videos row names \\`perspective\\`.",
+      "url": "https://github.com/cwaits6/justshipped/pull/197",
+      "labels": [],
+      "paths": [
+        "docs/decisions.md",
+        "plugins/video-ffmpeg/src/args.ts",
+        "plugins/video-ffmpeg/src/e2e/clip.e2e.ts",
+        "plugins/video-ffmpeg/src/index.test.ts"
+      ],
+      "author": "cwaits6",
+      "type": "fix",
+      "scope": "video-ffmpeg",
+      "breaking": false,
+      "linked": [
+        "commit:a50f7a6260831abf8f6fbedc18b6ce431fe996db"
+      ],
+      "hints": {
+        "prNumbers": [],
+        "ticketRefs": []
+      },
+      "classification": {
+        "audience": "public",
+        "kind": "fixed",
+        "importance": 3,
+        "decidedBy": "ai",
+        "reason": "The slow zoom on title cards no longer shakes, because the zoom now moves the picture in fractions of a pixel in one direction.",
+        "security": false,
+        "embargoed": false,
+        "excluded": false
+      },
+      "itemId": "item:pr:github:197",
+      "folded": false
+    },
+    {
       "id": "pr:github:173",
       "source": "github",
       "title": "fix(renderer-satori): draw wordmark logos at their width and pick the version that shows on the background",
@@ -168,12 +205,50 @@
         "kind": "fixed",
         "importance": 3,
         "decidedBy": "ai",
-        "reason": "Wide wordmark logos now draw at their proper width, the right light or dark version is picked for the background, and the app name is no longer repeated beside them.",
+        "reason": "Brand logos now pick the version that shows on the background, and wide wordmarks keep their proportions instead of being squeezed into a square.",
         "security": false,
         "embargoed": false,
         "excluded": false
       },
       "itemId": "item:pr:github:173",
+      "folded": false
+    },
+    {
+      "id": "commit:a50f7a6260831abf8f6fbedc18b6ce431fe996db",
+      "source": "git",
+      "title": "fix(video-ffmpeg): zoom smoothly instead of shaking on whole pixels (#197)",
+      "body": "The slow zoom on a clip's title card shook. \\`zoompan\\` crops the\npicture on whole pixels, and a 6% zoom over 3 seconds moves less than a\npixel a frame, so the crop rounded back and forth and the text jumped by\nup to about 0.8 px between frames.\n\nThe zoom now uses \\`perspective\\`: each frame samples a rectangle of the\npicture that shrinks evenly toward its centre, between pixels, so the\npicture moves by fractions of a pixel and always the same way. Measured\non a real title frame (darkness-weighted centre of the text, per frame):\nbefore, steps alternated between about +0.7 and -0.7 px; after, every\nstep is -0.03 to -0.22 px. It is also cheaper than scaling the frame up\nbefore \\`zoompan\\`, which only halved the shake.\n\n- \\`plugins/video-ffmpeg/src/args.ts\\`: \\`perspective\\` with per-frame\ncorner expressions, cubic interpolation. Still only fixed strings and\nchecked numbers in the filter graph.\n- The ffmpeg e2e test makes a real zoom clip of a dark bar, decodes it\nand checks that the bar never moves back between frames. It fails on the\nold \\`zoompan\\` filter.\n- \\`docs/decisions.md\\`: the short-videos row names \\`perspective\\`.",
+      "labels": [],
+      "paths": [
+        "docs/decisions.md",
+        "plugins/video-ffmpeg/src/args.ts",
+        "plugins/video-ffmpeg/src/e2e/clip.e2e.ts",
+        "plugins/video-ffmpeg/src/index.test.ts"
+      ],
+      "author": "Cody Waits",
+      "type": "fix",
+      "scope": "video-ffmpeg",
+      "breaking": false,
+      "linked": [
+        "pr:github:197"
+      ],
+      "hints": {
+        "prNumbers": [
+          197
+        ],
+        "ticketRefs": []
+      },
+      "classification": {
+        "audience": "internal",
+        "kind": "fixed",
+        "importance": 1,
+        "decidedBy": "rule",
+        "rule": "covered-by-pr",
+        "reason": "Covered by its pull request.",
+        "security": false,
+        "embargoed": false,
+        "excluded": true
+      },
       "folded": false
     },
     {
@@ -228,9 +303,20 @@
   ],
   "items": [
     {
+      "id": "item:pr:github:197",
+      "title": "Smooth zoom on video title cards",
+      "summary": "The slow zoom on a clip's title card no longer shakes. The picture now moves by fractions of a pixel in one direction, so the text stays steady between frames.",
+      "kind": "fixed",
+      "importance": 3,
+      "audience": "public",
+      "changeIds": [
+        "pr:github:197"
+      ]
+    },
+    {
       "id": "item:pr:github:173",
       "title": "Wordmark logos keep their shape and match the background",
-      "summary": "Wide wordmark logos now draw at their own width instead of being squeezed into a square, and the app name is no longer typed beside them. When a logo has light and dark versions, detection now picks the one that shows on the background it detected.",
+      "summary": "A wide wordmark logo now draws at its own width, and the typed app name no longer shows beside it. When a logo has light and dark versions, detection picks the one that shows on the background it finds for your brand.",
       "kind": "fixed",
       "importance": 3,
       "audience": "public",
@@ -249,14 +335,50 @@
     "images": []
   },
   "fileHashes": {
-    "changelog.md": "1b3312014bdbdef518a76d5f390f9f8b77c9b0d1f322af2da05ed4b4db9498d6"
+    "changelog.md": "a84b2f1cdaa886d6909db9f97d6f9b9884e714d3ed37757340a6e7068d855c7c"
   },
   "overrides": [],
   "claims": [
     {
       "file": "changelog.md",
       "start": 71,
-      "end": 127,
+      "end": 103,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:197"
+      ],
+      "text": "Smooth zoom on video title cards",
+      "by": "model"
+    },
+    {
+      "file": "changelog.md",
+      "start": 107,
+      "end": 161,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:197"
+      ],
+      "text": "The slow zoom on a clip's title card no longer shakes.",
+      "by": "model"
+    },
+    {
+      "file": "changelog.md",
+      "start": 162,
+      "end": 266,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:197"
+      ],
+      "text": "The picture now moves by fractions of a pixel in one direction, so the text stays steady between frames.",
+      "by": "model"
+    },
+    {
+      "file": "changelog.md",
+      "start": 269,
+      "end": 325,
       "status": "supported",
       "reason": "",
       "changeIds": [
@@ -267,26 +389,26 @@
     },
     {
       "file": "changelog.md",
-      "start": 131,
-      "end": 268,
+      "start": 329,
+      "end": 427,
       "status": "supported",
       "reason": "",
       "changeIds": [
         "pr:github:173"
       ],
-      "text": "Wide wordmark logos now draw at their own width instead of being squeezed into a square, and the app name is no longer typed beside them.",
+      "text": "A wide wordmark logo now draws at its own width, and the typed app name no longer shows beside it.",
       "by": "model"
     },
     {
       "file": "changelog.md",
-      "start": 269,
-      "end": 379,
+      "start": 428,
+      "end": 546,
       "status": "supported",
       "reason": "",
       "changeIds": [
         "pr:github:173"
       ],
-      "text": "When a logo has light and dark versions, detection now picks the one that shows on the background it detected.",
+      "text": "When a logo has light and dark versions, detection picks the one that shows on the background it finds for your brand.",
       "by": "model"
     }
   ]
