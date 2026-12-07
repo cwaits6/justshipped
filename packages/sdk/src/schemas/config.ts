@@ -274,6 +274,13 @@ export const OutputsConfig = z.object({
           "must start and end with / and name plain folders, such as /changelog/",
         )
         .optional(),
+      /**
+       * Publish the team's support memos (`internal/support.md`, from `outputs.versions.support`)
+       * on the site as `support/changelog.md`, listed in `llms.txt`, for a support bot to read.
+       * Anyone who can reach the site can read them. Off by default: the site shows public notes
+       * only.
+       */
+      support: z.boolean().default(false),
     }),
     {},
   ),

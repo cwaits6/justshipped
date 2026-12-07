@@ -45,7 +45,7 @@ export function httpUrl(value: string | null | undefined): string | undefined {
 }
 
 /** The Markdown tree of a document, YAML front matter parsed (and so left out when rendered). */
-function parse(source: string) {
+export function parseMarkdown(source: string) {
   return fromMarkdown(source, {
     extensions: [frontmatter(["yaml"]), gfm()],
     mdastExtensions: [frontmatterFromMarkdown(["yaml"]), gfmFromMarkdown()],
@@ -173,6 +173,6 @@ function definitionsOf(
 
 /** A Markdown document as HTML: front matter and raw HTML left out, every text escaped. */
 export function markdownToHtml(source: string): string {
-  const tree = parse(source);
+  const tree = parseMarkdown(source);
   return render(tree, { definitions: definitionsOf(tree) });
 }

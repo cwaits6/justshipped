@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
-import { KEY_ENV } from "@justshipped/core";
+import { buildSite, KEY_ENV } from "@justshipped/core";
 import {
   buildFixtureRepo,
   type FakeReply,
@@ -22,7 +22,13 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 import type { DoctorProbes } from "./doctor";
 import { envOf, SENTINEL } from "./health-fixtures";
-import { createMcpServer, type JustShippedMcp, type McpEnv, UNTRUSTED_NOTE } from "./mcp";
+import {
+  CHANGELOG_URI,
+  createMcpServer,
+  type JustShippedMcp,
+  type McpEnv,
+  UNTRUSTED_NOTE,
+} from "./mcp";
 import { VISUALS } from "./registry";
 
 const TOOLS = [
@@ -303,6 +309,53 @@ describe("justshipped mcp", () => {
     expect(dataOf<{ text: string }>(await call("read_file", { path: "changelog.md" })).text).toBe(
       text,
     );
+  });
+
+  it("lists and reads the changelog as read-only resources, wrapped as data", async () => {
+    // The person's edit above holds `</untrusted-data>`; raw HTML never reaches the feed.
+    const { resources } = await client.listResources();
+    const { version } = dataOf<{ releases: { version: string }[] }>(await call("list_releases"))
+      .releases[0] as { version: string };
+    const one = `${CHANGELOG_URI}/${encodeURIComponent(version)}`;
+    expect(resources.map((r) => r.uri)).toEqual([CHANGELOG_URI, one]);
+    const { resourceTemplates } = await client.listResourceTemplates();
+    expect(resourceTemplates.map((t) => t.uriTemplate)).toEqual([`${CHANGELOG_URI}/{version}`]);
+    // Read-only: no subscriptions, and no tool was added for them.
+    expect(client.getServerCapabilities()?.resources?.subscribe).toBeUndefined();
+    expect((await client.listTools()).tools.map((t) => t.name).sort()).toEqual(TOOLS);
+
+    const site = await buildSite({ cwd: repo.dir, out: join(outside, "site"), warn: () => {} });
+    const expected = await readFile(join(site.dir, "changelog.md"), "utf8");
+    const whole = await client.readResource({ uri: CHANGELOG_URI });
+    const text = (whole.contents[0] as { text: string }).text;
+    expect(text.startsWith(`${UNTRUSTED_NOTE}\n<untrusted-data>\n`)).toBe(true);
+    expect(text.split("</untrusted-data>")).toHaveLength(2);
+    const unwrap = (wrapped: string) =>
+      JSON.parse(
+        wrapped.slice(wrapped.indexOf("<untrusted-data>\n") + 17, wrapped.lastIndexOf("\n</")),
+      );
+    const feed = unwrap(text) as { changelog: string };
+    expect(feed.changelog).toBe(expected);
+    expect(feed.changelog).toContain("A person's words.");
+    expect(feed.changelog).not.toContain("<");
+
+    const release = await client.readResource({ uri: one });
+    const section = unwrap((release.contents[0] as { text: string }).text) as {
+      version: string;
+      changelog: string;
+    };
+    expect(section.version).toBe(version);
+    expect(section.changelog.startsWith(`## ${version} (`)).toBe(true);
+    expect(expected).toContain(section.changelog);
+
+    await expect(client.readResource({ uri: `${CHANGELOG_URI}/9.9.9` })).rejects.toThrow(
+      /no release with that version/,
+    );
+    for (const uri of [`${CHANGELOG_URI}/%2E%2E%2Fsecret`, `${CHANGELOG_URI}/%E0%A4%A`]) {
+      await expect(client.readResource({ uri }), uri).rejects.toThrow(/not a release version/);
+    }
+    // A path that is not one release is not one of the resources at all.
+    await expect(client.readResource({ uri: `${CHANGELOG_URI}/..` })).rejects.toThrow();
   });
 
   it("refuses to write a file the bundle did not generate, or a credential", async () => {

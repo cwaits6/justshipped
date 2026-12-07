@@ -1,39 +1,50 @@
 // SPDX-License-Identifier: Apache-2.0
 // `justshipped site`: a static changelog site built from every release bundle on disk, for any
 // static host. It reads only what a public place may see: each release's changelog as a person
-// left it, its shown items and its blog picture, never a file under `internal/`, a security,
-// embargoed or excluded change's words, or anything outside the bundle. Nothing is fetched and a
-// page loads nothing from another host.
-import type { Dirent } from "node:fs";
+// left it, its shown items and its blog picture, never a security, embargoed or excluded change's
+// words or anything outside the bundle, and no file under `internal/` unless the owner publishes
+// the support memos (`outputs.site.support`, off by default). Beside the pages it writes the same
+// notes as Markdown (`changelog.md`) and an `llms.txt`, for support bots and coding agents.
+// Nothing is fetched and a page loads nothing from another host.
 import { lstat, mkdir, readdir, readFile, realpath, rm, rmdir, writeFile } from "node:fs/promises";
 import { dirname, extname, isAbsolute, join, relative, resolve, sep, win32 } from "node:path";
 import type { Config, ReleaseBundle, WhatsNewEntry } from "@justshipped/sdk";
 import { z } from "zod";
-import {
-  readBundle,
-  refuseFolderConflicts,
-  refuseLinkedFolder,
-  refuseSymlinks,
-} from "../bundle/bundle";
+import { refuseFolderConflicts, refuseLinkedFolder, refuseSymlinks } from "../bundle/bundle";
 import { isInternalPath } from "../bundle/internal";
-import { bundleFolderName, safeJoin } from "../bundle/paths";
+import { safeJoin } from "../bundle/paths";
 import { loadConfig } from "../config";
 import { FEED_LENGTH } from "../generate/feed";
 import { renderAtom, renderWhatsNewJson } from "../outputs/feed";
 import { oneLine } from "../outputs/text";
-import { ROUNDUPS_DIR } from "../roundup/manifest";
-import { hiddenSinceWritten, repeatsPrivateText, shownItems } from "../roundup/sources";
+import {
+  CHANGELOG_FILE,
+  type ChangelogSection,
+  itemsMarkdown,
+  LLMS_TXT,
+  releaseSection,
+  renderChangelogFeed,
+  renderLlmsTxt,
+  SUPPORT_CHANGELOG,
+} from "./changelog";
 import { httpUrl, markdownToHtml } from "./html";
 import {
   indexPage,
   notFoundPage,
   type PageContext,
-  type PageItem,
   type PageLanguage,
   type PageRelease,
   releasePage,
   siteCss,
 } from "./pages";
+import {
+  hasCode,
+  inLanguage,
+  publicText,
+  readSources,
+  type Source,
+  supportMemoOf,
+} from "./sources";
 
 /** The record of what the last build wrote, so the next one can remove what it no longer makes. */
 export const SITE_MANIFEST = ".justshipped-site.json";
@@ -94,12 +105,6 @@ export interface SiteResult {
   basePath: string;
 }
 
-interface Source {
-  dir: string;
-  bundle: ReleaseBundle;
-  folder: string;
-}
-
 /** Builds the site from every bundle of the app under `outputs.bundle_dir`. */
 export async function buildSite(options: SiteOptions): Promise<SiteResult> {
   const { cwd, warn } = options;
@@ -136,10 +141,12 @@ export async function buildSite(options: SiteOptions): Promise<SiteResult> {
   for (const lang of languages) {
     const ctx: PageContext = { app, lang, languages, logo: brand.logo };
     const releases: PageRelease[] = [];
+    const sections: ChangelogSection[] = [];
     for (const source of sources) {
       const page = await releaseFor(source, lang, config, warn);
       if (page === undefined) continue;
       releases.push(page.release);
+      sections.push(page.section);
       const at = `${lang.prefix}releases/${source.folder}/`;
       if (page.picture !== undefined) files.set(`${at}${page.release.image}`, page.picture);
       files.set(`${at}index.html`, releasePage(ctx, page.release));
@@ -152,7 +159,12 @@ export async function buildSite(options: SiteOptions): Promise<SiteResult> {
       `${lang.prefix}feed.xml`,
       renderAtom(entries, { app, site: url === undefined ? undefined : `${url}${lang.prefix}` }),
     );
+    files.set(`${lang.prefix}${CHANGELOG_FILE}`, publicChangelog(app, sections, url, lang.prefix));
   }
+  const support = config.outputs.site.support;
+  if (support)
+    files.set(SUPPORT_CHANGELOG, await supportChangelog(app, sources, config, url, warn));
+  files.set(LLMS_TXT, renderLlmsTxt({ app, url, languages, support }));
   const first = languages[0] as PageLanguage;
   files.set("404.html", notFoundPage({ app, lang: first, languages, logo: brand.logo }, basePath));
   // GitHub Pages would otherwise run the folder through Jekyll, which skips some names.
@@ -174,6 +186,101 @@ export async function buildSite(options: SiteOptions): Promise<SiteResult> {
     url,
     basePath,
   };
+}
+
+/** A language's `changelog.md`: the notes every release's page shows, newest first. */
+function publicChangelog(
+  app: string,
+  sections: readonly ChangelogSection[],
+  url: string | undefined,
+  prefix: string,
+): string {
+  return renderChangelogFeed({
+    title: `${app} changelog`,
+    intro: `What changed in each release of ${app}, newest first, as its release notes say it to the people who use it.`,
+    sections,
+    more: url === undefined ? undefined : `${url}${prefix}index.html`,
+  }).text;
+}
+
+/**
+ * `support/changelog.md`: each release's support memo, first language only, published only when
+ * the owner turns on `outputs.site.support`.
+ */
+async function supportChangelog(
+  app: string,
+  sources: readonly Source[],
+  config: Config,
+  url: string | undefined,
+  warn: (message: string) => void,
+): Promise<string> {
+  const sections: ChangelogSection[] = [];
+  for (const source of sources) {
+    const memo = await supportMemoOf(source, config, warn);
+    if (memo === undefined) continue;
+    const { bundle } = source;
+    sections.push(
+      releaseSection(
+        {
+          version: bundle.version,
+          date: bundle.generatedAt.slice(0, 10),
+          prerelease: bundle.prerelease,
+        },
+        memo,
+      ),
+    );
+  }
+  return renderChangelogFeed({
+    title: `${app} support notes`,
+    intro: `What each release of ${app} means for the people who answer its customers, newest first.`,
+    sections,
+    more: url === undefined ? undefined : `${url}index.html`,
+  }).text;
+}
+
+export interface ReadChangelogOptions {
+  /** The repository directory, as for `buildSite`. */
+  cwd: string;
+  configPath?: string | undefined;
+  warn: (message: string) => void;
+}
+
+export interface ChangelogFeed {
+  /** The site's `changelog.md` for the first language, as `buildSite` writes it. */
+  text: string;
+  /** Every release's section, newest first, whether or not the capped file holds it. */
+  sections: ChangelogSection[];
+}
+
+/**
+ * The first language's changelog feed, read from the bundles as `buildSite` reads them: the same
+ * text as the site's `changelog.md`, for the MCP server's changelog resources.
+ */
+export async function readChangelog(options: ReadChangelogOptions): Promise<ChangelogFeed> {
+  const { cwd, warn } = options;
+  const loaded = await loadConfig({
+    cwd,
+    ...(options.configPath === undefined ? {} : { path: options.configPath }),
+  });
+  for (const warning of loaded.warnings) warn(warning);
+  const { config } = loaded;
+  const app = config.app.name ?? "Untitled";
+  const url = siteUrl(config.outputs.site.url);
+  const sources = await readSources(resolve(cwd, config.outputs.bundle_dir), app, warn);
+  const tag = config.outputs.languages[0] as string;
+  const sections: ChangelogSection[] = [];
+  for (const source of sources) {
+    const text = await publicText(source, tag, config, warn);
+    if (text === undefined) continue;
+    const { bundle } = source;
+    const release = {
+      version: bundle.version,
+      date: bundle.generatedAt.slice(0, 10),
+      prerelease: bundle.prerelease,
+    };
+    sections.push(releaseSection(release, text.notes ?? itemsMarkdown(text.items)));
+  }
+  return { text: publicChangelog(app, sections, url, ""), sections };
 }
 
 /** The site's address as a folder (`/` at the end), when it is an http(s) URL. */
@@ -243,146 +350,34 @@ function shownFolder(cwd: string, dir: string): string {
   return rel === "" ? "." : rel.startsWith("..") || isAbsolute(rel) ? dir : rel;
 }
 
-/** The app's bundles directly under the bundle folder, newest first. Linked folders are skipped. */
-async function readSources(
-  bundleDir: string,
-  app: string,
-  warn: (message: string) => void,
-): Promise<Source[]> {
-  let entries: Dirent[];
-  try {
-    entries = await readdir(bundleDir, { withFileTypes: true });
-  } catch (error) {
-    if (hasCode(error, "ENOENT")) return [];
-    throw error;
-  }
-  const found: Source[] = [];
-  for (const entry of entries) {
-    // A Dirent is never a directory for a symlink, so a linked bundle folder is not read.
-    if (!entry.isDirectory() || entry.name === ROUNDUPS_DIR) continue;
-    const dir = join(bundleDir, entry.name);
-    let bundle: ReleaseBundle;
-    try {
-      bundle = await readBundle(dir);
-    } catch (error) {
-      if (!(error instanceof Error && hasCode(error.cause, "ENOENT"))) {
-        warn(`The bundle in ${entry.name} cannot be read, so the site leaves it out.`);
-      }
-      continue;
-    }
-    if (bundle.app !== app) continue;
-    found.push({ dir, bundle, folder: bundleFolderName(bundle.version) });
-  }
-  found.sort(
-    (a, b) =>
-      Date.parse(b.bundle.generatedAt) - Date.parse(a.bundle.generatedAt) ||
-      (a.bundle.version < b.bundle.version ? 1 : a.bundle.version > b.bundle.version ? -1 : 0),
-  );
-  const folders = new Set<string>();
-  return found.filter((source) => {
-    if (folders.has(source.folder)) {
-      warn(
-        `${source.bundle.version} would share a page with another release, so the site leaves the older one out.`,
-      );
-      return false;
-    }
-    folders.add(source.folder);
-    return true;
-  });
-}
-
-/** A language's view of a bundle: its outputs and its items' words, or `undefined` when it has none. */
-function inLanguage(
-  bundle: ReleaseBundle,
-  tag: string,
-):
-  | {
-      outputs: ReleaseBundle["outputs"];
-      words: Map<string, { title: string; summary: string }> | undefined;
-    }
-  | undefined {
-  if (bundle.languages[0] === tag) return { outputs: bundle.outputs, words: undefined };
-  if (!Object.hasOwn(bundle.translations ?? {}, tag)) return undefined;
-  const translation = bundle.translations?.[tag];
-  if (translation === undefined) return undefined;
-  return {
-    outputs: translation.outputs,
-    words: new Map(translation.items.map((item) => [item.id, item])),
-  };
-}
-
 async function releaseFor(
   source: Source,
   lang: PageLanguage,
   config: Config,
   warn: (message: string) => void,
-): Promise<{ release: PageRelease; picture: Uint8Array | undefined } | undefined> {
+): Promise<
+  { release: PageRelease; picture: Uint8Array | undefined; section: ChangelogSection } | undefined
+> {
   const { bundle, dir } = source;
-  const view = inLanguage(bundle, lang.tag);
-  if (view === undefined) return undefined;
-  const items: PageItem[] = shownItems(bundle, config).flatMap((item) => {
-    if (view.words === undefined)
-      return [{ title: item.title, summary: item.summary, kind: item.kind }];
-    const words = view.words.get(item.id);
-    return words === undefined
-      ? []
-      : [{ title: words.title, summary: words.summary, kind: item.kind }];
-  });
-  const notes = await notesOf(dir, view.outputs.changelog.path, bundle, config, lang.tag, warn);
-  const picture = await pictureOf(dir, view.outputs, bundle.version, warn);
-  return {
-    release: {
-      app: bundle.app,
-      version: bundle.version,
-      date: bundle.generatedAt.slice(0, 10),
-      prerelease: bundle.prerelease,
-      folder: source.folder,
-      items,
-      notesHtml: notes === undefined ? undefined : markdownToHtml(notes),
-      image: picture?.name,
-    },
-    picture: picture?.bytes,
+  const text = await publicText(source, lang.tag, config, warn);
+  if (text === undefined) return undefined;
+  const picture = await pictureOf(dir, text.outputs, bundle.version, warn);
+  const release: PageRelease = {
+    app: bundle.app,
+    version: bundle.version,
+    date: bundle.generatedAt.slice(0, 10),
+    prerelease: bundle.prerelease,
+    folder: source.folder,
+    items: text.items,
+    notesHtml: text.notes === undefined ? undefined : markdownToHtml(text.notes),
+    image: picture?.name,
   };
+  return { release, picture: picture?.bytes, section: sectionOf(release, text.notes) };
 }
 
-/**
- * The changelog as a person left it, when a public page may show it as written; else the page
- * lists the shown items instead, with a warning.
- */
-async function notesOf(
-  dir: string,
-  path: string,
-  bundle: ReleaseBundle,
-  config: Config,
-  tag: string,
-  warn: (message: string) => void,
-): Promise<string | undefined> {
-  const label = `${bundle.version} (${tag})`;
-  if (isInternalPath(path)) {
-    warn(`The changelog of ${label} is under internal/, so its page lists its items instead.`);
-    return undefined;
-  }
-  let text: string;
-  try {
-    await refuseSymlinks(dir, path);
-    text = await readFile(safeJoin(dir, path), "utf8");
-  } catch {
-    warn(`The changelog of ${label} cannot be read, so its page lists its items instead.`);
-    return undefined;
-  }
-  if (hiddenSinceWritten(bundle, config)) {
-    warn(
-      `${label} has a change its changelog may still name that is now hidden (excluded, or stored with the config's embargo or security label), so its page lists its shown items instead. Generate the release again to write its notes without it.`,
-    );
-    return undefined;
-  }
-  if (repeatsPrivateText(text, bundle, config)) {
-    warn(
-      `The changelog of ${label} repeats text of a change that stays private, so its page lists its shown items instead.`,
-    );
-    return undefined;
-  }
-  return text;
+/** A release's section of `changelog.md`: the words its page shows, as Markdown. */
+function sectionOf(release: PageRelease, notes: string | undefined): ChangelogSection {
+  return releaseSection(release, notes ?? itemsMarkdown(release.items));
 }
 
 /** The blog post's picture, the one sized for a page, copied beside the release's page. */
@@ -588,8 +583,4 @@ async function removeEmptyFolders(outDir: string, rel: string): Promise<void> {
     }
     folder = dirname(folder);
   }
-}
-
-function hasCode(error: unknown, code: string): boolean {
-  return error instanceof Error && "code" in error && error.code === code;
 }

@@ -247,8 +247,10 @@ describe("buildSite", () => {
         ".nojekyll",
         "404.html",
         "assets/site.css",
+        "changelog.md",
         "feed.xml",
         "index.html",
+        "llms.txt",
         "releases/1.9.0/index.html",
         "releases/2.0.0/image.png",
         "releases/2.0.0/index.html",
@@ -279,6 +281,21 @@ describe("buildSite", () => {
     expect(await read(WIDGET_PATH)).toContain("the widget");
     const manifest = JSON.parse(await read(SITE_MANIFEST));
     expect(manifest.files).toEqual(result.files);
+    // The same notes as Markdown, newest first, and an index of them for language models.
+    const changelog = await read("changelog.md");
+    expect(changelog.startsWith("# Pebble changelog\n")).toBe(true);
+    expect(changelog.indexOf("## 2.0.0 (2026-05-04)")).toBeGreaterThan(0);
+    expect(changelog.indexOf("## 2.0.0 (2026-05-04)")).toBeLessThan(
+      changelog.indexOf("## 1.9.0 (2026-04-01)"),
+    );
+    expect(changelog).toContain("### New\n\n- Calendar view");
+    expect(changelog).toContain("- [Read more](https://pebble.example.com/blog/streaks)");
+    expect(changelog).not.toMatch(/<script|<img|onerror|tracker\.example\.com|app: Pebble|omitted/);
+    const llms = await read("llms.txt");
+    expect(llms.startsWith("# Pebble\n")).toBe(true);
+    expect(llms).toContain("- [Changelog](changelog.md)");
+    expect(llms).toContain("- [What's new](whats-new.json)");
+    expect(llms).not.toMatch(/support|https?:\/\//);
   });
 
   it("drops raw HTML in changelog text", async () => {
@@ -310,6 +327,9 @@ describe("buildSite", () => {
     expect(result.basePath).toBe("/changelog/");
     const feed = WhatsNew.parse(JSON.parse(await read("whats-new.json")));
     expect(feed.entries[0]?.url).toBe("https://pebble.example.com/changelog/releases/2.0.0/");
+    const llms = await read("llms.txt");
+    expect(llms).toContain("- [Changelog](https://pebble.example.com/changelog/changelog.md)");
+    expect(llms).toContain("- [What's new](https://pebble.example.com/changelog/whats-new.json)");
     const atom = new XMLParser({ ignoreAttributes: false }).parse(await read("feed.xml"));
     expect(atom.feed.entry).toHaveLength(2);
     expect(atom.feed.entry[0].link["@_href"]).toBe(
@@ -361,6 +381,12 @@ describe("buildSite", () => {
     expect(page).toContain("<strong>Streak freeze</strong>");
     expect(page).not.toContain("Watch faces");
     expect(warnings.join("\n")).toMatch(/2\.1\.0 \(en\) has a change/);
+    // The Markdown feed falls back to the same list.
+    const changelog = await read("changelog.md");
+    expect(changelog).toContain(
+      "## 2.1.0 (2026-06-01)\n\n- **Streak freeze**: Streak freeze, now in Pebble.",
+    );
+    expect(changelog).not.toContain("Watch faces");
   });
 
   it("writes each language under its folder, leaving out releases not written in it", async () => {
@@ -393,6 +419,110 @@ describe("buildSite", () => {
       ["2.1.0", "Pause des séries"],
     ]);
     expect(existsSync(join(cwd, "site", "fr/feed.xml"))).toBe(true);
+    const frChangelog = await read("fr/changelog.md");
+    expect(frChangelog).toContain("## 2.1.0 (2026-06-01)\n\n### Nouveau\n\n- Pause des séries");
+    expect(frChangelog).not.toContain("2.0.0");
+    const llms = await read("llms.txt");
+    expect(llms).toContain("- [Changelog (fr)](fr/changelog.md)");
+    expect(llms).toContain("- [What's new (fr)](fr/whats-new.json)");
+  });
+
+  it("keeps hidden, team-only and requester text out of changelog.md and llms.txt", async () => {
+    const REQUESTER = "Requested by dana@pebble.example.com";
+    await writeRelease(bundleDir, {
+      version: "2.2.0",
+      generatedAt: "2026-07-01T10:00:00.000Z",
+      changes: [
+        { ...change("c:y", "feat: streak calendar export"), author: REQUESTER, body: REQUESTER },
+        change("c:sec2", "fix: rotate the leaked sync token", { security: true }),
+        change("c:emb2", "feat: secret watch launch", { embargoed: true, excluded: true }),
+        change("c:out", "chore: drop the old beta banner", { excluded: true }),
+      ],
+      items: [
+        item("i1", "Calendar export", ["c:y"]),
+        item("i2", "Token rotation", ["c:sec2"]),
+        item("i3", "Watch launch", ["c:emb2"]),
+        item("i4", "Beta banner", ["c:out"]),
+      ],
+      // Notes that repeat a hidden change are not shown as written: the shown items are.
+      changelog: "## New\n\n- Calendar export\n- Rotate the leaked sync token\n",
+      outputs: { versions: { support: { path: "internal/support.md" } } },
+      files: { "internal/support.md": `# For support\n\n${MEMO}\n` },
+    });
+    await buildSite(options());
+    const feed = `${await read("changelog.md")}\n${await read("llms.txt")}`;
+    expect(feed).toContain("- **Calendar export**: Calendar export, now in Pebble.");
+    expect(feed).toContain("- Streak levels alert('x')");
+    for (const hidden of [
+      MEMO,
+      REQUESTER,
+      SECURITY_TITLE,
+      EMBARGO_TITLE,
+      "leaked sync token",
+      "Token rotation",
+      "Watch launch",
+      "secret watch",
+      "Beta banner",
+      "Wrist app",
+      "Token fix",
+      "Admin export",
+    ]) {
+      expect(feed, hidden).not.toContain(hidden);
+    }
+    expect(feed).not.toMatch(/internal|support/i);
+    expect(existsSync(join(cwd, "site", "support"))).toBe(false);
+  });
+
+  it("publishes the support memos under support/ only when the owner turns it on", async () => {
+    await writeRelease(bundleDir, {
+      version: "2.1.0",
+      generatedAt: "2026-06-01T10:00:00.000Z",
+      changes: [change("c:x", "feat: streak freeze")],
+      items: [item("i1", "Streak freeze", ["c:x"])],
+      changelog: "## New\n\n- Streak freeze\n",
+      outputs: { versions: { support: { path: "internal/support.md" } } },
+      files: { "internal/support.md": `# For support\n\n${MEMO}\n` },
+    });
+    await buildSite(options());
+    expect(existsSync(join(cwd, "site", "support"))).toBe(false);
+    expect(await allSiteText()).not.toContain(MEMO);
+
+    await config({ outputs: { site: { support: true } } });
+    const result = await buildSite(options());
+    expect(result.files).toContain("support/changelog.md");
+    const support = await read("support/changelog.md");
+    expect(support.startsWith("# Pebble support notes\n")).toBe(true);
+    // Only a release whose memo the bundle records; the heading moves below the release's.
+    expect(support).toContain(`## 2.1.0 (2026-06-01)\n\n### For support\n\n${MEMO}`);
+    expect(support).not.toContain("## 2.0.0");
+    expect(await read("llms.txt")).toContain("- [Support notes](support/changelog.md)");
+    // The public feed never holds the memo either way.
+    expect(await read("changelog.md")).not.toContain(MEMO);
+
+    // Turned off again, the next build removes it.
+    await config();
+    const again = await buildSite(options());
+    expect(again.removed).toContain("support/changelog.md");
+    expect(await read("llms.txt")).not.toContain("support");
+  });
+
+  it("leaves out a support memo that repeats a hidden change", async () => {
+    await config({ outputs: { site: { support: true } } });
+    await writeRelease(bundleDir, {
+      version: "2.1.0",
+      generatedAt: "2026-06-01T10:00:00.000Z",
+      changes: [
+        change("c:x", "feat: streak freeze"),
+        change("c:sec", SECURITY_TITLE, { security: true }),
+      ],
+      items: [item("i1", "Streak freeze", ["c:x"])],
+      changelog: "## New\n\n- Streak freeze\n",
+      outputs: { versions: { support: { path: "internal/support.md" } } },
+      files: { "internal/support.md": `# For support\n\nWe ${SECURITY_TITLE.slice(10)}.\n` },
+    });
+    await buildSite(options());
+    expect(await read("support/changelog.md")).not.toContain("leaking");
+    expect(warnings.join("\n")).toMatch(/support memo of 2\.1\.0 repeats/);
   });
 
   it("uses the brand's colors, logo and fonts, copied from inside the repository", async () => {

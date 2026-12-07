@@ -1,6 +1,6 @@
 # Changelog site and "What's new" widget
 
-`justshipped site` builds a static changelog site from every release bundle in your bundle folder, and puts a small "What's new" widget beside it for your app's own pages. There is no hosted service: put the folder on any static host, such as GitHub Pages.
+`justshipped site` builds a static changelog site from every release bundle in your bundle folder, and puts a small "What's new" widget beside it for your app's own pages. It also writes the same notes as one Markdown file and an `llms.txt`, so support bots and coding agents answer "what changed?" from your release notes rather than from a scraped page. There is no hosted service: put the folder on any static host, such as GitHub Pages.
 
 ```sh
 justshipped site                       # writes site/
@@ -15,10 +15,13 @@ justshipped site --out public/changelog --url https://pebble.example.com/changel
 | `releases/<version>/index.html` | One page per release: its `changelog.md` as a person left it, edits included, and the blog post's picture when there is one (`image.png`). |
 | `feed.xml` | An Atom feed of the newest 20 releases. |
 | `whats-new.json` | The newest 20 releases for the widget or your own code. Schema: `whats-new.schema.json`. |
+| `changelog.md` | Every release's notes in Markdown, newest first, for support bots and coding agents. See [The Markdown changelog](#the-markdown-changelog-and-llmstxt). |
+| `llms.txt` | An index for language models ([llmstxt.org](https://llmstxt.org)): links to `changelog.md`, `whats-new.json` and `feed.xml`, in each language. |
+| `support/changelog.md` | Only when you turn on `outputs.site.support`: each release's support memo, newest first. Off by default. |
 | `widget/whats-new.js` | The widget's script. |
 | `assets/site.css`, `assets/logo.*`, `assets/fonts/*` | The stylesheet made from your [`brand`](config.md#brand): its `ink`, `paper` and `accent` (else `primary`) colors, its logo, and its heading and body font files. Without them, plain colors and the system font. |
 | `404.html` | The page a host shows for a missing path. |
-| `<tag>/...` | The same pages, feed and `whats-new.json` for each language of [`outputs.languages`](config.md#outputs) after the first. A release made before that language was added is left out of it. |
+| `<tag>/...` | The same pages, feeds, `whats-new.json` and `changelog.md` for each language of [`outputs.languages`](config.md#outputs) after the first. A release made before that language was added is left out of it. |
 | `.nojekyll` | Tells GitHub Pages to serve the folder as is. |
 | `.justshipped-site.json` | What this build wrote, so the next build can remove pages it no longer makes. |
 
@@ -32,6 +35,7 @@ Pages are in the language of each folder (`<html lang>`), and a release links to
 | --- | --- | --- |
 | `outputs.site.url` | `--url` | Where the site's index is served, such as `https://pebble.example.com/changelog/`. With it, `feed.xml` and `whats-new.json` link each release's page, and the command prints the widget's snippet with the real address. |
 | `outputs.site.base_path` | `--base-path` | The path the site is served under, such as `/changelog/`. Default: the path of `url` (or `/`, with a warning, when that path is not plain folders), else `/`. Only `404.html` uses it, since a host shows that page at any path. |
+| `outputs.site.support` | | Publish each release's support memo (`internal/support.md`, from [`outputs.versions.support`](config.md#outputs)) as `support/changelog.md`, listed in `llms.txt`, for a support bot. Anyone who can reach the site can read it, so turn it on only for a site your team alone can reach, or when the memo is fine to be public. Default `false`. |
 | | `--out` | The folder to write, default `site/`. |
 
 The bundles are read from [`outputs.bundle_dir`](config.md#outputs) in your checkout. Roundups are not part of the site.
@@ -40,13 +44,42 @@ The bundles are read from [`outputs.bundle_dir`](config.md#outputs) in your chec
 
 The site is a public place, so it follows the same rules as the targets:
 
-- No file under `internal/` (the support memo) is read.
+- No file under `internal/` (the support memo) is read, unless you turn on `outputs.site.support`; then only each release's support memo is, written to `support/changelog.md` and nowhere else. A memo that may name a change hidden since it was written, or that repeats a private change's title or link, is left out with a warning.
 - Only items whose audience is `public` and whose changes may all be shown are listed: never a security, embargoed or excluded change, nor one stored with a label your current config names for embargo or security.
 - Each release page shows the release's changelog. When a change it may still name was hidden after it was written (excluded, or labeled since), or its text repeats a private change's title or link, the page lists the release's shown items instead, with a warning. Generate that release again to write its notes without it.
 - The text is rendered through the Markdown tree with raw HTML dropped: no script, style or embedded picture from the text reaches a page, only `http` and `https` links become links, and a picture in the text is shown as its alt text.
+- `changelog.md` holds exactly what the release pages show, as Markdown: the same notes, or the same list of shown items, with front matter and raw HTML dropped.
 - Nothing is fetched while building.
 
 The command writes only into a new or empty folder, or one it wrote before. It refuses a folder inside the bundle folder or one that holds it, and refuses to write through a symlink. A file you add to the folder yourself (a `CNAME`, say) is left alone.
+
+## The Markdown changelog and llms.txt
+
+`changelog.md` is the authoritative answer to "what changed?" in a form support bots, help-center assistants and coding agents fetch. It starts with a title and one sentence on what it holds, then one section per release, newest first:
+
+```md
+# Pebble changelog
+
+What changed in each release of Pebble, newest first, as its release notes say it to the people who use it.
+
+## 2.1.0 (2026-06-01)
+
+### New
+
+- Streak freeze: keep a streak through a day off.
+```
+
+Each section's text is what that release's page shows. Its headings are moved below the release's own `##`, its front matter and raw HTML are dropped, and a pre-release says so. Each language has its own `changelog.md` in its folder.
+
+It holds the newest 50 releases, or as many of the newest as fit in 200 KB, whichever is fewer. When older releases are left out, the file says so below its title ("Older releases are omitted: this file holds the newest 50 of 64 releases."), with a link to the site's index when `outputs.site.url` is set.
+
+`llms.txt` sits at the site's root and points to `changelog.md`, `whats-new.json` and `feed.xml`, then to each other language's `changelog.md` and `whats-new.json`, and to `support/changelog.md` when it is published. Its links are full addresses when `outputs.site.url` is set, else relative.
+
+A coding agent using [`justshipped mcp`](mcp.md#resources) reads the same text as the resource `justshipped://changelog`, without the site being built or hosted.
+
+### The support notes
+
+With `outputs.site.support: true`, the site also writes `support/changelog.md`: each release's support memo (turn the memo on with `outputs.versions.support.enabled`), under the same limits, for a support bot to read. Releases without a memo are left out of it. It is off by default, and the public `changelog.md` never holds the memo's text either way. The memo is written for your team: it can name changes the public notes leave out, so publish it only where that is fine.
 
 ## The "What's new" widget
 
