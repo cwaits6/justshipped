@@ -355,7 +355,12 @@ describe("justshipped mcp", () => {
       await expect(client.readResource({ uri }), uri).rejects.toThrow(/not a release version/);
     }
     // A path that is not one release is not one of the resources at all.
-    await expect(client.readResource({ uri: `${CHANGELOG_URI}/..` })).rejects.toThrow();
+    await expect(client.readResource({ uri: `${CHANGELOG_URI}/1.0.0/x` })).rejects.toThrow();
+    // The URL parser resolves `..` before the server sees it: Node 22 reads it as the whole
+    // changelog, newer runtimes as a path no resource has. Either way it never reaches a
+    // release section or anything outside the changelog.
+    const dotdot = await client.readResource({ uri: `${CHANGELOG_URI}/..` }).catch(() => undefined);
+    if (dotdot) expect((dotdot.contents[0] as { text: string }).text).toBe(text);
   });
 
   it("refuses to write a file the bundle did not generate, or a credential", async () => {
