@@ -119,6 +119,63 @@ describe("session token", () => {
     expect(deep.headers.get("location")).toBe("/releases/1.1.0?keep=1");
   });
 
+  it("keeps the redirect on the studio for a path that starts with two slashes", async () => {
+    studio = await testStudio({ port: 4680 });
+    const host = { host: "127.0.0.1:4680" };
+    for (const path of [
+      "//pebble.example.com/x",
+      "/\\pebble.example.com/x",
+      "///pebble.example.com/x",
+    ]) {
+      const response = await studio.rawApp.request(
+        `http://127.0.0.1:4680${path}?token=${TEST_TOKEN}`,
+        { headers: host },
+      );
+      expect(response.status, path).toBe(303);
+      expect(response.headers.get("location"), path).toBe("/pebble.example.com/x");
+    }
+  });
+
+  it("trades a token posted by the launch file for a cookie", async () => {
+    let sessions = 0;
+    studio = await testStudio({ port: 4680, onSession: () => (sessions += 1) });
+    const post = (token: string, headers: Record<string, string> = {}) =>
+      studio?.rawApp.request("http://127.0.0.1:4680/session", {
+        method: "POST",
+        headers: {
+          host: "127.0.0.1:4680",
+          "content-type": "application/x-www-form-urlencoded",
+          ...headers,
+        },
+        body: new URLSearchParams({ token }).toString(),
+      });
+    // A file opened from disk: the browser sends `Origin: null` and calls it cross-site.
+    const fromFile = { origin: "null", "sec-fetch-site": "cross-site" };
+    const wrong = await post("wrong", fromFile);
+    expect(wrong?.status).toBe(401);
+    expect(wrong?.headers.get("set-cookie")).toBeNull();
+    expect(sessions).toBe(0);
+
+    const opened = await post(TEST_TOKEN, fromFile);
+    expect(opened?.status).toBe(303);
+    expect(opened?.headers.get("location")).toBe("/");
+    expect(opened?.headers.get("cache-control")).toBe("no-store");
+    expect(cookieOf(opened as Response)).toMatch(
+      new RegExp(`^justshipped-studio-4680=${TEST_TOKEN}; Path=/; HttpOnly; SameSite=Strict`),
+    );
+    expect(sessions).toBe(1);
+
+    // Another site's page still cannot post here, and `null` opens nothing else.
+    expect((await post(TEST_TOKEN, { origin: "https://evil.example.com" }))?.status).toBe(403);
+    const api = await studio.rawApp.request("/api/bundles", {
+      method: "POST",
+      headers: { host: "127.0.0.1:4680", origin: "null", authorization: `Bearer ${TEST_TOKEN}` },
+    });
+    expect(api.status).toBe(403);
+    // A body far larger than a token is refused before it is read.
+    expect((await post("x".repeat(8192), fromFile))?.status).toBe(413);
+  });
+
   it("accepts the session as the cookie or as a bearer token", async () => {
     studio = await testStudio();
     const get = (headers: Record<string, string>) =>
@@ -231,6 +288,29 @@ describe("Host and Origin", () => {
       });
     expect((await request("studio.pebble.example.com"))?.status).toBe(200);
     expect((await request("other.example.com"))?.status).toBe(403);
+  });
+
+  it("reads a Host with no port as the proxy's 443 for a name given with :443", async () => {
+    studio = await testStudio({
+      port: 4800,
+      allowedHosts: ["studio.pebble.example.com:443", "plain.pebble.example.com:80"],
+    });
+    const request = (host: string, origin?: string) =>
+      studio?.app.request("/api/bundles", {
+        headers: origin === undefined ? { host } : { host, origin },
+      });
+    const proxy = "https://studio.pebble.example.com";
+    expect((await request("studio.pebble.example.com"))?.status).toBe(200);
+    expect((await request("studio.pebble.example.com", proxy))?.status).toBe(200);
+    expect((await request("studio.pebble.example.com:443"))?.status).toBe(200);
+    expect((await request("studio.pebble.example.com:80"))?.status).toBe(403);
+    expect((await request("studio.pebble.example.com:8443"))?.status).toBe(403);
+    // The Origin still has to name the port given: a plain-HTTP page is not the proxy's.
+    expect(
+      (await request("studio.pebble.example.com", "http://studio.pebble.example.com"))?.status,
+    ).toBe(403);
+    expect((await request("plain.pebble.example.com"))?.status).toBe(200);
+    expect((await request("plain.pebble.example.com:8080"))?.status).toBe(403);
   });
 
   it("accepts a TLS proxy's name it is told of, on the proxy's port", async () => {

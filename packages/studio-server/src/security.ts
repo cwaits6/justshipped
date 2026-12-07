@@ -13,17 +13,24 @@ export function isLoopbackHost(host: string): boolean {
   );
 }
 
+/** Where a launch file opened from disk posts the session token to trade it for the cookie. */
+export const SESSION_PATH = "/session";
+
 function hostAndPort(
   value: string,
   scheme: string,
-): { hostname: string; port: string } | undefined {
+): { hostname: string; port: string; portless: boolean } | undefined {
   // A Host header is `name[:port]` and nothing else.
   if (value === "" || /[/\\@?#\s]/.test(value)) return undefined;
   const https = scheme === "https:";
   try {
     // Parsed under its own scheme: a URL drops only that scheme's default port.
     const url = new URL(`${https ? "https" : "http"}://${value}`);
-    return { hostname: url.hostname.toLowerCase(), port: url.port || (https ? "443" : "80") };
+    return {
+      hostname: url.hostname.toLowerCase(),
+      port: url.port || (https ? "443" : "80"),
+      portless: !/:\d*$/.test(value),
+    };
   } catch {
     return undefined;
   }
@@ -61,11 +68,13 @@ export function hostGuard(options: GuardOptions): MiddlewareHandler {
     if (port === undefined) anyPort.add(name);
     else onPort.add(`${name}:${Number(port)}`);
   }
-  const allowed = (value: string, scheme: string): boolean => {
+  const allowed = (value: string, scheme: string, isHost = false): boolean => {
     const parsed = hostAndPort(value, scheme);
     if (parsed === undefined) return false;
     if (anyPort.has(parsed.hostname)) return true;
     if (onPort.has(`${parsed.hostname}:${Number(parsed.port)}`)) return true;
+    // A proxy that ends TLS may pass `Host` on without its port: that is the proxy's 443.
+    if (isHost && parsed.portless && onPort.has(`${parsed.hostname}:443`)) return true;
     if (!own.has(parsed.hostname)) return false;
     return options.port === undefined || parsed.port === String(options.port);
   };
@@ -76,11 +85,14 @@ export function hostGuard(options: GuardOptions): MiddlewareHandler {
   return async (c, next) => {
     const url = new URL(c.req.url);
     const host = c.req.header("host") ?? url.host;
-    if (!allowed(host, url.protocol)) {
+    if (!allowed(host, url.protocol, true)) {
       return c.json({ error: "This address is not the studio's own." }, 403);
     }
     const origin = c.req.header("origin");
-    if (origin !== undefined) {
+    // A launch file opened from disk has no origin of its own, so the browser sends `null`.
+    // Only the token exchange takes it, and that sets the cookie for the right token alone.
+    const launch = origin === "null" && c.req.method === "POST" && url.pathname === SESSION_PATH;
+    if (origin !== undefined && !launch) {
       let ok = false;
       try {
         const from = new URL(origin);
@@ -171,16 +183,33 @@ export function sessionCookieName(port: number | undefined): string {
 }
 
 /**
- * Trades the session token in the link the CLI prints (`?token=`) for an HttpOnly,
- * SameSite=Strict cookie, then sends the browser to the same address without the token, so
- * it does not stay in the address bar or the history.
+ * Trades the session token for an HttpOnly, SameSite=Strict cookie, then sends the browser to
+ * the studio without the token, so it does not stay in the address bar or the history. The
+ * token comes in the link the CLI prints (`?token=`), or as the `token` field of a form the
+ * launch file posts to `SESSION_PATH`. `onSession` is called after each successful trade.
  */
-export function tokenExchange(token: string, cookieName: string): MiddlewareHandler {
+export function tokenExchange(
+  token: string,
+  cookieName: string,
+  onSession?: () => void,
+): MiddlewareHandler {
   const matches = matcher(token);
   return async (c, next) => {
     const url = new URL(c.req.url);
-    const given = url.searchParams.get("token");
-    if (given === null || (c.req.method !== "GET" && c.req.method !== "HEAD")) return next();
+    const posted = c.req.method === "POST" && url.pathname === SESSION_PATH;
+    let given: string | null;
+    if (posted) {
+      let field: unknown;
+      try {
+        field = (await c.req.parseBody()).token;
+      } catch {
+        field = undefined;
+      }
+      given = typeof field === "string" ? field : "";
+    } else {
+      given = url.searchParams.get("token");
+      if (given === null || (c.req.method !== "GET" && c.req.method !== "HEAD")) return next();
+    }
     c.header("Cache-Control", "no-store");
     c.header("Referrer-Policy", "no-referrer");
     if (!matches(given)) {
@@ -191,7 +220,10 @@ export function tokenExchange(token: string, cookieName: string): MiddlewareHand
     }
     url.searchParams.delete("token");
     c.header("Set-Cookie", `${cookieName}=${token}; Path=/; HttpOnly; SameSite=Strict`);
-    return c.redirect(`${url.pathname}${url.search}`, 303);
+    onSession?.();
+    // Always a path on the studio itself: a Location starting `//` would name another host.
+    const path = posted ? "/" : url.pathname.replace(/^[/\\]+/, "/");
+    return c.redirect(`${path}${posted ? "" : url.search}`, 303);
   };
 }
 
