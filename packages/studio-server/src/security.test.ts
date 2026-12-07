@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { createStudioApp } from "./app";
 import { StudioStartError } from "./errors";
 import { isLoopbackHost } from "./security";
-import { json, type TestStudio, testStudio, VERSION } from "./test-helpers";
+import { json, TEST_TOKEN, type TestStudio, testStudio, VERSION } from "./test-helpers";
 
 let studio: TestStudio | undefined;
 afterEach(async () => {
@@ -60,9 +60,114 @@ describe("password", () => {
     expect((await get("/", basic("open sesame")))?.status).toBe(200);
   });
 
-  it("asks for no password on loopback when none is set", async () => {
+  it("puts no session token in play when a password is set", async () => {
+    studio = await testStudio({ host: "0.0.0.0", password: "open sesame", token: undefined });
+    const page = await studio.rawApp.request(`/?token=${TEST_TOKEN}`, {
+      headers: { authorization: "Bearer open sesame" },
+    });
+    expect(page.status).toBe(200);
+    expect(page.headers.get("set-cookie")).toBeNull();
+    const api = await studio.rawApp.request("/api/bundles", {
+      headers: { authorization: `Bearer ${TEST_TOKEN}` },
+    });
+    expect(api.status).toBe(401);
+  });
+});
+
+describe("session token", () => {
+  const cookieOf = (response: Response) => response.headers.get("set-cookie") ?? "";
+
+  it("refuses to start with neither a password nor a session token", () => {
+    const start = (token?: string) =>
+      createStudioApp({ cwd: "/repo", config: Config.parse({}), plugins: [], assets: {}, token });
+    expect(() => start()).toThrow(StudioStartError);
+    expect(() => start("")).toThrow(StudioStartError);
+    expect(() => start(TEST_TOKEN)).not.toThrow();
+  });
+
+  it("answers 401 on loopback to an API request with no session token", async () => {
     studio = await testStudio();
-    expect((await studio.app.request("/api/bundles")).status).toBe(200);
+    for (const path of ["/api/bundles", "/api/config", "/api", `/api/bundles/${VERSION}`]) {
+      const response = await studio.rawApp.request(path);
+      expect(response.status, path).toBe(401);
+      // No browser password prompt: the studio link is the way in.
+      expect(response.headers.get("www-authenticate"), path).toBeNull();
+    }
+    const patch = await studio.rawApp.request("/api/config", json("PATCH", { app: { name: "x" } }));
+    expect(patch.status).toBe(401);
+    // The UI's own files hold no data and load without it.
+    expect((await studio.rawApp.request("/")).status).toBe(200);
+  });
+
+  it("trades the token in the link for a cookie and sends the browser to the clean address", async () => {
+    studio = await testStudio({ port: 4680 });
+    const host = { host: "127.0.0.1:4680" };
+    const opened = await studio.rawApp.request(`/?token=${TEST_TOKEN}`, { headers: host });
+    expect(opened.status).toBe(303);
+    expect(opened.headers.get("location")).toBe("/");
+    expect(opened.headers.get("cache-control")).toBe("no-store");
+    const cookie = cookieOf(opened);
+    expect(cookie).toMatch(new RegExp(`^justshipped-studio-4680=${TEST_TOKEN};`));
+    expect(cookie).toMatch(/; HttpOnly/);
+    expect(cookie).toMatch(/; SameSite=Strict/);
+    expect(cookie).toMatch(/; Path=\//);
+
+    const deep = await studio.rawApp.request(`/releases/1.1.0?keep=1&token=${TEST_TOKEN}`, {
+      headers: host,
+    });
+    expect(deep.status).toBe(303);
+    expect(deep.headers.get("location")).toBe("/releases/1.1.0?keep=1");
+  });
+
+  it("accepts the session as the cookie or as a bearer token", async () => {
+    studio = await testStudio();
+    const get = (headers: Record<string, string>) =>
+      studio?.rawApp.request("/api/bundles", { headers });
+    expect((await get({ cookie: `justshipped-studio=${TEST_TOKEN}` }))?.status).toBe(200);
+    expect((await get({ authorization: `Bearer ${TEST_TOKEN}` }))?.status).toBe(200);
+  });
+
+  it("refuses a wrong token in the link, the cookie and the bearer header", async () => {
+    studio = await testStudio();
+    const get = (headers: Record<string, string>) =>
+      studio?.rawApp.request("/api/bundles", { headers });
+    expect((await get({ cookie: "justshipped-studio=wrong" }))?.status).toBe(401);
+    expect((await get({ cookie: `justshipped-studio-9999=${TEST_TOKEN}` }))?.status).toBe(401);
+    expect((await get({ authorization: "Bearer wrong" }))?.status).toBe(401);
+    expect((await get({ authorization: `Basic ${btoa(`pebble:${TEST_TOKEN}`)}` }))?.status).toBe(
+      401,
+    );
+    const link = await studio.rawApp.request("/?token=wrong");
+    expect(link.status).toBe(401);
+    expect(link.headers.get("set-cookie")).toBeNull();
+  });
+});
+
+describe("framing", () => {
+  it("tells the browser not to show the studio inside another page", async () => {
+    studio = await testStudio({ port: 4680 });
+    const host = { host: "127.0.0.1:4680" };
+    const responses = [
+      await studio.rawApp.request("/", { headers: host }),
+      await studio.rawApp.request("/releases/1.1.0/review", {
+        headers: { ...host, "sec-fetch-site": "cross-site", "sec-fetch-dest": "iframe" },
+      }),
+      await studio.app.request("/api/bundles", { headers: host }),
+      await studio.rawApp.request("/api/bundles", { headers: host }),
+      await studio.app.request("/api/bundles", { headers: { host: "evil.example.com" } }),
+      await studio.rawApp.request(`/?token=${TEST_TOKEN}`, { headers: host }),
+    ];
+    expect(responses.map((response) => response.status)).toEqual([200, 200, 200, 401, 403, 303]);
+    for (const response of responses) {
+      expect(response.headers.get("x-frame-options")).toBe("DENY");
+      expect(response.headers.get("content-security-policy")).toContain("frame-ancestors 'none'");
+    }
+    const file = await studio.app.request(`/api/bundles/${VERSION}/files/post.md`, {
+      headers: host,
+    });
+    expect(file.headers.get("content-security-policy")).toBe(
+      "default-src 'none'; sandbox; frame-ancestors 'none'",
+    );
   });
 });
 
@@ -126,6 +231,35 @@ describe("Host and Origin", () => {
       });
     expect((await request("studio.pebble.example.com"))?.status).toBe(200);
     expect((await request("other.example.com"))?.status).toBe(403);
+  });
+
+  it("accepts a TLS proxy's name it is told of, on the proxy's port", async () => {
+    studio = await testStudio({
+      port: 4800,
+      allowedHosts: ["studio.pebble.example.com", "review.pebble.example.com:8443"],
+    });
+    const request = (host: string, origin?: string) =>
+      studio?.app.request("/api/bundles", {
+        headers: origin === undefined ? { host } : { host, origin },
+      });
+    const proxy = "https://studio.pebble.example.com";
+    expect((await request("studio.pebble.example.com", proxy))?.status).toBe(200);
+    expect((await request("studio.pebble.example.com:443"))?.status).toBe(200);
+    expect((await request("studio.pebble.example.com:80"))?.status).toBe(200);
+    // A proxy that passes the studio's own address on keeps the browser's Origin.
+    expect((await request("127.0.0.1:4800", proxy))?.status).toBe(200);
+    // A name given with a port matches that port only.
+    expect((await request("review.pebble.example.com:8443"))?.status).toBe(200);
+    expect(
+      (await request("127.0.0.1:4800", "https://review.pebble.example.com:8443"))?.status,
+    ).toBe(200);
+    expect((await request("review.pebble.example.com"))?.status).toBe(403);
+    expect((await request("127.0.0.1:4800", "https://review.pebble.example.com"))?.status).toBe(
+      403,
+    );
+    // Loopback names still need the studio's own port.
+    expect((await request("127.0.0.1:9999"))?.status).toBe(403);
+    expect((await request("127.0.0.1:4800", "http://localhost:9999"))?.status).toBe(403);
   });
 });
 

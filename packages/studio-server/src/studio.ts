@@ -40,11 +40,19 @@ export interface StudioOptions {
   assets: Readonly<Record<string, Uint8Array | string>>;
   /** Required on every request when set. Required to be set when `host` is not loopback. */
   password?: string | undefined;
+  /**
+   * The session token, made anew on each start. With no password, every API request must carry
+   * it as the session cookie or a bearer token; the link with `?token=` sets the cookie.
+   */
+  token?: string | undefined;
   /** The address the server is bound to. Defaults to `127.0.0.1`. */
   host?: string | undefined;
   /** The port the server listens on. When given, `Host` and `Origin` must name it. */
   port?: number | undefined;
-  /** More names the studio is reached under, such as a LAN host name. */
+  /**
+   * More names the studio is reached under, such as a TLS proxy's. `name` matches on any port,
+   * `name:port` on that port only.
+   */
   allowedHosts?: readonly string[] | undefined;
   /** The config file, relative to `cwd`. Without it the default file names are used. */
   configPath?: string | undefined;

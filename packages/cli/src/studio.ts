@@ -7,7 +7,7 @@ import { createAdaptorServer } from "@hono/node-server";
 import { ExitCode, loadConfig } from "@justshipped/core";
 import { DEFAULT_MODELS } from "@justshipped/plugin-model-ai-sdk";
 import type { Plugin } from "@justshipped/sdk";
-import { createStudioApp, StudioStartError } from "@justshipped/studio-server";
+import { createStudioApp, isLoopbackHost, StudioStartError } from "@justshipped/studio-server";
 import pkg from "../package.json" with { type: "json" };
 import {
   type CommandResult,
@@ -27,6 +27,7 @@ const PASSWORD_ENV = "STUDIO_PASSWORD";
 const OPTIONS = {
   port: { type: "string" },
   host: { type: "string" },
+  "allowed-host": { type: "string", multiple: true },
   open: { type: "boolean" },
   config: { type: "string" },
   help: { type: "boolean", short: "h" },
@@ -40,13 +41,26 @@ change there is saved in the bundle folder, so the next generate keeps it.
 Options:
   --port <n>         The port to listen on (default: ${DEFAULT_PORT})
   --host <address>   The address to listen on (default: ${DEFAULT_HOST})
+  --allowed-host <name[:port]>
+                     Another name the studio is reached under, such as a TLS
+                     proxy's (repeatable; without a port, any port)
   --open             Open the studio in the browser (not when CI=true)
   --config <path>    Config file (default: justshipped.config.yaml if present)
   -h, --help         Show this help
 
-Listening beyond this computer (a --host that is not loopback) needs a password
-in ${PASSWORD_ENV}. Stop the studio with Ctrl+C.
+The printed link carries a session token made for this start; open it to use the
+studio. Listening beyond this computer (a --host that is not loopback) needs a
+password in ${PASSWORD_ENV} instead, and the studio speaks plain HTTP: put a
+TLS-terminating proxy in front and name it with --allowed-host. Stop the studio
+with Ctrl+C.
 `;
+
+/**
+ * Said when the studio listens beyond this computer. The server has no TLS of its own, so the
+ * password crosses the network as plain text unless a proxy ends TLS in front of it.
+ */
+export const PLAIN_HTTP_WARNING =
+  "The studio speaks plain HTTP, so the password crosses the network readable by anyone on the path. Put a TLS-terminating proxy in front and pass its name with --allowed-host (see docs/studio.md).";
 
 export interface StudioEnv extends GenerateEnv {
   /** Replaces the embedded UI files. Tests pass a small set here. */
@@ -64,12 +78,20 @@ export interface StudioEnv extends GenerateEnv {
 export interface StartStudioOptions {
   port?: number | undefined;
   host?: string | undefined;
+  /** More names the studio is reached under, such as a TLS proxy's. */
+  allowedHosts?: readonly string[] | undefined;
   open?: boolean | undefined;
   configPath?: string | undefined;
 }
 
 export interface RunningStudio {
+  /**
+   * The link to open. With no password it carries this start's session token, which gives
+   * the studio's full authority: show it only to the person who started it.
+   */
   url: string;
+  /** The studio's address, with no token. */
+  address: string;
   port: number;
   /** True when the browser was asked to open the URL. */
   opened: boolean;
@@ -90,6 +112,15 @@ export function openInBrowser(url: string): void {
   child.unref();
 }
 
+/** 256 random bits, base64url: the credential a studio started with no password asks for. */
+function sessionToken(): string {
+  const bytes = crypto.getRandomValues(new Uint8Array(32));
+  return btoa(String.fromCharCode(...bytes))
+    .replace(/\+/g, "-")
+    .replace(/\//g, "_")
+    .replace(/=+$/, "");
+}
+
 /**
  * Starts the studio server over the repository in `env.cwd` and resolves once it listens.
  * Every bundled plugin reaches the studio, and names that are not first-party go through the
@@ -106,6 +137,9 @@ export async function startStudio(
     ...(options.configPath === undefined ? {} : { path: options.configPath }),
   });
   const assets = env.assets ?? (await uiAssets());
+  const password = env.getEnv(PASSWORD_ENV) ?? "";
+  // One token per start, shared by both apps when the port is picked after listening.
+  const token = password === "" ? sessionToken() : undefined;
   const appFor = (listening: number | undefined) =>
     createStudioApp({
       cwd: env.cwd,
@@ -117,9 +151,11 @@ export async function startStudio(
       // The renderers `outputs.screenshots` may name, as `generate` takes them.
       screenshots: env.screenshots ?? SCREENSHOTS,
       assets,
-      password: env.getEnv(PASSWORD_ENV),
+      password,
+      token,
       host,
       port: listening,
+      allowedHosts: options.allowedHosts,
       configPath: options.configPath,
       modelDefaults: DEFAULT_MODELS,
       env: env.getEnv,
@@ -144,11 +180,13 @@ export async function startStudio(
   // With port 0 the system picks one, and the address checks need to know which.
   if (listening !== port) app = appFor(listening);
   const shownHost = host.includes(":") ? `[${host}]` : host;
-  const url = `http://${shownHost}:${listening}/`;
+  const address = `http://${shownHost}:${listening}/`;
+  const url = token === undefined ? address : `${address}?token=${token}`;
   const opened = options.open === true && env.CI !== "true";
   if (opened) (env.opener ?? openInBrowser)(url);
   return {
     url,
+    address,
     port: listening,
     opened,
     close: () =>
@@ -184,7 +222,13 @@ export async function studioCommand(
   let studio: RunningStudio;
   try {
     studio = await startStudio(
-      { port, host: values.host, open: values.open, configPath: values.config },
+      {
+        port,
+        host: values.host,
+        allowedHosts: values["allowed-host"],
+        open: values.open,
+        configPath: values.config,
+      },
       env,
     );
   } catch (error) {
@@ -196,6 +240,9 @@ export async function studioCommand(
   }
   const { prompt } = style(env);
   const write = env.write ?? ((text: string) => void process.stdout.write(text));
+  if (!isLoopbackHost(values.host ?? DEFAULT_HOST)) {
+    write(`${prompt} Warning: ${PLAIN_HTTP_WARNING}\n`);
+  }
   write(`${prompt} Studio is running at ${studio.url}\nPress Ctrl+C to stop.\n`);
 
   await new Promise<void>((stop) => {

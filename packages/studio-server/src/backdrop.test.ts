@@ -12,8 +12,7 @@ import {
 } from "@justshipped/sdk";
 import { afterEach, describe, expect, it } from "vitest";
 import { z } from "zod";
-import { createStudioApp } from "./app";
-import { json, noNetwork } from "./test-helpers";
+import { json, noNetwork, testApp } from "./test-helpers";
 
 let repo: FixtureRepo | undefined;
 afterEach(() => repo?.cleanup());
@@ -95,7 +94,7 @@ const WITH_MODEL = `${PLAIN}  images:\n    backdrop: { plugin: openai }\n`;
 describe("pictures behind the words in the studio", () => {
   it("turns an image's picture on and off, from its own backdrop file only", async () => {
     const { cwd, dir, base, plugin, jobs } = await setUp(PLAIN);
-    const app = createStudioApp({
+    const app = testApp({
       cwd,
       config: (await loadConfig({ cwd })).config,
       plugins: [gitSource, plugin],
@@ -156,7 +155,7 @@ describe("pictures behind the words in the studio", () => {
   it("makes a new picture with the image model once, saves it and draws the image", async () => {
     const { cwd, dir, base, plugin, jobs } = await setUp(WITH_MODEL);
     const { plugin: image, prompts } = painter();
-    const app = createStudioApp({
+    const app = testApp({
       cwd,
       config: (await loadConfig({ cwd })).config,
       plugins: [gitSource, plugin, image],
@@ -193,7 +192,7 @@ describe("pictures behind the words in the studio", () => {
   it("shows an image model's failure in plain words and saves nothing", async () => {
     const { cwd, dir, base, plugin } = await setUp(WITH_MODEL);
     const { plugin: image } = painter("HTTP 400: Your request was rejected by the safety system.");
-    const app = createStudioApp({
+    const app = testApp({
       cwd,
       config: (await loadConfig({ cwd })).config,
       plugins: [gitSource, plugin, image],

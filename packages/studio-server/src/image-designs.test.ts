@@ -7,8 +7,7 @@ import { gitSource } from "@justshipped/plugin-source-git";
 import { defineRendererPlugin, type RenderJob } from "@justshipped/sdk";
 import { afterEach, describe, expect, it } from "vitest";
 import { z } from "zod";
-import { createStudioApp } from "./app";
-import { json, noNetwork } from "./test-helpers";
+import { json, noNetwork, testApp } from "./test-helpers";
 
 let repo: FixtureRepo | undefined;
 afterEach(() => repo?.cleanup());
@@ -84,7 +83,7 @@ describe("image designs", () => {
       { template: "feature-card", fields: sidecar.fields, width: 1200, height: 675 },
     ]);
 
-    const app = createStudioApp({
+    const app = testApp({
       cwd,
       config: (await loadConfig({ cwd })).config,
       plugins: [gitSource, plugin],
@@ -248,7 +247,7 @@ describe("image designs", () => {
     const sidecar = JSON.parse(await readFile(path, "utf8"));
     sidecar.variations[1].template = "../evil.tsx";
     await writeFile(path, JSON.stringify(sidecar));
-    const app = createStudioApp({
+    const app = testApp({
       cwd,
       config: (await loadConfig({ cwd })).config,
       plugins: [plugin],

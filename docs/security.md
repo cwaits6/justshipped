@@ -73,7 +73,11 @@ The key is read from the variable `api_key_env` names and sent only to the provi
 
 ## The studio
 
-The studio listens on `127.0.0.1` by default. Listening on any other address requires a password in `STUDIO_PASSWORD`. Requests whose `Host` or `Origin` header does not name the bound address, and cross-site API requests, are answered 403, which blocks DNS rebinding and requests from other web pages. See [Studio](studio.md).
+The studio listens on `127.0.0.1` by default. Even there, its API needs a credential: a random token (256 bits) made each time the studio starts, carried once in the link it prints and traded for an HttpOnly, SameSite=Strict cookie, or sent as `Authorization: Bearer <token>`. Without it the API answers 401, so another user or a lower-trust program on the same computer cannot use the studio. The token is printed to the terminal that started the studio and nowhere else; it is never logged, written to a bundle, or returned to a coding agent (see [MCP server](mcp.md#safety)).
+
+Listening on any other address requires a password in `STUDIO_PASSWORD`, which is then the credential on every request. Requests whose `Host` or `Origin` header does not name the bound address or a name given with `--allowed-host`, and cross-site API requests, are answered 403, which blocks DNS rebinding and requests from other web pages. Every answer carries `X-Frame-Options: DENY` and `Content-Security-Policy: frame-ancestors 'none'`, so another page cannot show the studio in a frame and lead you to click in it.
+
+The studio speaks plain HTTP. On a non-loopback address the password crosses the network in the clear and can be read by anyone watching the traffic; the studio warns when it starts this way. To reach it from another computer, put a reverse proxy that ends TLS in front of it and name the proxy with `--allowed-host` (see [Studio](studio.md#behind-a-tls-proxy)).
 
 ## Downloads
 

@@ -5,8 +5,7 @@ import { type GenerateOptions, generate, loadConfig } from "@justshipped/core";
 import { buildFixtureRepo, type FixtureRepo } from "@justshipped/core/testing";
 import { gitSource } from "@justshipped/plugin-source-git";
 import { afterEach, describe, expect, it } from "vitest";
-import { createStudioApp } from "./app";
-import { json, noNetwork } from "./test-helpers";
+import { json, noNetwork, testApp } from "./test-helpers";
 
 let repo: FixtureRepo | undefined;
 afterEach(() => repo?.cleanup());
@@ -41,7 +40,7 @@ describe("studio edits and generate", () => {
     const changelog = await readFile(join(first.dir, "changelog.md"), "utf8");
     expect(changelog).toContain("weekly habit summary");
 
-    const app = createStudioApp({
+    const app = testApp({
       cwd,
       config: (await loadConfig({ cwd })).config,
       plugins: [gitSource],

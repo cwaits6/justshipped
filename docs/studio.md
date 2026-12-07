@@ -3,12 +3,14 @@
 The studio is a local web app for refining a bundle. It reads and writes the bundle folder with the same code as `justshipped generate`: there is no database, and the bundle stays on your computer. Two things send data out: writing a file again with a cloud model sends release information to that model (see [Security](security.md#what-is-sent-to-a-model)), and publishing sends the bundle to a target.
 
 ```sh
-justshipped studio          # http://127.0.0.1:4800
-justshipped studio --open   # also opens the browser
+justshipped studio          # prints http://127.0.0.1:4800/?token=...
+justshipped studio --open   # also opens that link in the browser
 justshipped studio --port 4900 --config pebble.config.yaml
 ```
 
 Generate a bundle first (`justshipped generate`). Stop the studio with Ctrl+C.
+
+Open the studio with the link it prints. The link carries a token made fresh each time the studio starts; the studio trades it for a cookie that only your browser holds, then shows the clean address. Without that token, or the cookie, the studio's API answers 401, even on `127.0.0.1`, so another program or another user on the same computer cannot use your studio. Treat the printed link like a password until you stop the studio. A restarted studio has a new token: open its new link.
 
 ## Screens
 
@@ -86,4 +88,26 @@ By default the studio listens on `127.0.0.1`, this computer only. To listen else
 STUDIO_PASSWORD=... justshipped studio --host 192.168.1.20
 ```
 
-The browser then asks for the password (any user name). Requests whose `Host` or `Origin` does not name the address the studio is bound to are refused, which is the guard against other web pages reaching it. For the same reason `--host 0.0.0.0` listens on every address but answers 403 to a browser on another computer, whose requests name the computer's real address: bind to that address instead. See [Security](security.md#the-studio).
+The browser then asks for the password (any user name); the printed link has no token in this mode. Requests whose `Host` or `Origin` does not name the address the studio is bound to are refused, which is the guard against other web pages reaching it. For the same reason `--host 0.0.0.0` listens on every address but answers 403 to a browser on another computer, whose requests name the computer's real address: bind to that address instead. See [Security](security.md#the-studio).
+
+**The studio speaks plain HTTP.** It has no TLS of its own, so in this mode the password, and everything the studio shows, crosses the network in the clear: anyone who can watch the traffic (shared or open Wi-Fi, another device on the network) can read the password and use your studio with it. The studio prints a warning when it starts this way. Use it only on a network you trust, or put a reverse proxy that ends TLS in front of it.
+
+### Behind a TLS proxy
+
+Keep the studio on `127.0.0.1` (or another address only the proxy can reach), set a password, and let a reverse proxy serve it over HTTPS under its own name. Tell the studio that name with `--allowed-host`, so the browser's `Host` and `Origin` for it are accepted:
+
+```sh
+STUDIO_PASSWORD=... justshipped studio --host 127.0.0.1 --allowed-host studio.pebble.example.com
+```
+
+Point the proxy at `http://127.0.0.1:4800` and open `https://studio.pebble.example.com`. A name with no port is accepted on any port (the proxy's 443); `--allowed-host name:8443` accepts that port only. Repeat the option for more names. On `127.0.0.1` with no password, the studio wants its session token instead: open the printed link with the proxy's address in place of `http://127.0.0.1:4800`.
+
+| Option | What it does |
+| --- | --- |
+| `--host <address>` | The address to listen on (default `127.0.0.1`). Any non-loopback address needs `STUDIO_PASSWORD`. |
+| `--port <n>` | The port (default `4800`; `0` picks a free one). |
+| `--allowed-host <name[:port]>` | Another name the studio is reached under, such as a TLS proxy's. Repeatable. |
+| `--open` | Opens the printed link in the browser (not when `CI=true`). |
+| `--config <path>` | The config file. |
+
+The studio cannot be shown inside another web page: every answer carries `X-Frame-Options: DENY` and `Content-Security-Policy: frame-ancestors 'none'`.

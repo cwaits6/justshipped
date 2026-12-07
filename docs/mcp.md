@@ -2,7 +2,7 @@
 
 `justshipped mcp` lets a coding agent (Claude Code, Codex, Cursor, or any other MCP client) drive Just Shipped: check the setup, generate a release kit, read and edit its files, redraw its images, see what publishing would do, and open the studio for you.
 
-It is a local [MCP](https://modelcontextprotocol.io) server that talks over stdin and stdout only. It opens no network port of its own; the `studio` tool starts the studio on `127.0.0.1` when the agent asks for it. The agent **cannot publish**: there is no publish tool. Sending drafts to a scheduler or writing a Release body stays your step, in the studio or with `justshipped publish`.
+It is a local [MCP](https://modelcontextprotocol.io) server that talks over stdin and stdout only. It opens no network port of its own; the `studio` tool starts the studio on `127.0.0.1` and opens it in your browser when the agent asks for it. The agent never gets the studio's link, so it cannot use the studio itself. The agent **cannot publish**: there is no publish tool. Sending drafts to a scheduler or writing a Release body stays your step, in the studio or with `justshipped publish`.
 
 To teach the agent when and how to use these tools, add the Just Shipped skill too: `npx justshipped init --agent-skill` (see [Getting started](getting-started.md#let-a-coding-agent-run-it)).
 
@@ -80,13 +80,14 @@ The server reads the same environment as `justshipped generate`: a provider key 
 | `write_file` | `path`, `text`, `version` | Replaces a generated file's text. It is saved as a text override, exactly like an edit in your editor or the studio, so the next `generate` keeps it. |
 | `render` | `version` | Runs `justshipped render`: draws every image again from its sidecar. Edit a sidecar with `write_file` first to change an image's words. |
 | `publish_plan` | `version`, `targets` (target ids) | Runs `justshipped publish --plan`: what each target would do. Nothing is sent and `published.json` is not written. |
-| `studio` | `port` (default: a free one), `open` | Starts the studio on `127.0.0.1` and returns its URL. It runs until the MCP server stops; asking again returns the same URL. |
+| `studio` | `port` (default: a free one) | Starts the studio on `127.0.0.1` and opens it in your browser. The result says only that it was started and opened: no address and no token. It runs until the MCP server stops; asking again opens it again. With `CI=true` there is no browser, so it starts nothing and asks you to run `justshipped studio`. |
 
 A `version` is a release version such as `1.2.0`, never a path: the bundle folder is found the way the studio finds it. Refs (`from`, `to`, `range`) may not start with `-`.
 
 ## Safety
 
 - **No publishing.** The only target tool is `publish_plan`, which calls each target's plan and nothing else.
+- **No studio access.** The studio's API needs the token in the link it was opened with (or `STUDIO_PASSWORD`). The `studio` tool opens that link in your browser and never returns it, so the agent cannot publish, approve, or change the config through the studio; those stay yours.
 - **Collected text is data.** Commit messages, pull request bodies and tickets can hold instructions aimed at an AI. Every result that can hold them (`generate`, `list_releases`, `read_bundle`, `read_file`, `render`, `publish_plan`, and the error a command or library reports) starts with a note saying so and carries the text as JSON between `<untrusted-data>` markers; a `<` inside is escaped, so the text cannot close the markers itself. `status` returns check names, variable names and booleans only, so it is plain JSON.
 - **Paths stay in the bundle.** `read_file` and `write_file` take a bundle-relative path with no `..`, `.` or empty segment and no backslash, and refuse a symbolic link anywhere on the way. `write_file` only writes files the bundle generated.
 - **No secrets.** Environment variables are named, never read out. A file, an edit or any result holding text shaped like a credential is refused, the same check the studio makes.

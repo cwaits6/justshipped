@@ -388,20 +388,75 @@ describe("justshipped mcp", () => {
     expect(bad.isError).toBe(true);
   });
 
-  it("starts one studio on loopback for concurrent calls, and close stops it", async () => {
-    const both = (await Promise.all([call("studio"), call("studio")])).map((result) =>
-      dataOf<{ url: string; started: boolean }>(result),
+  it("opens one studio on loopback in the person's browser and gives the agent no link", async () => {
+    const opened: string[] = [];
+    // No password: the studio's link carries its session token.
+    const own = createMcpServer(
+      {},
+      {
+        ...env,
+        getEnv: (name) => (name === "STUDIO_PASSWORD" ? undefined : env.getEnv(name)),
+        opener: (url) => opened.push(url),
+      },
     );
-    const urls = new Set(both.map((studio) => studio.url));
-    expect(urls.size).toBe(1);
-    const [url] = urls;
-    expect(url).toMatch(/^http:\/\/127\.0\.0\.1:\d+\/$/);
-    expect(both.filter((studio) => studio.started)).toHaveLength(1);
-    const again = dataOf<{ url: string; started: boolean }>(await call("studio"));
-    expect(again).toEqual({ url, started: false, opened: false });
+    const [clientSide, serverSide] = InMemoryTransport.createLinkedPair();
+    await own.server.connect(serverSide);
+    const other = new Client({ name: "test", version: "0.0.0" });
+    await other.connect(clientSide);
+    const callOwn = async () => {
+      const result = (await other.callTool({ name: "studio", arguments: {} })) as CallToolResult;
+      seen.push(textOf(result));
+      return result;
+    };
+
+    const both = await Promise.all([callOwn(), callOwn()]);
+    const data = both.map((result) => dataOf<{ started: boolean; opened: boolean }>(result));
+    expect(data.filter((studio) => studio.started)).toHaveLength(1);
+    expect(data.every((studio) => studio.opened)).toBe(true);
+    expect(opened).toHaveLength(2);
+    const [url] = new Set(opened);
+    expect(new Set(opened).size).toBe(1);
+    const token = /^http:\/\/127\.0\.0\.1:\d+\/\?token=([A-Za-z0-9_-]{43})$/.exec(url ?? "")?.[1];
+    expect(token).toBeDefined();
+
+    // A second call opens it again, in case the tab was closed.
+    const again = await callOwn();
+    expect(dataOf<{ started: boolean }>(again).started).toBe(false);
+    expect(opened).toHaveLength(3);
+    for (const result of [...both, again]) {
+      const text = textOf(result);
+      expect(text).not.toContain(token);
+      expect(text).not.toContain("token=");
+      expect(text).not.toContain("127.0.0.1");
+      expect(text).not.toContain("http");
+    }
     expect(await listening(url ?? "")).toBe(true);
-    await mcp.close();
+    await own.close();
     expect(await listening(url ?? "")).toBe(false);
+    await other.close();
+  });
+
+  it("starts no studio when there is no browser to open it in", async () => {
+    let starts = 0;
+    const own = createMcpServer(
+      {
+        startStudio: async () => {
+          starts += 1;
+          throw new Error("not reached");
+        },
+      },
+      { ...env, CI: "true" },
+    );
+    const [clientSide, serverSide] = InMemoryTransport.createLinkedPair();
+    await own.server.connect(serverSide);
+    const other = new Client({ name: "test", version: "0.0.0" });
+    await other.connect(clientSide);
+    const result = (await other.callTool({ name: "studio", arguments: {} })) as CallToolResult;
+    expect(result.isError).toBe(true);
+    expect(textOf(result)).toContain("justshipped studio");
+    expect(starts).toBe(0);
+    await own.close();
+    await other.close();
   });
 
   it("stops a studio whose start is still pending when the server closes", async () => {
@@ -418,7 +473,8 @@ describe("justshipped mcp", () => {
           starts += 1;
           await gate;
           return {
-            url: "http://127.0.0.1:4999/",
+            url: "http://127.0.0.1:4999/?token=pebble-pending-token",
+            address: "http://127.0.0.1:4999/",
             port: 4999,
             opened: false,
             close: async () => {

@@ -32,7 +32,7 @@ import { type DoctorEnv, doctorCommand } from "./doctor";
 import { type CommandResult, generateCommand, messageOf, printable } from "./generate";
 import { publishCommand } from "./publish";
 import { renderCommand } from "./render";
-import { type RunningStudio, type StudioEnv, startStudio } from "./studio";
+import { openInBrowser, type RunningStudio, type StudioEnv, startStudio } from "./studio";
 
 /** What the MCP server reads from its surroundings: every command's own seams, for tests. */
 export interface McpEnv extends DoctorEnv, StudioEnv {}
@@ -54,9 +54,10 @@ const HELP = `Usage: justshipped mcp [options]
 
 Serve Just Shipped's tools to a coding agent over MCP on stdin and stdout. The agent can
 check the setup, generate a release kit, read and edit its files, redraw its images, see
-what publishing would do, and open the studio. It cannot publish: that stays a person's
-step in the studio or with "justshipped publish". No network port is opened, except the
-studio's on 127.0.0.1 when the agent asks for it.
+what publishing would do, and open the studio in the person's browser. It cannot publish:
+that stays a person's step in the studio or with "justshipped publish". The agent is never
+given the studio's link, so it cannot use the studio itself. No network port is opened,
+except the studio's on 127.0.0.1 when the agent asks for it.
 
 Options:
   --config <path>    Config file (default: justshipped.config.yaml if present)
@@ -533,12 +534,20 @@ export function createMcpServer(options: McpServerOptions, env: McpEnv): JustShi
     ),
   );
 
+  const openStudio = (running: RunningStudio) => (env.opener ?? openInBrowser)(running.url);
+  const opened = (started: boolean) =>
+    plain({
+      started,
+      opened: true,
+      note: 'The studio is opening in the person\'s browser. If no window appeared, ask them to run "justshipped studio" themselves.',
+    });
+
   server.registerTool(
     "studio",
     {
       title: "Open the studio",
       description:
-        "Start the studio, the local web app for refining a release kit, on 127.0.0.1 and return its URL for the person to open. It keeps running until this server stops; a second call returns the same URL.",
+        "Start the studio, the local web app for refining a release kit, on 127.0.0.1 and open it in the person's browser. The agent gets no link to it: the studio is the person's to use. It keeps running until this server stops; a second call opens it again.",
       inputSchema: {
         port: z
           .number()
@@ -547,24 +556,29 @@ export function createMcpServer(options: McpServerOptions, env: McpEnv): JustShi
           .max(65535)
           .optional()
           .describe("The port to listen on (default: one the system picks)"),
-        open: z.boolean().optional().describe("Also open the URL in the person's browser"),
       },
       annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
     },
-    tool(async ({ port, open }: { port?: number | undefined; open?: boolean | undefined }) => {
+    tool(async ({ port }: { port?: number | undefined }) => {
       const stopping = () =>
         new ToolError("The MCP server is stopping, so the studio is not running.");
       if (closed) throw stopping();
+      if (env.CI === "true") {
+        throw new ToolError(
+          'There is no browser here to open the studio in. Ask the person to run "justshipped studio" themselves.',
+        );
+      }
       const starting = studio;
       if (starting !== undefined) {
         const running = await starting;
-        // Closed while it started: the studio was stopped, so there is no URL to give.
         if (closed) throw stopping();
-        return plain({ url: running.url, started: false, opened: false });
+        // The person may have closed the tab.
+        openStudio(running);
+        return opened(false);
       }
       const start = (options.startStudio ?? startStudio)(
         // Always loopback: the agent cannot put the studio on the network.
-        { port: port ?? 0, host: "127.0.0.1", open, configPath: options.configPath },
+        { port: port ?? 0, host: "127.0.0.1", open: false, configPath: options.configPath },
         env,
       );
       studio = start;
@@ -582,9 +596,11 @@ export function createMcpServer(options: McpServerOptions, env: McpEnv): JustShi
         }
         throw error;
       }
-      // Closed while it started: `close()` stopped it, so there is no URL to give.
+      // Closed while it started: `close()` stopped it, so there is nothing to open.
       if (closed) throw stopping();
-      return plain({ url: running.url, started: true, opened: running.opened });
+      // Opened here rather than returned: the link carries the studio's session token.
+      openStudio(running);
+      return opened(true);
     }),
   );
 
