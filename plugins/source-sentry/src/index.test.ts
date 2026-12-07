@@ -155,6 +155,16 @@ describe("ticketRefs", () => {
     ).toEqual(["issue:4501", "issue:4502"]);
   });
 
+  it("trims trailing punctuation off a link in linear time", () => {
+    const link = `https://pebble-example.sentry.io/issues/4501/${".".repeat(100_000)}x`;
+    const start = performance.now();
+    refs("x", link);
+    expect(performance.now() - start).toBeLessThan(250);
+    expect(refs("x", "See https://pebble-example.sentry.io/issues/4501/?!.")).toEqual([
+      "issue:4501",
+    ]);
+  });
+
   it("accepts the organization's sentry.io links when the host is a region", () => {
     expect(
       refs("x", "https://pebble-example.sentry.io/issues/4501/", { host: "https://de.sentry.io" }),

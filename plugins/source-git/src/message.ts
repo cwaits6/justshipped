@@ -19,17 +19,20 @@ const SQUASH_PR = /\(#(\d+)\)\s*$/;
 const TICKET_REF = /(?<![\w-])[A-Z][A-Z0-9]+-\d+(?!\w|-\d)/g;
 const MERGE_PR = /^Merge pull request #(\d+) /;
 
-/** Splits and parses a commit message. Text is kept exactly as written apart from the trailing newline. */
+/** Longest title or body kept, in UTF-16 units; longer text is cut and ends in `…`. */
+export const MAX_TEXT = 20_000;
+
+/**
+ * Splits and parses a commit message. Text is kept exactly as written apart from the leading and
+ * trailing newlines of the body, and a title or body over `MAX_TEXT` is cut.
+ */
 export function parseMessage(message: string): ParsedMessage {
   const newline = message.indexOf("\n");
-  const title = newline === -1 ? message : message.slice(0, newline);
+  const title = capped(newline === -1 ? message : message.slice(0, newline));
   const body =
     newline === -1
       ? ""
-      : message
-          .slice(newline + 1)
-          .replace(/^\n+/, "")
-          .replace(/\n+$/, "");
+      : capped(trimTrailingNewlines(message.slice(newline + 1).replace(/^\n+/, "")));
 
   const conventional = CONVENTIONAL.exec(title);
   const squash = SQUASH_PR.exec(title);
@@ -55,4 +58,16 @@ function positiveInt(digits: string | undefined): number | undefined {
   if (digits === undefined) return undefined;
   const n = Number(digits);
   return Number.isSafeInteger(n) && n > 0 ? n : undefined;
+}
+
+function capped(text: string): string {
+  return text.length > MAX_TEXT ? `${text.slice(0, MAX_TEXT)}…` : text;
+}
+
+// A loop, not `/\n+$/`: that regex is retried from every newline of a run that does not reach the
+// end, which is quadratic in the run's length.
+function trimTrailingNewlines(text: string): string {
+  let end = text.length;
+  while (end > 0 && text.charCodeAt(end - 1) === 10) end--;
+  return text.slice(0, end);
 }

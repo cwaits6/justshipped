@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import { itemTitle } from "@justshipped/core";
 import { describe, expect, it } from "vitest";
-import { mergedPrNumber, parseMessage } from "./message";
+import { MAX_TEXT, mergedPrNumber, parseMessage } from "./message";
 
 describe("parseMessage", () => {
   it("leaves type unset on a subject that is not a conventional commit", () => {
@@ -80,5 +80,31 @@ describe("conventional subject grammar", () => {
     expect(title.startsWith(prefix)).toBe(true);
     const description = title.slice(prefix.length).replace(/\s+/g, " ").trim();
     expect(itemTitle(title)).toBe(description.charAt(0).toUpperCase() + description.slice(1));
+  });
+});
+
+describe("parseMessage on long text", () => {
+  it("strips the body's trailing newlines in linear time when a long run sits inside it", () => {
+    const inner = "\n".repeat(100_000);
+    const start = performance.now();
+    const parsed = parseMessage(`feat: streaks\n\na${inner}b\n\n\n`);
+    expect(performance.now() - start).toBeLessThan(250);
+    expect(parsed.body).toBe(`a${inner}b`.slice(0, MAX_TEXT) + "…");
+    expect(parseMessage("feat: streaks\n\nKeeps a streak.\n\n").body).toBe("Keeps a streak.");
+  });
+
+  it("cuts a title or body over the limit and marks the cut", () => {
+    const long = "a".repeat(MAX_TEXT + 10);
+    const parsed = parseMessage(`feat: ${long}\n\n${long}`);
+    expect(parsed.title).toHaveLength(MAX_TEXT + 1);
+    expect(parsed.title.endsWith("…")).toBe(true);
+    expect(parsed.body).toHaveLength(MAX_TEXT + 1);
+    expect(parsed.body?.endsWith("…")).toBe(true);
+    expect(parsed.type).toBe("feat");
+  });
+
+  it("keeps text at the limit as written", () => {
+    const exact = "a".repeat(MAX_TEXT);
+    expect(parseMessage(`${exact}\n\n${exact}`)).toMatchObject({ title: exact, body: exact });
   });
 });

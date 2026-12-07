@@ -2,6 +2,7 @@
 import { describe, expect, it } from "vitest";
 import {
   CHAT_MAX_ITEMS,
+  finishChat,
   formatDiscord,
   formatSlack,
   neutralizeMentions,
@@ -164,5 +165,74 @@ describe("renderDiscordFallback", () => {
       genericLine: null,
     });
     expect(graphemeLength(text)).toBeLessThanOrEqual(CHAT_LIMITS.discord);
+  });
+});
+
+describe("mass mentions next to a URL", () => {
+  const MASS = /@(everyone|here|channel)\b/i;
+  const glued = [
+    "https://pebble.example.com/@everyone",
+    "**https://a.b/**@everyone",
+    "https://a.b/*@channel*",
+    'https://a.b/"@here',
+    "`https://a.b/`@here",
+    "<https://a.b|x>@here",
+    "<https://a.b>@everyone",
+    "Streaks https://a.b/**@EVERYONE**",
+  ];
+
+  it.each(glued)("leaves no mass mention in %j", (text) => {
+    for (const out of [
+      formatSlack(text),
+      formatDiscord(text),
+      finishChat("slack", text),
+      finishChat("discord", text),
+      renderSlackFallback({
+        app: "Pebble",
+        version: "1.2.0",
+        items: [item(text, text)],
+        genericLine: null,
+      }),
+      renderDiscordFallback({
+        app: "Pebble",
+        version: "1.2.0",
+        items: [item(text, text)],
+        genericLine: null,
+      }),
+    ]) {
+      expect(out).not.toMatch(MASS);
+    }
+  });
+
+  it.each(glued)("changes nothing more on a second pass over %j", (text) => {
+    expect(formatSlack(formatSlack(text))).toBe(formatSlack(text));
+    expect(formatDiscord(formatDiscord(text))).toBe(formatDiscord(text));
+  });
+
+  it("breaks the mention with a zero-width space and keeps other URLs whole", () => {
+    expect(formatDiscord("**https://a.b/**@everyone")).toBe(`**https://a.b/**@${Z}everyone`);
+    expect(formatDiscord("See https://pebble.example.com/@pebble")).toBe(
+      "See https://pebble.example.com/@pebble",
+    );
+    expect(formatSlack("https://pebble.example.com/@heretic")).toBe(
+      "https://pebble.example.com/@heretic",
+    );
+  });
+});
+
+describe("item titles with long runs", () => {
+  it("trims a title's trailing dots and spaces in linear time", () => {
+    const title = `Streaks${".".repeat(100_000)}x`;
+    const start = performance.now();
+    const fallback = (title: string) => ({
+      app: "Pebble",
+      version: "1.2.0",
+      items: [item(title)],
+      genericLine: null,
+    });
+    renderDiscordFallback(fallback(title));
+    renderSlackFallback(fallback(title));
+    expect(performance.now() - start).toBeLessThan(250);
+    expect(renderDiscordFallback(fallback("Dark mode. . "))).toContain("- **Dark mode**\n");
   });
 });

@@ -397,3 +397,14 @@ describe("formatViolations", () => {
     );
   });
 });
+
+describe("long runs", () => {
+  it.each([
+    ["a URL", `See https://pebble.example.com/${".".repeat(100_000)}x for more.`],
+    ["a path", `Edit src/${".".repeat(100_000)}x today.`],
+  ])("checks text with a long dot run inside %s in linear time", (_, text) => {
+    const start = performance.now();
+    checkText(text, rules());
+    expect(performance.now() - start).toBeLessThan(250);
+  });
+});

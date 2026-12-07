@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
+import { trimEndChars } from "../outputs/trim";
 
 export type ViolationKind = "banned" | "glossary" | "length" | "technical";
 
@@ -66,7 +67,7 @@ function blankRanges(text: string, ranges: readonly Hit[]): string {
 }
 
 function trimUrl(m: string, fill: string): string {
-  const url = m.replace(/[.,;:!?)\]}'"]+$/, "");
+  const url = trimEndChars(m, `.,;:!?)]}'"`);
   return blank(url, fill) + m.slice(url.length);
 }
 
@@ -270,7 +271,7 @@ const PATH_SEGMENT = "[\\w.@-]+";
 const NOT_AFTER_PATH = "(?<![\\w/.~@-])";
 
 function trimDots(match: string): string {
-  return match.replace(/\.+$/, "");
+  return trimEndChars(match, ".");
 }
 
 // Order matters: each hit is blanked before the next pattern runs, so a path

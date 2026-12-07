@@ -11,6 +11,7 @@ import { dataBlock } from "../ai/prompt";
 import { renderEmailSnippet } from "../outputs/email";
 import { limitFor } from "../outputs/limits";
 import { graphemeLength, oneLine, truncateGraphemes } from "../outputs/text";
+import { trimEndDotsAndSpace } from "../outputs/trim";
 import { type CheckRules, checkText, formatViolations } from "../write/check";
 import { rewritePrompt, systemPrompt, type Voice, voiceSection } from "../write/prompts";
 import { readVoiceExamples } from "../write/voice";
@@ -367,7 +368,7 @@ export function renderRoundupSocial(
   if (limit <= 0) return "";
   const lead = oneLine(`What's new in ${input.app}, ${input.period}`);
   const titles = items
-    .map((item) => oneLine(item.title).replace(/[.\s]+$/, ""))
+    .map((item) => trimEndDotsAndSpace(oneLine(item.title)))
     .filter((title) => title !== "")
     .slice(0, SOCIAL_MAX_ITEMS);
   const site = oneLine(input.config.app.site ?? "");
