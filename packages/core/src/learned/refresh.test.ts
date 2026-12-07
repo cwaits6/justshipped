@@ -221,6 +221,12 @@ describe("refreshLearned", () => {
     expect((await learnedFile())?.releases).toEqual(before?.releases);
   });
 
+  it("drops a failed query's reason when it is shaped like a secret", async () => {
+    failure = new Error("Bad key ghp_pebbleFakeTokenForTests0123456789");
+    await refresh();
+    expect(warnings).toEqual(['Adoption from "pebble-analytics" was not read']);
+  });
+
   it("learns posts from other bundles' engagement.json, and keeps their earlier adoption", async () => {
     await refresh();
     await writeBundle(

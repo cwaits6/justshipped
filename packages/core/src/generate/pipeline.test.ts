@@ -999,7 +999,8 @@ describe("generate with a learned file", () => {
     await repo.cleanup();
   });
 
-  async function run(on: boolean, file: string | undefined) {
+  // `on` undefined leaves the key out, so the schema default is what is tested.
+  async function run(on: boolean | undefined, file: string | undefined) {
     warnings.length = 0;
     const path = join(repo.dir, "justshipped.learned-test.json");
     writeFileSync(
@@ -1007,7 +1008,10 @@ describe("generate with a learned file", () => {
       JSON.stringify({
         app: { name: "Pebble", areas: { streaks: { paths: ["app/streaks/**"] } } },
         sources: [{ plugin: "git" }],
-        outputs: { images: { enabled: false }, learn_from_engagement: on },
+        outputs: {
+          images: { enabled: false },
+          ...(on === undefined ? {} : { learn_from_engagement: on }),
+        },
       }),
     );
     const learnedFile = join(repo.dir, "justshipped.learned.json");
@@ -1032,14 +1036,18 @@ describe("generate with a learned file", () => {
   }
 
   it("off by default: the file is not read and release.json is byte for byte the same", async () => {
-    const without = await run(false, undefined);
-    const withFile = await run(false, JSON.stringify(learned));
+    const without = await run(undefined, undefined);
+    const withFile = await run(undefined, JSON.stringify(learned));
     expect(withFile.json).toBe(without.json);
     // Not even read: an invalid one brings no warning.
-    const invalid = await run(false, "{ not json");
+    const invalid = await run(undefined, "{ not json");
     expect(warnings).toEqual([]);
     expect(invalid.json).toBe(without.json);
     expect(without.json).not.toContain("earlier releases");
+    // Set to false explicitly, the same.
+    const explicit = await run(false, JSON.stringify(learned));
+    expect(warnings).toEqual([]);
+    expect(explicit.json).toBe(without.json);
   });
 
   it("on: moves the streaks item up exactly one step and says why in its reason", async () => {

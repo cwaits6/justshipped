@@ -208,7 +208,8 @@ export async function readAdoption(input: {
   } catch (error) {
     if (input.ctx.signal.aborted) throw error;
     const reason = error instanceof Error ? error.message : String(error);
-    input.warn(`Adoption from "${source.plugin.id}" was not read: ${reason}`);
+    const shown = looksLikeSecret(reason) ? "" : `: ${reason}`;
+    input.warn(`Adoption from "${source.plugin.id}" was not read${shown}`);
     return { skipped: "the usage source failed" };
   }
 }
