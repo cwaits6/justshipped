@@ -83,6 +83,12 @@ beforeAll(async () => {
         ),
       );
     }
+    if (req.url === "/help") {
+      return html(
+        200,
+        page(`<a id="help" href="${otherBase}/help" target="_blank">Help in a new window</a>`),
+      );
+    }
     return html(200, page("Pebble"));
   });
   await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
@@ -140,6 +146,14 @@ it("records the new-habit flow of the Pebble fixture app, logged in, as a WebM",
   expect(made).toEqual(["Drink water"]);
   // The page's image and script on another origin were never requested.
   expect(reachedOther).toBe(0);
+});
+
+it("stops a flow whose popup goes to another origin, before the request is sent", async () => {
+  const before = reachedOther;
+  await expect(recordFlow([{ goto: "/help" }, { click: "#help" }, { wait: 1500 }])).rejects.toThrow(
+    /left the preview's origin/,
+  );
+  expect(reachedOther).toBe(before);
 });
 
 it("holds a flow to its time limit", async () => {

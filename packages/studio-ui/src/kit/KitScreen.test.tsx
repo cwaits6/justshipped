@@ -601,6 +601,37 @@ test("the short videos card plays each recorded demo and drops one after asking"
   confirm.mockRestore();
 });
 
+test("the short videos card plays the recorded demos when no clip was made", () => {
+  const { release, files } = detail();
+  const item = release.items[0];
+  if (item === undefined) throw new Error("the fixture has no items");
+  release.outputs.video = [
+    {
+      path: "video/release-vertical.mp4",
+      sidecar: "video/release-vertical.json",
+      shape: "vertical",
+    },
+  ];
+  release.outputs.demos = [{ path: "video/demos/item-a.webm", itemId: item.id, durationMs: 4000 }];
+  release.fileHashes = { ...release.fileHashes, "video/demos/item-a.webm": "d".repeat(64) };
+  render(
+    <KitScreen
+      version="1.4.0"
+      release={release}
+      files={files}
+      edited={new Set()}
+      published={false}
+      info={{ name: "Pebble" }}
+      onShared={vi.fn()}
+      onChanged={vi.fn()}
+      announce={announce}
+    />,
+  );
+  const videos = card("Short videos");
+  expect(videos.getByText("Not made yet: needs ffmpeg on this machine")).toBeTruthy();
+  expect(videos.getByLabelText(`Recorded demo: ${item.title}`)).toBeTruthy();
+});
+
 test("switches the kit to another language the release was written in", async () => {
   const { release, files } = detail();
   release.languages = ["en", "fr"];

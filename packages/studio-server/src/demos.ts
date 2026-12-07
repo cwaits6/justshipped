@@ -20,8 +20,12 @@ const FRAME = /^video\/frames\/(?:vertical|square)-\d{2}\.png$/;
  * Drops the recorded demo of `itemId`: records a `drop-demo` override, takes the recording out
  * of each clip's sidecar (written as generated text, as the next run would write it), deletes
  * the WebM and its caption frames, and makes the clips again when a video plugin is available.
- * Without one, each clip's MP4 is deleted as stale and stays listed for `render` to make.
+ * Without one, each clip's MP4 stays deleted as stale and stays listed for `render` to make.
  * Returns the clips made again.
+ *
+ * In an order a failure at any point can be retried from: a clip whose sidecar cannot be read
+ * is refused before anything changes, the MP4s that show the recording are deleted before any
+ * file is written, and the recording itself only once `release.json` records the drop.
  */
 export async function dropDemo(
   studio: Studio,
@@ -38,9 +42,19 @@ export async function dropDemo(
   const gone = new Set<string>([demo.path]);
   for (const clip of clips) {
     const file = await bundleFile(dir, clip.sidecar);
-    if (!file.exists) continue;
-    const sidecar = parseClipSidecar(await readFile(file.path, "utf8"));
-    if (sidecar === undefined) continue;
+    const sidecar = file.exists ? parseClipSidecar(await readFile(file.path, "utf8")) : undefined;
+    // An MP4 already gone (an earlier try that failed part way) is no longer listed as made.
+    const shown = (await bundleFile(dir, clip.path)).exists;
+    if (!shown) gone.add(clip.path);
+    if (sidecar === undefined) {
+      // Without its sidecar a clip cannot be checked for the recording: one that was made may
+      // show it, so nothing is dropped until the sidecar is fixed or the clip made again.
+      if (!shown) continue;
+      throw new HttpError(
+        409,
+        `The clip ${clip.path} has no readable ${clip.sidecar}, so it cannot be checked for the recording. Fix the sidecar or make the release again, then drop the recording.`,
+      );
+    }
     const frames = sidecar.frames.filter((frame) => frame.video !== demo.path);
     if (frames.length === sidecar.frames.length) continue;
     for (const frame of sidecar.frames) {
@@ -52,6 +66,12 @@ export async function dropDemo(
     sidecars[clip.sidecar] = `${JSON.stringify({ ...sidecar, frames }, null, 2)}\n`;
   }
   const changed = clips.filter((clip) => Object.hasOwn(sidecars, clip.sidecar));
+  // First, so a later failure never leaves an MP4 that shows the recording beside a sidecar
+  // that no longer lists it.
+  for (const clip of changed) {
+    const file = await bundleFile(dir, clip.path);
+    if (file.exists) await rm(file.path, { force: true });
+  }
   const made =
     studio.videos.length > 0 && studio.config.outputs.video.enabled
       ? await makeClips({
@@ -64,8 +84,9 @@ export async function dropDemo(
           warn: () => {},
         })
       : {};
-  // A clip that was not made again shows the dropped recording: it goes, and stays listed.
-  for (const clip of changed) if (!Object.hasOwn(made, clip.path)) gone.add(clip.path);
+  // A clip that was not made again would show the dropped recording: it stays gone, and listed.
+  for (const clip of changed) gone.add(clip.path);
+  for (const path of Object.keys(made)) gone.delete(path);
 
   const overrides = bundle.overrides.some(
     (override) => override.kind === "drop-demo" && override.itemId === itemId,
@@ -87,10 +108,11 @@ export async function dropDemo(
       Object.entries(bundle.fileHashes).filter(([rel]) => !gone.has(rel)),
     ),
   };
+  await writeBundle(dir, next, { ...sidecars, ...made });
+  // Last: the drop is recorded, so a failure here leaves only files no longer listed.
   for (const rel of gone) {
     const file = await bundleFile(dir, rel).catch(() => undefined);
     if (file?.exists) await rm(file.path, { force: true });
   }
-  await writeBundle(dir, next, { ...sidecars, ...made });
   return Object.keys(made);
 }

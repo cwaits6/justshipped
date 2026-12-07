@@ -69,6 +69,9 @@ describe("DemoStep", () => {
       "role=button[name='Add habit']",
       "data-testid=add-habit",
       "css=main >> text=Add",
+      '[data-label=">> >>"]',
+      "text='a >> b' >> css=button",
+      "*css=li >> text=Water",
     ]) {
       expect(isDemoSelector(ok), ok).toBe(true);
     }
@@ -83,6 +86,11 @@ describe("DemoStep", () => {
       "css=a >> internal:control=enter-frame",
       "",
       "a\nb",
+      "*xpath=//button",
+      "*//a",
+      "(//button)[1]",
+      "css=main >> *xpath=//a",
+      "css=main >> (//a)",
     ]) {
       expect(isDemoSelector(bad), bad).toBe(false);
     }

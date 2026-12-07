@@ -181,6 +181,35 @@ describe("planClips", () => {
     expect(frames?.length).toBe(4);
   });
 
+  it("cuts the first item's recording to what max_seconds leaves", async () => {
+    const config = Config.parse({ outputs: { video: { enabled: true, max_seconds: 15 } } });
+    const demo = { path: "video/demos/b.webm", itemId: "b", durationMs: 8000 };
+    const framesOf = async (over: Partial<Parameters<typeof planClips>[0]>) => {
+      const planned = await planClips(
+        planInput({ config, items: [items[1] as Item], ...over }).input,
+      );
+      return parseClipSidecar(planned.sidecars["video/release-vertical.json"] ?? "")?.frames ?? [];
+    };
+    const cut = await framesOf({ demos: [demo] });
+    expect(totalMs(cut)).toBe(15_000);
+    expect(cut.find((frame) => frame.video === demo.path)?.durationMs).toBe(2500);
+  });
+
+  it("shows a short recording for at least a second, so every crossfade is the full half second", async () => {
+    const demo = { path: "video/demos/a.webm", itemId: "a", durationMs: 500 };
+    const { input } = planInput({
+      items: [item("a", "Dark mode", 3)],
+      screenshots: [],
+      demos: [demo],
+    });
+    const planned = await planClips(input);
+    const frames = parseClipSidecar(planned.sidecars["video/release-vertical.json"] ?? "")?.frames;
+    expect(Math.min(...(frames ?? []).map((frame) => frame.durationMs))).toBeGreaterThanOrEqual(
+      1000,
+    );
+    expect(totalMs(frames ?? [])).toBe(15_000);
+  });
+
   it("only the shapes asked for, and none without items", async () => {
     const config = Config.parse({ outputs: { video: { enabled: true, shapes: ["square"] } } });
     expect((await planClips(planInput({ config }).input)).clips.map((c) => c.shape)).toEqual([

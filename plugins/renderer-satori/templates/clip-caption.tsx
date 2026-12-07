@@ -14,7 +14,9 @@ export const meta = {
 // its full size and they shrink together until the estimated lines fit the room left. The
 // estimate is conservative: a letter counts as `em` of the font size (a full em for CJK and
 // emoji) and words wrap whole. Text stops shrinking at MIN_SCALE of its full size; only past that,
-// for absurd lengths, are whole words left off the end of the longest block, with no ellipsis.
+// for absurd lengths, are whole words left off the end of the longest block, with no ellipsis,
+// and a single word still too long for the band (a title with no spaces) keeps the letters
+// that fit.
 const MIN_SCALE = 0.4;
 // No frame holds this much text even at MIN_SCALE, so longer text is cut at a word before it is
 // measured: the words past it would be left off anyway, and measuring stays quick.
@@ -78,9 +80,10 @@ function fitText(blocks, width, height) {
       const lines = lineCount(block.words, size, block.em, block.width ?? width, kept[i]);
       return sum + (block.gap ?? 0) + lines * size * block.lineHeight;
     }, 0);
+  const cut = new Set();
   const shown = () =>
     list.map((block, i) =>
-      kept[i] === block.words.length
+      kept[i] === block.words.length && !cut.has(i)
         ? block.text
         : block.words
             .slice(0, kept[i])
@@ -105,6 +108,23 @@ function fitText(blocks, width, height) {
       else high = kept[i] - 1;
     }
     kept[i] = low;
+  }
+  for (const i of order) {
+    if (used(MIN_SCALE) <= height || kept[i] !== 1) continue;
+    const parts = letters(list[i].words[0].word);
+    const keep = (count) => {
+      list[i].words[0] = measure(parts.slice(0, count).join("")).words[0];
+    };
+    cut.add(i);
+    let low = 1;
+    let high = parts.length;
+    while (low < high) {
+      const mid = Math.ceil((low + high) / 2);
+      keep(mid);
+      if (used(MIN_SCALE) <= height) low = mid;
+      else high = mid - 1;
+    }
+    keep(low);
   }
   return { scale: MIN_SCALE, texts: shown() };
 }

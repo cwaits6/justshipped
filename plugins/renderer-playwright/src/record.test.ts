@@ -23,6 +23,8 @@ interface FakeOptions {
   fail?: string;
   /** How long `click` takes. */
   clickMs?: number;
+  /** Where a popup that `click` opens goes. */
+  popup?: string;
 }
 
 const folders: string[] = [];
@@ -36,16 +38,20 @@ function fakeBrowser(options: FakeOptions = {}) {
   const contexts: Record<string, unknown>[] = [];
   const requests: { url: string; outcome: string }[] = [];
   let closedContexts = 0;
-  const newPage = (context: Record<string, unknown>): PageLike => {
+  type Handler = (route: RouteLike) => Promise<void>;
+  const newPage = (
+    context: Record<string, unknown>,
+    handler: () => Handler | undefined,
+    popup: () => Promise<PageLike>,
+  ): PageLike => {
     let at = "about:blank";
-    let handler: ((route: RouteLike) => Promise<void>) | undefined;
     const send = async (url: string, navigation: boolean, location = url) => {
       let outcome = "";
-      await handler?.({
+      await handler()?.({
         request: () => ({
           url: () => url,
           isNavigationRequest: () => navigation,
-          frame: () => ({ parentFrame: () => null }),
+          frame: () => ({ parentFrame: () => null, page: () => page }),
         }),
         async fetch() {
           const redirected = location !== url;
@@ -68,9 +74,9 @@ function fakeBrowser(options: FakeOptions = {}) {
       return outcome;
     };
     const video = context.recordVideo as { dir: string } | undefined;
-    return {
-      async route(_url, added) {
-        handler = added;
+    const page: PageLike = {
+      async route() {
+        throw new Error("a demo holds the whole context, not one page");
       },
       async goto(url) {
         calls.push(`goto ${url}`);
@@ -93,6 +99,9 @@ function fakeBrowser(options: FakeOptions = {}) {
       locator(selector) {
         return {
           first: () => ({
+            async scrollIntoViewIfNeeded() {
+              calls.push(`into view ${selector}`);
+            },
             async boundingBox() {
               return { x: 100, y: 300, width: 200, height: 40 };
             },
@@ -100,6 +109,10 @@ function fakeBrowser(options: FakeOptions = {}) {
               if (options.clickMs) await new Promise((done) => setTimeout(done, options.clickMs));
               if (options.fail) throw new Error(options.fail);
               calls.push(`click ${selector}`);
+              if (options.popup !== undefined) {
+                const opened = await popup();
+                await opened.goto(options.popup).catch(() => {});
+              }
             },
             async fill(value) {
               if (options.fail) throw new Error(options.fail);
@@ -128,15 +141,21 @@ function fakeBrowser(options: FakeOptions = {}) {
                 return file;
               },
             },
-      async routeWebSocket() {},
     };
+    return page;
   };
   const browser: BrowserLike = {
     async newContext(context = {}) {
       contexts.push(context);
+      let handler: Handler | undefined;
+      const open = async (): Promise<PageLike> => newPage(context, () => handler, open);
       return {
         setDefaultTimeout() {},
-        newPage: async () => newPage(context),
+        newPage: open,
+        async route(_url, added) {
+          handler = added;
+        },
+        async routeWebSocket() {},
         storageState: async () => ({ cookies: [{ name: "session" }] }),
         async close() {
           closedContexts++;
@@ -206,8 +225,10 @@ describe("recording a demo", () => {
       `login fill input[type="password"] ${PASSWORD}`,
       'press input[type="password"] Enter',
       `goto ${PREVIEW}/habits`,
+      'into view input[name="name"]',
       'fill input[name="name"] Drink water',
       "wait 400",
+      "into view role=button[name='Add habit']",
       "click role=button[name='Add habit']",
       "scroll 300",
       "wait 300",
@@ -272,6 +293,36 @@ describe("recording a demo", () => {
     });
     await expect(result).rejects.toThrow(/left the preview's origin/);
     expect(fake.requests.some((request) => request.url.includes("elsewhere"))).toBe(false);
+  });
+
+  it("stops a flow when a popup it opens goes to another origin", async () => {
+    const { fake, result } = await run([{ goto: "/habits" }, { click: "#help" }], {
+      popup: "https://elsewhere.example.net/help",
+    });
+    await expect(result).rejects.toThrow(/left the preview's origin/);
+    expect(fake.requests).toContainEqual({
+      url: "https://elsewhere.example.net/help",
+      outcome: "aborted",
+    });
+  });
+
+  it("follows a same-origin redirect of the login page before typing in", async () => {
+    const { fake, result } = await run([{ goto: "/habits" }], {
+      redirect: (url) => (url.endsWith("/login") ? `${PREVIEW}/sign-in` : url),
+    });
+    await result;
+    expect(fake.calls.slice(0, 3)).toEqual([
+      `goto ${PREVIEW}/login`,
+      `goto ${PREVIEW}/sign-in`,
+      `login fill input[type="email"], input[name="email"] ${EMAIL}`,
+    ]);
+  });
+
+  it("cuts a wait to the time limit, leaving the step room to finish", async () => {
+    const { fake, result } = await run([{ goto: "/habits" }, { wait: 5000 }], {}, { maxMs: 1000 });
+    expect((await result).durationMs).toBeLessThanOrEqual(1000);
+    const wait = fake.calls.find((call) => call.startsWith("wait "));
+    expect(Number(wait?.slice(5))).toBeLessThanOrEqual(500);
   });
 
   it("refuses a goto that is not a path on the preview, before the browser starts", async () => {

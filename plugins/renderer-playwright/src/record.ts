@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Recorded demos: a person's flow (goto, click, fill, wait, scroll) run on the preview with
-// the demo account while the browser records a video. Every request the recording's pages
-// make to another origin is refused, a redirect is never followed off the origin, and the run
-// stops at a step limit and a time limit.
+// the demo account while the browser records a video. Every request any page of the browser
+// context makes to another origin (popups included) is refused, a redirect is never followed
+// off the origin, and the run stops at a step limit and a time limit.
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -36,6 +36,11 @@ const STEP_TIMEOUT_MS = 10_000;
 /** A scroll is given this long to settle before the next step. */
 const SCROLL_SETTLE_MS = 300;
 const MAX_REDIRECTS = 5;
+/**
+ * What a wait or a scroll cut at the time limit leaves of it, for the step's own end (the load
+ * and origin checks), so a cut wait finishes the flow instead of failing it.
+ */
+const END_MARGIN_MS = 500;
 /** The most bytes a recording may be read back as. */
 const MAX_WEBM_BYTES = 50 * 1024 * 1024;
 const LEFT = "Refusing to record the demo: a page left the preview's origin, so it was stopped.";
@@ -66,8 +71,13 @@ export async function record(browser: BrowserLike, input: RecordInput): Promise<
     const context = await newContext(browser, { viewport });
     try {
       const page = await context.newPage();
-      const held = await holdToOrigin(page, origin);
-      await logIn(page, input.login, () => guard(page.url()));
+      const held = await holdToOrigin(context, page, origin);
+      await logIn(
+        page,
+        input.login,
+        () => guard(page.url()),
+        () => settle(page, held, STEP_TIMEOUT_MS),
+      );
       await settle(page, held, STEP_TIMEOUT_MS);
       held.refuseIfLeft(page.url());
       storageState = await context.storageState?.();
@@ -90,7 +100,7 @@ export async function record(browser: BrowserLike, input: RecordInput): Promise<
     try {
       page = await context.newPage();
       started = Date.now();
-      const held = await holdToOrigin(page, origin);
+      const held = await holdToOrigin(context, page, origin);
       const deadline = started + maxMs;
       const left = () => deadline - Date.now();
       const open = page;
@@ -172,19 +182,21 @@ async function runStep(
     return undefined;
   }
   if ("wait" in step) {
-    await pause(page, Math.max(0, Math.min(step.wait, left())));
+    await pause(page, Math.max(0, Math.min(step.wait, left() - END_MARGIN_MS)));
     return undefined;
   }
   if ("scroll" in step) {
     if (page.mouse === undefined) throw new Error("the browser cannot scroll");
     await page.mouse.wheel(0, step.scroll);
-    await pause(page, Math.min(SCROLL_SETTLE_MS, Math.max(0, left())));
+    await pause(page, Math.min(SCROLL_SETTLE_MS, Math.max(0, left() - END_MARGIN_MS)));
     return undefined;
   }
   if (page.locator === undefined) throw new Error("the browser cannot find elements");
   const selector = "click" in step ? step.click : step.fill.selector;
   const element = page.locator(selector).first();
-  // Measured before it is touched: a click may open another page.
+  // Scrolled into view as the click would, and measured before it is touched: a click may
+  // open another page.
+  await element.scrollIntoViewIfNeeded?.({ timeout });
   const box = await element.boundingBox({ timeout });
   if ("click" in step) await element.click({ timeout });
   else await element.fill(step.fill.value, { timeout });
@@ -217,17 +229,30 @@ interface Held {
 }
 
 /**
- * Holds every request of the page to the preview's origin: one to another origin is refused
- * before it is sent, a same-origin request is fetched without following a redirect, a
- * subresource's redirect is refused, and a top-level navigation's redirect on the origin is
- * left for `settle` to open as a navigation of its own. WebSockets to another origin are closed.
+ * Holds every request of every page in the context to the preview's origin, a popup's from its
+ * first: one to another origin is refused before it is sent (and a page's own navigation there
+ * stops the run), a same-origin request is fetched without following a redirect, a
+ * subresource's or a popup's redirect is refused, and a top-level navigation's redirect on the
+ * origin of `page` is left for `settle` to open as a navigation of its own. WebSockets to
+ * another origin are closed.
  */
-async function holdToOrigin(page: PageLike, origin: string): Promise<Held> {
+async function holdToOrigin(context: ContextLike, page: PageLike, origin: string): Promise<Held> {
+  if (context.route === undefined)
+    throw new Error("the browser cannot hold its pages to the preview");
   let leftFor: string | undefined;
   let next: string | undefined;
-  await page.route("**/*", async (route: RouteLike) => {
+  await context.route("**/*", async (route: RouteLike) => {
     const request = route.request();
-    const topLevel = request.isNavigationRequest() && request.frame().parentFrame() === null;
+    // A popup's first navigation has no frame yet, and the library throws when asked for it.
+    let frame: ReturnType<typeof request.frame> | undefined;
+    try {
+      frame = request.frame();
+    } catch {
+      frame = undefined;
+    }
+    const topLevel =
+      request.isNavigationRequest() && (frame === undefined || frame.parentFrame() === null);
+    const own = frame !== undefined && (frame.page?.() ?? page) === page;
     try {
       const url = request.url();
       if (originOf(url) !== origin) {
@@ -239,7 +264,7 @@ async function holdToOrigin(page: PageLike, origin: string): Promise<Held> {
       const location = status >= 300 && status < 400 ? response.headers().location : undefined;
       if (location === undefined) return await route.fulfill({ response });
       const target = new URL(location, url).href;
-      if (!topLevel) return await route.abort();
+      if (!topLevel || !own) return await route.abort();
       if (originOf(target) !== origin) {
         leftFor = target;
         return await route.abort();
@@ -251,7 +276,7 @@ async function holdToOrigin(page: PageLike, origin: string): Promise<Held> {
       await route.abort().catch(() => {});
     }
   });
-  await page.routeWebSocket?.(/.*/, (ws) => {
+  await context.routeWebSocket?.(/.*/, (ws) => {
     if (originOf(ws.url().replace(/^ws/, "http")) === origin) return ws.connectToServer();
     return ws.close().catch(() => {});
   });

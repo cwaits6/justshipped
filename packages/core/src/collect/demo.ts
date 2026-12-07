@@ -5,7 +5,8 @@ import { sanitizeScreenshotPath } from "./screenshot";
 
 /** The most characters a `demo:` block may take: a flow is a dozen short steps. */
 const MAX_BLOCK = 4096;
-const FENCE = /^[ \t]*(`{3,}|~{3,})[ \t]*demo[ \t]*\n([\s\S]*?)\n[ \t]*\1[ \t]*$/gm;
+/** A fence line: its indent, its run of backticks or tildes, and the rest of the line. */
+const FENCE = /^[ \t]*(`{3,}|~{3,})(.*)$/;
 const LINE = /^demo:[ \t]*$/;
 
 /**
@@ -19,7 +20,7 @@ const LINE = /^demo:[ \t]*$/;
  */
 export function demoBlock(body: string | undefined): DemoStep[] | undefined {
   const text = (body ?? "").replace(/\r\n?/g, "\n");
-  const blocks = [...fenced(text), ...lined(text)];
+  const blocks = blocksOf(text);
   if (blocks.length !== 1) return undefined;
   const [block] = blocks as [{ yaml: string; keyed: boolean }];
   if (block.yaml.length > MAX_BLOCK) return undefined;
@@ -45,29 +46,60 @@ export function demoBlock(body: string | undefined): DemoStep[] | undefined {
   return parsed.data;
 }
 
-function fenced(text: string): { yaml: string; keyed: boolean }[] {
-  return [...text.matchAll(FENCE)].map((match) => ({ yaml: match[2] ?? "", keyed: false }));
-}
-
-/** Each `demo:` line at the start of a line, with the indented or `- ` lines that follow it. */
-function lined(text: string): { yaml: string; keyed: boolean }[] {
+/**
+ * Each block outside any other fenced block: a fenced block marked `demo`, and each `demo:`
+ * line at the start of a line with the indented or `- ` lines that follow it. A fence closes on
+ * a run of its own character at least as long as the one that opened it, with nothing after;
+ * text inside any other fence (an example in a `markdown` block) is never a block, and a fence
+ * left open runs to the end of the body.
+ */
+function blocksOf(text: string): { yaml: string; keyed: boolean }[] {
   const lines = text.split("\n");
   const blocks: { yaml: string; keyed: boolean }[] = [];
-  let inFence = false;
   for (let index = 0; index < lines.length; index++) {
     const line = lines[index] ?? "";
-    if (/^[ \t]*(`{3,}|~{3,})/.test(line)) inFence = !inFence;
-    if (inFence || !LINE.test(line)) continue;
+    const fence = FENCE.exec(line);
+    if (fence !== null) {
+      const run = fence[1] ?? "";
+      const info = (fence[2] ?? "").trim();
+      // A backtick fence's info never holds a backtick: such a line is inline code, not a fence.
+      if (!(run.startsWith("`") && info.includes("`"))) {
+        const inside: string[] = [];
+        let closed = false;
+        while (index + 1 < lines.length) {
+          const next = lines[++index] ?? "";
+          if (closes(next, run)) {
+            closed = true;
+            break;
+          }
+          inside.push(next);
+        }
+        if (closed && info === "demo") blocks.push({ yaml: inside.join("\n"), keyed: false });
+        continue;
+      }
+    }
+    if (!LINE.test(line)) continue;
     const body: string[] = [];
     while (index + 1 < lines.length) {
-      const next = lines[index + 1] ?? "";
-      if (!/^(?:[ \t]+\S|- )/.test(next)) break;
-      body.push(next);
-      index++;
+      let next = index + 1;
+      // Blank lines go on only when the block does: the next line with text is indented.
+      while (next < lines.length && (lines[next] ?? "").trim() === "") next++;
+      const following = lines[next] ?? "";
+      const indented = /^[ \t]+\S/.test(following);
+      if (next > index + 1 ? !indented : !(indented || following.startsWith("- "))) break;
+      body.push(...lines.slice(index + 1, next + 1));
+      index = next;
     }
     blocks.push({ yaml: ["demo:", ...body].join("\n"), keyed: true });
   }
   return blocks;
+}
+
+/** Whether `line` closes a fence opened by `run`. */
+function closes(line: string, run: string): boolean {
+  const match = /^[ \t]*(`{3,}|~{3,})[ \t]*$/.exec(line);
+  const close = match?.[1];
+  return close !== undefined && close[0] === run[0] && close.length >= run.length;
 }
 
 const FLOW_LINE = /^demo:[ \t]*([a-z0-9][a-z0-9-]{0,39})[ \t]*$/gm;

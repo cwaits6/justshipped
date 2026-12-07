@@ -8,7 +8,7 @@ export interface RouteLike {
   request(): {
     url(): string;
     isNavigationRequest(): boolean;
-    frame(): { parentFrame(): unknown };
+    frame(): { parentFrame(): unknown; page?(): unknown };
   };
   fetch(options?: { maxRedirects?: number }): Promise<FetchedLike>;
   fulfill(
@@ -26,6 +26,7 @@ export interface FetchedLike {
 /** The first element a selector finds, as a recorded demo's step uses it. */
 export interface LocatorLike {
   click(options?: { timeout?: number }): Promise<void>;
+  scrollIntoViewIfNeeded?(options?: { timeout?: number }): Promise<void>;
   fill(value: string, options?: { timeout?: number }): Promise<void>;
   boundingBox(options?: {
     timeout?: number;
@@ -65,6 +66,9 @@ export interface ContextLike {
   newPage(): Promise<PageLike>;
   /** For a recorded demo: the logged-in cookies and storage, handed to the recording. */
   storageState?(): Promise<unknown>;
+  /** For a recorded demo: every request of every page in the context, popups included. */
+  route?(url: string, handler: (route: RouteLike) => Promise<void>): Promise<void>;
+  routeWebSocket?(url: RegExp, handler: (ws: WebSocketRouteLike) => unknown): Promise<void>;
   close?(): Promise<void>;
 }
 

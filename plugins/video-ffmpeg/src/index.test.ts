@@ -143,7 +143,11 @@ describe("ffmpegArgs", () => {
     ]);
     const graph = args[args.indexOf("-filter_complex") + 1] ?? "";
     expect(graph).toContain(
-      "[1:v]setpts=PTS-STARTPTS,fps=30,scale=1080:1920:force_original_aspect_ratio=decrease,pad=1080:1920:(ow-iw)/2:(oh-ih)/2:color=0x000000,setsar=1,tpad=stop_mode=clone:stop_duration=6,trim=duration=6,perspective=x0='W*0.25*(1-1/(1+0.12*in/180))':y0='H*0.75*(1-1/(1+0.12*in/180))':x1='W*(0.25+(1-0.25)/(1+0.12*in/180))'",
+      "[1:v]setpts=PTS-STARTPTS,fps=30,tpad=stop_mode=clone:stop_duration=6,trim=duration=6,perspective=x0='W*0.25*(1-1/(1+0.12*in/180))':y0='H*0.75*(1-1/(1+0.12*in/180))':x1='W*(0.25+(1-0.25)/(1+0.12*in/180))'",
+    );
+    // Zoomed in the recording's own picture, then fitted: the focus is a point of the recording.
+    expect(graph).toContain(
+      "interpolation=cubic:eval=frame,scale=1080:1920:force_original_aspect_ratio=decrease,pad=1080:1920:(ow-iw)/2:(oh-ih)/2:color=0x000000,setsar=1[r1]",
     );
     expect(graph).toContain("[2:v]scale=1080:1920,setsar=1,format=rgba[c1]");
     expect(graph).toContain(

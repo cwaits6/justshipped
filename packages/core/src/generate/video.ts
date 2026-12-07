@@ -52,7 +52,11 @@ export const DEMO_PATH = /^video\/demos\/[a-z0-9][a-z0-9-]{0,63}\.webm$/;
 export const MAX_DEMO_BYTES = 50 * 1024 * 1024;
 /** The longest a recorded demo is shown, as the video plugin allows. */
 const MAX_RECORDING_MS = 20_000;
-const MIN_RECORDING_MS = 500;
+/**
+ * A recording is shown for at least a second: the video plugin fades a frame shorter than twice
+ * the crossfade for less, which the clip's planned length does not count.
+ */
+const MIN_RECORDING_MS = 2 * FADE_MS;
 
 export function isWebm(bytes: Uint8Array): boolean {
   return EBML_SIGNATURE.every((byte, index) => bytes[index] === byte);
@@ -212,6 +216,13 @@ function slotsFor(input: PlanClipsInput): Slot[] {
     const next = [...slots, ...more, outro].map((slot) => slot.durationMs);
     // The first item always goes in; the rest only while the clip stays within its length.
     if (slots.length > 1 && lengthOf(next) > maxMs) break;
+    const demo = more.find((slot) => slot.kind === "demo");
+    if (demo !== undefined && lengthOf(next) > maxMs) {
+      // The first item's recording is cut to what is left of the clip, or left out.
+      const room = demo.durationMs - (lengthOf(next) - maxMs);
+      if (room >= MIN_RECORDING_MS) demo.durationMs = room;
+      else more.splice(more.indexOf(demo), 1);
+    }
     slots.push(...more);
   }
   slots.push(outro);

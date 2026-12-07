@@ -15,10 +15,17 @@ const PASSWORD_FIELD = 'input[type="password"]';
  * login URL's own origin. `guard` runs after the page loads (the production check). What this
  * throws holds none of the browser library's text, which quotes typed values, except a refusal.
  */
-export async function logIn(page: PageLike, login: Login, guard: () => void): Promise<void> {
+export async function logIn(
+  page: PageLike,
+  login: Login,
+  guard: () => void,
+  opened?: () => Promise<void>,
+): Promise<void> {
   const { url, email, password } = login;
   try {
     await page.goto(url, { waitUntil: "load" });
+    // A recorded demo opens a same-origin redirect of the login page here.
+    await opened?.();
     guard();
     if (originOf(page.url()) !== originOf(url)) {
       throw new Error(

@@ -148,6 +148,19 @@ describe("dropping a recorded demo", () => {
     });
     expect(missing.status).toBe(404);
 
+    // A made clip whose sidecar cannot be read may show the recording: nothing is dropped.
+    const square = join(first.dir, "video/release-square.json");
+    const sidecarText = await readFile(square, "utf8");
+    await writeFile(square, "not a sidecar");
+    const unchecked = await app.request(
+      `${base}/demos/${encodeURIComponent(demo.itemId)}/drop`,
+      json("POST", {}),
+    );
+    expect(unchecked.status).toBe(409);
+    expect(existsSync(join(first.dir, demo.path))).toBe(true);
+    expect(existsSync(join(first.dir, "video/release-square.mp4"))).toBe(true);
+    await writeFile(square, sidecarText);
+
     fakes.composed.length = 0;
     const dropped = await app.request(
       `${base}/demos/${encodeURIComponent(demo.itemId)}/drop`,

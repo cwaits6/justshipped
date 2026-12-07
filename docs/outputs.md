@@ -204,7 +204,7 @@ A selector is CSS (`input[name="name"]`, `button.primary`), or one of Playwright
      - click: text=New habit
    ```
 
-   It is read strictly: at most 4 KB, no YAML anchors or repeated keys, every step exactly as above, and anything wrong drops the whole block. A body with two blocks has none. A security, embargoed or excluded change's body is never read. Off by default, because anyone who can edit a pull request's description writes the steps the demo account runs: see [Security](security.md#recorded-demos).
+   It is read strictly: at most 4 KB, no YAML anchors or repeated keys, every step exactly as above, and anything wrong drops the whole block. A body with two blocks has none. A blank line ends the block unless the next step is indented, and a block inside another fenced block (an example in a `markdown` block) is not read. A security, embargoed or excluded change's body is never read. Off by default, because anyone who can edit a pull request's description writes the steps the demo account runs: see [Security](security.md#recorded-demos).
 2. A `demo: <flow id>` line in such a pull request body, naming one of the config's flows (`demo: new-habit`). Only the id is read; the steps are the config's.
 3. The grouping model, which is shown each flow's id and `description` and may name one for an item. An id the config does not have is dropped.
 

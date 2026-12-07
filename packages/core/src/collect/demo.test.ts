@@ -44,6 +44,29 @@ describe("demoBlock", () => {
     expect(demoBlock(body)).toEqual(STEPS);
   });
 
+  it("closes a fence on a longer run of its character, and never reads one inside another", () => {
+    const steps = "- goto: /habits\n- click: text=New habit";
+    expect(demoBlock(`\`\`\`demo\n${steps}\n\`\`\`\`\n`)).toEqual(STEPS.slice(0, 2));
+    // A shorter run, or one of the other character, does not close it.
+    expect(demoBlock(`\`\`\`\`demo\n${steps}\n\`\`\`\n~~~~\n`)).toBeUndefined();
+    // An example inside a longer fence is not a block, in either form.
+    const example = (inner: string) =>
+      demoBlock(`How to write one:\n\n\`\`\`\`markdown\n${inner}\n\`\`\`\`\n`);
+    expect(example(`\`\`\`demo\n${steps}\n\`\`\``)).toBeUndefined();
+    expect(example(`\`\`\`\ndemo:\n  - goto: /habits\n\`\`\``)).toBeUndefined();
+    expect(example("demo:\n  - goto: /habits")).toBeUndefined();
+  });
+
+  it("keeps the steps after a blank line when they are indented", () => {
+    expect(demoBlock("demo:\n  - goto: /habits\n\n  - click: text=New habit\n")).toEqual(
+      STEPS.slice(0, 2),
+    );
+    // An unindented line after a blank one is the body's own text, and ends the block.
+    expect(demoBlock("demo:\n  - goto: /habits\n\n- Fixes the habit list.\n")).toEqual(
+      STEPS.slice(0, 1),
+    );
+  });
+
   it("gives nothing for a body without a block, or with two", () => {
     expect(demoBlock(undefined)).toBeUndefined();
     expect(demoBlock("Adds a demo mode: try it.")).toBeUndefined();

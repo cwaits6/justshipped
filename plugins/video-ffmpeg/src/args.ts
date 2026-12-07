@@ -187,15 +187,16 @@ function frameFilter(req: VideoRequest, index: number, input: number): string {
   const count = Math.max(1, Math.round((frame.durationMs / 1000) * fps));
   if (isRecording(frame)) {
     // The recording from its start, at the clip's rate, held on its last picture to the frame's
-    // length and cut there, zooming toward the element the last step touched.
+    // length and cut there, zooming toward the element the last step touched. The zoom comes
+    // before the fit, as the focus is a point of the recording and not of a padded frame.
     const length = seconds(frame.durationMs);
     const parts = [
       "setpts=PTS-STARTPTS",
       `fps=${fps}`,
-      ...fit,
       `tpad=stop_mode=clone:stop_duration=${length}`,
       `trim=duration=${length}`,
       zoomFilter(count, DEMO_ZOOM_TO, frame.focus),
+      ...fit,
     ];
     if (frame.caption === undefined) {
       parts.push(`fps=${fps}`, "format=yuv420p");

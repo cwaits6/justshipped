@@ -39,20 +39,46 @@ export function isDemoPath(value: string): boolean {
 
 /**
  * Whether `value` is a selector a step may use: CSS, or the `css=`, `text=`, `role=` and
- * `data-testid=` engines, alone or chained with `>>`. Any other engine is refused.
+ * `data-testid=` engines, alone or chained with `>>`. Any other engine is refused. Each piece is
+ * read as the library reads it: a `>>` inside quotes is part of the piece, and a leading `*`
+ * (which marks the piece to capture) is set aside before its engine is checked.
  */
 export function isDemoSelector(value: string): boolean {
   if (value.trim() === "" || value.length > 200 || CONTROL.test(value)) return false;
-  for (const piece of value.split(">>")) {
-    const part = piece.trim();
+  for (const piece of chainOf(value)) {
+    const part = piece.trim().replace(/^\*\s*/, "");
     if (part === "") return false;
     const engine = /^([A-Za-z_][A-Za-z0-9_-]*)\s*=/.exec(part)?.[1];
     if (engine !== undefined && !SELECTOR_ENGINES.has(engine.toLowerCase())) return false;
-    // Engines written with a colon (`internal:text=...`), and XPath, which `/` or `..` starts.
+    // Engines written with a colon (`internal:text=...`), and XPath, which `/`, `(/` or `..`
+    // starts.
     if (/^(?:internal|javascript|xpath|_react|_vue)\s*[:=]/i.test(part)) return false;
-    if (part.startsWith("/") || part.startsWith("..")) return false;
+    if (/^\(*\//.test(part) || part.startsWith("..")) return false;
   }
   return true;
+}
+
+/**
+ * The pieces of a `>>` chain, split as the library splits them: never inside quotes or after a
+ * `\\`, and a quote left open runs to the end.
+ */
+function chainOf(value: string): string[] {
+  const pieces: string[] = [];
+  let start = 0;
+  let quote: string | undefined;
+  for (let index = 0; index < value.length; index++) {
+    const char = value[index];
+    if (char === "\\") index++;
+    else if (char === quote) quote = undefined;
+    else if (quote === undefined && (char === '"' || char === "'" || char === "`")) quote = char;
+    else if (quote === undefined && char === ">" && value[index + 1] === ">") {
+      pieces.push(value.slice(start, index));
+      index++;
+      start = index + 1;
+    }
+  }
+  pieces.push(value.slice(start));
+  return pieces;
 }
 
 const DemoPath = z.string().refine(isDemoPath, "must be a path that starts with one /");
