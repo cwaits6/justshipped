@@ -57,13 +57,12 @@ function pluginEntries(
   return found;
 }
 
-function at(doc: Plain, path: readonly string[]): unknown {
-  let node: unknown = doc;
-  for (const key of path) {
-    if (!isPlain(node) || !Object.hasOwn(node, key)) return undefined;
-    node = node[key];
-  }
-  return node;
+/** Read the value at `path`, following own keys only. Never writes. */
+function at(node: unknown, path: readonly string[]): unknown {
+  const [key, ...rest] = path;
+  if (key === undefined) return node;
+  if (!isPlain(node) || !Object.hasOwn(node, key)) return undefined;
+  return at(node[key], rest);
 }
 
 /** An image template that is compiled and run: anything path-shaped that is not a `.template.json` spec. */
