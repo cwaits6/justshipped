@@ -79,10 +79,24 @@ export const CollectedChange = z.object({
     .prefault({}),
 });
 
+/**
+ * Whether the change's diff went to the model (`model.send_diffs`) and how big it was. Never
+ * the diff itself.
+ */
+export const DiffRecord = z.object({
+  sent: z.boolean(),
+  /** Bytes of diff text sent, UTF-8; 0 when none was. */
+  bytes: z.number().int().nonnegative(),
+  /** Some of the diff was left out to stay within `model.diff_limits`. */
+  cut: z.boolean(),
+});
+
 export const Change = CollectedChange.extend({
   classification: Classification,
   itemId: z.string().optional(),
   folded: z.boolean(),
+  /** Recorded only when `model.send_diffs` is on and a model ran. */
+  diff: DiffRecord.optional(),
 });
 
 export const Item = z.object({
@@ -270,6 +284,7 @@ export const ReleaseBundle = z.object({
 export type Claim = z.infer<typeof Claim>;
 export type ReleaseBundle = z.infer<typeof ReleaseBundle>;
 export type Change = z.infer<typeof Change>;
+export type DiffRecord = z.infer<typeof DiffRecord>;
 export type CollectedChange = z.infer<typeof CollectedChange>;
 export type Impact = z.infer<typeof Impact>;
 export type Item = z.infer<typeof Item>;

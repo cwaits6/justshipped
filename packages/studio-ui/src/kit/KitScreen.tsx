@@ -36,6 +36,7 @@ import {
   STATUS_LABELS,
   teamPiecesOf,
 } from "./pieces.js";
+import { ReadinessList, useReadiness } from "./Readiness.js";
 import { ShareDialog } from "./ShareDialog.js";
 
 export function StatusChip({ status }: { status: PieceStatus }) {
@@ -105,6 +106,8 @@ export function KitScreen({
     reviewed.length > 0 &&
     (reviews.requireApproval || reviewed.some((piece) => piece.recorded || piece.comments.length));
   const numbers = useEngagement(version, announce);
+  // A roundup ships nothing of its own to check.
+  const findings = useReadiness(version, roundup === undefined, files);
   const byChannel = postsByChannel(numbers.engagement);
   const showNumbers =
     numbers.engagement !== undefined &&
@@ -250,6 +253,8 @@ export function KitScreen({
           </a>
         </section>
       )}
+
+      {findings !== undefined && <ReadinessList findings={findings} />}
 
       {showNumbers && numbers.engagement !== undefined && (
         <EngagementSummary
