@@ -36,7 +36,7 @@ export function groupOf(change: Change): Group {
 }
 
 function quoted(line: string | null | undefined): string | undefined {
-  const text = line?.trim().replace(/[.。]+$/, "");
+  const text = line === null || line === undefined ? undefined : trimFullStops(line.trim());
   return text ? `“${text}”` : undefined;
 }
 
@@ -156,4 +156,10 @@ export function plainTitle(change: Change, release: ReleaseBundle): string {
   if (item?.title.trim()) return item.title.trim();
   const cleaned = change.title.replace(PREFIX, "").trim() || change.title.trim();
   return cleaned.charAt(0).toUpperCase() + cleaned.slice(1);
+}
+
+function trimFullStops(text: string): string {
+  let end = text.length;
+  while (end > 0 && (text[end - 1] === "." || text[end - 1] === "。")) end--;
+  return text.slice(0, end);
 }

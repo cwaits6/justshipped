@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import { graphemeLength, oneLine, truncateGraphemes } from "./text";
+import { trimEndDotsAndSpace } from "./trim";
 
 export const SOCIAL_MAX_ITEMS = 3;
 
@@ -20,7 +21,7 @@ export function renderSocialFallback(input: SocialFallbackInput, limit: number):
   const lead = oneLine(`${input.app} ${input.version} is out`);
   const titles = [...input.items]
     .sort((a, b) => (b.importance ?? 0) - (a.importance ?? 0))
-    .map((item) => oneLine(item.title).replace(/[.\s]+$/, ""))
+    .map((item) => trimEndDotsAndSpace(oneLine(item.title)))
     .filter((title) => title !== "")
     .slice(0, SOCIAL_MAX_ITEMS);
   const site = input.site === undefined ? "" : oneLine(input.site);
