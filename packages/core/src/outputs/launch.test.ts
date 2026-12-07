@@ -115,6 +115,26 @@ describe("renderLaunchFallback", () => {
     );
   });
 
+  it("leaves out of the Hacker News parts an item using one of its banned words", () => {
+    const marketing = {
+      ...input,
+      items: [
+        { title: "Seamless sync", summary: "Across devices.", importance: 5 },
+        { title: "Streak reminders", summary: "An amazing nudge.", importance: 5 },
+        ...input.items,
+      ],
+    };
+    const rules = { bannedWords: [...LAUNCH_BANNED_WORDS["hacker-news"]], glossary: {} };
+    for (const { part } of LAUNCH_PARTS["hacker-news"]) {
+      const text = renderLaunchFallback("hacker-news", part, marketing);
+      expect(checkText(text, rules)).toEqual([]);
+    }
+    expect(renderLaunchFallback("hacker-news", "title", marketing)).toBe(
+      "Show HN: Pebble 2.4.0: Streak reminders",
+    );
+    expect(renderLaunchFallback("reddit", "title", marketing)).toBe("Pebble 2.4.0: Seamless sync");
+  });
+
   it("writes the Hacker News comment as plain paragraphs", () => {
     const text = renderLaunchFallback("hacker-news", "first-comment", input);
     expect(text).not.toMatch(/\*\*|^- |^#/m);

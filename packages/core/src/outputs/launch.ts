@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import type { ReleaseOutputs } from "@justshipped/sdk";
+import { checkText } from "../write/check";
 import { LAUNCH_LIMITS } from "./limits";
 import { renderSocialFallback } from "./social";
 import { graphemeLength, oneLine, truncateGraphemes } from "./text";
@@ -270,15 +271,31 @@ function siteOf(input: LaunchFallbackInput): string {
   return input.site === undefined ? "" : oneLine(input.site);
 }
 
+/** The items whose title and summary use none of the site's built-in banned words. */
+function withinToneRules(
+  channel: LaunchChannel,
+  items: LaunchFallbackInput["items"],
+): LaunchFallbackInput["items"] {
+  const bannedWords = [...LAUNCH_BANNED_WORDS[channel]];
+  if (bannedWords.length === 0) return items;
+  const rules = { bannedWords, glossary: {} };
+  return items.filter(
+    (item) =>
+      checkText(item.title, rules).length === 0 && checkText(item.summary, rules).length === 0,
+  );
+}
+
 /**
- * One part of the launch copy from the items, rules only: plain and factual, so it passes the
- * site's tone rules, within the part's limit.
+ * One part of the launch copy from the items, rules only: plain and factual, within the part's
+ * limit. An item using one of the site's built-in banned words is left out, so the text passes
+ * the site's tone rules without a model to rewrite it.
  */
 export function renderLaunchFallback(
   channel: LaunchChannel,
   part: LaunchPart,
-  input: LaunchFallbackInput,
+  fullInput: LaunchFallbackInput,
 ): string {
+  const input = { ...fullInput, items: withinToneRules(channel, fullInput.items) };
   const spec = LAUNCH_PARTS[channel].find((candidate) => candidate.part === part);
   const limit = spec?.limit ?? Number.POSITIVE_INFINITY;
   const items = topItems(input.items);
