@@ -29,7 +29,7 @@ describe("cleanRequester", () => {
   });
 
   it("trims, removes control characters, caps, and drops a leading @ on a handle", () => {
-    expect(cleanRequester({ name: "  Acme\u0000 Gyms‮\n", handle: "@@kim" })).toEqual({
+    expect(cleanRequester({ name: "  Acme\u0000 Gyms\u202e\n", handle: "@@kim" })).toEqual({
       name: "Acme Gyms",
       handle: "kim",
     });

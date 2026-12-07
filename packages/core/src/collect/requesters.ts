@@ -18,7 +18,7 @@ const EMAIL = z.email().max(320);
 
 // Control and format characters (C0, DEL, C1, zero-width and direction marks): never kept.
 // biome-ignore lint/suspicious/noControlCharactersInRegex: control characters are what is removed
-const CONTROL = /[\u0000-\u001f\u007f-\u009f​-‏‪-‮⁠-⁩﻿]/g;
+const CONTROL = /[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]/g;
 
 function cleanText(value: unknown, cap: number): string | undefined {
   if (typeof value !== "string") return undefined;
