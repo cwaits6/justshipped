@@ -43,6 +43,7 @@ const Compare = z.object({
   ),
 });
 const Committed = z.object({ commit: z.object({ sha: z.string().min(1) }) });
+const CommitAuthor = z.object({ author: User.nullish() });
 
 /** Gitea's default work-in-progress prefixes; older servers report drafts only this way. */
 const WIP = /^\s*(WIP:|\[WIP\])/i;
@@ -75,6 +76,11 @@ export function giteaAdapter(client: Client, repo: string): HostAdapter {
     async identity() {
       const user = await requestOptional(client, "GET", "/user", [401, 403, 404]);
       return user === undefined ? [] : [User.parse(user).login];
+    },
+
+    async authorOf(sha) {
+      const commit = await request(client, "GET", `${root}/git/commits/${encodeURIComponent(sha)}`);
+      return CommitAuthor.parse(commit).author?.login;
     },
 
     async branchHead(branch) {

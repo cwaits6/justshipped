@@ -125,6 +125,9 @@ export const pullRequestTarget = defineTargetPlugin({
 
     const existing = await host.branchHead(prepared.branch);
     let open: OpenPull[] | undefined;
+    let check: ((sha: string) => Promise<boolean>) | undefined;
+    // The account the host attributes the commit `check` accepted to.
+    let vouched: string[] | undefined;
     if (existing !== undefined) {
       const commits = await host.commitsSince(prepared.branch, existing, base);
       if (commits === undefined) {
@@ -141,22 +144,31 @@ export const pullRequestTarget = defineTargetPlugin({
         );
         return { links: [], ids: {} };
       }
-      // Checked before the commit, so a pull request a person marked ready, or one another
-      // account opened, does not get a new commit under review. When the host will not name the
-      // token's account, the author is checked after the commit, against the commit this run made.
+      // Checked before the branch moves, so a pull request a person marked ready, or one another
+      // account opened, does not get a new commit under review.
       open = await host.findOpen(prepared.branch, base);
-      if (open.length > 0) {
-        const eligible = open.some((candidate) =>
-          own.length === 0
-            ? candidate.draft && candidate.head === existing
-            : isOwnPull(candidate, own, [existing]),
-        );
-        if (!eligible) {
-          ctx.logger.warn(
-            `A pull request from ${prepared.branch} is already open that is not a draft this target opened, so neither it nor the branch was updated and no other was opened. Close it and run again.`,
-          );
+      const candidates = open;
+      if (candidates.length > 0 && own.length > 0) {
+        if (!candidates.some((candidate) => isOwnPull(candidate, own, [existing]))) {
+          ctx.logger.warn(notOwnWarning(prepared.branch));
           return { links: [], ids: {} };
         }
+      } else if (candidates.length > 0) {
+        // The host will not name the token's account. Only a commit this run makes is sure to be
+        // the token's (an older head may have been pushed by anyone who copied the trailer), so
+        // the account the host attributes it to stands in, checked before the branch moves. A
+        // host that moves the branch as it commits cannot be checked first, so nothing is sent.
+        const authorOf = host.authorOf?.bind(host);
+        if (authorOf === undefined || host.checksBeforeMoving !== true) {
+          ctx.logger.warn(unknownAccountWarning(prepared.branch));
+          return { links: [], ids: {} };
+        }
+        check = async (sha) => {
+          const author = await authorOf(sha);
+          const by = author === undefined ? [] : [author];
+          vouched = by;
+          return candidates.some((candidate) => isOwnPull(candidate, by, [existing]));
+        };
       }
     }
 
@@ -166,7 +178,12 @@ export const pullRequestTarget = defineTargetPlugin({
       existing,
       prepared.files,
       prepared.title,
+      check,
     );
+    if (result.stopped === true) {
+      ctx.logger.warn(notOwnWarning(prepared.branch));
+      return { links: [], ids: {} };
+    }
     if (!result.exists) {
       ctx.logger.info(
         `Nothing to commit: ${base} already has these files. No pull request opened.`,
@@ -184,25 +201,23 @@ export const pullRequestTarget = defineTargetPlugin({
     if (open.length === 0) {
       pull = await host.create(prepared.branch, base, prepared.title, prepared.body);
     } else {
-      let own = await who();
+      let own = vouched ?? (await who());
       if (
         own.length === 0 &&
+        existing === undefined &&
         result.committed &&
         result.head !== undefined &&
         host.authorOf !== undefined
       ) {
-        // The host will not name the token's account. Only a commit this run made is sure to be
-        // the token's, so the account the host attributes it to stands in; an older head may
-        // have been pushed by anyone who copied the trailer.
+        // The branch was just created with this run's commit alone, so the account the host
+        // attributes that commit to stands in for the token's.
         const author = await host.authorOf(result.head);
         own = author === undefined ? [] : [author];
       }
       const heads = [result.head, existing];
       const adopted = open.find((candidate) => isOwnPull(candidate, own, heads));
       if (adopted === undefined && own.length === 0) {
-        ctx.logger.warn(
-          `A pull request from ${prepared.branch} is already open, and the host does not say which account the token belongs to, so it was not updated and no other was opened. Update its description by hand, or close it and run again.`,
-        );
+        ctx.logger.warn(unknownAccountWarning(prepared.branch));
         return { links: [], ids: {} };
       }
       if (adopted === undefined) {
@@ -223,6 +238,14 @@ export const pullRequestTarget = defineTargetPlugin({
     };
   },
 });
+
+function notOwnWarning(branch: string): string {
+  return `A pull request from ${branch} is already open that is not a draft this target opened, so neither it nor the branch was updated and no other was opened. Close it and run again.`;
+}
+
+function unknownAccountWarning(branch: string): string {
+  return `A pull request from ${branch} is already open, and the host does not say which account the token belongs to, so neither it nor the branch was updated and no other was opened. Give the token permission to read its own user, or close the pull request, and run again.`;
+}
 
 async function prepare(handle: BundleHandle, settings: Settings): Promise<Prepared> {
   const apiUrl = (settings.api_url ?? HOSTS[settings.host].apiUrl)?.replace(/\/+$/, "");

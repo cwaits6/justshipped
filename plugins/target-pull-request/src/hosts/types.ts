@@ -37,6 +37,8 @@ export interface CommitResult {
   committed: boolean;
   /** The branch head after the step; undefined only when `exists` is false. */
   head: string | undefined;
+  /** True when `check` turned the new commit down, so the branch did not move. */
+  stopped?: boolean;
 }
 
 /** What the target needs from a host. Every method talks to the host's API only. */
@@ -49,6 +51,11 @@ export interface HostAdapter {
   identity(): Promise<string[]>;
   /** The login the host attributes the commit `sha` to, when it has to stand in for `identity`. */
   authorOf?(sha: string): Promise<string | undefined>;
+  /**
+   * True when `commit` makes the commit before it moves the branch and calls its `check` in
+   * between, so a commit can be attributed before anything on the branch changes.
+   */
+  readonly checksBeforeMoving?: boolean;
   /** The head commit of `branch`, or undefined when the branch is missing. */
   branchHead(branch: string): Promise<string | undefined>;
   /**
@@ -59,7 +66,9 @@ export interface HostAdapter {
   /**
    * Puts `files` on `branch` in one commit, creating the branch from `base` when `existing` (the
    * head `branchHead` gave) is undefined. Never forces: the caller has checked that every commit
-   * already on the branch is the target's own. Unchanged content makes no commit.
+   * already on the branch is the target's own. Unchanged content makes no commit. On a host with
+   * `checksBeforeMoving`, `check` is called with the new commit before the branch moves, and a
+   * false answer leaves the branch where it was (`stopped`); other hosts never call it.
    */
   commit(
     branch: string,
@@ -67,6 +76,7 @@ export interface HostAdapter {
     existing: string | undefined,
     files: readonly RepoFile[],
     message: string,
+    check?: (sha: string) => Promise<boolean>,
   ): Promise<CommitResult>;
   /**
    * Open pull or merge requests from `branch` into `base` whose head is in this repository. One

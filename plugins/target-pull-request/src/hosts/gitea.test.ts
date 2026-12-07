@@ -209,4 +209,68 @@ describe("Gitea", () => {
       expect(host.calls().filter((call) => WRITES.test(call))).toEqual([]);
     }
   });
+
+  it("sends nothing to a branch with an open pull request when the token cannot read its user", async () => {
+    const data = await fixture("gitea");
+    const host = rerun(data, {
+      [`GET ${USER}`]: {
+        status: 403,
+        body: { message: "token does not have at least one of required scope(s): [read:user]" },
+      },
+    });
+    const { ctx, logs } = testCtx(host.fetch, env);
+    const dir = await pebbleBundle({ "changelog.md": changed });
+
+    expect(await pullRequestTarget.publish(ctx, { dir }, settings)).toEqual({ links: [], ids: {} });
+    expect(host.calls().filter((call) => WRITES.test(call))).toEqual([]);
+    expect(host.calls().filter((call) => call.includes("/contents/"))).toEqual([]);
+    expect(logs.join("\n")).toMatch(/does not say which account the token belongs to/);
+  });
+
+  it("takes the account from the commit that created the branch when the token cannot read its user", async () => {
+    const data = await fixture("gitea");
+    // A pull request left open after its branch was deleted now shows the new commit as its head.
+    const reopened = {
+      ...(data.pull as object),
+      head: {
+        ref: "justshipped/1.4.0",
+        sha: "4444444444444444444444444444444444444444",
+        repo: { full_name: "example/pebble" },
+      },
+    };
+    const routes = (author: unknown) =>
+      recorder({
+        [`GET ${API}`]: { body: data.repo },
+        [`GET ${BRANCH}`]: { status: 404, body: data.missing },
+        [`GET ${USER}`]: {
+          status: 403,
+          body: { message: "token does not have at least one of required scope(s): [read:user]" },
+        },
+        [`GET ${file("changelog.md", "main")}`]: { status: 404, body: data.missing },
+        [`GET ${file("release.json", "main")}`]: { status: 404, body: data.missing },
+        [`POST ${API}/contents`]: { status: 201, body: data.commit },
+        [`GET ${pulls(1)}`]: { body: [reopened] },
+        [`GET ${pulls(2)}`]: { body: [] },
+        [`GET ${API}/git/commits/4444444444444444444444444444444444444444`]: { body: author },
+        [`PATCH ${API}/pulls/12`]: { status: 201, body: reopened },
+      });
+
+    const own = routes(data.commitAuthor);
+    await pullRequestTarget.publish(
+      testCtx(own.fetch, env).ctx,
+      { dir: await pebbleBundle() },
+      settings,
+    );
+    expect(own.sent("PATCH", `${API}/pulls/12`)).toHaveLength(1);
+
+    const theirs = routes({ ...(data.commitAuthor as object), author: { login: "someone-else" } });
+    const { ctx, logs } = testCtx(theirs.fetch, env);
+    expect(await pullRequestTarget.publish(ctx, { dir: await pebbleBundle() }, settings)).toEqual({
+      links: [],
+      ids: {},
+    });
+    expect(theirs.calls()).not.toContain(`PATCH ${API}/pulls/12`);
+    expect(theirs.calls()).not.toContain(`POST ${API}/pulls`);
+    expect(logs.join("\n")).toMatch(/not a draft this target opened/);
+  });
 });

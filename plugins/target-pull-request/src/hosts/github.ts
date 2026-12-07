@@ -86,7 +86,10 @@ export function githubAdapter(client: Client, repo: string): HostAdapter {
       }));
     },
 
-    async commit(branch, base, existing, files, message) {
+    // The commit is made with the git data API before any ref points at it.
+    checksBeforeMoving: true,
+
+    async commit(branch, base, existing, files, message, check) {
       const parent = existing ?? (await headOf(base));
       if (parent === undefined) throw new Error(`GitHub has no branch ${JSON.stringify(base)}`);
       const parentTree = Commit.parse(
@@ -121,6 +124,10 @@ export function githubAdapter(client: Client, repo: string): HostAdapter {
           parents: [parent],
         }),
       ).sha;
+      // Turned down, the commit stays unreferenced and the branch is untouched.
+      if (check !== undefined && !(await check(commit))) {
+        return { exists: existing !== undefined, committed: false, head: existing, stopped: true };
+      }
       if (existing === undefined) {
         await request(client, "POST", `${root}/git/refs`, {
           ref: `refs/heads/${branch}`,

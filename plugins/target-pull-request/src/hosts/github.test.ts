@@ -337,4 +337,28 @@ describe("GitHub", () => {
     ]);
     expect(logs.join("\n")).toMatch(/not a draft/);
   });
+
+  it("leaves the branch where it was when its own commit shows another account's pull request", async () => {
+    const data = await fixture("github");
+    const other = pull(data, { user: { login: "someone-else" } });
+    const host = rerun(data, {
+      [`GET ${USER}`]: { status: 403, body: { message: "Resource not accessible by integration" } },
+      [`GET ${API}/commits/4444444444444444444444444444444444444444`]: {
+        body: data.headCommitAuthor,
+      },
+      [`GET ${PULLS}`]: { body: [other] },
+    });
+    const { ctx, logs } = testCtx(host.fetch, env);
+
+    const result = await pullRequestTarget.publish(ctx, { dir: await changedBundle() }, settings);
+
+    expect(result).toEqual({ links: [], ids: {} });
+    // The commit is checked before any ref points at it, and then left unreferenced.
+    expect(host.calls()).toContain(`GET ${API}/commits/4444444444444444444444444444444444444444`);
+    expect(host.sent("PATCH", REF_UPDATE)).toEqual([]);
+    expect(host.calls()).not.toContain(`POST ${API}/git/refs`);
+    expect(host.calls()).not.toContain(`PATCH ${API}/pulls/12`);
+    expect(host.calls()).not.toContain(`POST ${API}/pulls`);
+    expect(logs.join("\n")).toMatch(/not a draft this target opened/);
+  });
 });

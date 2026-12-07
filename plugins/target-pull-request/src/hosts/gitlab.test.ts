@@ -194,4 +194,18 @@ describe("GitLab", () => {
       expect(host.calls().filter((call) => WRITES.test(call))).toEqual([]);
     }
   });
+
+  it("sends nothing to a branch with an open merge request when the token cannot read its user", async () => {
+    const data = await fixture("gitlab");
+    const host = rerun(data, {
+      [`GET ${USER}`]: { status: 403, body: { message: "403 Forbidden" } },
+    });
+    const { ctx, logs } = testCtx(host.fetch, env);
+    const dir = await pebbleBundle({ "changelog.md": changed });
+
+    expect(await pullRequestTarget.publish(ctx, { dir }, settings)).toEqual({ links: [], ids: {} });
+    expect(host.calls().filter((call) => WRITES.test(call))).toEqual([]);
+    expect(host.calls().filter((call) => call.includes("/repository/files/"))).toEqual([]);
+    expect(logs.join("\n")).toMatch(/does not say which account the token belongs to/);
+  });
 });
