@@ -263,7 +263,8 @@ describe("<justshipped-whats-new>", () => {
   it("stays hidden when the feed is not one", async () => {
     for (const next of [
       { schemaVersion: 2, entries: [] },
-      { schemaVersion: 3, entries: FEED.entries },
+      { schemaVersion: 0, entries: FEED.entries },
+      { schemaVersion: "2", entries: FEED.entries },
       { schemaVersion: 1, entries: [] },
       "x",
     ]) {
@@ -453,5 +454,11 @@ describe("each person's news", () => {
     feed = FEED;
     const { widget } = await mounted({ areas: ["streaks"], only: true });
     expect(widget.hidden).toBe(true);
+  });
+
+  it("still shows a later version's file, reading only the fields it knows", async () => {
+    feed = { ...AREAS_FEED, schemaVersion: 3 };
+    const { panel } = await mounted({ areas: ["streaks"], only: true });
+    expect(shown(panel)).toEqual([["Streak freeze"], ["Streak levels"]]);
   });
 });

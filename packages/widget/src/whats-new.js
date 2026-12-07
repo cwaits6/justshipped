@@ -78,13 +78,14 @@ a { color: inherit; text-decoration-color: var(--jsw-accent); }
   }
 
   /**
-   * The entries of a `whats-new.json` (version 1, before items had areas, or 2), or null when it
-   * is not one. With `areas`, each entry's items about them come first; with `only` too, the
+   * The entries of a `whats-new.json` (version 1, before items had areas, 2, or a later one: only
+   * the fields read here are used, so a later version that adds fields still shows), or null when
+   * it is not one. With `areas`, each entry's items about them come first; with `only` too, the
    * rest are left out, and so is an entry left with none.
    */
   function entriesOf(data, max, areas, only) {
     const version = data?.schemaVersion;
-    if ((version !== 1 && version !== 2) || !Array.isArray(data.entries)) return null;
+    if (!Number.isInteger(version) || version < 1 || !Array.isArray(data.entries)) return null;
     const wanted = new Set(areas);
     const mine = (item) => item.areas.some((id) => wanted.has(id));
     let entries = data.entries
