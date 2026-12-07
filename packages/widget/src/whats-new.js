@@ -5,6 +5,10 @@
 // It reads that one file, sent without cookies or a referrer, and nothing else. Its text is only
 // ever set as text, never parsed as HTML. The last version seen is kept in localStorage on this
 // device to show an unread dot; nothing is sent anywhere.
+// The host page may say which parts of the app this person uses, and the widget puts the news
+// about them first (or shows only that) on this device:
+//   WhatsNew.mount(el, { areas: ["streaks"], only: true })
+// or <justshipped-whats-new areas="streaks reminders" only>. The areas are not sent anywhere.
 (() => {
   const NAME = "justshipped-whats-new";
   if (typeof customElements === "undefined" || customElements.get(NAME)) return;
@@ -67,12 +71,24 @@ a { color: inherit; text-decoration-color: var(--jsw-accent); }
     return typeof value === "string" ? value : "";
   }
 
-  /** The entries of a `whats-new.json`, or null when it is not one. */
-  function entriesOf(data, max) {
-    if (data?.schemaVersion !== 1 || !Array.isArray(data.entries)) return null;
-    return data.entries
+  /** Area ids from a list or a string of them (`"streaks reminders"`). */
+  function listOf(value) {
+    const list = typeof value === "string" ? value.split(/[\s,]+/) : value;
+    return Array.isArray(list) ? list.filter((id) => typeof id === "string" && id !== "") : [];
+  }
+
+  /**
+   * The entries of a `whats-new.json` (version 1, before items had areas, or 2), or null when it
+   * is not one. With `areas`, each entry's items about them come first; with `only` too, the
+   * rest are left out, and so is an entry left with none.
+   */
+  function entriesOf(data, max, areas, only) {
+    const version = data?.schemaVersion;
+    if ((version !== 1 && version !== 2) || !Array.isArray(data.entries)) return null;
+    const wanted = new Set(areas);
+    const mine = (item) => item.areas.some((id) => wanted.has(id));
+    let entries = data.entries
       .filter((entry) => entry && typeof entry.version === "string" && entry.version !== "")
-      .slice(0, max)
       .map((entry) => ({
         version: entry.version,
         date: text(entry.date),
@@ -80,8 +96,23 @@ a { color: inherit; text-decoration-color: var(--jsw-accent); }
         url: typeof entry.url === "string" ? httpUrl(entry.url) : null,
         items: (Array.isArray(entry.items) ? entry.items : [])
           .filter((item) => item && typeof item.title === "string")
-          .map((item) => ({ title: item.title, summary: text(item.summary) })),
+          .map((item) => ({
+            title: item.title,
+            summary: text(item.summary),
+            areas: listOf(Array.isArray(item.areas) ? item.areas : []),
+          })),
       }));
+    if (wanted.size > 0) {
+      entries = entries.map((entry) => ({
+        ...entry,
+        items: [
+          ...entry.items.filter(mine),
+          ...(only ? [] : entry.items.filter((item) => !mine(item))),
+        ],
+      }));
+      if (only) entries = entries.filter((entry) => entry.items.length > 0);
+    }
+    return entries.slice(0, max);
   }
 
   function seen(key) {
@@ -101,6 +132,34 @@ a { color: inherit; text-decoration-color: var(--jsw-accent); }
   }
 
   class WhatsNew extends HTMLElement {
+    static get observedAttributes() {
+      return ["areas", "only"];
+    }
+
+    /** The areas this person uses, from `mount` or the `areas` attribute. */
+    get areas() {
+      return this.areaList ?? listOf(this.getAttribute("areas") || "");
+    }
+
+    set areas(value) {
+      this.areaList = value === undefined || value === null ? undefined : listOf(value);
+      this.render();
+    }
+
+    /** Whether to leave out the news about other areas. */
+    get only() {
+      return this.onlyMine ?? this.hasAttribute("only");
+    }
+
+    set only(value) {
+      this.onlyMine = value === undefined || value === null ? undefined : Boolean(value);
+      this.render();
+    }
+
+    attributeChangedCallback() {
+      this.render();
+    }
+
     connectedCallback() {
       document.addEventListener("click", this);
       if (this.shadowRoot) return;
@@ -189,16 +248,29 @@ a { color: inherit; text-decoration-color: var(--jsw-accent); }
       } catch {
         return;
       }
+      this.feedUrl = src;
+      this.feed = data;
+      this.render();
+    }
+
+    /** Shows the feed read last for the areas given now: no new request. */
+    render() {
+      if (!this.feed || !this.list) return;
       const max = Math.min(
         20,
         Math.max(1, Number.parseInt(this.getAttribute("max") || "3", 10) || 3),
       );
-      const entries = entriesOf(data, max);
-      if (!entries || entries.length === 0) return;
-      this.key = KEY + src;
+      const entries = entriesOf(this.feed, max, this.areas, this.only);
+      if (!entries || entries.length === 0) {
+        this.toggle(false);
+        this.hidden = true;
+        return;
+      }
+      this.key = KEY + this.feedUrl;
+      // The dot is for the newest release with news this person sees.
       this.latest = entries[0].version;
       this.list.replaceChildren(...entries.map((entry) => this.entry(entry)));
-      const all = httpUrl(this.getAttribute("href") || "./", src);
+      const all = httpUrl(this.getAttribute("href") || "./", this.feedUrl);
       if (all) this.all.setAttribute("href", all);
       else this.all.hidden = true;
       this.mark(seen(this.key) !== this.latest);
@@ -259,4 +331,34 @@ a { color: inherit; text-decoration-color: var(--jsw-accent); }
   }
 
   customElements.define(NAME, WhatsNew);
+
+  /**
+   * Shows the widget in `target` (or sets up `target` when it is the widget) with `options`:
+   * `src`, `label`, `allLabel`, `href` and `max` as the attributes, and `areas` (the ids of the
+   * parts of the app this person uses) and `only`. Everything stays on this device.
+   */
+  function mount(target, options) {
+    const given = options || {};
+    const own = target instanceof WhatsNew;
+    const node = own ? target : document.createElement(NAME);
+    if (!own) {
+      for (const [name, key] of [
+        ["src", "src"],
+        ["label", "label"],
+        ["all-label", "allLabel"],
+        ["href", "href"],
+        ["max", "max"],
+      ]) {
+        if (given[key] !== undefined && given[key] !== null)
+          node.setAttribute(name, String(given[key]));
+      }
+    }
+    if (given.areas !== undefined) node.areas = given.areas;
+    if (given.only !== undefined) node.only = given.only;
+    if (!own) target.append(node);
+    return node;
+  }
+
+  WhatsNew.mount = mount;
+  if (typeof window !== "undefined" && !("WhatsNew" in window)) window.WhatsNew = { mount };
 })();

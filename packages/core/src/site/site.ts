@@ -19,7 +19,7 @@ import { isInternalPath } from "../bundle/internal";
 import { bundleFolderName, safeJoin } from "../bundle/paths";
 import { loadConfig } from "../config";
 import { FEED_LENGTH } from "../generate/feed";
-import { renderAtom, renderWhatsNewJson } from "../outputs/feed";
+import { renderAtom, renderWhatsNewJson, whatsNewItem } from "../outputs/feed";
 import { oneLine } from "../outputs/text";
 import { ROUNDUPS_DIR } from "../roundup/manifest";
 import { hiddenSinceWritten, repeatsPrivateText, shownItems } from "../roundup/sources";
@@ -321,12 +321,14 @@ async function releaseFor(
   const view = inLanguage(bundle, lang.tag);
   if (view === undefined) return undefined;
   const items: PageItem[] = shownItems(bundle, config).flatMap((item) => {
+    // The pages do not show areas; `whats-new.json` carries them for the widget.
+    const areas = item.areas === undefined ? {} : { areas: item.areas };
     if (view.words === undefined)
-      return [{ title: item.title, summary: item.summary, kind: item.kind }];
+      return [{ title: item.title, summary: item.summary, kind: item.kind, ...areas }];
     const words = view.words.get(item.id);
     return words === undefined
       ? []
-      : [{ title: words.title, summary: words.summary, kind: item.kind }];
+      : [{ title: words.title, summary: words.summary, kind: item.kind, ...areas }];
   });
   const notes = await notesOf(dir, view.outputs.changelog.path, bundle, config, lang.tag, warn);
   const picture = await pictureOf(dir, view.outputs, bundle.version, warn);
@@ -418,7 +420,7 @@ function entryOf(release: PageRelease, lang: PageLanguage, url: string | undefin
     version: release.version,
     date: release.date,
     title: oneLine(`${release.app} ${release.version}`),
-    items: release.items.map(({ title, summary, kind }) => ({ title, summary, kind })),
+    items: release.items.map(whatsNewItem),
     ...(url === undefined
       ? {}
       : { url: `${url}${lang.prefix}releases/${encodeURIComponent(release.folder)}/` }),
