@@ -1,0 +1,46 @@
+{
+  "posts": [
+    {
+      "id": "post-draft-x",
+      "content": "Pebble 1.2.0 is out.",
+      "publishDate": "2026-12-01T09:00:00.000Z",
+      "releaseURL": null,
+      "state": "DRAFT",
+      "integration": { "id": "int-x", "providerIdentifier": "x", "name": "Pebble", "picture": null }
+    },
+    {
+      "id": "post-draft-li",
+      "content": "Pebble 1.2.0 is out, with reminders.",
+      "publishDate": "2026-12-01T09:00:00.000Z",
+      "releaseURL": null,
+      "state": "DRAFT",
+      "integration": {
+        "id": "int-li",
+        "providerIdentifier": "linkedin-page",
+        "name": "Pebble",
+        "picture": null
+      }
+    },
+    {
+      "id": "post-queued-x",
+      "content": "Pebble 1.2.0 is out.",
+      "publishDate": "2026-12-03T15:00:00.000Z",
+      "releaseURL": null,
+      "state": "QUEUE",
+      "integration": { "id": "int-x", "providerIdentifier": "x", "name": "Pebble", "picture": null }
+    },
+    {
+      "id": "post-published-li",
+      "content": "Pebble 1.2.0 is out, with reminders.",
+      "publishDate": "2026-12-01T15:00:00.000Z",
+      "releaseURL": "https://www.linkedin.com/feed/update/urn:li:share:7000000000000000001",
+      "state": "PUBLISHED",
+      "integration": {
+        "id": "int-li",
+        "providerIdentifier": "linkedin-page",
+        "name": "Pebble",
+        "picture": null
+      }
+    }
+  ]
+}
