@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 import { z } from "zod";
+import { withTrailer } from "./ownership";
 import {
   base64,
   type Client,
   encodePath,
   type HostAdapter,
+  type OpenPull,
   type PullRef,
   request,
   requestOptional,
@@ -15,7 +17,20 @@ const Repo = z.object({ default_branch: z.string().min(1) });
 const Ref = z.object({ object: z.object({ sha: z.string().min(1) }) });
 const Commit = z.object({ tree: z.object({ sha: z.string().min(1) }) });
 const Sha = z.object({ sha: z.string().min(1) });
-const Pull = z.object({ number: z.number().int().positive(), html_url: z.url() });
+const User = z.object({ login: z.string().min(1) });
+const Pull = z.object({
+  number: z.number().int().positive(),
+  html_url: z.url(),
+  draft: z.boolean().optional(),
+  user: User.nullish(),
+  head: z
+    .object({
+      sha: z.string().optional(),
+      repo: z.object({ full_name: z.string() }).nullish(),
+    })
+    .optional(),
+});
+const CommitAuthor = z.object({ author: User.nullish() });
 
 export function githubAdapter(client: Client, repo: string): HostAdapter {
   const { owner, name } = splitRepo(repo);
@@ -26,7 +41,7 @@ export function githubAdapter(client: Client, repo: string): HostAdapter {
   };
   const toRef = (data: unknown): PullRef => {
     const pull = Pull.parse(data);
-    return { id: String(pull.number), url: pull.html_url };
+    return { id: String(pull.number), url: pull.html_url, draft: pull.draft === true };
   };
 
   return {
@@ -34,8 +49,23 @@ export function githubAdapter(client: Client, repo: string): HostAdapter {
       return Repo.parse(await request(client, "GET", root)).default_branch;
     },
 
-    async commit(branch, base, files, message) {
-      const existing = await headOf(branch);
+    async identity() {
+      // An integration token, such as Actions' GITHUB_TOKEN, is refused this route.
+      const user = await requestOptional(client, "GET", "/user", [401, 403, 404]);
+      return user === undefined ? [] : [User.parse(user).login];
+    },
+
+    async authorOf(sha) {
+      const commit = await request(client, "GET", `${root}/commits/${encodeURIComponent(sha)}`);
+      return CommitAuthor.parse(commit).author?.login;
+    },
+
+    branchHead: headOf,
+
+    // The commit is made with the git data API before any ref points at it.
+    checksBeforeMoving: true,
+
+    async commit(branch, base, existing, files, message, check) {
       const parent = existing ?? (await headOf(base));
       if (parent === undefined) throw new Error(`GitHub has no branch ${JSON.stringify(base)}`);
       const parentTree = Commit.parse(
@@ -59,11 +89,21 @@ export function githubAdapter(client: Client, repo: string): HostAdapter {
         }),
       ).sha;
       // Trees are content-addressed: the same sha means every file already has this content.
-      if (tree === parentTree) return { exists: existing !== undefined, committed: false };
+      if (tree === parentTree) {
+        return { exists: existing !== undefined, committed: false, head: existing };
+      }
 
       const commit = Sha.parse(
-        await request(client, "POST", `${root}/git/commits`, { message, tree, parents: [parent] }),
+        await request(client, "POST", `${root}/git/commits`, {
+          message: withTrailer(message),
+          tree,
+          parents: [parent],
+        }),
       ).sha;
+      // Turned down, the commit stays unreferenced and the branch is untouched.
+      if (check !== undefined && !(await check(commit))) {
+        return { exists: existing !== undefined, committed: false, head: existing, stopped: true };
+      }
       if (existing === undefined) {
         await request(client, "POST", `${root}/git/refs`, {
           ref: `refs/heads/${branch}`,
@@ -75,15 +115,29 @@ export function githubAdapter(client: Client, repo: string): HostAdapter {
           force: false,
         });
       }
-      return { exists: true, committed: true };
+      return { exists: true, committed: true, head: commit };
     },
 
     async findOpen(branch, base) {
       const query = new URLSearchParams({ state: "open", head: `${owner}:${branch}`, base });
-      const pulls = z
-        .array(z.unknown())
-        .parse(await request(client, "GET", `${root}/pulls?${query}`));
-      return pulls[0] === undefined ? undefined : toRef(pulls[0]);
+      return z
+        .array(Pull)
+        .parse(await request(client, "GET", `${root}/pulls?${query}`))
+        .filter(
+          (pull) =>
+            // A head repository the host does not name (a deleted fork) is not this one.
+            pull.head?.repo?.full_name !== undefined &&
+            pull.head.repo.full_name.toLowerCase() === repo.toLowerCase(),
+        )
+        .map(
+          (pull): OpenPull => ({
+            id: String(pull.number),
+            url: pull.html_url,
+            draft: pull.draft === true,
+            author: pull.user?.login,
+            head: pull.head?.sha,
+          }),
+        );
     },
 
     async create(branch, base, title, body) {

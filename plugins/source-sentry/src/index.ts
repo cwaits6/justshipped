@@ -120,7 +120,7 @@ export function ticketRefs(
   }
   const hosts = linkHosts(settings);
   for (const match of text.matchAll(URL_SHAPED)) {
-    const raw = match[0].replace(/[.,;:!?]+$/, "");
+    const raw = trimTrailingPunctuation(match[0]);
     if (!URL.canParse(raw)) continue;
     const url = new URL(raw);
     if (url.username || url.password || url.port || !hosts.has(url.hostname)) continue;
@@ -325,3 +325,11 @@ export const sentrySource = defineSourcePlugin({
   ticketRefs,
   ticketKeys: (settings: SentrySourceSettings) => [...prefixesOf(settings)],
 });
+
+// A loop, not `/[.,;:!?]+$/`: that regex is retried from every character of a run that does not
+// reach the end, which is quadratic in the run's length.
+function trimTrailingPunctuation(text: string): string {
+  let end = text.length;
+  while (end > 0 && ".,;:!?".includes(text[end - 1] as string)) end--;
+  return text.slice(0, end);
+}

@@ -3,12 +3,16 @@
 The studio is a local web app for refining a bundle. It reads and writes the bundle folder with the same code as `justshipped generate`: there is no database, and the bundle stays on your computer. Two things send data out: writing a file again with a cloud model sends release information to that model (see [Security](security.md#what-is-sent-to-a-model)), and publishing sends the bundle to a target.
 
 ```sh
-justshipped studio          # http://127.0.0.1:4800
-justshipped studio --open   # also opens the browser
+justshipped studio          # prints http://127.0.0.1:4800/?token=...
+justshipped studio --open   # also opens the studio in the browser
 justshipped studio --port 4900 --config pebble.config.yaml
 ```
 
 Generate a bundle first (`justshipped generate`). Stop the studio with Ctrl+C.
+
+Open the studio with the link it prints. The link carries a token made fresh each time the studio starts; the studio trades it for a cookie that only your browser holds, then shows the clean address. A request without that token or the cookie gets 401 from the studio's API, even on `127.0.0.1`. One limit: the browser also sends the cookie to other servers on `127.0.0.1` that it visits, whatever their port, so a local server you open in the same browser while the studio runs could receive it. Treat the printed link like a password until you stop the studio. A restarted studio has a new token: open its new link.
+
+`--open` (and the MCP server's `studio` tool) does not put the token on the command line of the program that opens the browser, where another user on the computer could read it. It writes a small page into a new temporary folder only you can open, opens that page, which hands the token to the studio, and deletes it once used or when the studio stops.
 
 ## Screens
 
@@ -24,7 +28,9 @@ The studio opens on the newest release's **launch kit**. The rail on the left li
 
 **Settings** edits the config file. **What to make** comes first: each platform you post to (LinkedIn, Instagram, X, Bluesky, Mastodon, Threads, Facebook, Product Hunt, and any of your own from the config), the blog post, the newsletter, App Store and Google Play text, Slack and Discord messages, the site feed, and images, each on or off. A piece that is off is not made at all, here, on the command line or in CI, because they all read the same config. Then app, voice, brand, rules, and each configured plugin's settings, drawn from the plugin's own schema. Comments in the YAML file are kept. A setting ending in `_env` shows whether that environment variable is set, never its value.
 
-In Settings → Voice, **Your voice profile** shows the notes on how you write that Just Shipped follows each time it writes (`justshipped.voice.md`, see [Learning your voice](config.md#learning-your-voice)). **Learn from my edits** sends the words you changed in past releases, with what they replaced, to your AI model and nowhere else, and shows the suggested profile as changes to yours: lines marked + are new, lines marked − would go. **Save this profile** saves it, **Edit before saving** puts it in the box to change first, and **Not now** drops it. The profile is saved on its own with **Save profile**, never with the rest of the settings and never without you asking.
+Settings never adds or changes a setting that runs a command or loads code: `plugin: exec` sources and targets (their `command`, `env`, `timeout_ms`, `max_output_bytes` and `capabilities`), a source or target plugin that does not ship with Just Shipped, `outputs.video.plugin` and `outputs.video.settings` (where `ffmpeg_path` lives), the `outputs.images.backdrop` and `outputs.screenshots` plugins, `.tsx` and `.jsx` image templates, and a model `command` or `args`. Saving such a change is refused with a message naming the setting, and nothing is written. Change them by editing `justshipped.config.yaml` by hand, so only someone who can change the repository's files decides what runs on this computer. Everything else saves as usual, and an entry like this already in the file is kept, sent back unchanged, or removed. The template editor's **list it in your settings** works for `.template.json` templates, which are read as data and never run.
+
+In Settings → Voice, **Your voice profile** shows the notes on how you write that Just Shipped follows each time it writes (`justshipped.voice.md`, see [Learning your voice](config.md#learning-your-voice)). **Learn from my edits** sends the words you changed in past releases, with what they replaced, to your AI model and nowhere else, and shows the suggested profile as changes to yours: lines marked + are new, lines marked − would go. **Save this profile** saves it, **Edit before saving** puts it in the box to change first, and **Not now** drops it. The profile is saved on its own with **Save profile**, never with the rest of the settings and never without you asking. Settings never sets or changes `voice.profile`, the file **Save profile** writes to: change it by editing the config file by hand. **Save profile** writes only a `.md` file, never the config file, nothing under `.git` and nothing through a symlink, even when the config names such a path.
 
 In Settings → Brand, **Find my brand** looks through your project for your logo, colors and fonts (the same search as [`justshipped brand`](config.md#finding-the-brand-in-the-repository)). Each value found is shown with a sample and where it was found ("Found in public/manifest.json"), with **Use this** for one value and **Use all** for every one. Picking a value only fills the form: nothing is saved until you save settings. When no brand is set, the launch kit shows one quiet line under "Your kit" pointing to Settings → Brand, saying whether a brand was found in the project.
 
@@ -86,4 +92,26 @@ By default the studio listens on `127.0.0.1`, this computer only. To listen else
 STUDIO_PASSWORD=... justshipped studio --host 192.168.1.20
 ```
 
-The browser then asks for the password (any user name). Requests whose `Host` or `Origin` does not name the address the studio is bound to are refused, which is the guard against other web pages reaching it. For the same reason `--host 0.0.0.0` listens on every address but answers 403 to a browser on another computer, whose requests name the computer's real address: bind to that address instead. See [Security](security.md#the-studio).
+The browser then asks for the password (any user name); the printed link has no token in this mode. Requests whose `Host` or `Origin` does not name the address the studio is bound to are refused, which is the guard against other web pages reaching it. For the same reason `--host 0.0.0.0` listens on every address but answers 403 to a browser on another computer, whose requests name the computer's real address: bind to that address instead. See [Security](security.md#the-studio).
+
+**The studio speaks plain HTTP.** It has no TLS of its own, so in this mode the password, and everything the studio shows, crosses the network in the clear: anyone who can watch the traffic (shared or open Wi-Fi, another device on the network) can read the password and use your studio with it. The studio prints a warning when it starts this way. Use it only on a network you trust, or put a reverse proxy that ends TLS in front of it.
+
+### Behind a TLS proxy
+
+Keep the studio on `127.0.0.1` (or another address only the proxy can reach), set a password, and let a reverse proxy serve it over HTTPS under its own name. Tell the studio that name with `--allowed-host`, so the browser's `Host` and `Origin` for it are accepted:
+
+```sh
+STUDIO_PASSWORD=... justshipped studio --host 127.0.0.1 --allowed-host studio.pebble.example.com
+```
+
+Point the proxy at `http://127.0.0.1:4800` and open `https://studio.pebble.example.com`. A name with no port is accepted on any port (the proxy's 443); `--allowed-host name:8443` accepts that port only. Repeat the option for more names. On `127.0.0.1` with no password, the studio wants its session token instead: open the printed link with the proxy's address in place of `http://127.0.0.1:4800`.
+
+| Option | What it does |
+| --- | --- |
+| `--host <address>` | The address to listen on (default `127.0.0.1`). Any non-loopback address needs `STUDIO_PASSWORD`. |
+| `--port <n>` | The port (default `4800`; `0` picks a free one). |
+| `--allowed-host <name[:port]>` | Another name the studio is reached under, such as a TLS proxy's. Repeatable. |
+| `--open` | Opens the printed link in the browser (not when `CI=true`). |
+| `--config <path>` | The config file. |
+
+The studio cannot be shown inside another web page: every answer carries `X-Frame-Options: DENY` and `Content-Security-Policy: frame-ancestors 'none'`.

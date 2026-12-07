@@ -16,7 +16,7 @@ import {
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { z } from "zod";
 import { readBundle, writeBundle } from "../bundle";
-import { drawFrames, makeClips, parseClipSidecar, planClips } from "./video";
+import { drawFrames, frameSummary, makeClips, parseClipSidecar, planClips } from "./video";
 import { renderBundle } from "./visuals";
 
 const ctx: Ctx = {
@@ -425,5 +425,27 @@ describe("render again from the sidecars", () => {
     });
     expect(video.requests).toEqual([]);
     expect(existsSync(join(dir, "video/release-vertical.mp4"))).toBe(false);
+  });
+});
+
+describe("frameSummary", () => {
+  it("keeps a short summary whole", () => {
+    expect(frameSummary("  Travel without your habits pinging you at 3 a.m.  ")).toBe(
+      "Travel without your habits pinging you at 3 a.m.",
+    );
+  });
+
+  it("cuts a long summary at the end of its first sentence, never mid-word", () => {
+    const first = "Pebble now keeps your streak alive when you skip a single day, e.g. a busy one.";
+    const rest =
+      " Reminders move with you when you travel and arrive at the local time you picked. The home screen groups habits by morning, afternoon and evening.";
+    const shown = frameSummary(first + rest);
+    expect(shown).toBe(first);
+    expect(shown).not.toContain("…");
+  });
+
+  it("keeps a long summary with no sentence end whole, for the frame to size", () => {
+    const text = "Pebble remembers every habit you ever tracked ".repeat(6).trim();
+    expect(frameSummary(text)).toBe(text);
   });
 });

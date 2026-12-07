@@ -59,7 +59,7 @@ How the text should sound. Only used when a model writes.
 - `banned_words` must not appear in any output. Text that uses one is sent back to the model to rewrite.
 - `glossary` maps a preferred term to the alternatives that must not be used: `check-in: [log, entry]` means "say check-in, never log or entry".
 - `examples` are paths, relative to the repository and inside it, to past notes you like. They are shown to the model as the style to match, up to a total length cap.
-- `profile` is the path, relative to the repository and inside it, of your voice profile. Default: `justshipped.voice.md` beside the config file. See below.
+- `profile` is the path, relative to the repository and inside it, of your voice profile: a Markdown file ending in `.md`, outside `.git`, and not the config file. Default: `justshipped.voice.md` beside the config file. See below.
 - `languages` adds checks for each language after the first, by language tag: `languages.fr.banned_words` and `languages.fr.glossary` apply to the French text beside `banned_words` and `glossary` above (a `glossary` term set for the language wins). See [Languages](outputs.md#languages).
 
 ### Learning your voice
@@ -76,7 +76,7 @@ justshipped voice learn --since 1.4.0    # learn only from bundles made since 1.
 
 An edit's "before" text is kept in `release.json` beside the edit (`overrides[].generated`). An edit saved in the studio records the text it replaced at once. An edit made in any other editor (or kept from an older version of Just Shipped) records it the next time `generate` runs, as what the tool writes for that file in that run; until then it is skipped.
 
-The profile is checked each time it is read and before it is saved: at most 4 KB, no links, nothing shaped like a credential, and a path inside the repository through no symlink. A profile that fails is not used, with a warning.
+The profile is checked each time it is read and before it is saved: at most 4 KB, no links, nothing shaped like a credential, and a path inside the repository through no symlink. A profile that fails is not used, with a warning. It is saved only to a `.md` file that is not the config file and not under `.git`.
 
 ## `brand`
 
@@ -419,5 +419,5 @@ Comments and approvals for each piece, made in the studio and kept in the bundle
 | `review.share_on_branch` | boolean | `false` | |
 <!-- generated:review:end -->
 
-- `require_approval: true` makes `justshipped publish` and `justshipped ship` send approved pieces only. A target whose piece is not approved is skipped, and the run says which pieces it waits for; `publish --plan` shows the same. A scheduler sends the approved posts on the channels it maps, leaves out the rest, and is skipped when none of its own channels has an approved post. A folder, zip or webhook target is sent the bundle without the pieces not approved, and waits while the changelog is not approved. Off by default. Approvals are read from the bundle folder the run uses: in CI that is the bundle branch, so there it needs `share_on_branch`. A run that finds no `reviews.json` says so.
+- `require_approval: true` makes `justshipped publish` and `justshipped ship` send approved pieces only. A target whose piece is not approved is skipped, and the run says which pieces it waits for; `publish --plan` shows the same. A scheduler sends the approved posts on the channels it maps, leaves out the rest, and is skipped when none of its own channels has an approved post. A folder, zip, webhook, `exec` or third-party target is sent the bundle without the pieces not approved, and waits while the changelog is not approved; the run names the pieces it left out. Which pieces a target sends is known only for the built-in targets, so an `exec` target or plugin of your own is treated this way whatever id it has, even one like `devto` or `buffer`. A roundup's copy leaves out the same pieces from its `roundup.json`, edits included. Off by default. Approvals are read from the bundle folder the run uses: in CI that is the bundle branch, so there it needs `share_on_branch`. A run that finds no `reviews.json` says so.
 - `share_on_branch: true` puts `reviews.json` on the bundle branch with every push (**Push to release**, `preview`, `ship`), so the team reviews through the release PR and a CI run sees the approvals. The branch may be public: use a private repository for team comments. Off by default: reviews stay on the computer they were made on, and Just Shipped never pushes, stages or commits them (add `reviews.json` to `.gitignore` if the bundle folder is in your repository).

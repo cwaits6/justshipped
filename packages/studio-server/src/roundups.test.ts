@@ -143,7 +143,9 @@ describe("roundups in the studio", () => {
 
     const post = await studio.app.request(`${base}/files/post.md`);
     expect(post.status).toBe(200);
-    expect(post.headers.get("content-security-policy")).toBe("default-src 'none'; sandbox");
+    expect(post.headers.get("content-security-policy")).toBe(
+      "default-src 'none'; sandbox; frame-ancestors 'none'",
+    );
     expect(await post.text()).toBe(detail.files["post.md"]);
   });
 

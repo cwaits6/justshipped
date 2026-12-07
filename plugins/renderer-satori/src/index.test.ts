@@ -221,6 +221,37 @@ describe("default templates", () => {
     }
   }, 120_000);
 
+  it("keeps long clip text inside the frame, vertical and square", async () => {
+    const title =
+      "Streaks that forgive a missed day, reminders that follow your time zone, and a calmer home screen";
+    const summary = `${"Pebble keeps your streak alive when you skip a single day, and reminders move with you. ".repeat(4).trim()}`;
+    const long: Record<string, Record<string, string>> = {
+      "clip-title": { app: "Pebble", version: "v2.4.0", title },
+      "clip-item": { title, summary, position: "2 of 3", app: "Pebble" },
+      "clip-outro": { app: "Pebble", version: "v2.4.0", cta: title, site: "pebble.example.com" },
+    };
+    for (const [id, fields] of Object.entries(long)) {
+      for (const [width, height] of [
+        [1080, 1920],
+        [1080, 1080],
+      ] as const) {
+        const { regions } = await satoriRenderer.render(
+          ctxAt(repo),
+          { template: id, fields, width, height },
+          {},
+        );
+        expect(regions?.length, id).toBeGreaterThan(0);
+        for (const region of regions ?? []) {
+          const where = `${id} ${width}x${height} ${region.field}`;
+          expect(region.y, where).toBeGreaterThanOrEqual(0);
+          expect(region.y + region.height, where).toBeLessThanOrEqual(height);
+          expect(region.x, where).toBeGreaterThanOrEqual(0);
+          expect(region.x + region.width, where).toBeLessThanOrEqual(width);
+        }
+      }
+    }
+  }, 120_000);
+
   for (const id of Object.keys(FIELDS)) {
     it(`renders ${id} as a PNG of its own size`, async () => {
       const meta = defaultTemplates().find((template) => template.id === id);

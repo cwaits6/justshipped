@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import { CHAT_LIMITS } from "./limits";
 import { graphemeLength, oneLine, truncateGraphemes } from "./text";
+import { trimEndDotsAndSpace } from "./trim";
 
 /**
  * Announcement copy for Slack and Discord. Copy only: a person pastes it into a channel, and
@@ -20,7 +21,11 @@ export const CHAT_MAX_ITEMS = 5;
 /** Written after an `@` or `<` so a chat app reads the text as words, never as a mention. */
 const ZERO_WIDTH_SPACE = "\u200B";
 
-/** A bare `http(s)` URL: left exactly as it is, since a mark inside one would break the link. */
+/**
+ * A bare `http(s)` URL: left as it is apart from the mass mentions, since a mark inside one would
+ * break the link. It is wider than what Slack and Discord link, taking in `@`, `*`, `"` and the
+ * like, so markup or a mention glued to its end is part of the match.
+ */
 const BARE_URL = /https?:\/\/[^\s<>()|]+/g;
 
 /**
@@ -59,17 +64,25 @@ function mapBetween(
  */
 export function neutralizeMentions(text: string): string {
   return (
-    text
-      .replace(/@(?=(?:everyone|here|channel)(?![\p{L}\p{N}_]))/giu, `@${ZERO_WIDTH_SPACE}`)
+    neutralizeMassMentions(text)
       // An `@` after a letter, digit or `.+-_` is inside an address or a word: not a mention.
       .replace(/(^|[^\p{L}\p{N}_.+-])@(?=[\p{L}\p{N}_!&])/gu, `$1@${ZERO_WIDTH_SPACE}`)
       .replace(/<(?=[#!/@])/g, `<${ZERO_WIDTH_SPACE}`)
   );
 }
 
-/** Plain words: no mentions. A URL is left as it is, since a mark inside one would break it. */
+/** A zero-width space after the `@` of every `@everyone`, `@here` and `@channel`. */
+function neutralizeMassMentions(text: string): string {
+  return text.replace(/@(?=(?:everyone|here|channel)(?![\p{L}\p{N}_]))/giu, `@${ZERO_WIDTH_SPACE}`);
+}
+
+/**
+ * Plain words: no mentions. `@everyone`, `@here` and `@channel` are broken everywhere, URLs
+ * included, since a chat app may end the link before them; any other mention only outside a URL,
+ * since a mark inside one would break the link.
+ */
 function plainWords(text: string): string {
-  return mapBetween(text, BARE_URL, neutralizeMentions);
+  return mapBetween(neutralizeMassMentions(text), BARE_URL, neutralizeMentions);
 }
 
 /**
@@ -128,7 +141,7 @@ function topItems(items: ChatFallbackInput["items"]): { title: string; summary: 
   return [...items]
     .sort((a, b) => (b.importance ?? 0) - (a.importance ?? 0))
     .map((item) => ({
-      title: oneLine(item.title).replace(/[.\s]+$/, ""),
+      title: trimEndDotsAndSpace(oneLine(item.title)),
       summary: oneLine(item.summary),
     }))
     .filter((item) => item.title !== "")

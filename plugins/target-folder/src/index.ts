@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
-import { copyFile, mkdir, readdir, realpath } from "node:fs/promises";
+import { constants } from "node:fs";
+import { type FileHandle, lstat, mkdir, open, readdir, readFile, realpath } from "node:fs/promises";
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { readBundle } from "@justshipped/core";
 import { type BundleHandle, type Ctx, defineTargetPlugin } from "@justshipped/sdk";
@@ -54,7 +55,12 @@ export const folderTarget = defineTargetPlugin({
     for (const [index, file] of files.entries()) {
       const to = targets[index] as string;
       await mkdir(dirname(to), { recursive: true });
-      await copyFile(join(root, file), to);
+      try {
+        await writeNoFollow(to, await readFile(join(root, file)));
+      } catch (error) {
+        if (error instanceof DanglingLink) throw throughLink(settings.path, file);
+        throw error;
+      }
     }
     ctx.logger.info(`folder: copied ${files.length} file(s) to ${destination}`);
     return { links: [], ids: { path: destination } };
@@ -76,7 +82,15 @@ async function bundleRoots(handle: BundleHandle): Promise<string[]> {
  * copy would land in what is being copied.
  */
 async function confinedDestination(ctx: Ctx, handle: BundleHandle, path: string): Promise<string> {
-  const destination = await realDestination(resolve(ctx.cwd, path));
+  let destination: string;
+  try {
+    destination = await realDestination(resolve(ctx.cwd, path));
+  } catch (error) {
+    if (error instanceof DanglingLink) {
+      throw new Error(`Refusing to copy the bundle to ${path}: ${error.path} is a symlink`);
+    }
+    throw error;
+  }
   for (const bundle of await bundleRoots(handle)) {
     if (isInside(bundle, destination)) {
       throw new Error(`Refusing to copy the bundle to ${path}: it is inside the bundle`);
@@ -88,7 +102,7 @@ async function confinedDestination(ctx: Ctx, handle: BundleHandle, path: string)
 /**
  * Where each file lands, refused before any copy when one lands in the bundle (a destination
  * above the bundle can map a nested file onto a bundle file) or when the path to it passes
- * through a symlink already in the destination.
+ * through a symlink already in the destination, whether or not what it points at exists.
  */
 async function confinedTargets(
   bundles: readonly string[],
@@ -98,7 +112,13 @@ async function confinedTargets(
 ): Promise<string[]> {
   const targets = files.map((file) => join(destination, file));
   for (const [index, to] of targets.entries()) {
-    const real = await realDestination(to);
+    let real: string;
+    try {
+      real = await realDestination(to);
+    } catch (error) {
+      if (error instanceof DanglingLink) throw throughLink(path, files[index] as string);
+      throw error;
+    }
     if (bundles.some((bundle) => isInside(bundle, real))) {
       throw new Error(
         `Refusing to copy the bundle to ${path}: ${files[index]} would land inside the bundle`,
@@ -106,13 +126,15 @@ async function confinedTargets(
     }
     // The destination is already resolved, so any difference is a symlink under it: the
     // copy would replace a file somewhere else.
-    if (real !== to) {
-      throw new Error(
-        `Refusing to copy the bundle to ${path}: ${files[index]} would be written through a symlink`,
-      );
-    }
+    if (real !== to) throw throughLink(path, files[index] as string);
   }
   return targets;
+}
+
+function throughLink(path: string, file: string): Error {
+  return new Error(
+    `Refusing to copy the bundle to ${path}: ${file} would be written through a symlink`,
+  );
 }
 
 function isInside(folder: string, path: string): boolean {
@@ -120,15 +142,54 @@ function isInside(folder: string, path: string): boolean {
   return rel === "" || (rel !== ".." && !rel.startsWith(`..${sep}`) && !isAbsolute(rel));
 }
 
-/** Realpath of the deepest folder that exists, plus the part that does not exist yet. */
+/** A symlink on the way to a destination whose target does not exist. */
+class DanglingLink extends Error {
+  constructor(readonly path: string) {
+    super(`${path} is a symlink`);
+  }
+}
+
+/**
+ * Realpath of the deepest folder that exists, plus the part that does not exist yet. A
+ * dangling symlink on the way throws `DanglingLink`: realpath cannot resolve it, and a write
+ * through it would create the file it points at.
+ */
 async function realDestination(path: string): Promise<string> {
   try {
     return await realpath(path);
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+    try {
+      if ((await lstat(path)).isSymbolicLink()) throw new DanglingLink(path);
+    } catch (inner) {
+      if ((inner as NodeJS.ErrnoException).code !== "ENOENT") throw inner;
+    }
     const parent = dirname(path);
     if (parent === path) throw error;
     return join(await realDestination(parent), basename(path));
+  }
+}
+
+/**
+ * Writes `data` to `file` without following a symlink at that name, where the platform has
+ * `O_NOFOLLOW`: a link put there after the checks is refused rather than written through.
+ */
+async function writeNoFollow(file: string, data: Uint8Array): Promise<void> {
+  let handle: FileHandle;
+  try {
+    handle = await open(
+      file,
+      constants.O_WRONLY | constants.O_CREAT | constants.O_TRUNC | (constants.O_NOFOLLOW ?? 0),
+      0o666,
+    );
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ELOOP") throw new DanglingLink(file);
+    throw error;
+  }
+  try {
+    await handle.writeFile(data);
+  } finally {
+    await handle.close();
   }
 }
 

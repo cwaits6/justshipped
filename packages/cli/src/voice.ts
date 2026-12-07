@@ -161,7 +161,9 @@ export async function voiceCommand(
     }
     stderr += `${summary(result)}\n`;
     if (values.write) {
-      await writeVoiceProfile(env.cwd, result.path, result.proposal);
+      await writeVoiceProfile(env.cwd, result.path, result.proposal, {
+        configFile: loaded.file,
+      });
       stderr += `Saved to ${printable(result.path)}. Read it and change anything that does not sound like you.\n`;
     } else {
       stderr += `Nothing was saved. Run again with --write to save it to ${printable(result.path)}.\n`;

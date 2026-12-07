@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 import { createHash } from "node:crypto";
 import { z } from "zod";
+import { withTrailer } from "./ownership";
 import {
   base64,
   type Client,
   encodePath,
   type HostAdapter,
+  type OpenPull,
   type PullRef,
   request,
   requestOptional,
@@ -14,17 +16,28 @@ import {
 
 const Repo = z.object({ default_branch: z.string().min(1) });
 const Contents = z.object({ sha: z.string().min(1) });
+const User = z.object({ login: z.string().min(1) });
+const Branch = z.object({ commit: z.object({ id: z.string().min(1) }) });
 const Pull = z.object({
   number: z.number().int().positive(),
   html_url: z.url(),
+  title: z.string().optional(),
+  draft: z.boolean().optional(),
+  user: User.nullish(),
   head: z
     .object({
       ref: z.string(),
+      sha: z.string().optional(),
       repo: z.object({ full_name: z.string() }).nullish(),
     })
     .optional(),
   base: z.object({ ref: z.string() }).optional(),
 });
+const Committed = z.object({ commit: z.object({ sha: z.string().min(1) }) });
+const CommitAuthor = z.object({ author: User.nullish() });
+
+/** Gitea's default work-in-progress prefixes; older servers report drafts only this way. */
+const WIP = /^\s*(WIP:|\[WIP\])/i;
 
 /** A repository with more open pull requests than this is not searched further. */
 const MAX_PAGES = 20;
@@ -43,6 +56,7 @@ export function giteaAdapter(client: Client, repo: string): HostAdapter {
   const toRef = (pull: z.infer<typeof Pull>): PullRef => ({
     id: String(pull.number),
     url: pull.html_url,
+    draft: pull.draft === true || WIP.test(pull.title ?? ""),
   });
 
   return {
@@ -50,10 +64,23 @@ export function giteaAdapter(client: Client, repo: string): HostAdapter {
       return Repo.parse(await request(client, "GET", root)).default_branch;
     },
 
-    async commit(branch, base, files, message) {
-      const exists =
-        (await requestOptional(client, "GET", `${root}/branches/${encodePath(branch)}`)) !==
-        undefined;
+    async identity() {
+      const user = await requestOptional(client, "GET", "/user", [401, 403, 404]);
+      return user === undefined ? [] : [User.parse(user).login];
+    },
+
+    async authorOf(sha) {
+      const commit = await request(client, "GET", `${root}/git/commits/${encodeURIComponent(sha)}`);
+      return CommitAuthor.parse(commit).author?.login;
+    },
+
+    async branchHead(branch) {
+      const found = await requestOptional(client, "GET", `${root}/branches/${encodePath(branch)}`);
+      return found === undefined ? undefined : Branch.parse(found).commit.id;
+    },
+
+    async commit(branch, base, existing, files, message) {
+      const exists = existing !== undefined;
       const ref = encodeURIComponent(exists ? branch : base);
 
       const operations: Operation[] = [];
@@ -76,19 +103,22 @@ export function giteaAdapter(client: Client, repo: string): HostAdapter {
           sha,
         });
       }
-      if (operations.length === 0) return { exists, committed: false };
+      if (operations.length === 0) return { exists, committed: false, head: existing };
 
-      await request(client, "POST", `${root}/contents`, {
-        branch: exists ? branch : base,
-        ...(exists ? {} : { new_branch: branch }),
-        message,
-        files: operations,
-      });
-      return { exists: true, committed: true };
+      const committed = Committed.parse(
+        await request(client, "POST", `${root}/contents`, {
+          branch: exists ? branch : base,
+          ...(exists ? {} : { new_branch: branch }),
+          message: withTrailer(message),
+          files: operations,
+        }),
+      );
+      return { exists: true, committed: true, head: committed.commit.sha };
     },
 
     async findOpen(branch, base) {
       // The list cannot be filtered by head branch, so open pull requests are paged through.
+      const found: OpenPull[] = [];
       for (let page = 1; page <= MAX_PAGES; page++) {
         const pulls = z
           .array(Pull)
@@ -99,18 +129,18 @@ export function giteaAdapter(client: Client, repo: string): HostAdapter {
               `${root}/pulls?state=open&page=${page}&limit=${PAGE_SIZE}`,
             ),
           );
-        if (pulls.length === 0) return undefined;
-        const found = pulls.find(
-          (pull) =>
-            pull.head?.ref === branch &&
-            pull.base?.ref === base &&
-            // A fork can have a branch of the same name; that pull request is someone else's.
-            // Gitea answers with the repository's own casing, which the setting may not match.
-            (pull.head.repo?.full_name ?? repo).toLowerCase() === repo.toLowerCase(),
-        );
-        if (found !== undefined) return toRef(found);
+        if (pulls.length === 0) break;
+        for (const pull of pulls) {
+          if (pull.head?.ref !== branch || pull.base?.ref !== base) continue;
+          // A fork can have a branch of the same name, and a pull request whose head repository
+          // is gone names none; either is someone else's. Gitea answers with the repository's
+          // own casing, which the setting may not match.
+          const headRepo = pull.head.repo?.full_name;
+          if (headRepo === undefined || headRepo.toLowerCase() !== repo.toLowerCase()) continue;
+          found.push({ ...toRef(pull), author: pull.user?.login, head: pull.head.sha });
+        }
       }
-      return undefined;
+      return found;
     },
 
     async create(branch, base, title, body) {

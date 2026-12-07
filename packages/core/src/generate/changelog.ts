@@ -55,7 +55,7 @@ function fillTemplate(template: string, values: Readonly<Record<string, string>>
   const filled = template.replace(/\{\{\s*(\w+)\s*\}\}/g, (whole, name: string) =>
     Object.hasOwn(values, name) ? (values[name] as string) : whole,
   );
-  return `${filled.replace(/\s+$/, "")}\n`;
+  return `${filled.trimEnd()}\n`;
 }
 
 /**

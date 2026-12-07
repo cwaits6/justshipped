@@ -32,7 +32,7 @@ afterAll(async () => {
   await repo?.cleanup();
 });
 
-/** Starts `justshipped studio` on a free port and resolves with the URL it prints. */
+/** Starts `justshipped studio` on a free port and resolves with the link it prints, token and all. */
 function startStudio(): Promise<string> {
   const child = spawn(process.execPath, [CLI, "studio", "--port", "0"], {
     cwd: repo.dir,
@@ -43,7 +43,8 @@ function startStudio(): Promise<string> {
     let output = "";
     const read = (chunk: Buffer) => {
       output += chunk.toString("utf8");
-      const url = /http:\/\/127\.0\.0\.1:\d+\//.exec(output)?.[0];
+      // Output can arrive in pieces: wait for the whole token and what ends the link.
+      const url = /(http:\/\/127\.0\.0\.1:\d+\/\?token=[A-Za-z0-9_-]{43})(?=\s)/.exec(output)?.[1];
       if (url !== undefined) resolve(url);
     };
     child.stdout?.on("data", read);

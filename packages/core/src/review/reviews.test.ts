@@ -3,8 +3,9 @@ import { existsSync } from "node:fs";
 import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { ReleaseBundle } from "@justshipped/sdk";
+import { defineTargetPlugin, type ReleaseBundle } from "@justshipped/sdk";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { z } from "zod";
 import { readBundle, writeBundle } from "../bundle";
 import { withPublicBundle } from "../bundle/internal";
 import { zipBundle } from "../bundle/zip";
@@ -86,6 +87,29 @@ afterEach(async () => {
 });
 
 const pieces = () => reviewPieces(release.outputs, release.translations);
+
+const target = (id: string) =>
+  defineTargetPlugin({
+    id,
+    kind: "target",
+    version: "0.0.0",
+    capabilities: { drafts: true, approval: false, media: "none", channels: [] },
+    settings: z.unknown(),
+    async plan() {
+      return { summary: "", actions: [] };
+    },
+    async publish() {
+      return { links: [], ids: {} };
+    },
+  });
+/** Stand-ins for the host's own target plugins, by identity. */
+const firstParty = [
+  target("devto"),
+  target("github-release"),
+  target("typefully"),
+  target("buffer"),
+  target("webhook"),
+] as const;
 const stateOf = async (id: string) =>
   (await reviewStatus(dir, pieces())).find((piece) => piece.id === id);
 
@@ -267,19 +291,57 @@ describe("leaving reviews and unapproved pieces out of what a target is handed",
       now: NOW,
     });
     const gate = await reviewGate(dir, release.outputs, release.translations);
-    expect(gateSkip("devto", gate)).toBe("Not approved yet: Blog post.");
-    expect(gateSkip("github-release", gate)).toBe("Not approved yet: Changelog.");
+    const [devto, githubRelease, typefully, buffer, webhook] = firstParty;
+    expect(gateSkip(devto, firstParty, gate)).toBe("Not approved yet: Blog post.");
+    expect(gateSkip(githubRelease, firstParty, gate)).toBe("Not approved yet: Changelog.");
     // A scheduler runs while one social post is approved, and leaves out the others.
-    expect(gateSkip("typefully", gate)).toBeUndefined();
-    expect(gateNote("typefully", gate)).toBe("Left out, not approved yet: X post.");
+    expect(gateSkip(typefully, firstParty, gate)).toBeUndefined();
+    expect(gateNote(typefully, firstParty, gate)).toBe("Left out, not approved yet: X post.");
     // Any other target is skipped while the changelog waits.
-    expect(gateSkip("webhook", gate)).toBe("Not approved yet: Changelog.");
+    expect(gateSkip(webhook, firstParty, gate)).toBe("Not approved yet: Changelog.");
     expect(releaseWithout(release, []).outputs).toEqual(release.outputs);
     // A scheduler counts only the channels its settings map: an X-only one waits for the X post.
     const xOnly = { channels: { x: "x" } };
-    expect(gateSkip("typefully", gate, xOnly)).toBe("Not approved yet: X post.");
-    expect(gateSkip("buffer", gate, { channels: { linkedin: "li-1" } })).toBeUndefined();
-    expect(gateNote("buffer", gate, { channels: { linkedin: "li-1" } })).toBeUndefined();
+    expect(gateSkip(typefully, firstParty, gate, xOnly)).toBe("Not approved yet: X post.");
+    const liOnly = { channels: { linkedin: "li-1" } };
+    expect(gateSkip(buffer, firstParty, gate, liOnly)).toBeUndefined();
+    expect(gateNote(buffer, firstParty, gate, liOnly)).toBeUndefined();
+  });
+
+  it("gates a target that only takes a first-party id like any other target", async () => {
+    // The post is approved, so the first-party devto target would run.
+    await setReviewState(dir, pieces(), {
+      piece: "post",
+      state: "approved",
+      author: "Ana",
+      now: NOW,
+    });
+    const gate = await reviewGate(dir, release.outputs, release.translations);
+    expect(gateSkip(firstParty[0], firstParty, gate)).toBeUndefined();
+    for (const id of ["devto", "buffer", "typefully", "github-release"]) {
+      expect(gateSkip(target(id), firstParty, gate)).toBe("Not approved yet: Changelog.");
+    }
+    // A scheduler's id with no social posts in the bundle is still held back by the changelog.
+    const noSocial = await reviewGate(dir, { ...release.outputs, social: [] });
+    expect(gateSkip(target("buffer"), firstParty, noSocial)).toBe("Not approved yet: Changelog.");
+    // Not in the table, even when listed as first-party: the default rule.
+    const named = target("toString");
+    expect(gateSkip(named, [...firstParty, named], gate)).toBe("Not approved yet: Changelog.");
+  });
+
+  it("says every piece left out for a target that only takes a first-party id", async () => {
+    await setReviewState(dir, pieces(), {
+      piece: "changelog",
+      state: "approved",
+      author: "Ana",
+      now: NOW,
+    });
+    const gate = await reviewGate(dir, release.outputs, release.translations);
+    expect(gateNote(firstParty[0], firstParty, gate)).toBeUndefined();
+    expect(gateSkip(target("devto"), firstParty, gate)).toBeUndefined();
+    expect(gateNote(target("devto"), firstParty, gate)).toBe(
+      "Left out, not approved yet: X post, LinkedIn post, Blog post.",
+    );
   });
 });
 

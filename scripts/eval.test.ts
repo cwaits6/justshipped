@@ -9,7 +9,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { parse } from "yaml";
@@ -338,7 +338,9 @@ describe("CI", () => {
         join(".github", "workflows", f),
       ),
       ...readdirSync(join(root, "templates", "gitlab")).map((f) => join("templates", "gitlab", f)),
-      ...readdirSync(join(root, "action")).map((f) => join("action", f)),
+      ...readdirSync(join(root, "action"), { recursive: true, withFileTypes: true })
+        .filter((entry) => entry.isFile())
+        .map((entry) => relative(root, join(entry.parentPath, entry.name))),
       "action.yml",
       "Dockerfile",
       "package.json",

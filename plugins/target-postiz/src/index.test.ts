@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
+import { readFileSync } from "node:fs";
 import { mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -39,6 +40,11 @@ function json(body: unknown, init: ResponseInit = {}): Response {
   });
 }
 
+/** A recorded `GET /posts` answer, in the shape Postiz documents for listing posts. */
+const postsList: unknown = JSON.parse(
+  readFileSync(new URL("./__fixtures__/posts-list.json", import.meta.url), "utf8"),
+);
+
 const integrations = [
   { id: "int-x", name: "Pebble", identifier: "x", disabled: false },
   { id: "int-li", name: "Pebble", identifier: "linkedin-page", disabled: false },
@@ -48,6 +54,7 @@ const integrations = [
 const succeed: Responder = (request) => {
   const path = new URL(request.url).pathname;
   if (path.endsWith("/integrations")) return json(integrations);
+  if (request.method === "GET" && path.endsWith("/posts")) return json(postsList);
   if (path.endsWith("/upload")) {
     return json({ id: "media-1", path: "https://uploads.pebble.example.com/hero.png" });
   }
@@ -102,11 +109,13 @@ function drafts(requests: Recorded[]): DraftBody[] {
   return requests.filter((r) => route(r) === "POST /posts").map((r) => r.body as DraftBody);
 }
 
-/** Fails on any request that is not a lookup, an upload, or a draft save. */
+/** Fails on any request that is not a lookup, a status read, an upload, or a draft save. */
 function assertDraftOnly(requests: Recorded[], base = CLOUD): void {
   for (const request of requests) {
     expect(request.url.startsWith(`${base}/`)).toBe(true);
-    expect(["GET /integrations", "POST /upload", "POST /posts"]).toContain(route(request));
+    expect(["GET /integrations", "GET /posts", "POST /upload", "POST /posts"]).toContain(
+      route(request),
+    );
     expect(request.authorization).toBe(KEY);
   }
   const bodies = drafts(requests);
@@ -220,21 +229,85 @@ describe("postiz target", () => {
     expect(logs.join("\n")).not.toContain(KEY);
   });
 
-  it("sends only a draft update on a re-run and keeps the recorded ids", async () => {
+  it("reads the posts' states, then sends only a draft update, on a re-run", async () => {
     await writePebble();
     const { ctx, requests, target } = harness();
-    const existing = { x: "post-int-x", linkedin: "post-int-li" };
+    const existing = { x: "post-draft-x", linkedin: "post-draft-li" };
     const settings = target.settings.parse({ channels, existing });
     const result = await target.publish(ctx, { dir }, settings);
 
     assertDraftOnly(requests);
+    expect(requests.map(route)).toEqual([
+      "GET /integrations",
+      "GET /posts",
+      "POST /upload",
+      "POST /posts",
+    ]);
+    const list = new URL(requests[1]?.url as string);
+    expect([...list.searchParams]).toEqual([
+      ["startDate", "2025-12-01T09:00:00.000Z"],
+      ["endDate", "2027-12-01T09:00:00.000Z"],
+    ]);
     const bodies = drafts(requests);
     expect(bodies).toHaveLength(1);
     expect(bodies[0]?.posts.map((post) => post.value.map((value) => value.id))).toEqual([
-      ["post-int-x"],
-      ["post-int-li"],
+      ["post-draft-x"],
+      ["post-draft-li"],
     ]);
     expect(result.ids).toEqual(existing);
+  });
+
+  it("leaves a queued or published post alone, warns, and keeps its id", async () => {
+    await writePebble();
+    const { ctx, requests, logs, target } = harness();
+    const existing = { x: "post-queued-x", linkedin: "post-draft-li" };
+    const result = await target.publish(
+      ctx,
+      { dir },
+      target.settings.parse({ channels, existing }),
+    );
+
+    assertDraftOnly(requests);
+    const bodies = drafts(requests);
+    expect(bodies).toHaveLength(1);
+    expect(bodies[0]?.posts.map((post) => post.integration.id)).toEqual(["int-li"]);
+    expect(bodies[0]?.posts[0]?.value[0]?.id).toBe("post-draft-li");
+    expect(result.ids).toEqual(existing);
+    expect(logs.join("\n")).toContain("Postiz post post-queued-x for x is QUEUE, not a draft");
+  });
+
+  it("sends nothing when every recorded post is no longer a draft", async () => {
+    await writePebble();
+    const { ctx, requests, logs, target } = harness();
+    const existing = { x: "post-queued-x", linkedin: "post-published-li" };
+    const result = await target.publish(
+      ctx,
+      { dir },
+      target.settings.parse({ channels, existing }),
+    );
+
+    expect(requests.map(route)).toEqual(["GET /integrations", "GET /posts"]);
+    expect(result).toEqual({ links: [], ids: existing });
+    expect(logs.join("\n")).toContain("post-published-li for linkedin is PUBLISHED, not a draft");
+  });
+
+  it("creates a new draft, without the old id, for a post the list does not hold", async () => {
+    await writePebble();
+    const { ctx, requests, logs, target } = harness();
+    const existing = { x: "post-gone-x", linkedin: "post-draft-li" };
+    const result = await target.publish(
+      ctx,
+      { dir },
+      target.settings.parse({ channels, existing }),
+    );
+
+    assertDraftOnly(requests);
+    expect(drafts(requests)[0]?.posts.map((post) => post.value[0]?.id)).toEqual([
+      undefined,
+      "post-draft-li",
+    ]);
+    expect(result.ids).toEqual({ x: "post-int-x", linkedin: "post-draft-li" });
+    expect(logs.join("\n")).toContain("post-gone-x for x was not found");
   });
 
   it("uses the self-hosted path and merges provider settings", async () => {
@@ -313,13 +386,13 @@ describe("postiz target", () => {
   it("plans without touching the network", async () => {
     await writePebble();
     const { ctx, requests, target } = harness();
-    const settings = target.settings.parse({ channels, existing: { x: "post-int-x" } });
+    const settings = target.settings.parse({ channels, existing: { x: "post-draft-x" } });
     const plan = await target.plan(ctx, { dir }, settings);
 
     expect(requests).toHaveLength(0);
     expect(plan.summary).toBe("2 Postiz draft(s), nothing published");
     expect(plan.actions).toEqual([
-      "Update Postiz draft post-int-x for x",
+      "Update Postiz draft post-draft-x for x, unless it is no longer a draft",
       "Create a Postiz draft for linkedin",
       "Skip bluesky: no Postiz integration id in settings",
     ]);

@@ -19,8 +19,11 @@ export {
   VOICE_PROFILE_CAP,
   VOICE_PROFILE_FILE,
   VoiceProfileError,
+  voiceProfileFileProblem,
   voiceProfilePath,
+  voiceProfilePathProblem,
   voiceProfileProblem,
+  type WriteVoiceProfileOptions,
   writeVoiceProfile,
 } from "./profile";
 export { type ProposeVoiceInput, proposeVoiceProfile, type VoiceProposal } from "./propose";

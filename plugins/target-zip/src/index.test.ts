@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import {
+  lstat,
   mkdir,
   mkdtemp,
   readdir,
@@ -126,5 +127,24 @@ describe("zip target", () => {
     await expect(zipTarget.plan(ctx(), { dir }, settings("dist"))).rejects.toThrow("symlink");
     await expect(zipTarget.publish(ctx(), { dir }, settings("dist"))).rejects.toThrow("symlink");
     expect(await readFile(join(root, "notes.txt"), "utf8")).toBe("mine\n");
+  });
+
+  it("refuses a dangling symlink at the zip's name and leaves its target absent", async () => {
+    await write(pebble);
+    await mkdir(join(root, "dist"));
+    await symlink(join(root, "planted.zip"), join(root, "dist", "Pebble-1.4.0-bundle.zip"));
+    await expect(zipTarget.plan(ctx(), { dir }, settings("dist"))).rejects.toThrow("symlink");
+    await expect(zipTarget.publish(ctx(), { dir }, settings("dist"))).rejects.toThrow("symlink");
+    await expect(lstat(join(root, "planted.zip"))).rejects.toThrow();
+  });
+
+  it("refuses a dangling symlink as the zip's folder and leaves its target absent", async () => {
+    await write(pebble);
+    await symlink(join(root, "planted"), join(root, "dist"));
+    await expect(zipTarget.plan(ctx(), { dir }, settings("dist"))).rejects.toThrow("symlink");
+    await expect(zipTarget.publish(ctx(), { dir }, settings("dist/zips"))).rejects.toThrow(
+      "symlink",
+    );
+    await expect(lstat(join(root, "planted"))).rejects.toThrow();
   });
 });

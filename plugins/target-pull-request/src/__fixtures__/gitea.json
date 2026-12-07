@@ -1,25 +1,80 @@
 {
-  "repo": { "full_name": "example/pebble", "default_branch": "main" },
+  "repo": {
+    "full_name": "example/pebble",
+    "default_branch": "main"
+  },
   "branch": {
     "name": "justshipped/1.4.0",
-    "commit": { "id": "3333333333333333333333333333333333333333" }
+    "commit": {
+      "id": "3333333333333333333333333333333333333333",
+      "message": "docs: release notes for Pebble 1.4.0\n\nJustshipped-Target: pull-request"
+    }
   },
-  "missing": { "message": "The target couldn't be found." },
-  "commit": { "commit": { "sha": "3333333333333333333333333333333333333333" } },
+  "missing": {
+    "message": "The target couldn't be found."
+  },
+  "commit": {
+    "commit": {
+      "sha": "4444444444444444444444444444444444444444"
+    }
+  },
   "pull": {
     "number": 12,
     "state": "open",
     "title": "WIP: docs: release notes for Pebble 1.4.0",
     "html_url": "https://git.pebble.example.com/example/pebble/pulls/12",
-    "head": { "ref": "justshipped/1.4.0", "repo": { "full_name": "example/pebble" } },
-    "base": { "ref": "main" }
+    "head": {
+      "ref": "justshipped/1.4.0",
+      "sha": "3333333333333333333333333333333333333333",
+      "repo": {
+        "full_name": "example/pebble"
+      }
+    },
+    "base": {
+      "ref": "main"
+    },
+    "user": {
+      "login": "pebble-bot"
+    }
   },
   "otherPull": {
     "number": 9,
     "state": "open",
     "title": "Fix streak count",
     "html_url": "https://git.pebble.example.com/example/pebble/pulls/9",
-    "head": { "ref": "fix/streaks", "repo": { "full_name": "example/pebble" } },
-    "base": { "ref": "main" }
+    "head": {
+      "ref": "fix/streaks",
+      "repo": {
+        "full_name": "example/pebble"
+      }
+    },
+    "base": {
+      "ref": "main"
+    },
+    "user": {
+      "login": "someone-else"
+    }
+  },
+  "user": {
+    "login": "pebble-bot",
+    "email": "pebble-bot@pebble.example.com"
+  },
+  "commitAuthor": {
+    "url": "https://git.pebble.example.com/api/v1/repos/example/pebble/git/commits/4444444444444444444444444444444444444444",
+    "sha": "4444444444444444444444444444444444444444",
+    "commit": {
+      "message": "docs: release notes for Pebble 1.4.0\n\nJustshipped-Target: pull-request\n"
+    },
+    "author": {
+      "id": 7,
+      "login": "pebble-bot"
+    }
+  },
+  "pushedBranch": {
+    "name": "justshipped/1.4.0",
+    "commit": {
+      "id": "5555555555555555555555555555555555555555",
+      "message": "Update build script"
+    }
   }
 }

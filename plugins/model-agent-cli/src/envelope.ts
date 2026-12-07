@@ -10,7 +10,9 @@ export interface Envelope {
 
 /**
  * Reads the CLI's JSON output. Depending on the user's CLI settings it is either one result
- * object or an array of events whose last `result` event carries the reply.
+ * object or an array of events whose last `result` event carries the reply. A run that used or
+ * tried to use a tool is refused, even though the CLI is started with its tools off: the user's
+ * own CLI settings still load, and the prompt carries untrusted collected text.
  */
 export function parseEnvelope(stdout: string): Envelope {
   let parsed: unknown;
@@ -23,6 +25,7 @@ export function parseEnvelope(stdout: string): Envelope {
   if (!isRecord(result)) {
     throw new Error("The CLI output had no result");
   }
+  refuseToolUse(parsed, result);
   if (result.is_error === true) {
     const subtype = typeof result.subtype === "string" ? result.subtype : "unknown";
     const detail = typeof result.result === "string" ? `: ${excerpt(result.result)}` : "";
@@ -33,6 +36,64 @@ export function parseEnvelope(stdout: string): Envelope {
     throw new Error(`The CLI output had no reply text${subtype}`);
   }
   return { text: result.result, usage: readUsage(result.usage) };
+}
+
+/**
+ * A content block is a tool call or a tool's result when its type ends in `tool_use` or
+ * `tool_result`: `tool_use`, `server_tool_use`, `mcp_tool_use`, `web_fetch_tool_result`, and any
+ * kind a newer CLI adds.
+ */
+function isToolBlockType(type: string): boolean {
+  return type.endsWith("tool_use") || type.endsWith("tool_result");
+}
+
+/**
+ * A reply with no tool calls takes one turn. The result must say how many turns it took, as a
+ * number: one that does not is refused, since a run that used a tool could not be told apart.
+ */
+function refuseToolUse(parsed: unknown, result: Record<string, unknown>): void {
+  if (Array.isArray(parsed)) {
+    for (const event of parsed) {
+      const block = toolBlock(event);
+      if (block !== undefined) {
+        throw new Error(`Claude Code used a tool (${block}), which this run does not allow`);
+      }
+    }
+  }
+  const denials = result.permission_denials;
+  if (Array.isArray(denials) && denials.length > 0) {
+    const first = denials[0];
+    const name =
+      isRecord(first) && typeof first.tool_name === "string" ? excerpt(first.tool_name) : "unknown";
+    throw new Error(`Claude Code tried to use a tool (${name}), which this run does not allow`);
+  }
+  const turns = result.num_turns;
+  if (typeof turns !== "number" || !Number.isFinite(turns)) {
+    // A run the CLI reports as failed is refused below, with the CLI's own reason.
+    if (result.is_error === true) return;
+    throw new Error(
+      "The CLI output did not say how many turns the run took, so it cannot be checked for tool use",
+    );
+  }
+  if (turns > 1) {
+    throw new Error(
+      `Claude Code took ${turns} turns, which means it used a tool; this run does not allow tools`,
+    );
+  }
+}
+
+/** Names the first tool block in an event's message content, if there is one. */
+function toolBlock(event: unknown): string | undefined {
+  if (!isRecord(event) || !isRecord(event.message)) return undefined;
+  const content = event.message.content;
+  if (!Array.isArray(content)) return undefined;
+  for (const block of content) {
+    if (!isRecord(block) || typeof block.type !== "string" || !isToolBlockType(block.type)) {
+      continue;
+    }
+    return typeof block.name === "string" ? excerpt(block.name) : block.type;
+  }
+  return undefined;
 }
 
 function readUsage(usage: unknown): Usage {

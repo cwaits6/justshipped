@@ -96,6 +96,18 @@ const at = (value: unknown, ...path: string[]): unknown =>
     value,
   );
 
+function isBufferStatusRead(sent: Sent): boolean {
+  const input = at(sent.body, "variables", "input");
+  return (
+    /^query \w+\(\$input: PostInput!\) \{\s*post\(input: \$input\) \{\s*id\s+status\s*\}\s*\}$/.test(
+      String(at(sent.body, "query")),
+    ) && Object.keys((input as object) ?? {}).join() === "id"
+  );
+}
+
+/** The post ids the recorded Postiz service has handed out. */
+const postizMade = new Set<string>();
+
 const SERVICES: Record<string, Service> = {
   buffer: {
     allowed: [
@@ -116,12 +128,18 @@ const SERVICES: Record<string, Service> = {
     keyEnv: "BUFFER_API_KEY",
     origin: "https://api.buffer.com",
     writes: [/^POST \/$/],
+    // A re-run's status read is a POST too: one `post` query for `id status`, by id only.
     isDraft: (sent) =>
-      at(sent.body, "variables", "input", "saveToDraft") === true &&
-      /^mutation \w+\(\$input: \w+!\) \{\s*(createPost|editPost)\(input: \$input\)/.test(
-        String(at(sent.body, "query")),
-      ),
+      isBufferStatusRead(sent) ||
+      (at(sent.body, "variables", "input", "saveToDraft") === true &&
+        /^mutation \w+\(\$input: \w+!\) \{\s*(createPost|editPost)\(input: \$input\)/.test(
+          String(at(sent.body, "query")),
+        )),
     respond(sent, next) {
+      if (isBufferStatusRead(sent)) {
+        const id = at(sent.body, "variables", "input", "id");
+        return { data: { post: { id, status: "draft" } } };
+      }
       const field = String(at(sent.body, "query")).includes("editPost") ? "editPost" : "createPost";
       const id = at(sent.body, "variables", "input", "id") ?? `b${next()}`;
       return { data: { [field]: { __typename: "PostActionSuccess", post: { id } } } };
@@ -163,14 +181,19 @@ const SERVICES: Record<string, Service> = {
     writes: [/^POST \/public\/v1\/posts$/],
     isDraft: (sent) => at(sent.body, "type") === "draft",
     respond(sent, next) {
+      // A re-run's status read: every post this service made is still a draft.
+      if (sent.method === "GET" && sent.url.pathname.endsWith("/posts")) {
+        return { posts: [...postizMade].map((id) => ({ id, state: "DRAFT" })) };
+      }
       if (sent.method === "GET") {
         return CHANNELS.map((channel) => ({ id: `int-${channel}`, identifier: channel }));
       }
       const posts = at(sent.body, "posts") as { integration: { id: string }; value: object[] }[];
-      return posts.map((post) => ({
-        postId: at(post.value[0], "id") ?? `z${next()}`,
-        integration: post.integration.id,
-      }));
+      return posts.map((post) => {
+        const postId = String(at(post.value[0], "id") ?? `z${next()}`);
+        postizMade.add(postId);
+        return { postId, integration: post.integration.id };
+      });
     },
   },
   publer: {

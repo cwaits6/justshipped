@@ -89,13 +89,24 @@ function draftBody(fields: {
   featuredMedia?: number | undefined;
 }) {
   return {
-    title: fields.title,
-    content: fields.html,
+    // A theme or block may run shortcodes in the title too, so its brackets are references too.
+    title: neutralizeShortcodes(fields.title),
+    content: neutralizeShortcodes(fields.html),
     status: "draft" as const,
     ...(fields.tags === undefined ? {} : { tags: [...fields.tags] }),
     ...(fields.categories === undefined ? {} : { categories: [...fields.categories] }),
     ...(fields.featuredMedia === undefined ? {} : { featured_media: fields.featuredMedia }),
   };
+}
+
+/**
+ * The post's HTML with every `[` and `]` written as a character reference. WordPress runs
+ * shortcodes in post content when it shows a post, and the post is model output that read
+ * untrusted text, so text shaped like a shortcode must show as written and never run. A
+ * reference also reads back as the bracket inside an attribute value such as `href`.
+ */
+export function neutralizeShortcodes(html: string): string {
+  return html.replace(/\[/g, "&#91;").replace(/\]/g, "&#93;");
 }
 
 /**

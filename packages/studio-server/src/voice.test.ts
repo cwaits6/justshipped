@@ -104,6 +104,42 @@ describe("voice profile routes", () => {
     );
   });
 
+  it.each([
+    ["the config file", "justshipped.config.yaml"],
+    ["a file that is not Markdown", "notes/voice.txt"],
+    ["a file under .git", ".git/voice.md"],
+  ])("refuses to save over %s that the config names by hand", async (_kind, profile) => {
+    studio = await testStudio({
+      configPath: "justshipped.config.yaml",
+      configInput: { voice: { profile } },
+    });
+    const config = "app:\n  name: Pebble\n";
+    await writeFile(join(studio.cwd, "justshipped.config.yaml"), config);
+    const response = await studio.app.request(
+      "/api/voice",
+      json("PUT", { text: "- Warm and plain." }),
+    );
+    expect(response.status).toBe(400);
+    expect(((await response.json()) as { error: string }).error).toContain("was not saved");
+    expect(await readFile(join(studio.cwd, "justshipped.config.yaml"), "utf8")).toBe(config);
+    expect(existsSync(join(studio.cwd, profile))).toBe(profile === "justshipped.config.yaml");
+  });
+
+  it("saves to a Markdown file the config names by hand", async () => {
+    studio = await testStudio({
+      configPath: "justshipped.config.yaml",
+      configInput: { voice: { profile: "notes/voice.md" } },
+    });
+    const saved = await studio.app.request(
+      "/api/voice",
+      json("PUT", { text: "- Warm and plain." }),
+    );
+    expect(saved.status).toBe(200);
+    expect(await readFile(join(studio.cwd, "notes", "voice.md"), "utf8")).toBe(
+      "- Warm and plain.\n",
+    );
+  });
+
   it("uses the profile when rewriting one output", async () => {
     const model = fakeModel((req) =>
       req.schema ? { object: { items: [] } } : { text: "Pebble 1.1.0: your week, summed up." },

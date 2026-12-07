@@ -193,6 +193,31 @@ function slotsFor(input: PlanClipsInput): Slot[] {
   return slots;
 }
 
+/** A summary longer than this shows only its first sentence on a clip frame. */
+const FRAME_SUMMARY_MAX = 200;
+/**
+ * A first sentence shorter than this runs on to the next sentence's end. A stop followed by a
+ * lowercase word ("e.g. a busy one") is not a sentence's end.
+ */
+const MIN_SENTENCE = 40;
+
+/**
+ * The summary a clip frame shows: a long one is cut to its first sentence, ending on the
+ * sentence's own stop and never mid-word or with an ellipsis. With no sentence end to cut at,
+ * the whole summary is kept and the frame sizes it to fit.
+ */
+export function frameSummary(summary: string): string {
+  const text = summary.trim();
+  if (text.length <= FRAME_SUMMARY_MAX) return text;
+  for (const end of text.matchAll(
+    /[.!?]["'\u201d\u2019)]?(?=\s+[^\p{Ll}]|\s*$)|[\u3002\uff01\uff1f]/gu,
+  )) {
+    const stop = (end.index ?? 0) + end[0].length;
+    if (stop >= MIN_SENTENCE) return stop >= text.length ? text : text.slice(0, stop);
+  }
+  return text;
+}
+
 /** The text the frame templates draw. Item text only ever goes into a job's fields. */
 function jobFor(
   slot: Slot,
@@ -218,7 +243,7 @@ function jobFor(
         template: "clip-item",
         fields: {
           title: slot.item?.title ?? "",
-          summary: slot.item?.summary ?? "",
+          summary: frameSummary(slot.item?.summary ?? ""),
           position: count > 1 ? `${(slot.index ?? 0) + 1} of ${count}` : "",
           app,
         },
