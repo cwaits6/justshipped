@@ -18,6 +18,7 @@ import {
   isModelFailure,
   promptChange,
 } from "./classify";
+import { carrying } from "./diffs";
 import { dataBlock, UNTRUSTED_NOTICE } from "./prompt";
 
 export interface AiGrouped extends Grouped {
@@ -64,20 +65,22 @@ export async function groupWithAi(
   const excluded = excludedPathMatcher(config.model.exclude_paths);
   let groups: z.infer<typeof GroupReply>["groups"];
   try {
-    const reply = await callModel(session, {
-      stage: "group",
-      model,
-      system: diffs === undefined ? SYSTEM : SYSTEM_WITH_DIFFS,
-      prompt: `Group the changes in the data block.\n${dataBlock(
-        "changes",
-        listed.map((change) => ({
-          ...promptChange(change, excluded, diffs),
-          kind: change.classification.kind,
-          importance: change.classification.importance,
-        })),
-      )}`,
-      schema: GroupReply,
-    });
+    const reply = await carrying(diffs, listed, () =>
+      callModel(session, {
+        stage: "group",
+        model,
+        system: diffs === undefined ? SYSTEM : SYSTEM_WITH_DIFFS,
+        prompt: `Group the changes in the data block.\n${dataBlock(
+          "changes",
+          listed.map((change) => ({
+            ...promptChange(change, excluded, diffs),
+            kind: change.classification.kind,
+            importance: change.classification.importance,
+          })),
+        )}`,
+        schema: GroupReply,
+      }),
+    );
     groups = reply.object?.groups ?? [];
   } catch (error) {
     if (!isModelFailure(error)) throw error;

@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 import type { Change, CollectedChange, Config, DiffRecord } from "@justshipped/sdk";
 import picomatch from "picomatch";
+import { COVERED_BY_PR_RULE } from "../collect/link";
 import type { GitRunner } from "../flow";
+import { BudgetExhaustedError } from "./errors";
 
 /**
  * Diffs for `model.send_diffs`: the changed lines of each change, read from the local
@@ -90,8 +92,21 @@ export function withholdsDiff(change: CollectedChange | Change): boolean {
 }
 
 /**
- * The diffs one run may send, by change id, and which of them a prompt carried. A prompt asks
- * with `take`, which never answers for a change `withholdsDiff` holds back.
+ * True when a commit's lines must not ride along in the diff of a pull request that covers it.
+ * A commit excluded only because its pull request covers it (so it is not listed twice) is
+ * not hidden: its pull request is the change that is listed, and sends its lines.
+ */
+function hidesCommit(change: CollectedChange | Change): boolean {
+  if (!withholdsDiff(change)) return false;
+  if (!("classification" in change)) return true;
+  const c = change.classification;
+  return c.security || c.embargoed || c.rule !== COVERED_BY_PR_RULE;
+}
+
+/**
+ * The diffs one run may send, by change id, and which of them reached a model. A prompt asks
+ * with `textFor`, which never answers for a change `withholdsDiff` holds back; `carrying`
+ * records the ones a request carried once it was dispatched.
  */
 export class PromptDiffs {
   readonly #diffs: ReadonlyMap<string, ChangeDiff>;
@@ -102,20 +117,45 @@ export class PromptDiffs {
   }
 
   /** The diff text to put in a prompt for `change`, if it has one it may send. */
-  take(change: CollectedChange | Change): string | undefined {
+  textFor(change: CollectedChange | Change): string | undefined {
     if (withholdsDiff(change)) return undefined;
-    const diff = this.#diffs.get(change.id);
-    if (diff === undefined) return undefined;
-    this.#sent.add(change.id);
-    return diff.text;
+    return this.#diffs.get(change.id)?.text;
   }
 
-  /** What `release.json` records for `change`: whether a prompt carried its diff, and its size. */
+  /** Records that a dispatched request carried the diffs of `changes` that have one. */
+  markSent(changes: readonly (CollectedChange | Change)[]): void {
+    for (const change of changes) {
+      if (this.textFor(change) !== undefined) this.#sent.add(change.id);
+    }
+  }
+
+  /** What `release.json` records for `change`: whether a model got its diff, and its size. */
   record(change: CollectedChange): DiffRecord {
     const diff = this.#sent.has(change.id) ? this.#diffs.get(change.id) : undefined;
     return diff === undefined
       ? { sent: false, bytes: 0, cut: false }
       : { sent: true, bytes: diff.bytes, cut: diff.cut };
+  }
+}
+
+/**
+ * Runs `call`, a model request whose prompt carries the diffs of `changes`, and records them
+ * as sent once it was dispatched: when it answers, and when it fails in any way but the token
+ * cap, which stops a request before it is sent.
+ */
+export async function carrying<T>(
+  diffs: PromptDiffs | undefined,
+  changes: readonly (CollectedChange | Change)[],
+  call: () => Promise<T>,
+): Promise<T> {
+  if (diffs === undefined) return call();
+  try {
+    const result = await call();
+    diffs.markSent(changes);
+    return result;
+  } catch (error) {
+    if (!(error instanceof BudgetExhaustedError)) diffs.markSent(changes);
+    throw error;
   }
 }
 
@@ -192,7 +232,9 @@ export function parsePatch(output: string): FilePatch[] {
     if (file === undefined) continue;
     if (line.startsWith("@@")) {
       closeHunk();
-      hunk = [line];
+      // The coordinates only: git appends the enclosing function's text, which is not a
+      // changed line.
+      hunk = [/^@@ -\d+(?:,\d+)? \+\d+(?:,\d+)? @@/.exec(line)?.[0] ?? "@@"];
     } else if (hunk !== undefined) {
       if (line.startsWith("+")) {
         file.additions++;
@@ -358,7 +400,7 @@ export async function readDiffs(
   // a security or embargoed commit's lines never ride along with it.
   const hiddenCommits = new Set<string>();
   for (const change of [...changes, ...withheld]) {
-    if (!withholdsDiff(change)) continue;
+    if (!hidesCommit(change)) continue;
     const own = COMMIT_ID.exec(change.id)?.[1];
     if (own !== undefined) hiddenCommits.add(own.toLowerCase());
   }

@@ -10,7 +10,7 @@ import picomatch from "picomatch";
 import { z } from "zod";
 import { classifyByRules, foldedByImportance, kindOf, needsGenericLine } from "../classify/rules";
 import { callModel, type ModelSession } from "./call";
-import type { PromptDiffs } from "./diffs";
+import { carrying, type PromptDiffs } from "./diffs";
 import { BudgetExhaustedError, ModelError, ModelOutputError } from "./errors";
 import { dataBlock, UNTRUSTED_NOTICE } from "./prompt";
 
@@ -84,7 +84,7 @@ export function promptChange(
   excluded: PathMatcher | null,
   diffs?: PromptDiffs,
 ) {
-  const diff = diffs?.take(change);
+  const diff = diffs?.textFor(change);
   return {
     id: change.id,
     title: change.title,
@@ -187,16 +187,18 @@ export async function classifyWithAi(
     const sent = batch.map((index) => undecided[index] as CollectedChange);
     let verdicts: Verdict[];
     try {
-      const reply = await callModel(session, {
-        stage: "classify",
-        model,
-        system,
-        prompt: `Classify each change in the data block.\n${dataBlock(
-          "changes",
-          sent.map((change) => promptChange(change, excluded, diffs)),
-        )}`,
-        schema: ClassifyReply,
-      });
+      const reply = await carrying(diffs, sent, () =>
+        callModel(session, {
+          stage: "classify",
+          model,
+          system,
+          prompt: `Classify each change in the data block.\n${dataBlock(
+            "changes",
+            sent.map((change) => promptChange(change, excluded, diffs)),
+          )}`,
+          schema: ClassifyReply,
+        }),
+      );
       verdicts = reply.object?.classifications ?? [];
     } catch (error) {
       if (!isModelFailure(error)) throw error;

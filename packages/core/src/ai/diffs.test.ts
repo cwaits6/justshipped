@@ -1,8 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 import { type Change, type CollectedChange, Config } from "@justshipped/sdk";
 import { describe, expect, it } from "vitest";
+import { COVERED_BY_PR_RULE } from "../collect/link";
 import type { GitRunner } from "../flow";
-import { type ChangeFile, formatDiff, parsePatch, readDiffs, withholdsDiff } from "./diffs";
+import {
+  type ChangeFile,
+  carrying,
+  formatDiff,
+  parsePatch,
+  readDiffs,
+  withholdsDiff,
+} from "./diffs";
+import { BudgetExhaustedError, ModelOutputError } from "./errors";
 
 const SHA_A = "a".repeat(40);
 const SHA_B = "b".repeat(40);
@@ -95,7 +104,7 @@ describe("parsePatch", () => {
     ]);
     expect(files[0]).toMatchObject({ additions: 1, deletions: 1, binary: false });
     expect(files[0]?.hunks).toEqual([
-      "@@ -3 +3 @@ export function nextReset(day: Date) {\n-export const STREAK_RESET_HOUR = 0;\n+export const STREAK_RESET_HOUR = 4;",
+      "@@ -3 +3 @@\n-export const STREAK_RESET_HOUR = 0;\n+export const STREAK_RESET_HOUR = 4;",
     ]);
     expect(files[1]).toMatchObject({ added: true, additions: 2 });
     expect(files[2]).toMatchObject({ binary: true, hunks: [] });
@@ -195,10 +204,10 @@ describe("readDiffs", () => {
       ],
       { git, config, warn: () => {} },
     );
-    expect(diffs.take(collected(`commit:${SHA_A}`, []))).toContain(
+    expect(diffs.textFor(collected(`commit:${SHA_A}`, []))).toContain(
       "+export const STREAK_RESET_HOUR = 4;",
     );
-    const pr = diffs.take(collected("pr:github:12", [])) ?? "";
+    const pr = diffs.textFor(collected("pr:github:12", [])) ?? "";
     expect(pr).toContain("src/reminders.ts +2 -2");
     expect(pr.indexOf("+new")).toBeLessThan(pr.indexOf("+sooner"));
     // Only commit ids reach git, each after --end-of-options.
@@ -236,7 +245,7 @@ describe("readDiffs", () => {
       config: strict,
       warn: () => {},
     });
-    const text = diffs.take(collected(`commit:${SHA_A}`, [])) ?? "";
+    const text = diffs.textFor(collected(`commit:${SHA_A}`, [])) ?? "";
     expect(text).toContain("SECRET-src/streaks.ts");
     expect(text.match(/SECRET-/g)).toHaveLength(2);
     expect(text).not.toContain("icon.png");
@@ -249,7 +258,7 @@ describe("readDiffs", () => {
       config,
       warn: () => {},
     });
-    expect(diffs.take(collected(`commit:${SHA_A}`, []))).not.toContain("apps/admin");
+    expect(diffs.textFor(collected(`commit:${SHA_A}`, []))).not.toContain("apps/admin");
   });
 
   it("reads nothing for a ticket or a change the rules hid, and never hands it out", async () => {
@@ -271,7 +280,7 @@ describe("readDiffs", () => {
     expect(git.calls).toEqual([]);
     for (const change of [security, embargoed, skipped, ticket]) {
       expect(withholdsDiff(change)).toBe(true);
-      expect(diffs.take(change)).toBeUndefined();
+      expect(diffs.textFor(change)).toBeUndefined();
     }
   });
 
@@ -282,8 +291,52 @@ describe("readDiffs", () => {
       linked: [`commit:${SHA_A}`, `commit:${SHA_B}`],
     });
     const diffs = await readDiffs([pr], { git, config, warn: () => {}, withheld: [covered] });
-    expect(diffs.take(pr)).toBeUndefined();
+    expect(diffs.textFor(pr)).toBeUndefined();
     expect(git.calls).toEqual([]);
+  });
+
+  it("still sends a pull request's diff when it covers an ordinary commit", async () => {
+    const git = fakeGit({ [SHA_A]: STREAK });
+    // As `linkChanges` keeps a covered commit: excluded only so it is not listed twice.
+    const covered = ruled(collected(`commit:${SHA_A}`, ["src/streaks.ts"]), {
+      excluded: true,
+      rule: COVERED_BY_PR_RULE,
+    });
+    const pr = collected("pr:github:12", ["src/streaks.ts"], { linked: [`commit:${SHA_A}`] });
+    const diffs = await readDiffs([pr], { git, config, warn: () => {}, withheld: [covered] });
+    expect(diffs.textFor(pr)).toContain("+export const STREAK_RESET_HOUR = 4;");
+    // A covered commit that is also security or skipped still hides its pull request's diff.
+    for (const flags of [{ security: true }, { embargoed: true }]) {
+      const hidden = ruled(collected(`commit:${SHA_A}`, ["src/streaks.ts"]), {
+        excluded: true,
+        rule: COVERED_BY_PR_RULE,
+        ...flags,
+      });
+      const held = await readDiffs([pr], { git, config, warn: () => {}, withheld: [hidden] });
+      expect(held.textFor(pr)).toBeUndefined();
+    }
+  });
+
+  it("records a diff as sent only once its request was dispatched", async () => {
+    const change = collected(`commit:${SHA_A}`, ["src/streaks.ts"]);
+    const read = () =>
+      readDiffs([change], { git: fakeGit({ [SHA_A]: STREAK }), config, warn: () => {} });
+
+    const capped = await read();
+    await expect(
+      carrying(capped, [change], () => Promise.reject(new BudgetExhaustedError("classify"))),
+    ).rejects.toThrow(BudgetExhaustedError);
+    expect(capped.record(change).sent).toBe(false);
+
+    const failed = await read();
+    await expect(
+      carrying(failed, [change], () => Promise.reject(new ModelOutputError("classify", []))),
+    ).rejects.toThrow(ModelOutputError);
+    expect(failed.record(change).sent).toBe(true);
+
+    const answered = await read();
+    await carrying(answered, [change], async () => "ok");
+    expect(answered.record(change).sent).toBe(true);
   });
 
   it("holds a diff back from a change classified as hidden after it was read", async () => {
@@ -293,9 +346,11 @@ describe("readDiffs", () => {
       config,
       warn: () => {},
     });
-    expect(diffs.take(ruled(change, { excluded: true }))).toBeUndefined();
+    expect(diffs.textFor(ruled(change, { excluded: true }))).toBeUndefined();
     expect(diffs.record(change)).toEqual({ sent: false, bytes: 0, cut: false });
-    const text = diffs.take(change) ?? "";
+    const text = diffs.textFor(change) ?? "";
+    expect(diffs.record(change)).toEqual({ sent: false, bytes: 0, cut: false });
+    diffs.markSent([ruled(change, { excluded: true }), change]);
     expect(diffs.record(change)).toEqual({
       sent: true,
       bytes: new TextEncoder().encode(text).length,
@@ -328,8 +383,9 @@ describe("readDiffs", () => {
 
     let total = 0;
     for (const change of changes) {
-      const text = diffs.take(change);
+      const text = diffs.textFor(change);
       if (text === undefined) continue;
+      diffs.markSent([change]);
       const bytes = new TextEncoder().encode(text).length;
       expect(bytes).toBeLessThanOrEqual(limits.per_change);
       for (const section of text.split(/^--- /m).slice(1)) {
@@ -360,7 +416,7 @@ describe("readDiffs", () => {
       config,
       warn: (message) => warnings.push(message),
     });
-    expect(diffs.take(change)).toBeUndefined();
+    expect(diffs.textFor(change)).toBeUndefined();
     expect(warnings).toEqual([
       "git could not show 1 commit(s); their changes were sent without a diff.",
     ]);
