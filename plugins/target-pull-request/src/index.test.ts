@@ -231,7 +231,14 @@ describe("pullRequestTarget", () => {
     await pullRequestTarget.publish(testCtx(host.fetch, env).ctx, { dir }, settings);
 
     const sent = JSON.stringify(host.requests.map((request) => request.body));
-    expect(host.sent("POST", `${api}/git/blobs`)).toHaveLength(1);
+    const blobs = host.sent("POST", `${api}/git/blobs`);
+    expect(blobs).toHaveLength(1);
+    const [upload] = blobs;
+    if (upload === undefined) throw new Error("no blob sent");
+    const blob = Buffer.from((upload.body as { content: string }).content, "base64").toString();
+    expect(blob).not.toBe("");
+    expect(blob).not.toContain("PEBBLE-SEC-1");
+    expect(blob).not.toContain("Pebble Pro subscriptions");
     expect(JSON.stringify(host.sent("POST", `${api}/pulls`)[0]?.body)).toContain(
       "Streak reminders follow your time zone",
     );

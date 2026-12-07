@@ -59,6 +59,7 @@ describe("renderBody", () => {
     const body = renderBody(bundle({ changes: [internal] }), CHANGELOG);
     expect(body).not.toContain("### Classification");
     expect(body).not.toContain("Tidy");
+    expect(body).toContain("1 other change is not listed here.");
   });
 
   it("keeps changelog text from forging the marker, hiding the table, or mentioning anyone", () => {

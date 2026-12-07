@@ -51,6 +51,8 @@ export function renderBody(bundle: ReleaseBundle, changelog: string | undefined)
     sections.push(
       `### Classification\n\n| Importance | Decided by | Title |\n| --- | --- | --- |\n${rows.join("\n")}${more}${notListed}`,
     );
+  } else if (hidden > 0) {
+    sections.push(notListed.trim());
   }
   const tail = "This is a draft. Review the files, then mark it ready.";
   const body = () => [...head, ...sections, tail].join("\n\n");
