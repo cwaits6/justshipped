@@ -1,13 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
 import { spawn } from "node:child_process";
+import { chmod, mkdtemp, rm, writeFile } from "node:fs/promises";
 import type { AddressInfo } from "node:net";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import process from "node:process";
+import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 import { createAdaptorServer } from "@hono/node-server";
 import { ExitCode, loadConfig } from "@justshipped/core";
 import { DEFAULT_MODELS } from "@justshipped/plugin-model-ai-sdk";
 import type { Plugin } from "@justshipped/sdk";
-import { createStudioApp, isLoopbackHost, StudioStartError } from "@justshipped/studio-server";
+import {
+  createStudioApp,
+  isLoopbackHost,
+  SESSION_PATH,
+  StudioStartError,
+} from "@justshipped/studio-server";
 import pkg from "../package.json" with { type: "json" };
 import {
   type CommandResult,
@@ -67,7 +76,10 @@ export interface StudioEnv extends GenerateEnv {
   assets?: UiAssets;
   /** Replaces the bundled plugins the studio is given. */
   plugins?: readonly Plugin[];
-  /** Replaces starting the platform's opener. Tests record the URL here. */
+  /**
+   * Replaces starting the platform's opener. Tests record the URL here. With a session token
+   * it is handed the launch file's `file:` URL, never the token.
+   */
   opener?: (url: string) => void;
   /** Where the URL is printed while the studio runs. Default: the process's stdout. */
   write?: (text: string) => void;
@@ -95,6 +107,11 @@ export interface RunningStudio {
   port: number;
   /** True when the browser was asked to open the URL. */
   opened: boolean;
+  /**
+   * Opens the studio in the person's browser. With a session token, the opener is handed a
+   * launch file rather than the link, so the token is never in a process's arguments.
+   */
+  open(): Promise<void>;
   close(): Promise<void>;
 }
 
@@ -110,6 +127,42 @@ export function openInBrowser(url: string): void {
   // No opener on this computer: the URL is printed, so nothing more is needed.
   child.on("error", () => {});
   child.unref();
+}
+
+function escapeHtml(text: string): string {
+  return text.replace(/[&<>"']/g, (ch) => `&#${ch.charCodeAt(0)};`);
+}
+
+/**
+ * The launch file's page: a form that posts the session token to the studio, which trades it
+ * for the cookie. The token is in the file, which only its owner can read, not in a URL.
+ */
+export function launchPage(address: string, token: string): string {
+  const action = escapeHtml(new URL(SESSION_PATH, address).href);
+  return [
+    "<!DOCTYPE html>",
+    '<html lang="en"><head><meta charset="utf-8"><meta name="referrer" content="no-referrer">',
+    "<title>Opening the studio</title></head><body>",
+    `<form id="open" method="post" action="${action}">`,
+    `<input type="hidden" name="token" value="${escapeHtml(token)}">`,
+    "<noscript><button>Open the studio</button></noscript>",
+    "</form>",
+    '<script>document.getElementById("open").submit();</script>',
+    "</body></html>",
+    "",
+  ].join("\n");
+}
+
+/** Writes the launch page into a new folder only this user can open; returns the folder. */
+async function writeLaunchFile(
+  address: string,
+  token: string,
+): Promise<{ dir: string; file: string }> {
+  const dir = await mkdtemp(join(tmpdir(), "justshipped-studio-"));
+  await chmod(dir, 0o700);
+  const file = join(dir, "open-studio.html");
+  await writeFile(file, launchPage(address, token), { mode: 0o600, flag: "wx" });
+  return { dir, file };
 }
 
 /** 256 random bits, base64url: the credential a studio started with no password asks for. */
@@ -140,6 +193,14 @@ export async function startStudio(
   const password = env.getEnv(PASSWORD_ENV) ?? "";
   // One token per start, shared by both apps when the port is picked after listening.
   const token = password === "" ? sessionToken() : undefined;
+  // Launch files not yet used: each is removed once the browser has traded its token, or
+  // when the studio stops.
+  const launchDirs = new Set<string>();
+  const removeLaunchFiles = async () => {
+    const dirs = [...launchDirs];
+    launchDirs.clear();
+    await Promise.all(dirs.map((dir) => rm(dir, { recursive: true, force: true })));
+  };
   const appFor = (listening: number | undefined) =>
     createStudioApp({
       cwd: env.cwd,
@@ -153,6 +214,7 @@ export async function startStudio(
       assets,
       password,
       token,
+      onSession: () => void removeLaunchFiles().catch(() => {}),
       host,
       port: listening,
       allowedHosts: options.allowedHosts,
@@ -182,19 +244,34 @@ export async function startStudio(
   const shownHost = host.includes(":") ? `[${host}]` : host;
   const address = `http://${shownHost}:${listening}/`;
   const url = token === undefined ? address : `${address}?token=${token}`;
+  const opener = env.opener ?? openInBrowser;
+  const open = async () => {
+    if (token === undefined) {
+      opener(address);
+      return;
+    }
+    // Another user on this computer can read a process's arguments, so the opener (and the
+    // browser it starts) is handed a file only this user can read, not the link.
+    const launch = await writeLaunchFile(address, token);
+    launchDirs.add(launch.dir);
+    opener(pathToFileURL(launch.file).href);
+  };
   const opened = options.open === true && env.CI !== "true";
-  if (opened) (env.opener ?? openInBrowser)(url);
+  if (opened) await open();
   return {
     url,
     address,
     port: listening,
     opened,
-    close: () =>
-      new Promise<void>((done) => {
+    open,
+    close: async () => {
+      await new Promise<void>((done) => {
         server.close(() => done());
         // Browsers hold connections open, which would keep `close` waiting.
         if ("closeAllConnections" in server) server.closeAllConnections();
-      }),
+      });
+      await removeLaunchFiles();
+    },
   };
 }
 

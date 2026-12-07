@@ -4,13 +4,15 @@ The studio is a local web app for refining a bundle. It reads and writes the bun
 
 ```sh
 justshipped studio          # prints http://127.0.0.1:4800/?token=...
-justshipped studio --open   # also opens that link in the browser
+justshipped studio --open   # also opens the studio in the browser
 justshipped studio --port 4900 --config pebble.config.yaml
 ```
 
 Generate a bundle first (`justshipped generate`). Stop the studio with Ctrl+C.
 
-Open the studio with the link it prints. The link carries a token made fresh each time the studio starts; the studio trades it for a cookie that only your browser holds, then shows the clean address. Without that token, or the cookie, the studio's API answers 401, even on `127.0.0.1`, so another program or another user on the same computer cannot use your studio. Treat the printed link like a password until you stop the studio. A restarted studio has a new token: open its new link.
+Open the studio with the link it prints. The link carries a token made fresh each time the studio starts; the studio trades it for a cookie that only your browser holds, then shows the clean address. A request without that token or the cookie gets 401 from the studio's API, even on `127.0.0.1`. One limit: the browser also sends the cookie to other servers on `127.0.0.1` that it visits, whatever their port, so a local server you open in the same browser while the studio runs could receive it. Treat the printed link like a password until you stop the studio. A restarted studio has a new token: open its new link.
+
+`--open` (and the MCP server's `studio` tool) does not put the token on the command line of the program that opens the browser, where another user on the computer could read it. It writes a small page into a new temporary folder only you can open, opens that page, which hands the token to the studio, and deletes it once used or when the studio stops.
 
 ## Screens
 

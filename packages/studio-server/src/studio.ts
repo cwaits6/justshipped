@@ -42,9 +42,12 @@ export interface StudioOptions {
   password?: string | undefined;
   /**
    * The session token, made anew on each start. With no password, every API request must carry
-   * it as the session cookie or a bearer token; the link with `?token=` sets the cookie.
+   * it as the session cookie or a bearer token; the link with `?token=`, or a form posting it
+   * to `/session`, sets the cookie.
    */
   token?: string | undefined;
+  /** Called each time the session token is traded for the cookie. */
+  onSession?: (() => void) | undefined;
   /** The address the server is bound to. Defaults to `127.0.0.1`. */
   host?: string | undefined;
   /** The port the server listens on. When given, `Host` and `Origin` must name it. */

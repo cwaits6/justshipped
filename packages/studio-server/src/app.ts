@@ -62,6 +62,7 @@ import {
   hostGuard,
   isLoopbackHost,
   passwordGuard,
+  SESSION_PATH,
   sessionCookieName,
   sessionGuard,
   tokenExchange,
@@ -195,7 +196,15 @@ export function createStudioApp(options: StudioOptions): Hono {
   } else {
     // The UI's files hold no data, so only the API needs the session.
     const cookieName = sessionCookieName(options.port);
-    app.use(tokenExchange(token, cookieName));
+    // The launch file's form holds the token and nothing else.
+    app.use(
+      SESSION_PATH,
+      bodyLimit({
+        maxSize: 4096,
+        onError: (c) => c.json({ error: "The request body is too large." }, 413),
+      }),
+    );
+    app.use(tokenExchange(token, cookieName, options.onSession));
     app.use("/api/*", sessionGuard(token, cookieName));
   }
   app.use("/api/*", crossSiteGuard());

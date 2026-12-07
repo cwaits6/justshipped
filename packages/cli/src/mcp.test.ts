@@ -5,6 +5,7 @@ import { connect } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import process from "node:process";
+import { fileURLToPath } from "node:url";
 import { KEY_ENV } from "@justshipped/core";
 import {
   buildFixtureRepo,
@@ -414,15 +415,24 @@ describe("justshipped mcp", () => {
     expect(data.filter((studio) => studio.started)).toHaveLength(1);
     expect(data.every((studio) => studio.opened)).toBe(true);
     expect(opened).toHaveLength(2);
-    const [url] = new Set(opened);
-    expect(new Set(opened).size).toBe(1);
-    const token = /^http:\/\/127\.0\.0\.1:\d+\/\?token=([A-Za-z0-9_-]{43})$/.exec(url ?? "")?.[1];
+    // Each open is a launch file of its own; none carries the token in the opener's arguments.
+    expect(new Set(opened).size).toBe(2);
+    for (const file of opened) {
+      expect(file).toMatch(/^file:\/\//);
+      expect(file).not.toContain("token");
+    }
+    const page = await readFile(fileURLToPath(opened[1] ?? ""), "utf8");
+    const url = /action="([^"]+)\/session"/.exec(page)?.[1];
+    const token = /name="token" value="([A-Za-z0-9_-]{43})"/.exec(page)?.[1];
+    expect(url).toMatch(/^http:\/\/127\.0\.0\.1:\d+$/);
     expect(token).toBeDefined();
+    for (const file of opened) expect(file).not.toContain(token);
 
     // A second call opens it again, in case the tab was closed.
     const again = await callOwn();
     expect(dataOf<{ started: boolean }>(again).started).toBe(false);
     expect(opened).toHaveLength(3);
+    expect(opened[2]).not.toContain(token);
     for (const result of [...both, again]) {
       const text = textOf(result);
       expect(text).not.toContain(token);
@@ -477,6 +487,7 @@ describe("justshipped mcp", () => {
             address: "http://127.0.0.1:4999/",
             port: 4999,
             opened: false,
+            open: async () => {},
             close: async () => {
               stopped += 1;
             },

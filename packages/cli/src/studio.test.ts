@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { readFile, writeFile } from "node:fs/promises";
+import { access, readFile, stat, writeFile } from "node:fs/promises";
 import { connect } from "node:net";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
+import process from "node:process";
+import { fileURLToPath } from "node:url";
 import { buildFixtureRepo, type FixtureRepo } from "@justshipped/core/testing";
 import { defineRendererPlugin } from "@justshipped/sdk";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -286,7 +288,59 @@ describe("justshipped studio", () => {
     expect(w.opened).toEqual([]);
     await studio.close();
     studio = await startStudio({ port: 0, open: true }, w.env);
-    expect(w.opened).toEqual([studio.url]);
+    expect(w.opened).toHaveLength(1);
+  });
+
+  it("hands the opener a private launch file, never the token, and the file opens the studio", async () => {
+    const w = await world();
+    studio = await startStudio({ port: 0, open: true }, w.env);
+    const token = new URL(studio.url).searchParams.get("token") ?? "";
+    expect(token).toHaveLength(43);
+    const [opened] = w.opened;
+    expect(opened).toMatch(/^file:\/\//);
+    expect(opened).not.toContain(token);
+    expect(opened).not.toContain("token");
+
+    const file = fileURLToPath(opened ?? "");
+    if (process.platform !== "win32") {
+      expect((await stat(file)).mode & 0o777).toBe(0o600);
+      expect((await stat(dirname(file))).mode & 0o777).toBe(0o700);
+    }
+    const page = await readFile(file, "utf8");
+    const action = /<form id="open" method="post" action="([^"]+)">/.exec(page)?.[1];
+    expect(action).toBe(`${studio.address}session`);
+    const posted = /name="token" value="([^"]+)"/.exec(page)?.[1];
+    expect(posted).toBe(token);
+
+    // What the browser sends when the page posts its form from disk.
+    const exchange = await fetch(action ?? "", {
+      method: "POST",
+      redirect: "manual",
+      headers: {
+        origin: "null",
+        "sec-fetch-site": "cross-site",
+        "content-type": "application/x-www-form-urlencoded",
+      },
+      body: new URLSearchParams({ token: posted ?? "" }).toString(),
+    });
+    expect(exchange.status).toBe(303);
+    expect(exchange.headers.get("location")).toBe("/");
+    const cookie = (exchange.headers.get("set-cookie") ?? "").split(";")[0] ?? "";
+    expect(cookie).toBe(`justshipped-studio-${studio.port}=${token}`);
+    expect((await fetch(`${studio.address}api/bundles`, { headers: { cookie } })).status).toBe(200);
+    // Used once, the launch file is removed.
+    await vi.waitFor(() => expect(access(dirname(file))).rejects.toThrow());
+  });
+
+  it("removes a launch file nobody opened when the studio stops", async () => {
+    const w = await world();
+    studio = await startStudio({ port: 0 }, w.env);
+    await studio.open();
+    const file = fileURLToPath(w.opened[0] ?? "");
+    await access(file);
+    await studio.close();
+    studio = undefined;
+    await expect(access(dirname(file))).rejects.toThrow();
   });
 
   it("prints the URL, and stops when told to", async () => {

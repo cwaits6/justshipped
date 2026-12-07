@@ -32,7 +32,7 @@ import { type DoctorEnv, doctorCommand } from "./doctor";
 import { type CommandResult, generateCommand, messageOf, printable } from "./generate";
 import { publishCommand } from "./publish";
 import { renderCommand } from "./render";
-import { openInBrowser, type RunningStudio, type StudioEnv, startStudio } from "./studio";
+import { type RunningStudio, type StudioEnv, startStudio } from "./studio";
 
 /** What the MCP server reads from its surroundings: every command's own seams, for tests. */
 export interface McpEnv extends DoctorEnv, StudioEnv {}
@@ -534,7 +534,8 @@ export function createMcpServer(options: McpServerOptions, env: McpEnv): JustShi
     ),
   );
 
-  const openStudio = (running: RunningStudio) => (env.opener ?? openInBrowser)(running.url);
+  // The studio opens a launch file, so the opener's arguments never hold the session token.
+  const openStudio = (running: RunningStudio) => running.open();
   const opened = (started: boolean) =>
     plain({
       started,
@@ -573,7 +574,7 @@ export function createMcpServer(options: McpServerOptions, env: McpEnv): JustShi
         const running = await starting;
         if (closed) throw stopping();
         // The person may have closed the tab.
-        openStudio(running);
+        await openStudio(running);
         return opened(false);
       }
       const start = (options.startStudio ?? startStudio)(
@@ -599,7 +600,7 @@ export function createMcpServer(options: McpServerOptions, env: McpEnv): JustShi
       // Closed while it started: `close()` stopped it, so there is nothing to open.
       if (closed) throw stopping();
       // Opened here rather than returned: the link carries the studio's session token.
-      openStudio(running);
+      await openStudio(running);
       return opened(true);
     }),
   );

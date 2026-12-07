@@ -43,7 +43,8 @@ function startStudio(): Promise<string> {
     let output = "";
     const read = (chunk: Buffer) => {
       output += chunk.toString("utf8");
-      const url = /http:\/\/127\.0\.0\.1:\d+\/\?token=[A-Za-z0-9_-]+/.exec(output)?.[0];
+      // Output can arrive in pieces: wait for the whole token and what ends the link.
+      const url = /(http:\/\/127\.0\.0\.1:\d+\/\?token=[A-Za-z0-9_-]{43})(?=\s)/.exec(output)?.[1];
       if (url !== undefined) resolve(url);
     };
     child.stdout?.on("data", read);
