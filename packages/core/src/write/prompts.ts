@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import { dataBlock, UNTRUSTED_NOTICE } from "../ai/prompt";
+import type { LaunchChannel, LaunchPart } from "../outputs/launch";
 import type { ItemImpact } from "./impact";
 
 /** The most text of one change's body that goes into a prompt. */
@@ -91,7 +92,8 @@ export type Output =
   | { kind: "social"; channel: string }
   | { kind: "store"; store: "app_store" | "play" }
   | { kind: "email" }
-  | { kind: "chat"; platform: "slack" | "discord" };
+  | { kind: "chat"; platform: "slack" | "discord" }
+  | { kind: "launch"; channel: LaunchChannel; part: LaunchPart };
 
 export interface OutputPromptInput {
   voice: Voice;
@@ -210,6 +212,8 @@ export function outputMarker(output: Output): string {
       return "Output: email snippet";
     case "chat":
       return `Output: chat announcement for ${output.platform}`;
+    case "launch":
+      return `Output: launch ${output.part} for ${output.channel}`;
   }
 }
 
@@ -227,6 +231,37 @@ function outputTask(output: Output): string {
       return output.platform === "slack"
         ? 'Write a short announcement of this release that a person will paste into a Slack channel through the message box: a one-line headline in bold, then at most five items, one per line starting with "• ", most important first, and the site as a bare URL when there is one. Bold is *text* with single asterisks and italics _text_. Write a link as the bare URL, never as <url|text> or a Markdown link. Slack has no headings and no **double asterisks**: never use them. Never mention a person, a group, @channel, @here or @everyone.'
         : 'Write a short announcement of this release that a person will paste into a Discord channel, in Discord Markdown: a heading line starting with "## ", then at most five items as a list starting with "- ", most important first, and a link to the site when there is one. Bold is **text**, and a link is [text](<https://example.com>). Never mention a person, a role, a channel, @here or @everyone.';
+    case "launch":
+      return launchTask(output.channel, output.part);
+  }
+}
+
+/** Said in every Hacker News prompt: its readers reject marketing. */
+const HN_TONE =
+  "Hacker News readers reject marketing: say plainly what the app is and, as far as the items show, why it exists and what this release changes. No superlatives, no marketing words, no exclamation marks, no emoji, no calls to action.";
+
+/** Said in every Reddit prompt: its communities reject self-promotion. */
+const REDDIT_TONE =
+  "Reddit communities reject self-promotion: be plain and useful, say what the app is and what changed, no hype, no marketing words, no emoji, and never ask for upvotes.";
+
+/** What to write for one part of the launch copy. The person pastes it into the site by hand. */
+function launchTask(channel: LaunchChannel, part: LaunchPart): string {
+  const key = `${channel}/${part}`;
+  switch (key) {
+    case "product-hunt/tagline":
+      return "Write the tagline for this release's Product Hunt launch: one short line saying what the app is and what is new. Plain text, no closing period, no hashtags, no emoji.";
+    case "product-hunt/description":
+      return "Write the description for this release's Product Hunt launch: two or three plain sentences on what the app does and what this release adds, most important first. Plain text, no Markdown, no hashtags, no emoji.";
+    case "product-hunt/first-comment":
+      return "Write the maker's first comment under this release's Product Hunt launch, in Markdown, in the first person as the people who make the app: what the app is, what this release adds (the most important items, briefly), and an invitation to ask questions or give feedback. Friendly and plain, no hype.";
+    case "hacker-news/title":
+      return `Write the title of a "Show HN" post on Hacker News for this release: "Show HN: ", then the app's name and a plain phrase saying what it is or what is new. One line, no closing period. ${HN_TONE}`;
+    case "hacker-news/first-comment":
+      return `Write the first comment the maker posts under their "Show HN" post on Hacker News, in the first person: plain text paragraphs separated by blank lines. Hacker News shows no Markdown, so no headings, lists, bold or link syntax; write a URL on its own. Say you are glad to answer questions. ${HN_TONE}`;
+    case "reddit/title":
+      return `Write the title of a Reddit post sharing this release: one plain line saying what the app is and what is new. No clickbait, no closing period. ${REDDIT_TONE}`;
+    default:
+      return `Write the body of a Reddit text post sharing this release, in Markdown, in the first person: say that you make the app, what it is, what this release changes (most important first), and the site when there is one, then invite questions. ${REDDIT_TONE}`;
   }
 }
 

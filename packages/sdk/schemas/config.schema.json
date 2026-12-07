@@ -620,6 +620,30 @@
             }
           }
         },
+        "launch": {
+          "default": {},
+          "type": "object",
+          "properties": {
+            "channels": {
+              "default": [],
+              "type": "array",
+              "items": {
+                "type": "string",
+                "enum": [
+                  "product-hunt",
+                  "hacker-news",
+                  "reddit"
+                ]
+              }
+            },
+            "min_importance": {
+              "default": 4,
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 5
+            }
+          }
+        },
         "site": {
           "default": {},
           "type": "object",

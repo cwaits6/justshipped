@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // "What to make": the platforms a person posts to and the other pieces of the kit, each on or
 // off. It edits the same settings the command line reads (`outputs.social.channels`,
-// `outputs.post`, `outputs.email`, `outputs.chat`, `outputs.store`, `outputs.feed`,
+// `outputs.post`, `outputs.email`, `outputs.chat`, `outputs.launch`, `outputs.store`, `outputs.feed`,
 // `outputs.images`), so a piece that is off here is not made anywhere.
 import type { Config } from "@justshipped/sdk";
 import { channelName } from "../kit/channels.js";
@@ -19,6 +19,13 @@ export const PLATFORMS = [
   "producthunt",
 ] as const;
 
+/** The launch sites the kit can write copy for (`outputs.launch.channels`). */
+const LAUNCH_CHOICES = [
+  { site: "product-hunt", label: "Product Hunt launch" },
+  { site: "hacker-news", label: "Show HN post" },
+  { site: "reddit", label: "Reddit post" },
+] as const;
+
 /** The part of `outputs` this section edits, as the draft holds it. */
 export function outputsDraft(config: Config): Plain {
   const outputs = (config.outputs ?? {}) as Partial<Config["outputs"]>;
@@ -30,6 +37,7 @@ export function outputsDraft(config: Config): Plain {
       slack: outputs.chat?.slack ?? false,
       discord: outputs.chat?.discord ?? false,
     },
+    launch: { channels: [...(outputs.launch?.channels ?? [])] },
     store: {
       app_store: outputs.store?.app_store ?? false,
       play: outputs.store?.play ?? false,
@@ -94,6 +102,13 @@ export function WhatToMake({ value, own, onChange }: Props) {
   const store = plain(value.store);
   const feed = plain(value.feed);
   const chat = plain(value.chat);
+  const launch = (plain(value.launch).channels as string[] | undefined) ?? [];
+  function toggleLaunch(site: string, checked: boolean) {
+    const next = checked
+      ? [...launch.filter((name) => name !== site), site]
+      : launch.filter((name) => name !== site);
+    set("launch", { ...plain(value.launch), channels: next });
+  }
   const set = (key: string, next: unknown) => onChange({ ...value, [key]: next });
 
   function toggleChannel(channel: string, checked: boolean) {
@@ -166,6 +181,16 @@ export function WhatToMake({ value, own, onChange }: Props) {
             checked={chat.discord === true}
             onChange={(checked) => set("chat", { ...chat, discord: checked })}
           />
+          {LAUNCH_CHOICES.map(({ site, label }) => (
+            <Check
+              key={site}
+              id={`make-launch-${site}`}
+              label={label}
+              hint="Launch copy to paste, for big releases. Never posted for you."
+              checked={launch.includes(site)}
+              onChange={(checked) => toggleLaunch(site, checked)}
+            />
+          ))}
           <Check
             id="make-feed"
             label="Site feed"

@@ -44,6 +44,30 @@ export const CHAT_LIMITS = {
   discord: 2000,
 } as const;
 
+/**
+ * Launch copy to paste into a launch site (`outputs.launch`), one limit per part. A part with
+ * no limit here is one the site documents no limit for.
+ */
+export const LAUNCH_LIMITS = {
+  "product-hunt": {
+    // Product Hunt's submission form: "Tagline" takes 60 characters and "Description" 260 (the
+    // form's own counters; Product Hunt's help pages were not checked). The maker's first comment
+    // has no documented limit.
+    tagline: 60,
+    description: 260,
+  },
+  "hacker-news": {
+    // https://news.ycombinator.com/submit: the title field takes 80 characters. Comments have
+    // no documented limit. Tone: https://news.ycombinator.com/showhn.html
+    title: 80,
+  },
+  reddit: {
+    // Reddit's post form: a title takes 300 characters and a text post's body 40,000.
+    title: 300,
+    body: 40000,
+  },
+} as const;
+
 export type SocialChannel = keyof typeof SOCIAL_LIMITS;
 export type StoreChannel = keyof typeof STORE_LIMITS;
 

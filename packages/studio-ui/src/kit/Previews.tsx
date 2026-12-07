@@ -127,6 +127,8 @@ export function PiecePreview(props: PreviewProps) {
       return <StorePreview {...props} />;
     case "chat":
       return <ChatPreview {...props} />;
+    case "launch":
+      return <LaunchPreview {...props} />;
     case "feed":
       return <FeedPreview {...props} />;
     case "video":
@@ -359,6 +361,24 @@ function ChatPreview({ piece, release, text, info, full }: PreviewProps) {
         </div>
       </div>
       {piece.limit !== undefined && <LimitBar count={countCharacters(text)} limit={piece.limit} />}
+    </div>
+  );
+}
+
+/**
+ * One part of the launch copy as plain text, exactly as it will be pasted, with the count
+ * against the site's limit and the site's own rules when it has a reminder.
+ */
+function LaunchPreview({ piece, text, full }: PreviewProps) {
+  return (
+    <div className={`pv-store pv-launch${full ? " full" : ""}`}>
+      <div className="pv-store-h">
+        <b>{piece.title}</b>
+        <span>Copy only</span>
+      </div>
+      <p className={`pv-launch-t${full ? "" : " cut"}`}>{text}</p>
+      {piece.limit !== undefined && <LimitBar count={countCharacters(text)} limit={piece.limit} />}
+      {piece.hint !== undefined && <p className="pv-launch-hint">{piece.hint}</p>}
     </div>
   );
 }

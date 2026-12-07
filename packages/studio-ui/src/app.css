@@ -1261,6 +1261,24 @@ a.quiet:focus-visible {
   overflow-wrap: anywhere;
 }
 
+.pv-launch-t {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.pv-launch-hint {
+  margin: var(--s-2) 0 0;
+  font-size: var(--fs-xs);
+  color: var(--pv-muted);
+}
+
+.pv-launch.full {
+  font-size: var(--fs-md);
+  max-width: 640px;
+  margin: 0 auto;
+}
+
 .pv-chat.full {
   font-size: var(--fs-md);
   max-width: 640px;

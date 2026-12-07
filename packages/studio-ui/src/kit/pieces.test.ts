@@ -130,6 +130,64 @@ test("Slack and Discord copy come after the newsletter, each with its app's limi
   });
 });
 
+test("launch copy makes one piece per part, each with its site's limit and its own rewrite", () => {
+  const bundle = release();
+  bundle.outputs.launch = {
+    productHunt: {
+      tagline: { path: "launch/product-hunt/tagline.txt" },
+      description: { path: "launch/product-hunt/description.txt" },
+      firstComment: { path: "launch/product-hunt/first-comment.md" },
+    },
+    hackerNews: { title: { path: "launch/hacker-news/title.txt" } },
+    reddit: { body: { path: "launch/reddit/body.md" } },
+  };
+  const launch = piecesOf(bundle).filter((piece) => piece.kind === "launch");
+  expect(launch.map(({ id, title, limit, rewrite }) => ({ id, title, limit, rewrite }))).toEqual([
+    {
+      id: "launch-product-hunt-tagline",
+      title: "Product Hunt tagline",
+      limit: 60,
+      rewrite: "launch:product-hunt:tagline",
+    },
+    {
+      id: "launch-product-hunt-description",
+      title: "Product Hunt description",
+      limit: 260,
+      rewrite: "launch:product-hunt:description",
+    },
+    {
+      id: "launch-product-hunt-first-comment",
+      title: "Product Hunt first comment",
+      limit: undefined,
+      rewrite: "launch:product-hunt:first-comment",
+    },
+    {
+      id: "launch-hacker-news-title",
+      title: "Show HN title",
+      limit: 80,
+      rewrite: "launch:hacker-news:title",
+    },
+    {
+      id: "launch-reddit-body",
+      title: "Reddit post body",
+      limit: 40000,
+      rewrite: "launch:reddit:body",
+    },
+  ]);
+  expect(launch.find((piece) => piece.id === "launch-reddit-body")?.hint).toBe(
+    "Follow each subreddit's rules on self-promotion before you post.",
+  );
+  expect(launch.find((piece) => piece.id === "launch-hacker-news-title")?.hint).toBeUndefined();
+  const tagline = launch[0] as Piece;
+  expect(pieceStatus(tagline, "x".repeat(61), new Set())).toEqual({
+    status: "look",
+    note: "61 characters. Product Hunt allows 60.",
+  });
+  expect(pieceStatus(launch[3] as Piece, "x".repeat(81), new Set()).note).toBe(
+    "81 characters. Hacker News allows 80.",
+  );
+});
+
 test("another language's pieces are its own files, edited by hand", () => {
   const bundle = release();
   bundle.languages = ["en", "fr", "de"];
