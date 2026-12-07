@@ -135,6 +135,15 @@ targets:
 
 Commits the bundle to a branch through the host's API and opens a **draft** pull request with the changelog. A re-run updates the same branch and description.
 
+The description has the changelog and a table of the changes a public page may list. Security, embargoed and excluded changes, and changes for the team or for developers, are left out and only counted ("3 other changes are not listed here"), because the pull request may have more readers than the repository being released. Without `copy`, the whole bundle is committed, and its `release.json` records every change; set `copy` when the target repository is more public than the source.
+
+A re-run only reuses what the target made itself:
+
+- **The branch.** Every commit the target makes ends with a `Justshipped-Target: pull-request` trailer. When the branch already exists, each commit on it since the base must carry that trailer or be written by the token's account; otherwise the target warns, leaves the branch alone, and opens nothing. It never rebuilds or force-pushes a branch. Delete the branch, or set another `branch`, and run again. Commits made before the trailer existed count when the host names the token's account (a GitHub Actions `GITHUB_TOKEN` does not, so delete such a branch once).
+- **The pull request.** An open pull or merge request from the branch is updated only when it is a draft, was opened by the token's account, and its head is the target's commit. Otherwise the target warns and neither updates it nor opens another. One whose head repository the host does not name counts as someone else's.
+
+The link is labelled "Draft pull request" only when the host reports a draft.
+
 The default `branch` is also the name of the bundle branch that `justshipped preview` writes and `justshipped ship` deletes. When the pull request goes to the repository that is being released, set a `branch` of its own, such as `release-notes/{version}`; `ship` refuses the clash.
 
 | Setting | Default | What |

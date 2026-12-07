@@ -12,11 +12,17 @@ import {
   testCtx,
 } from "../__fixtures__/harness";
 import { pullRequestTarget } from "../index";
+import { TRAILER } from "./ownership";
 
 const API = "https://git.pebble.example.com/api/v1/repos/example/pebble";
 const BRANCH = `${API}/branches/justshipped/1.4.0`;
 const file = (name: string, ref: string) => `${API}/contents/releases/1.4.0/${name}?ref=${ref}`;
 const pulls = (page: number) => `${API}/pulls?state=open&page=${page}&limit=50`;
+const COMPARE = `${API}/compare/main...justshipped/1.4.0`;
+const USER = "https://git.pebble.example.com/api/v1/user";
+const REF = "justshipped%2F1.4.0";
+const MESSAGE = `docs: release notes for Pebble 1.4.0\n\n${TRAILER}`;
+const WRITES = /^(POST|PATCH|PUT|DELETE) /;
 const settings = pullRequestTarget.settings.parse({
   host: "gitea",
   repo: "example/pebble",
@@ -57,7 +63,7 @@ describe("Gitea", () => {
     expect(host.sent("POST", `${API}/contents`)[0]?.body).toEqual({
       branch: "main",
       new_branch: "justshipped/1.4.0",
-      message: "docs: release notes for Pebble 1.4.0",
+      message: MESSAGE,
       files: [
         { operation: "create", path: "releases/1.4.0/changelog.md", content: b64(CHANGELOG) },
         { operation: "create", path: "releases/1.4.0/release.json", content: b64(releaseJson()) },
@@ -81,27 +87,38 @@ describe("Gitea", () => {
     expect(logs.join("\n")).not.toContain("pebble-test-token");
   });
 
+  /** The target's own branch and pull request from an earlier run; `routes` replaces any. */
+  const rerun = (data: Record<string, unknown>, routes: Record<string, unknown> = {}, api = API) =>
+    recorder({
+      [`GET ${api}`]: { body: data.repo },
+      [`GET ${api}/branches/justshipped/1.4.0`]: { body: data.branch },
+      [`GET ${api}/compare/main...justshipped/1.4.0`]: { body: data.compare },
+      [`GET ${USER}`]: { body: data.user },
+      [`GET ${api}/contents/releases/1.4.0/changelog.md?ref=${REF}`]: {
+        body: { sha: blobSha(CHANGELOG) },
+      },
+      [`GET ${api}/contents/releases/1.4.0/release.json?ref=${REF}`]: {
+        body: { sha: blobSha(releaseJson()) },
+      },
+      [`POST ${api}/contents`]: { status: 201, body: data.commit },
+      [`GET ${api}/pulls?state=open&page=1&limit=50`]: { body: [data.otherPull, data.pull] },
+      [`GET ${api}/pulls?state=open&page=2&limit=50`]: { body: [] },
+      [`PATCH ${api}/pulls/12`]: { status: 201, body: data.pull },
+      ...(routes as Record<string, { body: unknown }>),
+    });
+  const changed = `${CHANGELOG}- Faster start.\n`;
+
   it("commits only changed files and updates the description on a re-run", async () => {
     const data = await fixture("gitea");
-    const ref = "justshipped%2F1.4.0";
-    const host = recorder({
-      [`GET ${API}`]: { body: data.repo },
-      [`GET ${BRANCH}`]: { body: data.branch },
-      [`GET ${file("changelog.md", ref)}`]: { body: { sha: blobSha(CHANGELOG) } },
-      [`GET ${file("release.json", ref)}`]: { body: { sha: blobSha(releaseJson()) } },
-      [`POST ${API}/contents`]: { status: 201, body: data.commit },
-      [`GET ${pulls(1)}`]: { body: [data.otherPull, data.pull] },
-      [`PATCH ${API}/pulls/12`]: { status: 201, body: data.pull },
-    });
-    const changed = `${CHANGELOG}- Faster start.\n`;
+    const host = rerun(data);
     const dir = await pebbleBundle({ "changelog.md": changed });
 
-    await pullRequestTarget.publish(testCtx(host.fetch, env).ctx, { dir }, settings);
+    const result = await pullRequestTarget.publish(testCtx(host.fetch, env).ctx, { dir }, settings);
 
     expect(host.calls()).not.toContain(`POST ${API}/pulls`);
     expect(host.sent("POST", `${API}/contents`)[0]?.body).toEqual({
       branch: "justshipped/1.4.0",
-      message: "docs: release notes for Pebble 1.4.0",
+      message: MESSAGE,
       files: [
         {
           operation: "update",
@@ -114,24 +131,18 @@ describe("Gitea", () => {
     const updates = host.sent("PATCH", `${API}/pulls/12`);
     expect(updates).toHaveLength(1);
     expect(Object.keys(updates[0]?.body as object)).toEqual(["body"]);
+    expect(result.links).toEqual([
+      {
+        label: "Draft pull request",
+        url: "https://git.pebble.example.com/example/pebble/pulls/12",
+      },
+    ]);
   });
 
   it("finds its own pull request when the repo setting differs in case", async () => {
     const data = await fixture("gitea");
     const api = "https://git.pebble.example.com/api/v1/repos/Example/Pebble";
-    const ref = "justshipped%2F1.4.0";
-    const host = recorder({
-      [`GET ${api}`]: { body: data.repo },
-      [`GET ${api}/branches/justshipped/1.4.0`]: { body: data.branch },
-      [`GET ${api}/contents/releases/1.4.0/changelog.md?ref=${ref}`]: {
-        body: { sha: blobSha(CHANGELOG) },
-      },
-      [`GET ${api}/contents/releases/1.4.0/release.json?ref=${ref}`]: {
-        body: { sha: blobSha(releaseJson()) },
-      },
-      [`GET ${api}/pulls?state=open&page=1&limit=50`]: { body: [data.pull] },
-      [`PATCH ${api}/pulls/12`]: { status: 201, body: data.pull },
-    });
+    const host = rerun(data, {}, api);
     const dir = await pebbleBundle();
     const upper = pullRequestTarget.settings.parse({ ...settings, repo: "Example/Pebble" });
 
@@ -143,20 +154,55 @@ describe("Gitea", () => {
 
   it("makes no commit when the branch already has the same files", async () => {
     const data = await fixture("gitea");
-    const ref = "justshipped%2F1.4.0";
-    const host = recorder({
-      [`GET ${API}`]: { body: data.repo },
-      [`GET ${BRANCH}`]: { body: data.branch },
-      [`GET ${file("changelog.md", ref)}`]: { body: { sha: blobSha(CHANGELOG) } },
-      [`GET ${file("release.json", ref)}`]: { body: { sha: blobSha(releaseJson()) } },
-      [`GET ${pulls(1)}`]: { body: [data.pull] },
-      [`PATCH ${API}/pulls/12`]: { status: 201, body: data.pull },
-    });
+    const host = rerun(data);
     const dir = await pebbleBundle();
 
     await pullRequestTarget.publish(testCtx(host.fetch, env).ctx, { dir }, settings);
 
     expect(host.calls().filter((call) => call.startsWith("POST"))).toEqual([]);
     expect(host.sent("PATCH", `${API}/pulls/12`)).toHaveLength(1);
+  });
+
+  it("leaves a branch alone that has a commit the target did not make", async () => {
+    const data = await fixture("gitea");
+    const host = rerun(data, { [`GET ${COMPARE}`]: { body: data.compareForeign } });
+    const { ctx, logs } = testCtx(host.fetch, env);
+    const dir = await pebbleBundle({ "changelog.md": changed });
+
+    expect(await pullRequestTarget.publish(ctx, { dir }, settings)).toEqual({ links: [], ids: {} });
+    expect(host.calls().filter((call) => WRITES.test(call))).toEqual([]);
+    expect(logs.join("\n")).toMatch(/1 commit since main that this target did not make/);
+  });
+
+  it("leaves a branch alone when the server cannot compare it with the base", async () => {
+    const data = await fixture("gitea");
+    const host = rerun(data, { [`GET ${COMPARE}`]: { status: 404, body: data.missing } });
+    const { ctx, logs } = testCtx(host.fetch, env);
+    const dir = await pebbleBundle({ "changelog.md": changed });
+
+    expect(await pullRequestTarget.publish(ctx, { dir }, settings)).toEqual({ links: [], ids: {} });
+    expect(host.calls().filter((call) => WRITES.test(call))).toEqual([]);
+    expect(logs.join("\n")).toMatch(/could not all be listed/);
+  });
+
+  it.each([
+    [
+      "names no head repository",
+      { head: { ref: "justshipped/1.4.0", sha: "3".repeat(40), repo: null } },
+    ],
+    ["is not a work in progress", { title: "docs: release notes for Pebble 1.4.0", draft: false }],
+    ["another account opened", { user: { login: "someone-else" } }],
+  ])("does not update a pull request that %s", async (_, changes) => {
+    const data = await fixture("gitea");
+    const theirs = { ...(data.pull as object), number: 41, ...changes };
+    const host = rerun(data, {
+      [`GET ${pulls(1)}`]: { body: [theirs] },
+      [`POST ${API}/pulls`]: { status: 201, body: data.pull },
+    });
+    const dir = await pebbleBundle({ "changelog.md": changed });
+
+    await pullRequestTarget.publish(testCtx(host.fetch, env).ctx, { dir }, settings);
+
+    expect(host.calls()).not.toContain(`PATCH ${API}/pulls/41`);
   });
 });

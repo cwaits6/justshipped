@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
+import { isListed } from "@justshipped/core";
 import type { ReleaseBundle } from "@justshipped/sdk";
 
 /** First line of the description, so a person can tell the tool wrote it. */
@@ -18,9 +19,11 @@ export function releaseTitle(bundle: ReleaseBundle): string {
 }
 
 /**
- * The pull request description: the changelog and the classification table. Bundle text is
- * written from commit and PR text, so it is untrusted: it cannot forge the marker, swallow the
- * rest of the description, or mention anyone.
+ * The pull request description: the changelog and the classification table. The pull request
+ * may be read by more people than the source repository, so the table lists only changes a
+ * public page may list, and the rest only as one count. Bundle text is written from commit and
+ * PR text, so it is untrusted: it cannot forge the marker, swallow the rest of the description,
+ * or mention anyone.
  */
 export function renderBody(bundle: ReleaseBundle, changelog: string | undefined): string {
   const head = [
@@ -30,15 +33,23 @@ export function renderBody(bundle: ReleaseBundle, changelog: string | undefined)
   const sections = [
     `### Changelog\n\n${changelog === undefined ? "_Not found in the bundle._" : block(changelog, CHANGELOG_MAX)}`,
   ];
-  if (bundle.changes.length > 0) {
-    const rows = bundle.changes.slice(0, TABLE_ROWS_MAX).map((change) => {
-      const { audience, importance, decidedBy } = change.classification;
-      return `| ${inline(audience)} | ${importance} | ${decidedBy} | ${inline(change.title)} |`;
+  const listed = bundle.changes.filter(
+    (change) => isListed(change) && !change.classification.embargoed,
+  );
+  const hidden = bundle.changes.length - listed.length;
+  const notListed =
+    hidden === 0
+      ? ""
+      : `\n\n${hidden} other ${hidden === 1 ? "change is" : "changes are"} not listed here.`;
+  if (listed.length > 0) {
+    const rows = listed.slice(0, TABLE_ROWS_MAX).map((change) => {
+      const { importance, decidedBy } = change.classification;
+      return `| ${importance} | ${decidedBy} | ${inline(change.title)} |`;
     });
-    const rest = bundle.changes.length - rows.length;
+    const rest = listed.length - rows.length;
     const more = rest > 0 ? `\n\nAnd ${rest} more changes.` : "";
     sections.push(
-      `### Classification\n\n| Audience | Importance | Decided by | Title |\n| --- | --- | --- | --- |\n${rows.join("\n")}${more}`,
+      `### Classification\n\n| Importance | Decided by | Title |\n| --- | --- | --- |\n${rows.join("\n")}${more}${notListed}`,
     );
   }
   const tail = "This is a draft. Review the files, then mark it ready.";

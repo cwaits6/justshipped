@@ -12,7 +12,8 @@ import { branchName, bundleFiles, readBundleFile, safeVersion } from "./files";
 import { giteaAdapter } from "./hosts/gitea";
 import { githubAdapter } from "./hosts/github";
 import { gitlabAdapter } from "./hosts/gitlab";
-import type { Client, HostAdapter, RepoFile } from "./hosts/types";
+import { isOwnCommit, isOwnPull } from "./hosts/ownership";
+import type { Client, HostAdapter, PullRef, RepoFile } from "./hosts/types";
 
 const PullRequestTargetSettings = z.object({
   host: z.enum(["github", "gitlab", "gitea"]),
@@ -74,7 +75,9 @@ interface Prepared {
 /**
  * Commits a release bundle to a branch through the host's API and opens a draft pull request
  * with the changelog and the classification table. A re-run updates the same branch and
- * description. There is no setting that opens anything but a draft.
+ * description, but only when every commit on the branch since the base is the target's own and
+ * the open pull request is a draft the token's account opened. There is no setting that opens
+ * anything but a draft.
  */
 export const pullRequestTarget = defineTargetPlugin({
   id: "pull-request",
@@ -90,9 +93,9 @@ export const pullRequestTarget = defineTargetPlugin({
     return {
       summary: `Draft pull request on ${label} ${settings.repo}: ${prepared.branch} into ${into}`,
       actions: [
-        `Commit ${prepared.files.length} files to ${prepared.branch}, creating it from ${into} if it is missing`,
+        `Commit ${prepared.files.length} files to ${prepared.branch}, creating it from ${into} if it is missing; a branch with commits the target did not make is left alone`,
         ...prepared.files.map((file) => `Write ${file.path}`),
-        "Open a draft pull request, or update the description of the one already open",
+        "Open a draft pull request, or update the description of the draft it opened earlier",
       ],
     };
   },
@@ -114,7 +117,38 @@ export const pullRequestTarget = defineTargetPlugin({
       );
     }
 
-    const result = await host.commit(prepared.branch, base, prepared.files, prepared.title);
+    let identity: string[] | undefined;
+    const who = async () => {
+      identity ??= await host.identity();
+      return identity;
+    };
+
+    const existing = await host.branchHead(prepared.branch);
+    if (existing !== undefined) {
+      const commits = await host.commitsSince(prepared.branch, existing, base);
+      if (commits === undefined) {
+        ctx.logger.warn(
+          `${prepared.branch} already exists and its commits could not all be listed, so it is left alone. Delete the branch, or set another branch, and run again.`,
+        );
+        return { links: [], ids: {} };
+      }
+      const own = await who();
+      const foreign = commits.filter((commit) => !isOwnCommit(commit, own)).length;
+      if (foreign > 0) {
+        ctx.logger.warn(
+          `${prepared.branch} has ${foreign} ${foreign === 1 ? "commit" : "commits"} since ${base} that this target did not make, so it is left alone. Delete the branch, or set another branch, and run again.`,
+        );
+        return { links: [], ids: {} };
+      }
+    }
+
+    const result = await host.commit(
+      prepared.branch,
+      base,
+      existing,
+      prepared.files,
+      prepared.title,
+    );
     if (!result.exists) {
       ctx.logger.info(
         `Nothing to commit: ${base} already has these files. No pull request opened.`,
@@ -128,10 +162,33 @@ export const pullRequestTarget = defineTargetPlugin({
     );
 
     const open = await host.findOpen(prepared.branch, base);
-    if (open !== undefined) await host.updateBody(open, prepared.body);
-    const pull = open ?? (await host.create(prepared.branch, base, prepared.title, prepared.body));
+    let pull: PullRef;
+    if (open.length === 0) {
+      pull = await host.create(prepared.branch, base, prepared.title, prepared.body);
+    } else {
+      let own = await who();
+      if (own.length === 0 && result.head !== undefined && host.authorOf !== undefined) {
+        // The host will not name the token's account; the branch head is the target's own
+        // commit, so the account the host attributes it to stands in.
+        const author = await host.authorOf(result.head);
+        own = author === undefined ? [] : [author];
+      }
+      const heads = [result.head, existing];
+      const adopted = open.find((candidate) => isOwnPull(candidate, own, heads));
+      if (adopted === undefined) {
+        ctx.logger.warn(
+          `A pull request from ${prepared.branch} is already open that is not a draft this target opened, so it was not updated and no other was opened. Close it and run again.`,
+        );
+        return { links: [], ids: {} };
+      }
+      await host.updateBody(adopted, prepared.body);
+      pull = adopted;
+    }
+    if (!pull.draft) {
+      ctx.logger.warn(`The host reports the pull request at ${pull.url} as not a draft.`);
+    }
     return {
-      links: [{ label: "Draft pull request", url: pull.url }],
+      links: [{ label: pull.draft ? "Draft pull request" : "Pull request", url: pull.url }],
       ids: { pull_request: pull.id, branch: prepared.branch },
     };
   },

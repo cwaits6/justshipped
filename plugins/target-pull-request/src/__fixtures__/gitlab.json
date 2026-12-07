@@ -1,11 +1,21 @@
 {
-  "project": { "id": 7, "path_with_namespace": "example/pebble", "default_branch": "main" },
+  "project": {
+    "id": 7,
+    "path_with_namespace": "example/pebble",
+    "default_branch": "main"
+  },
   "branch": {
     "name": "justshipped/1.4.0",
-    "commit": { "id": "3333333333333333333333333333333333333333" }
+    "commit": {
+      "id": "3333333333333333333333333333333333333333"
+    }
   },
-  "missing": { "message": "404 Not Found" },
-  "commit": { "id": "3333333333333333333333333333333333333333" },
+  "missing": {
+    "message": "404 Not Found"
+  },
+  "commit": {
+    "id": "4444444444444444444444444444444444444444"
+  },
   "mergeRequest": {
     "iid": 12,
     "state": "opened",
@@ -15,6 +25,39 @@
     "source_branch": "justshipped/1.4.0",
     "target_branch": "main",
     "source_project_id": 7,
-    "target_project_id": 7
+    "target_project_id": 7,
+    "author": {
+      "username": "pebble-bot"
+    },
+    "sha": "3333333333333333333333333333333333333333"
+  },
+  "user": {
+    "id": 31,
+    "username": "pebble-bot",
+    "email": "pebble-bot@pebble.example.com",
+    "commit_email": "pebble-bot@pebble.example.com"
+  },
+  "compare": {
+    "commits": [
+      {
+        "id": "3333333333333333333333333333333333333333",
+        "message": "docs: release notes for Pebble 1.4.0\n\nJustshipped-Target: pull-request",
+        "author_email": "pebble-bot@pebble.example.com"
+      }
+    ]
+  },
+  "compareForeign": {
+    "commits": [
+      {
+        "id": "5555555555555555555555555555555555555555",
+        "message": "Update build script",
+        "author_email": "someone@pebble.example.com"
+      },
+      {
+        "id": "3333333333333333333333333333333333333333",
+        "message": "docs: release notes for Pebble 1.4.0\n\nJustshipped-Target: pull-request",
+        "author_email": "pebble-bot@pebble.example.com"
+      }
+    ]
   }
 }

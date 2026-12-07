@@ -13,17 +13,52 @@ describe("renderBody", () => {
     expect(body.startsWith(`${BODY_MARKER}\n`)).toBe(true);
     expect(body).toContain("## Release notes: Pebble 1.4.0");
     expect(body).toContain("- Streak reminders now follow your time zone.");
-    expect(body).toContain("| Audience | Importance | Decided by | Title |");
-    expect(body).toContain("| public | 3 | rule | Streak reminders follow your time zone |");
+    expect(body).toContain("| Importance | Decided by | Title |");
+    expect(body).toContain("| 3 | rule | Streak reminders follow your time zone |");
   });
 
   it("keeps a change title inert in the table", () => {
-    const row = renderBody(bundle(), CHANGELOG)
+    const [first, second] = bundle().changes;
+    if (first === undefined || second === undefined) throw new Error("fixture changed");
+    const listed = { ...second, classification: { ...first.classification } };
+    const row = renderBody(bundle({ changes: [listed] }), CHANGELOG)
       .split("\n")
-      .find((line) => line.startsWith("| internal"));
+      .find((line) => line.startsWith("| 3"));
     expect(row).toBe(
-      "| internal | 1 | rule | Tidy \\| the &lt;details&gt; table 'now' &lt;!-- x --&gt; thanks @\u200bpebblefan |",
+      "| 3 | rule | Tidy \\| the &lt;details&gt; table 'now' &lt;!-- x --&gt; thanks @\u200bpebblefan |",
     );
+  });
+
+  it("lists only changes a public page may show, and the rest as one count", () => {
+    const [template] = bundle().changes;
+    if (template === undefined) throw new Error("fixture changed");
+    const change = (id: string, title: string, flags: Record<string, unknown>) => ({
+      ...template,
+      id,
+      title,
+      classification: { ...template.classification, ...flags },
+    });
+    const changes = [
+      template,
+      change("commit:a1", "fix(auth): token refresh check PEBBLE-SEC-1", { security: true }),
+      change("commit:a2", "feat: Pebble Pro launch", { embargoed: true, excluded: true }),
+      change("commit:a3", "chore: skip this one", { excluded: true }),
+      change("commit:a4", "ci: team-only change", { audience: "internal" }),
+      { ...change("commit:a5", "fix: folded into another", {}), folded: true },
+    ];
+    const body = renderBody(bundle({ changes }), CHANGELOG);
+    expect(body).toContain("Streak reminders follow your time zone");
+    for (const hidden of changes.slice(1)) expect(body).not.toContain(hidden.title);
+    expect(body).not.toContain("PEBBLE-SEC-1");
+    expect(body).toContain("5 other changes are not listed here.");
+  });
+
+  it("leaves the table out when no change may be listed", () => {
+    const [, internal] = bundle().changes;
+    if (internal === undefined) throw new Error("fixture changed");
+    const body = renderBody(bundle({ changes: [internal] }), CHANGELOG);
+    expect(body).not.toContain("### Classification");
+    expect(body).not.toContain("Tidy");
   });
 
   it("keeps changelog text from forging the marker, hiding the table, or mentioning anyone", () => {
