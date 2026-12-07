@@ -77,10 +77,25 @@ async function walk(root: string): Promise<string[]> {
 
 describe("isInternalPath", () => {
   it("is true for the folder and anything in it, in any case or spelling", () => {
-    for (const path of ["internal", "internal/support.md", "./internal/a/b.md", "Internal/x.md"]) {
+    for (const path of [
+      "internal",
+      "internal/support.md",
+      "./internal/a/b.md",
+      "Internal/x.md",
+      "sub/../internal/support.md",
+      "social/./../Internal/support.md",
+      "../internal/support.md",
+      "../post.md",
+    ]) {
       expect(isInternalPath(path)).toBe(true);
     }
-    for (const path of ["internals/x.md", "changelog.md", "fr/internal/x.md", "developer.md"]) {
+    for (const path of [
+      "internals/x.md",
+      "changelog.md",
+      "fr/internal/x.md",
+      "developer.md",
+      "internal/../post.md",
+    ]) {
       expect(isInternalPath(path)).toBe(false);
     }
   });
