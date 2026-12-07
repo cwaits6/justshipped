@@ -328,7 +328,8 @@ describe("GitHub", () => {
 
     const result = await pullRequestTarget.publish(ctx, { dir: await pebbleBundle() }, recorded);
 
-    expect(result).toEqual({ links: [], ids: { branch: "justshipped/1.4.0", head: OLD_HEAD } });
+    // A refusal keeps every id the earlier run recorded, its pull request included.
+    expect(result).toEqual({ links: [], ids });
     expect(host.calls().filter((call) => /\/commits\//.test(call) && !/git\//.test(call))).toEqual(
       [],
     );

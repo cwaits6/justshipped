@@ -206,7 +206,8 @@ export const pullRequestTarget = defineTargetPlugin({
 
     // The branch is at `result.head` now. That head is recorded however the rest goes, so the
     // next run can reuse the branch.
-    const made: Record<string, string> = { branch: prepared.branch };
+    // Ids an earlier run recorded (such as its pull request) carry over, so a refusal below keeps them.
+    const made: Record<string, string> = { ...kept.ids, branch: prepared.branch };
     if (result.head !== undefined) made.head = result.head;
     const head = result.head;
     const committed = result.committed;
