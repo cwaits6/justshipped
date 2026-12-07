@@ -140,7 +140,7 @@ outputs:
       timeout_ms: 120000                       # the default: ffmpeg is stopped after this
 ```
 
-Each clip opens on a title frame (your app, the version and the top item), shows your most important items one frame each (up to five, as many as fit in `max_seconds`) with an item's screenshot after it when there is one, and ends on a frame with your version and site. Frames crossfade into each other, the title and screenshots zoom in slowly, and there is no sound. The frames are drawn by the built-in `clip-title`, `clip-item` and `clip-outro` templates in your brand's colors, fonts and logo. Clips are made in the first language of `outputs.languages` only; a translated language gets none.
+Each clip opens on a title frame (your app, the version and the top item), shows your most important items one frame each (up to five, as many as fit in `max_seconds`) with an item's screenshot after it when there is one, and ends on a frame with your version and site. Frames crossfade into each other, the title and screenshots zoom in slowly, and there is no sound. The frames are drawn by the built-in `clip-title`, `clip-item` and `clip-outro` templates in your brand's colors, fonts and logo. Long text is drawn smaller rather than cut off, and an item with a long summary shows its first sentence. Clips are made in the first language of `outputs.languages` only; a translated language gets none.
 
 | File | What |
 | --- | --- |
