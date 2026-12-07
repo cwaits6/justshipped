@@ -56,7 +56,17 @@ import {
   renderRoundupImages,
   saveRoundupEdits,
 } from "./roundups";
-import { crossSiteGuard, hostGuard, isLoopbackHost, passwordGuard } from "./security";
+import {
+  crossSiteGuard,
+  frameGuard,
+  hostGuard,
+  isLoopbackHost,
+  passwordGuard,
+  SESSION_PATH,
+  sessionCookieName,
+  sessionGuard,
+  tokenExchange,
+} from "./security";
 import { contentType, serveAsset } from "./static";
 import { createStudio, type StudioOptions } from "./studio";
 import { planTarget, publishTarget } from "./targets";
@@ -161,7 +171,8 @@ async function serveFile(dir: string, rel: string): Promise<Response> {
  * reads and writes the bundle folder through the core, so what the studio saves is what
  * `generate` finds on its next run.
  *
- * Throws `StudioStartError` when `host` is not a loopback address and no password is given.
+ * Throws `StudioStartError` when `host` is not a loopback address and no password is given,
+ * and when neither a password nor a session token is given.
  */
 export function createStudioApp(options: StudioOptions): Hono {
   const host = options.host ?? DEFAULT_HOST;
@@ -171,11 +182,31 @@ export function createStudioApp(options: StudioOptions): Hono {
       "The studio only listens beyond this computer with a password. Set STUDIO_PASSWORD, or use a loopback host such as 127.0.0.1.",
     );
   }
+  const token = options.token ?? "";
+  if (password === "" && token === "") {
+    throw new StudioStartError("The studio needs a session token or a password to start.");
+  }
   const studio = createStudio(options);
   const app = new Hono();
 
+  app.use(frameGuard());
   app.use(hostGuard({ host, port: options.port, allowedHosts: options.allowedHosts }));
-  if (password !== "") app.use(passwordGuard(password));
+  if (password !== "") {
+    app.use(passwordGuard(password));
+  } else {
+    // The UI's files hold no data, so only the API needs the session.
+    const cookieName = sessionCookieName(options.port);
+    // The launch file's form holds the token and a launch id, nothing more.
+    app.use(
+      SESSION_PATH,
+      bodyLimit({
+        maxSize: 4096,
+        onError: (c) => c.json({ error: "The request body is too large." }, 413),
+      }),
+    );
+    app.use(tokenExchange(token, cookieName, options.onSession));
+    app.use("/api/*", sessionGuard(token, cookieName));
+  }
   app.use("/api/*", crossSiteGuard());
   app.use(
     "/api/*",

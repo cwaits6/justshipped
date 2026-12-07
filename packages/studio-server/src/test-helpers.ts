@@ -99,11 +99,39 @@ export function pebbleBundle(version = VERSION, generatedAt = "2026-03-02T12:00:
   });
 }
 
+/** The session token every test studio starts with. */
+export const TEST_TOKEN = "pebble-test-session-token-0123456789abcdef";
+
+type StudioApp = ReturnType<typeof createStudioApp>;
+
+/**
+ * The app with `request` sending the session token as a bearer token, unless the request
+ * carries its own `Authorization`. `fetch` is left as it is, for tests of the guards.
+ */
+export function withSession(app: StudioApp, token = TEST_TOKEN): StudioApp {
+  const request: StudioApp["request"] = (input, init, ...rest) => {
+    const headers = new Headers(input instanceof Request ? input.headers : init?.headers);
+    if (!headers.has("authorization")) headers.set("authorization", `Bearer ${token}`);
+    if (input instanceof Request)
+      return app.request(new Request(input, { headers }), init, ...rest);
+    return app.request(input, { ...init, headers }, ...rest);
+  };
+  return Object.assign(Object.create(app) as StudioApp, { request });
+}
+
+/** `createStudioApp` with the test session token, its `request` sending it. */
+export function testApp(options: StudioOptions): StudioApp {
+  return withSession(createStudioApp({ token: TEST_TOKEN, ...options }));
+}
+
 export interface TestStudio {
   cwd: string;
   /** The folder of the fixture bundle. */
   dir: string;
-  app: ReturnType<typeof createStudioApp>;
+  /** Sends the session token on every `request`; see `withSession`. */
+  app: StudioApp;
+  /** The same app, sending only what each test gives it. */
+  rawApp: StudioApp;
   cleanup(): Promise<void>;
 }
 
@@ -117,7 +145,8 @@ export async function testStudio(
   const dir = join(cwd, "releases", VERSION);
   await writeBundle(dir, pebbleBundle(), FILES);
   const { configInput, ...rest } = options;
-  const app = createStudioApp({
+  const rawApp = createStudioApp({
+    token: TEST_TOKEN,
     cwd,
     config: Config.parse({
       app: { name: "Pebble", site: "https://pebble.example.com" },
@@ -131,7 +160,13 @@ export async function testStudio(
     now: () => new Date("2026-03-03T08:00:00.000Z"),
     ...rest,
   });
-  return { cwd, dir, app, cleanup: () => rm(cwd, { recursive: true, force: true }) };
+  return {
+    cwd,
+    dir,
+    app: withSession(rawApp),
+    rawApp,
+    cleanup: () => rm(cwd, { recursive: true, force: true }),
+  };
 }
 
 export function json(method: string, body: unknown): RequestInit {

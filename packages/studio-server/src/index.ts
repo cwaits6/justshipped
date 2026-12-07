@@ -15,5 +15,5 @@ export {
   walk,
 } from "./bundles";
 export { HttpError, StudioStartError } from "./errors";
-export { isLoopbackHost } from "./security";
+export { isLoopbackHost, SESSION_PATH } from "./security";
 export type { StudioOptions } from "./studio";
