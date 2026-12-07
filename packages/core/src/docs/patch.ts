@@ -37,6 +37,8 @@ export function parseUnifiedDiff(
   const hunks: Hunk[] = [];
   let headers = 0;
   let index = 0;
+  // Lines added plus lines removed, across every hunk; context between them is not counted.
+  let changedLines = 0;
   while (index < lines.length) {
     const line = lines[index] ?? "";
     if (line.startsWith("--- ")) {
@@ -69,7 +71,8 @@ export function parseUnifiedDiff(
     const oldCount = header[2] === undefined ? 1 : Number(header[2]);
     const newCount = header[4] === undefined ? 1 : Number(header[4]);
     const hunk: Hunk = { oldStart, oldLines: [], newLines: [] };
-    let changed = false;
+    let context = 0;
+    let edits = 0;
     index++;
     while (
       index < lines.length &&
@@ -86,12 +89,13 @@ export function parseUnifiedDiff(
         // An empty line is a blank context line whose leading space was trimmed.
         hunk.oldLines.push(body === "" ? "" : text);
         hunk.newLines.push(body === "" ? "" : text);
+        context++;
       } else if (mark === "-") {
         hunk.oldLines.push(text);
-        changed = true;
+        edits++;
       } else if (mark === "+") {
         hunk.newLines.push(text);
-        changed = true;
+        edits++;
       } else {
         return { ok: false, reason: "a hunk is shorter than its header says" };
       }
@@ -101,35 +105,19 @@ export function parseUnifiedDiff(
     if (hunk.oldLines.length !== oldCount || hunk.newLines.length !== newCount) {
       return { ok: false, reason: "a hunk's line counts do not match its header" };
     }
-    if (hunk.oldLines.length === 0) {
+    if (context === 0) {
       return { ok: false, reason: "a hunk has no context to place it by" };
     }
-    if (changed) hunks.push(hunk);
+    if (edits > 0) {
+      hunks.push(hunk);
+      changedLines += edits;
+    }
   }
   if (hunks.length === 0) return { ok: false, reason: "the diff changes nothing" };
-  const changedLines = hunks.reduce(
-    (sum, hunk) => sum + changedCount(hunk.oldLines, hunk.newLines),
-    0,
-  );
   if (changedLines > MAX_CHANGED_LINES) {
     return { ok: false, reason: "the diff changes too many lines to be a minimal edit" };
   }
   return { ok: true, hunks };
-}
-
-/** Lines removed plus lines added, past the common head and tail. */
-function changedCount(before: readonly string[], after: readonly string[]): number {
-  let head = 0;
-  while (head < before.length && head < after.length && before[head] === after[head]) head++;
-  let tail = 0;
-  while (
-    tail < before.length - head &&
-    tail < after.length - head &&
-    before[before.length - 1 - tail] === after[after.length - 1 - tail]
-  ) {
-    tail++;
-  }
-  return before.length - head - tail + (after.length - head - tail);
 }
 
 function matchesAt(lines: readonly string[], at: number, wanted: readonly string[]): boolean {
@@ -141,17 +129,24 @@ function matchesAt(lines: readonly string[], at: number, wanted: readonly string
  * `original` with `diff` applied, or why it was not. Each hunk must match exactly, every
  * context and removed line, at the line its header names, or else at the one place after the
  * previous hunk where it matches (an offset, never a fuzzy match). Hunks apply in order and may
- * not overlap. Line endings and the final newline are kept as the page has them.
+ * not overlap. Line endings and the final newline are kept as the page has them: each line
+ * outside the hunks keeps its own ending, and a new line takes the ending of the line it
+ * replaces or follows.
  */
 export function applyUnifiedDiff(original: string, diff: string): PatchResult {
   const parsed = parseUnifiedDiff(diff);
   if (!parsed.ok) return parsed;
   const eol = original.includes("\r\n") ? "\r\n" : "\n";
-  const finalNewline = /\n$/.test(original);
-  const lines = original.split(/\r?\n/);
-  if (finalNewline) lines.pop();
+  const lines: string[] = [];
+  const ends: string[] = [];
+  for (const match of original.matchAll(/([^\n]*?)(\r?\n|$)/g)) {
+    if (match.index === original.length && match[0] === "") break;
+    lines.push(match[1] ?? "");
+    ends.push(match[2] ?? "");
+  }
   const strip = (line: string) => line.replace(/\r$/, "");
   const out: string[] = [];
+  const outEnds: string[] = [];
   let cursor = 0;
   for (const hunk of parsed.hunks) {
     const oldLines = hunk.oldLines.map(strip);
@@ -173,11 +168,22 @@ export function applyUnifiedDiff(original: string, diff: string): PatchResult {
       }
       at = found[0] ?? 0;
     }
-    out.push(...lines.slice(cursor, at), ...hunk.newLines.map(strip));
-    cursor = at + oldLines.length;
+    out.push(...lines.slice(cursor, at));
+    outEnds.push(...ends.slice(cursor, at));
+    const end = oldLines.length;
+    // The ending of the hunk's last old line closes its last new line, so a page without a
+    // final newline keeps going without one; the other new lines take the first old line's.
+    const inner = ends[at] || ends[at - 1] || eol;
+    const last = end > 0 ? (ends[at + end - 1] ?? eol) : inner;
+    hunk.newLines.forEach((line, offset) => {
+      out.push(strip(line));
+      outEnds.push(offset === hunk.newLines.length - 1 ? last : inner);
+    });
+    cursor = at + end;
   }
   out.push(...lines.slice(cursor));
-  const text = out.join(eol) + (finalNewline ? eol : "");
+  outEnds.push(...ends.slice(cursor));
+  const text = out.map((line, i) => line + (outEnds[i] ?? "")).join("");
   if (text === original) return { ok: false, reason: "the diff changes nothing" };
   return { ok: true, text };
 }

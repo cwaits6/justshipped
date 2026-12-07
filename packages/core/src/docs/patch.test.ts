@@ -47,6 +47,23 @@ describe("applyUnifiedDiff", () => {
     expect(trimmed.ok && trimmed.text.endsWith("No reminder is sent at night.")).toBe(true);
   });
 
+  it("keeps each line's own ending on a page that mixes them", () => {
+    const mixed = `${PAGE.slice(0, PAGE.indexOf("## Quiet")).replace(/\n/g, "\r\n")}${PAGE.slice(PAGE.indexOf("## Quiet"))}`;
+    const result = applyUnifiedDiff(mixed, EDIT);
+    expect(result.ok && result.text).toBe(
+      mixed.replace("once a day.", "once a day, or on weekdays only."),
+    );
+  });
+
+  it("ends a line added after a last line with no newline as the page did", () => {
+    const bare = "# Reminders\n\nPebble reminds you once a day.";
+    const diff = "@@ -3,1 +3,2 @@\n Pebble reminds you once a day.\n+Pick the time in Settings.";
+    expect(applyUnifiedDiff(bare, diff)).toEqual({
+      ok: true,
+      text: `${bare}\nPick the time in Settings.`,
+    });
+  });
+
   it("places a hunk by its one exact match when the line number is off", () => {
     const shifted = EDIT.replace("@@ -1,5 +1,5 @@", "@@ -40,5 +40,5 @@");
     expect(applyUnifiedDiff(PAGE, shifted).ok).toBe(true);
@@ -63,11 +80,12 @@ describe("applyUnifiedDiff", () => {
   it("drops a hunk that matches in more than one place", () => {
     const twice = `${PAGE}\nPebble reminds you once a day.\n`;
     const diff = [
-      "@@ -3,1 +3,1 @@",
+      "@@ -2,2 +2,2 @@",
+      " ",
       "-Pebble reminds you once a day.",
       "+Pebble reminds you.",
     ].join("\n");
-    expect(applyUnifiedDiff(twice, diff.replace("-3,1 +3,1", "-30,1 +30,1"))).toEqual({
+    expect(applyUnifiedDiff(twice, diff.replace("-2,2 +2,2", "-30,2 +30,2"))).toEqual({
       ok: false,
       reason: "a hunk matches the page in more than one place",
     });
@@ -120,6 +138,10 @@ describe("parseUnifiedDiff", () => {
 
   it("refuses a hunk with no context to place it by", () => {
     expect(parseUnifiedDiff("@@ -0,0 +1,1 @@\n+New line.").ok).toBe(false);
+    expect(parseUnifiedDiff("@@ -3,1 +3,1 @@\n-Old prose.\n+New prose.")).toEqual({
+      ok: false,
+      reason: "a hunk has no context to place it by",
+    });
   });
 
   it("unwraps one fenced reply", () => {
@@ -129,7 +151,8 @@ describe("parseUnifiedDiff", () => {
   it("refuses an edit too large to be minimal", () => {
     const lines = Array.from({ length: 100 }, (_, index) => `Line ${index}.`);
     const diff = [
-      `@@ -1,100 +1,100 @@`,
+      `@@ -1,101 +1,101 @@`,
+      " # Reminders",
       ...lines.map((line) => `-${line}`),
       ...lines.map((line) => `+${line} Changed.`),
     ].join("\n");
@@ -137,5 +160,18 @@ describe("parseUnifiedDiff", () => {
       ok: false,
       reason: "the diff changes too many lines to be a minimal edit",
     });
+  });
+
+  it("counts the lines changed, not the context between them", () => {
+    const context = Array.from({ length: 40 }, (_, index) => ` Line ${index}.`);
+    const diff = [
+      "@@ -1,42 +1,42 @@",
+      "-First.",
+      "+First, changed.",
+      ...context,
+      "-Last.",
+      "+Last, changed.",
+    ].join("\n");
+    expect(parseUnifiedDiff(diff).ok).toBe(true);
   });
 });

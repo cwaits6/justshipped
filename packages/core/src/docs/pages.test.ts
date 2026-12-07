@@ -85,6 +85,9 @@ describe("docsRoot and underDocsPaths", () => {
   it("accepts only plain relative paths under a docs path", () => {
     expect(docsRoot("./docs/guide")).toEqual(["docs", "guide"]);
     expect(docsRoot("../docs")).toBeUndefined();
+    // `{version}` would be replaced in the path the pull request commits to.
+    expect(docsRoot("docs/{version}.md")).toBeUndefined();
+    expect(underDocsPaths("docs/{version}.md", ["docs"])).toBe(false);
     expect(underDocsPaths("docs/guide/reminders.md", ["docs"])).toBe(true);
     expect(underDocsPaths("docs/../src/app.md", ["docs"])).toBe(false);
     expect(underDocsPaths("../docs/x.md", ["docs"])).toBe(false);

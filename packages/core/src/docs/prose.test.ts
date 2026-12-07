@@ -48,6 +48,8 @@ describe("proseOnlyProblem", () => {
     expect(
       proseOnlyProblem(MD, MD.replace("title: Reminders", "title: Nudges"), { mdx: false }),
     ).toMatch(/front matter/);
+    const toml = MD.replace(/^---\ntitle: Reminders\n---/, "+++\ntitle: Reminders\n+++");
+    expect(proseOnlyProblem(MD, toml, { mdx: false })).toMatch(/front matter/);
   });
 
   it("refuses a change to a code block, its language, or a new code block", () => {
@@ -76,6 +78,23 @@ describe("proseOnlyProblem", () => {
     expect(
       proseOnlyProblem(MDX, MDX.replace("{props.longest}", "{props.best}"), { mdx: true }),
     ).toMatch(/MDX/);
+  });
+
+  it("refuses a change to an MDX expression after a fence closed only by a plain marker", () => {
+    const page = "```text\n```not-a-close\n```\n\n{props.before}\n";
+    expect(
+      proseOnlyProblem(page, page.replace("props.before", "props.after"), { mdx: true }),
+    ).toMatch(/MDX/);
+  });
+
+  it("refuses a change inside a multi-line MDX export or component", () => {
+    const page =
+      'export const options = {\n  theme: "light",\n};\n\n<Note\n  tone="calm"\n/>\n\nSome prose.\n';
+    expect(proseOnlyProblem(page, page.replace("light", "dark"), { mdx: true })).toMatch(/MDX/);
+    expect(proseOnlyProblem(page, page.replace("calm", "loud"), { mdx: true })).toMatch(/MDX/);
+    expect(
+      proseOnlyProblem(page, page.replace("Some prose.", "Some other prose."), { mdx: true }),
+    ).toBeUndefined();
   });
 
   it("refuses an edit that empties the page", () => {

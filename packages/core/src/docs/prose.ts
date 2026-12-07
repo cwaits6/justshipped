@@ -21,12 +21,12 @@ function fixedParts(text: string, mdx: boolean): string[] {
   const visit = (node: Nodes) => {
     // `toml` is not in mdast's own node types; the front matter extension adds it.
     if ((node.type as string) === "toml" && "value" in node) {
-      parts.push(`front matter:${node.value}`);
+      parts.push(`front matter:toml:${node.value}`);
       return;
     }
     switch (node.type) {
       case "yaml":
-        parts.push(`front matter:${node.value}`);
+        parts.push(`front matter:yaml:${node.value}`);
         return;
       case "code":
         parts.push(`code:${node.lang ?? ""}:${node.meta ?? ""}:${node.value}`);
@@ -41,19 +41,38 @@ function fixedParts(text: string, mdx: boolean): string[] {
   visit(parse(text));
   if (mdx) {
     // MDX is not parsed as MDX here, so every line outside code that could be an import, an
-    // export, JSX or an expression is kept as it is.
+    // export, JSX or an expression is kept as it is: a line holding `<`, `{` or `}`, every line
+    // while a `{` is open, and every line of a block (up to a blank line) that starts with
+    // `import`, `export`, `<` or `{`, as MDX reads such a block whole.
     let fence: string | undefined;
+    let block = false;
+    let depth = 0;
     for (const line of text.split(/\r?\n/)) {
-      const marker = /^ {0,3}(`{3,}|~{3,})/.exec(line)?.[1];
-      if (marker !== undefined) {
-        if (fence === undefined) fence = marker;
-        else if (marker.charAt(0) === fence.charAt(0) && marker.length >= fence.length) {
+      if (fence !== undefined) {
+        // A closing fence has the opener's character, at least its length, and nothing else.
+        const close = /^ {0,3}(`{3,}|~{3,})\s*$/.exec(line)?.[1];
+        if (
+          close !== undefined &&
+          close.charAt(0) === fence.charAt(0) &&
+          close.length >= fence.length
+        ) {
           fence = undefined;
         }
         continue;
       }
-      if (fence !== undefined) continue;
-      if (/^\s*(import|export)\s/.test(line) || /[<{}]/.test(line)) parts.push(`mdx:${line}`);
+      const marker = /^ {0,3}(`{3,}|~{3,})/.exec(line)?.[1];
+      if (marker !== undefined && depth === 0 && !block) {
+        fence = marker;
+        continue;
+      }
+      if (line.trim() === "") block = false;
+      else if (depth === 0 && !block && /^\s*(?:(?:import|export)\s|[<{])/.test(line)) block = true;
+      const open = depth > 0;
+      for (const char of line) {
+        if (char === "{") depth++;
+        else if (char === "}" && depth > 0) depth--;
+      }
+      if (block || open || /[<{}]/.test(line)) parts.push(`mdx:${line}`);
     }
   }
   return parts;

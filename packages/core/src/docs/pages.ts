@@ -31,13 +31,15 @@ const PAGE = /\.(md|mdx)$/i;
 
 /**
  * A docs path from the config as plain repository-relative segments, or `undefined` for one
- * that is absolute, climbs with `..`, or names `.git`.
+ * that is absolute, climbs with `..`, names `.git`, or has a segment that is not a plain name
+ * (control characters or `{version}`).
  */
 export function docsRoot(value: string): string[] | undefined {
   if (value.includes("\0") || isAbsolute(value) || win32.isAbsolute(value)) return undefined;
   const segments = value.split(/[\\/]/).filter((segment) => segment !== "" && segment !== ".");
   if (segments.includes("..")) return undefined;
   if (segments.some((segment) => segment.toLowerCase() === ".git")) return undefined;
+  if (!segments.every(plainName)) return undefined;
   return segments;
 }
 
@@ -125,7 +127,7 @@ export async function listDocsPages(
     const root = docsRoot(value);
     if (root === undefined || root.length === 0) {
       warnings.push(
-        `outputs.docs.paths ${JSON.stringify(value)} is not a relative path inside the repository, so it was skipped.`,
+        `outputs.docs.paths ${JSON.stringify(value)} is not a plain relative path inside the repository, so it was skipped.`,
       );
       continue;
     }

@@ -554,6 +554,26 @@ export async function generate(options: GenerateOptions): Promise<GenerateResult
     delete generated[edit.file];
     docsFiles.kept.splice(docsFiles.kept.indexOf(edit.file), 1);
   }
+  // A person's edit to a page this run proposed nothing for (the model made no edit, or the
+  // page was not picked again) stays too, with the page and items it was made for and its
+  // earlier hash.
+  if (config.outputs.docs.enabled && !range.prerelease) {
+    const unproposed = (previous?.outputs.docs?.pages ?? []).filter(
+      (page) => !docsEdits.some((edit) => edit.file === page.file),
+    );
+    const saved = applyTextOverrides(
+      dir,
+      Object.fromEntries(unproposed.map((page) => [page.file, ""])),
+      overrides,
+    );
+    for (const page of unproposed) {
+      const text = saved.files[page.file];
+      if (!saved.kept.includes(page.file) || text === undefined) continue;
+      docsEdits.push({ ...page, itemIds: [...page.itemIds], text });
+      docsFiles.files[page.file] = text;
+      docsFiles.kept.push(page.file);
+    }
+  }
   Object.assign(files, docsFiles.files);
   kept.push(...docsFiles.kept);
 

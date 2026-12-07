@@ -361,6 +361,25 @@ describe("docs updates", () => {
     expect(second.outputs.docs?.pages[0]?.base).toBe(base);
   }, 60_000);
 
+  it("keeps a person's edit when the next run proposes none for its page", async () => {
+    const own = await fixture();
+    expect((await cli(own, ["generate"])).code).toBe(0);
+    const out = await bundleDir(own);
+    const read = async () =>
+      ReleaseBundle.parse(JSON.parse(await readFile(join(out, "release.json"), "utf8")));
+    const first = (await read()).outputs.docs?.pages[0];
+    const edited = `${CHECK_INS_EDITED}\nEdited by hand.\n`;
+    await writeFile(join(out, "docs-updates/docs/guide/check-ins.md"), edited);
+    const quiet = fakeModel((req) =>
+      req.prompt.startsWith("The documentation page:\n")
+        ? { object: { edit: false, diff: "" } }
+        : respond(req),
+    );
+    expect((await cli(own, ["generate"], { model: quiet })).code).toBe(0);
+    expect(await readFile(join(out, "docs-updates/docs/guide/check-ins.md"), "utf8")).toBe(edited);
+    expect((await read()).outputs.docs?.pages).toEqual([first]);
+  }, 60_000);
+
   it("makes no docs edit without AI", async () => {
     const plain = await fixture();
     const silent = fakeModel(() => {
