@@ -64,12 +64,21 @@ jobs:
           fi
           # binaries.yml uploads them minutes after publication; the sums must match what was uploaded.
           dir="$RUNNER_TEMP/release"
+          # Poll the asset list, which is cheap, and download the executables only once all five and
+          # SHA256SUMS are attached.
+          expected="$(printf '%s\n' SHA256SUMS justshipped-darwin-arm64 justshipped-darwin-x64 \
+            justshipped-linux-arm64 justshipped-linux-x64 justshipped-windows-x64.exe | sort)"
           for attempt in $(seq 1 60); do
-            rm -rf "$dir"
-            if gh release download "$TAG" -D "$dir" -p SHA256SUMS -p 'justshipped-*' 2>/dev/null &&
-              [ "$(find "$dir" -name 'justshipped-*' | wc -l)" -eq 5 ] &&
-              (cd "$dir" && sha256sum -c SHA256SUMS); then
-              exit 0
+            attached="$(gh release view "$TAG" --json assets \
+              --jq '.assets[].name | select(. == "SHA256SUMS" or startswith("justshipped-"))' | sort)" ||
+              attached=""
+            # A listed asset may still be uploading, so a failed download or check is retried.
+            if [ "$attached" = "$expected" ]; then
+              rm -rf "$dir"
+              if gh release download "$TAG" -D "$dir" -p SHA256SUMS -p 'justshipped-*' &&
+                (cd "$dir" && sha256sum -c SHA256SUMS); then
+                exit 0
+              fi
             fi
             echo "the executables of $TAG are not all attached yet (attempt $attempt); waiting."
             sleep 30

@@ -183,3 +183,27 @@ JUSTSHIPPED_CHECKSUMS_DIR="$pinned" JUSTSHIPPED_VERSION=1.2.3 JUSTSHIPPED_OS=Lin
 grep -qx 'tag=1.2.3' "$work/out" || die "$case"
 grep -qx 'asset=justshipped-linux-arm64' "$work/out" || die "$case"
 ok "$case"
+
+# The checksums committed in this repository, read the way the action reads them: the default
+# checksums folder and the action's own package.json, with no overrides.
+case="the action's default version has committed checksums for every platform"
+default_version="$(sed -n 's/^[[:space:]]*"version":[[:space:]]*"\([^"]*\)".*/\1/p' "$here/../packages/cli/package.json" | head -n 1)"
+if [ -f "$here/checksums/$default_version.sha256" ]; then
+  for platform in Linux:X64 Linux:ARM64 macOS:X64 macOS:ARM64 Windows:X64; do
+    JUSTSHIPPED_DEFAULT_VERSION_FILE="$here/../packages/cli/package.json" \
+      JUSTSHIPPED_OS="${platform%%:*}" JUSTSHIPPED_ARCH="${platform##*:}" \
+      sh "$here/install.sh" resolve >"$work/out" 2>&1 || die "$case ($platform)"
+    grep -qx "tag=$default_version" "$work/out" || die "$case ($platform)"
+    grep -Eqx 'sha256=[0-9a-f]{64}' "$work/out" || die "$case ($platform)"
+  done
+  ok "$case"
+else
+  # A release pull request bumps the version before the release workflow records its sums.
+  printf 'skip - %s (no checksums for %s yet)\n' "$case" "$default_version"
+fi
+
+case="0.2.0 resolves to its committed checksums"
+JUSTSHIPPED_VERSION=0.2.0 JUSTSHIPPED_OS=Linux JUSTSHIPPED_ARCH=X64 \
+  sh "$here/install.sh" resolve >"$work/out" 2>&1 || die "$case"
+grep -qx 'sha256=16e5f4c6caac2291f23cb5468d66aec27b8077076a0c03e19a2ea69d353c36ac' "$work/out" || die "$case"
+ok "$case"

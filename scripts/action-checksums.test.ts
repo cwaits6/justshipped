@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
+import { readdirSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { ACTION_ASSETS, actionChecksums } from "./action-checksums";
+
+const CHECKSUMS_DIR = new URL("../action/checksums/", import.meta.url);
 
 const hex = (n: number) => n.toString(16).repeat(64);
 const line = (n: number, name: string) => `${hex(n)}  ${name}\n`;
@@ -43,5 +46,21 @@ describe("actionChecksums", () => {
     expect(() => actionChecksums(`${all.join("")}${hex(9)}  ../justshipped-linux-x64\n`)).toThrow(
       /unexpected line/,
     );
+  });
+});
+
+describe("action/checksums", () => {
+  const files = readdirSync(CHECKSUMS_DIR);
+
+  it("records 0.2.0, the first release with committed checksums", () => {
+    expect(files).toContain("0.2.0.sha256");
+  });
+
+  it("holds only <stable version>.sha256 files, each exactly as the script writes it", () => {
+    for (const file of files) {
+      expect(file).toMatch(/^\d+\.\d+\.\d+\.sha256$/);
+      const content = readFileSync(new URL(file, CHECKSUMS_DIR), "utf8");
+      expect(actionChecksums(content)).toBe(content);
+    }
   });
 });
