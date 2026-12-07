@@ -38,9 +38,19 @@ export function parseEnvelope(stdout: string): Envelope {
   return { text: result.result, usage: readUsage(result.usage) };
 }
 
-const TOOL_BLOCKS = new Set(["tool_use", "server_tool_use", "mcp_tool_use", "tool_result"]);
+/**
+ * A content block is a tool call or a tool's result when its type ends in `tool_use` or
+ * `tool_result`: `tool_use`, `server_tool_use`, `mcp_tool_use`, `web_fetch_tool_result`, and any
+ * kind a newer CLI adds.
+ */
+function isToolBlockType(type: string): boolean {
+  return type.endsWith("tool_use") || type.endsWith("tool_result");
+}
 
-/** A reply with no tool calls takes one turn; fields an older CLI does not print are not required. */
+/**
+ * A reply with no tool calls takes one turn. The result must say how many turns it took, as a
+ * number: one that does not is refused, since a run that used a tool could not be told apart.
+ */
 function refuseToolUse(parsed: unknown, result: Record<string, unknown>): void {
   if (Array.isArray(parsed)) {
     for (const event of parsed) {
@@ -58,7 +68,14 @@ function refuseToolUse(parsed: unknown, result: Record<string, unknown>): void {
     throw new Error(`Claude Code tried to use a tool (${name}), which this run does not allow`);
   }
   const turns = result.num_turns;
-  if (typeof turns === "number" && turns > 1) {
+  if (typeof turns !== "number" || !Number.isFinite(turns)) {
+    // A run the CLI reports as failed is refused below, with the CLI's own reason.
+    if (result.is_error === true) return;
+    throw new Error(
+      "The CLI output did not say how many turns the run took, so it cannot be checked for tool use",
+    );
+  }
+  if (turns > 1) {
     throw new Error(
       `Claude Code took ${turns} turns, which means it used a tool; this run does not allow tools`,
     );
@@ -71,7 +88,7 @@ function toolBlock(event: unknown): string | undefined {
   const content = event.message.content;
   if (!Array.isArray(content)) return undefined;
   for (const block of content) {
-    if (!isRecord(block) || typeof block.type !== "string" || !TOOL_BLOCKS.has(block.type)) {
+    if (!isRecord(block) || typeof block.type !== "string" || !isToolBlockType(block.type)) {
       continue;
     }
     return typeof block.name === "string" ? excerpt(block.name) : block.type;

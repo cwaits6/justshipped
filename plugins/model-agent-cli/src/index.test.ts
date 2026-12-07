@@ -70,7 +70,14 @@ async function fake(mode: "ok" | "fail" | "hang", stdout = "", timeout_ms = 30_0
 }
 
 function result(reply: string, usage?: Record<string, unknown>): Record<string, unknown> {
-  return { type: "result", subtype: "success", is_error: false, result: reply, usage };
+  return {
+    type: "result",
+    subtype: "success",
+    is_error: false,
+    result: reply,
+    num_turns: 1,
+    usage,
+  };
 }
 
 function ctxWith(signal = new AbortController().signal, debug: string[] = []): Ctx {

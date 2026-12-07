@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-import { isAbsolute, relative, resolve, sep, win32 } from "node:path";
+import { isAbsolute, posix, relative, resolve, sep, win32 } from "node:path";
 import { looksLikeSecret } from "./secrets";
 
 /**
@@ -27,6 +27,18 @@ export function safeJoin(root: string, rel: string): string {
     throw new Error(`Refusing a bundle path outside the bundle: ${shownPath(rel)}`);
   }
   return joined;
+}
+
+/**
+ * One form for comparing bundle-relative paths: forward slashes, `.` and `..` segments resolved,
+ * no leading `./` or `/`, lower case, so `./post.md`, `sub/../post.md` and `POST.md` all read as
+ * `post.md`. A path that leaves the bundle, such as `../post.md`, has no compared form:
+ * `undefined`.
+ */
+export function comparedPath(path: string): string | undefined {
+  const normal = posix.normalize(path.replace(/\\/g, "/")).replace(/^(?:\.\/|\/)+/, "");
+  if (normal === ".." || normal.startsWith("../")) return undefined;
+  return (normal === "." ? "" : normal.replace(/\/+$/, "")).toLowerCase();
 }
 
 /** A single, separator-free folder name for any version string: `api/v2.0.0` → `api-v2.0.0`. */

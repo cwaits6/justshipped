@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import { join, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
-import { bundleFolderName, localizedPath, safeJoin } from "./paths";
+import { bundleFolderName, comparedPath, localizedPath, safeJoin } from "./paths";
 
 const fakeToken = ["ghp", "Pebble0Fake0Token0Abcdefghijklmnopq"].join("_");
 
@@ -36,6 +36,29 @@ describe("safeJoin", () => {
       expect(() => safeJoin(root, rel)).not.toThrow(fakeToken);
     },
   );
+});
+
+describe("comparedPath", () => {
+  it("reads every spelling of a bundle path as one", () => {
+    for (const path of [
+      "post.md",
+      "./post.md",
+      "POST.md",
+      "sub/../post.md",
+      "a/./b/../../post.md",
+    ]) {
+      expect(comparedPath(path)).toBe("post.md");
+    }
+    expect(comparedPath("social//x.md")).toBe("social/x.md");
+    expect(comparedPath("social\\x.md")).toBe("social/x.md");
+    expect(comparedPath("..notes.md")).toBe("..notes.md");
+  });
+
+  it("gives no form for a path that leaves the bundle", () => {
+    for (const path of ["..", "../post.md", "sub/../../post.md", "..\\post.md"]) {
+      expect(comparedPath(path)).toBeUndefined();
+    }
+  });
 });
 
 describe("bundleFolderName", () => {
