@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import { z } from "zod";
 import { Importance } from "./common.js";
+import { DemoFlowId } from "./demo.js";
 
 /** `release.json`: the source of truth inside a release bundle. */
 
@@ -95,6 +96,14 @@ export const Item = z.object({
   changeIds: z.array(z.string()).min(1),
   screenshot: z.object({ route: z.string(), note: z.string().optional() }).optional(),
   /**
+   * The flow recorded for the item: a flow id from `outputs.demos.flows`, or the change whose
+   * pull request body holds a `demo:` block. A reference only: the steps are read again from
+   * the config or that body, never stored here.
+   */
+  demo: z
+    .union([z.strictObject({ flow: DemoFlowId }), z.strictObject({ changeId: z.string().min(1) })])
+    .optional(),
+  /**
    * How much the features the item touches were used (`rules.features`), from a source that
    * answers usage. Aggregate counts only: summed over the item's features and their events, so
    * a person who used two of them counts twice. Left out when no count was available.
@@ -142,6 +151,8 @@ export const Override = z.discriminatedUnion("kind", [
     by: z.enum(["person", "model"]).optional(),
   }),
   z.object({ kind: z.literal("exclude"), changeId: z.string() }),
+  /** A person dropped the item's recorded demo: it is not recorded again. */
+  z.object({ kind: z.literal("drop-demo"), itemId: z.string() }),
 ]);
 
 const OutputFile = z.object({ path: z.string(), title: z.string().optional() });
@@ -181,6 +192,21 @@ export const ReleaseOutputs = z.object({
         path: z.string(),
         sidecar: z.string(),
         shape: z.enum(["vertical", "square"]),
+      }),
+    )
+    .optional(),
+  /**
+   * The recorded demos (`outputs.demos`), first language only: `video/demos/<slug>.webm` for an
+   * item, how long it runs, and where the last step's element is (0 to 1 of the picture), which
+   * the clip zooms toward. The WebM is not on the bundle branch.
+   */
+  demos: z
+    .array(
+      z.object({
+        path: z.string(),
+        itemId: z.string(),
+        durationMs: z.number().int().positive(),
+        focus: z.object({ x: z.number().min(0).max(1), y: z.number().min(0).max(1) }).optional(),
       }),
     )
     .optional(),

@@ -366,6 +366,17 @@ Which files a bundle holds. See [Outputs](outputs.md) for each file.
 | `outputs.video.max_seconds` | integer | `30` | 15 to 60 |
 | `outputs.video.plugin` | string | `"ffmpeg"` | not empty |
 | `outputs.video.settings` | map of string to any | `{}` | |
+| `outputs.video.voice_over` | object | | |
+| `outputs.video.voice_over.plugin` | string | | required; not empty |
+| `outputs.video.voice_over.settings` | map of string to any | `{}` | |
+| `outputs.demos` | object | | |
+| `outputs.demos.flows` | list of object | `[]` | |
+| `outputs.demos.flows[].id` | string | | required; matches `^[a-z0-9][a-z0-9-]{0,39}$` |
+| `outputs.demos.flows[].description` | string | | |
+| `outputs.demos.flows[].steps` | list of object or object or object or object or object | | required; at least 1 |
+| `outputs.demos.from_pull_requests` | boolean | `false` | |
+| `outputs.demos.max_per_run` | integer | `3` | 1 to 5 |
+| `outputs.demos.max_seconds` | integer | `8` | 3 to 20 |
 | `outputs.versions` | object | | |
 | `outputs.versions.support` | object | | |
 | `outputs.versions.support.enabled` | boolean | `false` | |

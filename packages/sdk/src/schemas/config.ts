@@ -8,6 +8,7 @@ import {
   LanguageTag,
   LocaleCode,
 } from "./common.js";
+import { DemoFlow } from "./demo.js";
 
 /**
  * `justshipped.config.yaml`. Every field is optional: with no config file the tool
@@ -331,6 +332,44 @@ export const OutputsConfig = z.object({
       plugin: z.string().min(1).default("ffmpeg"),
       /** The video plugin's settings, such as `ffmpeg_path` and `timeout_ms`. */
       settings: z.record(z.string(), z.unknown()).default({}),
+      /**
+       * A voice-over read from each item's summary by a text-to-speech plugin with its own key
+       * (by env var name in its settings, like `images.backdrop`). Off unless set. Not the
+       * writing voice (`voice:`). The interface only for now: no first-party plugin yet.
+       */
+      voice_over: z
+        .object({
+          plugin: z.string().min(1),
+          settings: z.record(z.string(), z.unknown()).default({}),
+        })
+        .optional(),
+    }),
+    {},
+  ),
+  /**
+   * Recorded demos: short recordings of a feature in the running app, cut into the clips after
+   * the item's frame. Recorded by the `outputs.screenshots` renderer on the preview with its demo
+   * account. Steps come only from a person: `flows` here, or a `demo:` block in a pull request
+   * body when `from_pull_requests` is on. A model may only pick a flow id from `flows`.
+   */
+  demos: z.prefault(
+    z.object({
+      flows: z
+        .array(DemoFlow)
+        .refine(
+          (flows) => new Set(flows.map((flow) => flow.id)).size === flows.length,
+          "must not name a flow id twice",
+        )
+        .default([]),
+      /**
+       * Read a `demo:` block from the body of an item's merged pull or merge request. Off by
+       * default: whoever can edit that body writes the steps the demo account runs.
+       */
+      from_pull_requests: z.boolean().default(false),
+      /** The most recordings one run makes: each starts a browser. */
+      max_per_run: z.number().int().min(1).max(5).default(3),
+      /** The longest one recording runs, and is shown, in seconds. */
+      max_seconds: z.number().int().min(3).max(20).default(8),
     }),
     {},
   ),

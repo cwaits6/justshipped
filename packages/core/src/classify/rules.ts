@@ -381,7 +381,7 @@ function humanOverrides(
 ): Map<string, HumanOverride> {
   const byChange = new Map<string, HumanOverride>();
   for (const override of overrides) {
-    if (override.kind === "text") continue;
+    if (override.kind === "text" || override.kind === "drop-demo") continue;
     const entry = byChange.get(override.changeId) ?? { exclude: false };
     if (override.kind === "exclude") {
       entry.exclude = true;

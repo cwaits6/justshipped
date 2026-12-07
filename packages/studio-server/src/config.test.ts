@@ -270,6 +270,25 @@ describe("config", () => {
         },
         "outputs.social.image_templates.1",
       ],
+      [
+        "a recorded demo flow",
+        {
+          outputs: {
+            demos: { flows: [{ id: "new-habit", steps: [{ goto: "/habits" }] }] },
+          },
+        },
+        "outputs.demos.flows",
+      ],
+      [
+        "reading demo steps from pull requests",
+        { outputs: { demos: { from_pull_requests: true } } },
+        "outputs.demos.from_pull_requests",
+      ],
+      [
+        "the voice-over plugin",
+        { outputs: { video: { voice_over: { plugin: "pebble-voice" } } } },
+        "outputs.video.voice_over",
+      ],
       ["a model command", { model: { command: "pebble-agent" } }, "model.command"],
       ["model arguments", { model: { args: ["--yes"] } }, "model.args"],
     ])("refuses %s and writes nothing", async (_kind, body, path) => {

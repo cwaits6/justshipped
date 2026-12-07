@@ -2,6 +2,7 @@
 // Makes a real clip with the real ffmpeg: run by its own CI job, which installs ffmpeg. Its
 // file name keeps it out of the main Vitest run.
 import { execFileSync } from "node:child_process";
+import { readFileSync } from "node:fs";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -165,3 +166,113 @@ test("zooms smoothly: the picture never moves back between frames", async () => 
     await rm(dir, { recursive: true, force: true });
   }
 });
+
+/** A tiny WebM made by ffmpeg itself (`testsrc`, VP8): a stand-in for a recorded demo. */
+function tinyWebm(dir: string, width: number, height: number, seconds: number): Uint8Array {
+  const file = join(dir, "demo.webm");
+  execFileSync("ffmpeg", [
+    "-v",
+    "error",
+    "-f",
+    "lavfi",
+    "-i",
+    `testsrc=size=${width}x${height}:rate=10:duration=${seconds}`,
+    "-c:v",
+    "libvpx",
+    "-b:v",
+    "200k",
+    "-y",
+    file,
+  ]);
+  return new Uint8Array(readFileSync(file));
+}
+
+function durationOf(file: string): number {
+  const probe = execFileSync(
+    "ffprobe",
+    [
+      "-v",
+      "error",
+      "-select_streams",
+      "v:0",
+      "-show_entries",
+      "stream=width,height,codec_name:format=duration",
+      "-of",
+      "json",
+      file,
+    ],
+    { encoding: "utf8" },
+  );
+  return Number((JSON.parse(probe) as { format: { duration: string } }).format.duration);
+}
+
+test("cuts a recorded demo with a caption into a vertical and a square clip", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "clip-e2e-"));
+  try {
+    // A wide recording, shorter than its frame: it is fitted, held on its last picture and cut.
+    const webm = tinyWebm(dir, 96, 54, 1);
+    for (const [width, height] of [
+      [108, 192],
+      [108, 108],
+    ] as const) {
+      // The caption: transparent, with a band at the bottom.
+      const caption = rgbaPng(width, height, (_x, y) =>
+        y > height * 0.8 ? [20, 20, 20, 255] : [0, 0, 0, 0],
+      );
+      const result = await ffmpegVideo.compose(
+        ctx,
+        {
+          width,
+          height,
+          fps: 10,
+          frames: [
+            { png: solidPng(width, height, [20, 30, 40]), durationMs: 1000, motion: "none" },
+            {
+              kind: "recording",
+              webm,
+              durationMs: 2000,
+              focus: { x: 0.8, y: 0.3 },
+              caption,
+            },
+            { png: solidPng(width, height, [240, 240, 240]), durationMs: 1000, motion: "zoom" },
+          ],
+        },
+        { timeout_ms: 60_000 },
+      );
+      expect(result.durationMs).toBe(3000);
+      const file = join(dir, `clip-${width}x${height}.mp4`);
+      await writeFile(file, result.mp4);
+      expect(durationOf(file)).toBeGreaterThan(2.5);
+      expect(durationOf(file)).toBeLessThan(3.5);
+    }
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+/** An RGBA PNG with each pixel's color from `color`. */
+function rgbaPng(
+  width: number,
+  height: number,
+  color: (x: number, y: number) => [number, number, number, number],
+): Uint8Array {
+  const header = Buffer.alloc(13);
+  header.writeUInt32BE(width, 0);
+  header.writeUInt32BE(height, 4);
+  header.set([8, 6, 0, 0, 0], 8);
+  const raw = Buffer.concat(
+    Array.from({ length: height }, (_, y) => {
+      const row = Buffer.alloc(1 + width * 4);
+      for (let x = 0; x < width; x++) row.set(color(x, y), 1 + x * 4);
+      return row;
+    }),
+  );
+  return new Uint8Array(
+    Buffer.concat([
+      Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+      chunk("IHDR", header),
+      chunk("IDAT", deflateSync(raw)),
+      chunk("IEND", new Uint8Array()),
+    ]),
+  );
+}

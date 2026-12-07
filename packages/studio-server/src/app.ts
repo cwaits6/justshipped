@@ -31,6 +31,7 @@ import {
 } from "./bundles";
 import { patchConfig } from "./config";
 import { bundleBranch, createGitRunner, pushBundle } from "./core-internals";
+import { dropDemo } from "./demos";
 import { engagementView, refreshEngagementView } from "./engagement";
 import { envStatus } from "./env-status";
 import { HttpError, StudioStartError } from "./errors";
@@ -294,6 +295,13 @@ export function createStudioApp(options: StudioOptions): Hono {
     const { images } = RenderRequest.parse(text.trim() === "" ? {} : parseJson(text));
     await studio.exclusive(async () => renderImages(studio, await bundleOf(c), images));
     return c.body(null, 204);
+  });
+
+  // Drops an item's recorded demo from the clips, and keeps it dropped on the next run.
+  app.post("/api/bundles/:version/demos/:itemId/drop", async (c) => {
+    const itemId = c.req.param("itemId") ?? "";
+    const clips = await studio.exclusive(async () => dropDemo(studio, await bundleOf(c), itemId));
+    return c.json({ clips });
   });
 
   // Draws one design of an image, or the chosen one with unsaved words, and saves nothing.

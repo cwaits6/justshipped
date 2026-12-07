@@ -112,6 +112,70 @@ describe("ffmpegArgs", () => {
     expect(args.slice(args.indexOf("-map"), args.indexOf("-map") + 2)).toEqual(["-map", "[v0]"]);
   });
 
+  test("cuts a recorded demo in with fixed names, a zoom toward its focus and its caption", () => {
+    const WEBM = new Uint8Array([0x1a, 0x45, 0xdf, 0xa3, 1, 2, 3]);
+    const args = ffmpegArgs(
+      request({
+        frames: [
+          { png: PNG, durationMs: 3000, motion: "none" },
+          {
+            kind: "recording",
+            webm: WEBM,
+            durationMs: 6000,
+            focus: { x: 0.25, y: 0.75 },
+            caption: PNG,
+          },
+          { png: PNG, durationMs: 3000, motion: "none" },
+        ],
+      }),
+    );
+    expect(args.filter((arg) => /\.(?:png|webm)$/.test(arg))).toEqual([
+      "frame-001.png",
+      "demo-002.webm",
+      "caption-002.png",
+      "frame-003.png",
+    ]);
+    // The recording is read for its frame's length only.
+    expect(args.slice(args.indexOf("demo-002.webm") - 3, args.indexOf("demo-002.webm"))).toEqual([
+      "-t",
+      "6",
+      "-i",
+    ]);
+    const graph = args[args.indexOf("-filter_complex") + 1] ?? "";
+    expect(graph).toContain(
+      "[1:v]setpts=PTS-STARTPTS,fps=30,scale=1080:1920:force_original_aspect_ratio=decrease,pad=1080:1920:(ow-iw)/2:(oh-ih)/2:color=0x000000,setsar=1,tpad=stop_mode=clone:stop_duration=6,trim=duration=6,perspective=x0='W*0.25*(1-1/(1+0.12*in/180))':y0='H*0.75*(1-1/(1+0.12*in/180))':x1='W*(0.25+(1-0.25)/(1+0.12*in/180))'",
+    );
+    expect(graph).toContain("[2:v]scale=1080:1920,setsar=1,format=rgba[c1]");
+    expect(graph).toContain(
+      "[r1][c1]overlay=0:0:eof_action=repeat,trim=duration=6,fps=30,format=yuv420p[v1]",
+    );
+    // The last still is the fourth input.
+    expect(graph).toContain("[3:v]scale=");
+    expect(clipMs(request({ frames: [{ kind: "recording", webm: WEBM, durationMs: 6000 }] }))).toBe(
+      6000,
+    );
+  });
+
+  test("refuses a recording that is not a WebM, too long, or focused outside the picture", () => {
+    const WEBM = new Uint8Array([0x1a, 0x45, 0xdf, 0xa3, 1]);
+    const one = (frame: Record<string, unknown>) =>
+      ffmpegArgs(
+        request({
+          frames: [{ kind: "recording", webm: WEBM, durationMs: 4000, ...frame } as never],
+        }),
+      );
+    expect(() => one({ webm: PNG })).toThrow(/not a WebM/);
+    expect(() => one({ durationMs: 25_000 })).toThrow(/milliseconds/);
+    expect(() => one({ durationMs: 100 })).toThrow(/milliseconds/);
+    expect(() => one({ focus: { x: 1.5, y: 0.5 } })).toThrow(/focus/);
+    expect(() => one({ focus: { x: Number.NaN, y: 0.5 } })).toThrow(/focus/);
+    expect(() => one({ focus: { x: "0.5);drawtext", y: 0.5 } })).toThrow(/focus/);
+    expect(() => one({ caption: WEBM })).toThrow(/caption/);
+    expect(() =>
+      ffmpegArgs(request({ frames: [{ kind: "audio", png: PNG, durationMs: 1000 } as never] })),
+    ).toThrow(/unknown kind/);
+  });
+
   test("refuses anything that could reach the filter graph unchecked", () => {
     expect(() => ffmpegArgs(request({ background: "red;drawtext=text=x" }))).toThrow(/#rrggbb/);
     expect(() => ffmpegArgs(request({ width: 1081 }))).toThrow(/even whole pixels/);

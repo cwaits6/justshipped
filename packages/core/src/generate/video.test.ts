@@ -238,7 +238,9 @@ describe("makeClips", () => {
     expect(Object.keys(made)).toEqual(["video/release-vertical.mp4", "video/release-square.mp4"]);
     const [vertical] = video.requests;
     expect(vertical).toMatchObject({ width: 1080, height: 1920, fps: 30, transition: "crossfade" });
-    expect(vertical?.frames.map((frame) => textOf(frame.png))).toEqual([
+    expect(
+      vertical?.frames.map((frame) => textOf("png" in frame ? frame.png : frame.webm)),
+    ).toEqual([
       "clip-title:Streak reminders",
       "clip-item:Streak reminders",
       "shot",
@@ -321,8 +323,98 @@ describe("makeClips", () => {
       ctx,
       warn: (message) => warnings.push(message),
     });
-    expect(video.requests[0]?.frames.map((frame) => textOf(frame.png))).toEqual(["frame two"]);
+    expect(
+      video.requests[0]?.frames.map((frame) => textOf("png" in frame ? frame.png : frame.webm)),
+    ).toEqual(["frame two"]);
     expect(warnings).toHaveLength(3);
+    await rm(outside, { recursive: true, force: true });
+  });
+
+  it("reads a recorded demo only from video/demos, inside the bundle, and warns once for all clips", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "justshipped-demo-clip-"));
+    const outside = await mkdtemp(join(tmpdir(), "justshipped-outside-"));
+    const WEBM = new Uint8Array([0x1a, 0x45, 0xdf, 0xa3, 7]);
+    await writeFile(join(outside, "secret.webm"), WEBM);
+    await mkdir(join(dir, "video", "demos"), { recursive: true });
+    await mkdir(join(dir, "video", "frames"), { recursive: true });
+    await writeFile(join(dir, "video", "demos", "item-a.webm"), WEBM);
+    await symlink(join(outside, "secret.webm"), join(dir, "video", "demos", "linked.webm"));
+    await writeFile(join(dir, "video", "frames", "square-02.png"), png("caption"));
+    const sidecar = (shape: "square" | "vertical") => ({
+      clip: 1,
+      shape,
+      ...(shape === "square" ? { width: 1080, height: 1080 } : { width: 1080, height: 1920 }),
+      fps: 30,
+      frames: [
+        {
+          image: `video/frames/${shape}-02.png`,
+          durationMs: 3000,
+          motion: "zoom",
+          video: "video/demos/item-a.webm",
+          focus: { x: 0.2, y: 0.9 },
+        },
+        {
+          image: "video/frames/square-02.png",
+          durationMs: 3000,
+          motion: "zoom",
+          video: "video/demos/linked.webm",
+        },
+        {
+          image: "video/frames/square-02.png",
+          durationMs: 3000,
+          motion: "zoom",
+          video: "../outside/secret.webm",
+        },
+        {
+          image: "video/frames/square-02.png",
+          durationMs: 3000,
+          motion: "zoom",
+          video: "video/demos/gone.webm",
+        },
+      ],
+    });
+    const video = fakeVideo();
+    const warnings: string[] = [];
+    await makeClips({
+      config: videoOn,
+      clips: [
+        { path: "video/release-square.mp4", sidecar: "video/release-square.json", shape: "square" },
+        {
+          path: "video/release-vertical.mp4",
+          sidecar: "video/release-vertical.json",
+          shape: "vertical",
+        },
+      ],
+      sidecars: {
+        "video/release-square.json": JSON.stringify(sidecar("square")),
+        "video/release-vertical.json": JSON.stringify(sidecar("vertical")),
+      },
+      plugins: [video.plugin],
+      dir,
+      ctx,
+      warn: (message) => warnings.push(message),
+    });
+    const [square, vertical] = video.requests;
+    expect(square?.frames).toEqual([
+      {
+        kind: "recording",
+        webm: WEBM,
+        durationMs: 3000,
+        focus: { x: 0.2, y: 0.9 },
+        caption: png("caption"),
+      },
+    ]);
+    // The vertical caption frame is not there: the recording goes in without one.
+    expect(vertical?.frames).toEqual([
+      { kind: "recording", webm: WEBM, durationMs: 3000, focus: { x: 0.2, y: 0.9 } },
+    ]);
+    // One warning per missing recording, not one per clip.
+    expect(warnings).toEqual([
+      "The recorded demo video/demos/linked.webm is not in the bundle, so the clips go without it.",
+      "The recorded demo ../outside/secret.webm is not in the bundle, so the clips go without it.",
+      "The recorded demo video/demos/gone.webm is not in the bundle, so the clips go without it.",
+    ]);
+    await rm(dir, { recursive: true, force: true });
     await rm(outside, { recursive: true, force: true });
   });
 

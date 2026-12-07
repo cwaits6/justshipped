@@ -170,6 +170,11 @@ export async function regenerate(version: string, body: RegenerateRequest): Prom
   await request(bundlePath(version, "/regenerate"), send("POST", body));
 }
 
+/** Drops an item's recorded demo from the clips; it stays dropped when the release is made again. */
+export async function dropDemo(version: string, itemId: string): Promise<void> {
+  await request(bundlePath(version, `/demos/${segment(itemId)}/drop`), send("POST", {}));
+}
+
 /** Draws the images again from their details: every one, or only those named. */
 export async function render(version: string, images?: string[]): Promise<void> {
   await request(

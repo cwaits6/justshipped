@@ -67,6 +67,21 @@ outputs:
   feed: { json: true, rss: true }
   email: true
   credits: { release_body: true, changelog: false, social: false }
+  # Short clips that show a feature running in the app (needs Playwright, Chromium and ffmpeg):
+  # screenshots:
+  #   plugin: playwright
+  #   base_url_env: PEBBLE_PREVIEW_URL
+  #   login: { url_path: /login, email_env: PEBBLE_DEMO_EMAIL, password_env: PEBBLE_DEMO_PASSWORD }
+  # video: { enabled: true }
+  # demos:
+  #   flows:
+  #     - id: new-habit
+  #       description: Add a habit from the habit list
+  #       steps:
+  #         - goto: /habits
+  #         - click: text=New habit
+  #         - fill: { selector: 'input[name="name"]', value: Drink water }
+  #         - click: "role=button[name='Add habit']"
 
 targets:
   # Copies the bundle next to the site's sources.

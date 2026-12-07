@@ -23,20 +23,49 @@ export interface FetchedLike {
   headers(): Record<string, string>;
 }
 
+/** The first element a selector finds, as a recorded demo's step uses it. */
+export interface LocatorLike {
+  click(options?: { timeout?: number }): Promise<void>;
+  fill(value: string, options?: { timeout?: number }): Promise<void>;
+  boundingBox(options?: {
+    timeout?: number;
+  }): Promise<{ x: number; y: number; width: number; height: number } | null>;
+}
+
+/** A WebSocket the page opens, held until it is connected or closed. */
+export interface WebSocketRouteLike {
+  url(): string;
+  connectToServer(): unknown;
+  close(options?: { code?: number; reason?: string }): Promise<void>;
+}
+
 /** The parts of a browser page this plugin uses. The library's own types are not imported. */
 export interface PageLike {
   route(url: string, handler: (route: RouteLike) => Promise<void>): Promise<void>;
-  goto(url: string, options?: { waitUntil?: "load" | "networkidle" }): Promise<unknown>;
+  goto(
+    url: string,
+    options?: { waitUntil?: "load" | "networkidle"; timeout?: number },
+  ): Promise<unknown>;
   fill(selector: string, value: string): Promise<void>;
   press(selector: string, key: string): Promise<void>;
-  waitForLoadState(state?: "load" | "networkidle"): Promise<void>;
+  waitForLoadState(state?: "load" | "networkidle", options?: { timeout?: number }): Promise<void>;
   url(): string;
   screenshot(options?: { type?: "png" }): Promise<Uint8Array>;
+  /** For a recorded demo. */
+  locator?(selector: string): { first(): LocatorLike };
+  mouse?: { wheel(deltaX: number, deltaY: number): Promise<void> };
+  waitForTimeout?(timeout: number): Promise<void>;
+  video?(): { path(): Promise<string> } | null;
+  routeWebSocket?(url: RegExp, handler: (ws: WebSocketRouteLike) => unknown): Promise<void>;
+  viewportSize?(): { width: number; height: number } | null;
 }
 
 export interface ContextLike {
   setDefaultTimeout(timeout: number): void;
   newPage(): Promise<PageLike>;
+  /** For a recorded demo: the logged-in cookies and storage, handed to the recording. */
+  storageState?(): Promise<unknown>;
+  close?(): Promise<void>;
 }
 
 export interface BrowserLike {
@@ -44,6 +73,8 @@ export interface BrowserLike {
     viewport?: { width: number; height: number };
     deviceScaleFactor?: number;
     serviceWorkers?: "allow" | "block";
+    recordVideo?: { dir: string; size: { width: number; height: number } };
+    storageState?: unknown;
   }): Promise<ContextLike>;
   close(): Promise<void>;
 }

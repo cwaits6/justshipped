@@ -19,6 +19,7 @@ A run writes one **release bundle**: a folder of plain files, `releases/<version
 | `images/<template>-blog.png`, `images/<template>-newsletter.png` | `outputs.images.enabled` and the post or the email | The blog post's share image and the newsletter's header. |
 | `images/<template>-<name>.json` | the image beside it | The image's **sidecar**: the template, the size and the text it was drawn from, and the other designs it was offered in. |
 | `video/release-vertical.mp4`, `video/release-square.mp4` | `outputs.video.enabled` and ffmpeg installed | Short clips, 15 to 30 seconds, with their sidecars and frames beside them. See [Short videos](#short-videos). |
+| `video/demos/<item>.webm` | `outputs.demos` flows, `outputs.screenshots` and `outputs.video.enabled` | A recording of a feature in your running app, cut into the clips after its item. See [Recorded demos](#recorded-demos). |
 | `internal/support.md` | `outputs.versions.support.enabled` | Notes for support and sales: what changed in plain words, what customers may ask, and known limits. Never sent to a public place: see [Versions for each audience](#versions-for-each-audience). |
 | `developer.md` | `outputs.versions.developer.enabled` | Notes for developers who build on the app: breaking changes with migration steps, API and behavior changes. May name pull requests and files. |
 | `published.json` | a publish | What each target made: links and ids. Not a generated file; a regeneration leaves it alone. |
@@ -153,6 +154,77 @@ Each clip opens on a title frame (your app, the version and the top item), shows
 ffmpeg is run with a fixed command line and a fixed filter, in a temporary folder that holds only the frames under numbered names. Nothing from your changes, commits or a model ever reaches its command line, and a clip's sidecar can only name its own frames and the bundle's screenshots. It is stopped after `timeout_ms` or when the run is cancelled.
 
 The bundle branch carries the sidecars but not the frames or the MP4s, so `ship` draws the frames again and makes the clips again when ffmpeg is installed on the machine that ships (on GitHub Actions: `sudo apt-get install -y ffmpeg` before the run). The studio's kit shows each clip that was made in a **Short videos** card, to play and download.
+
+## Recorded demos
+
+A clip can show a feature itself, running in your app, instead of only a title frame. For an item with a **flow** (a short list of browser steps you write), the screenshot renderer opens your preview deployment with the demo account, runs the steps while the browser records a video, and saves it as `video/demos/<item>.webm`. The clip cuts to the recording right after the item's frame (and its screenshot, if it has one), with a slow zoom toward the element the last step clicked or filled and the item's title as a caption at the bottom. Off by default. It needs [screenshots](#images) (`outputs.screenshots`, Playwright and Chromium) and [short videos](#short-videos) (ffmpeg):
+
+```yaml
+outputs:
+  screenshots:
+    plugin: playwright
+    base_url_env: PREVIEW_URL          # the preview deployment, by env var name
+    login: { url_path: /login, email_env: DEMO_EMAIL, password_env: DEMO_PASSWORD }
+  video:
+    enabled: true
+  demos:
+    flows:
+      - id: new-habit
+        description: Add a habit from the habit list   # helps the model pick the flow
+        steps:
+          - goto: /habits
+          - click: text=New habit
+          - fill: { selector: 'input[name="name"]', value: Drink water }
+          - wait: 500
+          - click: "role=button[name='Add habit']"
+    from_pull_requests: false   # the default; see below
+    max_per_run: 3              # the default, 1 to 5: each recording starts a browser
+    max_seconds: 8              # the default, 3 to 20: the longest one recording runs
+```
+
+**Steps.** Each step is an object with one key, and a flow has 1 to 12 of them:
+
+| Step | Does |
+| --- | --- |
+| `goto: /path` | Opens a path on the preview. Only a path: one leading `/`, no host, no `.` or `..` segment, no encoded `/`, `\` or `.`. |
+| `click: <selector>` | Clicks the first element the selector finds. |
+| `fill: { selector, value }` | Types `value` (up to 200 characters, shown in the recording, so never a secret) into the first field the selector finds. |
+| `wait: <ms>` | Waits, 0 to 5000 ms. |
+| `scroll: <px>` | Scrolls the page by -5000 to 5000 pixels. |
+
+A selector is CSS (`input[name="name"]`, `button.primary`), or one of Playwright's `text=`, `role=`, `data-testid=` and `css=` forms, chained with `>>` if you like. Other selector engines (`xpath=`, `internal:` and the like) are refused. A flow that does not start with `goto` starts on `/`.
+
+**Which item gets which flow.** Steps only ever come from a person, never from a model or from commit, ticket or other collected text. In order:
+
+1. With `from_pull_requests: true`, a `demo:` block in the body of one of the item's merged pull or merge requests, written as YAML (or in a fenced block marked `demo`):
+
+   ```text
+   demo:
+     - goto: /habits
+     - click: text=New habit
+   ```
+
+   It is read strictly: at most 4 KB, no YAML anchors or repeated keys, every step exactly as above, and anything wrong drops the whole block. A body with two blocks has none. A security, embargoed or excluded change's body is never read. Off by default, because anyone who can edit a pull request's description writes the steps the demo account runs: see [Security](security.md#recorded-demos).
+2. A `demo: <flow id>` line in such a pull request body, naming one of the config's flows (`demo: new-habit`). Only the id is read; the steps are the config's.
+3. The grouping model, which is shown each flow's id and `description` and may name one for an item. An id the config does not have is dropped.
+
+Up to `max_per_run` items are recorded, most important first. A person can drop an item's recording in the studio (below); it stays dropped when the release is made again.
+
+**What is recorded.** The demo account logs in first, in a browser context of its own that is not recorded, and the recording starts logged in. The page is laid out at half the clip's size and drawn at twice, so the recording is sharp at 1080×1920; a square clip fits it inside its frame on the brand's ink. Every request a page makes to another origin (fonts, analytics, images from a CDN) is refused before it is sent, so a page that needs them may look different in the recording. A redirect is never followed to another origin, service workers are off, each step has 10 seconds, and the whole flow `max_seconds`: a step still waiting then fails the flow. As with screenshots, a preview on `app.site` is refused unless `allow_production: true`.
+
+| File | What |
+| --- | --- |
+| `video/demos/<item>.webm` | The recording, named from the item's id |
+| `video/release-<shape>.json` | Each clip's sidecar names the recording, where to zoom (`focus`, 0 to 1 of the picture) and how long it is shown |
+| `video/frames/<shape>-<nn>.png` and `.json` | The caption laid over the recording, drawn by the built-in `clip-caption` template |
+
+`release.json` lists the recordings in `outputs.demos` and each item's flow as `demo` (a flow id or the pull request it came from, never the steps).
+
+**When it cannot record.** Nothing about a recording fails the run, and the clips are always made. A missing browser or package, a preview URL that is not set, or a renderer that cannot record is one warning (said once, even when screenshots warn about the same thing) and no recordings. A flow that fails (an element that is not there, a page that leaves the preview, the time limit) is one warning naming its file, and that item's clip goes without it. The bundle branch does not carry recordings, so `render` and `ship` on another machine make the clips without them, with one warning each. `justshipped doctor` warns when flows are set without `outputs.screenshots` or with video off.
+
+**In the studio.** The **Short videos** card plays each recording under the clips, with **Drop demo** beside it. Dropping one asks first, then records the choice in the bundle (an override that survives regeneration), takes the recording out of each clip's sidecar, deletes it, and makes the clips again when ffmpeg is available (otherwise `justshipped render` makes them). Flows themselves are edited in the config file by hand: the studio's settings never add or change `outputs.demos.flows` or turn on `from_pull_requests`.
+
+**Voice-over (interface only).** A `voice` plugin kind (`VoicePlugin.speak`: text in, audio out) and its setting, `outputs.video.voice_over: { plugin, settings }` with the provider's key by env var name in its settings, like an [image model](#a-picture-behind-the-words), are defined so a text-to-speech plugin can read each item's summary over its part of the clip. It is off by default. No voice plugin ships yet and clips are still silent; this setting is not the writing voice (`voice:`).
 
 ## Slack and Discord
 
