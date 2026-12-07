@@ -10,6 +10,7 @@ const ENV = { GITHUB_TOKEN: TOKEN };
 
 const FIXTURES: Record<string, string> = {
   "/repos/example/pebble/issues/31": "issue-31",
+  "/repos/example/pebble/issues/31/reactions": "issue-31-reactions",
   "/repos/example/pebble/issues/12": "issue-12-pull",
   "/repos/example/pebble-docs/issues/4": "issue-docs-4",
 };
@@ -209,5 +210,37 @@ describe("resolveTickets", () => {
     expect(messages[2]).toMatch(/unexpected shape/);
     expect(messages.join("\n")).not.toContain(TOKEN);
     expect(messages.join("\n")).not.toContain("Bad credentials");
+  });
+});
+
+describe("requesters", () => {
+  const refs = [
+    { ref: "example/pebble#31", changeId: "pr:github:40" },
+    { ref: "example/pebble#12", changeId: "pr:github:41" },
+  ];
+
+  it("reports the reporter and the people who reacted, as handles, without bots", async () => {
+    const run = replay();
+    const changes = await resolveTickets(run.ctx, refs, DEFAULTS, { requesters: true });
+    expect(changes.map((change) => [change.id, change.requesters])).toEqual([
+      ["ticket:github:31", [{ handle: "pebble-user" }, { handle: "streak-keeper" }]],
+    ]);
+    // Reactions are read for the issue only, not for a number that is a pull request.
+    const paths = run.requests.map((request) => request.url.pathname);
+    expect(paths).toContain("/repos/example/pebble/issues/31/reactions");
+    expect(paths).not.toContain("/repos/example/pebble/issues/12/reactions");
+    const reactions = run.requests.find((r) => r.url.pathname.endsWith("/reactions"));
+    expect(reactions?.method).toBe("GET");
+    expect(reactions?.redirect).toBe("manual");
+    // GitHub never gives an email here.
+    expect(JSON.stringify(changes)).not.toContain("email");
+    for (const change of changes) expect(CollectedChange.parse(change)).toEqual(change);
+  });
+
+  it("reads no reactions and keeps no one when requesters are off", async () => {
+    const run = replay();
+    const changes = await resolveTickets(run.ctx, refs, DEFAULTS);
+    expect(run.requests.some((request) => request.url.pathname.endsWith("/reactions"))).toBe(false);
+    expect(changes.every((change) => change.requesters === undefined)).toBe(true);
   });
 });

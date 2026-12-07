@@ -44,6 +44,22 @@ export const Impact = z.object({
   level: z.enum(["fatal", "error", "warning", "info", "debug"]).optional(),
 });
 
+/**
+ * A person a source says asked for a change: a ticket's reporter, a customer request, or
+ * someone who reacted to the issue. Personal data: kept in memory and in the bundle's
+ * `internal/requesters/` only, never in `release.json` or anything public. `email` only when
+ * the source itself gives it; never guessed or derived.
+ */
+export const Requester = z
+  .object({
+    name: z.string().min(1).max(200).optional(),
+    email: z.email().max(320).optional(),
+    handle: z.string().min(1).max(100).optional(),
+  })
+  .refine((r) => r.name !== undefined || r.email !== undefined || r.handle !== undefined, {
+    message: "A requester needs a name, an email or a handle",
+  });
+
 /** What a source plugin returns: a change before it is classified. */
 export const CollectedChange = z.object({
   /** Stable id: `pr:github:123`, `mr:gitlab:12`, `commit:<sha>`, `ticket:linear:ABC-88`. */
@@ -77,9 +93,16 @@ export const CollectedChange = z.object({
       ticketRefs: z.array(z.string()).default([]),
     })
     .prefault({}),
+  /**
+   * Who asked for this ticket, when the source tells and `outputs.requesters` is on. The core
+   * takes it off the change right after collection, so it never reaches a classified change,
+   * `release.json`, a prompt or a log.
+   */
+  requesters: z.array(Requester).optional(),
 });
 
-export const Change = CollectedChange.extend({
+/** A classified change. It never holds requesters: those stay out of `release.json`. */
+export const Change = CollectedChange.omit({ requesters: true }).extend({
   classification: Classification,
   itemId: z.string().optional(),
   folded: z.boolean(),
@@ -265,6 +288,7 @@ export type Claim = z.infer<typeof Claim>;
 export type ReleaseBundle = z.infer<typeof ReleaseBundle>;
 export type Change = z.infer<typeof Change>;
 export type CollectedChange = z.infer<typeof CollectedChange>;
+export type Requester = z.infer<typeof Requester>;
 export type Impact = z.infer<typeof Impact>;
 export type Item = z.infer<typeof Item>;
 export type Override = z.infer<typeof Override>;

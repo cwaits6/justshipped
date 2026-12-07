@@ -3,6 +3,12 @@
   "self": "https://pebble-example.atlassian.net/rest/api/3/issue/10124",
   "key": "PEB-124",
   "fields": {
+    "reporter": {
+      "self": "https://pebble-example.atlassian.net/rest/api/3/user?accountId=5b10ac8d82e05b22cc7d4ef5",
+      "accountId": "5b10ac8d82e05b22cc7d4ef5",
+      "displayName": "Sam Okafor",
+      "active": true
+    },
     "summary": "Reminders fire an hour late after a clock change",
     "labels": [],
     "issuetype": { "id": "10004", "name": "Bug", "subtask": false },

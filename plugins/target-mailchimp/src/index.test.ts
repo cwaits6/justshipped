@@ -384,3 +384,74 @@ describe("mailchimp target", () => {
     expect(neutralizeText("*|FNAME|* and a | b")).toBe("* |FNAME| * and a | b");
   });
 });
+
+describe("drafts to the people who asked", () => {
+  const person = {
+    key: "k1a2b3c4d5e6",
+    to: "dana@pebble-customer.example.com",
+    name: "Dana Reyes",
+    subject: "Share a streak with a friend: now in Pebble 1.2.0",
+    text: "Hi Dana Reyes,\n\nYou asked for this *|FNAME|*.\n",
+    html: "<p>Hi Dana Reyes,</p>\n<p>You asked for this *|FNAME|*.</p>\n",
+  };
+  const on = () => settings({ requesters: true });
+
+  it("saves a draft campaign narrowed to the person's address, and never sends", async () => {
+    const { requests, fetch } = recorder({
+      [CREATE]: fixture("campaign-created"),
+      [CONTENT]: fixture("content-set"),
+    });
+    const { ctx, lines } = context(fetch);
+    const made = await target.requesterDrafts?.(ctx, { drafts: [person], existing: {} }, on());
+    expect(made).toEqual({ links: [], ids: { [person.key]: CAMPAIGN } });
+    expect(calls(requests)).toEqual([CREATE, CONTENT]);
+    expect(requests[0]?.body).toEqual({
+      type: "regular",
+      recipients: {
+        list_id: LIST,
+        segment_opts: {
+          match: "all",
+          conditions: [
+            { condition_type: "EmailAddress", field: "EMAIL", op: "is", value: person.to },
+          ],
+        },
+      },
+      settings: {
+        subject_line: person.subject,
+        title: person.subject,
+        from_name: "Pebble",
+        reply_to: "news@pebble.example.com",
+      },
+    });
+    expect(String(requests[1]?.body?.html)).not.toContain("|");
+    expect(requests.some((r) => r.url.pathname.includes("/actions/"))).toBe(false);
+    for (const sent of requests) checkRequest(sent);
+    expect(lines.join("\n")).not.toContain(person.to);
+  });
+
+  it("updates a draft on a re-run, and leaves one that is no longer a draft", async () => {
+    const draft = recorder({
+      [READ]: fixture("campaign-draft"),
+      [UPDATE]: fixture("campaign-updated"),
+      [CONTENT]: fixture("content-set"),
+    });
+    await target.requesterDrafts?.(
+      context(draft.fetch).ctx,
+      { drafts: [person], existing: { [person.key]: CAMPAIGN } },
+      on(),
+    );
+    expect(calls(draft.requests)).toEqual([READ, UPDATE, CONTENT]);
+    expect(draft.requests[1]?.body).not.toHaveProperty("type");
+
+    const sent = recorder({ [READ]: fixture("campaign-sent") });
+    const run = context(sent.fetch);
+    const kept = await target.requesterDrafts?.(
+      run.ctx,
+      { drafts: [person], existing: { [person.key]: CAMPAIGN } },
+      on(),
+    );
+    expect(calls(sent.requests)).toEqual([READ]);
+    expect(kept?.ids).toEqual({ [person.key]: CAMPAIGN });
+    expect(run.lines.join("\n")).toMatch(/no longer a draft/);
+  });
+});

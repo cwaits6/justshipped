@@ -359,3 +359,121 @@ describe("publishTargets and a target that made something before it failed", () 
     expect(await readFile(join(dir, PUBLISHED_JSON), "utf8")).toBe(before);
   });
 });
+
+describe("publishTargets and the drafts to the people who asked", () => {
+  let dir: string;
+  const asked: { to: string; key: string; existing: Record<string, string> }[] = [];
+  const mailer = () =>
+    defineTargetPlugin({
+      id: "pebble-mail",
+      kind: "target",
+      version: "0.0.0",
+      capabilities: { drafts: true, approval: false, media: "none", channels: [] },
+      settings: z.object({
+        requesters: z.boolean().default(false),
+        existing: z.record(z.string(), z.string()).default({}),
+      }),
+      async plan() {
+        return { summary: "Save a draft", actions: ["save the newsletter"] };
+      },
+      async publish() {
+        return { links: [], ids: { campaign: "c-1" } };
+      },
+      async requesterDrafts(_ctx, request) {
+        for (const draft of request.drafts) {
+          asked.push({ to: draft.to, key: draft.key, existing: { ...request.existing } });
+        }
+        return {
+          links: [],
+          ids: Object.fromEntries(request.drafts.map((draft) => [draft.key, `d-${draft.key}`])),
+        };
+      },
+    });
+  const note = (key: string, requester: Record<string, string>) => ({
+    key,
+    requester,
+    source: "jira",
+    ticket: "ticket:jira:SUP-7",
+    subject: "Export is here",
+    text: "Hi,\n\nYou asked for this.\n",
+    generatedHash: "0".repeat(64),
+  });
+
+  beforeAll(async () => {
+    dir = await mkdtemp(join(tmpdir(), "justshipped-publish-requesters-"));
+    await writeBundle(dir, bundle, { "changelog.md": "## New\n" });
+    const { mkdir } = await import("node:fs/promises");
+    await mkdir(join(dir, "internal", "requesters"), { recursive: true });
+    await writeFile(
+      join(dir, "internal", "requesters", "export.json"),
+      JSON.stringify({
+        schemaVersion: 1,
+        version: "1.2.0",
+        item: { id: "export", title: "Export" },
+        notes: [
+          note("withemail01", { name: "Dana Reyes", email: "dana@pebble-customer.example.com" }),
+          note("noemail0001", { name: "Acme Gyms" }),
+          note("handleonly1", { handle: "streak-keeper" }),
+        ],
+        comments: [],
+      }),
+    );
+  });
+  afterAll(async () => {
+    await rm(dir, { recursive: true, force: true });
+  });
+
+  const publish = (target: ReturnType<typeof mailer>, settings: object, plan = false) =>
+    publishTargets({
+      dir,
+      config: Config.parse({ targets: [{ plugin: "pebble-mail", ...settings }] }),
+      configFile: "justshipped.config.yaml",
+      targets: [target],
+      plan,
+      ctx,
+      now: () => new Date("2026-05-04T12:00:00.000Z"),
+    });
+
+  it("asks a first-party target for drafts to the people with an email only, and records them", async () => {
+    asked.length = 0;
+    const target = mailer();
+    const [outcome] = await publish(target, { requesters: true });
+    expect(asked).toEqual([
+      { to: "dana@pebble-customer.example.com", key: "withemail01", existing: {} },
+    ]);
+    expect(outcome?.ids).toEqual({ campaign: "c-1", "requester:withemail01": "d-withemail01" });
+    const recorded = await readFile(join(dir, PUBLISHED_JSON), "utf8");
+    expect(recorded).not.toContain("dana@");
+    expect(recorded).not.toContain("Dana");
+
+    // A re-run hands back the draft it made, by note key.
+    asked.length = 0;
+    await publish(target, { requesters: true });
+    expect(asked[0]?.existing).toEqual({ withemail01: "d-withemail01" });
+  });
+
+  it("asks nothing with the setting off, for a plan, or of a target that is not first-party", async () => {
+    asked.length = 0;
+    const target = mailer();
+    await publish(target, { requesters: false });
+    expect(asked).toEqual([]);
+
+    const [planned] = await publish(target, { requesters: true }, true);
+    expect(asked).toEqual([]);
+    expect(planned?.plan?.actions).toContain("save 1 draft email to people who asked for a change");
+
+    // A plugin loaded from elsewhere (not one of the first-party objects) never sees a requester.
+    const [outcome] = await publishTargets({
+      dir,
+      config: Config.parse({ targets: [{ plugin: "pebble-mail", requesters: true }] }),
+      configFile: "justshipped.config.yaml",
+      targets: [],
+      plan: false,
+      ctx,
+      now: () => new Date("2026-05-04T12:00:00.000Z"),
+      loadPlugin: async () => mailer(),
+    });
+    expect(outcome?.ids).toEqual({ campaign: "c-1" });
+    expect(asked).toEqual([]);
+  });
+});

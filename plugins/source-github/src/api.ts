@@ -65,8 +65,55 @@ const Issue = z.object({
   labels: z.array(z.union([z.string(), z.object({ name: z.string() })])).default([]),
   /** Present when the number is a pull request: the issues endpoint answers for both. */
   pull_request: z.unknown().optional(),
+  /** Who opened it: read only when `outputs.requesters` is on. */
+  user: z.object({ login: z.string(), type: z.string().nullish() }).nullish(),
 });
 export type Issue = z.infer<typeof Issue>;
+
+const Reactions = z.array(
+  z.object({ user: z.object({ login: z.string(), type: z.string().nullish() }).nullish() }),
+);
+
+/** A login that is an app or bot account, which never asked for anything. */
+export function isBot(user: { login: string; type?: string | null | undefined }): boolean {
+  return user.type === "Bot" || /\[bot\]$/i.test(user.login);
+}
+
+/**
+ * The logins of the people who reacted to an issue
+ * (`GET /repos/{owner}/{repo}/issues/{number}/reactions`), first page of 100 only, without bots
+ * or repeats. Nothing when the issue is gone or moved (no redirect is followed). GitHub gives no
+ * email here, and none is looked up.
+ */
+export async function fetchReactors(
+  ctx: Pick<Ctx, "fetch" | "signal">,
+  client: GitHubClient,
+  number: number,
+): Promise<string[]> {
+  const repoPath = `${encodeURIComponent(client.owner)}/${encodeURIComponent(client.repo)}`;
+  const url = `${client.apiUrl}/repos/${repoPath}/issues/${number}/reactions?per_page=100`;
+  const response = await ctx.fetch(url, {
+    method: "GET",
+    headers: headersFor(client.token),
+    redirect: "manual",
+    signal: ctx.signal,
+  });
+  if (
+    response.status === 404 ||
+    response.status === 410 ||
+    (response.status >= 300 && response.status < 400)
+  ) {
+    return [];
+  }
+  if (!response.ok) throw requestError(response, url, client);
+  const parsed = Reactions.safeParse(await response.json().catch(() => undefined));
+  if (!parsed.success) throw new Error("GitHub returned reactions in an unexpected shape.");
+  const logins = new Set<string>();
+  for (const { user } of parsed.data) {
+    if (user != null && !isBot(user)) logins.add(user.login);
+  }
+  return [...logins];
+}
 
 /**
  * One issue (`GET /repos/{owner}/{repo}/issues/{number}`), or `undefined` when the repository

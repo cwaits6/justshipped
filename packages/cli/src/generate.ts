@@ -245,7 +245,19 @@ function toJson(result: GenerateResult, rows: readonly Row[], shown: (file: stri
       result.tokens === null ? null : { ...result.tokens.byStage, total: result.tokens.total },
     estimatedCostUsd: result.estimatedCost,
     flaggedSentences: flaggedClaims(bundle.claims).length,
+    ...(result.requesterNotes === undefined ? {} : { requesterNotes: result.requesterNotes }),
   };
+}
+
+/** What the notes for the people who asked came to: counts only, never who. */
+export function requesterLine(
+  counts: { files: number; notes: number; comments: number },
+  written: boolean,
+): string {
+  if (counts.files === 0)
+    return "Notes for the people who asked: none (no shown change has a requester).";
+  const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
+  return `Notes for the people who asked: ${plural(counts.notes, "note")} and ${plural(counts.comments, "issue comment")} ${written ? "in" : "would go in"} internal/requesters/ (for a person to send; never public).`;
 }
 
 /** The count of sentences no change backs. They are for a person to look at; nothing is blocked. */
@@ -304,6 +316,8 @@ function report(
         : `A real run removes ${shown(file)}: it no longer generates it`,
     );
   }
+  if (result.requesterNotes !== undefined)
+    lines.push(requesterLine(result.requesterNotes, result.written));
   lines.push(flaggedLine(flaggedClaims(bundle.claims).length));
   if (result.tokens !== null) {
     const { byStage, total } = result.tokens;

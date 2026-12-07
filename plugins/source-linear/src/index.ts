@@ -36,6 +36,7 @@ export async function resolveTickets(
   ctx: Pick<Ctx, "fetch" | "signal" | "env" | "logger">,
   refs: readonly TicketReference[],
   settings: LinearSourceSettings,
+  options: { requesters: boolean } = { requesters: false },
 ): Promise<CollectedChange[]> {
   const teams = new Set(typeof settings.team === "string" ? [settings.team] : settings.team);
   const wanted = new Map<string, { key: TicketKey; changeIds: Set<string> }>();
@@ -64,6 +65,7 @@ export async function resolveTickets(
     ctx,
     { token, tokenEnv: settings.token_env },
     [...wanted.values()].map((entry) => entry.key),
+    { needs: options.requesters },
   );
 
   const found = new Map(issues.map((issue) => [issue.identifier.toUpperCase(), issue]));
@@ -83,6 +85,16 @@ export async function resolveTickets(
       hints: { prNumbers: [], ticketRefs: [] },
     };
     if (issue.description != null && issue.description !== "") change.body = issue.description;
+    if (options.requesters) {
+      // A customer is an organization with a name; Linear gives no email for it.
+      const names = new Set(
+        (issue.needs?.nodes ?? []).flatMap((need) => {
+          const name = need.customer?.name.trim();
+          return name ? [name] : [];
+        }),
+      );
+      if (names.size > 0) change.requesters = [...names].map((name) => ({ name }));
+    }
     changes.push(change);
   }
   ctx.logger.debug(`Linear: ${changes.length} of ${wanted.size} referenced tickets found.`);

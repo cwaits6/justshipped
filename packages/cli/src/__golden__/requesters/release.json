@@ -1,0 +1,200 @@
+{
+  "schemaVersion": 1,
+  "app": "Pebble",
+  "version": "1.1.0",
+  "prerelease": false,
+  "languages": [
+    "en"
+  ],
+  "range": {
+    "from": "v1.0.0",
+    "to": "v1.1.0"
+  },
+  "generatedAt": "2026-05-04T12:00:00.000Z",
+  "generator": {
+    "name": "justshipped",
+    "version": "<version>"
+  },
+  "model": null,
+  "changes": [
+    {
+      "id": "commit:75a28c2dad00404971b03e6dea6c03e11e03db70",
+      "source": "git",
+      "title": "feat: export habits as CSV",
+      "body": "Closes SUP-7",
+      "labels": [],
+      "paths": [
+        "src/export.ts"
+      ],
+      "author": "Pebble Maintainer",
+      "type": "feat",
+      "breaking": false,
+      "linked": [],
+      "hints": {
+        "prNumbers": [],
+        "ticketRefs": [
+          "SUP-7"
+        ]
+      },
+      "classification": {
+        "audience": "public",
+        "kind": "new",
+        "importance": 2,
+        "decidedBy": "rule",
+        "rule": "no_ai",
+        "reason": "Rules only: no AI classification.",
+        "security": false,
+        "embargoed": false,
+        "excluded": false
+      },
+      "itemId": "item:commit:75a28c2dad00404971b03e6dea6c03e11e03db70",
+      "folded": false
+    },
+    {
+      "id": "commit:d90897e5c36fd2dd6939cbb5126cefd1e8983d56",
+      "source": "git",
+      "title": "fix: stop sign-in tokens from being replayed",
+      "body": "Fixes CVE-2026-5555\n\nCloses PEB-14",
+      "labels": [],
+      "paths": [
+        "src/auth.ts"
+      ],
+      "author": "Pebble Maintainer",
+      "type": "fix",
+      "breaking": false,
+      "linked": [],
+      "hints": {
+        "prNumbers": [],
+        "ticketRefs": [
+          "PEB-14"
+        ]
+      },
+      "classification": {
+        "audience": "public",
+        "kind": "fixed",
+        "importance": 3,
+        "decidedBy": "rule",
+        "rule": "security.reference",
+        "reason": "It references a CVE or GHSA advisory, so it is folded into the security line.",
+        "security": true,
+        "embargoed": false,
+        "excluded": false
+      },
+      "folded": true
+    },
+    {
+      "id": "commit:ee74c435ef0f5c501b9612ff21f970c0f5abec1e",
+      "source": "git",
+      "title": "feat: freeze a streak while on holiday",
+      "body": "Closes PEB-13",
+      "labels": [],
+      "paths": [
+        "src/freeze.ts"
+      ],
+      "author": "Pebble Maintainer",
+      "type": "feat",
+      "breaking": false,
+      "linked": [],
+      "hints": {
+        "prNumbers": [],
+        "ticketRefs": [
+          "PEB-13"
+        ]
+      },
+      "classification": {
+        "audience": "public",
+        "kind": "new",
+        "importance": 2,
+        "decidedBy": "rule",
+        "rule": "no_ai",
+        "reason": "Rules only: no AI classification.",
+        "security": false,
+        "embargoed": false,
+        "excluded": false
+      },
+      "itemId": "item:commit:ee74c435ef0f5c501b9612ff21f970c0f5abec1e",
+      "folded": false
+    },
+    {
+      "id": "commit:7eefbafcdd62c1c1e7769e7006bbe3e1f3a728ba",
+      "source": "git",
+      "title": "feat: share a streak with a friend",
+      "body": "Send a streak to a training partner.\n\nCloses PEB-12",
+      "labels": [],
+      "paths": [
+        "src/share.ts"
+      ],
+      "author": "Pebble Maintainer",
+      "type": "feat",
+      "breaking": false,
+      "linked": [],
+      "hints": {
+        "prNumbers": [],
+        "ticketRefs": [
+          "PEB-12"
+        ]
+      },
+      "classification": {
+        "audience": "public",
+        "kind": "new",
+        "importance": 2,
+        "decidedBy": "rule",
+        "rule": "no_ai",
+        "reason": "Rules only: no AI classification.",
+        "security": false,
+        "embargoed": false,
+        "excluded": false
+      },
+      "itemId": "item:commit:7eefbafcdd62c1c1e7769e7006bbe3e1f3a728ba",
+      "folded": false
+    }
+  ],
+  "items": [
+    {
+      "id": "item:commit:75a28c2dad00404971b03e6dea6c03e11e03db70",
+      "title": "Export habits as CSV",
+      "summary": "",
+      "kind": "new",
+      "importance": 2,
+      "audience": "public",
+      "changeIds": [
+        "commit:75a28c2dad00404971b03e6dea6c03e11e03db70"
+      ]
+    },
+    {
+      "id": "item:commit:ee74c435ef0f5c501b9612ff21f970c0f5abec1e",
+      "title": "Freeze a streak while on holiday",
+      "summary": "",
+      "kind": "new",
+      "importance": 2,
+      "audience": "public",
+      "changeIds": [
+        "commit:ee74c435ef0f5c501b9612ff21f970c0f5abec1e"
+      ]
+    },
+    {
+      "id": "item:commit:7eefbafcdd62c1c1e7769e7006bbe3e1f3a728ba",
+      "title": "Share a streak with a friend",
+      "summary": "",
+      "kind": "new",
+      "importance": 2,
+      "audience": "public",
+      "changeIds": [
+        "commit:7eefbafcdd62c1c1e7769e7006bbe3e1f3a728ba"
+      ]
+    }
+  ],
+  "genericLine": null,
+  "securityLine": "Security improvements.",
+  "outputs": {
+    "changelog": {
+      "path": "changelog.md"
+    },
+    "social": [],
+    "images": []
+  },
+  "fileHashes": {
+    "changelog.md": "306798567a7b164063cbe5b3950496b154b7dffc5c102575ca8b8f7fb0a13a8a"
+  },
+  "overrides": []
+}

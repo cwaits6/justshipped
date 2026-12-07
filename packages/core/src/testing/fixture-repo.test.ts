@@ -86,6 +86,11 @@ const expected: Record<FixtureName, Inventory> = {
     commits: 9,
     head: "597f7040f78996e36636411c0c6f0c5823da7e29",
   },
+  requesters: {
+    tags: ["v1.0.0 chore: set up the Pebble project", "v1.1.0 feat: export habits as CSV"],
+    commits: 5,
+    head: "75a28c2dad00404971b03e6dea6c03e11e03db70",
+  },
   "unusual-text": {
     tags: [
       "v1.0.0 chore: set up the Pebble project",

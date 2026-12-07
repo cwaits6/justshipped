@@ -11,11 +11,29 @@ export const LINEAR_API_URL = "https://api.linear.app/graphql";
  */
 export const BATCH_SIZE = 100;
 const LABELS_PER_ISSUE = 50;
+/**
+ * With customer requests asked for, each issue also costs its `needs` connection: up to 2.1
+ * points per request (the need and its customer, one field). 20 requests and 50 issues a batch
+ * keep a query near 3,900 points.
+ */
+export const NEEDS_BATCH_SIZE = 50;
+export const NEEDS_PER_ISSUE = 20;
 
 /** Constant: identifiers travel only as variables, never inside the query text. */
 const QUERY = `query Tickets($filter: IssueFilter!, $first: Int!) {
   issues(filter: $filter, first: $first, includeArchived: true) {
     nodes { identifier title description url labels(first: ${LABELS_PER_ISSUE}) { nodes { name } } }
+  }
+}`;
+
+/**
+ * Asked only when `outputs.requesters` is on: the customers who requested the issue (Linear's
+ * customer requests, `Issue.needs`). Only each customer's name: never the request's own text
+ * (`CustomerNeed.body`), which is the customer's words.
+ */
+const NEEDS_QUERY = `query Tickets($filter: IssueFilter!, $first: Int!) {
+  issues(filter: $filter, first: $first, includeArchived: true) {
+    nodes { identifier title description url labels(first: ${LABELS_PER_ISSUE}) { nodes { name } } needs(first: ${NEEDS_PER_ISSUE}) { nodes { customer { name } } } }
   }
 }`;
 
@@ -25,6 +43,11 @@ const Issue = z.object({
   description: z.string().nullish(),
   url: z.url(),
   labels: z.object({ nodes: z.array(z.object({ name: z.string() })) }).nullish(),
+  needs: z
+    .object({
+      nodes: z.array(z.object({ customer: z.object({ name: z.string() }).nullish() })),
+    })
+    .nullish(),
 });
 export type Issue = z.infer<typeof Issue>;
 
@@ -53,10 +76,12 @@ export async function fetchIssues(
   ctx: Pick<Ctx, "fetch" | "signal">,
   client: LinearClient,
   tickets: readonly TicketKey[],
+  options: { needs: boolean } = { needs: false },
 ): Promise<Issue[]> {
   const issues: Issue[] = [];
-  for (let start = 0; start < tickets.length; start += BATCH_SIZE) {
-    const chunk = tickets.slice(start, start + BATCH_SIZE);
+  const size = options.needs ? NEEDS_BATCH_SIZE : BATCH_SIZE;
+  for (let start = 0; start < tickets.length; start += size) {
+    const chunk = tickets.slice(start, start + size);
     const response = await ctx.fetch(LINEAR_API_URL, {
       method: "POST",
       headers: {
@@ -65,7 +90,7 @@ export async function fetchIssues(
         Authorization: authorization(client.token),
       },
       body: JSON.stringify({
-        query: QUERY,
+        query: options.needs ? NEEDS_QUERY : QUERY,
         variables: { filter: filterFor(chunk), first: chunk.length },
       }),
       signal: ctx.signal,

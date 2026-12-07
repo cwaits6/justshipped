@@ -2,7 +2,7 @@
 import { readFileSync } from "node:fs";
 import { CollectedChange, type Ctx } from "@justshipped/sdk";
 import { describe, expect, it } from "vitest";
-import { BATCH_SIZE } from "./api";
+import { BATCH_SIZE, NEEDS_BATCH_SIZE, NEEDS_PER_ISSUE } from "./api";
 import { linearSource, resolveTickets } from "./index";
 
 const TOKEN = "lin_api_pebbletesttokenvalue";
@@ -279,5 +279,54 @@ describe("resolveTickets", () => {
     expect(messages[2]).toMatch(/rate limit/);
     expect(messages[3]).toMatch(/1 GraphQL errors/);
     expect(messages.join("\n")).not.toContain(TOKEN);
+  });
+
+  it("reports the customers who requested a ticket by name only, when asked", async () => {
+    const run = replay("customer-needs");
+    const refs = [
+      { ref: "PEB-12", changeId: "pr:github:20" },
+      { ref: "PEB-13", changeId: "pr:github:21" },
+    ];
+    const changes = await resolveTickets(run.ctx, refs, PEB, { requesters: true });
+    expect(run.requests[0]?.body.query).toMatch(
+      /needs\(first: 20\) \{ nodes \{ customer \{ name \} \} \}/,
+    );
+    // The request's own text, the customer's words, is never asked for.
+    expect(run.requests[0]?.body.query).not.toMatch(/body/);
+    // Repeats and a request with no customer are left out; a ticket nobody named is not returned.
+    expect(changes.map((change) => [change.id, change.requesters])).toEqual([
+      ["ticket:linear:PEB-12", [{ name: "Acme Gyms" }]],
+      ["ticket:linear:PEB-13", [{ name: "Birch Studio" }]],
+    ]);
+    for (const change of changes) expect(CollectedChange.parse(change)).toEqual(change);
+  });
+
+  it("asks for no customers and keeps none when requesters are off", async () => {
+    for (const options of [undefined, { requesters: false }]) {
+      const run = replay("customer-needs");
+      const changes = await resolveTickets(
+        run.ctx,
+        [{ ref: "PEB-12", changeId: "pr:github:20" }],
+        PEB,
+        options,
+      );
+      expect(run.requests[0]?.body.query).not.toMatch(/needs|customer/);
+      expect(changes[0]?.requesters).toBeUndefined();
+    }
+  });
+
+  it("keeps a lookup with customer requests inside Linear's complexity limit", async () => {
+    const run = replay("only-88");
+    const refs = Array.from({ length: NEEDS_BATCH_SIZE + 1 }, (_, index) => ({
+      ref: `PEB-${index + 1}`,
+      changeId: "commit:abc",
+    }));
+    await resolveTickets(run.ctx, refs, PEB, { requesters: true });
+    expect(run.requests.map((request) => request.body.variables.first)).toEqual([
+      NEEDS_BATCH_SIZE,
+      1,
+    ]);
+    const perIssue = 1 + 4 * 0.1 + 50 * 1.1 + NEEDS_PER_ISSUE * 2.1;
+    expect(NEEDS_BATCH_SIZE * perIssue).toBeLessThan(10_000);
   });
 });

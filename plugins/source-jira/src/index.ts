@@ -58,6 +58,7 @@ export async function resolveTickets(
   ctx: Pick<Ctx, "fetch" | "signal" | "env" | "logger">,
   refs: readonly TicketReference[],
   settings: JiraSourceSettings,
+  options: { requesters: boolean } = { requesters: false },
 ): Promise<CollectedChange[]> {
   const projects = new Set(
     typeof settings.project === "string" ? [settings.project] : settings.project,
@@ -97,16 +98,33 @@ export async function resolveTickets(
     emailEnv: settings.email_env,
     tokenEnv: settings.token_env,
   };
-  const issues = await mapLimit(keys, CONCURRENCY, (key) => fetchIssue(ctx, client, key));
+  const issues = await mapLimit(keys, CONCURRENCY, (key) =>
+    fetchIssue(ctx, client, key, { reporter: options.requesters }),
+  );
 
   const changes: CollectedChange[] = [];
   keys.forEach((key, index) => {
     const issue = issues[index];
     if (issue === undefined) return;
-    changes.push(toChange(key, issue, settings.host, wanted.get(key) ?? new Set()));
+    const change = toChange(key, issue, settings.host, wanted.get(key) ?? new Set());
+    const reporter = options.requesters ? reporterOf(issue) : undefined;
+    if (reporter !== undefined) change.requesters = [reporter];
+    changes.push(change);
   });
   ctx.logger.debug(`Jira: ${changes.length} of ${keys.length} referenced tickets found.`);
   return changes;
+}
+
+/**
+ * Who reported the issue: the display name, and the email only when Jira returned one (its
+ * privacy settings often hide it). Never guessed, and never the account id.
+ */
+function reporterOf(issue: Issue): { name?: string; email?: string } | undefined {
+  const reporter = issue.fields.reporter;
+  const name = reporter?.displayName?.trim();
+  const email = reporter?.emailAddress?.trim();
+  const found = { ...(name ? { name } : {}), ...(email ? { email } : {}) };
+  return Object.keys(found).length > 0 ? found : undefined;
 }
 
 const TYPES: Record<string, string> = {

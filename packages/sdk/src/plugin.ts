@@ -177,6 +177,37 @@ export interface TargetPlugin<S extends z.ZodType = z.ZodType> extends PluginBas
    * limit. The host asks about the posts asked longest ago first, so the rest wait their turn.
    */
   metricsLimit?: number;
+  /**
+   * Optional, for an email target: save one draft email per note to the person who asked for a
+   * change (`outputs.requesters`), addressed to the email their source gave. Drafts only: never
+   * send, schedule or test-send. The host calls it only on first-party targets whose
+   * `requesters` setting is on, only with notes that have an email, and never on a third-party
+   * or exec target. `existing` holds the draft ids an earlier run recorded, by note key; the
+   * answer's `ids` are keyed the same way. Errors and logs never name an address.
+   */
+  requesterDrafts?(
+    ctx: Ctx,
+    request: RequesterDraftsRequest,
+    settings: z.infer<S>,
+  ): Promise<TargetResult>;
+}
+
+/** One draft email to a person who asked for a change. */
+export interface RequesterDraft {
+  /** The note's key: random, says nothing about the person. */
+  key: string;
+  /** The address the source gave. */
+  to: string;
+  name?: string | undefined;
+  subject: string;
+  text: string;
+  html: string;
+}
+
+export interface RequesterDraftsRequest {
+  drafts: readonly RequesterDraft[];
+  /** Draft ids an earlier run made, by note key. */
+  existing: Readonly<Record<string, string>>;
 }
 
 /**

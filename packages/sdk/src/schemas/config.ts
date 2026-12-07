@@ -347,6 +347,20 @@ export const OutputsConfig = z.object({
     {},
   ),
   /**
+   * Short personal notes for the people who asked for a change ("you asked for this, it's
+   * here"), one per person a source reports on a ticket the release shipped, in
+   * `internal/requesters/<item>.json`. Off by default: with it off, no source is asked who
+   * asked. `comments` also writes, in the same file, a comment for each forge issue the item
+   * closed, for a person to post: the tool never posts it.
+   */
+  requesters: z.prefault(
+    z.object({
+      enabled: z.boolean().default(false),
+      comments: z.boolean().default(true),
+    }),
+    {},
+  ),
+  /**
    * Give the writing and art-direction model a short summary of how earlier releases' posts
    * did (`engagement.json`, from `justshipped engagement`): averages per channel, image
    * template and post length, numbers only. Off by default: without it no engagement number

@@ -4,6 +4,7 @@ export * from "./schemas/common.js";
 export * from "./schemas/config.js";
 export * from "./schemas/exec.js";
 export * from "./schemas/release.js";
+export * from "./schemas/requesters.js";
 export * from "./schemas/reviews.js";
 export * from "./schemas/roundup.js";
 export * from "./schemas/template.js";

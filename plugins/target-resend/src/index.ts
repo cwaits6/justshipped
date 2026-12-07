@@ -8,7 +8,13 @@ import {
   type Newsletter,
   readNewsletter,
 } from "@justshipped/core/newsletter";
-import { type Ctx, defineTargetPlugin, EnvVarName } from "@justshipped/sdk";
+import {
+  type Ctx,
+  defineTargetPlugin,
+  EnvVarName,
+  PartlyPublishedError,
+  type RequesterDraft,
+} from "@justshipped/sdk";
 import { z } from "zod";
 
 /** Resend's API. Fixed: the API key only ever goes here. */
@@ -18,6 +24,8 @@ export const RESEND_APP = "https://resend.com/broadcasts";
 
 /** A Resend id, which goes into a URL path: letters, digits and dashes only. */
 const BroadcastId = z.string().regex(/^[A-Za-z0-9-]{1,64}$/, "must be a Resend broadcast id");
+/** A Resend inbox id, which goes into a URL path: letters, digits and dashes only. */
+const InboxId = z.string().regex(/^[A-Za-z0-9-]{1,64}$/, "must be a Resend inbox id");
 /** A segment (formerly audience) id: it goes in a body only, but is checked the same way. */
 const SegmentId = z.string().regex(/^[A-Za-z0-9-]{1,64}$/, "must be a Resend segment id");
 
@@ -47,8 +55,22 @@ const ResendSettings = z
     reply_to: EmailAddress.optional(),
     /** Where the app serves the bundle's files, so the header image can be shown. Unset: no image. */
     image_base_url: ImageBaseUrl.optional(),
-    /** `broadcast`: the id of the draft an earlier run made, which a re-run updates. */
+    /**
+     * Also save a draft email to each person who asked for a change (`outputs.requesters`) and
+     * whose source gave an email, in the inbox `inbox_id`. Never sent: a person sends each one.
+     */
+    requesters: z.boolean().default(false),
+    /** The Resend inbox the drafts to the people who asked are saved in. */
+    inbox_id: InboxId.optional(),
+    /**
+     * `broadcast`: the id of the draft an earlier run made, which a re-run updates; and
+     * `requester:<key>`, the drafts to the people who asked.
+     */
     existing: z.record(z.string(), BroadcastId).default({}),
+  })
+  .refine((settings) => !settings.requesters || settings.inbox_id !== undefined, {
+    message: "set inbox_id, the Resend inbox the drafts to the people who asked are saved in",
+    path: ["inbox_id"],
   })
   .refine((settings) => (settings.segment_id ?? settings.audience_id) !== undefined, {
     message: "set segment_id, the Resend segment (or audience) the broadcast goes to",
@@ -64,6 +86,21 @@ const ResendSettings = z
 type Settings = z.infer<typeof ResendSettings>;
 
 const Created = z.object({ id: BroadcastId });
+const Draft = z.object({ id: BroadcastId, email_id: z.string().nullish() });
+
+/**
+ * The only body a draft to a person who asked is saved with: one address, the subject and the
+ * note. Nothing that sends or schedules (`send`, `scheduled_at`) is ever added, and no send
+ * endpoint is called.
+ */
+export function requesterDraftBody(draft: RequesterDraft) {
+  return {
+    to: [draft.to],
+    subject: draft.subject,
+    html: neutralizeHtml(draft.html),
+    text: neutralizeText(draft.text),
+  };
+}
 const Broadcast = z.object({ id: BroadcastId, status: z.string() });
 
 /**
@@ -173,6 +210,66 @@ export function createResendTarget() {
       );
       return { links: [link(saved.id)], ids: { broadcast: saved.id } };
     },
+    /**
+     * Saves one draft per person who asked in the inbox `inbox_id`
+     * (`POST /inboxes/{inbox}/drafts`); on a re-run, reads the draft and, while it has not been
+     * sent (no `email_id`), updates it (`PATCH`). A sent draft is left as it is. Never sends.
+     */
+    async requesterDrafts(ctx, request, settings) {
+      const inbox = settings.inbox_id;
+      if (inbox === undefined) throw new Error("Resend: set inbox_id to save drafts to people");
+      const key = ctx.env(settings.api_key_env);
+      if (!key) throw new Error(`Resend: set the ${settings.api_key_env} environment variable`);
+      const api: Api = { ctx, key };
+      const base = `/inboxes/${encodeURIComponent(inbox)}/drafts`;
+      const ids: Record<string, string> = {};
+      let sent = 0;
+      for (const draft of request.drafts) {
+        const body = requesterDraftBody(draft);
+        try {
+          const existing = request.existing[draft.key];
+          if (existing !== undefined && BroadcastId.safeParse(existing).success) {
+            const answer = await call(api, "GET", `${base}/${existing}`, undefined, {
+              missing: true,
+            });
+            if (answer !== MISSING) {
+              const current = parse(Draft, answer, "the draft");
+              if (current.email_id != null) {
+                // Sent by a person: theirs now. Counted, never named.
+                sent++;
+                ids[draft.key] = existing;
+                continue;
+              }
+              const saved = parse(
+                Created,
+                await call(api, "PATCH", `${base}/${existing}`, body),
+                "the saved draft",
+              );
+              ids[draft.key] = saved.id;
+              continue;
+            }
+          }
+          const saved = parse(Created, await call(api, "POST", base, body), "the saved draft");
+          ids[draft.key] = saved.id;
+        } catch (error) {
+          if (Object.keys(ids).length === 0) throw error;
+          throw new PartlyPublishedError(
+            error instanceof Error ? error.message : String(error),
+            { links: [], ids },
+            { cause: error },
+          );
+        }
+      }
+      if (sent > 0) {
+        ctx.logger.warn(
+          `resend: ${sent} draft${sent === 1 ? " was" : "s were"} to people who asked already sent, so left as they are`,
+        );
+      }
+      ctx.logger.info(
+        `resend: saved ${Object.keys(ids).length - sent} draft(s) to people who asked`,
+      );
+      return { links: [], ids };
+    },
   });
 }
 
@@ -192,7 +289,7 @@ const MISSING = Symbol("missing");
 const HINTS: Record<number, string> = {
   401: ": check the API key",
   403: ": the API key may not do this; use a key with full access",
-  404: ": check segment_id",
+  404: ": check segment_id (or inbox_id)",
   409: ": the broadcast is no longer a draft",
   422: ": Resend refused the broadcast; check from (a verified domain) and segment_id",
   429: ": Resend is limiting requests; run again later",

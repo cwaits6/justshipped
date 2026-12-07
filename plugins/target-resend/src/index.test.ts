@@ -332,3 +332,93 @@ describe("resend target", () => {
     expect(neutralizeText("{{{contact.email}}} {one}")).toBe("{ { {contact.email} } } {one}");
   });
 });
+
+describe("drafts to the people who asked", () => {
+  const INBOX = "pebble-inbox-1";
+  const DRAFT = "b1f0c3a2-7d4e-4f5a-9b6c-0d1e2f3a4b5c";
+  const person = {
+    key: "k1a2b3c4d5e6",
+    to: "dana@pebble-customer.example.com",
+    name: "Dana Reyes",
+    subject: "Share a streak with a friend: now in Pebble 1.2.0",
+    text: "Hi Dana Reyes,\n\nYou asked for this {{{contact.first_name}}}.\n",
+    html: "<p>Hi Dana Reyes,</p>\n<p>You asked for this {{{contact.first_name}}}.</p>\n",
+  };
+  const withInbox = () => settings({ requesters: true, inbox_id: INBOX });
+
+  it("needs inbox_id when requesters is on", () => {
+    expect(() => settings({ requesters: true })).toThrow(/inbox_id/);
+    expect(() => settings({ requesters: true, inbox_id: "../x" })).toThrow();
+  });
+
+  it("saves one draft per person in the inbox, addressed to them, and never sends", async () => {
+    const { requests, fetch } = recorder({ [`POST /inboxes/${INBOX}/drafts`]: { id: DRAFT } });
+    const { ctx, lines } = context(fetch);
+    const made = await target.requesterDrafts?.(
+      ctx,
+      { drafts: [person], existing: {} },
+      withInbox(),
+    );
+    expect(made).toEqual({ links: [], ids: { [person.key]: DRAFT } });
+    expect(calls(requests)).toEqual([`POST /inboxes/${INBOX}/drafts`]);
+    const body = requests[0]?.body ?? {};
+    expect(Object.keys(body).sort()).toEqual(["html", "subject", "text", "to"]);
+    expect(body.to).toEqual([person.to]);
+    // Personalization tags are neutralized, as in the newsletter.
+    expect(String(body.html)).not.toContain("{");
+    expect(String(body.text)).not.toContain("{{");
+    expect(requests[0]?.redirect).toBe("error");
+    expect(requests.every((r) => r.url.origin === RESEND_API)).toBe(true);
+    expect(requests.some((r) => /send/.test(r.url.pathname))).toBe(false);
+    // The address is never logged.
+    expect(lines.join("\n")).not.toContain(person.to);
+  });
+
+  it("updates a draft on a re-run, and leaves one a person sent as it is", async () => {
+    const path = `/inboxes/${INBOX}/drafts/${DRAFT}`;
+    const draft = recorder({
+      [`GET ${path}`]: { id: DRAFT, email_id: null },
+      [`PATCH ${path}`]: { id: DRAFT },
+    });
+    const made = await target.requesterDrafts?.(
+      context(draft.fetch).ctx,
+      { drafts: [person], existing: { [person.key]: DRAFT } },
+      withInbox(),
+    );
+    expect(calls(draft.requests)).toEqual([`GET ${path}`, `PATCH ${path}`]);
+    expect(made?.ids).toEqual({ [person.key]: DRAFT });
+
+    const sent = recorder({ [`GET ${path}`]: { id: DRAFT, email_id: "e-1" } });
+    const run = context(sent.fetch);
+    const kept = await target.requesterDrafts?.(
+      run.ctx,
+      { drafts: [person], existing: { [person.key]: DRAFT } },
+      withInbox(),
+    );
+    expect(calls(sent.requests)).toEqual([`GET ${path}`]);
+    expect(kept?.ids).toEqual({ [person.key]: DRAFT });
+    expect(run.lines.join("\n")).toMatch(/already sent/);
+
+    const gone = recorder({
+      [`GET ${path}`]: { httpStatus: 404, body: {} },
+      [`POST /inboxes/${INBOX}/drafts`]: { id: "c2" },
+    });
+    const again = await target.requesterDrafts?.(
+      context(gone.fetch).ctx,
+      { drafts: [person], existing: { [person.key]: DRAFT } },
+      withInbox(),
+    );
+    expect(again?.ids).toEqual({ [person.key]: "c2" });
+  });
+
+  it("names the path and status, never the address, when Resend refuses", async () => {
+    const { fetch } = recorder({
+      [`POST /inboxes/${INBOX}/drafts`]: { httpStatus: 422, body: { message: person.to } },
+    });
+    const error = await target
+      .requesterDrafts?.(context(fetch).ctx, { drafts: [person], existing: {} }, withInbox())
+      .catch((caught: unknown) => caught);
+    expect(String(error)).toMatch(/POST \/inboxes\/pebble-inbox-1\/drafts answered 422/);
+    expect(String(error)).not.toContain(person.to);
+  });
+});

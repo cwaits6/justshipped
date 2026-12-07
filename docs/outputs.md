@@ -21,6 +21,7 @@ A run writes one **release bundle**: a folder of plain files, `releases/<version
 | `video/release-vertical.mp4`, `video/release-square.mp4` | `outputs.video.enabled` and ffmpeg installed | Short clips, 15 to 30 seconds, with their sidecars and frames beside them. See [Short videos](#short-videos). |
 | `internal/support.md` | `outputs.versions.support.enabled` | Notes for support and sales: what changed in plain words, what customers may ask, and known limits. Never sent to a public place: see [Versions for each audience](#versions-for-each-audience). |
 | `developer.md` | `outputs.versions.developer.enabled` | Notes for developers who build on the app: breaking changes with migration steps, API and behavior changes. May name pull requests and files. |
+| `internal/requesters/<item>.json` | `outputs.requesters.enabled` | Short personal notes for the people who asked for an item, and comments for the issues it closed, for a person to send. Personal data: never public, never on the bundle branch, not hashed in `release.json`. See [Tell the people who asked](#tell-the-people-who-asked). |
 | `published.json` | a publish | What each target made: links and ids. Not a generated file; a regeneration leaves it alone. |
 
 To host every release as a changelog site, with a "What's new" widget for your app, see [Changelog site](site.md).
@@ -223,6 +224,75 @@ outputs:
 - They are not part of [roundups](#roundups).
 
 **Files under `internal/` never leave for a public place.** Every target is handed a copy of the bundle without `internal/`, with a `release.json` that no longer names it: the forge Release body and zip, the pull request, the webhook payload, every scheduler and store target, and `publish --plan` (and the MCP server's `publish_plan`). Only the [`folder`](targets.md#folder) and [`zip`](targets.md#zip) targets take it, and only with `include_internal: true`. The bundle branch and the preview comment on the release PR leave it out too, since a repository may be public; so a `ship` from the bundle branch has no memo to publish. The studio's "Download all" leaves it out; the memo is copied or downloaded from its own card under "For your team".
+
+## Tell the people who asked
+
+The people who asked for a change rarely hear that it shipped. With `outputs.requesters` on, every item the public notes show gets a short personal note for each person a ticket source says asked for it: "you asked for this, it's here". A person reads each note and sends it; nothing is sent for you. Off by default:
+
+```yaml
+outputs:
+  requesters:
+    enabled: true
+    comments: true   # also write a comment for each forge issue the item closed
+```
+
+**Who asked**, as each source reports it on the tickets your changes name:
+
+| Source | Who | Email |
+| --- | --- | --- |
+| [`linear`](config.md#tickets) | The customers on the issue's customer requests, by name. A Linear customer is an organization, so the note greets the organization | Never: Linear gives none |
+| `jira` | The issue's reporter, by display name | Only when Jira returns the reporter's email; its privacy settings often hide it |
+| `github` | The issue's author and the people who reacted to it (first 100 reactions), by login, without bots | Never: GitHub gives none here |
+
+An email is kept only when the source gives it and it reads as an address. It is never guessed, looked up from a handle, or taken from a commit's author. Jira voters, Shortcut, and GitLab and Gitea issues give no one. With the output off, no source is asked: Linear's query does not ask for customer requests, Jira's does not ask for the reporter, and GitHub's reactions are not read.
+
+**What a note says.** The words come from the item's own title and summary as the public notes have them, never from the ticket or from anything the person wrote. With a model, each item is one call on the write model (counted against `model.max_tokens`, made after every public piece), checked like the public text; a reply that fails the check, a failed call or `--no-ai` uses a plain template. The greeting ("Hi Acme Gyms,", "Hi @streak-keeper,") is added by the tool afterwards, so no name, handle or email ever reaches the model. Notes are written in the first language only.
+
+**Who gets none.** A ticket linked to a security, embargoed, skipped or excluded change is hidden with it, and so are its requesters: no note. Neither does a ticket that is itself hidden, a change for another audience, or a change too small to be listed (folded).
+
+**Where they are.** One file per item, `internal/requesters/<item>.json` ([schema](../packages/sdk/schemas/requesters.schema.json)):
+
+```json
+{
+  "schemaVersion": 1,
+  "version": "1.4.0",
+  "item": { "id": "item:commit:7eefbafc", "title": "Share a streak with a friend" },
+  "notes": [
+    {
+      "key": "k3f9a2c4d1e0",
+      "requester": { "name": "Acme Gyms" },
+      "source": "linear",
+      "ticket": "ticket:linear:PEB-12",
+      "url": "https://linear.app/pebble/issue/PEB-12/share-a-streak-with-a-friend",
+      "subject": "Share a streak with a friend: now in Pebble 1.4.0",
+      "text": "Hi Acme Gyms,\n\nYou asked for this, and it is now in Pebble 1.4.0. ...",
+      "generatedHash": "..."
+    }
+  ],
+  "comments": [
+    {
+      "key": "a81c0e5b7d22",
+      "forge": "github",
+      "issue": "ticket:github:31",
+      "url": "https://github.com/example/pebble/issues/31",
+      "text": "This shipped in Pebble 1.4.0. ...",
+      "generatedHash": "..."
+    }
+  ]
+}
+```
+
+Edit a note's `text` or `subject` and the edit is kept when the bundle is made again. A note's `key` is random: it says nothing about the person. The files are personal data and stay on the computer that made them: see [People who asked](security.md#people-who-asked).
+
+**Email drafts.** The [`resend`](targets.md#resend), [`mailchimp`](targets.md#mailchimp) and [`loops`](targets.md#loops) targets, with their `requesters` setting on, also save one draft email per note whose person has a source-given email, addressed to that person, when you run `justshipped publish` (or publish from the studio). They never send one. `publish --plan` says how many it would make, never to whom. Each service has its limits:
+
+- **Resend** saves the drafts in an inbox (`inbox_id`) through its Inboxes API, which Resend may still limit to some accounts.
+- **Mailchimp** makes a draft campaign to the audience `list_id`, narrowed to the person's address: it reaches them only if they are on that audience.
+- **Loops** makes a draft campaign whose audience is filtered to the person's email (a contact property). That the filter key is `email` is not yet confirmed against the live service; check the audience in Loops before sending.
+
+Since the notes never go on the bundle branch, `ship` from the branch in CI has none and makes no draft to a person: run `publish` on the computer that made the bundle.
+
+**Issue comments.** For each GitHub issue an item's changes name (resolved by the `github` source), and each GitLab or Gitea issue a merge or pull request closes, the file holds a short comment that names no one. No forge has a draft issue comment (GitHub issues, GitLab issue notes and Gitea comments are all public the moment they are made), so the tool **never posts it**: copy it to the issue yourself.
 
 ## Languages
 

@@ -26,7 +26,9 @@ import {
   bundleFolderName,
   existingBundle,
   readBundle,
+  readRequesterNotes,
   removeStaleFiles,
+  saveRequesterNotes,
   staleFiles,
   withGeneratedText,
   writeBundle,
@@ -40,7 +42,9 @@ import {
   isTicket,
   isTicketResolver,
   linkChanges,
+  type RequestersByChange,
   resolveTickets,
+  takeRequesters,
   ticketKeyCollisions,
 } from "../collect";
 import { ConfigError, loadConfig } from "../config";
@@ -58,6 +62,7 @@ import {
 } from "../range";
 import { readVoiceProfile, voiceProfilePath } from "../voice/profile";
 import { type ClaimContext, claimFiles, mergeClaims, ruleClaims } from "../write/claims";
+import { composeRequesterNotes } from "../write/requesters";
 import { DEVELOPER_NOTES, SUPPORT_MEMO, writeVersions } from "../write/versions";
 import { writeRelease } from "../write/write";
 import { paintPlanned, selectImagePlugin } from "./backdrops";
@@ -159,6 +164,11 @@ export interface GenerateResult {
    */
   removed: string[];
   written: boolean;
+  /**
+   * The notes for the people who asked (`outputs.requesters`), in `internal/requesters/`:
+   * counts only, never who. Absent when the output is off.
+   */
+  requesterNotes?: { files: number; notes: number; comments: number };
   /** Token usage per stage and in total, or `null` when no model was selected. */
   tokens: { byStage: Record<Stage, Usage>; total: Usage } | null;
   /** In USD. `null` when no model was selected or a model that used tokens has no known price. */
@@ -505,6 +515,33 @@ export async function generate(options: GenerateOptions): Promise<GenerateResult
   const versionFiles = applyTextOverrides(dir, versions.texts, overrides);
   Object.assign(files, versionFiles.files);
   kept.push(...versionFiles.kept);
+  // Notes for the people who asked: first language only, after every public piece. Written
+  // from each item's own words; who asked never reaches the model, `release.json` or a log.
+  const requesterNotes = config.outputs.requesters.enabled
+    ? await composeRequesterNotes({
+        config,
+        app,
+        version: range.version,
+        items: written.shownItems,
+        changes,
+        requesters: sourced.requesters,
+        previous: options.fresh ? new Map() : await readRequesterNotes(dir),
+        ...(model === undefined ? {} : { session: () => liveSession() }),
+        model: model?.write ?? "",
+        ...(voiceProfile === undefined ? {} : { voiceProfile }),
+      })
+    : undefined;
+  for (const warning of requesterNotes?.warnings ?? []) options.warn(warning);
+  const requesterCounts =
+    requesterNotes === undefined
+      ? {}
+      : {
+          requesterNotes: {
+            files: requesterNotes.files.size,
+            notes: requesterNotes.notes,
+            comments: requesterNotes.comments,
+          },
+        };
 
   const firstLanguage = config.outputs.languages[0] ?? "en";
   const storeLocales = config.outputs.store.locales ?? {};
@@ -688,12 +725,33 @@ export async function generate(options: GenerateOptions): Promise<GenerateResult
     estimatedCost: model === undefined ? null : costOf(model, budget.byStage()),
   };
   if (options.dryRun) {
-    return { bundle, dir, files: names, kept, removed, written: false, ...usage, range };
+    return {
+      bundle,
+      dir,
+      files: names,
+      kept,
+      removed,
+      written: false,
+      ...requesterCounts,
+      ...usage,
+      range,
+    };
   }
   const saved = await writeBundle(dir, bundle, files);
   // After the new release.json is in place, so a failed write leaves the old bundle whole.
   await removeStaleFiles(dir, removed);
-  return { bundle: saved, dir, files: names, kept, removed, written: true, ...usage, range };
+  if (requesterNotes !== undefined) await saveRequesterNotes(dir, requesterNotes.files);
+  return {
+    bundle: saved,
+    dir,
+    files: names,
+    kept,
+    removed,
+    written: true,
+    ...requesterCounts,
+    ...usage,
+    range,
+  };
 }
 
 const GITHUB = "github";
@@ -931,7 +989,11 @@ async function collectSources(
   ctx: Ctx,
   configFile: string,
   load?: LoadPlugin,
-): Promise<{ changes: CollectedChange[]; usage: UsageSource | undefined }> {
+): Promise<{
+  changes: CollectedChange[];
+  usage: UsageSource | undefined;
+  requesters: RequestersByChange;
+}> {
   let usage: UsageSource | undefined;
   const changes: CollectedChange[] = [];
   const resolvers: { plugin: SourcePlugin; settings: unknown }[] = [];
@@ -986,10 +1048,12 @@ async function collectSources(
     );
   }
   const skipKeys = new Set(collisions.keys());
+  // Who asked is asked for only when the notes for them are on.
+  const asked = { requesters: config.outputs.requesters.enabled };
   for (const { plugin, settings } of resolvers) {
     if (!isTicketResolver(plugin)) continue;
     try {
-      changes.push(...(await resolveTickets(plugin, ctx, changes, settings, skipKeys)));
+      changes.push(...(await resolveTickets(plugin, ctx, changes, settings, skipKeys, asked)));
     } catch (error) {
       throw new SourceError(
         `Source "${plugin.id}" could not look up tickets: ${messageOf(error)}`,
@@ -997,7 +1061,9 @@ async function collectSources(
       );
     }
   }
-  return { changes, usage };
+  // Who asked is taken off every change here, before anything else sees it.
+  const taken = takeRequesters(changes, asked.requesters);
+  return { changes: taken.changes, usage, requesters: taken.requesters };
 }
 
 /** A release path names a folder (`apps/web`) as often as a glob, so it also matches what is inside. */
