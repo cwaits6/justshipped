@@ -93,9 +93,10 @@ export async function saveVoiceProfile(
   studio: Studio,
   request: z.infer<typeof SaveVoiceRequest>,
 ): Promise<VoiceProfileStatus> {
-  const path = await profilePath(studio);
+  const { file } = await configFile(studio);
+  const path = voiceProfilePath(studio.cwd, studio.config, file);
   try {
-    await writeVoiceProfile(studio.cwd, path, request.text);
+    await writeVoiceProfile(studio.cwd, path, request.text, { configFile: file });
   } catch (error) {
     if (error instanceof VoiceProfileError) throw new HttpError(400, error.message);
     throw error;

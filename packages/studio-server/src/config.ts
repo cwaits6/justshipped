@@ -5,7 +5,7 @@ import { loadConfig } from "@justshipped/core";
 import { Config } from "@justshipped/sdk";
 import { type Document, parseDocument } from "yaml";
 import { holdsSecret } from "./bundles";
-import { addedCodeSettings } from "./config-code";
+import { addedCodeSettings, type FirstParty } from "./config-code";
 import { HttpError } from "./errors";
 import type { Studio } from "./studio";
 
@@ -16,7 +16,7 @@ const DEFAULT_NAMES = [
 ] as const;
 
 const CODE_REFUSED =
-  "The studio does not add or change settings that run a command or load code (exec commands, plugins outside Just Shipped, the image, screenshot and video plugins, the video program's settings, code templates).";
+  "The studio does not add or change settings that run a command or load code (exec commands, plugins outside Just Shipped, the image, screenshot and video plugins, the video program's settings, code templates), or the voice profile's path, which the studio writes to.";
 
 type Plain = { [key: string]: unknown };
 
@@ -126,10 +126,11 @@ export async function patchConfig(studio: Studio, patch: unknown): Promise<Confi
     );
   }
   // The config file is as trusted as the code beside it, so what runs stays a hand edit of it.
-  const added = addedCodeSettings(current, next, {
+  const firstParty: FirstParty = {
     sources: studio.sources.map((plugin) => plugin.id),
     targets: studio.targets.map((plugin) => plugin.id),
-  });
+  };
+  const added = addedCodeSettings(current, next, firstParty);
   if (added.length > 0) {
     const paths = [...new Set(added.map((setting) => setting.path))];
     throw new HttpError(

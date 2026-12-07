@@ -75,7 +75,8 @@ function isCodeTemplate(entry: unknown): boolean {
 /**
  * Every setting in a raw config document that names a command to run or code to load: exec
  * entries, plugins outside Just Shipped, the image, screenshot and video plugins, the video
- * plugin's settings (its program path), code image templates, and a model command.
+ * plugin's settings (its program path), code image templates, a model command, and
+ * `voice.profile` (the file the studio's voice route writes).
  */
 export function codeSettings(doc: unknown, firstParty: FirstParty): CodeSetting[] {
   if (!isPlain(doc)) return [];
@@ -90,6 +91,8 @@ export function codeSettings(doc: unknown, firstParty: FirstParty): CodeSetting[
     ["outputs", "screenshots", "plugin"],
     ["model", "command"],
     ["model", "args"],
+    // Not code, but the studio's voice route writes the file it names.
+    ["voice", "profile"],
   ];
   for (const path of single) {
     const value = at(doc, path);

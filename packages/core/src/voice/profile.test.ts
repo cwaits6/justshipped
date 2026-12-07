@@ -8,7 +8,9 @@ import {
   readVoiceProfile,
   VOICE_PROFILE_CAP,
   VoiceProfileError,
+  voiceProfileFileProblem,
   voiceProfilePath,
+  voiceProfilePathProblem,
   voiceProfileProblem,
   writeVoiceProfile,
 } from "./profile";
@@ -142,5 +144,63 @@ describe("writeVoiceProfile", () => {
     await symlink(join(root, "elsewhere"), join(repo, "linked"));
     await expect(writeVoiceProfile(repo, "linked/voice.md", PROFILE)).rejects.toThrow("symlink");
     await expect(readFile(join(root, "elsewhere", "voice.md"))).rejects.toThrow();
+  });
+
+  it("writes only a Markdown file, never the config file or under .git", async () => {
+    await writeFile(join(repo, "justshipped.config.yaml"), "app:\n  name: Pebble\n");
+    await expect(
+      writeVoiceProfile(repo, "justshipped.config.yaml", PROFILE, {
+        configFile: "justshipped.config.yaml",
+      }),
+    ).rejects.toThrow("Markdown");
+    await expect(writeVoiceProfile(repo, "notes/voice.txt", PROFILE)).rejects.toThrow("Markdown");
+    await expect(writeVoiceProfile(repo, ".git/voice.md", PROFILE)).rejects.toThrow(".git");
+    await expect(
+      writeVoiceProfile(repo, "config/pebble.md", PROFILE, {
+        configFile: join(repo, "config", "PEBBLE.md"),
+      }),
+    ).rejects.toThrow("config file");
+    expect(await readFile(join(repo, "justshipped.config.yaml"), "utf8")).toBe(
+      "app:\n  name: Pebble\n",
+    );
+    await expect(readFile(join(repo, "notes/voice.txt"))).rejects.toThrow();
+    await expect(readFile(join(repo, ".git/voice.md"))).rejects.toThrow();
+  });
+
+  it("refuses a profile that is the config file through a symlink", async () => {
+    await writeFile(join(repo, "settings.md"), "app:\n  name: Pebble\n");
+    await symlink(join(repo, "settings.md"), join(repo, "justshipped.config.yaml"));
+    await expect(
+      writeVoiceProfile(repo, "settings.md", PROFILE, { configFile: "justshipped.config.yaml" }),
+    ).rejects.toThrow("config file");
+    expect(await readFile(join(repo, "settings.md"), "utf8")).toBe("app:\n  name: Pebble\n");
+    expect(
+      await voiceProfileFileProblem(repo, "SETTINGS.md", join(repo, "justshipped.config.yaml")),
+    ).toBe("it is the config file");
+    expect(
+      await voiceProfileFileProblem(repo, "notes/voice.md", "justshipped.config.yaml"),
+    ).toBeUndefined();
+  });
+
+  it("refuses a profile that is itself a symlink", async () => {
+    await writeFile(join(repo, "target.md"), "- Old.\n");
+    await symlink(join(repo, "target.md"), join(repo, "voice.md"));
+    await expect(writeVoiceProfile(repo, "voice.md", PROFILE)).rejects.toThrow("symlink");
+    expect(await readFile(join(repo, "target.md"), "utf8")).toBe("- Old.\n");
+  });
+});
+
+describe("voiceProfilePathProblem", () => {
+  it("accepts a Markdown file in the repo", () => {
+    expect(voiceProfilePathProblem(repo, "justshipped.voice.md", "justshipped.config.yaml")).toBe(
+      undefined,
+    );
+    expect(voiceProfilePathProblem(repo, "notes/Voice.MD")).toBeUndefined();
+  });
+
+  it("refuses .md alone, .git in any case, and a path outside the repo", () => {
+    expect(voiceProfilePathProblem(repo, ".md")).toContain("Markdown");
+    expect(voiceProfilePathProblem(repo, ".GIT/voice.md")).toContain(".git");
+    expect(voiceProfilePathProblem(repo, "/etc/voice.md")).toContain("inside the repo");
   });
 });

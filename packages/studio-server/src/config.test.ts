@@ -336,4 +336,65 @@ describe("config", () => {
       expect(await readFile(file, "utf8")).not.toContain("exec");
     });
   });
+
+  describe("the voice profile's path", () => {
+    async function withFile(text = YAML) {
+      studio = await testStudio({ configPath: "justshipped.config.yaml" });
+      const file = join(studio.cwd, "justshipped.config.yaml");
+      await writeFile(file, text);
+      return file;
+    }
+
+    it.each([
+      ["the config file", "justshipped.config.yaml"],
+      ["a Markdown file in the repo", "notes/voice.md"],
+      ["a file that is not Markdown", "notes/voice.txt"],
+      ["a file under .git", ".git/hooks/voice.md"],
+    ])("refuses setting it to %s and writes nothing", async (_kind, profile) => {
+      const file = await withFile();
+      const response = await studio.app.request(
+        "/api/config",
+        json("PATCH", { voice: { profile } }),
+      );
+      expect(response.status).toBe(400);
+      const answer = (await response.json()) as {
+        error: string;
+        issues: { path: string; message: string }[];
+      };
+      expect(answer.error).toContain("voice profile's path");
+      expect(answer.error).toContain("justshipped.config.yaml by hand");
+      expect(answer.issues.map((issue) => issue.path)).toEqual(["voice.profile"]);
+      expect(await readFile(file, "utf8")).toBe(YAML);
+    });
+
+    it("refuses changing a hand-set path", async () => {
+      const held = YAML.replace("  tone: warm", "  tone: warm\n  profile: notes/voice.md");
+      const file = await withFile(held);
+      const response = await studio.app.request(
+        "/api/config",
+        json("PATCH", { voice: { profile: "notes/other.md" } }),
+      );
+      expect(response.status).toBe(400);
+      expect(await readFile(file, "utf8")).toBe(held);
+    });
+
+    it("keeps a hand-set path when other settings change, and lets a change remove it", async () => {
+      const held = YAML.replace("  tone: warm", "  tone: warm\n  profile: notes/voice.txt");
+      const file = await withFile(held);
+      const kept = await studio.app.request(
+        "/api/config",
+        json("PATCH", { voice: { tone: "plain", profile: "notes/voice.txt" } }),
+      );
+      expect(kept.status).toBe(200);
+      const written = await readFile(file, "utf8");
+      expect(written).toContain("profile: notes/voice.txt");
+      expect(written).toContain("tone: plain");
+      const removed = await studio.app.request(
+        "/api/config",
+        json("PATCH", { voice: { profile: null } }),
+      );
+      expect(removed.status).toBe(200);
+      expect(await readFile(file, "utf8")).not.toContain("profile:");
+    });
+  });
 });
