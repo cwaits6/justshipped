@@ -10,7 +10,9 @@ export interface Envelope {
 
 /**
  * Reads the CLI's JSON output. Depending on the user's CLI settings it is either one result
- * object or an array of events whose last `result` event carries the reply.
+ * object or an array of events whose last `result` event carries the reply. A run that used or
+ * tried to use a tool is refused, even though the CLI is started with its tools off: the user's
+ * own CLI settings still load, and the prompt carries untrusted collected text.
  */
 export function parseEnvelope(stdout: string): Envelope {
   let parsed: unknown;
@@ -23,6 +25,7 @@ export function parseEnvelope(stdout: string): Envelope {
   if (!isRecord(result)) {
     throw new Error("The CLI output had no result");
   }
+  refuseToolUse(parsed, result);
   if (result.is_error === true) {
     const subtype = typeof result.subtype === "string" ? result.subtype : "unknown";
     const detail = typeof result.result === "string" ? `: ${excerpt(result.result)}` : "";
@@ -33,6 +36,47 @@ export function parseEnvelope(stdout: string): Envelope {
     throw new Error(`The CLI output had no reply text${subtype}`);
   }
   return { text: result.result, usage: readUsage(result.usage) };
+}
+
+const TOOL_BLOCKS = new Set(["tool_use", "server_tool_use", "mcp_tool_use", "tool_result"]);
+
+/** A reply with no tool calls takes one turn; fields an older CLI does not print are not required. */
+function refuseToolUse(parsed: unknown, result: Record<string, unknown>): void {
+  if (Array.isArray(parsed)) {
+    for (const event of parsed) {
+      const block = toolBlock(event);
+      if (block !== undefined) {
+        throw new Error(`Claude Code used a tool (${block}), which this run does not allow`);
+      }
+    }
+  }
+  const denials = result.permission_denials;
+  if (Array.isArray(denials) && denials.length > 0) {
+    const first = denials[0];
+    const name =
+      isRecord(first) && typeof first.tool_name === "string" ? excerpt(first.tool_name) : "unknown";
+    throw new Error(`Claude Code tried to use a tool (${name}), which this run does not allow`);
+  }
+  const turns = result.num_turns;
+  if (typeof turns === "number" && turns > 1) {
+    throw new Error(
+      `Claude Code took ${turns} turns, which means it used a tool; this run does not allow tools`,
+    );
+  }
+}
+
+/** Names the first tool block in an event's message content, if there is one. */
+function toolBlock(event: unknown): string | undefined {
+  if (!isRecord(event) || !isRecord(event.message)) return undefined;
+  const content = event.message.content;
+  if (!Array.isArray(content)) return undefined;
+  for (const block of content) {
+    if (!isRecord(block) || typeof block.type !== "string" || !TOOL_BLOCKS.has(block.type)) {
+      continue;
+    }
+    return typeof block.name === "string" ? excerpt(block.name) : block.type;
+  }
+  return undefined;
 }
 
 function readUsage(usage: unknown): Usage {
