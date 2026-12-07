@@ -108,8 +108,14 @@ export function itemTerms(
     const scope = change.scope?.toLowerCase().trim();
     if (scope !== undefined && /^[\p{L}\p{N}-]{3,}$/u.test(scope)) areas.add(scope);
   }
+  // The parts of the app the item touches (`app.areas` ids) are its area too.
+  for (const id of item.areas ?? []) {
+    for (const term of titleTerms(id.replace(/[-_]+/g, " "))) areas.add(term);
+    if (id.length >= 3) areas.add(id);
+  }
   for (const glob of docsPaths) {
-    const matches = picomatch(glob, { dot: true });
+    // A folder or a glob, as `justshipped check` reads `release.docs_paths`.
+    const matches = picomatch([glob, `${glob.replace(/\/+$/, "")}/**`], { dot: true });
     if (shown.some((change) => change.paths.some((path) => matches(path)))) {
       for (const term of globTerms(glob)) areas.add(term);
     }

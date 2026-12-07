@@ -2,6 +2,7 @@
 import { z } from "zod";
 import {
   AnalyticsEventName,
+  AreaId,
   EnvVarName,
   HexColor,
   Importance,
@@ -22,11 +23,31 @@ const PluginEntry = z.looseObject({
 
 const Font = z.object({ file: z.string(), name: z.string() });
 
+/**
+ * One part of the app, such as `streaks`. Trusted config: an item touches the area when one of
+ * its changes changes a path the globs match or carries one of the labels; a model may also
+ * name it, but only from these ids.
+ */
+export const AreaConfig = z.object({
+  /** How a person names the area (`Streaks`). Shown to the model beside the id. */
+  name: z.string().trim().min(1).max(80).optional(),
+  /** Globs (or folders) of the paths a change touching the area changes. */
+  paths: z.array(z.string().min(1)).default([]),
+  /** Labels that mark a change as touching the area. */
+  labels: z.array(z.string().min(1)).default([]),
+});
+
 export const AppConfig = z.object({
   name: z.string().min(1).optional(),
   site: z.url().optional(),
   audience: z.string().optional(),
   audiences: z.array(z.string().min(1)).min(1).default(["public", "internal"]),
+  /**
+   * The parts of the app, by short id. Each item of the notes records the areas it touches
+   * (`items[].areas` in `release.json` and `whats-new.json`), so the What's new widget can show
+   * each person the news about what they use, on their own device.
+   */
+  areas: z.record(AreaId, AreaConfig).default({}),
 });
 
 export const VoiceConfig = z.object({
@@ -97,7 +118,23 @@ export const ModelConfig = z.object({
   write_model: z.string().optional(),
   api_key_env: EnvVarName.optional(),
   base_url: z.url().nullable().optional(),
+  /**
+   * Send the changed lines of each change to the classify and group stages. Off by default:
+   * sending code to a model provider is an explicit opt-in.
+   */
   send_diffs: z.boolean().default(false),
+  /** Size caps on what `send_diffs` sends, in bytes of diff text. Each cut is made at a hunk boundary. */
+  diff_limits: z.prefault(
+    z.object({
+      /** For one file of one change. */
+      per_file: z.number().int().positive().default(4000),
+      /** For one change, all its files together. */
+      per_change: z.number().int().positive().default(12000),
+      /** For the whole run, all changes together. */
+      per_run: z.number().int().positive().default(100000),
+    }),
+    {},
+  ),
   exclude_paths: z.array(z.string()).default([".env*", "**/secrets/**"]),
   /** Per-run token cap. Over the cap, remaining work falls back to rules. */
   max_tokens: z.number().int().positive().optional(),
@@ -109,8 +146,9 @@ export const ReleaseConfig = z.object({
   /** Only changes touching these paths belong to this app (monorepos). */
   paths: z.array(z.string()).default([]),
   /**
-   * Globs of code paths whose changes may need a docs update, such as `app/settings/**`. A
-   * public item whose changes touch one is said to affect the docs.
+   * Paths whose changes usually need the docs updated, each a folder or a glob (`app/settings/**`).
+   * `justshipped check` warns when a listed item touches one and no file under `docs/` changed,
+   * and docs updates (`outputs.docs`) search the docs for its folder and file names.
    */
   docs_paths: z.array(z.string().min(1)).default([]),
   version_source: z.enum(["tag", "package_json", "build_number", "date"]).optional(),

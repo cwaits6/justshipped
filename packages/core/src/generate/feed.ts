@@ -3,6 +3,7 @@ import { readdir } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import type { ReleaseBundle, WhatsNewEntry } from "@justshipped/sdk";
 import { readBundle } from "../bundle";
+import { whatsNewItem } from "../outputs/feed";
 import { oneLine } from "../outputs/text";
 
 /** How many releases the feed carries. */
@@ -35,7 +36,7 @@ function toEntry(bundle: FeedBundle, url: string | undefined): WhatsNewEntry {
     version: bundle.version,
     date: bundle.generatedAt.slice(0, 10),
     title: oneLine(`${bundle.app} ${bundle.version}`),
-    items: bundle.items.map(({ title, summary, kind }) => ({ title, summary, kind })),
+    items: bundle.items.map(whatsNewItem),
     ...(url === undefined ? {} : { url }),
   };
 }

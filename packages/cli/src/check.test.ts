@@ -1,0 +1,156 @@
+// SPDX-License-Identifier: Apache-2.0
+import { mkdtemp, readdir, readFile, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { ExitCode, FINDING_IDS } from "@justshipped/core";
+import { writeLaunchFixture } from "@justshipped/core/testing/launch";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { type RunEnv, run } from "./run";
+
+let root: string;
+
+beforeEach(async () => {
+  root = await mkdtemp(join(tmpdir(), "justshipped-check-"));
+});
+afterEach(async () => {
+  await rm(root, { recursive: true, force: true });
+});
+
+function cli(args: string[], env: Record<string, string> = {}) {
+  const runEnv: RunEnv = {
+    cwd: root,
+    now: () => new Date("2026-12-05T12:00:00.000Z"),
+    fetch: (() => {
+      throw new Error("check must not touch the network");
+    }) as unknown as typeof fetch,
+    getEnv: (name) => env[name],
+  };
+  return run(["check", ...args], runEnv);
+}
+
+interface Json {
+  bundle: string;
+  ready: boolean;
+  findings: { id: string; severity: string; message: string; where: string }[];
+}
+
+/** Every file of a folder, by relative path, to show that the check changes nothing. */
+async function snapshot(dir: string): Promise<Record<string, string>> {
+  const files: Record<string, string> = {};
+  for (const entry of await readdir(dir, { recursive: true, withFileTypes: true })) {
+    if (!entry.isFile()) continue;
+    const path = join(entry.parentPath, entry.name);
+    files[path] = await readFile(path, "utf8");
+  }
+  return files;
+}
+
+describe("justshipped check", () => {
+  it("lists every finding for a Pebble launch built to trip each one", async () => {
+    const fixture = await writeLaunchFixture(root, { ready: false });
+    const before = await snapshot(root);
+    const result = await cli(["--json"], fixture.env);
+    expect(result.code).toBe(ExitCode.Ok);
+    const json = JSON.parse(result.stdout) as Json;
+    expect(json.bundle).toBe(join("releases", "2.1.0-beta.1"));
+    expect(json.ready).toBe(false);
+    expect(json.findings.map((finding) => finding.id)).toEqual([
+      "top-item-no-screenshot",
+      "unchecked-claims",
+      "destination-credentials",
+      "destination-settings",
+      "store-over-limit",
+      "social-over-limit",
+      "docs-may-need-update",
+      "prerelease-announced",
+    ]);
+    const byId = (id: string) => json.findings.find((finding) => finding.id === id);
+    expect(byId("top-item-no-screenshot")?.message).toBe(
+      "The top item, “Streak levels”, has no screenshot.",
+    );
+    expect(byId("unchecked-claims")).toMatchObject({
+      severity: "warning",
+      where: "social/linkedin.md",
+    });
+    expect(byId("destination-settings")).toMatchObject({
+      severity: "error",
+      where: "targets[1] in the config",
+    });
+    expect(byId("destination-settings")?.message).toContain("site-copy");
+    expect(byId("destination-credentials")?.message).toBe(
+      "typefully cannot share this release: TYPEFULLY_API_KEY is not set.",
+    );
+    expect(byId("store-over-limit")).toMatchObject({ where: "store/play.txt", severity: "error" });
+    expect(byId("social-over-limit")?.message).toContain("X allows 280");
+    expect(byId("docs-may-need-update")?.message).toContain("“Reminder settings”");
+    expect(await snapshot(root)).toEqual(before);
+  });
+
+  it("asks for an image for the top item when screenshots are off", async () => {
+    const fixture = await writeLaunchFixture(root, { ready: false, screenshots: false });
+    const json = JSON.parse((await cli(["--json"], fixture.env)).stdout) as Json;
+    expect(json.findings.map((finding) => finding.id)).toContain("top-item-no-image");
+    expect(json.findings.map((finding) => finding.id)).not.toContain("top-item-no-screenshot");
+  });
+
+  it("covers every finding id between the two launches", async () => {
+    const shot = await writeLaunchFixture(root, { ready: false });
+    const seen = new Set(
+      (JSON.parse((await cli(["--json"], shot.env)).stdout) as Json).findings.map((f) => f.id),
+    );
+    await rm(root, { recursive: true, force: true });
+    root = await mkdtemp(join(tmpdir(), "justshipped-check-"));
+    const image = await writeLaunchFixture(root, { ready: false, screenshots: false });
+    for (const finding of (JSON.parse((await cli(["--json"], image.env)).stdout) as Json)
+      .findings) {
+      seen.add(finding.id);
+    }
+    expect([...seen].sort()).toEqual([...FINDING_IDS].sort());
+  });
+
+  it("finds nothing for a launch that is ready", async () => {
+    for (const screenshots of [true, false]) {
+      await rm(root, { recursive: true, force: true });
+      root = await mkdtemp(join(tmpdir(), "justshipped-check-"));
+      const fixture = await writeLaunchFixture(root, { ready: true, screenshots });
+      const result = await cli(["--json", "--strict"], fixture.env);
+      expect(result.code).toBe(ExitCode.Ok);
+      expect(JSON.parse(result.stdout)).toMatchObject({ ready: true, findings: [] });
+      const text = await cli(["--strict"], fixture.env);
+      expect(text.stdout).toContain("nothing missing.");
+    }
+  });
+
+  it("exits non-zero with --strict only when a finding is an error", async () => {
+    const fixture = await writeLaunchFixture(root, { ready: false });
+    expect((await cli([], fixture.env)).code).toBe(ExitCode.Ok);
+    const strict = await cli(["--strict"], fixture.env);
+    expect(strict.code).toBe(ExitCode.NotReady);
+    expect(strict.code).toBe(7);
+    expect(strict.stdout).toContain("4 errors, 4 warnings.");
+    expect(strict.stdout).toContain("✗ destination-credentials:");
+    expect(strict.stdout).toContain("    Fix: store/play.txt");
+  });
+
+  it("names a variable and never prints its value", async () => {
+    const fixture = await writeLaunchFixture(root, { ready: true });
+    const result = await cli(["--json"], { ...fixture.env, TYPEFULLY_API_KEY: "" });
+    expect(result.stdout).toContain("TYPEFULLY_API_KEY is not set");
+    const set = await cli([], fixture.env);
+    expect(set.stdout).not.toContain("pebble-test-key");
+  });
+
+  it("finds a bundle by version and says when there is none", async () => {
+    const fixture = await writeLaunchFixture(root, { ready: true });
+    expect((await cli([fixture.version], fixture.env)).code).toBe(ExitCode.Ok);
+    const missing = await cli(["9.9.9"], fixture.env);
+    expect(missing.code).toBe(ExitCode.Unexpected);
+    expect(missing.stderr).toContain('No bundle at "9.9.9"');
+  });
+
+  it("prints help that names the --strict exit code", async () => {
+    const result = await cli(["--help"]);
+    expect(result.stdout).toContain("--strict");
+    expect(result.stdout).toContain("7 --strict found an error");
+  });
+});

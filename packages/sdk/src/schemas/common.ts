@@ -35,3 +35,15 @@ export const LanguageTag = z
 export const LocaleCode = z
   .string()
   .regex(/^[A-Za-z]{2,3}(?:-[A-Za-z0-9]{2,8})*$/, "must be a locale such as fr-FR");
+
+/**
+ * A short id for a part of the app (`streaks`, `reminders`, `billing`), from `app.areas`. It
+ * reaches `whats-new.json`, where a host page matches it, so it is kept to lowercase letters,
+ * digits, `-` and `_`.
+ */
+export const AreaId = z
+  .string()
+  .regex(
+    /^[a-z0-9][a-z0-9_-]{0,39}$/,
+    "must be an area id of lowercase letters, digits, - and _ (at most 40 characters)",
+  );

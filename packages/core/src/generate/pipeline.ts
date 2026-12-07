@@ -19,6 +19,7 @@ import type { ModelSession } from "../ai/call";
 import { checkClaimsWithAi } from "../ai/claims";
 import { classifyWithAi, genericLineFor } from "../ai/classify";
 import { estimateCost } from "../ai/cost";
+import { type PromptDiffs, readDiffs } from "../ai/diffs";
 import { groupWithAi } from "../ai/group";
 import { type ModelDefaults, selectModel } from "../ai/select";
 import {
@@ -67,12 +68,13 @@ import { readVoiceProfile, voiceProfilePath } from "../voice/profile";
 import { type ClaimContext, claimFiles, mergeClaims, ruleClaims } from "../write/claims";
 import { DEVELOPER_NOTES, SUPPORT_MEMO, writeVersions } from "../write/versions";
 import { writeRelease } from "../write/write";
+import { applyAreas } from "./areas";
 import { paintPlanned, selectImagePlugin } from "./backdrops";
 import { renderChangelog } from "./changelog";
 import { engagementLessons } from "./engagement";
 import { SourceError } from "./errors";
 import { feedEntries } from "./feed";
-import { groupWithoutAi } from "./group";
+import { groupWithoutAi, isListed } from "./group";
 import { writeLanguages } from "./languages";
 import { type Origin, originAddress, originRemote, repoFromEnv } from "./origin";
 import { assignScreenshots, captureScreenshots } from "./screenshots";
@@ -264,6 +266,26 @@ export async function generate(options: GenerateOptions): Promise<GenerateResult
     noAi: session === undefined,
   });
   let decided: Change[] = byRules.decided;
+  // Diffs (`model.send_diffs`): read only with a model, for the changes the rules left open and
+  // the ones they listed. Never for a security, embargoed, skipped or excluded change.
+  let diffs: PromptDiffs | undefined;
+  if (session !== undefined && model !== undefined && config.model.send_diffs) {
+    const ruledById = new Map(byRules.decided.map((change) => [change.id, change]));
+    diffs = await readDiffs(
+      collected.flatMap((change) => {
+        const ruled = ruledById.get(change.id);
+        if (ruled === undefined) return [change];
+        return isListed(ruled) ? [ruled] : [];
+      }),
+      {
+        git: options.git ?? createGitRunner(cwd),
+        config,
+        warn: options.warn,
+        // Rules-hidden changes and covered commits: a pull request made of one sends no diff.
+        withheld: [...byRules.decided, ...covered],
+      },
+    );
+  }
   if (session !== undefined && model !== undefined && byRules.undecided.length > 0) {
     // The ticket of a change the rules already hid is decided here, before any model sees it.
     const known = new Map([...byRules.decided, ...covered].map((change) => [change.id, change]));
@@ -275,7 +297,7 @@ export async function generate(options: GenerateOptions): Promise<GenerateResult
     const open = byRules.undecided.filter((change) => !hidden.has(change));
     const fromAi: Change[] = [];
     if (open.length > 0) {
-      const ai = await classifyWithAi(open, { session, model: model.classify, config });
+      const ai = await classifyWithAi(open, { session, model: model.classify, config, diffs });
       for (const warning of ai.warnings) options.warn(warning);
       fromAi.push(...ai.changes);
     }
@@ -302,14 +324,17 @@ export async function generate(options: GenerateOptions): Promise<GenerateResult
       session: groupSession,
       model: model.classify,
       config,
+      diffs,
     });
     for (const warning of ai.warnings) options.warn(warning);
     grouped = ai;
   }
   const { changes } = grouped;
+  // Areas (`app.areas`): by path globs and labels, plus any the model named from that list.
+  const withAreas = applyAreas(grouped.items, changes, config.app.areas);
   // Feature usage: breaks importance ties and may raise an item one step (`rules.features`).
   const ranked = await applyUsage({
-    items: grouped.items,
+    items: withAreas,
     changes,
     features: config.rules.features,
     source: sourced.usage,
@@ -760,7 +785,11 @@ export async function generate(options: GenerateOptions): Promise<GenerateResult
             write: model.write || PLUGIN_DEFAULT_MODEL,
             tokens: budget.totals(),
           },
-    changes,
+    // Whether each change's diff was sent and its size; never the diff.
+    changes:
+      diffs === undefined
+        ? changes
+        : changes.map((change) => ({ ...change, diff: diffs.record(change) })),
     items,
     genericLine,
     securityLine,

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import { z } from "zod";
-import { Importance } from "./common.js";
+import { AreaId, Importance } from "./common.js";
 
 /** `release.json`: the source of truth inside a release bundle. */
 
@@ -79,10 +79,24 @@ export const CollectedChange = z.object({
     .prefault({}),
 });
 
+/**
+ * Whether the change's diff went to the model (`model.send_diffs`) and how big it was. Never
+ * the diff itself.
+ */
+export const DiffRecord = z.object({
+  sent: z.boolean(),
+  /** Bytes of diff text sent, UTF-8; 0 when none was. */
+  bytes: z.number().int().nonnegative(),
+  /** Some of the diff was left out to stay within `model.diff_limits`. */
+  cut: z.boolean(),
+});
+
 export const Change = CollectedChange.extend({
   classification: Classification,
   itemId: z.string().optional(),
   folded: z.boolean(),
+  /** Recorded only when `model.send_diffs` is on and a model ran. */
+  diff: DiffRecord.optional(),
 });
 
 export const Item = z.object({
@@ -93,6 +107,12 @@ export const Item = z.object({
   importance: Importance,
   audience: z.string(),
   changeIds: z.array(z.string()).min(1),
+  /**
+   * The parts of the app the item touches, ids from `app.areas`, in config order: by the paths
+   * and labels of its changes, and, with a model, any the model named from that list. Left out
+   * when there are none.
+   */
+  areas: z.array(AreaId).min(1).optional(),
   screenshot: z.object({ route: z.string(), note: z.string().optional() }).optional(),
   /**
    * How much the features the item touches were used (`rules.features`), from a source that
@@ -286,6 +306,7 @@ export const ReleaseBundle = z.object({
 export type Claim = z.infer<typeof Claim>;
 export type ReleaseBundle = z.infer<typeof ReleaseBundle>;
 export type Change = z.infer<typeof Change>;
+export type DiffRecord = z.infer<typeof DiffRecord>;
 export type CollectedChange = z.infer<typeof CollectedChange>;
 export type Impact = z.infer<typeof Impact>;
 export type Item = z.infer<typeof Item>;

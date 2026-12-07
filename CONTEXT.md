@@ -13,6 +13,7 @@ The vocabulary used across code, docs, and issues. Use these words; avoid the al
 - **Embargoed**: a change excluded from all output until its embargo label is removed.
 - **Claim**: the verdict on one written sentence: backed by a change (supported) or not (unsupported). An unsupported sentence is **flagged** for a person to check; nothing is blocked.
 - **Impact**: how many people and events the error a change fixes reached, from an error tracker (`sentry`): counts and dates only, never the error's text. Shown only at or above the source's `min_users`, rounded ("about 1,200 people").
+- **Area**: a part of the app an item touches (`streaks`, `reminders`, `billing`), by a short id from `app.areas`. Found from the paths and labels of the item's changes, or named by the model from that list only. The widget uses it to show each person the news about what they use, on their device. Not a "feature" (that is `rules.features`, for feature usage) or a "category".
 - **Decided by**: what settled a change's classification: `human`, `label`, `rule`, or `ai`. Every decision carries a one-sentence reason.
 
 ## Bundle

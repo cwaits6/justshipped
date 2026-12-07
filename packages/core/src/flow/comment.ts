@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import type { ReleaseBundle } from "@justshipped/sdk";
 import { isInternalPath } from "../bundle/internal";
+import type { Finding } from "../readiness/readiness";
 
 /** First line of the preview comment; `upsertComment` finds the comment by it. */
 export const PREVIEW_MARKER = "<!-- justshipped:preview -->";
@@ -37,6 +38,8 @@ export interface PreviewCommentOptions {
   repo: string;
   /** Text of the bundle's output files by bundle-relative path; `ReleaseBundle` holds only paths. */
   files?: Readonly<Record<string, string>>;
+  /** What `justshipped check` finds missing from the launch; no section when absent. */
+  findings?: readonly Finding[];
 }
 
 type Bucket = "public" | "internal" | "folded" | "security" | "excluded";
@@ -84,6 +87,7 @@ export function renderPreviewComment(
   ];
 
   const sections: string[] = [];
+  if (options.findings !== undefined) sections.push(readinessSection(options.findings));
   const changelog = fileText(bundle.outputs.changelog.path);
   sections.push(
     `### Changelog\n\n${changelog === undefined ? "_Not shown here. See the bundle branch._" : block(changelog, CHANGELOG_MAX)}`,
@@ -190,6 +194,31 @@ function isChecklistFile(file: string): boolean {
     CHECKLIST_CHARS.test(file) &&
     file.split("/").every((segment) => segment !== "" && segment !== "." && segment !== "..")
   );
+}
+
+/** The "Is it ready?" list: the same findings `justshipped check` prints. */
+function readinessSection(findings: readonly Finding[]): string {
+  if (findings.length === 0) {
+    return "### Is it ready?\n\nNothing is missing from this launch.";
+  }
+  const errors = findings.filter((finding) => finding.severity === "error").length;
+  const warnings = findings.length - errors;
+  const counts = [
+    errors > 0 ? `${errors} ${errors === 1 ? "error" : "errors"}` : "",
+    warnings > 0 ? `${warnings} ${warnings === 1 ? "warning" : "warnings"}` : "",
+  ]
+    .filter(Boolean)
+    .join(" and ");
+  const advice =
+    errors > 0
+      ? " Fix the errors before the release ships: `justshipped check --strict` fails on them."
+      : " Nothing is blocked.";
+  // A message may quote an item's title, which is bundle text: untrusted.
+  const lines = findings.map(
+    (finding) =>
+      `- ${finding.severity === "error" ? "**Error**" : "Warning"} \`${finding.id}\`: ${plain(finding.message)} Fix: ${plain(finding.where)}`,
+  );
+  return `### Is it ready?\n\n${counts}.${advice}\n\n${lines.join("\n")}`;
 }
 
 function costLine(cost: PreviewCost | null | undefined): string {

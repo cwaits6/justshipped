@@ -6,6 +6,12 @@ app:
   audience: >-
     People building small daily habits. Most are not technical and read the notes on their
     phone. They care about what they can do now, not how it was built.
+  # The parts of the app, by short id. Each item records the areas its changes touch, so the
+  # What's new widget can put each person's news first (docs/site.md).
+  areas:
+    streaks: { name: Streaks, paths: [src/levels.ts, src/streaks/**] }
+    check-ins: { name: Check-ins, paths: [src/checkins.ts] }
+    reminders: { name: Reminders, paths: [src/reminders], labels: ["area:reminders"] }
 
 voice:
   tone: Warm, plain and brief. Like a friend who is glad you showed up today.

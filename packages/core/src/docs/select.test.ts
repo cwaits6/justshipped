@@ -75,6 +75,29 @@ describe("pagesForItems", () => {
     expect(picked.map((entry) => entry.page.path)).toEqual(["docs/account/settings.md"]);
   });
 
+  it("reads a release.docs_paths folder as everything inside it, as justshipped check does", () => {
+    const changes = [
+      change("c1", "feat: two-step sign-in", { paths: ["app/settings/security.ts"] }),
+    ];
+    const items = [item("item:c1", "Two-step sign-in", ["c1"])];
+    const picked = pagesForItems(items, changes, PAGES, {
+      docsPaths: ["app/settings"],
+      maxPages: 10,
+    });
+    expect(picked.map((entry) => entry.page.path)).toEqual(["docs/account/settings.md"]);
+  });
+
+  it("finds pages by the app areas an item touches", () => {
+    const changes = [change("c1", "feat: two-step sign-in")];
+    const plain = item("item:c1", "Two-step sign-in", ["c1"]);
+    expect(pagesForItems([plain], changes, PAGES, { docsPaths: [], maxPages: 10 })).toEqual([]);
+    const picked = pagesForItems([{ ...plain, areas: ["settings"] }], changes, PAGES, {
+      docsPaths: [],
+      maxPages: 10,
+    });
+    expect(picked.map((entry) => entry.page.path)).toEqual(["docs/account/settings.md"]);
+  });
+
   it("never picks a page for security, embargoed, excluded or folded changes", () => {
     const hidden = (id: string, flags: Partial<Change["classification"]>, folded = false) =>
       change(id, "fix(invites): invite link bypass", {

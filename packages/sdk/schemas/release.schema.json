@@ -310,6 +310,27 @@
           },
           "folded": {
             "type": "boolean"
+          },
+          "diff": {
+            "type": "object",
+            "properties": {
+              "sent": {
+                "type": "boolean"
+              },
+              "bytes": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "cut": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "sent",
+              "bytes",
+              "cut"
+            ]
           }
         },
         "required": [
@@ -357,6 +378,14 @@
             "type": "array",
             "items": {
               "type": "string"
+            }
+          },
+          "areas": {
+            "minItems": 1,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^[a-z0-9][a-z0-9_-]{0,39}$"
             }
           },
           "screenshot": {
