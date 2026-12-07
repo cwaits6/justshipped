@@ -6,6 +6,7 @@
 // an `exec` target's id is whatever its config entry says, and a plugin of your own declares
 // its own.
 import type { ReleaseBundle, ReleaseOutputs, RoundupBundle, TargetPlugin } from "@justshipped/sdk";
+import { comparedPath } from "../bundle/paths";
 import { type PieceOutputs, type ReviewPiece, reviewPieces, reviewStatus } from "./reviews";
 
 /** What `require_approval` holds back from the targets of one publish. */
@@ -133,21 +134,24 @@ export function gateNote(
 
 /** Every path a left-out piece holds, in one compared form: its text, sidecars and images. */
 export function leftOutPaths(pieces: readonly ReviewPiece[]): Set<string> {
-  return new Set(pieces.flatMap((piece) => [...piece.files, ...piece.images]).map(lower));
+  const paths = new Set<string>();
+  for (const path of pieces.flatMap((piece) => [...piece.files, ...piece.images])) {
+    const key = comparedPath(path);
+    if (key !== undefined) paths.add(key);
+  }
+  return paths;
 }
 
 /**
- * One form for comparing bundle paths: forward slashes, no empty or `.` segments, lower case,
- * so `./post.md`, `post.md` and `POST.md` match. `..` segments are left alone: `safeJoin`
- * refuses them before any file is read.
+ * Whether a path named in `release.json` or `roundup.json` is kept: compared in one form
+ * (`comparedPath`, so `./post.md` and `sub/../post.md` are `post.md`), and never one that
+ * leaves the bundle, which no file of it can be.
  */
-function lower(path: string): string {
-  return path
-    .replace(/\\/g, "/")
-    .split("/")
-    .filter((segment) => segment !== "" && segment !== ".")
-    .join("/")
-    .toLowerCase();
+function keptPath(paths: ReadonlySet<string>): (path: string) => boolean {
+  return (path) => {
+    const key = comparedPath(path);
+    return key !== undefined && !paths.has(key);
+  };
 }
 
 function withoutPieces(outputs: ReleaseOutputs, ids: ReadonlySet<string>): ReleaseOutputs {
@@ -189,7 +193,7 @@ export function releaseWithout(
   if (pieces.length === 0) return bundle;
   const ids = new Set(pieces.map((piece) => piece.id));
   const paths = leftOutPaths(pieces.filter((piece) => piece.id !== "changelog"));
-  const kept = (path: string) => !paths.has(lower(path));
+  const kept = keptPath(paths);
   const outputs = (set: ReleaseOutputs): ReleaseOutputs => {
     const narrowed = withoutPieces(set, ids);
     return { ...narrowed, images: narrowed.images.filter((image) => kept(image.path)) };
@@ -230,7 +234,7 @@ export function roundupWithout(
   if (pieces.length === 0) return roundup;
   const ids = new Set(pieces.map((piece) => piece.id));
   const paths = leftOutPaths(pieces);
-  const kept = (path: string) => !paths.has(lower(path));
+  const kept = keptPath(paths);
   const { post, email, social, images } = roundup.outputs;
   return {
     ...roundup,

@@ -257,6 +257,25 @@ describe("require_approval on a roundup", () => {
     expect(handed.overrides).toEqual([aliased.overrides[1]]);
   });
 
+  it("reads . and .. segments in a text edit's path, and drops one that leaves the bundle", () => {
+    const aliased: RoundupBundle = {
+      ...roundupManifest,
+      fileHashes: { "sub/../post.md": "a", "../post.md": "b", "social/x.md": "c" },
+      overrides: [
+        { kind: "text", target: "sub/../post.md", value: EDITED, generated: "" },
+        { kind: "text", target: "./post.md", value: EDITED, generated: "" },
+        { kind: "text", target: "social/../post.md", value: EDITED, generated: "" },
+        { kind: "text", target: "../post.md", value: EDITED, generated: "" },
+        { kind: "text", target: "social/x.md", value: "Kept.", generated: "" },
+      ],
+    };
+    const leftOut = reviewPieces(aliased.outputs).filter((piece) => piece.id === "post");
+    const handed = roundupWithout(aliased, leftOut);
+    expect(Object.keys(handed.fileHashes)).toEqual(["social/x.md"]);
+    expect(handed.overrides).toEqual([aliased.overrides[4]]);
+    expect(JSON.stringify(handed)).not.toContain(EDITED);
+  });
+
   it("copies roundup.json as it is when nothing is left out", async () => {
     const bytes = await readFile(join(dir, ROUNDUP_JSON), "utf8");
     const staged = await withRoundupAsRelease(dir, async (copy) =>

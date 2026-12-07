@@ -499,6 +499,15 @@ describe("wordpress target", () => {
     expect(plainTitle("  A\n<b>B</b>  ")).toBe("A bB/b");
   });
 
+  it("writes square brackets in the title as character references", async () => {
+    await bundle("# Pebble 1.2.0 [gallery ids=1] streaks [/gallery]\n\nBody.\n", false);
+    const { requests, fetch } = recorder({ [CREATE]: fixture("post-created") });
+    await target.publish(context(fetch).ctx, { dir }, settings());
+    const { title } = (requests[0] as Sent).body as { title: string };
+    expect(title).toBe("Pebble 1.2.0 &#91;gallery ids=1&#93; streaks &#91;/gallery&#93;");
+    expect(title).not.toMatch(/[[\]<>]/);
+  });
+
   it("works under a subfolder, and plans without sending anything", async () => {
     const { requests, fetch } = recorder({
       [`POST /blog${API_PATH}/posts`]: fixture("post-created"),

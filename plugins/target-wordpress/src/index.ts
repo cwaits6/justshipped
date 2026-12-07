@@ -89,7 +89,8 @@ function draftBody(fields: {
   featuredMedia?: number | undefined;
 }) {
   return {
-    title: fields.title,
+    // A theme or block may run shortcodes in the title too, so its brackets are references too.
+    title: neutralizeShortcodes(fields.title),
     content: neutralizeShortcodes(fields.html),
     status: "draft" as const,
     ...(fields.tags === undefined ? {} : { tags: [...fields.tags] }),
