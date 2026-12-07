@@ -27,7 +27,8 @@
     "sha": "3333333333333333333333333333333333333333",
     "tree": {
       "sha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
-    }
+    },
+    "message": "docs: release notes for Pebble 1.4.0\n\nJustshipped-Target: pull-request"
   },
   "blob": {
     "sha": "2222222222222222222222222222222222222222"
@@ -67,65 +68,17 @@
   "newCommit": {
     "sha": "4444444444444444444444444444444444444444"
   },
-  "compare": {
-    "status": "ahead",
-    "ahead_by": 1,
-    "behind_by": 0,
-    "total_commits": 1,
-    "commits": [
-      {
-        "sha": "3333333333333333333333333333333333333333",
-        "commit": {
-          "message": "docs: release notes for Pebble 1.4.0\n\nJustshipped-Target: pull-request",
-          "author": {
-            "name": "pebble-bot",
-            "email": "pebble-bot@pebble.example.com"
-          }
-        },
-        "author": {
-          "login": "pebble-bot"
-        }
-      }
-    ]
-  },
-  "compareForeign": {
-    "status": "ahead",
-    "ahead_by": 2,
-    "behind_by": 0,
-    "total_commits": 2,
-    "commits": [
-      {
-        "sha": "5555555555555555555555555555555555555555",
-        "commit": {
-          "message": "Update build script",
-          "author": {
-            "name": "Someone",
-            "email": "someone@pebble.example.com"
-          }
-        },
-        "author": {
-          "login": "someone-else"
-        }
-      },
-      {
-        "sha": "3333333333333333333333333333333333333333",
-        "commit": {
-          "message": "docs: release notes for Pebble 1.4.0\n\nJustshipped-Target: pull-request",
-          "author": {
-            "name": "pebble-bot",
-            "email": "pebble-bot@pebble.example.com"
-          }
-        },
-        "author": {
-          "login": "pebble-bot"
-        }
-      }
-    ]
-  },
   "headCommitAuthor": {
     "sha": "4444444444444444444444444444444444444444",
     "author": {
       "login": "github-actions[bot]"
+    }
+  },
+  "pushedRef": {
+    "ref": "refs/heads/justshipped/1.4.0",
+    "object": {
+      "type": "commit",
+      "sha": "5555555555555555555555555555555555555555"
     }
   }
 }

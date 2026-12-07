@@ -139,7 +139,7 @@ The description has the changelog and a table of the changes a public page may l
 
 A re-run only reuses what the target made itself:
 
-- **The branch.** Every commit the target makes ends with a `Justshipped-Target: pull-request` trailer. When the branch already exists, each commit on it since the base must carry that trailer or be written by the token's account; otherwise the target warns, leaves the branch alone, and opens nothing. It never rebuilds or force-pushes a branch. Delete the branch, or set another `branch`, and run again. Commits made before the trailer existed count when the host names the token's account (a GitHub Actions `GITHUB_TOKEN` does not, so delete such a branch once).
+- **The branch.** After each run the target records the commit it left the branch at as `head` in `published.json`. A re-run reuses the branch only when it still points at that commit. When the branch already exists and there is no recorded `head` (the branch was there before the first run, or `published.json` was not kept), or someone has pushed to it since, the target warns, leaves the branch alone, and neither opens nor updates a pull request. It never rebuilds or force-pushes a branch. Delete the branch, or set another `branch`, and run again. Commits still end with a `Justshipped-Target: pull-request` trailer, but only for people reading the branch: the target does not trust it, nor who wrote a commit. A branch made by a version of the target that did not record its head is left alone once; delete it.
 - **The pull request.** An open pull or merge request from the branch is updated only when it is a draft, was opened by the token's account, and its head is the target's commit. Otherwise the target warns, commits nothing to the branch, and neither updates it nor opens another, so a pull request someone marked ready for review keeps the diff they reviewed. One whose head repository the host does not name counts as someone else's. With a GitHub Actions `GITHUB_TOKEN`, the draft and head are checked before the commit and the account is taken from the commit the run just made, so a re-run with nothing new to commit leaves the description as it is and warns.
 
 The link is labelled "Draft pull request" only when the host reports a draft.
@@ -156,6 +156,7 @@ The default `branch` is also the name of the bundle branch that `justshipped pre
 | `branch` | `justshipped/{version}` | Branch the files are committed to |
 | `copy` | | Bundle file to repository path, `{version}` allowed. Without it the whole bundle is committed |
 | `bundle_dir` | `releases/{version}` | Repository folder for the whole bundle when `copy` is not set |
+| `existing` | from `published.json` | `branch`, `head`: the branch and the commit an earlier run left it at; `pull_request`: its number |
 
 ```yaml
 targets:

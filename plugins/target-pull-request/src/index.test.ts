@@ -34,6 +34,7 @@ describe("pullRequestTarget", () => {
       repo: "example/pebble",
       branch: "justshipped/{version}",
       bundle_dir: "releases/{version}",
+      existing: {},
     });
     expect(Object.keys(pullRequestTarget.settings.shape)).not.toContain("draft");
     expect(() => parse({ host: "elsewhere" })).toThrow();

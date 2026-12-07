@@ -24,13 +24,6 @@ export interface OpenPull extends PullRef {
   head: string | undefined;
 }
 
-/** A commit on the head branch that the base does not have. */
-export interface BranchCommit {
-  message: string;
-  /** Who the host says wrote it: logins, or emails on GitLab. Empty when it cannot tell. */
-  author: string[];
-}
-
 export interface CommitResult {
   /** False only when the head branch was missing and nothing differed from the base. */
   exists: boolean;
@@ -45,7 +38,7 @@ export interface CommitResult {
 export interface HostAdapter {
   defaultBranch(): Promise<string>;
   /**
-   * Names the token's account goes by (login, user name, commit emails), compared without case.
+   * Names the token's account goes by (a login, or a user name on GitLab), compared without case.
    * Empty when the host will not say, as GitHub does for an integration token.
    */
   identity(): Promise<string[]>;
@@ -59,14 +52,9 @@ export interface HostAdapter {
   /** The head commit of `branch`, or undefined when the branch is missing. */
   branchHead(branch: string): Promise<string | undefined>;
   /**
-   * Every commit on `branch` (whose head is `head`) that `base` does not have. Undefined when the
-   * host cannot list them all, so nothing is taken as the target's own on a guess.
-   */
-  commitsSince(branch: string, head: string, base: string): Promise<BranchCommit[] | undefined>;
-  /**
    * Puts `files` on `branch` in one commit, creating the branch from `base` when `existing` (the
-   * head `branchHead` gave) is undefined. Never forces: the caller has checked that every commit
-   * already on the branch is the target's own. Unchanged content makes no commit. On a host with
+   * head `branchHead` gave) is undefined. Never forces: the caller has checked that `existing` is the
+   * head the target recorded after its last run. Unchanged content makes no commit. On a host with
    * `checksBeforeMoving`, `check` is called with the new commit before the branch moves, and a
    * false answer leaves the branch where it was (`stopped`); other hosts never call it.
    */

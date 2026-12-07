@@ -24,16 +24,8 @@ const MergeRequest = z.object({
   source_project_id: z.number().nullish(),
   target_project_id: z.number().nullish(),
 });
-const User = z.object({
-  username: z.string().min(1),
-  email: z.string().nullish(),
-  commit_email: z.string().nullish(),
-  public_email: z.string().nullish(),
-});
+const User = z.object({ username: z.string().min(1) });
 const Branch = z.object({ commit: z.object({ id: z.string().min(1) }) });
-const Compare = z.object({
-  commits: z.array(z.object({ message: z.string(), author_email: z.string().nullish() })),
-});
 const Committed = z.object({ id: z.string().min(1) });
 
 interface Action {
@@ -59,11 +51,8 @@ export function gitlabAdapter(client: Client, repo: string): HostAdapter {
     async identity() {
       const found = await requestOptional(client, "GET", "/user", [401, 403, 404]);
       if (found === undefined) return [];
-      const user = User.parse(found);
-      // Commits are matched by email, merge requests by user name.
-      return [user.username, user.commit_email, user.email, user.public_email].filter(
-        (name): name is string => typeof name === "string" && name !== "",
-      );
+      // Merge requests name their author by user name.
+      return [User.parse(found).username];
     },
 
     async branchHead(branch) {
@@ -73,17 +62,6 @@ export function gitlabAdapter(client: Client, repo: string): HostAdapter {
         `${root}/repository/branches/${encodeURIComponent(branch)}`,
       );
       return found === undefined ? undefined : Branch.parse(found).commit.id;
-    },
-
-    async commitsSince(branch, _head, base) {
-      const query = new URLSearchParams({ from: base, to: branch, straight: "false" });
-      const compare = Compare.parse(
-        await request(client, "GET", `${root}/repository/compare?${query}`),
-      );
-      return compare.commits.map((commit) => ({
-        message: commit.message,
-        author: commit.author_email ? [commit.author_email] : [],
-      }));
     },
 
     async commit(branch, base, existing, files, message) {

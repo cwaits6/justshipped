@@ -33,15 +33,6 @@ const Pull = z.object({
     .optional(),
   base: z.object({ ref: z.string() }).optional(),
 });
-const Compare = z.object({
-  total_commits: z.number().int().nonnegative(),
-  commits: z.array(
-    z.object({
-      commit: z.object({ message: z.string() }),
-      author: User.nullish(),
-    }),
-  ),
-});
 const Committed = z.object({ commit: z.object({ sha: z.string().min(1) }) });
 const CommitAuthor = z.object({ author: User.nullish() });
 
@@ -86,22 +77,6 @@ export function giteaAdapter(client: Client, repo: string): HostAdapter {
     async branchHead(branch) {
       const found = await requestOptional(client, "GET", `${root}/branches/${encodePath(branch)}`);
       return found === undefined ? undefined : Branch.parse(found).commit.id;
-    },
-
-    async commitsSince(branch, _head, base) {
-      // A server without the compare route answers 404: then nothing is taken as the target's own.
-      const found = await requestOptional(
-        client,
-        "GET",
-        `${root}/compare/${encodePath(base)}...${encodePath(branch)}`,
-      );
-      if (found === undefined) return undefined;
-      const compare = Compare.parse(found);
-      if (compare.commits.length < compare.total_commits) return undefined;
-      return compare.commits.map((commit) => ({
-        message: commit.commit.message,
-        author: commit.author ? [commit.author.login] : [],
-      }));
     },
 
     async commit(branch, base, existing, files, message) {
