@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import { readFile, writeFile } from "node:fs/promises";
 import { basename, posix, resolve } from "node:path";
-import { loadConfig, voiceProfilePathProblem } from "@justshipped/core";
+import { loadConfig, voiceProfileFileProblem } from "@justshipped/core";
 import { Config } from "@justshipped/sdk";
 import { type Document, parseDocument } from "yaml";
 import { holdsSecret } from "./bundles";
@@ -77,9 +77,27 @@ function voiceProfileOf(doc: unknown): unknown {
   return doc.voice.profile;
 }
 
-/** A path as the repo sees it, to compare two spellings of the same file. */
-function normalized(path: string): string {
-  return posix.normalize(path.replaceAll("\\", "/")).toLowerCase();
+/** Forward slashes and no case, to compare two spellings of the same file. */
+function comparable(path: string): string {
+  return path.replaceAll("\\", "/").toLowerCase();
+}
+
+function escaped(text: string): string {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+/**
+ * Whether a string from a code setting names `profile`: the same file resolved from the repo,
+ * or a command line holding its absolute or relative path as one of its words.
+ */
+function namesFile(cwd: string, value: string, profile: string): boolean {
+  const absolute = comparable(resolve(cwd, profile));
+  const relativePath = comparable(posix.normalize(profile.replaceAll("\\", "/")));
+  const text = comparable(value);
+  if (comparable(resolve(cwd, value)) === absolute) return true;
+  if (text.includes(absolute)) return true;
+  const word = new RegExp(`(^|[\\s/="'])${escaped(relativePath)}($|[\\s"'])`);
+  return word.test(text);
 }
 
 /**
@@ -87,20 +105,21 @@ function normalized(path: string): string {
  * unchanged, removed, or a Markdown file the studio may write. The voice route writes to that
  * path, so the studio never points it at the config file or at a file code is loaded from.
  */
-function voiceProfileChangeProblem(
+async function voiceProfileChangeProblem(
   studio: Studio,
   file: string,
   current: unknown,
   next: unknown,
   firstParty: FirstParty,
-): string | undefined {
+): Promise<string | undefined> {
   const profile = voiceProfileOf(next);
   if (profile === undefined || profile === voiceProfileOf(current)) return undefined;
   if (typeof profile !== "string") return "must be a path";
-  const problem = voiceProfilePathProblem(studio.cwd, profile, file);
+  const problem = await voiceProfileFileProblem(studio.cwd, profile, file);
   if (problem !== undefined) return `is refused: ${problem}`;
-  const target = normalized(profile);
-  const named = codeStrings(next, firstParty).some((value) => normalized(value) === target);
+  const named = codeStrings(next, firstParty).some((value) =>
+    namesFile(studio.cwd, value, profile),
+  );
   if (named) return "is refused: a command or code setting names that file";
   return undefined;
 }
@@ -175,7 +194,7 @@ export async function patchConfig(studio: Studio, patch: unknown): Promise<Confi
       })),
     );
   }
-  const profileProblem = voiceProfileChangeProblem(studio, file, current, next, firstParty);
+  const profileProblem = await voiceProfileChangeProblem(studio, file, current, next, firstParty);
   if (profileProblem !== undefined) {
     const message = `voice.profile ${profileProblem}. The studio only points it at a Markdown file (.md) in the repository, outside .git, that is not the config file and that no command or code setting names. Edit ${basename(file)} by hand to set it to anything else.`;
     throw new HttpError(400, message, [{ path: "voice.profile", message }]);

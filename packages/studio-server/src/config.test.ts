@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-import { readFile, writeFile } from "node:fs/promises";
+import { readFile, symlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { defineSourcePlugin, defineTargetPlugin } from "@justshipped/sdk";
 import { afterEach, describe, expect, it } from "vitest";
@@ -381,6 +381,39 @@ describe("config", () => {
       expect(((await response.json()) as { error: string }).error).toContain(
         "a command or code setting names that file",
       );
+      expect(await readFile(file, "utf8")).toBe(held);
+    });
+
+    it("refuses a Markdown file that is the config file through a symlink", async () => {
+      studio = await testStudio({ configPath: "justshipped.config.yaml" });
+      const real = join(studio.cwd, "settings.md");
+      await writeFile(real, YAML);
+      await symlink(real, join(studio.cwd, "justshipped.config.yaml"));
+      const response = await studio.app.request(
+        "/api/config",
+        json("PATCH", { voice: { profile: "settings.md" } }),
+      );
+      expect(response.status).toBe(400);
+      expect(((await response.json()) as { error: string }).error).toContain("config file");
+      expect(await readFile(real, "utf8")).toBe(YAML);
+    });
+
+    it("refuses a Markdown file a command names by its absolute path or inside a longer word list", async () => {
+      studio = await testStudio({ configPath: "justshipped.config.yaml" });
+      const file = join(studio.cwd, "justshipped.config.yaml");
+      const absolute = join(studio.cwd, "scripts", "pebble.md");
+      const held = `${YAML}targets:\n  - plugin: exec\n    command: [node, "${absolute}"]\n  - plugin: exec\n    command: [sh, -c, "node run.mjs --notes scripts/notes.md --yes"]\n`;
+      await writeFile(file, held);
+      for (const profile of ["scripts/pebble.md", "./scripts/notes.md"]) {
+        const response = await studio.app.request(
+          "/api/config",
+          json("PATCH", { voice: { profile } }),
+        );
+        expect(response.status).toBe(400);
+        expect(((await response.json()) as { error: string }).error).toContain(
+          "a command or code setting names that file",
+        );
+      }
       expect(await readFile(file, "utf8")).toBe(held);
     });
 

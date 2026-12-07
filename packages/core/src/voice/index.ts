@@ -19,6 +19,7 @@ export {
   VOICE_PROFILE_CAP,
   VOICE_PROFILE_FILE,
   VoiceProfileError,
+  voiceProfileFileProblem,
   voiceProfilePath,
   voiceProfilePathProblem,
   voiceProfileProblem,

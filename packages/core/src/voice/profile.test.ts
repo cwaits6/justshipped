@@ -8,6 +8,7 @@ import {
   readVoiceProfile,
   VOICE_PROFILE_CAP,
   VoiceProfileError,
+  voiceProfileFileProblem,
   voiceProfilePath,
   voiceProfilePathProblem,
   voiceProfileProblem,
@@ -164,6 +165,21 @@ describe("writeVoiceProfile", () => {
     );
     await expect(readFile(join(repo, "notes/voice.txt"))).rejects.toThrow();
     await expect(readFile(join(repo, ".git/voice.md"))).rejects.toThrow();
+  });
+
+  it("refuses a profile that is the config file through a symlink", async () => {
+    await writeFile(join(repo, "settings.md"), "app:\n  name: Pebble\n");
+    await symlink(join(repo, "settings.md"), join(repo, "justshipped.config.yaml"));
+    await expect(
+      writeVoiceProfile(repo, "settings.md", PROFILE, { configFile: "justshipped.config.yaml" }),
+    ).rejects.toThrow("config file");
+    expect(await readFile(join(repo, "settings.md"), "utf8")).toBe("app:\n  name: Pebble\n");
+    expect(
+      await voiceProfileFileProblem(repo, "SETTINGS.md", join(repo, "justshipped.config.yaml")),
+    ).toBe("it is the config file");
+    expect(
+      await voiceProfileFileProblem(repo, "notes/voice.md", "justshipped.config.yaml"),
+    ).toBeUndefined();
   });
 
   it("refuses a profile that is itself a symlink", async () => {

@@ -178,6 +178,41 @@ export function voiceProfilePathProblem(
   return undefined;
 }
 
+/** The real path of `file`, or of its nearest existing folder with the rest of the path after it. */
+async function realTarget(file: string): Promise<string> {
+  let at = file;
+  const rest: string[] = [];
+  for (;;) {
+    try {
+      return join(await realpath(at), ...rest);
+    } catch (error) {
+      if (!isMissing(error)) throw error;
+      const parent = dirname(at);
+      if (parent === at) return file;
+      rest.unshift(basename(at));
+      at = parent;
+    }
+  }
+}
+
+/**
+ * `voiceProfilePathProblem`, and then the same on disk: the profile may not lead, through a
+ * link anywhere on either path, to the file the config file is.
+ */
+export async function voiceProfileFileProblem(
+  cwd: string,
+  path: string,
+  configFile?: string | undefined,
+): Promise<string | undefined> {
+  const problem = voiceProfilePathProblem(cwd, path, configFile);
+  if (problem !== undefined || configFile === undefined) return problem;
+  const [profile, config] = await Promise.all([
+    realTarget(safeJoin(cwd, path)),
+    realTarget(resolve(cwd, configFile)),
+  ]);
+  return samePath(profile, config) ? "it is the config file" : undefined;
+}
+
 export interface WriteVoiceProfileOptions {
   /** The config file, absolute or relative to `cwd`, which the profile may never replace. */
   configFile?: string | undefined;
@@ -185,7 +220,7 @@ export interface WriteVoiceProfileOptions {
 
 /**
  * Writes the voice profile, only ever when a person asked to save it. The text must pass
- * `voiceProfileProblem` and the path `voiceProfilePathProblem`; the path must also lead
+ * `voiceProfileProblem` and the path `voiceProfileFileProblem`; the path must also lead
  * through no symlink, and the file is replaced through a temporary file and a rename. Throws
  * `VoiceProfileError` otherwise. Returns the text as written.
  */
@@ -200,7 +235,7 @@ export async function writeVoiceProfile(
   if (problem !== undefined)
     throw new VoiceProfileError(`The voice profile was not saved: ${problem}.`);
   const shown = shownPath(path);
-  const pathProblem = voiceProfilePathProblem(cwd, path, options.configFile);
+  const pathProblem = await voiceProfileFileProblem(cwd, path, options.configFile);
   if (pathProblem !== undefined) {
     throw new VoiceProfileError(`The voice profile ${shown} was not saved: ${pathProblem}.`);
   }
