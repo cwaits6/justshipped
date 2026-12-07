@@ -194,6 +194,23 @@ describe("complete", () => {
     );
   });
 
+  it("refuses the reply of a run that used a tool", async () => {
+    const cli = await fake(
+      "ok",
+      JSON.stringify([
+        {
+          type: "assistant",
+          message: { content: [{ type: "tool_use", id: "toolu_1", name: "Bash", input: {} }] },
+        },
+        { ...result("Done."), num_turns: 2 },
+      ]),
+    );
+
+    await expect(agentCliModel.complete(ctxWith(), request, cli.settings)).rejects.toThrow(
+      "Claude Code used a tool (Bash), which this run does not allow",
+    );
+  });
+
   it("throws when the CLI does not print JSON", async () => {
     const cli = await fake("ok", "not json at all");
 
@@ -225,6 +242,14 @@ describe("complete", () => {
 
     await expect(agentCliModel.complete(ctxWith(), request, cli.settings)).rejects.toThrow(
       /exited with code 3: .*Not logged in/,
+    );
+  });
+
+  it("names tool use as the reason for a non-zero exit", async () => {
+    const cli = await fake("fail", JSON.stringify({ ...result("Stopped."), num_turns: 4 }));
+
+    await expect(agentCliModel.complete(ctxWith(), request, cli.settings)).rejects.toThrow(
+      /exited with code 3: Claude Code took 4 turns/,
     );
   });
 
