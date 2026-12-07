@@ -122,4 +122,3 @@ export function addedCodeSettings(
   const held = new Set(codeSettings(current, firstParty).map((setting) => setting.key));
   return codeSettings(next, firstParty).filter((setting) => !held.has(setting.key));
 }
-
