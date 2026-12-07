@@ -1,7 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 import type { ReleaseOutputs } from "@justshipped/sdk";
+import { fromMarkdown } from "mdast-util-from-markdown";
+import { gfmFromMarkdown } from "mdast-util-gfm";
+import { gfm } from "micromark-extension-gfm";
 import { checkText } from "../write/check";
 import { LAUNCH_LIMITS } from "./limits";
+import { plainText } from "./post-html";
 import { renderSocialFallback } from "./social";
 import { graphemeLength, oneLine, truncateGraphemes } from "./text";
 import { trimEndDotsAndSpace } from "./trim";
@@ -267,6 +271,12 @@ function headline(input: LaunchFallbackInput, limit: number, prefix = ""): strin
   return `${prefix}${firstThatFits(candidates, room)}`;
 }
 
+/** One line of Markdown as plain text: emphasis, code and link marks dropped, their text kept. */
+function markdownToPlain(text: string): string {
+  const tree = fromMarkdown(text, { extensions: [gfm()], mdastExtensions: [gfmFromMarkdown()] });
+  return oneLine(tree.children.map(plainText).join(" "));
+}
+
 function siteOf(input: LaunchFallbackInput): string {
   return input.site === undefined ? "" : oneLine(input.site);
 }
@@ -274,7 +284,10 @@ function siteOf(input: LaunchFallbackInput): string {
 /** Whether the text uses none of the site's built-in banned words. */
 function passesToneRules(channel: LaunchChannel, text: string): boolean {
   const bannedWords = [...LAUNCH_BANNED_WORDS[channel]];
-  return bannedWords.length === 0 || checkText(text, { bannedWords, glossary: {} }).length === 0;
+  return (
+    bannedWords.length === 0 ||
+    checkText(text, { bannedWords, glossary: {}, allowTechnical: true }).length === 0
+  );
 }
 
 /** The input without the items or generic line that use one of the site's built-in banned words. */
@@ -316,7 +329,11 @@ export function renderLaunchFallback(
     // Plain text paragraphs: Hacker News shows no Markdown.
     const blocks = [
       `${lead} What changed:`,
-      ...items.map((item) => (item.summary === "" ? item.title : `${item.title}: ${item.summary}`)),
+      ...items.map((item) => {
+        const title = markdownToPlain(item.title);
+        const summary = markdownToPlain(item.summary);
+        return summary === "" ? title : `${title}: ${summary}`;
+      }),
       ...(generic === "" ? [] : [generic]),
       ...(site === "" ? [] : [`More: ${site}`]),
       "Happy to answer questions.",

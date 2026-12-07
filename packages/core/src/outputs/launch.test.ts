@@ -154,6 +154,32 @@ describe("renderLaunchFallback", () => {
     expect(text).toContain("\n\nStreak reminders: A nudge in the evening");
   });
 
+  it("drops Markdown marks from the items in the Hacker News comment", () => {
+    const marked = {
+      ...input,
+      items: [
+        {
+          title: "**Evening** reminders",
+          summary: "Use `remind` [here](https://x.example).",
+          importance: 5,
+        },
+      ],
+    };
+    const text = renderLaunchFallback("hacker-news", "first-comment", marked);
+    expect(text).toContain("\n\nEvening reminders: Use remind here.\n\n");
+    expect(text).not.toMatch(/[*`[\]]/);
+  });
+
+  it("keeps an item with a technical-looking title in the rules-only Hacker News copy", () => {
+    const technical = {
+      ...input,
+      items: [{ title: "Fix habit_streak sync", summary: "Streaks sync again.", importance: 5 }],
+    };
+    expect(renderLaunchFallback("hacker-news", "first-comment", technical)).toContain(
+      "Fix habit_streak sync: Streaks sync again.",
+    );
+  });
+
   it("drops the top item, then cuts, to fit a short title, keeping the Show HN prefix", () => {
     const long = { ...input, app: "Pebble".repeat(20), items: [] };
     const title = renderLaunchFallback("hacker-news", "title", long);
