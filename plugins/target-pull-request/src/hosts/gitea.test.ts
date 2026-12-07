@@ -192,7 +192,7 @@ describe("Gitea", () => {
     ],
     ["is not a work in progress", { title: "docs: release notes for Pebble 1.4.0", draft: false }],
     ["another account opened", { user: { login: "someone-else" } }],
-  ])("does not update a pull request that %s", async (_, changes) => {
+  ])("does not update a pull request that %s", async (reason, changes) => {
     const data = await fixture("gitea");
     const theirs = { ...(data.pull as object), number: 41, ...changes };
     const host = rerun(data, {
@@ -204,5 +204,9 @@ describe("Gitea", () => {
     await pullRequestTarget.publish(testCtx(host.fetch, env).ctx, { dir }, settings);
 
     expect(host.calls()).not.toContain(`PATCH ${API}/pulls/41`);
+    if (reason !== "names no head repository") {
+      // A pull request from this repository that is not the target's own leaves the branch alone.
+      expect(host.calls().filter((call) => WRITES.test(call))).toEqual([]);
+    }
   });
 });

@@ -178,7 +178,7 @@ describe("GitLab", () => {
       "another account opened",
       { ...unnamedSource, source_project_id: 7, author: { username: "someone-else" } },
     ],
-  ])("does not update a merge request that %s", async (_, mergeRequest) => {
+  ])("does not update a merge request that %s", async (reason, mergeRequest) => {
     const data = await fixture("gitlab");
     const host = rerun(data, {
       [`GET ${MRS}`]: { body: [mergeRequest] },
@@ -189,5 +189,9 @@ describe("GitLab", () => {
     await pullRequestTarget.publish(testCtx(host.fetch, env).ctx, { dir }, settings);
 
     expect(host.calls()).not.toContain(`PUT ${API}/merge_requests/5`);
+    if (reason !== "names no source project") {
+      // A merge request from this project that is not the target's own leaves the branch alone.
+      expect(host.calls().filter((call) => WRITES.test(call))).toEqual([]);
+    }
   });
 });

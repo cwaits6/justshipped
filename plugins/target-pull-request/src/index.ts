@@ -13,7 +13,7 @@ import { giteaAdapter } from "./hosts/gitea";
 import { githubAdapter } from "./hosts/github";
 import { gitlabAdapter } from "./hosts/gitlab";
 import { isOwnCommit, isOwnPull } from "./hosts/ownership";
-import type { Client, HostAdapter, PullRef, RepoFile } from "./hosts/types";
+import type { Client, HostAdapter, OpenPull, PullRef, RepoFile } from "./hosts/types";
 
 const PullRequestTargetSettings = z.object({
   host: z.enum(["github", "gitlab", "gitea"]),
@@ -124,6 +124,7 @@ export const pullRequestTarget = defineTargetPlugin({
     };
 
     const existing = await host.branchHead(prepared.branch);
+    let open: OpenPull[] | undefined;
     if (existing !== undefined) {
       const commits = await host.commitsSince(prepared.branch, existing, base);
       if (commits === undefined) {
@@ -139,6 +140,23 @@ export const pullRequestTarget = defineTargetPlugin({
           `${prepared.branch} has ${foreign} ${foreign === 1 ? "commit" : "commits"} since ${base} that this target did not make, so it is left alone. Delete the branch, or set another branch, and run again.`,
         );
         return { links: [], ids: {} };
+      }
+      // Checked before the commit, so a pull request a person marked ready, or one another
+      // account opened, does not get a new commit under review. When the host will not name the
+      // token's account, the author is checked after the commit, against the commit this run made.
+      open = await host.findOpen(prepared.branch, base);
+      if (open.length > 0) {
+        const eligible = open.some((candidate) =>
+          own.length === 0
+            ? candidate.draft && candidate.head === existing
+            : isOwnPull(candidate, own, [existing]),
+        );
+        if (!eligible) {
+          ctx.logger.warn(
+            `A pull request from ${prepared.branch} is already open that is not a draft this target opened, so neither it nor the branch was updated and no other was opened. Close it and run again.`,
+          );
+          return { links: [], ids: {} };
+        }
       }
     }
 
@@ -161,7 +179,7 @@ export const pullRequestTarget = defineTargetPlugin({
         : `${prepared.branch} already has these files.`,
     );
 
-    const open = await host.findOpen(prepared.branch, base);
+    open ??= await host.findOpen(prepared.branch, base);
     let pull: PullRef;
     if (open.length === 0) {
       pull = await host.create(prepared.branch, base, prepared.title, prepared.body);

@@ -240,8 +240,7 @@ describe("GitHub", () => {
     const result = await pullRequestTarget.publish(ctx, { dir }, settings);
 
     expect(result).toEqual({ links: [], ids: {} });
-    expect(host.calls()).not.toContain(`PATCH ${API}/pulls/12`);
-    expect(host.calls()).not.toContain(`POST ${API}/pulls`);
+    expect(host.calls().filter((call) => WRITES.test(call))).toEqual([]);
     expect(logs.join("\n")).toMatch(/not a draft this target opened/);
   });
 
