@@ -6,8 +6,6 @@ export interface CodeSetting {
   /** Where it sits in the config, such as `targets.2` or `outputs.video.settings`. */
   path: string;
   key: string;
-  /** The setting as written, to find the file paths it names. */
-  value: unknown;
 }
 
 /** The plugin ids that ship with Just Shipped, by the config list that names them. */
@@ -50,10 +48,10 @@ function pluginEntries(
     if (plugin === "exec") {
       const exec: Plain = {};
       for (const key of EXEC_KEYS) exec[key] = entry[key];
-      found.push({ path, key: `${list}:exec:${canonical(exec)}`, value: exec });
+      found.push({ path, key: `${list}:exec:${canonical(exec)}` });
     } else if (typeof plugin !== "string" || !firstParty.includes(plugin)) {
       // Any other name is loaded with import() from node_modules.
-      found.push({ path, key: `${list}:plugin:${canonical(plugin)}`, value: plugin });
+      found.push({ path, key: `${list}:plugin:${canonical(plugin)}` });
     }
   });
   return found;
@@ -77,7 +75,8 @@ function isCodeTemplate(entry: unknown): boolean {
 /**
  * Every setting in a raw config document that names a command to run or code to load: exec
  * entries, plugins outside Just Shipped, the image, screenshot and video plugins, the video
- * plugin's settings (its program path), code image templates, and a model command.
+ * plugin's settings (its program path), code image templates, a model command, and
+ * `voice.profile` (the file the studio's voice route writes).
  */
 export function codeSettings(doc: unknown, firstParty: FirstParty): CodeSetting[] {
   if (!isPlain(doc)) return [];
@@ -92,12 +91,14 @@ export function codeSettings(doc: unknown, firstParty: FirstParty): CodeSetting[
     ["outputs", "screenshots", "plugin"],
     ["model", "command"],
     ["model", "args"],
+    // Not code, but the studio's voice route writes the file it names.
+    ["voice", "profile"],
   ];
   for (const path of single) {
     const value = at(doc, path);
     if (value === undefined || value === null) continue;
     const name = path.join(".");
-    found.push({ path: name, key: `${name}:${canonical(value)}`, value });
+    found.push({ path: name, key: `${name}:${canonical(value)}` });
   }
   const templates = at(doc, ["outputs", "social", "image_templates"]);
   if (Array.isArray(templates)) {
@@ -106,7 +107,6 @@ export function codeSettings(doc: unknown, firstParty: FirstParty): CodeSetting[
       found.push({
         path: `outputs.social.image_templates.${index}`,
         key: `template:${canonical(entry)}`,
-        value: entry,
       });
     });
   }
@@ -123,14 +123,3 @@ export function addedCodeSettings(
   return codeSettings(next, firstParty).filter((setting) => !held.has(setting.key));
 }
 
-/** Every string inside the code settings of a raw config document: the commands, programs and files they name. */
-export function codeStrings(doc: unknown, firstParty: FirstParty): string[] {
-  const found: string[] = [];
-  const walk = (value: unknown): void => {
-    if (typeof value === "string") found.push(value);
-    else if (Array.isArray(value)) value.forEach(walk);
-    else if (isPlain(value)) Object.values(value).forEach(walk);
-  };
-  for (const setting of codeSettings(doc, firstParty)) walk(setting.value);
-  return found;
-}

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-import { readFile, symlink, writeFile } from "node:fs/promises";
+import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { defineSourcePlugin, defineTargetPlugin } from "@justshipped/sdk";
 import { afterEach, describe, expect, it } from "vitest";
@@ -346,13 +346,11 @@ describe("config", () => {
     }
 
     it.each([
-      ["the config file", "justshipped.config.yaml", "config file"],
-      ["the config file spelled another way", "./Justshipped.Config.YAML", "Markdown"],
-      ["a file that is not Markdown", "notes/voice.txt", "Markdown"],
-      ["a code file", "templates/pebble-card.tsx", "Markdown"],
-      ["a file under .git", ".git/hooks/voice.md", ".git"],
-      ["a path outside the repo", "../voice.md", "inside the repo"],
-    ])("refuses %s and writes nothing", async (_kind, profile, reason) => {
+      ["the config file", "justshipped.config.yaml"],
+      ["a Markdown file in the repo", "notes/voice.md"],
+      ["a file that is not Markdown", "notes/voice.txt"],
+      ["a file under .git", ".git/hooks/voice.md"],
+    ])("refuses setting it to %s and writes nothing", async (_kind, profile) => {
       const file = await withFile();
       const response = await studio.app.request(
         "/api/config",
@@ -363,89 +361,40 @@ describe("config", () => {
         error: string;
         issues: { path: string; message: string }[];
       };
-      expect(answer.error).toContain("voice.profile");
-      expect(answer.error).toContain(reason);
+      expect(answer.error).toContain("voice profile's path");
       expect(answer.error).toContain("justshipped.config.yaml by hand");
       expect(answer.issues.map((issue) => issue.path)).toEqual(["voice.profile"]);
       expect(await readFile(file, "utf8")).toBe(YAML);
     });
 
-    it("refuses a Markdown file a command setting names", async () => {
-      const held = `${YAML}targets:\n  - plugin: exec\n    command: [node, scripts/pebble.md]\n`;
+    it("refuses changing a hand-set path", async () => {
+      const held = YAML.replace("  tone: warm", "  tone: warm\n  profile: notes/voice.md");
       const file = await withFile(held);
       const response = await studio.app.request(
         "/api/config",
-        json("PATCH", { voice: { profile: "./scripts/pebble.md" } }),
+        json("PATCH", { voice: { profile: "notes/other.md" } }),
       );
       expect(response.status).toBe(400);
-      expect(((await response.json()) as { error: string }).error).toContain(
-        "a command or code setting names that file",
-      );
       expect(await readFile(file, "utf8")).toBe(held);
     });
 
-    it("refuses a Markdown file that is the config file through a symlink", async () => {
-      studio = await testStudio({ configPath: "justshipped.config.yaml" });
-      const real = join(studio.cwd, "settings.md");
-      await writeFile(real, YAML);
-      await symlink(real, join(studio.cwd, "justshipped.config.yaml"));
-      const response = await studio.app.request(
-        "/api/config",
-        json("PATCH", { voice: { profile: "settings.md" } }),
-      );
-      expect(response.status).toBe(400);
-      expect(((await response.json()) as { error: string }).error).toContain("config file");
-      expect(await readFile(real, "utf8")).toBe(YAML);
-    });
-
-    it("refuses a Markdown file a command names by its absolute path or inside a longer word list", async () => {
-      studio = await testStudio({ configPath: "justshipped.config.yaml" });
-      const file = join(studio.cwd, "justshipped.config.yaml");
-      const absolute = join(studio.cwd, "scripts", "pebble.md");
-      const held = `${YAML}targets:\n  - plugin: exec\n    command: [node, "${absolute}"]\n  - plugin: exec\n    command: [sh, -c, "node run.mjs --notes scripts/notes.md --yes"]\n`;
-      await writeFile(file, held);
-      for (const profile of ["scripts/pebble.md", "./scripts/notes.md"]) {
-        const response = await studio.app.request(
-          "/api/config",
-          json("PATCH", { voice: { profile } }),
-        );
-        expect(response.status).toBe(400);
-        expect(((await response.json()) as { error: string }).error).toContain(
-          "a command or code setting names that file",
-        );
-      }
-      expect(await readFile(file, "utf8")).toBe(held);
-    });
-
-    it("saves a Markdown file in the repo, and the voice route then writes there", async () => {
-      const file = await withFile();
-      const response = await studio.app.request(
-        "/api/config",
-        json("PATCH", { voice: { profile: "notes/voice.md" } }),
-      );
-      expect(response.status).toBe(200);
-      expect(await readFile(file, "utf8")).toContain("profile: notes/voice.md");
-      const saved = await studio.app.request(
-        "/api/voice",
-        json("PUT", { text: "- Warm and plain." }),
-      );
-      expect(saved.status).toBe(200);
-      expect(await readFile(join(studio.cwd, "notes", "voice.md"), "utf8")).toBe(
-        "- Warm and plain.\n",
-      );
-    });
-
-    it("keeps a hand-set profile path when other settings change", async () => {
+    it("keeps a hand-set path when other settings change, and lets a change remove it", async () => {
       const held = YAML.replace("  tone: warm", "  tone: warm\n  profile: notes/voice.txt");
       const file = await withFile(held);
-      const response = await studio.app.request(
+      const kept = await studio.app.request(
         "/api/config",
-        json("PATCH", { voice: { tone: "plain" } }),
+        json("PATCH", { voice: { tone: "plain", profile: "notes/voice.txt" } }),
       );
-      expect(response.status).toBe(200);
+      expect(kept.status).toBe(200);
       const written = await readFile(file, "utf8");
       expect(written).toContain("profile: notes/voice.txt");
       expect(written).toContain("tone: plain");
+      const removed = await studio.app.request(
+        "/api/config",
+        json("PATCH", { voice: { profile: null } }),
+      );
+      expect(removed.status).toBe(200);
+      expect(await readFile(file, "utf8")).not.toContain("profile:");
     });
   });
 });

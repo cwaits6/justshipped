@@ -125,6 +125,21 @@ describe("voice profile routes", () => {
     expect(existsSync(join(studio.cwd, profile))).toBe(profile === "justshipped.config.yaml");
   });
 
+  it("saves to a Markdown file the config names by hand", async () => {
+    studio = await testStudio({
+      configPath: "justshipped.config.yaml",
+      configInput: { voice: { profile: "notes/voice.md" } },
+    });
+    const saved = await studio.app.request(
+      "/api/voice",
+      json("PUT", { text: "- Warm and plain." }),
+    );
+    expect(saved.status).toBe(200);
+    expect(await readFile(join(studio.cwd, "notes", "voice.md"), "utf8")).toBe(
+      "- Warm and plain.\n",
+    );
+  });
+
   it("uses the profile when rewriting one output", async () => {
     const model = fakeModel((req) =>
       req.schema ? { object: { items: [] } } : { text: "Pebble 1.1.0: your week, summed up." },
