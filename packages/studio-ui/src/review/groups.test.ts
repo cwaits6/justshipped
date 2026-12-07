@@ -36,6 +36,7 @@ test("each change falls in one plain group", () => {
 test("the generic line is quoted without its full stop", () => {
   expect(smallLine(release())).toBe("“Bug fixes and performance improvements”");
   expect(smallLine({ ...release(), genericLine: null })).toBe("small fixes");
+  expect(smallLine({ ...release(), genericLine: "Small fixes.。." })).toBe("“Small fixes”");
 });
 
 test("a move to the highlights always writes an importance a later run keeps", () => {

@@ -32,6 +32,8 @@ targets:
 
 Buffer takes images by public address only, so drafts carry images only when `image_base_url` is set to where the bundle's files are served.
 
+On a re-run, each recorded post's status is read first, and only a post Buffer still calls a draft is edited. A post someone has scheduled or sent is left as it is with a warning, and its id stays recorded. A post that is gone gets a new draft. When the key may not read posts (Buffer's App Clients cannot), the post is left as it is with a warning that reading it needs a personal API key.
+
 ## Mixpost
 
 | Needed | Where it goes |
@@ -81,6 +83,8 @@ targets:
 ```
 
 Each integration id may be mapped to one channel only.
+
+On a re-run, the plugin reads the posts list once (`GET /posts`, a year either side of now; Postiz has no read for a single post) and only updates a post whose state is `DRAFT`. A queued, published or failed post is left as it is with a warning, and its id stays recorded. A post not in that list gets a new draft and the old one is never changed, so a post more than a year away from now gets a second draft rather than an update.
 
 ## Publer
 

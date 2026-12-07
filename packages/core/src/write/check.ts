@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
+import { trimEndChars } from "../outputs/trim";
 
 export type ViolationKind = "banned" | "glossary" | "length" | "technical";
 
@@ -66,7 +67,7 @@ function blankRanges(text: string, ranges: readonly Hit[]): string {
 }
 
 function trimUrl(m: string, fill: string): string {
-  const url = m.replace(/[.,;:!?)\]}'"]+$/, "");
+  const url = trimEndChars(m, `.,;:!?)]}'"`);
   return blank(url, fill) + m.slice(url.length);
 }
 
@@ -261,6 +262,7 @@ function checkLength(text: string, maxLength: number | undefined): Violation[] {
 
 interface TokenPattern {
   noun: string;
+  /** A named group "lead" marks matched context before the token; it is dropped. */
   regex: RegExp;
   /** Narrow a raw regex match to the token, or reject it. */
   refine?: (match: string) => string | undefined;
@@ -270,7 +272,7 @@ const PATH_SEGMENT = "[\\w.@-]+";
 const NOT_AFTER_PATH = "(?<![\\w/.~@-])";
 
 function trimDots(match: string): string {
-  return match.replace(/\.+$/, "");
+  return trimEndChars(match, ".");
 }
 
 // Order matters: each hit is blanked before the next pattern runs, so a path
@@ -283,10 +285,13 @@ function tokenPatterns(): TokenPattern[] {
     },
     {
       // A bare type only counts at the start of a line; "we ran a test: it
-      // passed" is ordinary prose.
+      // passed" is ordinary prose. The line start is matched and dropped as the
+      // "lead" group, not looked behind for: a lookbehind with "[ \\t]*" scans
+      // back over a whole run of blanks from every position in it, which is
+      // quadratic on some engines (Node 22).
       noun: "commit prefix",
       regex: new RegExp(
-        `(?<=^[ \\t]*(?:(?:[-*+>]|\\d{1,9}[.)])[ \\t]+)?)(?:${COMMIT_TYPES})!?:(?=\\s|$)`,
+        `^(?<lead>[ \\t]*(?:(?:[-*+>]|\\d{1,9}[.)])[ \\t]+)?)(?:${COMMIT_TYPES})!?:(?=\\s|$)`,
         "gm",
       ),
     },
@@ -368,10 +373,13 @@ function checkTechnical(text: string, allowTokens: readonly string[]): Violation
   for (const pattern of tokenPatterns()) {
     const hits: typeof found = [];
     for (const m of work.matchAll(pattern.regex)) {
-      const match = pattern.refine ? pattern.refine(m[0]) : m[0];
+      // A "lead" group is context the regex had to consume, not part of the token.
+      const lead = m.groups?.lead?.length ?? 0;
+      const raw = m[0].slice(lead);
+      const match = pattern.refine ? pattern.refine(raw) : raw;
       if (match === undefined) continue;
       hits.push({
-        index: m.index,
+        index: m.index + lead,
         match,
         token: match,
         message: `Remove the ${pattern.noun} "${match}" or say it in plain words.`,

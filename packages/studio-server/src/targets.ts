@@ -78,9 +78,10 @@ export async function planTarget(studio: Studio, located: LocatedBundle, id: str
   const gate = await gateOf(studio, located);
   // A place whose pieces are not approved is shown as not available yet, and why.
   const skipped =
-    gate === undefined ? undefined : gateSkip(target.plugin.id, gate, target.settings);
+    gate === undefined ? undefined : gateSkip(target.plugin, studio.targets, gate, target.settings);
   if (skipped !== undefined) return { summary: "", actions: [], unavailable: skipped };
-  const note = gate === undefined ? undefined : gateNote(target.plugin.id, gate, target.settings);
+  const note =
+    gate === undefined ? undefined : gateNote(target.plugin, studio.targets, gate, target.settings);
   // As `publish` does: a target is handed the bundle without `internal/` unless it may see it.
   const plan = await withTargetBundle(
     dir,
@@ -100,7 +101,7 @@ export async function publishTarget(studio: Studio, located: LocatedBundle, id: 
   const target = await resolveTarget(studio, dir, id);
   const gate = await gateOf(studio, located);
   const skipped =
-    gate === undefined ? undefined : gateSkip(target.plugin.id, gate, target.settings);
+    gate === undefined ? undefined : gateSkip(target.plugin, studio.targets, gate, target.settings);
   if (skipped !== undefined) throw new HttpError(409, skipped);
   const result = await withTargetBundle(
     dir,

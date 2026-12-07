@@ -1,10 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
+import { readFileSync } from "node:fs";
 import { mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import type { Ctx } from "@justshipped/sdk";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import bufferTarget, { createBufferTarget } from "./index";
+import bufferTarget, { createBufferTarget, POST_STATUS } from "./index";
+
+/** Recorded answers to the status read, shaped like Buffer's `post` query answer. */
+const fixture = (name: string): unknown =>
+  JSON.parse(readFileSync(new URL(`./__fixtures__/${name}.json`, import.meta.url), "utf8"));
 
 const KEY = "buffer-secret-key-value";
 
@@ -27,6 +32,9 @@ function json(body: unknown, init: ResponseInit = {}): Response {
 
 /** Answers like Buffer: a created or edited post, with ids counted up from `post-1`. */
 const succeed: Responder = (request, index) => {
+  if (request.body.query === POST_STATUS) {
+    return json({ data: { post: { id: request.body.variables.input.id, status: "draft" } } });
+  }
   const field = request.body.query.includes("editPost") ? "editPost" : "createPost";
   const id = (request.body.variables.input.id as string | undefined) ?? `post-${index + 1}`;
   return json({ data: { [field]: { __typename: "PostActionSuccess", post: { id } } } });
@@ -65,12 +73,20 @@ function harness(
   return { ctx, requests, logs, sleeps, target };
 }
 
-/** Fails on any request that is not a draft save: the drafts-only rule, checked on the wire. */
+/**
+ * Fails on any request that is not a draft save or the read-only status read: the drafts-only
+ * rule, checked on the wire.
+ */
 function assertDraftOnly(requests: Recorded[]): void {
   expect(requests.length).toBeGreaterThan(0);
   for (const request of requests) {
     expect(request.url).toBe("https://api.buffer.com");
     expect(request.method).toBe("POST");
+    if (request.body.query === POST_STATUS) {
+      expect(request.body.query).not.toMatch(/mutation/);
+      expect(Object.keys(request.body.variables.input)).toEqual(["id"]);
+      continue;
+    }
     const mutations = request.body.query.match(/\b\w+(?=\s*\(input:)/g);
     expect(mutations).toHaveLength(1);
     expect(["createPost", "editPost"]).toContain(mutations?.[0]);
@@ -90,6 +106,7 @@ function assertDraftOnly(requests: Recorded[]): void {
 }
 
 function operation(request: Recorded): string {
+  if (request.body.query === POST_STATUS) return "readStatus";
   return request.body.query.includes("editPost(") ? "editPost" : "createPost";
 }
 
@@ -194,7 +211,7 @@ describe("buffer target", () => {
     expect(logs.join("\n")).not.toContain(KEY);
   });
 
-  it("sends only draft edits on a re-run and creates no duplicate", async () => {
+  it("reads each recorded post's status, then edits only a draft, on a re-run", async () => {
     await writePebble();
     const { ctx, requests, target } = harness();
     const existing = { x: "post-1", linkedin: "post-2" };
@@ -202,8 +219,9 @@ describe("buffer target", () => {
     const result = await target.publish(ctx, { dir }, settings);
 
     assertDraftOnly(requests);
-    expect(requests.map(operation)).toEqual(["editPost", "editPost"]);
-    expect(requests[0]?.body.variables.input).toEqual({
+    expect(requests.map(operation)).toEqual(["readStatus", "editPost", "readStatus", "editPost"]);
+    expect(requests[0]?.body.variables.input).toEqual({ id: "post-1" });
+    expect(requests[1]?.body.variables.input).toEqual({
       id: "post-1",
       text: X_TEXT,
       saveToDraft: true,
@@ -211,7 +229,88 @@ describe("buffer target", () => {
     expect(result.ids).toEqual(existing);
   });
 
-  it("creates a new draft when the recorded one is gone", async () => {
+  for (const status of ["scheduled", "sent"]) {
+    it(`leaves a ${status} post alone, warns, and keeps its id`, async () => {
+      await writePebble();
+      const { ctx, requests, logs, target } = harness((request, index) =>
+        operation(request) === "readStatus"
+          ? json(fixture(`post-${status}`))
+          : succeed(request, index),
+      );
+      const settings = target.settings.parse({
+        channels: { x: "chan-x" },
+        existing: { x: "post-1" },
+      });
+      const result = await target.publish(ctx, { dir }, settings);
+
+      assertDraftOnly(requests);
+      expect(requests.map(operation)).toEqual(["readStatus"]);
+      expect(result.ids).toEqual({ x: "post-1" });
+      expect(result.links).toEqual([
+        { label: "Buffer draft (x)", url: "https://publish.buffer.com" },
+      ]);
+      expect(logs.join("\n")).toContain(`Buffer post post-1 for x is ${status}, not a draft`);
+    });
+  }
+
+  it("edits a post the read confirms is a draft", async () => {
+    await writePebble();
+    const { ctx, requests, target } = harness((request, index) =>
+      operation(request) === "readStatus" ? json(fixture("post-draft")) : succeed(request, index),
+    );
+    const settings = target.settings.parse({
+      channels: { x: "chan-x" },
+      existing: { x: "post-1" },
+    });
+    const result = await target.publish(ctx, { dir }, settings);
+
+    assertDraftOnly(requests);
+    expect(requests.map(operation)).toEqual(["readStatus", "editPost"]);
+    expect(result.ids).toEqual({ x: "post-1" });
+  });
+
+  it("creates a new draft when the status read finds no post", async () => {
+    await writePebble();
+    const { ctx, requests, logs, target } = harness((request, index) =>
+      operation(request) === "readStatus"
+        ? json(fixture("post-not-found"))
+        : succeed(request, index),
+    );
+    const settings = target.settings.parse({
+      channels: { x: "chan-x" },
+      existing: { x: "post-1" },
+    });
+    const result = await target.publish(ctx, { dir }, settings);
+
+    assertDraftOnly(requests);
+    expect(requests.map(operation)).toEqual(["readStatus", "createPost"]);
+    expect(result.ids).toEqual({ x: "post-2" });
+    expect(logs.join("\n")).toContain("no longer exists");
+  });
+
+  it("leaves the post alone when the key may not read it, naming the env var only", async () => {
+    await writePebble();
+    for (const refusal of [
+      () => json(fixture("post-forbidden")),
+      () => json({ error: KEY }, { status: 403 }),
+    ]) {
+      const { ctx, requests, logs, target } = harness((request, index) =>
+        operation(request) === "readStatus" ? refusal() : succeed(request, index),
+      );
+      const settings = target.settings.parse({
+        channels: { x: "chan-x" },
+        existing: { x: "post-1" },
+      });
+      const result = await target.publish(ctx, { dir }, settings);
+
+      expect(requests.map(operation)).toEqual(["readStatus"]);
+      expect(result.ids).toEqual({ x: "post-1" });
+      expect(logs.join("\n")).toContain("personal API key in BUFFER_API_KEY");
+      expect(logs.join("\n")).not.toContain(KEY);
+    }
+  });
+
+  it("creates a new draft when the draft is gone by the time it is edited", async () => {
     await writePebble();
     const { ctx, requests, logs, target } = harness((request, index) =>
       operation(request) === "editPost"
@@ -222,8 +321,8 @@ describe("buffer target", () => {
     const result = await target.publish(ctx, { dir }, settings);
 
     assertDraftOnly(requests);
-    expect(requests.map(operation)).toEqual(["editPost", "createPost"]);
-    expect(result.ids).toEqual({ x: "post-2" });
+    expect(requests.map(operation)).toEqual(["readStatus", "editPost", "createPost"]);
+    expect(result.ids).toEqual({ x: "post-3" });
     expect(logs.join("\n")).toContain("no longer exists");
   });
 
@@ -238,8 +337,8 @@ describe("buffer target", () => {
     const result = await target.publish(ctx, { dir }, settings);
 
     assertDraftOnly(requests);
-    expect(requests.map(operation)).toEqual(["editPost", "createPost"]);
-    expect(result.ids).toEqual({ x: "post-2" });
+    expect(requests.map(operation)).toEqual(["readStatus", "editPost", "createPost"]);
+    expect(result.ids).toEqual({ x: "post-3" });
   });
 
   it("saves the draft without an image that has no public address, and warns", async () => {
@@ -334,7 +433,7 @@ describe("buffer target", () => {
     expect(requests).toHaveLength(0);
     expect(plan.summary).toBe("2 Buffer draft(s), nothing published");
     expect(plan.actions).toEqual([
-      "Update Buffer draft post-1 for x",
+      "Update Buffer draft post-1 for x, unless it is no longer a draft",
       "Create a Buffer draft for linkedin",
       "Skip bluesky: no Buffer channel id in settings",
     ]);

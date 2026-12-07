@@ -12,6 +12,8 @@ import { refuseSymlinks, writeBundle } from "../bundle/bundle";
 import { safeJoin } from "../bundle/paths";
 import { renderChangelog } from "../generate/changelog";
 import { TargetError } from "../generate/errors";
+import { roundupWithout } from "../review/gate";
+import type { ReviewPiece } from "../review/reviews";
 import { ROUNDUP_JSON, readRoundup } from "./manifest";
 
 /** Plugins that publish a release, not a kit: they refuse a roundup. */
@@ -86,13 +88,17 @@ export function roundupAsRelease(roundup: RoundupBundle): ReleaseBundle {
 /**
  * Runs `use` with a temporary release-shaped copy of the roundup in `dir`: its generated files
  * as they are now (a person's edits included), `roundup.json`, a `changelog.md` listing its
- * items, and a `release.json`. The copy is removed afterwards, whatever happens.
+ * items, and a `release.json`. The copy is removed afterwards, whatever happens. With
+ * `leaveOut` (pieces `require_approval` holds back), the copy has none of their files, and its
+ * `roundup.json` no longer names them nor holds a person's edits to them (`roundupWithout`).
  */
 export async function withRoundupAsRelease<T>(
   dir: string,
   use: (staged: string) => Promise<T>,
+  options: { leaveOut?: readonly ReviewPiece[] | undefined } = {},
 ): Promise<T> {
-  const roundup = await readRoundup(dir);
+  const leaveOut = options.leaveOut ?? [];
+  const roundup = roundupWithout(await readRoundup(dir), leaveOut);
   const files: Record<string, Uint8Array<ArrayBuffer>> = {};
   for (const rel of Object.keys(roundup.fileHashes)) {
     try {
@@ -106,7 +112,10 @@ export async function withRoundupAsRelease<T>(
       throw error;
     }
   }
-  files[ROUNDUP_JSON] = new Uint8Array(await readFile(safeJoin(dir, ROUNDUP_JSON)));
+  files[ROUNDUP_JSON] =
+    leaveOut.length === 0
+      ? new Uint8Array(await readFile(safeJoin(dir, ROUNDUP_JSON)))
+      : new TextEncoder().encode(`${JSON.stringify(roundup, null, 2)}\n`);
   const release = roundupAsRelease(roundup);
   const staged = await mkdtemp(join(tmpdir(), "justshipped-roundup-"));
   try {

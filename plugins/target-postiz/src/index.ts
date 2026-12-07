@@ -49,6 +49,16 @@ type PostizSettings = z.infer<typeof PostizSettings>;
 const Integrations = z.array(z.object({ id: z.string(), identifier: z.string() }));
 const Uploaded = z.object({ id: z.string(), path: z.string() });
 const Created = z.array(z.object({ postId: z.string(), integration: z.string() }));
+/** `GET /posts` lists posts in a date window; only each post's id and state are read. */
+const PostList = z.object({
+  posts: z.array(z.object({ id: z.string(), state: z.string().nullish() })),
+});
+
+/**
+ * How far either side of now the status read looks. Postiz documents no read for a single
+ * post, only this dated list, so a post outside the window counts as gone.
+ */
+const STATE_WINDOW_DAYS = 365;
 
 const IMAGE_TYPES: Record<string, string> = {
   ".png": "image/png",
@@ -101,6 +111,25 @@ export function createPostizTarget(options: PostizTargetOptions = {}) {
     return parsed.data;
   }
 
+  /**
+   * Each listed post's state by id, from one `GET /posts` over a window around now. The dates
+   * are the only query values; nothing collected reaches the address.
+   */
+  async function readStates(
+    ctx: Ctx,
+    settings: PostizSettings,
+    key: string,
+  ): Promise<Map<string, string>> {
+    const day = 24 * 60 * 60 * 1000;
+    const at = now().getTime();
+    const query = new URLSearchParams({
+      startDate: new Date(at - STATE_WINDOW_DAYS * day).toISOString(),
+      endDate: new Date(at + STATE_WINDOW_DAYS * day).toISOString(),
+    });
+    const list = await call(ctx, settings, key, PostList, `/posts?${query}`, { method: "GET" });
+    return new Map(list.posts.map((post) => [post.id, post.state ?? ""]));
+  }
+
   return defineTargetPlugin({
     id: "postiz",
     kind: "target",
@@ -119,7 +148,9 @@ export function createPostizTarget(options: PostizTargetOptions = {}) {
         if (settings.channels[post.channel] === undefined) {
           actions.push(`Skip ${post.channel}: no Postiz integration id in settings`);
         } else if (existing !== undefined) {
-          actions.push(`Update Postiz draft ${existing} for ${post.channel}`);
+          actions.push(
+            `Update Postiz draft ${existing} for ${post.channel}, unless it is no longer a draft`,
+          );
           drafts++;
         } else {
           actions.push(`Create a Postiz draft for ${post.channel}`);
@@ -147,8 +178,35 @@ export function createPostizTarget(options: PostizTargetOptions = {}) {
         method: "GET",
       });
 
+      // Only a post confirmed to be a draft is updated: an update to one someone has since
+      // scheduled or published would put unreviewed words on it.
+      const ids: Record<string, string> = {};
+      const update = new Map<string, string>();
+      if (posts.some((post) => settings.existing[post.channel] !== undefined)) {
+        const states = await readStates(ctx, settings, key);
+        for (const post of posts) {
+          const existing = settings.existing[post.channel];
+          if (existing === undefined) continue;
+          const state = states.get(existing);
+          if (state === undefined) {
+            ctx.logger.warn(
+              `Postiz post ${existing} for ${post.channel} was not found within ${STATE_WINDOW_DAYS} days of now; creating a new draft and leaving that one as it is`,
+            );
+          } else if (state.toUpperCase() === "DRAFT") {
+            update.set(post.channel, existing);
+          } else {
+            ctx.logger.warn(
+              `Postiz post ${existing} for ${post.channel} is ${describeState(state)}, not a draft, so it is left as it is`,
+            );
+            ids[post.channel] = existing;
+          }
+        }
+      }
+      const sending = posts.filter((post) => ids[post.channel] === undefined);
+      if (sending.length === 0) return { links: [], ids };
+
       const uploads = new Map<string, z.infer<typeof Uploaded>>();
-      for (const image of new Set(posts.flatMap((post) => post.images))) {
+      for (const image of new Set(sending.flatMap((post) => post.images))) {
         const bytes = await readBundleFile(bundle.dir, image);
         const type = IMAGE_TYPES[extname(image).toLowerCase()] ?? "application/octet-stream";
         const form = new FormData();
@@ -160,7 +218,7 @@ export function createPostizTarget(options: PostizTargetOptions = {}) {
         uploads.set(image, uploaded);
       }
 
-      const entries = posts.map((post) => {
+      const entries = sending.map((post) => {
         const integrationId = settings.channels[post.channel] as string;
         const integration = integrations.find((candidate) => candidate.id === integrationId);
         if (integration === undefined) {
@@ -168,7 +226,7 @@ export function createPostizTarget(options: PostizTargetOptions = {}) {
             `Postiz has no integration ${integrationId}, which settings map to ${post.channel}`,
           );
         }
-        const existing = settings.existing[post.channel];
+        const existing = update.get(post.channel);
         const value = {
           content: post.text,
           image: post.images.map((image) => uploads.get(image)),
@@ -200,12 +258,11 @@ export function createPostizTarget(options: PostizTargetOptions = {}) {
         }),
       });
 
-      const ids: Record<string, string> = {};
-      for (const post of posts) {
+      for (const post of sending) {
         const integrationId = settings.channels[post.channel];
         const id =
           created.find((entry) => entry.integration === integrationId)?.postId ??
-          settings.existing[post.channel];
+          update.get(post.channel);
         if (id === undefined) throw new Error(`Postiz returned no ${post.channel} draft`);
         ids[post.channel] = id;
       }
@@ -256,6 +313,11 @@ export function createPostizTarget(options: PostizTargetOptions = {}) {
       return answers;
     },
   });
+}
+
+/** A state from Postiz, shown only when it looks like one. */
+function describeState(state: string): string {
+  return /^[A-Za-z_]{1,40}$/.test(state) ? state : "of unknown state";
 }
 
 /** The most analytics requests one refresh sends, under Postiz's 30 an hour. */

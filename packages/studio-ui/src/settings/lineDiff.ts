@@ -10,8 +10,8 @@ export interface DiffLine {
  * common run of lines. Small inputs only: the voice profile is at most 4 KB.
  */
 export function lineDiff(before: string, after: string): DiffLine[] {
-  const a = before === "" ? [] : before.replace(/\n+$/, "").split("\n");
-  const b = after === "" ? [] : after.replace(/\n+$/, "").split("\n");
+  const a = before === "" ? [] : trimTrailingNewlines(before).split("\n");
+  const b = after === "" ? [] : trimTrailingNewlines(after).split("\n");
   // lengths[i][j]: the longest common run of a[i..] and b[j..].
   const lengths = Array.from({ length: a.length + 1 }, () =>
     new Array<number>(b.length + 1).fill(0),
@@ -42,4 +42,10 @@ export function lineDiff(before: string, after: string): DiffLine[] {
   for (; i < a.length; i++) lines.push({ kind: "removed", text: a[i] ?? "" });
   for (; j < b.length; j++) lines.push({ kind: "added", text: b[j] ?? "" });
   return lines;
+}
+
+function trimTrailingNewlines(text: string): string {
+  let end = text.length;
+  while (end > 0 && text.charCodeAt(end - 1) === 10) end--;
+  return text.slice(0, end);
 }

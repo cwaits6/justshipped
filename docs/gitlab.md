@@ -55,7 +55,10 @@ Just Shipped reads secrets by environment variable name only. For AI, add the pr
 
 ## The bundle
 
-The job saves `releases/` as an artifact. Download it from the job page or the pipeline's artifacts menu: the folder is the complete result.
+The job saves `releases/` as an artifact, without the bundle's `internal/` folder (`releases/**/internal/**`). Download it from the job page or the pipeline's artifacts menu.
+
+> [!WARNING]
+> `internal/` holds notes for your team only, such as the support memo. On a public project with public pipelines, anyone who can see the pipeline may be able to download its artifacts, so `internal/` must never go into one. If you change `outputs.bundle_dir` or add `artifacts` of your own to the job, keep `internal/` out of them. To keep the whole artifact to project members, add `access: developer` under the job's `artifacts`.
 
 ## Notes
 
