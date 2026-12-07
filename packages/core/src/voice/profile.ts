@@ -3,7 +3,7 @@
 // them, that the write and art stages follow. It is config, so it goes into prompts outside
 // the data blocks; that is why it is checked every time it is read and before it is written.
 import { lstat, mkdir, readFile, realpath, rename, rm, writeFile } from "node:fs/promises";
-import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import type { Config } from "@justshipped/sdk";
 import { safeJoin, shownPath } from "../bundle/paths";
 import { looksLikeSecret } from "../bundle/secrets";
@@ -144,26 +144,67 @@ export async function readVoiceProfile(cwd: string, path: string): Promise<ReadV
   return { path, text, warnings: [] };
 }
 
+/** Compared without case, since the file system may not tell `A.md` from `a.md`. */
+function samePath(a: string, b: string): boolean {
+  return a.toLowerCase() === b.toLowerCase();
+}
+
+/**
+ * Why `path` may not be where a voice profile is written, in a sentence, or undefined when it
+ * may: a Markdown (`.md`) file, relative and inside the repo, outside `.git`, and not the
+ * config file (`configFile` absolute, or relative to `cwd`). Checks the text only.
+ */
+export function voiceProfilePathProblem(
+  cwd: string,
+  path: string,
+  configFile?: string | undefined,
+): string | undefined {
+  let file: string;
+  try {
+    file = safeJoin(cwd, path);
+  } catch {
+    return "the path must be relative and inside the repo";
+  }
+  if (!path.toLowerCase().endsWith(".md") || basename(file).length <= 3) {
+    return "it must be a Markdown file ending in .md";
+  }
+  const segments = relative(resolve(cwd), file).split(sep);
+  if (segments.some((segment) => segment.toLowerCase() === ".git")) {
+    return "it may not be under .git";
+  }
+  if (configFile !== undefined && samePath(file, resolve(cwd, configFile))) {
+    return "it is the config file";
+  }
+  return undefined;
+}
+
+export interface WriteVoiceProfileOptions {
+  /** The config file, absolute or relative to `cwd`, which the profile may never replace. */
+  configFile?: string | undefined;
+}
+
 /**
  * Writes the voice profile, only ever when a person asked to save it. The text must pass
- * `voiceProfileProblem`; the path must stay inside the repo, through no symlink, and the file
- * is replaced through a temporary file and a rename. Throws `VoiceProfileError` otherwise.
- * Returns the text as written.
+ * `voiceProfileProblem` and the path `voiceProfilePathProblem`; the path must also lead
+ * through no symlink, and the file is replaced through a temporary file and a rename. Throws
+ * `VoiceProfileError` otherwise. Returns the text as written.
  */
-export async function writeVoiceProfile(cwd: string, path: string, text: string): Promise<string> {
+export async function writeVoiceProfile(
+  cwd: string,
+  path: string,
+  text: string,
+  options: WriteVoiceProfileOptions = {},
+): Promise<string> {
   const body = `${text.trim()}\n`;
   const problem = voiceProfileProblem(body);
   if (problem !== undefined)
     throw new VoiceProfileError(`The voice profile was not saved: ${problem}.`);
   const shown = shownPath(path);
-  let file: string;
-  try {
-    file = safeJoin(cwd, path);
-  } catch {
-    throw new VoiceProfileError(
-      `The voice profile ${shown} was not saved: the path must be relative and inside the repo.`,
-    );
+  const pathProblem = voiceProfilePathProblem(cwd, path, options.configFile);
+  if (pathProblem !== undefined) {
+    throw new VoiceProfileError(`The voice profile ${shown} was not saved: ${pathProblem}.`);
   }
+  const file = safeJoin(cwd, path);
   const root = await realpath(cwd);
   // Every folder on the way is checked before any is made, so none is made through a link.
   let at = root;

@@ -6,6 +6,8 @@ export interface CodeSetting {
   /** Where it sits in the config, such as `targets.2` or `outputs.video.settings`. */
   path: string;
   key: string;
+  /** The setting as written, to find the file paths it names. */
+  value: unknown;
 }
 
 /** The plugin ids that ship with Just Shipped, by the config list that names them. */
@@ -48,10 +50,10 @@ function pluginEntries(
     if (plugin === "exec") {
       const exec: Plain = {};
       for (const key of EXEC_KEYS) exec[key] = entry[key];
-      found.push({ path, key: `${list}:exec:${canonical(exec)}` });
+      found.push({ path, key: `${list}:exec:${canonical(exec)}`, value: exec });
     } else if (typeof plugin !== "string" || !firstParty.includes(plugin)) {
       // Any other name is loaded with import() from node_modules.
-      found.push({ path, key: `${list}:plugin:${canonical(plugin)}` });
+      found.push({ path, key: `${list}:plugin:${canonical(plugin)}`, value: plugin });
     }
   });
   return found;
@@ -95,7 +97,7 @@ export function codeSettings(doc: unknown, firstParty: FirstParty): CodeSetting[
     const value = at(doc, path);
     if (value === undefined || value === null) continue;
     const name = path.join(".");
-    found.push({ path: name, key: `${name}:${canonical(value)}` });
+    found.push({ path: name, key: `${name}:${canonical(value)}`, value });
   }
   const templates = at(doc, ["outputs", "social", "image_templates"]);
   if (Array.isArray(templates)) {
@@ -104,6 +106,7 @@ export function codeSettings(doc: unknown, firstParty: FirstParty): CodeSetting[
       found.push({
         path: `outputs.social.image_templates.${index}`,
         key: `template:${canonical(entry)}`,
+        value: entry,
       });
     });
   }
@@ -118,4 +121,16 @@ export function addedCodeSettings(
 ): CodeSetting[] {
   const held = new Set(codeSettings(current, firstParty).map((setting) => setting.key));
   return codeSettings(next, firstParty).filter((setting) => !held.has(setting.key));
+}
+
+/** Every string inside the code settings of a raw config document: the commands, programs and files they name. */
+export function codeStrings(doc: unknown, firstParty: FirstParty): string[] {
+  const found: string[] = [];
+  const walk = (value: unknown): void => {
+    if (typeof value === "string") found.push(value);
+    else if (Array.isArray(value)) value.forEach(walk);
+    else if (isPlain(value)) Object.values(value).forEach(walk);
+  };
+  for (const setting of codeSettings(doc, firstParty)) walk(setting.value);
+  return found;
 }

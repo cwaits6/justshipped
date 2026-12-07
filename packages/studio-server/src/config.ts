@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 import { readFile, writeFile } from "node:fs/promises";
-import { basename, resolve } from "node:path";
-import { loadConfig } from "@justshipped/core";
+import { basename, posix, resolve } from "node:path";
+import { loadConfig, voiceProfilePathProblem } from "@justshipped/core";
 import { Config } from "@justshipped/sdk";
 import { type Document, parseDocument } from "yaml";
 import { holdsSecret } from "./bundles";
-import { addedCodeSettings } from "./config-code";
+import { addedCodeSettings, codeStrings, type FirstParty } from "./config-code";
 import { HttpError } from "./errors";
 import type { Studio } from "./studio";
 
@@ -72,6 +72,39 @@ function mergePlain(base: Plain, patch: Plain): Plain {
   return merged;
 }
 
+function voiceProfileOf(doc: unknown): unknown {
+  if (!isPlain(doc) || !isPlain(doc.voice)) return undefined;
+  return doc.voice.profile;
+}
+
+/** A path as the repo sees it, to compare two spellings of the same file. */
+function normalized(path: string): string {
+  return posix.normalize(path.replaceAll("\\", "/")).toLowerCase();
+}
+
+/**
+ * Why the change's `voice.profile` may not be saved from the studio, or undefined when it is
+ * unchanged, removed, or a Markdown file the studio may write. The voice route writes to that
+ * path, so the studio never points it at the config file or at a file code is loaded from.
+ */
+function voiceProfileChangeProblem(
+  studio: Studio,
+  file: string,
+  current: unknown,
+  next: unknown,
+  firstParty: FirstParty,
+): string | undefined {
+  const profile = voiceProfileOf(next);
+  if (profile === undefined || profile === voiceProfileOf(current)) return undefined;
+  if (typeof profile !== "string") return "must be a path";
+  const problem = voiceProfilePathProblem(studio.cwd, profile, file);
+  if (problem !== undefined) return `is refused: ${problem}`;
+  const target = normalized(profile);
+  const named = codeStrings(next, firstParty).some((value) => normalized(value) === target);
+  if (named) return "is refused: a command or code setting names that file";
+  return undefined;
+}
+
 /**
  * Merges `patch` into the config file, checks the result against the config schema, and only
  * then writes it. YAML is edited through its document, so comments stay where they were.
@@ -126,10 +159,11 @@ export async function patchConfig(studio: Studio, patch: unknown): Promise<Confi
     );
   }
   // The config file is as trusted as the code beside it, so what runs stays a hand edit of it.
-  const added = addedCodeSettings(current, next, {
+  const firstParty: FirstParty = {
     sources: studio.sources.map((plugin) => plugin.id),
     targets: studio.targets.map((plugin) => plugin.id),
-  });
+  };
+  const added = addedCodeSettings(current, next, firstParty);
   if (added.length > 0) {
     const paths = [...new Set(added.map((setting) => setting.path))];
     throw new HttpError(
@@ -140,6 +174,11 @@ export async function patchConfig(studio: Studio, patch: unknown): Promise<Confi
         message: `${CODE_REFUSED} Edit ${basename(file)} by hand to change it.`,
       })),
     );
+  }
+  const profileProblem = voiceProfileChangeProblem(studio, file, current, next, firstParty);
+  if (profileProblem !== undefined) {
+    const message = `voice.profile ${profileProblem}. The studio only points it at a Markdown file (.md) in the repository, outside .git, that is not the config file and that no command or code setting names. Edit ${basename(file)} by hand to set it to anything else.`;
+    throw new HttpError(400, message, [{ path: "voice.profile", message }]);
   }
   await writeFile(file, output);
   // Loaded again so inferred values are filled in exactly as they are for `generate`.

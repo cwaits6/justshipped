@@ -20,7 +20,9 @@ export {
   VOICE_PROFILE_FILE,
   VoiceProfileError,
   voiceProfilePath,
+  voiceProfilePathProblem,
   voiceProfileProblem,
+  type WriteVoiceProfileOptions,
   writeVoiceProfile,
 } from "./profile";
 export { type ProposeVoiceInput, proposeVoiceProfile, type VoiceProposal } from "./propose";

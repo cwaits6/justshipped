@@ -59,7 +59,7 @@ How the text should sound. Only used when a model writes.
 - `banned_words` must not appear in any output. Text that uses one is sent back to the model to rewrite.
 - `glossary` maps a preferred term to the alternatives that must not be used: `check-in: [log, entry]` means "say check-in, never log or entry".
 - `examples` are paths, relative to the repository and inside it, to past notes you like. They are shown to the model as the style to match, up to a total length cap.
-- `profile` is the path, relative to the repository and inside it, of your voice profile. Default: `justshipped.voice.md` beside the config file. See below.
+- `profile` is the path, relative to the repository and inside it, of your voice profile: a Markdown file ending in `.md`, outside `.git`, and not the config file. Default: `justshipped.voice.md` beside the config file. See below.
 - `languages` adds checks for each language after the first, by language tag: `languages.fr.banned_words` and `languages.fr.glossary` apply to the French text beside `banned_words` and `glossary` above (a `glossary` term set for the language wins). See [Languages](outputs.md#languages).
 
 ### Learning your voice
@@ -76,7 +76,7 @@ justshipped voice learn --since 1.4.0    # learn only from bundles made since 1.
 
 An edit's "before" text is kept in `release.json` beside the edit (`overrides[].generated`). An edit saved in the studio records the text it replaced at once. An edit made in any other editor (or kept from an older version of Just Shipped) records it the next time `generate` runs, as what the tool writes for that file in that run; until then it is skipped.
 
-The profile is checked each time it is read and before it is saved: at most 4 KB, no links, nothing shaped like a credential, and a path inside the repository through no symlink. A profile that fails is not used, with a warning.
+The profile is checked each time it is read and before it is saved: at most 4 KB, no links, nothing shaped like a credential, and a path inside the repository through no symlink. A profile that fails is not used, with a warning. It is saved only to a `.md` file that is not the config file and not under `.git`.
 
 ## `brand`
 
