@@ -536,6 +536,24 @@ export async function generate(options: GenerateOptions): Promise<GenerateResult
   const docsTexts = Object.fromEntries(docsEdits.map((edit) => [edit.file, edit.text]));
   Object.assign(generated, docsTexts);
   const docsFiles = applyTextOverrides(dir, docsTexts, overrides);
+  // A person's edit to a docs page was made from the page as it was then, so it keeps that
+  // page's hash: publish leaves it out if the page has changed since. An edit with no earlier
+  // hash on record is dropped rather than sent as if made from the page as it is now.
+  const earlierBases = new Map(
+    (previous?.outputs.docs?.pages ?? []).map((page) => [page.file, page.base]),
+  );
+  for (const [i, edit] of [...docsEdits.entries()].reverse()) {
+    if (!docsFiles.kept.includes(edit.file)) continue;
+    const base = earlierBases.get(edit.file);
+    if (base !== undefined) {
+      edit.base = base;
+      continue;
+    }
+    docsEdits.splice(i, 1);
+    delete docsFiles.files[edit.file];
+    delete generated[edit.file];
+    docsFiles.kept.splice(docsFiles.kept.indexOf(edit.file), 1);
+  }
   Object.assign(files, docsFiles.files);
   kept.push(...docsFiles.kept);
 

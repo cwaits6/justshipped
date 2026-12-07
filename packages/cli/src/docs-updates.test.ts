@@ -339,6 +339,28 @@ describe("docs updates", () => {
     expect(sent).not.toContain("changelog");
   });
 
+  it("keeps a person's edit tied to the page it was made from", async () => {
+    const own = await fixture();
+    expect((await cli(own, ["generate"])).code).toBe(0);
+    const out = await bundleDir(own);
+    const read = async () =>
+      ReleaseBundle.parse(JSON.parse(await readFile(join(out, "release.json"), "utf8")));
+    const first = await read();
+    const base = first.outputs.docs?.pages[0]?.base;
+    expect(base).toMatch(/^[0-9a-f]{64}$/);
+    const edited = `${CHECK_INS_EDITED}\nEdited by hand.\n`;
+    await writeFile(join(out, "docs-updates/docs/guide/check-ins.md"), edited);
+    // The page changes in the repository; the model's diff still applies to it.
+    await writeFile(
+      join(own, "docs/guide/check-ins.md"),
+      CHECK_INS.replace("# Check-ins", "# Checking in"),
+    );
+    expect((await cli(own, ["generate"])).code).toBe(0);
+    const second = await read();
+    expect(await readFile(join(out, "docs-updates/docs/guide/check-ins.md"), "utf8")).toBe(edited);
+    expect(second.outputs.docs?.pages[0]?.base).toBe(base);
+  }, 60_000);
+
   it("makes no docs edit without AI", async () => {
     const plain = await fixture();
     const silent = fakeModel(() => {
