@@ -126,6 +126,21 @@ export async function learnedPathProblem(
     if (realFolder !== realRoot && !isInside(realRoot, realFolder)) {
       return "its folder leads outside the repo";
     }
+    // A linked folder may still lead into .git or the bundle folder.
+    if (
+      relative(realRoot, realFolder)
+        .split(sep)
+        .some((segment) => segment.toLowerCase() === ".git")
+    ) {
+      return "it may not be under .git";
+    }
+    const realBundles = await realpath(bundles).catch((error: unknown) => {
+      if (codeOf(error) === "ENOENT") return bundles;
+      throw error;
+    });
+    if (realFolder === realBundles || isInside(realBundles, realFolder)) {
+      return "it may not be in the bundle folder";
+    }
   } catch (error) {
     if (codeOf(error) !== "ENOENT") throw error;
     return "its folder does not exist";

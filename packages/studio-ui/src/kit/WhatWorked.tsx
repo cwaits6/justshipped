@@ -37,7 +37,8 @@ export function useLearned(refreshKey: unknown): Learned | undefined {
         if (current && loaded !== undefined) setLearned(loaded);
       })
       .catch(() => {
-        // What worked is extra: without it the kit shows no panel.
+        // What worked is extra: without it the kit shows no panel, not an older result.
+        if (current) setLearned(undefined);
       });
     return () => {
       current = false;

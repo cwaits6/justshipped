@@ -278,6 +278,8 @@ async function bundleFiles(root: string, keepInternal: boolean, prefix = ""): Pr
         OWN_TEMP_FILE.test(entry.name) ||
         REVIEWS_TEMP.test(entry.name);
       if (prefix === "" && (own || TEMP_FILE.test(entry.name))) continue;
+      // The learned file is never public, at any depth.
+      if (entry.name === LEARNED_JSON) continue;
       found.push(rel);
     }
   }

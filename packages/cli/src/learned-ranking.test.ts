@@ -4,7 +4,7 @@
 // the learned file, and `justshipped generate` with `outputs.learn_from_engagement` on moves the
 // reminders item up exactly one step and says why. Off, every prompt and release.json are byte
 // for byte as with no learned file at all.
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { LEARNED_FILE, parseLearned, writeBundle } from "@justshipped/core";
@@ -193,6 +193,28 @@ afterAll(async () => {
   await repo.cleanup();
 });
 
+/** Runs engagement on the earlier releases, which writes the learned file. */
+async function learn(fetch: typeof globalThis.fetch = posthog().fetch) {
+  await writeFile(join(repo.dir, "justshipped.config.yaml"), config(false));
+  const results = [];
+  for (const { version } of EARLIER) {
+    results.push(
+      await run(["engagement", `releases/${version}`], {
+        cwd: repo.dir,
+        now: () => NOW,
+        fetch,
+        getEnv: (name) => (name === "POSTHOG_PERSONAL_API_KEY" ? KEY : undefined),
+      }),
+    );
+  }
+  return results;
+}
+
+/** The learned file, written first when no earlier test has, so each test runs alone. */
+async function ensureLearned() {
+  if (!existsSync(join(repo.dir, LEARNED_FILE))) await learn();
+}
+
 async function generate(on: boolean) {
   await writeFile(join(repo.dir, "justshipped.config.yaml"), config(on));
   const model = fakeModel(respond);
@@ -216,15 +238,8 @@ async function generate(on: boolean) {
 
 describe("learned ranking from recorded PostHog adoption", () => {
   it("reads adoption with the one count query, values apart, and writes the learned file", async () => {
-    await writeFile(join(repo.dir, "justshipped.config.yaml"), config(false));
     const { fetch, sent } = posthog();
-    for (const { version } of EARLIER) {
-      const result = await run(["engagement", `releases/${version}`], {
-        cwd: repo.dir,
-        now: () => NOW,
-        fetch,
-        getEnv: (name) => (name === "POSTHOG_PERSONAL_API_KEY" ? KEY : undefined),
-      });
+    for (const result of await learn(fetch)) {
       expect(result.stderr).toBe("");
       expect(result.code).toBe(0);
       expect(result.stdout).toContain("Adoption: 1 area(s) counted (reminders)");
@@ -263,6 +278,7 @@ describe("learned ranking from recorded PostHog adoption", () => {
   });
 
   it("off: release.json and every prompt are byte for byte as with no learned file", async () => {
+    await ensureLearned();
     const withFile = await generate(false);
     const saved = await readFile(join(repo.dir, LEARNED_FILE), "utf8");
     await rm(join(repo.dir, LEARNED_FILE));
@@ -278,6 +294,7 @@ describe("learned ranking from recorded PostHog adoption", () => {
   });
 
   it("on: moves the reminders item up exactly one step, never more, and says why", async () => {
+    await ensureLearned();
     const off = await generate(false);
     const on = await generate(true);
     expect(on.stderr).toBe("");

@@ -32,7 +32,9 @@ function useRatio(release: LearnedRelease, areas: readonly string[]): number | u
   let before = 0;
   let after = 0;
   for (const id of new Set(areas)) {
-    const counted = release.adoption?.[id];
+    const adoption = release.adoption;
+    if (adoption === undefined || !Object.hasOwn(adoption, id)) continue;
+    const counted = adoption[id];
     if (counted === undefined) continue;
     before += counted.before.users;
     after += counted.after.users;
@@ -45,18 +47,31 @@ function perPost(release: LearnedRelease): number | undefined {
   return posts === undefined || posts.count === 0 ? undefined : posts.interactions / posts.count;
 }
 
-function signal(values: readonly number[]): LearnedSignal | undefined {
-  return values.length === 0
-    ? undefined
-    : { ratio: rounded(median(values)), releases: values.length };
+/** The median at full precision, which the thresholds are compared against. */
+interface Measured {
+  median: number;
+  releases: number;
 }
 
-function verdictOf(use: LearnedSignal | undefined, posts: LearnedSignal | undefined) {
-  const counts = (s: LearnedSignal | undefined): s is LearnedSignal =>
+function measure(values: readonly number[]): Measured | undefined {
+  return values.length === 0 ? undefined : { median: median(values), releases: values.length };
+}
+
+function shown(measured: Measured): LearnedSignal {
+  return { ratio: rounded(measured.median), releases: measured.releases };
+}
+
+function verdictOf(useMeasured: Measured | undefined, postsMeasured: Measured | undefined) {
+  const counts = (s: Measured | undefined): s is Measured =>
     s !== undefined && s.releases >= MIN_EVIDENCE;
-  const up = (counts(use) && use.ratio >= USE_UP) || (counts(posts) && posts.ratio >= POSTS_UP);
+  const up =
+    (counts(useMeasured) && useMeasured.median >= USE_UP) ||
+    (counts(postsMeasured) && postsMeasured.median >= POSTS_UP);
   const down =
-    (counts(use) && use.ratio <= USE_DOWN) || (counts(posts) && posts.ratio <= POSTS_DOWN);
+    (counts(useMeasured) && useMeasured.median <= USE_DOWN) ||
+    (counts(postsMeasured) && postsMeasured.median <= POSTS_DOWN);
+  const use = useMeasured === undefined ? undefined : shown(useMeasured);
+  const posts = postsMeasured === undefined ? undefined : shown(postsMeasured);
   const verdict: LearnedVerdict["verdict"] = up && !down ? "up" : down && !up ? "down" : "none";
   return {
     ...(use === undefined ? {} : { use }),
@@ -108,12 +123,12 @@ export function summarizeLearned(
   }
   const areas: LearnedFile["areas"] = {};
   for (const id of [...new Set([...areaUse.keys(), ...areaPosts.keys()])].sort()) {
-    areas[id] = verdictOf(signal(areaUse.get(id) ?? []), signal(areaPosts.get(id) ?? []));
+    areas[id] = verdictOf(measure(areaUse.get(id) ?? []), measure(areaPosts.get(id) ?? []));
   }
   const kinds: LearnedFile["kinds"] = {};
   for (const kind of ItemKind.options) {
     if (!kindUse.has(kind) && !kindPosts.has(kind)) continue;
-    kinds[kind] = verdictOf(signal(kindUse.get(kind) ?? []), signal(kindPosts.get(kind) ?? []));
+    kinds[kind] = verdictOf(measure(kindUse.get(kind) ?? []), measure(kindPosts.get(kind) ?? []));
   }
   return { areas, kinds };
 }

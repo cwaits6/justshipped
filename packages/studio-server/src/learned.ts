@@ -2,6 +2,7 @@
 // What worked: the learned file's verdicts per area and item kind, for the kit's panel. Numbers,
 // area ids, configured area names and item kinds only; the file stays on this machine.
 import { type LearnedFile, learnedPath, readLearned } from "@justshipped/core";
+import { holdsSecret } from "./bundles";
 import { configFile } from "./config";
 import type { Studio } from "./studio";
 
@@ -27,7 +28,8 @@ export async function learnedView(studio: Studio): Promise<LearnedView> {
   );
   const names: Record<string, string> = {};
   for (const [id, area] of Object.entries(config.app.areas)) {
-    if (area.name !== undefined) names[id] = area.name;
+    // A hand-edited name shaped like a secret is never sent to the browser.
+    if (area.name !== undefined && !holdsSecret(area.name)) names[id] = area.name;
   }
   return {
     path,

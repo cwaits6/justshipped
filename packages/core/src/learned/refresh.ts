@@ -192,9 +192,17 @@ export async function readAdoption(input: {
         days,
       };
     };
+    // Only events both windows answered are compared; a missing one is not zero use.
+    const answered = (counts: readonly EventCount[]) => new Set(counts.map((c) => c.event));
+    const [hadBefore, hadAfter] = [answered(before), answered(after)];
     const areas: Adoption = {};
     for (const [id, area] of measured) {
-      areas[id] = { before: sum(before, area.events), after: sum(after, area.events) };
+      const names = area.events.filter((name) => hadBefore.has(name) && hadAfter.has(name));
+      if (names.length === 0) continue;
+      areas[id] = { before: sum(before, names), after: sum(after, names) };
+    }
+    if (Object.keys(areas).length === 0) {
+      return { skipped: `"${source.plugin.id}" did not count the same events before and after` };
     }
     return { areas };
   } catch (error) {
@@ -299,11 +307,16 @@ async function rebuild(options: RefreshLearnedOptions, path: string): Promise<Le
     seen.add(other.version);
     const posts = postsOf(await readEngagement(dir).catch(() => undefined));
     // Adoption is read for the refreshed bundle only; the others keep what was read before.
-    const earlierAdoption = kept.get(other.version)?.adoption;
-    const areas = isOwn ? (adoption.areas ?? earlierAdoption) : earlierAdoption;
-    if (posts === undefined && areas === undefined) continue;
+    const keptRow = kept.get(other.version);
     const time = isOwn ? at : await releasedAt(dir, other);
     if (!Number.isFinite(time)) continue;
+    // Adoption read around another release time no longer describes this one.
+    const earlierAdoption =
+      keptRow !== undefined && keptRow.at === new Date(time).toISOString()
+        ? keptRow.adoption
+        : undefined;
+    const areas = isOwn ? (adoption.areas ?? earlierAdoption) : earlierAdoption;
+    if (posts === undefined && areas === undefined) continue;
     rows.push({
       version: other.version,
       at: new Date(time).toISOString(),

@@ -245,7 +245,7 @@ async function bundleFiles(
     // The team's own files never go on the branch, which may be public.
     if (isInternalPath(name)) continue;
     // How the posts did is never put on the branch, which may be public.
-    if (name === ENGAGEMENT_JSON || name === LEARNED_JSON) continue;
+    if (name === ENGAGEMENT_JSON || entry.name === LEARNED_JSON) continue;
     // Nor are the team's comments, unless the config shares them there.
     if (!reviews && (name === REVIEWS_JSON || name.startsWith(`${REVIEWS_JSON}.`))) continue;
     if (entry.isDirectory()) {
