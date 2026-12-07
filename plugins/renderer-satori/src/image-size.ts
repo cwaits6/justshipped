@@ -30,16 +30,15 @@ export function aspectOf(bytes: Uint8Array, type: string): number | undefined {
 function svgSize(text: string): ImageSize | undefined {
   const tag = /<svg\b[^>]*>/i.exec(text)?.[0];
   if (tag === undefined) return undefined;
-  const attr = (name: string) =>
-    new RegExp(`\\s${name}\\s*=\\s*["']([^"']{1,200})["']`, "i").exec(tag)?.[1];
+  const attr = (pattern: RegExp) => pattern.exec(tag)?.[1];
   // An explicit width and height is the size the image is drawn at, so it wins over the viewBox.
   // Only plain numbers or pixels: a percentage says nothing about the shape.
   const length = (value: string | undefined) =>
     value !== undefined && /^\s*[\d.]+\s*(px)?\s*$/.test(value) ? Number.parseFloat(value) : NaN;
-  const width = length(attr("width"));
-  const height = length(attr("height"));
+  const width = length(attr(/\swidth\s*=\s*["']([^"']{1,200})["']/i));
+  const height = length(attr(/\sheight\s*=\s*["']([^"']{1,200})["']/i));
   if (!Number.isNaN(width) && !Number.isNaN(height)) return { width, height };
-  const box = attr("viewBox")
+  const box = attr(/\sviewBox\s*=\s*["']([^"']{1,200})["']/i)
     ?.trim()
     .split(/[\s,]+/)
     .map(Number);
