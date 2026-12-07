@@ -228,20 +228,33 @@ function slotsFor(input: PlanClipsInput): Slot[] {
   slots.push(outro);
   const items = slots.filter((slot) => slot.kind === "item");
   for (const [index, slot] of items.entries()) slot.index = index;
-  const length = lengthOf(slots.map((slot) => slot.durationMs));
-  if (length < MIN_CLIP_MS) {
-    // Held longer, evenly, to exactly the minimum: what rounding leaves goes to the title.
-    const fades = FADE_MS * (slots.length - 1);
-    const factor = (MIN_CLIP_MS + fades) / (length + fades);
-    for (const slot of slots) {
-      slot.durationMs = Math.floor(slot.durationMs * factor);
-      // A recording is held on its last picture, and never past what the video plugin shows.
-      if (slot.kind === "demo") slot.durationMs = Math.min(slot.durationMs, MAX_RECORDING_MS);
-    }
-    const short = MIN_CLIP_MS - lengthOf(slots.map((slot) => slot.durationMs));
-    if (slots[0] !== undefined) slots[0].durationMs += short;
+  return holdToMinimum(slots, (slot) => slot.kind === "demo");
+}
+
+/**
+ * Holds a clip shorter than 15 seconds longer, evenly, to exactly the minimum: what rounding
+ * leaves goes to the first frame. A recording (`isRecording`) is held on its last picture, and
+ * never past what the video plugin shows. A clip already long enough is left as it is. Changes
+ * the frames' `durationMs` in place and returns them.
+ *
+ * Shared by planning a clip and by taking a frame out of a planned one, so both time a short
+ * clip the same way.
+ */
+export function holdToMinimum<T extends { durationMs: number }>(
+  frames: T[],
+  isRecording: (frame: T) => boolean,
+): T[] {
+  const length = lengthOf(frames.map((frame) => frame.durationMs));
+  if (frames.length === 0 || length >= MIN_CLIP_MS) return frames;
+  const fades = FADE_MS * (frames.length - 1);
+  const factor = (MIN_CLIP_MS + fades) / (length + fades);
+  for (const frame of frames) {
+    frame.durationMs = Math.floor(frame.durationMs * factor);
+    if (isRecording(frame)) frame.durationMs = Math.min(frame.durationMs, MAX_RECORDING_MS);
   }
-  return slots;
+  const short = MIN_CLIP_MS - lengthOf(frames.map((frame) => frame.durationMs));
+  if (frames[0] !== undefined) frames[0].durationMs += short;
+  return frames;
 }
 
 /** A recorded demo's slot, shown for its length within what the video plugin allows. */

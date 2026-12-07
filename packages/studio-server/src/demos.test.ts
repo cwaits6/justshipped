@@ -2,7 +2,13 @@
 import { existsSync } from "node:fs";
 import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { type GenerateOptions, generate, loadConfig } from "@justshipped/core";
+import {
+  type GenerateOptions,
+  generate,
+  loadConfig,
+  MIN_CLIP_MS,
+  parseClipSidecar,
+} from "@justshipped/core";
 import { buildFixtureRepo, type FixtureRepo } from "@justshipped/core/testing";
 import {
   type DemoJob,
@@ -17,6 +23,9 @@ import { z } from "zod";
 import { json, noNetwork, testApp } from "./test-helpers";
 
 let repo: FixtureRepo | undefined;
+/** A clip's length with its 500 ms crossfades. */
+const lengthOf = (frames: readonly { durationMs: number }[]) =>
+  frames.reduce((sum, frame) => sum + frame.durationMs, 0) - 500 * (frames.length - 1);
 afterEach(() => repo?.cleanup());
 
 const WEBM = new Uint8Array([0x1a, 0x45, 0xdf, 0xa3, 0x42, 0x86, 0x81, 0x01]);
@@ -151,6 +160,7 @@ describe("dropping a recorded demo", () => {
     // A made clip whose sidecar cannot be read may show the recording: nothing is dropped.
     const square = join(first.dir, "video/release-square.json");
     const sidecarText = await readFile(square, "utf8");
+    const verticalText = await readFile(join(first.dir, "video/release-vertical.json"), "utf8");
     await writeFile(square, "not a sidecar");
     const unchecked = await app.request(
       `${base}/demos/${encodeURIComponent(demo.itemId)}/drop`,
@@ -180,6 +190,11 @@ describe("dropping a recorded demo", () => {
     for (const shape of ["vertical", "square"]) {
       const sidecar = await readFile(join(first.dir, `video/release-${shape}.json`), "utf8");
       expect(sidecar).not.toContain(demo.path);
+      // The frames left would run shorter than the minimum as planned: they are held to it.
+      const before = parseClipSidecar(shape === "square" ? sidecarText : verticalText);
+      const left = (before?.frames ?? []).filter((frame) => frame.video !== demo.path);
+      expect(lengthOf(left)).toBeLessThan(MIN_CLIP_MS);
+      expect(lengthOf(parseClipSidecar(sidecar)?.frames ?? [])).toBe(MIN_CLIP_MS);
     }
     // Made again without it.
     expect(fakes.composed).toHaveLength(2);

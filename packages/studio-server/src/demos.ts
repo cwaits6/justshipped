@@ -4,6 +4,7 @@
 import { readFile, rm } from "node:fs/promises";
 import {
   DEMO_PATH,
+  holdToMinimum,
   listedClips,
   makeClips,
   parseClipSidecar,
@@ -18,7 +19,8 @@ const FRAME = /^video\/frames\/(?:vertical|square)-\d{2}\.png$/;
 
 /**
  * Drops the recorded demo of `itemId`: records a `drop-demo` override, takes the recording out
- * of each clip's sidecar (written as generated text, as the next run would write it), deletes
+ * of each clip's sidecar (written as generated text, as the next run would write it, a clip
+ * left shorter than the minimum held to it), deletes
  * the WebM and its caption frames, and makes the clips again when a video plugin is available.
  * Without one, each clip's MP4 stays deleted as stale and stays listed for `render` to make.
  * Returns the clips made again.
@@ -55,8 +57,14 @@ export async function dropDemo(
         `The clip ${clip.path} has no readable ${clip.sidecar}, so it cannot be checked for the recording. Fix the sidecar or make the release again, then drop the recording.`,
       );
     }
-    const frames = sidecar.frames.filter((frame) => frame.video !== demo.path);
-    if (frames.length === sidecar.frames.length) continue;
+    const kept = sidecar.frames.filter((frame) => frame.video !== demo.path);
+    if (kept.length === sidecar.frames.length) continue;
+    // Timed again as `generate` would plan the clip without it: one left shorter than the
+    // minimum has its frames held longer.
+    const frames = holdToMinimum(
+      kept.map((frame) => ({ ...frame })),
+      (frame) => frame.video !== undefined,
+    );
     for (const frame of sidecar.frames) {
       if (frame.video === demo.path && FRAME.test(frame.image)) {
         gone.add(frame.image);

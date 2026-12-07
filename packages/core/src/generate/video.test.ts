@@ -16,7 +16,15 @@ import {
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { z } from "zod";
 import { readBundle, writeBundle } from "../bundle";
-import { drawFrames, frameSummary, makeClips, parseClipSidecar, planClips } from "./video";
+import {
+  drawFrames,
+  frameSummary,
+  holdToMinimum,
+  MIN_CLIP_MS,
+  makeClips,
+  parseClipSidecar,
+  planClips,
+} from "./video";
 import { renderBundle } from "./visuals";
 
 const ctx: Ctx = {
@@ -568,5 +576,35 @@ describe("frameSummary", () => {
   it("keeps a long summary with no sentence end whole, for the frame to size", () => {
     const text = "Pebble remembers every habit you ever tracked ".repeat(6).trim();
     expect(frameSummary(text)).toBe(text);
+  });
+});
+
+describe("holdToMinimum", () => {
+  /** A clip's length with its 500 ms crossfades. */
+  const lengthOf = (frames: { durationMs: number }[]) =>
+    frames.reduce((sum, frame) => sum + frame.durationMs, 0) - 500 * (frames.length - 1);
+
+  it("holds a short clip evenly to exactly the minimum, the remainder on the first frame", () => {
+    const frames = [{ durationMs: 3000 }, { durationMs: 4500 }, { durationMs: 3000 }];
+    holdToMinimum(frames, () => false);
+    expect(lengthOf(frames)).toBe(MIN_CLIP_MS);
+    expect(frames.map((frame) => frame.durationMs)).toEqual([4572, 6857, 4571]);
+  });
+
+  it("never holds a recording past what the video plugin shows", () => {
+    // Many crossfades stretch the hold past the 20 s a recording may run.
+    const frames = [
+      ...Array.from({ length: 11 }, () => ({ durationMs: 0, video: false })),
+      { durationMs: 14_000, video: true },
+    ];
+    holdToMinimum(frames, (frame) => frame.video);
+    expect(frames.at(-1)?.durationMs).toBe(20_000);
+    expect(lengthOf(frames)).toBe(MIN_CLIP_MS);
+  });
+
+  it("leaves a clip already long enough as it is", () => {
+    const frames = [{ durationMs: 9000 }, { durationMs: 9000 }];
+    holdToMinimum(frames, () => false);
+    expect(frames.map((frame) => frame.durationMs)).toEqual([9000, 9000]);
   });
 });
