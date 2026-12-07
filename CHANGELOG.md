@@ -1,5 +1,23 @@
 # Changelog
 
+## [0.2.1](https://github.com/cwaits6/justshipped/compare/0.2.0...0.2.1) (2026-12-07)
+
+
+### Bug Fixes
+
+* **action:** verify the executable against checksums pinned with the action ([#185](https://github.com/cwaits6/justshipped/issues/185)) ([18437c9](https://github.com/cwaits6/justshipped/commit/18437c9e8f510c6bf2dce2e98f4c16b334889e35))
+* **core:** apply the approval gate by plugin, not target id, and to roundup overrides ([#183](https://github.com/cwaits6/justshipped/issues/183)) ([e6e46e2](https://github.com/cwaits6/justshipped/commit/e6e46e29db33de57bc6de74bac8f98c1c06b9ecc))
+* **core:** linear trailing trims and mention-safe chat copy ([#187](https://github.com/cwaits6/justshipped/issues/187)) ([e8033f0](https://github.com/cwaits6/justshipped/commit/e8033f0f8df5eb6125c4c37fb52e971ea77424cb))
+* **model-agent-cli:** refuse a claude-code result that used tools ([#188](https://github.com/cwaits6/justshipped/issues/188)) ([2a1431f](https://github.com/cwaits6/justshipped/commit/2a1431ff53b9f6a8d8ccf4ac0863efd48a1ab355))
+* **renderer-satori:** fit clip text to the frame instead of cutting it off ([#195](https://github.com/cwaits6/justshipped/issues/195)) ([f593b57](https://github.com/cwaits6/justshipped/commit/f593b57c0b5308d6515be072491f69174efe08e2))
+* **studio-server:** keep the voice profile to a Markdown file ([#192](https://github.com/cwaits6/justshipped/issues/192)) ([f4fc6b3](https://github.com/cwaits6/justshipped/commit/f4fc6b3872624923dd37e82ba257386357c32ac2))
+* **studio-server:** refuse config changes that add or change commands ([#191](https://github.com/cwaits6/justshipped/issues/191)) ([ab91507](https://github.com/cwaits6/justshipped/commit/ab9150751bd9ecd0726679aa7b9949924d6b55ca))
+* **studio:** require a session token for the studio API ([#184](https://github.com/cwaits6/justshipped/issues/184)) ([03fedc7](https://github.com/cwaits6/justshipped/commit/03fedc724816054eaae78c0684534d786c1100c3))
+* **target-pull-request:** leave hidden changes out of the body and only reuse its own branch ([#186](https://github.com/cwaits6/justshipped/issues/186)) ([6cbd647](https://github.com/cwaits6/justshipped/commit/6cbd647308c3ba1e0d5ba8abe2c51ecf9008179d))
+* **target-pull-request:** reuse a branch only at the commit it recorded ([#194](https://github.com/cwaits6/justshipped/issues/194)) ([c928fa4](https://github.com/cwaits6/justshipped/commit/c928fa45179055ba8151bd443ba6a791a89a68bc))
+* **targets:** refuse dangling links, keep scheduled posts, neutralize shortcodes ([#189](https://github.com/cwaits6/justshipped/issues/189)) ([0f445fa](https://github.com/cwaits6/justshipped/commit/0f445fa56dfda7fa23ad3b0abe204f8bf10f4609))
+* tighten the tool-use check, WordPress titles and roundup override paths ([#193](https://github.com/cwaits6/justshipped/issues/193)) ([bee5325](https://github.com/cwaits6/justshipped/commit/bee53254ca90904c241511bc3b322cb76f5d9386))
+
 ## [0.2.0](https://github.com/cwaits6/justshipped/compare/0.1.0...0.2.0) (2026-12-05)
 
 
