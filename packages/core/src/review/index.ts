@@ -6,6 +6,7 @@ export {
   type ReviewGate,
   releaseWithout,
   reviewGate,
+  roundupWithout,
 } from "./gate";
 export {
   type AddCommentOptions,
