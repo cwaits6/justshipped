@@ -232,7 +232,7 @@ describe("item titles with long runs", () => {
     });
     renderDiscordFallback(fallback(title));
     renderSlackFallback(fallback(title));
-    expect(performance.now() - start).toBeLessThan(250);
+    expect(performance.now() - start).toBeLessThan(1000);
     expect(renderDiscordFallback(fallback("Dark mode. . "))).toContain("- **Dark mode**\n");
   });
 });

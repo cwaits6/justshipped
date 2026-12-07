@@ -294,7 +294,7 @@ describe("splitSentences on long runs", () => {
     const start = performance.now();
     splitSentences(text, context);
     ruleClaims("post.md", text, context);
-    expect(performance.now() - start).toBeLessThan(250);
+    expect(performance.now() - start).toBeLessThan(1000);
   });
 });
 

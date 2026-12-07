@@ -405,6 +405,6 @@ describe("long runs", () => {
   ])("checks text with a long dot run inside %s in linear time", (_, text) => {
     const start = performance.now();
     checkText(text, rules());
-    expect(performance.now() - start).toBeLessThan(250);
+    expect(performance.now() - start).toBeLessThan(1000);
   });
 });

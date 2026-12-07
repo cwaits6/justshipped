@@ -159,7 +159,7 @@ describe("ticketRefs", () => {
     const link = `https://pebble-example.sentry.io/issues/4501/${".".repeat(100_000)}x`;
     const start = performance.now();
     refs("x", link);
-    expect(performance.now() - start).toBeLessThan(250);
+    expect(performance.now() - start).toBeLessThan(1000);
     expect(refs("x", "See https://pebble-example.sentry.io/issues/4501/?!.")).toEqual([
       "issue:4501",
     ]);

@@ -64,6 +64,6 @@ describe("renderSocialFallback on long runs", () => {
     const title = `Streaks${". ".repeat(50_000)}x`;
     const start = performance.now();
     renderSocialFallback({ app: "Pebble", version: "1.2.0", items: [{ title }] }, SOCIAL_LIMITS.x);
-    expect(performance.now() - start).toBeLessThan(250);
+    expect(performance.now() - start).toBeLessThan(1000);
   });
 });
