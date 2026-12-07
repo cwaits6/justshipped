@@ -92,10 +92,22 @@ function frameFilter(req: VideoRequest, index: number): string {
     "setsar=1",
   ];
   if (frame.motion === "zoom") {
-    // One output frame per input frame (`d=1`), zooming in evenly over the frame's length.
+    // Zooms in evenly over the frame's length: each frame shows a rectangle of the picture that
+    // shrinks toward its centre, stretched to the whole clip. `perspective` samples between
+    // pixels, so the picture moves by fractions of a pixel. (`zoompan` crops on whole pixels,
+    // which makes a slow zoom shake back and forth.)
     const count = Math.max(1, Math.round((frame.durationMs / 1000) * fps));
+    const zoom = `(1+${ZOOM_TO}*in/${count})`;
+    const near = (side: string) => `${side}*(1-1/${zoom})/2`;
+    const far = (side: string) => `${side}*(1+1/${zoom})/2`;
     parts.push(
-      `zoompan=z='1+${ZOOM_TO}*on/${count}':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d=1:s=${w}x${h}:fps=${fps}`,
+      [
+        `perspective=x0='${near("W")}':y0='${near("H")}'`,
+        `x1='${far("W")}':y1='${near("H")}'`,
+        `x2='${near("W")}':y2='${far("H")}'`,
+        `x3='${far("W")}':y3='${far("H")}'`,
+        "interpolation=cubic:eval=frame",
+      ].join(":"),
     );
   }
   parts.push(`fps=${fps}`, "format=yuv420p");

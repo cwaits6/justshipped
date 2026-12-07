@@ -33,13 +33,26 @@ function chunk(type: string, data: Uint8Array): Buffer {
 
 /** A solid-color RGB PNG. */
 function solidPng(width: number, height: number, rgb: [number, number, number]): Uint8Array {
+  return png(width, height, () => rgb);
+}
+
+/** An RGB PNG with each pixel's color from `color`. */
+function png(
+  width: number,
+  height: number,
+  color: (x: number, y: number) => [number, number, number],
+): Uint8Array {
   const header = Buffer.alloc(13);
   header.writeUInt32BE(width, 0);
   header.writeUInt32BE(height, 4);
   header.set([8, 2, 0, 0, 0], 8);
-  const row = Buffer.alloc(1 + width * 3);
-  for (let x = 0; x < width; x++) row.set(rgb, 1 + x * 3);
-  const raw = Buffer.concat(Array.from({ length: height }, () => row));
+  const raw = Buffer.concat(
+    Array.from({ length: height }, (_, y) => {
+      const row = Buffer.alloc(1 + width * 3);
+      for (let x = 0; x < width; x++) row.set(color(x, y), 1 + x * 3);
+      return row;
+    }),
+  );
   return new Uint8Array(
     Buffer.concat([
       Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
@@ -104,6 +117,50 @@ test("makes a small vertical clip with crossfades and a slow zoom", async () => 
     expect(info.streams[0]).toMatchObject({ width: 108, height: 192, codec_name: "h264" });
     expect(Number(info.format.duration)).toBeGreaterThan(1.5);
     expect(Number(info.format.duration)).toBeLessThan(2.5);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test("zooms smoothly: the picture never moves back between frames", async () => {
+  // A dark bar left of centre on a light frame: as the frame zooms in, the bar only moves left.
+  const [width, height, fps] = [360, 640, 30];
+  const bar = png(width, height, (x) => (x >= 60 && x < 120 ? [20, 20, 20] : [240, 240, 240]));
+  const result = await ffmpegVideo.compose(
+    ctx,
+    { width, height, fps, frames: [{ png: bar, durationMs: 3000, motion: "zoom" }] },
+    { timeout_ms: 60_000 },
+  );
+  const dir = await mkdtemp(join(tmpdir(), "clip-e2e-"));
+  try {
+    const file = join(dir, "clip.mp4");
+    await writeFile(file, result.mp4);
+    const gray = execFileSync(
+      "ffmpeg",
+      ["-v", "error", "-i", file, "-f", "rawvideo", "-pix_fmt", "gray", "-"],
+      { maxBuffer: 64 * 1024 * 1024 },
+    );
+    const frames = Math.floor(gray.length / (width * height));
+    expect(frames).toBeGreaterThan(80);
+    // The bar's centre in each frame: its darkness-weighted mean x, between pixels.
+    const centres: number[] = [];
+    for (let f = 0; f < frames; f++) {
+      let sum = 0;
+      let weight = 0;
+      for (let y = 0; y < height; y++) {
+        for (let x = 0; x < width / 2; x++) {
+          const dark = Math.max(0, 200 - (gray[f * width * height + y * width + x] ?? 255));
+          sum += dark * x;
+          weight += dark;
+        }
+      }
+      centres.push(sum / weight);
+    }
+    const steps = centres.slice(1).map((centre, i) => centre - (centres[i] ?? centre));
+    // It moves left overall, and no step moves it back right: a whole-pixel crop would jump
+    // back and forth by about half a pixel.
+    expect((centres.at(-1) ?? 0) - (centres[0] ?? 0)).toBeLessThan(-1);
+    expect(Math.max(...steps)).toBeLessThan(0.1);
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
