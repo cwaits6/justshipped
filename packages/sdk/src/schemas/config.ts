@@ -98,7 +98,23 @@ export const ModelConfig = z.object({
   write_model: z.string().optional(),
   api_key_env: EnvVarName.optional(),
   base_url: z.url().nullable().optional(),
+  /**
+   * Send the changed lines of each change to the classify and group stages. Off by default:
+   * sending code to a model provider is an explicit opt-in.
+   */
   send_diffs: z.boolean().default(false),
+  /** Size caps on what `send_diffs` sends, in bytes of diff text. Each cut is made at a hunk boundary. */
+  diff_limits: z.prefault(
+    z.object({
+      /** For one file of one change. */
+      per_file: z.number().int().positive().default(4000),
+      /** For one change, all its files together. */
+      per_change: z.number().int().positive().default(12000),
+      /** For the whole run, all changes together. */
+      per_run: z.number().int().positive().default(100000),
+    }),
+    {},
+  ),
   exclude_paths: z.array(z.string()).default([".env*", "**/secrets/**"]),
   /** Per-run token cap. Over the cap, remaining work falls back to rules. */
   max_tokens: z.number().int().positive().optional(),

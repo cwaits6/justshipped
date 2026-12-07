@@ -310,6 +310,27 @@
           },
           "folded": {
             "type": "boolean"
+          },
+          "diff": {
+            "type": "object",
+            "properties": {
+              "sent": {
+                "type": "boolean"
+              },
+              "bytes": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "cut": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "sent",
+              "bytes",
+              "cut"
+            ]
           }
         },
         "required": [

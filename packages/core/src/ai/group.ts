@@ -11,7 +11,14 @@ import {
   itemTitle,
 } from "../generate/group";
 import { callModel } from "./call";
-import { type AiStageOptions, excludedPathMatcher, isModelFailure, promptChange } from "./classify";
+import {
+  type AiStageOptions,
+  DIFF_NOTICE,
+  excludedPathMatcher,
+  isModelFailure,
+  promptChange,
+} from "./classify";
+import { carrying } from "./diffs";
 import { dataBlock, UNTRUSTED_NOTICE } from "./prompt";
 
 export interface AiGrouped extends Grouped {
@@ -44,8 +51,9 @@ const SYSTEM_LINES = [
 /**
  * The system prompt. With configured flows (trusted config, written by the owner), it lists
  * their ids and descriptions so the model may name the one that shows a group, or none.
+ * With `model.send_diffs`, it also says what a diff is.
  */
-function systemFor(config: Config): string {
+function systemFor(config: Config, withDiffs: boolean): string {
   const flows = config.outputs.demos.flows;
   const lines = [...SYSTEM_LINES];
   if (flows.length > 0) {
@@ -57,6 +65,7 @@ function systemFor(config: Config): string {
       ),
     );
   }
+  if (withDiffs) lines.push(DIFF_NOTICE);
   lines.push(UNTRUSTED_NOTICE);
   return lines.join("\n");
 }
@@ -69,7 +78,7 @@ function systemFor(config: Config): string {
  */
 export async function groupWithAi(
   changes: readonly Change[],
-  { session, model, config }: AiStageOptions,
+  { session, model, config, diffs }: AiStageOptions,
 ): Promise<AiGrouped> {
   const listed = changes.filter((change) => isListed(change) && !isTicketChange(change));
   if (listed.length < 2) return { ...groupWithoutAi(changes), warnings: [] };
@@ -78,20 +87,22 @@ export async function groupWithAi(
   const flowIds = new Set(config.outputs.demos.flows.map((flow) => flow.id));
   let groups: GroupDraft[];
   try {
-    const reply = await callModel<{ groups: GroupDraft[] }>(session, {
-      stage: "group",
-      model,
-      system: systemFor(config),
-      prompt: `Group the changes in the data block.\n${dataBlock(
-        "changes",
-        listed.map((change) => ({
-          ...promptChange(change, excluded),
-          kind: change.classification.kind,
-          importance: change.classification.importance,
-        })),
-      )}`,
-      schema: flowIds.size > 0 ? GroupReplyWithDemo : GroupReply,
-    });
+    const reply = await carrying(diffs, listed, () =>
+      callModel<{ groups: GroupDraft[] }>(session, {
+        stage: "group",
+        model,
+        system: systemFor(config, diffs !== undefined),
+        prompt: `Group the changes in the data block.\n${dataBlock(
+          "changes",
+          listed.map((change) => ({
+            ...promptChange(change, excluded, diffs),
+            kind: change.classification.kind,
+            importance: change.classification.importance,
+          })),
+        )}`,
+        schema: flowIds.size > 0 ? GroupReplyWithDemo : GroupReply,
+      }),
+    );
     groups = reply.object?.groups ?? [];
   } catch (error) {
     if (!isModelFailure(error)) throw error;
