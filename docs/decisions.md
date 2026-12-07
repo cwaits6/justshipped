@@ -24,7 +24,7 @@ Settled design decisions. Change one only on purpose, and record the change here
 - Product Hunt, Hacker News and Reddit launch copy, to paste by hand (no target; see "Launch copy" under Engineering)
 - Contributor credits, toggled per output (on for the Release body, off for changelog and social by default). A commit that belongs to a pull or merge request is credited through that request, so a person is not thanked twice under their git name and their forge login
 - Branded images from templates; optional screenshots
-- Languages: every output in each language `outputs.languages` lists (see "Languages" under Engineering).
+- Languages: every output in each language `outputs.languages` lists (see "Languages" under Engineering), except launch copy, the support memo and developer notes, which are written in the first language only.
 - Versions for each audience: a support memo (`internal/support.md`, never public) and developer notes (`developer.md`), each off by default (see "Versions for each audience" under Engineering).
 
 ## Launch kit (agreed 2026-12-03; being built)
