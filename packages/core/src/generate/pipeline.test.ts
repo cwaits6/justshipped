@@ -7,6 +7,7 @@ import { z } from "zod";
 import { ConfigError } from "../config";
 import { createGitRunner, type GitRunner } from "../flow";
 import type { ResolvedRange } from "../range";
+import { fakeModel } from "../testing/fake-model";
 import { buildFixtureRepo, type FixtureRepo } from "../testing/fixture-repo";
 import { SourceError } from "./errors";
 import { collect, type GenerateOptions, generate } from "./pipeline";
@@ -821,5 +822,130 @@ describe("generate with feature usage", () => {
     const { bundle } = await run({ sources, rules: { features } });
     expect(queries).toHaveLength(1);
     expect(bundle.items.every((item) => item.usage === undefined)).toBe(true);
+  });
+});
+
+describe("generate with app areas", () => {
+  const NOW = new Date("2026-05-04T12:00:00.000Z");
+  let repo: FixtureRepo;
+  const commit = (id: string, title: string, rest: object = {}) => ({
+    id,
+    source: "git",
+    title,
+    // Labeled public, so the rules decide and only grouping asks the model.
+    labels: ["release:public"],
+    paths: [],
+    breaking: false,
+    type: "feat",
+    linked: [],
+    hints: { prNumbers: [], ticketRefs: [] },
+    ...rest,
+  });
+  const gitSource = defineSourcePlugin({
+    id: "git",
+    kind: "source",
+    version: "0.0.0",
+    settings: z.object({ paths: z.array(z.string()).default([]) }),
+    async collect() {
+      return [
+        commit("commit:a1", "feat: streak levels", { paths: ["app/streaks/levels.ts"] }),
+        commit("commit:b2", "feat: share a habit with a friend", {
+          // The body names an area; only paths and labels (and the model) can set one.
+          body: "Touches app/streaks/ and billing.",
+          paths: ["app/share/link.ts"],
+        }),
+      ];
+    },
+  });
+  const areas = {
+    streaks: { name: "Streaks", paths: ["app/streaks/**"] },
+    reminders: { name: "Reminders", paths: ["app/reminders"] },
+    billing: { labels: ["area:billing"] },
+  };
+
+  beforeAll(async () => {
+    repo = await buildFixtureRepo("squash-merge");
+  });
+  afterAll(async () => {
+    await repo.cleanup();
+  });
+
+  async function run(model?: ReturnType<typeof fakeModel>) {
+    const path = join(repo.dir, "justshipped.areas.json");
+    writeFileSync(
+      path,
+      JSON.stringify({
+        app: { name: "Pebble", areas },
+        sources: [{ plugin: "git" }],
+        outputs: { images: { enabled: false }, feed: { json: true } },
+      }),
+    );
+    const result = await generate({
+      cwd: repo.dir,
+      version: model === undefined ? "1.1.0" : "1.2.0",
+      configPath: path,
+      sources: [gitSource],
+      models: {
+        plugins: model === undefined ? [] : [{ ...model, id: "ai-sdk" }],
+        defaults: { anthropic: { classify: "c", write: "w" } },
+      },
+      noAi: model === undefined,
+      now: () => NOW,
+      generatorVersion: "0.0.0",
+      dryRun: false,
+      fresh: true,
+      fetch: () => Promise.reject(new Error("no network in tests")),
+      env: (name) =>
+        model !== undefined && name === "ANTHROPIC_API_KEY" ? "placeholder" : undefined,
+      warn() {},
+    });
+    const feed = JSON.parse(readFileSync(join(result.dir, "whats-new.json"), "utf8"));
+    return { bundle: result.bundle, feed };
+  }
+
+  it("gives an item touching app/streaks/** the streaks area, without a model", async () => {
+    const { bundle, feed } = await run();
+    const byTitle = Object.fromEntries(bundle.items.map((item) => [item.title, item.areas]));
+    expect(byTitle).toEqual({
+      "Streak levels": ["streaks"],
+      "Share a habit with a friend": undefined,
+    });
+    expect(feed.schemaVersion).toBe(2);
+    const items = feed.entries[0].items;
+    expect(items.find((i: { title: string }) => i.title === "Streak levels")?.areas).toEqual([
+      "streaks",
+    ]);
+    expect("areas" in items.find((i: { title: string }) => i.title !== "Streak levels")).toBe(
+      false,
+    );
+  });
+
+  it("with a model, keeps the rules' areas and adds only listed ones the model names", async () => {
+    const model = fakeModel((req) => {
+      if (!req.system.startsWith("You group the public changes")) throw new Error("not asked");
+      return {
+        object: {
+          groups: [
+            { changeIds: ["commit:a1"], kind: "new", importance: 3, areas: [] },
+            {
+              changeIds: ["commit:b2"],
+              kind: "new",
+              importance: 3,
+              areas: ["reminders", "admin-tools"],
+            },
+          ],
+        },
+      };
+    });
+    const { bundle, feed } = await run(model);
+    expect(model.calls.some((call) => call.prompt.includes('<data name="areas">'))).toBe(true);
+    const byTitle = Object.fromEntries(bundle.items.map((item) => [item.title, item.areas]));
+    expect(byTitle).toEqual({
+      "Streak levels": ["streaks"],
+      "Share a habit with a friend": ["reminders"],
+    });
+    expect(feed.entries[0].items.map((i: { areas?: string[] }) => i.areas)).toEqual(
+      bundle.items.map((item) => item.areas),
+    );
   });
 });

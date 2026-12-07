@@ -31,12 +31,22 @@ Who the notes are about and who reads them.
 | `app.site` | string | | a URL |
 | `app.audience` | string | | |
 | `app.audiences` | list of string | `["public","internal"]` | not empty; at least 1 |
+| `app.areas` | map of string to object | `{}` | |
 <!-- generated:app:end -->
 
 - `name` appears in headings, feed titles and image fields. Inferred from the repository when unset.
 - `site` is the link used in feeds and `whats-new.json`.
 - `audience` is one or two sentences describing the readers. It goes to the writing model as part of the voice.
 - `audiences` are the groups a change can be sorted into. Only `public` changes reach the notes; add your own (for example `admins`) to sort changes further in the studio.
+- `areas` names the parts of your app, by a short id of lowercase letters, digits, `-` and `_` (at most 40). Each area has optional `paths` (globs; a folder also matches what is inside it), `labels`, and a `name` people read. An item touches an area when one of its changes changes a matching path or carries one of its labels; with a model, grouping may add an area too, but only one listed here. Each item records its areas in `release.json` (`items[].areas`) and `whats-new.json`, so the [What's new widget](site.md#show-each-person-their-news) can show each person the news about what they use.
+
+```yaml
+app:
+  areas:
+    streaks: { name: Streaks, paths: ["app/streaks/**"] }
+    reminders: { name: Reminders, paths: [app/reminders], labels: ["area:reminders"] }
+    billing: { name: Billing, labels: ["area:billing"] }
+```
 
 ## `voice`
 

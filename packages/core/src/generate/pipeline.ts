@@ -61,6 +61,7 @@ import { readVoiceProfile, voiceProfilePath } from "../voice/profile";
 import { type ClaimContext, claimFiles, mergeClaims, ruleClaims } from "../write/claims";
 import { DEVELOPER_NOTES, SUPPORT_MEMO, writeVersions } from "../write/versions";
 import { writeRelease } from "../write/write";
+import { applyAreas } from "./areas";
 import { paintPlanned, selectImagePlugin } from "./backdrops";
 import { renderChangelog } from "./changelog";
 import { engagementLessons } from "./engagement";
@@ -322,9 +323,11 @@ export async function generate(options: GenerateOptions): Promise<GenerateResult
     grouped = ai;
   }
   const { changes } = grouped;
+  // Areas (`app.areas`): by path globs and labels, plus any the model named from that list.
+  const withAreas = applyAreas(grouped.items, changes, config.app.areas);
   // Feature usage: breaks importance ties and may raise an item one step (`rules.features`).
   const ranked = await applyUsage({
-    items: grouped.items,
+    items: withAreas,
     changes,
     features: config.rules.features,
     source: sourced.usage,

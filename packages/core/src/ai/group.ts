@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import { type Change, Importance, type Item, ItemKind } from "@justshipped/sdk";
 import { z } from "zod";
+import { knownAreas } from "../generate/areas";
 import {
   attachTickets,
   compareItems,
@@ -25,18 +26,23 @@ export interface AiGrouped extends Grouped {
   warnings: string[];
 }
 
-const GroupReply = z.object({
-  groups: z.array(
-    z.object({
-      changeIds: z.array(z.string()),
-      kind: ItemKind,
-      importance: Importance,
-      // A default keeps the key required in the schema a provider is sent (some refuse an
-      // optional key) while a reply without it still parses.
-      screenshot: z.object({ route: z.string() }).nullable().default(null),
-    }),
-  ),
+const Group = z.object({
+  changeIds: z.array(z.string()),
+  kind: ItemKind,
+  importance: Importance,
+  // A default keeps the key required in the schema a provider is sent (some refuse an
+  // optional key) while a reply without it still parses.
+  screenshot: z.object({ route: z.string() }).nullable().default(null),
 });
+
+const GroupReply = z.object({ groups: z.array(Group) });
+
+/** The reply when `app.areas` is set: each group also names the areas it touches. */
+const GroupWithAreasReply = z.object({
+  groups: z.array(Group.extend({ areas: z.array(z.string()).default([]) })),
+});
+
+type ReplyGroup = z.infer<typeof Group> & { areas?: string[] };
 
 const SYSTEM_LINES = [
   "You group the public changes in a software release into items for its release notes.",
@@ -48,6 +54,9 @@ const SYSTEM_LINES = [
 const SYSTEM = [...SYSTEM_LINES, UNTRUSTED_NOTICE].join("\n");
 /** With `model.send_diffs`: the same prompt, saying what a diff is. */
 const SYSTEM_WITH_DIFFS = [...SYSTEM_LINES, DIFF_NOTICE, UNTRUSTED_NOTICE].join("\n");
+
+const AREAS_RULE =
+  'Set "areas" to the ids from the "areas" data block of the parts of the app a group\'s changes touch, and to [] when none fits. Use only ids from that block.';
 
 /**
  * The AI half of Group: listed public changes that describe one feature become one item.
@@ -63,25 +72,49 @@ export async function groupWithAi(
   if (listed.length < 2) return { ...groupWithoutAi(changes), warnings: [] };
 
   const excluded = excludedPathMatcher(config.model.exclude_paths);
-  let groups: z.infer<typeof GroupReply>["groups"];
+  const areas = config.app.areas;
+  // Only with `app.areas` set is the model asked for areas, so a run without them sends what
+  // it always did.
+  const withAreas = Object.keys(areas).length > 0;
+  const changesBlock = dataBlock(
+    "changes",
+    listed.map((change) => ({
+      ...promptChange(change, excluded, diffs),
+      kind: change.classification.kind,
+      importance: change.classification.importance,
+    })),
+  );
+  let groups: ReplyGroup[];
   try {
-    const reply = await carrying(diffs, listed, () =>
-      callModel(session, {
-        stage: "group",
-        model,
-        system: diffs === undefined ? SYSTEM : SYSTEM_WITH_DIFFS,
-        prompt: `Group the changes in the data block.\n${dataBlock(
-          "changes",
-          listed.map((change) => ({
-            ...promptChange(change, excluded, diffs),
-            kind: change.classification.kind,
-            importance: change.classification.importance,
-          })),
-        )}`,
-        schema: GroupReply,
-      }),
-    );
-    groups = reply.object?.groups ?? [];
+    const request = { stage: "group" as const, model };
+    const system = diffs === undefined ? SYSTEM : SYSTEM_WITH_DIFFS;
+    if (withAreas) {
+      const reply = await carrying(diffs, listed, () =>
+        callModel(session, {
+          ...request,
+          system: `${system}\n${AREAS_RULE}`,
+          prompt: `Group the changes in the data block.\n${changesBlock}\n${dataBlock(
+            "areas",
+            Object.entries(areas).map(([id, area]) => ({
+              id,
+              ...(area.name === undefined ? {} : { name: area.name }),
+            })),
+          )}`,
+          schema: GroupWithAreasReply,
+        }),
+      );
+      groups = reply.object?.groups ?? [];
+    } else {
+      const reply = await carrying(diffs, listed, () =>
+        callModel(session, {
+          ...request,
+          system,
+          prompt: `Group the changes in the data block.\n${changesBlock}`,
+          schema: GroupReply,
+        }),
+      );
+      groups = reply.object?.groups ?? [];
+    }
   } catch (error) {
     if (!isModelFailure(error)) throw error;
     return {
@@ -93,18 +126,27 @@ export async function groupWithAi(
   const position = new Map(listed.map((change, index) => [change.id, index]));
   const byId = new Map(listed.map((change) => [change.id, change]));
   const placed = new Set<string>();
-  const drafts: { ids: string[]; kind: Item["kind"]; importance: number; route?: string }[] = [];
+  const drafts: {
+    ids: string[];
+    kind: Item["kind"];
+    importance: number;
+    route?: string;
+    areas?: string[];
+  }[] = [];
   for (const group of groups) {
     const ids = [...new Set(group.changeIds)].filter((id) => byId.has(id) && !placed.has(id));
     if (ids.length === 0) continue;
     for (const id of ids) placed.add(id);
     // Collected order, so the item id does not depend on the order the model listed members in.
     ids.sort((a, b) => (position.get(a) ?? 0) - (position.get(b) ?? 0));
+    // Only ids `app.areas` lists: the model names none of its own.
+    const named = knownAreas(group.areas ?? [], areas);
     drafts.push({
       ids,
       kind: group.kind,
       importance: group.importance,
       ...(group.screenshot ? { route: group.screenshot.route } : {}),
+      ...(named.length > 0 ? { areas: named } : {}),
     });
   }
   for (const change of listed) {
@@ -115,7 +157,7 @@ export async function groupWithAi(
   drafts.sort((a, b) => (position.get(a.ids[0] ?? "") ?? 0) - (position.get(b.ids[0] ?? "") ?? 0));
 
   const itemIdOf = new Map<string, string>();
-  const items = drafts.map(({ ids, kind, importance, route }): Item => {
+  const items = drafts.map(({ ids, kind, importance, route, areas: named }): Item => {
     const first = byId.get(ids[0] ?? "") as Change;
     const id = `item:${first.id}`;
     for (const changeId of ids) itemIdOf.set(changeId, id);
@@ -127,6 +169,8 @@ export async function groupWithAi(
       importance,
       audience: first.classification.audience,
       changeIds: ids,
+      // Joined with the areas its changes touch by rule in `applyAreas`.
+      ...(named === undefined ? {} : { areas: named }),
       // Checked again by `assignScreenshots`, whatever the model says.
       ...(route === undefined ? {} : { screenshot: { route } }),
     };
