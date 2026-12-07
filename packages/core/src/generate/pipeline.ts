@@ -44,7 +44,13 @@ import {
   ticketKeyCollisions,
 } from "../collect";
 import { ConfigError, loadConfig } from "../config";
-import { type DocsEdit, listDocsPages, pagesForItems, proposeDocsEdits } from "../docs";
+import {
+  type DocsEdit,
+  listDocsPages,
+  pagesForItems,
+  proposeDocsEdits,
+  shownChangesOf,
+} from "../docs";
 import { createGitRunner, type GitRunner } from "../flow";
 import { retryingFetch } from "../http/retry";
 import { collectCredits, renderCredits } from "../outputs/credits";
@@ -556,10 +562,19 @@ export async function generate(options: GenerateOptions): Promise<GenerateResult
   }
   // A person's edit to a page this run proposed nothing for (the model made no edit, or the
   // page was not picked again) stays too, with the page and items it was made for and its
-  // earlier hash.
+  // earlier hash, but only while every one of those items is still shown with a change that
+  // may be listed: an edit made from a change since embargoed or hidden is not carried over.
   if (config.outputs.docs.enabled && !range.prerelease) {
+    const stillShown = new Set(
+      written.shownItems
+        .filter((item) => shownChangesOf(item, changes).length > 0)
+        .map((item) => item.id),
+    );
     const unproposed = (previous?.outputs.docs?.pages ?? []).filter(
-      (page) => !docsEdits.some((edit) => edit.file === page.file),
+      (page) =>
+        !docsEdits.some((edit) => edit.file === page.file) &&
+        page.itemIds.length > 0 &&
+        page.itemIds.every((id) => stillShown.has(id)),
     );
     const saved = applyTextOverrides(
       dir,

@@ -87,6 +87,13 @@ describe("proseOnlyProblem", () => {
     ).toMatch(/MDX/);
   });
 
+  it("does not read braces in MDX front matter as an open expression", () => {
+    const page = '---\ntitle: "{"\n---\n\nSome prose.\n';
+    expect(
+      proseOnlyProblem(page, page.replace("Some prose.", "Some other prose."), { mdx: true }),
+    ).toBeUndefined();
+  });
+
   it("refuses a change inside a multi-line MDX export or component", () => {
     const page =
       'export const options = {\n  theme: "light",\n};\n\n<Note\n  tone="calm"\n/>\n\nSome prose.\n';

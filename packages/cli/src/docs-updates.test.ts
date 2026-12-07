@@ -380,6 +380,35 @@ describe("docs updates", () => {
     expect((await read()).outputs.docs?.pages).toEqual([first]);
   }, 60_000);
 
+  it("does not carry a person's edit over once its item is no longer shown", async () => {
+    const own = await fixture();
+    expect((await cli(own, ["generate"])).code).toBe(0);
+    const out = await bundleDir(own);
+    await writeFile(
+      join(out, "docs-updates/docs/guide/check-ins.md"),
+      `${CHECK_INS_EDITED}\nEdited by hand.\n`,
+    );
+    // The next run keeps every change from the public: no item is shown.
+    const hidden = fakeModel((req) => {
+      if (!req.prompt.startsWith("Classify each change")) return respond(req);
+      const changes = block<{ id: string }[]>(req.prompt, "changes") ?? [];
+      return {
+        object: {
+          classifications: changes.map((change) => ({
+            id: change.id,
+            audience: "internal",
+            kind: "other",
+            importance: 1,
+            reason: "Only the team notices this change.",
+          })),
+        },
+      };
+    });
+    expect((await cli(own, ["generate"], { model: hidden })).code).toBe(0);
+    const made = ReleaseBundle.parse(JSON.parse(await readFile(join(out, "release.json"), "utf8")));
+    expect(made.outputs.docs).toBeUndefined();
+  }, 60_000);
+
   it("makes no docs edit without AI", async () => {
     const plain = await fixture();
     const silent = fakeModel(() => {

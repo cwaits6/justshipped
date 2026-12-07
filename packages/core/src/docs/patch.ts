@@ -7,6 +7,11 @@ export interface Hunk {
   oldStart: number;
   oldLines: string[];
   newLines: string[];
+  /**
+   * For each new line, the index in `oldLines` of the line it keeps or replaces (a context
+   * line, or the removed line an added one stands in for), whose line ending it takes.
+   */
+  sources: (number | undefined)[];
 }
 
 export type PatchResult = { ok: true; text: string } | { ok: false; reason: string };
@@ -70,9 +75,11 @@ export function parseUnifiedDiff(
     const oldStart = Number(header[1]);
     const oldCount = header[2] === undefined ? 1 : Number(header[2]);
     const newCount = header[4] === undefined ? 1 : Number(header[4]);
-    const hunk: Hunk = { oldStart, oldLines: [], newLines: [] };
+    const hunk: Hunk = { oldStart, oldLines: [], newLines: [], sources: [] };
     let context = 0;
     let edits = 0;
+    // Removed lines since the last context line, which the added lines after them replace.
+    let removed: number[] = [];
     index++;
     while (
       index < lines.length &&
@@ -87,13 +94,17 @@ export function parseUnifiedDiff(
       const text = body.slice(1);
       if (body === "" || mark === " ") {
         // An empty line is a blank context line whose leading space was trimmed.
+        hunk.sources.push(hunk.oldLines.length);
         hunk.oldLines.push(body === "" ? "" : text);
         hunk.newLines.push(body === "" ? "" : text);
+        removed = [];
         context++;
       } else if (mark === "-") {
+        removed.push(hunk.oldLines.length);
         hunk.oldLines.push(text);
         edits++;
       } else if (mark === "+") {
+        hunk.sources.push(removed.shift());
         hunk.newLines.push(text);
         edits++;
       } else {
@@ -130,8 +141,8 @@ function matchesAt(lines: readonly string[], at: number, wanted: readonly string
  * context and removed line, at the line its header names, or else at the one place after the
  * previous hunk where it matches (an offset, never a fuzzy match). Hunks apply in order and may
  * not overlap. Line endings and the final newline are kept as the page has them: each line
- * outside the hunks keeps its own ending, and a new line takes the ending of the line it
- * replaces or follows.
+ * keeps its own ending, an added line takes the ending of the line it replaces or else of the
+ * line before it, and the page ends with a newline exactly when it did before.
  */
 export function applyUnifiedDiff(original: string, diff: string): PatchResult {
   const parsed = parseUnifiedDiff(diff);
@@ -170,19 +181,22 @@ export function applyUnifiedDiff(original: string, diff: string): PatchResult {
     }
     out.push(...lines.slice(cursor, at));
     outEnds.push(...ends.slice(cursor, at));
-    const end = oldLines.length;
-    // The ending of the hunk's last old line closes its last new line, so a page without a
-    // final newline keeps going without one; the other new lines take the first old line's.
-    const inner = ends[at] || ends[at - 1] || eol;
-    const last = end > 0 ? (ends[at + end - 1] ?? eol) : inner;
     hunk.newLines.forEach((line, offset) => {
+      const source = hunk.sources[offset];
       out.push(strip(line));
-      outEnds.push(offset === hunk.newLines.length - 1 ? last : inner);
+      outEnds.push(
+        (source === undefined ? undefined : ends[at + source]) ||
+          outEnds[outEnds.length - 1] ||
+          eol,
+      );
     });
-    cursor = at + end;
+    cursor = at + oldLines.length;
   }
   out.push(...lines.slice(cursor));
   outEnds.push(...ends.slice(cursor));
+  // Only the page's last line may go without an ending, and only if it did before.
+  for (let i = 0; i < outEnds.length - 1; i++) if (outEnds[i] === "") outEnds[i] = eol;
+  if (outEnds.length > 0 && ends[ends.length - 1] === "") outEnds[outEnds.length - 1] = "";
   const text = out.map((line, i) => line + (outEnds[i] ?? "")).join("");
   if (text === original) return { ok: false, reason: "the diff changes nothing" };
   return { ok: true, text };

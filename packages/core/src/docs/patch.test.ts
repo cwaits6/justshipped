@@ -55,6 +55,24 @@ describe("applyUnifiedDiff", () => {
     );
   });
 
+  it("keeps each line's own ending inside a hunk that spans CRLF and LF lines", () => {
+    const mixed =
+      "# Reminders\r\n\r\nPebble reminds you once a day.\n\nPick the time in Settings.\n";
+    const diff = [
+      "@@ -1,5 +1,5 @@",
+      " # Reminders",
+      " ",
+      "-Pebble reminds you once a day.",
+      "+Pebble reminds you once a day, or on weekdays only.",
+      " ",
+      " Pick the time in Settings.",
+    ].join("\n");
+    expect(applyUnifiedDiff(mixed, diff)).toEqual({
+      ok: true,
+      text: mixed.replace("once a day.", "once a day, or on weekdays only."),
+    });
+  });
+
   it("ends a line added after a last line with no newline as the page did", () => {
     const bare = "# Reminders\n\nPebble reminds you once a day.";
     const diff = "@@ -3,1 +3,2 @@\n Pebble reminds you once a day.\n+Pick the time in Settings.";

@@ -47,7 +47,14 @@ function fixedParts(text: string, mdx: boolean): string[] {
     let fence: string | undefined;
     let block = false;
     let depth = 0;
-    for (const line of text.split(/\r?\n/)) {
+    const lines = text.split(/\r?\n/);
+    // Front matter is compared above; its braces are YAML or TOML, not MDX expressions.
+    const opener = /^(---|\+\+\+)\s*$/.exec(lines[0] ?? "")?.[1];
+    if (opener !== undefined) {
+      const close = lines.findIndex((line, index) => index > 0 && line.trimEnd() === opener);
+      if (close > 0) lines.splice(0, close + 1);
+    }
+    for (const line of lines) {
       if (fence !== undefined) {
         // A closing fence has the opener's character, at least its length, and nothing else.
         const close = /^ {0,3}(`{3,}|~{3,})\s*$/.exec(line)?.[1];
