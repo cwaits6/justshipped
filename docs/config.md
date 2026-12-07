@@ -177,6 +177,7 @@ How versions and ranges are found.
 | `release.prerelease` | object | | |
 | `release.prerelease.social` | boolean | `false` | |
 | `release.prerelease.store` | boolean | `false` | |
+| `release.docs_paths` | list of string | `[]` | |
 | `release.untagged` | object | | |
 | `release.untagged.mode` | string | `"marker"` | `marker`, `bundle`, `explicit` |
 | `release.untagged.marker_ref` | string | `"justshipped/{app}/last"` | |
@@ -188,6 +189,7 @@ How versions and ranges are found.
 - `version_source` says where the version comes from when the end of the range has no release tag: `package_json` reads `version` from `package.json`, `date` formats the commit date, and `build_number` treats tags as build numbers.
 - `tool` is the release tool that opens your release pull request. Inferred when unset.
 - `prerelease.social` and `prerelease.store` turn those outputs on for pre-release versions, which skip them by default.
+- `docs_paths` lists folders or globs (`app/settings/**`) whose changes usually need your docs updated. When a listed item touches one and no file under `docs/` changed in the release, [`justshipped check`](release-flow.md#is-it-ready) says the docs may need an update. Nothing else reads it.
 - `untagged` is for continuous deployment with no tags. `mode: marker` starts each release where the last run ended, kept in the git ref `marker_ref` (`{app}` is replaced by the app name); `bundle` starts after the newest bundle on disk; `explicit` requires `--from`. `version_format` builds the version from the commit date.
 
 See [Release flow](release-flow.md).

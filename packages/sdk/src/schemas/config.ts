@@ -118,6 +118,11 @@ export const ReleaseConfig = z.object({
     }),
     {},
   ),
+  /**
+   * Paths whose changes usually need the docs updated, each a folder or a glob (`app/settings/**`).
+   * `justshipped check` warns when a listed item touches one and no file under `docs/` changed.
+   */
+  docs_paths: z.array(z.string()).default([]),
   untagged: z.prefault(
     z.object({
       mode: z.enum(["marker", "bundle", "explicit"]).default("marker"),

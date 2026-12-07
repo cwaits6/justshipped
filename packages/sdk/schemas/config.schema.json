@@ -297,6 +297,13 @@
             }
           }
         },
+        "docs_paths": {
+          "default": [],
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
         "untagged": {
           "default": {},
           "type": "object",

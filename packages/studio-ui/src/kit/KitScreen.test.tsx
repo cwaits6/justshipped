@@ -774,3 +774,41 @@ test("shows no numbers before anything was shared", async () => {
   await waitFor(() => expect(api.getEngagement).toHaveBeenCalled());
   expect(screen.queryByRole("region", { name: "How your posts did" })).toBeNull();
 });
+
+test("shows what is missing from the launch, the same list check prints", async () => {
+  vi.mocked(api.getReadiness).mockResolvedValue({
+    findings: [
+      {
+        id: "destination-credentials",
+        severity: "error",
+        message: "typefully cannot share this release: TYPEFULLY_API_KEY is not set.",
+        where: "The environment (CI secrets) for targets[0] in the config",
+      },
+      {
+        id: "top-item-no-screenshot",
+        severity: "warning",
+        message: "The top item, “<b>Rest days</b>”, has no screenshot.",
+        where: 'A "screenshot: /path" line in the body of the item\'s pull request',
+      },
+    ],
+  });
+  renderKit();
+  const section = await screen.findByRole("region", { name: "Is it ready?" });
+  expect(api.getReadiness).toHaveBeenCalledWith("1.4.0");
+  expect(within(section).getByText(/1 thing to fix and 1 thing to look at/)).toBeTruthy();
+  const items = within(section).getAllByRole("listitem");
+  expect(items.map((item) => item.getAttribute("data-finding"))).toEqual([
+    "destination-credentials",
+    "top-item-no-screenshot",
+  ]);
+  // A title is shown as text, never as markup.
+  expect(items[1]?.textContent).toContain("“<b>Rest days</b>”");
+  expect(items[0]?.textContent).toContain("Where: The environment (CI secrets)");
+});
+
+test("says nothing is missing when the check finds nothing", async () => {
+  vi.mocked(api.getReadiness).mockResolvedValue({ findings: [] });
+  renderKit();
+  const section = await screen.findByRole("region", { name: "Is it ready?" });
+  expect(within(section).getByText("Nothing is missing from this launch.")).toBeTruthy();
+});

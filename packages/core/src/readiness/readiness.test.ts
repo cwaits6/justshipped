@@ -1,0 +1,257 @@
+// SPDX-License-Identifier: Apache-2.0
+import { Config, defineTargetPlugin, ReleaseBundle } from "@justshipped/sdk";
+import { describe, expect, it } from "vitest";
+import { z } from "zod";
+import { readinessFindings, type TargetReadiness, targetReadiness } from "./readiness";
+
+const fake = (id: string, settings: z.ZodType) =>
+  defineTargetPlugin({
+    id,
+    kind: "target",
+    version: "0.0.0",
+    settings: settings as z.ZodObject,
+    capabilities: { drafts: true, approval: false, media: "none", channels: [] },
+    async plan() {
+      return { summary: "", actions: [] };
+    },
+    async publish() {
+      return { links: [], ids: {} };
+    },
+  });
+
+const typefully = fake(
+  "typefully",
+  z.object({
+    social_set_id: z.string(),
+    api_key_env: z.string().default("TYPEFULLY_API_KEY"),
+  }),
+);
+const release = fake(
+  "github-release",
+  z.object({ repo: z.string(), token_env: z.string().default("GITHUB_TOKEN") }),
+);
+
+function bundleWith(patch: Record<string, unknown> = {}): ReleaseBundle {
+  return ReleaseBundle.parse({
+    schemaVersion: 1,
+    app: "Pebble",
+    version: "2.1.0",
+    range: { from: "2.0.0", to: "2.1.0" },
+    generatedAt: "2026-12-05T10:00:00.000Z",
+    generator: { name: "justshipped", version: "0.0.0" },
+    model: null,
+    changes: [
+      {
+        id: "commit:a1",
+        source: "git",
+        title: "feat: streak levels",
+        paths: ["app/settings/levels.ts"],
+        folded: false,
+        classification: {
+          audience: "public",
+          kind: "new",
+          importance: 4,
+          decidedBy: "rule",
+          reason: "A feature commit.",
+        },
+      },
+    ],
+    items: [
+      {
+        id: "item-1",
+        title: "Streak levels",
+        summary: "Keep a habit going and it levels up.",
+        kind: "new",
+        importance: 4,
+        audience: "public",
+        changeIds: ["commit:a1"],
+      },
+    ],
+    genericLine: null,
+    outputs: { changelog: { path: "changelog.md" }, social: [] },
+    ...patch,
+  });
+}
+
+const config = (input: Record<string, unknown> = {}) =>
+  Config.parse({ app: { name: "Pebble" }, outputs: { images: { enabled: false } }, ...input });
+
+const findings = (
+  bundle: ReleaseBundle,
+  options: {
+    config?: Config;
+    files?: Record<string, string>;
+    approved?: string[];
+    targets?: TargetReadiness[];
+  } = {},
+) =>
+  readinessFindings({
+    bundle,
+    config: options.config ?? config(),
+    files: options.files ?? {},
+    approved: new Set(options.approved ?? []),
+    targets: options.targets ?? [],
+  });
+
+describe("readinessFindings", () => {
+  it("finds nothing in a plain release", () => {
+    expect(findings(bundleWith())).toEqual([]);
+  });
+
+  it("asks for an image only when images are on, and leaves out items readers do not see", () => {
+    expect(findings(bundleWith(), { config: config({ outputs: {} }) })).toMatchObject([
+      { id: "top-item-no-image", severity: "warning" },
+    ]);
+    const internal = bundleWith();
+    const [item] = internal.items;
+    if (item) item.audience = "internal";
+    expect(findings(internal, { config: config({ outputs: {} }) })).toEqual([]);
+  });
+
+  it("counts a flagged sentence only while it is in the file and its piece is not approved", () => {
+    const flagged = bundleWith({
+      outputs: {
+        changelog: { path: "changelog.md" },
+        social: [{ channel: "bluesky", path: "social/bluesky.md", images: [] }],
+      },
+      claims: [
+        {
+          file: "social/bluesky.md",
+          start: 0,
+          end: 15,
+          status: "unsupported",
+          reason: "",
+          text: "Twice as fast.",
+          by: "rule",
+        },
+        {
+          file: "internal/support.md",
+          start: 0,
+          end: 10,
+          status: "unsupported",
+          reason: "",
+          text: "Every user.",
+          by: "rule",
+        },
+      ],
+    });
+    const files = { "social/bluesky.md": "Twice as fast. Try it." };
+    expect(findings(flagged, { files }).map((f) => [f.id, f.where])).toEqual([
+      ["unchecked-claims", "social/bluesky.md"],
+    ]);
+    expect(findings(flagged, { files, approved: ["social-bluesky"] })).toEqual([]);
+    expect(findings(flagged, { files: { "social/bluesky.md": "Try it." } })).toEqual([]);
+  });
+
+  it("measures every language's posts and store text, trimmed, in characters", () => {
+    const bundle = bundleWith({
+      languages: ["en", "fr"],
+      outputs: {
+        changelog: { path: "changelog.md" },
+        social: [{ channel: "X", path: "social/x.md", images: [] }],
+      },
+      translations: {
+        fr: {
+          items: [],
+          outputs: {
+            changelog: { path: "fr/changelog.md" },
+            social: [{ channel: "x", path: "fr/social/x.md", images: [] }],
+            store: { appStore: { path: "fr/store/app-store.txt" } },
+          },
+        },
+      },
+    });
+    const files = {
+      // 280 emoji, each one character, and a trailing newline: exactly at the limit.
+      "social/x.md": `${"👍".repeat(280)}\n`,
+      "fr/social/x.md": "a".repeat(281),
+      "fr/store/app-store.txt": "a".repeat(4001),
+    };
+    expect(findings(bundle, { files }).map((f) => [f.id, f.where])).toEqual([
+      ["store-over-limit", "fr/store/app-store.txt"],
+      ["social-over-limit", "fr/social/x.md"],
+    ]);
+  });
+
+  it("warns about docs only when no file under docs/ changed", () => {
+    const docs = config({ release: { docs_paths: ["app/settings/**"] } });
+    expect(findings(bundleWith(), { config: docs })).toMatchObject([
+      { id: "docs-may-need-update", where: "docs/" },
+    ]);
+    const withDocs = bundleWith();
+    withDocs.changes.push({
+      ...(withDocs.changes[0] as ReleaseBundle["changes"][number]),
+      id: "commit:d4",
+      paths: ["docs/levels.md"],
+      classification: {
+        ...(withDocs.changes[0] as ReleaseBundle["changes"][number]).classification,
+        audience: "internal",
+      },
+    });
+    expect(findings(withDocs, { config: docs })).toEqual([]);
+    expect(
+      findings(bundleWith(), { config: config({ release: { docs_paths: ["web/**"] } }) }),
+    ).toEqual([]);
+  });
+
+  it("warns about a pre-release that still has social posts or store text", () => {
+    const outputs = {
+      changelog: { path: "changelog.md" },
+      social: [],
+      store: { play: { path: "store/play.txt" } },
+    };
+    expect(findings(bundleWith({ prerelease: true, outputs }))).toMatchObject([
+      { id: "prerelease-announced", message: expect.stringContaining("store text") },
+    ]);
+    expect(findings(bundleWith({ prerelease: true }))).toEqual([]);
+  });
+});
+
+describe("targetReadiness", () => {
+  const env = (values: Record<string, string>) => (name: string) => values[name];
+
+  it("checks settings and the variables they name, defaults included", () => {
+    const cfg = config({
+      targets: [
+        { plugin: "typefully", social_set_id: "set1" },
+        { plugin: "typefully", id: "second" },
+        { plugin: "github-release" },
+        { plugin: "pebble-target", token_env: "PEBBLE_TOKEN" },
+        { plugin: "pebble-target", token_env: "ghp_abcdefghijklmnopqrstuvwxyz0123456789" },
+      ],
+    });
+    const result = targetReadiness(cfg, [typefully, release], env({ GITHUB_TOKEN: "x" }));
+    expect(result).toEqual([
+      { where: "targets[0]", name: "typefully", missing: ["TYPEFULLY_API_KEY"], issues: [] },
+      {
+        where: "targets[1]",
+        name: "second",
+        missing: ["TYPEFULLY_API_KEY"],
+        issues: [expect.stringContaining("targets[1].social_set_id")],
+      },
+      // The run fills the GitHub Release target's repo.
+      { where: "targets[2]", name: "github-release", missing: [], issues: [] },
+      // Not first-party: only its own `*_env` settings are looked at.
+      { where: "targets[3]", name: "pebble-target", missing: ["PEBBLE_TOKEN"], issues: [] },
+      {
+        where: "targets[4]",
+        name: "pebble-target",
+        missing: [],
+        issues: [expect.stringContaining("not its value")],
+      },
+    ]);
+    expect(JSON.stringify(result)).not.toContain("ghp_");
+  });
+
+  it("turns each destination's problems into findings", () => {
+    const targets = targetReadiness(
+      config({ targets: [{ plugin: "typefully", id: "second" }] }),
+      [typefully],
+      env({}),
+    );
+    expect(findings(bundleWith(), { targets })).toMatchObject([
+      { id: "destination-settings", severity: "error", where: "targets[0] in the config" },
+      { id: "destination-credentials", severity: "error" },
+    ]);
+  });
+});

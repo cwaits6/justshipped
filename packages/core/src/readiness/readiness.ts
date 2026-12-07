@@ -1,0 +1,391 @@
+// SPDX-License-Identifier: Apache-2.0
+// "Is it ready?": rules that tell the owner what is missing from a release's launch before it
+// ships. A check, not a writer: nothing here changes the bundle, and no model is called, so it
+// runs in CI for free. The CLI's `check`, the preview comment and the studio's kit all show the
+// list `checkReadiness` returns.
+import { readFile } from "node:fs/promises";
+import { type Config, EnvVarName, type Plugin, type ReleaseBundle } from "@justshipped/sdk";
+import picomatch from "picomatch";
+import { isInternalPath } from "../bundle/internal";
+import { insideBundle } from "../bundle/links";
+import { looksLikeSecret } from "../bundle/secrets";
+import { compareItems } from "../generate/group";
+import { GITHUB_RELEASE_TARGET } from "../generate/ship";
+import { SOCIAL_LIMITS, STORE_LIMITS } from "../outputs/limits";
+import { graphemeLength } from "../outputs/text";
+import { channelName, reviewPieces, reviewStatus } from "../review/reviews";
+
+/** Every finding's id. Fixed: scripts and CI may match on them; never rename one. */
+export const FINDING_IDS = [
+  "top-item-no-screenshot",
+  "top-item-no-image",
+  "unchecked-claims",
+  "destination-credentials",
+  "destination-settings",
+  "store-over-limit",
+  "social-over-limit",
+  "docs-may-need-update",
+  "prerelease-announced",
+] as const;
+
+export type FindingId = (typeof FINDING_IDS)[number];
+
+/** An error stops `check --strict`; a warning is for a person to weigh. */
+export type FindingSeverity = "error" | "warning";
+
+export interface Finding {
+  id: FindingId;
+  severity: FindingSeverity;
+  /** One plain sentence. It may quote bundle text (an item's title), so show it as text only. */
+  message: string;
+  /** Where to fix it: a bundle file, a config key, or a place in the pull request. */
+  where: string;
+}
+
+/** What `check` knows about one configured destination (`targets[n]`) without loading it. */
+export interface TargetReadiness {
+  /** `targets[<n>]`. */
+  where: string;
+  /** The entry's `id`, else its plugin's name. */
+  name: string;
+  /** Variables a `*_env` setting names (its default included) that are unset or empty. Names only. */
+  missing: string[];
+  /** Settings problems, as `doctor` reports them. */
+  issues: string[];
+}
+
+export interface ReadinessInput {
+  bundle: ReleaseBundle;
+  config: Config;
+  /**
+   * Text of the bundle's files by bundle-relative path: the social posts, the store text and
+   * each file a flagged sentence is in. A file left out is not checked for its length.
+   */
+  files: Readonly<Record<string, string>>;
+  /** Ids of the pieces a person approved whose content has not changed since. */
+  approved: ReadonlySet<string>;
+  targets: readonly TargetReadiness[];
+}
+
+const NOT_A_NAME =
+  "a setting ending _env must hold the name of an environment variable, not its value";
+
+function isEnvName(value: string): boolean {
+  return EnvVarName.safeParse(value).success && !looksLikeSecret(value);
+}
+
+/** The `*_env` defaults of a plugin whose settings did not parse as a whole. */
+function envDefaults(plugin: Plugin): Record<string, unknown> {
+  const defaults: Record<string, unknown> = {};
+  const shape = (plugin.settings as { shape?: Record<string, { safeParse(v: unknown): unknown }> })
+    .shape;
+  for (const [key, schema] of Object.entries(shape ?? {})) {
+    if (!key.endsWith("_env")) continue;
+    const parsed = schema.safeParse(undefined) as { success: boolean; data?: unknown };
+    if (parsed.success && typeof parsed.data === "string") defaults[key] = parsed.data;
+  }
+  return defaults;
+}
+
+/** Every string under a key ending `_env` in `value`, at any depth. */
+function envSettings(value: unknown): string[] {
+  const found: string[] = [];
+  // YAML aliases can make the graph cyclic; walk each object once.
+  const seen = new WeakSet<object>();
+  const visit = (node: unknown): void => {
+    if (node === null || typeof node !== "object" || seen.has(node)) return;
+    seen.add(node);
+    if (Array.isArray(node)) {
+      for (const entry of node) visit(entry);
+      return;
+    }
+    for (const [key, child] of Object.entries(node)) {
+      if (key.endsWith("_env") && typeof child === "string") found.push(child);
+      else visit(child);
+    }
+  };
+  visit(value);
+  return found;
+}
+
+/**
+ * Whether each configured destination could run: its settings parse (as `doctor` checks them,
+ * the GitHub Release target's `repo` being filled at run time) and every variable its `*_env`
+ * settings name is set. A destination that is not first-party is not loaded, so only its own
+ * `*_env` settings are looked at. Reads the environment for presence only: no value leaves.
+ */
+export function targetReadiness(
+  config: Config,
+  plugins: readonly Plugin[],
+  getEnv: (name: string) => string | undefined,
+): TargetReadiness[] {
+  return config.targets.map((entry, index) => {
+    const where = `targets[${index}]`;
+    const { plugin: name, id, ...settings } = entry;
+    const plugin = plugins.find(
+      (candidate) => candidate.kind === "target" && candidate.id === name,
+    );
+    const issues: string[] = [];
+    let values: unknown = settings;
+    if (plugin !== undefined) {
+      const parsed = plugin.settings.safeParse(settings);
+      if (parsed.success) {
+        values = parsed.data;
+      } else {
+        for (const issue of parsed.error.issues) {
+          const [key] = issue.path;
+          const filled =
+            name === GITHUB_RELEASE_TARGET &&
+            issue.path.length === 1 &&
+            key === "repo" &&
+            settings.repo === undefined;
+          if (!filled)
+            issues.push(`${where}.${issue.path.join(".") || "(settings)"}: ${issue.message}`);
+        }
+        values = { ...envDefaults(plugin), ...settings };
+      }
+    }
+    const missing: string[] = [];
+    for (const value of envSettings(values)) {
+      if (!isEnvName(value)) {
+        if (!issues.includes(`${where}: ${NOT_A_NAME}`)) issues.push(`${where}: ${NOT_A_NAME}`);
+      } else if ((getEnv(value) ?? "") === "" && !missing.includes(value)) {
+        missing.push(value);
+      }
+    }
+    return { where, name: typeof id === "string" && id !== "" ? id : name, missing, issues };
+  });
+}
+
+/** A sentence's count: "1 sentence", "3 sentences". */
+function count(n: number, one: string, many: string): string {
+  return `${n.toLocaleString("en")} ${n === 1 ? one : many}`;
+}
+
+/** Text as it would be sent: leading and trailing whitespace is not posted. */
+function length(text: string): number {
+  return graphemeLength(text.trim());
+}
+
+function socialLimit(channel: string): number | undefined {
+  const key = channel.toLowerCase();
+  return Object.hasOwn(SOCIAL_LIMITS, key)
+    ? SOCIAL_LIMITS[key as keyof typeof SOCIAL_LIMITS]
+    : undefined;
+}
+
+/** Every language's outputs: the first language's, then each translation's. */
+function everyOutputs(bundle: ReleaseBundle): ReleaseBundle["outputs"][] {
+  return [bundle.outputs, ...Object.values(bundle.translations ?? {}).map((t) => t.outputs)];
+}
+
+/** "Streak levels" for a message: one line, cut short. */
+function quoted(title: string): string {
+  const line = title.replace(/\s+/g, " ").trim();
+  return `“${line.length > 80 ? `${line.slice(0, 79)}…` : line}”`;
+}
+
+/**
+ * The findings for one release, in a fixed order: images, sentences to check, destinations,
+ * lengths, docs, then the pre-release. Pure: the caller reads the files and the reviews.
+ */
+export function readinessFindings(input: ReadinessInput): Finding[] {
+  const { bundle, config, files, approved } = input;
+  const findings: Finding[] = [];
+
+  // The item the launch leads with: the most important one readers see.
+  const shown = bundle.items.filter((item) => item.audience === "public");
+  const [top] = [...shown].sort(compareItems);
+  if (top !== undefined) {
+    const images = bundle.outputs.images.filter((image) => image.itemId === top.id);
+    if (config.outputs.screenshots !== undefined) {
+      if (!images.some((image) => image.kind === "screenshot")) {
+        findings.push({
+          id: "top-item-no-screenshot",
+          severity: "warning",
+          message: `The top item, ${quoted(top.title)}, has no screenshot.`,
+          where: 'A "screenshot: /path" line in the body of the item\'s pull request',
+        });
+      }
+    } else if (config.outputs.images.enabled && images.length === 0) {
+      findings.push({
+        id: "top-item-no-image",
+        severity: "warning",
+        message: `The top item, ${quoted(top.title)}, has no image.`,
+        where: "The studio's kit: pick an image design that features it",
+      });
+    }
+  }
+
+  // Sentences no change backs, in a piece nobody has approved since it was checked.
+  const pieces = reviewPieces(bundle.outputs, bundle.translations);
+  const flagged = new Map<string, number>();
+  for (const claim of bundle.claims ?? []) {
+    if (claim.status !== "unsupported" || isInternalPath(claim.file)) continue;
+    const text = files[claim.file];
+    // A sentence a person already took out of the file has been looked at.
+    if (text !== undefined && claim.text !== "" && !text.includes(claim.text)) continue;
+    const piece = pieces.find((candidate) => candidate.files.includes(claim.file));
+    if (piece !== undefined && approved.has(piece.id)) continue;
+    flagged.set(claim.file, (flagged.get(claim.file) ?? 0) + 1);
+  }
+  for (const [file, n] of flagged) {
+    findings.push({
+      id: "unchecked-claims",
+      severity: "warning",
+      message: `${count(n, "sentence", "sentences")} in ${file} ${n === 1 ? "is" : "are"} not backed by any change, and nobody has approved ${n === 1 ? "it" : "them"} yet.`,
+      where: file,
+    });
+  }
+
+  for (const target of input.targets) {
+    if (target.issues.length > 0) {
+      const [first] = target.issues;
+      const more = target.issues.length > 1 ? ` (and ${target.issues.length - 1} more)` : "";
+      findings.push({
+        id: "destination-settings",
+        severity: "error",
+        message: `${target.name} cannot share this release because its settings are not valid (${first}${more}).`,
+        where: `${target.where} in the config`,
+      });
+    }
+    if (target.missing.length > 0) {
+      const names = target.missing.join(", ");
+      findings.push({
+        id: "destination-credentials",
+        severity: "error",
+        message: `${target.name} cannot share this release: ${names} ${target.missing.length === 1 ? "is" : "are"} not set.`,
+        where: `The environment (CI secrets) for ${target.where} in the config`,
+      });
+    }
+  }
+
+  for (const outputs of everyOutputs(bundle)) {
+    const stores = [
+      ["App Store", outputs.store?.appStore?.path, STORE_LIMITS.app_store],
+      ["Google Play", outputs.store?.play?.path, STORE_LIMITS.play],
+    ] as const;
+    for (const [store, path, limit] of stores) {
+      const text = path === undefined ? undefined : files[path];
+      if (path === undefined || text === undefined || length(text) <= limit) continue;
+      findings.push({
+        id: "store-over-limit",
+        severity: "error",
+        message: `The ${store} text is ${count(length(text), "character", "characters")}; ${store} allows ${limit.toLocaleString("en")}.`,
+        where: path,
+      });
+    }
+  }
+  for (const outputs of everyOutputs(bundle)) {
+    for (const post of outputs.social) {
+      const limit = socialLimit(post.channel);
+      const text = files[post.path];
+      if (limit === undefined || text === undefined || length(text) <= limit) continue;
+      findings.push({
+        id: "social-over-limit",
+        severity: "error",
+        message: `The ${channelName(post.channel)} post is ${count(length(text), "character", "characters")}; ${channelName(post.channel)} allows ${limit.toLocaleString("en")}.`,
+        where: post.path,
+      });
+    }
+  }
+
+  const docsPaths = config.release.docs_paths;
+  const docsChanged = bundle.changes.some((change) =>
+    change.paths.some((path) => path === "docs" || path.startsWith("docs/")),
+  );
+  if (docsPaths.length > 0 && !docsChanged) {
+    const matches = picomatch(
+      docsPaths.flatMap((path) => [path, `${path.replace(/\/+$/, "")}/**`]),
+      { dot: true },
+    );
+    const byId = new Map(bundle.changes.map((change) => [change.id, change]));
+    for (const item of shown) {
+      const touched = item.changeIds.some((id) =>
+        (byId.get(id)?.paths ?? []).some((path) => matches(path)),
+      );
+      if (!touched) continue;
+      findings.push({
+        id: "docs-may-need-update",
+        severity: "warning",
+        message: `${quoted(item.title)} changes paths listed in release.docs_paths, and no file under docs/ changed in this release: docs may need an update.`,
+        where: "docs/",
+      });
+    }
+  }
+
+  if (bundle.prerelease) {
+    const social = bundle.outputs.social.length > 0;
+    const store =
+      bundle.outputs.store?.appStore !== undefined || bundle.outputs.store?.play !== undefined;
+    if (social || store) {
+      const what =
+        social && store ? "social posts and store text" : social ? "social posts" : "store text";
+      findings.push({
+        id: "prerelease-announced",
+        severity: "warning",
+        message: `This is a pre-release, and it still has ${what} that would be shared.`,
+        where: "release.prerelease in the config",
+      });
+    }
+  }
+  return findings;
+}
+
+export interface CheckReadinessOptions {
+  /** The bundle folder. */
+  dir: string;
+  bundle: ReleaseBundle;
+  config: Config;
+  /** The plugins the config's destinations may name; others are not loaded. */
+  plugins: readonly Plugin[];
+  /** Presence only: a value is never copied. */
+  env: (name: string) => string | undefined;
+}
+
+/** The bundle files the rules read: social posts, store text and files with a flagged sentence. */
+function filesToRead(bundle: ReleaseBundle): string[] {
+  const paths = new Set<string>();
+  for (const outputs of everyOutputs(bundle)) {
+    for (const post of outputs.social) paths.add(post.path);
+    if (outputs.store?.appStore) paths.add(outputs.store.appStore.path);
+    if (outputs.store?.play) paths.add(outputs.store.play.path);
+  }
+  for (const claim of bundle.claims ?? []) {
+    if (claim.status === "unsupported" && !isInternalPath(claim.file)) paths.add(claim.file);
+  }
+  return [...paths];
+}
+
+/**
+ * Reads what the rules need from a bundle folder (the text files, the approvals) and returns
+ * the findings. Changes nothing. A file that cannot be read is left out of the length checks,
+ * and approvals that cannot be read count as none.
+ */
+export async function checkReadiness(options: CheckReadinessOptions): Promise<Finding[]> {
+  const { dir, bundle, config } = options;
+  const files: Record<string, string> = {};
+  for (const path of filesToRead(bundle)) {
+    try {
+      files[path] = await readFile(await insideBundle(dir, path), "utf8");
+    } catch {
+      // Missing or refused: nothing to measure.
+    }
+  }
+  const approved = new Set<string>();
+  try {
+    const pieces = reviewPieces(bundle.outputs, bundle.translations);
+    for (const status of await reviewStatus(dir, pieces)) {
+      if (status.state === "approved") approved.add(status.id);
+    }
+  } catch {
+    // No approvals can be read, so every flagged sentence is still to check.
+  }
+  return readinessFindings({
+    bundle,
+    config,
+    files,
+    approved,
+    targets: targetReadiness(config, options.plugins, options.env),
+  });
+}
