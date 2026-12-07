@@ -107,7 +107,7 @@ Order, first decision wins: human overrides, labels, rules, AI. Security changes
 | Dogfooding | Just Shipped writes its own public release notes starting at milestone 3 |
 | Quality checks | A pinned set of public repos as an eval set, and a manual LLM-judge script. Neither runs in CI. |
 | npm | `justshipped` plus the `@justshipped` scope. `just-shipped` needs no reservation: npm blocks names that differ only by punctuation. |
-| Trailing-run trims | Added 2026-12-06. A trailing run of characters is removed with a loop that walks back from the end (`trimEndChars`, `trimEndDotsAndSpace` in `packages/core/src/outputs/trim.ts`; a small local loop in a plugin, which cannot import the core), or `trimEnd()` for whitespace, never an unanchored `/X+$/` regex on collected text, model output or bundle text: V8 retries that regex from every position of a run that does not reach the end, which is quadratic. `source-git` cuts a collected commit title or body over 20,000 UTF-16 units (`MAX_TEXT`, as `source-jira` does) and ends it with `…`. |
+| Trailing-run trims | Added 2026-12-06. A trailing run of characters is removed with a loop that walks back from the end (`trimEndChars`, `trimEndDotsAndSpace` in `packages/core/src/outputs/trim.ts`; a small local loop in a plugin, which cannot import the core), or `trimEnd()` for whitespace, never an unanchored `/X+$/` regex on collected text, model output or bundle text: V8 retries that regex from every position of a run that does not reach the end, which is quadratic. `source-git` cuts a collected commit title or body over 20,000 UTF-16 units (`MAX_TEXT`, as `source-jira` does) and ends it with `…`; the type, breaking flag, PR number and ticket refs are read from the whole message first. |
 
 ## Images
 

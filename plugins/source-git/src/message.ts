@@ -24,24 +24,23 @@ export const MAX_TEXT = 20_000;
 
 /**
  * Splits and parses a commit message. Text is kept exactly as written apart from the leading and
- * trailing newlines of the body, and a title or body over `MAX_TEXT` is cut.
+ * trailing newlines of the body, and a title or body over `MAX_TEXT` is cut. The type, breaking
+ * flag, PR number and ticket refs are read from the whole message, so a cut never drops them.
  */
 export function parseMessage(message: string): ParsedMessage {
   const newline = message.indexOf("\n");
-  const title = capped(newline === -1 ? message : message.slice(0, newline));
+  const title = newline === -1 ? message : message.slice(0, newline);
   const body =
-    newline === -1
-      ? ""
-      : capped(trimTrailingNewlines(message.slice(newline + 1).replace(/^\n+/, "")));
+    newline === -1 ? "" : trimTrailingNewlines(message.slice(newline + 1).replace(/^\n+/, ""));
 
   const conventional = CONVENTIONAL.exec(title);
   const squash = SQUASH_PR.exec(title);
   const parsed: ParsedMessage = {
-    title,
+    title: capped(title),
     breaking: conventional?.[3] === "!" || BREAKING_FOOTER.test(body),
     ticketRefs: [...new Set(`${title}\n${body}`.match(TICKET_REF))],
   };
-  if (body !== "") parsed.body = body;
+  if (body !== "") parsed.body = capped(body);
   if (conventional?.[1] !== undefined) parsed.type = conventional[1].toLowerCase();
   if (conventional?.[2] !== undefined) parsed.scope = conventional[2];
   const prNumber = positiveInt(squash?.[1]);

@@ -103,6 +103,16 @@ describe("parseMessage on long text", () => {
     expect(parsed.type).toBe("feat");
   });
 
+  it("reads the breaking footer, ticket refs and PR number past the cut", () => {
+    const long = "a".repeat(MAX_TEXT + 10);
+    const parsed = parseMessage(
+      `fix: ${long} (#42)\n\n${long}\nRefs PEB-7\n\nBREAKING CHANGE: drops v1 streaks`,
+    );
+    expect(parsed.title).toHaveLength(MAX_TEXT + 1);
+    expect(parsed.body).toHaveLength(MAX_TEXT + 1);
+    expect(parsed).toMatchObject({ breaking: true, prNumber: 42, ticketRefs: ["PEB-7"] });
+  });
+
   it("keeps text at the limit as written", () => {
     const exact = "a".repeat(MAX_TEXT);
     expect(parseMessage(`${exact}\n\n${exact}`)).toMatchObject({ title: exact, body: exact });
