@@ -172,6 +172,8 @@ targets:
 
 Copies the bundle's files into a folder. Files already there are overwritten; files the bundle does not have are left alone.
 
+A symlink at a destination file or folder name is refused before anything is copied, whether or not what it points at exists, and each file is written without following a link at its name.
+
 | Setting | What |
 | --- | --- |
 | `path` | Destination folder, relative to the working directory or absolute. It may not be inside the bundle |
@@ -180,6 +182,8 @@ Copies the bundle's files into a folder. Files already there are overwritten; fi
 ## `zip`
 
 Writes the whole bundle as `<app>-<version>-bundle.zip`, replacing a file of that name.
+
+A symlink at the zip's name or at a folder on the way to it is refused, whether or not what it points at exists, and the zip is written without following a link at its name.
 
 | Setting | What |
 | --- | --- |
@@ -286,7 +290,7 @@ targets:
 
 Saves the bundle's blog post (`post.md`) as a **draft** post in WordPress through its REST API. A person publishes it in WordPress; this target never publishes, schedules, or submits a post for review.
 
-The post's leading `#` heading becomes the title (else the bundle's title for the post, else the app and version), with any `<` or `>` left out, as themes print titles as HTML. The rest is sent as HTML, made the same way as for [`ghost`](#ghost): raw HTML dropped, links only `http`, `https` and `mailto`, images only `https`. Only the first language's post is sent.
+The post's leading `#` heading becomes the title (else the bundle's title for the post, else the app and version), with any `<` or `>` left out, as themes print titles as HTML. The rest is sent as HTML, made the same way as for [`ghost`](#ghost): raw HTML dropped, links only `http`, `https` and `mailto`, images only `https`. Square brackets are sent as character references (`&#91;` and `&#93;`), so text shaped like a shortcode shows as written and never runs. Only the first language's post is sent.
 
 On a re-run it updates the draft it made (its id is in `published.json`, or set `existing: { post: <id> }`). When that post is no longer a draft, because someone published, scheduled, submitted it for review or made it private, it is left as it is with a warning, and nothing is written. When the post is gone or in the trash, a new draft is made.
 

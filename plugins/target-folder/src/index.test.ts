@@ -1,5 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-import { mkdir, mkdtemp, readFile, realpath, rm, symlink, writeFile } from "node:fs/promises";
+import {
+  lstat,
+  mkdir,
+  mkdtemp,
+  readFile,
+  realpath,
+  rm,
+  symlink,
+  writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { writeBundle } from "@justshipped/core";
@@ -158,6 +167,44 @@ describe("folder target", () => {
     expect(await readFile(join(root, "elsewhere", "notes.md"), "utf8")).toBe("mine\n");
     await expect(readFile(join(root, "elsewhere", "x.md"))).rejects.toThrow();
     await expect(readFile(join(out, "release.json"))).rejects.toThrow();
+  });
+
+  it("refuses a dangling symlink at a destination file and leaves its target absent", async () => {
+    const out = join(root, "out");
+    await mkdir(out);
+    await symlink(join(root, "planted.md"), join(out, "changelog.md"));
+    await expect(folderTarget.plan(ctx(), { dir }, settings(out))).rejects.toThrow(
+      "through a symlink",
+    );
+    await expect(folderTarget.publish(ctx(), { dir }, settings(out))).rejects.toThrow(
+      "through a symlink",
+    );
+    await expect(lstat(join(root, "planted.md"))).rejects.toThrow();
+    await expect(readFile(join(out, "release.json"))).rejects.toThrow();
+  });
+
+  it("refuses a dangling symlink at a destination folder and leaves its target absent", async () => {
+    const out = join(root, "out");
+    await mkdir(out);
+    await symlink(join(root, "planted"), join(out, "social"));
+    await expect(folderTarget.plan(ctx(), { dir }, settings(out))).rejects.toThrow(
+      "through a symlink",
+    );
+    await expect(folderTarget.publish(ctx(), { dir }, settings(out))).rejects.toThrow(
+      "through a symlink",
+    );
+    await expect(lstat(join(root, "planted"))).rejects.toThrow();
+    await expect(readFile(join(out, "changelog.md"))).rejects.toThrow();
+  });
+
+  it("refuses a dangling symlink as the destination itself", async () => {
+    await symlink(join(root, "planted"), join(root, "out"));
+    for (const path of ["out", "out/deeper"]) {
+      await expect(folderTarget.publish(ctx(), { dir }, settings(path))).rejects.toThrow(
+        "is a symlink",
+      );
+    }
+    await expect(lstat(join(root, "planted"))).rejects.toThrow();
   });
 
   it("allows a sibling whose name starts with the bundle's name", async () => {

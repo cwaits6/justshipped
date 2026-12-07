@@ -3,6 +3,7 @@ import type { Dirent } from "node:fs";
 import { lstat, mkdir, readdir, readFile, rename, rm, rmdir, writeFile } from "node:fs/promises";
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { type Override, ReleaseBundle } from "@justshipped/sdk";
+import { trimEndChars } from "../outputs/trim";
 import { sha256Hex } from "./hash";
 import { linkOnBundlePath } from "./links";
 import { safeJoin, shownPath } from "./paths";
@@ -123,7 +124,7 @@ function locate(dir: string, rel: string): { path: string; key: string } {
   const path = safeJoin(dir, rel);
   const key = relative(resolve(dir), path).split(sep).join("/");
   // Windows drops trailing dots and spaces, so `release.json.` would land on the manifest.
-  const head = (key.split("/")[0] ?? "").toLowerCase().replace(/[. ]+$/, "");
+  const head = trimEndChars((key.split("/")[0] ?? "").toLowerCase(), ". ");
   if (head === RELEASE_JSON || head.startsWith(TEMP_PREFIX)) {
     throw new Error(`${shownPath(rel)} is reserved for the bundle's own ${RELEASE_JSON}`);
   }

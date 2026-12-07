@@ -13,8 +13,9 @@ inputs:
     default: generate
   version:
     description: >-
-      Release to run, such as 1.2.3, or "latest". By default, the release this action is
-      pinned to, so pinning the action to a release commit also pins the executable.
+      Release to run, such as 1.2.3. By default, the release this action is pinned to. The
+      executable is checked against checksums committed with the action, so a release newer
+      than the pinned commit, a pre-release, or a "latest" that resolves past it is refused.
     required: false
     default: ""
   working-directory:
@@ -40,14 +41,14 @@ runs:
         JUSTSHIPPED_ARCH: ${{ runner.arch }}
       run: sh "$GITHUB_ACTION_PATH/action/install.sh" resolve >> "$GITHUB_OUTPUT"
 
-    # Only checksum-verified executables are ever saved to the cache.
+    # A restored executable is not trusted: the verify step below checks it on every run.
     - name: Restore executable
       id: cache
       if: env.JUSTSHIPPED_RELEASE_DIR == ''
       uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: ${{ runner.temp }}/justshipped-bin
-        key: justshipped-${{ steps.resolve.outputs.tag }}-${{ runner.os }}-${{ runner.arch }}
+        key: justshipped-${{ steps.resolve.outputs.tag }}-${{ runner.os }}-${{ runner.arch }}-${{ steps.resolve.outputs.sha256 }}
 
     - name: Download and verify executable
       if: steps.cache.outputs.cache-hit != 'true'
@@ -58,6 +59,16 @@ runs:
         JUSTSHIPPED_ARCH: ${{ runner.arch }}
         JUSTSHIPPED_INSTALL_DIR: ${{ runner.temp }}/justshipped-bin
       run: sh "$GITHUB_ACTION_PATH/action/install.sh" install
+
+    # Runs on a cache hit too, so whatever is in the folder is checked before it runs.
+    - name: Verify executable
+      shell: bash
+      env:
+        JUSTSHIPPED_VERSION: ${{ steps.resolve.outputs.tag }}
+        JUSTSHIPPED_OS: ${{ runner.os }}
+        JUSTSHIPPED_ARCH: ${{ runner.arch }}
+        JUSTSHIPPED_INSTALL_DIR: ${{ runner.temp }}/justshipped-bin
+      run: sh "$GITHUB_ACTION_PATH/action/install.sh" verify
 
     - name: Run justshipped
       shell: bash

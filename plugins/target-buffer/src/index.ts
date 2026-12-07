@@ -83,6 +83,28 @@ export const POST_METRICS = `query PostMetrics($input: PostInput!) {
   }
 }`;
 
+/**
+ * The read a re-run sends before editing a recorded post: a query, never a mutation, for the
+ * post's status alone. The id travels as a variable.
+ */
+export const POST_STATUS = `query PostStatus($input: PostInput!) {
+  post(input: $input) {
+    id
+    status
+  }
+}`;
+
+const StatusResponse = z.object({
+  data: z
+    .object({
+      post: z.object({ id: z.string(), status: z.string().nullish() }).nullish(),
+    })
+    .nullish(),
+  errors: GraphqlResponse.shape.errors,
+});
+
+type Status = { status: string | undefined } | { notFound: true } | { refused: true };
+
 const MetricsResponse = z.object({
   data: z
     .object({
@@ -125,6 +147,11 @@ interface Asset {
 }
 
 type Outcome = { id: string } | { notFound: true };
+
+/** A status from Buffer, shown only when it looks like one. */
+function describeStatus(status: string | undefined): string {
+  return status !== undefined && /^[A-Za-z_]{1,40}$/.test(status) ? status : "of unknown status";
+}
 
 export interface BufferTargetOptions {
   sleep?: Sleep;
@@ -173,6 +200,51 @@ export function createBufferTarget(options: BufferTargetOptions = {}) {
     );
   }
 
+  async function readStatus(
+    ctx: Ctx,
+    settings: BufferSettings,
+    key: string,
+    id: string,
+    channel: string,
+  ): Promise<Status> {
+    const response = await fetchWithRetry(ctx, sleep, "Buffer", API_URL, {
+      method: "POST",
+      headers: { authorization: `Bearer ${key}`, "content-type": "application/json" },
+      body: JSON.stringify({ query: POST_STATUS, variables: { input: { id } } }),
+    });
+    const unauthorized = `Buffer rejected the API key in ${settings.api_key_env}`;
+    if (response.status === 401) {
+      await discard(response);
+      throw new Error(unauthorized);
+    }
+    if (response.status === 403) {
+      await discard(response);
+      return { refused: true };
+    }
+    if (!response.ok) {
+      await discard(response);
+      throw new Error(`Buffer answered ${response.status} when reading the ${channel} draft`);
+    }
+    const parsed = StatusResponse.safeParse(await response.json().catch(() => null));
+    if (!parsed.success) {
+      throw new Error(`Buffer answered with an unexpected body when reading the ${channel} draft`);
+    }
+    const error = parsed.data.errors?.[0];
+    if (error !== undefined) {
+      const code = error.extensions?.code;
+      if (code === "UNAUTHORIZED") throw new Error(unauthorized);
+      if (code === "FORBIDDEN") return { refused: true };
+      if (code === "NOT_FOUND") return { notFound: true };
+      throw new Error(`Buffer could not read the ${channel} draft: ${error.message}`);
+    }
+    const post = parsed.data.data?.post;
+    if (post == null) return { notFound: true };
+    if (post.id !== id) {
+      throw new Error(`Buffer answered with a different post when reading the ${channel} draft`);
+    }
+    return { status: post.status ?? undefined };
+  }
+
   function assetsFor(ctx: Ctx, settings: BufferSettings, post: SocialPost): Asset[] | undefined {
     if (post.images.length === 0) return [];
     if (settings.image_base_url === undefined) {
@@ -203,7 +275,9 @@ export function createBufferTarget(options: BufferTargetOptions = {}) {
         if (settings.channels[post.channel] === undefined) {
           actions.push(`Skip ${post.channel}: no Buffer channel id in settings`);
         } else if (existing !== undefined) {
-          actions.push(`Update Buffer draft ${existing} for ${post.channel}`);
+          actions.push(
+            `Update Buffer draft ${existing} for ${post.channel}, unless it is no longer a draft`,
+          );
           drafts++;
         } else {
           actions.push(`Create a Buffer draft for ${post.channel}`);
@@ -232,20 +306,38 @@ export function createBufferTarget(options: BufferTargetOptions = {}) {
         const existing = settings.existing[post.channel];
         let outcome: Outcome = { notFound: true };
         if (existing !== undefined) {
-          // Assets are left out when there is no public address, so an edit keeps what the draft has.
-          const input = { id: existing, text: post.text, saveToDraft: true };
-          outcome = await mutate(
-            ctx,
-            settings,
-            key,
-            "editPost",
-            assets === undefined ? input : { ...input, assets },
-            post.channel,
-          );
-          if ("notFound" in outcome) {
+          // Only a post confirmed to be a draft is edited: an edit to one someone has since
+          // scheduled or sent would put unreviewed words on it.
+          const state = await readStatus(ctx, settings, key, existing, post.channel);
+          if ("notFound" in state) {
             ctx.logger.warn(
               `Buffer draft ${existing} for ${post.channel} no longer exists; creating a new one`,
             );
+          } else if ("refused" in state || state.status !== "draft") {
+            ctx.logger.warn(
+              "refused" in state
+                ? `Buffer post ${existing} for ${post.channel} is left as it is: reading its status needs a personal API key in ${settings.api_key_env}`
+                : `Buffer post ${existing} for ${post.channel} is ${describeStatus(state.status)}, not a draft, so it is left as it is`,
+            );
+            ids[post.channel] = existing;
+            links.push({ label: `Buffer draft (${post.channel})`, url: APP_URL });
+            continue;
+          } else {
+            // Assets are left out when there is no public address, so an edit keeps what the draft has.
+            const input = { id: existing, text: post.text, saveToDraft: true };
+            outcome = await mutate(
+              ctx,
+              settings,
+              key,
+              "editPost",
+              assets === undefined ? input : { ...input, assets },
+              post.channel,
+            );
+            if ("notFound" in outcome) {
+              ctx.logger.warn(
+                `Buffer draft ${existing} for ${post.channel} no longer exists; creating a new one`,
+              );
+            }
           }
         }
         if ("notFound" in outcome) {
