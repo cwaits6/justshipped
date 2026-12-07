@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
-import type { ReleaseBundle } from "@justshipped/sdk";
+import type { Plugin, ReleaseBundle } from "@justshipped/sdk";
 import { bundleFolderName, safeJoin } from "../bundle";
 import { loadConfig } from "../config";
 import {
@@ -17,6 +17,7 @@ import {
   type UpsertCommentResult,
   upsertComment,
 } from "../flow";
+import { checkReadiness } from "../readiness/readiness";
 import { restoreBundleBranch } from "./branch-read";
 import { findComment } from "./comment-read";
 import { MissingCredentialsError } from "./errors";
@@ -55,6 +56,11 @@ export interface PreviewOptions extends FlowOptions {
    * boxes and updated, and its noreply address signs the bundle branch commits.
    */
   bot: string;
+  /**
+   * The destination plugins the config may name, for the comment's "Is it ready?" list: each
+   * one's settings and credentials are checked as `justshipped check` checks them.
+   */
+  targets?: readonly Plugin[];
 }
 
 export type PreviewResult =
@@ -162,6 +168,13 @@ export async function preview(options: PreviewOptions): Promise<PreviewResult> {
     branch,
     repo,
     files: await shownFiles(generated.dir, generated.bundle),
+    findings: await checkReadiness({
+      dir: generated.dir,
+      bundle: generated.bundle,
+      config,
+      plugins: options.targets ?? [],
+      env: options.env,
+    }),
   });
   const { apiUrl, ...rest } = api;
   const comment = await upsertComment({ ...rest, body, ...(apiUrl ? { apiUrl } : {}) });
