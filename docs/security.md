@@ -60,6 +60,16 @@ Delete `internal/requesters/` when the notes have been sent, or turn the output 
 
 Change titles, bodies and paths, your voice settings, and the release tool's own notes for the version. Code diffs are not sent unless you set `model.send_diffs`, and `model.exclude_paths` (`.env*`, `**/secrets/**` by default) are never sent. `model.max_tokens` sets a token budget for a run, checked before each model call.
 
+With `model.send_diffs` on, the changed lines of each change go to the classify and group prompts, as untrusted data, within the caps of `model.diff_limits`. The writing prompts never get a diff. Even with it on, these are never sent:
+
+- the diff of a security change, an embargoed change, or a change skipped or excluded by a label or a person: the rules decide those before any model runs, and their diff is never read. A pull request that covers such a commit sends no diff at all;
+- a ticket's diff (it has none) or any file outside the paths the change lists;
+- files matching `model.exclude_paths`, `rules.internal_paths` or `rules.security.paths`;
+- lockfiles (`package-lock.json`, `yarn.lock`, `pnpm-lock.yaml`, `bun.lock`, `Cargo.lock`, `go.sum`, `*.lock` and the like), generated files (`*.generated.*`, `__generated__/`, `dist/`), minified files (`*.min.*`), source maps, and binary files;
+- a path git has to quote (one with a tab, a newline, a quote or a non-ASCII character), since it cannot be matched against these lists with certainty.
+
+`release.json` records only whether a change's diff was sent and its size, never the diff.
+
 Your voice profile (`justshipped.voice.md`), when there is one, goes to the writing and image-designing prompts as your own instructions. It is checked each time it is read: at most 4 KB, no links, nothing shaped like a credential; one that fails is not used, with a warning. `justshipped voice learn` and the studio's **Learn from my edits** send the text the tool wrote and your edited version of it, from the bundles on disk, to your configured model in one call and nowhere else. An edit that repeats a security or embargoed change's title or link, or holds anything shaped like a credential, is not sent. To learn from them, `release.json` keeps each edit's replaced text beside it (`overrides[].generated`), so that text travels wherever `release.json` does.
 
 With OpenAI, responses are requested with `store: false`. That does not turn off a provider's own abuse-monitoring logs, which can keep prompts for a time; check your provider's terms.
