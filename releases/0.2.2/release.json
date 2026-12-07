@@ -1,0 +1,293 @@
+{
+  "schemaVersion": 1,
+  "app": "Just Shipped",
+  "version": "0.2.2",
+  "prerelease": false,
+  "languages": [
+    "en"
+  ],
+  "range": {
+    "from": "0.2.1",
+    "to": "550f1197addfe09b1d0ccf155aad046797501155"
+  },
+  "generatedAt": "2026-12-07T17:28:21.040Z",
+  "generator": {
+    "name": "justshipped",
+    "version": "0.2.2"
+  },
+  "model": {
+    "provider": "anthropic",
+    "classify": "claude-haiku-5-5",
+    "write": "claude-sonnet-5-5",
+    "tokens": {
+      "input": 7737,
+      "output": 846
+    }
+  },
+  "changes": [
+    {
+      "id": "commit:393fc5e6da3be0d5916e7226565cda4daf2bcc28",
+      "source": "git",
+      "title": "chore: release 0.2.2",
+      "labels": [],
+      "paths": [
+        ".release-please-manifest.json",
+        "CHANGELOG.md",
+        "package.json",
+        "packages/cli/package.json",
+        "packages/core/package.json",
+        "packages/sdk/package.json"
+      ],
+      "author": "cwaits6-release-bot[bot]",
+      "type": "chore",
+      "breaking": false,
+      "linked": [],
+      "hints": {
+        "prNumbers": [],
+        "ticketRefs": []
+      },
+      "classification": {
+        "audience": "internal",
+        "kind": "other",
+        "importance": 1,
+        "decidedBy": "rule",
+        "rule": "internal_commit_types",
+        "reason": "Its commit type is configured as internal.",
+        "security": false,
+        "embargoed": false,
+        "excluded": false
+      },
+      "folded": false
+    },
+    {
+      "id": "commit:4034f17bb6f713863860634b60e287c07434a3f6",
+      "source": "git",
+      "title": "docs: pin the action to 0.2.1",
+      "labels": [],
+      "paths": [
+        "README.md",
+        "docs/action.md",
+        "docs/release-flow.md",
+        "docs/site.md",
+        "examples/workflows/changesets.yml",
+        "examples/workflows/merge-to-main.yml",
+        "examples/workflows/release-please.yml",
+        "examples/workflows/semantic-release.yml",
+        "examples/workflows/tag-push.yml",
+        "examples/workflows/workflow-dispatch.yml",
+        "packages/cli/src/init-assets.generated.ts",
+        "website/index.html"
+      ],
+      "author": "github-actions[bot]",
+      "type": "docs",
+      "breaking": false,
+      "linked": [],
+      "hints": {
+        "prNumbers": [],
+        "ticketRefs": []
+      },
+      "classification": {
+        "audience": "internal",
+        "kind": "other",
+        "importance": 1,
+        "decidedBy": "rule",
+        "rule": "internal_commit_types",
+        "reason": "Its commit type is configured as internal.",
+        "security": false,
+        "embargoed": false,
+        "excluded": false
+      },
+      "folded": false
+    },
+    {
+      "id": "commit:ec45e4696a97917267a7b6f4f87c61613fde687d",
+      "source": "git",
+      "title": "chore: record the checksums of 0.2.1 for the action",
+      "labels": [],
+      "paths": [
+        "action/checksums/0.2.1.sha256"
+      ],
+      "author": "github-actions[bot]",
+      "type": "chore",
+      "breaking": false,
+      "linked": [],
+      "hints": {
+        "prNumbers": [],
+        "ticketRefs": []
+      },
+      "classification": {
+        "audience": "internal",
+        "kind": "other",
+        "importance": 1,
+        "decidedBy": "rule",
+        "rule": "internal_commit_types",
+        "reason": "Its commit type is configured as internal.",
+        "security": false,
+        "embargoed": false,
+        "excluded": false
+      },
+      "folded": false
+    },
+    {
+      "id": "pr:github:173",
+      "source": "github",
+      "title": "fix(renderer-satori): draw wordmark logos at their width and pick the version that shows on the background",
+      "body": "## What was wrong\n\n- **Detection picked the wrong version of a logo.** `wordmark.svg` and `wordmark-dark.svg` tied on every score, so the dark-background version could win on a light background, and part of it disappeared.\n- **Templates squeezed a wide logo into a square** and typed the app name beside it, so a wordmark showed small and the name appeared twice.\n\n## What changed\n\n- `brand-detect`: when several versions of one logo sit side by side, the one that shows on the detected `colors.ink` goes first. An SVG is judged by its own fill and stroke colors, a picture by words in its name (`dark`, `white`, `on-dark`, `inverse` and similar). A logo with no sibling version keeps its place.\n- `renderer-satori`: reads the logo's width and height from its header (`image-size.ts`; PNG, JPEG, GIF, WebP, SVG; bounds-checked, nothing decoded) and passes `brand.logoAspect` to templates. At 1.6 or wider, `feature-card`, `release-summary`, `clip-title`, `clip-outro` and the starter designs draw the logo at its own width and leave out the typed name.\n- Docs: `config.md` and `outputs.md` describe both.\n\n## Tests\n\n- Detection: light and dark backgrounds, a picture judged by its name, and a single logo with a white part left alone. Two of these fail without the fix.\n- Templates: each design keeps the name beside a square logo and drops it beside a wordmark.\n- Header reading for every supported format, plus bytes it cannot read.\n- `bun run verify` passes.\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai -->\n\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **New Features**\n  * Wide brand wordmarks now retain their proportions in generated designs, and the app name is omitted beside them. Other logos continue to display with the app name.\n  * Brand logo selection now favors light or dark variants that contrast with the detected background.\n* **Documentation**\n  * Clarified how logo shape, background contrast, and wordmark sizing affect brand assets in generated designs.\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->",
+      "url": "https://github.com/cwaits6/justshipped/pull/173",
+      "labels": [],
+      "paths": [
+        "docs/config.md",
+        "docs/outputs.md",
+        "packages/cli/src/init-assets.generated.ts",
+        "packages/core/src/brand-detect/detect.test.ts",
+        "packages/core/src/brand-detect/detect.ts",
+        "plugins/renderer-satori/src/assets.generated.ts",
+        "plugins/renderer-satori/src/brand.ts",
+        "plugins/renderer-satori/src/image-size.ts",
+        "plugins/renderer-satori/src/spec.ts",
+        "plugins/renderer-satori/src/template.ts",
+        "plugins/renderer-satori/src/wordmark.test.ts",
+        "plugins/renderer-satori/templates/clip-outro.tsx",
+        "plugins/renderer-satori/templates/clip-title.tsx",
+        "plugins/renderer-satori/templates/feature-card.tsx",
+        "plugins/renderer-satori/templates/release-summary.tsx"
+      ],
+      "author": "cwaits6",
+      "type": "fix",
+      "scope": "renderer-satori",
+      "breaking": false,
+      "linked": [
+        "commit:d513bd0264f9e711f52df41bee54f009178a34f4"
+      ],
+      "hints": {
+        "prNumbers": [],
+        "ticketRefs": []
+      },
+      "classification": {
+        "audience": "public",
+        "kind": "fixed",
+        "importance": 3,
+        "decidedBy": "ai",
+        "reason": "Wide wordmark logos now draw at their proper width, the right light or dark version is picked for the background, and the app name is no longer repeated beside them.",
+        "security": false,
+        "embargoed": false,
+        "excluded": false
+      },
+      "itemId": "item:pr:github:173",
+      "folded": false
+    },
+    {
+      "id": "commit:d513bd0264f9e711f52df41bee54f009178a34f4",
+      "source": "git",
+      "title": "fix(renderer-satori): draw wordmark logos at their width and pick the version that shows on the background (#173)",
+      "body": "## What was wrong\n\n- **Detection picked the wrong version of a logo.** `wordmark.svg` and\n`wordmark-dark.svg` tied on every score, so the dark-background version\ncould win on a light background, and part of it disappeared.\n- **Templates squeezed a wide logo into a square** and typed the app\nname beside it, so a wordmark showed small and the name appeared twice.\n\n## What changed\n\n- `brand-detect`: when several versions of one logo sit side by side,\nthe one that shows on the detected `colors.ink` goes first. An SVG is\njudged by its own fill and stroke colors, a picture by words in its name\n(`dark`, `white`, `on-dark`, `inverse` and similar). A logo with no\nsibling version keeps its place.\n- `renderer-satori`: reads the logo's width and height from its header\n(`image-size.ts`; PNG, JPEG, GIF, WebP, SVG; bounds-checked, nothing\ndecoded) and passes `brand.logoAspect` to templates. At 1.6 or wider,\n`feature-card`, `release-summary`, `clip-title`, `clip-outro` and the\nstarter designs draw the logo at its own width and leave out the typed\nname.\n- Docs: `config.md` and `outputs.md` describe both.\n\n## Tests\n\n- Detection: light and dark backgrounds, a picture judged by its name,\nand a single logo with a white part left alone. Two of these fail\nwithout the fix.\n- Templates: each design keeps the name beside a square logo and drops\nit beside a wordmark.\n- Header reading for every supported format, plus bytes it cannot read.\n- `bun run verify` passes.\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **New Features**\n* Wide brand wordmarks now retain their proportions in generated\ndesigns, and the app name is omitted beside them. Other logos continue\nto display with the app name.\n* Brand logo selection now favors light or dark variants that contrast\nwith the detected background.\n* **Documentation**\n* Clarified how logo shape, background contrast, and wordmark sizing\naffect brand assets in generated designs.\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->",
+      "labels": [],
+      "paths": [
+        "docs/config.md",
+        "docs/outputs.md",
+        "packages/cli/src/init-assets.generated.ts",
+        "packages/core/src/brand-detect/detect.test.ts",
+        "packages/core/src/brand-detect/detect.ts",
+        "plugins/renderer-satori/src/assets.generated.ts",
+        "plugins/renderer-satori/src/brand.ts",
+        "plugins/renderer-satori/src/image-size.ts",
+        "plugins/renderer-satori/src/spec.ts",
+        "plugins/renderer-satori/src/template.ts",
+        "plugins/renderer-satori/src/wordmark.test.ts",
+        "plugins/renderer-satori/templates/clip-outro.tsx",
+        "plugins/renderer-satori/templates/clip-title.tsx",
+        "plugins/renderer-satori/templates/feature-card.tsx",
+        "plugins/renderer-satori/templates/release-summary.tsx"
+      ],
+      "author": "Cody Waits",
+      "type": "fix",
+      "scope": "renderer-satori",
+      "breaking": false,
+      "linked": [
+        "pr:github:173"
+      ],
+      "hints": {
+        "prNumbers": [
+          173
+        ],
+        "ticketRefs": []
+      },
+      "classification": {
+        "audience": "internal",
+        "kind": "fixed",
+        "importance": 1,
+        "decidedBy": "rule",
+        "rule": "covered-by-pr",
+        "reason": "Covered by its pull request.",
+        "security": false,
+        "embargoed": false,
+        "excluded": true
+      },
+      "folded": false
+    }
+  ],
+  "items": [
+    {
+      "id": "item:pr:github:173",
+      "title": "Wordmark logos keep their shape and match the background",
+      "summary": "Wide wordmark logos now draw at their own width instead of being squeezed into a square, and the app name is no longer typed beside them. When a logo has light and dark versions, detection now picks the one that shows on the background it detected.",
+      "kind": "fixed",
+      "importance": 3,
+      "audience": "public",
+      "changeIds": [
+        "pr:github:173"
+      ]
+    }
+  ],
+  "genericLine": null,
+  "securityLine": null,
+  "outputs": {
+    "changelog": {
+      "path": "changelog.md"
+    },
+    "social": [],
+    "images": []
+  },
+  "fileHashes": {
+    "changelog.md": "1b3312014bdbdef518a76d5f390f9f8b77c9b0d1f322af2da05ed4b4db9498d6"
+  },
+  "overrides": [],
+  "claims": [
+    {
+      "file": "changelog.md",
+      "start": 71,
+      "end": 127,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:173"
+      ],
+      "text": "Wordmark logos keep their shape and match the background",
+      "by": "model"
+    },
+    {
+      "file": "changelog.md",
+      "start": 131,
+      "end": 268,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:173"
+      ],
+      "text": "Wide wordmark logos now draw at their own width instead of being squeezed into a square, and the app name is no longer typed beside them.",
+      "by": "model"
+    },
+    {
+      "file": "changelog.md",
+      "start": 269,
+      "end": 379,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:173"
+      ],
+      "text": "When a logo has light and dark versions, detection now picks the one that shows on the background it detected.",
+      "by": "model"
+    }
+  ]
+}
