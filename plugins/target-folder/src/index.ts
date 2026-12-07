@@ -132,7 +132,9 @@ async function confinedTargets(
 }
 
 function throughLink(path: string, file: string): Error {
-  return new Error(`Refusing to copy the bundle to ${path}: ${file} would be written through a symlink`);
+  return new Error(
+    `Refusing to copy the bundle to ${path}: ${file} would be written through a symlink`,
+  );
 }
 
 function isInside(folder: string, path: string): boolean {
