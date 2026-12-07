@@ -32,17 +32,18 @@ function svgSize(text: string): ImageSize | undefined {
   if (tag === undefined) return undefined;
   const attr = (name: string) =>
     new RegExp(`\\s${name}\\s*=\\s*["']([^"']{1,200})["']`, "i").exec(tag)?.[1];
-  const box = attr("viewBox")
-    ?.trim()
-    .split(/[\s,]+/)
-    .map(Number);
-  if (box?.length === 4) return { width: box[2] ?? 0, height: box[3] ?? 0 };
+  // An explicit width and height is the size the image is drawn at, so it wins over the viewBox.
   // Only plain numbers or pixels: a percentage says nothing about the shape.
   const length = (value: string | undefined) =>
     value !== undefined && /^\s*[\d.]+\s*(px)?\s*$/.test(value) ? Number.parseFloat(value) : NaN;
   const width = length(attr("width"));
   const height = length(attr("height"));
-  return Number.isNaN(width) || Number.isNaN(height) ? undefined : { width, height };
+  if (!Number.isNaN(width) && !Number.isNaN(height)) return { width, height };
+  const box = attr("viewBox")
+    ?.trim()
+    .split(/[\s,]+/)
+    .map(Number);
+  return box?.length === 4 ? { width: box[2] ?? 0, height: box[3] ?? 0 } : undefined;
 }
 
 function rasterSize(bytes: Uint8Array): ImageSize | undefined {

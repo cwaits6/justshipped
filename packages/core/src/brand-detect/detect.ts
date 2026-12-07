@@ -187,8 +187,8 @@ const VARIANT_WORD =
   /(?:^|[-_.])(on[-_]?dark|on[-_]?light|dark|light|black|white|inverse|inverted|reversed|negative|night|day|mono)(?=$|[-_.@])/g;
 /** Names that say the logo is drawn to sit on a dark background, or on a light one. */
 const FOR_DARK =
-  /(?:^|[-_.])(on[-_]?dark|white|inverse|inverted|reversed|negative|night)(?=$|[-_.@])/;
-const FOR_LIGHT = /(?:^|[-_.])(on[-_]?light|black|day)(?=$|[-_.@])/;
+  /(?:^|[-_.])(on[-_]?dark|dark|white|inverse|inverted|reversed|negative|night)(?=$|[-_.@])/;
+const FOR_LIGHT = /(?:^|[-_.])(on[-_]?light|light|black|day)(?=$|[-_.@])/;
 /** A color this close to the background barely shows on it. */
 const FADES = 1.5;
 
@@ -233,8 +233,9 @@ async function visibility(
   if (extOf(path) === "svg") {
     const body = await text(path);
     const colors = new Set<string>();
-    for (const match of (body ?? "").matchAll(
-      /(?:fill|stroke|stop-color)\s*[:=]\s*["']?\s*(#[0-9a-f]{3,8}\b|rgba?\([^)]{1,60}\))/gi,
+    // A commented-out color is not drawn, so it does not count.
+    for (const match of withoutXmlComments(body ?? "").matchAll(
+      /(?:fill|stroke|stop-color)\s*[:=]\s*["']?\s*(#[0-9a-f]{3,8}\b|rgba?\([^)]{1,60}\)|\b(?:black|white)\b)/gi,
     )) {
       const hex = parseColor(match[1] ?? "");
       if (hex !== undefined) colors.add(hex);

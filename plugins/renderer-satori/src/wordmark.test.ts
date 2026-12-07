@@ -105,6 +105,13 @@ describe("imageSize", () => {
       height: 100,
     });
     expect(imageSize(text('<svg width="100%" height="100%"/>'), "image/svg+xml")).toBeUndefined();
+    // An explicit size is what the image is drawn at, whatever its viewBox.
+    expect(
+      imageSize(text('<svg width="400" height="100" viewBox="0 0 100 100"/>'), "image/svg+xml"),
+    ).toEqual({ width: 400, height: 100 });
+    expect(
+      imageSize(text('<svg width="100%" height="100%" viewBox="0 0 400 100"/>'), "image/svg+xml"),
+    ).toEqual({ width: 400, height: 100 });
   });
 
   it("reads a PNG, GIF, WebP and JPEG header", () => {
