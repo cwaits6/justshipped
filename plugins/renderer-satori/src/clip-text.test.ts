@@ -131,6 +131,22 @@ describe("clip frame text", () => {
     expect(text).not.toContain("…");
   });
 
+  it("draws a frame for a ~20k-character summary with no sentence end in well under a second", () => {
+    const huge = "Pebble remembers every habit you ever tracked ".repeat(440).trim();
+    expect(huge.length).toBeGreaterThan(20_000);
+    for (const [width, height] of [
+      [1080, 1920],
+      [1080, 1080],
+    ] as const) {
+      const started = performance.now();
+      const { field } = draw("clip-item", { title: LONG_TITLE, summary: huge }, width, height);
+      expect(performance.now() - started).toBeLessThan(500);
+      const { text } = field("summary");
+      expect(huge.startsWith(text)).toBe(true);
+      expect(huge[text.length]).toBe(" ");
+    }
+  });
+
   it("wraps the screenshot caption instead of cutting it to one line", () => {
     const caption = `${LONG_TITLE} ${LONG_TITLE}`;
     const { elements, texts } = draw(
