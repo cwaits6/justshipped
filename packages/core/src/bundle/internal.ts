@@ -12,7 +12,7 @@ import type { BundleHandle, ReleaseBundle, ReleaseOutputs, TargetPlugin } from "
 import { leftOutPaths, releaseWithout } from "../review/gate";
 import type { ReviewPiece } from "../review/reviews";
 import { readBundle, refuseLinkedFolder, writeBundle } from "./bundle";
-import { shownPath } from "./paths";
+import { comparedPath, shownPath } from "./paths";
 
 /** The bundle folder whose files are for the owner's team only. */
 export const INTERNAL_DIR = "internal";
@@ -45,14 +45,13 @@ const REVIEWS_TEMP = /^reviews\.json\..*\.tmp$/;
 
 /**
  * Whether a bundle-relative path is in `internal/` or is that folder. Compared without case,
- * since a file system that ignores case reads `Internal/` as the same folder.
+ * since a file system that ignores case reads `Internal/` as the same folder, and in the form
+ * `comparedPath` gives, so `sub/../internal/support.md` is in it. A path that leaves the bundle
+ * counts as internal, so it is kept off everything public.
  */
 export function isInternalPath(path: string): boolean {
-  const key = path
-    .replace(/\\/g, "/")
-    .replace(/^(?:\.\/|\/)+/, "")
-    .toLowerCase();
-  return key === INTERNAL_DIR || key.startsWith(`${INTERNAL_DIR}/`);
+  const key = comparedPath(path);
+  return key === undefined || key === INTERNAL_DIR || key.startsWith(`${INTERNAL_DIR}/`);
 }
 
 function publicOutputs(outputs: ReleaseOutputs): ReleaseOutputs {

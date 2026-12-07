@@ -10,6 +10,7 @@ function result(extra: Record<string, unknown> = {}): Record<string, unknown> {
     subtype: "success",
     is_error: false,
     result: REPLY,
+    num_turns: 1,
     usage: { input_tokens: 5, output_tokens: 7 },
     ...extra,
   };
@@ -27,8 +28,29 @@ describe("parseEnvelope", () => {
     });
   });
 
-  it("accepts a result that does not report turns or denials", () => {
+  it("accepts a result that does not report denials", () => {
     expect(parse(result()).text).toBe(REPLY);
+  });
+
+  it("refuses a result that does not say how many turns it took", () => {
+    const { num_turns: _, ...noTurns } = result();
+
+    expect(() => parse(noTurns)).toThrow(
+      "The CLI output did not say how many turns the run took, so it cannot be checked for tool use",
+    );
+  });
+
+  it.each([["1"], [null], [[1]], [{ value: 1 }], [true]])(
+    "refuses a result whose turn count is not a number (%j)",
+    (turns) => {
+      expect(() => parse(result({ num_turns: turns }))).toThrow(/did not say how many turns/);
+    },
+  );
+
+  it("reports the CLI's own error when a failed run does not say how many turns it took", () => {
+    const failed = { type: "result", subtype: "error_during_execution", is_error: true };
+
+    expect(() => parse(failed)).toThrow("The CLI reported an error (error_during_execution)");
   });
 
   it("accepts an event array with only text and no tools offered", () => {
@@ -110,6 +132,24 @@ describe("parseEnvelope", () => {
     ];
 
     expect(() => parse(events)).toThrow("Claude Code used a tool (web_search)");
+  });
+
+  it.each([
+    ["web_fetch_tool_result"],
+    ["web_search_tool_result"],
+    ["code_execution_tool_result"],
+    ["bash_code_execution_tool_result"],
+    ["mcp_tool_result"],
+  ])("refuses a %s block", (type) => {
+    const events = [
+      {
+        type: "assistant",
+        message: { content: [{ type, tool_use_id: "srvtoolu_1", content: [] }] },
+      },
+      result(),
+    ];
+
+    expect(() => parse(events)).toThrow(`Claude Code used a tool (${type})`);
   });
 
   it("reports tool use before an error the CLI reported", () => {

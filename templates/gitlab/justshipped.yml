@@ -30,6 +30,7 @@ justshipped:
     paths:
       - releases/
     # internal/ is for the team only, and a job artifact may be downloadable by anyone who can see
-    # the pipeline, so it never goes into the artifact.
+    # the pipeline, so it never goes into the artifact. release.json is the full manifest and still
+    # names internal outputs: on a public project, add `access: developer` here (docs/gitlab.md).
     exclude:
       - releases/**/internal/**
