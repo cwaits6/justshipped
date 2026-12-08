@@ -237,7 +237,16 @@ async function runEach(
     const handle = handleDir === dir ? { dir } : { dir: handleDir, source: dir };
     // Drafts to the people who asked: only a first-party target that makes them and has its
     // `requesters` setting on, and only for notes with an email a source gave.
-    const toPeople = await requesterDraftsFor(options, plugin, settings);
+    // Notes that cannot be read (a symlink on the way, a file that cannot be opened) cost only
+    // these drafts: nothing goes to a person, the target's own piece still goes out, and a
+    // warning says so without naming anyone.
+    const toPeople = await requesterDraftsFor(options, plugin, settings).catch((error: unknown) => {
+      const reason = error instanceof Error ? ` ${error.message}` : "";
+      ctx.logger.warn(
+        `Target "${id}": no drafts to the people who asked for a change were made, because their notes could not be read.${reason}`,
+      );
+      return undefined;
+    });
     try {
       if (options.plan) {
         const plan = await plugin.plan(ctx, handle, settings as never);

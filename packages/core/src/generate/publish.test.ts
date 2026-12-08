@@ -476,4 +476,31 @@ describe("publishTargets and the drafts to the people who asked", () => {
     expect(outcome?.ids).toEqual({ campaign: "c-1" });
     expect(asked).toEqual([]);
   });
+  it("skips only the drafts, with a warning, when the notes cannot be read", async () => {
+    const { mkdir, symlink } = await import("node:fs/promises");
+    const linked = await mkdtemp(join(tmpdir(), "justshipped-publish-linked-"));
+    const elsewhere = await mkdtemp(join(tmpdir(), "justshipped-publish-elsewhere-"));
+    try {
+      await writeBundle(linked, bundle, { "changelog.md": "## New\n" });
+      await mkdir(join(linked, "internal"), { recursive: true });
+      await symlink(elsewhere, join(linked, "internal", "requesters"));
+      asked.length = 0;
+      const warnings: string[] = [];
+      const [outcome] = await publishTargets({
+        dir: linked,
+        config: Config.parse({ targets: [{ plugin: "pebble-mail", requesters: true }] }),
+        configFile: "justshipped.config.yaml",
+        targets: [mailer()],
+        plan: false,
+        ctx: { ...ctx, logger: { ...ctx.logger, warn: (message) => warnings.push(message) } },
+        now: () => new Date("2026-05-04T12:00:00.000Z"),
+      });
+      expect(outcome?.ids).toEqual({ campaign: "c-1" });
+      expect(asked).toEqual([]);
+      expect(warnings.join("\n")).toMatch(/no drafts to the people who asked.*symlink/);
+    } finally {
+      await rm(linked, { recursive: true, force: true });
+      await rm(elsewhere, { recursive: true, force: true });
+    }
+  });
 });
