@@ -28,11 +28,16 @@ voice:
   examples:
     - voice/1.4.0.md
 
+# Pebble's look: deep moss, warm sand and an ember accent, the cairn mark and Fraunces for
+# headlines. Images are drawn in it; `justshipped brand` finds the same values in the repo.
 brand:
   colors:
-    ink: "#1f2a30"
-    paper: "#f7f3ea"
-    accent: "#f2b84b"
+    ink: "#14302a"
+    paper: "#f6eedf"
+    accent: "#ff6f3c"
+  fonts:
+    heading: { name: Fraunces, file: fonts/Fraunces-SoftSemiBold.ttf }
+  logo: brand/pebble-mark.svg
 
 model:
   # No provider here: the first provider key found in the environment picks it, and with
@@ -65,29 +70,35 @@ outputs:
   social:
     # The platforms Pebble posts to: one post each. Leave a platform out and nothing is made for it.
     channels: [linkedin, instagram, bluesky, mastodon, producthunt]
-    # A custom template from this repository, drawn for each post at its platform's size.
-    image_templates: [templates/streak-card.tsx]
-  # One image per social post, plus a header for the blog post and the newsletter.
+    # No image_templates: the shipped feature-card draws each post. To draw your own, list a
+    # .tsx or .template.json file of this repository here (docs/outputs.md).
+  # One image per social post, plus a header for the blog post and the newsletter. A feature
+  # with a screenshot is shown on its image in a phone frame.
   images: { enabled: true }
+  # Screenshots of the preview: the route of each feature comes from a `screenshot: /path` line
+  # in its pull request, or from the model for an important one. Captured at a phone's size.
+  # Needs Playwright and Chromium; without them the run warns and the images go without.
+  screenshots:
+    plugin: playwright
+    base_url_env: PEBBLE_PREVIEW_URL
+    viewport: { width: 390, height: 844, scale: 2 }
   store: { app_store: true, play: true }
   feed: { json: true, rss: true }
   email: true
   credits: { release_body: true, changelog: false, social: false }
-  # Short clips that show a feature running in the app (needs Playwright, Chromium and ffmpeg):
-  # screenshots:
-  #   plugin: playwright
-  #   base_url_env: PEBBLE_PREVIEW_URL
+  # Short clips that show a feature running in the app (needs ffmpeg too). A demo account to log
+  # in with goes under screenshots:
   #   login: { url_path: /login, email_env: PEBBLE_DEMO_EMAIL, password_env: PEBBLE_DEMO_PASSWORD }
   # video: { enabled: true }
   # demos:
   #   flows:
-  #     - id: new-habit
-  #       description: Add a habit from the habit list
+  #     - id: streak-levels
+  #       description: Open the streak levels from today's habits (the demo app in app/)
   #       steps:
-  #         - goto: /habits
-  #         - click: text=New habit
-  #         - fill: { selector: 'input[name="name"]', value: Drink water }
-  #         - click: "role=button[name='Add habit']"
+  #         - goto: /
+  #         - click: text=See levels
+  #         - wait: 1200
+  #         - scroll: 360
 
 targets:
   # Copies the bundle next to the site's sources.
