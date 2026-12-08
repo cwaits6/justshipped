@@ -6,6 +6,12 @@ app:
   audience: >-
     People building small daily habits. Most are not technical and read the notes on their
     phone. They care about what they can do now, not how it was built.
+  # The parts of the app, by short id. Each item records the areas its changes touch, so the
+  # What's new widget can put each person's news first (docs/site.md).
+  areas:
+    streaks: { name: Streaks, paths: [src/levels.ts, src/streaks/**] }
+    check-ins: { name: Check-ins, paths: [src/checkins.ts] }
+    reminders: { name: Reminders, paths: [src/reminders], labels: ["area:reminders"] }
 
 voice:
   tone: Warm, plain and brief. Like a friend who is glad you showed up today.
@@ -67,6 +73,21 @@ outputs:
   feed: { json: true, rss: true }
   email: true
   credits: { release_body: true, changelog: false, social: false }
+  # Short clips that show a feature running in the app (needs Playwright, Chromium and ffmpeg):
+  # screenshots:
+  #   plugin: playwright
+  #   base_url_env: PEBBLE_PREVIEW_URL
+  #   login: { url_path: /login, email_env: PEBBLE_DEMO_EMAIL, password_env: PEBBLE_DEMO_PASSWORD }
+  # video: { enabled: true }
+  # demos:
+  #   flows:
+  #     - id: new-habit
+  #       description: Add a habit from the habit list
+  #       steps:
+  #         - goto: /habits
+  #         - click: text=New habit
+  #         - fill: { selector: 'input[name="name"]', value: Drink water }
+  #         - click: "role=button[name='Add habit']"
 
 targets:
   # Copies the bundle next to the site's sources.

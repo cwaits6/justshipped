@@ -9,6 +9,8 @@ export const ExitCode = {
   SourceError: 4,
   ModelError: 5,
   TargetError: 6,
+  /** `check --strict` found an error: the release is not ready to ship. */
+  NotReady: 7,
 } as const;
 
 export type ExitCode = (typeof ExitCode)[keyof typeof ExitCode];

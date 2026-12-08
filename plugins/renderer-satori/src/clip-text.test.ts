@@ -131,6 +131,26 @@ describe("clip frame text", () => {
     expect(text).not.toContain("…");
   });
 
+  it("keeps a caption title with no spaces inside its band, cut to the letters that fit", () => {
+    const unspaced = "習慣".repeat(250);
+    for (const [width, height] of [
+      [1080, 1920],
+      [1080, 1080],
+    ] as const) {
+      const { text, size } = draw("clip-caption", { title: unspaced }, width, height).field(
+        "title",
+      );
+      expect(text.length).toBeGreaterThan(0);
+      expect(text.length).toBeLessThan(unspaced.length);
+      expect(unspaced.startsWith(text)).toBe(true);
+      expect(text).not.toContain("…");
+      // The estimate: a wide letter takes a full em, on lines 1.12 high, inside the band.
+      const lines = Math.ceil((text.length * (size as number)) / (width - (2 * 64 * width) / 1080));
+      const band = height * (height > width * 1.2 ? 0.22 : 0.26);
+      expect(lines * (size as number) * 1.12).toBeLessThanOrEqual(band);
+    }
+  });
+
   it("draws a frame for a ~20k-character summary with no sentence end in well under a second", () => {
     const huge = "Pebble remembers every habit you ever tracked ".repeat(440).trim();
     expect(huge.length).toBeGreaterThan(20_000);

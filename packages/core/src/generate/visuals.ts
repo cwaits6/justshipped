@@ -14,10 +14,10 @@ import { z } from "zod";
 import { type ArtBrief, type ArtTemplate, type Direction, directArt } from "../ai/art";
 import type { ModelSession } from "../ai/call";
 import { brand as coreBrand } from "../brand";
-import { readBundle, safeJoin, writeBundle } from "../bundle";
+import { linkOnBundlePath, readBundle, safeJoin, writeBundle } from "../bundle";
 import { EMAIL_IMAGE_SIZE, type ImageSize, imageSizeFor, POST_IMAGE_SIZE } from "../outputs/sizes";
 import { isBackdropPath, loadBackdrop } from "./backdrops";
-import { listedClips, makeClips } from "./video";
+import { DEMO_PATH, listedClips, makeClips } from "./video";
 
 const DEFAULT_TEMPLATE = "feature-card";
 const DEFAULT_SIZE = { width: 1080, height: 1080 };
@@ -678,6 +678,17 @@ export async function renderBundle(options: RenderBundleOptions): Promise<string
     ),
   ];
   const { files, lost } = await drawFolder({ ...options, listed, manifest: RELEASE_JSON });
+  // A recorded demo has no sidecar (it is the recording), so the bundle branch does not carry
+  // it: a listed one whose WebM is gone comes off the list, and the clips are made without it.
+  const lostDemos = new Set<string>();
+  for (const demo of bundle.outputs.demos ?? []) {
+    if (!(await demoOnDisk(dir, demo.path))) {
+      lostDemos.add(demo.path);
+      options.warn?.(
+        `The recorded demo ${demo.path} is not in the bundle, so the clips go without it.`,
+      );
+    }
+  }
   // Clips last, from the frames just drawn: a clip's sidecar lists them and how long each shows.
   if (options.video !== undefined) {
     Object.assign(
@@ -686,6 +697,7 @@ export async function renderBundle(options: RenderBundleOptions): Promise<string
         config: options.config,
         clips: listedClips(bundle),
         pending: files,
+        lostDemos,
         plugins: options.video,
         dir,
         ctx: options.ctx,
@@ -693,17 +705,21 @@ export async function renderBundle(options: RenderBundleOptions): Promise<string
       }),
     );
   }
+  const demos = (bundle.outputs.demos ?? []).filter((demo) => !lostDemos.has(demo.path));
   const kept =
-    lost.size === 0
+    lost.size === 0 && lostDemos.size === 0
       ? bundle
       : {
           ...bundle,
           outputs: {
             ...bundle.outputs,
             images: bundle.outputs.images.filter((image) => !lost.has(image.path.toLowerCase())),
+            ...(demos.length > 0 ? { demos } : { demos: undefined }),
           },
         };
-  if (Object.keys(files).length > 0 || lost.size > 0) await writeBundle(dir, kept, files);
+  if (Object.keys(files).length > 0 || lost.size > 0 || lostDemos.size > 0) {
+    await writeBundle(dir, kept, files);
+  }
   return Object.keys(files);
 }
 
@@ -802,6 +818,17 @@ export async function drawFolder(
     );
   }
   return { files, lost };
+}
+
+/** Whether a listed recorded demo is a WebM in the bundle, where demos go, through no link. */
+async function demoOnDisk(dir: string, rel: string): Promise<boolean> {
+  if (!DEMO_PATH.test(rel)) return false;
+  try {
+    if (await linkOnBundlePath(dir, rel)) return false;
+    return (await lstat(safeJoin(dir, rel))).isFile();
+  } catch {
+    return false;
+  }
 }
 
 /** Every regular file under the bundle folder, as `/`-separated keys. Symlinks are not followed. */

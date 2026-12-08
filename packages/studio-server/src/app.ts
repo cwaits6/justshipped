@@ -4,6 +4,7 @@ import {
   BudgetExhaustedError,
   bundleFolderName,
   ConfigError,
+  checkReadiness,
   isRequesterPath,
   ModelConfigError,
   ModelError,
@@ -32,6 +33,7 @@ import {
 } from "./bundles";
 import { patchConfig } from "./config";
 import { bundleBranch, createGitRunner, pushBundle } from "./core-internals";
+import { dropDemo } from "./demos";
 import { engagementView, refreshEngagementView } from "./engagement";
 import { envStatus } from "./env-status";
 import { HttpError, StudioStartError } from "./errors";
@@ -308,6 +310,13 @@ export function createStudioApp(options: StudioOptions): Hono {
     return c.body(null, 204);
   });
 
+  // Drops an item's recorded demo from the clips, and keeps it dropped on the next run.
+  app.post("/api/bundles/:version/demos/:itemId/drop", async (c) => {
+    const itemId = c.req.param("itemId") ?? "";
+    const clips = await studio.exclusive(async () => dropDemo(studio, await bundleOf(c), itemId));
+    return c.json({ clips });
+  });
+
   // Draws one design of an image, or the chosen one with unsaved words, and saves nothing.
   app.post("/api/bundles/:version/images/preview", async (c) => {
     const request = ImagePreviewRequest.parse(await jsonBody(c));
@@ -338,6 +347,26 @@ export function createStudioApp(options: StudioOptions): Hono {
     const { dir, bundle } = await bundleOf(c);
     return piecesOf(dir, bundle);
   };
+
+  // "Is it ready?": the list `justshipped check` prints and the preview comment shows. Reads only.
+  app.get("/api/bundles/:version/check", async (c) => {
+    const { dir, bundle } = await bundleOf(c);
+    const findings = await checkReadiness({
+      dir,
+      bundle,
+      config: studio.config,
+      plugins: studio.targets,
+      env: studio.env,
+    });
+    // A message may quote an item's title from a hand-edited release.json.
+    if (holdsSecret(JSON.stringify(findings))) {
+      throw new HttpError(
+        409,
+        "This bundle's release.json holds text shaped like a secret, so it is not shown. Remove it from the file.",
+      );
+    }
+    return c.json({ findings }, 200, { "cache-control": "no-store" });
+  });
 
   app.get("/api/bundles/:version/reviews", async (c) =>
     c.json(await reviewsOf(studio, await releaseReviews(c)), 200, { "cache-control": "no-store" }),

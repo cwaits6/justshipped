@@ -546,6 +546,92 @@ test("the short videos card plays each clip that was made and offers it to downl
   expect(none.queryByRole("link", { name: /Download the/ })).toBeNull();
 });
 
+test("the short videos card plays each recorded demo and drops one after asking", async () => {
+  const { release, files } = detail();
+  const item = release.items[0];
+  if (item === undefined) throw new Error("the fixture has no items");
+  release.outputs.video = [
+    {
+      path: "video/release-vertical.mp4",
+      sidecar: "video/release-vertical.json",
+      shape: "vertical",
+    },
+  ];
+  release.outputs.demos = [
+    { path: "video/demos/item-a.webm", itemId: item.id, durationMs: 4000 },
+    // Listed but not in the bundle (the bundle branch): not shown.
+    { path: "video/demos/item-b.webm", itemId: "item:b", durationMs: 4000 },
+  ];
+  release.fileHashes = {
+    ...release.fileHashes,
+    "video/release-vertical.mp4": "c".repeat(64),
+    "video/demos/item-a.webm": "d".repeat(64),
+  };
+  const onChanged = vi.fn();
+  vi.mocked(api.dropDemo).mockResolvedValue();
+  const confirm = vi.spyOn(window, "confirm").mockReturnValueOnce(false).mockReturnValueOnce(true);
+  render(
+    <KitScreen
+      version="1.4.0"
+      release={release}
+      files={files}
+      edited={new Set()}
+      published={false}
+      info={{ name: "Pebble" }}
+      onShared={vi.fn()}
+      onChanged={onChanged}
+      announce={announce}
+    />,
+  );
+  const videos = card("Short videos");
+  const recording = videos.getByLabelText(`Recorded demo: ${item.title}`);
+  expect(recording.getAttribute("src")).toBe(
+    `api/files/video/demos/item-a.webm?h=${"d".repeat(16)}`,
+  );
+  expect(videos.queryAllByLabelText(/^Recorded demo:/)).toHaveLength(1);
+  const drop = videos.getByRole("button", { name: `Drop the recorded demo: ${item.title}` });
+  // Asked first: a no keeps it.
+  await userEvent.click(drop);
+  expect(api.dropDemo).not.toHaveBeenCalled();
+  await userEvent.click(drop);
+  expect(confirm).toHaveBeenCalledTimes(2);
+  expect(api.dropDemo).toHaveBeenCalledWith("1.4.0", item.id);
+  await waitFor(() => expect(onChanged).toHaveBeenCalled());
+  expect(announce).toHaveBeenCalledWith(`Dropped the recorded demo of ${item.title}.`);
+  confirm.mockRestore();
+});
+
+test("the short videos card plays the recorded demos when no clip was made", () => {
+  const { release, files } = detail();
+  const item = release.items[0];
+  if (item === undefined) throw new Error("the fixture has no items");
+  release.outputs.video = [
+    {
+      path: "video/release-vertical.mp4",
+      sidecar: "video/release-vertical.json",
+      shape: "vertical",
+    },
+  ];
+  release.outputs.demos = [{ path: "video/demos/item-a.webm", itemId: item.id, durationMs: 4000 }];
+  release.fileHashes = { ...release.fileHashes, "video/demos/item-a.webm": "d".repeat(64) };
+  render(
+    <KitScreen
+      version="1.4.0"
+      release={release}
+      files={files}
+      edited={new Set()}
+      published={false}
+      info={{ name: "Pebble" }}
+      onShared={vi.fn()}
+      onChanged={vi.fn()}
+      announce={announce}
+    />,
+  );
+  const videos = card("Short videos");
+  expect(videos.getByText("Not made yet: needs ffmpeg on this machine")).toBeTruthy();
+  expect(videos.getByLabelText(`Recorded demo: ${item.title}`)).toBeTruthy();
+});
+
 test("switches the kit to another language the release was written in", async () => {
   const { release, files } = detail();
   release.languages = ["en", "fr"];
@@ -773,4 +859,42 @@ test("shows no numbers before anything was shared", async () => {
   renderKit();
   await waitFor(() => expect(api.getEngagement).toHaveBeenCalled());
   expect(screen.queryByRole("region", { name: "How your posts did" })).toBeNull();
+});
+
+test("shows what is missing from the launch, the same list check prints", async () => {
+  vi.mocked(api.getReadiness).mockResolvedValue({
+    findings: [
+      {
+        id: "destination-credentials",
+        severity: "error",
+        message: "typefully cannot share this release: TYPEFULLY_API_KEY is not set.",
+        where: "The environment (CI secrets) for targets[0] in the config",
+      },
+      {
+        id: "top-item-no-screenshot",
+        severity: "warning",
+        message: "The top item, “<b>Rest days</b>”, has no screenshot.",
+        where: 'A "screenshot: /path" line in the body of the item\'s pull request',
+      },
+    ],
+  });
+  renderKit();
+  const section = await screen.findByRole("region", { name: "Is it ready?" });
+  expect(api.getReadiness).toHaveBeenCalledWith("1.4.0");
+  expect(within(section).getByText(/1 thing to fix and 1 thing to look at/)).toBeTruthy();
+  const items = within(section).getAllByRole("listitem");
+  expect(items.map((item) => item.getAttribute("data-finding"))).toEqual([
+    "destination-credentials",
+    "top-item-no-screenshot",
+  ]);
+  // A title is shown as text, never as markup.
+  expect(items[1]?.textContent).toContain("“<b>Rest days</b>”");
+  expect(items[0]?.textContent).toContain("Where: The environment (CI secrets)");
+});
+
+test("says nothing is missing when the check finds nothing", async () => {
+  vi.mocked(api.getReadiness).mockResolvedValue({ findings: [] });
+  renderKit();
+  const section = await screen.findByRole("region", { name: "Is it ready?" });
+  expect(within(section).getByText("Nothing is missing from this launch.")).toBeTruthy();
 });

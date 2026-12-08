@@ -52,6 +52,11 @@ export interface HostAdapter {
   /** The head commit of `branch`, or undefined when the branch is missing. */
   branchHead(branch: string): Promise<string | undefined>;
   /**
+   * The bytes of the file at `path` on `branch`, or undefined when the branch has no such file.
+   * Throws when the host answers with anything but one file's content.
+   */
+  readFile(path: string, branch: string): Promise<Uint8Array | undefined>;
+  /**
    * Puts `files` on `branch` in one commit, creating the branch from `base` when `existing` (the
    * head `branchHead` gave) is undefined. Never forces: the caller has checked that `existing` is the
    * head the target recorded after its last run. Unchanged content makes no commit. On a host with
@@ -144,6 +149,11 @@ function hostMessage(data: unknown): string {
 
 export function base64(bytes: Uint8Array): string {
   return Buffer.from(bytes).toString("base64");
+}
+
+/** The bytes of a contents reply's base64 `content`. */
+export function fromBase64(content: string): Uint8Array {
+  return new Uint8Array(Buffer.from(content, "base64"));
 }
 
 /** A branch name or file path for a URL path, keeping its slashes. */

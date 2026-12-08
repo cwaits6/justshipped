@@ -12,6 +12,7 @@ import { readBundle, readRequesterNotes, safeJoin } from "../bundle";
 import { needsCopy, targetSeesInternal, withPublicBundle } from "../bundle/internal";
 import { looksLikeSecret } from "../bundle/secrets";
 import { ConfigError } from "../config";
+import { docsTargetRun } from "../docs/pull-request";
 import { noteToEmail } from "../outputs/newsletter";
 import { type LoadPlugin, resolvePluginEntry } from "../plugins/resolve";
 import { gateNote, gateSkip, type ReviewGate, reviewGate } from "../review/gate";
@@ -23,6 +24,14 @@ import { TargetError } from "./errors";
 export const PUBLISHED_JSON = "published.json";
 
 type Settings = Readonly<Record<string, unknown>>;
+
+interface Run {
+  id: string;
+  plugin: TargetPlugin;
+  settings: unknown;
+  /** Set when the target has nothing to send: it is not run. */
+  nothing?: string;
+}
 
 export interface PublishTargetsOptions {
   /** The bundle folder. */
@@ -64,6 +73,11 @@ export interface TargetOutcome {
   skipped?: string;
   /** Set when the target ran without some pieces, not approved yet: which. */
   leftOut?: string;
+  /**
+   * Set when the target had nothing to send, such as the docs target (`outputs.docs.target`)
+   * on a bundle with no docs updates: why. Nothing was sent and `published.json` is not touched.
+   */
+  nothing?: string;
 }
 
 /** What one target recorded in `published.json`. */
@@ -124,7 +138,7 @@ export async function publishTargets(options: PublishTargetsOptions): Promise<Ta
   const wanted = options.ids?.length ? [...new Set(options.ids)] : [...entries.keys()];
   const published = await readPublished(dir);
 
-  const runs: { id: string; plugin: TargetPlugin; settings: unknown }[] = [];
+  const runs: Run[] = [];
   for (const id of wanted) {
     const entry = entries.get(id);
     if (entry === undefined) {
@@ -139,11 +153,28 @@ export async function publishTargets(options: PublishTargetsOptions): Promise<Ta
       where: `targets (${id})`,
     });
     const { plugin } = resolved;
+    // The target `outputs.docs.target` names sends the docs updates, never the bundle.
+    const docs = await docsTargetRun({
+      config,
+      configFile,
+      id,
+      plugin,
+      firstParty: options.targets,
+      dir: roundup ? undefined : dir,
+      cwd: options.ctx.cwd,
+    });
+    for (const warning of docs?.warnings ?? []) options.ctx.logger.warn(warning);
+    if (docs?.kind === "nothing") {
+      runs.push({ id, plugin, settings: undefined, nothing: docs.reason });
+      continue;
+    }
     if (roundup) refuseReleaseTarget(id, plugin.id);
     const settings: Record<string, unknown> = {
       ...options.defaults?.[id],
+      ...(docs?.kind === "run" ? docs.defaults : {}),
       ...resolved.settings,
       ...options.overrides?.[id],
+      ...(docs?.kind === "run" ? docs.overrides : {}),
     };
     const earlier = published[id]?.ids;
     const configured = isRecord(settings.existing) ? settings.existing : undefined;
@@ -180,13 +211,21 @@ export async function publishTargets(options: PublishTargetsOptions): Promise<Ta
  */
 async function runTargets(
   options: PublishTargetsOptions,
-  runs: readonly { id: string; plugin: TargetPlugin; settings: unknown }[],
+  runs: readonly Run[],
   bundleDir: string,
   gate: ReviewGate | undefined,
 ): Promise<TargetOutcome[]> {
   const leaveOut = gate?.unapproved ?? [];
-  const whole = runs.map((run) => targetSeesInternal(run.plugin, run.settings, options.targets));
+  // A target with nothing to send is not run, so it needs no copy.
+  const active = runs.filter((run) => run.nothing === undefined);
+  const whole = runs.map(
+    (run) =>
+      run.nothing === undefined && targetSeesInternal(run.plugin, run.settings, options.targets),
+  );
   const wholeCopy = whole.some(Boolean) && (await needsCopy(bundleDir, leaveOut));
+  const publicCopy = active.some(
+    (run) => !targetSeesInternal(run.plugin, run.settings, options.targets),
+  );
   // One copy of each kind that some target needs, removed when they are done.
   const withCopy = <T>(
     wanted: boolean,
@@ -194,7 +233,7 @@ async function runTargets(
     use: (copy: string | undefined) => Promise<T>,
   ): Promise<T> =>
     wanted ? withPublicBundle(bundleDir, use, { leaveOut, keepInternal }) : use(undefined);
-  return withCopy(!whole.every(Boolean), false, (publicDir) =>
+  return withCopy(publicCopy, false, (publicDir) =>
     withCopy(wholeCopy, true, (wholeDir) =>
       runEach(
         options,
@@ -208,13 +247,22 @@ async function runTargets(
 
 async function runEach(
   options: PublishTargetsOptions,
-  runs: readonly { id: string; plugin: TargetPlugin; settings: unknown }[],
+  runs: readonly Run[],
   handleOf: (index: number) => string,
   gate: ReviewGate | undefined,
 ): Promise<TargetOutcome[]> {
   const { ctx, dir } = options;
   const outcomes: TargetOutcome[] = [];
-  for (const [index, { id, plugin, settings }] of runs.entries()) {
+  for (const [index, { id, plugin, settings, nothing }] of runs.entries()) {
+    if (nothing !== undefined) {
+      outcomes.push({
+        id,
+        plugin: plugin.id,
+        nothing,
+        ...(options.plan ? { plan: { summary: nothing, actions: [] } } : {}),
+      });
+      continue;
+    }
     const skipped =
       gate === undefined ? undefined : gateSkip(plugin, options.targets, gate, settings);
     if (skipped !== undefined) {
@@ -236,10 +284,10 @@ async function runEach(
     // A copy names the bundle's own folder, so a target that writes files keeps out of it.
     const handle = handleDir === dir ? { dir } : { dir: handleDir, source: dir };
     // Drafts to the people who asked: only a first-party target that makes them and has its
-    // `requesters` setting on, and only for notes with an email a source gave.
-    // Notes that cannot be read (a symlink on the way, a file that cannot be opened) cost only
-    // these drafts: nothing goes to a person, the target's own piece still goes out, and a
-    // warning says so without naming anyone.
+    // `requesters` setting on, and only for notes with an email a source gave. Notes that
+    // cannot be read (a symlink on the way, a file that cannot be opened) cost only these
+    // drafts: nothing goes to a person, the target's own piece still goes out, and a warning
+    // says so without naming anyone.
     const toPeople = await requesterDraftsFor(options, plugin, settings).catch((error: unknown) => {
       const reason = error instanceof Error ? ` ${error.message}` : "";
       ctx.logger.warn(

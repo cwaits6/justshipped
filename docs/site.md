@@ -66,10 +66,42 @@ It shows a "What's new" button with a dot when there is a release the person has
 | `all-label` | `All releases` | The words of the link to the site. |
 | `href` | the folder of `src` | Where that link goes. |
 | `max` | `3` | How many releases the panel shows (1 to 20). |
+| `areas` | | The parts of the app this person uses, as ids separated by spaces or commas. See below. |
+| `only` | | With `areas`, show only the news about them. |
 
 The element is keyboard friendly: the button says whether the panel is open (`aria-expanded`), opening moves focus into the panel, and Escape or a click outside closes it. It follows `prefers-color-scheme`. Style it with the custom properties `--jsw-ink`, `--jsw-paper` and `--jsw-accent`, the parts `button`, `dot`, `panel` and `all` (`justshipped-whats-new::part(button)`), and the `unread` attribute, which is set while the dot shows.
 
 It works under a strict Content Security Policy: it needs no inline script or style (its styles are a constructed stylesheet) and no `eval`. Allow the script's address in `script-src` and the JSON's in `connect-src`. When the site is on another host than your app, that host must allow the request with CORS; GitHub Pages does.
+
+## Show each person their news
+
+Each item in `whats-new.json` lists the parts of the app it touches, from [`app.areas`](config.md#app) in your config (`"areas": ["streaks"]`). Your app knows what each person uses; tell the widget, and it puts the news about those parts first:
+
+```html
+<div id="whats-new"></div>
+<script src="https://pebble.example.com/changelog/widget/whats-new.js"></script>
+<script src="/js/app.js" defer></script>
+```
+
+```js
+// /js/app.js, your app's own script: run after whats-new.js
+WhatsNew.mount(document.getElementById("whats-new"), {
+  src: "https://pebble.example.com/changelog/whats-new.json",
+  areas: ["streaks", "reminders"], // what this person uses, from your app
+  only: false,                     // true: hide the news about the other parts
+});
+```
+
+Call it from a script file of your own, as above, so a strict Content Security Policy with no `'unsafe-inline'` still allows it; an inline `<script>` needs a nonce or hash in `script-src`.
+
+`WhatsNew.mount(element, options)` puts a widget inside `element` and returns it. The options are the attributes above (`src`, `label`, `allLabel`, `href`, `max`) plus `areas` and `only`. Given a widget it returned (or any `<justshipped-whats-new>` element), it sets only that widget's `areas` and `only`. `WhatsNew` is defined on `window` unless your page already uses that name; the element's class carries the same `mount` (`customElements.get("justshipped-whats-new").mount`). The same works as attributes: `<justshipped-whats-new src="..." areas="streaks reminders" only>`. Change the areas later (mount again, or set the attribute) and the widget sorts the feed it already read again.
+
+- Within each release, the items about the given areas come first, in their order, then the rest. With `only`, the rest are left out, and so is a release with nothing about them; with nothing left at all, the widget stays hidden. With no areas given, `only` does nothing and every item shows.
+- The unread dot is for the newest release this person is shown, so with `only` they are not told about news they will not see.
+- The widget reads `whats-new.json` versions 1 and 2, and a later version too, using only the fields it knows, so a newer feed never hides the widget on a page still serving an older copy of the script.
+- An item with no areas (a `whats-new.json` from before areas, or an item touching none) is never about the given areas: it comes after them, or is left out with `only`.
+
+All of this happens on the person's device. There is no tracking and no server: the areas are never sent anywhere, the widget makes no request but reading the one `whats-new.json`, and it keeps nothing but the last version seen, as before. The changelog site's pages and `feed.xml` do not use areas.
 
 ## Publish to GitHub Pages
 

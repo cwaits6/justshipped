@@ -326,6 +326,21 @@ describe("doctor", () => {
     expect(found.of("ffmpeg")[0]).toMatchObject({ status: "ok", message: "ffmpeg found" });
   });
 
+  it("warns when recorded demos are set without screenshots or clips", async () => {
+    const flows = "  demos:\n    flows: [{ id: new-habit, steps: [{ goto: /habits }] }]\n";
+    const none = await doctor({ config: "outputs:\n  video:\n    enabled: true\n" });
+    expect(none.of("demos")).toEqual([]);
+    const bare = await doctor({ config: `outputs:\n${flows}` });
+    expect(bare.of("demos")[0]).toMatchObject({ status: "warn" });
+    expect(bare.of("demos")[0]?.message).toContain("outputs.screenshots");
+    expect(bare.of("demos")[0]?.message).toContain("outputs.video.enabled");
+    expect(bare.code).toBe(ExitCode.Ok);
+    const ready = await doctor({
+      config: `outputs:\n  screenshots: { plugin: playwright, base_url_env: PREVIEW_URL }\n  video:\n    enabled: true\n${flows}`,
+    });
+    expect(ready.of("demos")[0]).toMatchObject({ status: "ok" });
+  });
+
   const posixIt = process.platform === "win32" ? it.skip : it;
   posixIt("resolves a relative ffmpeg_path against the repository, as a run does", async () => {
     const dir = await mkdtemp(join(repo.dir, "case-"));

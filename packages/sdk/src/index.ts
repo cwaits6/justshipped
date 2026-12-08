@@ -2,6 +2,7 @@
 export * from "./plugin.js";
 export * from "./schemas/common.js";
 export * from "./schemas/config.js";
+export * from "./schemas/demo.js";
 export * from "./schemas/exec.js";
 export * from "./schemas/release.js";
 export * from "./schemas/requesters.js";

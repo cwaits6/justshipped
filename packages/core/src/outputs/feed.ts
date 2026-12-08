@@ -1,5 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-import { WhatsNew, type WhatsNewEntry } from "@justshipped/sdk";
+import {
+  type Item,
+  WHATS_NEW_SCHEMA_VERSION,
+  WhatsNew,
+  type WhatsNewEntry,
+  type WhatsNewItem,
+} from "@justshipped/sdk";
 import { oneLine } from "./text";
 
 export type FeedEntry = WhatsNewEntry;
@@ -12,7 +18,7 @@ export interface AtomOptions {
 
 /** `whats-new.json`: the entries in the shape the SDK's `WhatsNew` schema documents. */
 export function renderWhatsNewJson(entries: readonly FeedEntry[]): string {
-  return `${JSON.stringify(WhatsNew.parse({ schemaVersion: 1, entries }), null, 2)}\n`;
+  return `${JSON.stringify(WhatsNew.parse({ schemaVersion: WHATS_NEW_SCHEMA_VERSION, entries }), null, 2)}\n`;
 }
 
 function isXmlChar(cp: number): boolean {
@@ -66,7 +72,7 @@ function tagAuthority({ app, site }: AtomOptions): string {
 
 /** An Atom 1.0 feed of the entries, in the order given. Same inputs give the same ids. */
 export function renderAtom(entries: readonly FeedEntry[], options: AtomOptions): string {
-  const parsed = WhatsNew.parse({ schemaVersion: 1, entries }).entries;
+  const parsed = WhatsNew.parse({ schemaVersion: WHATS_NEW_SCHEMA_VERSION, entries }).entries;
   const idBase = `tag:${tagAuthority(options)},${TAG_DATE}:whats-new`;
   const latest = parsed
     .map((entry) => entry.date)
@@ -104,4 +110,21 @@ export function renderAtom(entries: readonly FeedEntry[], options: AtomOptions):
   }
   lines.push("</feed>");
   return `${lines.join("\n")}\n`;
+}
+
+/** An item as `whats-new.json` carries it: its words, kind and areas, nothing else. */
+export function whatsNewItem({
+  title,
+  summary,
+  kind,
+  areas,
+}: Pick<Item, "title" | "summary" | "kind"> & {
+  areas?: readonly string[] | undefined;
+}): WhatsNewItem {
+  return {
+    title,
+    summary,
+    kind,
+    ...(areas === undefined || areas.length === 0 ? {} : { areas: [...areas] }),
+  };
 }
