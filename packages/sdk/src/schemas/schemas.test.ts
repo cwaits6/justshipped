@@ -17,6 +17,7 @@ describe("Config", () => {
     expect(config.outputs.credits).toEqual({ release_body: true, changelog: false, social: false });
     expect(config.release.untagged.marker_ref).toBe("justshipped/{app}/last");
     expect(config.model.send_diffs).toBe(false);
+    expect(config.outputs.site.support).toBe(false);
   });
 
   it("rejects a secret value where an env var name belongs", () => {

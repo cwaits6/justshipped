@@ -368,6 +368,7 @@ Which files a bundle holds. See [Outputs](outputs.md) for each file.
 | `outputs.site` | object | | |
 | `outputs.site.url` | string | | a URL |
 | `outputs.site.base_path` | string | | matches `^\/(?:[A-Za-z0-9_~-][A-Za-z0-9._~-]*\/)*$` |
+| `outputs.site.support` | boolean | `false` | |
 | `outputs.images` | object | | |
 | `outputs.images.enabled` | boolean | `true` | |
 | `outputs.images.variations` | integer | `3` | 1 to 6 |
