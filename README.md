@@ -1,5 +1,13 @@
 <p align="center"><img src="brand/logo-animated.gif" alt="justshipped" width="460"></p>
 
+<p align="center">
+  <a href="https://www.npmjs.com/package/justshipped"><img alt="npm version" src="https://img.shields.io/npm/v/justshipped"></a>
+  <a href="https://github.com/cwaits6/justshipped/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/cwaits6/justshipped/actions/workflows/ci.yml/badge.svg?branch=main"></a>
+  <a href="https://scorecard.dev/viewer/?uri=github.com/cwaits6/justshipped"><img alt="OpenSSF Scorecard" src="https://api.securityscorecards.dev/projects/github.com/cwaits6/justshipped/badge"></a>
+  <img alt="Node version" src="https://img.shields.io/node/v/justshipped">
+  <a href="LICENSE"><img alt="License" src="https://img.shields.io/github/license/cwaits6/justshipped"></a>
+</p>
+
 <p align="center"><strong>Release notes nobody has to write.</strong><br>
 Dev notes in. Changelog and social posts out.</p>
 
@@ -14,8 +22,6 @@ Just Shipped reads the commits, pull requests and tickets in a release and write
   </picture>
 </p>
 <p align="center"><sub>The studio on the example app, Pebble, a made-up habit tracker. Start it with <code>justshipped studio</code>.</sub></p>
-
-> **Status: early (0.x).** Just Shipped is on npm as `justshipped`, but expect settings and output to change before 1.0. Read the [changelog](CHANGELOG.md) before upgrading.
 
 ## Quick start
 
