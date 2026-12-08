@@ -1,8 +1,9 @@
 {
   "name": "Pebble",
   "short_name": "Pebble",
+  "description": "Small daily habits, one stone at a time.",
   "start_url": "/",
   "display": "standalone",
-  "theme_color": "#f2b84b",
-  "background_color": "#f7f3ea"
+  "theme_color": "#ff6f3c",
+  "background_color": "#f6eedf"
 }

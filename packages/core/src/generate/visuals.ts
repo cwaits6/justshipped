@@ -17,6 +17,7 @@ import { brand as coreBrand } from "../brand";
 import { linkOnBundlePath, readBundle, safeJoin, writeBundle } from "../bundle";
 import { EMAIL_IMAGE_SIZE, type ImageSize, imageSizeFor, POST_IMAGE_SIZE } from "../outputs/sizes";
 import { isBackdropPath, loadBackdrop } from "./backdrops";
+import { isScreenshotPath, loadScreenshot } from "./screenshots";
 import { DEMO_PATH, listedClips, makeClips } from "./video";
 
 const DEFAULT_TEMPLATE = "feature-card";
@@ -89,6 +90,11 @@ export interface PlanVisualsInput {
   post?: boolean | undefined;
   /** Whether this run wrote the newsletter. */
   email?: boolean | undefined;
+  /**
+   * The screenshots this run took (`images/screenshot-<n>.png`, each with its item). A template
+   * that reads the `screenshot` field gets the path of its featured item's, and shows it.
+   */
+  screenshots?: readonly { path: string; itemId?: string | undefined }[] | undefined;
   /**
    * The outputs of the bundle this run replaces. An image it already had keeps its file name,
    * so a person's edit of its sidecar (a text override on that path) still applies.
@@ -223,6 +229,7 @@ export async function planVisuals(input: PlanVisualsInput): Promise<PlannedVisua
           ? EMAIL_IMAGE_SIZE
           : (imageSizeFor(owner.channel) ?? fallback);
   const settings = rendererSettings(renderer.plugin, config);
+  const shotOf = (itemId: string) => screenshotFor(input.screenshots, itemId);
   const planned: PlannedVisuals = { images: [], sidecars: {} };
   const earlier = earlierNames(input.previous, stem);
   // The blog post's and the newsletter's names are fixed and taken first. A custom channel may
@@ -268,6 +275,9 @@ export async function planVisuals(input: PlanVisualsInput): Promise<PlannedVisua
         summary: top.summary,
         version: input.version,
         app: input.app,
+        ...(own?.fields?.includes("screenshot") && shotOf(top.id) !== undefined
+          ? { screenshot: shotOf(top.id) as string }
+          : {}),
       },
       width,
       height,
@@ -297,6 +307,14 @@ export async function planVisuals(input: PlanVisualsInput): Promise<PlannedVisua
     planned.sidecars[`${name}.json`] = `${JSON.stringify(sidecar, null, 2)}\n`;
   }
   return planned;
+}
+
+/** The first screenshot of an item, by bundle path. */
+function screenshotFor(
+  screenshots: PlanVisualsInput["screenshots"],
+  itemId: string,
+): string | undefined {
+  return screenshots?.find((shot) => shot.itemId === itemId)?.path;
 }
 
 /** The shipped templates that lay themselves out for any size, offered beside the app's own. */
@@ -436,7 +454,7 @@ const SLUG = /^[a-z0-9][a-z0-9-]*$/;
  * A design's fields. Every template gets the headline as `title`, the supporting line as
  * `summary`, and the version and app; one that reads `item1` gets the top items, the featured
  * one first; one with layouts gets `variant` and `emphasis`, and any other that reads
- * `emphasis` gets that.
+ * `emphasis` gets that; one that reads `screenshot` gets the featured item's capture, by path.
  */
 function fieldsOf(
   direction: Direction,
@@ -465,6 +483,11 @@ function fieldsOf(
   if (direction.variant !== undefined || reads.has("emphasis")) {
     fields.emphasis = direction.emphasis;
   }
+  // A path in the bundle, never the picture: the core reads it when the image is drawn.
+  const screenshot = reads.has("screenshot")
+    ? screenshotFor(input.screenshots, direction.itemId)
+    : undefined;
+  if (screenshot !== undefined) fields.screenshot = screenshot;
   return fields;
 }
 
@@ -492,6 +515,45 @@ export function chosenItemId(
   }
 }
 
+/**
+ * A kept sidecar's text with each `screenshot` field it has pointed at this run's capture of
+ * the item it shows: the design in use shows `itemId`, each offered design its own `itemId`.
+ * Captures are named by position (`images/screenshot-<n>.png`), so when the routes change a
+ * kept path can name another item's capture. A field whose item has no capture now is removed;
+ * a sidecar without the field gets none. The text is returned as it was when nothing moves.
+ */
+export function retargetScreenshots(
+  text: string,
+  itemId: string | undefined,
+  screenshots: PlanVisualsInput["screenshots"],
+): string {
+  let sidecar: unknown;
+  try {
+    sidecar = JSON.parse(text);
+  } catch {
+    return text;
+  }
+  if (typeof sidecar !== "object" || sidecar === null) return text;
+  let moved = false;
+  const follow = (holder: unknown, id: unknown) => {
+    const fields = (holder as { fields?: unknown } | null)?.fields;
+    if (typeof fields !== "object" || fields === null) return;
+    const record = fields as Record<string, unknown>;
+    if (typeof record.screenshot !== "string") return;
+    const now = typeof id === "string" ? screenshotFor(screenshots, id) : undefined;
+    if (now === record.screenshot) return;
+    if (now === undefined) delete record.screenshot;
+    else record.screenshot = now;
+    moved = true;
+  };
+  follow(sidecar, itemId);
+  const { variations } = sidecar as { variations?: unknown };
+  if (Array.isArray(variations)) {
+    for (const design of variations) follow(design, (design as { itemId?: unknown })?.itemId);
+  }
+  return moved ? `${JSON.stringify(sidecar, null, 2)}\n` : text;
+}
+
 /** What a sidecar must hold to render its image again. */
 const Sidecar = z.looseObject({
   template: z.string().min(1),
@@ -509,9 +571,11 @@ function jobOf(text: string): { job: RenderJob; backdrop: string | undefined } {
 }
 
 /**
- * The job with its picture behind the words, read only from the bundle's `images/backdrops`
- * folder (or the pictures this run just made). A sidecar that names any other path, or a
- * picture that is missing, draws without one, with a warning.
+ * The job with its pictures: the one behind the words, read only from the bundle's
+ * `images/backdrops` folder, and the screenshot its `screenshot` field names, read only from
+ * `images/screenshot-<n>.png`; either from the bundle or from the files this run just made
+ * (`pending`). A sidecar that names any other path, or a picture that is missing, draws without
+ * it, with a warning.
  */
 export async function withBackdrop(
   job: RenderJob,
@@ -523,6 +587,7 @@ export async function withBackdrop(
     warn?: ((message: string) => void) | undefined;
   },
 ): Promise<RenderJob> {
+  job = await withScreenshot(job, options);
   if (backdrop === undefined || backdrop === "") return job;
   if (!isBackdropPath(backdrop)) {
     options.warn?.(
@@ -538,6 +603,38 @@ export async function withBackdrop(
     return job;
   }
   return { ...job, backdrop: url };
+}
+
+/**
+ * The job with the screenshot its `screenshot` field names, as a data URL. A field that names
+ * anything but `images/screenshot-<n>.png`, or a capture that is not there (a bundle taken from
+ * the bundle branch, which does not carry them), draws the image without one, with a warning.
+ */
+async function withScreenshot(
+  job: RenderJob,
+  options: {
+    dir: string;
+    pending?: Readonly<Record<string, Uint8Array>> | undefined;
+    sidecar: string;
+    warn?: ((message: string) => void) | undefined;
+  },
+): Promise<RenderJob> {
+  const rel = job.fields.screenshot;
+  if (rel === undefined || rel === "") return job;
+  if (!isScreenshotPath(rel)) {
+    options.warn?.(
+      `The sidecar ${options.sidecar} names a screenshot that is not an images/screenshot-<n>.png, so it was drawn without one.`,
+    );
+    return job;
+  }
+  const url = await loadScreenshot(options.dir, rel, options.pending);
+  if (url === undefined) {
+    options.warn?.(
+      `The screenshot ${rel} is not in the bundle, so ${options.sidecar} was drawn without it.`,
+    );
+    return job;
+  }
+  return { ...job, screenshot: url };
 }
 
 /**
@@ -576,7 +673,7 @@ export interface RenderPlannedInput {
   planned: PlannedVisuals;
   /** The bundle folder, where pictures behind the words are read from. */
   dir: string;
-  /** Pictures this run made and has not written yet, by bundle path. */
+  /** Pictures (backdrops, screenshots) this run made and has not written yet, by bundle path. */
   backdrops?: Readonly<Record<string, Uint8Array>> | undefined;
   /** The sidecar texts as they will be written: a person's edit of one is what gets drawn. */
   sidecars: Readonly<Record<string, string>>;

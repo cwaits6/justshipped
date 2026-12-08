@@ -131,13 +131,21 @@ The bundle branch carries the pictures with the text files, so `preview` and `sh
 
 A `templates/feature-card.tsx` that an earlier `justshipped init` wrote is a copy of the old template and has no `responsive` flag. To have it drawn at each platform's size, add `responsive: true` to its `meta` and read `width` and `height` beside `fields` and `brand` to scale its type and spacing, or replace the file with the new [`feature-card.tsx`](../plugins/renderer-satori/templates/feature-card.tsx), which does both.
 
-When a bundle is made again, each image keeps the file name it already had (an older bundle's `images/<template>-<n>.png`), so a change you made to its sidecar still applies. Built-in templates are `feature-card`, `release-summary` and `screenshot-frame`, and `clip-title`, `clip-item` and `clip-outro` for the frames of [short videos](#short-videos). A custom template is a `.tsx` file in your repository that exports `meta` and a default function returning JSX; `justshipped init` writes one to start from, and [`examples/pebble/templates/streak-card.tsx`](../examples/pebble/templates/streak-card.tsx) is another. Colors, fonts and logo come from [`brand`](config.md#brand). A template also gets `brand.logoAspect`, the logo's width over its height, so it can draw a wordmark at its own proportions and leave the typed name out beside it, as the built-in templates do.
+When a bundle is made again, each image keeps the file name it already had (an older bundle's `images/<template>-<n>.png`), so a change you made to its sidecar still applies. Built-in templates are `feature-card`, `release-summary` and `screenshot-frame`, and `clip-title`, `clip-item` and `clip-outro` for the frames of [short videos](#short-videos). A custom template is a `.tsx` file in your repository that exports `meta` and a default function returning JSX; `justshipped init` writes one to start from. The [Pebble example](../examples/pebble/) uses the built-in `feature-card` with its own brand and no template of its own. Colors, fonts and logo come from [`brand`](config.md#brand). A template also gets `brand.logoAspect`, the logo's width over its height, so it can draw a wordmark at its own proportions and leave the typed name out beside it, as the built-in templates do.
 
 Templates cannot import modules, and a render never loads anything from the network: images inside a template must be data URLs.
 
 `justshipped render [bundle]` draws every image again from its sidecar with no AI call. Use it after changing brand colors, a template, or a sidecar's text. It takes a [roundup](#roundups) folder too. `ship` does the same before it attaches the zip, because the bundle branch carries sidecars and pictures behind the words but no rendered PNGs.
 
 Screenshots of your running app are optional: they come from a separate renderer that needs a browser (Playwright), configured under `outputs.screenshots`. Nothing else depends on it.
+
+### A feature's screenshot on its card
+
+Screenshots are taken before the images are designed. When an item has one, the built-in `feature-card` shows it: in a phone frame when the capture is taller than it is wide, and in a browser window when it is wider. The card keeps your logo, the title, the summary and the version, at every size. On a wide card the device sits beside the words and runs off the bottom edge; on a square card it is shown whole; on a tall card it sits below the words. Each layout (`panel`, `poster`, `minimal`) and `emphasis` keeps its own colors. Without a screenshot the card is drawn as before: a branded announcement with your logo and the version.
+
+The image's sidecar names the capture in a `screenshot` field (`images/screenshot-<n>.png`). Removing the field draws the card without it. Only a file named like that, inside the bundle, is ever drawn; a sidecar that names any other path is drawn without a screenshot, with a warning. Screenshots do not go on the bundle branch, so a card drawn again from the branch (by `preview` or `ship`) warns and is drawn without its screenshot; `render` on the bundle folder, where the screenshots are, draws them.
+
+A template reads the screenshot by listing `screenshot` in its `meta.fields`, and gets it as a `screenshot` prop (a PNG data URL) with `screenshotAspect`, its width over its height. A template that does not list the field never gets one.
 
 ## Short videos
 

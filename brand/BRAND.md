@@ -15,6 +15,7 @@ The logo is the name written as a terminal prompt: `> justshipped_`. The `>` and
 | File | Use |
 |---|---|
 | `logo.svg` | Main logo, on its own dark rounded tile. Use it when you are unsure which one fits. |
+| `logo-animated.gif` | `logo.svg` with the cursor blinking, 1236 × 294 (2x). For the README header. |
 | `logo-on-dark.svg` | No tile, for dark backgrounds. |
 | `logo-on-light.svg` | No tile, for light backgrounds. Uses the darker accent. |
 | `logo-mono.svg` | One color (`#101214`) for print, stamps or one-color places. |
@@ -58,7 +59,7 @@ Short and plain. Say what the tool does, with no hype. Example lines:
 
 ## Where the brand shows up
 
-- README header: `logo-on-light.svg` and `logo-on-dark.svg` in a `<picture>` element so it matches GitHub's light and dark themes.
+- README header: `logo-animated.gif`, centered at a width of 460. It is the dark-tile logo with a blinking Mint cursor (1236 × 294, drawn at 2x), and its own tile makes it work on GitHub's light and dark themes.
 - Terminal output: color the leading `>` and success checks Mint, and leave everything else in the terminal's default colors. Respect `NO_COLOR`.
 - The web app: Ink and Paper surfaces, Mint for the main action and focus rings, Deep mint in light mode.
 - A small `made with justshipped` credit in generated images is optional and off by default. These are the user's posts, so their brand comes first. The Just Shipped brand is for the tool itself, not for what it makes.

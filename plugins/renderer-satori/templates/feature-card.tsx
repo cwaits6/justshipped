@@ -4,7 +4,10 @@
 //   poster  - the headline set huge, like a poster, with the version as a watermark.
 //   minimal - a quiet, light card: small type, wide margins, one accent shape.
 // Each lays itself out for the size it is drawn at: wide (1.91:1, 16:9), square and tall (4:5).
-// `fields.emphasis` is `bold` (accent-heavy) or `quiet` (the default). Everything comes from
+// With a `screenshot` (the feature's, read by the core from the path in `fields.screenshot`),
+// every layout becomes a showcase: the screenshot in a phone or a browser window beside or below
+// the words, in that layout's colors. `fields.emphasis` is `bold` (accent-heavy) or `quiet` (the
+// default). Everything comes from
 // the fields and the brand, so the same job always draws the same image. Text a person can
 // edit carries `data-field`, so a preview can tell where it was drawn. With a `backdrop`
 // picture, it fills the image behind everything under a veil of the background color, strong
@@ -13,7 +16,7 @@ export const meta = {
   id: "feature-card",
   width: 1080,
   height: 1080,
-  fields: ["title", "summary", "version", "app", "variant", "emphasis"],
+  fields: ["title", "summary", "version", "app", "variant", "emphasis", "screenshot"],
   // Reads `width` and `height` and lays itself out for them: drawn at each platform's size.
   responsive: true,
   variants: ["panel", "poster", "minimal"],
@@ -175,8 +178,11 @@ function Brandline({ brand, app, s, color, markFill, markColor }) {
   );
 }
 
-/** The large version panel: the release number, set big in the accent color, or on it. */
-function VersionPanel({ brand, version, width, height, s, bold }) {
+/**
+ * The large version panel: the release number, set big in the accent color, or on it. With a
+ * logo, the logo stands at its top, as large as an app icon on a store page.
+ */
+function VersionPanel({ brand, app, version, width, height, s, bold }) {
   const line = bold ? brand.colors.ink : brand.colors.accent;
   const ring = (size, opacity) => (
     <div
@@ -192,7 +198,20 @@ function VersionPanel({ brand, version, width, height, s, bold }) {
     />
   );
   const digits = [...version].length;
-  const fit = Math.min(height * 0.36, (width * 1.3) / Math.max(digits, 3));
+  const logo = Boolean(brand.logo);
+  const fit = Math.min(
+    height * (logo ? 0.24 : 0.36),
+    (width * (logo ? 1 : 1.3)) / Math.max(digits, 3),
+  );
+  // A wordmark is as wide as its proportions make it: its height is capped so that width fits
+  // inside the panel's padding.
+  const inner = width - 2 * 36 * s;
+  const icon = Math.round(
+    Math.min(
+      Math.min(width, height) * 0.36,
+      isWide(brand) ? inner / Math.min(brand.logoAspect, 6) : Number.POSITIVE_INFINITY,
+    ),
+  );
   return (
     <div
       style={{
@@ -210,38 +229,59 @@ function VersionPanel({ brand, version, width, height, s, bold }) {
         backgroundColor: bold ? brand.colors.accent : undefined,
         backgroundImage: bold
           ? undefined
-          : `linear-gradient(145deg, ${tint(brand.colors.accent, 0.24)}, ${tint(brand.colors.accent, 0.06)})`,
+          : `linear-gradient(145deg, ${tint(brand.colors.paper, 0.1)}, ${tint(brand.colors.paper, 0.03)})`,
         border: bold
           ? "none"
-          : `${Math.max(1, Math.round(1.5 * s))}px solid ${tint(brand.colors.accent, 0.4)}`,
+          : `${Math.max(1, Math.round(1.5 * s))}px solid ${tint(brand.colors.paper, 0.16)}`,
       }}
     >
       {ring(Math.max(width, height) * 1.1, bold ? 0.12 : 0.16)}
       {ring(Math.max(width, height) * 0.75, bold ? 0.16 : 0.22)}
       {ring(Math.max(width, height) * 0.42, bold ? 0.22 : 0.3)}
-      <div
-        style={{
-          display: "flex",
-          fontFamily: brand.fonts.heading,
-          fontSize: 22 * s,
-          letterSpacing: 4 * s,
-          color: line,
-        }}
-      >
-        RELEASE
-      </div>
-      <div
-        style={{
-          display: "flex",
-          fontFamily: brand.fonts.heading,
-          fontWeight: 700,
-          fontSize: fit,
-          lineHeight: 1,
-          letterSpacing: -fit * 0.04,
-          color: line,
-        }}
-      >
-        {version}
+      {logo ? (
+        <Mark brand={brand} app={app} size={icon} />
+      ) : (
+        <div
+          style={{
+            display: "flex",
+            fontFamily: brand.fonts.heading,
+            fontSize: 22 * s,
+            letterSpacing: 4 * s,
+            color: line,
+          }}
+        >
+          RELEASE
+        </div>
+      )}
+      <div style={{ display: "flex", flexDirection: "column" }}>
+        {logo ? (
+          <div
+            style={{
+              display: "flex",
+              marginBottom: 10 * s,
+              fontFamily: brand.fonts.body,
+              fontWeight: 700,
+              fontSize: 20 * s,
+              letterSpacing: 3 * s,
+              color: line,
+            }}
+          >
+            RELEASE
+          </div>
+        ) : null}
+        <div
+          style={{
+            display: "flex",
+            fontFamily: brand.fonts.heading,
+            fontWeight: 700,
+            fontSize: fit,
+            lineHeight: 1,
+            letterSpacing: -fit * 0.04,
+            color: line,
+          }}
+        >
+          {version}
+        </div>
       </div>
     </div>
   );
@@ -403,6 +443,7 @@ function Panel({ title, summary, app, version, brand, width, height, bold, backd
         {version ? (
           <VersionPanel
             brand={brand}
+            app={app}
             version={version}
             width={panelWidth}
             height={panelHeight}
@@ -416,13 +457,14 @@ function Panel({ title, summary, app, version, brand, width, height, bold, backd
   }
 
   if (tall) {
-    const panelHeight = Math.round((height - pad * 2) * 0.3);
+    const panelHeight = Math.round((height - pad * 2) * (brand.logo ? 0.4 : 0.3));
     return (
       <div style={{ ...frame, flexDirection: "column", justifyContent: "space-between" }}>
         {header}
         {version ? (
           <VersionPanel
             brand={brand}
+            app={app}
             version={version}
             width={width - pad * 2}
             height={panelHeight}
@@ -456,7 +498,14 @@ function Panel({ title, summary, app, version, brand, width, height, bold, backd
       {ring(width * 0.85, bold ? 0.28 : 0.18)}
       {ring(width * 0.55, bold ? 0.4 : 0.26)}
       {header}
-      {words}
+      <div style={{ display: "flex", flexDirection: "column", width: "100%" }}>
+        {brand.logo ? (
+          <div style={{ display: "flex", marginBottom: 48 * s }}>
+            <Mark brand={brand} app={app} size={Math.round(isWide(brand) ? 120 * s : 184 * s)} />
+          </div>
+        ) : null}
+        {words}
+      </div>
       {rule}
     </div>
   );
@@ -742,7 +791,353 @@ function Minimal({ title, summary, app, version, brand, width, height, bold, bac
   );
 }
 
-export default function FeatureCard({ fields, brand, width = 1080, height = 1080, backdrop }) {
+/**
+ * A phone around a portrait screenshot: a dark bezel, the screen with rounded corners and the
+ * camera's pill. `width` is the phone's; its height follows the screenshot.
+ */
+function Phone({ screenshot, aspect, width, shadow }) {
+  const bezel = Math.round(width * 0.032);
+  const inner = width - bezel * 2;
+  const screen = Math.round(inner / aspect);
+  const radius = Math.round(width * 0.15);
+  return (
+    <div
+      style={{
+        position: "relative",
+        display: "flex",
+        flexShrink: 0,
+        boxSizing: "border-box",
+        width,
+        height: screen + bezel * 2,
+        padding: bezel,
+        borderRadius: radius,
+        backgroundColor: "#0b0d0c",
+        boxShadow: shadow,
+      }}
+    >
+      <img
+        src={screenshot}
+        alt=""
+        width={inner}
+        height={screen}
+        style={{ borderRadius: radius - bezel, objectFit: "cover" }}
+      />
+      <div
+        style={{
+          position: "absolute",
+          top: bezel + Math.round(width * 0.03),
+          left: Math.round((width - width * 0.27) / 2),
+          width: Math.round(width * 0.27),
+          height: Math.round(width * 0.078),
+          borderRadius: 999,
+          backgroundColor: "#0b0d0c",
+        }}
+      />
+    </div>
+  );
+}
+
+/** A browser window around a landscape screenshot: a title bar with three dots, then the page. */
+function Window({ screenshot, aspect, width, shadow, bar, dot }) {
+  const top = Math.round(width * 0.045);
+  const screen = Math.round(width / aspect);
+  const radius = Math.round(width * 0.022);
+  const size = Math.round(top * 0.3);
+  return (
+    <div
+      style={{
+        display: "flex",
+        flexDirection: "column",
+        flexShrink: 0,
+        width,
+        borderRadius: radius,
+        overflow: "hidden",
+        backgroundColor: bar,
+        boxShadow: shadow,
+      }}
+    >
+      <div style={{ display: "flex", alignItems: "center", height: top, paddingLeft: top * 0.45 }}>
+        {[0, 1, 2].map((index) => (
+          <div
+            key={index}
+            style={{
+              width: size,
+              height: size,
+              marginRight: size * 0.7,
+              borderRadius: size,
+              backgroundColor: dot,
+            }}
+          />
+        ))}
+      </div>
+      <img src={screenshot} alt="" width={width} height={screen} style={{ objectFit: "cover" }} />
+    </div>
+  );
+}
+
+/**
+ * The showcase: the feature's screenshot in a device, beside (wide, square) or below (tall) the
+ * app's mark, the headline, the supporting line and the version, like a launch post. Each
+ * layout keeps its colors: the panel on ink, the poster on the accent when bold, the minimal
+ * card on paper. A portrait screenshot is drawn in a phone, a landscape one in a browser window.
+ */
+function Showcase({
+  title,
+  summary,
+  app,
+  version,
+  brand,
+  width,
+  height,
+  bold,
+  backdrop,
+  variant,
+  shot,
+}) {
+  const ratio = width / height;
+  const wide = ratio >= 1.4;
+  const tall = ratio <= 0.9;
+  const s = Math.sqrt(width * height) / 1080;
+  const pad = Math.round((wide ? 64 : 80) * s);
+  const portrait = shot.aspect < 1;
+  // Tall cards, and a window on a square one, put the words above the device.
+  const stacked = tall || (!wide && !portrait);
+
+  const minimal = variant === "minimal";
+  const filled = variant === "poster" && bold;
+  const background = minimal ? brand.colors.paper : filled ? brand.colors.accent : brand.colors.ink;
+  const text = minimal ? brand.colors.ink : filled ? brand.colors.ink : brand.colors.paper;
+  const headline = variant === "poster" && !bold ? brand.colors.accent : text;
+  const soft = tint(text, minimal ? 0.74 : 0.76);
+  // The stage the device stands on: a disc of the accent when bold (of ink on an accent card),
+  // else a faint one of the text color.
+  const stage = filled ? brand.colors.ink : bold ? brand.colors.accent : text;
+  const stageAlpha = filled ? 0.12 : bold ? 1 : minimal ? 0.06 : 0.07;
+  const shadow = `0px ${Math.round(28 * s)}px ${Math.round(64 * s)}px ${tint("#000000", minimal ? 0.22 : 0.42)}`;
+
+  // The device's size. A phone's height for its width is the screen plus the bezel; wide and
+  // tall cards let it run off the bottom edge, a square one shows all of it. A window runs off
+  // the right edge.
+  const per = 1 / shot.aspect + 0.064;
+  const deviceWidth = Math.round(
+    !portrait
+      ? stacked
+        ? width - pad
+        : width * 0.5
+      : tall
+        ? width * 0.58
+        : wide
+          ? Math.min(width * 0.3, ((height - pad) * 1.3) / per)
+          : Math.min((height - pad * 2) / per, width * 0.38),
+  );
+  const deviceHeight = Math.round(
+    portrait ? deviceWidth * per : deviceWidth / shot.aspect + deviceWidth * 0.045,
+  );
+  const device = portrait ? (
+    <Phone screenshot={shot.src} aspect={shot.aspect} width={deviceWidth} shadow={shadow} />
+  ) : (
+    <Window
+      screenshot={shot.src}
+      aspect={shot.aspect}
+      width={deviceWidth}
+      shadow={shadow}
+      bar={minimal ? brand.colors.ink : brand.colors.paper}
+      dot={tint(minimal ? brand.colors.paper : brand.colors.ink, 0.3)}
+    />
+  );
+
+  const pill = version ? (
+    <div
+      style={{
+        display: "flex",
+        alignSelf: "flex-start",
+        alignItems: "center",
+        padding: `${Math.round(9 * s)}px ${Math.round(18 * s)}px`,
+        borderRadius: 999,
+        backgroundColor: filled ? brand.colors.ink : brand.colors.accent,
+        color: filled ? brand.colors.accent : brand.colors.ink,
+        fontFamily: brand.fonts.body,
+        fontWeight: 700,
+        fontSize: Math.round((wide ? 20 : 22) * s),
+        letterSpacing: 1.5 * s,
+      }}
+    >
+      {`NEW IN ${version}`}
+    </div>
+  ) : null;
+
+  const titleBase = (wide ? 92 : tall ? 96 : 88) * s;
+  const size = titleSize(title, titleBase);
+  const words = (
+    <div style={{ display: "flex", flexDirection: "column", width: "100%" }}>
+      {pill}
+      <div
+        data-field="title"
+        style={{
+          display: "block",
+          width: "100%",
+          marginTop: Math.round(26 * s),
+          lineClamp: stacked ? 2 : 3,
+          wordBreak: "break-word",
+          fontFamily: brand.fonts.heading,
+          fontWeight: 700,
+          fontSize: size,
+          lineHeight: 1.04,
+          letterSpacing: -size * 0.025,
+          color: headline,
+        }}
+      >
+        {title}
+      </div>
+      {summary ? (
+        <div
+          data-field="summary"
+          style={{
+            display: "block",
+            width: "100%",
+            lineClamp: stacked ? 3 : wide ? 3 : 6,
+            wordBreak: "break-word",
+            marginTop: Math.round(22 * s),
+            fontSize: Math.round((wide ? 26 : 28) * s),
+            lineHeight: 1.42,
+            color: soft,
+          }}
+        >
+          {summary}
+        </div>
+      ) : null}
+    </div>
+  );
+  const brandline = (
+    <Brandline
+      brand={brand}
+      app={app}
+      s={s}
+      color={text}
+      markFill={filled ? brand.colors.ink : brand.colors.accent}
+      markColor={filled ? brand.colors.accent : brand.colors.ink}
+    />
+  );
+
+  const frame = {
+    position: "relative",
+    width: "100%",
+    height: "100%",
+    boxSizing: "border-box",
+    display: "flex",
+    overflow: "hidden",
+    backgroundColor: background,
+    // The picture behind everything, the device and its disc on top. The veil is deepest
+    // toward the words: on the left when they sit beside the device, else at the top.
+    ...backdropFill(backdrop, {
+      base: background,
+      texts: [
+        [text, 1],
+        [headline, 1],
+        [text, minimal ? 0.74 : 0.76],
+      ],
+      angle: stacked ? 0 : 270,
+    }),
+    color: text,
+    fontFamily: brand.fonts.body,
+  };
+
+  if (stacked) {
+    // The words on top, the device below them, running off the bottom edge, on a wide disc.
+    const disc = width * 1.3;
+    return (
+      <div style={{ ...frame, flexDirection: "column", padding: pad, paddingBottom: 0 }}>
+        <div
+          style={{
+            position: "absolute",
+            left: (width - disc) / 2,
+            top: height * 0.62,
+            width: disc,
+            height: disc,
+            borderRadius: disc,
+            backgroundColor: tint(stage, stageAlpha),
+          }}
+        />
+        {brandline}
+        <div style={{ display: "flex", marginTop: Math.round(40 * s) }}>{words}</div>
+        <div
+          style={{
+            position: "relative",
+            display: "flex",
+            justifyContent: portrait ? "center" : "flex-start",
+            flexShrink: 0,
+            width: portrait ? "100%" : deviceWidth,
+            marginTop: Math.round(48 * s),
+          }}
+        >
+          {device}
+        </div>
+      </div>
+    );
+  }
+
+  // Wide and square: the words in a column, the device beside them on a disc that stops
+  // short of the words.
+  const deviceLeft = width - pad - deviceWidth + (portrait ? 0 : deviceWidth * 0.18);
+  const room = portrait ? width - pad * 3 - deviceWidth : width - pad * 3 - deviceWidth * 0.82;
+  // Wide: a large disc, and the words keep clear of it. Square: a halo no wider than the room
+  // between the words and the device's middle, so the words keep their whole column.
+  const middle = deviceLeft + deviceWidth / 2;
+  const disc = wide
+    ? Math.min(Math.max(deviceHeight, deviceWidth) * (portrait ? 1.05 : 0.95), height * 1.3)
+    : Math.min(deviceHeight * 0.9, (middle - pad - room - pad * 0.4) * 2.4);
+  const discLeft = wide ? middle - disc / 2 + disc * 0.12 : middle - disc * 0.42;
+  const discTop = wide ? height / 2 - disc / 2 + disc * 0.08 : height - disc * 0.86;
+  const column = wide ? Math.min(room, discLeft - pad * 1.4) : room;
+  const deviceTop = portrait && !wide ? Math.round((height - deviceHeight) / 2) : pad;
+  return (
+    <div style={{ ...frame, flexDirection: "row", padding: pad }}>
+      <div
+        style={{
+          position: "absolute",
+          left: discLeft,
+          top: discTop,
+          width: disc,
+          height: disc,
+          borderRadius: disc,
+          backgroundColor: tint(stage, stageAlpha),
+        }}
+      />
+      <div
+        style={{
+          display: "flex",
+          flexDirection: "column",
+          justifyContent: "space-between",
+          width: Math.round(column),
+          height: "100%",
+        }}
+      >
+        {brandline}
+        {words}
+      </div>
+      <div
+        style={{
+          position: "absolute",
+          left: Math.round(deviceLeft),
+          top: deviceTop,
+          display: "flex",
+        }}
+      >
+        {device}
+      </div>
+    </div>
+  );
+}
+
+export default function FeatureCard({
+  fields,
+  brand,
+  width = 1080,
+  height = 1080,
+  backdrop,
+  screenshot,
+  screenshotAspect,
+}) {
   const props = {
     title: fields.title ?? "",
     summary: fields.summary ?? "",
@@ -754,6 +1149,16 @@ export default function FeatureCard({ fields, brand, width = 1080, height = 1080
     bold: fields.emphasis === "bold",
     backdrop,
   };
+  // A feature with a screenshot is shown in a device, in the layout's colors.
+  if (screenshot && screenshotAspect > 0) {
+    return (
+      <Showcase
+        {...props}
+        variant={fields.variant ?? "panel"}
+        shot={{ src: screenshot, aspect: screenshotAspect }}
+      />
+    );
+  }
   if (fields.variant === "poster") return <Poster {...props} />;
   if (fields.variant === "minimal") return <Minimal {...props} />;
   return <Panel {...props} />;

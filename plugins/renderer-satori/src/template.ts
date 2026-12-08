@@ -33,6 +33,12 @@ export interface TemplateProps {
    * A template that ignores it draws as it always did.
    */
   backdrop?: string | undefined;
+  /**
+   * A screenshot of the feature the image shows, as a PNG data URL, when it has one, and its
+   * width over its height. A template that ignores it draws as it always did.
+   */
+  screenshot?: string | undefined;
+  screenshotAspect?: number | undefined;
 }
 
 const TemplateMeta = z.object({

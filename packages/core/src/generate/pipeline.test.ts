@@ -2,7 +2,7 @@
 import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { Config, type Ctx, defineRendererPlugin, defineSourcePlugin } from "@justshipped/sdk";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, onTestFinished } from "vitest";
 import { z } from "zod";
 import { ConfigError } from "../config";
 import { createGitRunner, type GitRunner } from "../flow";
@@ -654,6 +654,53 @@ describe("generate with screenshots", () => {
       "weekly habit summary",
     );
     expect(existsSync(join(result.dir, "images/screenshot-1.png"))).toBe(false);
+  });
+
+  it("points a person's kept card at its item's capture now, and keeps their words", async () => {
+    const cards = defineRendererPlugin({
+      id: "cards",
+      kind: "renderer",
+      version: "0.0.0",
+      settings: z.looseObject({}),
+      async render() {
+        return { files: [{ path: "card.png", bytes: new TextEncoder().encode("card") }] };
+      },
+    });
+    const card = {
+      plugin: cards,
+      size: () => ({ width: 1080, height: 1080, responsive: true, fields: ["screenshot"] }),
+    };
+    const config = join(repo.dir, "justshipped.config.yaml");
+    const plain = readFileSync(config, "utf8");
+    writeFileSync(
+      config,
+      `${plain}  images: { enabled: true }\n  social: { channels: [bluesky] }\n`,
+    );
+    onTestFinished(() => writeFileSync(config, plain));
+    const shot = renderer(async () => new TextEncoder().encode("shot"));
+    const first = await run("1.4.0", { screenshots: [shot], renderer: card }, []);
+    const card1 = first.bundle.outputs.images.find((image) => image.kind !== "screenshot");
+    const name = `${card1?.path.replace(/\.png$/, "")}.json`;
+    const path = join(first.dir, name);
+    const edited = JSON.parse(readFileSync(path, "utf8"));
+    expect(edited.fields.screenshot).toBe("images/screenshot-1.png");
+    edited.fields.title = "A person's own headline";
+    writeFileSync(path, `${JSON.stringify(edited, null, 2)}\n`);
+
+    // No capture this time: the kept card would otherwise name a screenshot that is gone, or
+    // another item's when the routes change.
+    const missing = renderer(() =>
+      Promise.reject(Object.assign(new Error("no browser"), { name: "ScreenshotsUnavailable" })),
+    );
+    const second = await run("1.4.0", { screenshots: [missing], renderer: card }, []);
+    expect(second.kept).toContain(name);
+    const kept = JSON.parse(readFileSync(path, "utf8"));
+    expect(kept.fields.title).toBe("A person's own headline");
+    expect(kept.fields).not.toHaveProperty("screenshot");
+    // The edit records the text written, so the next run still keeps it.
+    const third = await run("1.4.0", { screenshots: [missing], renderer: card }, []);
+    expect(third.kept).toContain(name);
+    expect(JSON.parse(readFileSync(path, "utf8")).fields.title).toBe("A person's own headline");
   });
 
   it("warns and still writes the bundle with no screenshot renderer at all", async () => {

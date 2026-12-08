@@ -16,11 +16,13 @@ import { z } from "zod";
 import { TokenBudget } from "../ai/budget";
 import { readBundle, writeBundle } from "../bundle";
 import { fakeModel } from "../testing/fake-model";
+import { MAX_SCREENSHOT_BYTES } from "./screenshots";
 import {
   chosenItemId,
   planVisuals,
   renderBundle,
   renderPlanned,
+  retargetScreenshots,
   sidecarTemplateAllowed,
   visualOutputs,
 } from "./visuals";
@@ -385,6 +387,209 @@ describe("planVisuals", () => {
     const sidecar = JSON.parse(planned.sidecars["images/feature-card-x.json"] as string);
     expect(sidecar).toMatchObject({ template: "release-summary", variation: 0 });
     expect(sidecar.variations).toEqual(x?.variations);
+  });
+});
+
+/** A PNG's signature and header: enough for the checks a capture passes before it is drawn. */
+const PNG_BYTES = new Uint8Array([
+  0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52, 0, 0, 1,
+  0x86, 0, 0, 3, 0x4c, 8, 6, 0, 0, 0,
+]);
+
+describe("screenshots on cards", () => {
+  const shots = [{ path: "images/screenshot-1.png", itemId: "b" }];
+  const oneDesign = Config.parse({
+    app: { name: "Pebble" },
+    outputs: { images: { variations: 1 } },
+  });
+
+  it("names the featured item's capture in a template that reads the screenshot field", async () => {
+    const { plugin } = fakeRenderer();
+    const reads = await planVisuals({
+      ...base,
+      config: oneDesign,
+      screenshots: shots,
+      renderer: {
+        plugin,
+        size: () => ({ width: 1080, height: 1080, responsive: true, fields: ["screenshot"] }),
+      },
+      warn() {},
+    });
+    expect(reads.images[0]?.job.fields.screenshot).toBe("images/screenshot-1.png");
+    expect(JSON.parse(reads.sidecars["images/feature-card-x.json"] as string).fields).toMatchObject(
+      {
+        screenshot: "images/screenshot-1.png",
+      },
+    );
+    // A template that does not read it, or an item with no capture, gets no field.
+    const ignores = await planVisuals({
+      ...base,
+      config: oneDesign,
+      screenshots: shots,
+      renderer: { plugin, size: () => ({ width: 1080, height: 1080, responsive: true }) },
+      warn() {},
+    });
+    expect(ignores.images[0]?.job.fields).not.toHaveProperty("screenshot");
+    const other = await planVisuals({
+      ...base,
+      config: oneDesign,
+      screenshots: [{ path: "images/screenshot-1.png", itemId: "a" }],
+      renderer: {
+        plugin,
+        size: () => ({ width: 1080, height: 1080, responsive: true, fields: ["screenshot"] }),
+      },
+      warn() {},
+    });
+    expect(other.images[0]?.job.fields).not.toHaveProperty("screenshot");
+  });
+
+  it("draws the capture this run took, as a data URL, and never a path the sidecar invents", async () => {
+    const { plugin, jobs } = fakeRenderer();
+    const warnings: string[] = [];
+    const planned = await planVisuals({ ...base, renderer: { plugin }, warn() {} });
+    const job = (title: string, screenshot: string) =>
+      JSON.stringify({
+        template: "feature-card",
+        fields: { title, screenshot },
+        width: 1080,
+        height: 1080,
+      });
+    await renderPlanned({
+      dir: "/nonexistent-bundle",
+      planned,
+      backdrops: { "images/screenshot-1.png": PNG_BYTES },
+      sidecars: {
+        "images/feature-card-x.json": job("Shown", "images/screenshot-1.png"),
+        "images/feature-card-bluesky.json": job("Elsewhere", "../../etc/passwd.png"),
+      },
+      renderer: { plugin },
+      config: base.config,
+      ctx,
+      warn: (message) => warnings.push(message),
+    });
+    expect(jobs[0]?.screenshot).toBe(
+      `data:image/png;base64,${Buffer.from(PNG_BYTES).toString("base64")}`,
+    );
+    expect(jobs[1]?.screenshot).toBeUndefined();
+    expect(warnings).toEqual([
+      "The sidecar images/feature-card-bluesky.json names a screenshot that is not an images/screenshot-<n>.png, so it was drawn without one.",
+    ]);
+  });
+
+  it("reads the capture from the bundle when drawn again, and warns when it is gone", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "justshipped-shot-"));
+    try {
+      await mkdir(join(dir, "images"), { recursive: true });
+      await writeFile(join(dir, "images", "screenshot-2.png"), PNG_BYTES);
+      const { plugin, jobs } = fakeRenderer();
+      const warnings: string[] = [];
+      const planned = await planVisuals({ ...base, renderer: { plugin }, warn() {} });
+      const job = (screenshot: string) =>
+        JSON.stringify({
+          template: "feature-card",
+          fields: { title: "t", screenshot },
+          width: 1,
+          height: 1,
+        });
+      await renderPlanned({
+        dir,
+        planned,
+        sidecars: {
+          "images/feature-card-x.json": job("images/screenshot-2.png"),
+          "images/feature-card-bluesky.json": job("images/screenshot-3.png"),
+        },
+        renderer: { plugin },
+        config: base.config,
+        ctx,
+        warn: (message) => warnings.push(message),
+      });
+      expect(jobs[0]?.screenshot).toMatch(/^data:image\/png;base64,/);
+      expect(jobs[1]?.screenshot).toBeUndefined();
+      expect(warnings).toEqual([
+        "The screenshot images/screenshot-3.png is not in the bundle, so images/feature-card-bluesky.json was drawn without it.",
+      ]);
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+});
+
+describe("screenshots of a kept sidecar", () => {
+  const sidecar = (fields: object, variations?: object[]) =>
+    `${JSON.stringify(
+      {
+        template: "feature-card",
+        fields,
+        width: 1080,
+        height: 1080,
+        ...(variations === undefined ? {} : { variation: 0, variations }),
+      },
+      null,
+      2,
+    )}\n`;
+
+  it("follows each design's item to this run's capture of it", () => {
+    // Item a's route was removed: b's capture moved from screenshot-2 to screenshot-1, and c's
+    // from screenshot-3 to screenshot-2.
+    const now = [
+      { path: "images/screenshot-1.png", itemId: "b" },
+      { path: "images/screenshot-2.png", itemId: "c" },
+    ];
+    const kept = sidecar({ title: "Edited words", screenshot: "images/screenshot-2.png" }, [
+      { itemId: "b", fields: { title: "One", screenshot: "images/screenshot-2.png" } },
+      { itemId: "c", fields: { title: "Two", screenshot: "images/screenshot-3.png" } },
+      { itemId: "a", fields: { title: "Three", screenshot: "images/screenshot-1.png" } },
+    ]);
+    const moved = JSON.parse(retargetScreenshots(kept, "b", now));
+    expect(moved.fields).toEqual({ title: "Edited words", screenshot: "images/screenshot-1.png" });
+    expect(moved.variations.map((design: { fields: object }) => design.fields)).toEqual([
+      { title: "One", screenshot: "images/screenshot-1.png" },
+      { title: "Two", screenshot: "images/screenshot-2.png" },
+      { title: "Three" },
+    ]);
+  });
+
+  it("leaves a sidecar alone when nothing moved, and never adds a field", () => {
+    const shots = [{ path: "images/screenshot-1.png", itemId: "b" }];
+    const same = sidecar({ title: "t", screenshot: "images/screenshot-1.png" });
+    expect(retargetScreenshots(same, "b", shots)).toBe(same);
+    const none = sidecar({ title: "t" });
+    expect(retargetScreenshots(none, "b", shots)).toBe(none);
+    expect(retargetScreenshots("not json", "b", shots)).toBe("not json");
+    // No capture of the item this run: the field goes.
+    expect(JSON.parse(retargetScreenshots(same, "b", [])).fields).toEqual({ title: "t" });
+  });
+
+  it("does not draw a capture this run took that is over the size limit", async () => {
+    const { plugin, jobs } = fakeRenderer();
+    const warnings: string[] = [];
+    const planned = await planVisuals({ ...base, renderer: { plugin }, warn() {} });
+    const big = new Uint8Array(MAX_SCREENSHOT_BYTES + 1);
+    big.set(PNG_BYTES);
+    await renderPlanned({
+      dir: "/nonexistent-bundle",
+      planned,
+      backdrops: { "images/screenshot-1.png": big, "images/screenshot-2.png": PNG_BYTES },
+      sidecars: {
+        "images/feature-card-x.json": sidecar({
+          title: "Big",
+          screenshot: "images/screenshot-1.png",
+        }),
+        "images/feature-card-bluesky.json": sidecar({
+          title: "Small",
+          screenshot: "images/screenshot-2.png",
+        }),
+      },
+      renderer: { plugin },
+      config: base.config,
+      ctx,
+      warn: (message) => warnings.push(message),
+    });
+    expect(jobs.find((job) => job.fields.title === "Big")?.screenshot).toBeUndefined();
+    expect(jobs.find((job) => job.fields.title === "Small")?.screenshot).toMatch(
+      /^data:image\/png;base64,/,
+    );
+    expect(warnings).toHaveLength(1);
   });
 });
 

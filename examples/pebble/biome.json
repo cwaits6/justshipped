@@ -1,5 +1,11 @@
 {
   "root": false,
   "extends": "//",
-  "files": { "includes": ["**", "!**/*.md", "!releases"] }
+  "files": { "includes": ["**", "!**/*.md", "!releases"] },
+  "overrides": [
+    {
+      "includes": ["app/**/*.css"],
+      "linter": { "rules": { "style": { "noDescendingSpecificity": "off" } } }
+    }
+  ]
 }

@@ -13,7 +13,7 @@ Scope: the public showcase for Just Shipped at justshipped.codywaits.com. Mode: 
 
 THESIS: One release becomes a whole launch kit, on the visitor's own brand. Refuses the split hero with a terminal screenshot and a row of feature cards.
 
-OWN-WORLD: Terminal brand: Ink #101214 ground, Paper text, Mint #3ee08f for the prompt, cursor, the one main action and focus. JetBrains Mono bold for headings and commands, Inter for prose. Hairline #2a2e33 rules. The example app keeps its own brand (#1f2a30, #f7f3ea, #f2b84b) inside the stage, so "your brand comes first" is visible.
+OWN-WORLD: Terminal brand: Ink #101214 ground, Paper text, Mint #3ee08f for the prompt, cursor, the one main action and focus. JetBrains Mono bold for headings and commands, Inter for prose. Hairline #2a2e33 rules. The example app keeps its own brand (moss #14302a, sand #f6eedf, ember #ff6f3c, Fraunces headings, the stacked-stone mark) inside the stage, so "your brand comes first" is visible.
 
 STORY: See a finished, on-brand kit; see why each commit landed where it did; see it is one folder you review; copy the command.
 
