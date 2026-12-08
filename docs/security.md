@@ -54,7 +54,7 @@ With [`outputs.requesters`](outputs.md#tell-the-people-who-asked) on, ticket sou
 - Only first-party email targets whose `requesters` setting is on are handed a note, and only one with a source-given email. They create drafts addressed to that one person and never send them. Forge issue comments are written into the file for a person to post: the tool never posts them.
 - A security, embargoed, skipped or excluded change, and its tickets, give no note, so a person is never told about a change that is meant to stay out of the notes.
 
-Delete `internal/requesters/` when the notes have been sent, or turn the output off; a bundle you copy by hand carries the folder with it.
+Delete `internal/requesters/` when the notes have been sent. The next `generate` also deletes the whole folder, every file in it, when the output is off or with `--fresh` (which then writes this run's notes anew). A `--dry-run` deletes nothing, and a run with the output on and no `--fresh` keeps the folder: it rewrites this run's notes and removes the note files it no longer makes. A bundle you copy by hand carries the folder with it.
 
 ## What is sent to a model
 

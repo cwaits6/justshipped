@@ -11,6 +11,7 @@ import {
   isRequesterPath,
   REQUESTERS_DIR,
   readRequesterNotes,
+  removeRequesterNotes,
   requesterFileName,
   saveRequesterNotes,
 } from "./requesters";
@@ -122,6 +123,38 @@ describe("saveRequesterNotes and readRequesterNotes", () => {
       await expect(saveRequesterNotes(dir, new Map([["a.json", notes("a")]]))).rejects.toThrow(
         /symlink/,
       );
+    } finally {
+      await rm(elsewhere, { recursive: true, force: true });
+    }
+  });
+});
+
+describe("removeRequesterNotes", () => {
+  it("removes the folder and all it holds, and does nothing when it is missing", async () => {
+    await removeRequesterNotes(dir);
+    await saveRequesterNotes(dir, new Map([["a.json", notes("a")]]));
+    await writeFile(join(dir, REQUESTERS_DIR, "leftover.txt"), "sent\n");
+    await removeRequesterNotes(dir);
+    expect(existsSync(join(dir, REQUESTERS_DIR))).toBe(false);
+    expect(existsSync(join(dir, "internal"))).toBe(true);
+    expect(existsSync(join(dir, "changelog.md"))).toBe(true);
+  });
+
+  it("refuses a folder that is a symlink and never follows one inside it", async () => {
+    const elsewhere = await mkdtemp(join(tmpdir(), "justshipped-requesters-elsewhere-"));
+    try {
+      await writeFile(join(elsewhere, "keep.json"), "{}");
+      await mkdir(join(dir, "internal"), { recursive: true });
+      await symlink(elsewhere, join(dir, REQUESTERS_DIR));
+      await expect(removeRequesterNotes(dir)).rejects.toThrow(/symlink/);
+      expect(existsSync(join(elsewhere, "keep.json"))).toBe(true);
+
+      await rm(join(dir, REQUESTERS_DIR));
+      await mkdir(join(dir, REQUESTERS_DIR));
+      await symlink(elsewhere, join(dir, REQUESTERS_DIR, "linked"));
+      await removeRequesterNotes(dir);
+      expect(existsSync(join(dir, REQUESTERS_DIR))).toBe(false);
+      expect(existsSync(join(elsewhere, "keep.json"))).toBe(true);
     } finally {
       await rm(elsewhere, { recursive: true, force: true });
     }

@@ -490,4 +490,39 @@ describe("notes for the people who asked, turned off", () => {
       for (const note of file.notes) expect(note.text).toContain("You asked for this");
     }
   });
+  it("keeps the notes on a plain run, and removes them with --fresh or with the output off", async () => {
+    const repo = await buildFixtureRepo("requesters");
+    repos.push(repo);
+    const configPath = join(repo.dir, "justshipped.config.yaml");
+    await writeFile(configPath, CONFIG());
+    const generate = async (...args: string[]) => {
+      const result = await run(["generate", "--no-ai", ...args], {
+        cwd: repo.dir,
+        now: () => NOW,
+        fetch: network([]),
+        getEnv: (name) => ENV[name],
+      });
+      expect(result, result.stderr).toMatchObject({ code: 0 });
+    };
+    const dir = join(repo.dir, "releases", "1.1.0");
+    const folder = join(dir, "internal", "requesters");
+    const leftover = join(folder, "leftover.txt");
+    await generate();
+    // A file the notes never name: only a removal of the whole folder takes it.
+    await writeFile(leftover, "an earlier note, sent by hand\n");
+
+    await generate();
+    expect(existsSync(leftover)).toBe(true);
+    expect((await readRequesterNotes(dir)).size).toBeGreaterThan(0);
+
+    await generate("--fresh");
+    expect(existsSync(leftover)).toBe(false);
+    expect((await readRequesterNotes(dir)).size).toBeGreaterThan(0);
+
+    await writeFile(leftover, "an earlier note, sent by hand\n");
+    await writeFile(configPath, CONFIG().replace("  requesters: { enabled: true }\n", ""));
+    await generate();
+    expect(existsSync(folder)).toBe(false);
+    expect(existsSync(join(dir, "release.json"))).toBe(true);
+  });
 });

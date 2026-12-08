@@ -132,6 +132,19 @@ export async function saveRequesterNotes(
   }
 }
 
+/**
+ * Removes the bundle's requesters folder and every note in it: a run with the output off, or a
+ * fresh one, leaves no notes behind. Nothing when the folder is missing. A symlink on the way,
+ * the folder itself included, is refused, so nothing outside the bundle is touched; `rm` does
+ * not follow a link inside the folder.
+ */
+export async function removeRequesterNotes(dir: string): Promise<void> {
+  if (await linkOnBundlePath(dir, REQUESTERS_DIR, { missingOk: true })) {
+    throw new Error(`Refusing ${REQUESTERS_DIR}: it passes through a symlink`);
+  }
+  await rm(safeJoin(dir, REQUESTERS_DIR), { recursive: true, force: true });
+}
+
 function isMissing(error: unknown): boolean {
   const code = (error as { code?: unknown } | null)?.code;
   return code === "ENOENT" || code === "ENOTDIR";
