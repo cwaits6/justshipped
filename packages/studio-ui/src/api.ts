@@ -59,7 +59,10 @@ export type TargetPlan = Awaited<ReturnType<TargetPlugin["plan"]>> & {
   /** Set when the place cannot take this kit (a roundup to a release target): why, in plain words. */
   unavailable?: string;
 };
-export type PublishResult = Awaited<ReturnType<TargetPlugin["publish"]>>;
+export type PublishResult = Awaited<ReturnType<TargetPlugin["publish"]>> & {
+  /** Plain-language notes the place gave while publishing, such as a docs page left out. */
+  warnings?: string[];
+};
 
 export interface PushResult {
   commit: string;

@@ -391,6 +391,14 @@ function PlaceRow({
             {result.links.length === 0 && <li>Done.</li>}
           </ul>
         )}
+        {result !== undefined &&
+          typeof result !== "string" &&
+          (result.warnings ?? []).map((warning) => (
+            // Shown as text, never as markup.
+            <p key={warning} className="warning">
+              {warning}
+            </p>
+          ))}
       </div>
     </li>
   );

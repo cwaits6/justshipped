@@ -362,6 +362,31 @@ test("while a share runs the box stays open and no place is published twice", as
   );
 });
 
+test("share shows the warnings a place gave, as plain text", async () => {
+  const user = userEvent.setup();
+  vi.mocked(api.getConfig).mockResolvedValue({
+    targets: [{ plugin: "pull-request", id: "docs-pr" }],
+  } as Config);
+  vi.mocked(api.getPlan).mockResolvedValue({ summary: "One docs pull request", actions: [] });
+  const left =
+    'Docs page "docs/guide/check-ins.md" changed on main since its edit was made, so the edit was left out.';
+  const markup = '<img src="x" onerror="alert(1)">';
+  vi.mocked(api.publish).mockResolvedValue({ links: [], ids: {}, warnings: [left, markup] });
+  renderKit();
+
+  await user.click(screen.getByRole("button", { name: "Share…" }));
+  const dialog = within(screen.getByRole("dialog"));
+  await dialog.findByText("One docs pull request");
+  const place = dialog.getByRole<HTMLInputElement>("checkbox", { name: /^Docs pr/ });
+  if (!place.checked) await user.click(place);
+  await user.click(dialog.getByRole("button", { name: "Share to 1 place" }));
+  const shown = await dialog.findByText(left);
+  expect(shown.className).toBe("warning");
+  // Markup in a warning is shown as its text, never made into an element.
+  expect(dialog.getByText(markup).className).toBe("warning");
+  expect(document.querySelector("img[onerror]")).toBeNull();
+});
+
 test("share says so when the places cannot be loaded", async () => {
   const user = userEvent.setup();
   vi.mocked(api.getConfig).mockRejectedValue(new Error("config is unreadable"));

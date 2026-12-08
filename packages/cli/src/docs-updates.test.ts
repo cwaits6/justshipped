@@ -7,6 +7,7 @@ import { Buffer } from "node:buffer";
 import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { loadConfig } from "@justshipped/core";
 import {
   buildFixtureRepo,
   type FakeReply,
@@ -14,7 +15,9 @@ import {
   fakeModel,
 } from "@justshipped/core/testing";
 import { type ModelRequest, ReleaseBundle } from "@justshipped/sdk";
+import { createStudioApp } from "@justshipped/studio-server";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { ALL_PLUGINS } from "./registry";
 import { run } from "./run";
 
 const NOW = new Date("2026-05-04T12:00:00.000Z");
@@ -365,6 +368,43 @@ describe("docs updates", () => {
     expect(result.stderr).toContain(
       'Docs page "docs/guide/check-ins.md" changed on main since its edit was made, so the edit was left out.',
     );
+    expect(host.requests.filter((request) => request.method !== "GET")).toEqual([]);
+  });
+
+  it("tells the studio which docs pages publishing left out", async () => {
+    const data = await github();
+    const api = "https://api.github.com/repos/example/pebble";
+    const host = recorder({
+      [`GET ${api}`]: { body: data.repo },
+      [`GET ${api}/contents/docs/guide/check-ins.md?ref=main`]: {
+        body: {
+          type: "file",
+          encoding: "base64",
+          content: Buffer.from(`${CHECK_INS}\nA line a person added.\n`).toString("base64"),
+        },
+      },
+    });
+    const token = "pebble-test-session-token-0123456789abcdef";
+    const app = createStudioApp({
+      cwd,
+      config: (await loadConfig({ cwd })).config,
+      plugins: ALL_PLUGINS,
+      assets: {},
+      token,
+      env: (name) => (name === "GITHUB_TOKEN" ? "pebble-test-token" : undefined),
+      fetch: host.fetch,
+    });
+    const response = await app.request(`/api/bundles/${bundle.version}/targets/docs-pr/publish`, {
+      method: "POST",
+      headers: { authorization: `Bearer ${token}` },
+    });
+    expect(response.status).toBe(200);
+    const body = (await response.json()) as { warnings: string[] };
+    expect(body.warnings).toEqual([
+      'Docs page "docs/guide/check-ins.md" changed on main since its edit was made, so the edit was left out. Generate the bundle again to make a new one.',
+      `No docs page is left to send, so no pull request was opened or updated on justshipped/docs/${bundle.version}.`,
+    ]);
+    expect(JSON.stringify(body)).not.toContain("pebble-test-token");
     expect(host.requests.filter((request) => request.method !== "GET")).toEqual([]);
   });
 

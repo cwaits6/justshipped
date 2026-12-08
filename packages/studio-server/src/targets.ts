@@ -22,7 +22,13 @@ interface Resolved {
   settings: unknown;
   /** Set when the target has nothing to send (the docs target with no docs updates): why. */
   nothing?: string;
+  /** What the docs target left out before running (a docs page changed since its edit). */
+  warnings: string[];
 }
+
+/** The most warnings one publish returns, and the most characters each may have. */
+const MAX_WARNINGS = 20;
+const MAX_WARNING_LENGTH = 500;
 
 /** The configured target `id` names, with its settings parsed by the plugin's own schema. */
 async function resolveTarget(studio: Studio, dir: string, id: string): Promise<Resolved> {
@@ -50,7 +56,10 @@ async function resolveTarget(studio: Studio, dir: string, id: string): Promise<R
     dir,
     cwd: studio.cwd,
   });
-  if (docs?.kind === "nothing") return { id, plugin, settings: undefined, nothing: docs.reason };
+  const warnings = docs?.warnings ?? [];
+  if (docs?.kind === "nothing") {
+    return { id, plugin, settings: undefined, nothing: docs.reason, warnings };
+  }
   const merged =
     docs?.kind === "run" ? { ...docs.defaults, ...settings, ...docs.overrides } : settings;
   // Ids from the last publish let a scheduler target update its drafts instead of adding more.
@@ -58,7 +67,7 @@ async function resolveTarget(studio: Studio, dir: string, id: string): Promise<R
   const ids = Object.hasOwn(published, id) ? (published[id]?.ids ?? {}) : {};
   if (Object.keys(ids).length > 0) {
     const withExisting = plugin.settings.safeParse({ ...merged, existing: ids });
-    if (withExisting.success) return { id, plugin, settings: withExisting.data };
+    if (withExisting.success) return { id, plugin, settings: withExisting.data, warnings };
   }
   const parsed = plugin.settings.safeParse(merged);
   if (!parsed.success) {
@@ -67,7 +76,7 @@ async function resolveTarget(studio: Studio, dir: string, id: string): Promise<R
     );
     throw new HttpError(400, `That target's settings are not valid: ${problems.join("; ")}`);
   }
-  return { id, plugin, settings: parsed.data };
+  return { id, plugin, settings: parsed.data, warnings };
 }
 
 /**
@@ -122,10 +131,17 @@ export async function publishTarget(studio: Studio, located: LocatedBundle, id: 
   const skipped =
     gate === undefined ? undefined : gateSkip(target.plugin, studio.targets, gate, target.settings);
   if (skipped !== undefined) throw new HttpError(409, skipped);
+  // The target's warnings (a docs page left out, say) are kept to show, as the CLI prints them.
+  const said = [...target.warnings];
+  const base = studio.ctx();
+  const ctx = {
+    ...base,
+    logger: { ...base.logger, warn: (message: string) => said.push(message) },
+  };
   const result = await withTargetBundle(
     dir,
     seesInternal(studio, target),
-    (handle) => target.plugin.publish(studio.ctx(), handle, target.settings),
+    (handle) => target.plugin.publish(ctx, handle, target.settings),
     { leaveOut: gate?.unapproved },
   );
   // A link or id shaped like a credential is dropped: it is neither stored nor shown.
@@ -133,5 +149,23 @@ export async function publishTarget(studio: Studio, located: LocatedBundle, id: 
   const published = new Map(Object.entries(await readPublished(dir)));
   published.set(id, { publishedAt: studio.now().toISOString(), links, ids });
   await writePublished(dir, Object.fromEntries(published));
-  return { links, ids };
+  return { links, ids, warnings: shownWarnings(said) };
+}
+
+/**
+ * The warnings a publish returns: plain text, at most `MAX_WARNINGS`, each cut short. One
+ * shaped like a credential is dropped, as a link or a plan line is.
+ */
+function shownWarnings(warnings: readonly string[]): string[] {
+  const shown: string[] = [];
+  for (const warning of warnings) {
+    if (typeof warning !== "string" || holdsSecret(warning)) continue;
+    const text =
+      warning.length > MAX_WARNING_LENGTH
+        ? `${warning.slice(0, MAX_WARNING_LENGTH - 1)}…`
+        : warning;
+    if (!shown.includes(text)) shown.push(text);
+    if (shown.length === MAX_WARNINGS) break;
+  }
+  return shown;
 }

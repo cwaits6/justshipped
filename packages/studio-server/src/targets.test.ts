@@ -60,6 +60,7 @@ describe("targets", () => {
     expect(await published.json()).toEqual({
       links: [{ label: "Draft", url: "https://pebble.example.com/drafts/7" }],
       ids: { bluesky: "draft-7" },
+      warnings: [],
     });
     // The same file `justshipped publish` and `ship` read and write.
     expect(JSON.parse(await readFile(join(studio.dir, "published.json"), "utf8"))).toEqual({
@@ -140,7 +141,7 @@ describe("targets", () => {
       links: [{ label: "Draft", url: "https://pebble.example.com/drafts/7" }],
       ids: { bluesky: "draft-7" },
     };
-    expect(await published.json()).toEqual(kept);
+    expect(await published.json()).toEqual({ ...kept, warnings: [] });
     expect(JSON.parse(await readFile(join(studio.dir, "published.json"), "utf8"))).toEqual({
       schemaVersion: 1,
       targets: { drafts: { publishedAt: "2026-03-03T08:00:00.000Z", ...kept } },
@@ -168,7 +169,46 @@ describe("targets", () => {
     const published = await studio.app.request(`${base}/targets/drafts/publish`, {
       method: "POST",
     });
-    expect(await published.json()).toEqual({ links: [], ids: { bluesky: "draft-7" } });
+    expect(await published.json()).toEqual({
+      links: [],
+      ids: { bluesky: "draft-7" },
+      warnings: [],
+    });
+  });
+
+  it("returns the target's warnings as plain text, without one shaped like a secret", async () => {
+    const token = `ghp_${"a1B2".repeat(6)}`;
+    const left =
+      'Docs page "docs/guide/check-ins.md" changed on main since its edit was made, so the edit was left out.';
+    const plugin = {
+      ...draftsTarget().plugin,
+      publish: async (ctx: { logger: { warn(message: string): void } }) => {
+        ctx.logger.warn(left);
+        ctx.logger.warn(left);
+        ctx.logger.warn(`Could not reach the host with ${token}`);
+        ctx.logger.warn("<b>x</b>".repeat(100));
+        return { links: [], ids: {} };
+      },
+    };
+    studio = await testStudio({
+      plugins: [plugin],
+      configInput: {
+        targets: [{ plugin: "pebble-drafts", id: "drafts", token_env: "PEBBLE_DRAFTS_TOKEN" }],
+      },
+    });
+    const published = await studio.app.request(`${base}/targets/drafts/publish`, {
+      method: "POST",
+    });
+    const { warnings } = (await published.json()) as { warnings: string[] };
+    expect(warnings).toHaveLength(2);
+    expect(warnings[0]).toBe(left);
+    // Cut short; kept as text for the UI to show as text.
+    expect(warnings[1]).toMatch(/^<b>x<\/b>/);
+    expect(warnings[1]?.length).toBe(500);
+    expect(JSON.stringify(warnings)).not.toContain(token);
+    // Warnings are shown, never stored.
+    const file = JSON.parse(await readFile(join(studio.dir, "published.json"), "utf8"));
+    expect(file.targets.drafts).not.toHaveProperty("warnings");
   });
 
   it("plans a `plugin: exec` target and one the loader brings, as publish and ship do", async () => {
