@@ -191,6 +191,35 @@ export const fixtures = {
     { tag: "v2.0.0" },
   ],
 
+  // Changes that name tickets people asked for (`outputs.requesters`): one public feature with a
+  // customer request, one whose ticket is embargoed, one security fix, and one with a support
+  // ticket whose reporter gave an email.
+  requesters: [
+    { commit: "chore: set up the Pebble project", paths: ["README.md"] },
+    { tag: "v1.0.0" },
+    {
+      commit: "feat: share a streak with a friend",
+      body: "Send a streak to a training partner.\n\nCloses PEB-12",
+      paths: ["src/share.ts"],
+    },
+    {
+      commit: "feat: freeze a streak while on holiday",
+      body: "Closes PEB-13",
+      paths: ["src/freeze.ts"],
+    },
+    {
+      commit: "fix: stop sign-in tokens from being replayed",
+      body: "Fixes CVE-2026-5555\n\nCloses PEB-14",
+      paths: ["src/auth.ts"],
+    },
+    {
+      commit: "feat: export habits as CSV",
+      body: "Closes SUP-7",
+      paths: ["src/export.ts"],
+    },
+    { tag: "v1.1.0" },
+  ],
+
   "unusual-text": [
     { commit: "chore: set up the Pebble project", paths: ["README.md"] },
     { tag: "v1.0.0" },

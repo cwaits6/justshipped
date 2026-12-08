@@ -15,11 +15,11 @@ import { rendererSettings, type VisualsRenderer } from "./visuals";
 /** A run takes at most this many screenshots: each one starts a browser. */
 export const MAX_SCREENSHOTS = 5;
 const MIN_MODEL_IMPORTANCE = 3;
-const FORGE_CHANGE = /^(?:pr:github|pr:gitea|mr:gitlab):/;
+export const FORGE_CHANGE = /^(?:pr:github|pr:gitea|mr:gitlab):/;
 const FRAME_TEMPLATE = "screenshot-frame";
 const FRAME_SIZE = { width: 1280, height: 800 };
 /** The name of the error a screenshot renderer throws when no capture can work in this run. */
-const UNAVAILABLE = "ScreenshotsUnavailable";
+export const UNAVAILABLE = "ScreenshotsUnavailable";
 
 type ImageEntry = ReleaseBundle["outputs"]["images"][number];
 
@@ -68,6 +68,11 @@ export interface CaptureScreenshotsInput {
 export interface CapturedScreenshots {
   files: Record<string, Uint8Array<ArrayBuffer>>;
   images: ImageEntry[];
+  /**
+   * Set when this stage already warned that no capture can work in this run (the renderer is
+   * missing or unavailable), so a recorded demo does not warn about it a second time.
+   */
+  unavailable: boolean;
 }
 
 /**
@@ -81,7 +86,7 @@ export async function captureScreenshots(
   input: CaptureScreenshotsInput,
 ): Promise<CapturedScreenshots> {
   const { config, warn } = input;
-  const result: CapturedScreenshots = { files: {}, images: [] };
+  const result: CapturedScreenshots = { files: {}, images: [], unavailable: false };
   const entry = config.outputs.screenshots;
   if (entry === undefined) return result;
   const { plugin: name, id: _id, ...rest } = entry;
@@ -90,6 +95,7 @@ export async function captureScreenshots(
     warn(
       `outputs.screenshots names the renderer ${JSON.stringify(name)}, which is not available, so no screenshots were taken.`,
     );
+    result.unavailable = true;
     return result;
   }
   const parsed = plugin.settings.safeParse(rest);
@@ -136,6 +142,7 @@ export async function captureScreenshots(
     } catch (error) {
       if (error instanceof Error && error.name === UNAVAILABLE) {
         warn(error.message);
+        result.unavailable = true;
         break;
       }
       warn(`The screenshot ${path} was not taken: ${messageOf(error)}`);
@@ -185,6 +192,6 @@ async function framed(
   }
 }
 
-function messageOf(error: unknown): string {
+export function messageOf(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }

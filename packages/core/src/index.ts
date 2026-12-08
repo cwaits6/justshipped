@@ -7,6 +7,7 @@ export * from "./bundle";
 export { type ClassifyContext, classifyByRules, type RulesClassification } from "./classify/rules";
 export {
   COVERED_BY_PR_RULE,
+  demoBlock,
   type LinkedChanges,
   linkChanges,
   TICKET_RULE,
@@ -21,6 +22,7 @@ export {
   loadConfig,
   missingEnv,
 } from "./config";
+export * from "./docs";
 export { ExitCode } from "./exit-codes";
 export * from "./flow";
 export * from "./generate";

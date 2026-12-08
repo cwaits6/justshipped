@@ -5,6 +5,7 @@ import {
   bundleFolderName,
   ConfigError,
   checkReadiness,
+  isRequesterPath,
   ModelConfigError,
   ModelError,
   ModelOutputError,
@@ -32,6 +33,7 @@ import {
 } from "./bundles";
 import { patchConfig } from "./config";
 import { bundleBranch, createGitRunner, pushBundle } from "./core-internals";
+import { dropDemo } from "./demos";
 import { engagementView, refreshEngagementView } from "./engagement";
 import { envStatus } from "./env-status";
 import { HttpError, StudioStartError } from "./errors";
@@ -146,6 +148,17 @@ function filePath(c: Context): string {
   }
   if (decoded.length === 0) throw new HttpError(400, "That is not a path inside the bundle.");
   return decoded.join("/");
+}
+
+/**
+ * A bundle file path for the file routes. The notes for the people who asked
+ * (`internal/requesters/`) hold personal data: the studio never serves or writes them, and
+ * answers as if they were not there.
+ */
+function bundleFilePath(c: Context): string {
+  const rel = filePath(c);
+  if (isRequesterPath(rel)) throw new HttpError(404, "There is no such file in the bundle.");
+  return rel;
 }
 
 /** One file of a bundle or roundup folder, checked for links and for text shaped like a secret. */
@@ -269,7 +282,7 @@ export function createStudioApp(options: StudioOptions): Hono {
   });
 
   app.put("/api/bundles/:version/files/*", async (c) => {
-    const rel = filePath(c);
+    const rel = bundleFilePath(c);
     const text = await c.req.text();
     await studio.exclusive(async () => {
       const { dir, bundle } = await bundleOf(c);
@@ -279,7 +292,7 @@ export function createStudioApp(options: StudioOptions): Hono {
   });
 
   app.get("/api/bundles/:version/files/*", async (c) => {
-    const rel = filePath(c);
+    const rel = bundleFilePath(c);
     const { dir } = await bundleOf(c);
     return serveFile(dir, rel);
   });
@@ -296,6 +309,13 @@ export function createStudioApp(options: StudioOptions): Hono {
     const { images } = RenderRequest.parse(text.trim() === "" ? {} : parseJson(text));
     await studio.exclusive(async () => renderImages(studio, await bundleOf(c), images));
     return c.body(null, 204);
+  });
+
+  // Drops an item's recorded demo from the clips, and keeps it dropped on the next run.
+  app.post("/api/bundles/:version/demos/:itemId/drop", async (c) => {
+    const itemId = c.req.param("itemId") ?? "";
+    const clips = await studio.exclusive(async () => dropDemo(studio, await bundleOf(c), itemId));
+    return c.json({ clips });
   });
 
   // Draws one design of an image, or the chosen one with unsaved words, and saves nothing.

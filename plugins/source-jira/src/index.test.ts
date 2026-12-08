@@ -332,3 +332,36 @@ describe("adfToText", () => {
     expect(adfToText({ type: "doc", content: [long] })).toHaveLength(MAX_TEXT + 1);
   });
 });
+
+describe("requesters", () => {
+  const refs = [
+    { ref: "PEB-123", changeId: "pr:github:14" },
+    { ref: "PEB-124", changeId: "pr:github:15" },
+  ];
+
+  it("reports the reporter, with an email only when Jira gives one", async () => {
+    const run = replay();
+    const changes = await resolveTickets(run.ctx, refs, PEB, { requesters: true });
+    for (const request of run.requests) {
+      expect(request.url.searchParams.get("fields")).toBe(
+        "summary,description,labels,issuetype,reporter",
+      );
+    }
+    expect(changes.map((change) => change.requesters)).toEqual([
+      [{ name: "Dana Reyes", email: "dana@pebble-customer.example.com" }],
+      [{ name: "Sam Okafor" }],
+    ]);
+    // The account id is never kept.
+    expect(JSON.stringify(changes)).not.toContain("5b10a2844c20165700ede21g");
+    for (const change of changes) expect(CollectedChange.parse(change)).toEqual(change);
+  });
+
+  it("asks for no reporter and keeps none when requesters are off", async () => {
+    const run = replay();
+    const changes = await resolveTickets(run.ctx, refs, PEB);
+    for (const request of run.requests) {
+      expect(request.url.searchParams.get("fields")).toBe("summary,description,labels,issuetype");
+    }
+    expect(changes.every((change) => change.requesters === undefined)).toBe(true);
+  });
+});

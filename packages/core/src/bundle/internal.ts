@@ -5,6 +5,7 @@
 // first-party folder or zip target with `include_internal: true`. The bundle branch and the
 // preview comment, which may be public, use the same rules. Targets do not check this
 // themselves: what they are handed is all they can send.
+import type { Dirent } from "node:fs";
 import { copyFile, link, lstat, mkdir, mkdtemp, readdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
@@ -13,6 +14,7 @@ import { leftOutPaths, releaseWithout } from "../review/gate";
 import type { ReviewPiece } from "../review/reviews";
 import { readBundle, refuseLinkedFolder, writeBundle } from "./bundle";
 import { comparedPath, shownPath } from "./paths";
+import { isRequesterPath } from "./requesters";
 
 /** The bundle folder whose files are for the owner's team only. */
 export const INTERNAL_DIR = "internal";
@@ -233,10 +235,24 @@ export async function needsCopy(
   leaveOut: readonly ReviewPiece[] | undefined,
 ): Promise<boolean> {
   if ((leaveOut ?? []).length > 0) return true;
-  return lstat(join(dir, REVIEWS_JSON)).then(
+  const hasReviews = await lstat(join(dir, REVIEWS_JSON)).then(
     () => true,
     () => false,
   );
+  // The notes for the people who asked are never handed over, even with `internal/`.
+  return hasReviews || (await hasRequesterNotes(dir));
+}
+
+/** Whether the bundle has a requesters folder, in any letter case. */
+async function hasRequesterNotes(dir: string): Promise<boolean> {
+  const list = (path: string) => readdir(path, { withFileTypes: true }).catch(() => [] as Dirent[]);
+  for (const top of await list(dir)) {
+    if (!isInternalPath(top.name) || !top.isDirectory()) continue;
+    for (const entry of await list(join(dir, top.name))) {
+      if (isRequesterPath(`${top.name}/${entry.name}`)) return true;
+    }
+  }
+  return false;
 }
 
 /**
@@ -265,6 +281,8 @@ async function bundleFiles(root: string, keepInternal: boolean, prefix = ""): Pr
   for (const entry of entries) {
     const rel = prefix === "" ? entry.name : `${prefix}/${entry.name}`;
     if (!keepInternal && isInternalPath(rel)) continue;
+    // Personal data: left out even of a copy that keeps `internal/`.
+    if (isRequesterPath(rel)) continue;
     if (entry.isSymbolicLink()) throw new Error(`Refusing ${shownPath(rel)}: it is a symlink`);
     if (entry.isDirectory()) {
       found.push(...(await bundleFiles(root, keepInternal, rel)));

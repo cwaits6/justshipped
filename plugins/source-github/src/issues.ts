@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import type { CollectedChange, Ctx } from "@justshipped/sdk";
-import { fetchIssue, type GitHubClient, type Issue } from "./api";
+import { fetchIssue, fetchReactors, type GitHubClient, type Issue, isBot } from "./api";
 
 /** The settings the ticket step reads. */
 export interface IssueSettings {
@@ -80,6 +80,7 @@ export async function resolveTickets(
   ctx: Pick<Ctx, "fetch" | "signal" | "env" | "logger">,
   refs: readonly TicketReference[],
   settings: IssueSettings,
+  options: { requesters: boolean } = { requesters: false },
 ): Promise<CollectedChange[]> {
   const allowed = allowedRepos(settings);
   const wanted = new Map<string, { repo: string; number: number; changeIds: Set<string> }>();
@@ -111,11 +112,38 @@ export async function resolveTickets(
     entries = entries.slice(0, settings.max_tickets);
   }
   const apiUrl = settings.api_url.replace(/\/+$/, "");
-  const issues = await mapLimit(entries, CONCURRENCY, ({ repo, number }) => {
+  const clientOf = (repo: string): GitHubClient => {
     const [owner = "", name = ""] = repo.split("/");
-    const client: GitHubClient = { apiUrl, owner, repo: name, token, tokenEnv: settings.token_env };
-    return fetchIssue(ctx, client, number);
-  });
+    return { apiUrl, owner, repo: name, token, tokenEnv: settings.token_env };
+  };
+  const issues = await mapLimit(entries, CONCURRENCY, ({ repo, number }) =>
+    fetchIssue(ctx, clientOf(repo), number),
+  );
+  // Who reacted, only when the notes for the people who asked are on, and only for issues.
+  // Reactions only add people to notify: a failed read falls back to the issue's author and
+  // warns once, with the request's status and path only (never a name). A cancelled run stops.
+  let reactorsWarned = false;
+  const reactors = options.requesters
+    ? await mapLimit(entries, CONCURRENCY, async ({ repo, number }, index) => {
+        const issue = issues[index];
+        if (issue === undefined || issue.pull_request != null || issue.number !== number) {
+          return [] as string[];
+        }
+        try {
+          return await fetchReactors(ctx, clientOf(repo), number);
+        } catch (error) {
+          if (ctx.signal.aborted) throw error;
+          if (!reactorsWarned) {
+            reactorsWarned = true;
+            const reason = error instanceof Error ? ` ${error.message}` : "";
+            ctx.logger.warn(
+              `GitHub: reactions could not be read; only issue authors are noted.${reason}`,
+            );
+          }
+          return [] as string[];
+        }
+      })
+    : [];
 
   const own = settings.repo.toLowerCase();
   const changes: CollectedChange[] = [];
@@ -123,7 +151,15 @@ export async function resolveTickets(
     const issue = issues[index];
     if (issue === undefined || issue.pull_request != null || issue.number !== number) return;
     const id = repo.toLowerCase() === own ? `${number}` : `${repo}#${number}`;
-    changes.push(toChange(id, issue, changeIds));
+    const change = toChange(id, issue, changeIds);
+    if (options.requesters) {
+      // Handles only: GitHub gives no email for a reporter or a reactor.
+      const handles = new Set<string>();
+      if (issue.user != null && !isBot(issue.user)) handles.add(issue.user.login);
+      for (const login of reactors[index] ?? []) handles.add(login);
+      if (handles.size > 0) change.requesters = [...handles].map((handle) => ({ handle }));
+    }
+    changes.push(change);
   });
   ctx.logger.debug(`GitHub: ${changes.length} of ${entries.length} referenced issues found.`);
   return changes;
@@ -149,7 +185,7 @@ function toChange(id: string, issue: Issue, changeIds: ReadonlySet<string>): Col
 export async function mapLimit<T, R>(
   items: readonly T[],
   limit: number,
-  fn: (item: T) => Promise<R>,
+  fn: (item: T, index: number) => Promise<R>,
 ): Promise<R[]> {
   const results = new Array<R>(items.length);
   let next = 0;
@@ -158,7 +194,7 @@ export async function mapLimit<T, R>(
     while (!failed && next < items.length) {
       const index = next++;
       try {
-        results[index] = await fn(items[index] as T);
+        results[index] = await fn(items[index] as T, index);
       } catch (error) {
         failed = true;
         throw error;

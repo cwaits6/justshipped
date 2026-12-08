@@ -117,6 +117,7 @@ function report(result: SiteResult, shown: (file: string) => string, env: Genera
     `${prompt} Changelog site: ${count} release${count === 1 ? "" : "s"}, ${result.languages.join(", ")}`,
     "",
     `${check} ${shown("index.html")}`,
+    `${check} ${shown("changelog.md")} and ${shown("llms.txt")}, for support bots and coding agents`,
     ...result.removed.map((file) => `Removed ${shown(file)}: this build no longer makes it`),
     "",
     `${result.files.length} files in ${shown(".")}. Open index.html, or host the folder anywhere static.`,

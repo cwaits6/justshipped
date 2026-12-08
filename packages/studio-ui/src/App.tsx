@@ -366,6 +366,7 @@ function ReleaseView({ version, route, published, info, onShared, announce }: Re
           {...(reviews === undefined ? {} : { reviews })}
           info={info}
           onShared={onShared}
+          onChanged={reload}
           announce={announce}
         />
       )}

@@ -188,12 +188,12 @@ How versions and ranges are found.
 | `release` | object | | |
 | `release.tag_pattern` | string | | |
 | `release.paths` | list of string | `[]` | |
+| `release.docs_paths` | list of string | `[]` | not empty |
 | `release.version_source` | string | | `tag`, `package_json`, `build_number`, `date` |
 | `release.tool` | string | | `release-please`, `changesets`, `semantic-release`, `none` |
 | `release.prerelease` | object | | |
 | `release.prerelease.social` | boolean | `false` | |
 | `release.prerelease.store` | boolean | `false` | |
-| `release.docs_paths` | list of string | `[]` | |
 | `release.untagged` | object | | |
 | `release.untagged.mode` | string | `"marker"` | `marker`, `bundle`, `explicit` |
 | `release.untagged.marker_ref` | string | `"justshipped/{app}/last"` | |
@@ -205,7 +205,7 @@ How versions and ranges are found.
 - `version_source` says where the version comes from when the end of the range has no release tag: `package_json` reads `version` from `package.json`, `date` formats the commit date, and `build_number` treats tags as build numbers.
 - `tool` is the release tool that opens your release pull request. Inferred when unset.
 - `prerelease.social` and `prerelease.store` turn those outputs on for pre-release versions, which skip them by default.
-- `docs_paths` lists folders or globs (`app/settings/**`) whose changes usually need your docs updated. When a listed item touches one and no file under `docs/` changed in the release, [`justshipped check`](release-flow.md#is-it-ready) says the docs may need an update. Nothing else reads it.
+- `docs_paths` lists folders or globs (`app/settings/**`) whose changes usually need your docs updated. When a listed item touches one and no file under `docs/` changed in the release, [`justshipped check`](release-flow.md#is-it-ready) says the docs may need an update. [Docs updates](outputs.md#docs-updates) also search the docs for their folder and file names when an item's changes touch one.
 - `untagged` is for continuous deployment with no tags. `mode: marker` starts each release where the last run ended, kept in the git ref `marker_ref` (`{app}` is replaced by the app name); `bundle` starts after the newest bundle on disk; `explicit` requires `--from`. `version_format` builds the version from the commit date.
 
 See [Release flow](release-flow.md).
@@ -265,6 +265,7 @@ sources:
 - Sentry adds counts only: how many people an issue reached and how many times it happened, its first and last day seen, and its level. It never reads the issue's title, message, culprit, stack, tags or user data, which can hold personal data; the ticket's title is a fixed phrase such as `Crash report PEBBLE-1Z`. An issue that reached at least `min_users` people gets an `impact` on its change; the writer may then mention it, rounded ("a crash that hit about 1,200 people"), and claim checks accept those numbers: a count of people only from the people count, a count of crashes or times only from the event count, and "hundreds", "thousands" or "millions" only for a count in that range. Under `min_users` the issue is still linked, with no impact, and it is never mentioned.
 - Sentry is optional: when a lookup fails (an HTTP error, a redirect to another region, an unexpected reply), the run warns once with the status and `host` and goes on without those issues' impact.
 - A number a change itself names as its pull request (`(#12)` in a squash subject) is not looked up as an issue, and one that turns out to be a pull request is skipped.
+- With [`outputs.requesters`](outputs.md#tell-the-people-who-asked) on, `linear`, `jira` and `github` also report who asked for each ticket (Linear's customer requests, the Jira reporter, the GitHub issue's author and the people who reacted to it). With it off, none of that is asked for.
 
 ### Feature usage
 
@@ -361,9 +362,13 @@ Which files a bundle holds. See [Outputs](outputs.md) for each file.
 | `outputs.chat` | object | | |
 | `outputs.chat.slack` | boolean | `false` | |
 | `outputs.chat.discord` | boolean | `false` | |
+| `outputs.launch` | object | | |
+| `outputs.launch.channels` | list of string | `[]` | `product-hunt`, `hacker-news`, `reddit` |
+| `outputs.launch.min_importance` | integer | `4` | 1 to 5 |
 | `outputs.site` | object | | |
 | `outputs.site.url` | string | | a URL |
 | `outputs.site.base_path` | string | | matches `^\/(?:[A-Za-z0-9_~-][A-Za-z0-9._~-]*\/)*$` |
+| `outputs.site.support` | boolean | `false` | |
 | `outputs.images` | object | | |
 | `outputs.images.enabled` | boolean | `true` | |
 | `outputs.images.variations` | integer | `3` | 1 to 6 |
@@ -384,12 +389,31 @@ Which files a bundle holds. See [Outputs](outputs.md) for each file.
 | `outputs.video.max_seconds` | integer | `30` | 15 to 60 |
 | `outputs.video.plugin` | string | `"ffmpeg"` | not empty |
 | `outputs.video.settings` | map of string to any | `{}` | |
+| `outputs.video.voice_over` | object | | |
+| `outputs.video.voice_over.plugin` | string | | required; not empty |
+| `outputs.video.voice_over.settings` | map of string to any | `{}` | |
+| `outputs.demos` | object | | |
+| `outputs.demos.flows` | list of object | `[]` | |
+| `outputs.demos.flows[].id` | string | | required; matches `^[a-z0-9][a-z0-9-]{0,39}$` |
+| `outputs.demos.flows[].description` | string | | |
+| `outputs.demos.flows[].steps` | list of object or object or object or object or object | | required; at least 1 |
+| `outputs.demos.from_pull_requests` | boolean | `false` | |
+| `outputs.demos.max_per_run` | integer | `3` | 1 to 5 |
+| `outputs.demos.max_seconds` | integer | `8` | 3 to 20 |
 | `outputs.versions` | object | | |
 | `outputs.versions.support` | object | | |
 | `outputs.versions.support.enabled` | boolean | `false` | |
 | `outputs.versions.developer` | object | | |
 | `outputs.versions.developer.enabled` | boolean | `false` | |
+| `outputs.requesters` | object | | |
+| `outputs.requesters.enabled` | boolean | `false` | |
+| `outputs.requesters.comments` | boolean | `true` | |
 | `outputs.learn_from_engagement` | boolean | `false` | |
+| `outputs.docs` | object | | |
+| `outputs.docs.enabled` | boolean | `false` | |
+| `outputs.docs.paths` | list of string | `["docs"]` | not empty; at least 1 |
+| `outputs.docs.target` | string | | not empty |
+| `outputs.docs.max_pages` | integer | `10` | 1 to 50 |
 <!-- generated:outputs:end -->
 
 - `bundle_dir` is the folder bundles are written under, one sub-folder per version.
@@ -409,6 +433,7 @@ The studio's **Settings → What to make** turns each of these on and off: every
 - `credits` says where contributors are thanked.
 - `screenshots` names an optional screenshot renderer plugin, which needs a browser. Nothing else depends on it.
 - `versions.support.enabled` writes `internal/support.md`, notes for support and sales that no public target is ever sent; `versions.developer.enabled` writes `developer.md`, notes for developers. Both are off by default and written in the first language only. See [Versions for each audience](outputs.md#versions-for-each-audience).
+- `docs` (off by default) drafts edits to the pages of your own docs that the release affects, as one draft pull request: `paths` is the docs folder (Markdown and MDX, default `docs`), `target` the id of the `pull-request` target that opens it (required when on), `max_pages` the most pages edited in one run. Needs a model. See [Docs updates](outputs.md#docs-updates).
 - `learn_from_engagement` (off by default) gives the writing and art-direction model a short summary of how earlier releases' posts did, from their `engagement.json` (see "How the posts did" in [Targets](targets.md)): averages of views, likes, shares, replies and clicks per channel, per image template, and for shorter against longer posts, from the 10 newest other bundles that have numbers. It is built from numbers, channel names and template ids only, the model is told never to quote it, and with it off no engagement number reaches a prompt.
 
   It also lets what earlier releases showed nudge ranking, from the **learned file**:
@@ -446,5 +471,5 @@ Comments and approvals for each piece, made in the studio and kept in the bundle
 | `review.share_on_branch` | boolean | `false` | |
 <!-- generated:review:end -->
 
-- `require_approval: true` makes `justshipped publish` and `justshipped ship` send approved pieces only. A target whose piece is not approved is skipped, and the run says which pieces it waits for; `publish --plan` shows the same. A scheduler sends the approved posts on the channels it maps, leaves out the rest, and is skipped when none of its own channels has an approved post. A folder, zip, webhook, `exec` or third-party target is sent the bundle without the pieces not approved, and waits while the changelog is not approved; the run names the pieces it left out. Which pieces a target sends is known only for the built-in targets, so an `exec` target or plugin of your own is treated this way whatever id it has, even one like `devto` or `buffer`. A roundup's copy leaves out the same pieces from its `roundup.json`, edits included. Off by default. Approvals are read from the bundle folder the run uses: in CI that is the bundle branch, so there it needs `share_on_branch`. A run that finds no `reviews.json` says so.
+- `require_approval: true` makes `justshipped publish` and `justshipped ship` send approved pieces only. A target whose piece is not approved is skipped, and the run says which pieces it waits for; `publish --plan` shows the same. A scheduler sends the approved posts on the channels it maps, leaves out the rest, and is skipped when none of its own channels has an approved post. A folder, zip, webhook, `exec` or third-party target is sent the bundle without the pieces not approved, and waits while the changelog is not approved; the run names the pieces it left out. Which pieces a target sends is known only for the built-in targets, so an `exec` target or plugin of your own is treated this way whatever id it has, even one like `devto` or `buffer`. A roundup's copy leaves out the same pieces from its `roundup.json`, edits included. [Docs updates](outputs.md#docs-updates) are not a piece of their own: the target `outputs.docs.target` names waits on the changelog's approval like any `pull-request` target, and the pull request it opens is a draft for review. Off by default. Approvals are read from the bundle folder the run uses: in CI that is the bundle branch, so there it needs `share_on_branch`. A run that finds no `reviews.json` says so.
 - `share_on_branch: true` puts `reviews.json` on the bundle branch with every push (**Push to release**, `preview`, `ship`), so the team reviews through the release PR and a CI run sees the approvals. The branch may be public: use a private repository for team comments. Off by default: reviews stay on the computer they were made on, and Just Shipped never pushes, stages or commits them (add `reviews.json` to `.gitignore` if the bundle folder is in your repository).

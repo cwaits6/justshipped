@@ -193,6 +193,52 @@ test("a chat message shows in a plain bubble with its count, and Copy leads its 
   expect(announce).toHaveBeenCalledWith("Copied the Discord message.");
 });
 
+test("launch copy shows one card per part, each with its count and a leading Copy, and Reddit's reminder", async () => {
+  const user = userEvent.setup();
+  const { release, files } = detail();
+  release.outputs.launch = {
+    hackerNews: { title: { path: "en/launch/hacker-news/title.txt" } },
+    reddit: {
+      title: { path: "en/launch/reddit/title.txt" },
+      body: { path: "en/launch/reddit/body.md" },
+    },
+  };
+  const title = "Show HN: Pebble, a habit tracker with rest days";
+  render(
+    <KitScreen
+      version="1.4.0"
+      release={release}
+      files={{
+        ...files,
+        "en/launch/hacker-news/title.txt": title,
+        "en/launch/reddit/title.txt": "Pebble now has rest days",
+        "en/launch/reddit/body.md": "I make Pebble, a habit tracker.\n",
+      }}
+      edited={new Set()}
+      published={false}
+      info={{ name: "Pebble" }}
+      onShared={vi.fn()}
+      announce={announce}
+    />,
+  );
+  const hn = card("Show HN title");
+  expect(hn.getByText("Up to 80 characters. Never posted for you")).toBeTruthy();
+  expect(hn.getByText(`${title.length} of 80`)).toBeTruthy();
+  expect(hn.queryByText(/self-promotion/)).toBeNull();
+  const copy = hn.getByRole("button", { name: "Copy: Show HN title" });
+  expect(copy.textContent).toBe("Copy");
+  await user.click(copy);
+  expect(await navigator.clipboard.readText()).toBe(title);
+  expect(announce).toHaveBeenCalledWith("Copied the Show HN title.");
+  for (const name of ["Reddit title", "Reddit post body"]) {
+    const reddit = card(name);
+    expect(
+      reddit.getByText("Follow each subreddit's rules on self-promotion before you post."),
+    ).toBeTruthy();
+    expect(reddit.getByRole("button", { name: `Copy: ${name}` })).toBeTruthy();
+  }
+});
+
 test("after a push that takes a moment, the focus is back in the dialog and Escape closes it", async () => {
   const user = userEvent.setup();
   vi.mocked(api.getConfig).mockResolvedValue({ targets: [] } as unknown as Config);
@@ -544,6 +590,92 @@ test("the short videos card plays each clip that was made and offers it to downl
   const none = card("Short videos");
   expect(none.getByText("Not made yet: needs ffmpeg on this machine")).toBeTruthy();
   expect(none.queryByRole("link", { name: /Download the/ })).toBeNull();
+});
+
+test("the short videos card plays each recorded demo and drops one after asking", async () => {
+  const { release, files } = detail();
+  const item = release.items[0];
+  if (item === undefined) throw new Error("the fixture has no items");
+  release.outputs.video = [
+    {
+      path: "video/release-vertical.mp4",
+      sidecar: "video/release-vertical.json",
+      shape: "vertical",
+    },
+  ];
+  release.outputs.demos = [
+    { path: "video/demos/item-a.webm", itemId: item.id, durationMs: 4000 },
+    // Listed but not in the bundle (the bundle branch): not shown.
+    { path: "video/demos/item-b.webm", itemId: "item:b", durationMs: 4000 },
+  ];
+  release.fileHashes = {
+    ...release.fileHashes,
+    "video/release-vertical.mp4": "c".repeat(64),
+    "video/demos/item-a.webm": "d".repeat(64),
+  };
+  const onChanged = vi.fn();
+  vi.mocked(api.dropDemo).mockResolvedValue();
+  const confirm = vi.spyOn(window, "confirm").mockReturnValueOnce(false).mockReturnValueOnce(true);
+  render(
+    <KitScreen
+      version="1.4.0"
+      release={release}
+      files={files}
+      edited={new Set()}
+      published={false}
+      info={{ name: "Pebble" }}
+      onShared={vi.fn()}
+      onChanged={onChanged}
+      announce={announce}
+    />,
+  );
+  const videos = card("Short videos");
+  const recording = videos.getByLabelText(`Recorded demo: ${item.title}`);
+  expect(recording.getAttribute("src")).toBe(
+    `api/files/video/demos/item-a.webm?h=${"d".repeat(16)}`,
+  );
+  expect(videos.queryAllByLabelText(/^Recorded demo:/)).toHaveLength(1);
+  const drop = videos.getByRole("button", { name: `Drop the recorded demo: ${item.title}` });
+  // Asked first: a no keeps it.
+  await userEvent.click(drop);
+  expect(api.dropDemo).not.toHaveBeenCalled();
+  await userEvent.click(drop);
+  expect(confirm).toHaveBeenCalledTimes(2);
+  expect(api.dropDemo).toHaveBeenCalledWith("1.4.0", item.id);
+  await waitFor(() => expect(onChanged).toHaveBeenCalled());
+  expect(announce).toHaveBeenCalledWith(`Dropped the recorded demo of ${item.title}.`);
+  confirm.mockRestore();
+});
+
+test("the short videos card plays the recorded demos when no clip was made", () => {
+  const { release, files } = detail();
+  const item = release.items[0];
+  if (item === undefined) throw new Error("the fixture has no items");
+  release.outputs.video = [
+    {
+      path: "video/release-vertical.mp4",
+      sidecar: "video/release-vertical.json",
+      shape: "vertical",
+    },
+  ];
+  release.outputs.demos = [{ path: "video/demos/item-a.webm", itemId: item.id, durationMs: 4000 }];
+  release.fileHashes = { ...release.fileHashes, "video/demos/item-a.webm": "d".repeat(64) };
+  render(
+    <KitScreen
+      version="1.4.0"
+      release={release}
+      files={files}
+      edited={new Set()}
+      published={false}
+      info={{ name: "Pebble" }}
+      onShared={vi.fn()}
+      onChanged={vi.fn()}
+      announce={announce}
+    />,
+  );
+  const videos = card("Short videos");
+  expect(videos.getByText("Not made yet: needs ffmpeg on this machine")).toBeTruthy();
+  expect(videos.getByLabelText(`Recorded demo: ${item.title}`)).toBeTruthy();
 });
 
 test("switches the kit to another language the release was written in", async () => {

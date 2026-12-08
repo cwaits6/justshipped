@@ -8,7 +8,13 @@ import {
   type Newsletter,
   readNewsletter,
 } from "@justshipped/core/newsletter";
-import { type Ctx, defineTargetPlugin, EnvVarName, PartlyPublishedError } from "@justshipped/sdk";
+import {
+  type Ctx,
+  defineTargetPlugin,
+  EnvVarName,
+  PartlyPublishedError,
+  type RequesterDraft,
+} from "@justshipped/sdk";
 import { z } from "zod";
 
 /** The Marketing API's path on the account's data center. */
@@ -36,7 +42,16 @@ const MailchimpSettings = z.object({
   subject: HeaderText.optional(),
   /** Where the app serves the bundle's files, so the header image can be shown. Unset: no image. */
   image_base_url: ImageBaseUrl.optional(),
-  /** `campaign`: the id of the draft an earlier run made, which a re-run updates. */
+  /**
+   * Also save a draft campaign to each person who asked for a change (`outputs.requesters`)
+   * and whose source gave an email, sent to that address in `list_id` only. Never sent: a
+   * person sends each one. It reaches the person only if they are on the audience.
+   */
+  requesters: z.boolean().default(false),
+  /**
+   * `campaign`: the id of the draft an earlier run made, which a re-run updates; and
+   * `requester:<key>`, the drafts to the people who asked.
+   */
   existing: z.record(z.string(), CampaignId).default({}),
 });
 type Settings = z.infer<typeof MailchimpSettings>;
@@ -59,6 +74,29 @@ export function campaignBody(email: Newsletter, settings: Settings, create: bool
     settings: {
       subject_line: subject,
       title: subject,
+      ...(settings.from_name === undefined ? {} : { from_name: settings.from_name }),
+      ...(settings.reply_to === undefined ? {} : { reply_to: settings.reply_to }),
+    },
+  };
+}
+
+/**
+ * A draft campaign to one person who asked: the audience narrowed to their address. Only these
+ * fields are ever sent, as for the newsletter.
+ */
+export function requesterCampaignBody(draft: RequesterDraft, settings: Settings, create: boolean) {
+  return {
+    ...(create ? { type: "regular" as const } : {}),
+    recipients: {
+      list_id: settings.list_id,
+      segment_opts: {
+        match: "all" as const,
+        conditions: [{ condition_type: "EmailAddress", field: "EMAIL", op: "is", value: draft.to }],
+      },
+    },
+    settings: {
+      subject_line: draft.subject,
+      title: draft.subject,
       ...(settings.from_name === undefined ? {} : { from_name: settings.from_name }),
       ...(settings.reply_to === undefined ? {} : { reply_to: settings.reply_to }),
     },
@@ -197,6 +235,75 @@ export function createMailchimpTarget() {
         `mailchimp: ${update === undefined ? "created" : "updated"} draft campaign ${saved.id}`,
       );
       return made;
+    },
+    /**
+     * Saves one draft campaign per person who asked (`POST /campaigns`, then its content); on a
+     * re-run, reads it and, while its status is `save`, updates it. One that is no longer a
+     * draft is left as it is. Never sends, schedules or tests.
+     */
+    async requesterDrafts(ctx, request, settings) {
+      const key = ctx.env(settings.api_key_env);
+      if (!key) throw new Error(`Mailchimp: set the ${settings.api_key_env} environment variable`);
+      const server = dataCenter(key, settings);
+      const api: Api = { ctx, key, origin: `https://${server}.api.mailchimp.com` };
+      const ids: Record<string, string> = {};
+      let left = 0;
+      for (const draft of request.drafts) {
+        const content = {
+          html: neutralizeHtml(draft.html),
+          plain_text: neutralizeText(draft.text),
+        };
+        try {
+          let update: string | undefined;
+          const existing = request.existing[draft.key];
+          if (existing !== undefined && CampaignId.safeParse(existing).success) {
+            const answer = await call(api, "GET", `/campaigns/${existing}`, undefined, {
+              missing: true,
+            });
+            if (answer !== MISSING) {
+              const current = parse(Campaign, answer, "the campaign");
+              if (current.status !== DRAFT_STATUS) {
+                left++;
+                ids[draft.key] = existing;
+                continue;
+              }
+              update = existing;
+            }
+          }
+          const saved = parse(
+            Campaign,
+            update === undefined
+              ? await call(api, "POST", "/campaigns", requesterCampaignBody(draft, settings, true))
+              : await call(
+                  api,
+                  "PATCH",
+                  `/campaigns/${update}`,
+                  requesterCampaignBody(draft, settings, false),
+                ),
+            "the saved campaign",
+          );
+          if (saved.status !== DRAFT_STATUS) {
+            throw new Error(
+              `Mailchimp saved campaign ${saved.id} as ${saved.status}, not as a draft: check it in Mailchimp`,
+            );
+          }
+          ids[draft.key] = saved.id;
+          await call(api, "PUT", `/campaigns/${saved.id}/content`, content);
+        } catch (error) {
+          if (Object.keys(ids).length === 0) throw error;
+          throw new PartlyPublishedError(
+            error instanceof Error ? error.message : String(error),
+            { links: [], ids },
+            { cause: error },
+          );
+        }
+      }
+      if (left > 0) {
+        ctx.logger.warn(
+          `mailchimp: ${left} draft${left === 1 ? " was" : "s were"} to people who asked no longer a draft, so left as they are`,
+        );
+      }
+      return { links: [], ids };
     },
   });
 }

@@ -127,6 +127,8 @@ export function PiecePreview(props: PreviewProps) {
       return <StorePreview {...props} />;
     case "chat":
       return <ChatPreview {...props} />;
+    case "launch":
+      return <LaunchPreview {...props} />;
     case "feed":
       return <FeedPreview {...props} />;
     case "video":
@@ -363,6 +365,24 @@ function ChatPreview({ piece, release, text, info, full }: PreviewProps) {
   );
 }
 
+/**
+ * One part of the launch copy as plain text, exactly as it will be pasted, with the count
+ * against the site's limit and the site's own rules when it has a reminder.
+ */
+function LaunchPreview({ piece, text, full }: PreviewProps) {
+  return (
+    <div className={`pv-store pv-launch${full ? " full" : ""}`}>
+      <div className="pv-store-h">
+        <b>{piece.title}</b>
+        <span>Copy only</span>
+      </div>
+      <p className={`pv-launch-t${full ? "" : " cut"}`}>{text}</p>
+      {piece.limit !== undefined && <LimitBar count={countCharacters(text)} limit={piece.limit} />}
+      {piece.hint !== undefined && <p className="pv-launch-hint">{piece.hint}</p>}
+    </div>
+  );
+}
+
 function FeedPreview({ release, info }: PreviewProps) {
   const app = info.name ?? release.app;
   const items = release.items.filter((item) => item.audience === "public" && item.title !== "");
@@ -386,33 +406,62 @@ function FeedPreview({ release, info }: PreviewProps) {
   );
 }
 
-/** Each clip that was made, playable in place; the studio serves the files as MP4. */
+/**
+ * Each clip that was made, playable in place (the studio serves the files as MP4), and each
+ * recorded demo the clips show (as WebM).
+ */
 function VideoPreview({ piece, release, version }: PreviewProps) {
   const videos = piece.videos ?? [];
+  const demos = piece.demos ?? [];
+  // Recordings need no ffmpeg, so they show even when no clip was made.
+  const recorded = demos.length > 0 && (
+    <ul className="pv-demos">
+      {demos.map((demo) => (
+        <li key={demo.path}>
+          <video
+            className="pv-demo"
+            src={imageSrc(version, demo.path, 0, release.fileHashes[demo.path])}
+            aria-label={`Recorded demo: ${demo.title}`}
+            controls
+            muted
+            playsInline
+            preload="metadata"
+          />
+          <span>Recorded demo: {demo.title}</span>
+        </li>
+      ))}
+    </ul>
+  );
   if (videos.length === 0) {
     return (
-      <div className="pv-video-none">
-        <p>
-          The clips' frames are ready. Install ffmpeg and run <code>justshipped render</code> to
-          make the videos.
-        </p>
-      </div>
+      <>
+        <div className="pv-video-none">
+          <p>
+            The clips' frames are ready. Install ffmpeg and run <code>justshipped render</code> to
+            make the videos.
+          </p>
+        </div>
+        {recorded}
+      </>
     );
   }
   return (
-    <div className="pv-video">
-      {videos.map((clip) => (
-        <video
-          key={clip.path}
-          className={`pv-clip ${clip.shape}`}
-          src={imageSrc(version, clip.path, 0, release.fileHashes[clip.path])}
-          aria-label={`${clip.shape === "vertical" ? "Vertical" : "Square"} video`}
-          controls
-          muted
-          playsInline
-          preload="metadata"
-        />
-      ))}
-    </div>
+    <>
+      <div className="pv-video">
+        {videos.map((clip) => (
+          <video
+            key={clip.path}
+            className={`pv-clip ${clip.shape}`}
+            src={imageSrc(version, clip.path, 0, release.fileHashes[clip.path])}
+            aria-label={`${clip.shape === "vertical" ? "Vertical" : "Square"} video`}
+            controls
+            muted
+            playsInline
+            preload="metadata"
+          />
+        ))}
+      </div>
+      {recorded}
+    </>
   );
 }

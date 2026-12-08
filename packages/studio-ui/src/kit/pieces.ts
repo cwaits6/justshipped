@@ -6,6 +6,8 @@ import {
   channelLimit,
   channelName,
   countCharacters,
+  LAUNCH_SITES,
+  REDDIT_REMINDER,
   STORE_LIMITS,
 } from "./channels.js";
 import { flagNote, flagsFor } from "./claims.js";
@@ -15,6 +17,7 @@ export type PieceKind =
   | "post"
   | "email"
   | "chat"
+  | "launch"
   | "changelog"
   | "store"
   | "feed"
@@ -25,8 +28,8 @@ export type PieceKind =
 export interface Piece {
   /**
    * Used in the refine route: `changelog`, `post`, `email`, `slack`, `discord`,
-   * `app-store`, `play`, `feed`, `social-<channel>`, and for the team `support` and
-   * `developer`.
+   * `app-store`, `play`, `feed`, `social-<channel>`, `launch-<site>-<part>`, and for the team
+   * `support` and `developer`.
    */
   id: string;
   kind: PieceKind;
@@ -51,8 +54,12 @@ export interface Piece {
   /** The output key the regenerate route takes, when the piece can be rewritten. */
   rewrite?: string;
   channel?: string;
+  /** A reminder shown with the piece's preview, such as a site's own posting rules. */
+  hint?: string;
   /** The clips of the video piece that were made, each with its shape: the MP4s in the bundle. */
   videos?: { path: string; shape: "vertical" | "square" }[];
+  /** The recorded demos the clips show, each with the item it shows. */
+  demos?: { path: string; itemId: string; title: string }[];
 }
 
 /** An image's width and height from its sidecar, when it has a readable one. */
@@ -204,6 +211,35 @@ function firstLanguagePieces(
       channel: platform,
     });
   }
+  // Launch copy: one piece per part, each pasted by hand into its own field on the site.
+  for (const site of LAUNCH_SITES) {
+    const record = outputs.launch?.[site.key] as
+      | Record<string, { path: string } | undefined>
+      | undefined;
+    for (const part of site.parts) {
+      const file = record?.[part.key];
+      if (file === undefined) continue;
+      const limit = "limit" in part ? part.limit : undefined;
+      pieces.push({
+        id: `launch-${site.channel}-${part.part}`,
+        kind: "launch",
+        title: `${site.name} ${part.label}`,
+        meta:
+          limit === undefined
+            ? "To paste on the site. Never posted for you"
+            : `Up to ${limit.toLocaleString("en")} characters. Never posted for you`,
+        path: file.path,
+        downloads: [],
+        images: [],
+        ...(limit === undefined
+          ? {}
+          : { limit, limitOwner: site.name === "Show HN" ? "Hacker News" : site.name }),
+        rewrite: `launch:${site.channel}:${part.part}`,
+        channel: site.channel,
+        ...(site.channel === "reddit" ? { hint: REDDIT_REMINDER } : {}),
+      });
+    }
+  }
   // A roundup has no changelog: its path is empty.
   if (outputs.changelog.path !== "") {
     pieces.push({
@@ -273,6 +309,13 @@ function firstLanguagePieces(
       downloads: [],
       images: [],
       videos: made.map(({ path, shape }) => ({ path, shape })),
+      demos: (outputs.demos ?? [])
+        .filter((demo) => Object.hasOwn(release.fileHashes, demo.path))
+        .map(({ path, itemId }) => ({
+          path,
+          itemId,
+          title: release.items.find((item) => item.id === itemId)?.title ?? itemId,
+        })),
     });
   }
   return pieces;

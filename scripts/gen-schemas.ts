@@ -9,6 +9,7 @@ import {
   ExecRequest,
   ExecResponse,
   ReleaseBundle,
+  RequesterNotes,
   Reviews,
   RoundupBundle,
   TemplateSpec,
@@ -20,6 +21,7 @@ const outDir = join(import.meta.dir, "../packages/sdk/schemas");
 const schemas: Record<string, z.ZodType> = {
   "config.schema.json": Config,
   "release.schema.json": ReleaseBundle,
+  "requesters.schema.json": RequesterNotes,
   "roundup.schema.json": RoundupBundle,
   "reviews.schema.json": Reviews,
   "template.schema.json": TemplateSpec,

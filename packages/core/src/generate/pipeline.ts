@@ -27,7 +27,9 @@ import {
   bundleFolderName,
   existingBundle,
   readBundle,
+  readRequesterNotes,
   removeStaleFiles,
+  saveRequesterNotes,
   staleFiles,
   withGeneratedText,
   writeBundle,
@@ -41,16 +43,26 @@ import {
   isTicket,
   isTicketResolver,
   linkChanges,
+  type RequestersByChange,
   resolveTickets,
+  takeRequesters,
   ticketKeyCollisions,
 } from "../collect";
 import { ConfigError, loadConfig } from "../config";
+import {
+  type DocsEdit,
+  listDocsPages,
+  pagesForItems,
+  proposeDocsEdits,
+  shownChangesOf,
+} from "../docs";
 import { createGitRunner, type GitRunner } from "../flow";
 import { retryingFetch } from "../http/retry";
 import { learnedPath, readLearned } from "../learned/file";
 import { applyLearned } from "../learned/rank";
 import { collectCredits, renderCredits } from "../outputs/credits";
 import { renderAtom, renderWhatsNewJson } from "../outputs/feed";
+import { LAUNCH_CHANNELS, LAUNCH_PARTS, launchRecord } from "../outputs/launch";
 import { type LoadPlugin, resolvePluginEntry } from "../plugins/resolve";
 import {
   commitTime,
@@ -61,11 +73,13 @@ import {
 } from "../range";
 import { readVoiceProfile, voiceProfilePath } from "../voice/profile";
 import { type ClaimContext, claimFiles, mergeClaims, ruleClaims } from "../write/claims";
+import { composeRequesterNotes } from "../write/requesters";
 import { DEVELOPER_NOTES, SUPPORT_MEMO, writeVersions } from "../write/versions";
 import { writeRelease } from "../write/write";
 import { applyAreas } from "./areas";
 import { paintPlanned, selectImagePlugin } from "./backdrops";
 import { renderChangelog } from "./changelog";
+import { assignDemos, recordDemos } from "./demos";
 import { engagementLessons } from "./engagement";
 import { SourceError } from "./errors";
 import { feedEntries } from "./feed";
@@ -163,6 +177,11 @@ export interface GenerateResult {
    */
   removed: string[];
   written: boolean;
+  /**
+   * The notes for the people who asked (`outputs.requesters`), in `internal/requesters/`:
+   * counts only, never who. Absent when the output is off.
+   */
+  requesterNotes?: { files: number; notes: number; comments: number };
   /** Token usage per stage and in total, or `null` when no model was selected. */
   tokens: { byStage: Record<Stage, Usage>; total: Usage } | null;
   /** In USD. `null` when no model was selected or a model that used tokens has no known price. */
@@ -267,7 +286,7 @@ export async function generate(options: GenerateOptions): Promise<GenerateResult
   if (session !== undefined && model !== undefined && config.model.send_diffs) {
     const ruledById = new Map(byRules.decided.map((change) => [change.id, change]));
     diffs = await readDiffs(
-      collected.flatMap((change) => {
+      collected.flatMap((change): (CollectedChange | Change)[] => {
         const ruled = ruledById.get(change.id);
         if (ruled === undefined) return [change];
         return isListed(ruled) ? [ruled] : [];
@@ -369,7 +388,7 @@ export async function generate(options: GenerateOptions): Promise<GenerateResult
       ? await engagementLessons(bundleDir, dir)
       : undefined;
 
-  // Write: item text, post, social, store, email, chat copy.
+  // Write: item text, post, social, store, email, chat and launch copy.
   const written = await writeRelease({
     items: ranked,
     changes,
@@ -390,7 +409,9 @@ export async function generate(options: GenerateOptions): Promise<GenerateResult
     ...(pastPosts === undefined ? {} : { pastPosts }),
   });
   for (const warning of written.warnings) options.warn(warning);
-  const items = assignScreenshots(written.items, changes);
+  // Each item's screenshot route and recorded demo: from a person (a pull request body or the
+  // config), or a model's pick checked against what a person allowed.
+  const items = assignDemos(assignScreenshots(written.items, changes), changes, config, overrides);
   const generatedAt = options.now().toISOString();
 
   const template = await readChangelogTemplate(cwd, config.outputs.changelog_template);
@@ -546,6 +567,121 @@ export async function generate(options: GenerateOptions): Promise<GenerateResult
   const versionFiles = applyTextOverrides(dir, versions.texts, overrides);
   Object.assign(files, versionFiles.files);
   kept.push(...versionFiles.kept);
+  // Notes for the people who asked: first language only, after every public piece. Written
+  // from each item's own words; who asked never reaches the model, `release.json` or a log.
+  const requesterNotes = config.outputs.requesters.enabled
+    ? await composeRequesterNotes({
+        config,
+        app,
+        version: range.version,
+        items: written.shownItems,
+        changes,
+        requesters: sourced.requesters,
+        previous: options.fresh ? new Map() : await readRequesterNotes(dir),
+        ...(model === undefined ? {} : { session: () => liveSession() }),
+        model: model?.write ?? "",
+        ...(voiceProfile === undefined ? {} : { voiceProfile }),
+      })
+    : undefined;
+  for (const warning of requesterNotes?.warnings ?? []) options.warn(warning);
+  const requesterCounts =
+    requesterNotes === undefined
+      ? {}
+      : {
+          requesterNotes: {
+            files: requesterNotes.files.size,
+            notes: requesterNotes.notes,
+            comments: requesterNotes.comments,
+          },
+        };
+
+  // Docs updates: a prose edit to each docs page the public items affect, first language only,
+  // proposed by the write model and kept only when it applies cleanly and changes prose alone.
+  // None without a model, and none for a pre-release.
+  const docsEdits: DocsEdit[] = [];
+  const docsSession =
+    config.outputs.docs.enabled && !range.prerelease && model !== undefined
+      ? liveSession()
+      : undefined;
+  if (docsSession !== undefined && model !== undefined) {
+    const listed = await listDocsPages(cwd, config.outputs.docs.paths, {
+      exclude: config.model.exclude_paths,
+    });
+    for (const warning of listed.warnings) options.warn(warning);
+    const proposed = await proposeDocsEdits({
+      pages: pagesForItems(written.shownItems, changes, listed.pages, {
+        docsPaths: config.release.docs_paths,
+        maxPages: config.outputs.docs.max_pages,
+      }),
+      items: written.shownItems,
+      changes,
+      session: () => liveSession(),
+      model: model.write,
+    });
+    for (const warning of proposed.warnings) options.warn(warning);
+    docsEdits.push(...proposed.edits);
+  }
+  const docsTexts = Object.fromEntries(docsEdits.map((edit) => [edit.file, edit.text]));
+  Object.assign(generated, docsTexts);
+  const docsFiles = applyTextOverrides(dir, docsTexts, overrides);
+  // A person's edit to a docs page was made from the page as it was then, so it keeps that
+  // page's hash: publish leaves it out if the page has changed since. An edit with no earlier
+  // hash on record is dropped rather than sent as if made from the page as it is now.
+  const earlierBases = new Map(
+    (previous?.outputs.docs?.pages ?? []).map((page) => [page.file, page.base]),
+  );
+  for (const [i, edit] of [...docsEdits.entries()].reverse()) {
+    if (!docsFiles.kept.includes(edit.file)) continue;
+    const base = earlierBases.get(edit.file);
+    if (base !== undefined) {
+      edit.base = base;
+      continue;
+    }
+    docsEdits.splice(i, 1);
+    delete docsFiles.files[edit.file];
+    delete generated[edit.file];
+    docsFiles.kept.splice(docsFiles.kept.indexOf(edit.file), 1);
+  }
+  // A person's edit to a page this run proposed nothing for (the model made no edit, or the
+  // page was not picked again) stays too, with the page and items it was made for and its
+  // earlier hash, but only while every one of those items is still shown with a change that
+  // may be listed and holds no security or embargoed change: the page records items, not
+  // changes, so an item that now holds one is treated as if the edit described it.
+  if (config.outputs.docs.enabled && !range.prerelease) {
+    const stillShown = new Set(
+      written.shownItems
+        .filter(
+          (item) =>
+            shownChangesOf(item, changes).length > 0 &&
+            !changes.some(
+              (change) =>
+                (item.changeIds.includes(change.id) || change.itemId === item.id) &&
+                (change.classification.security || change.classification.embargoed),
+            ),
+        )
+        .map((item) => item.id),
+    );
+    const unproposed = (previous?.outputs.docs?.pages ?? []).filter(
+      (page) =>
+        !docsEdits.some((edit) => edit.file === page.file) &&
+        page.itemIds.length > 0 &&
+        page.itemIds.every((id) => stillShown.has(id)),
+    );
+    const saved = applyTextOverrides(
+      dir,
+      Object.fromEntries(unproposed.map((page) => [page.file, ""])),
+      overrides,
+    );
+    for (const page of unproposed) {
+      const text = saved.files[page.file];
+      if (!saved.kept.includes(page.file) || text === undefined) continue;
+      docsEdits.push({ ...page, itemIds: [...page.itemIds], text });
+      docsFiles.files[page.file] = text;
+      docsFiles.kept.push(page.file);
+    }
+  }
+  Object.assign(files, docsFiles.files);
+  kept.push(...docsFiles.kept);
 
   const firstLanguage = config.outputs.languages[0] ?? "en";
   const storeLocales = config.outputs.store.locales ?? {};
@@ -565,6 +701,18 @@ export async function generate(options: GenerateOptions): Promise<GenerateResult
     warn: options.warn,
   });
   Object.assign(files, screenshots.files);
+  // Recorded demos: a person's flow recorded on the preview, cut into the clips after the item.
+  const demos = await recordDemos({
+    config,
+    items: items.filter((item) => shownIds.has(item.id)),
+    changes,
+    renderers: options.screenshots ?? [],
+    ctx,
+    dryRun: options.dryRun,
+    quiet: screenshots.unavailable,
+    warn: options.warn,
+  });
+  Object.assign(files, demos.files);
   // Clips: frames drawn like the images, then the screenshots between them, made into short
   // videos by the video plugin. Each clip's sidecar is written even when no clip could be made,
   // so `render` and `ship` make it on a machine that has the tool.
@@ -574,6 +722,7 @@ export async function generate(options: GenerateOptions): Promise<GenerateResult
     app,
     version: range.version,
     screenshots: screenshots.images,
+    demos: demos.demos,
     renderer: options.renderer,
     cwd,
     warn: options.warn,
@@ -613,7 +762,7 @@ export async function generate(options: GenerateOptions): Promise<GenerateResult
             config,
             clips: clips.clips,
             sidecars: clipTexts.files,
-            pending: frames,
+            pending: { ...frames, ...demos.files },
             plugins: options.videos,
             dir,
             ctx,
@@ -640,6 +789,19 @@ export async function generate(options: GenerateOptions): Promise<GenerateResult
     }),
     // Clips are made in the first language only.
     ...(clips.clips.length > 0 ? { video: clips.clips } : {}),
+    ...(demos.demos.length > 0 ? { demos: demos.demos } : {}),
+    ...(docsEdits.length > 0
+      ? {
+          docs: {
+            pages: docsEdits.map(({ path, file, itemIds, base }) => ({
+              path,
+              file,
+              itemIds,
+              base,
+            })),
+          },
+        }
+      : {}),
   };
   // Claims: each sentence of the first language's text, as it will be written, checked
   // against the changes it was written from. The rules always; the model when one is left.
@@ -733,12 +895,33 @@ export async function generate(options: GenerateOptions): Promise<GenerateResult
     estimatedCost: model === undefined ? null : costOf(model, budget.byStage()),
   };
   if (options.dryRun) {
-    return { bundle, dir, files: names, kept, removed, written: false, ...usage, range };
+    return {
+      bundle,
+      dir,
+      files: names,
+      kept,
+      removed,
+      written: false,
+      ...requesterCounts,
+      ...usage,
+      range,
+    };
   }
   const saved = await writeBundle(dir, bundle, files);
   // After the new release.json is in place, so a failed write leaves the old bundle whole.
   await removeStaleFiles(dir, removed);
-  return { bundle: saved, dir, files: names, kept, removed, written: true, ...usage, range };
+  if (requesterNotes !== undefined) await saveRequesterNotes(dir, requesterNotes.files);
+  return {
+    bundle: saved,
+    dir,
+    files: names,
+    kept,
+    removed,
+    written: true,
+    ...requesterCounts,
+    ...usage,
+    range,
+  };
 }
 
 const GITHUB = "github";
@@ -918,6 +1101,15 @@ function outputsOf(
   const slack = has(SLACK);
   const discord = has(DISCORD);
   if (slack || discord) outputs.chat = { ...(slack && { slack }), ...(discord && { discord }) };
+  const launch = launchRecord(
+    LAUNCH_CHANNELS.flatMap((channel) =>
+      LAUNCH_PARTS[channel].flatMap(({ part, path }) => {
+        const file = has(path);
+        return file ? [{ channel, part, path: file.path }] : [];
+      }),
+    ),
+  );
+  if (launch) outputs.launch = launch;
   // Written in the first language only.
   const support = prefix === "" ? has(SUPPORT_MEMO) : undefined;
   const developer = prefix === "" ? has(DEVELOPER_NOTES) : undefined;
@@ -927,7 +1119,10 @@ function outputsOf(
   return outputs;
 }
 
-/** Classify and group run on the classify model, write and rewrite on the write model. */
+/**
+ * Classify, group and claims run on the classify model; write, rewrite, art and docs on the
+ * write model.
+ */
 function costOf(
   model: { provider: string; classify: string; write: string },
   byStage: Record<Stage, Usage>,
@@ -939,7 +1134,7 @@ function costOf(
   let total = 0;
   for (const [id, usage] of [
     [model.classify, sum(sum(byStage.classify, byStage.group), byStage.claims)],
-    [model.write, sum(sum(byStage.write, byStage.rewrite), byStage.art)],
+    [model.write, sum(sum(sum(byStage.write, byStage.rewrite), byStage.art), byStage.docs)],
   ] as const) {
     if (usage.input + usage.output === 0) continue;
     const cost = estimateCost(model.provider, id, usage);
@@ -976,7 +1171,11 @@ async function collectSources(
   ctx: Ctx,
   configFile: string,
   load?: LoadPlugin,
-): Promise<{ changes: CollectedChange[]; usage: UsageSource | undefined }> {
+): Promise<{
+  changes: CollectedChange[];
+  usage: UsageSource | undefined;
+  requesters: RequestersByChange;
+}> {
   let usage: UsageSource | undefined;
   const changes: CollectedChange[] = [];
   const resolvers: { plugin: SourcePlugin; settings: unknown }[] = [];
@@ -1031,10 +1230,12 @@ async function collectSources(
     );
   }
   const skipKeys = new Set(collisions.keys());
+  // Who asked is asked for only when the notes for them are on.
+  const asked = { requesters: config.outputs.requesters.enabled };
   for (const { plugin, settings } of resolvers) {
     if (!isTicketResolver(plugin)) continue;
     try {
-      changes.push(...(await resolveTickets(plugin, ctx, changes, settings, skipKeys)));
+      changes.push(...(await resolveTickets(plugin, ctx, changes, settings, skipKeys, asked)));
     } catch (error) {
       throw new SourceError(
         `Source "${plugin.id}" could not look up tickets: ${messageOf(error)}`,
@@ -1042,7 +1243,9 @@ async function collectSources(
       );
     }
   }
-  return { changes, usage };
+  // Who asked is taken off every change here, before anything else sees it.
+  const taken = takeRequesters(changes, asked.requesters);
+  return { changes: taken.changes, usage, requesters: taken.requesters };
 }
 
 /** A release path names a folder (`apps/web`) as often as a glob, so it also matches what is inside. */

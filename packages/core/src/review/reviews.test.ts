@@ -129,6 +129,54 @@ describe("reviewPieces", () => {
   });
 });
 
+describe("launch copy pieces", () => {
+  const launch = {
+    productHunt: {
+      tagline: { path: "launch/product-hunt/tagline.txt" },
+      firstComment: { path: "launch/product-hunt/first-comment.md" },
+    },
+    hackerNews: { title: { path: "launch/hacker-news/title.txt" } },
+    reddit: { body: { path: "launch/reddit/body.md" } },
+  };
+  const withLaunch: ReleaseBundle = { ...release, outputs: { ...release.outputs, launch } };
+
+  it("makes one piece per part, named for its site", () => {
+    expect(
+      reviewPieces(withLaunch.outputs)
+        .filter((piece) => piece.id.startsWith("launch-"))
+        .map(({ id, label, files }) => ({ id, label, files })),
+    ).toEqual([
+      {
+        id: "launch-product-hunt-tagline",
+        label: "Product Hunt tagline",
+        files: ["launch/product-hunt/tagline.txt"],
+      },
+      {
+        id: "launch-product-hunt-first-comment",
+        label: "Product Hunt first comment",
+        files: ["launch/product-hunt/first-comment.md"],
+      },
+      {
+        id: "launch-hacker-news-title",
+        label: "Show HN title",
+        files: ["launch/hacker-news/title.txt"],
+      },
+      { id: "launch-reddit-body", label: "Reddit post body", files: ["launch/reddit/body.md"] },
+    ]);
+  });
+
+  it("drops a part that is left out from release.json, and keeps the others", () => {
+    const left = reviewPieces(withLaunch.outputs).filter(
+      (piece) => piece.id === "launch-hacker-news-title" || piece.id === "launch-reddit-body",
+    );
+    expect(releaseWithout(withLaunch, left).outputs.launch).toEqual({
+      productHunt: launch.productHunt,
+    });
+    const all = reviewPieces(withLaunch.outputs).filter((piece) => piece.id.startsWith("launch-"));
+    expect(releaseWithout(withLaunch, all).outputs.launch).toBeUndefined();
+  });
+});
+
 describe("reviews.json", () => {
   it("approves a piece for its content, and an edit after makes it pending again", async () => {
     expect((await stateOf("social-x"))?.state).toBe("pending");

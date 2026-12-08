@@ -7,6 +7,13 @@ import { BudgetExhaustedError, ModelError, ModelOutputError } from "../ai/errors
 import { CHAT_PATHS, CHAT_PLATFORMS, finishChat, renderChatFallback } from "../outputs/chat";
 import { collectCredits, renderCredits } from "../outputs/credits";
 import { renderEmailSnippet } from "../outputs/email";
+import {
+  finishLaunch,
+  LAUNCH_BANNED_WORDS,
+  LAUNCH_CHANNELS,
+  LAUNCH_PARTS,
+  renderLaunchFallback,
+} from "../outputs/launch";
 import { CHAT_LIMITS, limitFor, STORE_LIMITS } from "../outputs/limits";
 import { renderSocialFallback } from "../outputs/social";
 import { renderStoreText } from "../outputs/store";
@@ -71,6 +78,11 @@ export interface WriteInput {
    * `outputs.learn_from_engagement` is on. Numbers and plain names only; trusted.
    */
   pastPosts?: string | undefined;
+  /**
+   * Write only this one launch part file (a studio rewrite of one part), not its site's other
+   * parts. Left out, every part of each site in `outputs.launch.channels` is written.
+   */
+  launchPath?: string | undefined;
 }
 
 export interface WriteResult {
@@ -102,7 +114,7 @@ function isHidden(change: Change): boolean {
 
 /**
  * The write stage: item titles and summaries, the post, one social post per channel, store
- * text, the email snippet, and the Slack and Discord copy. Every text goes through the checker; one that fails is sent
+ * text, the email snippet, the Slack and Discord copy, and the launch copy. Every text goes through the checker; one that fails is sent
  * back at most `MAX_REWRITES` times and then kept with a warning. When the model fails or the
  * token budget runs out, whatever is not written yet comes from the rules-only renderers.
  */
@@ -135,8 +147,11 @@ export async function writeRelease(input: WriteInput): Promise<WriteResult> {
     ...(session && input.voiceProfile !== undefined ? { profile: input.voiceProfile } : {}),
     ...(session && input.pastPosts !== undefined ? { pastPosts: input.pastPosts } : {}),
   };
-  const rulesFor = (limit: number | undefined): CheckRules => ({
-    bannedWords: config.voice.banned_words,
+  const rulesFor = (
+    limit: number | undefined,
+    extraBanned: readonly string[] = [],
+  ): CheckRules => ({
+    bannedWords: [...config.voice.banned_words, ...extraBanned],
     glossary: config.voice.glossary,
     allowTokens: [app],
     ...(limit === undefined ? {} : { maxLength: limit }),
@@ -261,17 +276,21 @@ export async function writeRelease(input: WriteInput): Promise<WriteResult> {
 
   /**
    * The model's text for one output after the checker loop, or `null` to use the fallback.
-   * `finish` makes each reply safe for its platform before it is checked.
+   * `finish` makes each reply safe for its platform before it is checked. `extraBanned` are
+   * the output's own banned words beside `voice.banned_words` (a site's tone rules): the
+   * prompt lists them and the checker sends back a reply that uses one.
    */
   const checkedText = async (
     path: string,
     output: Output,
     limit: number | undefined,
     finish: (text: string) => string = (text) => text,
+    extraBanned: readonly string[] = [],
   ): Promise<string | null> => {
     if (rulesOnly || nothingToSay) return null;
+    const rules = rulesFor(limit, extraBanned);
     const prompt = outputPrompt(output, {
-      voice,
+      voice: { ...voice, bannedWords: rules.bannedWords },
       limit,
       app,
       version,
@@ -289,7 +308,7 @@ export async function writeRelease(input: WriteInput): Promise<WriteResult> {
       fail(error);
       return null;
     }
-    let violations = checkText(text, rulesFor(limit));
+    let violations = checkText(text, rules);
     for (let round = 0; violations.length > 0 && round < MAX_REWRITES; round++) {
       try {
         text = finish(
@@ -300,7 +319,7 @@ export async function writeRelease(input: WriteInput): Promise<WriteResult> {
         fail(error);
         break;
       }
-      violations = checkText(text, rulesFor(limit));
+      violations = checkText(text, rules);
     }
     if (violations.length > 0) {
       warnings.push(
@@ -385,6 +404,38 @@ export async function writeRelease(input: WriteInput): Promise<WriteResult> {
           finishChat(platform, text),
         )) ??
         renderChatFallback(platform, { app, version, items: shownItems, genericLine, url: site });
+    }
+  }
+
+  // Launch copy to paste into Product Hunt, Hacker News and Reddit: only for a release with an
+  // item that reaches `outputs.launch.min_importance`, and, like a social post, none for a
+  // prerelease unless `release.prerelease.social` is on. Each part is its own checked text.
+  const launch = config.outputs.launch;
+  if (
+    (!prerelease || config.release.prerelease.social) &&
+    launch.channels.length > 0 &&
+    promptItems.some((item) => item.importance >= launch.min_importance)
+  ) {
+    for (const channel of LAUNCH_CHANNELS) {
+      if (!launch.channels.includes(channel)) continue;
+      for (const { part, path, limit } of LAUNCH_PARTS[channel]) {
+        if (input.launchPath !== undefined && input.launchPath !== path) continue;
+        texts[path] =
+          (await checkedText(
+            path,
+            { kind: "launch", channel, part },
+            limit,
+            (text) => finishLaunch(channel, part, text),
+            LAUNCH_BANNED_WORDS[channel],
+          )) ??
+          renderLaunchFallback(channel, part, {
+            app,
+            version,
+            items: shownItems,
+            genericLine,
+            site,
+          });
+      }
     }
   }
 

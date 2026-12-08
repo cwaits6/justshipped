@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import type { z } from "zod";
+import type { DemoStep } from "./schemas/demo.js";
 import type { CollectedChange } from "./schemas/release.js";
 import type { TemplateSpec } from "./schemas/template.js";
 
@@ -32,7 +33,7 @@ export interface Usage {
   output: number;
 }
 
-export type PluginKind = "source" | "model" | "renderer" | "target" | "image" | "video";
+export type PluginKind = "source" | "model" | "renderer" | "target" | "image" | "video" | "voice";
 
 export interface PluginBase<S extends z.ZodType> {
   id: string;
@@ -132,6 +133,37 @@ export interface RendererPlugin<S extends z.ZodType = z.ZodType> extends PluginB
    * `RenderJob.spec`): the shipped templates by id, and specs to start a new one from.
    */
   templateSpecs?: { builtIn: readonly string[]; starters: readonly TemplateSpec[] } | undefined;
+  /**
+   * Optional, for a screenshot renderer: records a flow on the preview as a WebM video (a
+   * recorded demo). It throws an error named `ScreenshotsUnavailable` when no recording can work
+   * in this run (no browser, no preview URL), and any other error for this flow alone.
+   */
+  record?(ctx: Ctx, job: DemoJob, settings: z.infer<S>): Promise<DemoResult>;
+}
+
+/**
+ * A flow to record. The steps are a person's (the config, or a pull request body the config
+ * opted into), already checked; the renderer checks them again and runs them on the preview's
+ * own origin only.
+ */
+export interface DemoJob {
+  steps: readonly DemoStep[];
+  /** The size of the clip the recording is cut into. */
+  width: number;
+  height: number;
+  /** The longest the recording may run, in milliseconds. */
+  maxMs: number;
+  /** The app's production site, which no page of the recording may be on. */
+  site?: string | undefined;
+}
+
+export interface DemoResult {
+  /** The recording as WebM bytes. */
+  webm: Uint8Array;
+  /** How long it runs. */
+  durationMs: number;
+  /** The centre of the element the last click or fill touched, as 0 to 1 of the picture. */
+  focus?: { x: number; y: number } | undefined;
 }
 
 export interface BundleHandle {
@@ -177,6 +209,37 @@ export interface TargetPlugin<S extends z.ZodType = z.ZodType> extends PluginBas
    * limit. The host asks about the posts asked longest ago first, so the rest wait their turn.
    */
   metricsLimit?: number;
+  /**
+   * Optional, for an email target: save one draft email per note to the person who asked for a
+   * change (`outputs.requesters`), addressed to the email their source gave. Drafts only: never
+   * send, schedule or test-send. The host calls it only on first-party targets whose
+   * `requesters` setting is on, only with notes that have an email, and never on a third-party
+   * or exec target. `existing` holds the draft ids an earlier run recorded, by note key; the
+   * answer's `ids` are keyed the same way. Errors and logs never name an address.
+   */
+  requesterDrafts?(
+    ctx: Ctx,
+    request: RequesterDraftsRequest,
+    settings: z.infer<S>,
+  ): Promise<TargetResult>;
+}
+
+/** One draft email to a person who asked for a change. */
+export interface RequesterDraft {
+  /** The note's key: random, says nothing about the person. */
+  key: string;
+  /** The address the source gave. */
+  to: string;
+  name?: string | undefined;
+  subject: string;
+  text: string;
+  html: string;
+}
+
+export interface RequesterDraftsRequest {
+  drafts: readonly RequesterDraft[];
+  /** Draft ids an earlier run made, by note key. */
+  existing: Readonly<Record<string, string>>;
 }
 
 /**
@@ -345,14 +408,30 @@ export interface ImagePlugin<S extends z.ZodType = z.ZodType> extends PluginBase
 export type VideoMotion = "none" | "zoom";
 
 /** One still frame of a clip, shown for `durationMs`. */
-export interface VideoFrame {
+export interface VideoStill {
+  kind?: "still" | undefined;
   /** PNG bytes, ideally at the clip's size; a plugin fits any other size inside it. */
   png: Uint8Array;
   durationMs: number;
   motion: VideoMotion;
 }
 
-/** A clip made from still frames, in order. Nothing in it is collected or model text. */
+/**
+ * A recorded demo cut into the clip: the WebM fitted inside the clip, held on its last picture
+ * to `durationMs`, zooming slowly toward `focus` (the centre when absent), with `caption` (a
+ * PNG at the clip's size, transparent where it draws nothing) laid over it.
+ */
+export interface VideoRecording {
+  kind: "recording";
+  webm: Uint8Array;
+  durationMs: number;
+  focus?: { x: number; y: number } | undefined;
+  caption?: Uint8Array | undefined;
+}
+
+export type VideoFrame = VideoStill | VideoRecording;
+
+/** A clip made from frames, in order. Nothing in it is collected or model text. */
 export interface VideoRequest {
   frames: VideoFrame[];
   width: number;
@@ -381,13 +460,40 @@ export interface VideoPlugin<S extends z.ZodType = z.ZodType> extends PluginBase
   compose(ctx: Ctx, req: VideoRequest, settings: z.infer<S>): Promise<VideoResult>;
 }
 
+/** What a voice plugin is asked to read aloud: an item's summary, in its language. */
+export interface VoiceRequest {
+  text: string;
+  /** The language tag of `text`, such as `en`. */
+  language: string;
+}
+
+export interface VoiceResult {
+  audio: Uint8Array;
+  mime: "audio/mpeg" | "audio/wav";
+  durationMs: number;
+  /** The model that made it, for the record. */
+  model: string;
+}
+
+/**
+ * Reads text aloud with a text-to-speech provider: a clip's voice-over. Optional and off by
+ * default: a run would use one only when `outputs.video.voice_over` names it, with its key by
+ * env var name in its settings. A provider error must be rebuilt as plain text that names no
+ * key, header or request body. No first-party plugin yet, and clips do not use it yet.
+ */
+export interface VoicePlugin<S extends z.ZodType = z.ZodType> extends PluginBase<S> {
+  kind: "voice";
+  speak(ctx: Ctx, req: VoiceRequest, settings: z.infer<S>): Promise<VoiceResult>;
+}
+
 export type Plugin =
   | SourcePlugin
   | ModelPlugin
   | RendererPlugin
   | TargetPlugin
   | ImagePlugin
-  | VideoPlugin;
+  | VideoPlugin
+  | VoicePlugin;
 
 /*
  * Identity helpers that infer the settings schema once and type every callback's
@@ -422,5 +528,10 @@ export function defineImagePlugin<S extends z.ZodType, const E extends object>(
 export function defineVideoPlugin<S extends z.ZodType, const E extends object>(
   plugin: VideoPlugin<S> & E,
 ): VideoPlugin<S> & E {
+  return plugin;
+}
+export function defineVoicePlugin<S extends z.ZodType, const E extends object>(
+  plugin: VoicePlugin<S> & E,
+): VoicePlugin<S> & E {
   return plugin;
 }

@@ -1310,6 +1310,24 @@ a.quiet:focus-visible {
   overflow-wrap: anywhere;
 }
 
+.pv-launch-t {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.pv-launch-hint {
+  margin: var(--s-2) 0 0;
+  font-size: var(--fs-xs);
+  color: var(--pv-muted);
+}
+
+.pv-launch.full {
+  font-size: var(--fs-md);
+  max-width: 640px;
+  margin: 0 auto;
+}
+
 .pv-chat.full {
   font-size: var(--fs-md);
   max-width: 640px;
@@ -2600,6 +2618,35 @@ a.quiet:focus-visible {
 
 .pv-video-none p {
   margin: 0;
+}
+
+/* Recorded demos the clips show: each recording, small, with the item it shows. */
+.pv-demos {
+  list-style: none;
+  margin: var(--s-2) 0 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-2);
+}
+
+.pv-demos li {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-width: 160px;
+  font-size: var(--fs-sm);
+  color: var(--pv-text);
+}
+
+.pv-demo {
+  display: block;
+  width: 100%;
+  aspect-ratio: 9 / 16;
+  max-height: 200px;
+  border: 1px solid var(--pv-line);
+  border-radius: var(--r-sm);
+  background: var(--pv-bg);
 }
 
 /* ---------- Image templates ---------- */

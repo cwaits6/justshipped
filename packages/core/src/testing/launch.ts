@@ -25,7 +25,7 @@ export interface LaunchFixture {
   env: Record<string, string>;
 }
 
-/** Over every social and store limit: 600 characters. */
+/** Over every social, store and launch title limit: 600 characters. */
 const LONG = "Streak levels keep your habit going. ".repeat(17).trim();
 
 /**
@@ -66,6 +66,8 @@ export async function writeLaunchFixture(
     "social/linkedin.md": "Pebble 2.1.0 brings streak levels. Every habit levels up.",
     "store/app-store.txt": "Streak levels and reminder settings.",
     "store/play.txt": ready ? "Streak levels and reminder settings." : LONG,
+    "launch/product-hunt/tagline.txt": ready ? "Habits that level up" : LONG,
+    "launch/hacker-news/first-comment.txt": "I made Pebble to keep my own habits going.",
   };
   const images = [
     // Not ready, the one picture features the second item, never the top one.
@@ -137,6 +139,10 @@ export async function writeLaunchFixture(
       ],
       images,
       store: { appStore: { path: "store/app-store.txt" }, play: { path: "store/play.txt" } },
+      launch: {
+        productHunt: { tagline: { path: "launch/product-hunt/tagline.txt" } },
+        hackerNews: { firstComment: { path: "launch/hacker-news/first-comment.txt" } },
+      },
     },
     claims: [
       {

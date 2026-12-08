@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Buffer } from "node:buffer";
 import { readdirSync } from "node:fs";
-import { mkdtemp, readdir, readFile, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -1060,6 +1060,11 @@ interface EmailService {
   /** Keys whose value is fixed wherever they appear, such as Mailchimp's campaign `type`. */
   fixed?: Record<string, unknown>;
   respond: (sent: Sent, status: string) => unknown;
+  /**
+   * The drafts to the people who asked (`requesterDrafts`): the settings that turn them on, and
+   * the requests and body keys they add to the lists above. Never a send.
+   */
+  requesters: { settings: Record<string, unknown>; requests: RegExp[]; allowed: string[] };
 }
 
 /** Keys that send, schedule or test-send on some email service, or change a draft's status. */
@@ -1104,8 +1109,23 @@ const EMAIL_SERVICES: Record<string, EmailService> = {
     notDrafts: ["sent", "queued", "scheduled"],
     allowed: ["segment_id", "from", "subject", "name", "html", "text", "reply_to"],
     respond(sent, status) {
+      if (sent.url.pathname.startsWith("/inboxes/")) {
+        if (sent.method === "GET") {
+          return { id: RESEND_BROADCAST, email_id: status === "draft" ? null : "sent-1" };
+        }
+        return { id: RESEND_BROADCAST };
+      }
       if (sent.method === "GET") return { object: "broadcast", id: RESEND_BROADCAST, status };
       return { object: "broadcast", id: RESEND_BROADCAST };
+    },
+    requesters: {
+      settings: { requesters: true, inbox_id: "pebble-inbox" },
+      requests: [
+        /^POST \/inboxes\/[A-Za-z0-9-]+\/drafts$/,
+        /^GET \/inboxes\/[A-Za-z0-9-]+\/drafts\/[A-Za-z0-9-]+$/,
+        /^PATCH \/inboxes\/[A-Za-z0-9-]+\/drafts\/[A-Za-z0-9-]+$/,
+      ],
+      allowed: ["to"],
     },
   },
   mailchimp: {
@@ -1146,6 +1166,11 @@ const EMAIL_SERVICES: Record<string, EmailService> = {
       if (sent.url.pathname.endsWith("/content")) return { html: "", plain_text: "" };
       const answer = { id: MAILCHIMP_CAMPAIGN, web_id: 1234567 };
       return { ...answer, status: sent.method === "GET" ? status : "save" };
+    },
+    requesters: {
+      settings: { requesters: true },
+      requests: [],
+      allowed: ["segment_opts", "match", "conditions", "condition_type", "field", "op", "value"],
     },
   },
   loops: {
@@ -1189,6 +1214,11 @@ const EMAIL_SERVICES: Record<string, EmailService> = {
         emailMessageId: LOOPS_MESSAGE,
         emailMessageContentRevisionId: "clrev1s10n2i3d4e5f6g7h8",
       };
+    },
+    requesters: {
+      settings: { requesters: true },
+      requests: [],
+      allowed: ["audienceFilter", "match", "conditions", "type", "key", "operator", "value"],
     },
   },
 };
@@ -2356,6 +2386,33 @@ describe("the email-draft contract", () => {
       expect(emailViolations(service, requests)).toEqual([]);
     });
 
+    it("saves drafts to the people who asked, then updates them, and never sends one", async () => {
+      const { ctx, requests } = emailRecord(service);
+      const asked = {
+        ...service,
+        requests: [...service.requests, ...service.requesters.requests],
+        allowed: [...service.allowed, ...service.requesters.allowed],
+      };
+      const settings = target.settings.parse({
+        ...service.settings,
+        ...service.requesters.settings,
+      });
+      const draft = {
+        key: "k1a2b3c4d5e6",
+        to: "rowan@pebble-customer.example.com",
+        subject: "Streak reminders: now in Pebble 1.2.0",
+        text: "Hi Rowan,\n\nYou asked for this.\n",
+        html: "<p>Hi Rowan,</p>\n<p>You asked for this.</p>\n",
+      };
+      const made = await target.requesterDrafts?.(ctx, { drafts: [draft], existing: {} }, settings);
+      expect(Object.keys(made?.ids ?? {})).toEqual([draft.key]);
+      expect(requests.some((sent) => sent.method !== "GET")).toBe(true);
+      expect(emailViolations(asked, requests.splice(0))).toEqual([]);
+      await target.requesterDrafts?.(ctx, { drafts: [draft], existing: made?.ids ?? {} }, settings);
+      expect(requests.some((sent) => sent.method === "GET")).toBe(true);
+      expect(emailViolations(asked, requests)).toEqual([]);
+    });
+
     it.each(service.notDrafts)("sends no write to one that is %s", async (status) => {
       const { ctx, requests } = emailRecord(service, status);
       const settings = target.settings.parse({ ...service.settings, existing: service.existing });
@@ -2579,8 +2636,15 @@ const WRAPPED_ONLY = new Set(["gitlab-release", "gitea-release"]);
 const GITHUB_API = "https://api.github.com/repos/example/pebble";
 const HOOK_URL = "https://hooks.pebble.example.com/release";
 
-/** Whether some text leaks the memo or names a file under `internal/`. */
-const leaks = (text: string) => text.includes(MEMO) || INTERNAL_PATH.test(text);
+/** Someone a source said asked for a change: their note lives in `internal/requesters/`. */
+const ASKED = "Rowan Example";
+const ASKED_EMAIL = "rowan@pebble-customer.example.com";
+/** Whether some text leaks the memo, a requester, or names a file under `internal/`. */
+const leaks = (text: string) =>
+  text.includes(MEMO) ||
+  text.includes(ASKED) ||
+  text.includes(ASKED_EMAIL) ||
+  INTERNAL_PATH.test(text);
 
 /** Every path and text in a folder, and every entry and text of a zip in it. */
 async function contents(root: string): Promise<string[]> {
@@ -2635,6 +2699,28 @@ describe("the internal-files contract", () => {
       "images/card-blog.png": new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
       "internal/support.md": `${MEMO}\n`,
     });
+    // The notes for the people who asked: never handed to any target, even with include_internal.
+    await mkdir(join(privateDir, "internal", "requesters"), { recursive: true });
+    await writeFile(
+      join(privateDir, "internal", "requesters", "streak-reminders.json"),
+      JSON.stringify({
+        schemaVersion: 1,
+        version: "1.2.0",
+        item: { id: "streak-reminders", title: "Streak reminders" },
+        notes: [
+          {
+            key: "k1a2b3c4d5e6",
+            requester: { name: ASKED, email: ASKED_EMAIL },
+            source: "jira",
+            ticket: "ticket:jira:SUP-7",
+            subject: "Streak reminders: now in Pebble 1.2.0",
+            text: `Hi ${ASKED},\n\nYou asked for this.\n`,
+            generatedHash: "0".repeat(64),
+          },
+        ],
+        comments: [],
+      }),
+    );
     // A throwaway Ghost Admin API key, in its `<id>:<secret>` hex form, and a fake WordPress login.
     const hex = (length: number) =>
       Buffer.from(crypto.getRandomValues(new Uint8Array(length))).toString("hex");
@@ -2841,6 +2927,11 @@ describe("the internal-files contract", () => {
       const teamFiles = await contents(team);
       expect(teamFiles.some((text) => text.includes(MEMO))).toBe(true);
       expect(teamFiles.some((text) => INTERNAL_PATH.test(text))).toBe(true);
+      // Never the notes for the people who asked, even with internal/.
+      expect(teamFiles.filter((text) => /requesters/i.test(text))).toEqual([]);
+      expect(
+        teamFiles.filter((text) => text.includes(ASKED) || text.includes(ASKED_EMAIL)),
+      ).toEqual([]);
     }
   });
 });

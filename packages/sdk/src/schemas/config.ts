@@ -9,6 +9,7 @@ import {
   LanguageTag,
   LocaleCode,
 } from "./common.js";
+import { DemoFlow } from "./demo.js";
 
 /**
  * `justshipped.config.yaml`. Every field is optional: with no config file the tool
@@ -151,6 +152,12 @@ export const ReleaseConfig = z.object({
   tag_pattern: z.string().optional(),
   /** Only changes touching these paths belong to this app (monorepos). */
   paths: z.array(z.string()).default([]),
+  /**
+   * Paths whose changes usually need the docs updated, each a folder or a glob (`app/settings/**`).
+   * `justshipped check` warns when a listed item touches one and no file under `docs/` changed,
+   * and docs updates (`outputs.docs`) search the docs for its folder and file names.
+   */
+  docs_paths: z.array(z.string().min(1)).default([]),
   version_source: z.enum(["tag", "package_json", "build_number", "date"]).optional(),
   /** The release tool driving the release PR. Inferred from the repo when unset. */
   tool: z.enum(["release-please", "changesets", "semantic-release", "none"]).optional(),
@@ -161,11 +168,6 @@ export const ReleaseConfig = z.object({
     }),
     {},
   ),
-  /**
-   * Paths whose changes usually need the docs updated, each a folder or a glob (`app/settings/**`).
-   * `justshipped check` warns when a listed item touches one and no file under `docs/` changed.
-   */
-  docs_paths: z.array(z.string()).default([]),
   untagged: z.prefault(
     z.object({
       mode: z.enum(["marker", "bundle", "explicit"]).default("marker"),
@@ -246,6 +248,10 @@ export const RulesConfig = z.object({
     .optional(),
 });
 
+/** A site a launch is posted on by hand: the launch copy is written for each one listed. */
+export const LaunchChannel = z.enum(["product-hunt", "hacker-news", "reddit"]);
+export type LaunchChannel = z.infer<typeof LaunchChannel>;
+
 export const OutputsConfig = z.object({
   bundle_dir: z.string().default("releases"),
   /**
@@ -299,6 +305,24 @@ export const OutputsConfig = z.object({
     {},
   ),
   /**
+   * Launch copy for Product Hunt (tagline, description, maker's first comment), Hacker News (a
+   * "Show HN" title and first comment) and Reddit (title and body), written when an item reaches
+   * `min_importance`. Copy only: no target posts it. Off by default.
+   */
+  launch: z.prefault(
+    z.object({
+      channels: z
+        .array(LaunchChannel)
+        .refine(
+          (channels) => new Set(channels).size === channels.length,
+          "must not list a channel twice",
+        )
+        .default([]),
+      min_importance: Importance.default(4),
+    }),
+    {},
+  ),
+  /**
    * The static changelog site `justshipped site` builds from every bundle. Its links are
    * relative, so it works from any folder; these name where it is served for what needs an
    * address of its own.
@@ -322,6 +346,13 @@ export const OutputsConfig = z.object({
           "must start and end with / and name plain folders, such as /changelog/",
         )
         .optional(),
+      /**
+       * Publish the team's support memos (`internal/support.md`, from `outputs.versions.support`)
+       * on the site as `support/changelog.md`, listed in `llms.txt`, for a support bot to read.
+       * Anyone who can reach the site can read them. Off by default: the site shows public notes
+       * only.
+       */
+      support: z.boolean().default(false),
     }),
     {},
   ),
@@ -379,6 +410,44 @@ export const OutputsConfig = z.object({
       plugin: z.string().min(1).default("ffmpeg"),
       /** The video plugin's settings, such as `ffmpeg_path` and `timeout_ms`. */
       settings: z.record(z.string(), z.unknown()).default({}),
+      /**
+       * A voice-over read from each item's summary by a text-to-speech plugin with its own key
+       * (by env var name in its settings, like `images.backdrop`). Off unless set. Not the
+       * writing voice (`voice:`). The interface only for now: no first-party plugin yet.
+       */
+      voice_over: z
+        .object({
+          plugin: z.string().min(1),
+          settings: z.record(z.string(), z.unknown()).default({}),
+        })
+        .optional(),
+    }),
+    {},
+  ),
+  /**
+   * Recorded demos: short recordings of a feature in the running app, cut into the clips after
+   * the item's frame. Recorded by the `outputs.screenshots` renderer on the preview with its demo
+   * account. Steps come only from a person: `flows` here, or a `demo:` block in a pull request
+   * body when `from_pull_requests` is on. A model may only pick a flow id from `flows`.
+   */
+  demos: z.prefault(
+    z.object({
+      flows: z
+        .array(DemoFlow)
+        .refine(
+          (flows) => new Set(flows.map((flow) => flow.id)).size === flows.length,
+          "must not name a flow id twice",
+        )
+        .default([]),
+      /**
+       * Read a `demo:` block from the body of an item's merged pull or merge request. Off by
+       * default: whoever can edit that body writes the steps the demo account runs.
+       */
+      from_pull_requests: z.boolean().default(false),
+      /** The most recordings one run makes: each starts a browser. */
+      max_per_run: z.number().int().min(1).max(5).default(3),
+      /** The longest one recording runs, and is shown, in seconds. */
+      max_seconds: z.number().int().min(3).max(20).default(8),
     }),
     {},
   ),
@@ -395,6 +464,20 @@ export const OutputsConfig = z.object({
     {},
   ),
   /**
+   * Short personal notes for the people who asked for a change ("you asked for this, it's
+   * here"), one per person a source reports on a ticket the release shipped, in
+   * `internal/requesters/<item>.json`. Off by default: with it off, no source is asked who
+   * asked. `comments` also writes, in the same file, a comment for each forge issue the item
+   * closed, for a person to post: the tool never posts it.
+   */
+  requesters: z.prefault(
+    z.object({
+      enabled: z.boolean().default(false),
+      comments: z.boolean().default(true),
+    }),
+    {},
+  ),
+  /**
    * Give the writing and art-direction model a short summary of how earlier releases' posts
    * did (`engagement.json`, from `justshipped engagement`): averages per channel, image
    * template and post length, numbers only; and nudge each item's importance at most one step
@@ -403,6 +486,29 @@ export const OutputsConfig = z.object({
    * engagement number reaches a prompt and ranking is as before.
    */
   learn_from_engagement: z.boolean().default(false),
+  /**
+   * Docs updates: for each public item, a minimal prose edit to each page of the app's own docs
+   * it affects, proposed by the write model and opened as one draft pull request through the
+   * `pull-request` target `target` names. Off by default; never made without a model.
+   */
+  docs: z.prefault(
+    z
+      .object({
+        enabled: z.boolean().default(false),
+        /** Repository folders (or single pages) of Markdown and MDX docs pages. */
+        paths: z.array(z.string().min(1)).min(1).default(["docs"]),
+        /** The id of the `pull-request` target that opens the docs pull request. */
+        target: z.string().min(1).optional(),
+        /** The most pages edited in one run. */
+        max_pages: z.number().int().min(1).max(50).default(10),
+      })
+      .refine((docs) => !docs.enabled || docs.target !== undefined, {
+        message:
+          "outputs.docs.target must name the pull-request target that opens the docs pull request",
+        path: ["target"],
+      }),
+    {},
+  ),
 });
 
 /**
@@ -419,18 +525,29 @@ export const ReviewConfig = z.object({
   share_on_branch: z.boolean().default(false),
 });
 
-export const Config = z.object({
-  app: z.prefault(AppConfig, {}),
-  voice: z.prefault(VoiceConfig, {}),
-  brand: z.prefault(BrandConfig, {}),
-  model: z.prefault(ModelConfig, {}),
-  release: z.prefault(ReleaseConfig, {}),
-  sources: z.array(PluginEntry).default([{ plugin: "git" }]),
-  rules: z.prefault(RulesConfig, {}),
-  outputs: z.prefault(OutputsConfig, {}),
-  targets: z.array(PluginEntry).default([]),
-  review: z.prefault(ReviewConfig, {}),
-});
+export const Config = z
+  .object({
+    app: z.prefault(AppConfig, {}),
+    voice: z.prefault(VoiceConfig, {}),
+    brand: z.prefault(BrandConfig, {}),
+    model: z.prefault(ModelConfig, {}),
+    release: z.prefault(ReleaseConfig, {}),
+    sources: z.array(PluginEntry).default([{ plugin: "git" }]),
+    rules: z.prefault(RulesConfig, {}),
+    outputs: z.prefault(OutputsConfig, {}),
+    targets: z.array(PluginEntry).default([]),
+    review: z.prefault(ReviewConfig, {}),
+  })
+  .refine(
+    ({ outputs: { docs }, targets }) =>
+      !docs.enabled ||
+      docs.target === undefined ||
+      targets.some((target) => (target.id ?? target.plugin) === docs.target),
+    {
+      message: "outputs.docs.target must be the id of a configured target",
+      path: ["outputs", "docs", "target"],
+    },
+  );
 
 export type Config = z.infer<typeof Config>;
 export type ConfigInput = z.input<typeof Config>;

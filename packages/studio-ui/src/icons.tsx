@@ -170,6 +170,14 @@ export function PieceIcon({ kind, channel }: { kind: string; channel?: string })
       </Icon>
     );
   }
+  if (kind === "launch") {
+    return (
+      <Icon>
+        <path d="M12 3c3 2 5 5.5 5 9.5V16H7v-3.5C7 8.5 9 5 12 3z" />
+        <path d="M9.5 16 8 20.5M14.5 16l1.5 4.5M12 9.5v.01" />
+      </Icon>
+    );
+  }
   if (kind === "store") {
     return (
       <Icon>

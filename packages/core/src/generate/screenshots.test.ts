@@ -190,7 +190,7 @@ describe("captureScreenshots", () => {
     const warnings: string[] = [];
     const shots = fakeScreenshots();
     const result = await capture({ config: config(), renderers: [shots.plugin] }, warnings);
-    expect(result).toEqual({ files: {}, images: [] });
+    expect(result).toEqual({ files: {}, images: [], unavailable: false });
     expect(shots.jobs).toEqual([]);
     expect(warnings).toEqual([]);
   });
@@ -268,7 +268,7 @@ describe("captureScreenshots", () => {
       { config: config(ENTRY), items: routed(3), renderers: [shots.plugin] },
       warnings,
     );
-    expect(result).toEqual({ files: {}, images: [] });
+    expect(result).toEqual({ files: {}, images: [], unavailable: true });
     expect(shots.jobs).toHaveLength(1);
     expect(warnings).toEqual(["Screenshots need the optional package playwright-core."]);
   });

@@ -15,6 +15,7 @@ import { refuseSymlinks } from "../bundle/bundle";
 import { isInternalPath } from "../bundle/internal";
 import { safeJoin } from "../bundle/paths";
 import { assertNoSecrets } from "../bundle/secrets";
+import { launchFiles, launchPartLabel, launchPieceId } from "../outputs/launch";
 
 export const REVIEWS_JSON = "reviews.json";
 
@@ -37,7 +38,10 @@ export interface ReviewPiece {
 
 /** The outputs a set of pieces is read from: a release's, or a roundup's (which has no changelog). */
 export type PieceOutputs = Partial<
-  Pick<ReleaseOutputs, "post" | "email" | "social" | "store" | "feed" | "chat" | "versions">
+  Pick<
+    ReleaseOutputs,
+    "post" | "email" | "social" | "store" | "feed" | "chat" | "launch" | "versions"
+  >
 > & { changelog?: { path: string } | undefined };
 
 const CHANNEL_NAMES: Record<string, string> = {
@@ -101,6 +105,9 @@ export function reviewPieces(
     for (const platform of ["slack", "discord"] as const) {
       const file = set.chat?.[platform];
       if (file) add(platform, LABELS[platform] as string, file.path);
+    }
+    for (const file of launchFiles(set.launch)) {
+      add(launchPieceId(file), launchPartLabel(file), file.path);
     }
     if (set.changelog) add("changelog", LABELS.changelog as string, set.changelog.path);
     if (set.store?.appStore)

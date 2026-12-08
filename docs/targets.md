@@ -44,7 +44,7 @@ The [`hashnode`](#hashnode) target only saves a **draft**. Hashnode's API is Gra
 
 The email targets, [`resend`](#resend), [`mailchimp`](#mailchimp) and [`loops`](#loops), only save a **draft** campaign or broadcast. A person sends it. Their contract test fails on any request but the few each one needs (reading the draft, creating it, writing its content), on any query, on any `status`, `send`, `scheduled_at`, `scheduling`, `schedule_time` or test-recipient field, on a Mailchimp campaign of any type but `regular`, and on any request to another address. So Resend's send endpoint, Mailchimp's send, schedule and test actions, and Loops' preview (test) and campaign update endpoints all fail it.
 
-There is no Slack or Discord target. Neither service has drafts: a message sent by a bot or an incoming webhook is live in the channel at once, and a scheduled message is scheduling, which this rule rules out. So [`outputs.chat`](outputs.md#slack-and-discord) writes copy for a person to paste, and no target sends it: the [`webhook`](#webhook) target leaves it out of its payload, the email targets read `email.md` only, and only the [`folder`](#folder) and [`zip`](#zip) targets copy it, with the rest of the bundle, to a place of your own.
+There is no Slack or Discord target. Neither service has drafts: a message sent by a bot or an incoming webhook is live in the channel at once, and a scheduled message is scheduling, which this rule rules out. So [`outputs.chat`](outputs.md#slack-and-discord) writes copy for a person to paste, and no target sends it: the [`webhook`](#webhook) target leaves it out of its payload, the email targets read `email.md` only, and only the [`folder`](#folder) and [`zip`](#zip) targets copy it, with the rest of the bundle, to a place of your own. The same holds for the Product Hunt, Hacker News and Reddit [launch copy](outputs.md#launch-copy) (`outputs.launch`): there is no target for those sites.
 
 ## Files for the team stay private
 
@@ -156,6 +156,8 @@ The default `branch` is also the name of the bundle branch that `justshipped pre
 | `branch` | `justshipped/{version}` | Branch the files are committed to |
 | `copy` | | Bundle file to repository path, `{version}` allowed. Without it the whole bundle is committed |
 | `bundle_dir` | `releases/{version}` | Repository folder for the whole bundle when `copy` is not set |
+| `title` | `docs: release notes for <app> <version>` | The commit message, and the pull request title when the run opens the pull request (a re-run updates the description only), one line |
+| `body` | the changelog and the table | The pull request description |
 | `existing` | from `published.json` | `branch`, `head`: the branch and the commit an earlier run left it at; `pull_request`: its number |
 
 ```yaml
@@ -166,6 +168,8 @@ targets:
     copy:
       changelog.md: content/changelog/{version}.md
 ```
+
+When [`outputs.docs.target`](outputs.md#docs-updates) names a `pull-request` target, that target opens the docs pull request instead: it commits only the edited docs pages, at their own paths, to `justshipped/docs/{version}` unless its entry sets `branch`, with a description listing each page and the items its edit came from. Its `copy`, `title`, `body` and `docs_bases` are set by the docs updates and cannot be changed in its entry. It reads each page from the base branch first and leaves out one that changed there since its edit was made, and on a re-run it leaves an existing docs branch alone when the run would send fewer pages than the branch carries (see [Docs updates](outputs.md#docs-updates)). Use another `pull-request` entry for the release notes.
 
 ## `webhook`
 
@@ -401,6 +405,8 @@ The same rules hold for all three:
 
 These targets were built against each service's published API documentation and recorded responses. They have not yet been run against the live services.
 
+**Drafts to the people who asked.** With [`outputs.requesters`](outputs.md#tell-the-people-who-asked) on and a target's `requesters` setting on, `publish` also saves one draft email per person who asked for a shipped change and whose ticket source gave an email (only Jira does, and only when its privacy settings let it), addressed to that person alone. The same rules hold: drafts only, never sent; a re-run updates each draft, leaves one a person has sent, and makes a new one when it is gone; their ids are kept in `published.json` under `requester:<key>`, a random key that names no one. Only these three first-party targets are handed a requester, and only on the computer that made the bundle: the notes never go on the bundle branch, so a `ship` from the branch makes none.
+
 ### `resend`
 
 Creates a draft broadcast with `POST /broadcasts` and, on a re-run, reads it (`GET /broadcasts/{id}`) and updates it with `PATCH /broadcasts/{id}` while its status is `draft`. It never sends `send` or `scheduled_at`, and never calls `POST /broadcasts/{id}/send`.
@@ -413,7 +419,11 @@ Creates a draft broadcast with `POST /broadcasts` and, on a re-run, reads it (`G
 | `subject` | from the snippet | The subject |
 | `reply_to` | | Where replies go |
 | `image_base_url` | | Where the app serves the bundle's files, for the header image |
+| `requesters` | `false` | Also save a draft to each person who asked (see above), in the inbox `inbox_id` |
+| `inbox_id` | | The Resend inbox the drafts to the people who asked are saved in. Needed with `requesters` |
 | `existing` | from `published.json` | `broadcast`: the id of the draft an earlier run made |
+
+With `requesters`, each person's draft is made with `POST /inboxes/{inbox_id}/drafts` (`to`, `subject`, `html`, `text`), read on a re-run with `GET /inboxes/{inbox_id}/drafts/{id}`, and updated with `PATCH` until it is sent (a sent draft has an `email_id` and is left alone). A broadcast goes to a whole segment, so the inbox is the only way Resend has to make a draft for one person; its Inboxes API may be limited to some accounts.
 
 ```yaml
 targets:
@@ -436,7 +446,10 @@ Creates a regular campaign with `POST /3.0/campaigns` (Mailchimp saves it with t
 | `reply_to` | the audience's | Where replies go. Mailchimp needs one before the campaign can be sent |
 | `subject` | from the snippet | The subject, also used as the campaign's title |
 | `image_base_url` | | Where the app serves the bundle's files, for the header image |
+| `requesters` | `false` | Also save a draft campaign to each person who asked (see above) |
 | `existing` | from `published.json` | `campaign`: the id of the draft an earlier run made |
+
+With `requesters`, each person's draft is a regular campaign to `list_id` with `recipients.segment_opts` narrowing it to one address (`EmailAddress` is the address). It reaches the person only if they are on that audience; Mailchimp may show it with no recipients otherwise.
 
 The key is sent as HTTP Basic auth to `https://<dc>.api.mailchimp.com` only.
 
@@ -462,7 +475,10 @@ Loops takes its body as LMX, its own XML markup, not HTML. The snippet's Markdow
 | `from_email` | Loops' | The sender's address before the `@`; Loops adds the team's sending domain |
 | `reply_to` | | Where replies go |
 | `subject` | from the snippet | The subject, also used as the campaign's name |
+| `requesters` | `false` | Also save a draft campaign to each person who asked (see above) |
 | `existing` | from `published.json` | `campaign`: the id of the draft an earlier run made |
+
+With `requesters`, each person's draft campaign is created with an `audienceFilter` that matches the contact whose `email` equals theirs, set only when it is made (the campaign update endpoint is never called), and its email is written like the newsletter's. Whether Loops accepts `email` as the filter's key has not been checked against the live service: look at the campaign's audience in Loops before sending.
 
 ```yaml
 targets:

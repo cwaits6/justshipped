@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { extname, join, relative, sep } from "node:path";
 import { bundleFolderName, readBundle } from "../bundle";
 import { isInternalPath, namesInternal, publicRelease } from "../bundle/internal";
+import { isRequesterPath } from "../bundle/requesters";
 import {
   isBackdropPath,
   MAX_BRANCH_BACKDROP_BYTES,
@@ -242,8 +243,9 @@ async function bundleFiles(
 ): Promise<{ text: string[]; backdrops: string[] }> {
   for (const entry of await readdir(dir, { withFileTypes: true })) {
     const name = prefix === "" ? entry.name : `${prefix}/${entry.name}`;
-    // The team's own files never go on the branch, which may be public.
-    if (isInternalPath(name)) continue;
+    // The team's own files never go on the branch, which may be public; nor, checked twice,
+    // the notes for the people who asked, which hold personal data.
+    if (isInternalPath(name) || isRequesterPath(name)) continue;
     // How the posts did is never put on the branch, which may be public.
     if (name === ENGAGEMENT_JSON || entry.name === LEARNED_JSON) continue;
     // Nor are the team's comments, unless the config shares them there.
