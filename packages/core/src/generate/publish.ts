@@ -418,11 +418,15 @@ async function record(
     );
   }
   const targets = await readPublished(options.dir);
-  const earlier = partly ? targets[id] : undefined;
+  const before = targets[id]?.ids ?? {};
+  // Drafts to the people who asked that an earlier run made stay on record even when this run
+  // made none (notes unreadable, setting off for now): dropping them would make a later run
+  // save the same drafts again. This run's ids win, key by key.
+  const kept = Object.fromEntries(Object.entries(before).filter(([key]) => REQUESTER_ID.test(key)));
   targets[id] = {
     publishedAt: options.now().toISOString(),
     links,
-    ids: { ...earlier?.ids, ...ids },
+    ids: { ...(partly ? before : kept), ...ids },
   };
   await writeFileAtomic(safeJoin(options.dir, PUBLISHED_JSON), publishedText(targets));
   return { links, ids };

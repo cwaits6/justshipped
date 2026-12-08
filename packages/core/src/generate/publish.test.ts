@@ -476,6 +476,48 @@ describe("publishTargets and the drafts to the people who asked", () => {
     expect(outcome?.ids).toEqual({ campaign: "c-1" });
     expect(asked).toEqual([]);
   });
+  it("keeps the recorded draft ids through a run that makes no drafts, so none is made twice", async () => {
+    const { rename, symlink, unlink } = await import("node:fs/promises");
+    const notes = join(dir, "internal", "requesters");
+    const aside = `${notes}-aside`;
+    await rm(join(dir, PUBLISHED_JSON), { force: true });
+    const target = mailer();
+    const ids = async () =>
+      JSON.parse(await readFile(join(dir, PUBLISHED_JSON), "utf8")).targets["pebble-mail"].ids;
+
+    asked.length = 0;
+    await publish(target, { requesters: true });
+    expect(asked.map((draft) => draft.existing)).toEqual([{}]);
+    expect(await ids()).toEqual({ campaign: "c-1", "requester:withemail01": "d-withemail01" });
+
+    // The notes cannot be read: only the newsletter is made, and the draft's id stays recorded.
+    await rename(notes, aside);
+    await symlink(aside, notes);
+    try {
+      asked.length = 0;
+      await publish(target, { requesters: true });
+      expect(asked).toEqual([]);
+      expect(await ids()).toEqual({ campaign: "c-1", "requester:withemail01": "d-withemail01" });
+    } finally {
+      await unlink(notes);
+      await rename(aside, notes);
+    }
+    // And with the setting off for a run.
+    await publish(target, { requesters: false });
+    expect(await ids()).toEqual({ campaign: "c-1", "requester:withemail01": "d-withemail01" });
+
+    // The next run hands the draft back, so the target updates it instead of making another.
+    asked.length = 0;
+    await publish(target, { requesters: true });
+    expect(asked).toEqual([
+      {
+        to: "dana@pebble-customer.example.com",
+        key: "withemail01",
+        existing: { withemail01: "d-withemail01" },
+      },
+    ]);
+  });
+
   it("skips only the drafts, with a warning, when the notes cannot be read", async () => {
     const { mkdir, symlink } = await import("node:fs/promises");
     const linked = await mkdtemp(join(tmpdir(), "justshipped-publish-linked-"));
