@@ -79,6 +79,10 @@ export async function patchOverrides(
       edits[added.target] = added.value;
       continue;
     }
+    if (added.kind === "drop-demo") {
+      // Dropping a recording also takes it out of the clips: that is the demo route's work.
+      throw new HttpError(400, "A recorded demo is dropped through its own route.");
+    }
     touch(added.changeId);
     if (added.kind === "exclude") {
       if (!overrides.some((o) => o.kind === "exclude" && o.changeId === added.changeId)) {

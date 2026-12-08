@@ -9,6 +9,7 @@ import type {
   Item,
   ReleaseBundle,
   RenderJob,
+  VideoFrame,
   VideoMotion,
   VideoPlugin,
 } from "@justshipped/sdk";
@@ -42,6 +43,24 @@ const MAX_FRAME_BYTES = 25 * 1024 * 1024;
 /** The most bytes a kept clip may be read back as, as the plugin caps what ffmpeg writes. */
 const MAX_CLIP_BYTES = 200 * 1024 * 1024;
 const PNG_SIGNATURE = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
+/** Every WebM (Matroska) file starts with the EBML header's id. */
+const EBML_SIGNATURE = [0x1a, 0x45, 0xdf, 0xa3];
+export const DEMOS_DIR = `${VIDEO_DIR}/demos`;
+/** Where a recorded demo may be: `video/demos/<slug>.webm`, the slug made from an item id. */
+export const DEMO_PATH = /^video\/demos\/[a-z0-9][a-z0-9-]{0,63}\.webm$/;
+/** The most bytes a recorded demo may be read as. */
+export const MAX_DEMO_BYTES = 50 * 1024 * 1024;
+/** The longest a recorded demo is shown, as the video plugin allows. */
+const MAX_RECORDING_MS = 20_000;
+/**
+ * A recording is shown for at least a second: the video plugin fades a frame shorter than twice
+ * the crossfade for less, which the clip's planned length does not count.
+ */
+const MIN_RECORDING_MS = 2 * FADE_MS;
+
+export function isWebm(bytes: Uint8Array): boolean {
+  return EBML_SIGNATURE.every((byte, index) => bytes[index] === byte);
+}
 
 /**
  * The only images a clip sidecar may name: its own frames and the release's screenshots. A
@@ -73,9 +92,14 @@ const ClipSidecar = z.object({
   frames: z
     .array(
       z.object({
+        /** The frame's picture; for a recorded demo, the caption laid over it. */
         image: z.string(),
         durationMs: z.number().int(),
         motion: z.enum(["none", "zoom"]),
+        /** A recorded demo (`video/demos/<slug>.webm`) shown in this frame's place. */
+        video: z.string().optional(),
+        /** Where the demo's last step touched, as 0 to 1 of the picture: the zoom goes toward it. */
+        focus: z.object({ x: z.number().min(0).max(1), y: z.number().min(0).max(1) }).optional(),
       }),
     )
     .min(1),
@@ -104,9 +128,18 @@ export interface PlanClipsInput {
   version: string;
   /** The screenshots this run took, each with the item it shows. */
   screenshots: readonly { path: string; itemId?: string | undefined }[];
+  /** The demos this run recorded, each with the item it shows. */
+  demos?: readonly DemoFrameInput[] | undefined;
   renderer: VisualsRenderer | undefined;
   cwd: string;
   warn: (message: string) => void;
+}
+
+export interface DemoFrameInput {
+  path: string;
+  itemId: string;
+  durationMs: number;
+  focus?: { x: number; y: number } | undefined;
 }
 
 /** As `rendererSettings` in visuals: the first-party renderer takes the brand. */
@@ -130,17 +163,19 @@ function lengthOf(durations: readonly number[]): number {
 }
 
 interface Slot {
-  kind: "title" | "item" | "screenshot" | "outro";
+  kind: "title" | "item" | "screenshot" | "demo" | "outro";
   durationMs: number;
   motion: VideoMotion;
   item?: Item;
   index?: number;
   screenshot?: string;
+  demo?: DemoFrameInput;
 }
 
 /**
  * The frames of a clip in order: the title, then each item (of highest importance first, as
- * many as fit in `max_seconds`) followed by its screenshot when there is one, then the outro.
+ * many as fit in `max_seconds`) followed by its screenshot and its recorded demo when it has
+ * them, then the outro.
  * A clip shorter than 15 seconds has its frames held longer.
  */
 function slotsFor(input: PlanClipsInput): Slot[] {
@@ -150,6 +185,10 @@ function slotsFor(input: PlanClipsInput): Slot[] {
     if (shot.itemId !== undefined && FRAME_PATH.test(shot.path) && !shots.has(shot.itemId)) {
       shots.set(shot.itemId, shot.path);
     }
+  }
+  const demos = new Map<string, DemoFrameInput>();
+  for (const demo of input.demos ?? []) {
+    if (DEMO_PATH.test(demo.path) && !demos.has(demo.itemId)) demos.set(demo.itemId, demo);
   }
   const ranked = input.items
     .map((item, index) => ({ item, index }))
@@ -172,25 +211,59 @@ function slotsFor(input: PlanClipsInput): Slot[] {
               screenshot: shot,
             },
           ]),
+      ...demoSlot(demos.get(item.id), item),
     ];
     const next = [...slots, ...more, outro].map((slot) => slot.durationMs);
     // The first item always goes in; the rest only while the clip stays within its length.
     if (slots.length > 1 && lengthOf(next) > maxMs) break;
+    const demo = more.find((slot) => slot.kind === "demo");
+    if (demo !== undefined && lengthOf(next) > maxMs) {
+      // The first item's recording is cut to what is left of the clip, or left out.
+      const room = demo.durationMs - (lengthOf(next) - maxMs);
+      if (room >= MIN_RECORDING_MS) demo.durationMs = room;
+      else more.splice(more.indexOf(demo), 1);
+    }
     slots.push(...more);
   }
   slots.push(outro);
   const items = slots.filter((slot) => slot.kind === "item");
   for (const [index, slot] of items.entries()) slot.index = index;
-  const length = lengthOf(slots.map((slot) => slot.durationMs));
-  if (length < MIN_CLIP_MS) {
-    // Held longer, evenly, to exactly the minimum: what rounding leaves goes to the title.
-    const fades = FADE_MS * (slots.length - 1);
-    const factor = (MIN_CLIP_MS + fades) / (length + fades);
-    for (const slot of slots) slot.durationMs = Math.floor(slot.durationMs * factor);
-    const short = MIN_CLIP_MS - lengthOf(slots.map((slot) => slot.durationMs));
-    if (slots[0] !== undefined) slots[0].durationMs += short;
+  return holdToMinimum(slots, (slot) => slot.kind === "demo");
+}
+
+/**
+ * Holds a clip shorter than 15 seconds longer, evenly, to exactly the minimum: what rounding
+ * leaves goes to the first frame. A recording (`isRecording`) is held on its last picture, and
+ * never past what the video plugin shows. A clip already long enough is left as it is. Changes
+ * the frames' `durationMs` in place and returns them.
+ *
+ * Shared by planning a clip and by taking a frame out of a planned one, so both time a short
+ * clip the same way.
+ */
+export function holdToMinimum<T extends { durationMs: number }>(
+  frames: T[],
+  isRecording: (frame: T) => boolean,
+): T[] {
+  const length = lengthOf(frames.map((frame) => frame.durationMs));
+  if (frames.length === 0 || length >= MIN_CLIP_MS) return frames;
+  const fades = FADE_MS * (frames.length - 1);
+  const factor = (MIN_CLIP_MS + fades) / (length + fades);
+  for (const frame of frames) {
+    frame.durationMs = Math.floor(frame.durationMs * factor);
+    if (isRecording(frame)) frame.durationMs = Math.min(frame.durationMs, MAX_RECORDING_MS);
   }
-  return slots;
+  const short = MIN_CLIP_MS - lengthOf(frames.map((frame) => frame.durationMs));
+  if (frames[0] !== undefined) frames[0].durationMs += short;
+  return frames;
+}
+
+/** A recorded demo's slot, shown for its length within what the video plugin allows. */
+function demoSlot(demo: DemoFrameInput | undefined, item: Item): Slot[] {
+  if (demo === undefined || !Number.isFinite(demo.durationMs)) return [];
+  const durationMs = Math.round(
+    Math.min(MAX_RECORDING_MS, Math.max(MIN_RECORDING_MS, demo.durationMs)),
+  );
+  return [{ kind: "demo", durationMs, motion: "zoom", item, demo }];
 }
 
 /** A summary longer than this shows only its first sentence on a clip frame. */
@@ -249,6 +322,9 @@ function jobFor(
         },
         ...size,
       };
+    case "demo":
+      // The caption over the recording: the item's title, drawn as a picture.
+      return { template: "clip-caption", fields: { title: slot.item?.title ?? "" }, ...size };
     case "outro": {
       let site = "";
       try {
@@ -266,8 +342,8 @@ function jobFor(
 /**
  * Plans each clip `outputs.video` asks for: its frames as render jobs at the clip's size
  * (`video/frames/<shape>-<nn>.png`, with sidecars), and its sidecar (`video/release-<shape>.json`)
- * listing the frames, the screenshots between them, and how long each is shown. Nothing is
- * drawn here. Paths are fixed names and numbers; no collected or model text forms one.
+ * listing the frames, the screenshots and recorded demos between them, and how long each is
+ * shown. Nothing is drawn here. Paths are fixed names and numbers; no collected or model text forms one.
  */
 export async function planClips(input: PlanClipsInput): Promise<PlannedClips> {
   const { config, renderer } = input;
@@ -305,7 +381,17 @@ export async function planClips(input: PlanClipsInput): Promise<PlannedClips> {
       }
       planned.frames.push({ path, sidecarPath, job });
       planned.sidecars[sidecarPath] = `${JSON.stringify(sidecar, null, 2)}\n`;
-      frames.push({ image: path, durationMs: slot.durationMs, motion: slot.motion });
+      frames.push({
+        image: path,
+        durationMs: slot.durationMs,
+        motion: slot.motion,
+        ...(slot.demo === undefined
+          ? {}
+          : {
+              video: slot.demo.path,
+              ...(slot.demo.focus === undefined ? {} : { focus: slot.demo.focus }),
+            }),
+      });
     }
     const clip: ClipSidecar = {
       clip: 1,
@@ -376,7 +462,7 @@ function frameJobOf(text: string | undefined): RenderJob | undefined {
   if (text === undefined) return undefined;
   const parsed = z
     .looseObject({
-      template: z.enum(["clip-title", "clip-item", "clip-outro"]),
+      template: z.enum(["clip-title", "clip-item", "clip-outro", "clip-caption"]),
       fields: z.record(z.string(), z.string()),
       width: z.number(),
       height: z.number(),
@@ -408,8 +494,13 @@ export interface MakeClipsInput {
   clips: readonly ClipEntry[];
   /** The sidecar texts this run has, by bundle path; any other is read from the bundle. */
   sidecars?: Readonly<Record<string, string>> | undefined;
-  /** Frames this run drew and has not written yet, by bundle path. */
+  /** Frames and recordings this run made and has not written yet, by bundle path. */
   pending?: Readonly<Record<string, Uint8Array>> | undefined;
+  /**
+   * Recordings already reported missing: their frames are left out of the clips with no
+   * further warning.
+   */
+  lostDemos?: ReadonlySet<string> | undefined;
   plugins: readonly VideoPlugin[];
   /** The bundle folder: frames and screenshots not pending are read from it. */
   dir: string;
@@ -420,8 +511,9 @@ export interface MakeClipsInput {
 /**
  * Makes each clip from its sidecar with the video plugin. Nothing here fails a run: a plugin
  * that is unavailable or misconfigured, or a first clip that fails (ffmpeg missing, say), is
- * one warning and no clip; a frame that is missing is left out of its clip with a warning.
- * Frames are read only from the paths `FRAME_PATH` allows, inside the bundle, through no link.
+ * one warning and no clip; a frame that is missing is left out of its clip with a warning, a
+ * recorded demo that is missing with one warning for all the clips. Frames are read only from
+ * the paths `FRAME_PATH` and `DEMO_PATH` allow, inside the bundle, through no link.
  */
 export async function makeClips(
   input: MakeClipsInput,
@@ -433,6 +525,7 @@ export async function makeClips(
     input.warn(selected.problem);
     return made;
   }
+  const missingDemos = new Set(input.lostDemos ?? []);
   for (const clip of input.clips) {
     if (!CLIP_SIDECAR.test(clip.sidecar) || clip.path !== clipPath(clip.shape)) {
       input.warn(`The clip ${clip.path} is not where clips go, so it was not made.`);
@@ -448,8 +541,33 @@ export async function makeClips(
       );
       continue;
     }
-    const frames: { png: Uint8Array; durationMs: number; motion: VideoMotion }[] = [];
+    const frames: VideoFrame[] = [];
     for (const frame of sidecar.frames) {
+      if (frame.video !== undefined) {
+        if (missingDemos.has(frame.video)) continue;
+        const webm = DEMO_PATH.test(frame.video)
+          ? (input.pending?.[frame.video] ??
+            (await readBundleFile(input.dir, frame.video, MAX_DEMO_BYTES)))
+          : undefined;
+        if (webm === undefined || !isWebm(webm)) {
+          missingDemos.add(frame.video);
+          input.warn(
+            `The recorded demo ${frame.video} is not in the bundle, so the clips go without it.`,
+          );
+          continue;
+        }
+        const caption = FRAME_PATH.test(frame.image)
+          ? (input.pending?.[frame.image] ?? (await readBundleFile(input.dir, frame.image)))
+          : undefined;
+        frames.push({
+          kind: "recording",
+          webm,
+          durationMs: Math.min(MAX_RECORDING_MS, Math.max(MIN_RECORDING_MS, frame.durationMs)),
+          ...(frame.focus === undefined ? {} : { focus: frame.focus }),
+          ...(caption !== undefined && isPng(caption) ? { caption } : {}),
+        });
+        continue;
+      }
       const png = FRAME_PATH.test(frame.image)
         ? (input.pending?.[frame.image] ?? (await readBundleFile(input.dir, frame.image)))
         : undefined;
@@ -513,8 +631,8 @@ async function readBundleFile(
  * The MP4s of `clips` that the bundle being replaced generated (they are in its `fileHashes`),
  * that are still in the folder, and whose inputs this run leaves as they were, by path: written
  * again as they are by a run that does not make clips, so they are not deleted as stale. The
- * inputs are the clip's sidecar, the sidecar of each frame it names and each screenshot it
- * names, compared byte for byte between what this run writes (`current`) and the folder. A
+ * inputs are the clip's sidecar, the sidecar of each frame it names and each screenshot and
+ * recorded demo it names, compared byte for byte between what this run writes (`current`) and the folder. A
  * clip whose inputs changed is left out, so it is deleted as stale and made again later.
  */
 export async function keptClips(
@@ -535,11 +653,15 @@ export async function keptClips(
       const input = frame.image.startsWith(`${FRAMES_DIR}/`)
         ? `${frame.image.slice(0, -".png".length)}.json`
         : frame.image;
-      const now = current[input];
-      if (now === undefined || !(await sameAsOnDisk(dir, input, now))) {
-        unchanged = false;
-        break;
+      const inputs = frame.video === undefined ? [input] : [input, frame.video];
+      for (const path of inputs) {
+        const now = current[path];
+        if (now === undefined || !(await sameAsOnDisk(dir, path, now, MAX_DEMO_BYTES))) {
+          unchanged = false;
+          break;
+        }
       }
+      if (!unchanged) break;
     }
     if (!unchanged) continue;
     const bytes = await readBundleFile(dir, clip.path, MAX_CLIP_BYTES);
@@ -553,8 +675,9 @@ async function sameAsOnDisk(
   dir: string,
   rel: string,
   content: string | Uint8Array,
+  maxBytes = MAX_FRAME_BYTES,
 ): Promise<boolean> {
-  const disk = await readBundleFile(dir, rel);
+  const disk = await readBundleFile(dir, rel, maxBytes);
   if (disk === undefined) return false;
   const bytes = typeof content === "string" ? new TextEncoder().encode(content) : content;
   return disk.length === bytes.length && disk.every((byte, index) => byte === bytes[index]);

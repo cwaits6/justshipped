@@ -423,6 +423,36 @@
                   "route"
                 ]
               },
+              "demo": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "flow": {
+                        "type": "string",
+                        "pattern": "^[a-z0-9][a-z0-9-]{0,39}$"
+                      }
+                    },
+                    "required": [
+                      "flow"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "changeId": {
+                        "type": "string",
+                        "minLength": 1
+                      }
+                    },
+                    "required": [
+                      "changeId"
+                    ],
+                    "additionalProperties": false
+                  }
+                ]
+              },
               "usage": {
                 "type": "object",
                 "properties": {
@@ -733,6 +763,49 @@
                   "path",
                   "sidecar",
                   "shape"
+                ]
+              }
+            },
+            "demos": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "path": {
+                    "type": "string"
+                  },
+                  "itemId": {
+                    "type": "string"
+                  },
+                  "durationMs": {
+                    "type": "integer",
+                    "exclusiveMinimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "focus": {
+                    "type": "object",
+                    "properties": {
+                      "x": {
+                        "type": "number",
+                        "minimum": 0,
+                        "maximum": 1
+                      },
+                      "y": {
+                        "type": "number",
+                        "minimum": 0,
+                        "maximum": 1
+                      }
+                    },
+                    "required": [
+                      "x",
+                      "y"
+                    ]
+                  }
+                },
+                "required": [
+                  "path",
+                  "itemId",
+                  "durationMs"
                 ]
               }
             },
@@ -1086,6 +1159,49 @@
                       ]
                     }
                   },
+                  "demos": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "path": {
+                          "type": "string"
+                        },
+                        "itemId": {
+                          "type": "string"
+                        },
+                        "durationMs": {
+                          "type": "integer",
+                          "exclusiveMinimum": 0,
+                          "maximum": 9007199254740991
+                        },
+                        "focus": {
+                          "type": "object",
+                          "properties": {
+                            "x": {
+                              "type": "number",
+                              "minimum": 0,
+                              "maximum": 1
+                            },
+                            "y": {
+                              "type": "number",
+                              "minimum": 0,
+                              "maximum": 1
+                            }
+                          },
+                          "required": [
+                            "x",
+                            "y"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "path",
+                        "itemId",
+                        "durationMs"
+                      ]
+                    }
+                  },
                   "versions": {
                     "type": "object",
                     "properties": {
@@ -1260,6 +1376,22 @@
                 "required": [
                   "kind",
                   "changeId"
+                ]
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "const": "drop-demo"
+                  },
+                  "itemId": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "kind",
+                  "itemId"
                 ]
               }
             ]

@@ -27,6 +27,9 @@ The vocabulary used across code, docs, and issues. Use these words; avoid the al
 - **Approval**: a teammate's verdict on one piece (approved, changes requested, or not reviewed), with the piece's comments, kept in the bundle's `reviews.json`. It is for the piece's content as approved: an edit sets it back to not reviewed. A workflow aid, not access control.
 - **Sidecar**: the `.json` next to each image recording the template and fields, so the image can be re-rendered without the AI.
 - **Clip**: a short vertical or square video (`video/release-<shape>.mp4`) made on the machine from still frames and screenshots by a video plugin. Its sidecar lists the frames and how long each is shown, so it can be made again without the AI.
+- **Flow**: a short list of browser steps (`goto`, `click`, `fill`, `wait`, `scroll`) a person wrote, in the config or in a pull request's `demo:` block, that shows one feature. Never written by a model. Not a "script" or "scenario".
+- **Recorded demo**: a flow run on the preview with the demo account and recorded as `video/demos/<item>.webm`, cut into the clips after its item. Not a "screencast" or "demo video".
+- **Voice-over**: an item's summary read aloud by a `voice` plugin over its part of a clip (`outputs.video.voice_over`). Not the **voice** (`voice:` in the config), which is how the writing sounds.
 - **First language**: the first of `outputs.languages`. Its files have the plain paths; every other language is translated from its final text into a `<tag>/` folder of the bundle.
 
 ## Release flow

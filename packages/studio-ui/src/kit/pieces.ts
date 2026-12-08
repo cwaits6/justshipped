@@ -53,6 +53,8 @@ export interface Piece {
   channel?: string;
   /** The clips of the video piece that were made, each with its shape: the MP4s in the bundle. */
   videos?: { path: string; shape: "vertical" | "square" }[];
+  /** The recorded demos the clips show, each with the item it shows. */
+  demos?: { path: string; itemId: string; title: string }[];
 }
 
 /** An image's width and height from its sidecar, when it has a readable one. */
@@ -273,6 +275,13 @@ function firstLanguagePieces(
       downloads: [],
       images: [],
       videos: made.map(({ path, shape }) => ({ path, shape })),
+      demos: (outputs.demos ?? [])
+        .filter((demo) => Object.hasOwn(release.fileHashes, demo.path))
+        .map(({ path, itemId }) => ({
+          path,
+          itemId,
+          title: release.items.find((item) => item.id === itemId)?.title ?? itemId,
+        })),
     });
   }
   return pieces;
