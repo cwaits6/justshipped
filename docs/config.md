@@ -38,14 +38,14 @@ Who the notes are about and who reads them.
 - `site` is the link used in feeds and `whats-new.json`.
 - `audience` is one or two sentences describing the readers. It goes to the writing model as part of the voice.
 - `audiences` are the groups a change can be sorted into. Only `public` changes reach the notes; add your own (for example `admins`) to sort changes further in the studio.
-- `areas` names the parts of your app, by a short id of lowercase letters, digits, `-` and `_` (at most 40). Each area has optional `paths` (globs; a folder also matches what is inside it), `labels`, and a `name` people read. An item touches an area when one of its changes changes a matching path or carries one of its labels; with a model, grouping may add an area too, but only one listed here. Each item records its areas in `release.json` (`items[].areas`) and `whats-new.json`, so the [What's new widget](site.md#show-each-person-their-news) can show each person the news about what they use.
+- `areas` names the parts of your app, by a short id of lowercase letters, digits, `-` and `_` (at most 40). Each area has optional `paths` (globs; a folder also matches what is inside it), `labels`, and a `name` people read. An item touches an area when one of its changes changes a matching path or carries one of its labels; with a model, grouping may add an area too, but only one listed here. Each item records its areas in `release.json` (`items[].areas`) and `whats-new.json`, so the [What's new widget](site.md#show-each-person-their-news) can show each person the news about what they use. An area may also list `events`: analytics event names whose use shows the area is used. `justshipped engagement` counts them in the weeks before and after a release (adoption, see `outputs.learn_from_engagement`); an area with no `events` has no adoption numbers.
 
 ```yaml
 app:
   areas:
     streaks: { name: Streaks, paths: ["app/streaks/**"] }
     reminders: { name: Reminders, paths: [app/reminders], labels: ["area:reminders"] }
-    billing: { name: Billing, labels: ["area:billing"] }
+    billing: { name: Billing, labels: ["area:billing"], events: [upgrade_completed] }
 ```
 
 ## `voice`
@@ -435,6 +435,15 @@ The studio's **Settings → What to make** turns each of these on and off: every
 - `versions.support.enabled` writes `internal/support.md`, notes for support and sales that no public target is ever sent; `versions.developer.enabled` writes `developer.md`, notes for developers. Both are off by default and written in the first language only. See [Versions for each audience](outputs.md#versions-for-each-audience).
 - `docs` (off by default) drafts edits to the pages of your own docs that the release affects, as one draft pull request: `paths` is the docs folder (Markdown and MDX, default `docs`), `target` the id of the `pull-request` target that opens it (required when on), `max_pages` the most pages edited in one run. Needs a model. See [Docs updates](outputs.md#docs-updates).
 - `learn_from_engagement` (off by default) gives the writing and art-direction model a short summary of how earlier releases' posts did, from their `engagement.json` (see "How the posts did" in [Targets](targets.md)): averages of views, likes, shares, replies and clicks per channel, per image template, and for shorter against longer posts, from the 10 newest other bundles that have numbers. It is built from numbers, channel names and template ids only, the model is told never to quote it, and with it off no engagement number reaches a prompt.
+
+  It also lets what earlier releases showed nudge ranking, from the **learned file**:
+
+  - **The learned file.** `justshipped engagement` (and the studio's **Refresh numbers**) rebuilds `justshipped.learned.json` beside the voice profile (beside the config file by default, else at the repo root; never in `bundle_dir`) when this setting is on or an area lists `events`. For each of the 20 newest releases with something to learn from it keeps the kind and area ids of its public items, its posts' totals from `engagement.json`, and its adoption; from those, a verdict per area and per item kind. Numbers, area ids, item kinds, versions and times only. It stays on this machine: never in a bundle, a public copy, a zip, the bundle branch or a prompt. You may commit it or add it to `.gitignore`.
+  - **Adoption.** For the release it refreshes, use of the `events` of the areas its public items touch, from the first source that counts usage (`posthog`, with the same key and the same fixed count query as feature usage): people and events in the 28 days after it was released (its first publish, else when it was generated) and the 28 days before. A release out for less than 28 days is counted over as many whole days as it has been out, on both sides; one out under 7 days is not counted yet. With the key unset the source warns once; a failed query warns once; the rest of the refresh goes on, and the release keeps the adoption read before.
+  - **Verdicts.** An area or kind did well (up) when, over at least 2 releases, use after ÷ use before has a median of 1.2 or more, or posts when it led a release (its first item) had a median of 1.25 times or more the interactions per post of the average release, and neither signal points the other way (0.8, 0.75); did poorly (down) is the mirror; anything else is no clear signal.
+  - **The nudge.** In `generate`, after areas are found and before feature usage, an item moves at most one step: up when its kind or one of its areas did well and none did poorly, down the mirror, never past 1 or 5, and never when a person or a label decided any of its changes. Feature usage may still add its own one step. Each change of a moved item gets one fixed sentence after its classification reason, such as "Ranked one step higher from earlier releases: the streaks area and new items did well." A learned file that fails validation is not used, with one warning.
+
+  With this setting off (the default) the learned file is not read and ranking is byte for byte as before.
 
 ## `targets`
 

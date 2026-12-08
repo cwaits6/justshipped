@@ -5,16 +5,19 @@ import {
   ENGAGEMENT_JSON,
   type EngagementOutcome,
   ExitCode,
+  LEARNED_FILE,
+  type LearnedOutcome,
   loadConfig,
   MAX_ENGAGEMENT_POSTS,
   METRIC_KEYS,
   newestBundle,
   PUBLISHED_JSON,
   refreshEngagement,
+  refreshLearned,
   retryingFetch,
 } from "@justshipped/core";
 import { type CommandResult, exitCodeOf, type GenerateEnv, messageOf, printable } from "./generate";
-import { TARGETS, thirdPartyLoader } from "./registry";
+import { SOURCES, TARGETS, thirdPartyLoader } from "./registry";
 import { style } from "./style";
 
 const OPTIONS = {
@@ -40,6 +43,13 @@ Options:
   -h, --help         Show this help
 
 ${ENGAGEMENT_JSON} stays on this machine: no target, bundle branch or prompt is given it.
+
+With outputs.learn_from_engagement on, or analytics events named for an area
+(app.areas.<id>.events), it also reads adoption for a release: use of its areas'
+events in the weeks before and after it, counts only, from the first source that
+counts usage (posthog). It then rebuilds ${LEARNED_FILE} beside the voice profile:
+per area and item kind, how posts did and whether use moved, numbers and ids
+only. That file stays on this machine too.
 `;
 
 export async function engagementCommand(
@@ -66,6 +76,7 @@ export async function engagementCommand(
   };
   let dir: string;
   let outcomes: EngagementOutcome[];
+  let learned: LearnedOutcome | undefined;
   try {
     const loaded = await loadConfig({
       cwd: env.cwd,
@@ -88,22 +99,41 @@ export async function engagementCommand(
       .split(",")
       .map((id) => id.trim())
       .filter((id) => id !== "");
+    const ctx = {
+      cwd: env.cwd,
+      fetch: retryingFetch(env.fetch),
+      env: env.getEnv,
+      signal: new AbortController().signal,
+      logger: { debug() {}, info() {}, warn, error: warn },
+    };
+    const configFile = loaded.file ?? "config";
     ({ outcomes } = await refreshEngagement({
       dir,
       config,
-      configFile: loaded.file ?? "config",
+      configFile,
       targets: TARGETS,
       ids,
-      ctx: {
-        cwd: env.cwd,
-        fetch: retryingFetch(env.fetch),
-        env: env.getEnv,
-        signal: new AbortController().signal,
-        logger: { debug() {}, info() {}, warn, error: warn },
-      },
+      ctx,
       now: env.now,
       loadPlugin: thirdPartyLoader(env.cwd),
     }));
+    // The learned file, only for an owner who asked for learning or named area events.
+    const learning =
+      config.outputs.learn_from_engagement ||
+      Object.values(config.app.areas).some((area) => area.events.length > 0);
+    if (learning) {
+      learned = await refreshLearned({
+        cwd: env.cwd,
+        config,
+        configFile,
+        sources: SOURCES,
+        dir,
+        ctx,
+        now: env.now,
+        loadPlugin: thirdPartyLoader(env.cwd),
+        warn,
+      });
+    }
   } catch (error) {
     const failedResult = fail(exitCodeOf(error), messageOf(error));
     return { ...failedResult, stderr: stderr + failedResult.stderr };
@@ -111,7 +141,20 @@ export async function engagementCommand(
 
   const folder = relative(env.cwd, dir) || ".";
   if (values.json) {
-    const json = { bundle: folder, targets: outcomes };
+    const json = {
+      bundle: folder,
+      targets: outcomes,
+      ...(learned === undefined
+        ? {}
+        : {
+            learned: {
+              path: learned.path,
+              written: learned.written,
+              releases: learned.releases,
+              adoption: learned.adoption,
+            },
+          }),
+    };
     return { code: ExitCode.Ok, stdout: `${JSON.stringify(json)}\n`, stderr };
   }
   const { prompt, check } = style(env);
@@ -136,6 +179,19 @@ export async function engagementCommand(
     }
   }
   lines.push(`${check} ${relative(env.cwd, resolve(dir, ENGAGEMENT_JSON))}`);
+  if (learned !== undefined) {
+    const areas = Object.keys(learned.adoption.areas ?? {});
+    lines.push(
+      areas.length > 0
+        ? `Adoption: ${areas.length} area(s) counted (${areas.join(", ")})`
+        : `Adoption: not read, ${printable(learned.adoption.skipped ?? "")}`,
+    );
+    if (learned.written) {
+      lines.push(
+        `${check} ${printable(learned.path)} (learned from ${learned.releases} release(s))`,
+      );
+    }
+  }
   return { code: ExitCode.Ok, stdout: `${lines.join("\n")}\n`, stderr };
 }
 

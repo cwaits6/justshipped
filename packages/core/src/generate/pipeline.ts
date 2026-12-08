@@ -58,6 +58,8 @@ import {
 } from "../docs";
 import { createGitRunner, type GitRunner } from "../flow";
 import { retryingFetch } from "../http/retry";
+import { learnedPath, readLearned } from "../learned/file";
+import { applyLearned } from "../learned/rank";
 import { collectCredits, renderCredits } from "../outputs/credits";
 import { renderAtom, renderWhatsNewJson } from "../outputs/feed";
 import { LAUNCH_CHANNELS, LAUNCH_PARTS, launchRecord } from "../outputs/launch";
@@ -341,12 +343,26 @@ export async function generate(options: GenerateOptions): Promise<GenerateResult
     for (const warning of ai.warnings) options.warn(warning);
     grouped = ai;
   }
-  const { changes } = grouped;
   // Areas (`app.areas`): by path globs and labels, plus any the model named from that list.
-  const withAreas = applyAreas(grouped.items, changes, config.app.areas);
+  const withAreas = applyAreas(grouped.items, grouped.changes, config.app.areas);
+  // What earlier releases showed (the learned file): at most one step, only when the owner
+  // turned it on. Off, the file is not read and the items and changes are as grouped.
+  const learned = config.outputs.learn_from_engagement
+    ? await readLearned(
+        cwd,
+        learnedPath(cwd, config, loaded.file),
+        config.outputs.bundle_dir,
+        options.warn,
+      )
+    : undefined;
+  const nudged =
+    learned === undefined
+      ? { items: withAreas, changes: grouped.changes }
+      : applyLearned({ items: withAreas, changes: grouped.changes, learned });
+  const { changes } = nudged;
   // Feature usage: breaks importance ties and may raise an item one step (`rules.features`).
   const ranked = await applyUsage({
-    items: withAreas,
+    items: nudged.items,
     changes,
     features: config.rules.features,
     source: sourced.usage,

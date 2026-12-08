@@ -944,3 +944,21 @@ test("says nothing is missing when the check finds nothing", async () => {
   const section = await screen.findByRole("region", { name: "Is it ready?" });
   expect(within(section).getByText("Nothing is missing from this launch.")).toBeTruthy();
 });
+
+test("shows What worked when there is a learned file", async () => {
+  vi.mocked(api.getLearned).mockResolvedValue({
+    path: "justshipped.learned.json",
+    on: true,
+    learned: {
+      updatedAt: "2026-11-30T12:00:00.000Z",
+      releases: 2,
+      areas: { streaks: { use: { ratio: 1.5, releases: 2 }, verdict: "up" } },
+      kinds: {},
+    },
+    names: { streaks: "Streaks" },
+    notes: [],
+  });
+  renderKit();
+  const panel = await screen.findByRole("region", { name: "What worked" });
+  expect(panel.textContent).toContain("Streaks: Did well · +50% use over 2 releases");
+});

@@ -22,6 +22,8 @@ const RELEASE_JSON = "release.json";
 const TEXT_EXTENSIONS = new Set([".json", ".md", ".txt", ".xml", ".html", ".yaml", ".yml"]);
 /** `justshipped engagement`'s snapshot: the owner's own numbers, kept on the machine. */
 const ENGAGEMENT_JSON = "engagement.json";
+/** The learned file: kept beside the voice profile, never on the branch even if copied in. */
+const LEARNED_JSON = "justshipped.learned.json";
 /** The team's comments and approvals: on the branch only when the config shares them. */
 const REVIEWS_JSON = "reviews.json";
 
@@ -245,7 +247,7 @@ async function bundleFiles(
     // the notes for the people who asked, which hold personal data.
     if (isInternalPath(name) || isRequesterPath(name)) continue;
     // How the posts did is never put on the branch, which may be public.
-    if (name === ENGAGEMENT_JSON) continue;
+    if (name === ENGAGEMENT_JSON || entry.name === LEARNED_JSON) continue;
     // Nor are the team's comments, unless the config shares them there.
     if (!reviews && (name === REVIEWS_JSON || name.startsWith(`${REVIEWS_JSON}.`))) continue;
     if (entry.isDirectory()) {

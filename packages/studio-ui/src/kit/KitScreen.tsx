@@ -39,6 +39,7 @@ import {
 } from "./pieces.js";
 import { ReadinessList, useReadiness } from "./Readiness.js";
 import { ShareDialog } from "./ShareDialog.js";
+import { useLearned, WhatWorked } from "./WhatWorked.js";
 
 export function StatusChip({ status }: { status: PieceStatus }) {
   return <span className={`chip ${status}`}>{STATUS_LABELS[status]}</span>;
@@ -113,6 +114,8 @@ export function KitScreen({
   // A roundup ships nothing of its own to check.
   const findings = useReadiness(version, roundup === undefined, files);
   const byChannel = postsByChannel(numbers.engagement);
+  // Read again after a refresh of the numbers, which also rebuilds the learned file.
+  const learned = useLearned(numbers.engagement);
   const showNumbers =
     numbers.engagement !== undefined &&
     (numbers.engagement.engagement !== null || numbers.engagement.readers.length > 0);
@@ -267,6 +270,8 @@ export function KitScreen({
           onRefresh={() => void numbers.refresh()}
         />
       )}
+
+      {roundup === undefined && learned !== undefined && <WhatWorked learned={learned} />}
 
       <div className="section-h">
         <h2>Your kit</h2>

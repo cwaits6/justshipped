@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { Config, type Ctx, defineRendererPlugin, defineSourcePlugin } from "@justshipped/sdk";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -947,5 +947,137 @@ describe("generate with app areas", () => {
     expect(feed.entries[0].items.map((i: { areas?: string[] }) => i.areas)).toEqual(
       bundle.items.map((item) => item.areas),
     );
+  });
+});
+
+describe("generate with a learned file", () => {
+  const NOW = new Date("2026-12-07T12:00:00.000Z");
+  let repo: FixtureRepo;
+  const warnings: string[] = [];
+  const commit = (id: string, title: string, rest: object = {}) => ({
+    id,
+    source: "git",
+    title,
+    labels: [],
+    paths: [],
+    breaking: false,
+    type: "feat",
+    linked: [],
+    hints: { prNumbers: [], ticketRefs: [] },
+    ...rest,
+  });
+  const gitSource = defineSourcePlugin({
+    id: "git",
+    kind: "source",
+    version: "0.0.0",
+    settings: z.object({ paths: z.array(z.string()).default([]) }),
+    async collect() {
+      return [
+        commit("commit:a1", "feat: streak levels", { paths: ["app/streaks/levels.ts"] }),
+        commit("commit:b2", "feat: share a habit with a friend", { paths: ["app/share/link.ts"] }),
+      ];
+    },
+  });
+  const learned = {
+    schemaVersion: 1,
+    updatedAt: "2026-12-01T12:00:00.000Z",
+    releases: [],
+    areas: {
+      streaks: {
+        use: { ratio: 1.6, releases: 3 },
+        posts: { ratio: 1.4, releases: 2 },
+        verdict: "up",
+      },
+    },
+    kinds: { new: { posts: { ratio: 1.3, releases: 2 }, verdict: "up" } },
+  };
+
+  beforeAll(async () => {
+    repo = await buildFixtureRepo("squash-merge");
+  });
+  afterAll(async () => {
+    await repo.cleanup();
+  });
+
+  // `on` undefined leaves the key out, so the schema default is what is tested.
+  async function run(on: boolean | undefined, file: string | undefined) {
+    warnings.length = 0;
+    const path = join(repo.dir, "justshipped.learned-test.json");
+    writeFileSync(
+      path,
+      JSON.stringify({
+        app: { name: "Pebble", areas: { streaks: { paths: ["app/streaks/**"] } } },
+        sources: [{ plugin: "git" }],
+        outputs: {
+          images: { enabled: false },
+          ...(on === undefined ? {} : { learn_from_engagement: on }),
+        },
+      }),
+    );
+    const learnedFile = join(repo.dir, "justshipped.learned.json");
+    if (file === undefined) rmSync(learnedFile, { force: true });
+    else writeFileSync(learnedFile, file);
+    const result = await generate({
+      cwd: repo.dir,
+      version: "1.1.0",
+      configPath: path,
+      sources: [gitSource],
+      models: { plugins: [], defaults: {} },
+      noAi: true,
+      now: () => NOW,
+      generatorVersion: "0.0.0",
+      dryRun: false,
+      fresh: true,
+      fetch: () => Promise.reject(new Error("no network in tests")),
+      env: () => undefined,
+      warn: (message) => void warnings.push(message),
+    });
+    return { bundle: result.bundle, json: readFileSync(join(result.dir, "release.json"), "utf8") };
+  }
+
+  it("off by default: the file is not read and release.json is byte for byte the same", async () => {
+    const without = await run(undefined, undefined);
+    const withFile = await run(undefined, JSON.stringify(learned));
+    expect(withFile.json).toBe(without.json);
+    // Not even read: an invalid one brings no warning.
+    const invalid = await run(undefined, "{ not json");
+    expect(warnings).toEqual([]);
+    expect(invalid.json).toBe(without.json);
+    expect(without.json).not.toContain("earlier releases");
+    // Set to false explicitly, the same.
+    const explicit = await run(false, JSON.stringify(learned));
+    expect(warnings).toEqual([]);
+    expect(explicit.json).toBe(without.json);
+  });
+
+  it("on: moves the streaks item up exactly one step and says why in its reason", async () => {
+    const off = await run(false, undefined);
+    const on = await run(true, JSON.stringify(learned));
+    expect(warnings).toEqual([]);
+    const importance = (bundle: typeof on.bundle, title: string) =>
+      bundle.items.find((item) => item.title === title)?.importance ?? 0;
+    // The area and the kind both did well: still one step.
+    expect(importance(on.bundle, "Streak levels")).toBe(
+      importance(off.bundle, "Streak levels") + 1,
+    );
+    expect(on.bundle.items[0]?.title).toBe("Streak levels");
+    const reason = on.bundle.changes.find((c) => c.id === "commit:a1")?.classification.reason;
+    expect(reason).toMatch(
+      / Ranked one step higher from earlier releases: the streaks area and new items did well\.$/,
+    );
+    // The share item is new too: the kind alone lifts it one step.
+    expect(importance(on.bundle, "Share a habit with a friend")).toBe(
+      importance(off.bundle, "Share a habit with a friend") + 1,
+    );
+  });
+
+  it("on, with an invalid file: one warning, and ranking as with it off", async () => {
+    const off = await run(false, undefined);
+    const on = await run(true, JSON.stringify({ ...learned, note: "streaks did well" }));
+    expect(warnings).toEqual([
+      'The learned file "justshipped.learned.json" was not used: it is not a valid learned file. Run "justshipped engagement" to write it again.',
+    ]);
+    expect(on.bundle.items).toEqual(off.bundle.items);
+    expect(on.bundle.changes).toEqual(off.bundle.changes);
   });
 });

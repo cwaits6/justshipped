@@ -5,9 +5,11 @@ import {
   type EngagementFile,
   readEngagement,
   refreshEngagement,
+  refreshLearned,
   resolvePluginEntry,
 } from "@justshipped/core";
 import { readPublished } from "./bundles";
+import { configFile } from "./config";
 import type { Studio } from "./studio";
 
 export interface EngagementView {
@@ -47,10 +49,15 @@ export async function engagementView(studio: Studio, dir: string): Promise<Engag
   };
 }
 
-/** Asks the schedulers again. A target that cannot be read says why, in `notes`. */
+/**
+ * Asks the schedulers again. A target that cannot be read says why, in `notes`. For a release,
+ * with learning on or area events named, the learned file is rebuilt as `justshipped
+ * engagement` rebuilds it (`learned`: whether it was).
+ */
 export async function refreshEngagementView(
   studio: Studio,
   dir: string,
+  options: { learn?: boolean } = {},
 ): Promise<EngagementView & { notes: string[] }> {
   const notes: string[] = [];
   const ctx = studio.ctx();
@@ -65,5 +72,22 @@ export async function refreshEngagementView(
     now: studio.now,
     loadPlugin: studio.loadPlugin,
   });
+  const { config } = studio;
+  const learning =
+    config.outputs.learn_from_engagement ||
+    Object.values(config.app.areas).some((area) => area.events.length > 0);
+  if (options.learn === true && learning) {
+    await refreshLearned({
+      cwd: studio.cwd,
+      config,
+      configFile: (await configFile(studio)).file,
+      sources: studio.sources,
+      dir,
+      ctx: { ...ctx, logger: { ...ctx.logger, warn, error: warn } },
+      now: studio.now,
+      loadPlugin: studio.loadPlugin,
+      warn,
+    });
+  }
   return { ...(await engagementView(studio, dir)), notes };
 }

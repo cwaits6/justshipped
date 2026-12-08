@@ -41,7 +41,16 @@ A pre-release bundle skips social and store outputs, the Slack and Discord copy 
 - Public changes are grouped into **items**, the entries people read.
 - A public change too minor to list is **folded** into the generic line ("Bug fixes and performance improvements.").
 - Security changes are always folded into the fixed security line. Their details are never sent to the writing model.
+- Items are ranked by importance. With [`outputs.learn_from_engagement`](config.md#outputs) on, what earlier releases showed may move an item one step, never more (see [What worked](#what-worked)); [feature usage](config.md#feature-usage) may then raise it one more.
 - A change with the embargo label is left out of every written output (the changelog, post, social and store text, email, Slack and Discord copy, feeds and images) until the label is removed. `release.json` still records it, title and body included, as it records every change, and the [webhook payload](webhook.md) carries `release.json` in full.
+
+## What worked
+
+`justshipped engagement` reads how a release's posts did into its `engagement.json`. When `outputs.learn_from_engagement` is on, or an area of [`app.areas`](config.md#app) lists analytics `events`, it also reads **adoption** (use of those events in equal windows of up to 28 days before and after the release, counts only, from `posthog`) and rebuilds the **learned file**, `justshipped.learned.json`, beside the voice profile. The file is not part of any bundle: it holds, for the newest 20 releases, each one's item kinds and area ids, post totals and adoption, and a verdict per area and per item kind (did well, did poorly, no clear signal). Numbers, ids, kinds, versions and times only; it never reaches a target, a zip, the bundle branch or a prompt. A file that fails validation is ignored with one warning; it is written atomically.
+
+With the setting on, `generate` moves an item one step up when its kind or one of its areas did well and none did poorly (or one step down, the mirror), never past 1 or 5, and never an item a person or a label decided. Each change of a moved item gets a fixed sentence after its reason in `release.json`, for example: "Ranked one step higher from earlier releases: the reminders area and new items did well." Off (the default), the file is not read and ranking is unchanged.
+
+In the studio, the launch kit shows a **What worked** panel with each area (by its configured name) and kind, its verdict, the change in use and how its posts did against the average, and whether ranking uses it. **Refresh numbers** rebuilds the file. See [`outputs.learn_from_engagement`](config.md#outputs) for the thresholds.
 
 ## Sentences to check
 

@@ -37,6 +37,7 @@ import { dropDemo } from "./demos";
 import { engagementView, refreshEngagementView } from "./engagement";
 import { envStatus } from "./env-status";
 import { HttpError, StudioStartError } from "./errors";
+import { learnedView } from "./learned";
 import { OverridePatch, patchOverrides } from "./overrides";
 import { ImagePreviewRequest, previewImage } from "./preview";
 import { RegenerateRequest, regenerate } from "./regenerate";
@@ -412,8 +413,15 @@ export function createStudioApp(options: StudioOptions): Hono {
 
   app.post("/api/bundles/:version/engagement", async (c) =>
     c.json(
-      await studio.exclusive(async () => refreshEngagementView(studio, (await bundleOf(c)).dir)),
+      await studio.exclusive(async () =>
+        refreshEngagementView(studio, (await bundleOf(c)).dir, { learn: true }),
+      ),
     ),
+  );
+
+  // What worked: the learned file's verdicts (numbers and ids only), for the kit's panel.
+  app.get("/api/learned", async (c) =>
+    c.json(await learnedView(studio), 200, { "cache-control": "no-store" }),
   );
 
   app.post("/api/bundles/:version/push", async (c) => {
