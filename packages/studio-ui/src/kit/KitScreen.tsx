@@ -469,8 +469,8 @@ function PieceCard({
         )}
         <footer className="card-f">
           {piece.path !== undefined &&
-            // Chat copy is only ever pasted by hand, so its Copy button leads.
-            (piece.kind === "chat" ? (
+            // Chat and launch copy are only ever pasted by hand, so their Copy button leads.
+            (piece.kind === "chat" || piece.kind === "launch" ? (
               <button
                 type="button"
                 className="primary copy-main"

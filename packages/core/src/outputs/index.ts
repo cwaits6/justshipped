@@ -3,6 +3,7 @@ export * from "./chat";
 export * from "./credits";
 export * from "./email";
 export * from "./feed";
+export * from "./launch";
 export * from "./limits";
 export * from "./sizes";
 export * from "./social";

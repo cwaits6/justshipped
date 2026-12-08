@@ -5,6 +5,9 @@ import {
   collectCredits,
   dataBlock,
   generate,
+  LAUNCH_CHANNELS,
+  LAUNCH_PARTS,
+  type LaunchChannel,
   type ModelSession,
   readVoiceProfile,
   renderChangelog,
@@ -166,6 +169,15 @@ export function writer(studio: Studio): Writer {
   };
 }
 
+/** `launch:<site>:<part>`, such as `launch:hacker-news:title`, as its site and file. */
+function launchTarget(target: string): { channel: LaunchChannel; path: string } | undefined {
+  const [kind, channel, part, ...rest] = target.split(":");
+  if (kind !== "launch" || rest.length > 0) return undefined;
+  const site = LAUNCH_CHANNELS.find((candidate) => candidate === channel);
+  const spec = site && LAUNCH_PARTS[site].find((candidate) => candidate.part === part);
+  return site && spec ? { channel: site, path: spec.path } : undefined;
+}
+
 interface OutputTarget {
   /** The bundle file the output is written to. */
   path: string;
@@ -180,7 +192,16 @@ function outputTarget(bundle: ReleaseBundle, config: Config, target: string): Ou
     store: { app_store: false, play: false },
     email: false,
     chat: { slack: false, discord: false },
+    launch: { ...config.outputs.launch, channels: [] },
   };
+  const launch = launchTarget(target);
+  if (launch !== undefined) {
+    return {
+      path: launch.path,
+      // Asked for by name, so written whatever the release's importance.
+      outputs: { ...off, launch: { channels: [launch.channel], min_importance: 1 } },
+    };
+  }
   if (target === "chat:slack") {
     return { path: "chat/slack.md", outputs: { ...off, chat: { slack: true, discord: false } } };
   }
@@ -226,6 +247,7 @@ async function rewriteOutput(
 ): Promise<void> {
   const { config } = studio;
   const { path, outputs } = outputTarget(bundle, config, target);
+  const launchPath = launchTarget(target)?.path;
   generatedKey(bundle, path);
   const { session, model } = writer(studio);
   const { changes, items } = forRewrite(bundle);
@@ -250,6 +272,7 @@ async function rewriteOutput(
     prerelease: false,
     genericLine: bundle.genericLine,
     securityLine: bundle.securityLine,
+    ...(launchPath === undefined ? {} : { launchPath }),
     ...(await profileOf(studio)),
   });
   if (written.warnings.some((warning) => warning.endsWith(RULES_ONLY_WARNING))) {

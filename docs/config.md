@@ -361,6 +361,9 @@ Which files a bundle holds. See [Outputs](outputs.md) for each file.
 | `outputs.chat` | object | | |
 | `outputs.chat.slack` | boolean | `false` | |
 | `outputs.chat.discord` | boolean | `false` | |
+| `outputs.launch` | object | | |
+| `outputs.launch.channels` | list of string | `[]` | `product-hunt`, `hacker-news`, `reddit` |
+| `outputs.launch.min_importance` | integer | `4` | 1 to 5 |
 | `outputs.site` | object | | |
 | `outputs.site.url` | string | | a URL |
 | `outputs.site.base_path` | string | | matches `^\/(?:[A-Za-z0-9_~-][A-Za-z0-9._~-]*\/)*$` |

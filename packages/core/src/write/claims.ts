@@ -2,6 +2,7 @@
 // Checks that each sentence of a written text is backed by a change. Deterministic and
 // conservative: a sentence is flagged for a person to look at, never blocked or rewritten.
 import type { Change, Claim, Impact, Item, ReleaseBundle } from "@justshipped/sdk";
+import { launchFiles } from "../outputs/launch";
 import { trimEndChars } from "../outputs/trim";
 import { maskUrls } from "./check";
 import { countKind, countNumbers, type Scale, scaleFits } from "./impact";
@@ -434,7 +435,7 @@ export function ruleClaims(file: string, text: string, context: ClaimContext): C
 
 /**
  * The text files whose sentences are checked: the first language's changelog, post, social
- * posts, store text, email and chat copy. Translations under `<tag>/`, feeds and image words
+ * posts, store text, email, chat copy and launch copy. Translations under `<tag>/`, feeds and image words
  * are not.
  */
 export function claimFiles(outputs: ReleaseBundle["outputs"]): string[] {
@@ -447,6 +448,7 @@ export function claimFiles(outputs: ReleaseBundle["outputs"]): string[] {
     outputs.email?.path,
     outputs.chat?.slack?.path,
     outputs.chat?.discord?.path,
+    ...launchFiles(outputs.launch).map((file) => file.path),
   ].filter((path): path is string => path !== undefined);
 }
 

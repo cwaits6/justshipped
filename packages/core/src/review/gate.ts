@@ -7,6 +7,7 @@
 // its own.
 import type { ReleaseBundle, ReleaseOutputs, RoundupBundle, TargetPlugin } from "@justshipped/sdk";
 import { comparedPath } from "../bundle/paths";
+import { launchFiles, launchPieceId, launchRecord } from "../outputs/launch";
 import { type PieceOutputs, type ReviewPiece, reviewPieces, reviewStatus } from "./reviews";
 
 /** What `require_approval` holds back from the targets of one publish. */
@@ -155,7 +156,10 @@ function keptPath(paths: ReadonlySet<string>): (path: string) => boolean {
 }
 
 function withoutPieces(outputs: ReleaseOutputs, ids: ReadonlySet<string>): ReleaseOutputs {
-  const { post, email, chat, store, feed, versions, ...rest } = outputs;
+  const { post, email, chat, launch, store, feed, versions, ...rest } = outputs;
+  const keptLaunch = launchRecord(
+    launchFiles(launch).filter((file) => !ids.has(launchPieceId(file))),
+  );
   const keptChat = chat && {
     ...(chat.slack && !ids.has("slack") ? { slack: chat.slack } : {}),
     ...(chat.discord && !ids.has("discord") ? { discord: chat.discord } : {}),
@@ -175,6 +179,7 @@ function withoutPieces(outputs: ReleaseOutputs, ids: ReadonlySet<string>): Relea
     ...(post && !ids.has("post") ? { post } : {}),
     ...(email && !ids.has("email") ? { email } : {}),
     ...(some(keptChat) ? { chat: keptChat } : {}),
+    ...(keptLaunch ? { launch: keptLaunch } : {}),
     ...(some(keptStore) ? { store: keptStore } : {}),
     ...(feed && !ids.has("feed") ? { feed } : {}),
     ...(some(keptVersions) ? { versions: keptVersions } : {}),

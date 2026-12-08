@@ -11,6 +11,7 @@ import { insideBundle } from "../bundle/links";
 import { looksLikeSecret } from "../bundle/secrets";
 import { compareItems } from "../generate/group";
 import { GITHUB_RELEASE_TARGET } from "../generate/ship";
+import { LAUNCH_PARTS, type LaunchChannel, launchFiles, launchPartLabel } from "../outputs/launch";
 import { SOCIAL_LIMITS, STORE_LIMITS } from "../outputs/limits";
 import { graphemeLength } from "../outputs/text";
 import { channelName, reviewPieces, reviewStatus } from "../review/reviews";
@@ -24,6 +25,7 @@ export const FINDING_IDS = [
   "destination-settings",
   "store-over-limit",
   "social-over-limit",
+  "launch-over-limit",
   "docs-may-need-update",
   "prerelease-announced",
 ] as const;
@@ -174,6 +176,12 @@ function socialLimit(channel: string): number | undefined {
     : undefined;
 }
 
+const LAUNCH_SITE_NAMES: Readonly<Record<LaunchChannel, string>> = {
+  "product-hunt": "Product Hunt",
+  "hacker-news": "Hacker News",
+  reddit: "Reddit",
+};
+
 /** Every language's outputs: the first language's, then each translation's. */
 function everyOutputs(bundle: ReleaseBundle): ReleaseBundle["outputs"][] {
   return [bundle.outputs, ...Object.values(bundle.translations ?? {}).map((t) => t.outputs)];
@@ -290,6 +298,23 @@ export function readinessFindings(input: ReadinessInput): Finding[] {
     }
   }
 
+  // Launch copy is pasted by hand, but a part over its site's limit is refused by the site's form
+  // just the same. A part the site documents no limit for (a first comment) is not measured.
+  for (const outputs of everyOutputs(bundle)) {
+    for (const file of launchFiles(outputs.launch)) {
+      const limit = LAUNCH_PARTS[file.channel].find((spec) => spec.part === file.part)?.limit;
+      const text = files[file.path];
+      if (limit === undefined || text === undefined || length(text) <= limit) continue;
+      const site = LAUNCH_SITE_NAMES[file.channel];
+      findings.push({
+        id: "launch-over-limit",
+        severity: "error",
+        message: `The ${launchPartLabel(file)} is ${count(length(text), "character", "characters")}; ${site} allows ${limit.toLocaleString("en")}.`,
+        where: file.path,
+      });
+    }
+  }
+
   const docsPaths = config.release.docs_paths;
   const docsChanged = bundle.changes.some((change) =>
     change.paths.some((path) => path === "docs" || path.startsWith("docs/")),
@@ -343,13 +368,17 @@ export interface CheckReadinessOptions {
   env: (name: string) => string | undefined;
 }
 
-/** The bundle files the rules read: social posts, store text and files with a flagged sentence. */
+/**
+ * The bundle files the rules read: social posts, store text, launch copy and files with a
+ * flagged sentence.
+ */
 function filesToRead(bundle: ReleaseBundle): string[] {
   const paths = new Set<string>();
   for (const outputs of everyOutputs(bundle)) {
     for (const post of outputs.social) paths.add(post.path);
     if (outputs.store?.appStore) paths.add(outputs.store.appStore.path);
     if (outputs.store?.play) paths.add(outputs.store.play.path);
+    for (const file of launchFiles(outputs.launch)) paths.add(file.path);
   }
   for (const claim of bundle.claims ?? []) {
     if (claim.status === "unsupported" && !isInternalPath(claim.file)) paths.add(claim.file);
