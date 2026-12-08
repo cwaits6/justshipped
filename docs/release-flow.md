@@ -45,6 +45,7 @@ Each finding has a fixed id (scripts can match on it), a plain sentence and wher
 | `destination-settings` | error | A target's settings are not valid, as `doctor` would report them. |
 | `store-over-limit` | error | App Store or Google Play text, in any language, is over the store's limit (4,000 and 500 characters). |
 | `social-over-limit` | error | A social post, in any language, is over its channel's limit. |
+| `launch-over-limit` | error | A Product Hunt tagline or description, a Show HN title or a Reddit title or body is over the site's limit. A first comment has no documented limit, so it is not measured. |
 | `docs-may-need-update` | warning | A listed item touches a path in [`release.docs_paths`](config.md#release) and no file under `docs/` changed in the release. |
 | `prerelease-announced` | warning | The release is a pre-release and still has social posts or store text that would be shared. |
 

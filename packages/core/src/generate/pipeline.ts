@@ -60,6 +60,7 @@ import { createGitRunner, type GitRunner } from "../flow";
 import { retryingFetch } from "../http/retry";
 import { collectCredits, renderCredits } from "../outputs/credits";
 import { renderAtom, renderWhatsNewJson } from "../outputs/feed";
+import { LAUNCH_CHANNELS, LAUNCH_PARTS, launchRecord } from "../outputs/launch";
 import { type LoadPlugin, resolvePluginEntry } from "../plugins/resolve";
 import {
   commitTime,
@@ -371,7 +372,7 @@ export async function generate(options: GenerateOptions): Promise<GenerateResult
       ? await engagementLessons(bundleDir, dir)
       : undefined;
 
-  // Write: item text, post, social, store, email, chat copy.
+  // Write: item text, post, social, store, email, chat and launch copy.
   const written = await writeRelease({
     items: ranked,
     changes,
@@ -1084,6 +1085,15 @@ function outputsOf(
   const slack = has(SLACK);
   const discord = has(DISCORD);
   if (slack || discord) outputs.chat = { ...(slack && { slack }), ...(discord && { discord }) };
+  const launch = launchRecord(
+    LAUNCH_CHANNELS.flatMap((channel) =>
+      LAUNCH_PARTS[channel].flatMap(({ part, path }) => {
+        const file = has(path);
+        return file ? [{ channel, part, path: file.path }] : [];
+      }),
+    ),
+  );
+  if (launch) outputs.launch = launch;
   // Written in the first language only.
   const support = prefix === "" ? has(SUPPORT_MEMO) : undefined;
   const developer = prefix === "" ? has(DEVELOPER_NOTES) : undefined;

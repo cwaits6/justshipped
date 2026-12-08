@@ -509,6 +509,60 @@ describe("generate with a model", () => {
     );
   });
 
+  it("writes launch copy apart from the social posts, records and hashes it, and checks its sentences", async () => {
+    const repo = await buildFixtureRepo("squash-merge");
+    repos.push(repo);
+    await writeFile(
+      join(repo.dir, "justshipped.config.yaml"),
+      `${AI_CONFIG}  launch: { channels: [product-hunt, hacker-news, reddit], min_importance: 2 }\n`,
+    );
+    const result = await generate(repo.dir, [], withModel());
+    expect(result.code).toBe(0);
+    const bundle = JSON.parse(await bundleFile(repo.dir, "1.1.0", "release.json"));
+    expect(bundle.outputs.launch).toEqual({
+      productHunt: {
+        tagline: { path: "launch/product-hunt/tagline.txt" },
+        description: { path: "launch/product-hunt/description.txt" },
+        firstComment: { path: "launch/product-hunt/first-comment.md" },
+      },
+      hackerNews: {
+        title: { path: "launch/hacker-news/title.txt" },
+        firstComment: { path: "launch/hacker-news/first-comment.txt" },
+      },
+      reddit: {
+        title: { path: "launch/reddit/title.txt" },
+        body: { path: "launch/reddit/body.md" },
+      },
+    });
+    // Never a social post: no scheduler reads it, and no image is made for it.
+    expect(bundle.outputs.social.map((post: { channel: string }) => post.channel)).toEqual([
+      "x",
+      "bluesky",
+    ]);
+    for (const file of [
+      "launch/product-hunt/tagline.txt",
+      "launch/hacker-news/title.txt",
+      "launch/reddit/body.md",
+    ]) {
+      const text = await bundleFile(repo.dir, "1.1.0", file);
+      expect(bundle.fileHashes[file]).toBe(createHash("sha256").update(text).digest("hex"));
+      expect(bundle.claims.some((claim: { file: string }) => claim.file === file)).toBe(true);
+    }
+    expect(await bundleFile(repo.dir, "1.1.0", "launch/hacker-news/title.txt")).toMatch(
+      /^Show HN: /,
+    );
+
+    // Rules only (every item at importance 2): every part is still written, from the items.
+    const rules = await generate(repo.dir, ["--no-ai", "--fresh"]);
+    expect(rules.code).toBe(0);
+    expect(await bundleFile(repo.dir, "1.1.0", "launch/hacker-news/title.txt")).toMatch(
+      /^Show HN: Pebble 1\.1\.0/,
+    );
+    expect(await bundleFile(repo.dir, "1.1.0", "launch/product-hunt/tagline.txt")).toMatch(
+      /^Pebble 1\.1\.0/,
+    );
+  });
+
   it("with no key set, runs by rules with one warning and exits 0", async () => {
     const result = await generate(plain);
     expect(result.code).toBe(0);

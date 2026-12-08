@@ -193,6 +193,52 @@ test("a chat message shows in a plain bubble with its count, and Copy leads its 
   expect(announce).toHaveBeenCalledWith("Copied the Discord message.");
 });
 
+test("launch copy shows one card per part, each with its count and a leading Copy, and Reddit's reminder", async () => {
+  const user = userEvent.setup();
+  const { release, files } = detail();
+  release.outputs.launch = {
+    hackerNews: { title: { path: "en/launch/hacker-news/title.txt" } },
+    reddit: {
+      title: { path: "en/launch/reddit/title.txt" },
+      body: { path: "en/launch/reddit/body.md" },
+    },
+  };
+  const title = "Show HN: Pebble, a habit tracker with rest days";
+  render(
+    <KitScreen
+      version="1.4.0"
+      release={release}
+      files={{
+        ...files,
+        "en/launch/hacker-news/title.txt": title,
+        "en/launch/reddit/title.txt": "Pebble now has rest days",
+        "en/launch/reddit/body.md": "I make Pebble, a habit tracker.\n",
+      }}
+      edited={new Set()}
+      published={false}
+      info={{ name: "Pebble" }}
+      onShared={vi.fn()}
+      announce={announce}
+    />,
+  );
+  const hn = card("Show HN title");
+  expect(hn.getByText("Up to 80 characters. Never posted for you")).toBeTruthy();
+  expect(hn.getByText(`${title.length} of 80`)).toBeTruthy();
+  expect(hn.queryByText(/self-promotion/)).toBeNull();
+  const copy = hn.getByRole("button", { name: "Copy: Show HN title" });
+  expect(copy.textContent).toBe("Copy");
+  await user.click(copy);
+  expect(await navigator.clipboard.readText()).toBe(title);
+  expect(announce).toHaveBeenCalledWith("Copied the Show HN title.");
+  for (const name of ["Reddit title", "Reddit post body"]) {
+    const reddit = card(name);
+    expect(
+      reddit.getByText("Follow each subreddit's rules on self-promotion before you post."),
+    ).toBeTruthy();
+    expect(reddit.getByRole("button", { name: `Copy: ${name}` })).toBeTruthy();
+  }
+});
+
 test("after a push that takes a moment, the focus is back in the dialog and Escape closes it", async () => {
   const user = userEvent.setup();
   vi.mocked(api.getConfig).mockResolvedValue({ targets: [] } as unknown as Config);

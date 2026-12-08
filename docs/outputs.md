@@ -13,6 +13,9 @@ A run writes one **release bundle**: a folder of plain files, `releases/<version
 | `store/app-store.txt`, `store/play.txt` | `outputs.store` | "What's New" text, within 4000 and 500 characters. |
 | `email.md` | `outputs.email` | A newsletter snippet. The [email targets](targets.md#email-targets) save it as a draft in Resend, Mailchimp or Loops. |
 | `chat/slack.md`, `chat/discord.md` | `outputs.chat` | An announcement to paste into a Slack workspace or a Discord server, in each app's formatting, within 4000 and 2000 characters. Copy only: see [Slack and Discord](#slack-and-discord). |
+| `launch/product-hunt/tagline.txt`, `description.txt`, `first-comment.md` | `outputs.launch.channels: [product-hunt]` and an item of at least `outputs.launch.min_importance` | Product Hunt launch copy: a tagline (60 characters), a description (260) and the maker's first comment. Copy only: see [Launch copy](#launch-copy). |
+| `launch/hacker-news/title.txt`, `first-comment.txt` | `outputs.launch.channels: [hacker-news]` and an item of at least `outputs.launch.min_importance` | A plain "Show HN: ..." title (80 characters) and the maker's first comment, in plain text, with Hacker News's tone rules checked. |
+| `launch/reddit/title.txt`, `body.md` | `outputs.launch.channels: [reddit]` and an item of at least `outputs.launch.min_importance` | A Reddit post: a title (300 characters) and a Markdown body (40,000). |
 | `whats-new.json` | `outputs.feed.json` | The release as JSON for an in-app "What's New" screen, each item with the [`app.areas`](config.md#app) it touches. Schema: `whats-new.schema.json` (version 2; version 1 files, from before areas, still read). |
 | `feed.xml` | `outputs.feed.rss` | An Atom feed of this release and the other bundles in the bundle folder, newest 20. |
 | `images/<template>-<channel>.png` | `outputs.images.enabled` and a social post | One image per social post, at its platform's size. |
@@ -30,7 +33,7 @@ To host every release as a changelog site, with a "What's new" widget for your a
 
 With rules only (`--no-ai`, or no key and no `model.provider` in the config), every enabled output except the post is still written, from the conventional commit descriptions.
 
-A pre-release bundle skips social and store outputs, and the Slack and Discord copy, unless [`release.prerelease`](config.md#release) turns them on (`social` covers the chat copy).
+A pre-release bundle skips social and store outputs, the Slack and Discord copy and the launch copy, unless [`release.prerelease`](config.md#release) turns them on (`social` covers the chat and launch copy).
 
 ## Changes, items and lines
 
@@ -42,7 +45,7 @@ A pre-release bundle skips social and store outputs, and the Slack and Discord c
 
 ## Sentences to check
 
-Every sentence of the changelog, post, social posts, store text, email and Slack and Discord copy is checked against the changes it was written from. A sentence no change backs is **flagged** for you to look at. Nothing is blocked or rewritten.
+Every sentence of the changelog, post, social posts, store text, email, Slack and Discord copy and launch copy is checked against the changes it was written from. A sentence no change backs is **flagged** for you to look at. Nothing is blocked or rewritten.
 
 - **Rules, always.** A number ("40%", "3x", "10,000 users"), a claim word (faster, now supports, all, every, never, always, thousands) or a quoted name ("Focus mode") must appear in the title or body of a change of the item the sentence talks about. "Faster" is also backed by words such as speed or performance. The version, the release's year, the number of items, the generic line and the security line are never flagged, and a security or embargoed change never backs a sentence.
 - **The model, when there is one.** One call on the classify model names, for each sentence, the changes that back it, or says why none does. It counts against `model.max_tokens` (stage `claims`), sees only what the notes may show, and is skipped with `--no-ai`. It can add flags but never clear one the rules made.
@@ -245,6 +248,35 @@ outputs:
 - **No mentions.** Collected text could hold `@everyone`, `@here`, `@channel`, `<!here>`, `<@id>` or a role mention. A zero-width space is put after the `@` of `@everyone`, `@here` and `@channel` wherever they are, after any `@` that starts a name, and after the `<` of `<@`, `<#`, `<!` and `</`, so a pasted message never notifies anyone. It reads the same; an email address and a URL are left whole. This is done to the model's text, the rules-only text and each translation before the length check, so the zero-width spaces count toward the limit; text you type yourself is kept as you wrote it.
 - **Written** by the write model with the checker like every other piece (sent back at most twice), in your voice and voice profile, or by rules only from the items. Each is checked for sentences no change backs and translated into every language, like the social posts. They are not part of [roundups](#roundups).
 - **In the studio** each is a card with a plain chat bubble, the character count against the app's limit, and a **Copy** button that leads the card.
+
+## Launch copy
+
+Copy for the places a launch happens: Product Hunt, Hacker News and Reddit, to paste into each site yourself. Off by default, and when on, written only for a big release: one with an item of at least `min_importance` (4 by default, the same bar as the blog post).
+
+```yaml
+outputs:
+  launch:
+    channels: [product-hunt, hacker-news, reddit]
+    min_importance: 4   # the default
+```
+
+| Site | Part | File | Limit |
+| --- | --- | --- | --- |
+| Product Hunt | Tagline | `launch/product-hunt/tagline.txt` | 60 |
+| Product Hunt | Description | `launch/product-hunt/description.txt` | 260 |
+| Product Hunt | Maker's first comment | `launch/product-hunt/first-comment.md` | none documented |
+| Hacker News | "Show HN: ..." title | `launch/hacker-news/title.txt` | 80 |
+| Hacker News | Maker's first comment (plain text) | `launch/hacker-news/first-comment.txt` | none documented |
+| Reddit | Title | `launch/reddit/title.txt` | 300 |
+| Reddit | Body (Markdown) | `launch/reddit/body.md` | 40,000 |
+
+- **Copy only.** No target posts, schedules or drafts these: none of the three sites has a public API that puts a post into drafts (Product Hunt and Reddit keep drafts only in their own editors, and Hacker News has no posting API). They are recorded in `release.json` under `outputs.launch`, never under `outputs.social`, so no scheduler, image or engagement count sees them; the webhook target leaves them out of its file list. The folder and zip targets copy them with the rest of the bundle.
+- **Each part is its own file**, with its own limit, its own edits kept, and its own sentences checked. The limits live in the same table as every other platform's (`LAUNCH_LIMITS`).
+- **Hacker News's tone rules** are checked like banned words: on top of `voice.banned_words`, every Hacker News part is checked for marketing words and superlatives (revolutionary, game-changing, cutting-edge, seamless, powerful, amazing, blazing fast, and the like), and a text using one is sent back to be rewritten, like any other banned word. With no model, an item using one is left out of the Hacker News copy. The title always starts with exactly one `Show HN: `, which counts toward the 80 characters, and is one line with no closing period. The prompt asks for what the app is and why it exists, plainly, with no exclamation marks.
+- **Reddit** is written plain and non-promotional. Every subreddit sets its own rules on self-promotion, so the studio says so on each Reddit card: read them before you post.
+- **Written** by the write model with the checker like every other piece (sent back at most twice), in your voice and voice profile, or by rules only from the items. Launch copy is written in the first language only, and is not part of [roundups](#roundups).
+- **Not the `producthunt` social channel.** `outputs.social.channels: [producthunt]` still writes one 260-character post (`social/producthunt.md`) with a gallery image, which a scheduler may draft. Launch copy is the full set of fields you fill in by hand.
+- **In the studio** each part is its own card with the character count against its limit, a **Copy** button that leads the card, and Refine. "What to make" in Settings turns each site on or off.
 
 ## Roundups
 
