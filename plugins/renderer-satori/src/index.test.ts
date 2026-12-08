@@ -2,7 +2,7 @@
 import { mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { inflateSync } from "node:zlib";
+import { deflateSync, inflateSync } from "node:zlib";
 import type { Ctx } from "@justshipped/sdk";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { fonts } from "./assets";
@@ -30,6 +30,41 @@ function pngSize(bytes: Uint8Array): { width: number; height: number } {
   expect(Array.from(bytes.subarray(0, 8))).toEqual(PNG_SIGNATURE);
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   return { width: view.getUint32(16), height: view.getUint32(20) };
+}
+
+/** A PNG of one color at a size, as a data URL: a stand-in screenshot. */
+function solidPng(width: number, height: number): string {
+  const table = Array.from({ length: 256 }, (_, n) => {
+    let c = n;
+    for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+    return c >>> 0;
+  });
+  const crc = (bytes: Buffer) => {
+    let c = 0xffffffff;
+    for (const byte of bytes) c = (table[(c ^ byte) & 0xff] as number) ^ (c >>> 8);
+    return (c ^ 0xffffffff) >>> 0;
+  };
+  const chunk = (type: string, data: Buffer) => {
+    const body = Buffer.concat([Buffer.from(type, "latin1"), data]);
+    const out = Buffer.alloc(body.length + 8);
+    out.writeUInt32BE(data.length, 0);
+    body.copy(out, 4);
+    out.writeUInt32BE(crc(body), body.length + 4);
+    return out;
+  };
+  const header = Buffer.alloc(13);
+  header.writeUInt32BE(width, 0);
+  header.writeUInt32BE(height, 4);
+  header.set([8, 2, 0, 0, 0], 8);
+  const row = Buffer.concat([Buffer.from([0]), Buffer.alloc(width * 3, 0xc8)]);
+  const pixels = Buffer.concat(Array.from({ length: height }, () => row));
+  const png = Buffer.concat([
+    Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+    chunk("IHDR", header),
+    chunk("IDAT", deflateSync(pixels)),
+    chunk("IEND", Buffer.alloc(0)),
+  ]);
+  return `data:image/png;base64,${png.toString("base64")}`;
 }
 
 const ONE_PIXEL =
@@ -372,6 +407,60 @@ describe("default templates", () => {
         satoriRenderer.render(
           ctxAt(repo),
           { template: "feature-card", fields: {}, width: 1080, height: 1080, backdrop },
+          {},
+        ),
+      ).rejects.toThrow(/PNG data URL/);
+    }
+  });
+
+  it("shows a feature's screenshot in a phone or a window in every layout, at every shape", async () => {
+    const meta = await templateMeta(repo, "feature-card");
+    expect(meta.fields).toContain("screenshot");
+    // A portrait screenshot in every layout, a landscape one in the default layout; bold and
+    // quiet in turn.
+    const cases = [
+      ...(meta.variants ?? []).map((variant, index) => ({
+        screenshot: solidPng(39, 84),
+        variant,
+        emphasis: index % 2 === 0 ? "bold" : "quiet",
+      })),
+      { screenshot: solidPng(128, 80), variant: "panel", emphasis: "quiet" },
+    ];
+    for (const { screenshot, variant, emphasis } of cases) {
+      for (const [width, height] of [
+        [1200, 627],
+        [1080, 1080],
+        [1080, 1350],
+      ] as const) {
+        const job = {
+          template: "feature-card",
+          fields: { ...FIELDS["feature-card"], variant, emphasis },
+          width,
+          height,
+        };
+        const plain = await satoriRenderer.render(ctxAt(repo), job, {});
+        const shown = await satoriRenderer.render(ctxAt(repo), { ...job, screenshot }, {});
+        const name = `${variant} ${emphasis} ${width}x${height}`;
+        expect(shown.files[0]?.bytes, name).not.toEqual(plain.files[0]?.bytes);
+        expect(pngSize(shown.files[0]?.bytes as Uint8Array), name).toEqual({ width, height });
+        expect(
+          shown.regions?.map((region) => region.field),
+          name,
+        ).toEqual(["title", "summary"]);
+      }
+    }
+  }, 120_000);
+
+  it("refuses a screenshot that is not a PNG data URL", async () => {
+    for (const screenshot of [
+      "https://pebble.example.com/shot.png",
+      "images/screenshot-1.png",
+      "data:image/svg+xml;base64,PHN2Zy8+",
+    ]) {
+      await expect(
+        satoriRenderer.render(
+          ctxAt(repo),
+          { template: "feature-card", fields: {}, width: 1080, height: 1080, screenshot },
           {},
         ),
       ).rejects.toThrow(/PNG data URL/);

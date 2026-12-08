@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
+import { Buffer } from "node:buffer";
 import { BrandConfig, defineRendererPlugin, type RenderJob } from "@justshipped/sdk";
 import { z } from "zod";
 import { fonts } from "./assets";
 import { resolveBrand } from "./brand";
+import { aspectOf } from "./image-size";
 import { type FieldRegion, renderPng } from "./render";
 import { parseSpec, specPictures, specTemplate } from "./spec";
 import { starterSpecs } from "./starters";
@@ -28,6 +30,13 @@ const SatoriSettings = z.object({
 export type SatoriSettings = z.infer<typeof SatoriSettings>;
 
 const MAX_SIDE = 8192;
+const PNG_DATA_URL = /^data:image\/png;base64,[A-Za-z0-9+/]+=*$/;
+
+/** A screenshot's width over its height, read from its PNG header. */
+function screenshotAspect(url: string): number | undefined {
+  const head = Buffer.from(url.slice(url.indexOf(",") + 1, url.indexOf(",") + 1 + 64), "base64");
+  return aspectOf(new Uint8Array(head), "image/png");
+}
 
 function checkSize(job: RenderJob): void {
   for (const side of [job.width, job.height]) {
@@ -59,6 +68,9 @@ export const satoriRenderer = defineRendererPlugin({
     ) {
       throw new Error("A picture behind the words must be a PNG data URL");
     }
+    if (job.screenshot !== undefined && !PNG_DATA_URL.test(job.screenshot)) {
+      throw new Error("A screenshot must be a PNG data URL");
+    }
     // An unsaved spec the studio previews is checked as a file's would be, and drawn instead.
     const template =
       job.spec === undefined
@@ -74,6 +86,9 @@ export const satoriRenderer = defineRendererPlugin({
       width: job.width,
       height: job.height,
       ...(job.backdrop === undefined ? {} : { backdrop: job.backdrop }),
+      ...(job.screenshot === undefined
+        ? {}
+        : { screenshot: job.screenshot, screenshotAspect: screenshotAspect(job.screenshot) }),
     });
     const regions: FieldRegion[] = [];
     const missing: string[] = [];
