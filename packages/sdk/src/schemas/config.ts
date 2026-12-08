@@ -242,6 +242,10 @@ export const RulesConfig = z.object({
     .optional(),
 });
 
+/** A site a launch is posted on by hand: the launch copy is written for each one listed. */
+export const LaunchChannel = z.enum(["product-hunt", "hacker-news", "reddit"]);
+export type LaunchChannel = z.infer<typeof LaunchChannel>;
+
 export const OutputsConfig = z.object({
   bundle_dir: z.string().default("releases"),
   /**
@@ -292,6 +296,24 @@ export const OutputsConfig = z.object({
    */
   chat: z.prefault(
     z.object({ slack: z.boolean().default(false), discord: z.boolean().default(false) }),
+    {},
+  ),
+  /**
+   * Launch copy for Product Hunt (tagline, description, maker's first comment), Hacker News (a
+   * "Show HN" title and first comment) and Reddit (title and body), written when an item reaches
+   * `min_importance`. Copy only: no target posts it. Off by default.
+   */
+  launch: z.prefault(
+    z.object({
+      channels: z
+        .array(LaunchChannel)
+        .refine(
+          (channels) => new Set(channels).size === channels.length,
+          "must not list a channel twice",
+        )
+        .default([]),
+      min_importance: Importance.default(4),
+    }),
     {},
   ),
   /**

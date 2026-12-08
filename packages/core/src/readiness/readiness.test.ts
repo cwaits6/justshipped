@@ -173,6 +173,42 @@ describe("readinessFindings", () => {
     ]);
   });
 
+  it("measures each launch part that has a limit, and not a first comment", () => {
+    const bundle = bundleWith({
+      outputs: {
+        changelog: { path: "changelog.md" },
+        social: [],
+        launch: {
+          productHunt: {
+            tagline: { path: "launch/product-hunt/tagline.txt" },
+            firstComment: { path: "launch/product-hunt/first-comment.md" },
+          },
+          hackerNews: {
+            title: { path: "launch/hacker-news/title.txt" },
+            firstComment: { path: "launch/hacker-news/first-comment.txt" },
+          },
+          reddit: { title: { path: "launch/reddit/title.txt" } },
+        },
+      },
+    });
+    const files = {
+      // 60 emoji and a trailing newline: exactly at the tagline's limit.
+      "launch/product-hunt/tagline.txt": `${"👍".repeat(60)}\n`,
+      "launch/product-hunt/first-comment.md": "a".repeat(50000),
+      "launch/hacker-news/title.txt": `Show HN: ${"a".repeat(72)}`,
+      "launch/hacker-news/first-comment.txt": "a".repeat(50000),
+      "launch/reddit/title.txt": "a".repeat(300),
+    };
+    expect(findings(bundle, { files })).toEqual([
+      {
+        id: "launch-over-limit",
+        severity: "error",
+        message: "The Show HN title is 81 characters; Hacker News allows 80.",
+        where: "launch/hacker-news/title.txt",
+      },
+    ]);
+  });
+
   it("warns about docs only when no file under docs/ changed", () => {
     const docs = config({ release: { docs_paths: ["app/settings/**"] } });
     expect(findings(bundleWith(), { config: docs })).toMatchObject([

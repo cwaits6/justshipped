@@ -82,6 +82,41 @@ describe("regenerate", () => {
     expect((await regenerate({ target: "chat:discord" })).status).toBe(404);
   });
 
+  it("rewrites one part of the launch copy, and only that part", async () => {
+    const model = fakeModel((req) =>
+      req.schema
+        ? { object: { items: [] } }
+        : { text: "Pebble, a habit tracker that reminds you before a streak breaks." },
+    );
+    studio = await withModel(model);
+    const bundle = pebbleBundle();
+    bundle.outputs.launch = {
+      hackerNews: {
+        title: { path: "launch/hacker-news/title.txt" },
+        firstComment: { path: "launch/hacker-news/first-comment.txt" },
+      },
+    };
+    await writeBundle(studio.dir, bundle, {
+      ...FILES,
+      "launch/hacker-news/title.txt": "Show HN: Pebble 1.1.0",
+      "launch/hacker-news/first-comment.txt": "Pebble 1.1.0 is out.\n",
+    });
+    expect((await regenerate({ target: "launch:hacker-news:title" })).status).toBe(204);
+    expect(await readFile(join(studio.dir, "launch/hacker-news/title.txt"), "utf8")).toBe(
+      "Show HN: Pebble, a habit tracker that reminds you before a streak breaks",
+    );
+    expect(await readFile(join(studio.dir, "launch/hacker-news/first-comment.txt"), "utf8")).toBe(
+      "Pebble 1.1.0 is out.\n",
+    );
+    const outputs = model.calls.filter((call) => !call.schema);
+    expect(outputs).toHaveLength(1);
+    expect(outputs[0]?.prompt).toMatch(/^Output: launch title for hacker-news/);
+    // Not in this bundle, or not a part: nothing to rewrite.
+    expect((await regenerate({ target: "launch:reddit:title" })).status).toBe(404);
+    expect((await regenerate({ target: "launch:hacker-news:body" })).status).toBe(400);
+    expect((await regenerate({ target: "launch:hacker-news:title:x" })).status).toBe(400);
+  });
+
   it("turns a preset into its sentence", async () => {
     const model = fakeModel((req) =>
       req.schema ? { object: { items: [] } } : { text: "## Pebble 1.1.0\n\nShort.\n" },

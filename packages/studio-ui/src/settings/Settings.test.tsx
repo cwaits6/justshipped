@@ -310,6 +310,25 @@ test("Slack and Discord copy are off by default and saved under outputs.chat", a
   });
 });
 
+test("launch copy is off by default and saved under outputs.launch.channels", async () => {
+  const user = await open();
+  const make = within(screen.getByRole("region", { name: "What to make" }));
+  const names = ["Product Hunt launch", "Show HN post", "Reddit post"];
+  for (const name of names) {
+    expect(make.getByRole<HTMLInputElement>("checkbox", { name }).checked).toBe(false);
+  }
+  expect(
+    make.getAllByText("Launch copy to paste, for big releases. Never posted for you."),
+  ).toHaveLength(3);
+  await user.click(make.getByRole("checkbox", { name: "Show HN post" }));
+  await user.click(make.getByRole("checkbox", { name: "Reddit post" }));
+  await user.click(save());
+  await waitFor(() => expect(api.patchConfig).toHaveBeenCalledTimes(1));
+  expect(vi.mocked(api.patchConfig).mock.calls[0]?.[0]).toEqual({
+    outputs: { launch: { channels: ["hacker-news", "reddit"] } },
+  });
+});
+
 test("a channel of your own from the config stays listed and can be turned off", async () => {
   const own = config();
   own.outputs.social.channels = ["x", "pebble-forum"];

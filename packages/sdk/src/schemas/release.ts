@@ -203,6 +203,25 @@ export const ReleaseOutputs = z.object({
   /** Announcement copy to paste into Slack and Discord (`outputs.chat`). No target sends it. */
   chat: z.object({ slack: OutputFile.optional(), discord: OutputFile.optional() }).optional(),
   /**
+   * Launch copy to paste into Product Hunt, Hacker News and Reddit (`outputs.launch`), one file
+   * per part. No target sends it, and it is kept out of `social` so no scheduler drafts it.
+   */
+  launch: z
+    .object({
+      productHunt: z
+        .object({
+          tagline: OutputFile.optional(),
+          description: OutputFile.optional(),
+          firstComment: OutputFile.optional(),
+        })
+        .optional(),
+      hackerNews: z
+        .object({ title: OutputFile.optional(), firstComment: OutputFile.optional() })
+        .optional(),
+      reddit: z.object({ title: OutputFile.optional(), body: OutputFile.optional() }).optional(),
+    })
+    .optional(),
+  /**
    * The clips (`outputs.video`), first language only: the MP4 and the sidecar that makes it
    * again. The MP4 is absent when no video plugin could make it, and on the bundle branch.
    */

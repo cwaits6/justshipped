@@ -61,6 +61,7 @@ describe("justshipped check", () => {
       "destination-settings",
       "store-over-limit",
       "social-over-limit",
+      "launch-over-limit",
       "docs-may-need-update",
       "prerelease-announced",
     ]);
@@ -82,6 +83,11 @@ describe("justshipped check", () => {
     );
     expect(byId("store-over-limit")).toMatchObject({ where: "store/play.txt", severity: "error" });
     expect(byId("social-over-limit")?.message).toContain("X allows 280");
+    expect(byId("launch-over-limit")).toMatchObject({
+      severity: "error",
+      where: "launch/product-hunt/tagline.txt",
+    });
+    expect(byId("launch-over-limit")?.message).toContain("Product Hunt allows 60");
     expect(byId("docs-may-need-update")?.message).toContain("“Reminder settings”");
     expect(await snapshot(root)).toEqual(before);
   });
@@ -127,7 +133,7 @@ describe("justshipped check", () => {
     const strict = await cli(["--strict"], fixture.env);
     expect(strict.code).toBe(ExitCode.NotReady);
     expect(strict.code).toBe(7);
-    expect(strict.stdout).toContain("4 errors, 4 warnings.");
+    expect(strict.stdout).toContain("5 errors, 4 warnings.");
     expect(strict.stdout).toContain("✗ destination-credentials:");
     expect(strict.stdout).toContain("    Fix: store/play.txt");
   });
