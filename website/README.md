@@ -16,8 +16,9 @@ Two parts:
 | `index.html` | The landing page |
 | `assets/css/site.css` | Tokens, base styles and the page's sections |
 | `assets/js/site.js`, `assets/js/motion-gate.js` | Copy buttons, the hero and ledger motion, tabs, and the "Try the rules" demo. The page reads fine without them |
-| `assets/fonts/` | JetBrains Mono and Inter (SIL OFL), self-hosted: the site loads nothing from another host |
-| `assets/img/pebble/` | The example bundle's images, converted to WebP from `examples/pebble/releases/2.0.0/images/` |
+| `assets/fonts/` | JetBrains Mono and Inter (SIL OFL), self-hosted: the site loads nothing from another host. Fraunces (SIL OFL, subset to Latin from `examples/pebble/fonts/`) is Pebble's heading face, used only inside the example pieces |
+| `assets/img/pebble/` | Pebble's example output: `feature-card-*.webp` converted from `examples/pebble/releases/2.0.0/images/`, `screen-*.webp` from `examples/pebble/screenshots/`, and its mark and wordmark from `examples/pebble/brand/` |
+| `assets/img/studio.webp` | The studio on the Pebble example, scaled from `docs/images/studio.webp` (made by `scripts/studio-screenshot.ts`) |
 | `assets/img/og.png` | The link preview, rendered from `og/card.html` by `og/render.mjs` (not deployed) |
 
 The "Try the rules" demo repeats the default classification rules of `packages/core/src/classify/rules.ts` in `assets/js/site.js`. Change both together.
