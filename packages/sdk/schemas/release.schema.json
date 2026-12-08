@@ -310,6 +310,27 @@
           },
           "folded": {
             "type": "boolean"
+          },
+          "diff": {
+            "type": "object",
+            "properties": {
+              "sent": {
+                "type": "boolean"
+              },
+              "bytes": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "cut": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "sent",
+              "bytes",
+              "cut"
+            ]
           }
         },
         "required": [
@@ -359,6 +380,14 @@
               "type": "string"
             }
           },
+          "areas": {
+            "minItems": 1,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^[a-z0-9][a-z0-9_-]{0,39}$"
+            }
+          },
           "screenshot": {
             "type": "object",
             "properties": {
@@ -371,6 +400,36 @@
             },
             "required": [
               "route"
+            ]
+          },
+          "demo": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "flow": {
+                    "type": "string",
+                    "pattern": "^[a-z0-9][a-z0-9-]{0,39}$"
+                  }
+                },
+                "required": [
+                  "flow"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "changeId": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "required": [
+                  "changeId"
+                ],
+                "additionalProperties": false
+              }
             ]
           },
           "usage": {
@@ -686,6 +745,49 @@
             ]
           }
         },
+        "demos": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "path": {
+                "type": "string"
+              },
+              "itemId": {
+                "type": "string"
+              },
+              "durationMs": {
+                "type": "integer",
+                "exclusiveMinimum": 0,
+                "maximum": 9007199254740991
+              },
+              "focus": {
+                "type": "object",
+                "properties": {
+                  "x": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 1
+                  },
+                  "y": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 1
+                  }
+                },
+                "required": [
+                  "x",
+                  "y"
+                ]
+              }
+            },
+            "required": [
+              "path",
+              "itemId",
+              "durationMs"
+            ]
+          }
+        },
         "versions": {
           "type": "object",
           "properties": {
@@ -718,6 +820,48 @@
               ]
             }
           }
+        },
+        "docs": {
+          "type": "object",
+          "properties": {
+            "pages": {
+              "minItems": 1,
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "path": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "file": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "itemIds": {
+                    "minItems": 1,
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "base": {
+                    "type": "string",
+                    "pattern": "^[0-9a-f]{64}$"
+                  }
+                },
+                "required": [
+                  "path",
+                  "file",
+                  "itemIds",
+                  "base"
+                ]
+              }
+            }
+          },
+          "required": [
+            "pages"
+          ]
         }
       },
       "required": [
@@ -994,6 +1138,49 @@
                   ]
                 }
               },
+              "demos": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "path": {
+                      "type": "string"
+                    },
+                    "itemId": {
+                      "type": "string"
+                    },
+                    "durationMs": {
+                      "type": "integer",
+                      "exclusiveMinimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    "focus": {
+                      "type": "object",
+                      "properties": {
+                        "x": {
+                          "type": "number",
+                          "minimum": 0,
+                          "maximum": 1
+                        },
+                        "y": {
+                          "type": "number",
+                          "minimum": 0,
+                          "maximum": 1
+                        }
+                      },
+                      "required": [
+                        "x",
+                        "y"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "path",
+                    "itemId",
+                    "durationMs"
+                  ]
+                }
+              },
               "versions": {
                 "type": "object",
                 "properties": {
@@ -1026,6 +1213,48 @@
                     ]
                   }
                 }
+              },
+              "docs": {
+                "type": "object",
+                "properties": {
+                  "pages": {
+                    "minItems": 1,
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "path": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "file": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "itemIds": {
+                          "minItems": 1,
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        },
+                        "base": {
+                          "type": "string",
+                          "pattern": "^[0-9a-f]{64}$"
+                        }
+                      },
+                      "required": [
+                        "path",
+                        "file",
+                        "itemIds",
+                        "base"
+                      ]
+                    }
+                  }
+                },
+                "required": [
+                  "pages"
+                ]
               }
             },
             "required": [
@@ -1126,6 +1355,22 @@
             "required": [
               "kind",
               "changeId"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "const": "drop-demo"
+              },
+              "itemId": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind",
+              "itemId"
             ]
           }
         ]

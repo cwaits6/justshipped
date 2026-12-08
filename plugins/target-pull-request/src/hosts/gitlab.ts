@@ -5,6 +5,7 @@ import { withTrailer } from "./ownership";
 import {
   base64,
   type Client,
+  fromBase64,
   type HostAdapter,
   type OpenPull,
   type PullRef,
@@ -14,6 +15,7 @@ import {
 
 const Project = z.object({ default_branch: z.string().min(1) });
 const File = z.object({ content_sha256: z.string() });
+const FileContent = z.object({ encoding: z.literal("base64"), content: z.string() });
 const MergeRequest = z.object({
   iid: z.number().int().positive(),
   web_url: z.url(),
@@ -62,6 +64,15 @@ export function gitlabAdapter(client: Client, repo: string): HostAdapter {
         `${root}/repository/branches/${encodeURIComponent(branch)}`,
       );
       return found === undefined ? undefined : Branch.parse(found).commit.id;
+    },
+
+    async readFile(path, branch) {
+      const found = await requestOptional(
+        client,
+        "GET",
+        `${root}/repository/files/${encodeURIComponent(path)}?ref=${encodeURIComponent(branch)}`,
+      );
+      return found === undefined ? undefined : fromBase64(FileContent.parse(found).content);
     },
 
     async commit(branch, base, existing, files, message) {

@@ -4,6 +4,7 @@ import { Config } from "./config";
 import { ExecRequest, ExecResponse } from "./exec";
 import { Classification, ReleaseBundle } from "./release";
 import { WebhookPayload } from "./webhook";
+import { WhatsNew } from "./whats-new";
 
 describe("Config", () => {
   it("accepts an empty config and fills defaults (zero-config)", () => {
@@ -131,5 +132,47 @@ describe("WebhookPayload", () => {
   it("rejects another event or a missing idempotency key", () => {
     expect(WebhookPayload.safeParse({ ...payload, event: "preview" }).success).toBe(false);
     expect(WebhookPayload.safeParse({ ...payload, idempotencyKey: "" }).success).toBe(false);
+  });
+});
+
+describe("app.areas", () => {
+  it("maps short ids to globs and labels, and rejects any other id", () => {
+    const config = Config.parse({
+      app: { areas: { streaks: { name: "Streaks", paths: ["app/streaks/**"] }, billing: {} } },
+    });
+    expect(config.app.areas).toEqual({
+      streaks: { name: "Streaks", paths: ["app/streaks/**"], labels: [] },
+      billing: { paths: [], labels: [] },
+    });
+    expect(Config.parse({}).app.areas).toEqual({});
+    for (const id of ["Streaks", "a b", "_x", "-x", "x".repeat(41)]) {
+      expect(Config.safeParse({ app: { areas: { [id]: {} } } }).success, id).toBe(false);
+    }
+  });
+});
+
+describe("WhatsNew", () => {
+  const entry = { version: "2.0.0", date: "2026-05-04", title: "Pebble 2.0.0" };
+
+  it("reads a version 1 file, from before items had areas", () => {
+    const old = {
+      schemaVersion: 1,
+      entries: [{ ...entry, items: [{ title: "Streak levels", summary: "", kind: "new" }] }],
+    };
+    expect(WhatsNew.parse(old)).toEqual(old);
+  });
+
+  it("carries areas per item in version 2", () => {
+    const file = {
+      schemaVersion: 2,
+      entries: [
+        {
+          ...entry,
+          items: [{ title: "Streak levels", summary: "", kind: "new", areas: ["streaks"] }],
+        },
+      ],
+    };
+    expect(WhatsNew.parse(file)).toEqual(file);
+    expect(WhatsNew.safeParse({ ...file, schemaVersion: 3 }).success).toBe(false);
   });
 });

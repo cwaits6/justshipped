@@ -275,4 +275,36 @@ describe("parseRegenerateChecklist", () => {
   it("ignores ticked boxes outside the checklist section", () => {
     expect(parseRegenerateChecklist("- [x] Regenerate `changelog.md`")).toEqual([]);
   });
+
+  it("shows the same findings as justshipped check, untrusted titles kept as text", () => {
+    expect(renderPreviewComment(bundle, options)).not.toContain("Is it ready?");
+    const ready = renderPreviewComment(bundle, { ...options, findings: [] });
+    expect(ready).toContain("### Is it ready?\n\nNothing is missing from this launch.");
+    const listed = renderPreviewComment(bundle, {
+      ...options,
+      findings: [
+        {
+          id: "top-item-no-screenshot",
+          severity: "warning",
+          message: "The top item, “[Streaks](https://evil.example) @team”, has no screenshot.",
+          where: 'A "screenshot: /path" line in the body of the item\'s pull request',
+        },
+        {
+          id: "destination-credentials",
+          severity: "error",
+          message: "typefully cannot share this release: TYPEFULLY_API_KEY is not set.",
+          where: "The environment (CI secrets) for targets[0] in the config",
+        },
+      ],
+    });
+    expect(listed).toContain(
+      "1 error and 1 warning. Fix the errors before the release ships: `justshipped check --strict` fails on them.",
+    );
+    expect(listed).toContain("- Warning `top-item-no-screenshot`: The top item, “\\[Streaks\\]");
+    expect(listed).not.toContain("](https://evil.example)");
+    expect(listed).not.toContain("@team");
+    expect(listed).toContain("- **Error** `destination-credentials`: typefully cannot share");
+    // It comes first, before the changelog.
+    expect(listed.indexOf("Is it ready?")).toBeLessThan(listed.indexOf("### Changelog"));
+  });
 });

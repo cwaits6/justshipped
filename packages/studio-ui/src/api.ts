@@ -170,6 +170,11 @@ export async function regenerate(version: string, body: RegenerateRequest): Prom
   await request(bundlePath(version, "/regenerate"), send("POST", body));
 }
 
+/** Drops an item's recorded demo from the clips; it stays dropped when the release is made again. */
+export async function dropDemo(version: string, itemId: string): Promise<void> {
+  await request(bundlePath(version, `/demos/${segment(itemId)}/drop`), send("POST", {}));
+}
+
 /** Draws the images again from their details: every one, or only those named. */
 export async function render(version: string, images?: string[]): Promise<void> {
   await request(
@@ -309,6 +314,22 @@ export interface Reviews {
 
 export function getReviews(version: string): Promise<Reviews> {
   return json(bundlePath(version, "/reviews"));
+}
+
+/** One thing missing from the launch, as `justshipped check` and the preview comment list it. */
+export interface Finding {
+  /** Fixed: `top-item-no-screenshot`, `destination-credentials`, ... */
+  id: string;
+  severity: "error" | "warning";
+  /** One sentence. It may quote an item's title: render it as text only. */
+  message: string;
+  /** Where to fix it. */
+  where: string;
+}
+
+/** "Is it ready?": what is missing from this release's launch. Reads only. */
+export function getReadiness(version: string): Promise<{ findings: Finding[] }> {
+  return json(bundlePath(version, "/check"));
 }
 
 /** Approves a piece, asks for changes, or sets it back to not reviewed. */

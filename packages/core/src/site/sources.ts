@@ -109,12 +109,14 @@ export async function publicText(
   const view = inLanguage(bundle, tag);
   if (view === undefined) return undefined;
   const items: PageItem[] = shownItems(bundle, config).flatMap((item) => {
+    // The pages do not show areas; `whats-new.json` carries them for the widget.
+    const areas = item.areas === undefined ? {} : { areas: item.areas };
     if (view.words === undefined)
-      return [{ title: item.title, summary: item.summary, kind: item.kind }];
+      return [{ title: item.title, summary: item.summary, kind: item.kind, ...areas }];
     const words = view.words.get(item.id);
     return words === undefined
       ? []
-      : [{ title: words.title, summary: words.summary, kind: item.kind }];
+      : [{ title: words.title, summary: words.summary, kind: item.kind, ...areas }];
   });
   const notes = await notesOf(dir, view.outputs.changelog.path, bundle, config, tag, warn);
   return { outputs: view.outputs, items, notes };

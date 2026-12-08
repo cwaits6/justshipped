@@ -729,6 +729,55 @@ textarea {
   right: 12px;
 }
 
+/* "Is it ready?": what is missing from the launch. */
+.readiness {
+  margin: var(--s-6) 0 0;
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  padding: var(--s-3) var(--s-4);
+}
+
+.readiness h2 {
+  font-size: var(--fs-md);
+  margin: 0 0 var(--s-2);
+}
+
+.readiness .sub {
+  font-size: var(--fs-sm);
+  color: var(--muted);
+  margin: 0 0 var(--s-2);
+}
+
+.readiness ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: var(--s-2);
+}
+
+.finding {
+  display: flex;
+  gap: 7px;
+  align-items: flex-start;
+  font-size: var(--fs-sm);
+  color: var(--look-text);
+}
+
+.finding.error {
+  color: var(--error);
+}
+
+.finding .icon {
+  margin-top: 2px;
+  flex: none;
+}
+
+.finding .where {
+  color: var(--muted);
+}
+
 .whats {
   margin: var(--s-6) 0 26px;
   display: flex;
@@ -2551,6 +2600,35 @@ a.quiet:focus-visible {
 
 .pv-video-none p {
   margin: 0;
+}
+
+/* Recorded demos the clips show: each recording, small, with the item it shows. */
+.pv-demos {
+  list-style: none;
+  margin: var(--s-2) 0 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-2);
+}
+
+.pv-demos li {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-width: 160px;
+  font-size: var(--fs-sm);
+  color: var(--pv-text);
+}
+
+.pv-demo {
+  display: block;
+  width: 100%;
+  aspect-ratio: 9 / 16;
+  max-height: 200px;
+  border: 1px solid var(--pv-line);
+  border-radius: var(--r-sm);
+  background: var(--pv-bg);
 }
 
 /* ---------- Image templates ---------- */

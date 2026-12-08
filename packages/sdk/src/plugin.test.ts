@@ -4,9 +4,31 @@ import { z } from "zod";
 import {
   defineSourcePlugin,
   defineTargetPlugin,
+  defineVoicePlugin,
   PartlyPublishedError,
   partlyPublished,
 } from "./plugin";
+
+describe("defineVoicePlugin", () => {
+  it("types the settings and answers audio", async () => {
+    const voice = defineVoicePlugin({
+      id: "pebble-voice",
+      kind: "voice",
+      version: "0.0.0",
+      settings: z.object({ api_key_env: z.string() }),
+      async speak(_ctx, req, settings) {
+        expectTypeOf(settings).toEqualTypeOf<{ api_key_env: string }>();
+        return {
+          audio: new TextEncoder().encode(req.text),
+          mime: "audio/mpeg",
+          durationMs: 1000,
+          model: "pebble-tts",
+        };
+      },
+    });
+    expect(voice.kind).toBe("voice");
+  });
+});
 
 describe("define*Plugin", () => {
   it("types callback settings from the schema", async () => {

@@ -9,6 +9,8 @@ export interface PageItem {
   title: string;
   summary: string;
   kind: "new" | "improved" | "fixed";
+  /** The `app.areas` ids it touches, for `whats-new.json` only: no page shows them. */
+  areas?: string[] | undefined;
 }
 
 /** One release as a page in one language. */

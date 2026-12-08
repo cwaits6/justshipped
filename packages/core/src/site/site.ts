@@ -15,7 +15,7 @@ import { isInternalPath } from "../bundle/internal";
 import { safeJoin } from "../bundle/paths";
 import { loadConfig } from "../config";
 import { FEED_LENGTH } from "../generate/feed";
-import { renderAtom, renderWhatsNewJson } from "../outputs/feed";
+import { renderAtom, renderWhatsNewJson, whatsNewItem } from "../outputs/feed";
 import { oneLine } from "../outputs/text";
 import {
   CHANGELOG_FILE,
@@ -413,7 +413,7 @@ function entryOf(release: PageRelease, lang: PageLanguage, url: string | undefin
     version: release.version,
     date: release.date,
     title: oneLine(`${release.app} ${release.version}`),
-    items: release.items.map(({ title, summary, kind }) => ({ title, summary, kind })),
+    items: release.items.map(whatsNewItem),
     ...(url === undefined
       ? {}
       : { url: `${url}${lang.prefix}releases/${encodeURIComponent(release.folder)}/` }),

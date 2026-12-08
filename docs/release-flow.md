@@ -10,6 +10,8 @@ Just Shipped fits around the release tool you already use. It never creates a ta
 
 With `review.require_approval: true` (see [`review`](config.md#review)), ship sends approved pieces only. If a target is skipped because its piece is not approved, ship keeps the bundle branch (making it if there was none), records there what it did send, and says which pieces wait. Approve them in the studio, **Push to release**, and run ship again by hand (`workflow_dispatch`): what was already sent is updated, not made again. Ship runs in CI, so it sees the approvals only when `review.share_on_branch` is on: approvals are kept on the computer they were made on by default.
 
+The preview comment opens with [Is it ready?](#is-it-ready): what is still missing from the launch.
+
 Both commands read the GitHub event and do nothing, with exit 0, on an event that is not theirs, so one workflow can call them on every event.
 
 ```yaml
@@ -21,6 +23,32 @@ Both commands read the GitHub event and do nothing, with exit 0, on an event tha
 ```
 
 AI in CI needs a provider key secret. Without one, and with no `model.provider` in the config, the run is rules-only; a provider named in the config whose key is missing fails with exit 5. Add `--no-ai` to `args` for a rules-only run. [GitHub Action](action.md) has the inputs and permissions.
+
+## Is it ready?
+
+`justshipped check [bundle]` tells you what is missing from a release's launch before it ships, so nothing goes out half-ready. It is a check, not a writer: it never changes the bundle and never fixes anything for you. It uses rules only, with no model call, so it costs nothing to run in CI. The same list opens the preview comment and sits at the top of the [studio](studio.md)'s launch kit.
+
+```sh
+justshipped check                  # the newest bundle
+justshipped check 2.1.0 --json     # one JSON object: { bundle, ready, findings }
+justshipped check --strict         # exit 7 when any finding is an error
+```
+
+Each finding has a fixed id (scripts can match on it), a plain sentence and where to fix it:
+
+| Id | Kind | When |
+| --- | --- | --- |
+| `top-item-no-screenshot` | warning | `outputs.screenshots` is on and the most important item has no screenshot. Add a `screenshot: /path` line to its pull request. |
+| `top-item-no-image` | warning | Screenshots are off, images are on, and no image features the most important item. |
+| `unchecked-claims` | warning | A file holds a sentence the [claim check](outputs.md#sentences-to-check) flagged, still in the text, and nobody has approved that piece since. |
+| `destination-credentials` | error | A target in the config names a variable (`*_env`, its default included) that is not set. Only the name is shown. |
+| `destination-settings` | error | A target's settings are not valid, as `doctor` would report them. |
+| `store-over-limit` | error | App Store or Google Play text, in any language, is over the store's limit (4,000 and 500 characters). |
+| `social-over-limit` | error | A social post, in any language, is over its channel's limit. |
+| `docs-may-need-update` | warning | A listed item touches a path in [`release.docs_paths`](config.md#release) and no file under `docs/` changed in the release. |
+| `prerelease-announced` | warning | The release is a pre-release and still has social posts or store text that would be shared. |
+
+By default `check` only reports and exits 0. With `--strict` it exits 7 when any finding is an error, so CI can stop `ship` until the launch is ready (see [any CI](ci.md#gate-ship-on-the-check)). In CI, run it where the same secrets as `ship` are set, or every target reads as missing its credentials.
 
 ## What counts as a release pull request
 

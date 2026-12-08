@@ -7,10 +7,19 @@ import { tmpdir } from "node:os";
 import { isAbsolute, join, resolve } from "node:path";
 import { defineVideoPlugin } from "@justshipped/sdk";
 import { z } from "zod";
-import { clipMs, ffmpegArgs, frameName, OUTPUT_NAME } from "./args";
+import { clipMs, ffmpegArgs, inputsOf, OUTPUT_NAME } from "./args";
 import { runFfmpeg } from "./run";
 
-export { CROSSFADE_MS, checkRequest, clipMs, fadeMs, ffmpegArgs, frameName } from "./args";
+export {
+  CROSSFADE_MS,
+  captionName,
+  checkRequest,
+  clipMs,
+  demoName,
+  fadeMs,
+  ffmpegArgs,
+  frameName,
+} from "./args";
 export { INSTALL_HINT, runFfmpeg, VideoUnavailableError } from "./run";
 
 /** The most bytes a clip may be read back as. */
@@ -37,7 +46,7 @@ export function ffmpegProgram(path: string | undefined, cwd: string): string {
   return isAbsolute(path) || !/[\\/]/.test(path) ? path : resolve(cwd, path);
 }
 
-/** Makes MP4 clips from PNG frames with ffmpeg: crossfades, slow zoom, no audio. */
+/** Makes MP4 clips from PNG frames and recorded demos with ffmpeg: crossfades, slow zoom, no audio. */
 export const ffmpegVideo = defineVideoPlugin({
   id: "ffmpeg",
   kind: "video",
@@ -47,9 +56,7 @@ export const ffmpegVideo = defineVideoPlugin({
     const args = ffmpegArgs(req);
     const dir = await mkdtemp(join(tmpdir(), "justshipped-video-"));
     try {
-      for (const [index, frame] of req.frames.entries()) {
-        await writeFile(join(dir, frameName(index)), frame.png);
-      }
+      for (const { name, bytes } of inputsOf(req)) await writeFile(join(dir, name), bytes);
       await runFfmpeg({
         program: ffmpegProgram(settings.ffmpeg_path, ctx.cwd),
         args,
