@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import type { ReleaseOutputs } from "@justshipped/sdk";
+import type { Nodes } from "mdast";
 import { fromMarkdown } from "mdast-util-from-markdown";
 import { gfmFromMarkdown } from "mdast-util-gfm";
 import { gfm } from "micromark-extension-gfm";
@@ -215,6 +216,7 @@ const SHOW_HN_PREFIX = /^(?:\s*show\s+hn\s*:\s*)+/i;
  */
 export function finishLaunch(channel: LaunchChannel, part: LaunchPart, text: string): string {
   const spec = LAUNCH_PARTS[channel].find((candidate) => candidate.part === part);
+  if (channel === "hacker-news" && part === "first-comment") return markdownToParagraphs(text);
   if (spec === undefined || !spec.line) return text.trim();
   const line = trimEndDotsAndSpace(oneLine(unquote(oneLine(text))));
   if (channel === "hacker-news" && part === "title") {
@@ -266,8 +268,9 @@ function firstThatFits(candidates: readonly string[], limit: number): string {
 function headline(input: LaunchFallbackInput, limit: number, prefix = ""): string {
   const name = oneLine(`${input.app} ${input.version}`);
   const top = topItems(input.items)[0]?.title;
+  const plainTop = top === undefined ? "" : markdownToPlain(top);
   const room = limit - graphemeLength(prefix);
-  const candidates = [...(top === undefined ? [] : [`${name}: ${top}`]), name];
+  const candidates = [...(plainTop === "" ? [] : [`${name}: ${plainTop}`]), name];
   return `${prefix}${firstThatFits(candidates, room)}`;
 }
 
@@ -275,6 +278,36 @@ function headline(input: LaunchFallbackInput, limit: number, prefix = ""): strin
 function markdownToPlain(text: string): string {
   const tree = fromMarkdown(text, { extensions: [gfm()], mdastExtensions: [gfmFromMarkdown()] });
   return oneLine(tree.children.map(plainText).join(" "));
+}
+
+/**
+ * Markdown as plain text paragraphs separated by blank lines, as Hacker News shows a comment:
+ * emphasis, code and heading marks dropped, each list item its own paragraph, and a link's
+ * address kept after its text so it is not lost.
+ */
+function markdownToParagraphs(text: string): string {
+  const tree = fromMarkdown(text, { extensions: [gfm()], mdastExtensions: [gfmFromMarkdown()] });
+  return tree.children
+    .flatMap(plainBlocks)
+    .filter((block) => block !== "")
+    .join("\n\n");
+}
+
+function plainBlocks(node: Nodes): string[] {
+  if (node.type === "list" || node.type === "listItem" || node.type === "blockquote") {
+    return (node.children as Nodes[]).flatMap(plainBlocks);
+  }
+  if (node.type === "thematicBreak" || node.type === "definition") return [];
+  return [oneLine(plainWithLinks(node))];
+}
+
+function plainWithLinks(node: Nodes): string {
+  if (node.type === "link") {
+    const label = node.children.map(plainWithLinks).join("");
+    return oneLine(label) === "" || label === node.url ? node.url : `${label} (${node.url})`;
+  }
+  if ("children" in node) return (node.children as Nodes[]).map(plainWithLinks).join("");
+  return plainText(node);
 }
 
 function siteOf(input: LaunchFallbackInput): string {
@@ -297,7 +330,9 @@ function withinToneRules(channel: LaunchChannel, input: LaunchFallbackInput): La
       ? input.genericLine
       : null;
   const items = input.items.filter(
-    (item) => passesToneRules(channel, item.title) && passesToneRules(channel, item.summary),
+    (item) =>
+      passesToneRules(channel, markdownToPlain(item.title)) &&
+      passesToneRules(channel, markdownToPlain(item.summary)),
   );
   return { ...input, items, genericLine };
 }

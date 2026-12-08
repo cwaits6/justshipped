@@ -69,6 +69,14 @@ describe("finishLaunch", () => {
     expect(finishLaunch("product-hunt", "tagline", "  Habits,\nkept.  ")).toBe("Habits, kept");
     expect(finishLaunch("reddit", "body", "\nLine one.\n\n- item\n")).toBe("Line one.\n\n- item");
   });
+
+  it("makes a Hacker News first comment plain text paragraphs", () => {
+    const reply =
+      "**What changed**\n\nStreak reminders now\n*arrive* in the evening.\n\n- One\n- See [the site](https://pebble.example.com)\n";
+    expect(finishLaunch("hacker-news", "first-comment", reply)).toBe(
+      "What changed\n\nStreak reminders now arrive in the evening.\n\nOne\n\nSee the site (https://pebble.example.com)",
+    );
+  });
 });
 
 describe("Hacker News tone rules", () => {
@@ -168,6 +176,31 @@ describe("renderLaunchFallback", () => {
     const text = renderLaunchFallback("hacker-news", "first-comment", marked);
     expect(text).toContain("\n\nEvening reminders: Use remind here.\n\n");
     expect(text).not.toMatch(/[*`[\]]/);
+  });
+
+  it("leaves out of the Hacker News comment an item whose banned word is split by Markdown", () => {
+    const split = {
+      ...input,
+      items: [
+        { title: "Seam**less** sync", summary: "Syncs.", importance: 5 },
+        { title: "Streak reminders", summary: "In the evening.", importance: 4 },
+      ],
+    };
+    const text = renderLaunchFallback("hacker-news", "first-comment", split);
+    expect(text).not.toMatch(/seamless/i);
+    expect(text).toContain("Streak reminders");
+  });
+
+  it("drops Markdown marks from the top item in a title", () => {
+    const marked = {
+      ...input,
+      items: [{ title: "Add **offline mode**", summary: "", importance: 5 }],
+    };
+    expect(renderLaunchFallback("hacker-news", "title", marked)).toBe(
+      "Show HN: Pebble 2.4.0: Add offline mode",
+    );
+    const empty = { ...input, items: [{ title: "<b></b>", summary: "", importance: 5 }] };
+    expect(renderLaunchFallback("reddit", "title", empty)).toBe("Pebble 2.4.0");
   });
 
   it("keeps an item with a technical-looking title in the rules-only Hacker News copy", () => {
