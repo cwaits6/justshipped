@@ -217,6 +217,7 @@ export async function doctorCommand(
           },
     );
   }
+  if (loaded !== undefined) outcomes.push(...demoChecks(loaded.config));
   if (loaded !== undefined) outcomes.push(previewCheck(loaded.config, env.getEnv));
 
   const failed = (blame: Blame) => outcomes.some((o) => o.status === "fail" && o.blame === blame);
@@ -448,4 +449,23 @@ function previewCheck(config: Config, getEnv: GetEnv): Outcome {
     };
   }
   return { id, status: "ok", message: `the URL in ${name} is not app.site` };
+}
+
+/** Recorded demos need the screenshot renderer and clips: say so when either is missing. */
+function demoChecks(config: Config): Outcome[] {
+  const { flows, from_pull_requests: fromPullRequests } = config.outputs.demos;
+  if (flows.length === 0 && !fromPullRequests) return [];
+  const missing = [
+    ...(config.outputs.screenshots === undefined ? ["outputs.screenshots (the browser)"] : []),
+    ...(config.outputs.video.enabled ? [] : ["outputs.video.enabled (the clips)"]),
+  ];
+  return [
+    missing.length === 0
+      ? { id: "demos", status: "ok", message: "recorded demos are set up" }
+      : {
+          id: "demos",
+          status: "warn",
+          message: `recorded demos are set but need ${missing.join(" and ")}, so none will be recorded`,
+        },
+  ];
 }

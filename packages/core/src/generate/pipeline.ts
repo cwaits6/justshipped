@@ -64,6 +64,7 @@ import { writeRelease } from "../write/write";
 import { applyAreas } from "./areas";
 import { paintPlanned, selectImagePlugin } from "./backdrops";
 import { renderChangelog } from "./changelog";
+import { assignDemos, recordDemos } from "./demos";
 import { engagementLessons } from "./engagement";
 import { SourceError } from "./errors";
 import { feedEntries } from "./feed";
@@ -374,7 +375,9 @@ export async function generate(options: GenerateOptions): Promise<GenerateResult
     ...(pastPosts === undefined ? {} : { pastPosts }),
   });
   for (const warning of written.warnings) options.warn(warning);
-  const items = assignScreenshots(written.items, changes);
+  // Each item's screenshot route and recorded demo: from a person (a pull request body or the
+  // config), or a model's pick checked against what a person allowed.
+  const items = assignDemos(assignScreenshots(written.items, changes), changes, config, overrides);
   const generatedAt = options.now().toISOString();
 
   const template = await readChangelogTemplate(cwd, config.outputs.changelog_template);
@@ -549,6 +552,18 @@ export async function generate(options: GenerateOptions): Promise<GenerateResult
     warn: options.warn,
   });
   Object.assign(files, screenshots.files);
+  // Recorded demos: a person's flow recorded on the preview, cut into the clips after the item.
+  const demos = await recordDemos({
+    config,
+    items: items.filter((item) => shownIds.has(item.id)),
+    changes,
+    renderers: options.screenshots ?? [],
+    ctx,
+    dryRun: options.dryRun,
+    quiet: screenshots.unavailable,
+    warn: options.warn,
+  });
+  Object.assign(files, demos.files);
   // Clips: frames drawn like the images, then the screenshots between them, made into short
   // videos by the video plugin. Each clip's sidecar is written even when no clip could be made,
   // so `render` and `ship` make it on a machine that has the tool.
@@ -558,6 +573,7 @@ export async function generate(options: GenerateOptions): Promise<GenerateResult
     app,
     version: range.version,
     screenshots: screenshots.images,
+    demos: demos.demos,
     renderer: options.renderer,
     cwd,
     warn: options.warn,
@@ -597,7 +613,7 @@ export async function generate(options: GenerateOptions): Promise<GenerateResult
             config,
             clips: clips.clips,
             sidecars: clipTexts.files,
-            pending: frames,
+            pending: { ...frames, ...demos.files },
             plugins: options.videos,
             dir,
             ctx,
@@ -624,6 +640,7 @@ export async function generate(options: GenerateOptions): Promise<GenerateResult
     }),
     // Clips are made in the first language only.
     ...(clips.clips.length > 0 ? { video: clips.clips } : {}),
+    ...(demos.demos.length > 0 ? { demos: demos.demos } : {}),
   };
   // Claims: each sentence of the first language's text, as it will be written, checked
   // against the changes it was written from. The rules always; the model when one is left.

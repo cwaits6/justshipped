@@ -16,7 +16,15 @@ import {
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { z } from "zod";
 import { readBundle, writeBundle } from "../bundle";
-import { drawFrames, frameSummary, makeClips, parseClipSidecar, planClips } from "./video";
+import {
+  drawFrames,
+  frameSummary,
+  holdToMinimum,
+  MIN_CLIP_MS,
+  makeClips,
+  parseClipSidecar,
+  planClips,
+} from "./video";
 import { renderBundle } from "./visuals";
 
 const ctx: Ctx = {
@@ -181,6 +189,35 @@ describe("planClips", () => {
     expect(frames?.length).toBe(4);
   });
 
+  it("cuts the first item's recording to what max_seconds leaves", async () => {
+    const config = Config.parse({ outputs: { video: { enabled: true, max_seconds: 15 } } });
+    const demo = { path: "video/demos/b.webm", itemId: "b", durationMs: 8000 };
+    const framesOf = async (over: Partial<Parameters<typeof planClips>[0]>) => {
+      const planned = await planClips(
+        planInput({ config, items: [items[1] as Item], ...over }).input,
+      );
+      return parseClipSidecar(planned.sidecars["video/release-vertical.json"] ?? "")?.frames ?? [];
+    };
+    const cut = await framesOf({ demos: [demo] });
+    expect(totalMs(cut)).toBe(15_000);
+    expect(cut.find((frame) => frame.video === demo.path)?.durationMs).toBe(2500);
+  });
+
+  it("shows a short recording for at least a second, so every crossfade is the full half second", async () => {
+    const demo = { path: "video/demos/a.webm", itemId: "a", durationMs: 500 };
+    const { input } = planInput({
+      items: [item("a", "Dark mode", 3)],
+      screenshots: [],
+      demos: [demo],
+    });
+    const planned = await planClips(input);
+    const frames = parseClipSidecar(planned.sidecars["video/release-vertical.json"] ?? "")?.frames;
+    expect(Math.min(...(frames ?? []).map((frame) => frame.durationMs))).toBeGreaterThanOrEqual(
+      1000,
+    );
+    expect(totalMs(frames ?? [])).toBe(15_000);
+  });
+
   it("only the shapes asked for, and none without items", async () => {
     const config = Config.parse({ outputs: { video: { enabled: true, shapes: ["square"] } } });
     expect((await planClips(planInput({ config }).input)).clips.map((c) => c.shape)).toEqual([
@@ -238,7 +275,9 @@ describe("makeClips", () => {
     expect(Object.keys(made)).toEqual(["video/release-vertical.mp4", "video/release-square.mp4"]);
     const [vertical] = video.requests;
     expect(vertical).toMatchObject({ width: 1080, height: 1920, fps: 30, transition: "crossfade" });
-    expect(vertical?.frames.map((frame) => textOf(frame.png))).toEqual([
+    expect(
+      vertical?.frames.map((frame) => textOf("png" in frame ? frame.png : frame.webm)),
+    ).toEqual([
       "clip-title:Streak reminders",
       "clip-item:Streak reminders",
       "shot",
@@ -321,8 +360,98 @@ describe("makeClips", () => {
       ctx,
       warn: (message) => warnings.push(message),
     });
-    expect(video.requests[0]?.frames.map((frame) => textOf(frame.png))).toEqual(["frame two"]);
+    expect(
+      video.requests[0]?.frames.map((frame) => textOf("png" in frame ? frame.png : frame.webm)),
+    ).toEqual(["frame two"]);
     expect(warnings).toHaveLength(3);
+    await rm(outside, { recursive: true, force: true });
+  });
+
+  it("reads a recorded demo only from video/demos, inside the bundle, and warns once for all clips", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "justshipped-demo-clip-"));
+    const outside = await mkdtemp(join(tmpdir(), "justshipped-outside-"));
+    const WEBM = new Uint8Array([0x1a, 0x45, 0xdf, 0xa3, 7]);
+    await writeFile(join(outside, "secret.webm"), WEBM);
+    await mkdir(join(dir, "video", "demos"), { recursive: true });
+    await mkdir(join(dir, "video", "frames"), { recursive: true });
+    await writeFile(join(dir, "video", "demos", "item-a.webm"), WEBM);
+    await symlink(join(outside, "secret.webm"), join(dir, "video", "demos", "linked.webm"));
+    await writeFile(join(dir, "video", "frames", "square-02.png"), png("caption"));
+    const sidecar = (shape: "square" | "vertical") => ({
+      clip: 1,
+      shape,
+      ...(shape === "square" ? { width: 1080, height: 1080 } : { width: 1080, height: 1920 }),
+      fps: 30,
+      frames: [
+        {
+          image: `video/frames/${shape}-02.png`,
+          durationMs: 3000,
+          motion: "zoom",
+          video: "video/demos/item-a.webm",
+          focus: { x: 0.2, y: 0.9 },
+        },
+        {
+          image: "video/frames/square-02.png",
+          durationMs: 3000,
+          motion: "zoom",
+          video: "video/demos/linked.webm",
+        },
+        {
+          image: "video/frames/square-02.png",
+          durationMs: 3000,
+          motion: "zoom",
+          video: "../outside/secret.webm",
+        },
+        {
+          image: "video/frames/square-02.png",
+          durationMs: 3000,
+          motion: "zoom",
+          video: "video/demos/gone.webm",
+        },
+      ],
+    });
+    const video = fakeVideo();
+    const warnings: string[] = [];
+    await makeClips({
+      config: videoOn,
+      clips: [
+        { path: "video/release-square.mp4", sidecar: "video/release-square.json", shape: "square" },
+        {
+          path: "video/release-vertical.mp4",
+          sidecar: "video/release-vertical.json",
+          shape: "vertical",
+        },
+      ],
+      sidecars: {
+        "video/release-square.json": JSON.stringify(sidecar("square")),
+        "video/release-vertical.json": JSON.stringify(sidecar("vertical")),
+      },
+      plugins: [video.plugin],
+      dir,
+      ctx,
+      warn: (message) => warnings.push(message),
+    });
+    const [square, vertical] = video.requests;
+    expect(square?.frames).toEqual([
+      {
+        kind: "recording",
+        webm: WEBM,
+        durationMs: 3000,
+        focus: { x: 0.2, y: 0.9 },
+        caption: png("caption"),
+      },
+    ]);
+    // The vertical caption frame is not there: the recording goes in without one.
+    expect(vertical?.frames).toEqual([
+      { kind: "recording", webm: WEBM, durationMs: 3000, focus: { x: 0.2, y: 0.9 } },
+    ]);
+    // One warning per missing recording, not one per clip.
+    expect(warnings).toEqual([
+      "The recorded demo video/demos/linked.webm is not in the bundle, so the clips go without it.",
+      "The recorded demo ../outside/secret.webm is not in the bundle, so the clips go without it.",
+      "The recorded demo video/demos/gone.webm is not in the bundle, so the clips go without it.",
+    ]);
+    await rm(dir, { recursive: true, force: true });
     await rm(outside, { recursive: true, force: true });
   });
 
@@ -447,5 +576,35 @@ describe("frameSummary", () => {
   it("keeps a long summary with no sentence end whole, for the frame to size", () => {
     const text = "Pebble remembers every habit you ever tracked ".repeat(6).trim();
     expect(frameSummary(text)).toBe(text);
+  });
+});
+
+describe("holdToMinimum", () => {
+  /** A clip's length with its 500 ms crossfades. */
+  const lengthOf = (frames: { durationMs: number }[]) =>
+    frames.reduce((sum, frame) => sum + frame.durationMs, 0) - 500 * (frames.length - 1);
+
+  it("holds a short clip evenly to exactly the minimum, the remainder on the first frame", () => {
+    const frames = [{ durationMs: 3000 }, { durationMs: 4500 }, { durationMs: 3000 }];
+    holdToMinimum(frames, () => false);
+    expect(lengthOf(frames)).toBe(MIN_CLIP_MS);
+    expect(frames.map((frame) => frame.durationMs)).toEqual([4572, 6857, 4571]);
+  });
+
+  it("never holds a recording past what the video plugin shows", () => {
+    // Many crossfades stretch the hold past the 20 s a recording may run.
+    const frames = [
+      ...Array.from({ length: 11 }, () => ({ durationMs: 0, video: false })),
+      { durationMs: 14_000, video: true },
+    ];
+    holdToMinimum(frames, (frame) => frame.video);
+    expect(frames.at(-1)?.durationMs).toBe(20_000);
+    expect(lengthOf(frames)).toBe(MIN_CLIP_MS);
+  });
+
+  it("leaves a clip already long enough as it is", () => {
+    const frames = [{ durationMs: 9000 }, { durationMs: 9000 }];
+    holdToMinimum(frames, () => false);
+    expect(frames.map((frame) => frame.durationMs)).toEqual([9000, 9000]);
   });
 });

@@ -354,6 +354,22 @@
               "kind",
               "changeId"
             ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "const": "drop-demo"
+              },
+              "itemId": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind",
+              "itemId"
+            ]
           }
         ]
       }

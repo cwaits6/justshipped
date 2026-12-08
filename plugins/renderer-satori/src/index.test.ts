@@ -2,6 +2,7 @@
 import { mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { inflateSync } from "node:zlib";
 import type { Ctx } from "@justshipped/sdk";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { fonts } from "./assets";
@@ -56,6 +57,7 @@ const FIELDS: Record<string, Record<string, string>> = {
     app: "Pebble",
   },
   "clip-outro": { app: "Pebble", version: "v2.4.0", site: "pebble.example.com" },
+  "clip-caption": { title: "Streaks that forgive a missed day" },
 };
 
 const CUSTOM_TEMPLATE = `// SPDX-License-Identifier: Apache-2.0
@@ -96,6 +98,7 @@ afterAll(async () => {
 describe("default templates", () => {
   it("lists the shipped templates with their sizes", () => {
     expect(defaultTemplates().map(({ id, width, height }) => [id, width, height])).toEqual([
+      ["clip-caption", 1080, 1920],
       ["clip-item", 1080, 1920],
       ["clip-outro", 1080, 1920],
       ["clip-title", 1080, 1920],
@@ -107,6 +110,7 @@ describe("default templates", () => {
 
   it("says which templates lay themselves out for any size, custom files included", async () => {
     expect(defaultTemplates().map(({ id, responsive }) => [id, responsive === true])).toEqual([
+      ["clip-caption", true],
       ["clip-item", true],
       ["clip-outro", true],
       ["clip-title", true],
@@ -203,7 +207,7 @@ describe("default templates", () => {
   });
 
   it("draws the clip frames vertical and square, with their words inside", async () => {
-    for (const id of ["clip-title", "clip-item", "clip-outro"]) {
+    for (const id of ["clip-title", "clip-item", "clip-outro", "clip-caption"]) {
       for (const [width, height] of [
         [1080, 1920],
         [1080, 1080],
@@ -221,6 +225,26 @@ describe("default templates", () => {
     }
   }, 120_000);
 
+  it("draws the clip caption on a transparent picture, so the recording shows through", async () => {
+    const { files } = await satoriRenderer.render(
+      ctxAt(repo),
+      { template: "clip-caption", fields: FIELDS["clip-caption"] ?? {}, width: 1080, height: 1080 },
+      {},
+    );
+    const png = Buffer.from(files[0]?.bytes as Uint8Array);
+    // The top-left pixel's alpha, from the first row of the inflated image data.
+    const chunks: Buffer[] = [];
+    for (let at = 8; at < png.length; ) {
+      const length = png.readUInt32BE(at);
+      if (png.toString("ascii", at + 4, at + 8) === "IDAT") {
+        chunks.push(png.subarray(at + 8, at + 8 + length));
+      }
+      at += length + 12;
+    }
+    expect(png[25]).toBe(6);
+    expect(inflateSync(Buffer.concat(chunks))[4]).toBe(0);
+  });
+
   it("keeps long clip text inside the frame, vertical and square", async () => {
     const title =
       "Streaks that forgive a missed day, reminders that follow your time zone, and a calmer home screen";
@@ -229,6 +253,7 @@ describe("default templates", () => {
       "clip-title": { app: "Pebble", version: "v2.4.0", title },
       "clip-item": { title, summary, position: "2 of 3", app: "Pebble" },
       "clip-outro": { app: "Pebble", version: "v2.4.0", cta: title, site: "pebble.example.com" },
+      "clip-caption": { title: `${title}, ${summary}` },
     };
     for (const [id, fields] of Object.entries(long)) {
       for (const [width, height] of [

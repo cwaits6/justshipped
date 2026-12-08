@@ -3,6 +3,7 @@
 import type { ReleaseBundle } from "@justshipped/sdk";
 import { useEffect, useRef, useState } from "react";
 import {
+  dropDemo,
   type FoundBrand,
   fileUrl,
   findBrand,
@@ -64,6 +65,8 @@ interface Props {
   reviews?: Reviews | undefined;
   info: AppInfo;
   onShared: () => void;
+  /** After a change made from the kit, such as a dropped recording: the bundle is read again. */
+  onChanged?: (() => void) | undefined;
   announce: Announce;
 }
 
@@ -85,6 +88,7 @@ export function KitScreen({
   reviews,
   info,
   onShared,
+  onChanged,
   announce,
 }: Props) {
   const [sharing, setSharing] = useState(false);
@@ -300,6 +304,7 @@ export function KitScreen({
             review={reviewed.find((entry) => entry.id === piece.id)}
             showPending={reviews?.requireApproval === true}
             info={info}
+            onChanged={onChanged}
             announce={announce}
           />
         ))}
@@ -387,6 +392,7 @@ interface CardProps {
   review?: Reviews["pieces"][number] | undefined;
   showPending: boolean;
   info: AppInfo;
+  onChanged?: (() => void) | undefined;
   announce: Announce;
 }
 
@@ -400,12 +406,29 @@ function PieceCard({
   review,
   showPending,
   info,
+  onChanged,
   announce,
 }: CardProps) {
   const comments = review?.comments.length ?? 0;
   const text = piece.path === undefined ? "" : (files[piece.path] ?? "");
   const { status, note } = pieceStatus(piece, text, edited, release);
   const titleId = `piece-${piece.id}`;
+
+  const [dropping, setDropping] = useState(false);
+
+  async function drop(demo: { itemId: string; title: string }) {
+    if (!window.confirm(`Drop the recorded demo of "${demo.title}" from the clips?`)) return;
+    setDropping(true);
+    try {
+      await dropDemo(version, demo.itemId);
+      announce(`Dropped the recorded demo of ${demo.title}.`);
+      onChanged?.();
+    } catch (error) {
+      announce(`Could not drop the recorded demo: ${errorMessage(error)}`);
+    } finally {
+      setDropping(false);
+    }
+  }
 
   async function copy() {
     try {
@@ -491,6 +514,18 @@ function PieceCard({
               <DownloadIcon />
               {clip.shape === "vertical" ? "Vertical" : "Square"}
             </a>
+          ))}
+          {(piece.demos ?? []).map((demo) => (
+            <button
+              key={demo.path}
+              type="button"
+              className="ghost sm"
+              disabled={dropping}
+              aria-label={`Drop the recorded demo: ${demo.title}`}
+              onClick={() => void drop(demo)}
+            >
+              Drop demo
+            </button>
           ))}
           {piece.downloads.map((path) => (
             <a
