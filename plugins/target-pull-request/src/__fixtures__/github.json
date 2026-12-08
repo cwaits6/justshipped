@@ -80,5 +80,14 @@
       "type": "commit",
       "sha": "5555555555555555555555555555555555555555"
     }
+  },
+  "pageContents": {
+    "type": "file",
+    "encoding": "base64",
+    "size": 44,
+    "name": "reminders.md",
+    "path": "docs/guide/reminders.md",
+    "sha": "83ad4410a7c6ef4f5843e40a0647dc1245551984",
+    "content": "IyBSZW1pbmRlcnMKClBlYmJsZSByZW1pbmRzIHlv\ndSBvbmNlIGEgZGF5Lgo=\n"
   }
 }

@@ -13,6 +13,7 @@ import { existingBundle, isProsePath } from "../bundle/bundle";
 import { isInternalPath } from "../bundle/internal";
 import { comparedPath } from "../bundle/paths";
 import { looksLikeSecret } from "../bundle/secrets";
+import { isDocsUpdatePath } from "../docs/write";
 import { DEVELOPER_NOTES } from "../write/versions";
 import { VOICE_PROFILE_CAP, voiceProfileProblem } from "./profile";
 
@@ -163,8 +164,11 @@ export async function collectEditPairs(
       if (override.kind !== "text" || override.by === "model") continue;
       const target = comparedPath(override.target);
       if (target === undefined || inTranslation(target, first, others)) continue;
-      // The versions for other readers are written in another voice than the app's own.
-      if (target === DEVELOPER_NOTES || isInternalPath(target)) continue;
+      // The versions for other readers and the docs pages are written in another voice than the
+      // release notes.
+      if (target === DEVELOPER_NOTES || isInternalPath(target) || isDocsUpdatePath(target)) {
+        continue;
+      }
       const before = override.generated;
       if (before === undefined || before === override.value || !isProsePath(override.target)) {
         continue;

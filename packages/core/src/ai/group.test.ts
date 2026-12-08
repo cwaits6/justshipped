@@ -318,4 +318,110 @@ describe("groupWithAi", () => {
     expect(prompt).not.toContain(".env");
     expect(prompt).toContain("src/streaks.ts");
   });
+
+  it("asks for areas only with app.areas, and keeps only the ids it lists", async () => {
+    const withAreas = Config.parse({
+      app: {
+        name: "Pebble",
+        areas: { streaks: { name: "Streaks", paths: ["app/streaks/**"] }, reminders: {} },
+      },
+    });
+    const fake = fakeModel(() => ({
+      object: {
+        groups: [
+          {
+            changeIds: ["commit:a", "commit:c"],
+            kind: "new",
+            importance: 4,
+            areas: ["streaks", "billing", "streaks"],
+          },
+          { changeIds: ["commit:b"], kind: "fixed", importance: 2, areas: ["admin"] },
+          { changeIds: ["commit:g"], kind: "improved", importance: 2 },
+        ],
+      },
+    }));
+    const result = await groupWithAi(changes, {
+      session: session(fake),
+      model,
+      config: withAreas,
+    });
+    expect(result.items.map((item) => item.areas)).toEqual([["streaks"], undefined, undefined]);
+    const { system, prompt } = fake.calls[0] ?? { system: "", prompt: "" };
+    expect(system).toContain('"areas"');
+    expect(prompt).toContain('<data name="areas">');
+    expect(prompt).toContain('"id": "reminders"');
+    expect(prompt).toContain('"name": "Streaks"');
+
+    // Without app.areas, the request is the one it always was.
+    const { fake: plain } = await run([
+      { changeIds: ["commit:a", "commit:c"], kind: "new", importance: 4 },
+    ]);
+    expect(plain.calls[0]?.system).not.toContain('"areas"');
+    expect(plain.calls[0]?.prompt).not.toContain('<data name="areas">');
+  });
+
+  it("asks for both a demo and areas when flows and app.areas are both set", async () => {
+    const both = Config.parse({
+      app: { name: "Pebble", areas: { streaks: { name: "Streaks" } } },
+      outputs: {
+        demos: {
+          flows: [
+            {
+              id: "new-habit",
+              description: "Adds a habit",
+              steps: [{ goto: "/habits" }, { click: "text=New habit" }],
+            },
+          ],
+        },
+      },
+    });
+    const fake = fakeModel(() => ({
+      object: {
+        groups: [
+          {
+            changeIds: ["commit:a", "commit:c"],
+            kind: "new",
+            importance: 4,
+            demo: { flow: "new-habit" },
+            areas: ["streaks", "billing"],
+          },
+          {
+            changeIds: ["commit:b"],
+            kind: "fixed",
+            importance: 2,
+            demo: { flow: "delete-account" },
+            areas: [],
+          },
+          { changeIds: ["commit:g"], kind: "improved", importance: 2 },
+        ],
+      },
+    }));
+    const result = await groupWithAi(changes, { session: session(fake), model, config: both });
+    // Only a flow id and area ids the config has are kept.
+    expect(result.items.map((item) => [item.demo, item.areas])).toEqual([
+      [{ flow: "new-habit" }, ["streaks"]],
+      [undefined, undefined],
+      [undefined, undefined],
+    ]);
+    const call = fake.calls[0];
+    expect(call?.system).toContain("- new-habit: Adds a habit");
+    expect(call?.system).toContain('"areas"');
+    expect(call?.prompt).toContain('<data name="areas">');
+    // The schema the provider is sent asks for both keys.
+    const parsed = call?.schema?.safeParse({
+      groups: [{ changeIds: ["commit:a"], kind: "new", importance: 3 }],
+    });
+    expect(parsed?.data).toEqual({
+      groups: [
+        {
+          changeIds: ["commit:a"],
+          kind: "new",
+          importance: 3,
+          screenshot: null,
+          demo: null,
+          areas: [],
+        },
+      ],
+    });
+  });
 });

@@ -28,6 +28,15 @@ export {
 export { type ChangelogInput, renderChangelog, SECTION_HEADINGS } from "./changelog";
 export { type FindCommentOptions, findComment } from "./comment-read";
 export {
+  assignDemos,
+  type DemoEntry,
+  demoPaths,
+  type RecordDemosInput,
+  type RecordedDemos,
+  recordDemos,
+  resolveSteps,
+} from "./demos";
+export {
   cleanPost,
   ENGAGEMENT_JSON,
   type EngagementEntry,
@@ -100,8 +109,13 @@ export {
   type ClipSidecar,
   clipPath,
   clipSidecarPath,
+  DEMO_PATH,
+  DEMOS_DIR,
+  holdToMinimum,
+  isWebm,
   listedClips,
   type MakeClipsInput,
+  MIN_CLIP_MS,
   makeClips,
   parseClipSidecar,
   selectVideoPlugin,

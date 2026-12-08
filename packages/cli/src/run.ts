@@ -3,6 +3,7 @@ import process from "node:process";
 import { ExitCode } from "@justshipped/core";
 import pkg from "../package.json" with { type: "json" };
 import { brandCommand } from "./brand";
+import { checkCommand } from "./check";
 import { doctorCommand } from "./doctor";
 import { engagementCommand } from "./engagement";
 import { previewCommand, shipCommand } from "./flow";
@@ -35,6 +36,7 @@ const COMMANDS = [
   ["mcp", "Let a coding agent drive Just Shipped over MCP (stdio)"],
   ["preview", "Show a release PR its notes: bundle branch and comment"],
   ["ship", "Write the Release body from the bundle and attach its zip"],
+  ["check [bundle]", "Tell what is missing before a release ships"],
   ["review [bundle]", "Show which pieces are approved"],
   ["publish [bundle]", "Send a bundle to its targets (drafts only)"],
   ["engagement [bundle]", "Read how the posts did, from the schedulers"],
@@ -56,6 +58,7 @@ const BUILT: Partial<
   ship: shipCommand,
   publish: publishCommand,
   review: reviewCommand,
+  check: checkCommand,
   engagement: engagementCommand,
   init: initCommand,
   brand: brandCommand,

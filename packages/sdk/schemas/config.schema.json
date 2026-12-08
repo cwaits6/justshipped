@@ -28,6 +28,40 @@
             "type": "string",
             "minLength": 1
           }
+        },
+        "areas": {
+          "default": {},
+          "type": "object",
+          "propertyNames": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9_-]{0,39}$"
+          },
+          "additionalProperties": {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 80
+              },
+              "paths": {
+                "default": [],
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "labels": {
+                "default": [],
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              }
+            }
+          }
         }
       }
     },
@@ -234,6 +268,30 @@
           "default": false,
           "type": "boolean"
         },
+        "diff_limits": {
+          "default": {},
+          "type": "object",
+          "properties": {
+            "per_file": {
+              "default": 4000,
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "maximum": 9007199254740991
+            },
+            "per_change": {
+              "default": 12000,
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "maximum": 9007199254740991
+            },
+            "per_run": {
+              "default": 100000,
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "maximum": 9007199254740991
+            }
+          }
+        },
         "exclude_paths": {
           "default": [
             ".env*",
@@ -263,6 +321,14 @@
           "type": "array",
           "items": {
             "type": "string"
+          }
+        },
+        "docs_paths": {
+          "default": [],
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
           }
         },
         "version_source": {
@@ -776,6 +842,157 @@
                 "type": "string"
               },
               "additionalProperties": {}
+            },
+            "voice_over": {
+              "type": "object",
+              "properties": {
+                "plugin": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "settings": {
+                  "default": {},
+                  "type": "object",
+                  "propertyNames": {
+                    "type": "string"
+                  },
+                  "additionalProperties": {}
+                }
+              },
+              "required": [
+                "plugin"
+              ]
+            }
+          }
+        },
+        "demos": {
+          "default": {},
+          "type": "object",
+          "properties": {
+            "flows": {
+              "default": [],
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "pattern": "^[a-z0-9][a-z0-9-]{0,39}$"
+                  },
+                  "description": {
+                    "type": "string",
+                    "maxLength": 200
+                  },
+                  "steps": {
+                    "minItems": 1,
+                    "maxItems": 12,
+                    "type": "array",
+                    "items": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "goto": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "goto"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "click": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "click"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "fill": {
+                              "type": "object",
+                              "properties": {
+                                "selector": {
+                                  "type": "string"
+                                },
+                                "value": {
+                                  "type": "string",
+                                  "maxLength": 200
+                                }
+                              },
+                              "required": [
+                                "selector",
+                                "value"
+                              ],
+                              "additionalProperties": false
+                            }
+                          },
+                          "required": [
+                            "fill"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "wait": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 5000
+                            }
+                          },
+                          "required": [
+                            "wait"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "scroll": {
+                              "type": "integer",
+                              "minimum": -5000,
+                              "maximum": 5000
+                            }
+                          },
+                          "required": [
+                            "scroll"
+                          ],
+                          "additionalProperties": false
+                        }
+                      ]
+                    }
+                  }
+                },
+                "required": [
+                  "id",
+                  "steps"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "from_pull_requests": {
+              "default": false,
+              "type": "boolean"
+            },
+            "max_per_run": {
+              "default": 3,
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 5
+            },
+            "max_seconds": {
+              "default": 8,
+              "type": "integer",
+              "minimum": 3,
+              "maximum": 20
             }
           }
         },
@@ -808,6 +1025,37 @@
         "learn_from_engagement": {
           "default": false,
           "type": "boolean"
+        },
+        "docs": {
+          "default": {},
+          "type": "object",
+          "properties": {
+            "enabled": {
+              "default": false,
+              "type": "boolean"
+            },
+            "paths": {
+              "default": [
+                "docs"
+              ],
+              "minItems": 1,
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "target": {
+              "type": "string",
+              "minLength": 1
+            },
+            "max_pages": {
+              "default": 10,
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 50
+            }
+          }
         }
       }
     },

@@ -68,7 +68,8 @@ const LABELS: Record<string, string> = {
   developer: "Developer notes",
 };
 
-function channelName(channel: string): string {
+/** How a channel writes its own name: "LinkedIn", "Product Hunt". */
+export function channelName(channel: string): string {
   return CHANNEL_NAMES[channel.toLowerCase()] ?? channel.charAt(0).toUpperCase() + channel.slice(1);
 }
 

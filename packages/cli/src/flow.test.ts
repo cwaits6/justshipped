@@ -297,6 +297,9 @@ describe("preview and ship", () => {
     expect(changelog).toContain("Add streak reminders");
     expect(w.github.ours()[0]?.body).toContain("## Release preview: Pebble 1.2.0");
     expect(w.github.ours()[0]?.body).toContain("Add streak reminders");
+    // The same list as `justshipped check`: the Release target's token is set here.
+    expect(w.github.ours()[0]?.body).toContain("### Is it ready?");
+    expect(w.github.ours()[0]?.body).not.toContain("destination-credentials");
     // The outsider's ticked box was not honored, and the tool's branch is as it was.
     expect(w.github.ours()[0]?.body).not.toContain("Regenerate");
     expect(w.github.comments[0]?.user.login).toBe("mallory");

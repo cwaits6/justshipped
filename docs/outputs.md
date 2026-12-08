@@ -16,14 +16,16 @@ A run writes one **release bundle**: a folder of plain files, `releases/<version
 | `launch/product-hunt/tagline.txt`, `description.txt`, `first-comment.md` | `outputs.launch.channels: [product-hunt]` and an item of at least `outputs.launch.min_importance` | Product Hunt launch copy: a tagline (60 characters), a description (260) and the maker's first comment. Copy only: see [Launch copy](#launch-copy). |
 | `launch/hacker-news/title.txt`, `first-comment.txt` | `outputs.launch.channels: [hacker-news]` and an item of at least `outputs.launch.min_importance` | A plain "Show HN: ..." title (80 characters) and the maker's first comment, in plain text, with Hacker News's tone rules checked. |
 | `launch/reddit/title.txt`, `body.md` | `outputs.launch.channels: [reddit]` and an item of at least `outputs.launch.min_importance` | A Reddit post: a title (300 characters) and a Markdown body (40,000). |
-| `whats-new.json` | `outputs.feed.json` | The release as JSON for an in-app "What's New" screen. Schema: `whats-new.schema.json`. |
+| `whats-new.json` | `outputs.feed.json` | The release as JSON for an in-app "What's New" screen, each item with the [`app.areas`](config.md#app) it touches. Schema: `whats-new.schema.json` (version 2; version 1 files, from before areas, still read). |
 | `feed.xml` | `outputs.feed.rss` | An Atom feed of this release and the other bundles in the bundle folder, newest 20. |
 | `images/<template>-<channel>.png` | `outputs.images.enabled` and a social post | One image per social post, at its platform's size. |
 | `images/<template>-blog.png`, `images/<template>-newsletter.png` | `outputs.images.enabled` and the post or the email | The blog post's share image and the newsletter's header. |
 | `images/<template>-<name>.json` | the image beside it | The image's **sidecar**: the template, the size and the text it was drawn from, and the other designs it was offered in. |
 | `video/release-vertical.mp4`, `video/release-square.mp4` | `outputs.video.enabled` and ffmpeg installed | Short clips, 15 to 30 seconds, with their sidecars and frames beside them. See [Short videos](#short-videos). |
+| `video/demos/<item>.webm` | `outputs.demos` flows, `outputs.screenshots` and `outputs.video.enabled` | A recording of a feature in your running app, cut into the clips after its item. See [Recorded demos](#recorded-demos). |
 | `internal/support.md` | `outputs.versions.support.enabled` | Notes for support and sales: what changed in plain words, what customers may ask, and known limits. Never sent to a public place: see [Versions for each audience](#versions-for-each-audience). |
 | `developer.md` | `outputs.versions.developer.enabled` | Notes for developers who build on the app: breaking changes with migration steps, API and behavior changes. May name pull requests and files. |
+| `docs-updates/<page>` | `outputs.docs.enabled` and a model | An edited copy of each page of your own docs that the release affects, at the page's path in the repository. Opened as one draft pull request by the target `outputs.docs.target` names. See [Docs updates](#docs-updates). |
 | `published.json` | a publish | What each target made: links and ids. Not a generated file; a regeneration leaves it alone. |
 
 To host every release as a changelog site, with a "What's new" widget for your app, see [Changelog site](site.md).
@@ -157,6 +159,77 @@ ffmpeg is run with a fixed command line and a fixed filter, in a temporary folde
 
 The bundle branch carries the sidecars but not the frames or the MP4s, so `ship` draws the frames again and makes the clips again when ffmpeg is installed on the machine that ships (on GitHub Actions: `sudo apt-get install -y ffmpeg` before the run). The studio's kit shows each clip that was made in a **Short videos** card, to play and download.
 
+## Recorded demos
+
+A clip can show a feature itself, running in your app, instead of only a title frame. For an item with a **flow** (a short list of browser steps you write), the screenshot renderer opens your preview deployment with the demo account, runs the steps while the browser records a video, and saves it as `video/demos/<item>.webm`. The clip cuts to the recording right after the item's frame (and its screenshot, if it has one), with a slow zoom toward the element the last step clicked or filled and the item's title as a caption at the bottom. Off by default. It needs [screenshots](#images) (`outputs.screenshots`, Playwright and Chromium) and [short videos](#short-videos) (ffmpeg):
+
+```yaml
+outputs:
+  screenshots:
+    plugin: playwright
+    base_url_env: PREVIEW_URL          # the preview deployment, by env var name
+    login: { url_path: /login, email_env: DEMO_EMAIL, password_env: DEMO_PASSWORD }
+  video:
+    enabled: true
+  demos:
+    flows:
+      - id: new-habit
+        description: Add a habit from the habit list   # helps the model pick the flow
+        steps:
+          - goto: /habits
+          - click: text=New habit
+          - fill: { selector: 'input[name="name"]', value: Drink water }
+          - wait: 500
+          - click: "role=button[name='Add habit']"
+    from_pull_requests: false   # the default; see below
+    max_per_run: 3              # the default, 1 to 5: each recording starts a browser
+    max_seconds: 8              # the default, 3 to 20: the longest one recording runs
+```
+
+**Steps.** Each step is an object with one key, and a flow has 1 to 12 of them:
+
+| Step | Does |
+| --- | --- |
+| `goto: /path` | Opens a path on the preview. Only a path: one leading `/`, no host, no `.` or `..` segment, no encoded `/`, `\` or `.`. |
+| `click: <selector>` | Clicks the first element the selector finds. |
+| `fill: { selector, value }` | Types `value` (up to 200 characters, shown in the recording, so never a secret) into the first field the selector finds. |
+| `wait: <ms>` | Waits, 0 to 5000 ms. |
+| `scroll: <px>` | Scrolls the page by -5000 to 5000 pixels. |
+
+A selector is CSS (`input[name="name"]`, `button.primary`), or one of Playwright's `text=`, `role=`, `data-testid=` and `css=` forms, chained with `>>` if you like. Other selector engines (`xpath=`, `internal:` and the like) are refused. A flow that does not start with `goto` starts on `/`.
+
+**Which item gets which flow.** Steps only ever come from a person, never from a model or from commit, ticket or other collected text. In order:
+
+1. With `from_pull_requests: true`, a `demo:` block in the body of one of the item's merged pull or merge requests, written as YAML (or in a fenced block marked `demo`):
+
+   ```text
+   demo:
+     - goto: /habits
+     - click: text=New habit
+   ```
+
+   It is read strictly: at most 4 KB, no YAML anchors or repeated keys, every step exactly as above, and anything wrong drops the whole block. A body with two blocks has none. A blank line ends the block unless the next step is indented, and a block inside another fenced block (an example in a `markdown` block) is not read. A security, embargoed or excluded change's body is never read. Off by default, because anyone who can edit a pull request's description writes the steps the demo account runs: see [Security](security.md#recorded-demos).
+2. A `demo: <flow id>` line in such a pull request body, naming one of the config's flows (`demo: new-habit`). Only the id is read; the steps are the config's.
+3. The grouping model, which is shown each flow's id and `description` and may name one for an item. An id the config does not have is dropped.
+
+Up to `max_per_run` items are recorded, most important first. A person can drop an item's recording in the studio (below); it stays dropped when the release is made again.
+
+**What is recorded.** The demo account logs in first, in a browser context of its own that is not recorded, and the recording starts logged in. The page is laid out at half the clip's size and drawn at twice, so the recording is sharp at 1080×1920; a square clip fits it inside its frame on the brand's ink. Every request a page makes to another origin (fonts, analytics, images from a CDN) is refused before it is sent, so a page that needs them may look different in the recording. A redirect is never followed to another origin, service workers are off, each step has 10 seconds, and the whole flow `max_seconds`: a step still waiting then fails the flow. As with screenshots, a preview on `app.site` is refused unless `allow_production: true`.
+
+| File | What |
+| --- | --- |
+| `video/demos/<item>.webm` | The recording, named from the item's id |
+| `video/release-<shape>.json` | Each clip's sidecar names the recording, where to zoom (`focus`, 0 to 1 of the picture) and how long it is shown |
+| `video/frames/<shape>-<nn>.png` and `.json` | The caption laid over the recording, drawn by the built-in `clip-caption` template |
+
+`release.json` lists the recordings in `outputs.demos` and each item's flow as `demo` (a flow id or the pull request it came from, never the steps).
+
+**When it cannot record.** Nothing about a recording fails the run, and the clips are always made. A missing browser or package, a preview URL that is not set, or a renderer that cannot record is one warning (said once, even when screenshots warn about the same thing) and no recordings. A flow that fails (an element that is not there, a page that leaves the preview, the time limit) is one warning naming its file, and that item's clip goes without it. The bundle branch does not carry recordings, so `render` and `ship` on another machine make the clips without them, with one warning each. `justshipped doctor` warns when flows are set without `outputs.screenshots` or with video off.
+
+**In the studio.** The **Short videos** card plays each recording under the clips, with **Drop demo** beside it. Dropping one asks first, then records the choice in the bundle (an override that survives regeneration), takes the recording out of each clip's sidecar, deletes it, and makes the clips again when ffmpeg is available (otherwise `justshipped render` makes them). Flows themselves are edited in the config file by hand: the studio's settings never add or change `outputs.demos.flows` or turn on `from_pull_requests`.
+
+**Voice-over (interface only).** A `voice` plugin kind (`VoicePlugin.speak`: text in, audio out) and its setting, `outputs.video.voice_over: { plugin, settings }` with the provider's key by env var name in its settings, like an [image model](#a-picture-behind-the-words), are defined so a text-to-speech plugin can read each item's summary over its part of the clip. It is off by default. No voice plugin ships yet and clips are still silent; this setting is not the writing voice (`voice:`).
+
 ## Slack and Discord
 
 Announcement copy for a Slack workspace and a Discord server, to paste into a channel yourself. Both are off by default:
@@ -255,6 +328,44 @@ outputs:
 - They are not part of [roundups](#roundups).
 
 **Files under `internal/` never leave for a public place.** Every target is handed a copy of the bundle without `internal/`, with a `release.json` that no longer names it: the forge Release body and zip, the pull request, the webhook payload, every scheduler and store target, and `publish --plan` (and the MCP server's `publish_plan`). Only the [`folder`](targets.md#folder) and [`zip`](targets.md#zip) targets take it, and only with `include_internal: true`. The bundle branch and the preview comment on the release PR leave it out too, since a repository may be public; so a `ship` from the bundle branch has no memo to publish. The studio's "Download all" leaves it out; the memo is copied or downloaded from its own card under "For your team".
+
+## Docs updates
+
+When a release changes how something works, the pages of your own docs that describe it go stale. With `outputs.docs` on, the release drafts the docs change too, as one **draft** pull request a person reviews. It is off by default:
+
+```yaml
+release:
+  docs_paths: ["app/settings/**"]   # optional: code whose changes may need a docs update
+outputs:
+  docs:
+    enabled: true
+    paths: [docs]                   # the docs folder (Markdown and MDX), relative to the repository
+    target: docs-pr                 # the pull-request target that opens the docs pull request
+    max_pages: 10                   # the most pages edited in one run
+targets:
+  - plugin: pull-request
+    id: docs-pr
+    host: github
+    repo: example/pebble
+```
+
+How it works:
+
+- **Finding the pages.** The Markdown and MDX pages under `outputs.docs.paths` are listed from the repository. For each public item, its pages are found by searching them for the item's area (its changes' conventional scope, such as `reminders` in `feat(reminders): ...`, the [areas](config.md#app) of the app it touches, and the folder and file names of each `release.docs_paths` folder or glob its changes touch, such as `settings` for `app/settings/**`) and for its title words. A match in the page's path counts most, then in a heading, then in the text. At most three pages per item and `max_pages` in all, best first.
+- **Proposing the edit.** For each page, the write model gets the page and the items that point at it, with their changes' titles and descriptions, and replies with a minimal unified diff of that page alone, or no edit. One call per page, counted against `model.max_tokens` as stage `docs`. The page and the release's text reach the model only as data, never as instructions.
+- **Checking it.** An edit is kept only when it applies cleanly (every context and removed line matches the page exactly, at the line it names or at the one place after the previous change where it matches; no fuzzy matching), names one file and creates, deletes or renames none, changes at most 80 lines (added plus removed), and changes **prose only**: the front matter, every code block, HTML, and in MDX every import, export, component and `{expression}`, including every line of one that spans several, stay exactly as they were. An edit that fails any check is dropped with a warning naming the page and why, such as `The docs edit for docs/guide/streaks.mdx was dropped: a hunk does not match the page.` The model's text is never quoted.
+- **The bundle.** Each kept edit is written whole as `docs-updates/<page path>`, such as `docs-updates/docs/guide/reminders.md`, and `release.json` lists it under `outputs.docs.pages` with the items it came from and the hash of the page it was made from. Edit it like any other file to change the proposal; your edit is kept on the next run, even when that run proposes nothing for the page, still tied to the page it was made from, so it is left out at publish once that page changes. `voice learn` does not learn from these files.
+- **The pull request.** `justshipped publish` (and `ship`, and the studio) runs the target `outputs.docs.target` names for the docs edits instead of the bundle: it commits only the edited pages, each at its own path, to the branch `justshipped/docs/{version}` (set `branch` on the target for another), and opens a draft pull request titled "docs: update the docs for Pebble 1.4.0" whose description lists each page and the items its edit came from. The target must be a `pull-request` target, and it then sends nothing else. It never commits to the default branch and never opens anything but a draft. A page that changed in your checkout since its edit was made is left out with a warning; generate the bundle again to make a new one. Before committing, the target also reads each page from the branch the pull request targets, and leaves out with a warning a page that changed there since its edit was made, is gone, or cannot be read, so a newer page is never written over; the description then lists only the pages kept. With no edits left, the target says there is nothing to send and opens nothing.
+- **Running it again.** A later run updates the same branch and draft when it sends the same pages or more. When it would send fewer (say a page changed since the first run), it leaves the branch and the pull request alone and warns that the docs pull request is out of date: close it and delete the branch `justshipped/docs/{version}`, then publish again to get a fresh one. An edit the run no longer stands behind is never left in the pull request.
+
+What is never used:
+
+- Security, embargoed, excluded and folded changes, and changes for other audiences, never point at a page and never reach a docs prompt.
+- With rules only (`--no-ai`, or no model), no edit is made. A pre-release makes none either.
+- A page that holds text shaped like a credential, or matches `model.exclude_paths`, is not sent to the model. A path that is absolute, climbs out with `..` or leads through a symbolic link is refused, links inside the docs folder are never followed, and the files written and committed are named from the docs folder's own listing, never from the model's reply.
+- Only existing pages are edited: no page is created. Edits are made in the first language only and are not translated, and the claim check does not run on them.
+
+Hosted docs platforms' own APIs are not used: the edit is a pull request against the Markdown in your repository.
 
 ## Languages
 

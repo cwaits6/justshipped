@@ -74,8 +74,9 @@ function isCodeTemplate(entry: unknown): boolean {
 
 /**
  * Every setting in a raw config document that names a command to run or code to load: exec
- * entries, plugins outside Just Shipped, the image, screenshot and video plugins, the video
- * plugin's settings (its program path), code image templates, a model command, and
+ * entries, plugins outside Just Shipped, the image, screenshot, video and voice-over plugins,
+ * the video plugin's settings (its program path), recorded demo flows and reading them from pull
+ * requests (browser steps the demo account runs), code image templates, a model command, and
  * `voice.profile` (the file the studio's voice route writes).
  */
 export function codeSettings(doc: unknown, firstParty: FirstParty): CodeSetting[] {
@@ -87,6 +88,9 @@ export function codeSettings(doc: unknown, firstParty: FirstParty): CodeSetting[
   const single: readonly (readonly string[])[] = [
     ["outputs", "video", "plugin"],
     ["outputs", "video", "settings"],
+    ["outputs", "video", "voice_over"],
+    // Browser steps the demo account runs: authored by hand in the file, like a command.
+    ["outputs", "demos", "flows"],
     ["outputs", "images", "backdrop", "plugin"],
     ["outputs", "screenshots", "plugin"],
     ["model", "command"],
@@ -99,6 +103,13 @@ export function codeSettings(doc: unknown, firstParty: FirstParty): CodeSetting[
     if (value === undefined || value === null) continue;
     const name = path.join(".");
     found.push({ path: name, key: `${name}:${canonical(value)}` });
+  }
+  // Turning on steps from pull request bodies hands them to whoever can edit one.
+  if (at(doc, ["outputs", "demos", "from_pull_requests"]) === true) {
+    found.push({
+      path: "outputs.demos.from_pull_requests",
+      key: "outputs.demos.from_pull_requests:true",
+    });
   }
   const templates = at(doc, ["outputs", "social", "image_templates"]);
   if (Array.isArray(templates)) {

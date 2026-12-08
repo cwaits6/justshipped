@@ -406,33 +406,62 @@ function FeedPreview({ release, info }: PreviewProps) {
   );
 }
 
-/** Each clip that was made, playable in place; the studio serves the files as MP4. */
+/**
+ * Each clip that was made, playable in place (the studio serves the files as MP4), and each
+ * recorded demo the clips show (as WebM).
+ */
 function VideoPreview({ piece, release, version }: PreviewProps) {
   const videos = piece.videos ?? [];
+  const demos = piece.demos ?? [];
+  // Recordings need no ffmpeg, so they show even when no clip was made.
+  const recorded = demos.length > 0 && (
+    <ul className="pv-demos">
+      {demos.map((demo) => (
+        <li key={demo.path}>
+          <video
+            className="pv-demo"
+            src={imageSrc(version, demo.path, 0, release.fileHashes[demo.path])}
+            aria-label={`Recorded demo: ${demo.title}`}
+            controls
+            muted
+            playsInline
+            preload="metadata"
+          />
+          <span>Recorded demo: {demo.title}</span>
+        </li>
+      ))}
+    </ul>
+  );
   if (videos.length === 0) {
     return (
-      <div className="pv-video-none">
-        <p>
-          The clips' frames are ready. Install ffmpeg and run <code>justshipped render</code> to
-          make the videos.
-        </p>
-      </div>
+      <>
+        <div className="pv-video-none">
+          <p>
+            The clips' frames are ready. Install ffmpeg and run <code>justshipped render</code> to
+            make the videos.
+          </p>
+        </div>
+        {recorded}
+      </>
     );
   }
   return (
-    <div className="pv-video">
-      {videos.map((clip) => (
-        <video
-          key={clip.path}
-          className={`pv-clip ${clip.shape}`}
-          src={imageSrc(version, clip.path, 0, release.fileHashes[clip.path])}
-          aria-label={`${clip.shape === "vertical" ? "Vertical" : "Square"} video`}
-          controls
-          muted
-          playsInline
-          preload="metadata"
-        />
-      ))}
-    </div>
+    <>
+      <div className="pv-video">
+        {videos.map((clip) => (
+          <video
+            key={clip.path}
+            className={`pv-clip ${clip.shape}`}
+            src={imageSrc(version, clip.path, 0, release.fileHashes[clip.path])}
+            aria-label={`${clip.shape === "vertical" ? "Vertical" : "Square"} video`}
+            controls
+            muted
+            playsInline
+            preload="metadata"
+          />
+        ))}
+      </div>
+      {recorded}
+    </>
   );
 }

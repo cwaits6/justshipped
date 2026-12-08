@@ -6,6 +6,7 @@ import {
   base64,
   type Client,
   encodePath,
+  fromBase64,
   type HostAdapter,
   type OpenPull,
   type PullRef,
@@ -16,6 +17,12 @@ import {
 
 const Repo = z.object({ default_branch: z.string().min(1) });
 const Contents = z.object({ sha: z.string().min(1) });
+/** A file's content; a folder answers with a list. */
+const FileContent = z.object({
+  type: z.literal("file"),
+  encoding: z.literal("base64"),
+  content: z.string(),
+});
 const User = z.object({ login: z.string().min(1) });
 const Branch = z.object({ commit: z.object({ id: z.string().min(1) }) });
 const Pull = z.object({
@@ -77,6 +84,15 @@ export function giteaAdapter(client: Client, repo: string): HostAdapter {
     async branchHead(branch) {
       const found = await requestOptional(client, "GET", `${root}/branches/${encodePath(branch)}`);
       return found === undefined ? undefined : Branch.parse(found).commit.id;
+    },
+
+    async readFile(path, branch) {
+      const found = await requestOptional(
+        client,
+        "GET",
+        `${root}/contents/${encodePath(path)}?ref=${encodeURIComponent(branch)}`,
+      );
+      return found === undefined ? undefined : fromBase64(FileContent.parse(found).content);
     },
 
     async commit(branch, base, existing, files, message) {

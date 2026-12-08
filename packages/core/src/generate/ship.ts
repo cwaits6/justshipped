@@ -4,6 +4,7 @@ import { resolve } from "node:path";
 import type { Config, Ctx, ReleaseBundle, TargetPlugin } from "@justshipped/sdk";
 import { bundleFolderName, readBundle, safeJoin } from "../bundle";
 import { ConfigError, loadConfig } from "../config";
+import { DOCS_BRANCH } from "../docs/pull-request";
 import {
   bundleBranch,
   createGitRunner,
@@ -312,7 +313,14 @@ function assertNoBranchClash(
   for (const [index, target] of config.targets.entries()) {
     if (target.plugin !== PULL_REQUEST_TARGET || target.host !== "github") continue;
     if (String(target.repo).toLowerCase() !== release.repo.toLowerCase()) continue;
-    const name = typeof target.branch === "string" ? target.branch : "justshipped/{version}";
+    const { docs } = config.outputs;
+    const isDocs = docs.enabled && docs.target === (target.id ?? target.plugin);
+    const name =
+      typeof target.branch === "string"
+        ? target.branch
+        : isDocs
+          ? DOCS_BRANCH
+          : "justshipped/{version}";
     if (name.replaceAll("{version}", bundleFolderName(release.version)) !== release.branch) {
       continue;
     }

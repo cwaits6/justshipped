@@ -38,8 +38,8 @@ describe("renderWhatsNewJson", () => {
   it("writes the documented shape", () => {
     const json = renderWhatsNewJson(entries);
     expect(json.endsWith("}\n")).toBe(true);
-    expect(WhatsNew.parse(JSON.parse(json))).toEqual({ schemaVersion: 1, entries });
-    expect(JSON.parse(renderWhatsNewJson([]))).toEqual({ schemaVersion: 1, entries: [] });
+    expect(WhatsNew.parse(JSON.parse(json))).toEqual({ schemaVersion: 2, entries });
+    expect(JSON.parse(renderWhatsNewJson([]))).toEqual({ schemaVersion: 2, entries: [] });
   });
 
   it("rejects a link that is not http or https", () => {

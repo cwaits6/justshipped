@@ -2,12 +2,14 @@
 import { z } from "zod";
 import {
   AnalyticsEventName,
+  AreaId,
   EnvVarName,
   HexColor,
   Importance,
   LanguageTag,
   LocaleCode,
 } from "./common.js";
+import { DemoFlow } from "./demo.js";
 
 /**
  * `justshipped.config.yaml`. Every field is optional: with no config file the tool
@@ -22,11 +24,31 @@ const PluginEntry = z.looseObject({
 
 const Font = z.object({ file: z.string(), name: z.string() });
 
+/**
+ * One part of the app, such as `streaks`. Trusted config: an item touches the area when one of
+ * its changes changes a path the globs match or carries one of the labels; a model may also
+ * name it, but only from these ids.
+ */
+export const AreaConfig = z.object({
+  /** How a person names the area (`Streaks`). Shown to the model beside the id. */
+  name: z.string().trim().min(1).max(80).optional(),
+  /** Globs (or folders) of the paths a change touching the area changes. */
+  paths: z.array(z.string().min(1)).default([]),
+  /** Labels that mark a change as touching the area. */
+  labels: z.array(z.string().min(1)).default([]),
+});
+
 export const AppConfig = z.object({
   name: z.string().min(1).optional(),
   site: z.url().optional(),
   audience: z.string().optional(),
   audiences: z.array(z.string().min(1)).min(1).default(["public", "internal"]),
+  /**
+   * The parts of the app, by short id. Each item of the notes records the areas it touches
+   * (`items[].areas` in `release.json` and `whats-new.json`), so the What's new widget can show
+   * each person the news about what they use, on their own device.
+   */
+  areas: z.record(AreaId, AreaConfig).default({}),
 });
 
 export const VoiceConfig = z.object({
@@ -97,7 +119,23 @@ export const ModelConfig = z.object({
   write_model: z.string().optional(),
   api_key_env: EnvVarName.optional(),
   base_url: z.url().nullable().optional(),
+  /**
+   * Send the changed lines of each change to the classify and group stages. Off by default:
+   * sending code to a model provider is an explicit opt-in.
+   */
   send_diffs: z.boolean().default(false),
+  /** Size caps on what `send_diffs` sends, in bytes of diff text. Each cut is made at a hunk boundary. */
+  diff_limits: z.prefault(
+    z.object({
+      /** For one file of one change. */
+      per_file: z.number().int().positive().default(4000),
+      /** For one change, all its files together. */
+      per_change: z.number().int().positive().default(12000),
+      /** For the whole run, all changes together. */
+      per_run: z.number().int().positive().default(100000),
+    }),
+    {},
+  ),
   exclude_paths: z.array(z.string()).default([".env*", "**/secrets/**"]),
   /** Per-run token cap. Over the cap, remaining work falls back to rules. */
   max_tokens: z.number().int().positive().optional(),
@@ -108,6 +146,12 @@ export const ReleaseConfig = z.object({
   tag_pattern: z.string().optional(),
   /** Only changes touching these paths belong to this app (monorepos). */
   paths: z.array(z.string()).default([]),
+  /**
+   * Paths whose changes usually need the docs updated, each a folder or a glob (`app/settings/**`).
+   * `justshipped check` warns when a listed item touches one and no file under `docs/` changed,
+   * and docs updates (`outputs.docs`) search the docs for its folder and file names.
+   */
+  docs_paths: z.array(z.string().min(1)).default([]),
   version_source: z.enum(["tag", "package_json", "build_number", "date"]).optional(),
   /** The release tool driving the release PR. Inferred from the repo when unset. */
   tool: z.enum(["release-please", "changesets", "semantic-release", "none"]).optional(),
@@ -353,6 +397,44 @@ export const OutputsConfig = z.object({
       plugin: z.string().min(1).default("ffmpeg"),
       /** The video plugin's settings, such as `ffmpeg_path` and `timeout_ms`. */
       settings: z.record(z.string(), z.unknown()).default({}),
+      /**
+       * A voice-over read from each item's summary by a text-to-speech plugin with its own key
+       * (by env var name in its settings, like `images.backdrop`). Off unless set. Not the
+       * writing voice (`voice:`). The interface only for now: no first-party plugin yet.
+       */
+      voice_over: z
+        .object({
+          plugin: z.string().min(1),
+          settings: z.record(z.string(), z.unknown()).default({}),
+        })
+        .optional(),
+    }),
+    {},
+  ),
+  /**
+   * Recorded demos: short recordings of a feature in the running app, cut into the clips after
+   * the item's frame. Recorded by the `outputs.screenshots` renderer on the preview with its demo
+   * account. Steps come only from a person: `flows` here, or a `demo:` block in a pull request
+   * body when `from_pull_requests` is on. A model may only pick a flow id from `flows`.
+   */
+  demos: z.prefault(
+    z.object({
+      flows: z
+        .array(DemoFlow)
+        .refine(
+          (flows) => new Set(flows.map((flow) => flow.id)).size === flows.length,
+          "must not name a flow id twice",
+        )
+        .default([]),
+      /**
+       * Read a `demo:` block from the body of an item's merged pull or merge request. Off by
+       * default: whoever can edit that body writes the steps the demo account runs.
+       */
+      from_pull_requests: z.boolean().default(false),
+      /** The most recordings one run makes: each starts a browser. */
+      max_per_run: z.number().int().min(1).max(5).default(3),
+      /** The longest one recording runs, and is shown, in seconds. */
+      max_seconds: z.number().int().min(3).max(20).default(8),
     }),
     {},
   ),
@@ -375,6 +457,29 @@ export const OutputsConfig = z.object({
    * reaches a prompt.
    */
   learn_from_engagement: z.boolean().default(false),
+  /**
+   * Docs updates: for each public item, a minimal prose edit to each page of the app's own docs
+   * it affects, proposed by the write model and opened as one draft pull request through the
+   * `pull-request` target `target` names. Off by default; never made without a model.
+   */
+  docs: z.prefault(
+    z
+      .object({
+        enabled: z.boolean().default(false),
+        /** Repository folders (or single pages) of Markdown and MDX docs pages. */
+        paths: z.array(z.string().min(1)).min(1).default(["docs"]),
+        /** The id of the `pull-request` target that opens the docs pull request. */
+        target: z.string().min(1).optional(),
+        /** The most pages edited in one run. */
+        max_pages: z.number().int().min(1).max(50).default(10),
+      })
+      .refine((docs) => !docs.enabled || docs.target !== undefined, {
+        message:
+          "outputs.docs.target must name the pull-request target that opens the docs pull request",
+        path: ["target"],
+      }),
+    {},
+  ),
 });
 
 /**
@@ -391,18 +496,29 @@ export const ReviewConfig = z.object({
   share_on_branch: z.boolean().default(false),
 });
 
-export const Config = z.object({
-  app: z.prefault(AppConfig, {}),
-  voice: z.prefault(VoiceConfig, {}),
-  brand: z.prefault(BrandConfig, {}),
-  model: z.prefault(ModelConfig, {}),
-  release: z.prefault(ReleaseConfig, {}),
-  sources: z.array(PluginEntry).default([{ plugin: "git" }]),
-  rules: z.prefault(RulesConfig, {}),
-  outputs: z.prefault(OutputsConfig, {}),
-  targets: z.array(PluginEntry).default([]),
-  review: z.prefault(ReviewConfig, {}),
-});
+export const Config = z
+  .object({
+    app: z.prefault(AppConfig, {}),
+    voice: z.prefault(VoiceConfig, {}),
+    brand: z.prefault(BrandConfig, {}),
+    model: z.prefault(ModelConfig, {}),
+    release: z.prefault(ReleaseConfig, {}),
+    sources: z.array(PluginEntry).default([{ plugin: "git" }]),
+    rules: z.prefault(RulesConfig, {}),
+    outputs: z.prefault(OutputsConfig, {}),
+    targets: z.array(PluginEntry).default([]),
+    review: z.prefault(ReviewConfig, {}),
+  })
+  .refine(
+    ({ outputs: { docs }, targets }) =>
+      !docs.enabled ||
+      docs.target === undefined ||
+      targets.some((target) => (target.id ?? target.plugin) === docs.target),
+    {
+      message: "outputs.docs.target must be the id of a configured target",
+      path: ["outputs", "docs", "target"],
+    },
+  );
 
 export type Config = z.infer<typeof Config>;
 export type ConfigInput = z.input<typeof Config>;

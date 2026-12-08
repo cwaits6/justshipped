@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import {
   ConfigError,
+  docsTargetRun,
   gateNote,
   gateSkip,
   type ReviewGate,
@@ -19,6 +20,8 @@ interface Resolved {
   id: string;
   plugin: TargetPlugin;
   settings: unknown;
+  /** Set when the target has nothing to send (the docs target with no docs updates): why. */
+  nothing?: string;
 }
 
 /** The configured target `id` names, with its settings parsed by the plugin's own schema. */
@@ -37,14 +40,27 @@ async function resolveTarget(studio: Studio, dir: string, id: string): Promise<R
     }
     throw error;
   });
+  // The target `outputs.docs.target` names sends the docs updates, as `publish` does.
+  const docs = await docsTargetRun({
+    config: studio.config,
+    configFile: studio.configPath ?? "config",
+    id,
+    plugin,
+    firstParty: studio.targets,
+    dir,
+    cwd: studio.cwd,
+  });
+  if (docs?.kind === "nothing") return { id, plugin, settings: undefined, nothing: docs.reason };
+  const merged =
+    docs?.kind === "run" ? { ...docs.defaults, ...settings, ...docs.overrides } : settings;
   // Ids from the last publish let a scheduler target update its drafts instead of adding more.
   const published = await readPublished(dir);
   const ids = Object.hasOwn(published, id) ? (published[id]?.ids ?? {}) : {};
   if (Object.keys(ids).length > 0) {
-    const withExisting = plugin.settings.safeParse({ ...settings, existing: ids });
+    const withExisting = plugin.settings.safeParse({ ...merged, existing: ids });
     if (withExisting.success) return { id, plugin, settings: withExisting.data };
   }
-  const parsed = plugin.settings.safeParse(settings);
+  const parsed = plugin.settings.safeParse(merged);
   if (!parsed.success) {
     const problems = parsed.error.issues.map(
       (issue) => `${issue.path.join(".") || "(settings)"}: ${issue.message}`,
@@ -75,6 +91,8 @@ async function gateOf(
 export async function planTarget(studio: Studio, located: LocatedBundle, id: string) {
   const { dir } = located;
   const target = await resolveTarget(studio, dir, id);
+  if (target.nothing !== undefined)
+    return { summary: "", actions: [], unavailable: target.nothing };
   const gate = await gateOf(studio, located);
   // A place whose pieces are not approved is shown as not available yet, and why.
   const skipped =
@@ -99,6 +117,7 @@ export async function planTarget(studio: Studio, located: LocatedBundle, id: str
 export async function publishTarget(studio: Studio, located: LocatedBundle, id: string) {
   const { dir } = located;
   const target = await resolveTarget(studio, dir, id);
+  if (target.nothing !== undefined) throw new HttpError(409, target.nothing);
   const gate = await gateOf(studio, located);
   const skipped =
     gate === undefined ? undefined : gateSkip(target.plugin, studio.targets, gate, target.settings);

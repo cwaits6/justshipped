@@ -131,6 +131,8 @@ export async function publishCommand(
       lines.push(...outcome.plan.actions.map((action) => `  - ${printable(action)}`));
     } else if (outcome.skipped !== undefined) {
       lines.push(`Skipped ${outcome.id}: ${printable(outcome.skipped)}`);
+    } else if (outcome.nothing !== undefined) {
+      lines.push(`${outcome.id}: ${printable(outcome.nothing)}`);
     }
     if (outcome.leftOut !== undefined) lines.push(`  ${printable(outcome.leftOut)}`);
     for (const link of outcome.links ?? []) {
