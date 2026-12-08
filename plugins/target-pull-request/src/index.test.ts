@@ -63,6 +63,15 @@ describe("pullRequestTarget", () => {
     }
   });
 
+  it("takes a one-line title and a description that replace the release notes' own", () => {
+    expect(
+      parse({ title: "docs: update the docs for Pebble 1.4.0", body: "Edits." }),
+    ).toMatchObject({ title: "docs: update the docs for Pebble 1.4.0", body: "Edits." });
+    expect(() => parse({ title: "docs: one\ntwo" })).toThrow();
+    expect(() => parse({ title: "x".repeat(201) })).toThrow();
+    expect(() => parse({ body: "" })).toThrow();
+  });
+
   it("plans without a request or a token", async () => {
     const host = recorder({});
     const dir = await pebbleBundle();

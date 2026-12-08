@@ -5,6 +5,7 @@ import {
   base64,
   type Client,
   encodePath,
+  fromBase64,
   type HostAdapter,
   type OpenPull,
   type PullRef,
@@ -31,6 +32,12 @@ const Pull = z.object({
     .optional(),
 });
 const CommitAuthor = z.object({ author: User.nullish() });
+/** A file from the contents API; a folder answers with a list, and a large file with no content. */
+const Contents = z.object({
+  type: z.literal("file"),
+  encoding: z.literal("base64"),
+  content: z.string(),
+});
 
 export function githubAdapter(client: Client, repo: string): HostAdapter {
   const { owner, name } = splitRepo(repo);
@@ -61,6 +68,15 @@ export function githubAdapter(client: Client, repo: string): HostAdapter {
     },
 
     branchHead: headOf,
+
+    async readFile(path, branch) {
+      const found = await requestOptional(
+        client,
+        "GET",
+        `${root}/contents/${encodePath(path)}?ref=${encodeURIComponent(branch)}`,
+      );
+      return found === undefined ? undefined : fromBase64(Contents.parse(found).content);
+    },
 
     // The commit is made with the git data API before any ref points at it.
     checksBeforeMoving: true,

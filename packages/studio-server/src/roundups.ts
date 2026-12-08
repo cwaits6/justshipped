@@ -362,9 +362,11 @@ export async function planRoundupTarget(
 ): Promise<{ summary: string; actions: string[]; unavailable?: string }> {
   const reason = unavailableReason(targetEntry(studio, id).plugin);
   if (reason !== undefined) return { summary: "", actions: [], unavailable: reason };
-  const { plan, skipped, leftOut } = await runTarget(studio, dir, id, true);
+  const { plan, skipped, leftOut, nothing } = await runTarget(studio, dir, id, true);
   // Pieces not approved yet, with `review.require_approval`: not available yet, and why.
   if (skipped !== undefined) return { summary: "", actions: [], unavailable: skipped };
+  // The docs target has nothing to send for a roundup.
+  if (nothing !== undefined) return { summary: "", actions: [], unavailable: nothing };
   // As with a release's plan: text shaped like a credential is not shown.
   return {
     summary: plan === undefined || holdsSecret(plan.summary) ? "" : plan.summary,
@@ -383,7 +385,8 @@ export async function publishRoundupTarget(
 ): Promise<{ links: { label: string; url: string }[]; ids: Record<string, string> }> {
   const reason = unavailableReason(targetEntry(studio, id).plugin);
   if (reason !== undefined) throw new HttpError(409, reason);
-  const { links = [], ids = {}, skipped } = await runTarget(studio, dir, id, false);
+  const { links = [], ids = {}, skipped, nothing } = await runTarget(studio, dir, id, false);
   if (skipped !== undefined) throw new HttpError(409, skipped);
+  if (nothing !== undefined) throw new HttpError(409, nothing);
   return { links, ids };
 }

@@ -820,6 +820,48 @@
               ]
             }
           }
+        },
+        "docs": {
+          "type": "object",
+          "properties": {
+            "pages": {
+              "minItems": 1,
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "path": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "file": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "itemIds": {
+                    "minItems": 1,
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "base": {
+                    "type": "string",
+                    "pattern": "^[0-9a-f]{64}$"
+                  }
+                },
+                "required": [
+                  "path",
+                  "file",
+                  "itemIds",
+                  "base"
+                ]
+              }
+            }
+          },
+          "required": [
+            "pages"
+          ]
         }
       },
       "required": [
@@ -1171,6 +1213,48 @@
                     ]
                   }
                 }
+              },
+              "docs": {
+                "type": "object",
+                "properties": {
+                  "pages": {
+                    "minItems": 1,
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "path": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "file": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "itemIds": {
+                          "minItems": 1,
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        },
+                        "base": {
+                          "type": "string",
+                          "pattern": "^[0-9a-f]{64}$"
+                        }
+                      },
+                      "required": [
+                        "path",
+                        "file",
+                        "itemIds",
+                        "base"
+                      ]
+                    }
+                  }
+                },
+                "required": [
+                  "pages"
+                ]
               }
             },
             "required": [

@@ -22,6 +22,7 @@ A run writes one **release bundle**: a folder of plain files, `releases/<version
 | `video/demos/<item>.webm` | `outputs.demos` flows, `outputs.screenshots` and `outputs.video.enabled` | A recording of a feature in your running app, cut into the clips after its item. See [Recorded demos](#recorded-demos). |
 | `internal/support.md` | `outputs.versions.support.enabled` | Notes for support and sales: what changed in plain words, what customers may ask, and known limits. Never sent to a public place: see [Versions for each audience](#versions-for-each-audience). |
 | `developer.md` | `outputs.versions.developer.enabled` | Notes for developers who build on the app: breaking changes with migration steps, API and behavior changes. May name pull requests and files. |
+| `docs-updates/<page>` | `outputs.docs.enabled` and a model | An edited copy of each page of your own docs that the release affects, at the page's path in the repository. Opened as one draft pull request by the target `outputs.docs.target` names. See [Docs updates](#docs-updates). |
 | `published.json` | a publish | What each target made: links and ids. Not a generated file; a regeneration leaves it alone. |
 
 To host every release as a changelog site, with a "What's new" widget for your app, see [Changelog site](site.md).
@@ -295,6 +296,44 @@ outputs:
 - They are not part of [roundups](#roundups).
 
 **Files under `internal/` never leave for a public place.** Every target is handed a copy of the bundle without `internal/`, with a `release.json` that no longer names it: the forge Release body and zip, the pull request, the webhook payload, every scheduler and store target, and `publish --plan` (and the MCP server's `publish_plan`). Only the [`folder`](targets.md#folder) and [`zip`](targets.md#zip) targets take it, and only with `include_internal: true`. The bundle branch and the preview comment on the release PR leave it out too, since a repository may be public; so a `ship` from the bundle branch has no memo to publish. The studio's "Download all" leaves it out; the memo is copied or downloaded from its own card under "For your team".
+
+## Docs updates
+
+When a release changes how something works, the pages of your own docs that describe it go stale. With `outputs.docs` on, the release drafts the docs change too, as one **draft** pull request a person reviews. It is off by default:
+
+```yaml
+release:
+  docs_paths: ["app/settings/**"]   # optional: code whose changes may need a docs update
+outputs:
+  docs:
+    enabled: true
+    paths: [docs]                   # the docs folder (Markdown and MDX), relative to the repository
+    target: docs-pr                 # the pull-request target that opens the docs pull request
+    max_pages: 10                   # the most pages edited in one run
+targets:
+  - plugin: pull-request
+    id: docs-pr
+    host: github
+    repo: example/pebble
+```
+
+How it works:
+
+- **Finding the pages.** The Markdown and MDX pages under `outputs.docs.paths` are listed from the repository. For each public item, its pages are found by searching them for the item's area (its changes' conventional scope, such as `reminders` in `feat(reminders): ...`, the [areas](config.md#app) of the app it touches, and the folder and file names of each `release.docs_paths` folder or glob its changes touch, such as `settings` for `app/settings/**`) and for its title words. A match in the page's path counts most, then in a heading, then in the text. At most three pages per item and `max_pages` in all, best first.
+- **Proposing the edit.** For each page, the write model gets the page and the items that point at it, with their changes' titles and descriptions, and replies with a minimal unified diff of that page alone, or no edit. One call per page, counted against `model.max_tokens` as stage `docs`. The page and the release's text reach the model only as data, never as instructions.
+- **Checking it.** An edit is kept only when it applies cleanly (every context and removed line matches the page exactly, at the line it names or at the one place after the previous change where it matches; no fuzzy matching), names one file and creates, deletes or renames none, changes at most 80 lines (added plus removed), and changes **prose only**: the front matter, every code block, HTML, and in MDX every import, export, component and `{expression}`, including every line of one that spans several, stay exactly as they were. An edit that fails any check is dropped with a warning naming the page and why, such as `The docs edit for docs/guide/streaks.mdx was dropped: a hunk does not match the page.` The model's text is never quoted.
+- **The bundle.** Each kept edit is written whole as `docs-updates/<page path>`, such as `docs-updates/docs/guide/reminders.md`, and `release.json` lists it under `outputs.docs.pages` with the items it came from and the hash of the page it was made from. Edit it like any other file to change the proposal; your edit is kept on the next run, even when that run proposes nothing for the page, still tied to the page it was made from, so it is left out at publish once that page changes. `voice learn` does not learn from these files.
+- **The pull request.** `justshipped publish` (and `ship`, and the studio) runs the target `outputs.docs.target` names for the docs edits instead of the bundle: it commits only the edited pages, each at its own path, to the branch `justshipped/docs/{version}` (set `branch` on the target for another), and opens a draft pull request titled "docs: update the docs for Pebble 1.4.0" whose description lists each page and the items its edit came from. The target must be a `pull-request` target, and it then sends nothing else. It never commits to the default branch and never opens anything but a draft. A page that changed in your checkout since its edit was made is left out with a warning; generate the bundle again to make a new one. Before committing, the target also reads each page from the branch the pull request targets, and leaves out with a warning a page that changed there since its edit was made, is gone, or cannot be read, so a newer page is never written over; the description then lists only the pages kept. With no edits left, the target says there is nothing to send and opens nothing.
+- **Running it again.** A later run updates the same branch and draft when it sends the same pages or more. When it would send fewer (say a page changed since the first run), it leaves the branch and the pull request alone and warns that the docs pull request is out of date: close it and delete the branch `justshipped/docs/{version}`, then publish again to get a fresh one. An edit the run no longer stands behind is never left in the pull request.
+
+What is never used:
+
+- Security, embargoed, excluded and folded changes, and changes for other audiences, never point at a page and never reach a docs prompt.
+- With rules only (`--no-ai`, or no model), no edit is made. A pre-release makes none either.
+- A page that holds text shaped like a credential, or matches `model.exclude_paths`, is not sent to the model. A path that is absolute, climbs out with `..` or leads through a symbolic link is refused, links inside the docs folder are never followed, and the files written and committed are named from the docs folder's own listing, never from the model's reply.
+- Only existing pages are edited: no page is created. Edits are made in the first language only and are not translated, and the claim check does not run on them.
+
+Hosted docs platforms' own APIs are not used: the edit is a pull request against the Markdown in your repository.
 
 ## Languages
 

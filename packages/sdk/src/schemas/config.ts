@@ -146,6 +146,12 @@ export const ReleaseConfig = z.object({
   tag_pattern: z.string().optional(),
   /** Only changes touching these paths belong to this app (monorepos). */
   paths: z.array(z.string()).default([]),
+  /**
+   * Paths whose changes usually need the docs updated, each a folder or a glob (`app/settings/**`).
+   * `justshipped check` warns when a listed item touches one and no file under `docs/` changed,
+   * and docs updates (`outputs.docs`) search the docs for its folder and file names.
+   */
+  docs_paths: z.array(z.string().min(1)).default([]),
   version_source: z.enum(["tag", "package_json", "build_number", "date"]).optional(),
   /** The release tool driving the release PR. Inferred from the repo when unset. */
   tool: z.enum(["release-please", "changesets", "semantic-release", "none"]).optional(),
@@ -156,11 +162,6 @@ export const ReleaseConfig = z.object({
     }),
     {},
   ),
-  /**
-   * Paths whose changes usually need the docs updated, each a folder or a glob (`app/settings/**`).
-   * `justshipped check` warns when a listed item touches one and no file under `docs/` changed.
-   */
-  docs_paths: z.array(z.string()).default([]),
   untagged: z.prefault(
     z.object({
       mode: z.enum(["marker", "bundle", "explicit"]).default("marker"),
@@ -434,6 +435,29 @@ export const OutputsConfig = z.object({
    * reaches a prompt.
    */
   learn_from_engagement: z.boolean().default(false),
+  /**
+   * Docs updates: for each public item, a minimal prose edit to each page of the app's own docs
+   * it affects, proposed by the write model and opened as one draft pull request through the
+   * `pull-request` target `target` names. Off by default; never made without a model.
+   */
+  docs: z.prefault(
+    z
+      .object({
+        enabled: z.boolean().default(false),
+        /** Repository folders (or single pages) of Markdown and MDX docs pages. */
+        paths: z.array(z.string().min(1)).min(1).default(["docs"]),
+        /** The id of the `pull-request` target that opens the docs pull request. */
+        target: z.string().min(1).optional(),
+        /** The most pages edited in one run. */
+        max_pages: z.number().int().min(1).max(50).default(10),
+      })
+      .refine((docs) => !docs.enabled || docs.target !== undefined, {
+        message:
+          "outputs.docs.target must name the pull-request target that opens the docs pull request",
+        path: ["target"],
+      }),
+    {},
+  ),
 });
 
 /**
@@ -450,18 +474,29 @@ export const ReviewConfig = z.object({
   share_on_branch: z.boolean().default(false),
 });
 
-export const Config = z.object({
-  app: z.prefault(AppConfig, {}),
-  voice: z.prefault(VoiceConfig, {}),
-  brand: z.prefault(BrandConfig, {}),
-  model: z.prefault(ModelConfig, {}),
-  release: z.prefault(ReleaseConfig, {}),
-  sources: z.array(PluginEntry).default([{ plugin: "git" }]),
-  rules: z.prefault(RulesConfig, {}),
-  outputs: z.prefault(OutputsConfig, {}),
-  targets: z.array(PluginEntry).default([]),
-  review: z.prefault(ReviewConfig, {}),
-});
+export const Config = z
+  .object({
+    app: z.prefault(AppConfig, {}),
+    voice: z.prefault(VoiceConfig, {}),
+    brand: z.prefault(BrandConfig, {}),
+    model: z.prefault(ModelConfig, {}),
+    release: z.prefault(ReleaseConfig, {}),
+    sources: z.array(PluginEntry).default([{ plugin: "git" }]),
+    rules: z.prefault(RulesConfig, {}),
+    outputs: z.prefault(OutputsConfig, {}),
+    targets: z.array(PluginEntry).default([]),
+    review: z.prefault(ReviewConfig, {}),
+  })
+  .refine(
+    ({ outputs: { docs }, targets }) =>
+      !docs.enabled ||
+      docs.target === undefined ||
+      targets.some((target) => (target.id ?? target.plugin) === docs.target),
+    {
+      message: "outputs.docs.target must be the id of a configured target",
+      path: ["outputs", "docs", "target"],
+    },
+  );
 
 export type Config = z.infer<typeof Config>;
 export type ConfigInput = z.input<typeof Config>;

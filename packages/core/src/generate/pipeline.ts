@@ -45,6 +45,13 @@ import {
   ticketKeyCollisions,
 } from "../collect";
 import { ConfigError, loadConfig } from "../config";
+import {
+  type DocsEdit,
+  listDocsPages,
+  pagesForItems,
+  proposeDocsEdits,
+  shownChangesOf,
+} from "../docs";
 import { createGitRunner, type GitRunner } from "../flow";
 import { retryingFetch } from "../http/retry";
 import { collectCredits, renderCredits } from "../outputs/credits";
@@ -534,6 +541,94 @@ export async function generate(options: GenerateOptions): Promise<GenerateResult
   Object.assign(files, versionFiles.files);
   kept.push(...versionFiles.kept);
 
+  // Docs updates: a prose edit to each docs page the public items affect, first language only,
+  // proposed by the write model and kept only when it applies cleanly and changes prose alone.
+  // None without a model, and none for a pre-release.
+  const docsEdits: DocsEdit[] = [];
+  const docsSession =
+    config.outputs.docs.enabled && !range.prerelease && model !== undefined
+      ? liveSession()
+      : undefined;
+  if (docsSession !== undefined && model !== undefined) {
+    const listed = await listDocsPages(cwd, config.outputs.docs.paths, {
+      exclude: config.model.exclude_paths,
+    });
+    for (const warning of listed.warnings) options.warn(warning);
+    const proposed = await proposeDocsEdits({
+      pages: pagesForItems(written.shownItems, changes, listed.pages, {
+        docsPaths: config.release.docs_paths,
+        maxPages: config.outputs.docs.max_pages,
+      }),
+      items: written.shownItems,
+      changes,
+      session: () => liveSession(),
+      model: model.write,
+    });
+    for (const warning of proposed.warnings) options.warn(warning);
+    docsEdits.push(...proposed.edits);
+  }
+  const docsTexts = Object.fromEntries(docsEdits.map((edit) => [edit.file, edit.text]));
+  Object.assign(generated, docsTexts);
+  const docsFiles = applyTextOverrides(dir, docsTexts, overrides);
+  // A person's edit to a docs page was made from the page as it was then, so it keeps that
+  // page's hash: publish leaves it out if the page has changed since. An edit with no earlier
+  // hash on record is dropped rather than sent as if made from the page as it is now.
+  const earlierBases = new Map(
+    (previous?.outputs.docs?.pages ?? []).map((page) => [page.file, page.base]),
+  );
+  for (const [i, edit] of [...docsEdits.entries()].reverse()) {
+    if (!docsFiles.kept.includes(edit.file)) continue;
+    const base = earlierBases.get(edit.file);
+    if (base !== undefined) {
+      edit.base = base;
+      continue;
+    }
+    docsEdits.splice(i, 1);
+    delete docsFiles.files[edit.file];
+    delete generated[edit.file];
+    docsFiles.kept.splice(docsFiles.kept.indexOf(edit.file), 1);
+  }
+  // A person's edit to a page this run proposed nothing for (the model made no edit, or the
+  // page was not picked again) stays too, with the page and items it was made for and its
+  // earlier hash, but only while every one of those items is still shown with a change that
+  // may be listed and holds no security or embargoed change: the page records items, not
+  // changes, so an item that now holds one is treated as if the edit described it.
+  if (config.outputs.docs.enabled && !range.prerelease) {
+    const stillShown = new Set(
+      written.shownItems
+        .filter(
+          (item) =>
+            shownChangesOf(item, changes).length > 0 &&
+            !changes.some(
+              (change) =>
+                (item.changeIds.includes(change.id) || change.itemId === item.id) &&
+                (change.classification.security || change.classification.embargoed),
+            ),
+        )
+        .map((item) => item.id),
+    );
+    const unproposed = (previous?.outputs.docs?.pages ?? []).filter(
+      (page) =>
+        !docsEdits.some((edit) => edit.file === page.file) &&
+        page.itemIds.length > 0 &&
+        page.itemIds.every((id) => stillShown.has(id)),
+    );
+    const saved = applyTextOverrides(
+      dir,
+      Object.fromEntries(unproposed.map((page) => [page.file, ""])),
+      overrides,
+    );
+    for (const page of unproposed) {
+      const text = saved.files[page.file];
+      if (!saved.kept.includes(page.file) || text === undefined) continue;
+      docsEdits.push({ ...page, itemIds: [...page.itemIds], text });
+      docsFiles.files[page.file] = text;
+      docsFiles.kept.push(page.file);
+    }
+  }
+  Object.assign(files, docsFiles.files);
+  kept.push(...docsFiles.kept);
+
   const firstLanguage = config.outputs.languages[0] ?? "en";
   const storeLocales = config.outputs.store.locales ?? {};
   const localesOf = (language: string) =>
@@ -641,6 +736,18 @@ export async function generate(options: GenerateOptions): Promise<GenerateResult
     // Clips are made in the first language only.
     ...(clips.clips.length > 0 ? { video: clips.clips } : {}),
     ...(demos.demos.length > 0 ? { demos: demos.demos } : {}),
+    ...(docsEdits.length > 0
+      ? {
+          docs: {
+            pages: docsEdits.map(({ path, file, itemIds, base }) => ({
+              path,
+              file,
+              itemIds,
+              base,
+            })),
+          },
+        }
+      : {}),
   };
   // Claims: each sentence of the first language's text, as it will be written, checked
   // against the changes it was written from. The rules always; the model when one is left.
@@ -928,7 +1035,10 @@ function outputsOf(
   return outputs;
 }
 
-/** Classify and group run on the classify model, write and rewrite on the write model. */
+/**
+ * Classify, group and claims run on the classify model; write, rewrite, art and docs on the
+ * write model.
+ */
 function costOf(
   model: { provider: string; classify: string; write: string },
   byStage: Record<Stage, Usage>,
@@ -940,7 +1050,7 @@ function costOf(
   let total = 0;
   for (const [id, usage] of [
     [model.classify, sum(sum(byStage.classify, byStage.group), byStage.claims)],
-    [model.write, sum(sum(byStage.write, byStage.rewrite), byStage.art)],
+    [model.write, sum(sum(sum(byStage.write, byStage.rewrite), byStage.art), byStage.docs)],
   ] as const) {
     if (usage.input + usage.output === 0) continue;
     const cost = estimateCost(model.provider, id, usage);

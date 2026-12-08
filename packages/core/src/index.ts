@@ -22,6 +22,7 @@ export {
   loadConfig,
   missingEnv,
 } from "./config";
+export * from "./docs";
 export { ExitCode } from "./exit-codes";
 export * from "./flow";
 export * from "./generate";
