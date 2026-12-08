@@ -117,3 +117,34 @@ The studio speaks plain HTTP. On a non-loopback address the password crosses the
 ## Downloads
 
 The GitHub Action verifies the executable against checksums committed with the action, on every run including a cache hit, and the install snippet against the release's `SHA256SUMS`; both refuse to run it on a mismatch: see [GitHub Action](action.md#checksum-verification) and [any CI](ci.md).
+
+## Verify what you download
+
+Every release channel can be checked against the workflow that built it. The commands below use cosign 3 or later.
+
+**npm.** The packages are published with trusted publishing and a provenance attestation. In a project that installed them, check the registry signatures and attestations:
+
+```sh
+npm audit signatures
+```
+
+**Container image.** The image is built by the shared `container-build.yml` workflow in `krypsis-io/.github`, which this repository calls, and signed keylessly with cosign. For a reusable workflow the certificate's identity is the called workflow at the ref it was called with (this repository pins it by commit sha), not this repository's `docker.yml`, so match the called workflow with a pattern and check the calling repository separately:
+
+```sh
+cosign verify ghcr.io/cwaits6/justshipped:<version> \
+  --certificate-identity-regexp '^https://github\.com/krypsis-io/\.github/\.github/workflows/container-build\.yml@' \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+  --certificate-github-workflow-repository cwaits6/justshipped
+```
+
+**Executables.** `binaries.yml` signs `SHA256SUMS`, and `SHA256SUMS` lists every executable, so one signature covers them all. Download `SHA256SUMS`, `SHA256SUMS.sigstore.json` and the executables you want from the release into one folder, then:
+
+```sh
+cosign verify-blob SHA256SUMS \
+  --bundle SHA256SUMS.sigstore.json \
+  --certificate-identity 'https://github.com/cwaits6/justshipped/.github/workflows/binaries.yml@refs/tags/<version>' \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com
+sha256sum -c --ignore-missing SHA256SUMS
+```
+
+The identity ends in the ref the workflow ran from. A published release runs it from `refs/tags/<version>`; if the owner rebuilt the assets by hand with `workflow_dispatch`, it ran from the branch it was dispatched on (normally `refs/heads/main`), and the identity ends in that instead. On macOS, use `shasum -a 256 -c` in place of `sha256sum -c`.

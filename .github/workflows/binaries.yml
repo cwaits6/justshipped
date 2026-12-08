@@ -2,6 +2,7 @@ name: Binaries
 
 # Builds the executables for a release that already exists and attaches them to it.
 # Publishing is the owner's step: this workflow only uploads assets.
+# SHA256SUMS is signed keylessly with cosign, which covers every executable it lists.
 on:
   release:
     types: [published]
@@ -26,6 +27,7 @@ jobs:
     timeout-minutes: 20
     permissions:
       contents: write # upload assets to the existing release
+      id-token: write # keyless cosign signature of SHA256SUMS
     env:
       TAG: ${{ github.event.release.tag_name || inputs.tag }}
     steps:
@@ -42,6 +44,14 @@ jobs:
         working-directory: dist
         run: sha256sum -c SHA256SUMS
       - run: ./dist/justshipped-linux-x64 --version
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+        with:
+          # renovate: datasource=github-releases depName=sigstore/cosign
+          cosign-release: v3.1.6
+      # The certificate names this workflow and the ref it ran from: refs/tags/<tag> for a
+      # published release, the dispatching branch for a manual run.
+      - name: Sign SHA256SUMS
+        run: cosign sign-blob --yes --bundle dist/SHA256SUMS.sigstore.json dist/SHA256SUMS
       - name: Upload to the existing release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -49,4 +59,4 @@ jobs:
         run: |
           # Fails here when the tag has no release, so nothing is ever created.
           gh release view "$TAG" > /dev/null
-          gh release upload "$TAG" dist/justshipped-* dist/SHA256SUMS --clobber
+          gh release upload "$TAG" dist/justshipped-* dist/SHA256SUMS dist/SHA256SUMS.sigstore.json --clobber
