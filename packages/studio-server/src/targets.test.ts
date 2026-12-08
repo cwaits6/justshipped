@@ -276,6 +276,49 @@ describe("targets", () => {
     expect(summary?.published).toBe(true);
   });
 
+  it("says which docs pages were left out when none is left to send", async () => {
+    // Stands in for the first-party `pull-request` target; with no page left it is never run.
+    const pullRequest = {
+      ...draftsTarget().plugin,
+      id: "pull-request",
+      settings: z.object({}).passthrough(),
+    };
+    studio = await testStudio({
+      plugins: [pullRequest],
+      configInput: {
+        outputs: { docs: { enabled: true, target: "docs-pr" } },
+        targets: [
+          { plugin: "pull-request", id: "docs-pr", host: "github", repo: "example/pebble" },
+        ],
+      },
+    });
+    const bundle = JSON.parse(await readFile(join(studio.dir, "release.json"), "utf8"));
+    const token = `ghp_${"a1B2".repeat(6)}`;
+    const page = (path: string) => ({
+      path,
+      file: `docs-updates/${path}`,
+      itemIds: ["item-1"],
+      base: "0".repeat(64),
+    });
+    // Neither page is in the bundle: each is left out with a warning, and nothing is sent.
+    bundle.outputs.docs = {
+      pages: [page("docs/guide/check-ins.md"), page(`docs/${token}.md`)],
+    };
+    await writeFile(join(studio.dir, "release.json"), JSON.stringify(bundle));
+    const response = await studio.app.request(`${base}/targets/docs-pr/publish`, {
+      method: "POST",
+    });
+    const body = (await response.json()) as { error: string; warnings: string[] };
+    expect(response.status, JSON.stringify(body)).toBe(409);
+    expect(body.error).toBe(
+      "This bundle has no docs updates to send, so no docs pull request was opened.",
+    );
+    expect(body.warnings).toEqual([
+      'The edit of docs page "docs/guide/check-ins.md" is missing from the bundle, so it was left out.',
+    ]);
+    expect(JSON.stringify(body)).not.toContain(token);
+  });
+
   it("answers 404 for an unknown target and 400 for settings the plugin refuses", async () => {
     studio = await testStudio({
       plugins: [draftsTarget().plugin],

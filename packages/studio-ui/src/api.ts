@@ -85,11 +85,14 @@ export interface FieldIssue {
 export class ApiError extends Error {
   readonly status: number;
   readonly issues: FieldIssue[];
-  constructor(status: number, message: string, issues: FieldIssue[] = []) {
+  /** Plain-language notes the server gave with the error, such as docs pages left out. */
+  readonly warnings: string[];
+  constructor(status: number, message: string, issues: FieldIssue[] = [], warnings: string[] = []) {
     super(message);
     this.name = "ApiError";
     this.status = status;
     this.issues = issues;
+    this.warnings = warnings;
   }
 }
 
@@ -114,6 +117,7 @@ async function request(path: string, init?: RequestInit): Promise<Response> {
   if (response.ok) return response;
   let message = `${response.status} ${response.statusText}`.trim();
   let issues: FieldIssue[] = [];
+  let warnings: string[] = [];
   try {
     const body: unknown = await response.json();
     if (body && typeof body === "object") {
@@ -121,15 +125,19 @@ async function request(path: string, init?: RequestInit): Promise<Response> {
         error,
         message: text,
         issues: list,
-      } = body as { error?: unknown; message?: unknown; issues?: unknown };
+        warnings: notes,
+      } = body as { error?: unknown; message?: unknown; issues?: unknown; warnings?: unknown };
       if (typeof error === "string") message = error;
       else if (typeof text === "string") message = text;
       if (Array.isArray(list)) issues = list.filter(isIssue);
+      if (Array.isArray(notes)) {
+        warnings = notes.filter((note): note is string => typeof note === "string");
+      }
     }
   } catch {
     // Not JSON: keep the status line.
   }
-  throw new ApiError(response.status, message, issues);
+  throw new ApiError(response.status, message, issues, warnings);
 }
 
 async function json<T>(path: string, init?: RequestInit): Promise<T> {

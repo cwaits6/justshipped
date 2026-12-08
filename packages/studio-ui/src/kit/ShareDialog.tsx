@@ -107,7 +107,7 @@ export function ShareDialog({
     setBusyState(next);
     onBusy?.(next);
   };
-  const [results, setResults] = useState<Record<string, PublishResult | string>>({});
+  const [results, setResults] = useState<Record<string, PublishResult | ShareFailure>>({});
   // Places that said they cannot take this kit: never picked.
   const [unavailable, setUnavailable] = useState<ReadonlySet<string>>(new Set());
   const [commit, setCommit] = useState<string>();
@@ -164,7 +164,11 @@ export function ShareDialog({
           setResults((current) => ({ ...current, [place.id]: result }));
           done++;
         } catch (error) {
-          setResults((current) => ({ ...current, [place.id]: errorMessage(error) }));
+          const failure: ShareFailure = {
+            error: errorMessage(error),
+            warnings: warningsOf(error),
+          };
+          setResults((current) => ({ ...current, [place.id]: failure }));
         } finally {
           running.delete(runKey(version, place.id));
         }
@@ -291,12 +295,24 @@ export function ShareDialog({
   );
 }
 
+/** A place that could not be shared to: why, and the notes it gave (a docs page left out). */
+interface ShareFailure {
+  error: string;
+  warnings: string[];
+}
+
+/** The plain-text notes an API error carries (`ApiError.warnings`), or none. */
+function warningsOf(error: unknown): string[] {
+  const list = (error as { warnings?: unknown } | null)?.warnings;
+  return Array.isArray(list) ? list.filter((item): item is string => typeof item === "string") : [];
+}
+
 interface RowProps {
   version: string;
   place: Place;
   checked: boolean;
   disabled: boolean;
-  result: PublishResult | string | undefined;
+  result: PublishResult | ShareFailure | undefined;
   onToggle: (on: boolean) => void;
   /** Told when the place says it cannot take this kit. */
   onUnavailable: () => void;
@@ -371,8 +387,10 @@ function PlaceRow({
             </>
           )}
         </div>
-        {typeof result === "string" && <p className="error">Could not share: {result}</p>}
-        {result !== undefined && typeof result !== "string" && (
+        {result !== undefined && "error" in result && (
+          <p className="error">Could not share: {result.error}</p>
+        )}
+        {result !== undefined && !("error" in result) && (
           <ul className="dest-links" aria-label={`Links from ${place.name}`}>
             {result.links.map((link) => {
               const url = httpUrl(link.url);
@@ -392,7 +410,6 @@ function PlaceRow({
           </ul>
         )}
         {result !== undefined &&
-          typeof result !== "string" &&
           (result.warnings ?? []).map((warning) => (
             // Shown as text, never as markup.
             <p key={warning} className="warning">

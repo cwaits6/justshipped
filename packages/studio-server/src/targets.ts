@@ -126,7 +126,10 @@ export async function planTarget(studio: Studio, located: LocatedBundle, id: str
 export async function publishTarget(studio: Studio, located: LocatedBundle, id: string) {
   const { dir } = located;
   const target = await resolveTarget(studio, dir, id);
-  if (target.nothing !== undefined) throw new HttpError(409, target.nothing);
+  if (target.nothing !== undefined) {
+    // Every docs page left out: say which and why, not only that there is nothing to send.
+    throw new HttpError(409, target.nothing, undefined, shownWarnings(target.warnings));
+  }
   const gate = await gateOf(studio, located);
   const skipped =
     gate === undefined ? undefined : gateSkip(target.plugin, studio.targets, gate, target.settings);

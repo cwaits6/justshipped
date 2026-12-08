@@ -14,6 +14,8 @@ export class HttpError extends Error {
     readonly status: 400 | 404 | 409,
     message: string,
     readonly issues?: readonly FieldIssue[],
+    /** Plain-language notes shown with the error, such as the docs pages a publish left out. */
+    readonly warnings?: readonly string[],
   ) {
     super(message);
   }

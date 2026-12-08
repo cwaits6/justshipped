@@ -234,7 +234,11 @@ export function createStudioApp(options: StudioOptions): Hono {
   app.onError((error, c) => {
     if (error instanceof HttpError) {
       const issues = error.issues === undefined ? {} : { issues: error.issues };
-      return c.json({ error: error.message, ...issues }, error.status);
+      const warnings =
+        error.warnings === undefined || error.warnings.length === 0
+          ? {}
+          : { warnings: error.warnings };
+      return c.json({ error: error.message, ...issues, ...warnings }, error.status);
     }
     if (error instanceof z.ZodError) {
       const problems = error.issues
