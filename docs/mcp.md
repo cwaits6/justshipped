@@ -1,6 +1,6 @@
 # MCP server for coding agents
 
-`justshipped mcp` lets a coding agent (Claude Code, Codex, Cursor, or any other MCP client) drive Just Shipped: check the setup, generate a release kit, read and edit its files, redraw its images, see what publishing would do, and open the studio for you.
+`justshipped mcp` lets a coding agent (Claude Code, Codex, Cursor, or any other MCP client) drive Just Shipped: check the setup, generate a release kit, read and edit its files, redraw its images, see what publishing would do, and open the studio for you. It also serves your release notes as read-only [resources](#resources), so an agent answers "what changed?" from them.
 
 It is a local [MCP](https://modelcontextprotocol.io) server that talks over stdin and stdout only. It opens no network port of its own; the `studio` tool starts the studio on `127.0.0.1` and opens it in your browser when the agent asks for it. The agent never gets the studio's link, so it cannot use the studio itself. The agent **cannot publish**: there is no publish tool. Sending drafts to a scheduler or writing a Release body stays your step, in the studio or with `justshipped publish`.
 
@@ -84,11 +84,24 @@ The server reads the same environment as `justshipped generate`: a provider key 
 
 A `version` is a release version such as `1.2.0`, never a path: the bundle folder is found the way the studio finds it. Refs (`from`, `to`, `range`) may not start with `-`.
 
+## Resources
+
+Two read-only resources hold your release notes, for an agent (or a support bot built on MCP) to answer "what changed?":
+
+| URI | What |
+| --- | --- |
+| `justshipped://changelog` | Every release's public notes in Markdown, newest first: the same text as the [changelog site's `changelog.md`](site.md#the-markdown-changelog-and-llmstxt), in the first language, with at most the newest 50 releases or 200 KB and a note when older ones are left out. |
+| `justshipped://changelog/{version}` | One release's section of it, such as `justshipped://changelog/2.1.0`. Listing resources lists one per release. |
+
+They are read from the bundles in the bundle folder each time, so they need no site to be built or hosted. Like the site, they hold only what a public page shows: never a security, embargoed or excluded change, a team-only item, the support memo, or anything else under `internal/`.
+
+The result is text: the same note as the tools' results, then the JSON `{"changelog": "..."}` (with `version` for one release) between `<untrusted-data>` markers, since the notes are written from collected text. An unknown or malformed version is an error. Resources can only be listed and read: there is no subscription and no way to write through them.
+
 ## Safety
 
 - **No publishing.** The only target tool is `publish_plan`, which calls each target's plan and nothing else.
 - **No studio access.** The studio's API needs the token in the link it was opened with (or `STUDIO_PASSWORD`). The `studio` tool opens the studio in your browser through a private launch file and never returns the link or the token, so the agent cannot publish, approve, or change the config through the studio; those stay yours.
-- **Collected text is data.** Commit messages, pull request bodies and tickets can hold instructions aimed at an AI. Every result that can hold them (`generate`, `list_releases`, `read_bundle`, `read_file`, `render`, `publish_plan`, and the error a command or library reports) starts with a note saying so and carries the text as JSON between `<untrusted-data>` markers; a `<` inside is escaped, so the text cannot close the markers itself. `status` returns check names, variable names and booleans only, so it is plain JSON.
+- **Collected text is data.** Commit messages, pull request bodies and tickets can hold instructions aimed at an AI. Every result that can hold them (`generate`, `list_releases`, `read_bundle`, `read_file`, `render`, `publish_plan`, the changelog resources, and the error a command or library reports) starts with a note saying so and carries the text as JSON between `<untrusted-data>` markers; a `<` inside is escaped, so the text cannot close the markers itself. `status` returns check names, variable names and booleans only, so it is plain JSON.
 - **Paths stay in the bundle.** `read_file` and `write_file` take a bundle-relative path with no `..`, `.` or empty segment and no backslash, and refuse a symbolic link anywhere on the way. `write_file` only writes files the bundle generated.
 - **No secrets.** Environment variables are named, never read out. A file, an edit or any result holding text shaped like a credential is refused, the same check the studio makes.
 - **Stdout is the protocol.** Logs and warnings go to stderr or into a result's `warnings`.
