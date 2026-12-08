@@ -54,7 +54,7 @@ jobs:
       contents: read # check out the build context
       packages: write # push the image to ghcr.io
       id-token: write # keyless cosign signature
-    uses: krypsis-io/.github/.github/workflows/container-build.yml@459cf500b93ea8b774a4cf6a3e3286a99505e268 # main
+    uses: krypsis-io/.github/.github/workflows/container-build.yml@main
     with:
       image-name: cwaits6/justshipped
       latest-on-prerelease: false

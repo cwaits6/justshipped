@@ -61,6 +61,6 @@ jobs:
     permissions:
       contents: write # download SHA256SUMS and attach its bundle to the existing release
       id-token: write # keyless cosign signature
-    uses: krypsis-io/.github/.github/workflows/sign-release-assets.yml@459cf500b93ea8b774a4cf6a3e3286a99505e268 # main
+    uses: krypsis-io/.github/.github/workflows/sign-release-assets.yml@main
     with:
       tag: ${{ github.event.release.tag_name || inputs.tag }}

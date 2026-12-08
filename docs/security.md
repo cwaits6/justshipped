@@ -128,7 +128,7 @@ Every release channel can be checked against the workflow that built it. The com
 npm audit signatures
 ```
 
-**Container image.** The image is built by the shared `container-build.yml` workflow in `krypsis-io/.github`, which this repository calls, and signed keylessly with cosign. For a reusable workflow the certificate's identity is the called workflow at the ref it was called with (this repository pins it by commit sha), not this repository's `docker.yml`, so match the called workflow with a pattern and check the calling repository separately:
+**Container image.** The image is built by the shared `container-build.yml` workflow in `krypsis-io/.github`, which this repository calls, and signed keylessly with cosign. For a reusable workflow the certificate's identity is the called workflow at the ref it was called with (this repository calls it at `main`), not this repository's `docker.yml`, so match the called workflow with a pattern and check the calling repository separately:
 
 ```sh
 cosign verify ghcr.io/cwaits6/justshipped:<version> \
@@ -137,7 +137,7 @@ cosign verify ghcr.io/cwaits6/justshipped:<version> \
   --certificate-github-workflow-repository cwaits6/justshipped
 ```
 
-**Executables.** `binaries.yml` attaches the executables and `SHA256SUMS` to the release, then calls the shared `sign-release-assets.yml` workflow in `krypsis-io/.github`, which signs `SHA256SUMS` keylessly with cosign and attaches `SHA256SUMS.sigstore.json`. `SHA256SUMS` lists every executable, so one signature covers them all. As with the image, the certificate's identity is the called workflow at the commit this repository pins, so match it with a pattern and check the calling repository separately. Download `SHA256SUMS`, `SHA256SUMS.sigstore.json` and the executables you want from the release into one folder, then:
+**Executables.** `binaries.yml` attaches the executables and `SHA256SUMS` to the release, then calls the shared `sign-release-assets.yml` workflow in `krypsis-io/.github`, which signs `SHA256SUMS` keylessly with cosign and attaches `SHA256SUMS.sigstore.json`. `SHA256SUMS` lists every executable, so one signature covers them all. As with the image, the certificate's identity is the called workflow at the ref this repository calls it with, so match it with a pattern and check the calling repository separately. Download `SHA256SUMS`, `SHA256SUMS.sigstore.json` and the executables you want from the release into one folder, then:
 
 ```sh
 cosign verify-blob SHA256SUMS \
