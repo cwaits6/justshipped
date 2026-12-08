@@ -2,7 +2,8 @@ name: Binaries
 
 # Builds the executables for a release that already exists and attaches them to it.
 # Publishing is the owner's step: this workflow only uploads assets.
-# SHA256SUMS is signed keylessly with cosign, which covers every executable it lists.
+# The shared sign-release-assets workflow then signs SHA256SUMS keylessly with cosign, which
+# covers every executable it lists, and attaches SHA256SUMS.sigstore.json to the same release.
 on:
   release:
     types: [published]
@@ -27,7 +28,6 @@ jobs:
     timeout-minutes: 20
     permissions:
       contents: write # upload assets to the existing release
-      id-token: write # keyless cosign signature of SHA256SUMS
     env:
       TAG: ${{ github.event.release.tag_name || inputs.tag }}
     steps:
@@ -44,14 +44,6 @@ jobs:
         working-directory: dist
         run: sha256sum -c SHA256SUMS
       - run: ./dist/justshipped-linux-x64 --version
-      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
-        with:
-          # renovate: datasource=github-releases depName=sigstore/cosign
-          cosign-release: v3.1.6
-      # The certificate names this workflow and the ref it ran from: refs/tags/<tag> for a
-      # published release, the dispatching branch for a manual run.
-      - name: Sign SHA256SUMS
-        run: cosign sign-blob --yes --bundle dist/SHA256SUMS.sigstore.json dist/SHA256SUMS
       - name: Upload to the existing release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -59,4 +51,16 @@ jobs:
         run: |
           # Fails here when the tag has no release, so nothing is ever created.
           gh release view "$TAG" > /dev/null
-          gh release upload "$TAG" dist/justshipped-* dist/SHA256SUMS dist/SHA256SUMS.sigstore.json --clobber
+          gh release upload "$TAG" dist/justshipped-* dist/SHA256SUMS --clobber
+
+  # The certificate names the shared workflow, with this repository recorded as the caller:
+  # see docs/security.md#verify-what-you-download.
+  sign:
+    name: Sign SHA256SUMS
+    needs: build
+    permissions:
+      contents: write # download SHA256SUMS and attach its bundle to the existing release
+      id-token: write # keyless cosign signature
+    uses: krypsis-io/.github/.github/workflows/sign-release-assets.yml@459cf500b93ea8b774a4cf6a3e3286a99505e268 # main
+    with:
+      tag: ${{ github.event.release.tag_name || inputs.tag }}

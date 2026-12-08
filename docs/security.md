@@ -137,14 +137,15 @@ cosign verify ghcr.io/cwaits6/justshipped:<version> \
   --certificate-github-workflow-repository cwaits6/justshipped
 ```
 
-**Executables.** `binaries.yml` signs `SHA256SUMS`, and `SHA256SUMS` lists every executable, so one signature covers them all. Download `SHA256SUMS`, `SHA256SUMS.sigstore.json` and the executables you want from the release into one folder, then:
+**Executables.** `binaries.yml` attaches the executables and `SHA256SUMS` to the release, then calls the shared `sign-release-assets.yml` workflow in `krypsis-io/.github`, which signs `SHA256SUMS` keylessly with cosign and attaches `SHA256SUMS.sigstore.json`. `SHA256SUMS` lists every executable, so one signature covers them all. As with the image, the certificate's identity is the called workflow at the commit this repository pins, so match it with a pattern and check the calling repository separately. Download `SHA256SUMS`, `SHA256SUMS.sigstore.json` and the executables you want from the release into one folder, then:
 
 ```sh
 cosign verify-blob SHA256SUMS \
   --bundle SHA256SUMS.sigstore.json \
-  --certificate-identity 'https://github.com/cwaits6/justshipped/.github/workflows/binaries.yml@refs/tags/<version>' \
+  --certificate-identity-regexp '^https://github\.com/krypsis-io/\.github/\.github/workflows/sign-release-assets\.yml@' \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+  --certificate-github-workflow-repository cwaits6/justshipped \
   && sha256sum -c --ignore-missing SHA256SUMS
 ```
 
-The identity ends in the ref the workflow ran from. A published release runs it from `refs/tags/<version>`; if the owner rebuilt the assets by hand with `workflow_dispatch`, it ran from the branch it was dispatched on (normally `refs/heads/main`), and the identity ends in that instead. The `&&` runs the checksum check only when the signature is valid: a `SHA256SUMS` that fails verification proves nothing. On macOS, use `shasum -a 256 -c` in place of `sha256sum -c`.
+To also check which release the signature was made for, add `--certificate-github-workflow-ref refs/tags/<version>`. That holds for the run a published release starts; if the owner rebuilt the assets by hand with `workflow_dispatch`, the certificate records the branch it was dispatched on (normally `refs/heads/main`) instead. The `&&` runs the checksum check only when the signature is valid: a `SHA256SUMS` that fails verification proves nothing. On macOS, use `shasum -a 256 -c` in place of `sha256sum -c`.

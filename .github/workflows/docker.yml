@@ -44,15 +44,17 @@ jobs:
           podman run --rm -v "$repo:/work" justshipped:ci generate --dry-run --no-ai
           test ! -e "$repo/releases"
 
-  # Tags: ghcr.io/cwaits6/justshipped:<release tag> and :latest (also for a prerelease).
+  # Tags: ghcr.io/cwaits6/justshipped:<release tag>, and :latest for a stable release only: a
+  # prerelease (a version with a "-" suffix, or a Release marked prerelease) leaves :latest alone.
   # Each architecture is pushed first as :staging-<short sha>-<arch>, and those tags stay.
   publish:
     name: Push to ghcr.io and sign
     if: github.event_name == 'release'
     permissions:
-      contents: read
+      contents: read # check out the build context
       packages: write # push the image to ghcr.io
       id-token: write # keyless cosign signature
-    uses: krypsis-io/.github/.github/workflows/container-build.yml@2817e7b265e56fa501685782c22dec857d8ba41f # main
+    uses: krypsis-io/.github/.github/workflows/container-build.yml@459cf500b93ea8b774a4cf6a3e3286a99505e268 # main
     with:
       image-name: cwaits6/justshipped
+      latest-on-prerelease: false
