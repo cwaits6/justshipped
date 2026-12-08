@@ -103,6 +103,12 @@ export interface RenderJob {
    */
   backdrop?: string | undefined;
   /**
+   * A screenshot of the feature the image shows, as a `data:image/png;base64,` URL. The core
+   * reads it from the bundle's `images/screenshot-<n>.png` that the job's `screenshot` field
+   * names, and nowhere else. A template that does not show one ignores it.
+   */
+  screenshot?: string | undefined;
+  /**
    * A declarative template to draw in place of the one `template` names: an unsaved spec the
    * studio previews. It is only sent to a renderer that sets `templateSpecs`.
    */

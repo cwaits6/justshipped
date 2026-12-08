@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
+
+import { lstat, readFile } from "node:fs/promises";
 import type {
   Change,
   Config,
@@ -8,8 +10,10 @@ import type {
   RendererPlugin,
   RenderJob,
 } from "@justshipped/sdk";
+import { linkOnBundlePath, safeJoin } from "../bundle";
 import { sanitizeScreenshotPath, screenshotLine } from "../collect/screenshot";
 import { ConfigError } from "../config";
+import { isPng, pngDataUrl } from "./backdrops";
 import { rendererSettings, type VisualsRenderer } from "./visuals";
 
 /** A run takes at most this many screenshots: each one starts a browser. */
@@ -22,6 +26,42 @@ const FRAME_SIZE = { width: 1280, height: 800 };
 export const UNAVAILABLE = "ScreenshotsUnavailable";
 
 type ImageEntry = ReleaseBundle["outputs"]["images"][number];
+
+/** `images/screenshot-<n>.png`, where captures go, and nothing else. */
+const SCREENSHOT_PATH = /^images\/screenshot-[1-9][0-9]?\.png$/;
+/** The largest capture a card draws. */
+export const MAX_SCREENSHOT_BYTES = 25 * 1024 * 1024;
+
+/** Whether `rel` names a capture a card may show: `images/screenshot-<n>.png`. */
+export function isScreenshotPath(rel: string): boolean {
+  return SCREENSHOT_PATH.test(rel);
+}
+
+/**
+ * A capture as the data URL a render job carries, or `undefined` when it cannot be drawn: the
+ * path must be `images/screenshot-<n>.png`, taken from the captures this run made (`pending`)
+ * or from the bundle folder `dir`, with no part of the path a link, a file of at most
+ * `MAX_SCREENSHOT_BYTES` that is a PNG.
+ */
+export async function loadScreenshot(
+  dir: string,
+  rel: string,
+  pending: Readonly<Record<string, Uint8Array>> = {},
+): Promise<string | undefined> {
+  if (!isScreenshotPath(rel)) return undefined;
+  const made = pending[rel];
+  if (made !== undefined) return isPng(made) ? pngDataUrl(made) : undefined;
+  try {
+    const path = safeJoin(dir, rel);
+    if (await linkOnBundlePath(dir, rel)) return undefined;
+    const stat = await lstat(path);
+    if (!stat.isFile() || stat.size > MAX_SCREENSHOT_BYTES) return undefined;
+    const bytes = new Uint8Array(await readFile(path));
+    return isPng(bytes) ? pngDataUrl(bytes) : undefined;
+  } catch {
+    return undefined;
+  }
+}
 
 /**
  * Decides each item's `screenshot`. A `screenshot: /path` line in the body of one of the

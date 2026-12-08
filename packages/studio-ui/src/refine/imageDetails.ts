@@ -28,8 +28,11 @@ export function fieldLabel(key: string): string {
   return words.charAt(0).toUpperCase() + words.slice(1);
 }
 
-/** Choices, not words: they pick a design and are never typed. */
-export const CHOICE_FIELDS: ReadonlySet<string> = new Set(["variant", "emphasis"]);
+/**
+ * Choices, not words: they pick a design and are never typed. `screenshot` names the capture a
+ * card shows, a file in the bundle, so it is never typed either.
+ */
+export const CHOICE_FIELDS: ReadonlySet<string> = new Set(["variant", "emphasis", "screenshot"]);
 
 /** The words a person edits first; the rest sit under "More words". */
 export const MAIN_FIELDS: readonly string[] = ["title", "summary"];

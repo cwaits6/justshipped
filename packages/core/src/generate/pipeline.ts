@@ -443,8 +443,21 @@ export async function generate(options: GenerateOptions): Promise<GenerateResult
     if (json) generated[FEED_JSON] = renderWhatsNewJson(entries);
     if (rss) generated[FEED_ATOM] = renderAtom(entries, { app, site: config.app.site });
   }
+  // Screenshots: only for items that are shown, and never a reason for the run to fail.
+  const shownIds = new Set(written.shownItems.map((item) => item.id));
+  const screenshots = await captureScreenshots({
+    config,
+    configFile,
+    items: items.filter((item) => shownIds.has(item.id)),
+    renderers: options.screenshots ?? [],
+    frameRenderer: options.renderer,
+    ctx,
+    dryRun: options.dryRun,
+    warn: options.warn,
+  });
   // Visuals: one image per social post, the blog post and the newsletter, each at its
-  // platform's size, drawn from its sidecar after a person's edits apply.
+  // platform's size, drawn from its sidecar after a person's edits apply. A card that shows a
+  // feature's screenshot reads it from the captures just taken.
   const visuals = await planVisuals({
     config,
     // An item that still carries a hidden change's text never titles an image.
@@ -454,6 +467,7 @@ export async function generate(options: GenerateOptions): Promise<GenerateResult
     channels: Object.keys(written.texts).flatMap((path) => SOCIAL.exec(path)?.[1] ?? []),
     post: Object.hasOwn(written.texts, POST),
     email: Object.hasOwn(written.texts, EMAIL),
+    screenshots: screenshots.images,
     previous: previous?.outputs,
     renderer: options.renderer,
     // One art-direction call for every image, on the write model, while there is budget.
@@ -482,7 +496,10 @@ export async function generate(options: GenerateOptions): Promise<GenerateResult
   const files: Record<string, string | Uint8Array<ArrayBuffer>> = {
     ...texts,
     ...backdrops.files,
+    ...screenshots.files,
   };
+  // The pictures an image may draw that are not written yet: backdrops and screenshots.
+  const pictures = { ...backdrops.files, ...screenshots.files };
   // A kept sidecar may draw another design than the first, featuring another item.
   const listedIds = new Set(written.shownItems.map((item) => item.id));
   let images = visuals.images.map((image) => ({
@@ -497,7 +514,7 @@ export async function generate(options: GenerateOptions): Promise<GenerateResult
       const rendered = await renderPlanned({
         planned: visuals,
         dir,
-        backdrops: backdrops.files,
+        backdrops: pictures,
         sidecars: texts,
         renderer: options.renderer,
         config,
@@ -539,7 +556,7 @@ export async function generate(options: GenerateOptions): Promise<GenerateResult
     const rendered = await renderPlanned({
       planned: { images: language.images, sidecars: {} },
       dir,
-      backdrops: backdrops.files,
+      backdrops: pictures,
       sidecars: languages.files,
       renderer: options.renderer,
       config,
@@ -689,19 +706,6 @@ export async function generate(options: GenerateOptions): Promise<GenerateResult
   const localesOf = (language: string) =>
     Object.hasOwn(storeLocales, language) ? storeLocales[language] : undefined;
 
-  // Screenshots: only for items that are shown, and never a reason for the run to fail.
-  const shownIds = new Set(written.shownItems.map((item) => item.id));
-  const screenshots = await captureScreenshots({
-    config,
-    configFile,
-    items: items.filter((item) => shownIds.has(item.id)),
-    renderers: options.screenshots ?? [],
-    frameRenderer: options.renderer,
-    ctx,
-    dryRun: options.dryRun,
-    warn: options.warn,
-  });
-  Object.assign(files, screenshots.files);
   // Recorded demos: a person's flow recorded on the preview, cut into the clips after the item.
   const demos = await recordDemos({
     config,
