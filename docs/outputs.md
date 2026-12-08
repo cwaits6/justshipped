@@ -396,7 +396,7 @@ An email is kept only when the source gives it and it reads as an address. It is
 }
 ```
 
-Edit a note's `text` or `subject` and the edit is kept when the bundle is made again. A note's `key` is random: it says nothing about the person. The files are personal data and stay on the computer that made them: see [People who asked](security.md#people-who-asked).
+Edit a note's `text` or `subject` and the edit is kept when the bundle is made again (not with `--fresh`). Turn the output off, or run `generate --fresh`, and the next run deletes `internal/requesters/` with everything in it; with `--fresh` and the output on, this run's notes are then written anew. A note's `key` is random: it says nothing about the person. The files are personal data and stay on the computer that made them: see [People who asked](security.md#people-who-asked).
 
 **Email drafts.** The [`resend`](targets.md#resend), [`mailchimp`](targets.md#mailchimp) and [`loops`](targets.md#loops) targets, with their `requesters` setting on, also save one draft email per note whose person has a source-given email, addressed to that person, when you run `justshipped publish` (or publish from the studio). They never send one. `publish --plan` says how many it would make, never to whom. Each service has its limits:
 

@@ -38,6 +38,7 @@ export {
   isRequesterPath,
   REQUESTERS_DIR,
   readRequesterNotes,
+  removeRequesterNotes,
   requesterFileName,
   saveRequesterNotes,
 } from "./requesters";

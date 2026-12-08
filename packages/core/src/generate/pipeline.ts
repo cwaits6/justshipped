@@ -28,6 +28,7 @@ import {
   existingBundle,
   readBundle,
   readRequesterNotes,
+  removeRequesterNotes,
   removeStaleFiles,
   saveRequesterNotes,
   staleFiles,
@@ -910,6 +911,8 @@ export async function generate(options: GenerateOptions): Promise<GenerateResult
   const saved = await writeBundle(dir, bundle, files);
   // After the new release.json is in place, so a failed write leaves the old bundle whole.
   await removeStaleFiles(dir, removed);
+  // With the output off, or a fresh run, the notes an earlier run wrote are removed.
+  if (requesterNotes === undefined || options.fresh) await removeRequesterNotes(dir);
   if (requesterNotes !== undefined) await saveRequesterNotes(dir, requesterNotes.files);
   return {
     bundle: saved,
