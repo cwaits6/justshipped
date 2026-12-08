@@ -143,8 +143,8 @@ cosign verify ghcr.io/cwaits6/justshipped:<version> \
 cosign verify-blob SHA256SUMS \
   --bundle SHA256SUMS.sigstore.json \
   --certificate-identity 'https://github.com/cwaits6/justshipped/.github/workflows/binaries.yml@refs/tags/<version>' \
-  --certificate-oidc-issuer https://token.actions.githubusercontent.com
-sha256sum -c --ignore-missing SHA256SUMS
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+  && sha256sum -c --ignore-missing SHA256SUMS
 ```
 
-The identity ends in the ref the workflow ran from. A published release runs it from `refs/tags/<version>`; if the owner rebuilt the assets by hand with `workflow_dispatch`, it ran from the branch it was dispatched on (normally `refs/heads/main`), and the identity ends in that instead. On macOS, use `shasum -a 256 -c` in place of `sha256sum -c`.
+The identity ends in the ref the workflow ran from. A published release runs it from `refs/tags/<version>`; if the owner rebuilt the assets by hand with `workflow_dispatch`, it ran from the branch it was dispatched on (normally `refs/heads/main`), and the identity ends in that instead. The `&&` runs the checksum check only when the signature is valid: a `SHA256SUMS` that fails verification proves nothing. On macOS, use `shasum -a 256 -c` in place of `sha256sum -c`.
