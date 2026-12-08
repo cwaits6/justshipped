@@ -1,14 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
+import type { Nodes } from "mdast";
 import { describe, expect, it } from "vitest";
 import {
   CHANGELOG_MAX_BYTES,
   CHANGELOG_MAX_RELEASES,
   type ChangelogSection,
   itemsMarkdown,
+  publicMarkdown,
   releaseSection,
   renderChangelogFeed,
   renderLlmsTxt,
 } from "./changelog";
+import { parseMarkdown } from "./html";
 
 const RELEASE = { version: "2.0.0", date: "2026-05-04", prerelease: false };
 
@@ -79,6 +82,85 @@ describe("releaseSection", () => {
         { title: "Calendar", summary: " " },
       ]),
     ).toBe("- **Streak levels**: Levels for streaks.\n- **Calendar**");
+  });
+});
+
+/** Every picture and link URL a Markdown reader would find in the text. */
+function urlsIn(text: string): { images: number; links: string[] } {
+  const found = { images: 0, links: [] as string[] };
+  const walk = (node: Nodes) => {
+    if (node.type === "image" || node.type === "imageReference") found.images += 1;
+    if (node.type === "link" || node.type === "definition") found.links.push(node.url);
+    if ("children" in node) for (const child of node.children as Nodes[]) walk(child);
+  };
+  walk(parseMarkdown(text));
+  return found;
+}
+
+describe("publicMarkdown", () => {
+  it("shows pictures as their alt text, as the page does", () => {
+    const text = publicMarkdown(
+      [
+        "- Streak levels ![a *new* badge](https://tracker.example/pixel.png)",
+        "- Calendar ![chart][pic]",
+        "",
+        "[pic]: https://tracker.example/chart.png",
+      ].join("\n"),
+    );
+    expect(text).toBe("- Streak levels a new badge\n- Calendar chart");
+    expect(urlsIn(text)).toEqual({ images: 0, links: [] });
+  });
+
+  it("keeps http(s) links and only the words of any other", () => {
+    const text = publicMarkdown(
+      [
+        "- [Read more](https://pebble.example.com/blog)",
+        "- [Click](javascript:alert(1)) and [mail](mailto:help@pebble.example.com)",
+        "- [Coded](&#x6A;avascript:alert(2)) and [relative](/blog)",
+        "- [Ref][bad] and [Good][ok]",
+        "- <javascript:alert(3)>",
+        "",
+        "[bad]: javascript:alert(4)",
+        "[ok]: <https://pebble.example.com/docs(1)>",
+      ].join("\n"),
+    );
+    expect(text).toBe(
+      [
+        "- [Read more](https://pebble.example.com/blog)",
+        "- Click and mail",
+        "- Coded and relative",
+        "- Ref and [Good](https://pebble.example.com/docs%281%29)",
+        "- javascript:alert(3)",
+      ].join("\n"),
+    );
+    expect(urlsIn(text)).toEqual({
+      images: 0,
+      links: ["https://pebble.example.com/blog", "https://pebble.example.com/docs%281%29"],
+    });
+  });
+
+  it("cleans again what dropping markup makes into new markup", () => {
+    for (const source of [
+      "[![x](https://tracker.example/a.png)](javascript:1)(javascript:2)",
+      "[\\[a\\]](javascript:1)(javascript:2)",
+      "[[a](javascript:1)](javascript:2)",
+      "![[x](javascript:1)](https://tracker.example/a.png)",
+    ]) {
+      const found = urlsIn(publicMarkdown(source));
+      expect(found.images).toBe(0);
+      for (const url of found.links) expect(url).toMatch(/^https?:/);
+    }
+  });
+
+  it("cleans a shown item's words the same way", () => {
+    const section = releaseSection(
+      RELEASE,
+      itemsMarkdown([
+        { title: "Badge", summary: "See ![x](https://tracker.example/p.png) [here](javascript:1)" },
+      ]),
+    );
+    expect(section.text).toContain("- **Badge**: See x here");
+    expect(urlsIn(section.text)).toEqual({ images: 0, links: [] });
   });
 });
 

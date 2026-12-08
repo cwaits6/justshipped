@@ -159,7 +159,8 @@ function render(node: Nodes, ctx: RenderContext): string {
   }
 }
 
-function definitionsOf(
+/** Every link definition of a tree by its identifier, the first of each kept. */
+export function definitionsOf(
   node: Nodes,
   found = new Map<string, Definition>(),
 ): Map<string, Definition> {

@@ -3,10 +3,11 @@
 // and `llms.txt`, the index support bots and coding agents look for. The MCP server's changelog
 // resource is made by the same functions, so both say the same thing. A release's text is the one
 // its page shows: its changelog as a person left it when a public page may show it as written,
-// else its shown items. Raw HTML and front matter are dropped, as on the page.
-import type { Nodes, Parents } from "mdast";
+// else its shown items. Raw HTML and front matter are dropped, pictures become their alt text and
+// a link that does not lead to an http(s) address keeps only its words, as on the page.
+import type { Definition, Nodes, Parents } from "mdast";
 import { oneLine } from "../outputs/text";
-import { parseMarkdown } from "./html";
+import { definitionsOf, httpUrl, parseMarkdown } from "./html";
 
 /** The feed's file in each language's folder of the site. */
 export const CHANGELOG_FILE = "changelog.md";
@@ -70,14 +71,34 @@ export function releaseSection(release: ChangelogRelease, markdown: string): Cha
 }
 
 /**
- * Markdown as a reader sees it: YAML front matter and raw HTML left out, the rest as written,
- * with headings moved down so the shallowest is one level below a release's heading.
+ * Markdown as a reader sees it: YAML front matter and raw HTML left out, pictures as their alt
+ * text, links to anything but an http(s) address as their words, the rest as written, with
+ * headings moved down so the shallowest is one level below a release's heading.
  */
 export function publicMarkdown(source: string): string {
+  // Dropping markup can make the text around it read as new markup, so it is cleaned again until
+  // a pass changes nothing.
+  let text = source;
+  for (let pass = 0; pass < 5; pass += 1) {
+    const next = publicMarkdownOnce(text);
+    if (next === text) return next;
+    text = next;
+  }
+  // Text that never settles keeps no markup that could link or load anything.
+  return text.replace(/[\\[\]!<>]/g, (char) => `\\${char}`);
+}
+
+function publicMarkdownOnce(source: string): string {
   const tree = parseMarkdown(source);
   const shallowest = shallowestHeading(tree);
   const shift = shallowest === undefined ? 0 : Math.max(0, RELEASE_DEPTH + 1 - shallowest);
-  return emit(tree, source, shift).trim();
+  return emit(tree, { source, shift, definitions: definitionsOf(tree) }).trim();
+}
+
+interface EmitContext {
+  source: string;
+  shift: number;
+  definitions: ReadonlyMap<string, Definition>;
 }
 
 function shallowestHeading(node: Nodes): number | undefined {
@@ -92,14 +113,27 @@ function shallowestHeading(node: Nodes): number | undefined {
   return found;
 }
 
-function emit(node: Nodes, source: string, shift: number): string {
+function emit(node: Nodes, ctx: EmitContext): string {
+  const { source, shift } = ctx;
   // Raw HTML is dropped, never passed on; front matter is not part of what a reader sees.
   if (node.type === "html" || node.type === "yaml") return "";
   const start = node.position?.start.offset;
   const end = node.position?.end.offset;
   if (start === undefined || end === undefined) return "";
+  // A picture is its alt text only, as on the page: nothing is loaded from the feed.
+  if (node.type === "image" || node.type === "imageReference") return plainText(node.alt ?? "");
+  // Definitions are not shown; a reference to one becomes an inline link below, or its words.
+  if (node.type === "definition") return "";
+  if (node.type === "link" && httpUrl(node.url) === undefined) return inner(node, ctx);
+  if (node.type === "linkReference") {
+    const url = httpUrl(ctx.definitions.get(node.identifier.toLowerCase())?.url);
+    const words = inner(node, ctx);
+    return url === undefined
+      ? words
+      : `[${words}](${url.replace(/\(/g, "%28").replace(/\)/g, "%29")})`;
+  }
   if (node.type === "heading") {
-    const words = oneLine(inner(node, source, shift));
+    const words = oneLine(inner(node, ctx));
     const marks = "#".repeat(Math.min(6, node.depth + shift));
     return words === "" ? marks : `${marks} ${words}`;
   }
@@ -107,19 +141,19 @@ function emit(node: Nodes, source: string, shift: number): string {
   const children = node.children as Nodes[];
   const first = children[0]?.position?.start.offset ?? start;
   const last = children[children.length - 1]?.position?.end.offset ?? end;
-  return source.slice(start, first) + inner(node, source, shift) + source.slice(last, end);
+  return source.slice(start, first) + inner(node, ctx) + source.slice(last, end);
 }
 
 /** A node's children as written, with the text between them kept. */
-function inner(node: Parents, source: string, shift: number): string {
+function inner(node: Parents, ctx: EmitContext): string {
   let out = "";
   let at: number | undefined;
   for (const child of node.children as Nodes[]) {
     const start = child.position?.start.offset;
     const end = child.position?.end.offset;
     if (start === undefined || end === undefined) continue;
-    if (at !== undefined) out += source.slice(at, start);
-    out += emit(child, source, shift);
+    if (at !== undefined) out += ctx.source.slice(at, start);
+    out += emit(child, ctx);
     at = end;
   }
   return out;

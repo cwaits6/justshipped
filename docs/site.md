@@ -48,7 +48,7 @@ The site is a public place, so it follows the same rules as the targets:
 - Only items whose audience is `public` and whose changes may all be shown are listed: never a security, embargoed or excluded change, nor one stored with a label your current config names for embargo or security.
 - Each release page shows the release's changelog. When a change it may still name was hidden after it was written (excluded, or labeled since), or its text repeats a private change's title or link, the page lists the release's shown items instead, with a warning. Generate that release again to write its notes without it.
 - The text is rendered through the Markdown tree with raw HTML dropped: no script, style or embedded picture from the text reaches a page, only `http` and `https` links become links, and a picture in the text is shown as its alt text.
-- `changelog.md` holds exactly what the release pages show, as Markdown: the same notes, or the same list of shown items, with front matter and raw HTML dropped.
+- `changelog.md` holds exactly what the release pages show, as Markdown: the same notes, or the same list of shown items, with front matter and raw HTML dropped, each picture as its alt text, and a link that does not lead to an `http` or `https` address as its words only.
 - Nothing is fetched while building.
 
 The command writes only into a new or empty folder, or one it wrote before. It refuses a folder inside the bundle folder or one that holds it, and refuses to write through a symlink. A file you add to the folder yourself (a `CNAME`, say) is left alone.
@@ -69,7 +69,7 @@ What changed in each release of Pebble, newest first, as its release notes say i
 - Streak freeze: keep a streak through a day off.
 ```
 
-Each section's text is what that release's page shows. Its headings are moved below the release's own `##`, its front matter and raw HTML are dropped, and a pre-release says so. Each language has its own `changelog.md` in its folder.
+Each section's text is what that release's page shows. Its headings are moved below the release's own `##`, its front matter and raw HTML are dropped, pictures become their alt text, links to anything but an `http` or `https` address keep only their words, and a pre-release says so. Each language has its own `changelog.md` in its folder.
 
 It holds the newest 50 releases, or as many of the newest as fit in 200 KB, whichever is fewer. When older releases are left out, the file says so below its title ("Older releases are omitted: this file holds the newest 50 of 64 releases."), with a link to the site's index when `outputs.site.url` is set.
 
