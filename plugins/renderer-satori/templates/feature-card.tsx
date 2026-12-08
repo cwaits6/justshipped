@@ -203,7 +203,15 @@ function VersionPanel({ brand, app, version, width, height, s, bold }) {
     height * (logo ? 0.24 : 0.36),
     (width * (logo ? 1 : 1.3)) / Math.max(digits, 3),
   );
-  const icon = Math.round(Math.min(width, height) * 0.36);
+  // A wordmark is as wide as its proportions make it: its height is capped so that width fits
+  // inside the panel's padding.
+  const inner = width - 2 * 36 * s;
+  const icon = Math.round(
+    Math.min(
+      Math.min(width, height) * 0.36,
+      isWide(brand) ? inner / Math.min(brand.logoAspect, 6) : Number.POSITIVE_INFINITY,
+    ),
+  );
   return (
     <div
       style={{
@@ -873,7 +881,19 @@ function Window({ screenshot, aspect, width, shadow, bar, dot }) {
  * layout keeps its colors: the panel on ink, the poster on the accent when bold, the minimal
  * card on paper. A portrait screenshot is drawn in a phone, a landscape one in a browser window.
  */
-function Showcase({ title, summary, app, version, brand, width, height, bold, variant, shot }) {
+function Showcase({
+  title,
+  summary,
+  app,
+  version,
+  brand,
+  width,
+  height,
+  bold,
+  backdrop,
+  variant,
+  shot,
+}) {
   const ratio = width / height;
   const wide = ratio >= 1.4;
   const tall = ratio <= 0.9;
@@ -1007,6 +1027,17 @@ function Showcase({ title, summary, app, version, brand, width, height, bold, va
     display: "flex",
     overflow: "hidden",
     backgroundColor: background,
+    // The picture behind everything, the device and its disc on top. The veil is deepest
+    // toward the words: on the left when they sit beside the device, else at the top.
+    ...backdropFill(backdrop, {
+      base: background,
+      texts: [
+        [text, 1],
+        [headline, 1],
+        [text, minimal ? 0.74 : 0.76],
+      ],
+      angle: stacked ? 0 : 270,
+    }),
     color: text,
     fontFamily: brand.fonts.body,
   };

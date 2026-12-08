@@ -86,7 +86,8 @@ export const satoriRenderer = defineRendererPlugin({
       width: job.width,
       height: job.height,
       ...(job.backdrop === undefined ? {} : { backdrop: job.backdrop }),
-      ...(job.screenshot === undefined
+      // Only a template that lists `screenshot` in its meta.fields gets one.
+      ...(job.screenshot === undefined || !template.meta.fields.includes("screenshot")
         ? {}
         : { screenshot: job.screenshot, screenshotAspect: screenshotAspect(job.screenshot) }),
     });

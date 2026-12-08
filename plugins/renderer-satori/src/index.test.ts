@@ -451,6 +451,58 @@ describe("default templates", () => {
     }
   }, 120_000);
 
+  it("keeps the picture behind the words on a card that shows a screenshot", async () => {
+    const meta = await templateMeta(repo, "feature-card");
+    for (const variant of meta.variants ?? []) {
+      const job = {
+        template: "feature-card",
+        fields: { ...FIELDS["feature-card"], variant },
+        width: 1200,
+        height: 627,
+        screenshot: solidPng(39, 84),
+      };
+      const shown = await satoriRenderer.render(ctxAt(repo), job, {});
+      const pictured = await satoriRenderer.render(
+        ctxAt(repo),
+        { ...job, backdrop: ONE_PIXEL },
+        {},
+      );
+      expect(pictured.files[0]?.bytes, variant).not.toEqual(shown.files[0]?.bytes);
+      expect(pictured.regions, variant).toEqual(shown.regions);
+    }
+  }, 60_000);
+
+  it("gives the screenshot only to a template that lists the field", async () => {
+    // Draws a screenshot it is handed, whether or not it lists the field.
+    const template = (fields: string[]) => `// SPDX-License-Identifier: Apache-2.0
+export const meta = { id: "pebble-shot", width: 200, height: 200, fields: ${JSON.stringify(fields)} };
+export default ({ screenshot }: { screenshot?: string }) => (
+  <div style={{ width: "100%", height: "100%", display: "flex", backgroundColor: "#ffffff" }}>
+    {screenshot ? <img src={screenshot} width={200} height={200} /> : null}
+  </div>
+);
+`;
+    await writeFile(join(repo, "templates", "reads.tsx"), template(["title", "screenshot"]));
+    await writeFile(join(repo, "templates", "ignores.tsx"), template(["title"]));
+    const screenshot = solidPng(20, 20);
+    const draw = async (file: string, shot?: string) =>
+      (
+        await satoriRenderer.render(
+          ctxAt(repo),
+          {
+            template: `templates/${file}`,
+            fields: {},
+            width: 200,
+            height: 200,
+            ...(shot === undefined ? {} : { screenshot: shot }),
+          },
+          {},
+        )
+      ).files[0]?.bytes;
+    expect(await draw("reads.tsx", screenshot)).not.toEqual(await draw("reads.tsx"));
+    expect(await draw("ignores.tsx", screenshot)).toEqual(await draw("ignores.tsx"));
+  });
+
   it("refuses a screenshot that is not a PNG data URL", async () => {
     for (const screenshot of [
       "https://pebble.example.com/shot.png",
