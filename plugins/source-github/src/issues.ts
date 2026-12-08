@@ -120,13 +120,28 @@ export async function resolveTickets(
     fetchIssue(ctx, clientOf(repo), number),
   );
   // Who reacted, only when the notes for the people who asked are on, and only for issues.
+  // Reactions only add people to notify: a failed read falls back to the issue's author and
+  // warns once, with the request's status and path only (never a name). A cancelled run stops.
+  let reactorsWarned = false;
   const reactors = options.requesters
-    ? await mapLimit(entries, CONCURRENCY, ({ repo, number }, index) => {
+    ? await mapLimit(entries, CONCURRENCY, async ({ repo, number }, index) => {
         const issue = issues[index];
         if (issue === undefined || issue.pull_request != null || issue.number !== number) {
-          return Promise.resolve([] as string[]);
+          return [] as string[];
         }
-        return fetchReactors(ctx, clientOf(repo), number);
+        try {
+          return await fetchReactors(ctx, clientOf(repo), number);
+        } catch (error) {
+          if (ctx.signal.aborted) throw error;
+          if (!reactorsWarned) {
+            reactorsWarned = true;
+            const reason = error instanceof Error ? ` ${error.message}` : "";
+            ctx.logger.warn(
+              `GitHub: reactions could not be read; only issue authors are noted.${reason}`,
+            );
+          }
+          return [] as string[];
+        }
       })
     : [];
 
