@@ -65,6 +65,22 @@ describe("finishLaunch", () => {
     expect(finishLaunch("hacker-news", "title", "“Show HN: Pebble”")).toBe("Show HN: Pebble");
   });
 
+  it("takes off only quotes that wrap the whole line", () => {
+    expect(finishLaunch("product-hunt", "tagline", '"Streaks" and "goals"')).toBe(
+      '"Streaks" and "goals"',
+    );
+    expect(finishLaunch("product-hunt", "tagline", "“Streaks” and “goals”")).toBe(
+      "“Streaks” and “goals”",
+    );
+    expect(finishLaunch("product-hunt", "tagline", "'Daily' and 'weekly'")).toBe(
+      "'Daily' and 'weekly'",
+    );
+    expect(finishLaunch("product-hunt", "tagline", '"Don\'t break the chain"')).toBe(
+      "Don't break the chain",
+    );
+    expect(finishLaunch("product-hunt", "tagline", "'Habits, kept'")).toBe("Habits, kept");
+  });
+
   it("makes a tagline one line with no closing period and leaves longer parts whole", () => {
     expect(finishLaunch("product-hunt", "tagline", "  Habits,\nkept.  ")).toBe("Habits, kept");
     expect(finishLaunch("reddit", "body", "\nLine one.\n\n- item\n")).toBe("Line one.\n\n- item");

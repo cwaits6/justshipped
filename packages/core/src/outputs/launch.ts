@@ -225,10 +225,15 @@ export function finishLaunch(channel: LaunchChannel, part: LaunchPart, text: str
   return line;
 }
 
-/** A line wrapped whole in straight or curly quotes, without them. */
+/**
+ * A line wrapped whole in one pair of straight or curly quotes, without them. The closing quote
+ * must be the same kind as the opening one and the text inside must hold no other quote of that
+ * kind, so `"A" and "B"` is left alone rather than cut to `A" and "B`.
+ */
 function unquote(line: string): string {
-  const match = /^["“'‘](.*)["”'’]$/.exec(line);
-  return match ? (match[1] as string) : line;
+  const match = /^"([^"“”]*)["”]$|^“([^"“”]*)["”]$|^'([^'‘’]*)['’]$|^‘([^'‘’]*)['’]$/.exec(line);
+  if (match === null) return line;
+  return (match[1] ?? match[2] ?? match[3] ?? match[4]) as string;
 }
 
 export interface LaunchFallbackInput {
