@@ -96,6 +96,7 @@ import {
   type PlannedImage,
   planVisuals,
   renderPlanned,
+  retargetScreenshots,
   type VisualsRenderer,
   visualOutputs,
 } from "./visuals";
@@ -273,7 +274,7 @@ export async function generate(options: GenerateOptions): Promise<GenerateResult
   };
 
   // Classify: rules first, then the model for what they leave open.
-  const overrides = withoutRegenerated(previous?.overrides ?? [], options.regenerate ?? []);
+  let overrides = withoutRegenerated(previous?.overrides ?? [], options.regenerate ?? []);
   const byRules = classifyByRules(collected, {
     rules: config.rules,
     audiences: config.app.audiences,
@@ -506,6 +507,24 @@ export async function generate(options: GenerateOptions): Promise<GenerateResult
     ...image,
     itemId: chosenItemId(texts[image.sidecarPath], image.itemId, listedIds) ?? image.itemId,
   }));
+  // Captures are named by position, so a kept sidecar's screenshot follows its item to the
+  // capture this run took of it (or is dropped), and the person's edit records the new text.
+  for (const image of images) {
+    const name = image.sidecarPath;
+    const before = texts[name];
+    if (before === undefined || !kept.includes(name)) continue;
+    const after = retargetScreenshots(before, image.itemId, screenshots.images);
+    if (after === before) continue;
+    texts[name] = after;
+    files[name] = after;
+    overrides = overrides.map((override) =>
+      override.kind === "text" &&
+      override.value === before &&
+      override.target.replace(/^\.\//, "").toLowerCase() === name.toLowerCase()
+        ? { ...override, value: after }
+        : override,
+    );
+  }
   if (options.renderer !== undefined && images.length > 0) {
     if (options.dryRun) {
       // Nothing is drawn: the names stand in for the files a real run writes.

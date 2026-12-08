@@ -515,6 +515,45 @@ export function chosenItemId(
   }
 }
 
+/**
+ * A kept sidecar's text with each `screenshot` field it has pointed at this run's capture of
+ * the item it shows: the design in use shows `itemId`, each offered design its own `itemId`.
+ * Captures are named by position (`images/screenshot-<n>.png`), so when the routes change a
+ * kept path can name another item's capture. A field whose item has no capture now is removed;
+ * a sidecar without the field gets none. The text is returned as it was when nothing moves.
+ */
+export function retargetScreenshots(
+  text: string,
+  itemId: string | undefined,
+  screenshots: PlanVisualsInput["screenshots"],
+): string {
+  let sidecar: unknown;
+  try {
+    sidecar = JSON.parse(text);
+  } catch {
+    return text;
+  }
+  if (typeof sidecar !== "object" || sidecar === null) return text;
+  let moved = false;
+  const follow = (holder: unknown, id: unknown) => {
+    const fields = (holder as { fields?: unknown } | null)?.fields;
+    if (typeof fields !== "object" || fields === null) return;
+    const record = fields as Record<string, unknown>;
+    if (typeof record.screenshot !== "string") return;
+    const now = typeof id === "string" ? screenshotFor(screenshots, id) : undefined;
+    if (now === record.screenshot) return;
+    if (now === undefined) delete record.screenshot;
+    else record.screenshot = now;
+    moved = true;
+  };
+  follow(sidecar, itemId);
+  const { variations } = sidecar as { variations?: unknown };
+  if (Array.isArray(variations)) {
+    for (const design of variations) follow(design, (design as { itemId?: unknown })?.itemId);
+  }
+  return moved ? `${JSON.stringify(sidecar, null, 2)}\n` : text;
+}
+
 /** What a sidecar must hold to render its image again. */
 const Sidecar = z.looseObject({
   template: z.string().min(1),

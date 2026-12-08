@@ -50,7 +50,11 @@ export async function loadScreenshot(
 ): Promise<string | undefined> {
   if (!isScreenshotPath(rel)) return undefined;
   const made = pending[rel];
-  if (made !== undefined) return isPng(made) ? pngDataUrl(made) : undefined;
+  if (made !== undefined) {
+    // The same limit as a capture read from the bundle, so drawing again from the bundle
+    // later shows what this run showed.
+    return made.byteLength <= MAX_SCREENSHOT_BYTES && isPng(made) ? pngDataUrl(made) : undefined;
+  }
   try {
     const path = safeJoin(dir, rel);
     if (await linkOnBundlePath(dir, rel)) return undefined;

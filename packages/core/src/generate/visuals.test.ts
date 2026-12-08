@@ -16,11 +16,13 @@ import { z } from "zod";
 import { TokenBudget } from "../ai/budget";
 import { readBundle, writeBundle } from "../bundle";
 import { fakeModel } from "../testing/fake-model";
+import { MAX_SCREENSHOT_BYTES } from "./screenshots";
 import {
   chosenItemId,
   planVisuals,
   renderBundle,
   renderPlanned,
+  retargetScreenshots,
   sidecarTemplateAllowed,
   visualOutputs,
 } from "./visuals";
@@ -509,6 +511,85 @@ describe("screenshots on cards", () => {
     } finally {
       await rm(dir, { recursive: true, force: true });
     }
+  });
+});
+
+describe("screenshots of a kept sidecar", () => {
+  const sidecar = (fields: object, variations?: object[]) =>
+    `${JSON.stringify(
+      {
+        template: "feature-card",
+        fields,
+        width: 1080,
+        height: 1080,
+        ...(variations === undefined ? {} : { variation: 0, variations }),
+      },
+      null,
+      2,
+    )}\n`;
+
+  it("follows each design's item to this run's capture of it", () => {
+    // Item a's route was removed: b's capture moved from screenshot-2 to screenshot-1, and c's
+    // from screenshot-3 to screenshot-2.
+    const now = [
+      { path: "images/screenshot-1.png", itemId: "b" },
+      { path: "images/screenshot-2.png", itemId: "c" },
+    ];
+    const kept = sidecar({ title: "Edited words", screenshot: "images/screenshot-2.png" }, [
+      { itemId: "b", fields: { title: "One", screenshot: "images/screenshot-2.png" } },
+      { itemId: "c", fields: { title: "Two", screenshot: "images/screenshot-3.png" } },
+      { itemId: "a", fields: { title: "Three", screenshot: "images/screenshot-1.png" } },
+    ]);
+    const moved = JSON.parse(retargetScreenshots(kept, "b", now));
+    expect(moved.fields).toEqual({ title: "Edited words", screenshot: "images/screenshot-1.png" });
+    expect(moved.variations.map((design: { fields: object }) => design.fields)).toEqual([
+      { title: "One", screenshot: "images/screenshot-1.png" },
+      { title: "Two", screenshot: "images/screenshot-2.png" },
+      { title: "Three" },
+    ]);
+  });
+
+  it("leaves a sidecar alone when nothing moved, and never adds a field", () => {
+    const shots = [{ path: "images/screenshot-1.png", itemId: "b" }];
+    const same = sidecar({ title: "t", screenshot: "images/screenshot-1.png" });
+    expect(retargetScreenshots(same, "b", shots)).toBe(same);
+    const none = sidecar({ title: "t" });
+    expect(retargetScreenshots(none, "b", shots)).toBe(none);
+    expect(retargetScreenshots("not json", "b", shots)).toBe("not json");
+    // No capture of the item this run: the field goes.
+    expect(JSON.parse(retargetScreenshots(same, "b", [])).fields).toEqual({ title: "t" });
+  });
+
+  it("does not draw a capture this run took that is over the size limit", async () => {
+    const { plugin, jobs } = fakeRenderer();
+    const warnings: string[] = [];
+    const planned = await planVisuals({ ...base, renderer: { plugin }, warn() {} });
+    const big = new Uint8Array(MAX_SCREENSHOT_BYTES + 1);
+    big.set(PNG_BYTES);
+    await renderPlanned({
+      dir: "/nonexistent-bundle",
+      planned,
+      backdrops: { "images/screenshot-1.png": big, "images/screenshot-2.png": PNG_BYTES },
+      sidecars: {
+        "images/feature-card-x.json": sidecar({
+          title: "Big",
+          screenshot: "images/screenshot-1.png",
+        }),
+        "images/feature-card-bluesky.json": sidecar({
+          title: "Small",
+          screenshot: "images/screenshot-2.png",
+        }),
+      },
+      renderer: { plugin },
+      config: base.config,
+      ctx,
+      warn: (message) => warnings.push(message),
+    });
+    expect(jobs.find((job) => job.fields.title === "Big")?.screenshot).toBeUndefined();
+    expect(jobs.find((job) => job.fields.title === "Small")?.screenshot).toMatch(
+      /^data:image\/png;base64,/,
+    );
+    expect(warnings).toHaveLength(1);
   });
 });
 
