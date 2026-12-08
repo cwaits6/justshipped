@@ -5,7 +5,7 @@ Dev notes in. Changelog and social posts out.</p>
 
 ---
 
-Just Shipped reads the commits, pull requests and tickets in a release and writes what your users read: a plain-language changelog, social posts with images, store "What's New" text, a newsletter, launch copy and a feed. Everything lands in a **release bundle**, a folder of plain files you review before anything goes public. It runs as a CLI, in any CI, and as a local web studio. It is open source (Apache 2.0), works with your own AI key or with none, and only ever drafts: it never posts live.
+Just Shipped reads the commits, pull requests and tickets in a release and writes what your users read: a plain-language changelog, social posts with images, store "What's New" text, a newsletter, launch copy and a feed. Everything lands in a **release bundle**, a folder of plain files you review before anything goes public. It runs as a CLI, in any CI, and as a local web studio. It is open source (Apache 2.0) and works with your own AI key or with none. It never posts to a social network live: schedulers only get drafts or posts that wait for approval, and a Release target fills in the notes of a release you already made.
 
 <p align="center">
   <picture>
@@ -95,7 +95,7 @@ Beyond the bundle:
 - **Diffs, if you want them.** `model.send_diffs` sends a compact diff of each change to the model, so a pull request with a thin title is still described correctly. Off by default.
 - **Coding agents.** `justshipped mcp` lets Claude Code, Codex or Cursor generate, read and refine bundles. It cannot publish.
 
-Sources: git, GitHub, GitLab, Gitea, Jira, Linear, Shortcut, PostHog and Sentry. Targets, drafts only: GitHub, GitLab and Gitea Releases, the App Store, Google Play, Buffer, Typefully, Publer, Postiz, Mixpost, Ghost, WordPress, dev.to, Hashnode, Resend, Loops, Mailchimp, a pull request, a webhook, a folder and a zip. [`examples/pebble/`](examples/pebble/) has a full config and the bundle it produces.
+Sources: git, GitHub, GitLab, Gitea, Jira, Linear, Shortcut, PostHog and Sentry. Targets: GitHub, GitLab and Gitea Releases (they update the notes of a release that already exists, which is public at once if that release is), the App Store and Google Play (an unsubmitted version or a draft release), and, as drafts only, Buffer, Typefully, Publer, Postiz, Mixpost, Ghost, WordPress, dev.to, Hashnode, Resend, Loops, Mailchimp and a pull request; plus a webhook, a folder and a zip. [`examples/pebble/`](examples/pebble/) has a full config and the bundle it produces.
 
 ## Commands
 
@@ -113,7 +113,7 @@ Sources: git, GitHub, GitLab, Gitea, Jira, Linear, Shortcut, PostHog and Sentry.
 | `justshipped ship` | Write the Release body from the bundle and attach its zip |
 | `justshipped check [bundle]` | Tell what is missing before a release ships |
 | `justshipped review [bundle]` | Show which pieces are approved |
-| `justshipped publish [bundle]` | Send a bundle to its targets (drafts only) |
+| `justshipped publish [bundle]` | Send a bundle to its targets; social posts go as drafts |
 | `justshipped engagement [bundle]` | Read how the posts did, from the schedulers |
 | `justshipped voice learn` | Propose a voice profile from your edits |
 | `justshipped plugins` | List plugins and check their settings |

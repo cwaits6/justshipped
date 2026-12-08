@@ -38,7 +38,7 @@ const COMMANDS = [
   ["ship", "Write the Release body from the bundle and attach its zip"],
   ["check [bundle]", "Tell what is missing before a release ships"],
   ["review [bundle]", "Show which pieces are approved"],
-  ["publish [bundle]", "Send a bundle to its targets (drafts only)"],
+  ["publish [bundle]", "Send a bundle to its targets; social posts go as drafts"],
   ["engagement [bundle]", "Read how the posts did, from the schedulers"],
   ["voice learn", "Propose a voice profile from your edits"],
   ["plugins", "List plugins and check their settings"],
