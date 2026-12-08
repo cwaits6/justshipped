@@ -56,6 +56,7 @@ const CASES: Record<FixtureName, { config?: string; args?: string[] }> = {
   untagged: {},
   "build-numbers": { config: "release:\n  version_source: build_number\n" },
   noise: {},
+  requesters: {},
   "unusual-text": {},
 };
 

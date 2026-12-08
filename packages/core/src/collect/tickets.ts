@@ -46,6 +46,15 @@ export function isTicket(change: Pick<CollectedChange, "id">): boolean {
   return TICKET_ID.test(change.id);
 }
 
+/** What the ticket step asks of a resolver beyond the tickets themselves. */
+export interface TicketOptions {
+  /**
+   * Report who asked for each ticket (`requesters`), because `outputs.requesters` is on. When
+   * false, a resolver asks its service for no one and keeps no one.
+   */
+  requesters: boolean;
+}
+
 /**
  * What a source plugin adds to take part in the ticket step: it is handed every ticket
  * reference found in the other sources' changes and answers with ticket changes, each linked
@@ -56,6 +65,7 @@ export interface TicketResolver {
     ctx: Ctx,
     refs: readonly { ref: string; changeId: string }[],
     settings: never,
+    options?: TicketOptions,
   ): Promise<CollectedChange[]>;
   /**
    * The references this resolver reads from one change, for trackers whose references are not
@@ -123,6 +133,7 @@ export async function resolveTickets(
   collected: readonly CollectedChange[],
   settings: unknown,
   skipKeys: ReadonlySet<string> = new Set(),
+  options: TicketOptions = { requesters: false },
 ): Promise<CollectedChange[]> {
   const keys = settingKeys(settings).filter((key) => !skipKeys.has(key));
   const refsOf = (change: CollectedChange): string[] =>
@@ -137,7 +148,7 @@ export async function resolveTickets(
         .map((ref) => ({ ref, changeId: change.id })),
     );
   if (refs.length === 0) return [];
-  return resolver.resolveTickets(ctx, refs, settings as never);
+  return resolver.resolveTickets(ctx, refs, settings as never, options);
 }
 
 /**

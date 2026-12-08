@@ -5,6 +5,7 @@ import {
   bundleFolderName,
   ConfigError,
   checkReadiness,
+  isRequesterPath,
   ModelConfigError,
   ModelError,
   ModelOutputError,
@@ -148,6 +149,17 @@ function filePath(c: Context): string {
   return decoded.join("/");
 }
 
+/**
+ * A bundle file path for the file routes. The notes for the people who asked
+ * (`internal/requesters/`) hold personal data: the studio never serves or writes them, and
+ * answers as if they were not there.
+ */
+function bundleFilePath(c: Context): string {
+  const rel = filePath(c);
+  if (isRequesterPath(rel)) throw new HttpError(404, "There is no such file in the bundle.");
+  return rel;
+}
+
 /** One file of a bundle or roundup folder, checked for links and for text shaped like a secret. */
 async function serveFile(dir: string, rel: string): Promise<Response> {
   const file = await bundleFile(dir, rel);
@@ -269,7 +281,7 @@ export function createStudioApp(options: StudioOptions): Hono {
   });
 
   app.put("/api/bundles/:version/files/*", async (c) => {
-    const rel = filePath(c);
+    const rel = bundleFilePath(c);
     const text = await c.req.text();
     await studio.exclusive(async () => {
       const { dir, bundle } = await bundleOf(c);
@@ -279,7 +291,7 @@ export function createStudioApp(options: StudioOptions): Hono {
   });
 
   app.get("/api/bundles/:version/files/*", async (c) => {
-    const rel = filePath(c);
+    const rel = bundleFilePath(c);
     const { dir } = await bundleOf(c);
     return serveFile(dir, rel);
   });

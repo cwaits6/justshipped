@@ -405,6 +405,8 @@ The same rules hold for all three:
 
 These targets were built against each service's published API documentation and recorded responses. They have not yet been run against the live services.
 
+**Drafts to the people who asked.** With [`outputs.requesters`](outputs.md#tell-the-people-who-asked) on and a target's `requesters` setting on, `publish` also saves one draft email per person who asked for a shipped change and whose ticket source gave an email (only Jira does, and only when its privacy settings let it), addressed to that person alone. The same rules hold: drafts only, never sent; a re-run updates each draft, leaves one a person has sent, and makes a new one when it is gone; their ids are kept in `published.json` under `requester:<key>`, a random key that names no one. Only these three first-party targets are handed a requester, and only on the computer that made the bundle: the notes never go on the bundle branch, so a `ship` from the branch makes none.
+
 ### `resend`
 
 Creates a draft broadcast with `POST /broadcasts` and, on a re-run, reads it (`GET /broadcasts/{id}`) and updates it with `PATCH /broadcasts/{id}` while its status is `draft`. It never sends `send` or `scheduled_at`, and never calls `POST /broadcasts/{id}/send`.
@@ -417,7 +419,11 @@ Creates a draft broadcast with `POST /broadcasts` and, on a re-run, reads it (`G
 | `subject` | from the snippet | The subject |
 | `reply_to` | | Where replies go |
 | `image_base_url` | | Where the app serves the bundle's files, for the header image |
+| `requesters` | `false` | Also save a draft to each person who asked (see above), in the inbox `inbox_id` |
+| `inbox_id` | | The Resend inbox the drafts to the people who asked are saved in. Needed with `requesters` |
 | `existing` | from `published.json` | `broadcast`: the id of the draft an earlier run made |
+
+With `requesters`, each person's draft is made with `POST /inboxes/{inbox_id}/drafts` (`to`, `subject`, `html`, `text`), read on a re-run with `GET /inboxes/{inbox_id}/drafts/{id}`, and updated with `PATCH` until it is sent (a sent draft has an `email_id` and is left alone). A broadcast goes to a whole segment, so the inbox is the only way Resend has to make a draft for one person; its Inboxes API may be limited to some accounts.
 
 ```yaml
 targets:
@@ -440,7 +446,10 @@ Creates a regular campaign with `POST /3.0/campaigns` (Mailchimp saves it with t
 | `reply_to` | the audience's | Where replies go. Mailchimp needs one before the campaign can be sent |
 | `subject` | from the snippet | The subject, also used as the campaign's title |
 | `image_base_url` | | Where the app serves the bundle's files, for the header image |
+| `requesters` | `false` | Also save a draft campaign to each person who asked (see above) |
 | `existing` | from `published.json` | `campaign`: the id of the draft an earlier run made |
+
+With `requesters`, each person's draft is a regular campaign to `list_id` with `recipients.segment_opts` narrowing it to one address (`EmailAddress` is the address). It reaches the person only if they are on that audience; Mailchimp may show it with no recipients otherwise.
 
 The key is sent as HTTP Basic auth to `https://<dc>.api.mailchimp.com` only.
 
@@ -466,7 +475,10 @@ Loops takes its body as LMX, its own XML markup, not HTML. The snippet's Markdow
 | `from_email` | Loops' | The sender's address before the `@`; Loops adds the team's sending domain |
 | `reply_to` | | Where replies go |
 | `subject` | from the snippet | The subject, also used as the campaign's name |
+| `requesters` | `false` | Also save a draft campaign to each person who asked (see above) |
 | `existing` | from `published.json` | `campaign`: the id of the draft an earlier run made |
+
+With `requesters`, each person's draft campaign is created with an `audienceFilter` that matches the contact whose `email` equals theirs, set only when it is made (the campaign update endpoint is never called), and its email is written like the newsletter's. Whether Loops accepts `email` as the filter's key has not been checked against the live service: look at the campaign's audience in Loops before sending.
 
 ```yaml
 targets:

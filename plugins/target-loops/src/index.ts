@@ -1,6 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 import { EmailAddress, HeaderText, readNewsletter } from "@justshipped/core/newsletter";
-import { type Ctx, defineTargetPlugin, EnvVarName, PartlyPublishedError } from "@justshipped/sdk";
+import {
+  type Ctx,
+  defineTargetPlugin,
+  EnvVarName,
+  PartlyPublishedError,
+  type RequesterDraft,
+} from "@justshipped/sdk";
 import { z } from "zod";
 import { markdownToLmx } from "./lmx";
 
@@ -32,7 +38,16 @@ const LoopsSettings = z.object({
   reply_to: EmailAddress.optional(),
   /** The subject. Unset: the snippet's title, else the app and version. */
   subject: HeaderText.optional(),
-  /** `campaign`: the id of the draft an earlier run made, which a re-run updates. */
+  /**
+   * Also save a draft campaign to each person who asked for a change (`outputs.requesters`)
+   * and whose source gave an email, its audience filtered to that address. Never sent: a person
+   * sends each one.
+   */
+  requesters: z.boolean().default(false),
+  /**
+   * `campaign`: the id of the draft an earlier run made, which a re-run updates; and
+   * `requester:<key>`, the drafts to the people who asked.
+   */
   existing: z.record(z.string(), LoopsId).default({}),
 });
 type Settings = z.infer<typeof LoopsSettings>;
@@ -60,6 +75,21 @@ export function campaignBody(subject: string, settings: Settings) {
   return {
     name: subject,
     ...(settings.mailing_list_id === undefined ? {} : { mailingListId: settings.mailing_list_id }),
+  };
+}
+
+/**
+ * A draft campaign to one person who asked: the campaign body above, with its audience
+ * filtered to their address. Set only when the campaign is made: the update endpoint, where
+ * scheduling lives, is never called.
+ */
+export function requesterCampaignBody(draft: RequesterDraft, settings: Settings) {
+  return {
+    ...campaignBody(draft.subject, settings),
+    audienceFilter: {
+      match: "all" as const,
+      conditions: [{ type: "property", key: "email", operator: "equals", value: draft.to }],
+    },
   };
 }
 
@@ -196,6 +226,88 @@ export function createLoopsTarget() {
         `loops: ${existing !== undefined && campaign.id === existing ? "updated" : "created"} draft campaign ${campaign.id}`,
       );
       return { links: [link(campaign.id, campaign.url)], ids: { campaign: campaign.id } };
+    },
+    /**
+     * Saves one draft campaign per person who asked, its audience filtered to their address,
+     * then writes its email. On a re-run, while the campaign is a `Draft`, only its email is
+     * written again. One that is no longer a draft is left as it is. Never sends or schedules.
+     */
+    async requesterDrafts(ctx, request, settings) {
+      const key = ctx.env(settings.api_key_env);
+      if (!key) throw new Error(`Loops: set the ${settings.api_key_env} environment variable`);
+      const api: Api = { ctx, key };
+      const ids: Record<string, string> = {};
+      let left = 0;
+      for (const draft of request.drafts) {
+        const lmx = markdownToLmx(draft.text);
+        try {
+          let message: string | undefined;
+          let revision: string | null | undefined;
+          let id: string | undefined;
+          const existing = request.existing[draft.key];
+          if (existing !== undefined && LoopsId.safeParse(existing).success) {
+            const answer = await call(api, "GET", `/campaigns/${existing}`, undefined, {
+              missing: true,
+            });
+            if (answer !== MISSING) {
+              const current = parse(Campaign, answer, "the campaign");
+              if (current.status !== DRAFT_STATUS) {
+                left++;
+                ids[draft.key] = existing;
+                continue;
+              }
+              if (!current.emailMessageId) throw new Error("Loops sent a campaign with no email");
+              const read = parse(
+                EmailMessage,
+                await call(api, "GET", `/email-messages/${current.emailMessageId}`),
+                "the email message",
+              );
+              id = current.id;
+              message = read.id;
+              revision = read.contentRevisionId;
+            }
+          }
+          if (id === undefined) {
+            const created = parse(
+              Created,
+              await call(api, "POST", "/campaigns", requesterCampaignBody(draft, settings)),
+              "the new campaign",
+            );
+            if (created.status !== DRAFT_STATUS) {
+              throw new Error(
+                `Loops made campaign ${created.id} as ${created.status}, not as a draft: check it in Loops`,
+              );
+            }
+            id = created.id;
+            message = created.emailMessageId;
+            revision = created.emailMessageContentRevisionId;
+          }
+          ids[draft.key] = id;
+          parse(
+            EmailMessage,
+            await call(
+              api,
+              "POST",
+              `/email-messages/${message as string}`,
+              messageBody(draft.subject, lmx, revision, settings),
+            ),
+            "the saved email message",
+          );
+        } catch (error) {
+          if (Object.keys(ids).length === 0) throw error;
+          throw new PartlyPublishedError(
+            error instanceof Error ? error.message : String(error),
+            { links: [], ids },
+            { cause: error },
+          );
+        }
+      }
+      if (left > 0) {
+        ctx.logger.warn(
+          `loops: ${left} draft${left === 1 ? " was" : "s were"} to people who asked no longer a draft, so left as they are`,
+        );
+      }
+      return { links: [], ids };
     },
   });
 }

@@ -265,6 +265,7 @@ sources:
 - Sentry adds counts only: how many people an issue reached and how many times it happened, its first and last day seen, and its level. It never reads the issue's title, message, culprit, stack, tags or user data, which can hold personal data; the ticket's title is a fixed phrase such as `Crash report PEBBLE-1Z`. An issue that reached at least `min_users` people gets an `impact` on its change; the writer may then mention it, rounded ("a crash that hit about 1,200 people"), and claim checks accept those numbers: a count of people only from the people count, a count of crashes or times only from the event count, and "hundreds", "thousands" or "millions" only for a count in that range. Under `min_users` the issue is still linked, with no impact, and it is never mentioned.
 - Sentry is optional: when a lookup fails (an HTTP error, a redirect to another region, an unexpected reply), the run warns once with the status and `host` and goes on without those issues' impact.
 - A number a change itself names as its pull request (`(#12)` in a squash subject) is not looked up as an issue, and one that turns out to be a pull request is skipped.
+- With [`outputs.requesters`](outputs.md#tell-the-people-who-asked) on, `linear`, `jira` and `github` also report who asked for each ticket (Linear's customer requests, the Jira reporter, the GitHub issue's author and the people who reacted to it). With it off, none of that is asked for.
 
 ### Feature usage
 
@@ -404,6 +405,9 @@ Which files a bundle holds. See [Outputs](outputs.md) for each file.
 | `outputs.versions.support.enabled` | boolean | `false` | |
 | `outputs.versions.developer` | object | | |
 | `outputs.versions.developer.enabled` | boolean | `false` | |
+| `outputs.requesters` | object | | |
+| `outputs.requesters.enabled` | boolean | `false` | |
+| `outputs.requesters.comments` | boolean | `true` | |
 | `outputs.learn_from_engagement` | boolean | `false` | |
 | `outputs.docs` | object | | |
 | `outputs.docs.enabled` | boolean | `false` | |

@@ -6,6 +6,7 @@ import { parseArgs } from "node:util";
 import {
   CHANGELOG_MAX_BYTES,
   ExitCode,
+  isRequesterPath,
   loadConfig,
   newestBundle,
   PUBLISHED_JSON,
@@ -132,7 +133,10 @@ function bundleRel(path: string): string {
       throw new ToolError("That is not a path inside the bundle.");
     }
   }
-  return segments.join("/");
+  const rel = segments.join("/");
+  // The notes for the people who asked hold personal data: never handed to an agent.
+  if (isRequesterPath(rel)) throw new ToolError("There is no such file in the bundle.");
+  return rel;
 }
 
 /** JSON that cannot close the data markers around it: every `<` is escaped. */
@@ -363,7 +367,7 @@ export function createMcpServer(options: McpServerOptions, env: McpEnv): JustShi
       }
       const files: { path: string; bytes: number; generated: boolean }[] = [];
       await walk(dir, "", async (key, path) => {
-        if (holdsSecret(key) || key.includes(".release.json.")) return;
+        if (holdsSecret(key) || key.includes(".release.json.") || isRequesterPath(key)) return;
         files.push({
           path: key,
           bytes: (await lstat(path)).size,

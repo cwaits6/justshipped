@@ -8,6 +8,7 @@ import {
   bundleFolderName,
   detectEdits,
   ENGAGEMENT_JSON,
+  isRequesterPath,
   PUBLISHED_JSON,
   type PublishedTargets,
   publishedText,
@@ -161,6 +162,8 @@ export function bytesHoldSecret(bytes: Uint8Array): boolean {
 export async function textFiles(dir: string): Promise<Record<string, string>> {
   const files = new Map<string, string>();
   await walk(dir, "", async (key, path) => {
+    // The notes for the people who asked hold personal data: never listed or sent to the browser.
+    if (isRequesterPath(key)) return;
     // Records read through their own routes, not text a person edits.
     if (
       key === PUBLISHED_JSON ||

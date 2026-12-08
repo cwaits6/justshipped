@@ -1,0 +1,38 @@
+{
+  "data": {
+    "issues": {
+      "nodes": [
+        {
+          "identifier": "PEB-12",
+          "title": "Share a streak with a friend",
+          "description": "Gym members want to share their streak with a training partner.",
+          "url": "https://linear.app/pebble/issue/PEB-12/share-a-streak-with-a-friend",
+          "labels": { "nodes": [{ "name": "feature" }] },
+          "needs": {
+            "nodes": [
+              { "customer": { "name": "Acme Gyms" } },
+              { "customer": { "name": "Acme Gyms" } },
+              { "customer": null }
+            ]
+          }
+        },
+        {
+          "identifier": "PEB-13",
+          "title": "Streak freeze for members on holiday",
+          "description": "Not announced yet.",
+          "url": "https://linear.app/pebble/issue/PEB-13/streak-freeze-for-members-on-holiday",
+          "labels": { "nodes": [] },
+          "needs": { "nodes": [{ "customer": { "name": "Birch Studio" } }] }
+        },
+        {
+          "identifier": "PEB-14",
+          "title": "Sign-in tokens can be replayed",
+          "description": "Reported privately.",
+          "url": "https://linear.app/pebble/issue/PEB-14/sign-in-tokens-can-be-replayed",
+          "labels": { "nodes": [] },
+          "needs": { "nodes": [{ "customer": { "name": "Cedar Fitness" } }] }
+        }
+      ]
+    }
+  }
+}

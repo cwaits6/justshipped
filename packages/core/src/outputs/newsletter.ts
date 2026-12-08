@@ -208,3 +208,23 @@ function inline(nodes: readonly Nodes[]): string {
     })
     .join("");
 }
+
+/**
+ * A note for a person who asked (`internal/requesters/`) as an email: the subject on one line,
+ * the text as written, and HTML with each paragraph escaped (no Markdown is read: a note is
+ * plain text). Each email target neutralizes its own personalization tags on top.
+ */
+export function noteToEmail(note: { subject: string; text: string }): {
+  subject: string;
+  text: string;
+  html: string;
+} {
+  const subject = note.subject.replace(/\s+/g, " ").trim();
+  const text = `${note.text.replace(/\r\n?/g, "\n").trim()}\n`;
+  const html = text
+    .trim()
+    .split(/\n{2,}/)
+    .map((paragraph) => `<p>${escapeHtml(paragraph).replace(/\n/g, "<br>\n")}</p>`)
+    .join("\n");
+  return { subject, text, html: `${html}\n` };
+}

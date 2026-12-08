@@ -4,6 +4,8 @@ import { z } from "zod";
 
 /** Only what is used. The description is Atlassian document format in API v3. */
 export const FIELDS = "summary,description,labels,issuetype";
+/** With `outputs.requesters` on, also who reported the issue. */
+export const FIELDS_WITH_REPORTER = `${FIELDS},reporter`;
 
 const Issue = z.object({
   key: z.string(),
@@ -12,6 +14,13 @@ const Issue = z.object({
     description: z.unknown().optional(),
     labels: z.array(z.string()).nullish(),
     issuetype: z.object({ name: z.string() }).nullish(),
+    /**
+     * Only the display name and, when Jira's privacy settings let it through, the email.
+     * The account id is never read.
+     */
+    reporter: z
+      .object({ displayName: z.string().nullish(), emailAddress: z.string().nullish() })
+      .nullish(),
   }),
 });
 export type Issue = z.infer<typeof Issue>;
@@ -37,8 +46,10 @@ export async function fetchIssue(
   ctx: Pick<Ctx, "fetch" | "signal">,
   client: JiraClient,
   key: string,
+  options: { reporter: boolean } = { reporter: false },
 ): Promise<Issue | undefined> {
-  const url = `${client.host}/rest/api/3/issue/${encodeURIComponent(key)}?fields=${FIELDS}`;
+  const fields = options.reporter ? FIELDS_WITH_REPORTER : FIELDS;
+  const url = `${client.host}/rest/api/3/issue/${encodeURIComponent(key)}?fields=${fields}`;
   const response = await ctx.fetch(url, {
     method: "GET",
     headers: {

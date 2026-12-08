@@ -4,6 +4,13 @@
   "self": "https://pebble-example.atlassian.net/rest/api/3/issue/10123",
   "key": "PEB-123",
   "fields": {
+    "reporter": {
+      "self": "https://pebble-example.atlassian.net/rest/api/3/user?accountId=5b10a2844c20165700ede21g",
+      "accountId": "5b10a2844c20165700ede21g",
+      "emailAddress": "dana@pebble-customer.example.com",
+      "displayName": "Dana Reyes",
+      "active": true
+    },
     "summary": "Show the current streak on the home screen",
     "labels": ["release:public", "streaks"],
     "issuetype": {

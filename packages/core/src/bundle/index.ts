@@ -34,6 +34,13 @@ export {
   readInsideBundle,
 } from "./links";
 export { bundleFolderName, localizedPath, safeJoin } from "./paths";
+export {
+  isRequesterPath,
+  REQUESTERS_DIR,
+  readRequesterNotes,
+  requesterFileName,
+  saveRequesterNotes,
+} from "./requesters";
 export { assertNoSecrets } from "./secrets";
 export { readStoreTexts, type StoreText } from "./store-texts";
 export { zipBundle } from "./zip";

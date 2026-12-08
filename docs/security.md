@@ -42,6 +42,20 @@ In CI, store keys as secrets of your CI system and pass them as environment vari
 - A ticket linked to a security, embargoed or excluded change is hidden with it. Ticket sources (Linear, Jira, Shortcut, GitHub Issues) only read the tickets your changes name, never write to the tracker, and treat ticket text as untrusted collected text. Sentry is read for counts only (people, events, first and last day seen, level): an issue's title, message, stack, tags and user data are never read, stored or sent to a model.
 - The `posthog` source reads counts only: for each event `rules.features` names, how many times it happened and for how many distinct people over the release's window. It never asks for or keeps a person, an id, an email, an IP address, a URL, a property or an event's data, so nothing personal reaches the bundle, the logs or a model. Event names come from the config and are sent as query values, never written into the query text.
 
+## People who asked
+
+With [`outputs.requesters`](outputs.md#tell-the-people-who-asked) on, ticket sources report who asked for a change: a Linear customer's name, a Jira reporter's name and, only when Jira returns it, their email, and GitHub logins. That is personal data, and it is handled as such:
+
+- Nothing is fetched unless the output is on: with it off, no source asks its service who asked, and nothing about a person is kept.
+- An email comes only from a source that gives it. It is never guessed, derived from a name or handle, or taken from git.
+- Right after collection the tool takes who asked off every change and keeps it in memory only, until it writes `internal/requesters/<item>.json`. It is never in `release.json`, a log line, a warning, the CLI's output, or `published.json` (whose keys for the drafts are random), and the counts the CLI prints name no one.
+- It never reaches a model. A note's words are written from the item's own text; the greeting that names the person is added by the tool afterwards. The person's own words (a Linear request's text, an issue's comments) are never read.
+- The notes stay in the bundle folder on the computer that made them. They are left out of every place that may be public or shared: the copy of the bundle every target is handed (even the `folder` and `zip` targets with `include_internal: true`), the forge Release zip, the bundle branch, the preview comment, the webhook payload, the studio's file views, listing and "Download all", the MCP server's file tools, and CI artifacts (the GitLab component and the [CI](ci.md) examples leave `internal/` out). A third-party or `exec` target is never given a requester.
+- Only first-party email targets whose `requesters` setting is on are handed a note, and only one with a source-given email. They create drafts addressed to that one person and never send them. Forge issue comments are written into the file for a person to post: the tool never posts them.
+- A security, embargoed, skipped or excluded change, and its tickets, give no note, so a person is never told about a change that is meant to stay out of the notes.
+
+Delete `internal/requesters/` when the notes have been sent, or turn the output off; a bundle you copy by hand carries the folder with it.
+
 ## What is sent to a model
 
 Change titles, bodies and paths, your voice settings, and the release tool's own notes for the version. Code diffs are not sent unless you set `model.send_diffs`, and `model.exclude_paths` (`.env*`, `**/secrets/**` by default) are never sent. `model.max_tokens` sets a token budget for a run, checked before each model call.

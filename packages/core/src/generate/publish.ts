@@ -1,11 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
 import { lstat, readFile, rename, rm, writeFile } from "node:fs/promises";
-import { type Config, type Ctx, partlyPublished, type TargetPlugin } from "@justshipped/sdk";
-import { readBundle, safeJoin } from "../bundle";
+import {
+  type Config,
+  type Ctx,
+  partlyPublished,
+  type RequesterDraft,
+  type TargetPlugin,
+  type TargetResult,
+} from "@justshipped/sdk";
+import { readBundle, readRequesterNotes, safeJoin } from "../bundle";
 import { needsCopy, targetSeesInternal, withPublicBundle } from "../bundle/internal";
 import { looksLikeSecret } from "../bundle/secrets";
 import { ConfigError } from "../config";
 import { docsTargetRun } from "../docs/pull-request";
+import { noteToEmail } from "../outputs/newsletter";
 import { type LoadPlugin, resolvePluginEntry } from "../plugins/resolve";
 import { gateNote, gateSkip, type ReviewGate, reviewGate } from "../review/gate";
 import { REVIEWS_JSON } from "../review/reviews";
@@ -275,28 +283,118 @@ async function runEach(
     const handleDir = handleOf(index);
     // A copy names the bundle's own folder, so a target that writes files keeps out of it.
     const handle = handleDir === dir ? { dir } : { dir: handleDir, source: dir };
+    // Drafts to the people who asked: only a first-party target that makes them and has its
+    // `requesters` setting on, and only for notes with an email a source gave. Notes that
+    // cannot be read (a symlink on the way, a file that cannot be opened) cost only these
+    // drafts: nothing goes to a person, the target's own piece still goes out, and a warning
+    // says so without naming anyone.
+    const toPeople = await requesterDraftsFor(options, plugin, settings).catch((error: unknown) => {
+      const reason = error instanceof Error ? ` ${error.message}` : "";
+      ctx.logger.warn(
+        `Target "${id}": no drafts to the people who asked for a change were made, because their notes could not be read.${reason}`,
+      );
+      return undefined;
+    });
     try {
       if (options.plan) {
-        outcomes.push({
-          id,
-          plugin: plugin.id,
-          plan: await plugin.plan(ctx, handle, settings as never),
-          ...noted,
-        });
+        const plan = await plugin.plan(ctx, handle, settings as never);
+        if (toPeople !== undefined && toPeople.drafts.length > 0) {
+          // A count only: never who.
+          plan.actions.push(
+            `save ${toPeople.drafts.length} draft email${toPeople.drafts.length === 1 ? "" : "s"} to people who asked for a change`,
+          );
+        }
+        outcomes.push({ id, plugin: plugin.id, plan, ...noted });
         continue;
       }
-      const result = await plugin.publish(ctx, handle, settings as never);
+      let result = await plugin.publish(ctx, handle, settings as never);
+      if (toPeople !== undefined && toPeople.drafts.length > 0 && plugin.requesterDrafts) {
+        const main = result;
+        try {
+          const made = await plugin.requesterDrafts(ctx, toPeople, settings as never);
+          result = withRequesterIds(main, made);
+        } catch (error) {
+          const made = partlyPublished(error);
+          // What the newsletter made is kept, and any draft made before the failure.
+          throw new PartlyMade(error, made === undefined ? main : withRequesterIds(main, made));
+        }
+      }
       const { links, ids } = await record(options, id, result, false);
       outcomes.push({ id, plugin: plugin.id, links, ids, ...noted });
     } catch (error) {
-      const made = options.plan ? undefined : partlyPublished(error);
+      const made = options.plan
+        ? undefined
+        : error instanceof PartlyMade
+          ? error.made
+          : partlyPublished(error);
       // A target that made something before it failed: recorded, so a re-run updates it.
       if (made !== undefined) await record(options, id, made, true).catch(() => {});
-      const reason = error instanceof Error ? error.message : String(error);
-      throw new TargetError(`Target "${id}" failed: ${reason}`, { cause: error });
+      const cause = error instanceof PartlyMade ? error.cause : error;
+      const reason = cause instanceof Error ? cause.message : String(cause);
+      throw new TargetError(`Target "${id}" failed: ${reason}`, { cause });
     }
   }
   return outcomes;
+}
+
+/** Ids of drafts to the people who asked, in `published.json`: `requester:<note key>`. */
+const REQUESTER_ID = /^requester:([a-z0-9]{6,32})$/;
+
+/** A failure after a target made something: what it made, to be recorded first. */
+class PartlyMade extends Error {
+  readonly made: TargetResult;
+  constructor(cause: unknown, made: TargetResult) {
+    super("partly made", { cause });
+    this.made = made;
+  }
+}
+
+/** The target's own result with the drafts to people added, their ids under `requester:`. */
+function withRequesterIds(main: TargetResult, made: TargetResult): TargetResult {
+  const ids = { ...main.ids };
+  for (const [key, value] of Object.entries(made.ids)) {
+    if (/^[a-z0-9]{6,32}$/.test(key)) ids[`requester:${key}`] = value;
+  }
+  return { links: [...main.links, ...made.links], ids };
+}
+
+/**
+ * The drafts a target is asked to make for the people who asked, or `undefined` when it is not
+ * asked: a target that is not first-party (an exec or third-party plugin never sees a
+ * requester), has no `requesterDrafts`, or whose `requesters` setting is not on. Only notes with
+ * an email a source gave count. `existing` holds the draft ids an earlier run recorded.
+ */
+async function requesterDraftsFor(
+  options: PublishTargetsOptions,
+  plugin: TargetPlugin,
+  settings: unknown,
+): Promise<{ drafts: RequesterDraft[]; existing: Record<string, string> } | undefined> {
+  if (!options.targets.includes(plugin) || typeof plugin.requesterDrafts !== "function") {
+    return undefined;
+  }
+  if (!isRecord(settings) || settings.requesters !== true) return undefined;
+  const files = await readRequesterNotes(options.dir);
+  const drafts: RequesterDraft[] = [];
+  for (const notes of files.values()) {
+    for (const note of notes.notes) {
+      const to = note.requester.email;
+      if (to === undefined) continue;
+      drafts.push({
+        key: note.key,
+        to,
+        ...(note.requester.name === undefined ? {} : { name: note.requester.name }),
+        ...noteToEmail(note),
+      });
+    }
+  }
+  const existing: Record<string, string> = {};
+  if (isRecord(settings.existing)) {
+    for (const [key, value] of Object.entries(settings.existing)) {
+      const note = REQUESTER_ID.exec(key)?.[1];
+      if (note !== undefined && typeof value === "string") existing[note] = value;
+    }
+  }
+  return { drafts, existing };
 }
 
 /**
@@ -320,11 +418,15 @@ async function record(
     );
   }
   const targets = await readPublished(options.dir);
-  const earlier = partly ? targets[id] : undefined;
+  const before = targets[id]?.ids ?? {};
+  // Drafts to the people who asked that an earlier run made stay on record even when this run
+  // made none (notes unreadable, setting off for now): dropping them would make a later run
+  // save the same drafts again. This run's ids win, key by key.
+  const kept = Object.fromEntries(Object.entries(before).filter(([key]) => REQUESTER_ID.test(key)));
   targets[id] = {
     publishedAt: options.now().toISOString(),
     links,
-    ids: { ...earlier?.ids, ...ids },
+    ids: { ...(partly ? before : kept), ...ids },
   };
   await writeFileAtomic(safeJoin(options.dir, PUBLISHED_JSON), publishedText(targets));
   return { links, ids };
