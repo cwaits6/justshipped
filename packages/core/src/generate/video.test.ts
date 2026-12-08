@@ -24,6 +24,7 @@ import {
   makeClips,
   parseClipSidecar,
   planClips,
+  VOICE_OVER_UNAVAILABLE,
 } from "./video";
 import { renderBundle } from "./visuals";
 
@@ -285,6 +286,34 @@ describe("makeClips", () => {
       "clip-item:Dark mode",
       "clip-outro:",
     ]);
+  });
+
+  it("with voice-over on: one warning for the run, and the clips made without it", async () => {
+    const { plan, frames } = await planned();
+    const video = fakeVideo();
+    const warnings: string[] = [];
+    const made = await makeClips({
+      config: Config.parse({
+        app: { name: "Pebble", site: "https://pebble.example.com" },
+        outputs: {
+          video: {
+            enabled: true,
+            voice_over: { plugin: "pebble-voice", settings: { api_key_env: "PEBBLE_VOICE_KEY" } },
+          },
+        },
+      }),
+      clips: plan.clips,
+      sidecars: plan.sidecars,
+      pending: frames,
+      plugins: [video.plugin],
+      dir,
+      ctx,
+      warn: (message) => warnings.push(message),
+    });
+    expect(plan.clips.length).toBeGreaterThan(1);
+    expect(warnings).toEqual([VOICE_OVER_UNAVAILABLE]);
+    expect(Object.keys(made)).toEqual(["video/release-vertical.mp4", "video/release-square.mp4"]);
+    expect(video.requests).toHaveLength(plan.clips.length);
   });
 
   it("missing ffmpeg: one warning, no clip, and no second try", async () => {

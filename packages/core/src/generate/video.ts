@@ -508,6 +508,10 @@ export interface MakeClipsInput {
   warn: (message: string) => void;
 }
 
+/** Said once for each run that makes clips while `outputs.video.voice_over` is set. */
+export const VOICE_OVER_UNAVAILABLE =
+  "outputs.video.voice_over is set, but voice-over is not available yet: no voice plugin is run, so the clips are made without it.";
+
 /**
  * Makes each clip from its sidecar with the video plugin. Nothing here fails a run: a plugin
  * that is unavailable or misconfigured, or a first clip that fails (ffmpeg missing, say), is
@@ -525,6 +529,8 @@ export async function makeClips(
     input.warn(selected.problem);
     return made;
   }
+  // The voice-over setting and plugin kind are an interface only: no voice plugin is run yet.
+  if (input.config.outputs.video.voice_over !== undefined) input.warn(VOICE_OVER_UNAVAILABLE);
   const missingDemos = new Set(input.lostDemos ?? []);
   for (const clip of input.clips) {
     if (!CLIP_SIDECAR.test(clip.sidecar) || clip.path !== clipPath(clip.shape)) {
