@@ -276,6 +276,35 @@ describe("targets", () => {
     expect(summary?.published).toBe(true);
   });
 
+  it("keeps the warnings a target gave before its publish failed", async () => {
+    const token = `ghp_${"a1B2".repeat(6)}`;
+    const left =
+      'Docs page "docs/guide/check-ins.md" changed on main since its edit was made, so the edit was left out.';
+    const plugin = {
+      ...draftsTarget().plugin,
+      publish: async (ctx: { logger: { warn(message: string): void } }) => {
+        ctx.logger.warn(left);
+        ctx.logger.warn(left);
+        ctx.logger.warn(`Retrying with ${token}`);
+        throw new Error("The host refused the pull request.");
+      },
+    };
+    studio = await testStudio({
+      plugins: [plugin],
+      configInput: {
+        targets: [{ plugin: "pebble-drafts", id: "drafts", token_env: "PEBBLE_DRAFTS_TOKEN" }],
+      },
+    });
+    const response = await studio.app.request(`${base}/targets/drafts/publish`, {
+      method: "POST",
+    });
+    const body = (await response.json()) as { error: string; warnings: string[] };
+    // The failure keeps its own status and message; nothing is published or recorded.
+    expect(response.status, JSON.stringify(body)).toBe(500);
+    expect(body).toEqual({ error: "The host refused the pull request.", warnings: [left] });
+    expect(JSON.stringify(body)).not.toContain(token);
+  });
+
   it("says which docs pages were left out when none is left to send", async () => {
     // Stands in for the first-party `pull-request` target; with no page left it is never run.
     const pullRequest = {

@@ -36,7 +36,7 @@ import { bundleBranch, createGitRunner, pushBundle } from "./core-internals";
 import { dropDemo } from "./demos";
 import { engagementView, refreshEngagementView } from "./engagement";
 import { envStatus } from "./env-status";
-import { HttpError, StudioStartError } from "./errors";
+import { HttpError, StudioStartError, warningsOf } from "./errors";
 import { learnedView } from "./learned";
 import { OverridePatch, patchOverrides } from "./overrides";
 import { ImagePreviewRequest, previewImage } from "./preview";
@@ -232,23 +232,25 @@ export function createStudioApp(options: StudioOptions): Hono {
   );
 
   app.onError((error, c) => {
+    // Warnings gathered before the failure (a docs page left out, say) go with any status.
+    const said = warningsOf(error);
+    const warnings = said.length === 0 ? {} : { warnings: said };
     if (error instanceof HttpError) {
       const issues = error.issues === undefined ? {} : { issues: error.issues };
-      const warnings =
-        error.warnings === undefined || error.warnings.length === 0
-          ? {}
-          : { warnings: error.warnings };
       return c.json({ error: error.message, ...issues, ...warnings }, error.status);
     }
     if (error instanceof z.ZodError) {
       const problems = error.issues
         .slice(0, 10)
         .map((issue) => `${issue.path.join(".") || "(body)"}: ${issue.message}`);
-      return c.json({ error: `The request is not valid: ${problems.join("; ")}` }, 400);
+      return c.json(
+        { error: `The request is not valid: ${problems.join("; ")}`, ...warnings },
+        400,
+      );
     }
-    if (error instanceof RoundupError) return c.json({ error: error.message }, 409);
+    if (error instanceof RoundupError) return c.json({ error: error.message, ...warnings }, 409);
     if (error instanceof ConfigError || error instanceof ReleaseRangeError) {
-      return c.json({ error: error.message }, 400);
+      return c.json({ error: error.message, ...warnings }, 400);
     }
     if (
       error instanceof ModelConfigError ||
@@ -257,10 +259,10 @@ export function createStudioApp(options: StudioOptions): Hono {
       error instanceof BudgetExhaustedError ||
       error instanceof SourceError
     ) {
-      return c.json({ error: error.message }, 409);
+      return c.json({ error: error.message, ...warnings }, 409);
     }
     const message = error instanceof Error ? error.message : "The studio server failed.";
-    return c.json({ error: withoutCredentials(message) }, 500);
+    return c.json({ error: withoutCredentials(message), ...warnings }, 500);
   });
 
   const bundleOf = (c: Context) => locateBundle(studio, c.req.param("version") ?? "");

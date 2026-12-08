@@ -13,7 +13,7 @@ import {
 } from "@justshipped/core";
 import type { TargetPlugin } from "@justshipped/sdk";
 import { holdsSecret, type LocatedBundle, readPublished, writePublished } from "./bundles";
-import { HttpError } from "./errors";
+import { attachWarnings, HttpError } from "./errors";
 import type { Studio } from "./studio";
 
 interface Resolved {
@@ -146,7 +146,11 @@ export async function publishTarget(studio: Studio, located: LocatedBundle, id: 
     seesInternal(studio, target),
     (handle) => target.plugin.publish(ctx, handle, target.settings),
     { leaveOut: gate?.unapproved },
-  );
+  ).catch((error: unknown) => {
+    // A target that failed after a warning (a docs page left out) still has it shown.
+    attachWarnings(error, shownWarnings(said));
+    throw error;
+  });
   // A link or id shaped like a credential is dropped: it is neither stored nor shown.
   const { links, ids } = withoutSecrets(result);
   const published = new Map(Object.entries(await readPublished(dir)));
