@@ -15,7 +15,7 @@ The preview comment opens with [Is it ready?](#is-it-ready): what is still missi
 Both commands read the GitHub event and do nothing, with exit 0, on an event that is not theirs, so one workflow can call them on every event.
 
 ```yaml
-      - uses: cwaits6/justshipped@ec45e4696a97917267a7b6f4f87c61613fde687d # 0.2.1
+      - uses: cwaits6/justshipped@32dcc51d77bb4aef61348bfb952e212056fdb66c # 0.3.0
         with:
           args: preview # or: ship
         env:
