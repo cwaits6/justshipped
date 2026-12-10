@@ -1,7 +1,8 @@
 name: Docker
 
-# Pull requests build and test the image and never push it.
-# A published release builds it for amd64 and arm64 and pushes it to ghcr.io.
+# Pull requests build and test the image with buildah and podman, and never push it.
+# A published release builds it natively for amd64 and arm64 with buildah, pushes it
+# to ghcr.io and signs it with cosign, through the shared container-build workflow.
 on:
   pull_request:
   release:
@@ -24,61 +25,36 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      # Only the fixture script below needs Bun on the runner; the image builds its own.
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version: 1.4.4
       - run: bun install --frozen-lockfile
-      - run: docker build -t justshipped:ci .
-      - run: docker run --rm justshipped:ci --version
+      # Same command and platform form as the release build, so the Dockerfile's
+      # BUILDPLATFORM and TARGETARCH come from buildah here too.
+      - run: buildah build --platform linux/amd64 --format oci -t justshipped:ci .
+      - run: podman run --rm justshipped:ci --version
       - name: The image does not run as root
-        run: test "$(docker run --rm --entrypoint id justshipped:ci -u)" != 0
+        run: test "$(podman run --rm --entrypoint id justshipped:ci -u)" != 0
       - name: Dry run against a fixture repository mounted at /work
         run: |
           repo="$(bun scripts/fixture-repo.ts noise)"
           # The temp folder is private to the runner's user; the image's user only needs to read it.
           chmod -R a+rX "$repo"
-          docker run --rm -v "$repo:/work" justshipped:ci generate --dry-run --no-ai
+          podman run --rm -v "$repo:/work" justshipped:ci generate --dry-run --no-ai
           test ! -e "$repo/releases"
 
+  # Tags: ghcr.io/cwaits6/justshipped:<release tag>, and :latest for a stable release only: a
+  # prerelease (a version with a "-" suffix, or a Release marked prerelease) leaves :latest alone.
+  # Each architecture is pushed first as :staging-<short sha>-<arch>, and those tags stay.
   publish:
-    name: Push to ghcr.io
+    name: Push to ghcr.io and sign
     if: github.event_name == 'release'
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
     permissions:
-      contents: read
+      contents: read # check out the build context
       packages: write # push the image to ghcr.io
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: refs/tags/${{ github.event.release.tag_name }}
-          persist-credentials: false
-      - name: Image tags
-        id: tags
-        env:
-          TAG: ${{ github.event.release.tag_name }}
-          PRERELEASE: ${{ github.event.release.prerelease }}
-        run: |
-          version="${TAG#v}"
-          case "$version" in
-            '' | *[!0-9A-Za-z._-]*) echo "unexpected release tag: $TAG" >&2; exit 1 ;;
-          esac
-          {
-            echo "list<<EOF"
-            echo "ghcr.io/cwaits6/justshipped:$version"
-            if [ "$PRERELEASE" != true ]; then echo "ghcr.io/cwaits6/justshipped:latest"; fi
-            echo "EOF"
-          } >> "$GITHUB_OUTPUT"
-      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
-      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
-        with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
-      # The build stage cross-compiles and the final stage only copies files, so no emulator is set up.
-      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
-        with:
-          context: .
-          platforms: linux/amd64,linux/arm64
-          push: true
-          tags: ${{ steps.tags.outputs.list }}
+      id-token: write # keyless cosign signature
+    uses: krypsis-io/.github/.github/workflows/container-build.yml@main
+    with:
+      image-name: cwaits6/justshipped
+      latest-on-prerelease: false

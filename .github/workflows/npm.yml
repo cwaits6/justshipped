@@ -48,7 +48,7 @@ jobs:
     permissions:
       contents: read
       id-token: write # npm trusted publishing and provenance
-    uses: krypsis-io/.github/.github/workflows/npm-publish.yml@ad1603facd6cbdb665b74e0ce56e5468ddbfedb2 # main
+    uses: krypsis-io/.github/.github/workflows/npm-publish.yml@main
     with:
       # The SDK first: the CLI bundles its code but names the same version.
       packages: packages/sdk packages/cli

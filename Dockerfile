@@ -2,7 +2,7 @@
 
 # Builds the Linux executable from source, so the image never depends on a published release.
 # The stage runs on the build machine and cross-compiles for the target, so no emulation is needed.
-FROM --platform=$BUILDPLATFORM oven/bun:1.4.4@sha256:1d22548f177f4ff38e0c15baa3c2c46c6c2060ba2d1bc573bb4720b407548f1d AS build
+FROM --platform=$BUILDPLATFORM docker.io/oven/bun:1.4.4@sha256:1d22548f177f4ff38e0c15baa3c2c46c6c2060ba2d1bc573bb4720b407548f1d AS build
 ARG TARGETARCH
 WORKDIR /src
 COPY . .

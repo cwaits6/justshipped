@@ -2,6 +2,8 @@ name: Binaries
 
 # Builds the executables for a release that already exists and attaches them to it.
 # Publishing is the owner's step: this workflow only uploads assets.
+# The shared sign-release-assets workflow then signs SHA256SUMS keylessly with cosign, which
+# covers every executable it lists, and attaches SHA256SUMS.sigstore.json to the same release.
 on:
   release:
     types: [published]
@@ -50,3 +52,15 @@ jobs:
           # Fails here when the tag has no release, so nothing is ever created.
           gh release view "$TAG" > /dev/null
           gh release upload "$TAG" dist/justshipped-* dist/SHA256SUMS --clobber
+
+  # The certificate names the shared workflow, with this repository recorded as the caller:
+  # see docs/security.md#verify-what-you-download.
+  sign:
+    name: Sign SHA256SUMS
+    needs: build
+    permissions:
+      contents: write # download SHA256SUMS and attach its bundle to the existing release
+      id-token: write # keyless cosign signature
+    uses: krypsis-io/.github/.github/workflows/sign-release-assets.yml@main
+    with:
+      tag: ${{ github.event.release.tag_name || inputs.tag }}

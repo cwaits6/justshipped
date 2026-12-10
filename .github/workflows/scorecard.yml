@@ -17,4 +17,4 @@ jobs:
       security-events: write
       id-token: write
       actions: read
-    uses: krypsis-io/.github/.github/workflows/scorecard.yml@f8ca1d625e8b88474b21b3ea46a84a2b62769ccc # main
+    uses: krypsis-io/.github/.github/workflows/scorecard.yml@main
