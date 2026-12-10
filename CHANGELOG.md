@@ -1,5 +1,28 @@
 # Changelog
 
+## [0.3.0](https://github.com/cwaits6/justshipped/compare/0.2.1...0.3.0) (2026-12-10)
+
+
+### Features
+
+* **cli:** a changelog feed for support bots and coding agents ([#213](https://github.com/cwaits6/justshipped/issues/213)) ([2619651](https://github.com/cwaits6/justshipped/commit/2619651fce7a3ba147d5abc32fd19acedd2b5c76))
+* **cli:** add a launch-readiness check before a release ships ([#210](https://github.com/cwaits6/justshipped/issues/210)) ([266a8d1](https://github.com/cwaits6/justshipped/commit/266a8d19022961e6a972f3ccf85d1563a50c51ea)), closes [#198](https://github.com/cwaits6/justshipped/issues/198)
+* **core:** a personal What's new, filtered by what each person uses ([#209](https://github.com/cwaits6/justshipped/issues/209)) ([9a1273b](https://github.com/cwaits6/justshipped/commit/9a1273b1291bf34d247ef6ca6c568cf74d079589)), closes [#199](https://github.com/cwaits6/justshipped/issues/199)
+* **core:** draft docs updates for a release as a pull request ([#211](https://github.com/cwaits6/justshipped/issues/211)) ([e337671](https://github.com/cwaits6/justshipped/commit/e337671a0f45c32aada1bc2af402df2b95303309))
+* **core:** draft notes for the people who asked for a change ([#215](https://github.com/cwaits6/justshipped/issues/215)) ([24dce00](https://github.com/cwaits6/justshipped/commit/24dce0044fdef9bcdeb634a056721ae360eaabc2))
+* **core:** learn from adoption and engagement to rank the next release ([#216](https://github.com/cwaits6/justshipped/issues/216)) ([f210114](https://github.com/cwaits6/justshipped/commit/f210114e08020f8d1232570896f8e7070f203cfa))
+* **core:** write Product Hunt, Hacker News and Reddit launch copy ([#212](https://github.com/cwaits6/justshipped/issues/212)) ([afe9388](https://github.com/cwaits6/justshipped/commit/afe9388f8a6d9cee5b8d55e70c7b1eb09ca1534a))
+* **renderer-playwright:** record each top feature in the running app for clips ([#214](https://github.com/cwaits6/justshipped/issues/214)) ([997e4b7](https://github.com/cwaits6/justshipped/commit/997e4b7a301f9bd795167c2c3de00f6c7d8ad1a9))
+* show feature screenshots on cards and refresh the README and site ([#223](https://github.com/cwaits6/justshipped/issues/223)) ([c753d3c](https://github.com/cwaits6/justshipped/commit/c753d3cb499eb6f78c669a44f8f569e360b4db05))
+
+
+### Bug Fixes
+
+* close M13 follow-up gaps before 0.3.0 ([#222](https://github.com/cwaits6/justshipped/issues/222)) ([dd9f96c](https://github.com/cwaits6/justshipped/commit/dd9f96c9968b3300d4a3943e154d845b7702296d))
+* **core:** send diffs to classify and group when model.send_diffs is on ([#208](https://github.com/cwaits6/justshipped/issues/208)) ([c035497](https://github.com/cwaits6/justshipped/commit/c0354979e3aea4c4d330864a8591be51943d5108))
+* **renderer-satori:** draw wordmark logos at their width and pick the version that shows on the background ([#173](https://github.com/cwaits6/justshipped/issues/173)) ([d513bd0](https://github.com/cwaits6/justshipped/commit/d513bd0264f9e711f52df41bee54f009178a34f4))
+* **video-ffmpeg:** zoom smoothly instead of shaking on whole pixels ([#197](https://github.com/cwaits6/justshipped/issues/197)) ([a50f7a6](https://github.com/cwaits6/justshipped/commit/a50f7a6260831abf8f6fbedc18b6ce431fe996db))
+
 ## [0.2.1](https://github.com/cwaits6/justshipped/compare/0.2.0...0.2.1) (2026-12-07)
 
 
