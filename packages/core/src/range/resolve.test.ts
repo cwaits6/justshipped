@@ -93,6 +93,15 @@ describe.each([
     });
   });
 
+  it("says to leave out a start that was given, which the last release does not begin at", async () => {
+    const drop = `The first command starts at the release before ${prefix}1.1.0: leave out the --from or from..to range you gave.`;
+    expect(await rangeError(rangeIn(dir()))).not.toContain("leave out");
+    const flag = await rangeError(rangeIn(dir(), {}, { from: `${prefix}1.1.0` }));
+    expect(flag.split("\n").at(-1)).toBe(drop);
+    const positional = await rangeError(rangeIn(dir(), {}, { positional: `${prefix}1.1.0..` }));
+    expect(positional.split("\n").at(-1)).toBe(drop);
+  });
+
   it("names a given to by its commit", async () => {
     const message = await rangeError(rangeIn(dir(), {}, { to: `${prefix}1.1.0~1` }));
     const short = sha(dir(), `${prefix}1.1.0~1`).slice(0, 7);

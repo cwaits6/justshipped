@@ -25,6 +25,8 @@ export interface UnknownVersion {
   commit: string;
   /** False when the release ends at the default, `HEAD`. */
   toGiven: boolean;
+  /** True when the release was given a start, by `--from` or a `from..to` range. */
+  fromGiven: boolean;
   /** The newest release tag reachable from `commit`; else the newest of all; else none. */
   lastTag: ReleaseTag | undefined;
   /** False when `lastTag` is not an ancestor of `commit`. */
@@ -48,12 +50,18 @@ export function unknownVersionMessage(unknown: UnknownVersion): string {
   const [released, unreleased] = unknown.reachable
     ? ["For the last release:   ", "For the unreleased work:"]
     : ["For that release:       ", "To name this version:   "];
-  return [
+  const lines = [
     `Cannot tell the version: ${where} has no release tag. ${found}`,
     `  ${released}  justshipped generate ${shellOption("--to", lastTag.name)}`,
     `  ${unreleased}  justshipped generate ${shellOption("--version", next)}`,
     `Replace ${shellQuote(next)} with the version you are releasing, and keep your other options (such as --dry-run or --no-ai). To read the version from elsewhere every time, set release.version_source.`,
-  ].join("\n");
+  ];
+  if (unknown.fromGiven) {
+    lines.push(
+      `The first command starts at the release before ${tag}: leave out the --from or from..to range you gave.`,
+    );
+  }
+  return lines.join("\n");
 }
 
 function noTagsMessage(release: Config["release"], buildNumbers: boolean): string {

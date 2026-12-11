@@ -59,7 +59,7 @@ export async function resolveRange(options: ResolveRangeOptions): Promise<Resolv
   const mode = options.mode ?? (releaseTags.length > 0 ? "tag" : "untagged");
   const toTag = tagAt(scheme, releaseTags, toCommit, requested.to);
   const { version, prerelease } = await resolveVersion(options, mode, toTag, toCommit, () =>
-    unknownVersion(options, scheme, releaseTags, toCommit, requested.to),
+    unknownVersion(options, scheme, releaseTags, toCommit, requested),
   );
 
   let from: string | null;
@@ -156,7 +156,7 @@ async function unknownVersion(
   scheme: TagScheme,
   releaseTags: readonly ReleaseTag[],
   toCommit: string,
-  to: string,
+  requested: { from: string | undefined; to: string },
 ): Promise<ReleaseRangeError> {
   const merged = new Set((await listTags(options.cwd, toCommit)).map((tag) => tag.name));
   const before = newest(
@@ -166,7 +166,8 @@ async function unknownVersion(
   return new ReleaseRangeError(
     unknownVersionMessage({
       commit: toCommit,
-      toGiven: to !== "HEAD",
+      toGiven: requested.to !== "HEAD",
+      fromGiven: requested.from !== undefined,
       lastTag: before ?? newest(scheme, releaseTags),
       reachable: before !== undefined,
       release: options.config.release,
