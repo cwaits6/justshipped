@@ -1,0 +1,11 @@
+name: Release notes
+on:
+  push:
+    tags: ["v*"]
+jobs:
+  notes:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: cwaits6/justshipped@0123456789abcdef0123456789abcdef01234567
+        with:
+          args: generate

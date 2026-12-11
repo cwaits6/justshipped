@@ -7,7 +7,9 @@ import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 import {
   ConfigError,
+  checkTargets,
   createGitRunner,
+  EXEC_PLUGIN,
   ExitCode,
   type GitRunner,
   KEY_ENV,
@@ -21,10 +23,12 @@ import { DEFAULT_MODELS } from "@justshipped/plugin-model-ai-sdk";
 import { satoriRenderer } from "@justshipped/plugin-renderer-satori";
 import { ffmpegProgram } from "@justshipped/plugin-video-ffmpeg";
 import type { Config } from "@justshipped/sdk";
+import { ciStartFindings, readWorkflowFiles } from "./ci-start";
 import { type GetEnv, isName, isSet, NOT_A_NAME, originOfEnv } from "./env-names";
 import { type CommandResult, type GenerateEnv, messageOf } from "./generate";
 import { inspectPlugins } from "./plugins";
-import { MODELS } from "./registry";
+import { targetDefaults } from "./publish";
+import { MODELS, TARGETS } from "./registry";
 import { style } from "./style";
 
 export interface Check {
@@ -114,7 +118,10 @@ const HELP = `Usage: justshipped doctor [options]
 
 Check that this repository is ready for a run: git, the config, the AI model's key, each
 source and target, the image renderer, the optional browser for screenshots, and ffmpeg
-when clips are on.
+when clips are on. Targets are checked as "publish" checks them.
+It also reads the workflow files in .github/workflows (as data; nothing in them is run) and
+warns when the release tool runs with the workflow's own GITHUB_TOKEN, whose pull request
+and release start no other workflow.
 Environment variables are named, never read out.
 
 Exit codes: 0 ready, 2 the config is not valid, 3 credentials are missing.
@@ -178,7 +185,7 @@ export async function doctorCommand(
   } else {
     const { config } = loaded;
     outcomes.push(await modelCheck(config, env, probes));
-    outcomes.push(...pluginChecks(config, env.getEnv));
+    outcomes.push(...(await pluginChecks(config, loaded.file ?? "config", env)));
   }
 
   try {
@@ -219,6 +226,7 @@ export async function doctorCommand(
   }
   if (loaded !== undefined) outcomes.push(...demoChecks(loaded.config));
   if (loaded !== undefined) outcomes.push(previewCheck(loaded.config, env.getEnv));
+  outcomes.push(...(await ciStartChecks(env)));
 
   const failed = (blame: Blame) => outcomes.some((o) => o.status === "fail" && o.blame === blame);
   const code = failed("config")
@@ -241,6 +249,17 @@ export async function doctorCommand(
           ? "Some checks failed."
           : "Ready.";
   return { code, stdout: `${lines.join("\n")}\n\n${summary}\n`, stderr: "" };
+}
+
+/**
+ * Workflow files live at the top of the repository, which is not always where the config is.
+ * A warning only: the exit code says whether a run here would work, and this is about CI.
+ */
+async function ciStartChecks(env: DoctorEnv): Promise<Outcome[]> {
+  const git = env.git ?? createGitRunner(env.cwd);
+  const top = (await git(["rev-parse", "--show-toplevel"]).catch(() => "")).trim();
+  const files = await readWorkflowFiles(top === "" ? env.cwd : top).catch(() => []);
+  return ciStartFindings(files).map((finding) => ({ id: "ci-start", ...finding }));
 }
 
 async function gitChecks(git: GitRunner): Promise<Outcome[]> {
@@ -362,12 +381,46 @@ async function modelCheck(config: Config, env: DoctorEnv, probes: DoctorProbes):
   }
 }
 
-function pluginChecks(config: Config, getEnv: GetEnv): Outcome[] {
+/**
+ * Target settings are checked as `publish` checks them (`checkTargets` with the same
+ * defaults), so the two cannot disagree. A target that is neither first-party nor `exec` is
+ * left out: doctor never loads third-party code.
+ */
+async function targetProblems(
+  config: Config,
+  configFile: string,
+  env: DoctorEnv,
+): Promise<Map<number, string[]>> {
+  const known = new Set([EXEC_PLUGIN, ...TARGETS.map((plugin) => plugin.id)]);
+  const checks = await checkTargets({
+    config,
+    configFile,
+    targets: TARGETS,
+    ids: config.targets
+      .filter((entry) => known.has(entry.plugin))
+      .map((entry) => entry.id ?? entry.plugin),
+    defaults: await targetDefaults(config, env),
+  });
+  const problems = new Map<number, string[]>();
+  for (const check of checks) {
+    if (check.index === undefined || check.problems.length === 0) continue;
+    problems.set(check.index, [...(problems.get(check.index) ?? []), ...check.problems]);
+  }
+  return problems;
+}
+
+async function pluginChecks(
+  config: Config,
+  configFile: string,
+  env: DoctorEnv,
+): Promise<Outcome[]> {
+  const { getEnv } = env;
   const outcomes: Outcome[] = [];
   const rows = inspectPlugins(config, getEnv).filter(
     (row) =>
       row.configured && (row.kind === "source" || row.kind === "target" || row.kind === "image"),
   );
+  const ofTarget = await targetProblems(config, configFile, env);
   for (const kind of ["source", "target", "image"] as const) {
     const mine = rows.filter((row) => row.kind === kind);
     // Pictures behind the words are optional: nothing to report when they are off.
@@ -377,7 +430,10 @@ function pluginChecks(config: Config, getEnv: GetEnv): Outcome[] {
     for (const row of mine) {
       const id = `${row.where ?? kind} (${row.id})`;
       const before = outcomes.length;
-      for (const issue of row.settings?.issues ?? []) {
+      const index = kind === "target" ? /^targets\[(\d+)\]$/.exec(row.where ?? "")?.[1] : undefined;
+      const issues =
+        index === undefined ? (row.settings?.issues ?? []) : (ofTarget.get(Number(index)) ?? []);
+      for (const issue of issues) {
         outcomes.push({ id, status: "fail", blame: "config", message: issue });
       }
       for (const { name, set } of row.env ?? []) {

@@ -1,0 +1,9 @@
+# The release tool runs in a workflow kept elsewhere: what it does cannot be read from here.
+name: Release
+on:
+  push:
+    branches: [main]
+jobs:
+  release:
+    uses: example/workflows/.github/workflows/release-please.yml@main
+    secrets: inherit

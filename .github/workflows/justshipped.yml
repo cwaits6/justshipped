@@ -23,9 +23,12 @@ on:
 
 permissions: {}
 
+# release-please updates its pull request with a push and an edit of the description, so each
+# update is two events. The newer one cancels the preview before it; a release run is never
+# cancelled.
 concurrency:
   group: justshipped-${{ github.event.pull_request.number || github.event.release.tag_name }}
-  cancel-in-progress: false
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   preview:

@@ -1,0 +1,197 @@
+// SPDX-License-Identifier: Apache-2.0
+// Whether the release tool's pull request and release will start the Just Shipped workflow.
+// GitHub starts no workflow for an event made with a workflow's own GITHUB_TOKEN, and says
+// nothing when it does not, so `doctor` reads the workflow files and says it.
+//
+// The files are read as data: parsed as YAML, never run, and nothing from them is printed but
+// the file's own name. A file that does not parse is skipped.
+import { lstat, readdir, readFile } from "node:fs/promises";
+import { join } from "node:path";
+import { parse } from "yaml";
+
+export interface WorkflowFile {
+  /** Relative to the repository, such as `.github/workflows/release.yml`. */
+  path: string;
+  text: string;
+}
+
+export interface CiStartFinding {
+  status: "ok" | "warn";
+  message: string;
+}
+
+const WORKFLOWS_DIR = [".github", "workflows"] as const;
+/** A file name that is safe to print as it is. */
+const WORKFLOW_NAME = /^[\w.-]+\.ya?ml$/;
+const MAX_FILES = 100;
+const MAX_BYTES = 512 * 1024;
+
+/**
+ * The workflow files of the repository at `root`: regular `.yml` and `.yaml` files directly in
+ * `.github/workflows`, never through a symbolic link, at most 100 of at most 512 KB each.
+ */
+export async function readWorkflowFiles(root: string): Promise<WorkflowFile[]> {
+  let dir = root;
+  for (const part of WORKFLOWS_DIR) {
+    dir = join(dir, part);
+    const stat = await lstat(dir).catch(() => undefined);
+    if (stat === undefined || !stat.isDirectory()) return [];
+  }
+  const entries = await readdir(dir, { withFileTypes: true }).catch(() => []);
+  const names = entries
+    .filter((entry) => entry.isFile() && WORKFLOW_NAME.test(entry.name))
+    .map((entry) => entry.name)
+    .sort()
+    .slice(0, MAX_FILES);
+  const files: WorkflowFile[] = [];
+  for (const name of names) {
+    const file = join(dir, name);
+    const stat = await lstat(file).catch(() => undefined);
+    if (stat === undefined || !stat.isFile() || stat.size > MAX_BYTES) continue;
+    const text = await readFile(file, "utf8").catch(() => undefined);
+    if (text !== undefined) files.push({ path: [...WORKFLOWS_DIR, name].join("/"), text });
+  }
+  return files;
+}
+
+type Tool = "release-please" | "Changesets" | "semantic-release";
+type Json = Record<string, unknown>;
+
+interface Parsed {
+  path: string;
+  triggers: Set<string>;
+  /** Release tools this workflow runs, and whether each runs under the workflow's own token. */
+  tools: Map<Tool, boolean>;
+  preview: boolean;
+  ship: boolean;
+}
+
+const RELEASE_PLEASE = /^(?:googleapis|google-github-actions)\/release-please-action@/i;
+const CHANGESETS = /^changesets\/action@/i;
+const SEMANTIC_RELEASE_ACTION = /^cycjimmy\/semantic-release-action@/i;
+const SEMANTIC_RELEASE_RUN = /(?:^|[\s/"'])semantic-release(?:@[\w.-]+)?(?=$|[\s"'])/;
+const JUSTSHIPPED_ACTION = /^(?:https:\/\/github\.com\/)?cwaits6\/justshipped@/i;
+const JUSTSHIPPED_RUN = /\bjustshipped(?:@[\w.-]+)?\s+(preview|ship)\b/g;
+/** The whole value is the token GitHub gives the run, by either of its names. */
+const DEFAULT_TOKEN = /^\$\{\{\s*(?:secrets\.GITHUB_TOKEN|github\.token)\s*\}\}$/i;
+
+function record(value: unknown): Json {
+  return typeof value === "object" && value !== null && !Array.isArray(value)
+    ? (value as Json)
+    : {};
+}
+
+function text(value: unknown): string | undefined {
+  return typeof value === "string" ? value : undefined;
+}
+
+function isDefaultToken(value: unknown): boolean {
+  return typeof value === "string" && DEFAULT_TOKEN.test(value.trim());
+}
+
+/** `on` as a set of event names: it may be one name, a list, or a map keyed by name. */
+function triggersOf(on: unknown): Set<string> {
+  if (typeof on === "string") return new Set([on]);
+  if (Array.isArray(on)) return new Set(on.filter((name) => typeof name === "string"));
+  return new Set(Object.keys(record(on)));
+}
+
+function parseWorkflow(file: WorkflowFile): Parsed | undefined {
+  let doc: Json;
+  try {
+    doc = record(parse(file.text));
+  } catch {
+    return undefined;
+  }
+  const parsed: Parsed = {
+    path: file.path,
+    // A YAML 1.1 reader takes the key `on` as the boolean true.
+    triggers: triggersOf(doc.on ?? doc.true),
+    tools: new Map(),
+    preview: false,
+    ship: false,
+  };
+  // A tool that runs twice counts as under the default token when any of its steps is.
+  const found = (tool: Tool, byDefault: boolean) =>
+    parsed.tools.set(tool, byDefault || parsed.tools.get(tool) === true);
+  for (const value of Object.values(record(doc.jobs))) {
+    const job = record(value);
+    // A job that calls a reusable workflow has no steps here: what it runs cannot be read.
+    for (const item of Array.isArray(job.steps) ? job.steps : []) {
+      const step = record(item);
+      const uses = text(step.uses) ?? "";
+      const run = text(step.run) ?? "";
+      const env = (name: string) =>
+        record(step.env)[name] ?? record(job.env)[name] ?? record(doc.env)[name];
+      if (RELEASE_PLEASE.test(uses)) {
+        const token = record(step.with).token;
+        found("release-please", token === undefined || isDefaultToken(token));
+      } else if (CHANGESETS.test(uses)) {
+        const token = env("GITHUB_TOKEN");
+        found("Changesets", token === undefined || isDefaultToken(token));
+      } else if (
+        SEMANTIC_RELEASE_ACTION.test(uses) ||
+        // A dry run publishes nothing: it is how a preview works out the next version.
+        (SEMANTIC_RELEASE_RUN.test(run) && !/--dry-run\b/.test(run))
+      ) {
+        // The token can also come from the runner's settings, so only a plain statement counts.
+        found(
+          "semantic-release",
+          isDefaultToken(env("GITHUB_TOKEN")) || isDefaultToken(env("GH_TOKEN")),
+        );
+      }
+      const commands = JUSTSHIPPED_ACTION.test(uses)
+        ? [(text(record(step.with).args) ?? "").trim().split(/\s+/)[0]]
+        : [...run.matchAll(JUSTSHIPPED_RUN)].map((match) => match[1]);
+      if (commands.includes("preview")) parsed.preview = true;
+      if (commands.includes("ship")) parsed.ship = true;
+    }
+  }
+  return parsed;
+}
+
+const FIX = 'or start the preview with workflow_run (docs/action.md, "Without a personal token")';
+
+/**
+ * Says where a release tool runs with the workflow's own `GITHUB_TOKEN` while a Just Shipped
+ * workflow waits on an event that token never starts: the tool's pull request (`preview` on
+ * `pull_request`; semantic-release opens none) or its release (`ship` on `release`). Nothing
+ * is returned when no workflow runs both sides of that.
+ */
+export function ciStartFindings(files: readonly WorkflowFile[]): CiStartFinding[] {
+  const workflows = files.flatMap((file) => parseWorkflow(file) ?? []);
+  const findings: CiStartFinding[] = [];
+  let started = 0;
+  for (const tooled of workflows) {
+    for (const [tool, byDefault] of tooled.tools) {
+      for (const waiting of workflows) {
+        const preview =
+          tool !== "semantic-release" &&
+          waiting.preview &&
+          (waiting.triggers.has("pull_request") || waiting.triggers.has("pull_request_target"));
+        const ship = waiting.ship && waiting.triggers.has("release");
+        if (!preview && !ship) continue;
+        if (!byDefault) {
+          started += 1;
+          continue;
+        }
+        const missed = [
+          ...(preview ? ["its pull request will not start the preview"] : []),
+          ...(ship ? ["its release will not start the ship"] : []),
+        ].join(" and ");
+        findings.push({
+          status: "warn",
+          message: `${tooled.path} runs ${tool} with the workflow's own GITHUB_TOKEN, so ${missed} in ${waiting.path}, and nothing reports it. Give ${tool} a personal access token or a GitHub App token${preview ? `, ${FIX}` : ""}`,
+        });
+      }
+    }
+  }
+  if (findings.length === 0 && started > 0) {
+    findings.push({
+      status: "ok",
+      message:
+        "the release tool does not run with the workflow's own GITHUB_TOKEN, so its pull request and release start the Just Shipped workflow",
+    });
+  }
+  return findings;
+}

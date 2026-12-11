@@ -1,0 +1,7 @@
+name: Release notes
+on: [pull_request]
+jobs:
+  preview:
+    runs-on: ubuntu-latest
+    steps:
+      - run: npx justshipped preview

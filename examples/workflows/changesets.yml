@@ -23,9 +23,12 @@ on:
 permissions: {}
 
 # One run at a time per pull request or release: two previews at once could both post a comment.
+# A newer pull request event cancels the preview before it: a release tool's update arrives as
+# two events (the push and the edited description), and only the last needs a run. A release
+# run is never cancelled.
 concurrency:
   group: release-notes-${{ github.event.pull_request.number || github.event.release.tag_name }}
-  cancel-in-progress: false
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   preview:

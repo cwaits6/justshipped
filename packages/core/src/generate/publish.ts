@@ -14,12 +14,13 @@ import { looksLikeSecret } from "../bundle/secrets";
 import { ConfigError } from "../config";
 import { docsTargetRun } from "../docs/pull-request";
 import { noteToEmail } from "../outputs/newsletter";
-import { type LoadPlugin, resolvePluginEntry } from "../plugins/resolve";
+import type { LoadPlugin } from "../plugins/resolve";
 import { gateNote, gateSkip, type ReviewGate, reviewGate } from "../review/gate";
 import { REVIEWS_JSON } from "../review/reviews";
 import { isRoundupFolder, readRoundup } from "../roundup/manifest";
 import { refuseReleaseTarget, withRoundupAsRelease } from "../roundup/publish";
 import { TargetError } from "./errors";
+import { checkTargets } from "./target-settings";
 
 export const PUBLISHED_JSON = "published.json";
 
@@ -122,78 +123,42 @@ export async function publishTargets(options: PublishTargetsOptions): Promise<Ta
     // Said once, plainly: with no reviews here, every piece waits, which is safe but surprising.
     options.ctx.logger.warn(missingReviews(config));
   }
-  const entries = new Map<string, Config["targets"][number]>();
-  for (const [index, entry] of config.targets.entries()) {
-    const id = entry.id ?? entry.plugin;
-    if (entries.has(id)) {
-      throw new ConfigError(configFile, [
-        `targets[${index}]: another target already has the id ${JSON.stringify(id)}; give this one its own id`,
-      ]);
-    }
-    entries.set(id, entry);
-  }
-  for (const id of Object.keys(options.overrides ?? {})) {
-    if (!entries.has(id)) entries.set(id, { plugin: id });
-  }
-  const wanted = options.ids?.length ? [...new Set(options.ids)] : [...entries.keys()];
   const published = await readPublished(dir);
-
-  const runs: Run[] = [];
-  for (const id of wanted) {
-    const entry = entries.get(id);
-    if (entry === undefined) {
-      throw new ConfigError(configFile, [
-        `targets: no target with the id ${JSON.stringify(id)} is configured`,
-      ]);
-    }
-    const resolved = await resolvePluginEntry("target", entry, {
-      available: options.targets,
-      load: options.loadPlugin,
-      configFile,
-      where: `targets (${id})`,
-    });
-    const { plugin } = resolved;
-    // The target `outputs.docs.target` names sends the docs updates, never the bundle.
-    const docs = await docsTargetRun({
-      config,
-      configFile,
-      id,
-      plugin,
-      firstParty: options.targets,
-      dir: roundup ? undefined : dir,
-      cwd: options.ctx.cwd,
-    });
-    for (const warning of docs?.warnings ?? []) options.ctx.logger.warn(warning);
-    if (docs?.kind === "nothing") {
-      runs.push({ id, plugin, settings: undefined, nothing: docs.reason });
-      continue;
-    }
-    if (roundup) refuseReleaseTarget(id, plugin.id);
-    const settings: Record<string, unknown> = {
-      ...options.defaults?.[id],
-      ...(docs?.kind === "run" ? docs.defaults : {}),
-      ...resolved.settings,
-      ...options.overrides?.[id],
-      ...(docs?.kind === "run" ? docs.overrides : {}),
-    };
-    const earlier = published[id]?.ids;
-    const configured = isRecord(settings.existing) ? settings.existing : undefined;
-    const usable = earlier !== undefined && (settings.existing === undefined || configured);
-    let parsed = plugin.settings.safeParse(
-      usable ? { ...settings, existing: { ...earlier, ...configured } } : settings,
-    );
-    // A target that takes no `existing`, or not in this shape, runs as the config has it.
-    if (!parsed.success && usable) parsed = plugin.settings.safeParse(settings);
-    if (!parsed.success) {
-      throw new ConfigError(
+  const checks = await checkTargets({
+    config,
+    configFile,
+    targets: options.targets,
+    ids: options.ids?.length ? options.ids : undefined,
+    defaults: options.defaults,
+    overrides: options.overrides,
+    existing: Object.fromEntries(Object.entries(published).map(([id, entry]) => [id, entry.ids])),
+    loadPlugin: options.loadPlugin,
+    async adjust(id, plugin) {
+      // The target `outputs.docs.target` names sends the docs updates, never the bundle.
+      const docs = await docsTargetRun({
+        config,
         configFile,
-        parsed.error.issues.map(
-          (issue) => `targets (${id}).${issue.path.join(".") || "(settings)"}: ${issue.message}`,
-        ),
-      );
-    }
-    runs.push({ id, plugin, settings: parsed.data });
-  }
+        id,
+        plugin,
+        firstParty: options.targets,
+        dir: roundup ? undefined : dir,
+        cwd: options.ctx.cwd,
+      });
+      for (const warning of docs?.warnings ?? []) options.ctx.logger.warn(warning);
+      if (docs?.kind === "nothing") return { nothing: docs.reason };
+      if (roundup) refuseReleaseTarget(id, plugin.id);
+      return docs === undefined
+        ? undefined
+        : { defaults: docs.defaults, overrides: docs.overrides };
+    },
+  });
+  const problems = checks.flatMap((check) => check.problems);
+  if (problems.length > 0) throw new ConfigError(configFile, problems);
+  const runs: Run[] = checks.flatMap(({ id, plugin, settings, nothing }) =>
+    plugin === undefined
+      ? []
+      : [{ id, plugin, settings, ...(nothing === undefined ? {} : { nothing }) }],
+  );
 
   if (roundup) {
     return withRoundupAsRelease(dir, (staged) => runTargets(options, runs, staged, gate), {

@@ -1,0 +1,14 @@
+name: Release
+on:
+  push:
+    branches: [main]
+env:
+  GITHUB_TOKEN: ${{ github.token }}
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: changesets/action@v1
+        with:
+          publish: npm run release
