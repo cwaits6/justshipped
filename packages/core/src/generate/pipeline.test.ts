@@ -1,7 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { Config, type Ctx, defineRendererPlugin, defineSourcePlugin } from "@justshipped/sdk";
+import {
+  type CollectedChange,
+  Config,
+  type Ctx,
+  defineRendererPlugin,
+  defineSourcePlugin,
+} from "@justshipped/sdk";
 import { afterAll, beforeAll, describe, expect, it, onTestFinished } from "vitest";
 import { z } from "zod";
 import { ConfigError } from "../config";
@@ -1238,5 +1244,38 @@ describe("generate with a change reverted in the same release", () => {
     expect(wip).toMatchObject({ folded: true, classification: { rule: "no_ai", importance: 1 } });
     expect(bundle.items.map((item) => item.title)).toEqual(["Add streak levels"]);
     expect(bundle.genericLine).not.toBeNull();
+  });
+
+  it("tells which pull request came first from the commits they cover", async () => {
+    const SQUASHED = "3333333333333333333333333333333333333333";
+    const collects = (changes: CollectedChange[]) =>
+      defineSourcePlugin({ ...gitSource, collect: async () => changes });
+    const pr = commit("pr:github:12", "Add streak levels", { linked: [`commit:${SQUASHED}`] });
+    const squashed = commit(`commit:${SQUASHED}`, "Add streak levels (#12)");
+    const titles = async (changes: CollectedChange[]) => {
+      const { bundle } = await generate({
+        cwd: repo.dir,
+        version: "1.2.0",
+        sources: [collects(changes)],
+        models: { plugins: [], defaults: {} },
+        noAi: true,
+        now: () => NOW,
+        generatorVersion: "0.0.0",
+        dryRun: true,
+        fresh: true,
+        fetch: () => Promise.reject(new Error("no network in tests")),
+        env: () => undefined,
+        warn() {},
+      });
+      return bundle.items.map((item) => item.title);
+    };
+    // No trailer: only the subject and the order of the commits pair the two.
+    const revert = commit("commit:e5", 'Revert "Add streak levels"');
+    expect(await titles([revert, squashed, pr])).toEqual([]);
+    // Reverted first (a change from an earlier release), then landed again: both are listed.
+    expect(await titles([squashed, revert, pr])).toEqual([
+      "Removed: Add streak levels",
+      "Add streak levels",
+    ]);
   });
 });

@@ -89,6 +89,8 @@ export function isListed({ classification: c, folded }: Change): boolean {
 export function itemTitle(title: string): string {
   const { depth, subject } = revertedSubject(title);
   const description = subject.replace(CONVENTIONAL_PREFIX, "").replace(/\s+/g, " ").trim();
+  // A subject that is nothing but the reference keeps it: an item needs a title.
+  if (description === "") return title.replace(/\s+/g, " ").trim();
   const text = description.charAt(0).toUpperCase() + description.slice(1);
   if (depth === 0) return text;
   return `${depth % 2 === 1 ? "Removed" : "Restored"}: ${text}`;

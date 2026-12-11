@@ -15,6 +15,11 @@ export interface ClassifyContext {
   noAi: boolean;
   /** The commits a collected pull request covers, so a revert that names one finds the pull request. */
   covered?: readonly CollectedChange[];
+  /**
+   * The ids of everything collected, in collected order (each source's commits newest first),
+   * so a revert is only paired by subject with a change that came before it.
+   */
+  order?: readonly string[];
 }
 
 export interface RulesClassification {
@@ -67,6 +72,8 @@ const RULES_ONLY_IMPORTANCE = 2;
 /** A subject with no conventional type needs this many words to be listed on its own. */
 const MIN_SUBJECT_WORDS = 3;
 const TICKET_ID = /^ticket:/;
+const UNSPACED_SCRIPT =
+  /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}\p{Script=Lao}\p{Script=Khmer}\p{Script=Myanmar}]/u;
 const USER_VISIBLE_TYPES = new Set(["fix", "perf"]);
 
 const CVE_REFERENCE = /\bCVE-\d{4}-\d{4,}\b/i;
@@ -88,7 +95,7 @@ export function classifyByRules(
     internalPath: compileGlobs(ctx.rules.internal_paths),
   };
   const overrides = humanOverrides(ctx.overrides, ctx.audiences);
-  const cancelled = cancelledReverts(changes, ctx.covered);
+  const cancelled = cancelledReverts(changes, ctx.covered, ctx.order);
   const decided: Change[] = [];
   const undecided: CollectedChange[] = [];
 
@@ -192,7 +199,8 @@ function humanDecision(
       excluded: true,
     };
   }
-  const base = audienceDecision(change, security, ctx.rules, matchers) ?? rulesOnlyDecision(change);
+  // Not judged by its subject: a person who reclassifies a change has read it.
+  const base = audienceDecision(change, security, ctx.rules, matchers) ?? rulesOnlyDecision();
   const { audience, importance, folded } = override.classification ?? {};
   return {
     audience: audience ?? base.audience,
@@ -274,9 +282,9 @@ function internalRule(
  * Both outcomes keep the rule id `no_ai`: AI classification reads that id to tell the changes
  * the rules left open, so the model is still asked about a subject that says little.
  */
-function rulesOnlyDecision(change: CollectedChange): Decision {
+function rulesOnlyDecision(change?: CollectedChange): Decision {
   const base = { audience: PUBLIC, decidedBy: "rule", rule: "no_ai" } as const;
-  if (saysLittle(change)) {
+  if (change !== undefined && saysLittle(change)) {
     return {
       ...base,
       importance: 1,
@@ -295,10 +303,12 @@ function rulesOnlyDecision(change: CollectedChange): Decision {
 /**
  * A commit or pull request subject such as "wip", "fix" or "update stuff": no conventional
  * type and fewer than three words, not counting a trailing `(#N)`. A ticket's title is a
- * person's description of the work, so it is never judged this way.
+ * person's description of the work, so it is never judged this way; nor is a subject in a
+ * script that puts no spaces between words, where a whole sentence counts as one word.
  */
 function saysLittle(change: CollectedChange): boolean {
   if (change.type !== undefined || TICKET_ID.test(change.id)) return false;
+  if (UNSPACED_SCRIPT.test(change.title)) return false;
   const words = withoutPrReference(change.title)
     .split(/\s+/)
     .filter((word) => word !== "");

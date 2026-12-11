@@ -281,6 +281,7 @@ export async function generate(options: GenerateOptions): Promise<GenerateResult
     overrides,
     noAi: session === undefined,
     covered,
+    order: sourced.changes.map((change) => change.id),
   });
   let decided: Change[] = byRules.decided;
   // Diffs (`model.send_diffs`): read only with a model, for the changes the rules left open and

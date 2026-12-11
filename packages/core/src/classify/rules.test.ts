@@ -468,6 +468,25 @@ describe("classifyByRules: subjects that say little", () => {
     });
   });
 
+  it("is listed once a person sets only its audience", () => {
+    const wip = change({ title: "wip" });
+    const audienceOnly: Override = { kind: "classification", changeId: wip.id, audience: "public" };
+    expect(classifyOne(wip, ctx({ overrides: [audienceOnly], noAi: true }))).toMatchObject({
+      folded: false,
+      classification: { decidedBy: "human", audience: "public", importance: 2 },
+    });
+  });
+
+  it.each(["连续打卡等级", "ストリークのレベルを追加"])(
+    "does not count words in a script that writes none apart: %s",
+    (title) => {
+      expect(classifyOne(change({ title }), ctx({ noAi: true }))).toMatchObject({
+        folded: false,
+        classification: { rule: "no_ai", importance: 2 },
+      });
+    },
+  );
+
   it("is left to the model when there is one", () => {
     const result = classifyByRules([change({ title: "wip" })], ctx());
     expect(result.decided).toEqual([]);

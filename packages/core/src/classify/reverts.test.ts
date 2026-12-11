@@ -20,8 +20,17 @@ function reverts(sha: string): Partial<CollectedChange> {
 }
 
 /** Newest first, as a source collects them. */
-function roles(changes: CollectedChange[], covered: CollectedChange[] = []) {
-  return Object.fromEntries(cancelledReverts(changes, covered));
+function roles(changes: CollectedChange[], covered: CollectedChange[] = [], order?: string[]) {
+  return Object.fromEntries(cancelledReverts(changes, covered, order));
+}
+
+function pullRequest(number: number, title: string, fields: Partial<CollectedChange> = {}) {
+  return CollectedChangeSchema.parse({
+    id: `pr:github:${number}`,
+    source: "github",
+    title,
+    ...fields,
+  });
 }
 
 const confetti = commit(SHA.confetti, "feat: confetti when you reach a 7 day streak");
@@ -76,12 +85,69 @@ describe("cancelledReverts", () => {
       [newer.id]: "reverted",
       [revert.id]: "revert",
     });
-    // A change collected after the revert is only taken when no older one matches.
     expect(roles([newer, revert, older])).toEqual({
       [older.id]: "reverted",
       [revert.id]: "revert",
     });
-    expect(roles([newer, revert])).toEqual({ [newer.id]: "reverted", [revert.id]: "revert" });
+  });
+
+  it.each([`Revert "${confetti.title}"`, "revert: confetti when you reach a 7 day streak"])(
+    "never pairs a revert with a change that landed after it: %s",
+    (subject) => {
+      // The change it reverts shipped in an earlier release; the same subject then lands again.
+      const again = commit(SHA.again, confetti.title);
+      expect(roles([again, commit(SHA.revert, subject), levels])).toEqual({});
+      expect(roles([again, commit(SHA.revert, subject, reverts(SHA.third)), levels])).toEqual({});
+    },
+  );
+
+  it("never pairs a revert pull request with one that landed after it", () => {
+    const revertPr = pullRequest(14, 'Revert "Add streak levels"', {
+      body: "Reverts example/pebble#12",
+    });
+    const again = pullRequest(15, "Add streak levels");
+    expect(roles([again, revertPr])).toEqual({});
+    expect(roles([revertPr, again])).toEqual({});
+
+    // With their squash commits collected too, the revert's trailer names an earlier release.
+    const revertCommit = commit(SHA.revert, 'Revert "Add streak levels" (#14)', {
+      ...reverts(SHA.third),
+      linked: [revertPr.id],
+    });
+    const againCommit = commit(SHA.again, "Add streak levels (#15)", { linked: [again.id] });
+    const order = [againCommit.id, revertCommit.id, again.id, revertPr.id];
+    expect(roles([again, revertPr], [againCommit, revertCommit], order)).toEqual({});
+    expect(roles([again, revertPr], [revertCommit], order)).toEqual({});
+  });
+
+  it("pairs pull requests by subject, the older by its commits or else by its number", () => {
+    const pr = pullRequest(12, "Add streak levels");
+    const revertPr = pullRequest(14, 'Revert "Add streak levels"');
+    const paired = { [pr.id]: "reverted", [revertPr.id]: "revert" };
+    expect(roles([pr, revertPr])).toEqual(paired);
+
+    const squashed = commit(SHA.other, "Add streak levels (#12)", { linked: [pr.id] });
+    const revertCommit = commit(SHA.revert, 'Revert "Add streak levels" (#14)', {
+      linked: [revertPr.id],
+    });
+    // Pull requests come after the commits, in no order worth reading.
+    const order = [revertCommit.id, squashed.id, pr.id, revertPr.id];
+    expect(roles([pr, revertPr], [squashed, revertCommit], order)).toEqual(paired);
+    // The commits say the "revert" came first, whatever the numbers say.
+    const reversed = [squashed.id, revertCommit.id, pr.id, revertPr.id];
+    expect(roles([pr, revertPr], [squashed, revertCommit], reversed)).toEqual({});
+  });
+
+  it("leaves a pair alone when it cannot tell which came first", () => {
+    const pr = pullRequest(12, "Add streak levels");
+    const revert = commit(SHA.revert, 'Revert "Add streak levels"');
+    expect(roles([revert, pr])).toEqual({});
+    const elsewhere = CollectedChangeSchema.parse({
+      id: "mr:gitlab:14",
+      source: "gitlab",
+      title: 'Revert "Add streak levels"',
+    });
+    expect(roles([elsewhere, pr])).toEqual({});
   });
 
   it("keeps a change whose revert was reverted, and drops both reverts", () => {
@@ -200,5 +266,15 @@ describe("withoutPrReference", () => {
     expect(withoutPrReference("Add streak levels (#12) ")).toBe("Add streak levels");
     expect(withoutPrReference("Fix (#12) for streak levels")).toBe("Fix (#12) for streak levels");
     expect(withoutPrReference("Add streak levels (12)")).toBe("Add streak levels (12)");
+    expect(withoutPrReference("(#12)")).toBe("");
+  });
+
+  it("stays quick on a subject that is one long run of spaces", () => {
+    const subject = `a${" ".repeat(200_000)}b`;
+    const start = performance.now();
+    expect(withoutPrReference(subject)).toBe(subject);
+    expect(revertedSubject(subject).depth).toBe(0);
+    // Quadratic matching takes minutes here.
+    expect(performance.now() - start).toBeLessThan(5000);
   });
 });

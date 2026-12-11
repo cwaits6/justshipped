@@ -4,8 +4,12 @@ import type { CollectedChange } from "@justshipped/sdk";
 // Must recognize exactly what source-git's parseMessage does; a test there binds the two.
 export const CONVENTIONAL_PREFIX = /^[A-Za-z][\w-]*(?:\([^()\r\n]+\))?!?: (?=\S)/;
 
-/** The pull request reference a squash merge appends to a subject: `(#12)`. */
-const TRAILING_PR = /\s*\(#\d+\)\s*$/;
+/**
+ * The pull request reference a squash merge appends to a subject: `(#12)`. Matched on a subject
+ * already trimmed: with `\s*` on either side the regex is retried from every space of a long
+ * run, which is quadratic on a subject a stranger wrote.
+ */
+const TRAILING_PR = /\(#\d+\)$/;
 /** Git writes the full sha; a hand-written message may abbreviate it. */
 const REVERT_TRAILER = /^This reverts commit ([0-9a-f]{7,40})\b/im;
 const GIT_REVERT = /^Revert "(.*)"$/s;
@@ -15,13 +19,15 @@ const CONVENTIONAL_REVERT = /^revert(?:\([^()\r\n]+\))?!?: (?=\S)/i;
 
 const COMMIT_ID = /^commit:/;
 const TICKET_ID = /^ticket:/;
+/** A forge numbers its pull requests in the order they were opened: `pr:github:12`. */
+const PR_NUMBER = /^((?:pr|mr):(?:.*:)?)(\d+)$/;
 
 /** The role a change plays in a pair that cancels out. */
 export type RevertRole = "reverted" | "revert";
 
 /** A subject without the pull request reference a squash merge appends. */
 export function withoutPrReference(title: string): string {
-  return title.replace(TRAILING_PR, "").trim();
+  return title.trimEnd().replace(TRAILING_PR, "").trim();
 }
 
 function oneLine(text: string): string {
@@ -67,9 +73,15 @@ function withoutPrefix(subject: string): string {
  *
  * A revert names its target by git's own trailer in its body (`This reverts commit <sha>`)
  * first, and by its subject second: the target's title, or its conventional description, with
- * a trailing `(#N)` ignored on both sides. When several titles match, the nearest older change
- * wins; a newer one is taken only when the revert has no trailer at all. A commit its pull
- * request covers stands for that pull request, on either side.
+ * a trailing `(#N)` ignored on both sides. A commit its pull request covers stands for that
+ * pull request, on either side.
+ *
+ * A subject only ever names a change known to be older than the revert, and of several the
+ * nearest: the same subject landing again after its revert is a new change, not the revert's
+ * target. Age is read from the commits, which one source collects newest first (`order`, the
+ * ids as collected; without it, the commits of `changes`), and failing that from the numbers of
+ * two pull requests of one forge. A pair whose age cannot be told either way is left alone:
+ * listing a revert beside its change is the smaller mistake than hiding a change that shipped.
  *
  * A revert takes effect unless a revert that takes effect cancels it, so a feature whose revert
  * was itself reverted stays. A revert of a change outside `changes` cancels nothing.
@@ -77,9 +89,14 @@ function withoutPrefix(subject: string): string {
 export function cancelledReverts(
   changes: readonly CollectedChange[],
   covered: readonly CollectedChange[] = [],
+  order: readonly string[] = changes.map((change) => change.id),
 ): Map<string, RevertRole> {
   const listed = changes.filter((change) => !TICKET_ID.test(change.id));
   const position = new Map(listed.map((change, index) => [change.id, index]));
+  const collectedAt = new Map<string, number>();
+  order.forEach((id, index) => {
+    if (COMMIT_ID.test(id) && !collectedAt.has(id)) collectedAt.set(id, index);
+  });
   // Every commit and pull request, with the classified change that stands for it.
   const nodes = listed.map((change) => ({ change, owner: change.id }));
   for (const commit of covered) {
@@ -89,7 +106,11 @@ export function cancelledReverts(
 
   const ownerBySha = new Map<string, string>();
   const ownersBySubject = new Map<string, string[]>();
+  // Where each change's newest commit sits among the collected commits; lower is newer.
+  const newestCommit = new Map<string, number>();
   for (const { change, owner } of nodes) {
+    const at = collectedAt.get(change.id);
+    if (at !== undefined) newestCommit.set(owner, Math.min(at, newestCommit.get(owner) ?? at));
     if (COMMIT_ID.test(change.id)) ownerBySha.set(change.id.replace(COMMIT_ID, ""), owner);
     const subject = oneLine(withoutPrReference(change.title));
     // A revert is found by its whole subject only: `revert: add colors` must not pass for the
@@ -114,22 +135,29 @@ export function cancelledReverts(
     // An abbreviation two commits share names neither.
     return matches.length === 1 ? matches[0]?.[1] : undefined;
   };
+  /** How far `target` is behind `revert`, or `undefined` when it is not known to be older. */
+  const behind = (target: string, revert: string): number | undefined => {
+    const targetAt = newestCommit.get(target);
+    const revertAt = newestCommit.get(revert);
+    if (targetAt !== undefined && revertAt !== undefined) {
+      return targetAt > revertAt ? targetAt - revertAt : undefined;
+    }
+    const targetPr = PR_NUMBER.exec(target);
+    const revertPr = PR_NUMBER.exec(revert);
+    if (targetPr === null || revertPr === null || targetPr[1] !== revertPr[1]) return undefined;
+    const gap = Number(revertPr[2]) - Number(targetPr[2]);
+    // After every pair told apart by commits: the two scales do not compare.
+    return gap > 0 ? order.length + gap : undefined;
+  };
   const bySubject = (change: CollectedChange, self: string): string | undefined => {
     const named = revertTarget(change.title);
     if (named === undefined) return undefined;
-    const target = oneLine(named);
-    const at = position.get(self) ?? 0;
-    // Collected newest first, so an older change sits later in the list.
-    const distance = (id: string) => {
-      const other = position.get(id) ?? 0;
-      return other > at ? other - at : listed.length + at - other;
-    };
-    // A trailer naming a commit that was not collected (one from an earlier release, or one a
-    // rebase rewrote) leaves only older changes: the same subject landing again later is new.
-    const olderOnly = trailerSha(change) !== undefined;
-    return (ownersBySubject.get(target) ?? [])
-      .filter((id) => id !== self && (!olderOnly || distance(id) < listed.length))
-      .sort((a, b) => distance(a) - distance(b))[0];
+    return (ownersBySubject.get(oneLine(named)) ?? [])
+      .flatMap((id) => {
+        const gap = id === self ? undefined : behind(id, self);
+        return gap === undefined ? [] : [{ id, gap }];
+      })
+      .sort((a, b) => a.gap - b.gap)[0]?.id;
   };
 
   // One target for each revert: any trailer of the change or its commits beats any subject.

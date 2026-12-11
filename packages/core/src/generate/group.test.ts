@@ -97,6 +97,7 @@ describe("groupWithoutAi", () => {
     expect(itemTitle("fix(streaks): count across midnight  (#7) ")).toBe("Count across midnight");
     expect(itemTitle("Fix (#12) for streak levels")).toBe("Fix (#12) for streak levels");
     expect(itemTitle("Add streak levels (#12) (#13)")).toBe("Add streak levels (#12)");
+    expect(itemTitle(" (#12) ")).toBe("(#12)");
   });
 
   it("titles a revert as a removal, and the revert of a revert as a restoration", () => {
