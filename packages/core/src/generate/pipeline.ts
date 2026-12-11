@@ -280,6 +280,7 @@ export async function generate(options: GenerateOptions): Promise<GenerateResult
     audiences: config.app.audiences,
     overrides,
     noAi: session === undefined,
+    covered,
   });
   let decided: Change[] = byRules.decided;
   // Diffs (`model.send_diffs`): read only with a model, for the changes the rules left open and

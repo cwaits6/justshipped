@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import type { Change, CollectedChange, Config, Override } from "@justshipped/sdk";
 import picomatch from "picomatch";
+import { cancelledReverts, type RevertRole, withoutPrReference } from "./reverts";
 
 type Rules = Config["rules"];
 type Classification = Change["classification"];
@@ -12,6 +13,8 @@ export interface ClassifyContext {
   overrides: readonly Override[];
   /** Decide every change the rules leave open instead of passing it on to the AI. */
   noAi: boolean;
+  /** The commits a collected pull request covers, so a revert that names one finds the pull request. */
+  covered?: readonly CollectedChange[];
 }
 
 export interface RulesClassification {
@@ -61,6 +64,9 @@ const INTERNAL = "internal";
 const PUBLIC_LABEL_IMPORTANCE = 3;
 const SECURITY_IMPORTANCE = 3;
 const RULES_ONLY_IMPORTANCE = 2;
+/** A subject with no conventional type needs this many words to be listed on its own. */
+const MIN_SUBJECT_WORDS = 3;
+const TICKET_ID = /^ticket:/;
 const USER_VISIBLE_TYPES = new Set(["fix", "perf"]);
 
 const CVE_REFERENCE = /\bCVE-\d{4}-\d{4,}\b/i;
@@ -68,8 +74,9 @@ const GHSA_REFERENCE = /\bGHSA-[0-9a-z]{4}-[0-9a-z]{4}-[0-9a-z]{4}\b/i;
 
 /**
  * The rules half of Classify. Runs before any AI and decides what it can; the first
- * decision wins, in this order: human overrides, embargo label, skip label, security,
- * public label, internal rules. Every change comes back, either decided or undecided.
+ * decision wins, in this order: human overrides, embargo label, skip label, a revert pair
+ * that cancels out, security, public label, internal rules. Every change comes back, either
+ * decided or undecided.
  */
 export function classifyByRules(
   changes: readonly CollectedChange[],
@@ -81,12 +88,20 @@ export function classifyByRules(
     internalPath: compileGlobs(ctx.rules.internal_paths),
   };
   const overrides = humanOverrides(ctx.overrides, ctx.audiences);
+  const cancelled = cancelledReverts(changes, ctx.covered);
   const decided: Change[] = [];
   const undecided: CollectedChange[] = [];
 
   for (const change of changes) {
     const security = securitySignal(change, ctx.rules, matchers);
-    const decision = decide(change, overrides.get(change.id), security, ctx, matchers);
+    const decision = decide(
+      change,
+      overrides.get(change.id),
+      cancelled.get(change.id),
+      security,
+      ctx,
+      matchers,
+    );
     if (decision === undefined) {
       undecided.push(change);
       continue;
@@ -131,6 +146,7 @@ export function flagCovered(covered: readonly Change[], rules: Rules): Change[] 
 function decide(
   change: CollectedChange,
   override: HumanOverride | undefined,
+  cancelled: RevertRole | undefined,
   security: SecuritySignal | undefined,
   ctx: ClassifyContext,
   matchers: Matchers,
@@ -138,9 +154,27 @@ function decide(
   if (override !== undefined) return humanDecision(change, override, security, ctx, matchers);
   return (
     labelExclusion(change, ctx.rules) ??
+    (cancelled === undefined ? undefined : revertedDecision(cancelled)) ??
     audienceDecision(change, security, ctx.rules, matchers) ??
-    (ctx.noAi ? rulesOnlyDecision() : undefined)
+    (ctx.noAi ? rulesOnlyDecision(change) : undefined)
   );
+}
+
+/**
+ * Excluded, not just internal: a reverted fix must not bring in the generic line, and neither
+ * half of the pair belongs in the developer notes or the support memo.
+ */
+function revertedDecision(role: RevertRole): Decision {
+  return {
+    ...excludedBase(),
+    decidedBy: "rule",
+    rule: "reverted",
+    reason:
+      role === "reverted"
+        ? "It was reverted in this release, so it and its revert cancel out."
+        : "It reverts a change made in this release, so the two cancel out.",
+    excluded: true,
+  };
 }
 
 function humanDecision(
@@ -158,7 +192,7 @@ function humanDecision(
       excluded: true,
     };
   }
-  const base = audienceDecision(change, security, ctx.rules, matchers) ?? rulesOnlyDecision();
+  const base = audienceDecision(change, security, ctx.rules, matchers) ?? rulesOnlyDecision(change);
   const { audience, importance, folded } = override.classification ?? {};
   return {
     audience: audience ?? base.audience,
@@ -236,14 +270,39 @@ function internalRule(
   return undefined;
 }
 
-function rulesOnlyDecision(): Decision {
+/**
+ * Both outcomes keep the rule id `no_ai`: AI classification reads that id to tell the changes
+ * the rules left open, so the model is still asked about a subject that says little.
+ */
+function rulesOnlyDecision(change: CollectedChange): Decision {
+  const base = { audience: PUBLIC, decidedBy: "rule", rule: "no_ai" } as const;
+  if (saysLittle(change)) {
+    return {
+      ...base,
+      importance: 1,
+      reason:
+        "Rules only: its subject has no conventional type and fewer than three words, so it is folded.",
+      folded: true,
+    };
+  }
   return {
-    audience: PUBLIC,
+    ...base,
     importance: RULES_ONLY_IMPORTANCE,
-    decidedBy: "rule",
-    rule: "no_ai",
     reason: "Rules only: no AI classification.",
   };
+}
+
+/**
+ * A commit or pull request subject such as "wip", "fix" or "update stuff": no conventional
+ * type and fewer than three words, not counting a trailing `(#N)`. A ticket's title is a
+ * person's description of the work, so it is never judged this way.
+ */
+function saysLittle(change: CollectedChange): boolean {
+  if (change.type !== undefined || TICKET_ID.test(change.id)) return false;
+  const words = withoutPrReference(change.title)
+    .split(/\s+/)
+    .filter((word) => word !== "");
+  return words.length < MIN_SUBJECT_WORDS;
 }
 
 function excludedBase(): Pick<Decision, "audience" | "importance"> {

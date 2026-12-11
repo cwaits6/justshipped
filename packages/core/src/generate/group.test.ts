@@ -90,4 +90,42 @@ describe("groupWithoutAi", () => {
   it("keeps a title that is not a conventional commit, on one line", () => {
     expect(itemTitle("Merge the\nreminder  settings")).toBe("Merge the reminder settings");
   });
+
+  it("drops the pull request reference a squash merge appends, and only that one", () => {
+    expect(itemTitle("Add streak levels (#12)")).toBe("Add streak levels");
+    expect(itemTitle("feat: add streak levels (#12)")).toBe("Add streak levels");
+    expect(itemTitle("fix(streaks): count across midnight  (#7) ")).toBe("Count across midnight");
+    expect(itemTitle("Fix (#12) for streak levels")).toBe("Fix (#12) for streak levels");
+    expect(itemTitle("Add streak levels (#12) (#13)")).toBe("Add streak levels (#12)");
+  });
+
+  it("titles a revert as a removal, and the revert of a revert as a restoration", () => {
+    expect(itemTitle('Revert "feat: add habit points"')).toBe("Removed: Add habit points");
+    expect(itemTitle('Revert "feat: add habit points (#12)" (#13)')).toBe(
+      "Removed: Add habit points",
+    );
+    expect(itemTitle("revert: add habit points")).toBe("Removed: Add habit points");
+    expect(itemTitle('Revert "Revert "feat: add a monthly report""')).toBe(
+      "Restored: Add a monthly report",
+    );
+    expect(itemTitle('Reapply "feat: add a monthly report"')).toBe(
+      "Restored: Add a monthly report",
+    );
+    expect(itemTitle("Revert the points screen to one column")).toBe(
+      "Revert the points screen to one column",
+    );
+  });
+
+  it("leaves the change itself as collected", () => {
+    const squashed = {
+      ...change("commit:a1", "Add streak levels (#12)"),
+      hints: { prNumbers: [12], ticketRefs: [] },
+    };
+    const { changes, items } = groupWithoutAi([squashed]);
+    expect(items[0]?.title).toBe("Add streak levels");
+    expect(changes[0]).toMatchObject({
+      title: "Add streak levels (#12)",
+      hints: { prNumbers: [12] },
+    });
+  });
 });

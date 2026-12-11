@@ -400,3 +400,158 @@ describe("classifyByRules: whole releases", () => {
     }
   });
 });
+
+describe("classifyByRules: subjects that say little", () => {
+  const FOLDED_REASON =
+    "Rules only: its subject has no conventional type and fewer than three words, so it is folded.";
+
+  it.each(["update stuff", "wip", "fix", "misc", "Wip (#9)", "  cleanup  "])(
+    "folds %j with a reason and brings in the generic line",
+    (title) => {
+      const result = classifyByRules([change({ title })], ctx({ noAi: true }));
+      expect(result.decided[0]).toMatchObject({
+        folded: true,
+        classification: {
+          audience: "public",
+          importance: 1,
+          decidedBy: "rule",
+          rule: "no_ai",
+          reason: FOLDED_REASON,
+          excluded: false,
+        },
+      });
+      expect(result.genericLine).toBe(rules.generic_line);
+    },
+  );
+
+  it.each<Partial<CollectedChange>>([
+    { title: "Add streak levels" },
+    { title: "Add streak levels (#12)" },
+    { title: "fix: wip", type: "fix" },
+    { id: "ticket:linear:PEB-9", source: "linear", title: "Confetti" },
+  ])("lists %j", (input) => {
+    const decided = classifyOne(change(input), ctx({ noAi: true }));
+    expect(decided).toMatchObject({
+      folded: false,
+      classification: { importance: 2, reason: "Rules only: no AI classification." },
+    });
+  });
+
+  it("stays folded when every public importance is listed", () => {
+    const lenient = { ...rules, min_public_importance: 1 };
+    const [wip, levels] = classifyByRules(
+      [change({ title: "wip" }), change({ id: "commit:bbb", title: "Add streak levels" })],
+      ctx({ rules: lenient, noAi: true }),
+    ).decided;
+    expect(wip?.folded).toBe(true);
+    expect(levels?.folded).toBe(false);
+  });
+
+  it("gives way to the public label, the internal rules and a person", () => {
+    const labeled = change({ title: "wip", labels: [rules.labels.public] });
+    expect(classifyOne(labeled, ctx({ noAi: true }))).toMatchObject({
+      folded: false,
+      classification: { rule: "labels.public", importance: 3 },
+    });
+    const docs = change({ title: "wip", paths: ["docs/streaks.md"] });
+    expect(classifyOne(docs, ctx({ noAi: true }))?.classification).toMatchObject({
+      audience: "internal",
+      rule: "internal_paths",
+    });
+    const person = classifyOne(
+      change({ title: "wip" }),
+      ctx({ overrides: [reclassify], noAi: true }),
+    );
+    expect(person).toMatchObject({
+      folded: false,
+      classification: { decidedBy: "human", importance: 4 },
+    });
+  });
+
+  it("is left to the model when there is one", () => {
+    const result = classifyByRules([change({ title: "wip" })], ctx());
+    expect(result.decided).toEqual([]);
+    expect(result.undecided).toHaveLength(1);
+  });
+});
+
+describe("classifyByRules: a change and its revert", () => {
+  const SHA = "1111111111111111111111111111111111111111";
+  const pair = (fields: Partial<CollectedChange> = {}, revertFields = {}) => [
+    change({
+      id: "commit:2222222222222222222222222222222222222222",
+      title: 'Revert "fix: count streaks across midnight"',
+      body: `This reverts commit ${SHA}.`,
+      ...revertFields,
+    }),
+    change({
+      id: `commit:${SHA}`,
+      title: "fix: count streaks across midnight",
+      type: "fix",
+      ...fields,
+    }),
+  ];
+  const REVERTED = {
+    audience: "internal",
+    importance: 1,
+    decidedBy: "rule",
+    rule: "reverted",
+    excluded: true,
+  };
+
+  it.each([true, false])("excludes both, with or without a model (noAi %s)", (noAi) => {
+    const result = classifyByRules(pair(), ctx({ noAi }));
+    expect(result.undecided).toEqual([]);
+    expect(result.decided.map((c) => c.classification)).toMatchObject([
+      { ...REVERTED, reason: "It reverts a change made in this release, so the two cancel out." },
+      {
+        ...REVERTED,
+        reason: "It was reverted in this release, so it and its revert cancel out.",
+      },
+    ]);
+    expect(result.decided.every((c) => !c.folded)).toBe(true);
+    // A reverted fix fixed nothing: it must not bring in "Bug fixes and ...".
+    expect(result.genericLine).toBeNull();
+  });
+
+  it("finds the pull request that covers the reverted commit", () => {
+    const pr = change({ id: "pr:github:12", title: "Count streaks across midnight" });
+    const [revert, commit] = pair({ linked: [pr.id] }) as [CollectedChange, CollectedChange];
+    const result = classifyByRules([revert, pr], ctx({ covered: [commit] }));
+    expect(result.decided.map((c) => [c.id, c.classification.rule])).toEqual([
+      [revert.id, "reverted"],
+      [pr.id, "reverted"],
+    ]);
+    expect(classifyByRules([revert, pr], ctx()).decided).toEqual([]);
+  });
+
+  it("keeps a reverted security change out of the security line", () => {
+    const result = classifyByRules(pair({ labels: [rules.labels.security] }), ctx({ noAi: true }));
+    expect(result.decided[1]?.classification).toMatchObject({ ...REVERTED, security: true });
+    expect(result.securityLine).toBeNull();
+  });
+
+  it("comes after the embargo and skip labels and a person's decision", () => {
+    const embargoed = classifyByRules(pair({ labels: [rules.labels.embargo] }), ctx());
+    expect(embargoed.decided.map((c) => c.classification.rule)).toEqual([
+      "reverted",
+      "labels.embargo",
+    ]);
+    const skipped = classifyByRules(pair({}, { labels: [rules.labels.skip] }), ctx());
+    expect(skipped.decided.map((c) => c.classification.rule)).toEqual(["labels.skip", "reverted"]);
+
+    const kept: Override = { ...reclassify, changeId: `commit:${SHA}` };
+    const person = classifyByRules(pair(), ctx({ overrides: [kept], noAi: true }));
+    expect(person.decided.map((c) => c.classification.decidedBy)).toEqual(["rule", "human"]);
+    expect(person.decided[1]).toMatchObject({ folded: false, classification: { excluded: false } });
+  });
+
+  it("leaves a revert of an earlier release's change open, and lists it by rules only", () => {
+    const [revert] = pair() as [CollectedChange, CollectedChange];
+    expect(classifyByRules([revert], ctx()).undecided).toEqual([revert]);
+    expect(classifyOne(revert, ctx({ noAi: true }))).toMatchObject({
+      folded: false,
+      classification: { audience: "public", importance: 2, rule: "no_ai", excluded: false },
+    });
+  });
+});

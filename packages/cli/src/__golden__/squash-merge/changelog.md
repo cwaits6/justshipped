@@ -6,8 +6,8 @@ date: 2026-05-04
 
 ## New
 
-- Add streak reminders (#12)
+- Add streak reminders
 
 ## Fixed
 
-- Stop duplicate reminder notifications (#13)
+- Stop duplicate reminder notifications

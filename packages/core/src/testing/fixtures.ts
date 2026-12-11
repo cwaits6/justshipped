@@ -8,7 +8,8 @@ export interface Person {
 /**
  * One step of a fixture's history. Each commit and merge is one hour after the previous one
  * unless the commit sets `date`. A commit appends its subject to each of `paths` (default
- * `src/habits.ts`) and writes `files` verbatim.
+ * `src/habits.ts`) and writes `files` verbatim. A revert undoes the latest commit with that
+ * subject and is worded as git words one: `Revert "<subject>"`, then `This reverts commit <sha>.`
  */
 export type Step =
   | {
@@ -19,6 +20,7 @@ export type Step =
       author?: Person;
       date?: string;
     }
+  | { revert: string }
   | { tag: string }
   | { branch: string }
   | { checkout: string }
@@ -229,6 +231,26 @@ export const fixtures = {
       paths: ["src/what's new 🎉.ts", 'docs/"quoted" name.md'],
     },
     { tag: "v1.1.0" },
+  ],
+
+  // What rules-only notes must clean up: a squash subject with its pull request number,
+  // subjects that say nothing, a feature reverted in the same release, a revert of a feature
+  // from an earlier release, and a revert of an earlier release's revert.
+  reverts: [
+    { commit: "chore: set up the Pebble project", paths: ["README.md"] },
+    { commit: "feat: add habit points", paths: ["src/points.ts"] },
+    { commit: "feat: add a monthly report", paths: ["src/report.ts"] },
+    { revert: "feat: add a monthly report" },
+    { tag: "v1.1.0" },
+    { commit: "Add streak levels (#12)", paths: ["src/levels.ts"] },
+    { commit: "update stuff", paths: ["src/settings.ts"] },
+    { commit: "wip", paths: ["src/settings.ts"] },
+    { commit: "feat: confetti when you reach a 7 day streak", paths: ["src/confetti.ts"] },
+    { revert: "feat: confetti when you reach a 7 day streak" },
+    { revert: "feat: add habit points" },
+    { revert: 'Revert "feat: add a monthly report"' },
+    { commit: "fix: reminders fire at the right time", paths: ["src/reminders.ts"] },
+    { tag: "v1.2.0" },
   ],
 } satisfies Record<string, readonly Step[]>;
 

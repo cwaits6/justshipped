@@ -99,6 +99,14 @@ const expected: Record<FixtureName, Inventory> = {
     commits: 2,
     head: "977b36b4c07c7f51739bf6c2dcda83b68d67a43e",
   },
+  reverts: {
+    tags: [
+      'v1.1.0 Revert "feat: add a monthly report"',
+      "v1.2.0 fix: reminders fire at the right time",
+    ],
+    commits: 12,
+    head: "078d064cbdf798c1904b184ecbcbfbce63b6e72b",
+  },
 };
 
 async function readRepo(repo: FixtureRepo) {

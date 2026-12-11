@@ -31,7 +31,12 @@ A run writes one **release bundle**: a folder of plain files, `releases/<version
 
 To host every release as a changelog site, with a "What's new" widget for your app, see [Changelog site](site.md).
 
-With rules only (`--no-ai`, or no key and no `model.provider` in the config), every enabled output except the post is still written, from the conventional commit descriptions.
+With rules only (`--no-ai`, or no key and no `model.provider` in the config), every enabled output except the post is still written, from the conventional commit descriptions. `generate` says so above its table: this is the rules-only draft, and a run with a model rewrites it. A few small rules keep that draft publishable:
+
+- **No pull request numbers.** The `(#12)` a squash merge puts at the end of a subject is left out of every piece. The change in `release.json` keeps its title and its link to the pull request.
+- **Subjects that say nothing are folded.** A commit or pull request whose subject has no conventional type and fewer than three words, such as `wip`, `fix` or `update stuff`, is not listed on its own. It counts toward the generic line, and its reason in `release.json` says why. To list one anyway, reclassify it in the studio or give it the public label.
+- **A change and its revert cancel out.** When a release holds both a commit and the commit that reverts it, neither appears in any output, with or without a model. The revert is matched by git's own line in its message (`This reverts commit <sha>`), or else by its subject (`Revert "<subject>"`). A revert of a revert brings the first change back. Both stay in `release.json`, excluded, with the reason.
+- **A revert of something from an earlier release is a removal.** It is listed as `Removed: <what was reverted>`.
 
 A pre-release bundle skips social and store outputs, the Slack and Discord copy and the launch copy, unless [`release.prerelease`](config.md#release) turns them on (`social` covers the chat and launch copy).
 

@@ -20,7 +20,7 @@
     "classify": "claude-haiku-5-5",
     "write": "claude-sonnet-5-5",
     "tokens": {
-      "input": 2498,
+      "input": 2497,
       "output": 924
     }
   },
