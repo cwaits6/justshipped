@@ -6,4 +6,5 @@ on:
 jobs:
   release:
     uses: example/workflows/.github/workflows/release-please.yml@main
-    secrets: inherit
+    secrets:
+      token: ${{ secrets.PEBBLE_RELEASE_TOKEN }}
