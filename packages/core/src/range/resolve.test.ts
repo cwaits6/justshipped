@@ -264,6 +264,7 @@ describe("resolveRange with no tags", () => {
     expect(message.split("\n")).toEqual([
       "Cannot tell the version: this repository has no release tags, and release.version_source is tag.",
       "  Name the version:  justshipped generate --version 1.0.0",
+      "Keep your other options (such as --from, --dry-run or --no-ai).",
       "Or remove release.version_source: with no release tags the version is the date of the last commit.",
       "If the tags exist but were not fetched (a shallow CI checkout), fetch them first.",
     ]);
@@ -277,6 +278,8 @@ describe("resolveRange with no tags", () => {
     );
     expect(builds).toContain('no release tags matching "pebble-*"');
     expect(builds).toContain("justshipped generate --version 1\n");
+    expect(builds).toContain("Or set release.version_source to date:");
+    expect(builds).not.toContain("remove release.version_source");
 
     const forced = await rangeError(rangeIn(dir(), {}, { mode: "tag" }));
     expect(forced.split("\n")[0]).toBe(

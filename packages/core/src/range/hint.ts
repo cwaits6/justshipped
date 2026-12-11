@@ -74,8 +74,14 @@ function noTagsMessage(release: Config["release"], buildNumbers: boolean): strin
   const lines = [
     `Cannot tell the version: this repository has no release tags${matching}${source}.`,
     `  Name the version:  justshipped generate --version ${buildNumbers ? "1" : "1.0.0"}`,
+    "Keep your other options (such as --from, --dry-run or --no-ai).",
   ];
-  if (release.version_source !== undefined) {
+  if (buildNumbers) {
+    // Not "remove it": without it the tags are read as semver, and some may then match.
+    lines.push(
+      "Or set release.version_source to date: the version is then the date of the last commit.",
+    );
+  } else if (release.version_source !== undefined) {
     lines.push(
       "Or remove release.version_source: with no release tags the version is the date of the last commit.",
     );
