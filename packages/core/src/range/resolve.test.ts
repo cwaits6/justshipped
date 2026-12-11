@@ -75,8 +75,29 @@ describe.each([
     });
   });
 
-  it("refuses to guess the version of an untagged commit", async () => {
-    expect(await rangeError(rangeIn(dir()))).toContain("Pass --version");
+  it("names the last tag and both commands when to has commits after it", async () => {
+    const message = await rangeError(rangeIn(dir()));
+    const short = sha(dir(), "HEAD").slice(0, 7);
+    expect(message.split("\n").slice(0, 3)).toEqual([
+      `Cannot tell the version: HEAD (${short}) has no release tag. The last release tag is ${prefix}1.1.0.`,
+      `  For the last release:     justshipped generate --to ${prefix}1.1.0`,
+      "  For the unreleased work:  justshipped generate --version 1.1.1",
+    ]);
+    expect(message).toContain("release.version_source");
+
+    expect(await rangeIn(dir(), {}, { to: `${prefix}1.1.0` })).toMatchObject({ version: "1.1.0" });
+    expect(await rangeIn(dir(), {}, { version: "1.1.1" })).toMatchObject({
+      from: `${prefix}1.1.0`,
+      to: sha(dir(), "HEAD"),
+      version: "1.1.1",
+    });
+  });
+
+  it("names a given to by its commit", async () => {
+    const message = await rangeError(rangeIn(dir(), {}, { to: `${prefix}1.1.0~1` }));
+    const short = sha(dir(), `${prefix}1.1.0~1`).slice(0, 7);
+    expect(message).toContain(`commit ${short} has no release tag.`);
+    expect(message).toContain(`The last release tag is ${prefix}1.0.0.`);
   });
 
   it("accepts a positional range and keeps tag names", async () => {
@@ -229,6 +250,31 @@ describe("resolveRange with no tags", () => {
   const dir = useFixture("untagged");
   const head = () => sha(dir(), "HEAD");
 
+  it("says there are no release tags and gives the command that works without one", async () => {
+    const message = await rangeError(rangeIn(dir(), { version_source: "tag" }));
+    expect(message.split("\n")).toEqual([
+      "Cannot tell the version: this repository has no release tags, and release.version_source is tag.",
+      "  Name the version:  justshipped generate --version 1.0.0",
+      "Or remove release.version_source: with no release tags the version is the date of the last commit.",
+      "If the tags exist but were not fetched (a shallow CI checkout), fetch them first.",
+    ]);
+    expect(message).not.toContain("--to");
+    expect(await rangeIn(dir(), { version_source: "tag" }, { version: "1.0.0" })).toMatchObject({
+      version: "1.0.0",
+    });
+
+    const builds = await rangeError(
+      rangeIn(dir(), { version_source: "build_number", tag_pattern: "pebble-*" }),
+    );
+    expect(builds).toContain('no release tags matching "pebble-*"');
+    expect(builds).toContain("justshipped generate --version 1\n");
+
+    const forced = await rangeError(rangeIn(dir(), {}, { mode: "tag" }));
+    expect(forced.split("\n")[0]).toBe(
+      "Cannot tell the version: this repository has no release tags.",
+    );
+  });
+
   it("starts at the marker ref and versions by the date of to", async () => {
     expect(await rangeIn(dir())).toEqual({
       from: null,
@@ -345,13 +391,56 @@ describe("resolveRange version ordering", () => {
   });
 
   it("resolves an untagged release when the mode is forced", async () => {
-    expect(await rangeError(rangeIn(dir(), {}, { to: "HEAD~3" }))).toContain("Pass --version");
+    const message = await rangeError(rangeIn(dir(), {}, { to: "HEAD~3" }));
+    expect(message).toContain(
+      "has no release tag. No release tag comes before it; the newest release tag is v1.11.0.",
+    );
+    expect(message).toContain("For that release:         justshipped generate --to v1.11.0");
     expect(await rangeIn(dir(), {}, { to: "HEAD~3", mode: "untagged" })).toMatchObject({
       from: null,
       to: sha(dir(), "HEAD~3"),
       version: "2026.04.03",
       mode: "untagged",
     });
+  });
+});
+
+describe("resolveRange with commits after the last tag", () => {
+  const dir = useFixture("untagged");
+  const hostile = "pebble's$(id);`id`&|@1.0.0";
+
+  beforeAll(() => {
+    for (const name of [hostile, "rc/v2.0.0-rc.1", "build-41"]) {
+      execFileSync("git", ["tag", name, "HEAD~1"], { cwd: dir() });
+    }
+  });
+
+  it("prints a tag name with shell-special characters as one quoted word", async () => {
+    const message = await rangeError(rangeIn(dir(), { tag_pattern: "pebble's$(id);`id`&|@*" }));
+    expect(message).toContain("The last release tag is 'pebble'\\''s$(id);`id`&|@1.0.0'.\n");
+    expect(message).toContain(
+      "  For the last release:     justshipped generate --to 'pebble'\\''s$(id);`id`&|@1.0.0'\n",
+    );
+    expect(message).toContain("justshipped generate --version 1.0.1\n");
+    // Every other mention of the tag would be an unquoted one.
+    expect(message.split(hostile)).toHaveLength(1);
+
+    // What a POSIX shell reads from the quoted word is the tag name and nothing else.
+    const word = message.match(/--to ('.*')\n/)?.[1] ?? "";
+    const read = execFileSync("sh", ["-c", `printf %s ${word}`], { encoding: "utf8" });
+    expect(read).toBe(hostile);
+  });
+
+  it("suggests the next pre-release after a pre-release tag", async () => {
+    const message = await rangeError(rangeIn(dir(), { tag_pattern: "rc/v*" }));
+    expect(message).toContain("justshipped generate --to rc/v2.0.0-rc.1\n");
+    expect(message).toContain("justshipped generate --version 2.0.0-rc.2\n");
+  });
+
+  it("suggests the next build number after a build tag", async () => {
+    const message = await rangeError(rangeIn(dir(), { version_source: "build_number" }));
+    expect(message).toContain("justshipped generate --to build-41\n");
+    expect(message).toContain("justshipped generate --version 42\n");
   });
 });
 

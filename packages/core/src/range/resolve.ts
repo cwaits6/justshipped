@@ -5,6 +5,7 @@ import semver from "semver";
 import { newestBundle } from "../bundle";
 import { ReleaseRangeError } from "./errors";
 import { commitOf, git, listTags, type Tag, tryCommitOf } from "./git";
+import { unknownVersionMessage } from "./hint";
 import { assertMarkerRefName, markerRef } from "./marker";
 import { isSemver, type ReleaseTag, type TagScheme, tagScheme } from "./tags";
 
@@ -57,7 +58,9 @@ export async function resolveRange(options: ResolveRangeOptions): Promise<Resolv
   const releaseTags = tags.flatMap((tag) => scheme.parse(tag) ?? []);
   const mode = options.mode ?? (releaseTags.length > 0 ? "tag" : "untagged");
   const toTag = tagAt(scheme, releaseTags, toCommit, requested.to);
-  const { version, prerelease } = await resolveVersion(options, mode, toTag, toCommit);
+  const { version, prerelease } = await resolveVersion(options, mode, toTag, toCommit, () =>
+    unknownVersion(options, scheme, releaseTags, toCommit, requested.to),
+  );
 
   let from: string | null;
   if (requested.from !== undefined && fromCommit !== undefined) {
@@ -144,6 +147,33 @@ async function previousTag(
   return newest(scheme, candidates)?.name ?? null;
 }
 
+/**
+ * The error for a `to` with no release tag. It names the last release tag before `to`, of any
+ * kind, or the newest anywhere when none comes before it. The tag name is only printed.
+ */
+async function unknownVersion(
+  options: ResolveRangeOptions,
+  scheme: TagScheme,
+  releaseTags: readonly ReleaseTag[],
+  toCommit: string,
+  to: string,
+): Promise<ReleaseRangeError> {
+  const merged = new Set((await listTags(options.cwd, toCommit)).map((tag) => tag.name));
+  const before = newest(
+    scheme,
+    releaseTags.filter((tag) => merged.has(tag.name)),
+  );
+  return new ReleaseRangeError(
+    unknownVersionMessage({
+      commit: toCommit,
+      toGiven: to !== "HEAD",
+      lastTag: before ?? newest(scheme, releaseTags),
+      reachable: before !== undefined,
+      release: options.config.release,
+    }),
+  );
+}
+
 /** The newest release; among tags of the same version, the last by name, so the pick is stable. */
 function newest(scheme: TagScheme, tags: readonly ReleaseTag[]): ReleaseTag | undefined {
   const order = (a: ReleaseTag, b: ReleaseTag) =>
@@ -196,6 +226,7 @@ async function resolveVersion(
   mode: ReleaseMode,
   toTag: ReleaseTag | undefined,
   toCommit: string,
+  unknown: () => Promise<ReleaseRangeError>,
 ): Promise<Version> {
   const { cwd, config } = options;
   if (options.version !== undefined) return givenVersion(options.version);
@@ -211,9 +242,7 @@ async function resolveVersion(
       };
     case "tag":
     case "build_number":
-      throw new ReleaseRangeError(
-        `Cannot tell the version: ${toCommit} has no release tag. Pass --version, or set release.version_source.`,
-      );
+      throw await unknown();
   }
 }
 

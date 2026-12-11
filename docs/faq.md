@@ -9,8 +9,11 @@ Anthropic (the default), OpenAI, Google, OpenRouter, Ollama, any endpoint that s
 **How do I get AI output in GitHub Actions?**
 Store a provider key as a repository secret and pass it as an environment variable, for example `ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}`. Without a key the run is rules-only and exits 0, unless your config names a `model.provider`: then a missing key is an error (exit 5). `claude-code` and `codex` are for local runs.
 
+**Do I need a release tag?**
+No. With release tags (`v1.2.0` or `1.2.0`) the version comes from the tag. With no tags at all, the version is the date of the last commit, such as `2026.12.11`. See [Release flow](release-flow.md#untagged-releases).
+
 **It says "Cannot tell the version".**
-`HEAD` is not on a release tag. Pass `--to <tag>` for a tagged release, `--version <v>` to name one yourself, or set [`release.version_source`](config.md#release).
+`HEAD` has commits after the last release tag, which is the usual state between releases. The error names that tag and prints both commands: `justshipped generate --to <tag>` for the last release, and `justshipped generate --version <next>` for the unreleased work, under the version you give it. To read the version from elsewhere every time, set [`release.version_source`](config.md#release). If the error says the repository has no release tags, `release.version_source` is set to `tag` or `build_number`: pass `--version`, remove the setting to get a date version, or fetch the tags if the checkout left them out.
 
 **Will it post to my social accounts?**
 No. Scheduler targets only create drafts or posts waiting for approval. Nothing is ever posted or scheduled. See [Security](security.md#drafts-only).
