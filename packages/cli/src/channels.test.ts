@@ -10,7 +10,7 @@ import { run } from "./run";
 const KEY = "pebble-test-key-value";
 const MIXPOST = "https://mixpost.pebble.example.com/mixpost";
 /** Text a service could answer with: escapes, a direction override, a command, YAML. */
-const HOSTILE = '\u001b[31mPebble‮\n"; rm -rf /\ntargets: []\n  - plugin: exec';
+const HOSTILE = '\u001b[31mPebble\u202e\n"; rm -rf /\ntargets: []\n  - plugin: exec';
 
 /** A payload recorded in the plugin's own fixtures. */
 const recorded = (plugin: string, name: string): unknown =>
@@ -233,7 +233,8 @@ describe("justshipped channels", () => {
     const result = await channels(["publer"], fetch);
     expect(result.code).toBe(0);
     // biome-ignore lint/suspicious/noControlCharactersInRegex: the test is that there are none
-    expect(result.stdout).not.toMatch(/[\u0000-\u0009\u000b-\u001f\u007f‪-‮⁦-⁩]/);
+    const unsafe = /[\u0000-\u0009\u000b-\u001f\u007f\u202a-\u202e\u2066-\u2069]/;
+    expect(result.stdout).not.toMatch(unsafe);
     // The name's own line breaks did not make lines: its YAML and its command stay in one row.
     const rows = result.stdout.split("\n").filter((line) => line.includes("rm -rf"));
     expect(rows).toHaveLength(3);
@@ -247,7 +248,7 @@ describe("justshipped channels", () => {
       },
     ]);
     const json = await channels(["publer", "--json"], fetch);
-    expect(json.stdout).not.toMatch(/[‪-‮]/);
+    expect(json.stdout).not.toMatch(/[\u202a-\u202e]/);
     expect(json.stdout.trimEnd().split("\n")).toHaveLength(1);
     expect(JSON.parse(json.stdout).groups[0].label).toBe(HOSTILE);
   });

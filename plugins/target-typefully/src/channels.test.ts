@@ -6,7 +6,7 @@ import { typefullyTarget } from "./index";
 
 const KEY = "test-key-1f3a";
 /** Text a service could answer with: escapes, a direction override, a path, a command, YAML. */
-const HOSTILE = '\u001b[31mPebble‮\n../../etc `rm -rf /` "; targets: []';
+const HOSTILE = '\u001b[31mPebble\u202e\n../../etc `rm -rf /` "; targets: []';
 
 const fixture = (name: string): unknown =>
   JSON.parse(readFileSync(new URL(`./__fixtures__/${name}.json`, import.meta.url), "utf8"));
