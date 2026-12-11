@@ -1,15 +1,52 @@
 // SPDX-License-Identifier: Apache-2.0
-import type { Ctx, ModelPlugin, ModelRequest, Usage } from "@justshipped/sdk";
+import {
+  type Ctx,
+  type ModelPlugin,
+  type ModelRequest,
+  ModelUnavailableError,
+  type Usage,
+} from "@justshipped/sdk";
 import type { z } from "zod";
 import { isValidUsage, type Stage, type TokenBudget } from "./budget";
-import { BudgetExhaustedError, ModelError, ModelOutputError } from "./errors";
+import {
+  BudgetExhaustedError,
+  ModelError,
+  ModelOutputError,
+  redactCause,
+  type Unavailable,
+} from "./errors";
 import { dataBlock } from "./prompt";
+
+/** One failed model call of a run. */
+export interface ModelFailure {
+  stage: Stage;
+  /** Why, redacted: safe to print. */
+  cause: string;
+  unavailable?: Unavailable | undefined;
+}
+
+/**
+ * What went wrong with the model during one run. Shared by every call of the run, so a stage
+ * can know that an earlier one found the provider unable to answer.
+ */
+export interface ModelHealth {
+  failures: ModelFailure[];
+  /** Set by the first timeout or failed start: the plugin is not called again in this run. */
+  stopped?: ModelFailure;
+}
 
 export interface ModelSession {
   plugin: ModelPlugin;
   settings: unknown;
   ctx: Ctx;
   budget: TokenBudget;
+  /** Left out by callers that make one call and handle its error themselves. */
+  health?: ModelHealth | undefined;
+  /**
+   * Names of the environment variables that hold secrets. Their values, read through
+   * `ctx.env`, are removed from a failure's message before anyone sees it.
+   */
+  secretEnv?: readonly string[] | undefined;
 }
 
 export interface ModelCall<T> {
@@ -45,6 +82,43 @@ function retryPrompt(prompt: string, error: z.ZodError): string {
   return `${prompt}\n\nYour previous reply did not match the required schema. The problems are at these paths:\n${dataBlock("schema_problems", paths)}\nReply again with output that matches the schema exactly.`;
 }
 
+/** Records a failed call on the session's health, and returns the error for throwing. */
+export function recordModelFailure<E extends ModelError | ModelOutputError>(
+  session: ModelSession,
+  stage: Stage,
+  error: E,
+): E {
+  const { health } = session;
+  if (health === undefined) return error;
+  const failure: ModelFailure =
+    error instanceof ModelError
+      ? {
+          stage,
+          cause: error.detail ?? redactCause(error.message),
+          ...(error.unavailable === undefined ? {} : { unavailable: error.unavailable }),
+        }
+      : { stage, cause: error.message };
+  health.failures.push(failure);
+  if (failure.unavailable !== undefined) health.stopped ??= failure;
+  return error;
+}
+
+/** The reason a plugin's `ModelUnavailableError` gives. By name too: a plugin may bundle its own copy of the SDK. */
+function unavailableOf(cause: unknown): Unavailable | undefined {
+  if (
+    !(cause instanceof ModelUnavailableError) &&
+    (cause as Error | null)?.name !== "ModelUnavailableError"
+  ) {
+    return undefined;
+  }
+  const reason = (cause as { reason?: unknown }).reason;
+  return reason === "not-started" ? "not-started" : "timeout";
+}
+
+function secretValues(session: ModelSession): string[] {
+  return (session.secretEnv ?? []).flatMap((name) => session.ctx.env(name) ?? []);
+}
+
 /**
  * One budgeted model call. Throws `BudgetExhaustedError` before calling when the budget is at
  * or over its cap, retries once when the reply fails the schema, and records every attempt's
@@ -52,7 +126,9 @@ function retryPrompt(prompt: string, error: z.ZodError): string {
  *
  * The schema is applied here, once: a plugin returns the reply's object as received and this
  * returns the parsed result. A plugin that throws, for a schema mismatch or anything else,
- * gives a `ModelError` and no retry.
+ * gives a `ModelError` and no retry. Every failure but the budget's is recorded on the
+ * session's health; after one that says the provider cannot answer (a timeout, a CLI that did
+ * not start) no later call of the run reaches the plugin.
  */
 export async function callModel<T = unknown>(
   session: ModelSession,
@@ -65,22 +141,46 @@ export async function callModel<T = unknown>(
 
   for (let attempt = 0; ; attempt++) {
     if (budget.exhausted()) throw new BudgetExhaustedError(stage);
+    const stopped = session.health?.stopped;
+    if (stopped !== undefined) {
+      throw recordModelFailure(
+        session,
+        stage,
+        new ModelError(
+          `Model plugin "${plugin.id}" was not called for ${stage}: an earlier call failed. ${stopped.cause}`,
+          { detail: stopped.cause, unavailable: stopped.unavailable },
+        ),
+      );
+    }
 
     let result: Awaited<ReturnType<ModelPlugin["complete"]>>;
     try {
       const req: ModelRequest<T> = { model, system, prompt, ...(schema ? { schema } : {}) };
       result = await plugin.complete(ctx, req, settings);
     } catch (cause) {
-      // The cause's message is not copied: a provider error can carry request details.
-      throw new ModelError(
-        `Model plugin "${plugin.id}" failed during ${stage} (model "${model}").`,
-        { cause },
+      // The plugin's message is what tells a wrong key from a rate limit from a timeout, so it
+      // is shown, but only redacted: a provider error can carry a key or request details.
+      const detail = redactCause(
+        cause instanceof Error ? cause.message : String(cause),
+        secretValues(session),
+      );
+      throw recordModelFailure(
+        session,
+        stage,
+        new ModelError(
+          `Model plugin "${plugin.id}" failed during ${stage} (model "${model}"): ${detail}`,
+          { cause, detail, unavailable: unavailableOf(cause) },
+        ),
       );
     }
     if (!isValidUsage(result?.usage)) {
       // Unchecked, a NaN count would keep the budget below its cap forever.
-      throw new ModelError(
-        `Model plugin "${plugin.id}" returned invalid usage during ${stage} (model "${model}").`,
+      throw recordModelFailure(
+        session,
+        stage,
+        new ModelError(
+          `Model plugin "${plugin.id}" returned invalid usage during ${stage} (model "${model}").`,
+        ),
       );
     }
     budget.record(stage, result.usage);
@@ -98,7 +198,13 @@ export async function callModel<T = unknown>(
 
     const parsed = schema.safeParse(result.object);
     if (parsed.success) return { object: parsed.data, ...text, usage };
-    if (attempt > 0) throw new ModelOutputError(stage, issueLines(parsed.error));
+    if (attempt > 0) {
+      throw recordModelFailure(
+        session,
+        stage,
+        new ModelOutputError(stage, issueLines(parsed.error)),
+      );
+    }
     prompt = retryPrompt(call.prompt, parsed.error);
   }
 }

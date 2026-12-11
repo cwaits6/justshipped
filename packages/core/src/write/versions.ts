@@ -6,7 +6,7 @@
 // security line word for word, and nothing else about one.
 import type { Change, Config, Item } from "@justshipped/sdk";
 import type { ModelSession } from "../ai/call";
-import { callModel } from "../ai/call";
+import { callModel, recordModelFailure } from "../ai/call";
 import { BudgetExhaustedError, ModelError, ModelOutputError } from "../ai/errors";
 import { dataBlock, UNTRUSTED_NOTICE } from "../ai/prompt";
 import { SUPPORT_MEMO } from "../bundle/internal";
@@ -41,6 +41,8 @@ export interface VersionsResult {
   /** Bundle path -> content, for each version that is turned on. */
   texts: Record<string, string>;
   warnings: string[];
+  /** The versions written by rules because a model call failed (not for the token cap). */
+  byRules: string[];
 }
 
 /** One change as a version's prompt sees it. */
@@ -294,7 +296,8 @@ export async function writeVersions(input: VersionsInput): Promise<VersionsResul
   const { support, developer } = config.outputs.versions;
   const texts: Record<string, string> = {};
   const warnings: string[] = [];
-  if (!support.enabled && !developer.enabled) return { texts, warnings };
+  const byRules: string[] = [];
+  if (!support.enabled && !developer.enabled) return { texts, warnings, byRules };
 
   const voice: Voice = {
     audience: undefined,
@@ -311,6 +314,7 @@ export async function writeVersions(input: VersionsInput): Promise<VersionsResul
     allowTechnical,
   });
   let failed = false;
+  let modelFailed = false;
 
   /** The model's text after the checker loop, or `null` for the version by rules. */
   const written = async (
@@ -320,12 +324,19 @@ export async function writeVersions(input: VersionsInput): Promise<VersionsResul
     rules: CheckRules,
   ): Promise<string | null> => {
     const session = failed ? undefined : input.session?.();
-    if (session === undefined) return null;
+    if (session === undefined) {
+      if (modelFailed) byRules.push(path);
+      return null;
+    }
     const ask = async (stage: "write" | "rewrite", text: string): Promise<string> => {
       const reply = await callModel(session, { stage, model: input.model, system, prompt: text });
       const out = reply.text?.trim() ?? "";
       if (out === "") {
-        throw new ModelError(`Model plugin "${session.plugin.id}" returned no text for ${path}.`);
+        throw recordModelFailure(
+          session,
+          stage,
+          new ModelError(`Model plugin "${session.plugin.id}" returned no text for ${path}.`),
+        );
       }
       return out;
     };
@@ -335,6 +346,8 @@ export async function writeVersions(input: VersionsInput): Promise<VersionsResul
     } catch (error) {
       if (!isModelFailure(error)) throw error;
       failed = true;
+      modelFailed = !(error instanceof BudgetExhaustedError);
+      if (modelFailed) byRules.push(path);
       warnings.push(`${error.message} ${path} was made by rules only.`);
       return null;
     }
@@ -392,5 +405,5 @@ export async function writeVersions(input: VersionsInput): Promise<VersionsResul
         rulesFor(true),
       )) ?? renderDeveloperFallback(data);
   }
-  return { texts, warnings };
+  return { texts, warnings, byRules };
 }

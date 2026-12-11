@@ -14,6 +14,8 @@ Either way, the job needs the repository's **full history and tags** (no shallow
 
 Secrets are read by environment variable name only. For AI, give the job a provider key such as `ANTHROPIC_API_KEY` from your CI's secret store. Without one the run is rules-only.
 
+When a model is set up and its call fails (a revoked key, a rate limit, a provider outage, a model CLI that hangs), the job **fails with exit 5** and prints the cause with any secret removed. Nothing is written or shared, and a bundle from an earlier run is left as it was, so commit subjects never reach a public Release body under a green check. To let such a run go on and write by rules what the model could not, pass `--allow-rules-fallback` to `generate`, `preview` or `ship`, or set `model.allow_rules_fallback: true`; text an earlier run wrote with the model is kept, and `justshipped check` then reports `written-without-model`. See [When the model fails](config.md#when-the-model-fails).
+
 ## Install the executable with curl
 
 ```sh

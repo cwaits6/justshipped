@@ -66,7 +66,9 @@ export function selectModel({
   const { model } = config;
 
   if (isAgentCli(model.provider)) {
-    return build(model.provider, model.provider, {}, config, plugins, defaults);
+    // The agent CLI plugins take no key or address; only how long one call may take.
+    const settings = model.timeout_ms === undefined ? {} : { timeout_ms: model.timeout_ms };
+    return build(model.provider, model.provider, settings, config, plugins, defaults);
   }
 
   let provider = model.provider;

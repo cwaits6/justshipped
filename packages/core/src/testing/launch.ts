@@ -104,7 +104,16 @@ export async function writeLaunchFixture(
     range: { from: "2.0.0", to: version },
     generatedAt: "2026-12-05T10:00:00.000Z",
     generator: { name: "justshipped", version: "0.0.0" },
-    model: null,
+    // Not ready, a model was set up and its call failed, so the rules wrote the X post.
+    model: ready
+      ? null
+      : {
+          provider: "anthropic",
+          classify: "default",
+          write: "default",
+          tokens: { input: 0, output: 0 },
+          rulesWritten: ["social/x.md"],
+        },
     changes: [
       change("commit:a1", "feat: streak levels", ["app/streaks/levels.ts"]),
       change("commit:b2", "feat(settings): reminder times", ["app/settings/reminders.ts"]),

@@ -40,6 +40,11 @@ export interface PreviewCommentOptions {
   files?: Readonly<Record<string, string>>;
   /** What `justshipped check` finds missing from the launch; no section when absent. */
   findings?: readonly Finding[];
+  /**
+   * Set when this run wrote files by rules because the model call failed: the comment says so
+   * above everything else, with the redacted cause.
+   */
+  rulesOnly?: { cause: string } | undefined;
 }
 
 type Bucket = "public" | "internal" | "folded" | "security" | "excluded";
@@ -75,6 +80,12 @@ export function renderPreviewComment(
 
   const head = [
     PREVIEW_MARKER,
+    // A provider's message is not ours: shown as plain words, like other untrusted text.
+    ...(options.rulesOnly === undefined
+      ? []
+      : [
+          `> **Written by rules only: the model call failed** (${plain(options.rulesOnly.cause.replace(/\.$/, ""))}). Run again once the model works to have this text written by it.`,
+        ]),
     `## Release preview: ${inline(bundle.app)} ${inline(bundle.version)}${bundle.prerelease ? " (pre-release)" : ""}`,
     [
       `**${changes.length}** changes became **${bundle.items.length}** items:`,

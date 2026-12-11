@@ -22,7 +22,7 @@ Both commands read the GitHub event and do nothing, with exit 0, on an event tha
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
 ```
 
-AI in CI needs a provider key secret. Without one, and with no `model.provider` in the config, the run is rules-only; a provider named in the config whose key is missing fails with exit 5. Add `--no-ai` to `args` for a rules-only run. [GitHub Action](action.md) has the inputs and permissions.
+AI in CI needs a provider key secret. Without one, and with no `model.provider` in the config, the run is rules-only; a provider named in the config whose key is missing fails with exit 5, and so does a model whose call fails, with the cause printed and nothing written (see [When the model fails](config.md#when-the-model-fails)). Add `--no-ai` to `args` for a rules-only run. [GitHub Action](action.md) has the inputs and permissions.
 
 ## Is it ready?
 
@@ -38,6 +38,7 @@ Each finding has a fixed id (scripts can match on it), a plain sentence and wher
 
 | Id | Kind | When |
 | --- | --- | --- |
+| `written-without-model` | warning | A model was set up, its call failed, and the run was allowed to write by rules (`--allow-rules-fallback`): `release.json` lists files the rules wrote. Run `generate` again once the model works. |
 | `top-item-no-screenshot` | warning | `outputs.screenshots` is on and the most important item has no screenshot. Add a `screenshot: /path` line to its pull request. |
 | `top-item-no-image` | warning | Screenshots are off, images are on, and no image features the most important item. |
 | `unchecked-claims` | warning | A file holds a sentence the [claim check](outputs.md#sentences-to-check) flagged, still in the text, and nobody has approved that piece since. |

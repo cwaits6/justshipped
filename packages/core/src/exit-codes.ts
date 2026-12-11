@@ -7,6 +7,10 @@ export const ExitCode = {
   ConfigInvalid: 2,
   MissingCredentials: 3,
   SourceError: 4,
+  /**
+   * A configured model cannot be used (its key is missing), or its call failed and writing by
+   * rules instead was not allowed.
+   */
   ModelError: 5,
   TargetError: 6,
   /** `check --strict` found an error: the release is not ready to ship. */

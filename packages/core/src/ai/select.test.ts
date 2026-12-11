@@ -93,6 +93,21 @@ describe("selectModel", () => {
     expect(codex.kind === "model" && codex.plugin.id).toBe("codex");
   });
 
+  it("passes model.timeout_ms to the agent CLI plugins, and leaves their default alone", () => {
+    const settings = z.object({ timeout_ms: z.number().int().positive().default(180_000) });
+    const list = [plugin("ai-sdk"), plugin("claude-code", settings), plugin("codex", settings)];
+    for (const provider of ["claude-code", "codex"] as const) {
+      expect(select({ provider, timeout_ms: 45_000 }, {}, list)).toMatchObject({
+        settings: { timeout_ms: 45_000 },
+      });
+      expect(select({ provider }, {}, list)).toMatchObject({ settings: { timeout_ms: 180_000 } });
+    }
+    expect(() => Config.parse({ model: { provider: "codex", timeout_ms: 0 } })).toThrow();
+    // A keyed provider has no such setting: it is not sent to its plugin.
+    const keyed = select({ provider: "openai", timeout_ms: 45_000 }, { OPENAI_API_KEY: "k" });
+    expect(keyed.kind === "model" && keyed.settings).not.toHaveProperty("timeout_ms");
+  });
+
   it("refuses a provider whose plugin is missing or rejects the settings", () => {
     expect(() => select({ provider: "claude-code" }, {}, [plugin("ai-sdk")])).toThrow(
       ModelConfigError,

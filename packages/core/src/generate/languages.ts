@@ -32,7 +32,7 @@ export interface WrittenLanguage {
 export interface LanguagesInput {
   config: Config;
   /**
-   * The write model's session while there is budget left. Left out for a rules-only run:
+   * The write model's session while it can be asked. Left out for a rules-only run:
    * nothing is translated.
    */
   session?: (() => ModelSession | undefined) | undefined;
@@ -108,7 +108,9 @@ export async function writeLanguages(input: LanguagesInput): Promise<LanguagesRe
     );
     const session = input.session?.();
     if (session === undefined) {
-      input.warn(`The ${language} files were not written: the token cap was reached first.`);
+      input.warn(
+        `The ${language} files were not written: the model could not be asked (the token cap was reached, or an earlier call failed).`,
+      );
       continue;
     }
     const lines = Object.hasOwn(config.rules.lines ?? {}, language)

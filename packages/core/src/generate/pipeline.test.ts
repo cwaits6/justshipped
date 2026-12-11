@@ -937,6 +937,8 @@ describe("generate with app areas", () => {
         defaults: { anthropic: { classify: "c", write: "w" } },
       },
       noAi: model === undefined,
+      // The fake answers grouping only: the rest is written by rules.
+      allowRulesFallback: true,
       now: () => NOW,
       generatorVersion: "0.0.0",
       dryRun: false,

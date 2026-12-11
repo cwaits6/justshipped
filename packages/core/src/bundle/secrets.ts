@@ -48,3 +48,12 @@ export function looksLikeSecret(text: string): boolean {
 function findShape(text: string): string | undefined {
   return SECRET_SHAPES.find(({ regex }) => regex.test(text))?.pattern;
 }
+
+/** `text` with every run shaped like a credential replaced, for a message a person will read. */
+export function redactSecrets(text: string): string {
+  let out = text;
+  for (const { regex } of SECRET_SHAPES) {
+    out = out.replace(new RegExp(regex.source, `${regex.flags.replace("g", "")}g`), "[redacted]");
+  }
+  return out;
+}

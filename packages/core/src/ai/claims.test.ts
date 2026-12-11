@@ -205,9 +205,10 @@ describe("checkClaimsWithAi", () => {
     const { live } = session(() => ({ object: { sentences: "all fine" } }));
     const result = await checkClaimsWithAi({ files, context, session: live, model: "m" });
     expect(result.claims).toEqual([]);
-    expect(result.warnings).toEqual([
-      'Model plugin "fake" failed during claims (model "m"). The model\'s claim check was skipped; the rules still ran.',
-    ]);
+    expect(result.warnings).toHaveLength(1);
+    expect(result.warnings[0]).toMatch(
+      /^Model plugin "fake" failed during claims \(model "m"\): .+ The model's claim check was skipped; the rules still ran\.$/,
+    );
   });
 
   it("drops entries for sentences it was not asked about and unknown change ids", async () => {

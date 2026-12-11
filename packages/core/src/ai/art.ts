@@ -336,7 +336,7 @@ export async function directArt(
     return {
       directions: byRule(),
       warnings: [
-        `AI art direction failed (${(error as Error).name}); the image designs come from the templates' layouts.`,
+        `AI art direction failed: ${(error as Error).message} The image designs come from the templates' layouts.`,
       ],
     };
   }

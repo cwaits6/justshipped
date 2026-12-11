@@ -314,6 +314,15 @@
           "type": "integer",
           "exclusiveMinimum": 0,
           "maximum": 9007199254740991
+        },
+        "timeout_ms": {
+          "type": "integer",
+          "exclusiveMinimum": 0,
+          "maximum": 9007199254740991
+        },
+        "allow_rules_fallback": {
+          "default": false,
+          "type": "boolean"
         }
       }
     },

@@ -145,6 +145,17 @@ export const ModelConfig = z.object({
   exclude_paths: z.array(z.string()).default([".env*", "**/secrets/**"]),
   /** Per-run token cap. Over the cap, remaining work falls back to rules. */
   max_tokens: z.number().int().positive().optional(),
+  /**
+   * How long one call to an agent CLI provider (`claude-code`, `codex`) may take, in
+   * milliseconds, before it counts as timed out. The plugin's default is 180000.
+   */
+  timeout_ms: z.number().int().positive().optional(),
+  /**
+   * When a model call fails, write what the model could not by rules instead of failing the
+   * run. Text an earlier run wrote with the model is kept. Off by default; the
+   * `--allow-rules-fallback` flag turns it on for one run.
+   */
+  allow_rules_fallback: z.boolean().default(false),
 });
 
 export const ReleaseConfig = z.object({

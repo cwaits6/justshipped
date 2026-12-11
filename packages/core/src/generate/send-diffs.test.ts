@@ -155,6 +155,8 @@ function run(model: ReturnType<typeof fakeModel>, configPath?: string) {
     sources: [source],
     models: { plugins: [{ ...model, id: "ai-sdk" }], defaults: {} },
     noAi: false,
+    // Only classify answers: the rest of the run is written by rules.
+    allowRulesFallback: true,
     now: () => NOW,
     generatorVersion: "0.0.0",
     dryRun: true,

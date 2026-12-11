@@ -55,6 +55,7 @@ describe("justshipped check", () => {
     expect(json.bundle).toBe(join("releases", "2.1.0-beta.1"));
     expect(json.ready).toBe(false);
     expect(json.findings.map((finding) => finding.id)).toEqual([
+      "written-without-model",
       "top-item-no-screenshot",
       "unchecked-claims",
       "destination-credentials",
@@ -133,7 +134,7 @@ describe("justshipped check", () => {
     const strict = await cli(["--strict"], fixture.env);
     expect(strict.code).toBe(ExitCode.NotReady);
     expect(strict.code).toBe(7);
-    expect(strict.stdout).toContain("5 errors, 4 warnings.");
+    expect(strict.stdout).toContain("5 errors, 5 warnings.");
     expect(strict.stdout).toContain("✗ destination-credentials:");
     expect(strict.stdout).toContain("    Fix: store/play.txt");
   });

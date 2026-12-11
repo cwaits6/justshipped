@@ -18,6 +18,7 @@ import { channelName, reviewPieces, reviewStatus } from "../review/reviews";
 
 /** Every finding's id. Fixed: scripts and CI may match on them; never rename one. */
 export const FINDING_IDS = [
+  "written-without-model",
   "top-item-no-screenshot",
   "top-item-no-image",
   "unchecked-claims",
@@ -90,7 +91,7 @@ function envDefaults(plugin: Plugin): Record<string, unknown> {
 }
 
 /** Every string under a key ending `_env` in `value`, at any depth. */
-function envSettings(value: unknown): string[] {
+export function envSettings(value: unknown): string[] {
   const found: string[] = [];
   // YAML aliases can make the graph cyclic; walk each object once.
   const seen = new WeakSet<object>();
@@ -159,6 +160,9 @@ export function targetReadiness(
   });
 }
 
+/** How many rules-written files the finding names before it counts the rest. */
+const RULES_WRITTEN_SHOWN = 3;
+
 /** A sentence's count: "1 sentence", "3 sentences". */
 function count(n: number, one: string, many: string): string {
   return `${n.toLocaleString("en")} ${n === 1 ? one : many}`;
@@ -194,12 +198,28 @@ function quoted(title: string): string {
 }
 
 /**
- * The findings for one release, in a fixed order: images, sentences to check, destinations,
- * lengths, docs, then the pre-release. Pure: the caller reads the files and the reviews.
+ * The findings for one release, in a fixed order: text written without the model, images,
+ * sentences to check, destinations, lengths, docs, then the pre-release. Pure: the caller reads the files and the reviews.
  */
 export function readinessFindings(input: ReadinessInput): Finding[] {
   const { bundle, config, files, approved } = input;
   const findings: Finding[] = [];
+
+  // Files the rules wrote although a model was set up: its call failed and the fallback was on.
+  const byRules = bundle.model?.rulesWritten ?? [];
+  if (byRules.length > 0) {
+    const named = byRules.slice(0, RULES_WRITTEN_SHOWN).join(", ");
+    const more =
+      byRules.length > RULES_WRITTEN_SHOWN
+        ? ` and ${byRules.length - RULES_WRITTEN_SHOWN} more`
+        : "";
+    findings.push({
+      id: "written-without-model",
+      severity: "warning",
+      message: `${count(byRules.length, "file was", "files were")} written by rules, not by the model, because the model call failed: ${named}${more}.`,
+      where: "Run `justshipped generate` again once the model works",
+    });
+  }
 
   // The item the launch leads with: the most important one readers see.
   const shown = bundle.items.filter((item) => item.audience === "public");

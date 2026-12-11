@@ -141,7 +141,7 @@ describe("writeVersions", () => {
   it("writes nothing and calls nothing when no version is turned on", async () => {
     const model = fakeModel(() => ({ text: "x" }));
     const result = await writeVersions(input({}, { session: sessionOf(model) }));
-    expect(result).toEqual({ texts: {}, warnings: [] });
+    expect(result).toEqual({ texts: {}, warnings: [], byRules: [] });
     expect(model.calls).toEqual([]);
   });
 

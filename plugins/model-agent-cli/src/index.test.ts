@@ -3,7 +3,7 @@ import { existsSync } from "node:fs";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { Ctx } from "@justshipped/sdk";
+import { type Ctx, ModelUnavailableError } from "@justshipped/sdk";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 import { agentCliModel } from "./index";
@@ -277,9 +277,13 @@ describe("complete", () => {
   it("throws when the command cannot be started", async () => {
     const settings = { command: join(root, "no-such-cli"), args: [], timeout_ms: 30_000 };
 
-    await expect(agentCliModel.complete(ctxWith(), request, settings)).rejects.toThrow(
-      /Could not start .*ENOENT/,
+    const error = await agentCliModel.complete(ctxWith(), request, settings).then(
+      () => null,
+      (thrown: unknown) => thrown,
     );
+    expect(error).toBeInstanceOf(ModelUnavailableError);
+    expect((error as ModelUnavailableError).reason).toBe("not-started");
+    expect((error as ModelUnavailableError).message).toMatch(/Could not start .*ENOENT/);
   });
 });
 
@@ -352,9 +356,13 @@ describe("stopping the child", { timeout: 20_000 }, () => {
   it("kills the child and throws on timeout", async () => {
     const cli = await fake("hang", "", 1500);
 
-    await expect(agentCliModel.complete(ctxWith(), request, cli.settings)).rejects.toThrow(
-      /timed out after 1500 ms/,
+    const error = await agentCliModel.complete(ctxWith(), request, cli.settings).then(
+      () => null,
+      (thrown: unknown) => thrown,
     );
+    expect(error).toBeInstanceOf(ModelUnavailableError);
+    expect((error as ModelUnavailableError).reason).toBe("timeout");
+    expect((error as ModelUnavailableError).message).toMatch(/timed out after 1\.5 s$/);
 
     // On a loaded machine the timeout can kill the child before it records its pid; then
     // there is nothing left running to check.

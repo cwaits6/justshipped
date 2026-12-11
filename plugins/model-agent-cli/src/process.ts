@@ -2,7 +2,7 @@
 // What the agent CLI plugins share: the prompt on stdin, the child process, and error text.
 import { spawn } from "node:child_process";
 import { tmpdir } from "node:os";
-import type { Ctx, ModelRequest } from "@justshipped/sdk";
+import { type Ctx, type ModelRequest, ModelUnavailableError } from "@justshipped/sdk";
 import { z } from "zod";
 
 const MAX_ISSUES = 5;
@@ -65,7 +65,13 @@ export function run(ctx: Ctx, options: RunOptions, argv: string[], input: string
     };
     const onAbort = () => stop(abortError(ctx.signal));
     const timer = setTimeout(
-      () => stop(new Error(`"${command}" timed out after ${timeout_ms} ms`)),
+      () =>
+        stop(
+          new ModelUnavailableError(
+            "timeout",
+            `"${command}" timed out after ${seconds(timeout_ms)} s`,
+          ),
+        ),
       timeout_ms,
     );
     ctx.signal.addEventListener("abort", onAbort, { once: true });
@@ -82,7 +88,15 @@ export function run(ctx: Ctx, options: RunOptions, argv: string[], input: string
     });
 
     child.on("error", (error: NodeJS.ErrnoException) => {
-      settle(() => reject(new Error(`Could not start "${command}": ${error.code ?? error.name}`)));
+      // A CLI that is not installed or cannot be run will not start on the next call either.
+      settle(() =>
+        reject(
+          new ModelUnavailableError(
+            "not-started",
+            `Could not start "${command}": ${error.code ?? error.name}`,
+          ),
+        ),
+      );
     });
     child.on("close", (code, signal) => {
       if (stderrTail !== "") ctx.logger.debug(stderrTail);
@@ -97,6 +111,12 @@ export function run(ctx: Ctx, options: RunOptions, argv: string[], input: string
     child.stdin.on("error", () => {});
     child.stdin.end(input);
   });
+}
+
+/** Milliseconds as seconds, with one decimal only when it is not a whole number. */
+function seconds(ms: number): string {
+  const tenths = Math.round(ms / 100) / 10;
+  return Number.isInteger(tenths) ? String(tenths) : tenths.toFixed(1);
 }
 
 function subscriptionEnv(drop: readonly string[]): NodeJS.ProcessEnv {

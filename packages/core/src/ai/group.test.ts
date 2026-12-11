@@ -268,7 +268,7 @@ describe("groupWithAi", () => {
     const result = await groupWithAi(changes, { session: session(fake), model, config });
     expect({ changes: result.changes, items: result.items }).toEqual(groupWithoutAi(changes));
     expect(result.warnings).toEqual([
-      "AI grouping failed (ModelError); each listed change became its own item.",
+      `AI grouping failed: Model plugin "fake" failed during group (model "${model}"): provider is down. Each listed change became its own item.`,
     ]);
   });
 
@@ -279,7 +279,7 @@ describe("groupWithAi", () => {
     const result = await groupWithAi(changes, { session: session(fake, budget), model, config });
     expect(fake.calls).toHaveLength(0);
     expect({ changes: result.changes, items: result.items }).toEqual(groupWithoutAi(changes));
-    expect(result.warnings[0]).toContain("BudgetExhaustedError");
+    expect(result.warnings[0]).toContain("Token budget exhausted before the group call.");
   });
 
   it("makes no call with fewer than two listed changes", async () => {
