@@ -269,6 +269,20 @@ describe("writeVersions", () => {
     expect(failed.warnings).toHaveLength(1);
   });
 
+  it("records the notes the rules write after a failed rewrite of the memo", async () => {
+    let calls = 0;
+    const model = fakeModel(() => {
+      calls += 1;
+      if (calls > 1) throw new Error("provider down");
+      return { text: "Points moved to `src/levels.ts` in #12." };
+    });
+    const result = await writeVersions(input(both, { session: sessionOf(model) }));
+    // The memo keeps the model's text; the notes after it are the rules' own.
+    expect(result.texts[SUPPORT_MEMO]).toBe("Points moved to `src/levels.ts` in #12.");
+    expect(result.texts[DEVELOPER_NOTES]).toContain("## Breaking changes");
+    expect(result.byRules).toEqual([DEVELOPER_NOTES]);
+  });
+
   it("names a change's reference only from the id shapes it knows", () => {
     expect(changeRef("pr:github:12")).toBe("#12");
     expect(changeRef("mr:gitlab:7")).toBe("!7");

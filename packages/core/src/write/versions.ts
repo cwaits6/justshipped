@@ -358,6 +358,8 @@ export async function writeVersions(input: VersionsInput): Promise<VersionsResul
       } catch (error) {
         if (!isModelFailure(error)) throw error;
         failed = true;
+        // This file keeps the model's text, but a version after it is the rules' own.
+        if (!(error instanceof BudgetExhaustedError)) modelFailed = true;
         warnings.push(`${error.message} ${path} keeps its last text.`);
         break;
       }

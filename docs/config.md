@@ -202,7 +202,7 @@ model:
 
 With the fallback on:
 
-- A file an earlier run wrote with the model **keeps that text**. Only a file that has no such text yet is written by rules, and the run names each one (`Written by rules (the model call failed): ...`, `Kept the existing text of ...`). Nothing is removed on such a run.
+- A file an earlier run wrote with the model **keeps that text**. Only a file that has no such text yet is written by rules, and the run names each one (`Written by rules (the model call failed): ...`, `Kept the existing text of ...`). Nothing is removed on such a run. The one exception: when a change the earlier bundle showed has since become a security, embargoed or excluded one, no earlier text is kept, the rules write every file, and files the release no longer has are removed as on any other run.
 - `release.json` lists the rules-written files under `model.rulesWritten`. While it is there, `justshipped check` and the preview comment show the `written-without-model` warning, and the preview comment says at its top that rules wrote the text and why. Run `generate` again once the model works to have them written by it.
 - `release.json`'s classification and items are the failed run's own, so on such a run they can differ from the kept text.
 

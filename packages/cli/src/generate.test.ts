@@ -1446,6 +1446,58 @@ describe("generate when the model fails", () => {
     expect(bundle.model.rulesWritten).toEqual(["chat/slack.md"]);
   });
 
+  it("with the fallback, keeps no earlier text once a change it showed is a security one", async () => {
+    const cwd = await repo();
+    expect((await generate(cwd, [], withModel())).code).toBe(0);
+    const before = await filesOf(cwd);
+    await writeFile(
+      join(cwd, "justshipped.config.yaml"),
+      `${AI_CONFIG}rules:\n  security: { paths: ["src/**"] }\n`,
+    );
+
+    const again = await generate(cwd, ["--allow-rules-fallback", "--json"], failing().env);
+    expect(again.code).toBe(0);
+    const json = JSON.parse(again.stdout) as {
+      warnings: string[];
+      rulesWritten: string[];
+      keptExisting: string[];
+    };
+    expect(json.keptExisting).toEqual([]);
+    expect(json.rulesWritten).toContain(shown("social/x.md"));
+    expect(json.warnings.join("\n")).toContain("so no earlier text was kept");
+    const after = await filesOf(cwd);
+    expect(after["changelog.md"]).not.toBe(before["changelog.md"]);
+    const changelog = await bundleFile(cwd, version, "changelog.md");
+    expect(await bundleFile(cwd, version, "social/x.md")).not.toMatch(/reminder/i);
+    expect(changelog).toContain("Security improvements.");
+    expect(changelog).not.toMatch(/reminder/i);
+    // What the earlier run wrote for the withdrawn items goes, as on any other run.
+    expect(Object.keys(after)).not.toContain("post.md");
+  });
+
+  it("with the fallback, a rules-written file left as it was stays recorded as the rules'", async () => {
+    const cwd = await repo();
+    expect((await generate(cwd, ["--allow-rules-fallback"], failing().env)).code).toBe(0);
+    const first = JSON.parse(await bundleFile(cwd, version, "release.json"));
+    expect(first.model.rulesWritten).toContain("email.md");
+
+    await writeFile(
+      join(cwd, "justshipped.config.yaml"),
+      AI_CONFIG.replace("  email: true\n", "  email: false\n"),
+    );
+    expect((await generate(cwd, ["--allow-rules-fallback"], failing().env)).code).toBe(0);
+    expect(existsSync(join(cwd, "releases", version, "email.md"))).toBe(true);
+    const second = JSON.parse(await bundleFile(cwd, version, "release.json"));
+    expect(second.model.rulesWritten).toContain("email.md");
+
+    await writeFile(join(cwd, "justshipped.config.yaml"), AI_CONFIG);
+    const third = JSON.parse(
+      (await generate(cwd, ["--allow-rules-fallback", "--json"], failing().env)).stdout,
+    ) as { rulesWritten: string[]; keptExisting: string[] };
+    expect(third.rulesWritten).toContain(shown("email.md"));
+    expect(third.keptExisting).not.toContain(shown("email.md"));
+  });
+
   it("stops calling the model after the first timeout", async () => {
     const timeout = () => new ModelUnavailableError("timeout", '"claude" timed out after 180 s');
     const cwd = await repo();

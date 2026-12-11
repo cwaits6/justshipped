@@ -208,15 +208,16 @@ export function readinessFindings(input: ReadinessInput): Finding[] {
   // Files the rules wrote although a model was set up: its call failed and the fallback was on.
   const byRules = bundle.model?.rulesWritten ?? [];
   if (byRules.length > 0) {
-    const named = byRules.slice(0, RULES_WRITTEN_SHOWN).join(", ");
-    const more =
-      byRules.length > RULES_WRITTEN_SHOWN
-        ? ` and ${byRules.length - RULES_WRITTEN_SHOWN} more`
-        : "";
+    // The preview comment shows this message and is public: a file under `internal/` is
+    // counted, never named.
+    const named = byRules.filter((path) => !isInternalPath(path)).slice(0, RULES_WRITTEN_SHOWN);
+    const rest = byRules.length - named.length;
+    const list =
+      named.length === 0 ? "" : `: ${named.join(", ")}${rest > 0 ? ` and ${rest} more` : ""}`;
     findings.push({
       id: "written-without-model",
       severity: "warning",
-      message: `${count(byRules.length, "file was", "files were")} written by rules, not by the model, because the model call failed: ${named}${more}.`,
+      message: `${count(byRules.length, "file was", "files were")} written by rules, not by the model, because the model call failed${list}.`,
       where: "Run `justshipped generate` again once the model works",
     });
   }

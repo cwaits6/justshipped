@@ -76,8 +76,6 @@ export class ModelRunError extends Error {
 }
 
 const CAUSE_MAX = 300;
-/** Values shorter than this are too likely to be an ordinary word to remove everywhere. */
-const SECRET_MIN = 6;
 const NAMED_SECRET =
   /\b([A-Za-z0-9_-]*(?:key|token|secret|password|passwd|authorization))(["']?\s*[=:]\s*)("[^"]*"|'[^']*'|[^\s,;&)}\]]+)/gi;
 
@@ -88,11 +86,17 @@ const NAMED_SECRET =
  * with a full stop so it can close a sentence.
  */
 export function redactCause(message: string, secretValues: readonly string[] = []): string {
-  let text = message;
-  for (const value of [...secretValues].sort((a, b) => b.length - a.length)) {
-    if (value.length >= SECRET_MIN) text = text.replaceAll(value, "[redacted]");
-  }
-  text = redactSecrets(text)
+  // Every value, however short: a wrong guess only hides a word. One pass, longest first, so
+  // a short value never matches inside a longer one or inside the replacement.
+  const values = [...new Set(secretValues)]
+    .filter((value) => value !== "")
+    .sort((a, b) => b.length - a.length)
+    .map((value) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
+  const given =
+    values.length === 0
+      ? message
+      : message.replace(new RegExp(values.join("|"), "g"), "[redacted]");
+  let text = redactSecrets(given)
     // Stricter than what a bundle file is refused for: a wrong guess here only hides a word.
     .replace(
       /(?<![A-Za-z0-9])(?:sk|ghp|gho|ghu|ghs|ghr|glpat|xox[abp])[-_][A-Za-z0-9_-]{4,}/g,

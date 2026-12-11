@@ -315,6 +315,27 @@ describe("redactCause", () => {
     expect(text).toContain("ai.pebble.example.com");
   });
 
+  it("removes a given value however short, and never part of a longer one", () => {
+    expect(redactCause("HTTP 401: the key a1!b2 is not valid", ["a1!b2"])).toBe(
+      "HTTP 401: the key [redacted] is not valid.",
+    );
+    expect(redactCause("refused red and redacted-long", ["red", "redacted-long", ""])).toBe(
+      "refused [redacted] and [redacted].",
+    );
+  });
+
+  it("removes a whole private key block, and one cut short", () => {
+    const body = ["MIIEvQIBADANBgkqhkiG9w0BAQEFAASC", "BKcwggSjAgEAAoIBAQC7+/abcd=="];
+    const begin = ["-----BEGIN", "PRIVATE", "KEY-----"].join(" ");
+    const end = ["-----END", "PRIVATE", "KEY-----"].join(" ");
+    const whole = redactCause(`bad key ${begin}\n${body.join("\n")}\n${end} in settings`);
+    expect(whole).toBe("bad key [redacted] in settings.");
+    const cut = redactCause(`bad key ${begin}\n${body.join("\n")}`);
+    expect(cut).toBe("bad key [redacted].");
+    const escaped = redactCause(`bad key ${begin}\\n${body.join("\\n")}`);
+    for (const line of body) expect(escaped).not.toContain(line);
+  });
+
   it("makes one printable line, cut short, that closes a sentence", () => {
     expect(redactCause("HTTP 429\n\u001b[31mslow\u202e down")).toBe("HTTP 429 [31mslow down.");
     expect(redactCause("")).toBe("no reason was given.");

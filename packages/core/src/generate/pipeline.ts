@@ -492,8 +492,23 @@ export async function generate(input: GenerateOptions): Promise<GenerateResult> 
   const rulesWritten: string[] = [];
   const keptExisting: string[] = [];
   const earlierRules = new Set(prior?.model?.rulesWritten ?? []);
+  // Earlier text may describe a change that is now a security, embargoed or excluded one.
+  // Then none of it is kept: the rules write every file anew and stale files go as usual.
+  const hidden = ({ classification: c }: Change) => c.security || c.embargoed || c.excluded;
+  const earlierShown = new Set(
+    (prior?.changes ?? []).filter((change) => !hidden(change)).map((change) => change.id),
+  );
+  const withdrawn = changes.some((change) => hidden(change) && earlierShown.has(change.id));
+  const keepsEarlier = () => fellBack() && !withdrawn;
+  let withdrawnWarned = false;
   const earlierText = async (path: string): Promise<string | undefined> => {
-    if (prior === undefined || prior.model === null) return undefined;
+    if (withdrawn && !withdrawnWarned) {
+      withdrawnWarned = true;
+      options.warn(
+        "A change the earlier bundle showed is now a security, embargoed or excluded one, so no earlier text was kept.",
+      );
+    }
+    if (withdrawn || prior === undefined || prior.model === null) return undefined;
     if (!Object.hasOwn(prior.fileHashes, path) || earlierRules.has(path)) return undefined;
     try {
       return new TextDecoder("utf-8", { fatal: true }).decode(await readInsideBundle(dir, path));
@@ -636,10 +651,20 @@ export async function generate(input: GenerateOptions): Promise<GenerateResult> 
   const pictures = { ...backdrops.files, ...screenshots.files };
   // A kept sidecar may draw another design than the first, featuring another item.
   const listedIds = new Set(written.shownItems.map((item) => item.id));
-  let images = visuals.images.map((image) => ({
-    ...image,
-    itemId: chosenItemId(texts[image.sidecarPath], image.itemId, listedIds) ?? image.itemId,
-  }));
+  // A sidecar kept from an earlier run still shows the item that run drew it for.
+  const earlierItems = new Map(
+    (prior?.outputs.images ?? []).map((image) => [image.path, image.itemId]),
+  );
+  let images = visuals.images.map((image) => {
+    const before = keptExisting.includes(image.sidecarPath)
+      ? earlierItems.get(image.path)
+      : undefined;
+    const planned = before !== undefined && listedIds.has(before) ? before : image.itemId;
+    return {
+      ...image,
+      itemId: chosenItemId(texts[image.sidecarPath], planned, listedIds) ?? planned,
+    };
+  });
   // Captures are named by position, so a kept sidecar's screenshot follows its item to the
   // capture this run took of it (or is dropped), and the person's edit records the new text.
   for (const image of images) {
@@ -700,7 +725,7 @@ export async function generate(input: GenerateOptions): Promise<GenerateResult> 
   Object.assign(files, languages.files);
   kept.push(...languages.kept);
   // A language this run could not translate keeps the files and the record an earlier run made.
-  const keptLanguages = fellBack()
+  const keptLanguages = keepsEarlier()
     ? config.outputs.languages
         .slice(1)
         .filter(
@@ -952,8 +977,15 @@ export async function generate(input: GenerateOptions): Promise<GenerateResult> 
     }
   }
   // Nothing is removed on a run that fell back: a file missing from it is missing because the
-  // model failed, not because the release no longer has it.
-  const fallback = fellBack();
+  // model failed, not because the release no longer has it. Unless a change was withdrawn.
+  const fallback = keepsEarlier();
+  // A file the rules wrote on an earlier run and this one left as it was is still the rules'.
+  const stillByRules = fallback
+    ? [...earlierRules].filter(
+        (path) => !Object.hasOwn(files, path) && Object.hasOwn(prior?.fileHashes ?? {}, path),
+      )
+    : [];
+  const recordedByRules = [...new Set([...rulesWritten, ...stillByRules])];
   const removed =
     prior === undefined || fallback
       ? []
@@ -1058,7 +1090,7 @@ export async function generate(input: GenerateOptions): Promise<GenerateResult> 
             classify: model.classify || PLUGIN_DEFAULT_MODEL,
             write: model.write || PLUGIN_DEFAULT_MODEL,
             tokens: budget.totals(),
-            ...(rulesWritten.length === 0 ? {} : { rulesWritten }),
+            ...(recordedByRules.length === 0 ? {} : { rulesWritten: recordedByRules }),
           },
     // Whether each change's diff was sent and its size; never the diff.
     changes:
