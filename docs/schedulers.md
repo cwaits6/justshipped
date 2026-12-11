@@ -4,7 +4,47 @@ What each scheduler target needs, and where it comes from. Every one of them onl
 
 Keys are secrets. Put each in an environment variable (a CI secret, or your shell for a local run) and give the config only the variable's **name**. Ids are not secrets and go in the config.
 
-The settings, addresses and headers below are what the plugins use. Where a key is created in each service's own app, and the calls shown for listing ids, come from each service's API and can change: check them against the service's current documentation.
+The settings, addresses and headers below are what the plugins use. Where a key is created in each service's own app comes from that service and can change: check it against the service's current documentation.
+
+## List the ids with your key
+
+You do not need `curl` to find the ids. Add the scheduler to `targets` with what you already know (for most, only `plugin`), put the key in its environment variable, and run:
+
+```sh
+justshipped channels publer
+```
+
+The argument is the target's id: its `id`, or its plugin name when it has none. The command asks the service which channels or accounts the key can see, using the key named by the entry's `api_key_env`, and prints each one's name, network and id, then the YAML for the entry:
+
+```text
+> Channels the publer key can see
+
+Pebble (workspace_id: 66f0pebblews)
+  NAME           NETWORK    ID             CHANNEL
+  Pebble         twitter    66f0pebblex    x
+  Pebble         linkedin   66f0pebbleli   linkedin
+  Pebble boards  pinterest  66f0pebblepin  -
+
+targets:
+  - plugin: publer
+    workspace_id: 66f0pebblews
+    channels:
+      x: 66f0pebblex
+      linkedin: 66f0pebbleli
+
+Set these on the publer entry in justshipped.config.yaml, keeping its other settings, or run again with --write.
+```
+
+- **It only lists.** It sends read requests and nothing else: no draft is created and nothing is scheduled or published. The shared contract test holds every scheduler's listing to that (see the drafts-only rule in [`targets.md`](targets.md)).
+- **The config is not changed** unless you add `--write`. With it, the ids are written into the entry in your YAML config file. Comments, order and formatting outside the entry stay as they are, a mapping the entry already has is kept (and reported), and nothing is written unless the result passes the plugin's own settings check. A JSON config is not edited: paste the ids by hand.
+- **What gets mapped.** A bundle channel is mapped when exactly one usable account is on that network. Two accounts on one network, an account that is disabled or needs reconnecting, and a network the bundle has no channel for (`-` in the table) are listed and left for you to map by hand.
+- **Several workspaces.** When the key sees more than one workspace, organization or social set, each is printed with its own YAML. `--write` then needs to know which: set that one setting (such as `workspace_id`) on the entry and run it again, which also lists only that one.
+- **The key is never printed**, and neither is a response body: an error names the status and the variable. Names come from the service and are printed as plain text with control characters removed; only ids made of plain characters go into the YAML.
+- `--json` prints the listing as one JSON object.
+
+A target that is not a scheduler, a `plugin: exec` target and a plugin from npm without a listing are told so, and nothing is sent.
+
+The listing requests come from each service's public API documentation (December 2026) and, like the rest of the scheduler code, are untested against the live services. Each section below names the requests its plugin sends.
 
 A first run is safest with `--plan`, which reads the bundle and the config and sends nothing:
 
@@ -19,7 +59,18 @@ justshipped publish --to typefully --plan
 | API key | `BUFFER_API_KEY`, or the variable `api_key_env` names. Created in your Buffer account's API settings |
 | Channel id per network | `channels`, bundle channel to Buffer channel id |
 
-Buffer's API is GraphQL at `https://api.buffer.com`, with the key as a bearer token. A channel's id is the id Buffer's API gives each connected channel of your organization.
+Buffer's API is GraphQL at `https://api.buffer.com`, with the key as a bearer token. A channel's id is the id Buffer's API gives each connected channel of your organization. Start from the plugin alone and list them:
+
+```yaml
+targets:
+  - plugin: buffer
+```
+
+```sh
+justshipped channels buffer
+```
+
+It sends two read queries, never a mutation: `account { organizations { id name } }`, then `channels(input: { organizationId })` for each organization, reading each channel's `id`, `name`, `displayName` and `service`. Each organization is printed on its own. The entry then looks like this:
 
 ```yaml
 targets:
@@ -43,12 +94,19 @@ On a re-run, each recorded post's status is read first, and only a post Buffer s
 | Workspace uuid | `workspace`. It is the part of the address after `/mixpost/` when the workspace is open |
 | Account id per network | `channels`, bundle channel to the account's numeric id |
 
-The plugin calls `<host>/api/<workspace>/posts`. The same root lists accounts with their ids; put your workspace uuid in place of `0d9c8f4e-pebble`:
+The plugin calls `<host>/api/<workspace>/posts`. `host` cannot be looked up, so set it first, then list the rest:
+
+```yaml
+targets:
+  - plugin: mixpost
+    host: https://mixpost.pebble.example.com/mixpost
+```
 
 ```sh
-curl -H "Authorization: Bearer $MIXPOST_API_KEY" -H "Accept: application/json" \
-  "https://mixpost.pebble.example.com/mixpost/api/0d9c8f4e-pebble/accounts"
+justshipped channels mixpost
 ```
+
+It sends `GET <host>/api/workspaces`, then `GET <host>/api/<workspace>/accounts` for each workspace, and prints each account's numeric id. An account Mixpost marks as not authorized is listed as needing reconnecting and is not mapped. An instance whose version does not list workspaces answers `404`: the command then says to set `workspace` by hand (the part of the address after the instance path when the workspace is open) and run it again, which lists that workspace's accounts. The entry then looks like this:
 
 ```yaml
 targets:
@@ -66,13 +124,18 @@ targets:
 | Instance address | `host`, only for a self-hosted instance. The default is the cloud API |
 | Integration id per network | `channels`, bundle channel to integration id |
 
-Postiz calls a connected account an integration. The plugin reads them from the same endpoint you can use to list their ids (the key is sent bare, with no `Bearer`):
+Postiz calls a connected account an integration. List them (for a self-hosted instance, set `host` on the entry first):
 
-```sh
-curl -H "Authorization: $POSTIZ_API_KEY" https://api.postiz.com/public/v1/integrations
+```yaml
+targets:
+  - plugin: postiz
 ```
 
-A self-hosted instance answers at `<host>/api/public/v1/integrations`.
+```sh
+justshipped channels postiz
+```
+
+It sends one request, the same one `publish` reads integrations with: `GET https://api.postiz.com/public/v1/integrations`, or `GET <host>/api/public/v1/integrations` on a self-hosted instance, with the key sent bare (no `Bearer`). A disabled integration is listed and not mapped. The entry then looks like this:
 
 ```yaml
 targets:
@@ -94,13 +157,18 @@ On a re-run, the plugin reads the posts list once (`GET /posts`, a year either s
 | Workspace id | `workspace_id` |
 | Account id per network | `channels`, bundle channel to account id |
 
-The API is at `https://app.publer.com/api/v1`, with the header `Authorization: Bearer-API <key>`. Workspaces and accounts are listed with their ids:
+The API is at `https://app.publer.com/api/v1`, with the header `Authorization: Bearer-API <key>`. List the workspaces and their accounts:
+
+```yaml
+targets:
+  - plugin: publer
+```
 
 ```sh
-curl -H "Authorization: Bearer-API $PUBLER_API_KEY" https://app.publer.com/api/v1/workspaces
-curl -H "Authorization: Bearer-API $PUBLER_API_KEY" -H "Publer-Workspace-Id: <workspace id>" \
-  https://app.publer.com/api/v1/accounts
+justshipped channels publer
 ```
+
+It sends `GET /workspaces`, then `GET /accounts` with the `Publer-Workspace-Id` header for each workspace. With `workspace_id` already set, only that workspace's accounts are read. The entry then looks like this:
 
 ```yaml
 targets:
@@ -119,11 +187,18 @@ A re-run updates a draft's text only: Publer's update call does not take images.
 | Social set id | `social_set_id`: the account (social set) the drafts are made in |
 | Platform per channel | `channels`, bundle channel to one of `x`, `linkedin`, `threads`, `bluesky`, `mastodon` |
 
-The API is at `https://api.typefully.com`, with the key as a bearer token. Social sets are listed with their ids:
+The API is at `https://api.typefully.com`, with the key as a bearer token. List the social sets and the platforms each has an account on:
+
+```yaml
+targets:
+  - plugin: typefully
+```
 
 ```sh
-curl -H "Authorization: Bearer $TYPEFULLY_API_KEY" https://api.typefully.com/v2/social-sets
+justshipped channels typefully
 ```
+
+It sends `GET /v2/social-sets` (50 a page, at most 50 social sets), then `GET /v2/social-sets/<id>/` for each, and lists every platform the social set has an account on. `channels` takes the platform's name, so the id column repeats it. A Substack account is listed and not mapped: this target makes no Substack drafts. The entry then looks like this:
 
 ```yaml
 targets:

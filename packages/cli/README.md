@@ -24,6 +24,7 @@ Needs Node 22 or newer. Single-file executables and a Docker image are on the [r
 | `preview` | Show a release PR its notes: bundle branch and comment |
 | `ship` | Write the Release body from the bundle and attach its zip |
 | `publish [bundle]` | Send a bundle to its targets; social posts go as drafts |
+| `channels <target>` | List the channels a scheduler's key can see |
 | `plugins` | List plugins and check their settings |
 | `doctor` | Check git, config, keys and browser |
 

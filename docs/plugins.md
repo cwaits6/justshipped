@@ -137,6 +137,17 @@ interface TargetPlugin<S> extends PluginBase<S> {
       clicks?: number;
     }[]
   >;
+  /** Optional, for a scheduler: the channels or accounts its key can see, for set-up. Read-only. */
+  listChannels?(
+    ctx: Ctx,
+    settings: Readonly<Record<string, unknown>>, // the config entry as written, not yet checked
+  ): Promise<{
+    groups: {
+      label?: string; // the workspace, organization or social set
+      settings: Record<string, string>; // what the target needs to use it, such as { workspace_id }
+      channels: { id: string; name: string; network: string; channel?: string; note?: string }[];
+    }[];
+  }>;
 }
 ```
 
@@ -151,6 +162,7 @@ Rules every plugin follows:
 - **`plan` sends nothing that changes anything.** It only says what `publish` would do.
 - **`publish` is idempotent.** Running it twice for the same app and version updates what the first run made. Return the ids of what you made: they are saved in `published.json` and merged into your settings under `existing` on the next run, when your settings schema has that key. When `publish` makes something and then fails (a draft created, its content refused), throw `PartlyPublishedError` from `@justshipped/sdk` with what it made (`{ links, ids }`): those ids are recorded in `published.json` all the same, added to the earlier ones, before the failure is reported, so the next run updates that draft instead of making another.
 - **`metrics` only reads, and only the posts it is asked about.** `justshipped engagement` and the studio ask it about the ids the target recorded in `published.json`, nothing else; an answer about another post is dropped. Send GET requests only (a GraphQL API's read query is the one exception), never a write. Return numbers only: no reply or comment text, names, followers or audience details. Leave out a post that has no numbers yet. With no key, warn once and return none; an error names the status and the env var, never a key or a response body. When it read some posts and then had to stop (a rate limit), throw `PartlyReadError` from `@justshipped/sdk` with what it read: those numbers are kept, and the posts it did not reach are asked about first on the next refresh : pass `asked`, the exact posts it dealt with (sent a request for, or skipped as never readable), so only those wait their turn. Posts are always asked about in turn: never asked first, then the one asked longest ago, answered or not. For a service with a tight rate limit, set `metricsLimit` on the plugin to the most posts one call may be asked about; the host sends no more and the rest wait for the next refresh.
+- **`listChannels` only reads, for set-up.** `justshipped channels <target>` calls it to show the channels or accounts the key can see, so nobody has to fetch ids by hand. It gets the config entry as written, which may lack the very ids being looked up, so read what you need from it and check it yourself (above all the address the key is sent to). Send GET requests only (a GraphQL API's read query is the one exception), never a write. Return each one's `id` (the value your `channels` setting takes), `name` and `network`, the bundle `channel` it would map when you know one, and a `note` in your own fixed words when it cannot be used as it is. Group them by workspace when the service has one, with the settings that select it. With no key, throw an error naming the env var; an error names the status and the env var, never a key, header or response body. Every string you return is the service's: the command prints it escaped and never builds a path or command from it. It is not carried over the exec protocol.
 
 ## A worked target in TypeScript
 

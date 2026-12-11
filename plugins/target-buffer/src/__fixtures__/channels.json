@@ -1,0 +1,19 @@
+{
+  "data": {
+    "channels": [
+      {
+        "id": "6650f1a2pebblex",
+        "name": "pebbleapp",
+        "displayName": "Pebble",
+        "service": "twitter"
+      },
+      {
+        "id": "6650f1a2pebbleli",
+        "name": "pebble",
+        "displayName": "Pebble",
+        "service": "linkedin"
+      },
+      { "id": "6650f1a2pebbleyt", "name": "pebble", "displayName": null, "service": "youtube" }
+    ]
+  }
+}

@@ -2,6 +2,7 @@
 import { type Ctx, defineTargetPlugin, type PostMetrics } from "@justshipped/sdk";
 import { z } from "zod";
 import { readSocialPosts, type SocialPost } from "./bundle";
+import { listBufferChannels } from "./channels";
 import { discard, fetchWithRetry, realSleep, type Sleep } from "./retry";
 
 const API_URL = "https://api.buffer.com";
@@ -421,8 +422,14 @@ export function createBufferTarget(options: BufferTargetOptions = {}) {
       }
       return answers;
     },
+
+    listChannels(ctx, settings) {
+      return listBufferChannels(ctx, sleep, settings);
+    },
   });
 }
+
+export { LIST_CHANNELS, LIST_ORGANIZATIONS } from "./channels";
 
 /** Creates one Buffer draft per mapped channel from a bundle's social posts. Drafts only. */
 export const bufferTarget = createBufferTarget();

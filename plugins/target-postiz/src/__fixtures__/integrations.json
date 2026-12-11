@@ -1,0 +1,29 @@
+[
+  {
+    "id": "cm4pebblex0001",
+    "name": "Pebble",
+    "identifier": "x",
+    "picture": "https://pebble.example.com/logo.png",
+    "disabled": false,
+    "profile": "pebbleapp",
+    "customer": null
+  },
+  {
+    "id": "cm4pebblebs0002",
+    "name": "Pebble",
+    "identifier": "bluesky",
+    "picture": "https://pebble.example.com/logo.png",
+    "disabled": false,
+    "profile": "pebble.example.com",
+    "customer": null
+  },
+  {
+    "id": "cm4pebbleli0003",
+    "name": "Pebble",
+    "identifier": "linkedin",
+    "picture": "https://pebble.example.com/logo.png",
+    "disabled": true,
+    "profile": "pebble",
+    "customer": null
+  }
+]

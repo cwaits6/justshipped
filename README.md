@@ -121,6 +121,7 @@ Sources: git, GitHub, GitLab, Gitea, Jira, Linear, Shortcut, PostHog and Sentry.
 | `justshipped review [bundle]` | Show which pieces are approved |
 | `justshipped publish [bundle]` | Send a bundle to its targets; social posts go as drafts |
 | `justshipped engagement [bundle]` | Read how the posts did, from the schedulers |
+| `justshipped channels <target>` | List the channels a scheduler's key can see |
 | `justshipped voice learn` | Propose a voice profile from your edits |
 | `justshipped plugins` | List plugins and check their settings |
 | `justshipped doctor` | Check git, config, keys, and browser |
