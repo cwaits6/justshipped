@@ -4,7 +4,7 @@
 // directory before a byte is inflated, and a zip that breaks any rule is refused whole.
 import { mkdir, writeFile } from "node:fs/promises";
 import { dirname, extname } from "node:path";
-import { inflateSync } from "fflate";
+import { Inflate } from "fflate";
 import { safeJoin } from "../bundle/paths";
 
 /** The largest zip that is downloaded or read. */
@@ -39,6 +39,11 @@ const DEFLATED = 8;
 const FILE_TYPE = 0o170000;
 const REGULAR_FILE = 0o100000;
 const DIRECTORY = 0o040000;
+/**
+ * How much compressed data is handed to the inflater at a time. Deflate grows data at most
+ * about 1,032 times, so one piece can give no more than some 17 MiB before the count is checked.
+ */
+const INFLATE_STEP = 16 * 1024;
 
 export class ZipError extends Error {
   constructor(message: string) {
@@ -61,7 +66,8 @@ interface Entry {
  * folder, and returns their names. Refused, before anything is written: data that is not a
  * zip, a zip over a size or entry cap, an encrypted or multi-part one, a name that is
  * absolute, has a `.` or `..` part, a backslash, a drive letter or a control character, or is
- * listed twice, and any entry that is not a regular file or folder (a symlink, a device).
+ * listed twice, any entry that is not a regular file or folder (a symlink, a device), files
+ * that share data, and a file that holds more or less than the zip declares.
  * Every file is written as a regular file; an entry of another type than the site reads is
  * skipped.
  */
@@ -69,6 +75,17 @@ export async function extractBundleZip(bytes: Uint8Array, dir: string): Promise<
   const entries = readDirectory(bytes);
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   const files = new Map<string, Uint8Array>();
+  // Every file's bytes must be its own: entries that share data would have one stream
+  // inflated once for each of them, work no size cap counts.
+  const ranges = entries
+    .map((entry) => dataRange(bytes, view, entry))
+    .sort((a, b) => a.start - b.start);
+  for (const [index, range] of ranges.entries()) {
+    const before = ranges[index - 1];
+    if (before !== undefined && range.header < before.stop) {
+      throw new ZipError("two of its files share the same data");
+    }
+  }
   for (const entry of entries) {
     if (!EXTRACTED.has(extname(entry.name).toLowerCase())) continue;
     // Checked here too: a name that passes the rules above must still land inside the folder.
@@ -200,6 +217,23 @@ function refuseName(name: string): void {
 
 /** One file's bytes, exactly as long as the directory declares and matching its checksum. */
 function contentOf(bytes: Uint8Array, view: DataView, entry: Entry): Uint8Array {
+  const { start, stop } = dataRange(bytes, view, entry);
+  const data = bytes.subarray(start, stop);
+  const content = entry.method === STORED ? data.slice() : inflate(data, entry.size);
+  if (content.byteLength !== entry.size || crc32(content) !== entry.crc) {
+    throw new ZipError(UNDECLARED);
+  }
+  return content;
+}
+
+const UNDECLARED = "a file in it is not what its directory declares";
+
+/** Where an entry sits in the zip: from its local header to the end of its data. */
+function dataRange(
+  bytes: Uint8Array,
+  view: DataView,
+  entry: Entry,
+): { header: number; start: number; stop: number } {
   const { offset } = entry;
   if (offset + 30 > bytes.byteLength || view.getUint32(offset, true) !== LOCAL_HEADER) {
     throw new ZipError("it is damaged");
@@ -207,23 +241,35 @@ function contentOf(bytes: Uint8Array, view: DataView, entry: Entry): Uint8Array 
   const start = offset + 30 + view.getUint16(offset + 26, true) + view.getUint16(offset + 28, true);
   const stop = start + entry.compressed;
   if (stop > bytes.byteLength) throw new ZipError("it is damaged");
-  const data = bytes.subarray(start, stop);
-  let content: Uint8Array;
-  if (entry.method === STORED) {
-    content = data.slice();
-  } else {
-    try {
-      // Inflated into a buffer of the declared size: a file that holds more than it declares
-      // stops there, and the checksum below then refuses it.
-      content = inflateSync(data, { out: new Uint8Array(entry.size) });
-    } catch {
-      throw new ZipError("it is damaged");
+  return { header: offset, start, stop };
+}
+
+/**
+ * Inflates `data`, which must give exactly `size` bytes. The work stops as soon as more comes
+ * out: a stream that holds more than its entry declares is never inflated to its end, so the
+ * declared sizes, which are capped, bound the work as well as the memory.
+ */
+function inflate(data: Uint8Array, size: number): Uint8Array {
+  const out = new Uint8Array(size);
+  let length = 0;
+  let over = false;
+  const stream = new Inflate((chunk) => {
+    if (length + chunk.byteLength > size) {
+      over = true;
+      throw new ZipError(UNDECLARED);
     }
+    out.set(chunk, length);
+    length += chunk.byteLength;
+  });
+  try {
+    for (let at = 0; at < data.byteLength || at === 0; at += INFLATE_STEP) {
+      const end = Math.min(at + INFLATE_STEP, data.byteLength);
+      stream.push(data.subarray(at, end), end === data.byteLength);
+    }
+  } catch {
+    throw new ZipError(over ? UNDECLARED : "it is damaged");
   }
-  if (content.byteLength !== entry.size || crc32(content) !== entry.crc) {
-    throw new ZipError("a file in it is not what its directory declares");
-  }
-  return content;
+  return out.subarray(0, length);
 }
 
 const CRC_TABLE = (() => {

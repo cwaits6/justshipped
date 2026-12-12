@@ -3,7 +3,7 @@ import { existsSync } from "node:fs";
 import { mkdir, mkdtemp, readdir, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { strToU8, zipSync } from "fflate";
+import { deflateSync, strToU8, zipSync } from "fflate";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { zipBundle } from "../bundle";
 import { writeTestBundle } from "../testing";
@@ -38,6 +38,8 @@ interface RawEntry {
   mode?: number;
   flags?: number;
   method?: number;
+  /** The checksum the zip declares; defaults to the data's. */
+  crc?: number;
 }
 
 /** A zip written by hand, stored entries, so a test can state any name, mode or size. */
@@ -48,7 +50,7 @@ function rawZip(entries: RawEntry[], declaredCount = entries.length): Uint8Array
     const name = [...strToU8(entry.name)];
     const data = [...(entry.data ?? new Uint8Array())];
     const size = entry.size ?? data.length;
-    const crc = crc32(Uint8Array.from(data));
+    const crc = entry.crc ?? crc32(Uint8Array.from(data));
     const offset = local.length;
     const fields = [
       ...u16(entry.flags ?? 0x800),
@@ -219,6 +221,37 @@ describe("extractBundleZip", () => {
       rawZip([{ name: "changelog.md", data: text("short"), size: 500 }]),
       /not what its directory declares/,
     );
+  });
+
+  it("stops inflating a file that holds more than it declares, even when the checksum agrees", async () => {
+    // 8 MiB of zeros behind a directory that declares 10 bytes and gives their checksum:
+    // read to the end, the first 10 bytes would pass for the file.
+    const real = new Uint8Array(8 * 1024 * 1024);
+    const zip = rawZip([
+      {
+        name: "changelog.md",
+        data: deflateSync(real, { level: 9 }),
+        method: 8,
+        size: 10,
+        crc: crc32(real.subarray(0, 10)),
+      },
+    ]);
+    await refused(zip, /not what its directory declares/);
+  });
+
+  it("refuses files that share one stretch of data", async () => {
+    const zip = rawZip([
+      { name: "changelog.md", data: text("Streaks.") },
+      { name: "blog.md", data: text("Streaks.") },
+    ]);
+    // The second directory entry is pointed at the first file's data.
+    const view = new DataView(zip.buffer);
+    let at = zip.length - 22;
+    while (view.getUint32(at, true) !== 0x06054b50) at--;
+    const second = view.getUint32(at + 16, true) + 46 + "changelog.md".length;
+    expect(view.getUint32(second, true)).toBe(0x02014b50);
+    view.setUint32(second + 42, 0, true);
+    await refused(zip, /share the same data/);
   });
 
   it("refuses a zip over the size cap without reading it", async () => {
