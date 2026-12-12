@@ -847,8 +847,8 @@ export function carriedVerdicts(
   level: ClaimLevel,
 ): Claim[] {
   if ((previous.claimsLevel ?? "standard") !== level) return [];
-  const earlier = (previous.claims ?? []).filter(
-    (claim) => claim.by === "model" && claim.basis !== undefined,
+  const earlier = (previous.claims ?? []).flatMap((claim) =>
+    claim.basis === undefined ? [] : (modelVerdict(claim) ?? []),
   );
   const used = new Set<Claim>();
   const carried: Claim[] = [];
@@ -866,6 +866,18 @@ export function carriedVerdicts(
     carried.push({ ...match, start: sentence.start, end: sentence.end });
   }
   return carried;
+}
+
+/**
+ * The model's verdict a recorded claim holds, if any: the model's own, or a rules' supported
+ * verdict the model agreed with (it carries the model's `basis`).
+ */
+function modelVerdict(claim: Claim): Claim | undefined {
+  if (claim.by === "model") return claim;
+  if (claim.by === "rule" && claim.status === "supported" && claim.basis !== undefined) {
+    return { ...claim, by: "model" };
+  }
+  return undefined;
 }
 
 /** Whether the model's verdict on a sentence could change anything: nobody and no rule decided it. */
@@ -911,9 +923,11 @@ export function mergeClaims(rules: readonly Claim[], model: readonly Claim[]): C
     } else if (earlier.status === "supported" && claim.status === "unsupported") {
       merged.set(key, claim);
     } else if (earlier.status === "supported" && claim.status === "supported") {
+      // The model's `basis` stays, so the next run keeps this verdict instead of asking again.
       merged.set(key, {
         ...earlier,
         changeIds: [...new Set([...earlier.changeIds, ...claim.changeIds])],
+        ...(claim.basis === undefined ? {} : { basis: claim.basis }),
       });
     }
   }
@@ -962,13 +976,16 @@ const targetKey = (path: string) => path.replace(/^(?:\.\/)+/, "").toLowerCase()
  * The sentences a person wrote in each edited file: for a file with a person's text override,
  * those not in the text the edit replaced (`generated` on the override, else `fallback`'s text
  * for the file). A model's rewrite is not a person's edit. A file whose replaced text is not
- * known has none.
+ * known has none. A sentence the rules or the model gave a verdict in `earlier` (the claims
+ * recorded before this check) was in the file before the edit, so it is never the person's:
+ * a model that words the file differently this run must not clear its own earlier sentences.
  */
 export function editedSentences(
   overrides: ReleaseBundle["overrides"],
   texts: Readonly<Record<string, string>>,
   context: Pick<ClaimContext, "items" | "genericLine" | "securityLine">,
   fallback: Readonly<Record<string, string>> = {},
+  earlier: readonly Claim[] = [],
 ): Record<string, Set<string>> {
   const edited: Record<string, Set<string>> = {};
   for (const [file, text] of Object.entries(texts)) {
@@ -978,7 +995,13 @@ export function editedSentences(
     if (override?.kind !== "text" || override.by === "model") continue;
     const replaced = override.generated ?? fallback[file];
     if (replaced === undefined || replaced === text) continue;
-    edited[file] = personSentences(text, replaced, context);
+    const own = personSentences(text, replaced, context);
+    for (const claim of earlier) {
+      if (claim.by !== "person" && targetKey(claim.file) === targetKey(file)) {
+        own.delete(normalizeSentence(claim.text));
+      }
+    }
+    edited[file] = own;
   }
   return edited;
 }
@@ -1003,7 +1026,7 @@ export function refreshClaims(
   const kept = previous.filter((claim) => !changed.includes(claim.file));
   const changedTexts = Object.fromEntries(changed.map((file) => [file, texts[file] ?? ""]));
   const edited = {
-    ...editedSentences(bundle.overrides, changedTexts, context),
+    ...editedSentences(bundle.overrides, changedTexts, context, {}, previous),
     ...settings.edited,
   };
   const fresh: Claim[] = [];
@@ -1014,8 +1037,9 @@ export function refreshClaims(
     });
     const used = new Set<number>();
     const model: Claim[] = [];
-    for (const claim of previous) {
-      if (claim.file !== file || claim.by !== "model") continue;
+    for (const recorded of previous) {
+      const claim = recorded.file === file ? modelVerdict(recorded) : undefined;
+      if (claim === undefined) continue;
       const at = sentences.findIndex(
         (sentence, index) => !used.has(index) && sentence.text === claim.text,
       );

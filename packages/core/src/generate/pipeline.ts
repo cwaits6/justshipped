@@ -1062,7 +1062,7 @@ export async function generate(input: GenerateOptions): Promise<GenerateResult> 
     if (accepted.problem !== undefined) options.warn(accepted.problem);
     const people = {
       accepted: acceptedSet(accepted.entries),
-      edited: editedSentences(overrides, checked, claimContext, generated),
+      edited: editedSentences(overrides, checked, claimContext, generated, previous?.claims),
     };
     const sentences = Object.entries(checked).flatMap(([path, text]) =>
       checkSentences(path, text, claimContext, people),

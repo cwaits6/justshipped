@@ -761,7 +761,93 @@ describe("personSentences and editedSentences", () => {
   });
 });
 
+describe("editedSentences and the verdicts recorded before the edit", () => {
+  // The person changed the first bullet only; this run the model words the whole file anew.
+  const kept = "- Weekly review opens quickly, at last.\n- We answer each message within a day.\n";
+  const reworded = "- The weekly review now opens in less time.\n- Replies arrive within a day.\n";
+  const overrides = [{ kind: "text" as const, target: "changelog.md", value: kept }];
+  const recorded = (by: Claim["by"]): Claim => ({
+    file: "changelog.md",
+    start: 33,
+    end: 69,
+    status: by === "person" ? "accepted" : "unsupported",
+    reason: "No change says so.",
+    changeIds: [],
+    text: "We answer each message within a day.",
+    by,
+  });
+
+  it("never takes a sentence the model already gave a verdict for the person's", () => {
+    const texts = { "changelog.md": kept };
+    const own = editedSentences(overrides, texts, pebble, { "changelog.md": reworded }, [
+      recorded("model"),
+      { ...recorded("model"), file: "post.md", text: "Weekly review opens quickly, at last." },
+    ]);
+    expect([...(own["changelog.md"] ?? [])]).toEqual(["weekly review opens quickly, at last"]);
+    const sentences = checkSentences("changelog.md", kept, pebble, { edited: own });
+    expect(sentences.map((sentence) => sentence.decided)).toEqual(["edited", undefined]);
+  });
+
+  it("keeps a sentence the person was already given", () => {
+    const own = editedSentences(
+      overrides,
+      { "changelog.md": kept },
+      pebble,
+      { "changelog.md": reworded },
+      [recorded("person")],
+    );
+    expect(own["changelog.md"]?.size).toBe(2);
+  });
+
+  it("does the same on a save, from the bundle's own claims", () => {
+    const bundle = {
+      app: "Pebble",
+      version: "1.2.0",
+      generatedAt: "2026-12-01T12:00:00.000Z",
+      items: pebble.items,
+      changes: pebble.changes,
+      genericLine: null,
+      securityLine: null,
+      outputs: { changelog: { path: "changelog.md" }, social: [] },
+      overrides: [{ ...overrides[0], generated: reworded }],
+      claims: [recorded("model")],
+    } as unknown as ReleaseBundle;
+    const claims = refreshClaims(bundle, { "changelog.md": kept }) ?? [];
+    expect(claims.map((claim) => [claim.text, claim.status, claim.by])).toEqual([
+      ["Weekly review opens quickly, at last.", "accepted", "person"],
+      ["We answer each message within a day.", "unsupported", "model"],
+    ]);
+  });
+});
+
 describe("carriedVerdicts", () => {
+  it("keeps the model's agreement with a sentence the rules back, so it is not asked again", () => {
+    const backed = "The weekly review opens faster now, and it remembers your place.";
+    const [sentence] = checkSentences("post.md", backed, pebble);
+    if (sentence === undefined) throw new Error("no sentence");
+    expect(sentence.rule?.status).toBe("supported");
+    const agreed: Claim = {
+      file: "post.md",
+      start: sentence.start,
+      end: sentence.end,
+      status: "supported",
+      reason: "",
+      changeIds: [],
+      text: sentence.text,
+      by: "model",
+      basis: sentence.basis,
+    };
+    const first = settleClaims([sentence], [agreed], { context: pebble });
+    expect(first).toMatchObject([{ status: "supported", by: "rule", basis: sentence.basis }]);
+    const carried = carriedVerdicts({ claims: first }, [sentence], "standard");
+    expect(carried).toMatchObject([{ status: "supported", by: "model", text: backed }]);
+    // Settled on the carried verdict alone, the second run records what the first did.
+    expect(settleClaims([sentence], carried, { context: pebble })).toEqual(first);
+    // The rules' verdict alone holds no answer of the model's.
+    const alone = settleClaims([sentence], [], { context: pebble });
+    expect(carriedVerdicts({ claims: alone }, [sentence], "standard")).toEqual([]);
+  });
+
   const text = "Paused habits keep their full history. Habits feel calmer.";
   const sentences = checkSentences("post.md", text, pebble);
   const earlier: Claim[] = sentences.map((sentence, index) => ({
@@ -853,7 +939,7 @@ describe("refreshClaims with a person's decisions", () => {
   };
 
   it("does not flag the sentence the person wrote in the saved file", () => {
-    const claims = refreshClaims({ ...bundle, claims: [modelFlag] }, { "post.md": edited });
+    const claims = refreshClaims(bundle, { "post.md": edited });
     expect(claims?.map((claim) => [claim.text, claim.status, claim.by, claim.reason])).toEqual([
       [
         "Paused habits keep their full history.",

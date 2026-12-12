@@ -328,7 +328,7 @@ export const Claim = z.object({
   /** The deterministic rules, the model's check (stage `claims`), or a person. */
   by: z.enum(["rule", "model", "person"]),
   /**
-   * For a model's verdict: a short hash of what the sentence was checked against (the changes
+   * For a verdict the model gave or agreed with: a short hash of what the sentence was checked against (the changes
    * of its items and the config's known facts). The verdict is kept on the next run while the
    * sentence and this are unchanged, so the flagged count is stable from run to run.
    */

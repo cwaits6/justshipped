@@ -217,6 +217,29 @@ describe("readinessFindings", () => {
     expect(findings(flagged, { files, accepted: ["twice as fast"] })).toEqual([]);
   });
 
+  it("does not count flags an earlier run recorded once the check is off", () => {
+    const flagged = bundleWith({
+      claims: [
+        {
+          file: "changelog.md",
+          start: 0,
+          end: 22,
+          status: "unsupported",
+          reason: "No change says so.",
+          changeIds: [],
+          text: "We read every comment.",
+          by: "model",
+        },
+      ],
+    });
+    const files = { "changelog.md": "We read every comment." };
+    expect(findings(flagged, { files }).map((f) => f.id)).toEqual(["unchecked-claims"]);
+    expect(findings(flagged, { files, config: config({ claims: { level: "off" } }) })).toEqual([]);
+    for (const level of ["standard", "strict"]) {
+      expect(findings(flagged, { files, config: config({ claims: { level } }) })).toHaveLength(1);
+    }
+  });
+
   it("measures every language's posts and store text, trimmed, in characters", () => {
     const bundle = bundleWith({
       languages: ["en", "fr"],

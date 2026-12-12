@@ -267,7 +267,8 @@ export function readinessFindings(input: ReadinessInput): Finding[] {
   const piece = (file: string) =>
     pieces.find((candidate) => candidate.files.includes(file))?.id ?? "<piece>";
   const flagged = new Map<string, number>();
-  for (const claim of bundle.claims ?? []) {
+  // With the check off, flags an earlier run recorded are not to check either.
+  for (const claim of config.claims.level === "off" ? [] : (bundle.claims ?? [])) {
     if (claim.status !== "unsupported" || isInternalPath(claim.file)) continue;
     if (input.accepted?.has(normalizeSentence(claim.text))) continue;
     const text = files[claim.file];

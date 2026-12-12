@@ -1612,12 +1612,16 @@ outputs:
   const POST = post("1.1.0");
 
   /** A model that writes `POST` and, in the claim check, flags what `flags` says. */
-  function checker(flags: (sentence: string) => boolean, reason = "No change says so.") {
+  function checker(
+    flags: (sentence: string) => boolean,
+    reason = "No change says so.",
+    write: (version: string) => string = post,
+  ) {
     const asked: string[][] = [];
     const prompts: string[] = [];
     const model = fakeModel((req) => {
       if (req.prompt.startsWith("Output: post")) {
-        return { text: post(block<{ version: string }>(req.prompt, "release").version) };
+        return { text: write(block<{ version: string }>(req.prompt, "release").version) };
       }
       if (!req.prompt.startsWith("Check each sentence")) return respond(req);
       prompts.push(req.prompt);
@@ -1800,6 +1804,54 @@ outputs:
     });
     // The model's own sentences in the same file keep their flags.
     expect(await flaggedIn(dir, "post.md")).toEqual(["We read every comment.", ...INVENTED]);
+  });
+
+  it("keeps the model's earlier sentences flagged in an edited file when the model words it differently", async () => {
+    const dir = await repo();
+    expect((await generate(dir, [], checker(invented).env)).code).toBe(0);
+    const OWN = "Archived habits keep every note you wrote.";
+    await writeFile(
+      join(dir, "releases", "1.1.0", "post.md"),
+      POST.replace("Reminders feel calmer.", OWN),
+    );
+    // This run the model writes other words, so none of the kept file's sentences are in them.
+    const other = () => "Pebble has a new version.\n\nHabits are easier to keep up.\n";
+    for (const run of [1, 2]) {
+      const { env, asked } = checker(() => false, undefined, other);
+      expect((await generate(dir, [], env)).code, `run ${run}`).toBe(0);
+      expect(asked).toEqual([]);
+      expect(await bundleFile(dir, "1.1.0", "post.md")).toContain(OWN);
+      expect(await flaggedIn(dir, "post.md")).toEqual(["We read every comment.", ...INVENTED]);
+      const accepted = (await claimsOf(dir)).filter((claim) => claim.status === "accepted");
+      const own = accepted.map((claim) => claim.text);
+      expect(own).toContain(OWN);
+      // Only sentences that had no verdict to lose (a greeting, a question) can read as theirs.
+      expect(own).not.toEqual(expect.arrayContaining([INVENTED[0]]));
+      expect(own).not.toContain("We read every comment.");
+      expect(own).not.toContain("Reminders feel calmer.");
+    }
+  });
+
+  it("keeps the verdict on a sentence the rules back, without asking again", async () => {
+    const dir = await repo();
+    // "never" is a claim word, backed by the change "stop duplicate reminder notifications".
+    const BACKED = "Reminders never arrive twice now.";
+    const write = (version: string) => `${post(version)}\n${BACKED}\n`;
+    const first = checker(invented, undefined, write);
+    expect((await generate(dir, [], first.env)).code).toBe(0);
+    expect(first.asked.flat()).toContain(BACKED);
+    const before = await claimsOf(dir);
+    expect(before.find((claim) => claim.text === BACKED)).toMatchObject({
+      status: "supported",
+      by: "rule",
+      basis: expect.stringMatching(/^[0-9a-f]{16}$/),
+    });
+
+    // This time the model would flag it, were it asked.
+    const second = checker(() => true, undefined, write);
+    expect((await generate(dir, [], second.env)).code).toBe(0);
+    expect(second.asked).toEqual([]);
+    expect(await claimsOf(dir)).toEqual(before);
   });
 
   it("off: no sentence is checked and the model is not asked", async () => {
