@@ -1,8 +1,8 @@
 {
   "template": "feature-card",
   "fields": {
-    "title": "Find your scheduler channels in one step",
-    "summary": "The new channels command lists what your key can see in Buffer, Mixpost, Postiz, Publer and Typefully.",
+    "title": "List your scheduler channels in one command",
+    "summary": "Run justshipped channels to see names, networks and ids, then paste the YAML.",
     "version": "0.4.0",
     "app": "Just Shipped",
     "variant": "poster",
@@ -16,8 +16,8 @@
     {
       "template": "feature-card",
       "fields": {
-        "title": "Find your scheduler channels in one step",
-        "summary": "The new channels command lists what your key can see in Buffer, Mixpost, Postiz, Publer and Typefully.",
+        "title": "List your scheduler channels in one command",
+        "summary": "Run justshipped channels to see names, networks and ids, then paste the YAML.",
         "version": "0.4.0",
         "app": "Just Shipped",
         "variant": "poster",
@@ -26,31 +26,31 @@
       "itemId": "item:pr:github:229"
     },
     {
+      "template": "release-summary",
+      "fields": {
+        "title": "Just Shipped 0.4.0",
+        "summary": "Channel listing, smarter doctor checks, cleaner notes and clearer errors.",
+        "version": "0.4.0",
+        "app": "Just Shipped",
+        "item1": "List scheduler channels with the channels command",
+        "item2": "doctor now catches silent CI and target set-up failures",
+        "item3": "Cleaner rules-only notes",
+        "variant": "cards",
+        "emphasis": "quiet"
+      },
+      "itemId": "item:pr:github:229"
+    },
+    {
       "template": "feature-card",
       "fields": {
-        "title": "Doctor now catches silent set-up failures",
-        "summary": "It warns when a release tool uses GitHub's default token while a Just Shipped workflow waits on its events, and names the fix.",
+        "title": "doctor now catches silent set-up failures",
+        "summary": "Get warned when your CI would never run Just Shipped, with clear messages for missing values.",
         "version": "0.4.0",
         "app": "Just Shipped",
         "variant": "panel",
-        "emphasis": "quiet"
-      },
-      "itemId": "item:pr:github:227"
-    },
-    {
-      "template": "release-summary",
-      "fields": {
-        "title": "Clearer error when the version is unknown",
-        "summary": "The error now names your last tag and gives two commands to copy, even if you have no tags yet.",
-        "version": "0.4.0",
-        "app": "Just Shipped",
-        "item1": "Clearer error when the version is unknown",
-        "item2": "New channels command lists scheduler channels",
-        "item3": "doctor catches silent CI and target set-up failures",
-        "variant": "spotlight",
         "emphasis": "bold"
       },
-      "itemId": "item:pr:github:226"
+      "itemId": "item:pr:github:227"
     }
   ]
 }
