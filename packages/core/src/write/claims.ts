@@ -534,13 +534,18 @@ export function sentenceKind(
   const app = normalizeSentence(context.app);
   const version = context.version.toLowerCase().replace(/^v/, "");
   let rest = spoken;
+  // Both patterns below hold the app's name and the version only after escapeRegExp, so they
+  // match that text literally between fixed, one-character lookarounds: nothing in them can
+  // backtrack, whatever the config or the tag says.
   if (app !== "")
     rest = rest.replace(
+      // nosemgrep: javascript.lang.security.audit.detect-non-literal-regexp.detect-non-literal-regexp
       new RegExp(`(?<![\\p{L}\\p{N}])${escapeRegExp(app)}(?![\\p{L}\\p{N}])`, "gu"),
       " ",
     );
   if (version !== "")
     rest = rest.replace(
+      // nosemgrep: javascript.lang.security.audit.detect-non-literal-regexp.detect-non-literal-regexp
       new RegExp(`(?<![\\p{L}\\p{N}.])v?${escapeRegExp(version)}(?![\\p{L}\\p{N}])`, "gu"),
       " ",
     );

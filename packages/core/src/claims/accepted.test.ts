@@ -85,7 +85,7 @@ describe("parseAccepted", () => {
     ["a sentence that is too long", valid([{ text: "a".repeat(601) }]), "not valid"],
     ["a note that is too long", valid([{ text: "a", note: "n".repeat(201) }]), "not valid"],
     ["a sentence of two lines", valid([{ text: "one\ntwo" }]), "one line"],
-    ["a bidi mark", valid([{ text: "safe‮text" }]), "one line"],
+    ["a bidi mark", valid([{ text: "safe\u202Etext" }]), "one line"],
     [
       "too many sentences",
       valid(Array.from({ length: MAX_ACCEPTED_ENTRIES + 1 }, (_, i) => ({ text: `s ${i}` }))),
