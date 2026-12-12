@@ -101,11 +101,11 @@ const NEVER = /^(?:\$\{\{\s*false\s*\}\}|false)$/;
 /**
  * Whether an `if` lets a run started by hand through. One that leaves `workflow_dispatch` out,
  * or asks for events by name and does not name it, skips it; anything else is taken to let it
- * through.
+ * through. So is one that leaves it out beside an `||`, whose other side may let it through.
  */
 function runsByHand(condition: unknown): boolean {
   const value = typeof condition === "string" ? condition : "";
-  if (NOT_BY_HAND.test(value)) return false;
+  if (NOT_BY_HAND.test(value) && !value.includes("||")) return false;
   return !EVENT_IS.test(value) || value.includes("workflow_dispatch");
 }
 

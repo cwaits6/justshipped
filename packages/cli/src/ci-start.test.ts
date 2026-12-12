@@ -258,6 +258,7 @@ ${step}`,
       "",
       "    if: github.event_name == 'release' || github.event_name == 'workflow_dispatch'\n",
       "    if: github.event_name != 'pull_request'\n",
+      "    if: github.event_name != 'workflow_dispatch' || inputs.version != ''\n",
       "    if: github.repository == 'example/pebble'\n",
     ]) {
       expect(shipWorkflows([workflow(job, SHIP)])).toEqual([{ path, dispatch: true }]);

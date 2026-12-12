@@ -111,7 +111,7 @@ Every workflow `justshipped init` writes, and each example it is copied from, al
 
 It is what a team that sets [`review.require_approval`](config.md#review) needs: a ship that left pieces waiting keeps the bundle branch, and after they are approved in the studio and pushed (**Push to release**, with `review.share_on_branch` on so the approvals travel with the branch), a run by hand sends them. It also writes the notes again for a release that was already shipped.
 
-A run by hand queues in the concurrency group of its version and is never cancelled. The tag-push workflow has a group too, named by the version for a run by hand and by the tag for a push. In the tag-push workflow the step that creates the release is skipped for it: the release is already there.
+A run by hand queues in the concurrency group of its version, and once started it is never cancelled; of the runs waiting in a group, GitHub keeps the newest. The tag-push workflow has a group too, named by the tag (`v1.2.0` for a run by hand with the version `1.2.0`), so a run by hand also waits for the push's own run. In the tag-push workflow the step that creates the release is skipped for it: the release is already there.
 
 A workflow written by an earlier `init` does not have the trigger. Add the `workflow_dispatch` block, the `|| inputs.version` in the group and the `|| github.event_name == 'workflow_dispatch'` in the ship job's `if` as shown above, or copy the file for your release tool from [`examples/workflows/`](../examples/workflows/) again. `justshipped doctor` says when approval is required and no workflow that ships can be started by hand.
 

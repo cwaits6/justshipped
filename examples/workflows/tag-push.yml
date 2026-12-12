@@ -22,10 +22,11 @@ on:
 permissions:
   contents: write # the release, its body, and the bundle zip
 
-# One run at a time per version: two runs started by hand for the same version queue, so they
-# never write the release body and the bundle zip at once. No run is cancelled.
+# One run at a time per version, whether a tag push or a run by hand started it (v1.2.0 for the
+# version 1.2.0), so two runs never write the release body and the bundle zip at once. A run
+# that has started is never cancelled; of the runs waiting behind it, GitHub keeps the newest.
 concurrency:
-  group: release-notes-${{ inputs.version || github.ref_name }}
+  group: release-notes-${{ inputs.version && format('v{0}', inputs.version) || github.ref_name }}
   cancel-in-progress: false
 
 jobs:
