@@ -122,6 +122,57 @@ test("ticking a box saves it, and puts it back when it could not be saved", asyn
   expect(box().checked).toBe(true);
 });
 
+test("a save that ends after a later tick does not undo that tick", async () => {
+  const stored = (done: Record<string, string>) => ({
+    enabled: true,
+    checklist: { ...CHECKLIST, done: { ...CHECKLIST.done, ...done } },
+  });
+  let first: (value: ReturnType<typeof stored>) => void = () => {};
+  vi.mocked(api.tickChecklist)
+    .mockReturnValueOnce(new Promise((resolve) => (first = resolve)))
+    .mockResolvedValueOnce(
+      stored({
+        "draft:typefully:x": "2026-03-03T09:00:00.000Z",
+        "held:post": "2026-03-03T09:00:01.000Z",
+      }),
+    );
+  render(<Harness />);
+  const box = (name: string) => screen.getByRole("checkbox", { name }) as HTMLInputElement;
+  const held = "Approve the Blog post, then run publish again";
+  await userEvent.click(box("Typefully draft for x"));
+  await userEvent.click(box(held));
+  // One save at a time: the second waits for the first.
+  expect(api.tickChecklist).toHaveBeenCalledTimes(1);
+  first(stored({ "draft:typefully:x": "2026-03-03T09:00:00.000Z" }));
+  await waitFor(() => expect(api.tickChecklist).toHaveBeenCalledTimes(2));
+  await waitFor(() => expect(screen.getByText(/3 of 5 done/)).toBeTruthy());
+  expect(box("Typefully draft for x").checked).toBe(true);
+  expect(box(held).checked).toBe(true);
+});
+
+test("a tick that could not be saved goes back alone, leaving a later one", async () => {
+  let fail: (error: Error) => void = () => {};
+  vi.mocked(api.tickChecklist)
+    .mockReturnValueOnce(new Promise((_resolve, reject) => (fail = reject)))
+    .mockResolvedValueOnce({
+      enabled: true,
+      checklist: {
+        ...CHECKLIST,
+        done: { ...CHECKLIST.done, "held:post": "2026-03-03T09:00:01.000Z" },
+      },
+    });
+  render(<Harness />);
+  const box = (name: string) => screen.getByRole("checkbox", { name }) as HTMLInputElement;
+  const held = "Approve the Blog post, then run publish again";
+  await userEvent.click(box("Typefully draft for x"));
+  await userEvent.click(box(held));
+  fail(new Error("offline"));
+  await waitFor(() => expect(announce).toHaveBeenCalledWith("Could not save that tick: offline"));
+  await waitFor(() => expect(api.tickChecklist).toHaveBeenCalledTimes(2));
+  expect(box("Typefully draft for x").checked).toBe(false);
+  expect(box(held).checked).toBe(true);
+});
+
 test("copy puts a text piece on the clipboard; a clip has no copy button", async () => {
   const user = userEvent.setup();
   render(<Harness />);
