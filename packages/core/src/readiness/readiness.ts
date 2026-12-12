@@ -294,7 +294,7 @@ export function readinessFindings(input: ReadinessInput): Finding[] {
       where: `${internal ? "That file" : gap.file}: bring it up to date by hand, or write it again${
         gap.missing.length > 0 &&
         gap.file.toLowerCase() === bundle.outputs.changelog.path.toLowerCase()
-          ? " (`justshipped generate --edited-files append` adds the new items to it)"
+          ? " (`justshipped generate --edited-files append` adds the new items to it when it can tell where they go)"
           : ""
       }`,
     });

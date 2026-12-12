@@ -72,7 +72,7 @@ describe("edited-file-missing-items", () => {
         message:
           "changelog.md was edited by a person and does not mention 1 item that is new since the edit: “Export habits to [CSV](https://pebble.example.com) <b>now</b>”.",
         where:
-          "changelog.md: bring it up to date by hand, or write it again (`justshipped generate --edited-files append` adds the new items to it)",
+          "changelog.md: bring it up to date by hand, or write it again (`justshipped generate --edited-files append` adds the new items to it when it can tell where they go)",
       },
       {
         id: "edited-file-missing-items",

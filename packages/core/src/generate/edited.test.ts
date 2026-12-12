@@ -363,6 +363,14 @@ describe("appendMissing", () => {
     expect(appendMissing("## New\n\n<!--\n- Example\n-->\n", [item("2")])).toBeUndefined();
   });
 
+  it("does not take a fence mark inside a comment for a code fence", () => {
+    const commented = "<!--\n```\n-->\n\n## New\n\n- Dark mode\n";
+    expect(appendMissing(commented, [item("2")])).toBe(`${commented}- Export habits to CSV\n`);
+    // Inside a real code fence, a comment mark is only text.
+    const fenced = "```\n<!--\n```\n\n## New\n\n- Dark mode\n";
+    expect(appendMissing(fenced, [item("2")])).toBe(`${fenced}- Export habits to CSV\n`);
+  });
+
   it("does not take a line inside a code fence for an item", () => {
     const fenced = "## New\n\n- Dark mode\n\n```\n- Example\n```\n";
     expect(appendMissing(fenced, [item("2")])).toBe(
@@ -375,10 +383,39 @@ describe("appendMissing", () => {
     expect(appendMissing("## New\n\n```\n- Example\n```\n", [item("2")])).toBeUndefined();
   });
 
+  it("ends an item at its own block, so nothing is added inside a fence that never closes", () => {
+    // The comment is the item's; the fence below it is not, and takes the rest of the file.
+    const open = "## New\n\n- Dark mode\n\n  <!-- note -->\n~~~\ncode\n";
+    expect(appendMissing(open, [item("2")])).toBe(
+      "## New\n\n- Dark mode\n\n  <!-- note -->\n- Export habits to CSV\n~~~\ncode\n",
+    );
+    // Under a wide bullet, a fence indented less than the item's text is outside the item.
+    const wide = "## New\n\n-   Dark mode\n\n  ```\ncode\n";
+    expect(appendMissing(wide, [item("2")])).toBe(
+      "## New\n\n-   Dark mode\n- Export habits to CSV\n\n  ```\ncode\n",
+    );
+    const inWide = "## New\n\n-   Dark mode\n\n    ```\n    code\n    ```\n";
+    expect(appendMissing(inWide, [item("2")])).toBe(`${inWide}- Export habits to CSV\n`);
+    // A fence inside the item that never closes leaves no place below the item.
+    expect(appendMissing("## New\n\n- Dark mode\n\n  ```\n  code\n", [item("2")])).toBeUndefined();
+  });
+
+  it("does not take a line that draws a rule for an item", () => {
+    expect(appendMissing("## New\n\n- Dark mode\n\n- - -\n", [item("2")])).toBe(
+      "## New\n\n- Dark mode\n- Export habits to CSV\n\n- - -\n",
+    );
+    expect(appendMissing("## New\n\n* * *\n", [item("2")])).toBeUndefined();
+  });
+
   it("keeps the file as it is when it cannot tell where new items go", () => {
     // No section of the changelog's own.
     expect(appendMissing("Dark mode is here, and it is lovely.\n", [item("2")])).toBeUndefined();
     expect(appendMissing("## What changed\n\n- Dark mode\n", [item("2")])).toBeUndefined();
+    // Hashes that touch the name are part of it; closing hashes follow a space.
+    expect(appendMissing("## New#\n\n- Dark mode\n", [item("2")])).toBeUndefined();
+    expect(appendMissing("## New ##\n\n- Dark mode\n", [item("2")])).toBe(
+      "## New ##\n\n- Dark mode\n- Export habits to CSV\n",
+    );
     // A heading inside a code fence or the front matter is not a section.
     expect(appendMissing("```\n## New\n```\n", [item("2")])).toBeUndefined();
     // The section is prose, not a list.

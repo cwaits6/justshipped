@@ -302,7 +302,9 @@ export function appendToKept(input: AppendToKeptInput): AppendedToKept | undefin
 }
 
 const KINDS = ItemKind.options;
-const BULLET = /^([-*+])[ \t]+(.*)$/;
+const BULLET = /^([-*+])([ \t]+)(.*)$/;
+/** A line that draws a rule (`---`, `* * *`), which a bullet mark followed by a space can open. */
+const THEMATIC_BREAK = /^ {0,3}([-*_])(?:[ \t]*\1){2,}[ \t]*$/;
 
 interface Section {
   kind: Item["kind"];
@@ -321,59 +323,86 @@ function bare(line: string): string {
   return line.replace(/\r?\n$/, "");
 }
 
+/** The column a line's first character that is not a space or tab sits at (tab stops of 4). */
+function indentOf(line: string, from = 0): number {
+  let column = from;
+  for (const char of line) {
+    if (char === " ") column += 1;
+    else if (char === "\t") column += 4 - (column % 4);
+    else break;
+  }
+  return column;
+}
+
+/** A run of lines that is not Markdown the tool reads: front matter, a code fence, a comment. */
+interface Block {
+  /** False when the text ends before the block does. */
+  closed: boolean;
+}
+
 /**
- * Which lines are Markdown the tool reads: not front matter, not inside a code fence, not in
- * an HTML comment that starts a line (a reader never sees what is in one).
+ * For each line, the block it is in, or `undefined` for Markdown the tool reads: not front
+ * matter, not inside a code fence, not in an HTML comment that starts a line (a reader never
+ * sees what is in one).
  */
-function proseLines(lines: readonly string[]): boolean[] {
-  const prose: boolean[] = [];
-  let fence: { char: string; length: number } | undefined;
-  let comment = false;
-  let frontMatter = bare(lines[0] ?? "").trim() === "---";
+function blockLines(lines: readonly string[]): (Block | undefined)[] {
+  const blocks: (Block | undefined)[] = [];
+  let fence: { char: string; length: number; block: Block } | undefined;
+  let comment: Block | undefined;
+  let frontMatter: Block | undefined =
+    bare(lines[0] ?? "").trim() === "---" ? { closed: false } : undefined;
   for (const [i, raw] of lines.entries()) {
     const line = bare(raw);
-    if (frontMatter) {
-      prose.push(false);
-      if (i > 0 && line.trim() === "---") frontMatter = false;
+    if (frontMatter !== undefined) {
+      blocks.push(frontMatter);
+      if (i > 0 && line.trim() === "---") {
+        frontMatter.closed = true;
+        frontMatter = undefined;
+      }
       continue;
     }
     const mark = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(line);
     if (fence !== undefined) {
-      prose.push(false);
+      blocks.push(fence.block);
       if (
         mark?.[1] !== undefined &&
         mark[1].charAt(0) === fence.char &&
         mark[1].length >= fence.length &&
         mark[2]?.trim() === ""
       ) {
+        fence.block.closed = true;
         fence = undefined;
       }
       continue;
     }
+    // An open comment comes before a new fence: fence marks inside a comment open nothing.
+    const opened = comment === undefined ? /^ {0,3}<!--(.*)$/.exec(line)?.[1] : undefined;
+    if (comment !== undefined || opened !== undefined) {
+      const block: Block = comment ?? { closed: false };
+      blocks.push(block);
+      block.closed = (opened ?? line).includes("-->");
+      comment = block.closed ? undefined : block;
+      continue;
+    }
     if (mark?.[1] !== undefined) {
-      fence = { char: mark[1].charAt(0), length: mark[1].length };
-      prose.push(false);
+      fence = { char: mark[1].charAt(0), length: mark[1].length, block: { closed: false } };
+      blocks.push(fence.block);
       continue;
     }
-    const rest: string | undefined = comment ? line : /^ {0,3}<!--(.*)$/.exec(line)?.[1];
-    if (rest !== undefined) {
-      prose.push(false);
-      comment = !rest.includes("-->");
-      continue;
-    }
-    prose.push(true);
+    blocks.push(undefined);
   }
-  return prose;
+  return blocks;
 }
 
 /** The changelog's own sections (`## New`, `## Improved`, `## Fixed`) found in the text. */
 function findSections(lines: readonly string[]): Section[] {
-  const prose = proseLines(lines);
+  const blocks = blockLines(lines);
   const sections: Section[] = [];
   let open: Section | undefined;
   for (const [i, raw] of lines.entries()) {
-    if (!prose[i]) continue;
-    const heading = /^(#{1,2})[ \t]+(.*?)[ \t]*#*[ \t]*$/.exec(bare(raw));
+    if (blocks[i] !== undefined) continue;
+    // Closing hashes count only after a space: `## New#` is a heading named "New#".
+    const heading = /^(#{1,2})[ \t]+(.*?)(?:[ \t]+#+)?[ \t]*$/.exec(bare(raw));
     if (heading === null) continue;
     if (open !== undefined) open.end = i;
     open = undefined;
@@ -401,30 +430,44 @@ interface ListEnd {
 }
 
 /**
- * Where a section's list ends. `undefined` when the section holds words but no list: the tool
- * cannot tell where an item goes. An empty section's list ends right under its heading.
+ * Where a section's list ends. `undefined` when the section holds words but no list, or its
+ * last item holds a code fence or a comment that never closes: the tool cannot tell where an
+ * item goes. An empty section's list ends right under its heading.
  */
 function listEnd(
   lines: readonly string[],
   section: Section,
   fixed: ReadonlySet<string>,
 ): ListEnd | undefined {
-  const prose = proseLines(lines);
+  const blocks = blockLines(lines);
   const bullets: { index: number; mark: string; text: string }[] = [];
   let last = -1;
+  // The column the text of the item above starts at: what is part of it is indented that far.
+  let content = 0;
   for (let i = section.heading + 1; i < section.end; i++) {
     const line = bare(lines[i] ?? "");
-    if (!prose[i]) {
+    const block = blocks[i];
+    if (block !== undefined) {
       // A code fence or a comment holds no items. Indented under an item, it is part of it.
-      const inItem = last !== -1 && /^(?: {2,}|\t)\S/.test(line) && onlyListBetween(lines, last, i);
-      while (i + 1 < section.end && !prose[i + 1]) i++;
-      if (inItem) last = i;
+      const inItem =
+        last !== -1 &&
+        line.trim() !== "" &&
+        indentOf(line) >= content &&
+        onlyListBetween(lines, last, i);
+      while (i + 1 < section.end && blocks[i + 1] === block) i++;
+      if (!inItem) continue;
+      // One that never closes takes every line after it: nothing can be added below.
+      if (!block.closed) return undefined;
+      last = i;
       continue;
     }
+    if (THEMATIC_BREAK.test(line)) continue;
     const bullet = BULLET.exec(line);
     if (bullet !== null) {
-      bullets.push({ index: i, mark: bullet[1] ?? "-", text: (bullet[2] ?? "").trim() });
+      bullets.push({ index: i, mark: bullet[1] ?? "-", text: (bullet[3] ?? "").trim() });
       last = i;
+      const gap = indentOf(bullet[2] ?? "", 1) - 1;
+      content = gap > 4 ? 2 : 1 + gap;
     } else if (last !== -1 && /^(?: {2,}|\t)\S/.test(line) && onlyListBetween(lines, last, i)) {
       // An indented line is the paragraph of the item above it.
       last = i;
