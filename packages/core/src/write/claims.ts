@@ -425,6 +425,8 @@ function itemMatcher(
   };
 }
 
+const WORD_CHAR = /^[\p{L}\p{N}]$/u;
+
 /** What kind of sentence one is, by fixed patterns: only `claim` states a fact to back. */
 export type SentenceKind =
   | "question"
@@ -448,8 +450,12 @@ export function normalizeSentence(text: string): string {
     .replace(/[‘’]/g, "'")
     .replace(LINE_PREFIX, "")
     .replace(/`|~~/g, "")
-    // A whole run of marks at a word's edge: never part of a run between letters or digits.
-    .replace(/(?<![\p{L}\p{N}*_])[*_]+|[*_]+(?![\p{L}\p{N}*_])/gu, "")
+    // Each whole run of marks, once: kept only between two letters or digits.
+    .replace(/[*_]+/g, (run, at: number, whole: string) =>
+      WORD_CHAR.test(whole.charAt(at - 1)) && WORD_CHAR.test(whole.charAt(at + run.length))
+        ? run
+        : "",
+    )
     .replace(/\s+/g, " ")
     .trim();
   return trimEndChars(plain, ".!?。！？…").trim();

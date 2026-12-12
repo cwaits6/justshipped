@@ -461,7 +461,7 @@ function TextRefine({
                 version={version}
                 pieceId={piece.id}
                 reviews={reviews}
-                dirty={changelog ? changing : dirty || working}
+                dirty={(changelog ? changing : dirty) || working}
                 stale={stale}
                 onReviews={onReviews}
                 announce={announce}

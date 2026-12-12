@@ -629,6 +629,11 @@ describe("normalizeSentence", () => {
     expect(normalizeSentence("Pebble is a small habit tracker.")).toBe(key);
     expect(normalizeSentence("- **Pebble** is a  small habit tracker!")).toBe(key);
     // A mark between letters or digits is the sentence's own, not formatting.
+    // A long run of marks is read once, not once from each of its characters.
+    const run = "*".repeat(200_000);
+    const started = performance.now();
+    expect(normalizeSentence(`Pebble ${run}syncs${run} 2${run}3`)).toBe(`pebble syncs 2${run}3`);
+    expect(performance.now() - started).toBeLessThan(2000);
     for (const sum of ["2*3", "2**3", "2_3"]) {
       expect(normalizeSentence(`Pebble syncs every ${sum} minutes.`)).toBe(
         `pebble syncs every ${sum} minutes`,
