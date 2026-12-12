@@ -1604,6 +1604,193 @@ describe("the engagement-read contract", () => {
   });
 });
 
+/**
+ * Schedulers whose service documents no way to list the channels a key can see. A scheduler
+ * either lists them (`listChannels`, behind `justshipped channels`) or is named here, so a new
+ * one has to decide.
+ */
+const NO_LISTING = new Set<string>();
+
+interface ListingService {
+  /** The entry as someone setting the target up has it: no ids yet. */
+  settings: Record<string, unknown>;
+  /** Every path the listing may read. Anything else fails. */
+  reads: RegExp[];
+  answer: (sent: Sent) => unknown;
+}
+
+/** The only two documents Buffer's listing may send: read queries, the second by organization. */
+const BUFFER_LISTS = [
+  /^query \w+ \{\s*account \{\s*organizations \{\s*id\s+name\s*\}\s*\}\s*\}$/,
+  /^query \w+\(\$input: ChannelsInput!\) \{\s*channels\(input: \$input\) \{\s*id\s+name\s+displayName\s+service\s+isLocked\s+isDisconnected\s*\}\s*\}$/,
+];
+
+/** What each service answers a listing, as its docs show it. */
+const LISTINGS: Record<string, ListingService> = {
+  buffer: {
+    settings: {},
+    reads: [/^\/$/],
+    answer: (sent) =>
+      String(at(sent.body, "query")).includes("organizations")
+        ? { data: { account: { organizations: [{ id: "org1", name: "Pebble" }] } } }
+        : { data: { channels: [{ id: "buffer-x", name: "Pebble", service: "twitter" }] } },
+  },
+  mixpost: {
+    settings: { host: "https://mixpost.pebble.example.com/mixpost" },
+    reads: [/^\/mixpost\/api\/workspaces$/, /^\/mixpost\/api\/[\w-]+\/accounts$/],
+    answer: (sent) =>
+      sent.url.pathname.endsWith("/workspaces")
+        ? { data: [{ uuid: "ws1", name: "Pebble" }] }
+        : { data: [{ id: 1, name: "Pebble", provider: "twitter", authorized: true }] },
+  },
+  postiz: {
+    settings: {},
+    reads: [/^\/public\/v1\/integrations$/],
+    answer: () => [{ id: "int-x", name: "Pebble", identifier: "x", disabled: false }],
+  },
+  publer: {
+    settings: {},
+    reads: [/^\/api\/v1\/workspaces$/, /^\/api\/v1\/accounts$/],
+    answer: (sent) =>
+      sent.url.pathname.endsWith("/workspaces")
+        ? [{ id: "ws1", name: "Pebble" }]
+        : [{ id: "acc-x", name: "Pebble", provider: "twitter" }],
+  },
+  typefully: {
+    settings: {},
+    reads: [/^\/v2\/social-sets$/, /^\/v2\/social-sets\/[\w-]+\/$/],
+    answer: (sent) =>
+      sent.url.pathname === "/v2/social-sets"
+        ? { results: [{ id: 1, username: "pebbleapp", name: "Pebble" }], count: 1, next: null }
+        : {
+            id: 1,
+            username: "pebbleapp",
+            name: "Pebble",
+            platforms: { x: { username: "pebbleapp", name: "Pebble" }, linkedin: null },
+          },
+  },
+};
+
+/**
+ * Every way a listing could write, or reach past the lists it may read: any method but GET
+ * (Buffer's GraphQL read is a POST carrying one of two fixed queries, never a mutation, whose
+ * only variable is an organization id), another origin, a body on a GET, a path that is not one
+ * of the service's lists, or a query key besides paging.
+ */
+function listingViolations(
+  id: string,
+  origin: string,
+  listing: ListingService,
+  requests: readonly Sent[],
+): string[] {
+  const found: string[] = [];
+  for (const sent of requests) {
+    const name = `${sent.method} ${sent.url.pathname}`;
+    if (sent.url.origin !== origin) found.push(`${name}: sent to ${sent.url.origin}`);
+    if (!listing.reads.some((read) => read.test(sent.url.pathname))) {
+      found.push(`${name}: not a list it may read`);
+    }
+    for (const key of sent.url.searchParams.keys()) {
+      if (key !== "limit" && key !== "offset") found.push(`${name}: the query key ${key}`);
+    }
+    if (id === "buffer" && sent.method === "POST") {
+      const query = String(at(sent.body, "query"));
+      if (!BUFFER_LISTS.some((list) => list.test(query))) found.push(`${name}: not a list query`);
+      if (/\bmutation\b/.test(query)) found.push(`${name}: a mutation`);
+      const keys = Object.keys((sent.body as object) ?? {}).filter((key) => key !== "query");
+      const input = at(sent.body, "variables", "input");
+      if (
+        keys.join() !== (input === undefined ? "" : "variables") ||
+        Object.keys((at(sent.body, "variables") as object) ?? {}).join() !==
+          (input === undefined ? "" : "input") ||
+        (input !== undefined && Object.keys(input as object).join() !== "organizationId")
+      ) {
+        found.push(`${name}: more than an organization id`);
+      }
+      continue;
+    }
+    if (sent.method !== "GET") found.push(`${name}: a write`);
+    if (sent.body !== undefined) found.push(`${name}: a body`);
+  }
+  return found;
+}
+
+describe("the channel-listing contract", () => {
+  it("every scheduler either lists its channels or is named as one that cannot", () => {
+    for (const target of schedulers) {
+      const lists = typeof target.listChannels === "function";
+      expect([target.id, lists]).toEqual([target.id, !NO_LISTING.has(target.id)]);
+      if (lists) expect(Object.hasOwn(LISTINGS, target.id)).toBe(true);
+    }
+  });
+
+  describe.each(
+    schedulers
+      .filter((target) => typeof target.listChannels === "function")
+      .map((target) => [target.id, target] as const),
+  )("%s", (id, target) => {
+    const service = SERVICES[id] as Service;
+    const listing = LISTINGS[id] as ListingService;
+
+    it("only reads its lists, with no write", async () => {
+      const { ctx, requests } = record({ ...service, respond: (sent) => listing.answer(sent) });
+      const listed = await target.listChannels?.(ctx, listing.settings);
+      expect(requests.length).toBeGreaterThan(0);
+      expect(listingViolations(id, service.origin, listing, requests)).toEqual([]);
+      expect(listed?.groups.flatMap((group) => group.channels).length).toBeGreaterThan(0);
+      // The key goes out in a header only, never in an address or a body.
+      for (const sent of requests) {
+        expect(`${sent.url.href} ${JSON.stringify(sent.body)}`).not.toContain(KEY);
+      }
+    });
+  });
+
+  it("fails a listing that writes, reaches elsewhere, or reads something else", () => {
+    const sent = (method: string, url: string, body?: unknown): Sent => ({
+      method,
+      url: new URL(url),
+      body,
+    });
+    const publer = LISTINGS.publer as ListingService;
+    const origin = "https://app.publer.com";
+    const check = (request: Sent) => listingViolations("publer", origin, publer, [request]);
+    expect(check(sent("GET", `${origin}/api/v1/accounts`))).toEqual([]);
+    for (const bad of [
+      sent("POST", `${origin}/api/v1/accounts`, {}),
+      sent("DELETE", `${origin}/api/v1/accounts`),
+      sent("GET", `${origin}/api/v1/posts`),
+      sent("POST", `${origin}/api/v1/posts/schedule`, { bulk: { state: "scheduled" } }),
+      sent("GET", `${origin}/api/v1/accounts?state=draft`),
+      sent("GET", "https://pebble.example.com/api/v1/accounts"),
+    ]) {
+      expect(check(bad)).not.toEqual([]);
+    }
+
+    const buffer = LISTINGS.buffer as ListingService;
+    const api = "https://api.buffer.com";
+    const ask = (query: string, variables?: unknown) =>
+      listingViolations("buffer", api, buffer, [
+        sent("POST", api, variables === undefined ? { query } : { query, variables }),
+      ]);
+    const organizations =
+      "query GetOrganizations {\n  account {\n    organizations { id name }\n  }\n}";
+    const list =
+      "query GetChannels($input: ChannelsInput!) {\n  channels(input: $input) { id name displayName service isLocked isDisconnected }\n}";
+    expect(ask(organizations)).toEqual([]);
+    expect(ask(list, { input: { organizationId: "org1" } })).toEqual([]);
+    expect(ask(list, { input: { organizationId: "org1", text: "Pebble 1.2.0" } })).not.toEqual([]);
+    expect(ask("query Posts { posts { id text } }")).not.toEqual([]);
+    expect(
+      ask("mutation M($input: CreatePostInput!) { createPost(input: $input) { id } }", {
+        input: { organizationId: "org1" },
+      }),
+    ).not.toEqual([]);
+    expect(
+      listingViolations("buffer", api, buffer, [sent("POST", "https://pebble.example.com", {})]),
+    ).not.toEqual([]);
+  });
+});
+
 describe("the store-version contract", () => {
   let storeDir: string;
   let env: Record<string, string>;

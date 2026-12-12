@@ -1,0 +1,26 @@
+[
+  {
+    "id": "66f0pebblex",
+    "provider": "twitter",
+    "name": "Pebble",
+    "social_id": "1860000000000000001",
+    "picture": "https://pebble.example.com/logo.png",
+    "type": "profile"
+  },
+  {
+    "id": "66f0pebbleli",
+    "provider": "linkedin",
+    "name": "Pebble",
+    "social_id": "urn:li:organization:1001",
+    "picture": "https://pebble.example.com/logo.png",
+    "type": "page"
+  },
+  {
+    "id": "66f0pebblepin",
+    "provider": "pinterest",
+    "name": "Pebble boards",
+    "social_id": "1002",
+    "picture": "https://pebble.example.com/logo.png",
+    "type": "profile"
+  }
+]
