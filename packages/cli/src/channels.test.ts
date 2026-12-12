@@ -476,6 +476,19 @@ outputs:
       expect(other.code).toBe(2);
       expect(other.stderr).toContain("the target's entry changed in the config file.");
       expect(await configText()).not.toContain("workspace_id");
+
+      // And a setting the group does not carry, such as the address the listing was read from.
+      const mixpost = `  - plugin: mixpost\n    host: ${MIXPOST}\n`;
+      await config(mixpost);
+      const answers = service(SERVICES.mixpost as Answer);
+      const moved = (async (...request: Parameters<typeof globalThis.fetch>) => {
+        await config(mixpost.replace("mixpost.pebble", "other.pebble"));
+        return answers.fetch(...request);
+      }) as typeof globalThis.fetch;
+      const elsewhere = await channels(["mixpost", "--write"], moved);
+      expect(elsewhere.code).toBe(2);
+      expect(elsewhere.stderr).toContain("the target's entry changed in the config file.");
+      expect(await configText()).not.toContain("channels");
     });
 
     it("refuses a JSON config, and says to add the ids by hand", async () => {

@@ -435,14 +435,17 @@ async function writeMapping(input: {
     return "--write cannot find the target's entry as a plain mapping in the config file. Add the ids by hand.";
   }
   // The file is read again here, after the listing. The entry at this place must still be the
-  // one the listing was made for: same id, same key variable, same settings that chose the group.
-  const chose = new Set([
-    ...Object.keys(group.settings),
-    ...[...Object.keys(entry), ...Object.keys(node.toJSON())].filter((key) => key.endsWith("_env")),
-  ]);
+  // one the listing was made for: the plugin read the whole entry (its key variable, a host, the
+  // setting that chose the group), so everything but the mapping being added has to be the same.
+  const listedFor = (value: Record<string, unknown>) =>
+    JSON.stringify(
+      Object.entries(value)
+        .filter(([key]) => key !== "channels")
+        .sort(([a], [b]) => (a < b ? -1 : 1)),
+    );
   const unchanged =
     (node.get("id") ?? node.get("plugin")) === target &&
-    [...chose].every((key) => node.get(key) === entry[key]);
+    listedFor(node.toJSON()) === listedFor(entry);
   if (!unchanged) return "the target's entry changed in the config file. Run the command again.";
   const set: string[] = [];
   const kept: string[] = [];
