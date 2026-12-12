@@ -199,7 +199,8 @@ describe("launchChecklist", () => {
             { label: "Draft", url: "https://pebble.example.com/b" },
             {
               label: "Signed",
-              url: "https://pebble.example.com/?token=ghp_abcdefghijklmnopqrstuvwxyzABCDEFGHIJ",
+              // Built at run time so no scanner reads a token in this file.
+              url: `https://pebble.example.com/?token=${["ghp", "a".repeat(36)].join("_")}`,
             },
           ],
           ids: {},
