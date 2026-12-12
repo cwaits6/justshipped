@@ -360,6 +360,38 @@ describe("githubReleaseTarget", () => {
     await expect(githubReleaseTarget.publish(ctxFor(fetch), { dir }, settings())).rejects.toThrow(
       'No release for tag "v1.4.0" in example/pebble.',
     );
+    // The look that failed is said, so the cause is not hidden behind the plain error.
+    expect(logged).toContain(
+      "Could not look for a draft release: GitHub request failed with HTTP 500 for /repos/example/pebble/releases.",
+    );
+  });
+
+  it("stops on a cancelled run, not on a missing release", async () => {
+    const stop = new AbortController();
+    const fetch = (async (input: string | URL | Request) => {
+      if (String(input).includes("/releases/tags/")) return new Response("{}", { status: 404 });
+      stop.abort();
+      throw new Error("cancelled");
+    }) as typeof globalThis.fetch;
+    await expect(
+      githubReleaseTarget.publish({ ...ctxFor(fetch), signal: stop.signal }, { dir }, settings()),
+    ).rejects.toThrow("cancelled");
+  });
+
+  it("a plan without a token says a draft cannot be seen", async () => {
+    const github = fakeGitHub({ body: null, draft: true });
+    const plan = await githubReleaseTarget.plan(
+      ctxFor(github.fetch, {}),
+      { dir },
+      settings({ create_draft_release: true }),
+    );
+    expect(plan.summary).toBe("Create a draft release example/pebble v1.4.0");
+    expect(logged).toContain(
+      "GITHUB_TOKEN is not set, so a draft release for v1.4.0 cannot be seen: publish may find and update one.",
+    );
+    logged.length = 0;
+    await githubReleaseTarget.plan(ctxFor(github.fetch), { dir }, settings());
+    expect(logged).toEqual([]);
   });
 
   it("writes to a draft release a person made for the tag, and leaves it a draft", async () => {

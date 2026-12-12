@@ -674,6 +674,34 @@ describe.each(["gitea", "forgejo"] as const)("create_draft_release on %s", (forg
     await expect(giteaReleaseTarget.publish(ctxFor(fetch), { dir }, settings())).rejects.toThrow(
       'No release for tag "v1.4.0" in example/pebble.',
     );
+    // The look that failed is said, so the cause is not hidden behind the plain error.
+    expect(logged).toContain(
+      "Could not look for a draft release: Gitea request failed with HTTP 500 for /api/v1/repos/example/pebble/releases.",
+    );
+  });
+
+  it("stops on a cancelled run, not on a missing release", async () => {
+    const stop = new AbortController();
+    const fetch = (async (input: string | URL | Request) => {
+      if (String(input).includes("/releases/tags/")) return new Response("{}", { status: 404 });
+      stop.abort();
+      throw new Error("cancelled");
+    }) as typeof globalThis.fetch;
+    await expect(
+      giteaReleaseTarget.publish({ ...ctxFor(fetch), signal: stop.signal }, { dir }, settings()),
+    ).rejects.toThrow("cancelled");
+  });
+
+  it("a plan without a token says a draft cannot be seen", async () => {
+    const server = fakeForge(forge, { body: null, draft: true });
+    const plan = await giteaReleaseTarget.plan(ctxFor(server.fetch, {}), { dir }, on());
+    expect(plan.summary).toBe("Create a draft release example/pebble v1.4.0");
+    expect(logged).toContain(
+      "GITEA_TOKEN is not set, so a draft release for v1.4.0 cannot be seen: publish may find and update one.",
+    );
+    logged.length = 0;
+    await giteaReleaseTarget.plan(ctxFor(server.fetch), { dir }, on());
+    expect(logged).toEqual([]);
   });
 
   it("refuses to go on when the server answers with a release that is not a draft", async () => {

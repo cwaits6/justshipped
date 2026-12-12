@@ -78,6 +78,12 @@ export const giteaReleaseTarget = defineTargetPlugin({
     const tag = settings.tag ?? `v${bundle.version}`;
     const release = await findRelease(ctx, client, tag, settings);
     if (release === undefined) {
+      if (client.token === undefined) {
+        // A draft is listed only to a token that may write, which `publish` has and this may not.
+        ctx.logger.warn(
+          `${settings.token_env} is not set, so a draft release for ${tag} cannot be seen: publish may find and update one.`,
+        );
+      }
       if (!settings.create_draft_release) throw missingRelease(client, tag);
       const actions = ["create a draft Release (new)", `write the Release body (${settings.mode})`];
       if (settings.attach_zip) actions.push(`upload ${assetName(bundle)} (new)`);
@@ -161,7 +167,15 @@ async function findRelease(
     }
     return findDraftByTag(ctx, client, tag);
   };
-  return settings.create_draft_release ? draft() : draft().catch(() => undefined);
+  if (settings.create_draft_release) return draft();
+  return draft().catch((error: unknown) => {
+    if (ctx.signal.aborted) throw error;
+    // Said, so a refused token or a server error is not read as a tag with no release.
+    ctx.logger.warn(
+      `Could not look for a draft release: ${error instanceof Error ? error.message : "unknown error"}`,
+    );
+    return undefined;
+  });
 }
 
 function clientFor(ctx: Ctx, settings: Settings): GiteaClient {
