@@ -24,7 +24,7 @@ targets:
 | Header | Value |
 | --- | --- |
 | `Content-Type` | `application/json` |
-| `Idempotency-Key` | `justshipped-<app>-<version>`, each part URL-encoded. The same on every delivery of one app and version: drop or replace repeats. |
+| `Idempotency-Key` | `justshipped-<app>-<version>`, each part URL-encoded. The same on every delivery of one app and version. Every run of `publish` or `ship` delivers again, so the receiver **must** drop or replace a delivery whose key it has already handled. |
 | `X-Justshipped-Signature` | `sha256=<hex>`: HMAC-SHA256 of the raw request body, keyed with the secret. Sent only when `secret_env` is set. |
 
 Any `2xx` answer counts as delivered. Anything else fails the target, and so does a redirect: the body is never sent on to a URL that was not configured.

@@ -24,7 +24,13 @@ export {
   type ReleaseEvent,
 } from "./detect";
 export { createGitRunner, GitError, type GitRunner, type GitRunOptions, showFile } from "./git";
-export { type UpsertCommentOptions, type UpsertCommentResult, upsertComment } from "./github";
+export {
+  type FindReleasePullRequestOptions,
+  findReleasePullRequest,
+  type UpsertCommentOptions,
+  type UpsertCommentResult,
+  upsertComment,
+} from "./github";
 export {
   changelogSection,
   type ReadToolNotesOptions,

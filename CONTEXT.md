@@ -40,8 +40,10 @@ The vocabulary used across code, docs, and issues. Use these words; avoid the al
 - **Preview**: generating the bundle before release and showing it on the release PR.
 - **Bundle branch**: `justshipped/<version>`, where the bundle's text files and pictures behind the words live while being refined. Never the release tool's own branch.
 - **Refine**: editing the bundle, on GitHub or in the studio.
-- **Ship**: after the release is published: write the Release body, attach the bundle zip, and create scheduler drafts.
+- **Ship**: after the release is published: write the Release body, attach the bundle zip, and create scheduler drafts. What it makes are **drafts** (or files, or a Release body): the tool's output never calls that "published".
 - **Single-shot mode**: generate and ship in one run, with no preview (tag push or release published).
+- **Launch checklist**: the list of what still needs a person after the targets ran: each draft with its link, each piece to paste by hand, the store submission, the pieces held back and the open warnings. Printed by `publish` and `ship`, kept in the bundle (`launch-checklist.json`, `launch-checklist.md`), ticked in the studio, posted on the release pull request. It only lists; it never posts. Not a "to-do list" or "next steps".
+- **Held back**: a piece not sent because it is not approved under `review.require_approval`. Named once per run. Not "left out" in output a person reads.
 
 ## Parts
 

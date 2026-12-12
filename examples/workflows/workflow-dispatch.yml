@@ -1,7 +1,7 @@
 # Release notes on demand: run it from the Actions tab with the version to write notes for.
 #
 # The release for that version (tag v<version>, or release.tag_pattern) must already be
-# published: Just Shipped fills in its body and attaches the bundle zip, and never creates one.
+# published: Just Shipped fills in its body and attaches the bundle zip, and never publishes one.
 # Run it again after editing the config to replace what it wrote.
 name: Release notes
 

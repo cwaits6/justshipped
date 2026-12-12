@@ -1,6 +1,6 @@
 # Release flow
 
-Just Shipped fits around the release tool you already use. It never creates a tag or a release, and it commits nothing to your default branch.
+Just Shipped fits around the release tool you already use. It never creates a tag, never publishes a release, and commits nothing to your default branch. It creates a release only when you ask for it, and then only as a draft ([`create_draft_release`](targets.md#forge-releases), off by default).
 
 ## The three steps
 
@@ -11,6 +11,12 @@ Just Shipped fits around the release tool you already use. It never creates a ta
 With `review.require_approval: true` (see [`review`](config.md#review)), ship sends approved pieces only. If a target is skipped because its piece is not approved, ship keeps the bundle branch (making it if there was none), records there what it did send, and says which pieces wait. Approve them in the studio, **Push to release**, and run ship again by hand (`workflow_dispatch`): what was already sent is updated, not made again. Ship runs in CI, so it sees the approvals only when `review.share_on_branch` is on: approvals are kept on the computer they were made on by default.
 
 The preview comment opens with [Is it ready?](#is-it-ready): what is still missing from the launch.
+
+**After ship: the launch checklist.** Ship creates drafts; posting them is yours. So `ship` (and `publish`) ends by saying what each target made and listing what still needs a person: each draft with its link, each piece to paste by hand (Slack, Discord, Product Hunt, Hacker News, Reddit, the clips), the store submission, the pieces held back because they are not approved, and the open warnings. The list is kept in the bundle (`launch-checklist.md`), shown with tick boxes in the studio, and posted as a comment on the release's merged pull request. See [The launch checklist](targets.md#the-launch-checklist); [`publish.checklist`](config.md#publish) chooses its sections or turns it off.
+
+**When the tag has no release** (a local `publish`, or a tag pushed with no release made), the Release target says so and names the command that creates one; with `create_draft_release: true` it makes a draft release itself. See [Forge releases](targets.md#forge-releases).
+
+**Exit codes.** `ship` exits 0 when every target ran, also when approvals held pieces back (its output then says "Partly sent" and names them); 7 with `--strict` or [`publish.strict`](config.md#publish) when a piece was held back or a target skipped; 6 when a target failed. See [What a run prints](targets.md#what-a-run-prints).
 
 Both commands read the GitHub event and do nothing, with exit 0, on an event that is not theirs, so one workflow can call them on every event.
 
@@ -49,6 +55,7 @@ Each finding has a fixed id (scripts can match on it), a plain sentence and wher
 | `launch-over-limit` | error | A Product Hunt tagline or description, a Show HN title or a Reddit title or body is over the site's limit. A first comment has no documented limit, so it is not measured. |
 | `docs-may-need-update` | warning | A listed item touches a path in [`release.docs_paths`](config.md#release) and no file under `docs/` changed in the release. |
 | `prerelease-announced` | warning | The release is a pre-release and still has social posts or store text that would be shared. |
+| `pieces-not-approved` | warning | [`review.require_approval`](config.md#review) is on and some pieces are not approved: `publish` and `ship` will hold them back. It says how many of how many, and names them. |
 
 By default `check` only reports and exits 0. With `--strict` it exits 7 when any finding is an error, so CI can stop `ship` until the launch is ready (see [any CI](ci.md#gate-ship-on-the-check)). In CI, run it where the same secrets as `ship` are set, or every target reads as missing its credentials.
 
@@ -97,4 +104,4 @@ For continuous deployment with no tags, each run covers everything since the las
 
 ## Re-runs
 
-Every step can run again safely. The preview comment, the Release body, the zip asset and a pull request are updated in place, and a scheduler updates the drafts it made instead of creating new ones, using the ids recorded in the bundle's `published.json`. Details are in [Targets](targets.md#re-runs).
+Every step can run again safely. The preview comment, the Release body, the zip asset and a pull request are updated in place, and a scheduler updates the drafts it made instead of creating new ones, using the ids recorded in the bundle's `published.json`. A scheduler that fails part-way records the drafts it had made, so the next run creates only what is missing. Details are in [Targets](targets.md#re-runs).

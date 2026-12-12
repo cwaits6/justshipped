@@ -9,6 +9,7 @@ import {
   findBrand,
   type PostNumbers,
   type Reviews,
+  setReview,
   zipUrl,
 } from "../api.js";
 import {
@@ -27,6 +28,7 @@ import { refineHref, reviewHref, routeHref } from "../routes.js";
 import { type Announce, errorMessage } from "../util.js";
 import { CardNumbers, EngagementSummary, postsByChannel, useEngagement } from "./Engagement.js";
 import { LanguagePicker } from "./LanguagePicker.js";
+import { LaunchChecklist, useChecklist } from "./LaunchChecklist.js";
 import { type AppInfo, PiecePreview, shortDate } from "./Previews.js";
 import {
   languagesOf,
@@ -113,6 +115,13 @@ export function KitScreen({
   const numbers = useEngagement(version, announce);
   // A roundup ships nothing of its own to check.
   const findings = useReadiness(version, roundup === undefined, files);
+  // Written again by every share, so it is read again after each one.
+  const [shares, setShares] = useState(0);
+  const [checklist, setChecklist] = useChecklist(
+    version,
+    published && roundup === undefined,
+    shares,
+  );
   const byChannel = postsByChannel(numbers.engagement);
   // Read again after a refresh of the numbers, which also rebuilds the learned file.
   const learned = useLearned(numbers.engagement);
@@ -216,7 +225,10 @@ export function KitScreen({
               title={releaseTitle(release, info)}
               roundup={roundup !== undefined}
               onClose={closeShare}
-              onShared={onShared}
+              onShared={() => {
+                setShares((count) => count + 1);
+                onShared();
+              }}
               onBusy={(busy) => {
                 shareBusy.current = busy;
               }}
@@ -262,6 +274,16 @@ export function KitScreen({
       )}
 
       {findings !== undefined && <ReadinessList findings={findings} />}
+
+      {checklist !== undefined && (
+        <LaunchChecklist
+          version={version}
+          checklist={checklist}
+          files={files}
+          onChange={setChecklist}
+          announce={announce}
+        />
+      )}
 
       {showNumbers && numbers.engagement !== undefined && (
         <EngagementSummary
@@ -435,6 +457,21 @@ function PieceCard({
     }
   }
 
+  // The clips have no refine screen, so their approval is set here on the card.
+  async function approve(state: "approved" | "pending") {
+    try {
+      await setReview(version, piece.id, state);
+      announce(
+        state === "approved"
+          ? `Approved the ${piece.title}.`
+          : `Set the ${piece.title} back to not reviewed.`,
+      );
+      onChanged?.();
+    } catch (error) {
+      announce(`Could not save the approval: ${errorMessage(error)}`);
+    }
+  }
+
   async function copy() {
     try {
       await navigator.clipboard.writeText(text);
@@ -546,6 +583,18 @@ function PieceCard({
           <span className="grow" />
           {comments > 0 && (
             <span className="comment-count">{plural(comments, "comment", "comments")}</span>
+          )}
+          {piece.kind === "video" && review !== undefined && (
+            <button
+              type="button"
+              className="btn sm"
+              aria-pressed={review.state === "approved"}
+              aria-label={`${review.state === "approved" ? "Approved" : "Approve"}: ${piece.title}`}
+              onClick={() => void approve(review.state === "approved" ? "pending" : "approved")}
+            >
+              <CheckIcon />
+              {review.state === "approved" ? "Approved" : "Approve"}
+            </button>
           )}
           {piece.path !== undefined && (
             <a

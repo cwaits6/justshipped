@@ -1128,6 +1128,62 @@
           "type": "boolean"
         }
       }
+    },
+    "publish": {
+      "default": {},
+      "type": "object",
+      "properties": {
+        "strict": {
+          "default": false,
+          "type": "boolean"
+        },
+        "checklist": {
+          "default": {},
+          "type": "object",
+          "properties": {
+            "enabled": {
+              "default": true,
+              "type": "boolean"
+            },
+            "sections": {
+              "default": [
+                "drafts",
+                "copy",
+                "store",
+                "held_back",
+                "warnings"
+              ],
+              "type": "array",
+              "items": {
+                "type": "string",
+                "enum": [
+                  "drafts",
+                  "copy",
+                  "store",
+                  "held_back",
+                  "warnings"
+                ]
+              }
+            },
+            "comment": {
+              "default": true,
+              "type": "boolean"
+            },
+            "copy_command": {
+              "default": "auto",
+              "type": "string",
+              "enum": [
+                "auto",
+                "pbcopy",
+                "xclip",
+                "wl-copy",
+                "clip",
+                "none"
+              ]
+            }
+          }
+        }
+      }
     }
   }
 }

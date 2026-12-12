@@ -1,8 +1,9 @@
 # Release notes in one run, with no preview, when a version tag is pushed.
 #
 # For a repository with no release tool (release.tool is "none", the default when no
-# release-please, Changesets or semantic-release file is found). Just Shipped never creates a
-# release, so the workflow creates it first and Just Shipped then fills in its body.
+# release-please, Changesets or semantic-release file is found). Just Shipped never publishes
+# a release or creates a tag, so the workflow creates the release first and Just Shipped then
+# fills in its body. (The Release target's create_draft_release setting makes a draft instead.)
 name: Release notes
 
 on:

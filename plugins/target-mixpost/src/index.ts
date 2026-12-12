@@ -1,5 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { type Ctx, defineTargetPlugin, type PostMetrics } from "@justshipped/sdk";
+import {
+  type Ctx,
+  defineTargetPlugin,
+  PartlyPublishedError,
+  type PostMetrics,
+} from "@justshipped/sdk";
 import { z } from "zod";
 import { readSocialPosts, type SocialImage } from "./bundle";
 import { listChannels } from "./channels";
@@ -87,41 +92,52 @@ export const mixpostTarget = defineTargetPlugin({
 
     const { posts } = await readSocialPosts(bundle.dir);
     const ids: Record<string, string> = {};
-    for (const post of posts) {
-      const account = settings.channels[post.channel];
-      if (account === undefined) {
-        ctx.logger.info(`Mixpost: no account for channel ${post.channel}, skipped`);
-        continue;
-      }
-      const media: number[] = [];
-      for (const image of post.images) media.push(await upload(send, image));
-      const body = draftBody(Number(account), post.text, media);
+    try {
+      for (const post of posts) {
+        const account = settings.channels[post.channel];
+        if (account === undefined) {
+          ctx.logger.info(`Mixpost: no account for channel ${post.channel}, skipped`);
+          continue;
+        }
+        const media: number[] = [];
+        for (const image of post.images) media.push(await upload(send, image));
+        const body = draftBody(Number(account), post.text, media);
 
-      const existing = settings.existing[post.channel];
-      if (existing !== undefined) {
-        const path = `/posts/${encodeURIComponent(existing)}`;
-        const res = await send("PUT", path, body);
-        if (res.ok) {
-          ids[post.channel] = existing;
-          continue;
-        }
-        if (res.status === 422) {
-          const fields = await invalidFields(res);
-          const status = await statusOf(send, path);
-          if (status === undefined || !NOT_EDITABLE.has(status)) {
-            throw new Error(`Mixpost PUT ${path} failed: 422 (invalid: ${fields})`);
+        const existing = settings.existing[post.channel];
+        if (existing !== undefined) {
+          const path = `/posts/${encodeURIComponent(existing)}`;
+          const res = await send("PUT", path, body);
+          if (res.ok) {
+            ids[post.channel] = existing;
+            continue;
           }
-          ctx.logger.warn(
-            `Mixpost: post ${existing} for ${post.channel} is ${status}, no longer a draft, left as it is`,
-          );
-          ids[post.channel] = existing;
-          continue;
+          if (res.status === 422) {
+            const fields = await invalidFields(res);
+            const status = await statusOf(send, path);
+            if (status === undefined || !NOT_EDITABLE.has(status)) {
+              throw new Error(`Mixpost PUT ${path} failed: 422 (invalid: ${fields})`);
+            }
+            ctx.logger.warn(
+              `Mixpost: post ${existing} for ${post.channel} is ${status}, no longer a draft, left as it is`,
+            );
+            ids[post.channel] = existing;
+            continue;
+          }
+          if (res.status !== 404) throw failure("PUT", path, res);
         }
-        if (res.status !== 404) throw failure("PUT", path, res);
+        const res = await send("POST", "/posts", body);
+        if (!res.ok) throw failure("POST", "/posts", res);
+        ids[post.channel] = PostResponse.parse(await res.json()).uuid;
       }
-      const res = await send("POST", "/posts", body);
-      if (!res.ok) throw failure("POST", "/posts", res);
-      ids[post.channel] = PostResponse.parse(await res.json()).uuid;
+    } catch (error) {
+      // The drafts already made are reported, so the next run updates them rather than
+      // making them again.
+      if (Object.keys(ids).length === 0) throw error;
+      throw new PartlyPublishedError(
+        error instanceof Error ? error.message : String(error),
+        { links: [], ids },
+        { cause: error },
+      );
     }
     return { links: [], ids };
   },

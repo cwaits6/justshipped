@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import type { Ctx } from "@justshipped/sdk";
+import { type Ctx, partlyPublished } from "@justshipped/sdk";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import bufferTarget, { createBufferTarget, POST_STATUS } from "./index";
 
@@ -562,5 +562,54 @@ describe("buffer metrics", () => {
       json({ errors: [{ message: "gone", extensions: { code: "NOT_FOUND" } }] }),
     );
     expect(await target.metrics(ctx, { posts }, target.settings.parse({ channels }))).toEqual([]);
+  });
+});
+
+describe("buffer target, failing part-way", () => {
+  /** Buffer answers 500 from the `nth` create on. */
+  const refusing = (nth: number): Responder => {
+    let creates = 0;
+    return (request, index) =>
+      operation(request) === "createPost" && ++creates >= nth
+        ? new Response("{}", { status: 500 })
+        : succeed(request, index);
+  };
+
+  it("reports the drafts made before the failure, so a re-run creates only what is missing", async () => {
+    await writePebble();
+    const failing = harness(refusing(2));
+    const settings = failing.target.settings.parse({ channels });
+    const error = await failing.target
+      .publish(failing.ctx, { dir }, settings)
+      .catch((thrown) => thrown);
+
+    expect(error).toBeInstanceOf(Error);
+    expect((error as Error).message).toBe(((error as Error).cause as Error).message);
+    expect(partlyPublished(error)).toEqual({
+      links: [{ label: "Buffer draft (x)", url: "https://publish.buffer.com" }],
+      ids: { x: "post-1" },
+    });
+    expect(failing.logs.join("\n")).not.toContain(KEY);
+
+    const { ctx, requests, target } = harness();
+    const result = await target.publish(
+      ctx,
+      { dir },
+      target.settings.parse({ channels, existing: { x: "post-1" } }),
+    );
+    assertDraftOnly(requests);
+    expect(requests.map(operation)).toEqual(["readStatus", "editPost", "createPost"]);
+    expect(result.ids.x).toBe("post-1");
+    expect(Object.keys(result.ids)).toEqual(["x", "linkedin"]);
+  });
+
+  it("fails plainly when nothing was made yet", async () => {
+    await writePebble();
+    const { ctx, target } = harness(refusing(1));
+    const error = await target
+      .publish(ctx, { dir }, target.settings.parse({ channels }))
+      .catch((thrown) => thrown);
+    expect(error).toBeInstanceOf(Error);
+    expect(partlyPublished(error)).toBeUndefined();
   });
 });

@@ -362,16 +362,28 @@ describe("gitlabReleaseTarget", () => {
     });
   });
 
+  it("a tag that is not safe to paste is not put in the command", async () => {
+    const fetch = (async () =>
+      new Response(JSON.stringify({ message: "404 Not Found" }), {
+        status: 404,
+      })) as typeof globalThis.fetch;
+    for (const tag of ["v1.4.0;id", "-v1.4.0", "v$(id)"]) {
+      await expect(
+        gitlabReleaseTarget.publish(ctxFor(fetch), { dir }, settings({ tag })),
+      ).rejects.toThrow(/Create it with: glab release create <tag>$/);
+    }
+  });
+
   it("a missing release is an error and nothing is created or written", async () => {
     const gitlab = fakeGitLab(null);
     await expect(
       gitlabReleaseTarget.publish(ctxFor(gitlab.fetch), { dir }, settings()),
     ).rejects.toThrow(
-      'No release for tag "v1.4.0" in example/pebble. Publish the release first; Just Shipped never creates one.',
+      'No release for tag "v1.4.0" in example/pebble. Create it with: glab release create v1.4.0',
     );
     await expect(
       gitlabReleaseTarget.plan(ctxFor(gitlab.fetch), { dir }, settings()),
-    ).rejects.toThrow(/Publish the release first/);
+    ).rejects.toThrow(/Create it with: glab release create v1\.4\.0$/);
     expect(routes(gitlab.calls)).toEqual([`GET ${RELEASE}`, `GET ${RELEASE}`]);
     expect(gitlab.state.uploads).toEqual([]);
     expectNeverCreatesOrPublishes(gitlab.calls);

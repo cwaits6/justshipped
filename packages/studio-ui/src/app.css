@@ -778,6 +778,55 @@ textarea {
   color: var(--muted);
 }
 
+/* The launch checklist: what still needs a person once the release is shared as drafts. */
+.launch-checklist {
+  margin: var(--s-6) 0 0;
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  padding: var(--s-3) var(--s-4);
+}
+
+.launch-checklist h2 {
+  font-size: var(--fs-md);
+  margin: 0 0 var(--s-2);
+}
+
+.launch-checklist h3 {
+  font-size: var(--fs-sm);
+  margin: var(--s-3) 0 var(--s-2);
+}
+
+.launch-checklist .sub,
+.launch-checklist .where {
+  font-size: var(--fs-sm);
+  color: var(--muted);
+  margin: 0;
+}
+
+.launch-checklist ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: var(--s-2);
+}
+
+.launch-checklist li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-2);
+  align-items: center;
+  font-size: var(--fs-sm);
+  overflow-wrap: anywhere;
+}
+
+.launch-checklist label {
+  display: flex;
+  gap: 7px;
+  align-items: flex-start;
+}
+
 .whats {
   margin: var(--s-6) 0 26px;
   display: flex;

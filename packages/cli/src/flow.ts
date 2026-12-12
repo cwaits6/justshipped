@@ -1,14 +1,24 @@
 // SPDX-License-Identifier: Apache-2.0
-import { relative } from "node:path";
+import { relative, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import {
+  checklistMarkdown,
   DEFAULT_BOT,
   ExitCode,
   type FlowOptions,
+  findReleasePullRequest,
+  LAUNCH_CHECKLIST_MD,
+  LAUNCH_MARKER,
+  type LaunchChecklist,
+  loadConfig,
+  type PublishReport,
   preview,
+  publishReport,
   type ReleaseEvent,
   readEvent,
+  retryingFetch,
   ship,
+  upsertComment,
 } from "@justshipped/core";
 import { DEFAULT_MODELS } from "@justshipped/plugin-model-ai-sdk";
 import pkg from "../package.json" with { type: "json" };
@@ -20,7 +30,16 @@ import {
   messageOf,
   printable,
   rendererOf,
+  shownPath,
 } from "./generate";
+import {
+  checklistLines,
+  reportExitCode,
+  reportHeading,
+  reportJson,
+  summaryLines,
+  targetLines,
+} from "./publish-report";
 import {
   IMAGES,
   MODELS,
@@ -40,6 +59,7 @@ const OPTIONS = {
   "no-ai": { type: "boolean" },
   "allow-rules-fallback": { type: "boolean" },
   bot: { type: "string" },
+  strict: { type: "boolean" },
   json: { type: "boolean" },
   help: { type: "boolean", short: "h" },
 } as const;
@@ -73,13 +93,26 @@ const SHIP_HELP = `Usage: justshipped ship [options]
 For a published release, a release tag push, or a manual run: take the bundle
 from the justshipped/<version> branch (or generate it), write the Release body,
 attach the bundle zip, run every other target in the config, and delete the
-branch. Scheduler targets only ever create drafts. Any other event does nothing
-and exits 0. The release must already exist: none is ever created.
+branch. Scheduler targets only ever create drafts: nothing is posted, scheduled
+or queued. Any other event does nothing and exits 0. The release must already
+exist, unless the Release target sets create_draft_release: true, which makes a
+draft release and nothing more. No tag is ever created.
+
+The output says what each target made, how many pieces went out and what was
+held back, and ends with the launch checklist: what still needs a person. The
+checklist is kept in the bundle and posted on the release's merged pull request
+(publish.checklist in the config).
 
 Options:
 ${SHARED_HELP}
+  --strict             Exit 7 when a piece is held back (not approved yet) or a
+                       target is skipped (also: publish.strict in the config)
   --json               Print one JSON object on stdout
   -h, --help           Show this help
+
+Exit codes: 0 every target ran (pieces not approved yet may have been held back,
+and the output says so); 7 with --strict, something was held back or skipped;
+6 a target failed (what was made before it is recorded for the next run).
 
 Reads the token from GITHUB_TOKEN.
 `;
@@ -167,10 +200,10 @@ async function prepare(
   };
 }
 
-function failed(name: string, error: unknown, warnings: string): CommandResult {
+function failed(name: string, error: unknown, warnings: string, stdout = ""): CommandResult {
   return {
     code: exitCodeOf(error),
-    stdout: "",
+    stdout,
     stderr: `${warnings}justshipped ${name}: ${messageOf(error)}\n`,
   };
 }
@@ -188,6 +221,9 @@ export async function previewCommand(
   const prepared = await prepare("preview", PREVIEW_HELP, args, env);
   if ("code" in prepared) return prepared;
   const { values, flow, warnings, warningList } = prepared;
+  if (values.strict !== undefined) {
+    return failed("preview", new Error('Unknown option "--strict"'), warnings());
+  }
   let result: Awaited<ReturnType<typeof preview>>;
   try {
     result = await preview({ ...flow, bot: values.bot ?? DEFAULT_BOT, targets: TARGETS });
@@ -250,7 +286,20 @@ export async function shipCommand(
   try {
     result = await ship({ ...flow, targets: TARGETS });
   } catch (error) {
-    return failed("ship", error, warnings());
+    // A target failed part-way: what the run did before that is still said, so a failure
+    // never hides the drafts that were made.
+    const partial = publishReport(error);
+    const stdout =
+      partial === undefined
+        ? ""
+        : values.json
+          ? `${JSON.stringify({ ran: true, targets: partial.outcomes, ...reportJson(partial) })}\n`
+          : `${[
+              `${style(env).prompt} ${reportHeading("the release", partial)}`,
+              ...targetLines(partial.outcomes, style(env)),
+              ...summaryLines(partial),
+            ].join("\n")}\n`;
+    return failed("ship", error, warnings(), stdout);
   }
   if (!result.ran) {
     return {
@@ -263,7 +312,26 @@ export async function shipCommand(
   const skipped = result.outcomes.flatMap((outcome) =>
     outcome.skipped === undefined ? [] : [{ id: outcome.id, reason: outcome.skipped }],
   );
+  const report: PublishReport = publishReport(result.outcomes) ?? {
+    outcomes: result.outcomes,
+    summary: { pieces: 0, sent: 0, heldBack: [], complete: skipped.length === 0 },
+  };
+  // The config `ship` just ran with: it loaded, or there would be no result.
+  const config = await loadConfig({
+    cwd: env.cwd,
+    ...(values.config === undefined ? {} : { path: values.config }),
+  }).then(
+    (loaded) => loaded.config,
+    () => undefined,
+  );
+  const settings = config?.publish.checklist;
+  const comment =
+    report.checklist === undefined || settings === undefined || !settings.comment
+      ? undefined
+      : await postLaunchComment(report.checklist, env, flow.warn);
+  const code = reportExitCode(report, values.strict === true || config?.publish.strict === true);
   if (values.json) {
+    // Every key up to `warnings` is as it always was; the rest is added.
     const json = {
       ran: true,
       mode: result.detection.mode,
@@ -275,19 +343,78 @@ export async function shipCommand(
       branchDeleted: result.branchDeleted,
       markerAdvanced: result.markerAdvanced,
       warnings: warningList(),
+      targets: report.outcomes,
+      ...reportJson(report),
+      ...(comment === undefined ? {} : { checklistCommentUrl: comment.url ?? null }),
     };
-    return { code: ExitCode.Ok, stdout: `${JSON.stringify(json)}\n`, stderr: warnings() };
+    return { code, stdout: `${JSON.stringify(json)}\n`, stderr: warnings() };
   }
-  const { prompt, check } = style(env);
+  const marks = style(env);
+  const { prompt, check } = marks;
   const lines = [
     `${prompt} ${printable(result.bundle.app)} ${printable(result.version)}: ${printable(result.detection.reason)}`,
     result.generated
       ? `${check} Generated the bundle: no ${result.branch} branch to take it from`
       : `${check} Took the bundle from ${result.branch}`,
-    ...links.map((link) => `${check} ${printable(link.label)}: ${printable(link.url)}`),
-    ...skipped.map(({ id, reason }) => `Skipped ${printable(id)}: ${printable(reason)}`),
+    reportHeading(`${printable(result.bundle.app)} ${printable(result.version)}`, report),
+    ...targetLines(report.outcomes, marks),
+    ...summaryLines(report),
     result.branchDeleted ? `${check} Deleted ${result.branch}` : undefined,
     result.markerAdvanced ? `${check} Moved the "since last run" marker` : undefined,
+    ...(report.checklist === undefined
+      ? []
+      : [
+          ...checklistLines(report.checklist, {
+            copyCommand: settings?.copy_command ?? "none",
+            shown: (file) => shownPath(env.cwd, resolve(result.dir, file)),
+          }),
+          "",
+          `${check} ${shownPath(env.cwd, resolve(result.dir, LAUNCH_CHECKLIST_MD))}`,
+        ]),
+    comment === undefined
+      ? undefined
+      : `${check} ${comment.created ? "Posted" : "Updated"} the launch checklist on pull request #${comment.issue}${comment.url ? `: ${printable(comment.url)}` : ""}`,
   ].filter((line) => line !== undefined);
-  return { code: ExitCode.Ok, stdout: `${lines.join("\n")}\n`, stderr: warnings() };
+  return { code, stdout: `${lines.join("\n")}\n`, stderr: warnings() };
+}
+
+/**
+ * Posts the checklist on the merged pull request the released commit came from, replacing the
+ * comment an earlier run left. A release has no comments of its own, so with no such pull
+ * request nothing is posted. Never a reason for the ship to fail: a problem is a warning.
+ */
+async function postLaunchComment(
+  checklist: LaunchChecklist,
+  env: GenerateEnv,
+  warn: (message: string) => void,
+): Promise<{ issue: number; url: string | undefined; created: boolean } | undefined> {
+  const token = env.getEnv("GITHUB_TOKEN");
+  const repo = env.getEnv("GITHUB_REPOSITORY");
+  const sha = env.getEnv("GITHUB_SHA");
+  if (!token || !repo || !sha) return undefined;
+  const apiUrl = env.getEnv("GITHUB_API_URL");
+  const shared = {
+    fetch: retryingFetch(env.fetch),
+    repo,
+    token,
+    ...(apiUrl ? { apiUrl } : {}),
+  };
+  try {
+    const issue = await findReleasePullRequest({ ...shared, sha });
+    if (issue === undefined) return undefined;
+    const posted = await upsertComment({
+      ...shared,
+      issue,
+      marker: LAUNCH_MARKER,
+      // Only the bot's own comment is replaced, so nobody else's can be taken over.
+      author: DEFAULT_BOT,
+      body: checklistMarkdown(checklist, { marker: LAUNCH_MARKER }),
+    });
+    return { issue, url: posted.url, created: posted.created };
+  } catch (error) {
+    warn(
+      `The launch checklist was not posted on the release's pull request: ${messageOf(error)}. It is in the bundle.`,
+    );
+    return undefined;
+  }
 }

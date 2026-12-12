@@ -32,6 +32,7 @@ import {
   saveEdits,
   textFiles,
 } from "./bundles";
+import { ChecklistTickRequest, checklistOf, tickChecklist } from "./checklist";
 import { patchConfig } from "./config";
 import { bundleBranch, createGitRunner, pushBundle } from "./core-internals";
 import { dropDemo } from "./demos";
@@ -395,6 +396,20 @@ export function createStudioApp(options: StudioOptions): Hono {
     return c.json(
       await studio.exclusive(async () =>
         addComment(studio, await releaseReviews(c), c.req.param("piece"), request),
+      ),
+    );
+  });
+
+  // The launch checklist: what still needs a person after sharing, with its ticks.
+  app.get("/api/bundles/:version/checklist", async (c) =>
+    c.json(await checklistOf(studio, await bundleOf(c)), 200, { "cache-control": "no-store" }),
+  );
+
+  app.post("/api/bundles/:version/checklist/:item", async (c) => {
+    const { done } = ChecklistTickRequest.parse(await jsonBody(c));
+    return c.json(
+      await studio.exclusive(async () =>
+        tickChecklist(studio, await bundleOf(c), c.req.param("item"), done),
       ),
     );
   });

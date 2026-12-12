@@ -6,22 +6,41 @@ import {
   createGitRunner,
   ExitCode,
   githubReleaseDefaultsById,
+  LAUNCH_CHECKLIST_MD,
   loadConfig,
   newestBundle,
   PUBLISHED_JSON,
-  publishTargets,
+  type PublishReport,
+  publishReport,
+  publishTargetsDetailed,
   repoOf,
   retryingFetch,
-  type TargetOutcome,
 } from "@justshipped/core";
 import type { Config } from "@justshipped/sdk";
-import { type CommandResult, exitCodeOf, type GenerateEnv, messageOf, printable } from "./generate";
+import {
+  type CommandResult,
+  exitCodeOf,
+  type GenerateEnv,
+  messageOf,
+  printable,
+  shownPath,
+} from "./generate";
+import {
+  checklistLines,
+  reportExitCode,
+  reportHeading,
+  reportJson,
+  summaryLines,
+  targetLines,
+} from "./publish-report";
 import { TARGETS, thirdPartyLoader } from "./registry";
 import { style } from "./style";
 
 const OPTIONS = {
   to: { type: "string" },
   plan: { type: "boolean" },
+  strict: { type: "boolean" },
+  "no-checklist": { type: "boolean" },
   config: { type: "string" },
   json: { type: "boolean" },
   help: { type: "boolean", short: "h" },
@@ -29,7 +48,9 @@ const OPTIONS = {
 
 const HELP = `Usage: justshipped publish [bundle] [options]
 
-Send a bundle to its targets. Scheduler targets only ever create drafts.
+Send a bundle to its targets. Scheduler targets only ever create drafts: nothing
+is posted, scheduled or queued. The output says what each target made, how many
+pieces went out, what was held back, and what still needs a person.
 
 Arguments:
   bundle             The bundle folder (default: the newest under the bundle folder)
@@ -37,12 +58,24 @@ Arguments:
 Options:
   --to <id,...>      Target ids to run (default: every target in the config)
   --plan             Say what would be done, and send nothing
+  --strict           Exit 7 when a piece is held back (not approved yet) or a
+                     target is skipped (also: publish.strict in the config)
+  --no-checklist     Do not print or write the launch checklist this time
   --config <path>    Config file (default: justshipped.config.yaml if present)
   --json             Print one JSON object on stdout
   -h, --help         Show this help
 
 After a publish, ${PUBLISHED_JSON} in the bundle records each target's links and ids.
 A later run hands those ids back to the target, so it updates what it made.
+${LAUNCH_CHECKLIST_MD} beside it lists what still needs a person (publish.checklist).
+
+Exit codes:
+  0  Every target asked for ran. Pieces not approved yet may have been held
+     back: the first line then says "Partly sent" and names them
+  7  With --strict: a piece was held back or a target was skipped
+  6  A target failed. What it and the targets before it made is recorded,
+     so the next run updates those drafts and creates only what is missing
+  2  The config is not valid
 `;
 
 export async function publishCommand(
@@ -67,14 +100,17 @@ export async function publishCommand(
   const warn = (message: string) => {
     stderr += `warning: ${message}\n`;
   };
-  let dir: string;
-  let outcomes: TargetOutcome[];
+  let dir: string | undefined;
+  let report: PublishReport;
+  let config: Config;
+  let copyCommand: Config["publish"]["checklist"]["copy_command"] = "none";
   try {
     const loaded = await loadConfig({
       cwd: env.cwd,
       ...(values.config === undefined ? {} : { path: values.config }),
     });
-    const { config } = loaded;
+    config = loaded.config;
+    copyCommand = config.publish.checklist.copy_command;
     const configFile = loaded.file ?? "config";
     const given = positionals[0];
     const found =
@@ -95,7 +131,7 @@ export async function publishCommand(
     if (ids.length === 0 && config.targets.length === 0) {
       throw new ConfigError(configFile, ["targets: no target is configured, and --to names none"]);
     }
-    outcomes = await publishTargets({
+    report = await publishTargetsDetailed({
       dir,
       config,
       configFile,
@@ -112,35 +148,88 @@ export async function publishCommand(
       defaults: await targetDefaults(config, env),
       now: env.now,
       loadPlugin: thirdPartyLoader(env.cwd),
+      ...(values["no-checklist"] ? { checklist: false } : {}),
     });
   } catch (error) {
     const failedResult = fail(exitCodeOf(error), messageOf(error));
-    return { ...failedResult, stderr: stderr + failedResult.stderr };
+    // A target failed part-way: what the run did before that is still said, on standard
+    // output, so a failure never hides the drafts that were made.
+    const partial = dir === undefined ? undefined : publishReport(error);
+    const stdout =
+      partial === undefined || dir === undefined
+        ? ""
+        : render(partial, dir, env, {
+            json: values.json === true,
+            plan: values.plan === true,
+            copyCommand,
+          });
+    return { ...failedResult, stdout, stderr: stderr + failedResult.stderr };
   }
 
+  const strict = values.strict === true || config.publish.strict;
+  return {
+    code: values.plan ? ExitCode.Ok : reportExitCode(report, strict),
+    stdout: render(report, dir, env, {
+      json: values.json === true,
+      plan: values.plan === true,
+      copyCommand,
+    }),
+    stderr,
+  };
+}
+
+function render(
+  report: PublishReport,
+  dir: string,
+  env: GenerateEnv,
+  options: {
+    json: boolean;
+    plan: boolean;
+    copyCommand: Config["publish"]["checklist"]["copy_command"];
+  },
+): string {
+  const { outcomes } = report;
   const folder = relative(env.cwd, dir) || ".";
-  if (values.json) {
-    const json = { bundle: folder, plan: values.plan === true, targets: outcomes };
-    return { code: ExitCode.Ok, stdout: `${JSON.stringify(json)}\n`, stderr };
+  if (options.json) {
+    // `bundle`, `plan` and `targets` are as they always were; the rest is added.
+    const json = { bundle: folder, plan: options.plan, targets: outcomes, ...reportJson(report) };
+    return `${JSON.stringify(json)}\n`;
   }
-  const { prompt, check } = style(env);
-  const lines = [`${prompt} ${values.plan ? "Plan for" : "Published"} ${folder}`];
-  for (const outcome of outcomes) {
-    if (outcome.plan !== undefined) {
-      lines.push(`${outcome.id}: ${printable(outcome.plan.summary)}`);
-      lines.push(...outcome.plan.actions.map((action) => `  - ${printable(action)}`));
-    } else if (outcome.skipped !== undefined) {
-      lines.push(`Skipped ${outcome.id}: ${printable(outcome.skipped)}`);
-    } else if (outcome.nothing !== undefined) {
-      lines.push(`${outcome.id}: ${printable(outcome.nothing)}`);
+  const marks = style(env);
+  const { prompt, check } = marks;
+  if (options.plan) {
+    const lines = [`${prompt} Plan for ${folder}`];
+    for (const outcome of outcomes) {
+      if (outcome.plan !== undefined) {
+        lines.push(`${outcome.id}: ${printable(outcome.plan.summary)}`);
+        lines.push(...outcome.plan.actions.map((action) => `  - ${printable(action)}`));
+      } else if (outcome.failed !== undefined) {
+        lines.push(`${outcome.id}: failed: ${printable(outcome.failed)}`);
+      }
+      if (outcome.leftOut !== undefined) lines.push(`  ${printable(outcome.leftOut)}`);
     }
-    if (outcome.leftOut !== undefined) lines.push(`  ${printable(outcome.leftOut)}`);
-    for (const link of outcome.links ?? []) {
-      lines.push(`${check} ${outcome.id}: ${printable(link.label)} ${printable(link.url)}`);
-    }
+    return `${lines.join("\n")}\n`;
   }
-  if (!values.plan) lines.push(`${check} ${relative(env.cwd, resolve(dir, PUBLISHED_JSON))}`);
-  return { code: ExitCode.Ok, stdout: `${lines.join("\n")}\n`, stderr };
+  const lines = [
+    `${prompt} ${reportHeading(folder, report)}`,
+    ...targetLines(outcomes, marks),
+    ...summaryLines(report),
+  ];
+  if (report.checklist !== undefined) {
+    lines.push(
+      ...checklistLines(report.checklist, {
+        copyCommand: options.copyCommand,
+        shown: (file) => shownPath(env.cwd, resolve(dir, file)),
+      }),
+      "",
+      `${check} ${relative(env.cwd, resolve(dir, LAUNCH_CHECKLIST_MD))}`,
+    );
+  }
+  // Written after each target that made something: not there when none did.
+  if (outcomes.some((outcome) => outcome.links !== undefined || outcome.ids !== undefined)) {
+    lines.push(`${check} ${relative(env.cwd, resolve(dir, PUBLISHED_JSON))}`);
+  }
+  return `${lines.join("\n")}\n`;
 }
 
 /**

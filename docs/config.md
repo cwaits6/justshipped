@@ -501,5 +501,29 @@ Comments and approvals for each piece, made in the studio and kept in the bundle
 | `review.share_on_branch` | boolean | `false` | |
 <!-- generated:review:end -->
 
-- `require_approval: true` makes `justshipped publish` and `justshipped ship` send approved pieces only. A target whose piece is not approved is skipped, and the run says which pieces it waits for; `publish --plan` shows the same. A scheduler sends the approved posts on the channels it maps, leaves out the rest, and is skipped when none of its own channels has an approved post. A folder, zip, webhook, `exec` or third-party target is sent the bundle without the pieces not approved, and waits while the changelog is not approved; the run names the pieces it left out. Which pieces a target sends is known only for the built-in targets, so an `exec` target or plugin of your own is treated this way whatever id it has, even one like `devto` or `buffer`. A roundup's copy leaves out the same pieces from its `roundup.json`, edits included. [Docs updates](outputs.md#docs-updates) are not a piece of their own: the target `outputs.docs.target` names waits on the changelog's approval like any `pull-request` target, and the pull request it opens is a draft for review. Off by default. Approvals are read from the bundle folder the run uses: in CI that is the bundle branch, so there it needs `share_on_branch`. A run that finds no `reviews.json` says so.
+- `require_approval: true` makes `justshipped publish` and `justshipped ship` send approved pieces only. A target whose piece is not approved is skipped, and the run says which pieces it waits for; `publish --plan` shows the same. A scheduler sends the approved posts on the channels it maps, leaves out the rest, and is skipped when none of its own channels has an approved post. A folder, zip, webhook, `exec` or third-party target is sent the bundle without the pieces not approved, and waits while the changelog is not approved; the run names the pieces it left out. Which pieces a target sends is known only for the built-in targets, so an `exec` target or plugin of your own is treated this way whatever id it has, even one like `devto` or `buffer`. A roundup's copy leaves out the same pieces from its `roundup.json`, edits included. [Docs updates](outputs.md#docs-updates) are not a piece of their own: the target `outputs.docs.target` names waits on the changelog's approval like any `pull-request` target, and the pull request it opens is a draft for review. Off by default. Approvals are read from the bundle folder the run uses: in CI that is the bundle branch, so there it needs `share_on_branch`. A run that finds no `reviews.json` says so. The clips ("Short videos") are a piece too: they are held back, with their frames, until approved in the studio's kit. The run names the held-back pieces once and says "Sent N of M pieces"; `justshipped check` warns about them beforehand (`pieces-not-approved`), and `--strict` on `publish` or `ship` exits 7 when anything was held back.
 - `share_on_branch: true` puts `reviews.json` on the bundle branch with every push (**Push to release**, `preview`, `ship`), so the team reviews through the release PR and a CI run sees the approvals. The branch may be public: use a private repository for team comments. Off by default: reviews stay on the computer they were made on, and Just Shipped never pushes, stages or commits them (add `reviews.json` to `.gitignore` if the bundle folder is in your repository).
+
+## `publish`
+
+How `justshipped publish` and `justshipped ship` report what they did, and the launch checklist they leave behind. See [The launch checklist](targets.md#the-launch-checklist).
+
+<!-- generated:publish:start -->
+| Key | Type | Default | Allowed |
+| --- | --- | --- | --- |
+| `publish` | object | | |
+| `publish.strict` | boolean | `false` | |
+| `publish.checklist` | object | | |
+| `publish.checklist.enabled` | boolean | `true` | |
+| `publish.checklist.sections` | list of string | `["drafts","copy","store","held_back","warnings"]` | `drafts`, `copy`, `store`, `held_back`, `warnings` |
+| `publish.checklist.comment` | boolean | `true` | |
+| `publish.checklist.copy_command` | string | `"auto"` | `auto`, `pbcopy`, `xclip`, `wl-copy`, `clip`, `none` |
+<!-- generated:publish:end -->
+
+- `strict: true` makes `publish` and `ship` exit 7 when a piece is held back by `review.require_approval` or a target is skipped, as `--strict` does for one run. Off by default: such a run exits 0, its first line says "Partly sent", and it names what was not sent. A target that fails exits 6 either way.
+- `checklist.enabled: false` turns the launch checklist off: nothing is printed, no `launch-checklist.json` or `launch-checklist.md` is written, and `ship` posts no comment. `--no-checklist` does the same for one run. A checklist an earlier run wrote is left as it is.
+- `checklist.sections` chooses the sections and their order: `drafts` (each draft a target made, with its link and a scheduler's review link where it gives one), `copy` (Slack, Discord, Product Hunt, Hacker News, Reddit and the clips, to paste or upload by hand), `store` (submit the version for review), `held_back` (pieces not approved) and `warnings` (open `justshipped check` findings). A section left out is not printed, stored or posted.
+- `checklist.comment: false` stops `ship` from posting the checklist on the release's merged pull request. It is still printed and stored.
+- `checklist.copy_command` is the command printed beside each piece to paste: `auto` picks `pbcopy` on macOS, `clip` on Windows and `xclip` elsewhere, and `none` prints the file's path only. The command is printed for you to run; Just Shipped never runs it.
+
+Nothing here posts, schedules or queues anything: the checklist lists what a person still does.

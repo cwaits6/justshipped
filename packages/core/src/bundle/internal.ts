@@ -10,7 +10,7 @@ import { copyFile, link, lstat, mkdir, mkdtemp, readdir, rm } from "node:fs/prom
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import type { BundleHandle, ReleaseBundle, ReleaseOutputs, TargetPlugin } from "@justshipped/sdk";
-import { leftOutPaths, releaseWithout } from "../review/gate";
+import { isLeftOut, leftOutPaths, releaseWithout } from "../review/gate";
 import type { ReviewPiece } from "../review/reviews";
 import { readBundle, refuseLinkedFolder, writeBundle } from "./bundle";
 import { comparedPath, shownPath } from "./paths";
@@ -41,8 +41,17 @@ const ENGAGEMENT_JSON = "engagement.json";
  * be written in the bundle folder; one copied there by hand is still never public.
  */
 const LEARNED_JSON = "justshipped.learned.json";
-/** The names `engagement.json` and `published.json` are written through before a rename. */
-const OWN_TEMP_FILE = /^(?:(?:published|engagement)\.json\.|\.roundup\.json\.).*\.tmp$/;
+/**
+ * The launch checklist (`publish.checklist`): what still needs a person, with its tick state.
+ * The run's own record, like `published.json`, never handed to a target or put in a download.
+ */
+const CHECKLIST_FILES: ReadonlySet<string> = new Set([
+  "launch-checklist.json",
+  "launch-checklist.md",
+]);
+/** The names the run's own records are written through before a rename. */
+const OWN_TEMP_FILE =
+  /^(?:(?:published|engagement)\.json\.|launch-checklist\.(?:json|md)\.|\.roundup\.json\.).*\.tmp$/;
 /** The names `writeBundle` gives its `release.json` temp files. */
 const TEMP_FILE = /^\.release\.json\..*\.tmp$/;
 /** The team's comments and approvals: for the team and the bundle branch, never a target. */
@@ -195,7 +204,7 @@ async function withPublicFiles<T>(
 ): Promise<T> {
   const leftOut = options.leftOut ?? new Set<string>();
   const files = (await bundleFiles(resolve(dir), options.keepInternal === true)).filter(
-    (rel) => !leftOut.has(rel.toLowerCase()),
+    (rel) => !isLeftOut(leftOut, rel.toLowerCase()),
   );
   const staged = await mkdtemp(join(tmpdir(), "justshipped-public-"));
   try {
@@ -293,6 +302,7 @@ async function bundleFiles(root: string, keepInternal: boolean, prefix = ""): Pr
         entry.name === ENGAGEMENT_JSON ||
         entry.name === LEARNED_JSON ||
         entry.name === REVIEWS_JSON ||
+        CHECKLIST_FILES.has(entry.name) ||
         OWN_TEMP_FILE.test(entry.name) ||
         REVIEWS_TEMP.test(entry.name);
       if (prefix === "" && (own || TEMP_FILE.test(entry.name))) continue;
