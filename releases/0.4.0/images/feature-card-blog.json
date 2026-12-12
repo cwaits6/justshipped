@@ -1,8 +1,8 @@
 {
   "template": "feature-card",
   "fields": {
-    "title": "List your scheduler channels from the CLI",
-    "summary": "The new channels command finds your accounts and prints the YAML to paste.",
+    "title": "List your scheduler channels with one command",
+    "summary": "The new channels command shows names, networks and ids for Buffer, Mixpost, Postiz, Publer and Typefully.",
     "version": "0.4.0",
     "app": "Just Shipped",
     "variant": "poster",
@@ -16,8 +16,8 @@
     {
       "template": "feature-card",
       "fields": {
-        "title": "List your scheduler channels from the CLI",
-        "summary": "The new channels command finds your accounts and prints the YAML to paste.",
+        "title": "List your scheduler channels with one command",
+        "summary": "The new channels command shows names, networks and ids for Buffer, Mixpost, Postiz, Publer and Typefully.",
         "version": "0.4.0",
         "app": "Just Shipped",
         "variant": "poster",
@@ -29,26 +29,26 @@
       "template": "release-summary",
       "fields": {
         "title": "Just Shipped 0.4.0",
-        "summary": "Scheduler channels from the CLI, safer model runs, and a sharper doctor.",
+        "summary": "A new channels command, clearer failures and smarter doctor checks.",
         "version": "0.4.0",
         "app": "Just Shipped",
-        "item1": "List scheduler channels from the CLI",
-        "item2": "Runs fail when a configured model produces nothing",
-        "item3": "Cleaner rules-only notes",
-        "variant": "list",
+        "item1": "Fail the run when a configured model produces nothing",
+        "item2": "List scheduler channels with the new channels command",
+        "item3": "Catch approvals that can't reach CI and model CLIs that aren't ready",
+        "variant": "cards",
         "emphasis": "quiet"
       },
-      "itemId": "item:pr:github:229"
+      "itemId": "item:pr:github:228"
     },
     {
       "template": "feature-card",
       "fields": {
         "title": "Runs now stop when a model produces nothing",
-        "summary": "Exit code 5, nothing written. Opt in to rules fallback when you want it.",
+        "summary": "Your bundle stays as it was, and the cause is shown with secrets removed.",
         "version": "0.4.0",
         "app": "Just Shipped",
-        "variant": "panel",
-        "emphasis": "bold"
+        "variant": "minimal",
+        "emphasis": "quiet"
       },
       "itemId": "item:pr:github:228"
     }

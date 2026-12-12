@@ -8,9 +8,9 @@
   ],
   "range": {
     "from": "0.3.0",
-    "to": "2fbaf7db562f3f3e344f99a1b0467521daeca674"
+    "to": "29a898c395c03abeec1bb881c207dbce8a8a30d9"
   },
-  "generatedAt": "2026-12-12T03:49:57.601Z",
+  "generatedAt": "2026-12-12T13:23:08.885Z",
   "generator": {
     "name": "justshipped",
     "version": "0.4.0"
@@ -20,13 +20,13 @@
     "classify": "claude-haiku-5-5",
     "write": "claude-sonnet-5-5",
     "tokens": {
-      "input": 57408,
-      "output": 9921
+      "input": 66973,
+      "output": 14326
     }
   },
   "changes": [
     {
-      "id": "commit:f218ca1e89a73d19a0c5912b43f4f8ff53d472b2",
+      "id": "commit:9e140f695e8e636295d0fcf18d340eb280f15fd4",
       "source": "git",
       "title": "chore: release 0.4.0",
       "labels": [],
@@ -129,6 +129,73 @@
       "folded": false
     },
     {
+      "id": "pr:github:234",
+      "source": "github",
+      "title": "fix(cli): flag approvals that cannot reach CI and a model CLI that is not ready",
+      "body": "Fixes JS-26\nFixes JS-60\n\n## What\n\n- `doctor` fails its approvals check, and `check` reports `approvals-not-shared`, when `review.require_approval` is on, a CI workflow that runs ship exists, and `review.share_on_branch` is off. The message names both settings and the fix. Exit codes keep their meaning. The default of `share_on_branch` is unchanged. The check reuses the workflow reader in `packages/cli/src/ci-start.ts`; no second reader was added.\n- Every workflow `init` writes that ships, and the matching examples (`tag-push`, `release-please`, `semantic-release`, `changesets`), gets a `workflow_dispatch` trigger with the input a re-run by hand needs. Concurrency groups still work for a dispatch run. Embedded init assets are regenerated.\n- JS-60: on current main, `generate` with `provider: claude-code` and no `claude` on PATH already exits 5 (from the earlier fix #228), so I added the missing test and left `generate.ts` alone.\n- `doctor` checks that the configured agent CLI model (`plugins/model-agent-cli`) is installed and, where the CLI offers a cheap non-interactive way to tell, signed in. It never runs a prompt, prints nothing the CLI outputs, and is time-boxed. When it cannot tell, it says \"could not check\".\n- Docs: `docs/ci.md`, `docs/action.md`, `docs/release-flow.md`, `docs/studio.md`, `docs/config.md`, and a row in `docs/decisions.md`.\n\n## Why\n\nA team that turns on `require_approval` alone finds that CI sends nothing, because approvals stay on the reviewer's computer unless `share_on_branch` is also on. The recovery (run ship again by hand) was not possible with the generated workflow, which had no `workflow_dispatch` trigger. Separately, a model CLI that is not installed or not signed in was only discovered when a run failed.\n\n## Tested\n\nFixture workflows and a fake CLI on PATH cover each case. There is no network and no real CLI.\n\nLocal `bun run verify` and `bun run test:bun` were reported passing before this push. This PR step did not re-run them. CI will confirm.\n\n## Not met or follow-ups\n\n- Approving through a pull request review or a comment command (`/justshipped approve`) is not part of this change. This is a follow-up.\n- The ticket's `doctor --model` (one tiny model call) is not done. The maintainer's brief says never to run a prompt, so `doctor` uses non-interactive status checks instead.\n- Out of scope: blocking a merge on unapproved pieces, the Site feed's approval, and the wording of a partial send.\n\n## Files outside this run's list\n\n- `packages/core/src/readiness/readiness.ts`: one added finding.\n- `plugins/model-agent-cli`: a new `readiness.ts`, plus small edits to `index.ts` and `codex.ts`.\n- `docs/config.md`, `docs/decisions.md`, `docs/release-flow.md`, `docs/studio.md`: only the lines needed.\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai -->\n\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **New Features**\n  * Workflows now support manually shipping an existing release by entering its version, including reruns after approvals or to replace a previous ship.\n  * The `doctor` command checks Claude Code and Codex CLI readiness and reports approval-sharing issues that could prevent CI shipping.\n  * The `check` command flags CI shipping workflows when approval is required but branch sharing is disabled.\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->",
+      "url": "https://github.com/cwaits6/justshipped/pull/234",
+      "labels": [],
+      "paths": [
+        "docs/action.md",
+        "docs/ci.md",
+        "docs/config.md",
+        "docs/decisions.md",
+        "docs/release-flow.md",
+        "docs/studio.md",
+        "examples/workflows/changesets.yml",
+        "examples/workflows/release-please.yml",
+        "examples/workflows/semantic-release.yml",
+        "examples/workflows/tag-push.yml",
+        "packages/cli/src/__fixtures__/workflows/notes-generate-only.yml",
+        "packages/cli/src/__fixtures__/workflows/notes-ship-dispatch.yml",
+        "packages/cli/src/__fixtures__/workflows/notes-ship-run.yml",
+        "packages/cli/src/check.test.ts",
+        "packages/cli/src/check.ts",
+        "packages/cli/src/ci-start.test.ts",
+        "packages/cli/src/ci-start.ts",
+        "packages/cli/src/doctor.test.ts",
+        "packages/cli/src/doctor.ts",
+        "packages/cli/src/generate.test.ts",
+        "packages/cli/src/init-assets.generated.ts",
+        "packages/cli/src/init-assets.test.ts",
+        "packages/cli/src/mcp.test.ts",
+        "packages/cli/src/workflows.test.ts",
+        "packages/core/src/readiness/readiness.test.ts",
+        "packages/core/src/readiness/readiness.ts",
+        "plugins/model-agent-cli/src/codex.ts",
+        "plugins/model-agent-cli/src/index.ts",
+        "plugins/model-agent-cli/src/readiness.test.ts",
+        "plugins/model-agent-cli/src/readiness.ts"
+      ],
+      "author": "cwaits6",
+      "type": "fix",
+      "scope": "cli",
+      "breaking": false,
+      "linked": [
+        "commit:b119defd1fcbab0a71081b208e0c95c09940d074",
+        "issue:github:228"
+      ],
+      "hints": {
+        "prNumbers": [],
+        "ticketRefs": [
+          "JS-26",
+          "JS-60"
+        ]
+      },
+      "classification": {
+        "audience": "public",
+        "kind": "improved",
+        "importance": 3,
+        "decidedBy": "ai",
+        "reason": "Doctor and check now warn when approvals cannot reach CI, generated workflows can be re-run by hand, and doctor checks that the model CLI is installed and signed in.",
+        "security": false,
+        "embargoed": false,
+        "excluded": false
+      },
+      "itemId": "item:pr:github:234",
+      "folded": false
+    },
+    {
       "id": "pr:github:228",
       "source": "github",
       "title": "fix(core): fail the run when a configured model produces nothing",
@@ -213,7 +280,7 @@
         "kind": "fixed",
         "importance": 4,
         "decidedBy": "ai",
-        "reason": "A run with a configured model that produces no usable text now fails with exit 5 and a redacted cause instead of exiting 0 and overwriting reviewed text.",
+        "reason": "A run with a configured model that produces nothing now fails with exit 5 and a redacted cause instead of exiting 0, with an opt-in rules fallback and configurable model timeouts.",
         "security": false,
         "embargoed": false,
         "excluded": false
@@ -269,7 +336,7 @@
         "kind": "improved",
         "importance": 3,
         "decidedBy": "ai",
-        "reason": "Rules-only notes now drop PR numbers, skip junk commit subjects, and cancel out reverted changes, so the draft is publishable as is.",
+        "reason": "Rules-only notes no longer show PR numbers or junk commit subjects, and a commit and its revert now cancel out in the output.",
         "security": false,
         "embargoed": false,
         "excluded": false
@@ -342,10 +409,10 @@
       },
       "classification": {
         "audience": "public",
-        "kind": "improved",
+        "kind": "fixed",
         "importance": 3,
         "decidedBy": "ai",
-        "reason": "The doctor command now warns about release workflows whose token or event setup silently blocks previews, and it validates targets the same way publish does.",
+        "reason": "Doctor now warns about release workflows whose default token will block previews, preview runs cancel superseded runs without cancelling releases, and doctor reports missing target settings the same w",
         "security": false,
         "embargoed": false,
         "excluded": false
@@ -418,7 +485,7 @@
         "kind": "new",
         "importance": 4,
         "decidedBy": "ai",
-        "reason": "A new channels command lists scheduler channels and accounts for the configured key and prints the YAML to paste, with an optional write mode.",
+        "reason": "A new channels command lists the channels or accounts a scheduler key can see and prints the YAML to paste, with an optional write flag for the config file.",
         "security": false,
         "embargoed": false,
         "excluded": false
@@ -463,12 +530,79 @@
         "kind": "improved",
         "importance": 3,
         "decidedBy": "ai",
-        "reason": "The unknown-version error now names the last tag and prints two ready-to-run commands, so users are no longer stuck.",
+        "reason": "The unknown-version error now names the last tag and prints the exact commands to run, and the docs say a release tag is optional.",
         "security": false,
         "embargoed": false,
         "excluded": false
       },
       "itemId": "item:pr:github:226",
+      "folded": false
+    },
+    {
+      "id": "commit:b119defd1fcbab0a71081b208e0c95c09940d074",
+      "source": "git",
+      "title": "fix(cli): flag approvals that cannot reach CI and a model CLI that is not ready (#234)",
+      "body": "Fixes JS-26\nFixes JS-60\n\n## What\n\n- `doctor` fails its approvals check, and `check` reports\n`approvals-not-shared`, when `review.require_approval` is on, a CI\nworkflow that runs ship exists, and `review.share_on_branch` is off. The\nmessage names both settings and the fix. Exit codes keep their meaning.\nThe default of `share_on_branch` is unchanged. The check reuses the\nworkflow reader in `packages/cli/src/ci-start.ts`; no second reader was\nadded.\n- Every workflow `init` writes that ships, and the matching examples\n(`tag-push`, `release-please`, `semantic-release`, `changesets`), gets a\n`workflow_dispatch` trigger with the input a re-run by hand needs.\nConcurrency groups still work for a dispatch run. Embedded init assets\nare regenerated.\n- JS-60: on current main, `generate` with `provider: claude-code` and no\n`claude` on PATH already exits 5 (from the earlier fix #228), so I added\nthe missing test and left `generate.ts` alone.\n- `doctor` checks that the configured agent CLI model\n(`plugins/model-agent-cli`) is installed and, where the CLI offers a\ncheap non-interactive way to tell, signed in. It never runs a prompt,\nprints nothing the CLI outputs, and is time-boxed. When it cannot tell,\nit says \"could not check\".\n- Docs: `docs/ci.md`, `docs/action.md`, `docs/release-flow.md`,\n`docs/studio.md`, `docs/config.md`, and a row in `docs/decisions.md`.\n\n## Why\n\nA team that turns on `require_approval` alone finds that CI sends\nnothing, because approvals stay on the reviewer's computer unless\n`share_on_branch` is also on. The recovery (run ship again by hand) was\nnot possible with the generated workflow, which had no\n`workflow_dispatch` trigger. Separately, a model CLI that is not\ninstalled or not signed in was only discovered when a run failed.\n\n## Tested\n\nFixture workflows and a fake CLI on PATH cover each case. There is no\nnetwork and no real CLI.\n\nLocal `bun run verify` and `bun run test:bun` were reported passing\nbefore this push. This PR step did not re-run them. CI will confirm.\n\n## Not met or follow-ups\n\n- Approving through a pull request review or a comment command\n(`/justshipped approve`) is not part of this change. This is a\nfollow-up.\n- The ticket's `doctor --model` (one tiny model call) is not done. The\nmaintainer's brief says never to run a prompt, so `doctor` uses\nnon-interactive status checks instead.\n- Out of scope: blocking a merge on unapproved pieces, the Site feed's\napproval, and the wording of a partial send.\n\n## Files outside this run's list\n\n- `packages/core/src/readiness/readiness.ts`: one added finding.\n- `plugins/model-agent-cli`: a new `readiness.ts`, plus small edits to\n`index.ts` and `codex.ts`.\n- `docs/config.md`, `docs/decisions.md`, `docs/release-flow.md`,\n`docs/studio.md`: only the lines needed.\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **New Features**\n* Workflows now support manually shipping an existing release by\nentering its version, including reruns after approvals or to replace a\nprevious ship.\n* The `doctor` command checks Claude Code and Codex CLI readiness and\nreports approval-sharing issues that could prevent CI shipping.\n* The `check` command flags CI shipping workflows when approval is\nrequired but branch sharing is disabled.\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->",
+      "labels": [],
+      "paths": [
+        "docs/action.md",
+        "docs/ci.md",
+        "docs/config.md",
+        "docs/decisions.md",
+        "docs/release-flow.md",
+        "docs/studio.md",
+        "examples/workflows/changesets.yml",
+        "examples/workflows/release-please.yml",
+        "examples/workflows/semantic-release.yml",
+        "examples/workflows/tag-push.yml",
+        "packages/cli/src/__fixtures__/workflows/notes-generate-only.yml",
+        "packages/cli/src/__fixtures__/workflows/notes-ship-dispatch.yml",
+        "packages/cli/src/__fixtures__/workflows/notes-ship-run.yml",
+        "packages/cli/src/check.test.ts",
+        "packages/cli/src/check.ts",
+        "packages/cli/src/ci-start.test.ts",
+        "packages/cli/src/ci-start.ts",
+        "packages/cli/src/doctor.test.ts",
+        "packages/cli/src/doctor.ts",
+        "packages/cli/src/generate.test.ts",
+        "packages/cli/src/init-assets.generated.ts",
+        "packages/cli/src/init-assets.test.ts",
+        "packages/cli/src/mcp.test.ts",
+        "packages/cli/src/workflows.test.ts",
+        "packages/core/src/readiness/readiness.test.ts",
+        "packages/core/src/readiness/readiness.ts",
+        "plugins/model-agent-cli/src/codex.ts",
+        "plugins/model-agent-cli/src/index.ts",
+        "plugins/model-agent-cli/src/readiness.test.ts",
+        "plugins/model-agent-cli/src/readiness.ts"
+      ],
+      "author": "Cody Waits",
+      "type": "fix",
+      "scope": "cli",
+      "breaking": false,
+      "linked": [
+        "pr:github:234"
+      ],
+      "hints": {
+        "prNumbers": [
+          234
+        ],
+        "ticketRefs": [
+          "JS-26",
+          "JS-60"
+        ]
+      },
+      "classification": {
+        "audience": "internal",
+        "kind": "fixed",
+        "importance": 1,
+        "decidedBy": "rule",
+        "rule": "covered-by-pr",
+        "reason": "Covered by its pull request.",
+        "security": false,
+        "embargoed": false,
+        "excluded": true
+      },
       "folded": false
     },
     {
@@ -823,8 +957,8 @@
   "items": [
     {
       "id": "item:pr:github:229",
-      "title": "List scheduler channels from the CLI",
-      "summary": "The new channels command (run as justshipped channels plus your target name) uses the key from the environment variable your target's settings point to. It lists the channels or accounts that key can see and prints the YAML to paste. Add the --write option to put the ids into your YAML config; comments and existing entries stay as they are. It works with Buffer, Mixpost, Postiz, Publer and Typefully, and it only reads.",
+      "title": "List scheduler channels with the new channels command",
+      "summary": "The new channels command takes a configured scheduler target. It lists the channels or accounts your key can see (name, network, id) and prints the YAML to paste. Add the --write option to put the ids into your YAML config. Comments and formatting stay, and nothing is written unless the result is valid. It works with Buffer, Mixpost, Postiz, Publer and Typefully, only reads data, and never prints your key.",
       "kind": "new",
       "importance": 4,
       "audience": "public",
@@ -834,8 +968,8 @@
     },
     {
       "id": "item:pr:github:228",
-      "title": "Runs fail when a configured model produces nothing",
-      "summary": "If a configured model gives no usable text for classify, group, write or rewrite, the run now exits with code 5 and prints the redacted cause, and nothing is written. To fall back to rules, pass --allow-rules-fallback or turn on the rules fallback option in the model settings; pieces written that way are named in the output and recorded in release.json. After the first timeout or failed CLI start, no more model calls are made, and the model timeout setting now reaches the Claude Code and Codex plugins.",
+      "title": "Fail the run when a configured model produces nothing",
+      "summary": "If a configured model gives no usable text for classify, group, write or rewrite, the run now exits with code 5 and prints the redacted cause. Nothing is written, so your bundle stays as it was. To fall back to rules instead, pass --allow-rules-fallback or turn on the rules fallback option in the model settings. After a timeout or failed CLI start, the run makes no more model calls, and the model timeout setting now reaches the Claude Code and Codex plugins.",
       "kind": "fixed",
       "importance": 4,
       "audience": "public",
@@ -844,9 +978,20 @@
       ]
     },
     {
+      "id": "item:pr:github:234",
+      "title": "Catch approvals that can't reach CI and model CLIs that aren't ready",
+      "summary": "The doctor command now fails, and the check command reports approvals-not-shared, when approvals are required, a CI workflow runs ship, and approvals are not shared on the branch. doctor also checks that your agent CLI model is installed and signed in, or says \"could not check\". Workflows written by init now include a manual run trigger so you can re-run by hand.",
+      "kind": "improved",
+      "importance": 3,
+      "audience": "public",
+      "changeIds": [
+        "pr:github:234"
+      ]
+    },
+    {
       "id": "item:pr:github:230",
       "title": "Cleaner rules-only notes",
-      "summary": "Rules-only drafts now drop trailing pull request numbers from item text, fold very short commit subjects that have no type, and cancel out a commit with its revert. The generate command also prints a \"Rules-only draft\" note when no model was used.",
+      "summary": "Rules-only drafts no longer end items with a pull request number. They also fold junk commit subjects: ones with no type and fewer than three words. A commit and its revert now cancel out. The generate command also prints a \"Rules-only draft\" note when no model was used.",
       "kind": "improved",
       "importance": 3,
       "audience": "public",
@@ -855,25 +1000,25 @@
       ]
     },
     {
-      "id": "item:pr:github:227",
-      "title": "doctor catches silent CI and target problems",
-      "summary": "The doctor command now warns when a release tool opens its pull request or release with the default token GitHub gives to workflows, so your Just Shipped preview or ship workflow never starts. It also checks targets the same way publish --plan does, with plain messages, and exits 2 on a bad config. The example workflows cancel in-progress runs only for pull requests, which stops the double preview run.",
-      "kind": "improved",
-      "importance": 3,
-      "audience": "public",
-      "changeIds": [
-        "pr:github:227"
-      ]
-    },
-    {
       "id": "item:pr:github:226",
       "title": "Clearer error when the version is unknown",
-      "summary": "The \"Cannot tell the version\" error now names the last tag and prints two commands to copy: justshipped generate --to <last tag> for the last release and justshipped generate --version <next> for unreleased work. With no tags, it says so and gives a command that works without them. The docs now state that a release tag is not required.",
+      "summary": "The \"Cannot tell the version\" error now names the last tag and prints two commands to copy: justshipped generate --to <last tag> for the last release, and justshipped generate --version <next> for unreleased work. With no tags, it says so and gives a command that works without them. The exit code is unchanged.",
       "kind": "improved",
       "importance": 3,
       "audience": "public",
       "changeIds": [
         "pr:github:226"
+      ]
+    },
+    {
+      "id": "item:pr:github:227",
+      "title": "doctor catches silent CI and target set-up failures",
+      "summary": "The doctor command now warns when release-please, Changesets or semantic-release opens its pull request or release with the default GitHub token, which stops your Just Shipped workflow from running. Generated workflows no longer cancel release runs, and previews run once per update. doctor and publish --plan now check targets the same way, so doctor exits 2 on a bad target config, as publish does.",
+      "kind": "fixed",
+      "importance": 3,
+      "audience": "public",
+      "changeIds": [
+        "pr:github:227"
       ]
     }
   ],
@@ -899,77 +1044,125 @@
     ]
   },
   "fileHashes": {
-    "changelog.md": "ebec8027e4a4bfa8ceaeb20cd6d2f36525634314467447e65b563ade0287f2fc",
-    "post.md": "c1d1e72c46c36a243f109dff1aa7bb8ed95c54c3e647b0a7a6250f6a1c31bba4",
-    "images/feature-card-blog.json": "ad2147341e93e12dc07979c0ec7ef8a3c42207414b0e06c8f2982c783610d722",
-    "images/feature-card-blog.png": "1995db9f6b95860b124ff19df92f417aa58f5fd733e20bfd344880644a8eee5b"
+    "changelog.md": "d727477ecea83fc00214d9a6be29b7069fd1cb5a5869f565ba6ffdae436e7ce2",
+    "post.md": "7474c4962ca47579dd253e04934ec1283db74493893d529fb1f870007322b8cc",
+    "images/feature-card-blog.json": "a0445d3cf9506a3e279fe08cecad202e87639d6c8c2a4b88a7f9723b2df34340",
+    "images/feature-card-blog.png": "09dc266e9ed68e1592fa94073247446c4738c4f612a28178cefa7a13d8117614"
   },
   "overrides": [],
   "claims": [
     {
       "file": "changelog.md",
       "start": 69,
-      "end": 105,
+      "end": 122,
       "status": "supported",
       "reason": "",
       "changeIds": [
         "pr:github:229"
       ],
-      "text": "List scheduler channels from the CLI",
+      "text": "List scheduler channels with the new channels command",
       "by": "model"
     },
     {
       "file": "changelog.md",
-      "start": 109,
-      "end": 261,
+      "start": 126,
+      "end": 187,
       "status": "supported",
       "reason": "",
       "changeIds": [
         "pr:github:229"
       ],
-      "text": "The new channels command (run as justshipped channels plus your target name) uses the key from the environment variable your target's settings point to.",
+      "text": "The new channels command takes a configured scheduler target.",
       "by": "model"
     },
     {
       "file": "changelog.md",
-      "start": 262,
-      "end": 342,
+      "start": 188,
+      "end": 288,
       "status": "supported",
       "reason": "",
       "changeIds": [
         "pr:github:229"
       ],
-      "text": "It lists the channels or accounts that key can see and prints the YAML to paste.",
+      "text": "It lists the channels or accounts your key can see (name, network, id) and prints the YAML to paste.",
       "by": "model"
     },
     {
       "file": "changelog.md",
-      "start": 343,
-      "end": 451,
+      "start": 289,
+      "end": 349,
       "status": "supported",
       "reason": "",
       "changeIds": [
         "pr:github:229"
       ],
-      "text": "Add the --write option to put the ids into your YAML config; comments and existing entries stay as they are.",
+      "text": "Add the --write option to put the ids into your YAML config.",
       "by": "model"
     },
     {
       "file": "changelog.md",
-      "start": 452,
-      "end": 531,
+      "start": 350,
+      "end": 430,
       "status": "supported",
       "reason": "",
       "changeIds": [
         "pr:github:229"
       ],
-      "text": "It works with Buffer, Mixpost, Postiz, Publer and Typefully, and it only reads.",
+      "text": "Comments and formatting stay, and nothing is written unless the result is valid.",
       "by": "model"
     },
     {
       "file": "changelog.md",
-      "start": 548,
-      "end": 572,
+      "start": 431,
+      "end": 535,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:229"
+      ],
+      "text": "It works with Buffer, Mixpost, Postiz, Publer and Typefully, only reads data, and never prints your key.",
+      "by": "rule"
+    },
+    {
+      "file": "changelog.md",
+      "start": 552,
+      "end": 620,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:234"
+      ],
+      "text": "Catch approvals that can't reach CI and model CLIs that aren't ready",
+      "by": "model"
+    },
+    {
+      "file": "changelog.md",
+      "start": 624,
+      "end": 903,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:234"
+      ],
+      "text": "The doctor command now fails, and the check command reports approvals-not-shared, when approvals are required, a CI workflow runs ship, and approvals are not shared on the branch. doctor also checks that your agent CLI model is installed and signed in, or says \"could not check\".",
+      "by": "rule"
+    },
+    {
+      "file": "changelog.md",
+      "start": 904,
+      "end": 989,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:234"
+      ],
+      "text": "Workflows written by init now include a manual run trigger so you can re-run by hand.",
+      "by": "model"
+    },
+    {
+      "file": "changelog.md",
+      "start": 992,
+      "end": 1016,
       "status": "supported",
       "reason": "",
       "changeIds": [
@@ -980,20 +1173,44 @@
     },
     {
       "file": "changelog.md",
-      "start": 576,
-      "end": 740,
+      "start": 1020,
+      "end": 1085,
       "status": "supported",
       "reason": "",
       "changeIds": [
         "pr:github:230"
       ],
-      "text": "Rules-only drafts now drop trailing pull request numbers from item text, fold very short commit subjects that have no type, and cancel out a commit with its revert.",
+      "text": "Rules-only drafts no longer end items with a pull request number.",
       "by": "model"
     },
     {
       "file": "changelog.md",
-      "start": 741,
-      "end": 823,
+      "start": 1086,
+      "end": 1168,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:230"
+      ],
+      "text": "They also fold junk commit subjects: ones with no type and fewer than three words.",
+      "by": "model"
+    },
+    {
+      "file": "changelog.md",
+      "start": 1169,
+      "end": 1208,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:230"
+      ],
+      "text": "A commit and its revert now cancel out.",
+      "by": "model"
+    },
+    {
+      "file": "changelog.md",
+      "start": 1209,
+      "end": 1291,
       "status": "supported",
       "reason": "",
       "changeIds": [
@@ -1004,56 +1221,8 @@
     },
     {
       "file": "changelog.md",
-      "start": 826,
-      "end": 870,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "pr:github:227"
-      ],
-      "text": "doctor catches silent CI and target problems",
-      "by": "model"
-    },
-    {
-      "file": "changelog.md",
-      "start": 874,
-      "end": 1066,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "pr:github:227"
-      ],
-      "text": "The doctor command now warns when a release tool opens its pull request or release with the default token GitHub gives to workflows, so your Just Shipped preview or ship workflow never starts.",
-      "by": "rule"
-    },
-    {
-      "file": "changelog.md",
-      "start": 1067,
-      "end": 1173,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "pr:github:227"
-      ],
-      "text": "It also checks targets the same way publish --plan does, with plain messages, and exits 2 on a bad config.",
-      "by": "rule"
-    },
-    {
-      "file": "changelog.md",
-      "start": 1174,
-      "end": 1279,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "pr:github:227"
-      ],
-      "text": "The example workflows cancel in-progress runs only for pull requests, which stops the double preview run.",
-      "by": "model"
-    },
-    {
-      "file": "changelog.md",
-      "start": 1282,
-      "end": 1323,
+      "start": 1294,
+      "end": 1335,
       "status": "supported",
       "reason": "",
       "changeIds": [
@@ -1064,20 +1233,20 @@
     },
     {
       "file": "changelog.md",
-      "start": 1327,
-      "end": 1539,
+      "start": 1339,
+      "end": 1552,
       "status": "supported",
       "reason": "",
       "changeIds": [
         "pr:github:226"
       ],
-      "text": "The \"Cannot tell the version\" error now names the last tag and prints two commands to copy: justshipped generate --to <last tag> for the last release and justshipped generate --version <next> for unreleased work.",
+      "text": "The \"Cannot tell the version\" error now names the last tag and prints two commands to copy: justshipped generate --to <last tag> for the last release, and justshipped generate --version <next> for unreleased work.",
       "by": "rule"
     },
     {
       "file": "changelog.md",
-      "start": 1540,
-      "end": 1609,
+      "start": 1553,
+      "end": 1622,
       "status": "supported",
       "reason": "",
       "changeIds": [
@@ -1088,153 +1257,176 @@
     },
     {
       "file": "changelog.md",
-      "start": 1610,
-      "end": 1664,
+      "start": 1623,
+      "end": 1650,
       "status": "supported",
       "reason": "",
       "changeIds": [
         "pr:github:226"
       ],
-      "text": "The docs now state that a release tag is not required.",
+      "text": "The exit code is unchanged.",
       "by": "model"
     },
     {
       "file": "changelog.md",
-      "start": 1678,
-      "end": 1728,
+      "start": 1664,
+      "end": 1717,
       "status": "supported",
       "reason": "",
       "changeIds": [
         "pr:github:228"
       ],
-      "text": "Runs fail when a configured model produces nothing",
+      "text": "Fail the run when a configured model produces nothing",
       "by": "model"
     },
     {
       "file": "changelog.md",
-      "start": 1732,
-      "end": 1898,
+      "start": 1721,
+      "end": 1863,
       "status": "supported",
       "reason": "",
       "changeIds": [
         "pr:github:228"
       ],
-      "text": "If a configured model gives no usable text for classify, group, write or rewrite, the run now exits with code 5 and prints the redacted cause, and nothing is written.",
+      "text": "If a configured model gives no usable text for classify, group, write or rewrite, the run now exits with code 5 and prints the redacted cause.",
+      "by": "rule"
+    },
+    {
+      "file": "changelog.md",
+      "start": 1864,
+      "end": 1915,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:228"
+      ],
+      "text": "Nothing is written, so your bundle stays as it was.",
       "by": "model"
     },
     {
       "file": "changelog.md",
-      "start": 1899,
-      "end": 2087,
+      "start": 1916,
+      "end": 2034,
       "status": "supported",
       "reason": "",
       "changeIds": [
         "pr:github:228"
       ],
-      "text": "To fall back to rules, pass --allow-rules-fallback or turn on the rules fallback option in the model settings; pieces written that way are named in the output and recorded in release.json.",
+      "text": "To fall back to rules instead, pass --allow-rules-fallback or turn on the rules fallback option in the model settings.",
       "by": "model"
     },
     {
       "file": "changelog.md",
-      "start": 2088,
-      "end": 2239,
+      "start": 2035,
+      "end": 2183,
       "status": "supported",
       "reason": "",
       "changeIds": [
         "pr:github:228"
       ],
-      "text": "After the first timeout or failed CLI start, no more model calls are made, and the model timeout setting now reaches the Claude Code and Codex plugins.",
+      "text": "After a timeout or failed CLI start, the run makes no more model calls, and the model timeout setting now reaches the Claude Code and Codex plugins.",
+      "by": "model"
+    },
+    {
+      "file": "changelog.md",
+      "start": 2186,
+      "end": 2237,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:227"
+      ],
+      "text": "doctor catches silent CI and target set-up failures",
+      "by": "model"
+    },
+    {
+      "file": "changelog.md",
+      "start": 2241,
+      "end": 2439,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:227"
+      ],
+      "text": "The doctor command now warns when release-please, Changesets or semantic-release opens its pull request or release with the default GitHub token, which stops your Just Shipped workflow from running.",
+      "by": "model"
+    },
+    {
+      "file": "changelog.md",
+      "start": 2440,
+      "end": 2641,
+      "status": "unsupported",
+      "reason": "No change says that previews run once per update; c6 only restricts cancel-in-progress to pull_request runs.",
+      "changeIds": [],
+      "text": "Generated workflows no longer cancel release runs, and previews run once per update. doctor and publish --plan now check targets the same way, so doctor exits 2 on a bad target config, as publish does.",
       "by": "model"
     },
     {
       "file": "post.md",
-      "start": 22,
-      "end": 82,
+      "start": 74,
+      "end": 137,
       "status": "supported",
       "reason": "",
       "changeIds": [
         "pr:github:229"
       ],
-      "text": "This release adds a command to find your scheduler channels.",
+      "text": "This release adds a command to find your scheduler channel ids.",
       "by": "model"
     },
     {
       "file": "post.md",
-      "start": 83,
-      "end": 130,
+      "start": 138,
+      "end": 248,
       "status": "supported",
       "reason": "",
       "changeIds": [
-        "pr:github:228"
+        "pr:github:228",
+        "pr:github:234",
+        "pr:github:227"
       ],
-      "text": "It makes model failures loud instead of silent.",
+      "text": "It also makes several failures loud instead of quiet, so you hear about a bad setup before a release goes out.",
       "by": "model"
     },
     {
       "file": "post.md",
-      "start": 131,
-      "end": 202,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "pr:github:227",
-        "pr:github:226"
-      ],
-      "text": "It also improves the checks and messages you see when something is off.",
-      "by": "model"
-    },
-    {
-      "file": "post.md",
-      "start": 245,
-      "end": 293,
+      "start": 308,
+      "end": 368,
       "status": "supported",
       "reason": "",
       "changeIds": [
         "pr:github:229"
       ],
-      "text": "The new channels command takes your target name.",
+      "text": "Point the channels command at a configured scheduler target.",
       "by": "model"
     },
     {
       "file": "post.md",
-      "start": 294,
-      "end": 342,
+      "start": 369,
+      "end": 447,
       "status": "supported",
       "reason": "",
       "changeIds": [
         "pr:github:229"
       ],
-      "text": "Run it as justshipped channels, then the target.",
+      "text": "It lists the channels or accounts your key can see, with name, network and id.",
       "by": "model"
     },
     {
       "file": "post.md",
-      "start": 343,
-      "end": 422,
+      "start": 448,
+      "end": 498,
       "status": "supported",
       "reason": "",
       "changeIds": [
         "pr:github:229"
       ],
-      "text": "It reads the key from the environment variable your target's settings point to.",
+      "text": "It also prints the YAML to paste into your config.",
       "by": "model"
     },
     {
       "file": "post.md",
-      "start": 423,
-      "end": 525,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "pr:github:229"
-      ],
-      "text": "Then it lists the channels or accounts that key can see and prints the YAML to paste into your config.",
-      "by": "model"
-    },
-    {
-      "file": "post.md",
-      "start": 527,
-      "end": 600,
+      "start": 500,
+      "end": 573,
       "status": "supported",
       "reason": "",
       "changeIds": [
@@ -1245,20 +1437,32 @@
     },
     {
       "file": "post.md",
-      "start": 601,
-      "end": 648,
+      "start": 574,
+      "end": 615,
       "status": "supported",
       "reason": "",
       "changeIds": [
         "pr:github:229"
       ],
-      "text": "Comments and existing entries stay as they are.",
+      "text": "Comments and formatting stay as they are.",
       "by": "model"
     },
     {
       "file": "post.md",
-      "start": 650,
-      "end": 710,
+      "start": 616,
+      "end": 662,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:229"
+      ],
+      "text": "Nothing is written unless the result is valid.",
+      "by": "model"
+    },
+    {
+      "file": "post.md",
+      "start": 664,
+      "end": 724,
       "status": "supported",
       "reason": "",
       "changeIds": [
@@ -1269,282 +1473,319 @@
     },
     {
       "file": "post.md",
-      "start": 711,
-      "end": 777,
+      "start": 725,
+      "end": 774,
       "status": "supported",
       "reason": "",
       "changeIds": [
         "pr:github:229",
         "pr:github:228",
+        "pr:github:234",
         "pr:github:230",
-        "pr:github:227",
-        "pr:github:226"
-      ],
-      "text": "It only reads, so it never changes anything on the scheduler side.",
-      "by": "rule"
-    },
-    {
-      "file": "post.md",
-      "start": 838,
-      "end": 887,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "pr:github:228"
-      ],
-      "text": "Before, an empty model result could slip through.",
-      "by": "model"
-    },
-    {
-      "file": "post.md",
-      "start": 888,
-      "end": 1031,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "pr:github:228"
-      ],
-      "text": "Now, if a configured model gives no usable text for classify, group, write or rewrite, the run exits with code 5 and prints the redacted cause.",
-      "by": "model"
-    },
-    {
-      "file": "post.md",
-      "start": 1032,
-      "end": 1051,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "pr:github:228"
-      ],
-      "text": "Nothing is written.",
-      "by": "model"
-    },
-    {
-      "file": "post.md",
-      "start": 1081,
-      "end": 1210,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "pr:github:228"
-      ],
-      "text": "To fall back to rules instead, pass the --allow-rules-fallback option or turn on the rules fallback option in the model settings.",
-      "by": "model"
-    },
-    {
-      "file": "post.md",
-      "start": 1213,
-      "end": 1320,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "pr:github:228"
-      ],
-      "text": "Pieces written by the fallback are named in the output and recorded in the release data file the run saves.",
-      "by": "model"
-    },
-    {
-      "file": "post.md",
-      "start": 1323,
-      "end": 1419,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "pr:github:228"
-      ],
-      "text": "After the first timeout or failed CLI start, Just Shipped makes no more model calls in that run.",
-      "by": "model"
-    },
-    {
-      "file": "post.md",
-      "start": 1422,
-      "end": 1494,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "pr:github:228"
-      ],
-      "text": "The model timeout setting now reaches the Claude Code and Codex plugins.",
-      "by": "model"
-    },
-    {
-      "file": "post.md",
-      "start": 1525,
-      "end": 1567,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "pr:github:230"
-      ],
-      "text": "Drafts written without a model are tidier:",
-      "by": "model"
-    },
-    {
-      "file": "post.md",
-      "start": 1571,
-      "end": 1628,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "pr:github:230"
-      ],
-      "text": "Trailing pull request numbers are dropped from item text.",
-      "by": "model"
-    },
-    {
-      "file": "post.md",
-      "start": 1631,
-      "end": 1685,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "pr:github:230"
-      ],
-      "text": "Very short commit subjects with no type are folded in.",
-      "by": "model"
-    },
-    {
-      "file": "post.md",
-      "start": 1688,
-      "end": 1734,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "pr:github:230"
-      ],
-      "text": "A commit and its revert cancel each other out.",
-      "by": "model"
-    },
-    {
-      "file": "post.md",
-      "start": 1736,
-      "end": 1855,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "pr:github:230"
-      ],
-      "text": "The generate command also prints a \"Rules-only draft\" note when no model was used, so you know what you are looking at.",
-      "by": "rule"
-    },
-    {
-      "file": "post.md",
-      "start": 1906,
-      "end": 2038,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
+        "pr:github:226",
         "pr:github:227"
       ],
-      "text": "The doctor command now warns when a release tool opens its pull request or release with the default token GitHub gives to workflows.",
+      "text": "It only reads data, and it never prints your key.",
+      "by": "rule"
+    },
+    {
+      "file": "post.md",
+      "start": 828,
+      "end": 966,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:228",
+        "pr:github:234"
+      ],
+      "text": "If a configured model gives no usable text for classify, group, write or rewrite, the run exits with code 5 and prints the redacted cause.",
+      "by": "rule"
+    },
+    {
+      "file": "post.md",
+      "start": 967,
+      "end": 1018,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:228"
+      ],
+      "text": "Nothing is written, so your bundle stays as it was.",
       "by": "model"
     },
     {
       "file": "post.md",
-      "start": 2039,
-      "end": 2153,
+      "start": 1020,
+      "end": 1158,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:228"
+      ],
+      "text": "If you want rules to take over instead, pass the --allow-rules-fallback option or turn on the rules fallback option in the model settings.",
+      "by": "model"
+    },
+    {
+      "file": "post.md",
+      "start": 1160,
+      "end": 1233,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:228"
+      ],
+      "text": "After a timeout or a failed CLI start, the run makes no more model calls.",
+      "by": "model"
+    },
+    {
+      "file": "post.md",
+      "start": 1234,
+      "end": 1314,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:228"
+      ],
+      "text": "The model timeout setting now also applies to the Claude Code and Codex plugins.",
+      "by": "model"
+    },
+    {
+      "file": "post.md",
+      "start": 1390,
+      "end": 1525,
       "status": "supported",
       "reason": "",
       "changeIds": [
         "pr:github:229",
         "pr:github:228",
+        "pr:github:234",
         "pr:github:230",
-        "pr:github:227",
-        "pr:github:226"
+        "pr:github:226",
+        "pr:github:227"
       ],
-      "text": "Events made with that token don't start other workflows, so your Just Shipped preview or ship workflow never runs.",
+      "text": "The doctor command (the set-up health check) now fails, and the check command reports approvals-not-shared, when all of these are true:",
       "by": "rule"
     },
     {
       "file": "post.md",
-      "start": 2154,
-      "end": 2185,
+      "start": 1529,
+      "end": 1551,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:234"
+      ],
+      "text": "approvals are required",
+      "by": "model"
+    },
+    {
+      "file": "post.md",
+      "start": 1554,
+      "end": 1589,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:234"
+      ],
+      "text": "a CI workflow runs the ship command",
+      "by": "model"
+    },
+    {
+      "file": "post.md",
+      "start": 1592,
+      "end": 1630,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:234"
+      ],
+      "text": "approvals are not shared on the branch",
+      "by": "model"
+    },
+    {
+      "file": "post.md",
+      "start": 1632,
+      "end": 1704,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:234"
+      ],
+      "text": "doctor also checks that your agent CLI model is installed and signed in.",
+      "by": "model"
+    },
+    {
+      "file": "post.md",
+      "start": 1705,
+      "end": 1749,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:234"
+      ],
+      "text": "If it can't tell, it says \"could not check\".",
+      "by": "rule"
+    },
+    {
+      "file": "post.md",
+      "start": 1751,
+      "end": 1854,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:234"
+      ],
+      "text": "Workflows written by the init command now include a manual run trigger, so you can re-run them by hand.",
+      "by": "model"
+    },
+    {
+      "file": "post.md",
+      "start": 1912,
+      "end": 2045,
       "status": "supported",
       "reason": "",
       "changeIds": [
         "pr:github:227"
       ],
-      "text": "Now you hear about it up front.",
+      "text": "doctor now warns when release-please, Changesets or semantic-release opens its pull request or release with the default GitHub token.",
       "by": "model"
     },
     {
       "file": "post.md",
-      "start": 2187,
-      "end": 2293,
+      "start": 2046,
+      "end": 2103,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:227"
+      ],
+      "text": "That setup stops your Just Shipped workflow from running.",
+      "by": "model"
+    },
+    {
+      "file": "post.md",
+      "start": 2105,
+      "end": 2189,
+      "status": "unsupported",
+      "reason": "No change says that previews run once per update; c6 only restricts cancel-in-progress to pull_request runs.",
+      "changeIds": [],
+      "text": "Generated workflows no longer cancel release runs, and previews run once per update.",
+      "by": "model"
+    },
+    {
+      "file": "post.md",
+      "start": 2191,
+      "end": 2276,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:227"
+      ],
+      "text": "doctor and publish --plan (the dry run of publishing) now check targets the same way.",
+      "by": "model"
+    },
+    {
+      "file": "post.md",
+      "start": 2277,
+      "end": 2354,
       "status": "supported",
       "reason": "",
       "changeIds": [
         "pr:github:228",
-        "pr:github:227",
-        "pr:github:226"
+        "pr:github:226",
+        "pr:github:227"
       ],
-      "text": "It also checks targets the same way publish --plan does, with plain messages, and exits 2 on a bad config.",
+      "text": "A bad target config makes doctor exit 2, as the publish command already does.",
       "by": "rule"
     },
     {
       "file": "post.md",
-      "start": 2295,
-      "end": 2368,
+      "start": 2385,
+      "end": 2450,
       "status": "supported",
       "reason": "",
       "changeIds": [
-        "pr:github:227"
+        "pr:github:230"
       ],
-      "text": "The example workflows now cancel in-progress runs only for pull requests.",
-      "by": "model"
-    },
-    {
-      "file": "post.md",
-      "start": 2369,
-      "end": 2403,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "pr:github:227"
-      ],
-      "text": "This stops the double preview run.",
+      "text": "Rules-only drafts no longer end items with a pull request number.",
       "by": "model"
     },
     {
       "file": "post.md",
       "start": 2451,
-      "end": 2545,
+      "end": 2536,
       "status": "supported",
       "reason": "",
       "changeIds": [
-        "pr:github:226"
+        "pr:github:230"
       ],
-      "text": "The \"Cannot tell the version\" error now names the last tag and gives you two commands to copy:",
+      "text": "They fold junk commit subjects, meaning ones with no type and fewer than three words.",
+      "by": "model"
+    },
+    {
+      "file": "post.md",
+      "start": 2537,
+      "end": 2576,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:230"
+      ],
+      "text": "A commit and its revert now cancel out.",
+      "by": "model"
+    },
+    {
+      "file": "post.md",
+      "start": 2578,
+      "end": 2680,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:230"
+      ],
+      "text": "The generate command (which drafts the notes) prints a \"Rules-only draft\" note when no model was used.",
       "by": "rule"
     },
     {
       "file": "post.md",
-      "start": 2549,
-      "end": 2635,
+      "start": 2728,
+      "end": 2819,
       "status": "supported",
       "reason": "",
       "changeIds": [
         "pr:github:226"
       ],
-      "text": "For the last release, run justshipped generate with the --to option and your last tag.",
-      "by": "model"
+      "text": "The \"Cannot tell the version\" error now names the last tag and prints two commands to copy:",
+      "by": "rule"
     },
     {
       "file": "post.md",
-      "start": 2638,
-      "end": 2748,
+      "start": 2823,
+      "end": 2897,
       "status": "supported",
       "reason": "",
       "changeIds": [
         "pr:github:226"
       ],
-      "text": "For unreleased work, run justshipped generate with the --version option and the version you plan to ship next.",
+      "text": "justshipped generate --to, followed by your last tag, for the last release",
       "by": "model"
     },
     {
       "file": "post.md",
-      "start": 2750,
-      "end": 2837,
+      "start": 2900,
+      "end": 2981,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:226"
+      ],
+      "text": "justshipped generate --version, followed by the next version, for unreleased work",
+      "by": "model"
+    },
+    {
+      "file": "post.md",
+      "start": 2983,
+      "end": 3070,
       "status": "supported",
       "reason": "",
       "changeIds": [
@@ -1555,14 +1796,14 @@
     },
     {
       "file": "post.md",
-      "start": 2838,
-      "end": 2897,
+      "start": 3071,
+      "end": 3098,
       "status": "supported",
       "reason": "",
       "changeIds": [
         "pr:github:226"
       ],
-      "text": "The docs now also state that a release tag is not required.",
+      "text": "The exit code is unchanged.",
       "by": "model"
     }
   ]
