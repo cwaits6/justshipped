@@ -319,6 +319,23 @@ describe("outputs per language", () => {
   });
 });
 
+describe("a translation that comes back blank", () => {
+  it("fails the run with exit 5 and writes nothing", async () => {
+    const cwd = await fixture();
+    const blank = fakeModel((req) => {
+      if (!req.prompt.startsWith("Output: translation into fr")) return respond(req);
+      const texts = block<{ key: string }[]>(req.prompt, "texts") ?? [];
+      return {
+        object: { texts: texts.map(({ key }) => ({ key, text: " " })), items: [], images: [] },
+      };
+    });
+    const result = await generate(cwd, blank);
+    expect(result).toMatchObject({ code: 5, stdout: "" });
+    expect(result.stderr).toContain("returned no fr changelog");
+    expect(existsSync(join(cwd, "releases"))).toBe(false);
+  }, 60_000);
+});
+
 describe("chat copy per language", () => {
   it("translates Slack and Discord copy in its own format and leaves no mention in it", async () => {
     const cwd = await fixture(

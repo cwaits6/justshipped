@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import type { Config, Item, Override, RenderJob } from "@justshipped/sdk";
-import type { ModelSession } from "../ai/call";
+import { type ModelSession, recordModelFailure } from "../ai/call";
+import { ModelError } from "../ai/errors";
 import { applyTextOverrides, localizedPath } from "../bundle";
 import { type ChatPlatform, finishChat } from "../outputs/chat";
 import { renderAtom, renderWhatsNewJson } from "../outputs/feed";
@@ -160,6 +161,14 @@ export async function writeLanguages(input: LanguagesInput): Promise<LanguagesRe
       continue;
     }
     if (!Object.hasOwn(translated.texts, CHANGELOG) && !edited.has(at(CHANGELOG))) {
+      // A reply that fits the schema but holds no usable text is a failed call like any other.
+      recordModelFailure(
+        session,
+        "write",
+        new ModelError(
+          `Model plugin "${session.plugin.id}" returned no ${language} changelog after the rewrites.`,
+        ),
+      );
       input.warn(`The ${language} files were not written: the model sent no changelog for it.`);
       continue;
     }

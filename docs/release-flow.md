@@ -22,7 +22,7 @@ Both commands read the GitHub event and do nothing, with exit 0, on an event tha
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
 ```
 
-AI in CI needs a provider key secret. Without one, and with no `model.provider` in the config, the run is rules-only; a provider named in the config whose key is missing fails with exit 5, and so does a model whose call fails, with the cause printed and nothing written (see [When the model fails](config.md#when-the-model-fails)). Add `--no-ai` to `args` for a rules-only run. [GitHub Action](action.md) has the inputs and permissions.
+AI in CI needs a provider key secret. Without one, and with no `model.provider` in the config, the run is rules-only; a provider named in the config whose key is missing fails with exit 5, and so does a model whose call fails in a stage that decides or writes public text, with the cause printed and nothing written (see [When the model fails](config.md#when-the-model-fails)). Add `--no-ai` to `args` for a rules-only run. [GitHub Action](action.md) has the inputs and permissions.
 
 ## Is it ready?
 

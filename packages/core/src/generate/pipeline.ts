@@ -22,7 +22,7 @@ import { estimateCost } from "../ai/cost";
 import { type PromptDiffs, readDiffs } from "../ai/diffs";
 import { ModelRunError } from "../ai/errors";
 import { groupWithAi } from "../ai/group";
-import { KEY_ENV, type ModelDefaults, selectModel } from "../ai/select";
+import { type ModelDefaults, selectModel } from "../ai/select";
 import {
   applyTextOverrides,
   bundleFolderName,
@@ -74,7 +74,7 @@ import {
   type ResolveRangeOptions,
   resolveRange,
 } from "../range";
-import { envSettings } from "../readiness/readiness";
+import { secretEnvNames } from "../readiness/readiness";
 import { readVoiceProfile, voiceProfilePath } from "../voice/profile";
 import { type ClaimContext, claimFiles, mergeClaims, ruleClaims } from "../write/claims";
 import { composeRequesterNotes } from "../write/requesters";
@@ -212,8 +212,6 @@ export interface GenerateResult {
 
 /** The stages whose failure puts rules text where the model's would be. */
 const TEXT_STAGES: ReadonlySet<Stage> = new Set(["classify", "group", "write", "rewrite"]);
-/** Variables that hold a secret without any setting of the config naming them. */
-const KNOWN_SECRET_ENV = ["ANTHROPIC_AUTH_TOKEN", "GITHUB_TOKEN", "GITLAB_TOKEN", "GITEA_TOKEN"];
 
 /**
  * Load config, resolve the range, collect, classify, group, write, render, write the bundle.
@@ -308,9 +306,7 @@ export async function generate(input: GenerateOptions): Promise<GenerateResult> 
           ctx,
           budget,
           health,
-          secretEnv: [
-            ...new Set([...Object.values(KEY_ENV), ...KNOWN_SECRET_ENV, ...envSettings(config)]),
-          ],
+          secretEnv: secretEnvNames(config),
         };
   const allowFallback = options.allowRulesFallback === true || config.model.allow_rules_fallback;
   const textFailure = () => health.failures.find((failure) => TEXT_STAGES.has(failure.stage));
@@ -667,10 +663,11 @@ export async function generate(input: GenerateOptions): Promise<GenerateResult> 
   });
   // Captures are named by position, so a kept sidecar's screenshot follows its item to the
   // capture this run took of it (or is dropped), and the person's edit records the new text.
+  // The same for a sidecar the fallback kept from an earlier run.
   for (const image of images) {
     const name = image.sidecarPath;
     const before = texts[name];
-    if (before === undefined || !kept.includes(name)) continue;
+    if (before === undefined || (!kept.includes(name) && !keptExisting.includes(name))) continue;
     const after = retargetScreenshots(before, image.itemId, screenshots.images);
     if (after === before) continue;
     texts[name] = after;
@@ -762,6 +759,7 @@ export async function generate(input: GenerateOptions): Promise<GenerateResult> 
   }
   // The release for other readers (support memo, developer notes): first language only, and
   // after every public piece, so a tight token cap is spent on those first.
+  const stoppedBeforeVersions = health.stopped !== undefined;
   const versions = await writeVersions({
     config,
     app,
@@ -775,9 +773,11 @@ export async function generate(input: GenerateOptions): Promise<GenerateResult> 
   });
   for (const warning of versions.warnings) options.warn(warning);
   if (fellBack()) {
+    // Stopped before the first version, no call was made and every version is the rules'.
+    // Stopped partway, a version may hold the model's text: `byRules` names the others.
     await settle(
       versions.texts,
-      health.stopped === undefined ? versions.byRules : Object.keys(versions.texts),
+      stoppedBeforeVersions ? Object.keys(versions.texts) : versions.byRules,
     );
   }
   Object.assign(generated, versions.texts);

@@ -6,6 +6,7 @@
 import { readFile } from "node:fs/promises";
 import { type Config, EnvVarName, type Plugin, type ReleaseBundle } from "@justshipped/sdk";
 import picomatch from "picomatch";
+import { KEY_ENV, KNOWN_SECRET_ENV } from "../ai/select";
 import { isInternalPath } from "../bundle/internal";
 import { insideBundle } from "../bundle/links";
 import { looksLikeSecret } from "../bundle/secrets";
@@ -91,6 +92,14 @@ function envDefaults(plugin: Plugin): Record<string, unknown> {
 }
 
 /** Every string under a key ending `_env` in `value`, at any depth. */
+/**
+ * Every variable whose value a model session removes from a message it shows: the provider
+ * keys, the well-known tokens, and each one a `*_env` setting of the config names.
+ */
+export function secretEnvNames(config: Config): string[] {
+  return [...new Set([...Object.values(KEY_ENV), ...KNOWN_SECRET_ENV, ...envSettings(config)])];
+}
+
 export function envSettings(value: unknown): string[] {
   const found: string[] = [];
   // YAML aliases can make the graph cyclic; walk each object once.

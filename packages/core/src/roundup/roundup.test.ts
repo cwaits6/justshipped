@@ -317,6 +317,31 @@ describe("roundup", () => {
     expect(Object.keys((await readRoundup(result.dir)).fileHashes)).toEqual(["post.md"]);
   });
 
+  it("removes the value of a key the config names from a failed call's warning", async () => {
+    const value = "pebble-custom-value-123";
+    await writeFile(
+      join(cwd, "justshipped.config.json"),
+      JSON.stringify({
+        app: { name: "Pebble", site: "https://pebble.example.com" },
+        model: { provider: "anthropic", api_key_env: "PEBBLE_MODEL_KEY" },
+      }),
+    );
+    const model = fakeModel(() => {
+      throw new Error(`HTTP 401: the key ${value} is not valid`);
+    });
+    await run({
+      noAi: false,
+      models: {
+        plugins: [{ ...model, id: "ai-sdk" }],
+        defaults: { anthropic: { classify: "c", write: "w" } },
+      },
+      env: (name) => (name === "PEBBLE_MODEL_KEY" ? value : undefined),
+    });
+    expect(model.calls.length).toBeGreaterThan(0);
+    expect(warnings.join("\n")).toContain("HTTP 401");
+    expect(warnings.join("\n")).not.toContain(value);
+  });
+
   it("asks the model once to pick, rank and write, with edits carried in and hidden text left out", async () => {
     let prompt = "";
     const model = fakeModel((req: ModelRequest<unknown>) => {

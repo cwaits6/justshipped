@@ -334,6 +334,10 @@ describe("redactCause", () => {
     expect(cut).toBe("bad key [redacted].");
     const escaped = redactCause(`bad key ${begin}\\n${body.join("\\n")}`);
     for (const line of body) expect(escaped).not.toContain(line);
+    // A block cut short may end on a line shorter than a full one.
+    const tail = "AQIDBA==";
+    expect(redactCause(`bad key ${begin}\n${body[0]}\n${tail}`)).toBe("bad key [redacted].");
+    expect(redactCause(`bad key ${begin}\\n${body[0]}\\n${tail}`)).toBe("bad key [redacted].");
   });
 
   it("makes one printable line, cut short, that closes a sentence", () => {

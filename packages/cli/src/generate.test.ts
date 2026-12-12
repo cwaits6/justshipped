@@ -1498,6 +1498,28 @@ describe("generate when the model fails", () => {
     expect(third.keptExisting).not.toContain(shown("email.md"));
   });
 
+  it("with the fallback, a memo whose rewrite timed out keeps the model's text", async () => {
+    const cwd = await repo(
+      `${AI_CONFIG.replace("outputs:", "outputs:\n  versions: { support: { enabled: true }, developer: { enabled: true } }")}voice:\n  banned_words: [memo]\n`,
+    );
+    let memoCalls = 0;
+    const model = fakeModel((req) => {
+      // The memo's first text uses the banned word; its rewrite is the call that hangs.
+      if (req.prompt.startsWith("Output: support memo") && ++memoCalls > 1) {
+        throw new ModelUnavailableError("timeout", '"claude" timed out after 180 s');
+      }
+      return respond(req);
+    });
+    const result = await generate(cwd, ["--allow-rules-fallback", "--json"], {
+      ...withModel(),
+      models: [{ ...model, id: "ai-sdk" }],
+    });
+    expect(result.code).toBe(0);
+    const json = JSON.parse(result.stdout) as { rulesWritten: string[] };
+    expect(json.rulesWritten).toEqual([shown("developer.md")]);
+    expect(await bundleFile(cwd, version, "internal/support.md")).toContain("support memo, Pebble");
+  });
+
   it("stops calling the model after the first timeout", async () => {
     const timeout = () => new ModelUnavailableError("timeout", '"claude" timed out after 180 s');
     const cwd = await repo();

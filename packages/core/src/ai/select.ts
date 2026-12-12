@@ -36,6 +36,14 @@ export const KEY_ENV = {
   openrouter: "OPENROUTER_API_KEY",
 } as const;
 
+/** Variables that hold a secret without any setting of the config naming them. */
+export const KNOWN_SECRET_ENV = [
+  "ANTHROPIC_AUTH_TOKEN",
+  "GITHUB_TOKEN",
+  "GITLAB_TOKEN",
+  "GITEA_TOKEN",
+] as const;
+
 type KeyedProvider = keyof typeof KEY_ENV;
 
 const AI_SDK = "ai-sdk";
