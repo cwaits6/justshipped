@@ -1,0 +1,1163 @@
+{
+  "schemaVersion": 1,
+  "app": "Just Shipped",
+  "version": "0.4.0",
+  "prerelease": false,
+  "languages": [
+    "en"
+  ],
+  "range": {
+    "from": "0.3.0",
+    "to": "469b72ea9ec0c230252684ff2ff3fda9d9fb3f61"
+  },
+  "generatedAt": "2026-12-12T03:13:41.214Z",
+  "generator": {
+    "name": "justshipped",
+    "version": "0.4.0"
+  },
+  "model": {
+    "provider": "anthropic",
+    "classify": "claude-haiku-5-5",
+    "write": "claude-sonnet-5-5",
+    "tokens": {
+      "input": 38230,
+      "output": 10370
+    }
+  },
+  "changes": [
+    {
+      "id": "commit:ec6f58eac9824f8d0e6f76c4b0b38487d592a7e6",
+      "source": "git",
+      "title": "chore: release 0.4.0",
+      "labels": [],
+      "paths": [
+        ".release-please-manifest.json",
+        "CHANGELOG.md",
+        "package.json",
+        "packages/cli/package.json",
+        "packages/core/package.json",
+        "packages/sdk/package.json"
+      ],
+      "author": "cwaits6-release-bot[bot]",
+      "type": "chore",
+      "breaking": false,
+      "linked": [],
+      "hints": {
+        "prNumbers": [],
+        "ticketRefs": []
+      },
+      "classification": {
+        "audience": "internal",
+        "kind": "other",
+        "importance": 1,
+        "decidedBy": "rule",
+        "rule": "internal_commit_types",
+        "reason": "Its commit type is configured as internal.",
+        "security": false,
+        "embargoed": false,
+        "excluded": false
+      },
+      "folded": false
+    },
+    {
+      "id": "commit:6faabaf8e45e842ccab4e49a3603534a3788d256",
+      "source": "git",
+      "title": "docs: pin the action to 0.3.0",
+      "labels": [],
+      "paths": [
+        "README.md",
+        "docs/action.md",
+        "docs/release-flow.md",
+        "docs/site.md",
+        "examples/workflows/changesets.yml",
+        "examples/workflows/merge-to-main.yml",
+        "examples/workflows/release-please.yml",
+        "examples/workflows/semantic-release.yml",
+        "examples/workflows/tag-push.yml",
+        "examples/workflows/workflow-dispatch.yml",
+        "packages/cli/src/init-assets.generated.ts",
+        "website/index.html"
+      ],
+      "author": "github-actions[bot]",
+      "type": "docs",
+      "breaking": false,
+      "linked": [],
+      "hints": {
+        "prNumbers": [],
+        "ticketRefs": []
+      },
+      "classification": {
+        "audience": "internal",
+        "kind": "other",
+        "importance": 1,
+        "decidedBy": "rule",
+        "rule": "internal_commit_types",
+        "reason": "Its commit type is configured as internal.",
+        "security": false,
+        "embargoed": false,
+        "excluded": false
+      },
+      "folded": false
+    },
+    {
+      "id": "commit:32dcc51d77bb4aef61348bfb952e212056fdb66c",
+      "source": "git",
+      "title": "chore: record the checksums of 0.3.0 for the action",
+      "labels": [],
+      "paths": [
+        "action/checksums/0.3.0.sha256"
+      ],
+      "author": "github-actions[bot]",
+      "type": "chore",
+      "breaking": false,
+      "linked": [],
+      "hints": {
+        "prNumbers": [],
+        "ticketRefs": []
+      },
+      "classification": {
+        "audience": "internal",
+        "kind": "other",
+        "importance": 1,
+        "decidedBy": "rule",
+        "rule": "internal_commit_types",
+        "reason": "Its commit type is configured as internal.",
+        "security": false,
+        "embargoed": false,
+        "excluded": false
+      },
+      "folded": false
+    },
+    {
+      "id": "pr:github:227",
+      "source": "github",
+      "title": "fix(cli): make doctor catch silent CI and target set-up failures",
+      "body": "Fixes JS-14\nFixes JS-16\nFixes JS-8\n\n## What\n\n- **JS-14**: `doctor` reads `.github/workflows/*.yml|yaml` as parsed YAML (never run) and warns, naming the file and the fix, when release-please, Changesets or semantic-release opens its pull request or release with the default `GITHUB_TOKEN` while a Just Shipped workflow waits on `pull_request` (preview) or `release` (ship). `docs/action.md` gains a `workflow_run` preview example that needs no personal token: the default branch is checked out only, guarded on a successful push-triggered run from the same repository, and pull request text goes through `jq` into a file, never into `run`. A warning never changes the exit code.\n- **JS-16**: `cancel-in-progress: ${{ github.event_name == 'pull_request' }}` in `.github/workflows/justshipped.yml`, the three example workflows (so what `init` writes, regenerated assets), and `docs/action.md`. A release run is never cancelled.\n- **JS-8**: `doctor` and `publish --plan` now validate targets through one core function (`checkTargets`, `packages/core/src/generate/target-settings.ts`) with the same run-time defaults (`repo` from `GITHUB_REPOSITORY`, else `origin`). A missing value gets a plain message, for example \"no repository found ... Set `repo: owner/name`\", and `doctor` exits 2 like `publish`.\n\n## Why\n\nThree set-up failures that say nothing: a release pull request opened with `GITHUB_TOKEN` gets a preview that waits for someone to approve it (and its release starts nothing), a preview that does run runs twice per update, and `doctor` passed a target config that `publish --plan` rejected with a raw schema message.\n\n### How the double run was confirmed (JS-16)\n\nRead-only, from run history and the GitHub API on PR 196: each pair of `pull_request` runs is on the **same head SHA**, 0 to 1 s apart. The PR timeline shows exactly one `head_ref_force_pushed` per pair, and `userContentEdits` shows a body edit by the release bot in the same second. So it is one trigger receiving two events (`synchronize` and `edited`), not two triggers and not two pushes. The second run only started after the first finished, because the group queued it (`cancel-in-progress: false`). Both event types stay (a title edit alone can change the version); the older run is cancelled instead. One update (2026-12-08 11:49) has a push and an edit but a single run; I could not explain it, and it does not change the fix.\n\nReproduced JS-8 from source in a temp repo with no remote: `doctor` printed only the missing-token line (exit 3), `publish --plan` the raw schema message (exit 2). Cause: `doctor` dropped a missing `repo` as \"filled at run time\" without checking that a run could fill it.\n\n## Tested\n\n- `bun run verify` and `bun run test:bun`: lint, typecheck, boundaries and schema freshness pass. The only failures are timeouts in files this PR does not touch (`plugins/renderer-satori`, `scripts/pebble-example.test.ts`), a different set each run, on a machine at load average about 300. Rerun alone on Node and Bun, those files and every file this PR adds or edits pass (7 files, 146 tests). **I have not seen one clean full run; CI will be the confirmation before this goes ready.**\n- New tests with fixtures, no network: `ci-start.test.ts` and workflow fixtures, `doctor.test.ts`, `workflows.test.ts` (cancel setting in the repo workflow, examples, docs and init output), `target-settings.test.ts`, and a recorded release-please event in core.\n- Checked by hand in a temp repo: doctor warns and names both files; no origin gives the plain message and exit 2.\n- The `workflow_run` example has not been run in live CI.\n\n## Decisions and notes\n\n- `docs/decisions.md`: two rows, \"Workflow files in doctor\" and \"One preview per update\". No `--ci` flag: the check is a local file read and always runs.\n- Edits in other runs' lists: only the target planning in `packages/cli/src/publish.ts` (this run's own) and a shared target check in `packages/core/src/generate/`.\n- Doctor line prefix is doubled: `targets[0] (github-release): targets (gh): no repository found ...` (cosmetic).\n\n## Follow-ups (not done)\n\n- The `workflow_run` example's fixed group with `cancel-in-progress: true` lets a later run whose job is skipped cancel a preview still running; the `if` conditions could move into the cancel expression.\n- The detector does not see a preview run from source or via `uses: ./`, nor a release tool inside a reusable workflow.\n- Out of scope per the brief: JS-9, JS-10, JS-26, JS-60.\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai -->\n\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **New Features**\n  * `justshipped doctor` now checks release workflow configurations and warns about token and event combinations that may prevent previews from running.\n  * Added a preview workflow example for release pull requests created by a completed workflow.\n  * Target configuration checks are more consistent between `doctor` and publishing commands.\n\n* **Bug Fixes**\n  * New pull-request preview runs cancel superseded preview runs; release runs are not cancelled.\n\n* **Documentation**\n  * Expanded guidance on preview cancellation and recovery, workflow tokens, and CI checks.\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n",
+      "url": "https://github.com/cwaits6/justshipped/pull/227",
+      "labels": [],
+      "paths": [
+        ".github/workflows/justshipped.yml",
+        "docs/action.md",
+        "docs/ci.md",
+        "docs/decisions.md",
+        "examples/workflows/changesets.yml",
+        "examples/workflows/release-please.yml",
+        "examples/workflows/semantic-release.yml",
+        "packages/cli/src/__fixtures__/workflows/changesets-default.yml",
+        "packages/cli/src/__fixtures__/workflows/changesets-pat.yml",
+        "packages/cli/src/__fixtures__/workflows/notes-preview-and-ship.yml",
+        "packages/cli/src/__fixtures__/workflows/notes-preview-list.yml",
+        "packages/cli/src/__fixtures__/workflows/notes-preview-string.yml",
+        "packages/cli/src/__fixtures__/workflows/notes-tag-push.yml",
+        "packages/cli/src/__fixtures__/workflows/notes-workflow-run.yml",
+        "packages/cli/src/__fixtures__/workflows/release-please-app.yml",
+        "packages/cli/src/__fixtures__/workflows/release-please-default.yml",
+        "packages/cli/src/__fixtures__/workflows/release-please-explicit-default.yml",
+        "packages/cli/src/__fixtures__/workflows/release-please-pat.yml",
+        "packages/cli/src/__fixtures__/workflows/release-reusable.yml",
+        "packages/cli/src/__fixtures__/workflows/semantic-release-default.yml",
+        "packages/cli/src/__fixtures__/workflows/semantic-release-gh-token-default.yml",
+        "packages/cli/src/__fixtures__/workflows/semantic-release-gh-token.yml",
+        "packages/cli/src/ci-start.test.ts",
+        "packages/cli/src/ci-start.ts",
+        "packages/cli/src/doctor.test.ts",
+        "packages/cli/src/doctor.ts",
+        "packages/cli/src/init-assets.generated.ts",
+        "packages/cli/src/publish.ts",
+        "packages/cli/src/workflows.test.ts",
+        "packages/core/src/flow/detect.test.ts",
+        "packages/core/src/flow/fixtures/events/rest.pulls.release-please.json",
+        "packages/core/src/generate/index.ts",
+        "packages/core/src/generate/publish.ts",
+        "packages/core/src/generate/target-settings.test.ts",
+        "packages/core/src/generate/target-settings.ts"
+      ],
+      "author": "cwaits6",
+      "type": "fix",
+      "scope": "cli",
+      "breaking": false,
+      "linked": [
+        "commit:b42f7e49879a6f274faea0737fb30eae575695f5"
+      ],
+      "hints": {
+        "prNumbers": [],
+        "ticketRefs": [
+          "JS-14",
+          "JS-16",
+          "JS-8",
+          "JS-9",
+          "JS-10",
+          "JS-26",
+          "JS-60"
+        ]
+      },
+      "classification": {
+        "audience": "public",
+        "kind": "fixed",
+        "importance": 4,
+        "decidedBy": "ai",
+        "reason": "Doctor now warns about silent CI and target setup failures, and preview runs no longer double-run or cancel release runs, which fixes real problems developers hit.",
+        "security": false,
+        "embargoed": false,
+        "excluded": false
+      },
+      "itemId": "item:pr:github:227",
+      "folded": false
+    },
+    {
+      "id": "pr:github:229",
+      "source": "github",
+      "title": "feat(cli): list scheduler channels with the configured key",
+      "body": "Fixes JS-7\n\n## What\n\nAdds `justshipped channels <target>`. For a configured scheduler target it uses the key named by the target's `*_env` setting to list the channels or accounts that key can see (name, network, id), then prints the YAML to paste.\n\n- `--write` is off by default. With it, the ids go into a YAML config through the YAML document, so comments and formatting outside the entry stay, and a mapping the entry already has is never overwritten. Nothing is written unless the result is a valid config and the entry passes the plugin's settings schema.\n- The SDK gets an optional `TargetPlugin.listChannels(ctx, settings)`. Plugins that don't list are unaffected, and the command has no per-service logic.\n- Buffer, Mixpost, Postiz, Publer and Typefully each list through their own code. All five have a listing endpoint, so none is left out.\n- The listing is read-only. It uses GET requests only, apart from Buffer's two GraphQL read queries. A new channel-listing block in the drafts-only contract test holds every scheduler to this. A scheduler must either list or be named in `NO_LISTING`, which is currently empty.\n- The key is never printed and every value read from the environment is cut from the output. Names returned by a service are printed escaped. They never reach the YAML, a path or a command.\n- `docs/schedulers.md` and `docs/targets.md` replace the curl steps with the command. `docs/plugins.md`, the READMEs and `docs/decisions.md` (\"Channel listing\") are updated too.\n\n## Why\n\nSetting up a scheduler means calling each service with curl, reading ids out of the JSON and pasting them into YAML. It is the slowest and most error-prone step of set-up (audit F6).\n\n## Decisions where the ticket offered alternatives\n\n- I built the CLI command rather than a studio \"Connect\" screen, as the smaller change. The brief puts the screen out of scope.\n- The command is `channels` rather than a `plugins --discover` flag, because `plugins` is a health listing that sends nothing. The reasoning is in `docs/decisions.md`.\n\n## Tested\n\n- Tests use recorded payloads and an injected `fetch`, with no network and no keys. Each plugin has a `channels.test.ts`, and the command has `packages/cli/src/channels.test.ts`.\n- The SDK and the contract test have new cases.\n- I did not run `bun run verify` or `bun run test:bun` while opening this PR, so I have no results to report. They are required before the PR goes ready, and CI will run them.\n- The listing endpoints come from each service's public docs and recorded payloads. They have not been run against the live services, as with the other scheduler code.\n\n## Notes\n\n- Files outside the scheduler-discover list that I touched: `packages/cli/src/run.ts` (3 lines, registers the command), `README.md` and `packages/cli/README.md` (one line each), and `docs/plugins.md`, `docs/decisions.md`.\n- No follow-ups beyond the studio \"Connect\" screen, which is out of scope.\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai -->\n\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **New Features**\n  * Added `justshipped channels <target>` to list channels and accounts available to supported schedulers, including Buffer, Mixpost, Postiz, Publer, and Typefully.\n  * View suggested YAML mappings or JSON output; optionally write mappings to a YAML configuration after validation.\n  * Channel discovery uses read-only requests, and the command does not display your key.\n* **Documentation**\n  * Updated the CLI, scheduler, and plugin guides with command usage and channel-listing details.\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->",
+      "url": "https://github.com/cwaits6/justshipped/pull/229",
+      "labels": [],
+      "paths": [
+        "README.md",
+        "docs/decisions.md",
+        "docs/plugins.md",
+        "docs/schedulers.md",
+        "docs/targets.md",
+        "packages/cli/README.md",
+        "packages/cli/src/channels.test.ts",
+        "packages/cli/src/channels.ts",
+        "packages/cli/src/drafts-only.contract.test.ts",
+        "packages/cli/src/run.ts",
+        "packages/sdk/src/plugin.test.ts",
+        "packages/sdk/src/plugin.ts",
+        "plugins/target-buffer/src/__fixtures__/channels.json",
+        "plugins/target-buffer/src/__fixtures__/organizations.json",
+        "plugins/target-buffer/src/channels.test.ts",
+        "plugins/target-buffer/src/channels.ts",
+        "plugins/target-buffer/src/index.ts",
+        "plugins/target-mixpost/src/__fixtures__/accounts.json",
+        "plugins/target-mixpost/src/__fixtures__/workspaces.json",
+        "plugins/target-mixpost/src/channels.test.ts",
+        "plugins/target-mixpost/src/channels.ts",
+        "plugins/target-mixpost/src/index.ts",
+        "plugins/target-mixpost/src/shared.ts",
+        "plugins/target-postiz/src/__fixtures__/integrations.json",
+        "plugins/target-postiz/src/channels.test.ts",
+        "plugins/target-postiz/src/index.ts",
+        "plugins/target-publer/src/__fixtures__/accounts.json",
+        "plugins/target-publer/src/__fixtures__/workspaces.json",
+        "plugins/target-publer/src/channels.test.ts",
+        "plugins/target-publer/src/channels.ts",
+        "plugins/target-publer/src/index.ts",
+        "plugins/target-publer/src/shared.ts",
+        "plugins/target-typefully/src/__fixtures__/social-set.json",
+        "plugins/target-typefully/src/__fixtures__/social-sets.json",
+        "plugins/target-typefully/src/channels.test.ts",
+        "plugins/target-typefully/src/channels.ts",
+        "plugins/target-typefully/src/index.ts",
+        "plugins/target-typefully/src/shared.ts"
+      ],
+      "author": "cwaits6",
+      "type": "feat",
+      "scope": "cli",
+      "breaking": false,
+      "linked": [
+        "commit:4eef94f78e34880a0249937fc909620d3aa24806"
+      ],
+      "hints": {
+        "prNumbers": [],
+        "ticketRefs": [
+          "JS-7"
+        ]
+      },
+      "classification": {
+        "audience": "public",
+        "kind": "new",
+        "importance": 4,
+        "decidedBy": "ai",
+        "reason": "The new channels command lists scheduler channels with the configured key, so developers no longer need to call each service with curl.",
+        "security": false,
+        "embargoed": false,
+        "excluded": false
+      },
+      "itemId": "item:pr:github:229",
+      "folded": false
+    },
+    {
+      "id": "pr:github:226",
+      "source": "github",
+      "title": "fix(core): name the last tag and the commands to run when the version is unknown",
+      "body": "Fixes JS-2\nFixes JS-3\n\n## What\n- `Cannot tell the version` now names the last tag and prints two ready-to-copy commands: `justshipped generate --to <last tag>` (last release) and `justshipped generate --version <next>` (unreleased work). The tag is shell-quoted; it is only printed, never used to build a path or run a command. Exit code unchanged (4, `ReleaseRangeError`).\n- With no tags, the message says so and gives the command that works without tags.\n- README quick start, `docs/getting-started.md`, `docs/faq.md` (and a line in `docs/release-flow.md`) say the same thing and state plainly that a release tag is not required (a date version is used without one).\n- Tests: commits after the last tag, no tags, tag name with shell-special characters.\n\n## Why\nThe first documented command fails on any repository with commits after its last tag. The error suggested `--version` while the docs said `--to <tag>`, a dead end for new users that recurs on every release. As decided, it still fails, but the error does the work; the default dry-run range is not changed.\n\n## Tested\n- `bun run verify`: lint, typecheck, boundaries, schema freshness pass. Tests: 2-4 unrelated timeouts per run (`renderer-satori`, `pebble-example`) under heavy machine load (load avg 260+); none are assertions, and the set differs each run.\n- `bun run test:bun`: one renderer-satori timeout, same kind.\n- `packages/core/src/range` tests pass on Node and Bun. `bun run build && bun run test:docs` pass.\n- Checked against a scratch Pebble repo: both printed commands work.\n\n## Notes\n- Out of scope: inferring the next version from conventional commits (JS-15). The optional \"print a line when a date version is used\" in JS-3 was not done (smaller change).\n- Touched only version-error files; `generate.ts` and `exit-codes.ts` untouched.\n- CI must be green before this is marked ready.\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai -->\n\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **Bug Fixes**\n  * When a release version cannot be determined, the error now explains whether release tags are missing or the target is beyond the latest tag. It includes suggested commands and version examples to help resolve the issue.\n* **Documentation**\n  * Clarified that release tags are optional: when none exist, the version is based on the last commit’s date. Added guidance for selecting a release tag, version, or range.\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->",
+      "url": "https://github.com/cwaits6/justshipped/pull/226",
+      "labels": [],
+      "paths": [
+        "README.md",
+        "docs/faq.md",
+        "docs/getting-started.md",
+        "docs/release-flow.md",
+        "packages/core/src/range/hint.test.ts",
+        "packages/core/src/range/hint.ts",
+        "packages/core/src/range/resolve.test.ts",
+        "packages/core/src/range/resolve.ts"
+      ],
+      "author": "cwaits6",
+      "type": "fix",
+      "scope": "core",
+      "breaking": false,
+      "linked": [
+        "commit:5bd2ab6139501af16e1697def5a1a7072a01c5e2"
+      ],
+      "hints": {
+        "prNumbers": [],
+        "ticketRefs": [
+          "JS-2",
+          "JS-3",
+          "JS-15"
+        ]
+      },
+      "classification": {
+        "audience": "public",
+        "kind": "improved",
+        "importance": 3,
+        "decidedBy": "ai",
+        "reason": "The version error now names the last tag and gives copy-ready commands, and the docs state that a release tag is optional.",
+        "security": false,
+        "embargoed": false,
+        "excluded": false
+      },
+      "itemId": "item:pr:github:226",
+      "folded": false
+    },
+    {
+      "id": "commit:b42f7e49879a6f274faea0737fb30eae575695f5",
+      "source": "git",
+      "title": "fix(cli): make doctor catch silent CI and target set-up failures (#227)",
+      "body": "Fixes JS-14\nFixes JS-16\nFixes JS-8\n\n## What\n\n- **JS-14**: `doctor` reads `.github/workflows/*.yml|yaml` as parsed\nYAML (never run) and warns, naming the file and the fix, when\nrelease-please, Changesets or semantic-release opens its pull request or\nrelease with the default `GITHUB_TOKEN` while a Just Shipped workflow\nwaits on `pull_request` (preview) or `release` (ship). `docs/action.md`\ngains a `workflow_run` preview example that needs no personal token: the\ndefault branch is checked out only, guarded on a successful\npush-triggered run from the same repository, and pull request text goes\nthrough `jq` into a file, never into `run`. A warning never changes the\nexit code.\n- **JS-16**: `cancel-in-progress: ${{ github.event_name ==\n'pull_request' }}` in `.github/workflows/justshipped.yml`, the three\nexample workflows (so what `init` writes, regenerated assets), and\n`docs/action.md`. A release run is never cancelled.\n- **JS-8**: `doctor` and `publish --plan` now validate targets through\none core function (`checkTargets`,\n`packages/core/src/generate/target-settings.ts`) with the same run-time\ndefaults (`repo` from `GITHUB_REPOSITORY`, else `origin`). A missing\nvalue gets a plain message, for example \"no repository found ... Set\n`repo: owner/name`\", and `doctor` exits 2 like `publish`.\n\n## Why\n\nThree set-up failures that say nothing: a release pull request opened\nwith `GITHUB_TOKEN` gets a preview that waits for someone to approve it\n(and its release starts nothing), a preview that does run runs twice per\nupdate, and `doctor` passed a target config that `publish --plan`\nrejected with a raw schema message.\n\n### How the double run was confirmed (JS-16)\n\nRead-only, from run history and the GitHub API on PR 196: each pair of\n`pull_request` runs is on the **same head SHA**, 0 to 1 s apart. The PR\ntimeline shows exactly one `head_ref_force_pushed` per pair, and\n`userContentEdits` shows a body edit by the release bot in the same\nsecond. So it is one trigger receiving two events (`synchronize` and\n`edited`), not two triggers and not two pushes. The second run only\nstarted after the first finished, because the group queued it\n(`cancel-in-progress: false`). Both event types stay (a title edit alone\ncan change the version); the older run is cancelled instead. One update\n(2026-12-08 11:49) has a push and an edit but a single run; I could not\nexplain it, and it does not change the fix.\n\nReproduced JS-8 from source in a temp repo with no remote: `doctor`\nprinted only the missing-token line (exit 3), `publish --plan` the raw\nschema message (exit 2). Cause: `doctor` dropped a missing `repo` as\n\"filled at run time\" without checking that a run could fill it.\n\n## Tested\n\n- `bun run verify` and `bun run test:bun`: lint, typecheck, boundaries\nand schema freshness pass. The only failures are timeouts in files this\nPR does not touch (`plugins/renderer-satori`,\n`scripts/pebble-example.test.ts`), a different set each run, on a\nmachine at load average about 300. Rerun alone on Node and Bun, those\nfiles and every file this PR adds or edits pass (7 files, 146 tests).\n**I have not seen one clean full run; CI will be the confirmation before\nthis goes ready.**\n- New tests with fixtures, no network: `ci-start.test.ts` and workflow\nfixtures, `doctor.test.ts`, `workflows.test.ts` (cancel setting in the\nrepo workflow, examples, docs and init output),\n`target-settings.test.ts`, and a recorded release-please event in core.\n- Checked by hand in a temp repo: doctor warns and names both files; no\norigin gives the plain message and exit 2.\n- The `workflow_run` example has not been run in live CI.\n\n## Decisions and notes\n\n- `docs/decisions.md`: two rows, \"Workflow files in doctor\" and \"One\npreview per update\". No `--ci` flag: the check is a local file read and\nalways runs.\n- Edits in other runs' lists: only the target planning in\n`packages/cli/src/publish.ts` (this run's own) and a shared target check\nin `packages/core/src/generate/`.\n- Doctor line prefix is doubled: `targets[0] (github-release): targets\n(gh): no repository found ...` (cosmetic).\n\n## Follow-ups (not done)\n\n- The `workflow_run` example's fixed group with `cancel-in-progress:\ntrue` lets a later run whose job is skipped cancel a preview still\nrunning; the `if` conditions could move into the cancel expression.\n- The detector does not see a preview run from source or via `uses: ./`,\nnor a release tool inside a reusable workflow.\n- Out of scope per the brief: JS-9, JS-10, JS-26, JS-60.\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **New Features**\n* `justshipped doctor` now checks release workflow configurations and\nwarns about token and event combinations that may prevent previews from\nrunning.\n* Added a preview workflow example for release pull requests created by\na completed workflow.\n* Target configuration checks are more consistent between `doctor` and\npublishing commands.\n\n* **Bug Fixes**\n* New pull-request preview runs cancel superseded preview runs; release\nruns are not cancelled.\n\n* **Documentation**\n* Expanded guidance on preview cancellation and recovery, workflow\ntokens, and CI checks.\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->",
+      "labels": [],
+      "paths": [
+        ".github/workflows/justshipped.yml",
+        "docs/action.md",
+        "docs/ci.md",
+        "docs/decisions.md",
+        "examples/workflows/changesets.yml",
+        "examples/workflows/release-please.yml",
+        "examples/workflows/semantic-release.yml",
+        "packages/cli/src/__fixtures__/workflows/changesets-default.yml",
+        "packages/cli/src/__fixtures__/workflows/changesets-pat.yml",
+        "packages/cli/src/__fixtures__/workflows/notes-preview-and-ship.yml",
+        "packages/cli/src/__fixtures__/workflows/notes-preview-list.yml",
+        "packages/cli/src/__fixtures__/workflows/notes-preview-string.yml",
+        "packages/cli/src/__fixtures__/workflows/notes-tag-push.yml",
+        "packages/cli/src/__fixtures__/workflows/notes-workflow-run.yml",
+        "packages/cli/src/__fixtures__/workflows/release-please-app.yml",
+        "packages/cli/src/__fixtures__/workflows/release-please-default.yml",
+        "packages/cli/src/__fixtures__/workflows/release-please-explicit-default.yml",
+        "packages/cli/src/__fixtures__/workflows/release-please-pat.yml",
+        "packages/cli/src/__fixtures__/workflows/release-reusable.yml",
+        "packages/cli/src/__fixtures__/workflows/semantic-release-default.yml",
+        "packages/cli/src/__fixtures__/workflows/semantic-release-gh-token-default.yml",
+        "packages/cli/src/__fixtures__/workflows/semantic-release-gh-token.yml",
+        "packages/cli/src/ci-start.test.ts",
+        "packages/cli/src/ci-start.ts",
+        "packages/cli/src/doctor.test.ts",
+        "packages/cli/src/doctor.ts",
+        "packages/cli/src/init-assets.generated.ts",
+        "packages/cli/src/publish.ts",
+        "packages/cli/src/workflows.test.ts",
+        "packages/core/src/flow/detect.test.ts",
+        "packages/core/src/flow/fixtures/events/rest.pulls.release-please.json",
+        "packages/core/src/generate/index.ts",
+        "packages/core/src/generate/publish.ts",
+        "packages/core/src/generate/target-settings.test.ts",
+        "packages/core/src/generate/target-settings.ts"
+      ],
+      "author": "Cody Waits",
+      "type": "fix",
+      "scope": "cli",
+      "breaking": false,
+      "linked": [
+        "pr:github:227"
+      ],
+      "hints": {
+        "prNumbers": [
+          227
+        ],
+        "ticketRefs": [
+          "JS-14",
+          "JS-16",
+          "JS-8",
+          "JS-9",
+          "JS-10",
+          "JS-26",
+          "JS-60"
+        ]
+      },
+      "classification": {
+        "audience": "internal",
+        "kind": "fixed",
+        "importance": 1,
+        "decidedBy": "rule",
+        "rule": "covered-by-pr",
+        "reason": "Covered by its pull request.",
+        "security": false,
+        "embargoed": false,
+        "excluded": true
+      },
+      "folded": false
+    },
+    {
+      "id": "commit:4eef94f78e34880a0249937fc909620d3aa24806",
+      "source": "git",
+      "title": "feat(cli): list scheduler channels with the configured key (#229)",
+      "body": "Fixes JS-7\n\n## What\n\nAdds `justshipped channels <target>`. For a configured scheduler target\nit uses the key named by the target's `*_env` setting to list the\nchannels or accounts that key can see (name, network, id), then prints\nthe YAML to paste.\n\n- `--write` is off by default. With it, the ids go into a YAML config\nthrough the YAML document, so comments and formatting outside the entry\nstay, and a mapping the entry already has is never overwritten. Nothing\nis written unless the result is a valid config and the entry passes the\nplugin's settings schema.\n- The SDK gets an optional `TargetPlugin.listChannels(ctx, settings)`.\nPlugins that don't list are unaffected, and the command has no\nper-service logic.\n- Buffer, Mixpost, Postiz, Publer and Typefully each list through their\nown code. All five have a listing endpoint, so none is left out.\n- The listing is read-only. It uses GET requests only, apart from\nBuffer's two GraphQL read queries. A new channel-listing block in the\ndrafts-only contract test holds every scheduler to this. A scheduler\nmust either list or be named in `NO_LISTING`, which is currently empty.\n- The key is never printed and every value read from the environment is\ncut from the output. Names returned by a service are printed escaped.\nThey never reach the YAML, a path or a command.\n- `docs/schedulers.md` and `docs/targets.md` replace the curl steps with\nthe command. `docs/plugins.md`, the READMEs and `docs/decisions.md`\n(\"Channel listing\") are updated too.\n\n## Why\n\nSetting up a scheduler means calling each service with curl, reading ids\nout of the JSON and pasting them into YAML. It is the slowest and most\nerror-prone step of set-up (audit F6).\n\n## Decisions where the ticket offered alternatives\n\n- I built the CLI command rather than a studio \"Connect\" screen, as the\nsmaller change. The brief puts the screen out of scope.\n- The command is `channels` rather than a `plugins --discover` flag,\nbecause `plugins` is a health listing that sends nothing. The reasoning\nis in `docs/decisions.md`.\n\n## Tested\n\n- Tests use recorded payloads and an injected `fetch`, with no network\nand no keys. Each plugin has a `channels.test.ts`, and the command has\n`packages/cli/src/channels.test.ts`.\n- The SDK and the contract test have new cases.\n- I did not run `bun run verify` or `bun run test:bun` while opening\nthis PR, so I have no results to report. They are required before the PR\ngoes ready, and CI will run them.\n- The listing endpoints come from each service's public docs and\nrecorded payloads. They have not been run against the live services, as\nwith the other scheduler code.\n\n## Notes\n\n- Files outside the scheduler-discover list that I touched:\n`packages/cli/src/run.ts` (3 lines, registers the command), `README.md`\nand `packages/cli/README.md` (one line each), and `docs/plugins.md`,\n`docs/decisions.md`.\n- No follow-ups beyond the studio \"Connect\" screen, which is out of\nscope.\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **New Features**\n* Added `justshipped channels <target>` to list channels and accounts\navailable to supported schedulers, including Buffer, Mixpost, Postiz,\nPubler, and Typefully.\n* View suggested YAML mappings or JSON output; optionally write mappings\nto a YAML configuration after validation.\n* Channel discovery uses read-only requests, and the command does not\ndisplay your key.\n* **Documentation**\n* Updated the CLI, scheduler, and plugin guides with command usage and\nchannel-listing details.\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->",
+      "labels": [],
+      "paths": [
+        "README.md",
+        "docs/decisions.md",
+        "docs/plugins.md",
+        "docs/schedulers.md",
+        "docs/targets.md",
+        "packages/cli/README.md",
+        "packages/cli/src/channels.test.ts",
+        "packages/cli/src/channels.ts",
+        "packages/cli/src/drafts-only.contract.test.ts",
+        "packages/cli/src/run.ts",
+        "packages/sdk/src/plugin.test.ts",
+        "packages/sdk/src/plugin.ts",
+        "plugins/target-buffer/src/__fixtures__/channels.json",
+        "plugins/target-buffer/src/__fixtures__/organizations.json",
+        "plugins/target-buffer/src/channels.test.ts",
+        "plugins/target-buffer/src/channels.ts",
+        "plugins/target-buffer/src/index.ts",
+        "plugins/target-mixpost/src/__fixtures__/accounts.json",
+        "plugins/target-mixpost/src/__fixtures__/workspaces.json",
+        "plugins/target-mixpost/src/channels.test.ts",
+        "plugins/target-mixpost/src/channels.ts",
+        "plugins/target-mixpost/src/index.ts",
+        "plugins/target-mixpost/src/shared.ts",
+        "plugins/target-postiz/src/__fixtures__/integrations.json",
+        "plugins/target-postiz/src/channels.test.ts",
+        "plugins/target-postiz/src/index.ts",
+        "plugins/target-publer/src/__fixtures__/accounts.json",
+        "plugins/target-publer/src/__fixtures__/workspaces.json",
+        "plugins/target-publer/src/channels.test.ts",
+        "plugins/target-publer/src/channels.ts",
+        "plugins/target-publer/src/index.ts",
+        "plugins/target-publer/src/shared.ts",
+        "plugins/target-typefully/src/__fixtures__/social-set.json",
+        "plugins/target-typefully/src/__fixtures__/social-sets.json",
+        "plugins/target-typefully/src/channels.test.ts",
+        "plugins/target-typefully/src/channels.ts",
+        "plugins/target-typefully/src/index.ts",
+        "plugins/target-typefully/src/shared.ts"
+      ],
+      "author": "Cody Waits",
+      "type": "feat",
+      "scope": "cli",
+      "breaking": false,
+      "linked": [
+        "pr:github:229"
+      ],
+      "hints": {
+        "prNumbers": [
+          229
+        ],
+        "ticketRefs": [
+          "JS-7"
+        ]
+      },
+      "classification": {
+        "audience": "internal",
+        "kind": "new",
+        "importance": 1,
+        "decidedBy": "rule",
+        "rule": "covered-by-pr",
+        "reason": "Covered by its pull request.",
+        "security": false,
+        "embargoed": false,
+        "excluded": true
+      },
+      "folded": false
+    },
+    {
+      "id": "commit:5bd2ab6139501af16e1697def5a1a7072a01c5e2",
+      "source": "git",
+      "title": "fix(core): name the last tag and the commands to run when the version is unknown (#226)",
+      "body": "Fixes JS-2\nFixes JS-3\n\n## What\n- `Cannot tell the version` now names the last tag and prints two\nready-to-copy commands: `justshipped generate --to <last tag>` (last\nrelease) and `justshipped generate --version <next>` (unreleased work).\nThe tag is shell-quoted; it is only printed, never used to build a path\nor run a command. Exit code unchanged (4, `ReleaseRangeError`).\n- With no tags, the message says so and gives the command that works\nwithout tags.\n- README quick start, `docs/getting-started.md`, `docs/faq.md` (and a\nline in `docs/release-flow.md`) say the same thing and state plainly\nthat a release tag is not required (a date version is used without one).\n- Tests: commits after the last tag, no tags, tag name with\nshell-special characters.\n\n## Why\nThe first documented command fails on any repository with commits after\nits last tag. The error suggested `--version` while the docs said `--to\n<tag>`, a dead end for new users that recurs on every release. As\ndecided, it still fails, but the error does the work; the default\ndry-run range is not changed.\n\n## Tested\n- `bun run verify`: lint, typecheck, boundaries, schema freshness pass.\nTests: 2-4 unrelated timeouts per run (`renderer-satori`,\n`pebble-example`) under heavy machine load (load avg 260+); none are\nassertions, and the set differs each run.\n- `bun run test:bun`: one renderer-satori timeout, same kind.\n- `packages/core/src/range` tests pass on Node and Bun. `bun run build\n&& bun run test:docs` pass.\n- Checked against a scratch Pebble repo: both printed commands work.\n\n## Notes\n- Out of scope: inferring the next version from conventional commits\n(JS-15). The optional \"print a line when a date version is used\" in JS-3\nwas not done (smaller change).\n- Touched only version-error files; `generate.ts` and `exit-codes.ts`\nuntouched.\n- CI must be green before this is marked ready.\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **Bug Fixes**\n* When a release version cannot be determined, the error now explains\nwhether release tags are missing or the target is beyond the latest tag.\nIt includes suggested commands and version examples to help resolve the\nissue.\n* **Documentation**\n* Clarified that release tags are optional: when none exist, the version\nis based on the last commit’s date. Added guidance for selecting a\nrelease tag, version, or range.\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->",
+      "labels": [],
+      "paths": [
+        "README.md",
+        "docs/faq.md",
+        "docs/getting-started.md",
+        "docs/release-flow.md",
+        "packages/core/src/range/hint.test.ts",
+        "packages/core/src/range/hint.ts",
+        "packages/core/src/range/resolve.test.ts",
+        "packages/core/src/range/resolve.ts"
+      ],
+      "author": "Cody Waits",
+      "type": "fix",
+      "scope": "core",
+      "breaking": false,
+      "linked": [
+        "pr:github:226"
+      ],
+      "hints": {
+        "prNumbers": [
+          226
+        ],
+        "ticketRefs": [
+          "JS-2",
+          "JS-3",
+          "JS-15"
+        ]
+      },
+      "classification": {
+        "audience": "internal",
+        "kind": "fixed",
+        "importance": 1,
+        "decidedBy": "rule",
+        "rule": "covered-by-pr",
+        "reason": "Covered by its pull request.",
+        "security": false,
+        "embargoed": false,
+        "excluded": true
+      },
+      "folded": false
+    }
+  ],
+  "items": [
+    {
+      "id": "item:pr:github:229",
+      "title": "New channels command lists scheduler channels",
+      "summary": "The new justshipped channels <target> command uses the key named by the target's *_env setting to list the channels or accounts that key can see (name, network, id). It then prints the YAML to paste. Add the --write option (off by default) to put the ids into your YAML config. Comments and formatting stay, existing mappings are not overwritten, and nothing is written unless the config stays valid. It works for Buffer, Mixpost, Postiz, Publer and Typefully, makes read-only requests, and never prints your key.",
+      "kind": "new",
+      "importance": 4,
+      "audience": "public",
+      "changeIds": [
+        "pr:github:229"
+      ]
+    },
+    {
+      "id": "item:pr:github:227",
+      "title": "doctor catches silent CI and target set-up failures",
+      "summary": "The doctor command now warns when release-please, Changesets or semantic-release opens its pull request or release with the default token GitHub gives workflows, while a Just Shipped workflow waits on pull request or release events. The warning names the file and the fix, and never changes the exit code. doctor and publish --plan now check targets the same way, so a missing value such as the repository gets a plain message, and doctor exits 2 like publish does. Preview runs are now cancelled only for pull requests, which stops the double run, and a release run is never cancelled.",
+      "kind": "fixed",
+      "importance": 4,
+      "audience": "public",
+      "changeIds": [
+        "pr:github:227"
+      ]
+    },
+    {
+      "id": "item:pr:github:226",
+      "title": "Clearer error when the version is unknown",
+      "summary": "The \"Cannot tell the version\" error now names your last tag and prints two commands to copy: justshipped generate --to <last tag> for the last release, and justshipped generate --version <next> for unreleased work. With no tags, it says so and gives a command that works without them. The exit code is still 4, and the docs now state that a release tag is not required.",
+      "kind": "improved",
+      "importance": 3,
+      "audience": "public",
+      "changeIds": [
+        "pr:github:226"
+      ]
+    }
+  ],
+  "genericLine": null,
+  "securityLine": null,
+  "outputs": {
+    "changelog": {
+      "path": "changelog.md"
+    },
+    "post": {
+      "path": "post.md",
+      "images": [
+        "images/feature-card-blog.png"
+      ]
+    },
+    "social": [],
+    "images": [
+      {
+        "path": "images/feature-card-blog.png",
+        "kind": "template",
+        "itemId": "item:pr:github:229"
+      }
+    ]
+  },
+  "fileHashes": {
+    "changelog.md": "a4feb989f6f0d88f65f631dd4a5e93f332fd5641bae325cb59a8378789d56975",
+    "post.md": "d0349a45521136fc164b4b125acb0df5ffd669f94d4ff82806f1456cff72fc2f",
+    "images/feature-card-blog.json": "3c24ba78851027c06dbbf4a707bf278d4a9f1c195f42d877f759cd7ee5a99b15",
+    "images/feature-card-blog.png": "413b5984bedbb8cc78a6469637135da17b84f186317923c67832b1e7a5b2e3b8"
+  },
+  "overrides": [],
+  "claims": [
+    {
+      "file": "changelog.md",
+      "start": 69,
+      "end": 114,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:229"
+      ],
+      "text": "New channels command lists scheduler channels",
+      "by": "model"
+    },
+    {
+      "file": "changelog.md",
+      "start": 118,
+      "end": 283,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:229"
+      ],
+      "text": "The new justshipped channels <target> command uses the key named by the target's *_env setting to list the channels or accounts that key can see (name, network, id).",
+      "by": "model"
+    },
+    {
+      "file": "changelog.md",
+      "start": 284,
+      "end": 317,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:229"
+      ],
+      "text": "It then prints the YAML to paste.",
+      "by": "model"
+    },
+    {
+      "file": "changelog.md",
+      "start": 318,
+      "end": 395,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:229"
+      ],
+      "text": "Add the --write option (off by default) to put the ids into your YAML config.",
+      "by": "model"
+    },
+    {
+      "file": "changelog.md",
+      "start": 396,
+      "end": 518,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:229"
+      ],
+      "text": "Comments and formatting stay, existing mappings are not overwritten, and nothing is written unless the config stays valid.",
+      "by": "model"
+    },
+    {
+      "file": "changelog.md",
+      "start": 519,
+      "end": 631,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:229"
+      ],
+      "text": "It works for Buffer, Mixpost, Postiz, Publer and Typefully, makes read-only requests, and never prints your key.",
+      "by": "rule"
+    },
+    {
+      "file": "changelog.md",
+      "start": 648,
+      "end": 689,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:226"
+      ],
+      "text": "Clearer error when the version is unknown",
+      "by": "model"
+    },
+    {
+      "file": "changelog.md",
+      "start": 693,
+      "end": 907,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:226"
+      ],
+      "text": "The \"Cannot tell the version\" error now names your last tag and prints two commands to copy: justshipped generate --to <last tag> for the last release, and justshipped generate --version <next> for unreleased work.",
+      "by": "rule"
+    },
+    {
+      "file": "changelog.md",
+      "start": 908,
+      "end": 977,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:226"
+      ],
+      "text": "With no tags, it says so and gives a command that works without them.",
+      "by": "model"
+    },
+    {
+      "file": "changelog.md",
+      "start": 978,
+      "end": 1062,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:226"
+      ],
+      "text": "The exit code is still 4, and the docs now state that a release tag is not required.",
+      "by": "model"
+    },
+    {
+      "file": "changelog.md",
+      "start": 1076,
+      "end": 1127,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:227"
+      ],
+      "text": "doctor catches silent CI and target set-up failures",
+      "by": "model"
+    },
+    {
+      "file": "changelog.md",
+      "start": 1131,
+      "end": 1363,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:227"
+      ],
+      "text": "The doctor command now warns when release-please, Changesets or semantic-release opens its pull request or release with the default token GitHub gives workflows, while a Just Shipped workflow waits on pull request or release events.",
+      "by": "model"
+    },
+    {
+      "file": "changelog.md",
+      "start": 1364,
+      "end": 1596,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:227"
+      ],
+      "text": "The warning names the file and the fix, and never changes the exit code. doctor and publish --plan now check targets the same way, so a missing value such as the repository gets a plain message, and doctor exits 2 like publish does.",
+      "by": "rule"
+    },
+    {
+      "file": "changelog.md",
+      "start": 1597,
+      "end": 1717,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:227"
+      ],
+      "text": "Preview runs are now cancelled only for pull requests, which stops the double run, and a release run is never cancelled.",
+      "by": "rule"
+    },
+    {
+      "file": "post.md",
+      "start": 22,
+      "end": 74,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:229",
+        "pr:github:227",
+        "pr:github:226"
+      ],
+      "text": "This release makes setup easier and failures louder.",
+      "by": "model"
+    },
+    {
+      "file": "post.md",
+      "start": 75,
+      "end": 242,
+      "status": "unsupported",
+      "reason": "\"unknown version\" is not found in the changes in this release.",
+      "changeIds": [
+        "pr:github:229",
+        "pr:github:227",
+        "pr:github:226"
+      ],
+      "text": "You can now list your scheduler channels from the command line, doctor catches more silent set-up problems, and the \"unknown version\" error tells you what to run next.",
+      "by": "rule"
+    },
+    {
+      "file": "post.md",
+      "start": 313,
+      "end": 404,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:229"
+      ],
+      "text": "Finding channel or account ids used to mean digging through a scheduler's dashboard or API.",
+      "by": "model"
+    },
+    {
+      "file": "post.md",
+      "start": 405,
+      "end": 447,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:229"
+      ],
+      "text": "Now you run justshipped channels <target>.",
+      "by": "model"
+    },
+    {
+      "file": "post.md",
+      "start": 448,
+      "end": 580,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:229",
+        "pr:github:227",
+        "pr:github:226"
+      ],
+      "text": "It uses the key named by the target's *_env setting and lists every channel or account that key can see, with name, network, and id.",
+      "by": "rule"
+    },
+    {
+      "file": "post.md",
+      "start": 581,
+      "end": 631,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:229"
+      ],
+      "text": "Then it prints the YAML to paste into your config.",
+      "by": "model"
+    },
+    {
+      "file": "post.md",
+      "start": 655,
+      "end": 695,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:229"
+      ],
+      "text": "Add the --write option (off by default).",
+      "by": "model"
+    },
+    {
+      "file": "post.md",
+      "start": 696,
+      "end": 739,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:229"
+      ],
+      "text": "It puts the ids into your YAML config, and:",
+      "by": "model"
+    },
+    {
+      "file": "post.md",
+      "start": 743,
+      "end": 777,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:229"
+      ],
+      "text": "Your comments and formatting stay.",
+      "by": "model"
+    },
+    {
+      "file": "post.md",
+      "start": 780,
+      "end": 818,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:229"
+      ],
+      "text": "Existing mappings are not overwritten.",
+      "by": "model"
+    },
+    {
+      "file": "post.md",
+      "start": 821,
+      "end": 870,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:229"
+      ],
+      "text": "Nothing is written unless the config stays valid.",
+      "by": "model"
+    },
+    {
+      "file": "post.md",
+      "start": 872,
+      "end": 932,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:229"
+      ],
+      "text": "It works for Buffer, Mixpost, Postiz, Publer, and Typefully.",
+      "by": "model"
+    },
+    {
+      "file": "post.md",
+      "start": 933,
+      "end": 987,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:229",
+        "pr:github:227",
+        "pr:github:226"
+      ],
+      "text": "It makes read-only requests and never prints your key.",
+      "by": "rule"
+    },
+    {
+      "file": "post.md",
+      "start": 1052,
+      "end": 1101,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:227"
+      ],
+      "text": "Some set-up mistakes used to fail without a word.",
+      "by": "model"
+    },
+    {
+      "file": "post.md",
+      "start": 1102,
+      "end": 1122,
+      "status": "unsupported",
+      "reason": "The changes describe three set-up failures addressed, not two.",
+      "changeIds": [],
+      "text": "Two are now covered.",
+      "by": "model"
+    },
+    {
+      "file": "post.md",
+      "start": 1126,
+      "end": 1148,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:227"
+      ],
+      "text": "A token problem in CI.",
+      "by": "model"
+    },
+    {
+      "file": "post.md",
+      "start": 1148,
+      "end": 1283,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:227"
+      ],
+      "text": "** Say release-please, Changesets, or semantic-release opens its pull request or release with the default token GitHub gives workflows.",
+      "by": "model"
+    },
+    {
+      "file": "post.md",
+      "start": 1284,
+      "end": 1424,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:229",
+        "pr:github:227",
+        "pr:github:226"
+      ],
+      "text": "GitHub then does not start other workflows from that event, so a Just Shipped workflow waiting on pull request or release events never runs.",
+      "by": "rule"
+    },
+    {
+      "file": "post.md",
+      "start": 1425,
+      "end": 1465,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:227"
+      ],
+      "text": "The doctor command now warns about this.",
+      "by": "model"
+    },
+    {
+      "file": "post.md",
+      "start": 1466,
+      "end": 1505,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:227"
+      ],
+      "text": "The warning names the file and the fix.",
+      "by": "model"
+    },
+    {
+      "file": "post.md",
+      "start": 1506,
+      "end": 1537,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:229",
+        "pr:github:227",
+        "pr:github:226"
+      ],
+      "text": "It never changes the exit code.",
+      "by": "rule"
+    },
+    {
+      "file": "post.md",
+      "start": 1555,
+      "end": 1627,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:227"
+      ],
+      "text": "** The doctor command and publish --plan now check targets the same way.",
+      "by": "model"
+    },
+    {
+      "file": "post.md",
+      "start": 1628,
+      "end": 1690,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:227"
+      ],
+      "text": "A missing value, such as the repository, gets a plain message.",
+      "by": "model"
+    },
+    {
+      "file": "post.md",
+      "start": 1691,
+      "end": 1759,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:227",
+        "pr:github:226"
+      ],
+      "text": "The doctor command now exits with code 2 on this, like publish does.",
+      "by": "rule"
+    },
+    {
+      "file": "post.md",
+      "start": 1761,
+      "end": 1827,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:227"
+      ],
+      "text": "Also fixed: preview runs are now cancelled only for pull requests.",
+      "by": "model"
+    },
+    {
+      "file": "post.md",
+      "start": 1828,
+      "end": 1854,
+      "status": "unsupported",
+      "reason": "The changes do not describe a double run being stopped.",
+      "changeIds": [],
+      "text": "This stops the double run.",
+      "by": "model"
+    },
+    {
+      "file": "post.md",
+      "start": 1855,
+      "end": 1888,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:229",
+        "pr:github:227",
+        "pr:github:226"
+      ],
+      "text": "A release run is never cancelled.",
+      "by": "rule"
+    },
+    {
+      "file": "post.md",
+      "start": 1948,
+      "end": 2045,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:226"
+      ],
+      "text": "The \"Cannot tell the version\" error now names your last tag and prints two commands you can copy:",
+      "by": "rule"
+    },
+    {
+      "file": "post.md",
+      "start": 2049,
+      "end": 2106,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:226"
+      ],
+      "text": "justshipped generate --to <last tag> for the last release",
+      "by": "model"
+    },
+    {
+      "file": "post.md",
+      "start": 2109,
+      "end": 2166,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:226"
+      ],
+      "text": "justshipped generate --version <next> for unreleased work",
+      "by": "model"
+    },
+    {
+      "file": "post.md",
+      "start": 2168,
+      "end": 2251,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:226"
+      ],
+      "text": "If you have no tags, the error says so and gives a command that works without them.",
+      "by": "model"
+    },
+    {
+      "file": "post.md",
+      "start": 2252,
+      "end": 2277,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:226"
+      ],
+      "text": "The exit code is still 4.",
+      "by": "model"
+    },
+    {
+      "file": "post.md",
+      "start": 2278,
+      "end": 2337,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:226"
+      ],
+      "text": "The docs now also state that a release tag is not required.",
+      "by": "model"
+    }
+  ]
+}

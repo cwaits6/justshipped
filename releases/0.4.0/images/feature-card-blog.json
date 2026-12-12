@@ -1,0 +1,56 @@
+{
+  "template": "feature-card",
+  "fields": {
+    "title": "Find your scheduler channels in one step",
+    "summary": "The new channels command lists what your key can see in Buffer, Mixpost, Postiz, Publer and Typefully.",
+    "version": "0.4.0",
+    "app": "Just Shipped",
+    "variant": "poster",
+    "emphasis": "bold"
+  },
+  "width": 1200,
+  "height": 630,
+  "brandHash": "6db213b86a71462c17e52d32ae04d0f856b668534edefbe1bd319c06625a7881",
+  "variation": 0,
+  "variations": [
+    {
+      "template": "feature-card",
+      "fields": {
+        "title": "Find your scheduler channels in one step",
+        "summary": "The new channels command lists what your key can see in Buffer, Mixpost, Postiz, Publer and Typefully.",
+        "version": "0.4.0",
+        "app": "Just Shipped",
+        "variant": "poster",
+        "emphasis": "bold"
+      },
+      "itemId": "item:pr:github:229"
+    },
+    {
+      "template": "feature-card",
+      "fields": {
+        "title": "Doctor now catches silent set-up failures",
+        "summary": "It warns when a release tool uses GitHub's default token while a Just Shipped workflow waits on its events, and names the fix.",
+        "version": "0.4.0",
+        "app": "Just Shipped",
+        "variant": "panel",
+        "emphasis": "quiet"
+      },
+      "itemId": "item:pr:github:227"
+    },
+    {
+      "template": "release-summary",
+      "fields": {
+        "title": "Clearer error when the version is unknown",
+        "summary": "The error now names your last tag and gives two commands to copy, even if you have no tags yet.",
+        "version": "0.4.0",
+        "app": "Just Shipped",
+        "item1": "Clearer error when the version is unknown",
+        "item2": "New channels command lists scheduler channels",
+        "item3": "doctor catches silent CI and target set-up failures",
+        "variant": "spotlight",
+        "emphasis": "bold"
+      },
+      "itemId": "item:pr:github:226"
+    }
+  ]
+}
