@@ -120,11 +120,12 @@ describe("cancelledReverts", () => {
     expect(roles([again, revertPr], [revertCommit], order)).toEqual({});
   });
 
-  it("pairs pull requests by subject, the older by its commits or else by its number", () => {
+  it("pairs pull requests by subject when their commits say which is older, never by number", () => {
     const pr = pullRequest(12, "Add streak levels");
     const revertPr = pullRequest(14, 'Revert "Add streak levels"');
     const paired = { [pr.id]: "reverted", [revertPr.id]: "revert" };
-    expect(roles([pr, revertPr])).toEqual(paired);
+    // A number says when a pull request was opened, not when it landed.
+    expect(roles([pr, revertPr])).toEqual({});
 
     const squashed = commit(SHA.other, "Add streak levels (#12)", { linked: [pr.id] });
     const revertCommit = commit(SHA.revert, 'Revert "Add streak levels" (#14)', {
@@ -136,6 +137,46 @@ describe("cancelledReverts", () => {
     // The commits say the "revert" came first, whatever the numbers say.
     const reversed = [squashed.id, revertCommit.id, pr.id, revertPr.id];
     expect(roles([pr, revertPr], [squashed, revertCommit], reversed)).toEqual({});
+  });
+
+  it("pairs a pull request with the one its body says it reverts", () => {
+    const pr = pullRequest(12, "Add streak levels");
+    for (const body of ["Reverts example/pebble#12", "Reverts #12\n\nIt broke sync."]) {
+      const revertPr = pullRequest(14, "Take the levels out again", { body });
+      expect(roles([pr, revertPr])).toEqual({ [pr.id]: "reverted", [revertPr.id]: "revert" });
+    }
+    // The body of a commit that is no pull request names nothing this way.
+    const loose = commit(SHA.revert, "Take the levels out again", { body: "Reverts #12" });
+    expect(roles([loose, pr])).toEqual({});
+  });
+
+  it("does not fall back to the subject when the body names a change outside the range", () => {
+    // Opened first, landed after the revert of an earlier release's change of the same title.
+    const late = pullRequest(12, "Add streak levels");
+    const revertPr = pullRequest(14, 'Revert "Add streak levels"', {
+      body: "Reverts example/pebble#9",
+    });
+    expect(roles([late, revertPr])).toEqual({});
+
+    const older = commit(SHA.other, confetti.title);
+    const revert = commit(SHA.revert, `Revert "${confetti.title}"`, reverts(SHA.third));
+    expect(roles([revert, older])).toEqual({});
+  });
+
+  it("cancels nothing when a revert takes back one commit of several in a pull request", () => {
+    const pr = pullRequest(12, "Streak levels and CSV export");
+    const first = commit(SHA.other, "feat: add streak levels", { linked: [pr.id] });
+    const second = commit(SHA.third, "feat: export habits as CSV", { linked: [pr.id] });
+    const order = [SHA.revert, SHA.third, SHA.other].map((sha) => `commit:${sha}`);
+    const byTrailer = commit(SHA.revert, "Take the levels out", reverts(SHA.other));
+    expect(roles([byTrailer, pr], [second, first], [...order, pr.id])).toEqual({});
+    const bySubject = commit(SHA.revert, 'Revert "feat: add streak levels"');
+    expect(roles([bySubject, pr], [second, first], [...order, pr.id])).toEqual({});
+    // The only commit a pull request covers still stands for it.
+    expect(roles([byTrailer, pr], [first], [...order, pr.id])).toEqual({
+      [pr.id]: "reverted",
+      [byTrailer.id]: "revert",
+    });
   });
 
   it("leaves a pair alone when it cannot tell which came first", () => {

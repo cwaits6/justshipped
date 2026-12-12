@@ -19,8 +19,13 @@ const CONVENTIONAL_REVERT = /^revert(?:\([^()\r\n]+\))?!?: (?=\S)/i;
 
 const COMMIT_ID = /^commit:/;
 const TICKET_ID = /^ticket:/;
-/** A forge numbers its pull requests in the order they were opened: `pr:github:12`. */
+/** A pull request's id ends in its number: `pr:github:12`. */
 const PR_NUMBER = /^((?:pr|mr):(?:.*:)?)(\d+)$/;
+/**
+ * The pull request a revert's body names: what GitHub's Revert button writes
+ * (`Reverts example/pebble#12`) and what GitLab writes (`This reverts merge request !12`).
+ */
+const REVERT_REFERENCE = /^(?:Reverts (?:[\w.-]+\/[\w.-]+)?#|This reverts merge request !)(\d+)\b/m;
 
 /** The role a change plays in a pair that cancels out. */
 export type RevertRole = "reverted" | "revert";
@@ -71,17 +76,24 @@ function withoutPrefix(subject: string): string {
 /**
  * The changes that cancel out because one reverts another inside the same range, by id.
  *
- * A revert names its target by git's own trailer in its body (`This reverts commit <sha>`)
- * first, and by its subject second: the target's title, or its conventional description, with
- * a trailing `(#N)` ignored on both sides. A commit its pull request covers stands for that
- * pull request, on either side.
+ * A revert names its target in its body first: git's own trailer (`This reverts commit <sha>`),
+ * or, for a pull request, the forge's line naming the pull request it reverts. Only a revert
+ * with neither is matched by its subject: the target's title, or its conventional description,
+ * with a trailing `(#N)` ignored on both sides. A body that names a target outside `changes`
+ * names nothing here, and its subject is not tried: it says which change it reverts, and that
+ * change is not this one.
+ *
+ * A commit its pull request covers stands for that pull request, on either side, when it is
+ * the only commit the pull request covers. A revert of one commit of several cancels nothing:
+ * the rest of that pull request shipped.
  *
  * A subject only ever names a change known to be older than the revert, and of several the
  * nearest: the same subject landing again after its revert is a new change, not the revert's
  * target. Age is read from the commits, which one source collects newest first (`order`, the
- * ids as collected; without it, the commits of `changes`), and failing that from the numbers of
- * two pull requests of one forge. A pair whose age cannot be told either way is left alone:
- * listing a revert beside its change is the smaller mistake than hiding a change that shipped.
+ * ids as collected; without it, the commits of `changes`). Pull request numbers say when a
+ * pull request was opened, not when it landed, and are not read. A pair whose age cannot be
+ * told is left alone: listing a revert beside its change is the smaller mistake than hiding a
+ * change that shipped.
  *
  * A revert takes effect unless a revert that takes effect cancels it, so a feature whose revert
  * was itself reverted stays. A revert of a change outside `changes` cancels nothing.
@@ -98,20 +110,28 @@ export function cancelledReverts(
     if (COMMIT_ID.test(id) && !collectedAt.has(id)) collectedAt.set(id, index);
   });
   // Every commit and pull request, with the classified change that stands for it.
-  const nodes = listed.map((change) => ({ change, owner: change.id }));
+  const nodes = listed.map((change) => ({ change, owner: change.id, part: false }));
+  const coveredBy = new Map<string, number>();
   for (const commit of covered) {
     const owner = commit.linked.find((id) => position.has(id));
-    if (owner !== undefined) nodes.push({ change: commit, owner });
+    if (owner === undefined) continue;
+    coveredBy.set(owner, (coveredBy.get(owner) ?? 0) + 1);
+    nodes.push({ change: commit, owner, part: true });
   }
 
-  const ownerBySha = new Map<string, string>();
+  // A commit that is one of several its pull request covers is known, and names no change.
+  const ownerBySha = new Map<string, string | undefined>();
   const ownersBySubject = new Map<string, string[]>();
   // Where each change's newest commit sits among the collected commits; lower is newer.
   const newestCommit = new Map<string, number>();
-  for (const { change, owner } of nodes) {
+  for (const { change, owner, part } of nodes) {
     const at = collectedAt.get(change.id);
     if (at !== undefined) newestCommit.set(owner, Math.min(at, newestCommit.get(owner) ?? at));
-    if (COMMIT_ID.test(change.id)) ownerBySha.set(change.id.replace(COMMIT_ID, ""), owner);
+    const whole = !part || coveredBy.get(owner) === 1;
+    if (COMMIT_ID.test(change.id)) {
+      ownerBySha.set(change.id.replace(COMMIT_ID, ""), whole ? owner : undefined);
+    }
+    if (!whole) continue;
     const subject = oneLine(withoutPrReference(change.title));
     // A revert is found by its whole subject only: `revert: add colors` must not pass for the
     // change it reverts when that change is reverted a second time.
@@ -129,25 +149,29 @@ export function cancelledReverts(
   const bySha = (change: CollectedChange): string | undefined => {
     const sha = trailerSha(change);
     if (sha === undefined) return undefined;
-    const exact = ownerBySha.get(sha);
-    if (exact !== undefined) return exact;
+    if (ownerBySha.has(sha)) return ownerBySha.get(sha);
     const matches = [...ownerBySha].filter(([full]) => full.startsWith(sha));
     // An abbreviation two commits share names neither.
     return matches.length === 1 ? matches[0]?.[1] : undefined;
   };
+  /** The pull request of the same forge that a pull request's body says it reverts. */
+  const byReference = (change: CollectedChange, self: string): string | undefined => {
+    const prefix = PR_NUMBER.exec(self)?.[1];
+    const number = REVERT_REFERENCE.exec(change.body ?? "")?.[1];
+    if (prefix === undefined || number === undefined) return undefined;
+    const id = `${prefix}${Number(number)}`;
+    return position.has(id) ? id : undefined;
+  };
+  /** Whether the body says which change it reverts, in range or not. */
+  const namesTarget = (change: CollectedChange, self: string): boolean =>
+    trailerSha(change) !== undefined ||
+    (PR_NUMBER.test(self) && REVERT_REFERENCE.test(change.body ?? ""));
   /** How far `target` is behind `revert`, or `undefined` when it is not known to be older. */
   const behind = (target: string, revert: string): number | undefined => {
     const targetAt = newestCommit.get(target);
     const revertAt = newestCommit.get(revert);
-    if (targetAt !== undefined && revertAt !== undefined) {
-      return targetAt > revertAt ? targetAt - revertAt : undefined;
-    }
-    const targetPr = PR_NUMBER.exec(target);
-    const revertPr = PR_NUMBER.exec(revert);
-    if (targetPr === null || revertPr === null || targetPr[1] !== revertPr[1]) return undefined;
-    const gap = Number(revertPr[2]) - Number(targetPr[2]);
-    // After every pair told apart by commits: the two scales do not compare.
-    return gap > 0 ? order.length + gap : undefined;
+    if (targetAt === undefined || revertAt === undefined) return undefined;
+    return targetAt > revertAt ? targetAt - revertAt : undefined;
   };
   const bySubject = (change: CollectedChange, self: string): string | undefined => {
     const named = revertTarget(change.title);
@@ -160,14 +184,22 @@ export function cancelledReverts(
       .sort((a, b) => a.gap - b.gap)[0]?.id;
   };
 
-  // One target for each revert: any trailer of the change or its commits beats any subject.
+  // One target for each revert. What a body names, on the change or any of its commits, is
+  // final: a subject is read only for a revert whose bodies name nothing.
   const targetOf = new Map<string, string>();
-  for (const find of [bySha, bySubject]) {
+  const named = new Set<string>();
+  for (const find of [bySha, byReference]) {
     for (const { change, owner } of nodes) {
+      if (namesTarget(change, owner)) named.add(owner);
       if (targetOf.has(owner)) continue;
       const target = find(change, owner);
       if (target !== undefined && target !== owner) targetOf.set(owner, target);
     }
+  }
+  for (const { change, owner } of nodes) {
+    if (named.has(owner) || targetOf.has(owner)) continue;
+    const target = bySubject(change, owner);
+    if (target !== undefined && target !== owner) targetOf.set(owner, target);
   }
 
   const revertsOf = new Map<string, string[]>();
