@@ -220,3 +220,36 @@ test("a sentence that cannot be remembered leaves the piece as it was", async ()
     "Could not do that: The accepted-claims file is not valid.",
   );
 });
+
+test("a tick to remember is for the sentences it was given on, and saving waits for the review", async () => {
+  const user = userEvent.setup();
+  const onRemember = vi.fn().mockResolvedValue(undefined);
+  const onBusy = vi.fn();
+  vi.mocked(api.setReview).mockResolvedValue(reviews({ state: "approved" }));
+  const panel = (sentences: string[]) => (
+    <ReviewPanel
+      version="1.4.0"
+      pieceId="social-x"
+      reviews={reviews({}, "Ana")}
+      dirty={false}
+      stale={false}
+      onReviews={onReviews}
+      announce={announce}
+      flagged={sentences}
+      onRemember={onRemember}
+      onBusy={onBusy}
+    />
+  );
+  const name = "Remember the flagged sentence for later releases";
+  const view = render(panel(["Pebble is a small habit tracker."]));
+  await user.click(screen.getByRole("checkbox", { name }));
+  // The same sentence in a new array keeps the tick; another sentence does not.
+  view.rerender(panel(["Pebble is a small habit tracker."]));
+  expect(screen.getByRole<HTMLInputElement>("checkbox", { name }).checked).toBe(true);
+  view.rerender(panel(["Rest days keep your streak alive."]));
+  expect(screen.getByRole<HTMLInputElement>("checkbox", { name }).checked).toBe(false);
+
+  await user.click(screen.getByRole("button", { name: "Approve" }));
+  expect(onRemember).not.toHaveBeenCalled();
+  expect(onBusy.mock.calls).toEqual([[true], [false]]);
+});

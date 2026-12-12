@@ -151,6 +151,23 @@ describe("the accepted-claims file in the studio", () => {
     expect(view.notes).toEqual([expect.stringContaining("it is not valid JSON")]);
   });
 
+  it("after the level changed, a save settles every checked file at the new level", async () => {
+    studio = await testStudio({
+      configInput: { app: { name: "Pebble" }, claims: { level: "strict" } },
+    });
+    await flagPost();
+    expect((await readBundle(studio.dir)).claimsLevel).toBeUndefined();
+    const saved = await studio.app.request(`/api/bundles/${VERSION}/files/post.md`, {
+      method: "PUT",
+      body: `# Pebble 1.1.0\n\n${SENTENCE}\n`,
+    });
+    expect(saved.status).toBe(204);
+    const bundle = await readBundle(studio.dir);
+    expect(bundle.claimsLevel).toBe("strict");
+    // The files that were not saved are checked at strict too, not left as they were.
+    expect((bundle.claims ?? []).some((claim) => claim.file !== "post.md")).toBe(true);
+  });
+
   it("with claims.level off, a save records no claims", async () => {
     studio = await testStudio({
       configInput: { app: { name: "Pebble" }, claims: { level: "off" } },

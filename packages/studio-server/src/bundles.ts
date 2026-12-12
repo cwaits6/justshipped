@@ -7,6 +7,7 @@ import {
   assertNoSecrets,
   bundleFolderName,
   type ClaimSettings,
+  claimFiles,
   detectEdits,
   ENGAGEMENT_JSON,
   isRequesterPath,
@@ -248,6 +249,23 @@ export function generatedKey(bundle: Pick<ReleaseBundle, "fileHashes">, rel: str
   return rel;
 }
 
+/** The text of every file of a bundle the claim check reads, as it is on disk now. */
+export async function claimTexts(
+  dir: string,
+  bundle: Pick<ReleaseBundle, "outputs">,
+): Promise<Record<string, string>> {
+  const texts: Record<string, string> = {};
+  for (const rel of claimFiles(bundle.outputs)) {
+    try {
+      const { path, exists } = await bundleFile(dir, rel);
+      if (exists) texts[rel] = await readFile(path, "utf8");
+    } catch {
+      // A file that cannot be read keeps the verdicts it has.
+    }
+  }
+  return texts;
+}
+
 /**
  * Saves a person's text for a generated file. The file is written, then edit detection turns
  * the difference from the generated hash into a text override, the same way an edit made in
@@ -264,8 +282,14 @@ export async function saveEdits(
   // the new text; a model's verdict stays only on a sentence that is still there word for word.
   // A sentence the person wrote in this save, or accepted for every release, is not flagged.
   const { claims: _old, claimsLevel: _level, ...rest } = edited;
-  const claims = refreshClaims(edited, edits, options.claims);
   const level = options.claims?.level ?? edited.claimsLevel ?? "standard";
+  // The level changed since the claims were recorded: every checked file is settled at the new
+  // one, so no file keeps the old level's flags under the new level's name.
+  const texts =
+    level !== "off" && level !== (edited.claimsLevel ?? "standard")
+      ? { ...(await claimTexts(dir, edited)), ...edits }
+      : edits;
+  const claims = refreshClaims(edited, texts, options.claims);
   return writeBundle(
     dir,
     claims === undefined || level === "off" ? rest : { ...rest, claims, claimsLevel: level },

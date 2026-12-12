@@ -4,7 +4,7 @@
 // parsed strictly, capped, compared by equality, and never run, used as a path or a pattern, or
 // sent to a model.
 import { lstat, readFile, realpath, rename, rm, writeFile } from "node:fs/promises";
-import { dirname, isAbsolute, relative, resolve, sep } from "node:path";
+import { dirname, isAbsolute, posix, relative, resolve, sep } from "node:path";
 import type { Config } from "@justshipped/sdk";
 import { z } from "zod";
 import { safeJoin, shownPath } from "../bundle/paths";
@@ -79,7 +79,9 @@ export function acceptedClaimsPath(
   if (folder === "" || folder === ".." || folder.startsWith(`..${sep}`) || isAbsolute(folder)) {
     return name;
   }
-  return [...folder.split(sep), name].join("/");
+  // Resolved here, so "../justshipped.claims.json" beside a config one folder down is the repo
+  // root's file. A name that leaves the repo keeps its leading ".." and is refused.
+  return posix.normalize([...folder.split(sep), name].join("/"));
 }
 
 /**
@@ -134,8 +136,11 @@ export function parseAccepted(text: string): AcceptedClaims | { problem: string 
   if (parsed.success) return parsed.data;
   const [issue] = parsed.error.issues;
   const where = issue?.path.map(String).join(".") ?? "";
-  // The message is zod's own or one of the fixed ones above: never the file's text.
-  return { problem: `it is not valid (${where === "" ? "the file" : where}: ${issue?.message})` };
+  // The message is zod's own or one of the fixed ones above: never the file's text. Zod names
+  // a key it does not know, which is the file's text, so that one is fixed too.
+  const detail =
+    issue?.code === "unrecognized_keys" ? "it has a key that is not allowed" : issue?.message;
+  return { problem: `it is not valid (${where === "" ? "the file" : where}: ${detail})` };
 }
 
 export interface AcceptedRead {

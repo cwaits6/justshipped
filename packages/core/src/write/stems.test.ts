@@ -41,6 +41,14 @@ describe("contentStems", () => {
     ]);
   });
 
+  it("reads an accent written as its own mark as the one letter it is", () => {
+    const composed = "Café décor".normalize("NFC");
+    const decomposed = composed.normalize("NFD");
+    expect(decomposed).not.toBe(composed);
+    expect([...contentStems(decomposed)]).toEqual([...contentStems(composed)]);
+    expect([...stemsOf(decomposed)]).toEqual([...stemsOf(composed)]);
+  });
+
   it("stemsOf keeps every word", () => {
     expect(stemsOf("Opens faster").has("fast")).toBe(true);
     expect(stemsOf("Opens faster").has("open")).toBe(true);

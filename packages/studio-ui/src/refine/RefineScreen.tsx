@@ -136,7 +136,11 @@ function TextRefine({
     adopt.current = false;
     setBase(saved);
   }, [saved, base]);
-  const [busy, setBusy] = useState(false);
+  const [working, setBusy] = useState(false);
+  // A review is being recorded: the saved text stays as it is until then, so an approval is
+  // for the words the reviewer saw.
+  const [reviewing, setReviewing] = useState(false);
+  const busy = working || reviewing;
   const [ask, setAsk] = useState("");
   const [confirmReset, setConfirmReset] = useState(false);
   const [imageIndex, setImageIndex] = useState(0);
@@ -162,7 +166,17 @@ function TextRefine({
 
   // Adds flagged sentences to the accepted-claims file; the release's flags are settled again.
   async function remember(sentences: string[]): Promise<void> {
-    for (const sentence of sentences) await acceptClaim(version, sentence);
+    let done = 0;
+    try {
+      for (const sentence of sentences) {
+        await acceptClaim(version, sentence);
+        done += 1;
+      }
+    } catch (error) {
+      // The sentences added before the failure are in the file: show the flags as they are now.
+      if (done > 0) await Promise.resolve(onChanged()).catch(() => {});
+      throw error;
+    }
     announce(
       sentences.length === 1
         ? "Remembered. The sentence is not flagged in this or later releases."
@@ -449,6 +463,7 @@ function TextRefine({
                 announce={announce}
                 flagged={flags.map((flag) => saved.slice(flag.start, flag.end))}
                 onRemember={remember}
+                onBusy={setReviewing}
               />
             )}
             {image !== undefined && (

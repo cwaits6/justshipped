@@ -69,6 +69,8 @@ interface Props {
   flagged?: readonly string[] | undefined;
   /** Remembers sentences as true of the app for later releases (the accepted-claims file). */
   onRemember?: ((sentences: string[]) => Promise<void>) | undefined;
+  /** Told while a review is being recorded, so the piece is not saved under it. */
+  onBusy?: ((busy: boolean) => void) | undefined;
 }
 
 export function ReviewPanel({
@@ -81,12 +83,16 @@ export function ReviewPanel({
   announce,
   flagged = [],
   onRemember,
+  onBusy,
 }: Props) {
   const review = reviews.pieces.find((piece) => piece.id === pieceId);
   const [name, setName] = useState(() => storedName() || reviews.reviewer || "");
   const [comment, setComment] = useState("");
   const [busy, setBusy] = useState(false);
-  const [remember, setRemember] = useState(false);
+  // The sentences the box was ticked for: other sentences need their own tick.
+  const flaggedKey = JSON.stringify([pieceId, flagged]);
+  const [rememberFor, setRememberFor] = useState<string>();
+  const remember = rememberFor === flaggedKey;
   const rememberId = useId();
   const headingId = useId();
   const nameId = useId();
@@ -99,6 +105,7 @@ export function ReviewPanel({
 
   async function run(action: () => Promise<Reviews>, done: string): Promise<boolean> {
     setBusy(true);
+    onBusy?.(true);
     try {
       onReviews(await action());
       keepName(signed);
@@ -109,6 +116,7 @@ export function ReviewPanel({
       return false;
     } finally {
       setBusy(false);
+      onBusy?.(false);
     }
   }
 
@@ -195,7 +203,7 @@ export function ReviewPanel({
               type="checkbox"
               checked={remember}
               disabled={blocked || dirty}
-              onChange={(event) => setRemember(event.target.checked)}
+              onChange={(event) => setRememberFor(event.target.checked ? flaggedKey : undefined)}
             />{" "}
             <label htmlFor={rememberId}>
               {flagged.length === 1

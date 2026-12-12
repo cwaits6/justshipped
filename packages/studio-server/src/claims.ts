@@ -2,14 +2,12 @@
 // The accepted-claims file from the studio: the sentences a person accepted as true of the app,
 // and "remember this for later releases" on a flagged sentence. The file's text is data: it is
 // listed and compared, never run.
-import { readFile } from "node:fs/promises";
 import {
   AcceptedClaimsError,
   type AcceptedEntry,
   acceptedClaimsPath,
   addAccepted,
   type ClaimSettings,
-  claimFiles,
   claimSettingsOf,
   MAX_ACCEPTED_NOTE,
   MAX_ACCEPTED_TEXT,
@@ -19,7 +17,7 @@ import {
 } from "@justshipped/core";
 import type { ReleaseBundle } from "@justshipped/sdk";
 import { z } from "zod";
-import { bundleFile, holdsSecret } from "./bundles";
+import { claimTexts, holdsSecret } from "./bundles";
 import { configFile } from "./config";
 import { HttpError } from "./errors";
 import type { Studio } from "./studio";
@@ -91,15 +89,7 @@ export async function acceptClaim(
 async function recheck(studio: Studio, dir: string, bundle: ReleaseBundle): Promise<void> {
   const settings = await claimSettings(studio);
   if (settings.level === "off") return;
-  const texts: Record<string, string> = {};
-  for (const rel of claimFiles(bundle.outputs)) {
-    try {
-      const { path, exists } = await bundleFile(dir, rel);
-      if (exists) texts[rel] = await readFile(path, "utf8");
-    } catch {
-      // A file that cannot be read keeps the verdicts it has.
-    }
-  }
+  const texts = await claimTexts(dir, bundle);
   const { claims: _old, claimsLevel: _level, ...rest } = bundle;
   const claims = refreshClaims(bundle, texts, settings);
   await writeBundle(

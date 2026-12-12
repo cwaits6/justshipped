@@ -60,6 +60,17 @@ describe("acceptedClaimsPath", () => {
       "docs/true-of-pebble.json",
     );
   });
+
+  it("resolves a name that points up from the config file's folder", () => {
+    const up = Config.parse({ claims: { accepted_file: "../justshipped.claims.json" } });
+    expect(acceptedClaimsPath("/repo", up, "web/justshipped.config.yaml")).toBe(
+      "justshipped.claims.json",
+    );
+    // Out of the repo: the ".." stays, and the path is refused where it is used.
+    expect(acceptedClaimsPath("/repo", up, "justshipped.config.yaml")).toBe(
+      "../justshipped.claims.json",
+    );
+  });
 });
 
 describe("parseAccepted", () => {
@@ -109,6 +120,16 @@ describe("parseAccepted", () => {
   it("never repeats the file's own text in the problem", () => {
     const parsed = parseAccepted(valid([{ text: "ghp_abcdefghijklmnopqrstuvwxyz0123456789" }]));
     expect(JSON.stringify(parsed)).not.toContain("ghp_");
+    // A key the file may not have is its text too.
+    const keyed = parseAccepted(
+      JSON.stringify({
+        schemaVersion: 1,
+        accepted: [],
+        ghp_abcdefghijklmnopqrstuvwxyz0123456789: 1,
+      }),
+    );
+    expect(JSON.stringify(keyed)).not.toContain("ghp_");
+    expect("problem" in keyed ? keyed.problem : "").toContain("it has a key that is not allowed");
   });
 });
 

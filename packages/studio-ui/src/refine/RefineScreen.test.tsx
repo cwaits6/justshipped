@@ -693,3 +693,62 @@ test("remembers a flagged sentence for later releases from the list of sentences
   );
   expect(onChanged).not.toHaveBeenCalled();
 });
+
+test("reads the release again when only some sentences could be remembered, and does not approve", async () => {
+  const user = userEvent.setup();
+  const text = "Rest days are here. Your streak is safe.";
+  const [first, second] = ["Rest days are here.", "Your streak is safe."];
+  const flag = (sentence: string) => ({
+    file: "en/social/x.md",
+    start: text.indexOf(sentence),
+    end: text.indexOf(sentence) + sentence.length,
+    status: "unsupported" as const,
+    reason: "No change says so.",
+    changeIds: [],
+    text: sentence,
+    by: "model" as const,
+  });
+  const release = { ...detail().release, claims: [flag(first), flag(second)] };
+  vi.mocked(api.acceptClaim)
+    .mockResolvedValueOnce({
+      path: "justshipped.claims.json",
+      level: "standard",
+      accepted: [],
+      notes: [],
+      added: true,
+    })
+    .mockRejectedValueOnce(new Error("The accepted-claims file is full."));
+  render(
+    <RefineScreen
+      version="1.4.0"
+      pieceId="social-x"
+      release={release}
+      files={{ ...detail().files, "en/social/x.md": text }}
+      edited={new Set()}
+      stale={false}
+      info={{ name: "Pebble" }}
+      reviews={{
+        reviewer: "Ana",
+        requireApproval: false,
+        shared: false,
+        pieces: [
+          { id: "social-x", label: "X post", state: "pending", changed: false, comments: [] },
+        ],
+      }}
+      onReviews={vi.fn()}
+      onChanged={onChanged}
+      announce={announce}
+    />,
+  );
+  const review = within(screen.getByRole("region", { name: "Review" }));
+  await user.click(
+    review.getByRole("checkbox", { name: "Remember the 2 flagged sentences for later releases" }),
+  );
+  await user.click(review.getByRole("button", { name: "Approve" }));
+  await waitFor(() =>
+    expect(announce).toHaveBeenCalledWith("Could not do that: The accepted-claims file is full."),
+  );
+  expect(api.acceptClaim).toHaveBeenCalledTimes(2);
+  expect(onChanged).toHaveBeenCalledTimes(1);
+  expect(api.setReview).not.toHaveBeenCalled();
+});

@@ -387,6 +387,41 @@ describe("refreshClaims", () => {
     ];
     expect(refreshClaims({ ...bundle, claims }, { "images/card.json": "{}" })).toBe(claims);
   });
+
+  it("keeps a model's supported verdict only while the sentence is checked against the same changes", () => {
+    const text = "Pebble feels lighter.";
+    const [sentence] = checkSentences("post.md", text, { ...context, genericLine: null });
+    const basis = sentence?.basis ?? "";
+    expect(basis).not.toBe("");
+    const backed: Claim = {
+      file: "post.md",
+      start: 0,
+      end: text.length,
+      status: "supported",
+      reason: "",
+      changeIds: ["pr:github:12"],
+      text,
+      by: "model",
+      basis,
+    };
+    const strict = { level: "strict" as const };
+    const same = refreshClaims({ ...bundle, claims: [backed] }, { "post.md": text }, strict);
+    expect(same?.map((claim) => [claim.status, claim.by])).toEqual([["supported", "model"]]);
+    // Its changes are not the ones it is checked against now: nothing backs the sentence.
+    const stale = refreshClaims(
+      { ...bundle, claims: [{ ...backed, basis: "0000000000000000" }] },
+      { "post.md": text },
+      strict,
+    );
+    expect(stale?.map((claim) => [claim.status, claim.by])).toEqual([["unsupported", "rule"]]);
+    // A flag stays until the model is asked again.
+    const flag: Claim = { ...backed, status: "unsupported", reason: "No.", changeIds: [] };
+    const kept = refreshClaims(
+      { ...bundle, claims: [{ ...flag, basis: "0000000000000000" }] },
+      { "post.md": text },
+    );
+    expect(kept?.map((claim) => [claim.status, claim.by])).toEqual([["unsupported", "model"]]);
+  });
 });
 
 describe("claimFiles", () => {

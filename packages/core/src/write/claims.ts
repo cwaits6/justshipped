@@ -1014,8 +1014,9 @@ export function editedSentences(
 /**
  * The claims after some checked files got new text (a person's edit or a rewrite), or after the
  * accepted sentences changed: each such file is checked again on its text, and a model verdict
- * is kept only for a sentence that is still there word for word, at its new offsets. Other
- * files keep theirs. Undefined when nothing is left, or the level is `off`.
+ * is kept only for a sentence that is still there word for word, at its new offsets (a
+ * supported one only while the sentence is checked against the same changes and known facts).
+ * Other files keep theirs, so give every checked file when the level changed. Undefined when nothing is left, or the level is `off`.
  */
 export function refreshClaims(
   bundle: ReleaseBundle,
@@ -1051,6 +1052,10 @@ export function refreshClaims(
       const sentence = sentences[at];
       if (sentence === undefined) continue;
       used.add(at);
+      // A supported verdict holds only against the changes it was given on. A flag stays until
+      // `generate` asks again: losing one is the unsafe direction.
+      const stale = claim.basis !== undefined && claim.basis !== sentence.basis;
+      if (stale && claim.status === "supported") continue;
       model.push({ ...claim, start: sentence.start, end: sentence.end });
     }
     fresh.push(...settleClaims(sentences, model, { context, acceptedFile: settings.acceptedFile }));
