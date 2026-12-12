@@ -29,8 +29,8 @@ afterAll(async () => {
 
 /** Every probe passing, so each test fails exactly the one it is about. */
 const PASSING: DoctorProbes = {
-  codex: () => Promise.resolve(true),
-  claude: () => Promise.resolve(true),
+  codex: () => Promise.resolve("ready"),
+  claude: () => Promise.resolve("ready"),
   render: () => Promise.resolve(),
   browser: () => Promise.resolve(true),
   ffmpeg: () => Promise.resolve(true),
@@ -163,24 +163,60 @@ describe("doctor", () => {
     expect(of("tags")[0]).toMatchObject({ status: "skip" });
   });
 
-  it("exits 3 when claude-code is configured and the CLI is missing", async () => {
-    const config = "model:\n  provider: claude-code\n";
-    const missing = await doctor({ config, probes: { claude: () => Promise.resolve(false) } });
-    expect(missing.code).toBe(ExitCode.MissingCredentials);
-    expect(missing.of("model")[0]?.message).toContain("the claude CLI was not found");
-    const found = await doctor({ config });
-    expect(found.of("model")[0]?.status).toBe("ok");
-    expect(found.code).toBe(ExitCode.Ok);
-  });
+  describe.each([
+    {
+      provider: "claude-code",
+      probe: "claude",
+      ready: "provider claude-code: the claude CLI is installed and signed in",
+      signedOut:
+        "model.provider is claude-code, but the claude CLI is not signed in. Run `claude` and sign in, or pass --no-ai",
+      unknown:
+        "provider claude-code: the claude CLI was found, but doctor could not check whether it is signed in. Run `claude` and sign in if a run fails",
+    },
+    {
+      provider: "codex",
+      probe: "codex",
+      ready: "provider codex: the codex CLI is installed and signed in with ChatGPT",
+      signedOut:
+        "model.provider is codex, but the codex CLI is not signed in with ChatGPT. Run `codex login`, or pass --no-ai",
+      unknown:
+        "provider codex: the codex CLI was found, but doctor could not check whether it is signed in with ChatGPT. Run `codex login` if a run fails",
+    },
+  ] as const)("with $provider configured", ({ provider, probe, ready, signedOut, unknown }) => {
+    const config = `model:\n  provider: ${provider}\n`;
+    const withState = (state: Awaited<ReturnType<DoctorProbes["claude"]>>) =>
+      doctor({ config, probes: { [probe]: () => Promise.resolve(state) } });
 
-  it("exits 3 when codex is configured and the CLI is missing or signed out", async () => {
-    const config = "model:\n  provider: codex\n";
-    const missing = await doctor({ config, probes: { codex: () => Promise.resolve(false) } });
-    expect(missing.code).toBe(ExitCode.MissingCredentials);
-    expect(missing.of("model")[0]?.message).toContain("run `codex login`");
-    const found = await doctor({ config });
-    expect(found.of("model")[0]?.status).toBe("ok");
-    expect(found.code).toBe(ExitCode.Ok);
+    it("is ready when the CLI is installed and signed in", async () => {
+      const { code, of } = await withState("ready");
+      expect(of("model")).toEqual([{ id: "model", status: "ok", message: ready }]);
+      expect(code).toBe(ExitCode.Ok);
+    });
+
+    it("exits 3 when the CLI is not installed", async () => {
+      const { code, of } = await withState("missing");
+      expect(of("model")[0]).toMatchObject({ status: "fail" });
+      expect(of("model")[0]?.message).toContain(`the ${probe} CLI was not found on PATH`);
+      expect(code).toBe(ExitCode.MissingCredentials);
+    });
+
+    it("exits 3 when the CLI is installed but signed out", async () => {
+      const { code, of } = await withState("signed-out");
+      expect(of("model")).toEqual([{ id: "model", status: "fail", message: signedOut }]);
+      expect(code).toBe(ExitCode.MissingCredentials);
+    });
+
+    it("warns that it could not check, and never says ok, when the CLI does not tell", async () => {
+      const { code, of } = await withState("unknown");
+      expect(of("model")).toEqual([{ id: "model", status: "warn", message: unknown }]);
+      expect(code).toBe(ExitCode.Ok);
+      const thrown = await doctor({
+        config,
+        probes: { [probe]: () => Promise.reject(new Error(SENTINEL)) },
+      });
+      expect(thrown.of("model")).toEqual([{ id: "model", status: "warn", message: unknown }]);
+      expect(thrown.stdout).not.toContain(SENTINEL);
+    });
   });
 
   it("says the run will be rules-only with no provider and no key, and exits 0", async () => {
@@ -617,6 +653,71 @@ outputs:
       const dir = await withWorkflows(["release-please-default.yml"]);
       await writeFile(join(dir, ".github", "workflows", "broken.yml"), BROKEN);
       expect((await doctor({ dir })).of("ci-start")).toEqual([]);
+    });
+
+    describe("with approval required", () => {
+      const SHIP = ".github/workflows/notes-preview-and-ship.yml";
+      const review = (share: boolean) =>
+        `review:\n  require_approval: true\n  share_on_branch: ${share}\n`;
+      async function approvals(names: string[], config: string) {
+        const dir = await withWorkflows(names);
+        await writeFile(join(dir, "justshipped.config.yaml"), config);
+        return doctor({ dir, vars: { ANTHROPIC_API_KEY: SENTINEL } });
+      }
+
+      it("fails, naming both settings and the fix, without changing the exit code", async () => {
+        const { code, of, stdout } = await approvals(
+          ["notes-preview-and-ship.yml"],
+          "review:\n  require_approval: true\n",
+        );
+        expect(of("approvals")).toEqual([
+          {
+            id: "approvals",
+            status: "fail",
+            message: `review.require_approval is on and ${SHIP} runs ship in CI, but review.share_on_branch is off: approvals stay on the reviewer's computer, so CI sends nothing. Set review.share_on_branch: true (approvals and comments then travel with the bundle branch, which may be public), or publish from the computer where the pieces were approved`,
+          },
+        ]);
+        expect(code).toBe(ExitCode.Ok);
+        // Nothing of the file but its path.
+        expect(stdout).not.toContain("0123456789abcdef");
+        const dir = await withWorkflows(["notes-preview-and-ship.yml"]);
+        await writeFile(join(dir, "justshipped.config.yaml"), review(false));
+        const text = await doctorCommand([], {
+          ...envOf(dir, { ANTHROPIC_API_KEY: SENTINEL }),
+          probes: PASSING,
+        });
+        expect(text.code).toBe(ExitCode.Ok);
+        expect(text.stdout).toMatch(/^✗ approvals: review\.require_approval is on /m);
+        expect(text.stdout).toMatch(/\n\nSome checks failed\.\n$/);
+      });
+
+      it("warns when approvals are shared but ship cannot be started by hand", async () => {
+        const { code, of } = await approvals(["notes-preview-and-ship.yml"], review(true));
+        expect(of("approvals")).toMatchObject([{ status: "warn" }]);
+        expect(of("approvals")[0]?.message).toContain(`${SHIP} cannot be started by hand`);
+        expect(code).toBe(ExitCode.Ok);
+      });
+
+      it("is ok when approvals are shared and ship can be started by hand", async () => {
+        const { of } = await approvals(["notes-ship-dispatch.yml"], review(true));
+        expect(of("approvals")).toMatchObject([{ status: "ok" }]);
+      });
+
+      it("has no line when no workflow ships", async () => {
+        const { of } = await approvals(
+          ["notes-generate-only.yml", "notes-preview-list.yml"],
+          review(false),
+        );
+        expect(of("approvals")).toEqual([]);
+        expect((await doctor({ config: review(false) })).of("approvals")).toEqual([]);
+      });
+    });
+
+    it("has no approvals line when approval is not required", async () => {
+      const dir = await withWorkflows(["notes-preview-and-ship.yml"]);
+      expect((await doctor({ dir })).of("approvals")).toEqual([]);
+      await writeFile(join(dir, "justshipped.config.yaml"), "review:\n  share_on_branch: true\n");
+      expect((await doctor({ dir })).of("approvals")).toEqual([]);
     });
 
     it("reads them at the top of the repository when run in a folder below it", async () => {

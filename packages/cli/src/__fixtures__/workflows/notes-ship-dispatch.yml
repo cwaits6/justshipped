@@ -1,0 +1,17 @@
+name: Release notes
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: The released version to ship again, such as 1.2.0
+        required: true
+        type: string
+jobs:
+  ship:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: cwaits6/justshipped@0123456789abcdef0123456789abcdef01234567
+        with:
+          args: ship

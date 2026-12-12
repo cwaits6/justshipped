@@ -6,6 +6,7 @@ import { type Ctx, defineModelPlugin, type ModelRequest, type Usage } from "@jus
 import { z } from "zod";
 import { extractJson } from "./extract-json";
 import { describeIssues, run, stdinFor } from "./process";
+import { type CliReadiness, type CliReadinessOptions, codexCliReadiness } from "./readiness";
 
 /**
  * Kept from the child: API keys and other credentials would bill another account, and a base
@@ -21,6 +22,16 @@ const API_CREDENTIAL_VARS = [
   "OPENAI_FEDERATION_RULE_ID",
   "CODEX_EXEC_SERVER_URL",
 ];
+
+/**
+ * Whether the `codex` CLI a run would start is installed and signed in with ChatGPT. Runs no
+ * prompt and returns the state only: nothing the CLI prints.
+ */
+export function checkCodexCli(
+  options: Partial<Omit<CliReadinessOptions, "dropEnv">> = {},
+): Promise<CliReadiness> {
+  return codexCliReadiness({ command: "codex", dropEnv: API_CREDENTIAL_VARS, ...options });
+}
 
 /**
  * Everything that lets the model act is switched off: the shell, apps, plugins, sub-agents,

@@ -2,6 +2,7 @@
 import { resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { checkReadiness, ExitCode, type Finding, loadConfig, readBundle } from "@justshipped/core";
+import { readWorkflowFiles, shipWorkflows, workflowRoot } from "./ci-start";
 import {
   type CommandResult,
   exitCodeOf,
@@ -26,8 +27,10 @@ const HELP = `Usage: justshipped check [bundle] [options]
 Tell what is missing from a release's launch before it ships: the top item with no
 screenshot or image, flagged sentences nobody has approved, a destination with no
 credentials or with settings doctor would fail, store text or a social post over its
-limit, a change to a path in release.docs_paths with no docs change, and a pre-release
-that would still be announced. Each finding has a fixed id, a sentence and where to fix it.
+limit, a change to a path in release.docs_paths with no docs change, a pre-release
+that would still be announced, and review.require_approval with a workflow in
+.github/workflows that runs ship while review.share_on_branch is off (CI would send
+nothing). Each finding has a fixed id, a sentence and where to fix it.
 
 Rules only: no model is called, and the bundle is never changed.
 Environment variables are named, never read out.
@@ -82,7 +85,16 @@ export async function checkCommand(
     }
     dir = found.dir;
     const bundle = await readBundle(dir);
-    findings = await checkReadiness({ dir, bundle, config, plugins: TARGETS, env: env.getEnv });
+    // Read as data, as doctor reads them. A folder that cannot be read has no workflows.
+    const workflows = await readWorkflowFiles(await workflowRoot(env)).catch(() => []);
+    findings = await checkReadiness({
+      dir,
+      bundle,
+      config,
+      plugins: TARGETS,
+      env: env.getEnv,
+      shipWorkflows: shipWorkflows(workflows).map((workflow) => workflow.path),
+    });
   } catch (error) {
     return fail(exitCodeOf(error), messageOf(error));
   }
