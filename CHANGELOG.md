@@ -1,5 +1,23 @@
 # Changelog
 
+## [0.4.0](https://github.com/cwaits6/justshipped/compare/0.3.0...0.4.0) (2026-12-12)
+
+
+### Features
+
+* **cli:** list scheduler channels with the configured key ([#229](https://github.com/cwaits6/justshipped/issues/229)) ([4eef94f](https://github.com/cwaits6/justshipped/commit/4eef94f78e34880a0249937fc909620d3aa24806))
+* **core:** keep shipped bundles on a branch or build the site from releases ([#235](https://github.com/cwaits6/justshipped/issues/235)) ([8391942](https://github.com/cwaits6/justshipped/commit/8391942d784630c055c221bcdaedef76360d77c0))
+* **core:** say when an edited file misses new changes, and optionally append them ([#232](https://github.com/cwaits6/justshipped/issues/232)) ([c80fd38](https://github.com/cwaits6/justshipped/commit/c80fd38321ec392e1f959141bdad27d07c68f8b4))
+
+
+### Bug Fixes
+
+* **cli:** flag approvals that cannot reach CI and a model CLI that is not ready ([#234](https://github.com/cwaits6/justshipped/issues/234)) ([b119def](https://github.com/cwaits6/justshipped/commit/b119defd1fcbab0a71081b208e0c95c09940d074))
+* **cli:** make doctor catch silent CI and target set-up failures ([#227](https://github.com/cwaits6/justshipped/issues/227)) ([b42f7e4](https://github.com/cwaits6/justshipped/commit/b42f7e49879a6f274faea0737fb30eae575695f5))
+* **core:** fail the run when a configured model produces nothing ([#228](https://github.com/cwaits6/justshipped/issues/228)) ([10f3b67](https://github.com/cwaits6/justshipped/commit/10f3b676716339f807a933bf9bbb08bc25e4f5b8))
+* **core:** keep pull request numbers, junk commits and reverted changes out of rules-only notes ([#230](https://github.com/cwaits6/justshipped/issues/230)) ([1b7314d](https://github.com/cwaits6/justshipped/commit/1b7314dd5aa70767284b049980f1ba379fe2cff9))
+* **core:** name the last tag and the commands to run when the version is unknown ([#226](https://github.com/cwaits6/justshipped/issues/226)) ([5bd2ab6](https://github.com/cwaits6/justshipped/commit/5bd2ab6139501af16e1697def5a1a7072a01c5e2))
+
 ## [0.3.0](https://github.com/cwaits6/justshipped/compare/0.2.1...0.3.0) (2026-12-10)
 
 
