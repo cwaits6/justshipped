@@ -306,7 +306,8 @@ async function writeSiteWorkflow(
     [
       source,
       "Turn on Pages: Settings > Pages > Source: GitHub Actions.",
-      "Before the first release ships, the first run needs --allow-empty in the workflow's args.",
+      'It runs after the workflow named "Release notes" has shipped a release; name yours there if it differs.',
+      "To put an empty site up before the first release ships, run it by hand with --allow-empty in its args.",
     ],
     force,
     yes,

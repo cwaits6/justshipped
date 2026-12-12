@@ -1,4 +1,4 @@
-# The changelog site on GitHub Pages, rebuilt each time a release is published.
+# The changelog site on GitHub Pages, rebuilt after each release has shipped.
 #
 # `justshipped site` builds from the bundles it can find, and fails when it finds none, so an
 # empty site is never deployed over a real one. Choose where they come from in
@@ -8,13 +8,19 @@
 #   outputs.site.from_releases: true  the site downloads the bundle zips from the Releases
 # A bundle folder committed to the repository is read as well, with neither set.
 #
-# Turn on Pages first: Settings > Pages > Source: GitHub Actions. The very first run, before
-# any release has shipped, needs `args: site --out site --allow-empty`.
+# It runs when the workflow that ships has finished, not when the release is published: ship
+# keeps the bundle and attaches the zip at its end, so a build started by the release itself
+# would miss the release it is for. `workflows` below must hold the `name:` of your ship
+# workflow, which is "Release notes" in the workflow `justshipped init` writes.
+#
+# Turn on Pages first: Settings > Pages > Source: GitHub Actions. Before any release has shipped
+# there is nothing to build: a run by hand then needs `args: site --out site --allow-empty`.
 name: Changelog site
 
 on:
-  release:
-    types: [published]
+  workflow_run:
+    workflows: ["Release notes"]
+    types: [completed]
   workflow_dispatch:
 
 permissions:
@@ -26,8 +32,14 @@ concurrency:
 
 jobs:
   build:
+    # After a ship that succeeded, never after a preview on a pull request; or by hand.
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event != 'pull_request')
     runs-on: ubuntu-latest
     steps:
+      # The checkout keeps its credential: the next step fetches with it in a private repository.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Fetch the branch bundles are kept on, when there is one
         run: |

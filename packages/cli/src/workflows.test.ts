@@ -101,7 +101,24 @@ describe("the changelog site workflow", () => {
 
   it("is one of the examples", () => {
     expect(readdirSync(EXAMPLES)).toContain(SITE);
-    expect(Object.keys(workflow.on ?? {})).toEqual(["release", "workflow_dispatch"]);
+  });
+
+  it("builds after the ship workflow finished, never on the release that starts the ship", () => {
+    // Ship keeps the bundle and attaches the zip at its end: a build started by the release
+    // itself would read the branch and the Releases before this release is on them.
+    expect(Object.keys(workflow.on ?? {})).toEqual(["workflow_run", "workflow_dispatch"]);
+    const after = workflow.on?.workflow_run as { workflows?: string[]; types?: string[] };
+    expect(after.types).toEqual(["completed"]);
+    const names = new Set(
+      examples.map((name) => (parse(read(join(EXAMPLES, name))) as { name?: string }).name),
+    );
+    expect([...names]).toEqual(after.workflows);
+    const condition = (workflow.jobs.build as { if?: string } | undefined)?.if ?? "";
+    expect(condition).toContain("github.event_name == 'workflow_dispatch'");
+    expect(condition).toContain("github.event.workflow_run.conclusion == 'success'");
+    // A preview on a release pull request is a run of the same workflow, and ships nothing.
+    expect(condition).toContain("github.event.workflow_run.event != 'pull_request'");
+    expect((workflow.jobs.deploy as { needs?: string } | undefined)?.needs).toBe("build");
   });
 
   it("builds with read access only, and deploys with the Pages permissions alone", () => {

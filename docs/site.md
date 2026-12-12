@@ -180,14 +180,14 @@ First choose [where the bundles come from](#where-the-bundles-come-from) in CI: 
 justshipped init --site-workflow       # writes .github/workflows/changelog-site.yml
 ```
 
-It is [`examples/workflows/changelog-site.yml`](../examples/workflows/changelog-site.yml), with your `outputs.keep.branch` in place of the default name. One file serves both choices: it fetches the keep branch when there is one, and hands the run's token to `justshipped site` for the Releases. The build job only reads (`contents: read`); the deploy job alone may publish to Pages. It runs each time a release is published, and by hand. Nothing that exists is replaced without `--force`.
+It is [`examples/workflows/changelog-site.yml`](../examples/workflows/changelog-site.yml), with your `outputs.keep.branch` in place of the default name. One file serves both choices: it fetches the keep branch when there is one, and hands the run's token to `justshipped site` for the Releases. The build job only reads (`contents: read`); the deploy job alone may publish to Pages. It runs when your ship workflow has finished with success, and by hand. It does not run on the release being published: `ship` keeps the bundle and attaches the zip at its end, so a build started by the release itself would be one release behind. The workflow names the ship workflow by its `name:`, `Release notes` in every example and in what `justshipped init` writes; if you renamed yours, put that name under `workflow_run.workflows`. GitHub starts a `workflow_run` workflow only from the copy on your default branch, and a run after a preview on a pull request is skipped. Nothing that exists is replaced without `--force`.
 
-Before your first release has shipped there is nothing to build from: change the workflow's `args` to `site --out site --allow-empty` for that first run, then take the flag out.
+Before your first release has shipped there is nothing to build from. The workflow first runs after your first ship, so nothing needs changing; to put an empty site up earlier, change the workflow's `args` to `site --out site --allow-empty`, run it by hand, then take the flag out.
 
 The workflow, as written for the default branch name:
 
 ```yaml
-# The changelog site on GitHub Pages, rebuilt each time a release is published.
+# The changelog site on GitHub Pages, rebuilt after each release has shipped.
 #
 # `justshipped site` builds from the bundles it can find, and fails when it finds none, so an
 # empty site is never deployed over a real one. Choose where they come from in
@@ -197,13 +197,19 @@ The workflow, as written for the default branch name:
 #   outputs.site.from_releases: true  the site downloads the bundle zips from the Releases
 # A bundle folder committed to the repository is read as well, with neither set.
 #
-# Turn on Pages first: Settings > Pages > Source: GitHub Actions. The very first run, before
-# any release has shipped, needs `args: site --out site --allow-empty`.
+# It runs when the workflow that ships has finished, not when the release is published: ship
+# keeps the bundle and attaches the zip at its end, so a build started by the release itself
+# would miss the release it is for. `workflows` below must hold the `name:` of your ship
+# workflow, which is "Release notes" in the workflow `justshipped init` writes.
+#
+# Turn on Pages first: Settings > Pages > Source: GitHub Actions. Before any release has shipped
+# there is nothing to build: a run by hand then needs `args: site --out site --allow-empty`.
 name: Changelog site
 
 on:
-  release:
-    types: [published]
+  workflow_run:
+    workflows: ["Release notes"]
+    types: [completed]
   workflow_dispatch:
 
 permissions:
@@ -215,8 +221,14 @@ concurrency:
 
 jobs:
   build:
+    # After a ship that succeeded, never after a preview on a pull request; or by hand.
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event != 'pull_request')
     runs-on: ubuntu-latest
     steps:
+      # The checkout keeps its credential: the next step fetches with it in a private repository.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Fetch the branch bundles are kept on, when there is one
         run: |
