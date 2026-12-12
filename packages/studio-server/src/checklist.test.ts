@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import { existsSync } from "node:fs";
-import { readFile, writeFile } from "node:fs/promises";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { defineTargetPlugin, PartlyPublishedError } from "@justshipped/sdk";
 import { afterEach, describe, expect, it } from "vitest";
@@ -14,7 +14,7 @@ const base = `/api/bundles/${VERSION}`;
 const TARGETS = [{ plugin: "pebble-drafts", id: "drafts", token_env: "PEBBLE_DRAFTS_TOKEN" }];
 
 /** A scheduler-like target: one draft per channel, and `fail` refuses the second channel once. */
-function draftsTarget(options: { fail?: boolean; beforeFailing?: () => Promise<void> } = {}) {
+function draftsTarget(options: { fail?: boolean; beforeFailing?: () => Promise<unknown> } = {}) {
   const created: string[] = [];
   const updated: string[] = [];
   const seen: Record<string, string>[] = [];
@@ -275,5 +275,20 @@ describe("launch checklist", () => {
     expect(ticked.status).toBe(409);
     expect(await ticked.text()).not.toContain(token);
     expect(await readFile(file, "utf8")).toBe(edited);
+  });
+
+  it("names the checklist, not the record, when only the checklist could not be written", async () => {
+    const target = draftsTarget({
+      fail: true,
+      beforeFailing: () => mkdir(join(studio.dir, "launch-checklist.json")),
+    });
+    studio = await testStudio({ plugins: [target.plugin], configInput: { targets: TARGETS } });
+    const failed = await publish();
+    expect(failed.ok).toBe(false);
+    const said = JSON.stringify(await failed.json());
+    expect(said).toContain("The launch checklist could not be written");
+    expect(said).not.toContain("a re-run may make it again");
+    const published = JSON.parse(await readFile(join(studio.dir, "published.json"), "utf8"));
+    expect(published.targets.drafts.ids).toEqual({ bluesky: "draft-bluesky" });
   });
 });

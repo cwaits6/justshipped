@@ -65,6 +65,12 @@ export function useChecklist(version: string, enabled: boolean, refresh: unknown
   return [checklist, setChecklist] as const;
 }
 
+/** One box asked to be ticked (`at`) or unticked, not yet saved. */
+interface Tick {
+  id: string;
+  at: string | undefined;
+}
+
 interface Props {
   version: string;
   checklist: Checklist;
@@ -76,44 +82,43 @@ interface Props {
 
 export function LaunchChecklist({ version, checklist, files, onChange, announce }: Props) {
   const { items, done } = checklist;
-  const latest = useRef(checklist);
+  const stored = useRef(checklist);
   const saves = useRef(Promise.resolve());
-  const waiting = useRef(0);
+  const waiting = useRef<readonly Tick[]>([]);
   if (items.length === 0) return null;
   const sections = items
     .map((item) => item.section)
     .filter((section, index, list) => list.indexOf(section) === index);
   const ticked = items.filter((item) => Object.hasOwn(done, item.id)).length;
 
-  // Saves go one at a time, in the order ticked. The newest list is kept beside them, since
-  // a save that ends later than the render it began in must not put an older list back.
-  latest.current = checklist;
-  const show = (next: Checklist) => {
-    latest.current = next;
-    onChange(next);
-  };
-  const withTick = (list: Checklist, id: string, at: string | undefined): Checklist => {
+  // Saves go one at a time, in the order ticked. What is shown is the list as last stored
+  // with the ticks still waiting put over it, so a save that ends, well or badly, changes
+  // only its own box and never puts an older list back.
+  if (waiting.current.length === 0) stored.current = checklist;
+  const withTick = (list: Checklist, { id, at }: Tick): Checklist => {
     const rest = Object.fromEntries(Object.entries(list.done).filter(([key]) => key !== id));
     return { ...list, done: at === undefined ? rest : { ...rest, [id]: at } };
   };
+  const show = () => onChange(waiting.current.reduce(withTick, stored.current));
 
   const tick = (item: ChecklistItem, value: boolean) => {
-    const was = latest.current.done[item.id];
+    const asked: Tick = { id: item.id, at: value ? new Date().toISOString() : undefined };
+    waiting.current = [...waiting.current, asked];
     // Shown at once; put back if it could not be saved.
-    show(withTick(latest.current, item.id, value ? new Date().toISOString() : undefined));
-    waiting.current += 1;
+    show();
     saves.current = saves.current.then(async () => {
+      const settle = () => {
+        waiting.current = waiting.current.filter((entry) => entry !== asked);
+      };
       try {
         const saved = await tickChecklist(version, item.id, value);
-        waiting.current -= 1;
-        // The answer is the whole list as stored then: shown only when no later tick waits.
-        if (saved?.checklist && waiting.current === 0) show(saved.checklist);
+        stored.current = saved?.checklist ?? withTick(stored.current, asked);
+        settle();
       } catch (error) {
-        waiting.current -= 1;
-        // Only this box goes back: the other ticks made since are not this save's to undo.
-        show(withTick(latest.current, item.id, was));
+        settle();
         announce(`Could not save that tick: ${errorMessage(error)}`);
       }
+      show();
     });
   };
 

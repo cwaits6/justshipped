@@ -153,6 +153,7 @@ export async function publishTarget(studio: Studio, located: LocatedBundle, id: 
     // next try updates those drafts and creates only what is missing.
     const made = partlyPublished(error);
     if (made !== undefined) {
+      let recorded = false;
       await (async () => {
         const kept = withoutSecrets(made);
         const published = new Map(Object.entries(await readPublished(dir)));
@@ -167,10 +168,15 @@ export async function publishTarget(studio: Studio, located: LocatedBundle, id: 
           ids: { ...before?.ids, ...kept.ids },
         });
         await writePublished(dir, Object.fromEntries(published));
+        recorded = true;
         await checklist();
       })().catch((failure: unknown) => {
+        const why = failure instanceof Error ? failure.message : String(failure);
+        // Once the ids are on record a re-run reuses them: only the list is missing then.
         said.push(
-          `What was made before the failure could not be saved, so a re-run may make it again: ${failure instanceof Error ? failure.message : String(failure)}`,
+          recorded
+            ? `The launch checklist could not be written: ${why}`
+            : `What was made before the failure could not be saved, so a re-run may make it again: ${why}`,
         );
       });
     }

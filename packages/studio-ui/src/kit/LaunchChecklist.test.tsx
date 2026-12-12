@@ -173,6 +173,22 @@ test("a tick that could not be saved goes back alone, leaving a later one", asyn
   expect(box(held).checked).toBe(true);
 });
 
+test("a box ticked and unticked ends unticked when neither could be saved", async () => {
+  let fail: (error: Error) => void = () => {};
+  vi.mocked(api.tickChecklist)
+    .mockReturnValueOnce(new Promise((_resolve, reject) => (fail = reject)))
+    .mockRejectedValueOnce(new Error("offline"));
+  render(<Harness />);
+  const box = () =>
+    screen.getByRole("checkbox", { name: "Typefully draft for x" }) as HTMLInputElement;
+  await userEvent.click(box());
+  await userEvent.click(box());
+  fail(new Error("offline"));
+  await waitFor(() => expect(announce).toHaveBeenCalledTimes(2));
+  expect(box().checked).toBe(false);
+  expect(screen.getByText(/1 of 5 done/)).toBeTruthy();
+});
+
 test("copy puts a text piece on the clipboard; a clip has no copy button", async () => {
   const user = userEvent.setup();
   render(<Harness />);
