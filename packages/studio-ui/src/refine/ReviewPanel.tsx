@@ -65,6 +65,10 @@ interface Props {
   stale: boolean;
   onReviews: (reviews: Reviews) => void;
   announce: Announce;
+  /** The piece's flagged sentences, when it has any. */
+  flagged?: readonly string[] | undefined;
+  /** Remembers sentences as true of the app for later releases (the accepted-claims file). */
+  onRemember?: ((sentences: string[]) => Promise<void>) | undefined;
 }
 
 export function ReviewPanel({
@@ -75,11 +79,15 @@ export function ReviewPanel({
   stale,
   onReviews,
   announce,
+  flagged = [],
+  onRemember,
 }: Props) {
   const review = reviews.pieces.find((piece) => piece.id === pieceId);
   const [name, setName] = useState(() => storedName() || reviews.reviewer || "");
   const [comment, setComment] = useState("");
   const [busy, setBusy] = useState(false);
+  const [remember, setRemember] = useState(false);
+  const rememberId = useId();
   const headingId = useId();
   const nameId = useId();
   const commentId = useId();
@@ -107,8 +115,13 @@ export function ReviewPanel({
   // Pressing the state that is on sets the piece back to not reviewed.
   const choose = (state: Exclude<ReviewState, "pending">) => {
     const next = review.state === state ? "pending" : state;
+    const keep = next === "approved" && remember && onRemember !== undefined && flagged.length > 0;
     void run(
-      () => setReview(version, pieceId, next, signed),
+      async () => {
+        // First the file, so a failure there leaves the piece as it was.
+        if (keep) await onRemember([...flagged]);
+        return setReview(version, pieceId, next, signed);
+      },
       next === "approved"
         ? "Approved."
         : next === "changes_requested"
@@ -175,6 +188,22 @@ export function ReviewPanel({
             Request changes
           </button>
         </fieldset>
+        {onRemember !== undefined && flagged.length > 0 && review.state !== "approved" && (
+          <p className="small review-remember">
+            <input
+              id={rememberId}
+              type="checkbox"
+              checked={remember}
+              disabled={blocked || dirty}
+              onChange={(event) => setRemember(event.target.checked)}
+            />{" "}
+            <label htmlFor={rememberId}>
+              {flagged.length === 1
+                ? "Remember the flagged sentence for later releases"
+                : `Remember the ${flagged.length} flagged sentences for later releases`}
+            </label>
+          </p>
+        )}
         <p id={hintId} className="muted small">
           {!signed
             ? "Type your name to sign your review."

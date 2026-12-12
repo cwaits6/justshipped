@@ -149,7 +149,8 @@ describe("bundles", () => {
     expect(response.status).toBe(204);
     const claims = (await readBundle(studio.dir)).claims ?? [];
     expect(claims.map((claim) => [claim.text, claim.status, claim.by])).toEqual([
-      ["Now 3x faster for every habit.", "unsupported", "rule"],
+      // The sentence the person wrote in this save is theirs: not flagged.
+      ["Now 3x faster for every habit.", "accepted", "person"],
       [sentence, "unsupported", "model"],
     ]);
     for (const claim of claims) expect(edited.slice(claim.start, claim.end)).toBe(claim.text);

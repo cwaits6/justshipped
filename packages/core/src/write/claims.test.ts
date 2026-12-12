@@ -3,11 +3,18 @@ import type { Change, Claim, Item, ReleaseBundle } from "@justshipped/sdk";
 import { describe, expect, it } from "vitest";
 import {
   type ClaimContext,
+  carriedVerdicts,
+  checkSentences,
   claimFiles,
+  editedSentences,
   flaggedClaims,
   mergeClaims,
+  normalizeSentence,
+  personSentences,
   refreshClaims,
   ruleClaims,
+  sentenceKind,
+  settleClaims,
   splitSentences,
 } from "./claims";
 
@@ -402,5 +409,482 @@ describe("claimFiles", () => {
       "store/play.txt",
       "email.md",
     ]);
+  });
+});
+
+// Pebble 1.2.0: pausing a habit and a faster weekly review, as two items.
+const pebble: ClaimContext = {
+  app: "Pebble",
+  version: "1.2.0",
+  date: "2026-05-04",
+  items: [
+    item("item-1", "Pause a habit", ["commit:a1"]),
+    item("item-2", "A quicker weekly review", ["commit:b2"]),
+  ],
+  changes: [
+    change("commit:a1", "feat: pause a habit without losing your streak"),
+    change("commit:b2", "perf: weekly review opens faster with many habits"),
+  ],
+  genericLine: "Bug fixes and performance improvements.",
+  securityLine: null,
+  audience: "Pebble is a small habit tracker. It is for people who want to keep a streak going.",
+  site: "https://pebble.example.com",
+};
+
+/** Settles one file with a model that answers `verdict` for every sentence it is asked about. */
+function settle(
+  text: string,
+  context: ClaimContext,
+  verdict: "supported" | "unsupported" | "none" = "none",
+  people: Parameters<typeof checkSentences>[3] = {},
+) {
+  const sentences = checkSentences("post.md", text, context, people);
+  const asked = sentences.filter(
+    (sentence) => sentence.decided === undefined && sentence.rule?.status !== "unsupported",
+  );
+  const model: Claim[] =
+    verdict === "none"
+      ? []
+      : asked.map((sentence) => ({
+          file: "post.md",
+          start: sentence.start,
+          end: sentence.end,
+          status: verdict,
+          reason: verdict === "unsupported" ? "No change says so." : "",
+          changeIds: [],
+          text: sentence.text,
+          by: "model",
+        }));
+  const claims = settleClaims(sentences, model, {
+    context,
+    acceptedFile: "justshipped.claims.json",
+  });
+  return { claims, asked: asked.map((sentence) => sentence.text), flagged: flaggedClaims(claims) };
+}
+
+describe("word stems and the item a sentence is about", () => {
+  // The paragraph names "Pause a habit" word for word; the sentence is about the other item.
+  const text =
+    "Pause a habit when life gets busy. The weekly review also opens faster now, even with many habits.\n";
+
+  it('backs "faster" by the change "weekly review opens faster" of the item the sentence is about', () => {
+    const claims = ruleClaims("post.md", text, pebble);
+    expect(claims.map((claim) => [claim.text, claim.status, claim.changeIds])).toEqual([
+      [
+        "The weekly review also opens faster now, even with many habits.",
+        "supported",
+        ["commit:b2"],
+      ],
+    ]);
+  });
+
+  it("still flags a comparison no change of the sentence's items backs", () => {
+    const claims = ruleClaims(
+      "post.md",
+      "Pause a habit when life gets busy. Reminders also arrive faster now.\n",
+      pebble,
+    );
+    expect(claims.map((claim) => [claim.text, claim.status])).toEqual([
+      ["Reminders also arrive faster now.", "unsupported"],
+    ]);
+    expect(claims[0]?.reason).toBe(
+      '"faster" is not found in the changes of the item it describes.',
+    );
+  });
+
+  it("backs a claim word by its stem in a change title", () => {
+    const context: ClaimContext = {
+      ...pebble,
+      items: [item("item-1", "Snappy lists", ["commit:c3"])],
+      changes: [change("commit:c3", "feat: snappy habit lists")],
+    };
+    expect(
+      ruleClaims("post.md", "Habit lists feel snappier.", context).map((claim) => claim.status),
+    ).toEqual(["supported"]);
+  });
+});
+
+describe("sentenceKind", () => {
+  it.each([
+    ["Need a break from a habit?", "question"],
+    ["Thanks for using Pebble!", "greeting"],
+    ["Hello again.", "greeting"],
+    ["Pebble 1.2.0 is here!", "announcement"],
+    ["Version 1.2.0 is out now.", "announcement"],
+    ["Introducing Pebble 1.2.0", "announcement"],
+    ["Update today to try it.", "call_to_action"],
+    ["Read more at https://pebble.example.com.", "call_to_action"],
+    ["Pebble is a small habit tracker.", "known_fact"],
+    ["**pebble is a small habit tracker**", "known_fact"],
+    ["https://pebble.example.com", "known_fact"],
+    ["We read every comment.", "claim"],
+    ["Paused habits keep their full history.", "claim"],
+    ["Your streak stays safe while you get on with whatever you're doing.", "claim"],
+    ["Pebble is the best habit tracker.", "claim"],
+    ["Thanks to the new engine, your habits load in the background.", "claim"],
+    ["Try the new offline mode today.", "claim"],
+    ["Enjoy offline mode.", "claim"],
+    ["Check out the changelog at pebble.example.com/changelog.", "call_to_action"],
+    ["Let us know what you think.", "call_to_action"],
+    ["Thank you all for your feedback!", "greeting"],
+    ["Get 50% more streaks.", "claim"],
+    ["Sync is here.", "claim"],
+  ])("%s is a %s", (sentence, kind) => {
+    expect(sentenceKind(sentence, pebble)).toBe(kind);
+  });
+
+  it("knows no facts the config does not give", () => {
+    const bare = { app: "Pebble", version: "1.2.0" };
+    expect(sentenceKind("Pebble is a small habit tracker.", bare)).toBe("claim");
+  });
+});
+
+describe("normalizeSentence", () => {
+  it("compares sentences whatever their case, quotes, markers and end punctuation", () => {
+    const key = "pebble is a small habit tracker";
+    expect(normalizeSentence("Pebble is a small habit tracker.")).toBe(key);
+    expect(normalizeSentence("- **Pebble** is a  small habit tracker!")).toBe(key);
+    expect(normalizeSentence("> _Pebble_ is a small habit tracker")).toBe(key);
+    expect(normalizeSentence("It\u2019s \u201cPebble\u201d")).toBe(`it's "pebble"`);
+  });
+});
+
+describe("settleClaims at the standard level", () => {
+  const model = "unsupported" as const;
+
+  it("does not flag, or ask the model about, questions, greetings, announcements, calls to action and known facts", () => {
+    const text = [
+      "Pebble 1.2.0 is here!",
+      "",
+      "Pebble is a small habit tracker. Need a break from a habit? Thanks for using Pebble!",
+      "",
+      "Update today to try it.",
+      "",
+    ].join("\n");
+    const { claims, asked } = settle(text, pebble, model);
+    expect(asked).toEqual([]);
+    expect(claims).toEqual([]);
+  });
+
+  it("still checks a question with a number, and a greeting or call to action that names anything", () => {
+    const { flagged, asked } = settle(
+      [
+        "Did you know sync is 3x faster?",
+        "Get 50% more streaks.",
+        "Try the new offline mode today.",
+        "Thanks to the new engine, habits load in the background.",
+        "Welcome to streak shields.",
+      ].join(" "),
+      pebble,
+      model,
+    );
+    expect(flagged.map((claim) => [claim.text, claim.by])).toEqual([
+      ["Did you know sync is 3x faster?", "rule"],
+      ["Get 50% more streaks.", "rule"],
+      // No everyday call to action or greeting: each names a feature, so the model is asked.
+      ["Try the new offline mode today.", "model"],
+      ["Thanks to the new engine, habits load in the background.", "model"],
+      ["Welcome to streak shields.", "model"],
+    ]);
+    expect(asked).toHaveLength(3);
+  });
+
+  it('does not take "all" or "everyone" in a plain greeting or call to action for a claim', () => {
+    const { claims, asked } = settle(
+      "Thanks to everyone! Thank you all for your feedback. Share it with all your friends. Happy Friday, everyone.",
+      pebble,
+      model,
+    );
+    expect(asked).toEqual([]);
+    expect(claims).toEqual([]);
+  });
+
+  it("keeps real inventions flagged, with known facts and an unrelated accepted sentence present", () => {
+    const text =
+      "We read every comment. Paused habits keep their full history. Your streak stays safe while you get on with whatever you're doing.";
+    const { flagged, asked } = settle(text, pebble, model, {
+      accepted: new Set(["pebble is a small habit tracker"]),
+    });
+    expect(flagged.map((claim) => [claim.text, claim.by])).toEqual([
+      ["We read every comment.", "rule"],
+      ["Paused habits keep their full history.", "model"],
+      ["Your streak stays safe while you get on with whatever you're doing.", "model"],
+    ]);
+    // The rules' flag stands whatever the model says, so it is not asked.
+    expect(asked).toEqual([
+      "Paused habits keep their full history.",
+      "Your streak stays safe while you get on with whatever you're doing.",
+    ]);
+  });
+
+  it("does not flag a known fact even when it holds a claim word", () => {
+    const context = { ...pebble, audience: "Pebble is a habit tracker for everyone." };
+    expect(settle("Pebble is a habit tracker for everyone.", context, model).claims).toEqual([]);
+    // Without the fact, the rule flags "everyone".
+    expect(
+      settle("Pebble is a habit tracker for everyone.", { ...pebble, audience: undefined }).flagged,
+    ).toHaveLength(1);
+  });
+
+  it("records an accepted sentence and a person's own as accepted by a person, and asks nobody", () => {
+    const text = "Paused habits keep their full history. We read every comment.";
+    const { claims, asked, flagged } = settle(text, pebble, model, {
+      accepted: new Set(["paused habits keep their full history"]),
+      edited: { "post.md": new Set(["we read every comment"]) },
+    });
+    expect(asked).toEqual([]);
+    expect(flagged).toEqual([]);
+    expect(claims.map((claim) => [claim.status, claim.by, claim.reason])).toEqual([
+      ["accepted", "person", "Accepted for every release (justshipped.claims.json)."],
+      ["accepted", "person", "A person edited this sentence."],
+    ]);
+  });
+});
+
+describe("settleClaims at the strict level", () => {
+  const strict: ClaimContext = { ...pebble, level: "strict" };
+
+  it("flags a question, a greeting, a call to action and a plain sentence nothing backs", () => {
+    const text =
+      "Need a break from a habit? Thanks for using Pebble! Update today to try it. Habits feel calmer.";
+    const { flagged } = settle(text, strict, "supported");
+    expect(flagged.map((claim) => [claim.text, claim.by, claim.reason])).toEqual(
+      [
+        "Need a break from a habit?",
+        "Thanks for using Pebble!",
+        "Update today to try it.",
+        "Habits feel calmer.",
+      ].map((sentence) => [sentence, "rule", "No change or known fact backs this sentence."]),
+    );
+    // The same text at the standard level, with the same model: nothing is flagged.
+    expect(settle(text, pebble, "supported").flagged).toEqual([]);
+  });
+
+  it("passes an item's title, a change's title, a known fact, a backed claim word and the generic line", () => {
+    const text = [
+      "- Pause a habit",
+      "- Weekly review opens faster with many habits",
+      "- The weekly review opens faster.",
+      "",
+      "Pebble is a small habit tracker.",
+      "",
+      "Bug fixes and performance improvements.",
+      "",
+    ].join("\n");
+    expect(settle(text, strict).flagged).toEqual([]);
+  });
+
+  it("passes a sentence the model backs with a change, and one a person accepted or edited", () => {
+    const sentences = checkSentences(
+      "post.md",
+      "Take a break without breaking your run. Habits feel calmer. We care a lot.",
+      strict,
+      {
+        accepted: new Set(["habits feel calmer"]),
+        edited: { "post.md": new Set(["we care a lot"]) },
+      },
+    );
+    const [first] = sentences;
+    const claims = settleClaims(
+      sentences,
+      [
+        {
+          file: "post.md",
+          start: first?.start ?? 0,
+          end: first?.end ?? 0,
+          status: "supported",
+          reason: "",
+          changeIds: ["commit:a1"],
+          text: first?.text ?? "",
+          by: "model",
+        },
+      ],
+      { context: strict },
+    );
+    expect(claims.map((claim) => [claim.status, claim.by])).toEqual([
+      ["supported", "model"],
+      ["accepted", "person"],
+      ["accepted", "person"],
+    ]);
+  });
+
+  it("keeps real inventions flagged", () => {
+    const { flagged } = settle(
+      "We read every comment. Paused habits keep their full history.",
+      strict,
+      "unsupported",
+    );
+    expect(flagged).toHaveLength(2);
+  });
+});
+
+describe("personSentences and editedSentences", () => {
+  const generated = "- Pause a habit\n- A quicker weekly review\n";
+  const edited = "- Pause a habit\n- Paused habits keep their full history, always.\n";
+
+  it("names the sentences that were not in the text the edit replaced", () => {
+    expect([...personSentences(edited, generated, pebble)]).toEqual([
+      "paused habits keep their full history, always",
+    ]);
+    expect([...personSentences(generated, generated, pebble)]).toEqual([]);
+  });
+
+  it("uses the replaced text an override recorded, else the text this run generated", () => {
+    const texts = { "changelog.md": edited };
+    const recorded = editedSentences(
+      [{ kind: "text", target: "./Changelog.md", value: edited, generated }],
+      texts,
+      pebble,
+    );
+    expect([...(recorded["changelog.md"] ?? [])]).toHaveLength(1);
+    const fallback = editedSentences(
+      [{ kind: "text", target: "changelog.md", value: edited }],
+      texts,
+      pebble,
+      { "changelog.md": generated },
+    );
+    expect([...(fallback["changelog.md"] ?? [])]).toHaveLength(1);
+    // Not known: none are taken as the person's, so they are still checked.
+    expect(
+      editedSentences([{ kind: "text", target: "changelog.md", value: edited }], texts, pebble),
+    ).toEqual({});
+  });
+
+  it("does not take a model's rewrite for a person's edit", () => {
+    expect(
+      editedSentences(
+        [{ kind: "text", target: "changelog.md", value: edited, generated, by: "model" }],
+        { "changelog.md": edited },
+        pebble,
+      ),
+    ).toEqual({});
+  });
+});
+
+describe("carriedVerdicts", () => {
+  const text = "Paused habits keep their full history. Habits feel calmer.";
+  const sentences = checkSentences("post.md", text, pebble);
+  const earlier: Claim[] = sentences.map((sentence, index) => ({
+    file: "post.md",
+    // Another place in the earlier text: a verdict follows its sentence.
+    start: sentence.start + 7,
+    end: sentence.end + 7,
+    status: index === 0 ? "unsupported" : "supported",
+    reason: index === 0 ? "No change says so." : "",
+    changeIds: [],
+    text: sentence.text,
+    by: "model",
+    basis: sentence.basis,
+  }));
+
+  it("keeps a model's verdict for a sentence whose text and changes are the same", () => {
+    const carried = carriedVerdicts(
+      { claims: earlier, claimsLevel: "standard" },
+      sentences,
+      "standard",
+    );
+    expect(carried.map((claim) => [claim.text, claim.status, claim.start])).toEqual(
+      sentences.map((sentence, index) => [
+        sentence.text,
+        index === 0 ? "unsupported" : "supported",
+        sentence.start,
+      ]),
+    );
+  });
+
+  it("asks again when the sentence's item changed, the level changed, or the verdict has no basis", () => {
+    const retitled: ClaimContext = {
+      ...pebble,
+      changes: [
+        change("commit:a1", "feat: pause a habit and keep its full history"),
+        change("commit:b2", "perf: weekly review opens faster with many habits"),
+      ],
+    };
+    const moved = checkSentences("post.md", text, retitled);
+    expect(carriedVerdicts({ claims: earlier }, moved, "standard")).toEqual([]);
+    expect(
+      carriedVerdicts({ claims: earlier, claimsLevel: "standard" }, sentences, "strict"),
+    ).toEqual([]);
+    const bare = earlier.map(({ basis: _basis, ...claim }) => claim);
+    expect(carriedVerdicts({ claims: bare }, sentences, "standard")).toEqual([]);
+    // A reworded sentence is a new sentence.
+    const reworded = checkSentences("post.md", "Paused habits keep all their history.", pebble);
+    expect(carriedVerdicts({ claims: earlier }, reworded, "standard")).toEqual([]);
+  });
+
+  it("gives the same basis to the same sentence whatever the known facts' order of use", () => {
+    const again = checkSentences("post.md", `Hello. ${text}`, pebble);
+    expect(again.slice(1).map((sentence) => sentence.basis)).toEqual(
+      sentences.map((sentence) => sentence.basis),
+    );
+    const other = checkSentences("post.md", text, { ...pebble, audience: "Everyone." });
+    expect(other[0]?.basis).not.toBe(sentences[0]?.basis);
+  });
+});
+
+describe("refreshClaims with a person's decisions", () => {
+  const generated = "Pause a habit when you need to.\n";
+  const edited = "Pause a habit when you need to. Paused habits keep their full history.\n";
+  const bundle = {
+    app: "Pebble",
+    version: "1.2.0",
+    generatedAt: "2026-05-04T12:00:00.000Z",
+    items: pebble.items,
+    changes: pebble.changes,
+    genericLine: null,
+    securityLine: null,
+    outputs: {
+      changelog: { path: "changelog.md" },
+      post: { path: "post.md" },
+      social: [],
+      images: [],
+    },
+    overrides: [{ kind: "text", target: "post.md", value: edited, generated }],
+  } as unknown as ReleaseBundle;
+  const modelFlag: Claim = {
+    file: "post.md",
+    start: 0,
+    end: 0,
+    status: "unsupported",
+    reason: "No change says so.",
+    changeIds: [],
+    text: "Paused habits keep their full history.",
+    by: "model",
+  };
+
+  it("does not flag the sentence the person wrote in the saved file", () => {
+    const claims = refreshClaims({ ...bundle, claims: [modelFlag] }, { "post.md": edited });
+    expect(claims?.map((claim) => [claim.text, claim.status, claim.by, claim.reason])).toEqual([
+      [
+        "Paused habits keep their full history.",
+        "accepted",
+        "person",
+        "A person edited this sentence.",
+      ],
+    ]);
+  });
+
+  it("still flags it after a model's rewrite", () => {
+    const rewritten = {
+      ...bundle,
+      overrides: [{ kind: "text", target: "post.md", value: edited, by: "model" }],
+      claims: [modelFlag],
+    } as unknown as ReleaseBundle;
+    expect(flaggedClaims(refreshClaims(rewritten, { "post.md": edited }))).toHaveLength(1);
+  });
+
+  it("clears a flag for a sentence that is now accepted, and checks nothing when the level is off", () => {
+    const flagged = { ...bundle, overrides: [], claims: [modelFlag] } as unknown as ReleaseBundle;
+    expect(flaggedClaims(refreshClaims(flagged, { "post.md": edited }))).toHaveLength(1);
+    const accepted = refreshClaims(
+      flagged,
+      { "post.md": edited },
+      {
+        accepted: new Set(["paused habits keep their full history"]),
+        acceptedFile: "justshipped.claims.json",
+      },
+    );
+    expect(accepted?.map((claim) => claim.status)).toEqual(["accepted"]);
+    expect(refreshClaims(flagged, { "post.md": edited }, { level: "off" })).toBe(undefined);
   });
 });

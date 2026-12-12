@@ -5,6 +5,7 @@ import pkg from "../package.json" with { type: "json" };
 import { brandCommand } from "./brand";
 import { channelsCommand } from "./channels";
 import { checkCommand } from "./check";
+import { claimsCommand } from "./claims";
 import { doctorCommand } from "./doctor";
 import { engagementCommand } from "./engagement";
 import { previewCommand, shipCommand } from "./flow";
@@ -38,7 +39,8 @@ const COMMANDS = [
   ["preview", "Show a release PR its notes: bundle branch and comment"],
   ["ship", "Write the Release body from the bundle and attach its zip"],
   ["check [bundle]", "Tell what is missing before a release ships"],
-  ["review [bundle]", "Show which pieces are approved"],
+  ["review [bundle]", "Show which pieces are approved, or approve one"],
+  ["claims <command>", "List or add sentences accepted as true of the app"],
   ["publish [bundle]", "Send a bundle to its targets; social posts go as drafts"],
   ["engagement [bundle]", "Read how the posts did, from the schedulers"],
   ["channels <target>", "List the channels a scheduler's key can see"],
@@ -61,6 +63,7 @@ const BUILT: Partial<
   publish: publishCommand,
   review: reviewCommand,
   check: checkCommand,
+  claims: claimsCommand,
   engagement: engagementCommand,
   channels: channelsCommand,
   init: initCommand,

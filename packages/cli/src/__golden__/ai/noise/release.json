@@ -20,7 +20,7 @@
     "classify": "claude-haiku-5-5",
     "write": "claude-sonnet-5-5",
     "tokens": {
-      "input": 3456,
+      "input": 3515,
       "output": 1088
     }
   },
@@ -392,7 +392,8 @@
         "commit:597f7040f78996e36636411c0c6f0c5823da7e29"
       ],
       "text": "Add notes to check-ins",
-      "by": "model"
+      "by": "model",
+      "basis": "3767fda551f1d321"
     },
     {
       "file": "changelog.md",
@@ -404,7 +405,8 @@
         "commit:597f7040f78996e36636411c0c6f0c5823da7e29"
       ],
       "text": "Add notes to check-ins, now in Pebble.",
-      "by": "model"
+      "by": "model",
+      "basis": "3767fda551f1d321"
     },
     {
       "file": "changelog.md",
@@ -416,7 +418,8 @@
         "commit:597f7040f78996e36636411c0c6f0c5823da7e29"
       ],
       "text": "Replace habit points with streak levels",
-      "by": "model"
+      "by": "model",
+      "basis": "1b8668489efe3507"
     },
     {
       "file": "changelog.md",
@@ -428,7 +431,8 @@
         "commit:597f7040f78996e36636411c0c6f0c5823da7e29"
       ],
       "text": "Replace habit points with streak levels, now in Pebble.",
-      "by": "model"
+      "by": "model",
+      "basis": "1b8668489efe3507"
     },
     {
       "file": "changelog.md",
@@ -440,7 +444,8 @@
         "commit:597f7040f78996e36636411c0c6f0c5823da7e29"
       ],
       "text": "Thanks to Pebble Maintainer.",
-      "by": "model"
+      "by": "model",
+      "basis": "47c4bdef183cc526"
     },
     {
       "file": "email.md",
@@ -452,7 +457,8 @@
         "commit:597f7040f78996e36636411c0c6f0c5823da7e29"
       ],
       "text": "email snippet, Pebble 2.0.0: Add notes to check-ins; Replace habit points with streak levels.",
-      "by": "model"
+      "by": "model",
+      "basis": "47c4bdef183cc526"
     },
     {
       "file": "post.md",
@@ -464,7 +470,8 @@
         "commit:597f7040f78996e36636411c0c6f0c5823da7e29"
       ],
       "text": "post, Pebble 2.0.0: Add notes to check-ins; Replace habit points with streak levels.",
-      "by": "model"
+      "by": "model",
+      "basis": "47c4bdef183cc526"
     },
     {
       "file": "social/bluesky.md",
@@ -476,7 +483,8 @@
         "commit:597f7040f78996e36636411c0c6f0c5823da7e29"
       ],
       "text": "social post for bluesky, Pebble 2.0.0: Add notes to check-ins; Replace habit points with streak levels.",
-      "by": "model"
+      "by": "model",
+      "basis": "47c4bdef183cc526"
     },
     {
       "file": "social/x.md",
@@ -488,7 +496,8 @@
         "commit:597f7040f78996e36636411c0c6f0c5823da7e29"
       ],
       "text": "social post for x, Pebble 2.0.0: Add notes to check-ins; Replace habit points with streak levels.",
-      "by": "model"
+      "by": "model",
+      "basis": "47c4bdef183cc526"
     },
     {
       "file": "store/app-store.txt",
@@ -500,7 +509,8 @@
         "commit:597f7040f78996e36636411c0c6f0c5823da7e29"
       ],
       "text": "store text for app store, Pebble 2.0.0: Add notes to check-ins; Replace habit points with streak levels.",
-      "by": "model"
+      "by": "model",
+      "basis": "47c4bdef183cc526"
     },
     {
       "file": "store/play.txt",
@@ -512,7 +522,9 @@
         "commit:597f7040f78996e36636411c0c6f0c5823da7e29"
       ],
       "text": "store text for play, Pebble 2.0.0: Add notes to check-ins; Replace habit points with streak levels.",
-      "by": "model"
+      "by": "model",
+      "basis": "47c4bdef183cc526"
     }
-  ]
+  ],
+  "claimsLevel": "standard"
 }

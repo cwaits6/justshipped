@@ -10,12 +10,14 @@ import { KEY_ENV, KNOWN_SECRET_ENV } from "../ai/select";
 import { isInternalPath } from "../bundle/internal";
 import { insideBundle } from "../bundle/links";
 import { looksLikeSecret } from "../bundle/secrets";
+import { acceptedClaimsPath, acceptedSet, readAccepted } from "../claims/accepted";
 import { compareItems } from "../generate/group";
 import { GITHUB_RELEASE_TARGET } from "../generate/ship";
 import { LAUNCH_PARTS, type LaunchChannel, launchFiles, launchPartLabel } from "../outputs/launch";
 import { SOCIAL_LIMITS, STORE_LIMITS } from "../outputs/limits";
 import { graphemeLength } from "../outputs/text";
 import { channelName, reviewPieces, reviewStatus } from "../review/reviews";
+import { normalizeSentence } from "../write/claims";
 
 /** Every finding's id. Fixed: scripts and CI may match on them; never rename one. */
 export const FINDING_IDS = [
@@ -69,6 +71,11 @@ export interface ReadinessInput {
   /** Ids of the pieces a person approved whose content has not changed since. */
   approved: ReadonlySet<string>;
   targets: readonly TargetReadiness[];
+  /**
+   * The accepted-claims file's sentences, in their compared form: a flagged sentence among
+   * them is no longer to check, even before the next `generate` records it.
+   */
+  accepted?: ReadonlySet<string> | undefined;
 }
 
 const NOT_A_NAME =
@@ -257,9 +264,12 @@ export function readinessFindings(input: ReadinessInput): Finding[] {
 
   // Sentences no change backs, in a piece nobody has approved since it was checked.
   const pieces = reviewPieces(bundle.outputs, bundle.translations);
+  const piece = (file: string) =>
+    pieces.find((candidate) => candidate.files.includes(file))?.id ?? "<piece>";
   const flagged = new Map<string, number>();
   for (const claim of bundle.claims ?? []) {
     if (claim.status !== "unsupported" || isInternalPath(claim.file)) continue;
+    if (input.accepted?.has(normalizeSentence(claim.text))) continue;
     const text = files[claim.file];
     // A sentence a person already took out of the file has been looked at.
     if (text !== undefined && claim.text !== "" && !text.includes(claim.text)) continue;
@@ -272,7 +282,7 @@ export function readinessFindings(input: ReadinessInput): Finding[] {
       id: "unchecked-claims",
       severity: "warning",
       message: `${count(n, "sentence", "sentences")} in ${file} ${n === 1 ? "is" : "are"} not backed by any change, and nobody has approved ${n === 1 ? "it" : "them"} yet.`,
-      where: file,
+      where: `${file}. When you have checked ${n === 1 ? "it" : "them"}: "justshipped review approve ${piece(file)}", or "justshipped claims add" for a sentence that is true in every release`,
     });
   }
 
@@ -396,6 +406,14 @@ export interface CheckReadinessOptions {
   plugins: readonly Plugin[];
   /** Presence only: a value is never copied. */
   env: (name: string) => string | undefined;
+  /**
+   * Where the accepted-claims file is looked for: the repo and the config file (absolute, or
+   * relative to `cwd`). Left out, no sentence counts as accepted. `warn` hears when the file
+   * is there but cannot be used.
+   */
+  acceptedFrom?:
+    | { cwd: string; configFile?: string | undefined; warn?: (message: string) => void }
+    | undefined;
 }
 
 /**
@@ -440,11 +458,19 @@ export async function checkReadiness(options: CheckReadinessOptions): Promise<Fi
   } catch {
     // No approvals can be read, so every flagged sentence is still to check.
   }
+  let accepted: Set<string> | undefined;
+  if (options.acceptedFrom !== undefined && config.claims.level !== "off") {
+    const { cwd, configFile, warn } = options.acceptedFrom;
+    const read = await readAccepted(cwd, acceptedClaimsPath(cwd, config, configFile));
+    if (read.problem !== undefined) warn?.(read.problem);
+    accepted = acceptedSet(read.entries);
+  }
   return readinessFindings({
     bundle,
     config,
     files,
     approved,
+    accepted,
     targets: targetReadiness(config, options.plugins, options.env),
   });
 }

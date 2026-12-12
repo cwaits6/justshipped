@@ -229,8 +229,10 @@ describe("checkClaimsWithAi", () => {
       };
     });
     const result = await checkClaimsWithAi({ files, context, session: live, model: "m" });
-    // A supported sentence with no change it may name is not recorded.
-    expect(result.claims).toEqual([]);
+    // Recorded with no change, since it may name none: the next run can keep the verdict.
+    expect(result.claims.map((claim) => [claim.text, claim.status, claim.changeIds])).toEqual([
+      ["Focus mode hides other habits.", "supported", []],
+    ]);
     expect(result.warnings).toEqual([
       "The model's claim check named 1 sentences that were not asked about; those entries were ignored.",
     ]);
@@ -260,5 +262,122 @@ describe("checkClaimsWithAi", () => {
     expect(plugin.calls).toHaveLength(0);
     expect(result.claims).toEqual([]);
     expect(result.warnings).toHaveLength(1);
+  });
+});
+
+describe("checkClaimsWithAi: known facts, sentences that state no fact, and what is asked", () => {
+  const AUDIENCE = "Pebble is a small habit tracker.";
+  const withFacts: ClaimContext = {
+    ...context,
+    date: "2026-05-04",
+    audience: AUDIENCE,
+    site: "https://pebble.example.com",
+  };
+
+  it("gives the checker the app, version, date, audience and site in a data block of their own", async () => {
+    const { plugin, live } = session(answer);
+    await checkClaimsWithAi({ files, context: withFacts, session: live, model: "m" });
+    const [call] = plugin.calls;
+    expect(block(call?.prompt ?? "", "known_facts")).toEqual({
+      app: "Pebble",
+      version: "2.0.0",
+      date: "2026-05-04",
+      audience: AUDIENCE,
+      site: "https://pebble.example.com",
+    });
+    // In its data block only: the config's words never reach the instructions.
+    expect(call?.system).not.toContain(AUDIENCE);
+    expect(call?.system).not.toContain("pebble.example.com");
+    const outside = (call?.prompt ?? "").replace(/<data name="[^"]+">\n[\s\S]*?\n<\/data>/g, "");
+    expect(outside).not.toContain(AUDIENCE);
+    expect(outside).not.toContain("pebble.example.com");
+    expect(call?.system).toContain('"known_facts"');
+  });
+
+  it("leaves a fact the config does not give out of the block", async () => {
+    const { plugin, live } = session(answer);
+    await checkClaimsWithAi({ files, context, session: live, model: "m" });
+    expect(block(plugin.calls[0]?.prompt ?? "", "known_facts")).toEqual({
+      app: "Pebble",
+      version: "2.0.0",
+    });
+  });
+
+  it.each([
+    "This is a question, so no change is needed to back it.",
+    "A greeting; it needs no backing.",
+    "It is not a factual claim.",
+    "The sentence makes no claim.",
+    "This call to action does not need a change.",
+  ])("never records unsupported when the reason itself says: %s", async (reason) => {
+    const { live } = session((req) => ({
+      object: {
+        sentences: block<{ id: string }[]>(req.prompt, "sentences").map(({ id }) => ({
+          id,
+          supported: false,
+          changes: [],
+          reason,
+        })),
+      },
+    }));
+    const result = await checkClaimsWithAi({
+      files: { "post.md": "Need a break from a habit?" },
+      context,
+      session: live,
+      model: "m",
+    });
+    expect(result.claims.map((claim) => [claim.status, claim.reason, claim.changeIds])).toEqual([
+      ["supported", "", []],
+    ]);
+  });
+
+  it("takes a sentence the model calls no claim or a known fact as supported with no change", async () => {
+    const { live } = session((req) => ({
+      object: {
+        sentences: block<{ id: string }[]>(req.prompt, "sentences").map(({ id }, index) => ({
+          id,
+          supported: false,
+          changes: ["c1"],
+          reason: "Not in the changes.",
+          kind: index === 0 ? "no_claim" : index === 1 ? "known_fact" : "claim",
+        })),
+      },
+    }));
+    const result = await checkClaimsWithAi({
+      files: { "post.md": "Hello there. Pebble is a habit tracker. It doubles your streaks." },
+      context,
+      session: live,
+      model: "m",
+    });
+    expect(result.claims.map((claim) => [claim.text, claim.status, claim.changeIds])).toEqual([
+      ["Hello there.", "supported", []],
+      ["Pebble is a habit tracker.", "supported", []],
+      ["It doubles your streaks.", "unsupported", []],
+    ]);
+  });
+
+  it("asks only about the sentences named, and records what each was checked against", async () => {
+    const { plugin, live } = session(answer);
+    const text = files["post.md"];
+    const start = text.indexOf("It doubles");
+    const key = `post.md\u0000${start}\u0000${start + "It doubles your streaks.".length}`;
+    const result = await checkClaimsWithAi({
+      files,
+      context,
+      session: live,
+      model: "m",
+      only: new Set([key]),
+      basis: new Map([[key, "0123456789abcdef"]]),
+    });
+    expect(
+      block<{ text: string }[]>(plugin.calls[0]?.prompt ?? "", "sentences").map((s) => s.text),
+    ).toEqual(["It doubles your streaks."]);
+    expect(result.claims.map((claim) => [claim.text, claim.status, claim.basis])).toEqual([
+      ["It doubles your streaks.", "unsupported", "0123456789abcdef"],
+    ]);
+    // Nothing left to ask: no call at all.
+    const none = session(answer);
+    await checkClaimsWithAi({ files, context, session: none.live, model: "m", only: new Set() });
+    expect(none.plugin.calls).toEqual([]);
   });
 });

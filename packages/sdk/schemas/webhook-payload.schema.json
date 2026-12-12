@@ -1662,7 +1662,8 @@
                 "type": "string",
                 "enum": [
                   "supported",
-                  "unsupported"
+                  "unsupported",
+                  "accepted"
                 ]
               },
               "reason": {
@@ -1682,8 +1683,13 @@
                 "type": "string",
                 "enum": [
                   "rule",
-                  "model"
+                  "model",
+                  "person"
                 ]
+              },
+              "basis": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{16}$"
               }
             },
             "required": [
@@ -1696,6 +1702,13 @@
               "by"
             ]
           }
+        },
+        "claimsLevel": {
+          "type": "string",
+          "enum": [
+            "standard",
+            "strict"
+          ]
         }
       },
       "required": [

@@ -648,3 +648,48 @@ test("refines the notes for support and sales by hand, with no rewrite", async (
     "Rest days are here. Tell customers.",
   );
 });
+
+test("remembers a flagged sentence for later releases from the list of sentences to check", async () => {
+  const user = userEvent.setup();
+  const text = "Pebble 1.4.0 is out: rest days keep your streak alive.";
+  const release = {
+    ...detail().release,
+    claims: [
+      {
+        file: "en/social/x.md",
+        start: 0,
+        end: text.length,
+        status: "unsupported" as const,
+        reason: "No change says so.",
+        changeIds: [],
+        text,
+        by: "model" as const,
+      },
+    ],
+  };
+  vi.mocked(api.acceptClaim).mockResolvedValue({
+    path: "justshipped.claims.json",
+    level: "standard",
+    accepted: [],
+    notes: [],
+    added: true,
+  });
+  renderRefine("social-x", detail().files, release);
+  const panel = within(screen.getByRole("region", { name: "Sentences to check" }));
+  await user.click(panel.getByRole("button", { name: `Remember for later releases: ${text}` }));
+  expect(api.acceptClaim).toHaveBeenCalledWith("1.4.0", text);
+  // The bundle is read again, so the flag goes away.
+  await waitFor(() => expect(onChanged).toHaveBeenCalled());
+  expect(announce).toHaveBeenCalledWith(
+    "Remembered. The sentence is not flagged in this or later releases.",
+  );
+
+  // A failure is said, and nothing is read again.
+  onChanged.mockClear();
+  vi.mocked(api.acceptClaim).mockRejectedValue(new Error("The accepted-claims file is full."));
+  await user.click(panel.getByRole("button", { name: `Remember for later releases: ${text}` }));
+  await waitFor(() =>
+    expect(announce).toHaveBeenCalledWith("Could not do that: The accepted-claims file is full."),
+  );
+  expect(onChanged).not.toHaveBeenCalled();
+});

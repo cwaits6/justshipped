@@ -83,9 +83,11 @@ const findings = (
     files?: Record<string, string>;
     approved?: string[];
     targets?: TargetReadiness[];
+    accepted?: string[];
   } = {},
 ) =>
   readinessFindings({
+    ...(options.accepted === undefined ? {} : { accepted: new Set(options.accepted) }),
     bundle,
     config: options.config ?? config(),
     files: options.files ?? {},
@@ -184,10 +186,35 @@ describe("readinessFindings", () => {
     });
     const files = { "social/bluesky.md": "Twice as fast. Try it." };
     expect(findings(flagged, { files }).map((f) => [f.id, f.where])).toEqual([
-      ["unchecked-claims", "social/bluesky.md"],
+      [
+        "unchecked-claims",
+        'social/bluesky.md. When you have checked it: "justshipped review approve social-bluesky", or "justshipped claims add" for a sentence that is true in every release',
+      ],
     ]);
     expect(findings(flagged, { files, approved: ["social-bluesky"] })).toEqual([]);
     expect(findings(flagged, { files: { "social/bluesky.md": "Try it." } })).toEqual([]);
+  });
+
+  it("does not count a flagged sentence that is in the accepted-claims file, or one a person decided", () => {
+    const claim = {
+      file: "changelog.md",
+      start: 0,
+      end: 14,
+      reason: "",
+      changeIds: [],
+      text: "**Twice** as fast!",
+    };
+    const flagged = bundleWith({
+      claims: [
+        { ...claim, status: "unsupported", by: "model" },
+        { ...claim, text: "We read every comment.", status: "accepted", by: "person" },
+      ],
+    });
+    const files = { "changelog.md": "**Twice** as fast! We read every comment." };
+    expect(findings(flagged, { files }).map((f) => f.id)).toEqual(["unchecked-claims"]);
+    expect(findings(flagged, { files, accepted: ["another sentence"] })).toHaveLength(1);
+    // Compared in its normal form: case, emphasis and end punctuation do not matter.
+    expect(findings(flagged, { files, accepted: ["twice as fast"] })).toEqual([]);
   });
 
   it("measures every language's posts and store text, trimmed, in characters", () => {

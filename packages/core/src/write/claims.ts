@@ -1,11 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 // Checks that each sentence of a written text is backed by a change. Deterministic and
 // conservative: a sentence is flagged for a person to look at, never blocked or rewritten.
+import { createHash } from "node:crypto";
 import type { Change, Claim, Impact, Item, ReleaseBundle } from "@justshipped/sdk";
 import { launchFiles } from "../outputs/launch";
 import { trimEndChars } from "../outputs/trim";
 import { maskUrls } from "./check";
 import { countKind, countNumbers, type Scale, scaleFits } from "./impact";
+import { contentStems, stem, stemsOf } from "./stems";
+
+/** How strict the check is when it runs (`claims.level` other than `off`). */
+export type ClaimLevel = "standard" | "strict";
 
 /** What the rules check a sentence against. */
 export interface ClaimContext {
@@ -19,6 +24,12 @@ export interface ClaimContext {
   changes: readonly Change[];
   genericLine: string | null;
   securityLine: string | null;
+  /** `app.audience` from the config: a known fact, never flagged when restated. */
+  audience?: string | undefined;
+  /** `app.site` from the config: a known fact. */
+  site?: string | undefined;
+  /** `standard` when left out. */
+  level?: ClaimLevel | undefined;
 }
 
 /** One sentence of a text file, with its UTF-16 offsets. */
@@ -294,9 +305,13 @@ function tokensOf(
   }
   for (const word of CLAIM_WORDS) {
     for (const m of prose.matchAll(word.pattern)) {
+      // "Faster" is backed by "opens faster" or "fast" in a change's title, by its stem.
+      const wordStem = /^\p{L}+$/u.test(m[0]) ? stem(m[0]) : undefined;
       add(`w:${m[0].toLowerCase()}`, {
         shown: m[0],
-        backedBy: (change) => word.support.test(change.text),
+        backedBy: (change) =>
+          word.support.test(change.text) ||
+          (wordStem !== undefined && change.titleStems.has(wordStem)),
       });
     }
   }
@@ -342,6 +357,8 @@ interface Backing {
   id: string;
   text: string;
   numbers: Set<string>;
+  /** Every word of the title, as stems. */
+  titleStems: Set<string>;
   /** An error tracker's counts: numbers only, never any of its text. */
   impact?: Impact;
 }
@@ -359,6 +376,7 @@ function backingOf(context: ClaimContext): {
       id: change.id,
       text,
       numbers: new Set(numbersIn(text).map(numberKey)),
+      titleStems: stemsOf(change.title),
       ...(change.impact === undefined ? {} : { impact: change.impact }),
     });
   }
@@ -374,13 +392,209 @@ function backingOf(context: ClaimContext): {
   return { byItem, all, shownItems };
 }
 
+/** At least this many content-word stems tie a sentence to an item. */
+const MIN_SHARED_STEMS = 2;
+
 /**
- * The rules' verdict on each sentence of one file that makes a checkable claim: a number, a
- * claim word ("faster", "now supports", "all", "every", "never", ...) or a quoted name. Each
- * must appear in the title or body of a change of the item the sentence's paragraph names
- * (any shown item when it names none). The generic and security lines are not checked.
+ * The items each sentence is about: those its paragraph or list entry names by title, and each
+ * shown item that shares two or more content words, by stem, with the item's title and the
+ * titles of its changes. So a sentence about the weekly review is checked against the weekly
+ * review's changes even in a paragraph that names another item.
  */
-export function ruleClaims(file: string, text: string, context: ClaimContext): Claim[] {
+function itemMatcher(
+  context: ClaimContext,
+  byItem: ReadonlyMap<string, readonly Backing[]>,
+): (sentence: Sentence) => string[] {
+  const byId = new Map(context.changes.map((change) => [change.id, change]));
+  const stems = context.items.flatMap((item) => {
+    const shown = byItem.get(item.id) ?? [];
+    if (shown.length === 0) return [];
+    const titles = shown.flatMap((backing) => byId.get(backing.id)?.title ?? []);
+    return [{ id: item.id, stems: contentStems([item.title, ...titles].join("\n")) }];
+  });
+  return (sentence) => {
+    const own = contentStems(maskUrls(sentence.text));
+    const matched = stems
+      .filter((item) => {
+        let shared = 0;
+        for (const word of own) if (item.stems.has(word)) shared += 1;
+        return shared >= MIN_SHARED_STEMS;
+      })
+      .map((item) => item.id);
+    return [...new Set([...sentence.itemIds, ...matched])];
+  };
+}
+
+/** What kind of sentence one is, by fixed patterns: only `claim` states a fact to back. */
+export type SentenceKind =
+  | "question"
+  | "greeting"
+  | "announcement"
+  | "call_to_action"
+  | "known_fact"
+  | "claim";
+
+/**
+ * The compared form of a sentence: NFC, lower case, curly quotes straightened, list and quote
+ * markers, Markdown emphasis and end punctuation dropped, white space collapsed. Two sentences
+ * are the same sentence when these are equal.
+ */
+export function normalizeSentence(text: string): string {
+  const plain = text
+    .normalize("NFC")
+    .toLowerCase()
+    .replace(/[“”„]/g, '"')
+    .replace(/[‘’]/g, "'")
+    .replace(LINE_PREFIX, "")
+    .replace(/[*`]|~~/g, "")
+    .replace(/(?<![\p{L}\p{N}])_+|_+(?![\p{L}\p{N}])/gu, "")
+    .replace(/\s+/g, " ")
+    .trim();
+  return trimEndChars(plain, ".!?。！？…").trim();
+}
+
+const GREETING =
+  /^(?:hi|hello|hey|welcome|thanks|thank you|cheers|greetings|happy \p{L}+|good (?:morning|afternoon|evening))(?![\p{L}\p{N}])/u;
+const CALL_TO_ACTION =
+  /^(?:please )?(?:update|upgrade|download|get|grab|try|install|read|see|check out|visit|learn more|find out|let us know|tell us|share|follow|join|head to|give it a try)(?![\p{L}\p{N}])/u;
+const ANNOUNCED =
+  /^(?:the )?(?:new )?(?:version|release|update)? ?(?:is here|is out(?: now)?|is (?:now )?live|has landed|has arrived|just shipped|just landed|is (?:now )?available(?: now| today)?|is ready)$/u;
+const INTRODUCED =
+  /^(?:introducing|announcing|meet|say hello to)(?: the)?(?: new)?(?: version| release)?$/u;
+
+const words = (list: string) => new Set(list.split(/\s+/).filter((word) => word !== ""));
+// A greeting or a call to action states no fact only while every word of it is an everyday one:
+// "Try it today." is no claim, "Try the new offline mode." names a feature and is checked.
+const EVERYDAY = words(`
+  a again all always and app are as at back be been being can do for from here how i if in is it
+  its just me more much my new now of on or our out so some that the them there these this to
+  today too up us very we what when with you your yours
+`);
+const GREETING_WORDS = words(`
+  hi hello hey welcome thanks thank cheers greetings happy good morning afternoon evening day
+  week weekend monday tuesday wednesday thursday friday saturday sunday holidays year everyone
+  everybody folks friends team using reading being trying testing support supporting feedback
+  patience help appreciate really lot
+`);
+const ACTION_WORDS = words(`
+  please update upgrade download get grab try install read see check visit learn find let know
+  tell share follow join head give go take look started start latest version release notes
+  changelog full post blog details story site website page store play google think thoughts
+  yourself friend friends free soon about
+`);
+
+function everyday(text: string, extra: ReadonlySet<string>, own: readonly string[]): boolean {
+  return (text.match(/[\p{L}\p{N}]+(?:['’][\p{L}]+)?/gu) ?? []).every(
+    (word) => EVERYDAY.has(word) || extra.has(word) || own.includes(word),
+  );
+}
+
+function escapeRegExp(text: string): string {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+/** The known facts as compared: `app.audience` whole and by sentence, and the site's address. */
+function knownFacts(context: ClaimContext): Set<string> {
+  const facts = new Set<string>();
+  const audience = context.audience?.trim() ?? "";
+  if (audience !== "") {
+    facts.add(normalizeSentence(audience));
+    for (const { segment } of sentenceSegmenter.segment(audience)) {
+      facts.add(normalizeSentence(segment));
+    }
+  }
+  const site = context.site?.trim() ?? "";
+  if (site !== "") {
+    const key = normalizeSentence(site).replace(/\/+$/, "");
+    facts.add(key);
+    facts.add(key.replace(/^https?:\/\//, ""));
+  }
+  facts.delete("");
+  return facts;
+}
+
+/**
+ * What kind of sentence this is. A question, a greeting or thanks, an announcement that this
+ * version is out and a call to action state no fact; a known fact restates the config
+ * (`app.audience`, `app.site`) word for word. Everything else is a claim. A greeting or a call
+ * to action counts only while it is made of everyday words: one that names anything else may
+ * be announcing a feature, so it is a claim.
+ */
+export function sentenceKind(
+  text: string,
+  context: Pick<ClaimContext, "app" | "version" | "audience" | "site">,
+): SentenceKind {
+  const key = normalizeSentence(text);
+  if (knownFacts(context as ClaimContext).has(key.replace(/\/+$/, ""))) return "known_fact";
+  if (/[?？]\s*$/.test(text.trim())) return "question";
+  const spoken = key
+    .replace(/[^\p{L}\p{N}.\s'-]/gu, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  const app = normalizeSentence(context.app);
+  const version = context.version.toLowerCase().replace(/^v/, "");
+  let rest = spoken;
+  if (app !== "")
+    rest = rest.replace(
+      new RegExp(`(?<![\\p{L}\\p{N}])${escapeRegExp(app)}(?![\\p{L}\\p{N}])`, "gu"),
+      " ",
+    );
+  if (version !== "")
+    rest = rest.replace(
+      new RegExp(`(?<![\\p{L}\\p{N}.])v?${escapeRegExp(version)}(?![\\p{L}\\p{N}])`, "gu"),
+      " ",
+    );
+  if (rest !== spoken) {
+    const left = rest.replace(/\s+/g, " ").trim();
+    if (ANNOUNCED.test(left) || INTRODUCED.test(left)) return "announcement";
+  }
+  // The app's own name and version, and a link, are no claim in a greeting or a call to action.
+  const own = [...app.split(" "), ...version.split(/[^\p{L}\p{N}]+/u), `v${version}`];
+  const plain = normalizeSentence(maskUrls(text)).replace(/[^\p{L}\p{N}\s'’]/gu, " ");
+  const said = plain.replace(/\s+/g, " ").trim();
+  if (GREETING.test(said) && everyday(said, GREETING_WORDS, own)) return "greeting";
+  if (CALL_TO_ACTION.test(said) && everyday(said, ACTION_WORDS, own)) return "call_to_action";
+  return "claim";
+}
+
+/** Who decided a sentence before any check: a person, or the config's own facts. */
+export type Decided = "accepted" | "edited" | "known_fact" | "no_claim";
+
+/** One sentence of a checked file with everything the check knows before the model is asked. */
+export interface CheckedSentence extends Sentence {
+  file: string;
+  /** Its compared form (`normalizeSentence`). */
+  key: string;
+  kind: SentenceKind;
+  /** Set when no check is needed: the rules and the model are not asked. */
+  decided?: Decided;
+  /** The rules' verdict, when the sentence has a number, a claim word or a quoted name. */
+  rule?: Claim;
+  /** A short hash of what the sentence is checked against: its items' changes and the known facts. */
+  basis: string;
+}
+
+/** The sentences a person decided: accepted for every release, or their own edit of a file. */
+export interface PeopleDecisions {
+  /** Compared forms of the accepted-claims file's sentences. */
+  accepted?: ReadonlySet<string> | undefined;
+  /** Compared forms of the sentences a person wrote, by bundle file. */
+  edited?: Readonly<Record<string, ReadonlySet<string>>> | undefined;
+}
+
+/**
+ * Every sentence of one file that is checked (not the generic or security line), with the
+ * rules' verdict where it makes a checkable claim: a number, a claim word ("faster", "now
+ * supports", "all", "every", "never", ...) or a quoted name. Each must appear in the title or
+ * body of a change of an item the sentence is about (any shown item when it is about none); a
+ * claim word is also backed by its stem in such a change's title.
+ */
+export function checkSentences(
+  file: string,
+  text: string,
+  context: ClaimContext,
+  people: PeopleDecisions = {},
+): CheckedSentence[] {
   const { byItem, all, shownItems } = backingOf(context);
   const exempt = exemptNumbersOf(context, shownItems);
   const appName = normal(context.app.trim());
@@ -389,48 +603,274 @@ export function ruleClaims(file: string, text: string, context: ClaimContext): C
     .filter((item) => (byItem.get(item.id) ?? []).length > 0)
     .map((item) => normal(item.title.trim()))
     .filter((title) => title !== "");
-  const claims: Claim[] = [];
+  const itemsOf = itemMatcher(context, byItem);
+  const facts = [context.app, context.version, context.audience ?? "", context.site ?? ""];
+  const byId = new Map(context.changes.map((change) => [change.id, change]));
+  const basisOf = (backing: readonly Backing[]): string => {
+    const hash = createHash("sha256");
+    hash.update(JSON.stringify(facts));
+    for (const { id } of [...backing].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))) {
+      const change = byId.get(id);
+      hash.update(JSON.stringify([id, change?.title, change?.body ?? "", change?.impact ?? null]));
+    }
+    return hash.digest("hex").slice(0, 16);
+  };
+  const edited = people.edited?.[file];
+  const checked: CheckedSentence[] = [];
   for (const sentence of splitSentences(text, context)) {
     if (sentence.exempt) continue;
+    const key = normalizeSentence(sentence.text);
+    const itemIds = itemsOf(sentence);
+    const named = [...new Set(itemIds.flatMap((id) => byItem.get(id) ?? []))];
+    const backing = named.length > 0 ? named : all;
+    const where = { file, start: sentence.start, end: sentence.end, text: sentence.text };
+    const base = { ...sentence, itemIds, file, key, basis: basisOf(backing) };
+    const kind = sentenceKind(sentence.text, context);
+    if (people.accepted?.has(key)) {
+      checked.push({ ...base, kind, decided: "accepted" });
+      continue;
+    }
+    if (edited?.has(key)) {
+      checked.push({ ...base, kind, decided: "edited" });
+      continue;
+    }
+    if (kind === "known_fact") {
+      checked.push({ ...base, kind, decided: "known_fact" });
+      continue;
+    }
     const tokens = tokensOf(sentence.text, exempt, itemTitles).filter(
       // The app's own name in quotes is no claim.
       (token) => normal(token.shown) !== appName,
     );
-    if (tokens.length === 0) continue;
-    const named = sentence.itemIds.flatMap((id) => byItem.get(id) ?? []);
-    const backing = named.length > 0 ? named : all;
+    // A greeting or a call to action is everyday words only, so "all" or "everyone" in one is
+    // no claim. A question or an announcement with a number or a claim word is still checked.
+    if (
+      kind === "greeting" ||
+      kind === "call_to_action" ||
+      (tokens.length === 0 && kind !== "claim")
+    ) {
+      checked.push({ ...base, kind, decided: "no_claim" });
+      continue;
+    }
+    if (tokens.length === 0) {
+      checked.push({ ...base, kind });
+      continue;
+    }
     const missing = tokens.filter((token) => !backing.some((change) => token.backedBy(change)));
     if (missing.length === 0) {
-      claims.push({
-        file,
-        start: sentence.start,
-        end: sentence.end,
-        status: "supported",
-        reason: "",
-        changeIds: backing
-          .filter((change) => tokens.some((token) => token.backedBy(change)))
-          .map((change) => change.id),
-        text: sentence.text,
-        by: "rule",
+      checked.push({
+        ...base,
+        kind: "claim",
+        rule: {
+          ...where,
+          status: "supported",
+          reason: "",
+          changeIds: backing
+            .filter((change) => tokens.some((token) => token.backedBy(change)))
+            .map((change) => change.id),
+          by: "rule",
+        },
       });
       continue;
     }
     const shown = missing.slice(0, MAX_SHOWN_TOKENS).map((token) => quote(token.shown));
     const more = missing.length > MAX_SHOWN_TOKENS ? " and more" : "";
-    const where =
+    const place =
       named.length > 0 ? "the changes of the item it describes" : "the changes in this release";
-    claims.push({
-      file,
-      start: sentence.start,
-      end: sentence.end,
-      status: "unsupported",
-      reason: `${shown.join(", ")}${more} ${missing.length === 1 ? "is" : "are"} not found in ${where}.`,
-      changeIds: backing.map((change) => change.id),
-      text: sentence.text,
-      by: "rule",
+    checked.push({
+      ...base,
+      kind: "claim",
+      rule: {
+        ...where,
+        status: "unsupported",
+        reason: `${shown.join(", ")}${more} ${missing.length === 1 ? "is" : "are"} not found in ${place}.`,
+        changeIds: backing.map((change) => change.id),
+        by: "rule",
+      },
     });
   }
-  return claims;
+  return checked;
+}
+
+/** The rules' verdicts on one file: one for each sentence that makes a checkable claim. */
+export function ruleClaims(file: string, text: string, context: ClaimContext): Claim[] {
+  return checkSentences(file, text, context).flatMap((sentence) => sentence.rule ?? []);
+}
+
+/**
+ * The sentences of `text` a person wrote: those not among the sentences of the text their edit
+ * replaced, as compared forms.
+ */
+export function personSentences(
+  text: string,
+  replaced: string,
+  context: Pick<ClaimContext, "items" | "genericLine" | "securityLine">,
+): Set<string> {
+  const before = new Set(
+    splitSentences(replaced, context).map((sentence) => normalizeSentence(sentence.text)),
+  );
+  const own = new Set<string>();
+  for (const sentence of splitSentences(text, context)) {
+    const key = normalizeSentence(sentence.text);
+    if (key !== "" && !before.has(key)) own.add(key);
+  }
+  return own;
+}
+
+export const EDITED_REASON = "A person edited this sentence.";
+const STRICT_REASON = "No change or known fact backs this sentence.";
+
+/** One line for a reason, never shaped like anything but a file name. */
+function acceptedReason(file: string | undefined): string {
+  const name = (file ?? "").replace(/[^\w./@-]/g, "").slice(0, 120);
+  return name === "" ? "Accepted for every release." : `Accepted for every release (${name}).`;
+}
+
+/** A conventional commit's subject without its type and scope. */
+function plainTitle(title: string): string {
+  return title.replace(/^[a-z]+(?:\([^)\n]*\))?!?:\s*/i, "");
+}
+
+/** What a sentence may restate at `strict` with no change id: item and shown change titles, summaries. */
+function restatable(context: ClaimContext): Set<string> {
+  const phrases = new Set<string>();
+  const shown = new Set(
+    context.changes.filter((change) => !isHiddenChange(change)).map((change) => change.id),
+  );
+  const byId = new Map(context.changes.map((change) => [change.id, change]));
+  for (const item of context.items) {
+    const own = item.changeIds.filter((id) => shown.has(id));
+    if (own.length === 0) continue;
+    const title = normalizeSentence(item.title);
+    const summary = normalizeSentence(item.summary);
+    phrases.add(title);
+    phrases.add(summary);
+    for (const joiner of [" ", ": ", ". ", " - ", " — ", " – "]) {
+      phrases.add(normalizeSentence(`${item.title}${joiner}${item.summary}`));
+    }
+    for (const id of own) {
+      const change = byId.get(id);
+      if (change === undefined) continue;
+      phrases.add(normalizeSentence(change.title));
+      phrases.add(normalizeSentence(plainTitle(change.title)));
+    }
+  }
+  phrases.delete("");
+  return phrases;
+}
+
+export interface SettleOptions {
+  context: ClaimContext;
+  /** The accepted-claims file as shown in a reason. */
+  acceptedFile?: string | undefined;
+}
+
+/**
+ * The final verdict on each sentence, from who decided it first: a person (accepted for every
+ * release, or their own edit), the config's known facts, its shape (a question, a greeting, an
+ * announcement, a call to action), then the rules and the model, where a flag from either
+ * stands. At `strict`, a sentence that is no claim, or that nothing backs by a change, is
+ * flagged too. A sentence nothing has anything to say about gets no verdict.
+ */
+export function settleClaims(
+  sentences: readonly CheckedSentence[],
+  model: readonly Claim[],
+  options: SettleOptions,
+): Claim[] {
+  const strict = options.context.level === "strict";
+  const byModel = new Map(model.map((claim) => [claimKey(claim), claim]));
+  const phrases = strict ? restatable(options.context) : new Set<string>();
+  const claims: Claim[] = [];
+  for (const sentence of sentences) {
+    const where = {
+      file: sentence.file,
+      start: sentence.start,
+      end: sentence.end,
+      text: sentence.text,
+    };
+    const person = (reason: string): Claim => ({
+      ...where,
+      status: "accepted",
+      reason,
+      changeIds: [],
+      by: "person",
+    });
+    if (sentence.decided === "accepted") {
+      claims.push(person(acceptedReason(options.acceptedFile)));
+      continue;
+    }
+    if (sentence.decided === "edited") {
+      claims.push(person(EDITED_REASON));
+      continue;
+    }
+    if (sentence.decided === "known_fact") continue;
+    const flag: Claim = {
+      ...where,
+      status: "unsupported",
+      reason: STRICT_REASON,
+      changeIds: [],
+      by: "rule",
+    };
+    if (sentence.decided === "no_claim") {
+      if (strict) claims.push(flag);
+      continue;
+    }
+    const asked = byModel.get(claimKey(sentence));
+    const [merged] = mergeClaims(sentence.rule ? [sentence.rule] : [], asked ? [asked] : []);
+    if (merged?.status === "unsupported") {
+      claims.push(merged);
+      continue;
+    }
+    if (strict) {
+      const backed =
+        sentence.rule?.status === "supported" ||
+        (merged !== undefined && merged.changeIds.length > 0) ||
+        phrases.has(sentence.key);
+      if (!backed) {
+        claims.push(flag);
+        continue;
+      }
+    }
+    if (merged !== undefined) claims.push(merged);
+  }
+  return sortClaims(claims);
+}
+
+/**
+ * The model's verdicts of an earlier run that still hold: the sentence is in the same file word
+ * for word, is still checked against the same changes and known facts, and the level is the
+ * same. Each is moved to the sentence's place now. Only sentences still open are given one.
+ */
+export function carriedVerdicts(
+  previous: Pick<ReleaseBundle, "claims" | "claimsLevel">,
+  sentences: readonly CheckedSentence[],
+  level: ClaimLevel,
+): Claim[] {
+  if ((previous.claimsLevel ?? "standard") !== level) return [];
+  const earlier = (previous.claims ?? []).filter(
+    (claim) => claim.by === "model" && claim.basis !== undefined,
+  );
+  const used = new Set<Claim>();
+  const carried: Claim[] = [];
+  for (const sentence of sentences) {
+    if (!needsModel(sentence)) continue;
+    const match = earlier.find(
+      (claim) =>
+        !used.has(claim) &&
+        claim.file === sentence.file &&
+        claim.text === sentence.text &&
+        claim.basis === sentence.basis,
+    );
+    if (match === undefined) continue;
+    used.add(match);
+    carried.push({ ...match, start: sentence.start, end: sentence.end });
+  }
+  return carried;
+}
+
+/** Whether the model's verdict on a sentence could change anything: nobody and no rule decided it. */
+export function needsModel(sentence: CheckedSentence): boolean {
+  return sentence.decided === undefined && sentence.rule?.status !== "unsupported";
 }
 
 /**
@@ -452,7 +892,8 @@ export function claimFiles(outputs: ReleaseBundle["outputs"]): string[] {
   ].filter((path): path is string => path !== undefined);
 }
 
-const claimKey = (claim: Pick<Claim, "file" | "start" | "end">) =>
+/** Where a sentence is: its file and offsets. */
+export const claimKey = (claim: Pick<Claim, "file" | "start" | "end">) =>
   `${claim.file}\u0000${claim.start}\u0000${claim.end}`;
 
 /**
@@ -485,8 +926,22 @@ function sortClaims(claims: Claim[]): Claim[] {
   );
 }
 
-/** The context the rules need, from a bundle. */
-export function claimContextOf(bundle: ReleaseBundle): ClaimContext {
+/** What the config adds to the check: the known facts, the level and the accepted sentences. */
+export interface ClaimSettings extends PeopleDecisions {
+  audience?: string | undefined;
+  site?: string | undefined;
+  /** `off` checks nothing. The bundle's own level, else `standard`, when left out. */
+  level?: ClaimLevel | "off" | undefined;
+  /** The accepted-claims file as shown in a reason. */
+  acceptedFile?: string | undefined;
+}
+
+/** The context the rules need, from a bundle and the config's known facts. */
+export function claimContextOf(
+  bundle: ReleaseBundle,
+  settings: Pick<ClaimSettings, "audience" | "site" | "level"> = {},
+): ClaimContext {
+  const level = settings.level === "off" ? undefined : settings.level;
   return {
     app: bundle.app,
     version: bundle.version,
@@ -495,29 +950,68 @@ export function claimContextOf(bundle: ReleaseBundle): ClaimContext {
     changes: bundle.changes,
     genericLine: bundle.genericLine,
     securityLine: bundle.securityLine,
+    audience: settings.audience,
+    site: settings.site,
+    level: level ?? bundle.claimsLevel ?? "standard",
   };
 }
 
+const targetKey = (path: string) => path.replace(/^(?:\.\/)+/, "").toLowerCase();
+
 /**
- * The claims after some checked files got new text (a person's edit or a rewrite): each such
- * file's rules run again on its new text, and a model verdict is kept only for a sentence that
- * is still there word for word, at its new offsets. Other files keep theirs.
+ * The sentences a person wrote in each edited file: for a file with a person's text override,
+ * those not in the text the edit replaced (`generated` on the override, else `fallback`'s text
+ * for the file). A model's rewrite is not a person's edit. A file whose replaced text is not
+ * known has none.
+ */
+export function editedSentences(
+  overrides: ReleaseBundle["overrides"],
+  texts: Readonly<Record<string, string>>,
+  context: Pick<ClaimContext, "items" | "genericLine" | "securityLine">,
+  fallback: Readonly<Record<string, string>> = {},
+): Record<string, Set<string>> {
+  const edited: Record<string, Set<string>> = {};
+  for (const [file, text] of Object.entries(texts)) {
+    const override = (overrides ?? []).findLast(
+      (candidate) => candidate.kind === "text" && targetKey(candidate.target) === targetKey(file),
+    );
+    if (override?.kind !== "text" || override.by === "model") continue;
+    const replaced = override.generated ?? fallback[file];
+    if (replaced === undefined || replaced === text) continue;
+    edited[file] = personSentences(text, replaced, context);
+  }
+  return edited;
+}
+
+/**
+ * The claims after some checked files got new text (a person's edit or a rewrite), or after the
+ * accepted sentences changed: each such file is checked again on its text, and a model verdict
+ * is kept only for a sentence that is still there word for word, at its new offsets. Other
+ * files keep theirs. Undefined when nothing is left, or the level is `off`.
  */
 export function refreshClaims(
   bundle: ReleaseBundle,
   texts: Readonly<Record<string, string>>,
+  settings: ClaimSettings = {},
 ): Claim[] | undefined {
+  if (settings.level === "off") return undefined;
   const checked = new Set(claimFiles(bundle.outputs));
   const changed = Object.keys(texts).filter((file) => checked.has(file));
   const previous = bundle.claims ?? [];
   if (changed.length === 0) return bundle.claims;
-  const context = claimContextOf(bundle);
+  const context = claimContextOf(bundle, settings);
   const kept = previous.filter((claim) => !changed.includes(claim.file));
+  const changedTexts = Object.fromEntries(changed.map((file) => [file, texts[file] ?? ""]));
+  const edited = {
+    ...editedSentences(bundle.overrides, changedTexts, context),
+    ...settings.edited,
+  };
   const fresh: Claim[] = [];
   for (const file of changed) {
-    const text = texts[file] ?? "";
-    const rules = ruleClaims(file, text, context);
-    const sentences = splitSentences(text, context);
+    const sentences = checkSentences(file, changedTexts[file] ?? "", context, {
+      accepted: settings.accepted,
+      edited,
+    });
     const used = new Set<number>();
     const model: Claim[] = [];
     for (const claim of previous) {
@@ -530,7 +1024,7 @@ export function refreshClaims(
       used.add(at);
       model.push({ ...claim, start: sentence.start, end: sentence.end });
     }
-    fresh.push(...mergeClaims(rules, model));
+    fresh.push(...settleClaims(sentences, model, { context, acceptedFile: settings.acceptedFile }));
   }
   const claims = sortClaims([...kept, ...fresh]);
   return claims.length === 0 ? undefined : claims;

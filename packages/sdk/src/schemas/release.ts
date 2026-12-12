@@ -305,7 +305,9 @@ export const ReleaseOutputs = z.object({
 
 /**
  * The verdict on one checked sentence of a first-language text file: whether a change backs
- * it. `start` and `end` are UTF-16 offsets into the file's text (end exclusive), and `text` is
+ * it (`supported`), nothing does (`unsupported`, the only status that is flagged), or a person
+ * decided it (`accepted`: their own edit, or a sentence in the accepted-claims file).
+ * `start` and `end` are UTF-16 offsets into the file's text (end exclusive), and `text` is
  * the sentence itself, so a reader can tell when the file moved on since the check.
  */
 export const Claim = z.object({
@@ -313,15 +315,27 @@ export const Claim = z.object({
   file: z.string().min(1),
   start: z.number().int().nonnegative(),
   end: z.number().int().nonnegative(),
-  status: z.enum(["supported", "unsupported"]),
-  /** Why it was flagged, one sentence; empty for a supported sentence. Untrusted when `by` is `model`. */
+  status: z.enum(["supported", "unsupported", "accepted"]),
+  /**
+   * Why it was flagged or accepted, one sentence; empty for a supported sentence. Untrusted
+   * when `by` is `model`.
+   */
   reason: z.string(),
   /** The changes that back the sentence, or for a flagged one, the changes it was checked against. */
   changeIds: z.array(z.string()).default([]),
   /** The sentence as it was checked. */
   text: z.string(),
-  /** The deterministic rules or the model's check (stage `claims`). */
-  by: z.enum(["rule", "model"]),
+  /** The deterministic rules, the model's check (stage `claims`), or a person. */
+  by: z.enum(["rule", "model", "person"]),
+  /**
+   * For a model's verdict: a short hash of what the sentence was checked against (the changes
+   * of its items and the config's known facts). The verdict is kept on the next run while the
+   * sentence and this are unchanged, so the flagged count is stable from run to run.
+   */
+  basis: z
+    .string()
+    .regex(/^[0-9a-f]{16}$/)
+    .optional(),
 });
 
 /** One language after the first: its items' words and its files, under `<tag>/`. */
@@ -374,6 +388,11 @@ export const ReleaseBundle = z.object({
    * when no sentence was checked. Flagged sentences are for a person to look at; nothing blocks.
    */
   claims: z.array(Claim).optional(),
+  /**
+   * The level (`claims.level`) the sentences were checked at. A model's verdict from an earlier
+   * run is reused only at the same level.
+   */
+  claimsLevel: z.enum(["standard", "strict"]).optional(),
 });
 
 export type Claim = z.infer<typeof Claim>;

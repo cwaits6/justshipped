@@ -20,7 +20,13 @@ import {
   type VisualsRenderer,
 } from "@justshipped/core";
 import { DEFAULT_MODELS } from "@justshipped/plugin-model-ai-sdk";
-import type { ImagePlugin, ModelPlugin, RendererPlugin, VideoPlugin } from "@justshipped/sdk";
+import {
+  ClaimsLevel,
+  type ImagePlugin,
+  type ModelPlugin,
+  type RendererPlugin,
+  type VideoPlugin,
+} from "@justshipped/sdk";
 import pkg from "../package.json" with { type: "json" };
 import {
   IMAGES,
@@ -84,6 +90,7 @@ const OPTIONS = {
   "no-ai": { type: "boolean" },
   "allow-rules-fallback": { type: "boolean" },
   fresh: { type: "boolean" },
+  claims: { type: "string" },
   json: { type: "boolean" },
   help: { type: "boolean", short: "h" },
 } as const;
@@ -106,6 +113,9 @@ Options:
                      When a model call fails, write by rules what the model
                      could not, instead of failing. Existing AI text is kept
   --fresh            Discard edits and overrides in an existing bundle
+  --claims <level>   For this run, how strict the check for sentences no
+                     change backs is: off, standard or strict
+                     (default: claims.level in the config)
   --json             Print one JSON object on stdout
   -h, --help         Show this help
 `;
@@ -150,6 +160,7 @@ export async function generateCommand(
       generatorVersion: pkg.version,
       dryRun: values["dry-run"] === true,
       fresh: values.fresh === true,
+      claimsLevel: values.claims,
       fetch: env.fetch,
       env: env.getEnv,
       warn,
@@ -195,7 +206,11 @@ function parse(args: readonly string[]) {
   if (positionals.length > 1) {
     throw new Error(`Expected at most one range, got: ${positionals.join(" ")}`);
   }
-  return { values, range: positionals[0] };
+  const claims = values.claims === undefined ? undefined : ClaimsLevel.safeParse(values.claims);
+  if (claims !== undefined && !claims.success) {
+    throw new Error(`--claims takes off, standard or strict, not ${JSON.stringify(values.claims)}`);
+  }
+  return { values: { ...values, claims: claims?.data }, range: positionals[0] };
 }
 
 function toRow(change: Change, items: ReadonlyMap<string, Item>): Row {
@@ -255,6 +270,7 @@ function toJson(result: GenerateResult, rows: readonly Row[], shown: (file: stri
       result.tokens === null ? null : { ...result.tokens.byStage, total: result.tokens.total },
     estimatedCostUsd: result.estimatedCost,
     flaggedSentences: flaggedClaims(bundle.claims).length,
+    claimsLevel: result.claimsLevel,
     ...(result.requesterNotes === undefined ? {} : { requesterNotes: result.requesterNotes }),
   };
 }
@@ -271,10 +287,11 @@ export function requesterLine(
 }
 
 /** The count of sentences no change backs. They are for a person to look at; nothing is blocked. */
-export function flaggedLine(count: number): string {
+export function flaggedLine(count: number, off = false): string {
+  if (off) return "Sentences were not checked against the changes (claims.level is off).";
   if (count === 0) return "Every sentence that makes a claim is backed by a change.";
   const one = count === 1;
-  return `Not backed by any change: ${count} ${one ? "sentence" : "sentences"}. Check ${one ? "it" : "them"} before sharing (release.json "claims", or the studio).`;
+  return `Not backed by any change: ${count} ${one ? "sentence" : "sentences"}. Check ${one ? "it" : "them"} before sharing (release.json "claims", or the studio). Then "justshipped review approve <piece>" clears the warning, and "justshipped claims add" accepts a sentence for every release.`;
 }
 
 const COLUMNS: readonly { label: string; cell: (row: Row) => string }[] = [
@@ -333,7 +350,7 @@ function report(
   }
   if (result.requesterNotes !== undefined)
     lines.push(requesterLine(result.requesterNotes, result.written));
-  lines.push(flaggedLine(flaggedClaims(bundle.claims).length));
+  lines.push(flaggedLine(flaggedClaims(bundle.claims).length, result.claimsLevel === "off"));
   if (result.tokens !== null) {
     const { byStage, total } = result.tokens;
     lines.push("");

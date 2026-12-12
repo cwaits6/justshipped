@@ -587,14 +587,15 @@ describe("generate with a model", () => {
 
   it("prints token totals per stage and the estimated cost", async () => {
     const dir = ai.get("noise") as string;
-    const text = await generate(dir, ["--dry-run"], withModel());
+    // Fresh: a verdict kept from the bundle's last run would cost the claims stage nothing.
+    const text = await generate(dir, ["--dry-run", "--fresh"], withModel());
     expect(text.code).toBe(0);
     for (const stage of ["classify", "group", "write", "art", "claims", "total"]) {
       expect(text.stdout).toMatch(new RegExp(`Tokens, ${stage}: \\d+ in, \\d+ out`));
     }
     expect(text.stdout).toMatch(/Estimated cost: <?\$\d/);
 
-    const json = await generate(dir, ["--dry-run", "--json"], withModel());
+    const json = await generate(dir, ["--dry-run", "--fresh", "--json"], withModel());
     expect(json.stdout.trim().split("\n")).toHaveLength(1);
     const parsed = JSON.parse(json.stdout);
     expect(parsed.model).toEqual({
@@ -620,11 +621,16 @@ describe("generate with a model", () => {
 
   it("prints how many sentences no change backs", () => {
     expect(flaggedLine(0)).toBe("Every sentence that makes a claim is backed by a change.");
+    const clear =
+      'Then "justshipped review approve <piece>" clears the warning, and "justshipped claims add" accepts a sentence for every release.';
     expect(flaggedLine(1)).toBe(
-      'Not backed by any change: 1 sentence. Check it before sharing (release.json "claims", or the studio).',
+      `Not backed by any change: 1 sentence. Check it before sharing (release.json "claims", or the studio). ${clear}`,
     );
     expect(flaggedLine(3)).toBe(
-      'Not backed by any change: 3 sentences. Check them before sharing (release.json "claims", or the studio).',
+      `Not backed by any change: 3 sentences. Check them before sharing (release.json "claims", or the studio). ${clear}`,
+    );
+    expect(flaggedLine(3, true)).toBe(
+      "Sentences were not checked against the changes (claims.level is off).",
     );
   });
 
@@ -1573,5 +1579,262 @@ describe("generate when the model fails", () => {
     expect(allowed.model.calls).toHaveLength(1);
     expect(fallback.stderr.match(/The model was not called again after/g)).toHaveLength(1);
     expect(fallback.stderr).toContain("timed out after 180 s");
+  });
+});
+
+describe("generate and the claim check, with a model", () => {
+  const AUDIENCE = "Pebble is a small habit tracker.";
+  const CONFIG = `app:
+  name: Pebble
+  site: https://pebble.example.com
+  audience: ${AUDIENCE}
+model:
+  provider: anthropic
+outputs:
+  post: { min_importance: 1 }
+  images: { enabled: false }
+`;
+  const INVENTED = [
+    "Paused habits keep their full history.",
+    "Your streak stays safe while you get on with whatever you're doing.",
+  ];
+  const post = (version: string) =>
+    [
+      `Pebble ${version} is here!`,
+      "",
+      `${AUDIENCE} Need a break from a habit? We read every comment.`,
+      "",
+      `${INVENTED.join(" ")} Reminders feel calmer.`,
+      "",
+      "Thanks for using Pebble! Update today to try it.",
+      "",
+    ].join("\n");
+  const POST = post("1.1.0");
+
+  /** A model that writes `POST` and, in the claim check, flags what `flags` says. */
+  function checker(flags: (sentence: string) => boolean, reason = "No change says so.") {
+    const asked: string[][] = [];
+    const prompts: string[] = [];
+    const model = fakeModel((req) => {
+      if (req.prompt.startsWith("Output: post")) {
+        return { text: post(block<{ version: string }>(req.prompt, "release").version) };
+      }
+      if (!req.prompt.startsWith("Check each sentence")) return respond(req);
+      prompts.push(req.prompt);
+      const sentences = block<{ id: string; text: string }[]>(req.prompt, "sentences");
+      asked.push(sentences.map((sentence) => sentence.text));
+      return {
+        object: {
+          sentences: sentences.map(({ id, text }) => ({
+            id,
+            supported: !flags(text),
+            changes: [],
+            reason: flags(text) ? reason : "",
+          })),
+        },
+      };
+    });
+    const env: RunEnv = { ...withModel(), models: [{ ...model, id: "ai-sdk" }] };
+    return { env, asked, prompts };
+  }
+  const invented = (sentence: string) => INVENTED.includes(sentence);
+
+  async function repo(config = CONFIG): Promise<string> {
+    const made = await buildFixtureRepo("squash-merge");
+    repos.push(made);
+    await writeFile(join(made.dir, "justshipped.config.yaml"), config);
+    return made.dir;
+  }
+  type Verdict = { file: string; text: string; status: string; by: string; reason: string };
+  const claimsOf = async (dir: string, version = "1.1.0"): Promise<Verdict[]> =>
+    JSON.parse(await bundleFile(dir, version, "release.json")).claims ?? [];
+  const flaggedIn = async (dir: string, file: string, version = "1.1.0") =>
+    (await claimsOf(dir, version))
+      .filter((claim) => claim.file === file && claim.status === "unsupported")
+      .map((claim) => claim.text);
+
+  it("gives the checker the known facts, and flags the inventions but no question, greeting, announcement, call to action or known fact", async () => {
+    const dir = await repo();
+    const { env, asked, prompts } = checker(invented);
+    const result = await generate(dir, [], env);
+    expect(result.code).toBe(0);
+    expect((await bundleFile(dir, "1.1.0", "post.md")).trim()).toBe(POST.trim());
+
+    expect(block(prompts[0] ?? "", "known_facts")).toEqual({
+      app: "Pebble",
+      version: "1.1.0",
+      date: "2026-05-04",
+      audience: AUDIENCE,
+      site: "https://pebble.example.com",
+    });
+    const sent = asked.flat();
+    for (const sentence of [
+      "Pebble 1.1.0 is here!",
+      AUDIENCE,
+      "Need a break from a habit?",
+      "Thanks for using Pebble!",
+      "Update today to try it.",
+      // The rules flag it whatever the model says.
+      "We read every comment.",
+    ]) {
+      expect(sent).not.toContain(sentence);
+    }
+    expect(sent).toEqual(expect.arrayContaining([...INVENTED, "Reminders feel calmer."]));
+
+    expect(await flaggedIn(dir, "post.md")).toEqual(["We read every comment.", ...INVENTED]);
+    expect(result.stdout).toContain("Not backed by any change: 3 sentences.");
+    expect(result.stdout).toContain('"justshipped review approve <piece>"');
+  });
+
+  it("gives the same flags on a second run of the same commits, without asking again", async () => {
+    const dir = await repo();
+    const first = checker(invented);
+    expect((await generate(dir, [], first.env)).code).toBe(0);
+    const before = await claimsOf(dir);
+    expect(before.filter((claim) => claim.by === "model").length).toBeGreaterThan(2);
+
+    // This time the model would flag every sentence it is asked about.
+    const second = checker(() => true);
+    const again = await generate(dir, ["--json"], second.env);
+    expect(again.code).toBe(0);
+    expect(second.asked).toEqual([]);
+    expect(await claimsOf(dir)).toEqual(before);
+    expect(JSON.parse(again.stdout).flaggedSentences).toBe(3);
+
+    // --fresh keeps nothing: every sentence is asked about again.
+    const fresh = checker(() => true);
+    expect((await generate(dir, ["--fresh"], fresh.env)).code).toBe(0);
+    expect(fresh.asked.flat()).toEqual(
+      expect.arrayContaining([...INVENTED, "Reminders feel calmer."]),
+    );
+    expect(await flaggedIn(dir, "post.md")).toEqual([
+      "We read every comment.",
+      ...INVENTED,
+      "Reminders feel calmer.",
+    ]);
+  });
+
+  it("asks again about a sentence when a known fact changes", async () => {
+    const dir = await repo();
+    expect((await generate(dir, [], checker(invented).env)).code).toBe(0);
+    await writeFile(
+      join(dir, "justshipped.config.yaml"),
+      CONFIG.replace(AUDIENCE, "People who want calmer reminders."),
+    );
+    const second = checker(invented);
+    expect((await generate(dir, [], second.env)).code).toBe(0);
+    expect(second.asked.flat()).toEqual(expect.arrayContaining(INVENTED));
+    // No longer a known fact, so the model is asked about it too.
+    expect(second.asked.flat()).toContain(AUDIENCE);
+  });
+
+  it("never records unsupported for a sentence whose reason says no backing is needed", async () => {
+    const dir = await repo();
+    const { env } = checker(
+      (sentence) => sentence === "Reminders feel calmer.",
+      "This is an opinion, so no change is needed to back it.",
+    );
+    expect((await generate(dir, [], env)).code).toBe(0);
+    expect(await flaggedIn(dir, "post.md")).toEqual(["We read every comment."]);
+  });
+
+  it("does not flag an accepted sentence in this release or a later one, and warns when the file is not valid", async () => {
+    const dir = await repo();
+    expect((await generate(dir, [], checker(invented).env)).code).toBe(0);
+    const env = { cwd: dir, now: () => NOW, getEnv: () => undefined };
+    const added = await run(
+      ["claims", "add", INVENTED[0] as string, "--note", "True of Pebble"],
+      env,
+    );
+    expect(added.code).toBe(0);
+    expect((await run(["claims", "list"], env)).stdout).toContain(
+      "paused habits keep their full history  (True of Pebble)",
+    );
+
+    for (const version of ["1.1.0", "1.2.0"]) {
+      const { env: withChecker, asked } = checker(invented);
+      const result = await generate(dir, ["--version", version], withChecker);
+      expect(result).toMatchObject({ code: 0, stderr: "" });
+      expect(asked.flat()).not.toContain(INVENTED[0]);
+      expect(await flaggedIn(dir, "post.md", version)).toEqual([
+        "We read every comment.",
+        INVENTED[1],
+      ]);
+      expect((await claimsOf(dir, version)).filter((claim) => claim.status === "accepted")).toEqual(
+        [
+          expect.objectContaining({
+            text: INVENTED[0],
+            by: "person",
+            reason: "Accepted for every release (justshipped.claims.json).",
+          }),
+        ],
+      );
+    }
+
+    await writeFile(join(dir, "justshipped.claims.json"), "{ not json");
+    const broken = await generate(dir, [], checker(invented).env);
+    expect(broken.code).toBe(0);
+    expect(broken.stderr).toContain(
+      'warning: The accepted-claims file "justshipped.claims.json" was not used: it is not valid JSON.',
+    );
+    expect(await flaggedIn(dir, "post.md")).toEqual(["We read every comment.", ...INVENTED]);
+  });
+
+  it("does not flag a sentence a person wrote into a file, and still checks the rest of it", async () => {
+    const dir = await repo();
+    expect((await generate(dir, [], checker(invented).env)).code).toBe(0);
+    const OWN = "Archived habits keep every note you wrote.";
+    await writeFile(
+      join(dir, "releases", "1.1.0", "post.md"),
+      POST.replace("Reminders feel calmer.", OWN),
+    );
+    const { env, asked } = checker(() => true);
+    const result = await generate(dir, [], env);
+    expect(result.code).toBe(0);
+    expect(asked.flat()).not.toContain(OWN);
+    const claims = (await claimsOf(dir)).filter((claim) => claim.file === "post.md");
+    expect(claims.find((claim) => claim.text === OWN)).toMatchObject({
+      status: "accepted",
+      by: "person",
+      reason: "A person edited this sentence.",
+    });
+    // The model's own sentences in the same file keep their flags.
+    expect(await flaggedIn(dir, "post.md")).toEqual(["We read every comment.", ...INVENTED]);
+  });
+
+  it("off: no sentence is checked and the model is not asked", async () => {
+    const dir = await repo(`${CONFIG}claims:\n  level: off\n`);
+    const { env, asked } = checker(() => true);
+    const result = await generate(dir, [], env);
+    expect(result.code).toBe(0);
+    expect(asked).toEqual([]);
+    const bundle = JSON.parse(await bundleFile(dir, "1.1.0", "release.json"));
+    expect(bundle.claims).toBe(undefined);
+    expect(bundle.claimsLevel).toBe(undefined);
+    expect(result.stdout).toContain("Sentences were not checked against the changes");
+    expect(result.stdout).not.toContain("Tokens, claims");
+  });
+
+  it("strict: flags everything no change backs, questions and greetings included, but not a known fact", async () => {
+    const dir = await repo(`${CONFIG}claims:\n  level: strict\n`);
+    // The model backs nothing with a change id.
+    const { env } = checker(() => false);
+    expect((await generate(dir, [], env)).code).toBe(0);
+    expect(await flaggedIn(dir, "post.md")).toEqual([
+      "Pebble 1.1.0 is here!",
+      "Need a break from a habit?",
+      "We read every comment.",
+      ...INVENTED,
+      "Reminders feel calmer.",
+      "Thanks for using Pebble!",
+      "Update today to try it.",
+    ]);
+    expect(JSON.parse(await bundleFile(dir, "1.1.0", "release.json")).claimsLevel).toBe("strict");
+
+    // A verdict of the strict run is not reused at another level.
+    const standard = checker(invented);
+    expect((await generate(dir, ["--claims", "standard"], standard.env)).code).toBe(0);
+    expect(standard.asked.flat()).toEqual(expect.arrayContaining(INVENTED));
+    expect(await flaggedIn(dir, "post.md")).toEqual(["We read every comment.", ...INVENTED]);
   });
 });

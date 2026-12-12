@@ -3,6 +3,7 @@
 import type { ReleaseBundle } from "@justshipped/sdk";
 import { type FormEvent, useEffect, useId, useRef, useState } from "react";
 import {
+  acceptClaim,
   type ImagePreview,
   putFile,
   type RegenerateInstruction,
@@ -158,6 +159,17 @@ function TextRefine({
   const count = countCharacters(draft);
   const image = piece.images[imageIndex];
   const sidecar = image === undefined ? undefined : files[sidecarOf(image)];
+
+  // Adds flagged sentences to the accepted-claims file; the release's flags are settled again.
+  async function remember(sentences: string[]): Promise<void> {
+    for (const sentence of sentences) await acceptClaim(version, sentence);
+    announce(
+      sentences.length === 1
+        ? "Remembered. The sentence is not flagged in this or later releases."
+        : `Remembered ${sentences.length} sentences. They are not flagged in this or later releases.`,
+    );
+    await onChanged();
+  }
 
   async function run(
     action: () => Promise<void>,
@@ -415,7 +427,17 @@ function TextRefine({
                 </div>
               </section>
             )}
-            <FlaggedSentences text={saved} flags={flags} dirty={!changelog && dirty} />
+            <FlaggedSentences
+              text={saved}
+              flags={flags}
+              dirty={!changelog && dirty}
+              stale={stale}
+              onRemember={(sentences) =>
+                remember(sentences).catch((error: unknown) =>
+                  announce(`Could not do that: ${errorMessage(error)}`),
+                )
+              }
+            />
             {reviews !== undefined && onReviews !== undefined && (
               <ReviewPanel
                 version={version}
@@ -425,6 +447,8 @@ function TextRefine({
                 stale={stale}
                 onReviews={onReviews}
                 announce={announce}
+                flagged={flags.map((flag) => saved.slice(flag.start, flag.end))}
+                onRemember={remember}
               />
             )}
             {image !== undefined && (

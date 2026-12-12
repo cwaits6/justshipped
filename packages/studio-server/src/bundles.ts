@@ -6,6 +6,7 @@ import { basename, dirname, isAbsolute, join, relative, sep } from "node:path";
 import {
   assertNoSecrets,
   bundleFolderName,
+  type ClaimSettings,
   detectEdits,
   ENGAGEMENT_JSON,
   isRequesterPath,
@@ -256,14 +257,20 @@ export async function saveEdits(
   dir: string,
   bundle: ReleaseBundle,
   edits: Readonly<Record<string, string>>,
-  options: { byModel?: boolean } = {},
+  options: { byModel?: boolean; claims?: ClaimSettings | undefined } = {},
 ): Promise<ReleaseBundle> {
   const edited = await writeEdits(dir, bundle, edits, options);
   // The sentences of each saved file are checked again, so the flags and their offsets match
   // the new text; a model's verdict stays only on a sentence that is still there word for word.
-  const { claims: _old, ...rest } = edited;
-  const claims = refreshClaims(edited, edits);
-  return writeBundle(dir, claims === undefined ? rest : { ...rest, claims }, {});
+  // A sentence the person wrote in this save, or accepted for every release, is not flagged.
+  const { claims: _old, claimsLevel: _level, ...rest } = edited;
+  const claims = refreshClaims(edited, edits, options.claims);
+  const level = options.claims?.level ?? edited.claimsLevel ?? "standard";
+  return writeBundle(
+    dir,
+    claims === undefined || level === "off" ? rest : { ...rest, claims, claimsLevel: level },
+    {},
+  );
 }
 
 /**
