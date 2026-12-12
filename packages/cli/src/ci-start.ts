@@ -67,6 +67,8 @@ interface Parsed {
   tools: Map<Tool, boolean>;
   preview: boolean;
   ship: boolean;
+  /** Whether a step that runs `ship` runs for `workflow_dispatch`. */
+  shipByHand: boolean;
 }
 
 const RELEASE_PLEASE = /^(?:googleapis|google-github-actions)\/release-please-action@/i;
@@ -75,6 +77,9 @@ const SEMANTIC_RELEASE_ACTION = /^cycjimmy\/semantic-release-action@/i;
 const SEMANTIC_RELEASE_RUN = /(?:^|[\s/"'])semantic-release(?:@[\w.-]+)?(?=$|[\s"'])/;
 const JUSTSHIPPED_ACTION = /^(?:https:\/\/github\.com\/)?cwaits6\/justshipped@/i;
 const JUSTSHIPPED_RUN = /\bjustshipped(?:@[\w.-]+)?\s+(preview|ship)\b/g;
+/** A whole line that is a shell comment: a command named there does not run. */
+const COMMENT_LINE = /^\s*#.*$/gm;
+const EVENT_IS = /\bevent_name\s*==/;
 /** The whole value is the token GitHub gives the run, by either of its names. */
 const DEFAULT_TOKEN = /^\$\{\{\s*(?:secrets\.GITHUB_TOKEN|github\.token)\s*\}\}$/i;
 
@@ -86,6 +91,15 @@ function record(value: unknown): Json {
 
 function text(value: unknown): string | undefined {
   return typeof value === "string" ? value : undefined;
+}
+
+/**
+ * Whether an `if` lets a run started by hand through. One that asks for events by name and does
+ * not name `workflow_dispatch` skips it; anything else is taken to let it through.
+ */
+function runsByHand(condition: unknown): boolean {
+  const value = typeof condition === "string" ? condition : "";
+  return !EVENT_IS.test(value) || value.includes("workflow_dispatch");
 }
 
 function isDefaultToken(value: unknown): boolean {
@@ -113,7 +127,9 @@ function parseWorkflow(file: WorkflowFile): Parsed | undefined {
     tools: new Map(),
     preview: false,
     ship: false,
+    shipByHand: false,
   };
+  const dispatch = parsed.triggers.has("workflow_dispatch");
   // A tool that runs twice counts as under the default token when any of its steps is.
   const found = (tool: Tool, byDefault: boolean) =>
     parsed.tools.set(tool, byDefault || parsed.tools.get(tool) === true);
@@ -146,9 +162,12 @@ function parseWorkflow(file: WorkflowFile): Parsed | undefined {
       }
       const commands = JUSTSHIPPED_ACTION.test(uses)
         ? [(text(record(step.with).args) ?? "").trim().split(/\s+/)[0]]
-        : [...run.matchAll(JUSTSHIPPED_RUN)].map((match) => match[1]);
+        : [...run.replace(COMMENT_LINE, "").matchAll(JUSTSHIPPED_RUN)].map((match) => match[1]);
       if (commands.includes("preview")) parsed.preview = true;
-      if (commands.includes("ship")) parsed.ship = true;
+      if (commands.includes("ship")) {
+        parsed.ship = true;
+        if (dispatch && runsByHand(job.if) && runsByHand(step.if)) parsed.shipByHand = true;
+      }
     }
   }
   return parsed;
@@ -217,7 +236,7 @@ export async function workflowRoot(env: { cwd: string; git?: GitRunner }): Promi
 export interface ShipWorkflow {
   /** Relative to the repository. Safe to print: see `readWorkflowFiles`. */
   path: string;
-  /** Whether it can be started by hand (`workflow_dispatch`). */
+  /** Whether its ship can be started by hand: `workflow_dispatch`, and no `if` that skips it. */
   dispatch: boolean;
 }
 
@@ -226,7 +245,7 @@ export function shipWorkflows(files: readonly WorkflowFile[]): ShipWorkflow[] {
   return files
     .flatMap((file) => parseWorkflow(file) ?? [])
     .filter((workflow) => workflow.ship)
-    .map(({ path, triggers }) => ({ path, dispatch: triggers.has("workflow_dispatch") }));
+    .map(({ path, shipByHand }) => ({ path, dispatch: shipByHand }));
 }
 
 export interface ApprovalsFinding {
@@ -267,7 +286,7 @@ export function approvalsReach(
     return [
       {
         status: "warn",
-        message: `review.require_approval is on, but ${listed(manual)} cannot be started by hand: after the waiting pieces are approved, ship has to run again. Add a workflow_dispatch trigger with a version input (docs/action.md, "Run ship again by hand")`,
+        message: `review.require_approval is on, but ${listed(manual)} cannot be started by hand: after the waiting pieces are approved, ship has to run again. Add a workflow_dispatch trigger with a version input, and let the ship job's if run for it (docs/action.md, "Run ship again by hand")`,
       },
     ];
   }

@@ -120,13 +120,14 @@ export async function claudeCliReadiness(options: CliReadinessOptions): Promise<
 
 /**
  * Codex: `codex login status`, which exits 0 and names ChatGPT when signed in with it. A login
- * with an API key is not the one a run uses, so it counts as signed out.
+ * with an API key is not the one a run uses, so it counts as signed out. A failure that does not
+ * say "Not logged in" (a config file it cannot read, say) tells nothing about the login.
  */
 export async function codexCliReadiness(options: CliReadinessOptions): Promise<CliReadiness> {
   const status = await probe(options, ["login", "status"]);
   if (status.kind === "not-found") return "missing";
   if (status.kind !== "exit") return "unknown";
-  return status.code === 0 && /chatgpt/i.test(`${status.stdout}${status.stderr}`)
-    ? "ready"
-    : "signed-out";
+  const printed = `${status.stdout}${status.stderr}`;
+  if (status.code === 0) return /chatgpt/i.test(printed) ? "ready" : "signed-out";
+  return /not logged in/i.test(printed) ? "signed-out" : "unknown";
 }

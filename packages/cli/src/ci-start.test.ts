@@ -212,6 +212,49 @@ describe("shipWorkflows", () => {
   });
 });
 
+describe("shipWorkflows, read from the steps", () => {
+  const path = ".github/workflows/notes.yml";
+  const workflow = (job: string, step: string) => ({
+    path,
+    text: `on:
+  release:
+    types: [published]
+  workflow_dispatch:
+jobs:
+  ship:
+${job}    runs-on: ubuntu-latest
+    steps:
+${step}`,
+  });
+  const SHIP = "      - run: npx justshipped ship\n";
+
+  it("cannot be started by hand when the ship job runs for other events only", () => {
+    const only = "    if: github.event_name == 'release'\n";
+    expect(shipWorkflows([workflow(only, SHIP)])).toEqual([{ path, dispatch: false }]);
+    const step = `      - if: \${{ github.event_name == 'release' }}\n        run: npx justshipped ship\n`;
+    expect(shipWorkflows([workflow("", step)])).toEqual([{ path, dispatch: false }]);
+  });
+
+  it("can be started by hand when the condition names workflow_dispatch or no event", () => {
+    for (const job of [
+      "",
+      "    if: github.event_name == 'release' || github.event_name == 'workflow_dispatch'\n",
+      "    if: github.event_name != 'pull_request'\n",
+      "    if: github.repository == 'example/pebble'\n",
+    ]) {
+      expect(shipWorkflows([workflow(job, SHIP)])).toEqual([{ path, dispatch: true }]);
+    }
+  });
+
+  it("does not take a ship named in a comment for a ship that runs", () => {
+    const step = `      - run: |
+          # Run justshipped ship locally after review.
+          npx justshipped generate
+`;
+    expect(shipWorkflows([workflow("", step)])).toEqual([]);
+  });
+});
+
 describe("approvalsReach", () => {
   const PLAIN = { path: ".github/workflows/notes.yml", dispatch: false };
   const BY_HAND = { path: ".github/workflows/again.yml", dispatch: true };

@@ -17,7 +17,7 @@ afterAll(async () => {
 
 /**
  * A folder holding a fake CLI, used as the whole `PATH` but for the system folders the script's
- * own `sleep` needs. The script appends each argv it is run with to `calls`, and the names of the
+ * own `sleep` needs. With no CLI the folder is the whole `PATH`, so one installed here is not found. The script appends each argv it is run with to `calls`, and the names of the
  * credential variables it was given to `env`.
  */
 async function fakeCli(name: "claude" | "codex" | undefined, body = "") {
@@ -39,7 +39,9 @@ ${body}
   const given = async () =>
     existsSync(join(dir, "env")) ? (await readFile(join(dir, "env"), "utf8")).trim() : "";
   return {
-    env: { PATH: [dir, "/usr/bin", "/bin"].join(delimiter) } as NodeJS.ProcessEnv,
+    env: {
+      PATH: (name === undefined ? [dir] : [dir, "/usr/bin", "/bin"]).join(delimiter),
+    } as NodeJS.ProcessEnv,
     calls,
     given,
   };
@@ -174,10 +176,15 @@ describe("checkCodexCli", () => {
   it.each([
     ["is not signed in", 'echo "Not logged in" >&2; exit 1'],
     ["is signed in with an API key", 'echo "Logged in using an API key"'],
-    ["names ChatGPT but fails", 'echo "ChatGPT login expired" >&2; exit 1'],
+    ["names ChatGPT but is not signed in", 'echo "Not logged in. Use ChatGPT" >&2; exit 1'],
   ])("is signed out when it %s", async (_case, body) => {
     const { env } = await fakeCli("codex", body);
     expect(await checkCodexCli({ env })).toBe("signed-out");
+  });
+
+  it("could not tell when the status fails without saying it is signed out", async () => {
+    const { env } = await fakeCli("codex", 'echo "Error loading configuration" >&2; exit 1');
+    expect(await checkCodexCli({ env })).toBe("unknown");
   });
 
   it("could not tell when the status hangs past the time-box", async () => {
