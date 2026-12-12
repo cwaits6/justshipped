@@ -30,6 +30,7 @@ export const FINDING_IDS = [
   "launch-over-limit",
   "docs-may-need-update",
   "prerelease-announced",
+  "pieces-not-approved",
 ] as const;
 
 export type FindingId = (typeof FINDING_IDS)[number];
@@ -381,6 +382,21 @@ export function readinessFindings(input: ReadinessInput): Finding[] {
         severity: "warning",
         message: `This is a pre-release, and it still has ${what} that would be shared.`,
         where: "release.prerelease in the config",
+      });
+    }
+  }
+
+  // With `review.require_approval`, publish and ship send approved pieces only: said before
+  // the run, so nobody learns from a partial send that most of the kit was not approved.
+  if (config.review.require_approval) {
+    const pieces = reviewPieces(bundle.outputs, bundle.translations);
+    const waiting = pieces.filter((piece) => !approved.has(piece.id));
+    if (waiting.length > 0) {
+      findings.push({
+        id: "pieces-not-approved",
+        severity: "warning",
+        message: `${waiting.length} of ${count(pieces.length, "piece is", "pieces are")} not approved, so publish and ship will hold ${waiting.length === 1 ? "it" : "them"} back: ${waiting.map((piece) => piece.label).join(", ")}.`,
+        where: "reviews.json, or the studio's Review screen",
       });
     }
   }

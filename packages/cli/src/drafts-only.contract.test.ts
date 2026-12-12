@@ -3122,3 +3122,214 @@ describe("the internal-files contract", () => {
     }
   });
 });
+
+/**
+ * The draft-release contract. A release target with `create_draft_release` may make a release,
+ * and only a draft one: never a published release, never a tag or a ref, and never a write
+ * that changes whether a release is a draft.
+ */
+describe("the draft-release contract", () => {
+  const TAG = "v1.2.0";
+  const FORGES = [
+    {
+      id: "github-release",
+      settings: { repo: "example/pebble", tag: TAG },
+      env: "GITHUB_TOKEN",
+      api: "https://api.github.com/repos/example/pebble",
+      uploads: "https://uploads.github.com",
+    },
+    {
+      id: "gitea-release",
+      settings: { host: "https://git.pebble.example.com", repo: "example/pebble", tag: TAG },
+      env: "GITEA_TOKEN",
+      api: "https://git.pebble.example.com/api/v1/repos/example/pebble",
+      uploads: "https://git.pebble.example.com",
+    },
+  ] as const;
+  let dir: string;
+  beforeAll(async () => {
+    dir = await mkdtemp(join(tmpdir(), "justshipped-draft-release-"));
+    await writeBundle(dir, bundle, {
+      "changelog.md": "## New\n\n- Streak reminders\n",
+      "social/x.md": "Pebble 1.2.0 adds streak reminders. https://pebble.example.com\n",
+      "social/bluesky.md": "Streak reminders are here in Pebble 1.2.0.\n",
+    });
+  });
+  afterAll(async () => {
+    await rm(dir, { recursive: true, force: true });
+  });
+
+  /** Why a request breaks the contract, or `undefined` when it keeps it. */
+  function violation(sent: Sent, forge: (typeof FORGES)[number]): string | undefined {
+    const at = `${sent.method} ${sent.url.pathname}`;
+    const path = sent.url.href.startsWith(forge.api) ? sent.url.href.slice(forge.api.length) : "";
+    if (sent.url.origin !== new URL(forge.api).origin && sent.url.origin !== forge.uploads) {
+      return `${at} goes elsewhere`;
+    }
+    // Reading a release by its tag is the only address with "tags" in it; nothing is ever sent
+    // to a tag, a ref or a branch.
+    if (/\/(?:git|refs|tags|branches)(?:\/|$|\?)/.test(sent.url.pathname)) {
+      if (!(sent.method === "GET" && /^\/releases\/tags\/[^/]+$/.test(path))) {
+        return `${at} touches a tag or a ref`;
+      }
+    }
+    if (sent.method === "GET") return undefined;
+    const body = (sent.body ?? {}) as Record<string, unknown>;
+    if (sent.method === "POST" && /^\/releases\/?$/.test(path)) {
+      if (body.draft !== true) return `${at} creates a release that is not a draft`;
+      const extra = Object.keys(body).filter((key) => !["tag_name", "name", "draft"].includes(key));
+      return extra.length > 0 ? `${at} sends ${extra.join(", ")}` : undefined;
+    }
+    if (sent.method === "PATCH" && /^\/releases\/\d+$/.test(path)) {
+      const extra = Object.keys(body).filter((key) => key !== "body");
+      return extra.length > 0 ? `${at} changes ${extra.join(", ")}` : undefined;
+    }
+    if (sent.method === "POST" && /\/releases\/\d+\/assets$/.test(sent.url.pathname)) {
+      return undefined;
+    }
+    return `${at} is not a write a release target may send`;
+  }
+
+  /** A forge with no release for the tag, which keeps the draft it is asked to make. */
+  function forgeWithoutRelease(forge: (typeof FORGES)[number]) {
+    const sent: Sent[] = [];
+    let draft: Record<string, unknown> | undefined;
+    const fetch = (async (input: string | URL | Request, init?: RequestInit) => {
+      const url = new URL(input instanceof Request ? input.url : String(input));
+      const method = init?.method ?? "GET";
+      let body: unknown;
+      try {
+        body = typeof init?.body === "string" ? JSON.parse(init.body) : undefined;
+      } catch {
+        body = undefined;
+      }
+      sent.push({ method, url, body });
+      const path = url.href.startsWith(forge.api)
+        ? url.pathname.slice(new URL(forge.api).pathname.length)
+        : "";
+      if (method === "GET" && path.startsWith("/releases/tags/"))
+        return Response.json({}, { status: 404 });
+      if (method === "GET" && path === "/releases") return Response.json(draft ? [draft] : []);
+      if (method === "POST" && path === "/releases") {
+        draft = {
+          id: 9,
+          tag_name: TAG,
+          name: TAG,
+          draft: (body as { draft?: unknown }).draft === true,
+          body: "",
+          html_url: `https://pebble.example.com/releases/untagged-9`,
+          upload_url: `${forge.uploads}/repos/example/pebble/releases/9/assets{?name,label}`,
+          assets: [],
+        };
+        return Response.json(draft, { status: 201 });
+      }
+      if (draft && method === "GET" && path === "/releases/9") return Response.json(draft);
+      if (draft && method === "PATCH" && path === "/releases/9") {
+        draft = { ...draft, ...(body as object) };
+        return Response.json(draft);
+      }
+      if (draft && method === "GET" && path === "/releases/9/assets") return Response.json([]);
+      if (draft && method === "POST" && url.pathname.endsWith("/releases/9/assets")) {
+        return Response.json({ id: 70, name: "Pebble-1.2.0-bundle.zip" }, { status: 201 });
+      }
+      return Response.json({}, { status: 404 });
+    }) as typeof globalThis.fetch;
+    return { fetch, sent, made: () => draft };
+  }
+
+  function run(
+    forge: (typeof FORGES)[number],
+    fetch: typeof globalThis.fetch,
+    settings: Record<string, unknown>,
+    plan = false,
+  ) {
+    const plugin = targets.find((target) => target.id === forge.id) as TargetPlugin;
+    const ctx: Ctx = {
+      cwd: dir,
+      fetch,
+      env: (name) => (name === forge.env ? KEY : undefined),
+      signal: new AbortController().signal,
+      logger: { debug() {}, info() {}, warn() {}, error() {} },
+    };
+    return publishTargets({
+      dir,
+      config: Config.parse({ targets: [{ plugin: forge.id, ...forge.settings, ...settings }] }),
+      configFile: "justshipped.config.yaml",
+      targets: [plugin],
+      plan,
+      ctx,
+      now: () => new Date("2026-05-04T12:00:00.000Z"),
+      checklist: false,
+    });
+  }
+
+  it.each(FORGES)("$id: creates nothing unless asked to, and says how to", async (forge) => {
+    const world = forgeWithoutRelease(forge);
+    const failure = await run(forge, world.fetch, {}).catch((error: unknown) => error);
+    expect((failure as Error).message).toContain(`No release for tag "${TAG}" in example/pebble`);
+    expect((failure as Error).message).toContain("create_draft_release: true");
+    expect(world.sent.filter((sent) => sent.method !== "GET")).toEqual([]);
+    expect(world.sent.map((sent) => violation(sent, forge)).filter(Boolean)).toEqual([]);
+    expect(world.made()).toBeUndefined();
+  });
+
+  it.each(FORGES)("$id: asked to, creates a draft and nothing else", async (forge) => {
+    const world = forgeWithoutRelease(forge);
+    await run(forge, world.fetch, { create_draft_release: true }, true);
+    // A plan creates nothing.
+    expect(world.sent.filter((sent) => sent.method !== "GET")).toEqual([]);
+    const outcomes = await run(forge, world.fetch, { create_draft_release: true });
+    expect(outcomes[0]?.links?.[0]?.label).toBe("Draft Release");
+    const creates = world.sent.filter(
+      (sent) => sent.method === "POST" && /\/releases\/?$/.test(sent.url.pathname),
+    );
+    expect(creates.map((sent) => sent.body)).toEqual([{ tag_name: TAG, name: TAG, draft: true }]);
+    expect(world.made()?.draft).toBe(true);
+    // A second run finds the draft it made and creates no other.
+    await run(forge, world.fetch, { create_draft_release: true });
+    expect(
+      world.sent.filter(
+        (sent) => sent.method === "POST" && /\/releases\/?$/.test(sent.url.pathname),
+      ),
+    ).toHaveLength(1);
+    expect(world.sent.map((sent) => violation(sent, forge)).filter(Boolean)).toEqual([]);
+    for (const sent of world.sent) expect(JSON.stringify(sent.body ?? "")).not.toContain(KEY);
+  });
+
+  it("fails a request that publishes a release, makes a tag, or changes a draft", () => {
+    const [forge] = FORGES;
+    const at = (path: string) => new URL(`${forge.api}${path}`);
+    const bad: Sent[] = [
+      { method: "POST", url: at("/releases"), body: { tag_name: TAG, name: TAG } },
+      { method: "POST", url: at("/releases"), body: { tag_name: TAG, name: TAG, draft: false } },
+      {
+        method: "POST",
+        url: at("/releases"),
+        body: { tag_name: TAG, name: TAG, draft: true, target_commitish: "main" },
+      },
+      { method: "PATCH", url: at("/releases/9"), body: { body: "", draft: false } },
+      {
+        method: "POST",
+        url: at("/git/refs"),
+        body: { ref: `refs/tags/${TAG}`, sha: "0".repeat(40) },
+      },
+      { method: "POST", url: at("/git/tags"), body: { tag: TAG } },
+      { method: "POST", url: at("/tags"), body: { tag_name: TAG } },
+      { method: "DELETE", url: at("/releases/9"), body: undefined },
+      { method: "POST", url: new URL("https://evil.example.com/releases"), body: { draft: true } },
+    ];
+    for (const sent of bad) expect(violation(sent, forge), JSON.stringify(sent)).toBeDefined();
+    const good: Sent[] = [
+      { method: "GET", url: at(`/releases/tags/${TAG}`), body: undefined },
+      { method: "POST", url: at("/releases"), body: { tag_name: TAG, name: TAG, draft: true } },
+      { method: "PATCH", url: at("/releases/9"), body: { body: "notes" } },
+    ];
+    for (const sent of good) expect(violation(sent, forge), JSON.stringify(sent)).toBeUndefined();
+  });
+
+  it("gitlab-release has no such setting: GitLab has no draft releases", () => {
+    const gitlab = targets.find((target) => target.id === "gitlab-release") as TargetPlugin;
+    const shape = (gitlab.settings as unknown as { shape: Record<string, unknown> }).shape;
+    expect(Object.keys(shape)).not.toContain("create_draft_release");
+  });
+});

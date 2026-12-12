@@ -98,6 +98,19 @@ describe("readinessFindings", () => {
     expect(findings(bundleWith())).toEqual([]);
   });
 
+  it("says how many pieces wait for an approval, only when approvals are required", () => {
+    const required = config({ review: { require_approval: true } });
+    const [waiting, ...rest] = findings(bundleWith(), { config: required });
+    expect(rest).toEqual([]);
+    expect(waiting).toMatchObject({ id: "pieces-not-approved", severity: "warning" });
+    expect(waiting?.message).toContain("1 of 1 piece is not approved");
+    expect(waiting?.message).toContain("Changelog");
+    expect(findings(bundleWith(), { config: required, approved: ["changelog"] })).toEqual([]);
+    expect(
+      findings(bundleWith(), { config: config({ review: { require_approval: false } }) }),
+    ).toEqual([]);
+  });
+
   it("says which files the rules wrote although a model was set up", () => {
     const model = {
       provider: "anthropic",

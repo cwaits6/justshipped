@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
+import { readFileSync } from "node:fs";
 import { mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { Ctx } from "@justshipped/sdk";
+import { type Ctx, partlyPublished } from "@justshipped/sdk";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createTypefullyTarget } from "./index";
 
@@ -337,4 +338,94 @@ describe("typefully target", () => {
       await rm(outside, { recursive: true, force: true });
     }
   });
+});
+
+/** A fetch that answers 500 from the `nth` request `match` picks on, and passes the rest on. */
+function refusing(
+  inner: typeof fetch,
+  match: (method: string, url: URL) => boolean,
+  nth: number,
+): typeof fetch {
+  let seen = 0;
+  return (async (input: string | URL | Request, init?: RequestInit) => {
+    if (match(init?.method ?? "GET", new URL(String(input))) && ++seen >= nth) {
+      return new Response("{}", { status: 500 });
+    }
+    return inner(input, init);
+  }) as typeof fetch;
+}
+
+const isCreate = (method: string, url: URL) =>
+  method === "POST" && url.pathname === `${SET}/drafts`;
+
+describe("typefully target, failing part-way", () => {
+  it("reports the drafts made before the failure, so a re-run creates only what is missing", async () => {
+    const api = server();
+    const { ctx } = context(refusing(api.fetch, isCreate, 2));
+    const error = await target.publish(ctx, { dir }, settings()).catch((thrown) => thrown);
+
+    expect(error).toBeInstanceOf(Error);
+    expect((error as Error).message).toBe("Typefully POST /drafts failed: 500");
+    expect(partlyPublished(error)).toEqual({
+      links: [{ label: "Typefully draft for x", url: "https://typefully.com/?d=101" }],
+      ids: { x: "101" },
+    });
+
+    const again = server();
+    const result = await target.publish(context(again.fetch).ctx, { dir }, settings({ x: "101" }));
+    const drafts = calls(again.requests).filter((call) => call.includes("/drafts"));
+    expect(drafts).toEqual([
+      `GET ${SET}/drafts/101`,
+      `PATCH ${SET}/drafts/101`,
+      `POST ${SET}/drafts`,
+    ]);
+    expectDraftsOnly(again.requests);
+    expect(Object.keys(result.ids)).toEqual(["x", "linkedin"]);
+    expect(result.ids.x).toBe("101");
+  });
+
+  it("fails plainly when nothing was made yet", async () => {
+    const { ctx } = context(refusing(server().fetch, isCreate, 1));
+    const error = await target.publish(ctx, { dir }, settings()).catch((thrown) => thrown);
+    expect((error as Error).message).toBe("Typefully POST /drafts failed: 500");
+    expect(partlyPublished(error)).toBeUndefined();
+  });
+});
+
+describe("typefully review link", () => {
+  const created = JSON.parse(
+    readFileSync(new URL("./__fixtures__/draft-created.json", import.meta.url), "utf8"),
+  ) as Record<string, unknown>;
+  const answering = (draft: Record<string, unknown>) =>
+    recorder((request) => {
+      const route = `${request.method} ${request.path}`;
+      if (route === `POST ${SET}/drafts`) return draft;
+      throw new Error(`Unexpected request: ${route}`);
+    });
+  const one = () =>
+    target.settings.parse({ social_set_id: "set-1", channels: { linkedin: "linkedin" } });
+
+  it("lists the draft's share_url beside its own link", async () => {
+    const api = answering(created);
+    const result = await target.publish(context(api.fetch).ctx, { dir }, one());
+    expect(result.ids).toEqual({ linkedin: "301" });
+    expect(result.links).toEqual([
+      { label: "Typefully draft for linkedin", url: "https://typefully.com/?d=301" },
+      {
+        label: "Typefully review link for linkedin",
+        url: "https://typefully.com/t/pebble-1-4-0-x",
+      },
+    ]);
+    expectDraftsOnly(api.requests);
+  });
+
+  for (const share_url of [null, "", "javascript:alert(1)", "http://typefully.com/t/a", "nope"]) {
+    it(`leaves out a share_url of ${JSON.stringify(share_url)}`, async () => {
+      const api = answering({ ...created, share_url });
+      const result = await target.publish(context(api.fetch).ctx, { dir }, one());
+      expect(result.links).toEqual([
+        { label: "Typefully draft for linkedin", url: "https://typefully.com/?d=301" },
+      ]);
+    });
+  }
 });

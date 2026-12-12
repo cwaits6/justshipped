@@ -26,6 +26,69 @@ targets:
 
 `justshipped publish --to site-hook,chat-hook` runs those two. `--plan` says what each target would do and changes nothing. A scheduler's plan sends no request at all; a Release target's plan reads the release from its forge, to say what it would replace.
 
+## What a run prints
+
+`publish` and `ship` say what was made, not that anything was "published": a scheduler, a blog, an email service and a store only ever get a draft, and a person posts it.
+
+```
+> Drafts created for releases/1.2.0: nothing is posted until you say so
+✓ github-release: wrote the Release body, Release https://github.com/example/pebble/releases/tag/v1.2.0
+✓ folder: copied to ../pebble-site/releases
+✓ typefully: 2 drafts (x, bluesky)
+    Typefully draft for x https://typefully.com/?d=101
+    Typefully draft for bluesky https://typefully.com/?d=102
+Sent 6 of 6 pieces.
+
+Launch checklist: what still needs a person
+Drafts to review and post:
+  [ ] Typefully draft for x https://typefully.com/?d=101 (typefully)
+  [ ] Typefully draft for bluesky https://typefully.com/?d=102 (typefully)
+To paste or upload by hand:
+  [ ] Paste the Slack message: pbcopy < 'releases/1.2.0/chat/slack.md'
+
+✓ releases/1.2.0/launch-checklist.md
+✓ releases/1.2.0/published.json
+```
+
+- **The first line** is "Drafts created for ..." when every target ran and some left drafts, "Files written for ..." when only `folder` and `zip` ran, "Sent ..." otherwise, and **"Partly sent ..."** whenever a piece was held back, a target was skipped, or a target failed. A partial run never prints the line of a full one.
+- **One line per target** says what it made, with its link (several links go on the lines below it). `–` marks a target that was skipped (and why) or not run because an earlier one failed; `✗` marks the one that failed, with what it made before failing.
+- **"Sent N of M pieces."** counts the pieces the targets you asked for send between them (the changelog, each social post, the blog post and so on) and how many a target that finished was handed. With [`review.require_approval`](config.md#review) the pieces held back are named once: under the checklist's "Held back" heading, or on this line when the checklist is off.
+- **The launch checklist** follows; see [below](#the-launch-checklist).
+
+### Exit codes
+
+| Code | When |
+| --- | --- |
+| 0 | Every target asked for ran. Pieces not approved yet may have been held back: the first line then says "Partly sent" and `--json` has `"complete": false` |
+| 7 | With `--strict`, or [`publish.strict`](config.md#publish) in the config: a piece was held back or a target was skipped. Everything that could be sent was still sent |
+| 6 | A target failed. The targets before it ran, the ones after it did not, and what was made is recorded for the next run |
+| 2 | The config is not valid |
+
+A script that must know everything went out should pass `--strict`, or read `complete` from `--json`.
+
+### `--json`
+
+`publish --json` prints one object. `bundle`, `plan` and `targets` are as they have always been; `sent`, `pieces`, `heldBack`, `complete` and `checklist` were added. An entry of `targets` may now also have `failed` (why it failed; its `links` and `ids` hold what it made first) or `notRun: true`. When a target fails, the same object is printed on standard output with `"complete": false` and the exit code is 6. `ship --json` keeps its keys and adds `targets`, `sent`, `pieces`, `heldBack`, `complete`, `checklist` and, when it posted the checklist, `checklistCommentUrl`.
+
+## The launch checklist
+
+After the drafts are created there is still work only a person can do. `publish` and `ship` print it, and keep it in the bundle as `launch-checklist.md` (to read) and `launch-checklist.json` (with what has been ticked):
+
+| Section | What it lists |
+| --- | --- |
+| `drafts` | Each draft a target made, with its link: scheduler drafts, a blog or newsletter draft, a draft pull request, a draft Release. Where a scheduler gives a review link for a draft (Typefully's `share_url`, when the draft is shared), it is listed beside the draft |
+| `copy` | Each piece no target sends: the Slack and Discord messages, the Product Hunt, Hacker News and Reddit copy, and the clips to upload. For text, the terminal prints a copy command (`pbcopy < 'releases/1.2.0/chat/slack.md'`) for you to run |
+| `store` | Submit the version for review in App Store Connect or the Play Console: after the `app-store` or `play` target set the text as a draft, or with the file to paste when no store target is configured |
+| `held_back` | The pieces left out because they are not approved yet |
+| `warnings` | The open [`justshipped check`](release-flow.md#is-it-ready) findings |
+
+- The list is built from the bundle as it stands (its files, `published.json`, the approvals), not from one run, so `publish`, `ship` and the studio write the same list, and a later run keeps what you ticked for the items still on it.
+- **Ticking.** The [studio](studio.md) shows the checklist once a release is shared, with a box per item; ticks are kept in `launch-checklist.json`. `ship` posts the list as a comment on the release's merged pull request, where the boxes can be ticked too (a later `ship` run writes the comment again from the bundle's own ticks).
+- **Where the comment goes.** A forge Release has no comments, so `ship` looks up the merged pull request the released commit came from (the release pull request) and comments there, with the workflow's own token. The ship job needs `pull-requests: write` for it (the example workflows grant it); without that permission the comment is refused, which is a warning: the ship still succeeds and the checklist is printed and stored. On a published release or a tag push the released commit is the run's own; on a manual run (`workflow_dispatch`) it is the commit the release tag names in the checkout, never the head of the branch the run started from, so the comment cannot land on a later pull request. With no such pull request (a tag pushed by hand), or no such tag in the checkout, nothing is posted. The comment is as public as the pull request: it carries each draft's link, and a Typefully review link (`share_url`) is a public address anyone holding it can open.
+- **Settings.** [`publish.checklist`](config.md#publish) chooses the sections and their order, turns the comment off, sets the copy command, or turns the checklist off. `publish --no-checklist` skips it for one run.
+- **It only lists.** The copy command is printed, never run; nothing on the list is posted, scheduled or sent by the tool. Links and names come from the services and the bundle, so they are shown as plain text in the terminal, escaped in the comment and the studio, and only an `http(s)` address becomes a link. A link shaped like a credential is left out.
+- Neither file is handed to a target or put in a zip. Like `published.json`, both go on the bundle branch when `ship` keeps it.
+
 ## The drafts-only rule
 
 A person reviews everything before it goes public. A scheduler target (Buffer, Mixpost, Postiz, Publer, Typefully) only ever saves a **draft**, or a post that waits for approval. No setting makes one publish, schedule or queue a post, and a re-run never changes a post a person has already scheduled or published: it is left as it is, with a warning.
@@ -67,11 +130,17 @@ After a publish, `published.json` in the bundle records what each target made:
 }
 ```
 
-On the next run each target is handed its own `ids` as its `existing` setting, so a scheduler updates the drafts it made and creates none. A target's ids are recorded when it finishes: a scheduler that fails part-way (the draft for one channel saved, the next one refused) leaves no entry, and the next run creates the saved draft a second time. Delete the extra draft in the scheduler, or name the first one under `existing` before the re-run. An `existing` you set in the config wins over the file, channel by channel.
+On the next run each target is handed its own `ids` as its `existing` setting, so a scheduler updates the drafts it made and creates none. An `existing` you set in the config wins over the file, channel by channel.
+
+**A failure part-way.** When a scheduler fails after saving some drafts (the draft for one channel saved, the next one refused), the ids of the drafts it had made are recorded all the same, added to the ones from earlier runs. The run exits 6 and its output names the drafts that were made; the next run updates those and creates only what is missing. The same holds in the studio. Three limits:
+
+- **Postiz** saves every channel in one request, so there is no "part-way" inside it: a failed request records only the drafts an earlier run made. If Postiz saved some drafts before answering with an error, the next run makes those again.
+- **Publer** answers a create with a job, not an id; a draft whose id could not be read back is not recorded, as before.
+- A run that is killed between a draft being saved and the target returning records nothing for that target. Check the scheduler before running again, or name the draft under `existing`.
 
 The ids are only known where `published.json` is. `justshipped publish` reads and writes it in the bundle folder on disk, so keep that folder between runs. When a target fails during `justshipped ship`, the bundle is committed to the bundle branch with `published.json` in it (the branch is created if there was none), and the next `ship` run starts from there. After a ship that succeeded the branch is deleted and the file goes with the checkout: shipping the same version again by hand (`workflow_dispatch`) creates new scheduler drafts, unless `existing` in the config names the old ones.
 
-The other targets are idempotent by their nature: a Release body is replaced between its markers, the zip asset is replaced, a pull request is updated, a folder or zip is overwritten, and a webhook carries the same `Idempotency-Key` for one app and version.
+The other targets are idempotent by their nature: a Release body is replaced between its markers, the zip asset is replaced, a pull request is updated, and a folder or zip is overwritten. A webhook is sent again on every run, with the same `Idempotency-Key` for one app and version: [the receiver must drop the repeats](#webhook).
 
 ## Secrets
 
@@ -79,7 +148,22 @@ A setting ending in `_env` is the **name** of an environment variable. The value
 
 ## Forge releases
 
-These write the Release body between `<!-- justshipped:start -->` and `<!-- justshipped:end -->` and attach the bundle zip. They only update a release that already exists; none creates or publishes one.
+These write the Release body between `<!-- justshipped:start -->` and `<!-- justshipped:end -->` and attach the bundle zip. They update a release that already exists. None publishes a release or creates a tag, and none creates a release unless you turn on `create_draft_release`, which makes a draft and nothing more.
+
+**When the tag has no release** the target stops and says so, with the command that makes one:
+
+```
+No release for tag "v1.2.0" in example/pebble. Create it with: gh release create v1.2.0 --draft (or set create_draft_release: true on this target).
+```
+
+Gitea and Forgejo name `tea release create --tag v1.2.0 --draft`, and GitLab `glab release create v1.2.0`. A tag with characters a shell could read as more than a name is shown as `<tag>`. A draft release you made for the tag is found and written to (GitHub and Gitea do not answer for a draft by its tag, so the target looks through the release list for it), and it stays a draft.
+
+**`create_draft_release: true`** (GitHub and Gitea/Forgejo; off by default) makes the missing release, as a **draft**:
+
+- It sends one `POST .../releases` with `tag_name`, `name` and `draft: true`, then writes the body and attaches the zip as usual. The link is recorded as "Draft Release" and listed on the [launch checklist](#the-launch-checklist): publishing it is yours to do.
+- It never publishes a release, never sends `draft: false`, never changes whether a release is a draft, and never creates or moves a tag or a ref. On GitHub, a draft for a tag that does not exist yet creates that tag only when a person publishes the draft. A contract test holds both targets to this.
+- A re-run finds the draft it made (its id is in `published.json`, else in the release list) and updates it; it never makes a second one. `--plan` says "create a draft Release (new)" and creates nothing.
+- GitLab has no draft releases, and creating a release there creates the tag when it is missing, so `gitlab-release` has no such setting.
 
 ### `github-release`
 
@@ -91,11 +175,13 @@ These write the Release body between `<!-- justshipped:start -->` and `<!-- just
 | `tag` | `v<version>` | The release's tag. `ship` passes the real one |
 | `attach_zip` | `true` | Attach the bundle zip as a release asset |
 | `mode` | `merge` | `merge` keeps a release tool's notes; `replace` writes only ours |
+| `create_draft_release` | `false` | When the tag has no release, create a **draft** one (see above). Never a published release, never a tag |
 
 ```yaml
 targets:
   - plugin: github-release
     repo: example/pebble
+    create_draft_release: true   # optional: make a draft Release when the tag has none
 ```
 
 ### `gitlab-release`
@@ -122,7 +208,7 @@ For Gitea and Forgejo.
 | `repo` | (required) | `owner/name` |
 | `host` | (required) | The instance, such as `https://codeberg.org` |
 | `token_env` | `GITEA_TOKEN` | Env var holding a token that can write releases |
-| `tag`, `attach_zip`, `mode` | as above | |
+| `tag`, `attach_zip`, `mode`, `create_draft_release` | as above | |
 
 ```yaml
 targets:
@@ -173,7 +259,9 @@ When [`outputs.docs.target`](outputs.md#docs-updates) names a `pull-request` tar
 
 ## `webhook`
 
-One signed `POST` per release. Settings, headers and body are in [`webhook.md`](webhook.md).
+One signed `POST` per run. Settings, headers and body are in [`webhook.md`](webhook.md).
+
+**The receiver must drop repeats.** Every run of `publish` or `ship` posts again, with the same body and the same `Idempotency-Key` header (`justshipped-<app>-<version>`) for one app and version; the tool keeps no record that would stop a second delivery. A receiver that acts on a delivery (posts to a channel, starts a build) must remember the keys it has handled and ignore, or replace, a delivery whose key it has seen.
 
 ```yaml
 targets:

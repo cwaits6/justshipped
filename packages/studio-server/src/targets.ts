@@ -11,8 +11,9 @@ import {
   withoutSecrets,
   withTargetBundle,
 } from "@justshipped/core";
-import type { TargetPlugin } from "@justshipped/sdk";
+import { partlyPublished, type TargetPlugin } from "@justshipped/sdk";
 import { holdsSecret, type LocatedBundle, readPublished, writePublished } from "./bundles";
+import { writeChecklist } from "./checklist";
 import { attachWarnings, HttpError } from "./errors";
 import type { Studio } from "./studio";
 
@@ -141,12 +142,45 @@ export async function publishTarget(studio: Studio, located: LocatedBundle, id: 
     ...base,
     logger: { ...base.logger, warn: (message: string) => said.push(message) },
   };
+  const checklist = () => writeChecklist(studio, located, gate);
   const result = await withTargetBundle(
     dir,
     seesInternal(studio, target),
     (handle) => target.plugin.publish(ctx, handle, target.settings),
     { leaveOut: gate?.unapproved },
-  ).catch((error: unknown) => {
+  ).catch(async (error: unknown) => {
+    // A target that made something before it failed: recorded beside its earlier ids, so the
+    // next try updates those drafts and creates only what is missing.
+    const made = partlyPublished(error);
+    if (made !== undefined) {
+      let recorded = false;
+      await (async () => {
+        const kept = withoutSecrets(made);
+        const published = new Map(Object.entries(await readPublished(dir)));
+        const before = published.get(id);
+        // As the ids: the links of drafts this try did not reach stay on record.
+        // The record may have been edited by hand, so they are looked at as a result is.
+        const earlier = withoutSecrets({ links: before?.links ?? [], ids: {} }).links.filter(
+          (old) => !kept.links.some((link) => link.label === old.label),
+        );
+        published.set(id, {
+          publishedAt: studio.now().toISOString(),
+          links: [...earlier, ...kept.links],
+          ids: { ...before?.ids, ...kept.ids },
+        });
+        await writePublished(dir, Object.fromEntries(published));
+        recorded = true;
+        await checklist();
+      })().catch((failure: unknown) => {
+        const why = failure instanceof Error ? failure.message : String(failure);
+        // Once the ids are on record a re-run reuses them: only the list is missing then.
+        said.push(
+          recorded
+            ? `The launch checklist could not be written: ${why}`
+            : `What was made before the failure could not be saved, so a re-run may make it again: ${why}`,
+        );
+      });
+    }
     // A target that failed after a warning (a docs page left out) still has it shown.
     attachWarnings(error, shownWarnings(said));
     throw error;
@@ -156,6 +190,12 @@ export async function publishTarget(studio: Studio, located: LocatedBundle, id: 
   const published = new Map(Object.entries(await readPublished(dir)));
   published.set(id, { publishedAt: studio.now().toISOString(), links, ids });
   await writePublished(dir, Object.fromEntries(published));
+  // The checklist is a record of the share, never a reason for it to fail.
+  await checklist().catch((error: unknown) => {
+    said.push(
+      `The launch checklist could not be written: ${error instanceof Error ? error.message : String(error)}`,
+    );
+  });
   return { links, ids, warnings: shownWarnings(said) };
 }
 

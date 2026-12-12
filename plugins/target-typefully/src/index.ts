@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-import { type Ctx, defineTargetPlugin } from "@justshipped/sdk";
+import { type Ctx, defineTargetPlugin, PartlyPublishedError } from "@justshipped/sdk";
 import { z } from "zod";
 import { readSocialPosts, type SocialImage } from "./bundle";
 import { listChannels } from "./channels";
@@ -26,6 +26,8 @@ const DraftResponse = z.object({
   id: z.union([z.string(), z.number()]).transform(String),
   status: z.string().optional(),
   private_url: z.string().nullish(),
+  /** A public link to the draft, set only when a person shared it in Typefully. Never asked for. */
+  share_url: z.string().nullish(),
 });
 
 const POLL_ATTEMPTS = 30;
@@ -90,55 +92,66 @@ export function createTypefullyTarget(options: { sleep?: Sleep } = {}) {
       const links: { label: string; url: string }[] = [];
       const ids: Record<string, string> = {};
       for (const post of posts) {
-        const platform = settings.channels[post.channel];
-        if (platform === undefined) {
-          ctx.logger.info(`Typefully: no platform for channel ${post.channel}, skipped`);
-          continue;
-        }
-        let update: string | undefined;
-        const existing = settings.existing[post.channel];
-        if (existing !== undefined) {
-          const path = `/drafts/${encodeURIComponent(existing)}`;
-          const res = await send("GET", path);
-          if (res.ok) {
-            const current = DraftResponse.parse(await res.json());
-            if (current.status !== "draft") {
-              // A PATCH keeps a scheduled draft scheduled, so changing its text would put
-              // unreviewed words on a post a person already scheduled: leave it alone.
-              ctx.logger.warn(
-                `Typefully: draft ${existing} for ${post.channel} is ${current.status ?? "no longer a draft"}, left as it is`,
-              );
-              ids[post.channel] = existing;
-              if (current.private_url) {
-                links.push({
-                  label: `Typefully draft for ${post.channel}`,
-                  url: current.private_url,
-                });
+        try {
+          const platform = settings.channels[post.channel];
+          if (platform === undefined) {
+            ctx.logger.info(`Typefully: no platform for channel ${post.channel}, skipped`);
+            continue;
+          }
+          let update: string | undefined;
+          const existing = settings.existing[post.channel];
+          if (existing !== undefined) {
+            const path = `/drafts/${encodeURIComponent(existing)}`;
+            const res = await send("GET", path);
+            if (res.ok) {
+              const current = DraftResponse.parse(await res.json());
+              if (current.status !== "draft") {
+                // A PATCH keeps a scheduled draft scheduled, so changing its text would put
+                // unreviewed words on a post a person already scheduled: leave it alone.
+                ctx.logger.warn(
+                  `Typefully: draft ${existing} for ${post.channel} is ${current.status ?? "no longer a draft"}, left as it is`,
+                );
+                ids[post.channel] = existing;
+                if (current.private_url) {
+                  links.push({
+                    label: `Typefully draft for ${post.channel}`,
+                    url: current.private_url,
+                  });
+                }
+                continue;
               }
-              continue;
-            }
-            update = path;
-          } else if (res.status !== 404) throw failure("GET", path, res);
-        }
+              update = path;
+            } else if (res.status !== 404) throw failure("GET", path, res);
+          }
 
-        const mediaIds: string[] = [];
-        for (const image of post.images) mediaIds.push(await upload(ctx, send, sleep, image));
-        const body = draftBody(platform, post.text, mediaIds, `${app} ${version}`);
+          const mediaIds: string[] = [];
+          for (const image of post.images) mediaIds.push(await upload(ctx, send, sleep, image));
+          const body = draftBody(platform, post.text, mediaIds, `${app} ${version}`);
 
-        let res: Response | undefined;
-        if (update !== undefined) {
-          res = await send("PATCH", update, body);
-          if (!res.ok && res.status !== 404) throw failure("PATCH", update, res);
-          if (!res.ok) res = undefined;
-        }
-        if (res === undefined) {
-          res = await send("POST", "/drafts", body);
-          if (!res.ok) throw failure("POST", "/drafts", res);
-        }
-        const draft = DraftResponse.parse(await res.json());
-        ids[post.channel] = draft.id;
-        if (draft.private_url) {
-          links.push({ label: `Typefully draft for ${post.channel}`, url: draft.private_url });
+          let res: Response | undefined;
+          if (update !== undefined) {
+            res = await send("PATCH", update, body);
+            if (!res.ok && res.status !== 404) throw failure("PATCH", update, res);
+            if (!res.ok) res = undefined;
+          }
+          if (res === undefined) {
+            res = await send("POST", "/drafts", body);
+            if (!res.ok) throw failure("POST", "/drafts", res);
+          }
+          const draft = DraftResponse.parse(await res.json());
+          ids[post.channel] = draft.id;
+          if (draft.private_url) {
+            links.push({ label: `Typefully draft for ${post.channel}`, url: draft.private_url });
+          }
+          const review = reviewLink(draft.share_url);
+          if (review !== undefined) {
+            links.push({ label: `Typefully review link for ${post.channel}`, url: review });
+          }
+        } catch (error) {
+          // The drafts already made are reported, so the next run updates them rather than
+          // making them again.
+          if (Object.keys(ids).length === 0) throw error;
+          throw new PartlyPublishedError(messageOf(error), { links, ids }, { cause: error });
         }
       }
       return { links, ids };
@@ -170,6 +183,19 @@ async function upload(ctx: Ctx, send: Send, sleep: Sleep, image: SocialImage): P
     await sleep(POLL_DELAY_MS, ctx.signal);
   }
   throw new Error(`Typefully did not finish processing ${image.name} in time`);
+}
+
+/** The draft's review link, only when it is a plain https address. */
+function reviewLink(value: string | null | undefined): string | undefined {
+  if (!value || !URL.canParse(value)) return undefined;
+  const url = new URL(value);
+  return url.protocol === "https:" && url.username === "" && url.password === ""
+    ? value
+    : undefined;
+}
+
+function messageOf(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
 }
 
 function failure(method: string, path: string, res: Response): Error {

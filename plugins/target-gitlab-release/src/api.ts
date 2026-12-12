@@ -62,8 +62,10 @@ export async function getReleaseByTag(
   const url = releaseUrl(client, tag);
   const response = await ctx.fetch(url, { headers: headersFor(client), signal: ctx.signal });
   if (response.status === 404) {
+    // No quoting needed and never an option, so the command can be copied as it stands.
+    const shown = /^[A-Za-z0-9._/+-]{1,128}$/.test(tag) && !tag.startsWith("-") ? tag : "<tag>";
     throw new Error(
-      `No release for tag ${JSON.stringify(tag)} in ${client.project}. Publish the release first; Just Shipped never creates one.`,
+      `No release for tag ${JSON.stringify(tag)} in ${client.project}. Create it with: glab release create ${shown}`,
     );
   }
   if (!response.ok) throw requestError(response, url, client);

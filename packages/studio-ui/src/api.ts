@@ -356,6 +356,49 @@ export function getReviews(version: string): Promise<Reviews> {
   return json(bundlePath(version, "/reviews"));
 }
 
+export type ChecklistSection = "drafts" | "copy" | "store" | "held_back" | "warnings";
+
+/** One line of the launch checklist. Its strings come from services: render them as text only. */
+export interface ChecklistItem {
+  id: string;
+  section: ChecklistSection;
+  label: string;
+  /** Where to do it. Link to it only when it is a plain http(s) address. */
+  url?: string;
+  /** The bundle file to paste or upload. */
+  file?: string;
+  note?: string;
+}
+
+/** What still needs a person after sharing, as `launch-checklist.json` in the bundle holds it. */
+export interface LaunchChecklist {
+  schemaVersion: 1;
+  items: ChecklistItem[];
+  /** Ticked items by id, with when. */
+  done: Record<string, string>;
+  more?: number;
+}
+
+export interface ChecklistView {
+  /** False when `publish.checklist.enabled` is off. */
+  enabled: boolean;
+  /** Null until the release is shared once. */
+  checklist: LaunchChecklist | null;
+}
+
+export function getChecklist(version: string): Promise<ChecklistView> {
+  return json(bundlePath(version, "/checklist"));
+}
+
+/** Ticks or unticks one item; the tick is kept in the bundle. */
+export function tickChecklist(
+  version: string,
+  item: string,
+  done: boolean,
+): Promise<ChecklistView> {
+  return json(bundlePath(version, `/checklist/${segment(item)}`), send("POST", { done }));
+}
+
 /** One thing missing from the launch, as `justshipped check` and the preview comment list it. */
 export interface Finding {
   /** Fixed: `top-item-no-screenshot`, `destination-credentials`, ... */

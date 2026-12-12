@@ -3,6 +3,7 @@ import { basename, extname } from "node:path";
 import {
   type Ctx,
   defineTargetPlugin,
+  PartlyPublishedError,
   PartlyReadError,
   type PostMetrics,
   type PostRef,
@@ -231,72 +232,84 @@ export function createPostizTarget(options: PostizTargetOptions = {}) {
           }
         }
       }
-      const sending = posts.filter((post) => ids[post.channel] === undefined);
-      if (sending.length === 0) return { links: [], ids };
+      try {
+        const sending = posts.filter((post) => ids[post.channel] === undefined);
+        if (sending.length === 0) return { links: [], ids };
 
-      const uploads = new Map<string, z.infer<typeof Uploaded>>();
-      for (const image of new Set(sending.flatMap((post) => post.images))) {
-        const bytes = await readBundleFile(bundle.dir, image);
-        const type = IMAGE_TYPES[extname(image).toLowerCase()] ?? "application/octet-stream";
-        const form = new FormData();
-        form.append("file", new Blob([bytes], { type }), basename(image));
-        const uploaded = await call(ctx, settings, key, Uploaded, "/upload", {
-          method: "POST",
-          body: form,
-        });
-        uploads.set(image, uploaded);
-      }
-
-      const entries = sending.map((post) => {
-        const integrationId = settings.channels[post.channel] as string;
-        const integration = integrations.find((candidate) => candidate.id === integrationId);
-        if (integration === undefined) {
-          throw new Error(
-            `Postiz has no integration ${integrationId}, which settings map to ${post.channel}`,
-          );
+        const uploads = new Map<string, z.infer<typeof Uploaded>>();
+        for (const image of new Set(sending.flatMap((post) => post.images))) {
+          const bytes = await readBundleFile(bundle.dir, image);
+          const type = IMAGE_TYPES[extname(image).toLowerCase()] ?? "application/octet-stream";
+          const form = new FormData();
+          form.append("file", new Blob([bytes], { type }), basename(image));
+          const uploaded = await call(ctx, settings, key, Uploaded, "/upload", {
+            method: "POST",
+            body: form,
+          });
+          uploads.set(image, uploaded);
         }
-        const existing = update.get(post.channel);
-        const value = {
-          content: post.text,
-          image: post.images.map((image) => uploads.get(image)),
-          ...(existing === undefined ? {} : { id: existing }),
-        };
-        return {
-          integration: { id: integrationId },
-          value: [value],
-          settings: {
-            __type: integration.identifier,
-            // X is the one provider with a required setting of its own.
-            ...(integration.identifier === "x" ? { who_can_reply_post: "everyone" } : {}),
-            ...settings.provider_settings[post.channel],
-          },
-        };
-      });
 
-      // One request for every channel: creating posts is the endpoint with the low hourly limit.
-      // The schema requires a date even for a draft, which is stored and not scheduled.
-      const created = await call(ctx, settings, key, Created, "/posts", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({
-          type: "draft",
-          date: now().toISOString(),
-          shortLink: false,
-          tags: [],
-          posts: entries,
-        }),
-      });
+        const entries = sending.map((post) => {
+          const integrationId = settings.channels[post.channel] as string;
+          const integration = integrations.find((candidate) => candidate.id === integrationId);
+          if (integration === undefined) {
+            throw new Error(
+              `Postiz has no integration ${integrationId}, which settings map to ${post.channel}`,
+            );
+          }
+          const existing = update.get(post.channel);
+          const value = {
+            content: post.text,
+            image: post.images.map((image) => uploads.get(image)),
+            ...(existing === undefined ? {} : { id: existing }),
+          };
+          return {
+            integration: { id: integrationId },
+            value: [value],
+            settings: {
+              __type: integration.identifier,
+              // X is the one provider with a required setting of its own.
+              ...(integration.identifier === "x" ? { who_can_reply_post: "everyone" } : {}),
+              ...settings.provider_settings[post.channel],
+            },
+          };
+        });
 
-      for (const post of sending) {
-        const integrationId = settings.channels[post.channel];
-        const id =
-          created.find((entry) => entry.integration === integrationId)?.postId ??
-          update.get(post.channel);
-        if (id === undefined) throw new Error(`Postiz returned no ${post.channel} draft`);
-        ids[post.channel] = id;
+        // One request for every channel: creating posts is the endpoint with the low hourly limit.
+        // The schema requires a date even for a draft, which is stored and not scheduled.
+        const created = await call(ctx, settings, key, Created, "/posts", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({
+            type: "draft",
+            date: now().toISOString(),
+            shortLink: false,
+            tags: [],
+            posts: entries,
+          }),
+        });
+
+        for (const post of sending) {
+          const integrationId = settings.channels[post.channel];
+          const id =
+            created.find((entry) => entry.integration === integrationId)?.postId ??
+            update.get(post.channel);
+          if (id === undefined) throw new Error(`Postiz returned no ${post.channel} draft`);
+          ids[post.channel] = id;
+        }
+        // Postiz documents no address for a single post, so there is nothing to link to.
+        return { links: [], ids };
+      } catch (error) {
+        // Every draft goes in one request, so a failure leaves only the drafts already known
+        // to report: the ones an earlier run made and this run found.
+        const known = { ...Object.fromEntries(update), ...ids };
+        if (Object.keys(known).length === 0) throw error;
+        throw new PartlyPublishedError(
+          error instanceof Error ? error.message : String(error),
+          { links: [], ids: known },
+          { cause: error },
+        );
       }
-      // Postiz documents no address for a single post, so there is nothing to link to.
-      return { links: [], ids };
     },
 
     async metrics(ctx, request, settings) {

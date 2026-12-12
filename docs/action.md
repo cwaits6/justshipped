@@ -72,6 +72,7 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
+      pull-requests: write
     steps:
       - uses: actions/checkout@v7
         with:
@@ -93,7 +94,7 @@ Things to know:
 - **One preview per update.** A release tool updates its pull request with a push and an edit of the description, which are two events. The `concurrency` group lets the newer event cancel the preview before it, so each update costs one run. A release run is never cancelled. Cancelling a preview partway is safe: the next run pushes the bundle branch and rewrites the one comment.
 - **Edits are kept.** Change any text file on the `justshipped/<version>` branch. The next `preview` keeps your version and lists the file in the comment with a checkbox; tick it to have the file written again on the next run. `ship` uses the branch exactly as it is, so an edit made after the last preview still ships.
 - **The version.** release-please and Changesets pull requests carry it. For a `release:preview` label or semantic-release, pass `--version` (the semantic-release example computes it with a dry run).
-- **The release must exist.** `ship` updates a published release and never creates one. Its part of the body sits between `<!-- justshipped:start -->` and `<!-- justshipped:end -->`, after the release tool's own notes, and is replaced in place on a re-run.
+- **The release must exist.** `ship` updates a published release and creates none, unless the Release target sets [`create_draft_release: true`](targets.md#forge-releases), which makes a draft release (never a published one, never a tag). When the tag has no release, `ship` says so and names the command that creates one. Its part of the body sits between `<!-- justshipped:start -->` and `<!-- justshipped:end -->`, after the release tool's own notes, and is replaced in place on a re-run.
 - **The comment's author.** Only a comment by the token's own login is read and updated, so nobody else's comment can be taken over. The default is `github-actions[bot]`; pass `--bot <login>` when `github-token` belongs to another account or app.
 - **Other workflows.** A pull request opened or updated with a workflow's own `GITHUB_TOKEN` does not run other workflows by itself: the preview waits, with a banner on the pull request, until someone with write access approves the run, and an edit to the title or body starts nothing. A release published with that token starts no workflow at all, and nothing reports it. Run your release tool with a personal access token or a GitHub App token so its pull request and release start this one, or start the preview with `workflow_run` ([Without a personal token](#without-a-personal-token)). `justshipped doctor` reads the workflow files and warns when the release tool runs with the default token.
 
@@ -195,7 +196,7 @@ Other settings, such as an AI provider key, are passed as environment variables 
 | Permission | Needed for |
 | --- | --- |
 | `contents: write` | Pushing the bundle branch and writing the Release body. |
-| `pull-requests: write` | The preview comment on the release PR. |
+| `pull-requests: write` | The preview comment on the release PR, and on the ship job the [launch checklist](targets.md#the-launch-checklist) comment on the merged release PR. Without it on the ship job the checklist is still printed and stored, and the run warns that the comment was not posted; set `publish.checklist.comment: false` to leave the comment out. |
 
 AI needs a provider key secret, such as `ANTHROPIC_API_KEY`, passed as an environment variable on the step. Without one the run is rules-only.
 

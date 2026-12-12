@@ -3,7 +3,7 @@
 // and no accounts: the file is the record, and it travels with the bundle on the bundle branch,
 // so a team reviews through the release PR. It is never handed to a target or a model.
 import { createHash } from "node:crypto";
-import { readFile, rename, rm, writeFile } from "node:fs/promises";
+import { readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import {
   type PieceReview,
   type ReleaseOutputs,
@@ -34,13 +34,23 @@ export interface ReviewPiece {
   files: string[];
   /** The rendered images that go with it, left out with it when it is not sent. */
   images: string[];
+  /**
+   * Folders whose sidecars (`.json`) the approval also covers, and whose every file is left out
+   * with the piece: a clip's frames, which hold its words and are not named in `release.json`.
+   */
+  folders?: string[];
 }
+
+/** The clips' piece, by the id the studio's kit gives it. */
+export const CLIPS_PIECE = "video";
+/** Where the clips' frames are drawn, each with the sidecar that holds its words. */
+const CLIP_FRAMES_DIR = "video/frames";
 
 /** The outputs a set of pieces is read from: a release's, or a roundup's (which has no changelog). */
 export type PieceOutputs = Partial<
   Pick<
     ReleaseOutputs,
-    "post" | "email" | "social" | "store" | "feed" | "chat" | "launch" | "versions"
+    "post" | "email" | "social" | "store" | "feed" | "chat" | "launch" | "versions" | "video"
   >
 > & { changelog?: { path: string } | undefined };
 
@@ -66,6 +76,7 @@ const LABELS: Record<string, string> = {
   play: "Google Play text",
   feed: "Site feed",
   developer: "Developer notes",
+  [CLIPS_PIECE]: "Short videos",
 };
 
 /** How a channel writes its own name: "LinkedIn", "Product Hunt". */
@@ -79,8 +90,8 @@ function sidecarOf(image: string): string {
 
 /**
  * The pieces a bundle's outputs make, in the order the studio's kit shows them, each with its
- * files in every language. The support memo (under `internal/`) and the clips are not pieces:
- * the memo never leaves the team, and the clips are made on the machine from the images.
+ * files in every language. The support memo (under `internal/`) is not a piece: it never
+ * leaves the team. The clips are one piece, approved for the words on their frames.
  */
 export function reviewPieces(
   outputs: PieceOutputs,
@@ -119,6 +130,20 @@ export function reviewPieces(
     if (set.versions?.developer) {
       add("developer", LABELS.developer as string, set.versions.developer.path);
     }
+    for (const clip of set.video ?? []) {
+      if (clip.sidecar === "" || isInternalPath(clip.sidecar)) continue;
+      const piece = pieces.get(CLIPS_PIECE) ?? {
+        id: CLIPS_PIECE,
+        label: LABELS[CLIPS_PIECE] as string,
+        files: [],
+        images: [],
+        folders: [CLIP_FRAMES_DIR],
+      };
+      if (!piece.files.includes(clip.sidecar)) piece.files.push(clip.sidecar);
+      // The MP4 is left out with the piece, as an image is.
+      if (!piece.images.includes(clip.path)) piece.images.push(clip.path);
+      pieces.set(CLIPS_PIECE, piece);
+    }
   }
   return [...pieces.values()];
 }
@@ -132,9 +157,27 @@ function isMissing(error: unknown): boolean {
  * one that is not there. Rendered images are left out, since they are drawn again from their
  * sidecars (the bundle branch does not carry them): the sidecar holds the image's words.
  */
-export async function pieceHash(dir: string, piece: Pick<ReviewPiece, "files">): Promise<string> {
+export async function pieceHash(
+  dir: string,
+  piece: Pick<ReviewPiece, "files" | "folders">,
+): Promise<string> {
   const lines: string[] = [];
-  for (const file of [...piece.files].sort()) {
+  const files = [...piece.files];
+  for (const folder of piece.folders ?? []) {
+    // The sidecars only: the pictures are drawn again from them and are not on the bundle branch.
+    try {
+      await refuseSymlinks(dir, folder);
+      for (const entry of await readdir(safeJoin(dir, folder), { withFileTypes: true })) {
+        const file = `${folder}/${entry.name}`;
+        if (entry.isFile() && entry.name.endsWith(".json") && !files.includes(file)) {
+          files.push(file);
+        }
+      }
+    } catch (error) {
+      if (!isMissing(error)) throw error;
+    }
+  }
+  for (const file of files.sort()) {
     let digest = "-";
     try {
       await refuseSymlinks(dir, file);

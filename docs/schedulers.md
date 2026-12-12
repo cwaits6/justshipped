@@ -209,6 +209,12 @@ targets:
 
 Typefully answers `402` when the account's plan does not include creating drafts through the API; the target then says so.
 
+Each draft's link in Typefully (`private_url`) is recorded and listed on the [launch checklist](targets.md#the-launch-checklist). When Typefully also answers with a public review link (`share_url`, set only for a draft someone has shared from Typefully), it is listed beside the draft as "Typefully review link for <channel>". The target never asks for a draft to be shared.
+
+## When a scheduler fails part-way
+
+Each scheduler saves one draft per channel. When a later channel is refused, the drafts already saved are recorded in `published.json` (the target reports them with the failure), the run exits 6 and names them, and the next run updates those drafts and creates only the missing ones. Postiz saves all its channels in one request, so only drafts from an earlier run are on record after a failed one. See [Re-runs](targets.md#re-runs).
+
 ## How the posts did
 
 `justshipped engagement` reads back the numbers of the posts each scheduler made (see "How the posts did" in [`targets.md`](targets.md)). It uses the same key as the drafts. What each service offers, from its public API documentation (December 2026; untested against the live services):

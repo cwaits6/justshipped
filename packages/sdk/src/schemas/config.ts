@@ -536,6 +536,42 @@ export const ReviewConfig = z.object({
   share_on_branch: z.boolean().default(false),
 });
 
+/** The sections of the launch checklist, in the order they are shown by default. */
+export const ChecklistSection = z.enum(["drafts", "copy", "store", "held_back", "warnings"]);
+export type ChecklistSection = z.infer<typeof ChecklistSection>;
+
+/**
+ * The launch checklist `publish` and `ship` print and keep in the bundle: what still needs a
+ * person after the drafts are created. It lists and links; it never posts anything.
+ */
+export const ChecklistConfig = z.object({
+  /** Off: no checklist is printed, written to the bundle or posted as a comment. */
+  enabled: z.boolean().default(true),
+  /**
+   * The sections shown, in this order: `drafts` (each draft a target made, with its link),
+   * `copy` (the pieces to paste or upload by hand), `store` (the store submission),
+   * `held_back` (pieces not approved) and `warnings` (open `check` findings).
+   */
+  sections: z.array(ChecklistSection).default(["drafts", "copy", "store", "held_back", "warnings"]),
+  /** `ship` posts the checklist as a comment on the release's merged pull request. */
+  comment: z.boolean().default(true),
+  /**
+   * The copy command printed beside a piece to paste by hand: `auto` picks the one for the
+   * computer the command runs on, `none` prints the file's path only. It is printed, never run.
+   */
+  copy_command: z.enum(["auto", "pbcopy", "xclip", "wl-copy", "clip", "none"]).default("auto"),
+});
+
+/** How `publish` and `ship` report what they did. */
+export const PublishConfig = z.object({
+  /**
+   * Exit 7 when a piece is held back by `review.require_approval` or a target is skipped, as
+   * `--strict` does for one run. Off: such a run exits 0 and says what was not sent.
+   */
+  strict: z.boolean().default(false),
+  checklist: z.prefault(ChecklistConfig, {}),
+});
+
 export const Config = z
   .object({
     app: z.prefault(AppConfig, {}),
@@ -548,6 +584,7 @@ export const Config = z
     outputs: z.prefault(OutputsConfig, {}),
     targets: z.array(PluginEntry).default([]),
     review: z.prefault(ReviewConfig, {}),
+    publish: z.prefault(PublishConfig, {}),
   })
   .refine(
     ({ outputs: { docs }, targets }) =>

@@ -88,8 +88,20 @@ describe("example workflows", () => {
       contents: "write",
       "pull-requests": "write",
     });
-    expect(workflow.jobs.ship?.permissions).toEqual({ contents: "write" });
+    // The ship job comments too: the launch checklist, on the merged release pull request.
+    expect(workflow.jobs.ship?.permissions).toEqual({
+      contents: "write",
+      "pull-requests": "write",
+    });
   });
+
+  it.each(["tag-push.yml", "workflow-dispatch.yml"])(
+    "%s may write the Release and the launch checklist comment, nothing more",
+    (name) => {
+      const workflow = parse(read(join(EXAMPLES, name))) as Workflow;
+      expect(workflow.permissions).toEqual({ contents: "write", "pull-requests": "write" });
+    },
+  );
 });
 
 describe("this repository's own workflow", () => {

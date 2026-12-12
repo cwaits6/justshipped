@@ -26,6 +26,24 @@ export {
   restoreBundleBranch,
 } from "./branch-read";
 export { type ChangelogInput, renderChangelog, SECTION_HEADINGS } from "./changelog";
+export {
+  CHECKLIST_SECTIONS,
+  ChecklistError,
+  type ChecklistItem,
+  checklistMarkdown,
+  checklistSectionTitle,
+  LAUNCH_CHECKLIST_JSON,
+  LAUNCH_CHECKLIST_MD,
+  LAUNCH_MARKER,
+  type LaunchChecklist,
+  type LaunchChecklistInput,
+  launchChecklist,
+  parseLaunchChecklist,
+  readLaunchChecklist,
+  safeLink,
+  setChecklistItem,
+  writeLaunchChecklist,
+} from "./checklist";
 export { type FindCommentOptions, findComment } from "./comment-read";
 export {
   assignDemos,
@@ -78,10 +96,14 @@ export {
   PUBLISHED_JSON,
   type PublishedEntry,
   type PublishedTargets,
+  type PublishReport,
+  type PublishSummary,
   type PublishTargetsOptions,
   parsePublished,
   publishedText,
+  publishReport,
   publishTargets,
+  publishTargetsDetailed,
   readPublished,
   type TargetOutcome,
   withoutSecrets,

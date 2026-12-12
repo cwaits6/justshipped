@@ -169,7 +169,8 @@ export async function textFiles(dir: string): Promise<Record<string, string>> {
       key === PUBLISHED_JSON ||
       key === ENGAGEMENT_JSON ||
       key === REVIEWS_JSON ||
-      key.startsWith(`${REVIEWS_JSON}.`)
+      key.startsWith(`${REVIEWS_JSON}.`) ||
+      /^launch-checklist\.(?:json|md)(?:\..*)?$/.test(key)
     ) {
       return;
     }

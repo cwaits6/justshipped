@@ -57,6 +57,8 @@ export async function writeLaunchFixture(
         ? { plugin: "folder", path: "../pebble-site/releases/latest" }
         : { plugin: "folder", id: "site-copy" },
     ],
+    // Not ready: approvals are required and nobody has approved a piece.
+    ...(ready ? {} : { review: { require_approval: true } }),
   };
   await writeFile(join(root, "justshipped.config.json"), `${JSON.stringify(config, null, 2)}\n`);
 

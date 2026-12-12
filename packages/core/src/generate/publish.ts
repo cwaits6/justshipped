@@ -15,10 +15,12 @@ import { ConfigError } from "../config";
 import { docsTargetRun } from "../docs/pull-request";
 import { noteToEmail } from "../outputs/newsletter";
 import type { LoadPlugin } from "../plugins/resolve";
-import { gateNote, gateSkip, type ReviewGate, reviewGate } from "../review/gate";
-import { REVIEWS_JSON } from "../review/reviews";
+import { checkReadiness, type Finding } from "../readiness/readiness";
+import { gateNote, gateSkip, type ReviewGate, reviewGate, targetPieces } from "../review/gate";
+import { type PieceOutputs, REVIEWS_JSON, type ReviewPiece, reviewPieces } from "../review/reviews";
 import { isRoundupFolder, readRoundup } from "../roundup/manifest";
 import { refuseReleaseTarget, withRoundupAsRelease } from "../roundup/publish";
+import { type LaunchChecklist, launchChecklist, writeLaunchChecklist } from "./checklist";
 import { TargetError } from "./errors";
 import { checkTargets } from "./target-settings";
 
@@ -57,6 +59,8 @@ export interface PublishTargetsOptions {
   now: () => Date;
   /** Loads a target the config names that is neither first-party nor `exec`. */
   loadPlugin?: LoadPlugin | undefined;
+  /** `false` leaves the launch checklist unwritten for this run, whatever the config says. */
+  checklist?: boolean | undefined;
 }
 
 export interface TargetOutcome {
@@ -79,6 +83,56 @@ export interface TargetOutcome {
    * on a bundle with no docs updates: why. Nothing was sent and `published.json` is not touched.
    */
   nothing?: string;
+  /**
+   * Set when the target failed: why. `links` and `ids` then hold what it made before it failed,
+   * which `published.json` records, so a re-run updates those and creates only what is missing.
+   */
+  failed?: string;
+  /** Set when an earlier target failed, which stops the run: this one was not started. */
+  notRun?: true;
+}
+
+/** How much of what was asked for went out. */
+export interface PublishSummary {
+  /** The pieces the targets asked for send between them. */
+  pieces: number;
+  /** How many of those a target that finished was handed. */
+  sent: number;
+  /** The pieces held back because they are not approved, by label, each named once. */
+  heldBack: string[];
+  /** Nothing was held back, skipped, failed or left unrun. */
+  complete: boolean;
+}
+
+/** One run of the targets: what each did, how much went out, and the checklist it left. */
+export interface PublishReport {
+  outcomes: TargetOutcome[];
+  summary: PublishSummary;
+  /** The launch checklist as stored in the bundle; absent for a plan and when it is off. */
+  checklist?: LaunchChecklist;
+}
+
+// The report travels with the outcomes `publishTargets` returns and with the `TargetError` it
+// throws, so a caller that only passes them on (`ship`) loses nothing.
+const reports = new WeakMap<object, PublishReport>();
+
+/**
+ * The report of the run that returned these outcomes or threw this error, when it got as far
+ * as running its targets.
+ */
+export function publishReport(from: unknown): PublishReport | undefined {
+  return typeof from === "object" && from !== null ? reports.get(from) : undefined;
+}
+
+/** What `runEach` has done so far, kept outside it so a failure does not lose it. */
+interface Progress {
+  outcomes: TargetOutcome[];
+  /** Ids of the pieces the targets asked for send. */
+  asked: Set<string>;
+  /** Ids of the pieces a target that finished was handed. */
+  sent: Set<string>;
+  /** The pieces held back from a target asked for, by id. */
+  held: Map<string, string>;
 }
 
 /** What one target recorded in `published.json`. */
@@ -104,20 +158,48 @@ interface PublishedFile {
  * of making it again; an `existing` the config sets wins, key by key.
  */
 export async function publishTargets(options: PublishTargetsOptions): Promise<TargetOutcome[]> {
+  return (await publishTargetsDetailed(options)).outcomes;
+}
+
+/**
+ * As `publishTargets`, with the summary and the launch checklist. A target that fails still
+ * stops the run with a `TargetError`; `publishReport(error)` then says what each target did.
+ */
+export async function publishTargetsDetailed(
+  options: PublishTargetsOptions,
+): Promise<PublishReport> {
   const { config, configFile, dir } = options;
   // A roundup is checked here and handed to its targets as a release-shaped copy.
   const roundup = await isRoundupFolder(dir);
   // With `review.require_approval`, only approved pieces are sent: read from the folder itself,
   // since a roundup's release-shaped copy has a changelog the roundup does not.
   let gate: ReviewGate | undefined;
+  let pieces: ReviewPiece[];
+  let outputs: PieceOutputs;
+  let findings: () => Promise<Finding[]> = async () => [];
   if (roundup) {
     const manifest = await readRoundup(dir);
+    outputs = manifest.outputs;
+    pieces = reviewPieces(manifest.outputs);
     if (config.review.require_approval) gate = await reviewGate(dir, manifest.outputs);
   } else {
     const bundle = await readBundle(dir);
+    outputs = bundle.outputs;
+    pieces = reviewPieces(bundle.outputs, bundle.translations);
     if (config.review.require_approval) {
       gate = await reviewGate(dir, bundle.outputs, bundle.translations);
     }
+    // The pieces not approved have a section of their own, so their finding is not repeated.
+    findings = async () =>
+      (
+        await checkReadiness({
+          dir,
+          bundle,
+          config,
+          plugins: options.targets,
+          env: options.ctx.env,
+        })
+      ).filter((finding) => finding.id !== "pieces-not-approved");
   }
   if (gate !== undefined && gate.unapproved.length > 0 && !(await hasReviews(dir))) {
     // Said once, plainly: with no reviews here, every piece waits, which is safe but surprising.
@@ -160,12 +242,65 @@ export async function publishTargets(options: PublishTargetsOptions): Promise<Ta
       : [{ id, plugin, settings, ...(nothing === undefined ? {} : { nothing }) }],
   );
 
-  if (roundup) {
-    return withRoundupAsRelease(dir, (staged) => runTargets(options, runs, staged, gate), {
-      leaveOut: gate?.unapproved,
+  const progress: Progress = { outcomes: [], asked: new Set(), sent: new Set(), held: new Map() };
+  const all = gate?.pieces ?? pieces;
+  const report = async (): Promise<PublishReport> => {
+    const summary: PublishSummary = {
+      pieces: progress.asked.size,
+      sent: progress.sent.size,
+      heldBack: [...progress.held.values()],
+      complete:
+        progress.held.size === 0 &&
+        progress.outcomes.every(
+          (outcome) =>
+            outcome.skipped === undefined && outcome.failed === undefined && !outcome.notRun,
+        ),
+    };
+    const settings = config.publish.checklist;
+    if (options.plan || !settings.enabled || options.checklist === false) {
+      return { outcomes: progress.outcomes, summary };
+    }
+    // The checklist is a record of the run, never a reason for it to fail.
+    const checklist = await (async () =>
+      writeLaunchChecklist(
+        dir,
+        launchChecklist({
+          outputs,
+          published: await readPublished(dir),
+          targets: config.targets,
+          heldBack: gate?.unapproved ?? [],
+          findings: settings.sections.includes("warnings") ? await findings().catch(() => []) : [],
+          sections: settings.sections,
+        }),
+      ))().catch((error: unknown) => {
+      options.ctx.logger.warn(
+        `The launch checklist could not be written: ${error instanceof Error ? error.message : String(error)}`,
+      );
+      return undefined;
     });
+    return {
+      outcomes: progress.outcomes,
+      summary,
+      ...(checklist === undefined ? {} : { checklist }),
+    };
+  };
+  try {
+    await (roundup
+      ? withRoundupAsRelease(
+          dir,
+          (staged) => runTargets(options, runs, staged, gate, all, progress),
+          {
+            leaveOut: gate?.unapproved,
+          },
+        )
+      : runTargets(options, runs, dir, gate, all, progress));
+  } catch (error) {
+    if (error instanceof TargetError) reports.set(error, await report());
+    throw error;
   }
-  return runTargets(options, runs, dir, gate);
+  const done = await report();
+  reports.set(done.outcomes, done);
+  return done;
 }
 
 /**
@@ -179,7 +314,9 @@ async function runTargets(
   runs: readonly Run[],
   bundleDir: string,
   gate: ReviewGate | undefined,
-): Promise<TargetOutcome[]> {
+  pieces: readonly ReviewPiece[],
+  progress: Progress,
+): Promise<void> {
   const leaveOut = gate?.unapproved ?? [];
   // A target with nothing to send is not run, so it needs no copy.
   const active = runs.filter((run) => run.nothing === undefined);
@@ -205,6 +342,8 @@ async function runTargets(
         runs,
         (index) => (whole[index] ? (wholeDir ?? bundleDir) : (publicDir ?? bundleDir)),
         gate,
+        pieces,
+        progress,
       ),
     ),
   );
@@ -215,9 +354,12 @@ async function runEach(
   runs: readonly Run[],
   handleOf: (index: number) => string,
   gate: ReviewGate | undefined,
-): Promise<TargetOutcome[]> {
+  pieces: readonly ReviewPiece[],
+  progress: Progress,
+): Promise<void> {
   const { ctx, dir } = options;
-  const outcomes: TargetOutcome[] = [];
+  const { outcomes } = progress;
+  const unapproved = new Set((gate?.unapproved ?? []).map((piece) => piece.id));
   for (const [index, { id, plugin, settings, nothing }] of runs.entries()) {
     if (nothing !== undefined) {
       outcomes.push({
@@ -228,11 +370,16 @@ async function runEach(
       });
       continue;
     }
+    const own = targetPieces(plugin, options.targets, pieces, settings);
+    for (const piece of own) {
+      progress.asked.add(piece.id);
+      if (unapproved.has(piece.id)) progress.held.set(piece.id, piece.label);
+    }
     const skipped =
       gate === undefined ? undefined : gateSkip(plugin, options.targets, gate, settings);
     if (skipped !== undefined) {
-      // Nothing is sent: the piece this target would send waits for an approval.
-      if (!options.plan) ctx.logger.warn(`Target "${id}" was skipped. ${skipped}`);
+      // Nothing is sent: the piece this target would send waits for an approval. The outcome
+      // says so; the caller prints what was held back once, not once per target.
       outcomes.push({
         id,
         plugin: plugin.id,
@@ -243,7 +390,6 @@ async function runEach(
     }
     const leftOut =
       gate === undefined ? undefined : gateNote(plugin, options.targets, gate, settings);
-    if (leftOut !== undefined && !options.plan) ctx.logger.warn(`Target "${id}": ${leftOut}`);
     const noted = leftOut === undefined ? {} : { leftOut };
     const handleDir = handleOf(index);
     // A copy names the bundle's own folder, so a target that writes files keeps out of it.
@@ -286,6 +432,7 @@ async function runEach(
       }
       const { links, ids } = await record(options, id, result, false);
       outcomes.push({ id, plugin: plugin.id, links, ids, ...noted });
+      for (const piece of own) if (!unapproved.has(piece.id)) progress.sent.add(piece.id);
     } catch (error) {
       const made = options.plan
         ? undefined
@@ -296,10 +443,26 @@ async function runEach(
       if (made !== undefined) await record(options, id, made, true).catch(() => {});
       const cause = error instanceof PartlyMade ? error.cause : error;
       const reason = cause instanceof Error ? cause.message : String(cause);
+      outcomes.push({
+        id,
+        plugin: plugin.id,
+        failed: reason,
+        ...(made === undefined ? {} : withoutSecrets(made)),
+        ...noted,
+      });
+      // A failed target stops the run: the ones after it are named, so nobody takes them as sent.
+      for (const later of runs.slice(index + 1)) {
+        outcomes.push({ id: later.id, plugin: later.plugin.id, notRun: true });
+        if (later.nothing !== undefined) continue;
+        // What they would have sent still counts as asked for, so "sent N of M" is not flattered.
+        for (const piece of targetPieces(later.plugin, options.targets, pieces, later.settings)) {
+          progress.asked.add(piece.id);
+          if (unapproved.has(piece.id)) progress.held.set(piece.id, piece.label);
+        }
+      }
       throw new TargetError(`Target "${id}" failed: ${reason}`, { cause });
     }
   }
-  return outcomes;
 }
 
 /** Ids of drafts to the people who asked, in `published.json`: `requester:<note key>`. */
@@ -384,13 +547,20 @@ async function record(
   }
   const targets = await readPublished(options.dir);
   const before = targets[id]?.ids ?? {};
+  // A run that failed part-way hands back only the links it reached: the earlier ones, for
+  // drafts whose ids are kept, stay beside them. A link of the same label is this run's.
+  // The record may have been edited by hand, so what is kept is looked at as a result is.
+  const earlier = withoutSecrets({
+    links: partly ? (targets[id]?.links ?? []) : [],
+    ids: {},
+  }).links.filter((old) => !links.some((link) => link.label === old.label));
   // Drafts to the people who asked that an earlier run made stay on record even when this run
   // made none (notes unreadable, setting off for now): dropping them would make a later run
   // save the same drafts again. This run's ids win, key by key.
   const kept = Object.fromEntries(Object.entries(before).filter(([key]) => REQUESTER_ID.test(key)));
   targets[id] = {
     publishedAt: options.now().toISOString(),
-    links,
+    links: [...earlier, ...links],
     ids: { ...(partly ? before : kept), ...ids },
   };
   await writeFileAtomic(safeJoin(options.dir, PUBLISHED_JSON), publishedText(targets));
