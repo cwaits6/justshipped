@@ -405,6 +405,9 @@ describe("appendMissing", () => {
       "## New\n\n- Dark mode\n- Export habits to CSV\n\n- - -\n",
     );
     expect(appendMissing("## New\n\n* * *\n", [item("2")])).toBeUndefined();
+    // A rule indented under an item stays with that item.
+    const inItem = "## New\n\n- Dark mode\n\n  * * *\n";
+    expect(appendMissing(inItem, [item("2")])).toBe(`${inItem}- Export habits to CSV\n`);
   });
 
   it("keeps the file as it is when it cannot tell where new items go", () => {

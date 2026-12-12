@@ -461,8 +461,8 @@ function listEnd(
       last = i;
       continue;
     }
-    if (THEMATIC_BREAK.test(line)) continue;
-    const bullet = BULLET.exec(line);
+    // A rule is no item; indented under an item, it is part of that item like any other line.
+    const bullet = THEMATIC_BREAK.test(line) ? null : BULLET.exec(line);
     if (bullet !== null) {
       bullets.push({ index: i, mark: bullet[1] ?? "-", text: (bullet[3] ?? "").trim() });
       last = i;
