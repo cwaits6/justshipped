@@ -2559,6 +2559,15 @@ a.quiet:focus-visible {
   cursor: help;
 }
 
+.claim-remember {
+  display: block;
+  margin-top: 6px;
+}
+
+.review-remember {
+  margin: 8px 0 0;
+}
+
 .claim-tip {
   display: none;
   position: absolute;

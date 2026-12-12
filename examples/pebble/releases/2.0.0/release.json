@@ -13,15 +13,15 @@
   "generatedAt": "2026-05-04T12:00:00.000Z",
   "generator": {
     "name": "justshipped",
-    "version": "0.2.1"
+    "version": "0.3.0"
   },
   "model": {
     "provider": "anthropic",
     "classify": "claude-haiku-5-5",
     "write": "claude-sonnet-5-5",
     "tokens": {
-      "input": 7321,
-      "output": 2360
+      "input": 7351,
+      "output": 2319
     }
   },
   "changes": [
@@ -461,7 +461,19 @@
         "commit:d845d6591fec1b24782df2ba099f51c657417a23"
       ],
       "text": "Streak levels",
-      "by": "model"
+      "by": "model",
+      "basis": "23d06e7a1da30f87"
+    },
+    {
+      "file": "changelog.md",
+      "start": 80,
+      "end": 116,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [],
+      "text": "Keep a habit going and it levels up.",
+      "by": "model",
+      "basis": "23d06e7a1da30f87"
     },
     {
       "file": "changelog.md",
@@ -473,7 +485,8 @@
         "commit:d845d6591fec1b24782df2ba099f51c657417a23"
       ],
       "text": "Streak levels replace habit points, and the points you already earned became levels.",
-      "by": "model"
+      "by": "model",
+      "basis": "23d06e7a1da30f87"
     },
     {
       "file": "changelog.md",
@@ -485,7 +498,19 @@
         "commit:597f7040f78996e36636411c0c6f0c5823da7e29"
       ],
       "text": "Notes on check-ins",
-      "by": "model"
+      "by": "model",
+      "basis": "fea39ba9e422f04e"
+    },
+    {
+      "file": "changelog.md",
+      "start": 226,
+      "end": 295,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [],
+      "text": "Add a short note when you check in, so you remember how the day went.",
+      "by": "model",
+      "basis": "fea39ba9e422f04e"
     },
     {
       "file": "email.md",
@@ -497,7 +522,19 @@
         "commit:d845d6591fec1b24782df2ba099f51c657417a23"
       ],
       "text": "Streak levels.",
-      "by": "model"
+      "by": "model",
+      "basis": "23d06e7a1da30f87"
+    },
+    {
+      "file": "email.md",
+      "start": 35,
+      "end": 74,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [],
+      "text": "** Keep a habit going and it levels up.",
+      "by": "model",
+      "basis": "23d06e7a1da30f87"
     },
     {
       "file": "email.md",
@@ -509,7 +546,19 @@
         "commit:597f7040f78996e36636411c0c6f0c5823da7e29"
       ],
       "text": "Notes on check-ins.",
-      "by": "model"
+      "by": "model",
+      "basis": "fea39ba9e422f04e"
+    },
+    {
+      "file": "email.md",
+      "start": 98,
+      "end": 136,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [],
+      "text": "** Add a short note when you check in.",
+      "by": "model",
+      "basis": "fea39ba9e422f04e"
     },
     {
       "file": "post.md",
@@ -519,7 +568,19 @@
       "reason": "No change says that showing up every day counts for more.",
       "changeIds": [],
       "text": "Showing up every day now counts for more.",
-      "by": "model"
+      "by": "model",
+      "basis": "dd80318ce8cde0a1"
+    },
+    {
+      "file": "post.md",
+      "start": 92,
+      "end": 128,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [],
+      "text": "Keep a habit going and it levels up.",
+      "by": "model",
+      "basis": "23d06e7a1da30f87"
     },
     {
       "file": "post.md",
@@ -531,7 +592,19 @@
         "commit:d845d6591fec1b24782df2ba099f51c657417a23"
       ],
       "text": "Streak levels replace habit points, and the points you already earned became levels, so nothing is lost.",
-      "by": "model"
+      "by": "model",
+      "basis": "23d06e7a1da30f87"
+    },
+    {
+      "file": "post.md",
+      "start": 258,
+      "end": 327,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [],
+      "text": "Add a short note when you check in, so you remember how the day went.",
+      "by": "model",
+      "basis": "fea39ba9e422f04e"
     },
     {
       "file": "social/bluesky.md",
@@ -543,7 +616,30 @@
         "commit:d845d6591fec1b24782df2ba099f51c657417a23"
       ],
       "text": "Keep a habit going and it levels up: streak levels replace habit points.",
-      "by": "model"
+      "by": "model",
+      "basis": "23d06e7a1da30f87"
+    },
+    {
+      "file": "social/bluesky.md",
+      "start": 95,
+      "end": 135,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [],
+      "text": "You can also add a note to any check-in.",
+      "by": "model",
+      "basis": "dd80318ce8cde0a1"
+    },
+    {
+      "file": "social/instagram.md",
+      "start": 0,
+      "end": 50,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [],
+      "text": "Pebble 2.0.0: keep a habit going and it levels up.",
+      "by": "model",
+      "basis": "23d06e7a1da30f87"
     },
     {
       "file": "social/instagram.md",
@@ -555,7 +651,30 @@
         "commit:d845d6591fec1b24782df2ba099f51c657417a23"
       ],
       "text": "Streak levels replace habit points, and the points you earned became levels.",
-      "by": "model"
+      "by": "model",
+      "basis": "23d06e7a1da30f87"
+    },
+    {
+      "file": "social/instagram.md",
+      "start": 128,
+      "end": 208,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [],
+      "text": "You can also add a short note to any check-in, so you remember how the day went.",
+      "by": "model",
+      "basis": "dd80318ce8cde0a1"
+    },
+    {
+      "file": "social/linkedin.md",
+      "start": 0,
+      "end": 66,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [],
+      "text": "Pebble 2.0.0 is out, and showing up every day now counts for more.",
+      "by": "model",
+      "basis": "dd80318ce8cde0a1"
     },
     {
       "file": "social/linkedin.md",
@@ -567,7 +686,8 @@
         "commit:d845d6591fec1b24782df2ba099f51c657417a23"
       ],
       "text": "Streak levels: keep a habit going and it levels up.",
-      "by": "model"
+      "by": "model",
+      "basis": "23d06e7a1da30f87"
     },
     {
       "file": "social/linkedin.md",
@@ -579,7 +699,8 @@
         "commit:d845d6591fec1b24782df2ba099f51c657417a23"
       ],
       "text": "Streak levels replace habit points, and the points you already earned became levels, so nothing is lost.",
-      "by": "model"
+      "by": "model",
+      "basis": "23d06e7a1da30f87"
     },
     {
       "file": "social/linkedin.md",
@@ -591,7 +712,8 @@
         "commit:597f7040f78996e36636411c0c6f0c5823da7e29"
       ],
       "text": "Notes on check-ins: add a short note when you check in, so you remember how the day went.",
-      "by": "model"
+      "by": "model",
+      "basis": "fea39ba9e422f04e"
     },
     {
       "file": "social/mastodon.md",
@@ -603,7 +725,19 @@
         "commit:d845d6591fec1b24782df2ba099f51c657417a23"
       ],
       "text": "Keep a habit going and it levels up: streak levels replace habit points, and the points you earned became levels.",
-      "by": "model"
+      "by": "model",
+      "basis": "23d06e7a1da30f87"
+    },
+    {
+      "file": "social/mastodon.md",
+      "start": 136,
+      "end": 182,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [],
+      "text": "You can also add a short note to any check-in.",
+      "by": "model",
+      "basis": "dd80318ce8cde0a1"
     },
     {
       "file": "social/producthunt.md",
@@ -615,7 +749,19 @@
         "commit:d845d6591fec1b24782df2ba099f51c657417a23"
       ],
       "text": "Pebble 2.0.0 brings streak levels: keep a habit going and it levels up, and the points you already earned became levels.",
-      "by": "model"
+      "by": "model",
+      "basis": "23d06e7a1da30f87"
+    },
+    {
+      "file": "social/producthunt.md",
+      "start": 121,
+      "end": 167,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [],
+      "text": "You can also add a short note to any check-in.",
+      "by": "model",
+      "basis": "dd80318ce8cde0a1"
     },
     {
       "file": "store/app-store.txt",
@@ -627,7 +773,19 @@
         "commit:d845d6591fec1b24782df2ba099f51c657417a23"
       ],
       "text": "Streak levels: keep a habit going and it levels up.",
-      "by": "model"
+      "by": "model",
+      "basis": "dd80318ce8cde0a1"
+    },
+    {
+      "file": "store/app-store.txt",
+      "start": 52,
+      "end": 84,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [],
+      "text": "Your habit points became levels.",
+      "by": "model",
+      "basis": "dd80318ce8cde0a1"
     },
     {
       "file": "store/app-store.txt",
@@ -639,7 +797,8 @@
         "commit:597f7040f78996e36636411c0c6f0c5823da7e29"
       ],
       "text": "Notes on check-ins: add a short note when you check in.",
-      "by": "model"
+      "by": "model",
+      "basis": "dd80318ce8cde0a1"
     },
     {
       "file": "store/play.txt",
@@ -651,7 +810,8 @@
         "commit:d845d6591fec1b24782df2ba099f51c657417a23"
       ],
       "text": "Streak levels: keep a habit going and it levels up.",
-      "by": "model"
+      "by": "model",
+      "basis": "dd80318ce8cde0a1"
     },
     {
       "file": "store/play.txt",
@@ -663,7 +823,9 @@
         "commit:597f7040f78996e36636411c0c6f0c5823da7e29"
       ],
       "text": "Notes on check-ins.",
-      "by": "model"
+      "by": "model",
+      "basis": "dd80318ce8cde0a1"
     }
-  ]
+  ],
+  "claimsLevel": "standard"
 }

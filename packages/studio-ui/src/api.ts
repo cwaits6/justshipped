@@ -317,6 +317,36 @@ export function getLearned(): Promise<Learned> {
   return json("api/learned");
 }
 
+/** A sentence accepted as true of the app: the claim check does not flag it in any release. */
+export interface AcceptedClaim {
+  text: string;
+  note?: string;
+  added?: string;
+}
+
+/** The accepted-claims file, as the studio shows it. */
+export interface AcceptedClaims {
+  path: string;
+  level: "off" | "standard" | "strict";
+  accepted: AcceptedClaim[];
+  notes: string[];
+}
+
+/**
+ * Remembers a sentence for later releases (the accepted-claims file) and settles the flags of
+ * the release named again, so the sentence stops being flagged at once.
+ */
+export function acceptClaim(
+  version: string,
+  text: string,
+  note?: string,
+): Promise<AcceptedClaims & { added: boolean }> {
+  return json(
+    `api/claims/accepted?version=${encodeURIComponent(version)}`,
+    send("POST", { text, ...(note ? { note } : {}) }),
+  );
+}
+
 export function push(version: string): Promise<PushResult> {
   return json(bundlePath(version, "/push"), send("POST"));
 }

@@ -11,7 +11,8 @@ The vocabulary used across code, docs, and issues. Use these words; avoid the al
 - **Generic line**: the single catch-all sentence, such as "Bug fixes and performance improvements."
 - **Security line**: the fixed line that security-related changes are always folded into. Their details never reach the writing model.
 - **Embargoed**: a change excluded from all output until its embargo label is removed.
-- **Claim**: the verdict on one written sentence: backed by a change (supported) or not (unsupported). An unsupported sentence is **flagged** for a person to check; nothing is blocked.
+- **Claim**: the verdict on one written sentence: backed by a change (supported), not backed (unsupported), or decided by a person (accepted: their own edit, or an accepted sentence). An unsupported sentence is **flagged** for a person to check; nothing is blocked.
+- **Accepted sentence**: a sentence a person accepted as true of the app, kept in the accepted-claims file (`justshipped.claims.json`, committed beside the config) and never flagged in any release. Compared in a normal form (case, emphasis and end punctuation aside). Not an "allowlist" or an "exception".
 - **Impact**: how many people and events the error a change fixes reached, from an error tracker (`sentry`): counts and dates only, never the error's text. Shown only at or above the source's `min_users`, rounded ("about 1,200 people").
 - **Requester**: a person a ticket source says asked for a change (a Linear customer, a Jira reporter, someone who opened or reacted to a GitHub issue), with a name, a handle, or an email only when the source gives one. Personal data: kept in memory and in the bundle's `internal/requesters/` only, never public. Not a "customer" or "user".
 - **Requester note**: the short personal note for one requester that an item they asked for shipped, written from the item's own text with a greeting the tool adds; a person sends it. Not a "notification".

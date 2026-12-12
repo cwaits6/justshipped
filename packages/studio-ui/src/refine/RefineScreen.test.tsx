@@ -648,3 +648,148 @@ test("refines the notes for support and sales by hand, with no rewrite", async (
     "Rest days are here. Tell customers.",
   );
 });
+
+test("remembers a flagged sentence for later releases from the list of sentences to check", async () => {
+  const user = userEvent.setup();
+  const text = "Pebble 1.4.0 is out: rest days keep your streak alive.";
+  const release = {
+    ...detail().release,
+    claims: [
+      {
+        file: "en/social/x.md",
+        start: 0,
+        end: text.length,
+        status: "unsupported" as const,
+        reason: "No change says so.",
+        changeIds: [],
+        text,
+        by: "model" as const,
+      },
+    ],
+  };
+  vi.mocked(api.acceptClaim).mockResolvedValue({
+    path: "justshipped.claims.json",
+    level: "standard",
+    accepted: [],
+    notes: [],
+    added: true,
+  });
+  renderRefine("social-x", detail().files, release);
+  const panel = within(screen.getByRole("region", { name: "Sentences to check" }));
+  await user.click(panel.getByRole("button", { name: `Remember for later releases: ${text}` }));
+  expect(api.acceptClaim).toHaveBeenCalledWith("1.4.0", text);
+  // The bundle is read again, so the flag goes away.
+  await waitFor(() => expect(onChanged).toHaveBeenCalled());
+  expect(announce).toHaveBeenCalledWith(
+    "Remembered. The sentence is not flagged in this or later releases.",
+  );
+
+  // A failure is said, and nothing is read again.
+  onChanged.mockClear();
+  vi.mocked(api.acceptClaim).mockRejectedValue(new Error("The accepted-claims file is full."));
+  await user.click(panel.getByRole("button", { name: `Remember for later releases: ${text}` }));
+  await waitFor(() =>
+    expect(announce).toHaveBeenCalledWith("Could not do that: The accepted-claims file is full."),
+  );
+  expect(onChanged).not.toHaveBeenCalled();
+});
+
+test("reads the release again when only some sentences could be remembered, and does not approve", async () => {
+  const user = userEvent.setup();
+  const text = "Rest days are here. Your streak is safe.";
+  const [first, second] = ["Rest days are here.", "Your streak is safe."];
+  const flag = (sentence: string) => ({
+    file: "en/social/x.md",
+    start: text.indexOf(sentence),
+    end: text.indexOf(sentence) + sentence.length,
+    status: "unsupported" as const,
+    reason: "No change says so.",
+    changeIds: [],
+    text: sentence,
+    by: "model" as const,
+  });
+  const release = { ...detail().release, claims: [flag(first), flag(second)] };
+  vi.mocked(api.acceptClaim)
+    .mockResolvedValueOnce({
+      path: "justshipped.claims.json",
+      level: "standard",
+      accepted: [],
+      notes: [],
+      added: true,
+    })
+    .mockRejectedValueOnce(new Error("The accepted-claims file is full."));
+  render(
+    <RefineScreen
+      version="1.4.0"
+      pieceId="social-x"
+      release={release}
+      files={{ ...detail().files, "en/social/x.md": text }}
+      edited={new Set()}
+      stale={false}
+      info={{ name: "Pebble" }}
+      reviews={{
+        reviewer: "Ana",
+        requireApproval: false,
+        shared: false,
+        pieces: [
+          { id: "social-x", label: "X post", state: "pending", changed: false, comments: [] },
+        ],
+      }}
+      onReviews={vi.fn()}
+      onChanged={onChanged}
+      announce={announce}
+    />,
+  );
+  const review = within(screen.getByRole("region", { name: "Review" }));
+  await user.click(
+    review.getByRole("checkbox", { name: "Remember the 2 flagged sentences for later releases" }),
+  );
+  await user.click(review.getByRole("button", { name: "Approve" }));
+  await waitFor(() =>
+    expect(announce).toHaveBeenCalledWith("Could not do that: The accepted-claims file is full."),
+  );
+  expect(api.acceptClaim).toHaveBeenCalledTimes(2);
+  expect(onChanged).toHaveBeenCalledTimes(1);
+  expect(api.setReview).not.toHaveBeenCalled();
+});
+
+test("the changelog cannot be approved while one of its paragraphs is being rewritten", async () => {
+  const user = userEvent.setup();
+  let finish: () => void = () => {};
+  vi.mocked(api.regenerate).mockReturnValue(
+    new Promise<void>((resolve) => {
+      finish = resolve;
+    }),
+  );
+  render(
+    <RefineScreen
+      version="1.4.0"
+      pieceId="changelog"
+      release={detail().release}
+      files={detail().files}
+      edited={new Set()}
+      stale={false}
+      info={{ name: "Pebble" }}
+      reviews={{
+        reviewer: "Ana",
+        requireApproval: false,
+        shared: false,
+        pieces: [
+          { id: "changelog", label: "Changelog", state: "pending", changed: false, comments: [] },
+        ],
+      }}
+      onReviews={vi.fn()}
+      onChanged={onChanged}
+      announce={announce}
+    />,
+  );
+  const approve = within(
+    screen.getByRole("region", { name: "Review" }),
+  ).getByRole<HTMLButtonElement>("button", { name: "Approve" });
+  expect(approve.disabled).toBe(false);
+  await user.click(screen.getByRole("button", { name: "Edit paragraph 2" }));
+  await user.click(screen.getByRole("button", { name: "Shorter: paragraph 2" }));
+  expect(approve.disabled).toBe(true);
+  finish();
+  await waitFor(() => expect(approve.disabled).toBe(false));
+});

@@ -2,6 +2,7 @@
 import { resolve } from "node:path";
 import {
   type Change,
+  type Claim,
   type CollectedChange,
   type Config,
   type Ctx,
@@ -37,6 +38,7 @@ import {
   writeBundle,
 } from "../bundle";
 import { readInsideBundle } from "../bundle/links";
+import { acceptedClaimsPath, acceptedSet, readAccepted } from "../claims/accepted";
 import { classifyByRules, flagCovered, missingRuleAudiences } from "../classify/rules";
 import {
   COVERED_BY_PR_RULE,
@@ -76,7 +78,16 @@ import {
 } from "../range";
 import { secretEnvNames } from "../readiness/readiness";
 import { readVoiceProfile, voiceProfilePath } from "../voice/profile";
-import { type ClaimContext, claimFiles, mergeClaims, ruleClaims } from "../write/claims";
+import {
+  type ClaimContext,
+  carriedVerdicts,
+  checkSentences,
+  claimFiles,
+  claimKey,
+  editedSentences,
+  needsModel,
+  settleClaims,
+} from "../write/claims";
 import { composeRequesterNotes } from "../write/requesters";
 import { DEVELOPER_NOTES, SUPPORT_MEMO, writeVersions } from "../write/versions";
 import { writeRelease } from "../write/write";
@@ -154,6 +165,8 @@ export interface GenerateOptions {
   warn: (message: string) => void;
   /** The release tool's own notes for this version. Untrusted: they only reach a data block. */
   toolNotes?: string | undefined;
+  /** For this run, instead of `claims.level`: how strict the check for unbacked sentences is. */
+  claimsLevel?: Config["claims"]["level"] | undefined;
   /** Bundle files to write again even though a person edited them: their text override is dropped. */
   regenerate?: readonly string[] | undefined;
   /** Runs git in `cwd`. Defaults to a runner on the process environment. */
@@ -197,6 +210,8 @@ export interface GenerateResult {
   /** In USD. `null` when no model was selected or a model that used tokens has no known price. */
   estimatedCost: number | null;
   range: ResolvedRange;
+  /** The level the sentences were checked at: `claims.level`, or this run's own. */
+  claimsLevel: Config["claims"]["level"];
   /** Every warning of the run, in the order `warn` got them. */
   warnings: string[];
   /**
@@ -1018,36 +1033,63 @@ export async function generate(input: GenerateOptions): Promise<GenerateResult> 
   };
   // Claims: each sentence of the first language's text, as it will be written, checked
   // against the changes it was written from. The rules always; the model when one is left.
-  const claimContext: ClaimContext = {
-    app,
-    version: range.version,
-    date: generatedAt.slice(0, 10),
-    items,
-    changes,
-    genericLine,
-    securityLine,
-  };
-  const checked = Object.fromEntries(
-    claimFiles(outputs).flatMap((path) => {
-      const text = texts[path];
-      return text === undefined ? [] : [[path, text] as const];
-    }),
-  );
-  const ruleVerdicts = Object.entries(checked).flatMap(([path, text]) =>
-    ruleClaims(path, text, claimContext),
-  );
-  const claimsSession = model === undefined ? undefined : liveSession(false);
-  const byModel =
-    claimsSession === undefined || model === undefined
-      ? { claims: [], warnings: [] }
-      : await checkClaimsWithAi({
-          files: checked,
-          context: claimContext,
-          session: claimsSession,
-          model: model.classify,
-        });
-  for (const warning of byModel.warnings) options.warn(warning);
-  const claims = mergeClaims(ruleVerdicts, byModel.claims);
+  // A person's decisions come first: a sentence they accepted for every release or wrote
+  // themselves is not checked. A model verdict of the last run stands for a sentence that has
+  // not changed, so the same commits give the same flags.
+  const claimsLevel = options.claimsLevel ?? config.claims.level;
+  let claims: Claim[] = [];
+  if (claimsLevel !== "off") {
+    const claimContext: ClaimContext = {
+      app,
+      version: range.version,
+      date: generatedAt.slice(0, 10),
+      items,
+      changes,
+      genericLine,
+      securityLine,
+      audience: config.app.audience,
+      site: config.app.site,
+      level: claimsLevel,
+    };
+    const checked = Object.fromEntries(
+      claimFiles(outputs).flatMap((path) => {
+        const text = texts[path];
+        return text === undefined ? [] : [[path, text] as const];
+      }),
+    );
+    const acceptedFile = acceptedClaimsPath(cwd, config, loaded.file);
+    const accepted = await readAccepted(cwd, acceptedFile);
+    if (accepted.problem !== undefined) options.warn(accepted.problem);
+    const people = {
+      accepted: acceptedSet(accepted.entries),
+      edited: editedSentences(overrides, checked, claimContext, generated, previous?.claims),
+    };
+    const sentences = Object.entries(checked).flatMap(([path, text]) =>
+      checkSentences(path, text, claimContext, people),
+    );
+    const carried = previous === undefined ? [] : carriedVerdicts(previous, sentences, claimsLevel);
+    const settled = new Set(carried.map(claimKey));
+    const open = sentences.filter(
+      (sentence) => needsModel(sentence) && !settled.has(claimKey(sentence)),
+    );
+    const claimsSession = model === undefined || open.length === 0 ? undefined : liveSession(false);
+    const byModel =
+      claimsSession === undefined || model === undefined
+        ? { claims: [], warnings: [] }
+        : await checkClaimsWithAi({
+            files: checked,
+            context: claimContext,
+            session: claimsSession,
+            model: model.classify,
+            only: new Set(open.map(claimKey)),
+            basis: new Map(open.map((sentence) => [claimKey(sentence), sentence.basisWith])),
+          });
+    for (const warning of byModel.warnings) options.warn(warning);
+    claims = settleClaims(sentences, [...carried, ...byModel.claims], {
+      context: claimContext,
+      acceptedFile,
+    });
+  }
   // Before anything is written: a failure after the write stage (a translation, a version)
   // leaves the bundle as it was too.
   assertModelWorked();
@@ -1112,7 +1154,7 @@ export async function generate(input: GenerateOptions): Promise<GenerateResult> 
     ),
     // Each edit keeps the text it replaced, so `voice learn` has before-and-after pairs.
     overrides: withGeneratedText(dir, overrides, generated),
-    ...(claims.length === 0 ? {} : { claims }),
+    ...(claims.length === 0 || claimsLevel === "off" ? {} : { claims, claimsLevel }),
   });
 
   const names = [...Object.keys(files), RELEASE_JSON];
@@ -1120,6 +1162,7 @@ export async function generate(input: GenerateOptions): Promise<GenerateResult> 
   const usage = {
     tokens: model === undefined ? null : { byStage: budget.byStage(), total: budget.totals() },
     estimatedCost: model === undefined ? null : costOf(model, budget.byStage()),
+    claimsLevel,
     warnings,
     rulesWritten,
     // A file a person edited is already reported as their edit.

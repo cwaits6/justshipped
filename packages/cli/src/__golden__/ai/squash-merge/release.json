@@ -20,7 +20,7 @@
     "classify": "claude-haiku-5-5",
     "write": "claude-sonnet-5-5",
     "tokens": {
-      "input": 2497,
+      "input": 2554,
       "output": 924
     }
   },
@@ -243,7 +243,8 @@
         "commit:888bea6bd8f8e53313236e908d9e8500918caff2"
       ],
       "text": "Add streak reminders",
-      "by": "model"
+      "by": "model",
+      "basis": "bcf69ec7dd3cf56b"
     },
     {
       "file": "changelog.md",
@@ -255,7 +256,8 @@
         "commit:888bea6bd8f8e53313236e908d9e8500918caff2"
       ],
       "text": "Add streak reminders, now in Pebble.",
-      "by": "model"
+      "by": "model",
+      "basis": "bcf69ec7dd3cf56b"
     },
     {
       "file": "changelog.md",
@@ -267,7 +269,8 @@
         "commit:888bea6bd8f8e53313236e908d9e8500918caff2"
       ],
       "text": "Thanks to Pebble Maintainer.",
-      "by": "model"
+      "by": "model",
+      "basis": "bcf69ec7dd3cf56b"
     },
     {
       "file": "email.md",
@@ -279,7 +282,8 @@
         "commit:888bea6bd8f8e53313236e908d9e8500918caff2"
       ],
       "text": "email snippet, Pebble 1.1.0: Add streak reminders.",
-      "by": "model"
+      "by": "model",
+      "basis": "bcf69ec7dd3cf56b"
     },
     {
       "file": "post.md",
@@ -291,7 +295,8 @@
         "commit:888bea6bd8f8e53313236e908d9e8500918caff2"
       ],
       "text": "post, Pebble 1.1.0: Add streak reminders.",
-      "by": "model"
+      "by": "model",
+      "basis": "bcf69ec7dd3cf56b"
     },
     {
       "file": "social/bluesky.md",
@@ -303,7 +308,8 @@
         "commit:888bea6bd8f8e53313236e908d9e8500918caff2"
       ],
       "text": "social post for bluesky, Pebble 1.1.0: Add streak reminders.",
-      "by": "model"
+      "by": "model",
+      "basis": "bcf69ec7dd3cf56b"
     },
     {
       "file": "social/x.md",
@@ -315,7 +321,8 @@
         "commit:888bea6bd8f8e53313236e908d9e8500918caff2"
       ],
       "text": "social post for x, Pebble 1.1.0: Add streak reminders.",
-      "by": "model"
+      "by": "model",
+      "basis": "bcf69ec7dd3cf56b"
     },
     {
       "file": "store/app-store.txt",
@@ -327,7 +334,8 @@
         "commit:888bea6bd8f8e53313236e908d9e8500918caff2"
       ],
       "text": "store text for app store, Pebble 1.1.0: Add streak reminders.",
-      "by": "model"
+      "by": "model",
+      "basis": "bcf69ec7dd3cf56b"
     },
     {
       "file": "store/play.txt",
@@ -339,7 +347,9 @@
         "commit:888bea6bd8f8e53313236e908d9e8500918caff2"
       ],
       "text": "store text for play, Pebble 1.1.0: Add streak reminders.",
-      "by": "model"
+      "by": "model",
+      "basis": "bcf69ec7dd3cf56b"
     }
-  ]
+  ],
+  "claimsLevel": "standard"
 }

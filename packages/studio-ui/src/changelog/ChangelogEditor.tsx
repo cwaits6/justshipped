@@ -19,6 +19,10 @@ interface EditorProps {
   source: string;
   /** True when `source` may be older than the file on the server; saving is then held back. */
   stale?: boolean;
+  /** True while a review of this text is being recorded: nothing is saved or rewritten under it. */
+  held?: boolean;
+  /** Told while a save or a rewrite is running, so the text is not approved under it. */
+  onBusy?: ((busy: boolean) => void) | undefined;
   onChanged: () => Promise<void> | void;
   announce: Announce;
 }
@@ -28,6 +32,8 @@ export function ChangelogEditor({
   path,
   source,
   stale = false,
+  held = false,
+  onBusy,
   onChanged,
   announce,
 }: EditorProps) {
@@ -47,6 +53,7 @@ export function ChangelogEditor({
   /** Resolves to whether the action went through, so callers keep the input after a failure. */
   async function run(action: () => Promise<void>, done: string): Promise<boolean> {
     setBusy(true);
+    onBusy?.(true);
     try {
       await action();
       await onChanged();
@@ -57,6 +64,7 @@ export function ChangelogEditor({
       return false;
     } finally {
       setBusy(false);
+      onBusy?.(false);
     }
   }
 
@@ -131,7 +139,7 @@ export function ChangelogEditor({
                     <button
                       type="button"
                       className="primary"
-                      disabled={busy || stale}
+                      disabled={busy || stale || held}
                       onClick={() => void save(index)}
                     >
                       Save
@@ -146,7 +154,7 @@ export function ChangelogEditor({
                         key={instruction}
                         type="button"
                         className="sm"
-                        disabled={busy || stale || unsaved}
+                        disabled={busy || stale || held || unsaved}
                         aria-label={`${name}: ${label}`}
                         onClick={() => void rewrite(index, instruction)}
                       >
@@ -166,7 +174,7 @@ export function ChangelogEditor({
                       <button
                         type="submit"
                         className="sm"
-                        disabled={busy || stale || unsaved}
+                        disabled={busy || stale || held || unsaved}
                         aria-label={`Rewrite ${label}`}
                       >
                         Rewrite

@@ -72,7 +72,8 @@ describe("justshipped check", () => {
     );
     expect(byId("unchecked-claims")).toMatchObject({
       severity: "warning",
-      where: "social/linkedin.md",
+      where:
+        'social/linkedin.md. When you have checked it: "justshipped review approve social-linkedin", or "justshipped claims add" for a sentence that is true in every release',
     });
     expect(byId("destination-settings")).toMatchObject({
       severity: "error",

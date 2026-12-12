@@ -1128,6 +1128,26 @@
           "type": "boolean"
         }
       }
+    },
+    "claims": {
+      "default": {},
+      "type": "object",
+      "properties": {
+        "level": {
+          "default": "standard",
+          "type": "string",
+          "enum": [
+            "off",
+            "standard",
+            "strict"
+          ]
+        },
+        "accepted_file": {
+          "default": "justshipped.claims.json",
+          "type": "string",
+          "minLength": 1
+        }
+      }
     }
   }
 }

@@ -25,6 +25,7 @@ import { gfmFromMarkdown } from "mdast-util-gfm";
 import { gfm } from "micromark-extension-gfm";
 import { z } from "zod";
 import { bundleFile, generatedKey, type LocatedBundle, saveEdits } from "./bundles";
+import { claimSettings } from "./claims";
 import { configFile } from "./config";
 import { readChangelogTemplate } from "./core-internals";
 import { HttpError } from "./errors";
@@ -302,7 +303,12 @@ async function rewriteOutput(
   if (text === undefined) {
     throw new HttpError(409, "This release has nothing to write there. Nothing was changed.");
   }
-  await saveEdits(dir, bundle, { [path]: text }, { byModel: true });
+  await saveEdits(
+    dir,
+    bundle,
+    { [path]: text },
+    { byModel: true, claims: await claimSettings(studio) },
+  );
 }
 
 interface Block {
@@ -372,6 +378,6 @@ async function rewriteBlock(
     dir,
     bundle,
     { [key]: source.slice(0, block.start) + text + source.slice(block.end) },
-    { byModel: true },
+    { byModel: true, claims: await claimSettings(studio) },
   );
 }

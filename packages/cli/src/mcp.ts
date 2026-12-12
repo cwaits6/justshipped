@@ -5,6 +5,7 @@ import process from "node:process";
 import { parseArgs } from "node:util";
 import {
   CHANGELOG_MAX_BYTES,
+  claimSettingsOf,
   ExitCode,
   isRequesterPath,
   loadConfig,
@@ -486,7 +487,13 @@ export function createMcpServer(options: McpServerOptions, env: McpEnv): JustShi
         exclusive(async () => {
           const rel = bundleRel(path);
           const { dir, bundle } = await locate(version);
-          await saveEdits(dir, bundle, { [rel]: text });
+          // The person's own sentences and the accepted ones are not flagged, as in the studio.
+          const { config, file } = await loadConfig({
+            cwd: env.cwd,
+            ...(options.configPath === undefined ? {} : { path: options.configPath }),
+          });
+          const { problem: _problem, ...claims } = await claimSettingsOf(env.cwd, config, file);
+          await saveEdits(dir, bundle, { [rel]: text }, { claims });
           return plain({ version: bundle.version, saved: rel, keptOnRegenerate: true });
         }),
     ),

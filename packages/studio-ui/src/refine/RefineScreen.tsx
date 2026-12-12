@@ -3,6 +3,7 @@
 import type { ReleaseBundle } from "@justshipped/sdk";
 import { type FormEvent, useEffect, useId, useRef, useState } from "react";
 import {
+  acceptClaim,
   type ImagePreview,
   putFile,
   type RegenerateInstruction,
@@ -135,7 +136,13 @@ function TextRefine({
     adopt.current = false;
     setBase(saved);
   }, [saved, base]);
-  const [busy, setBusy] = useState(false);
+  const [working, setBusy] = useState(false);
+  // A review is being recorded: the saved text stays as it is until then, so an approval is
+  // for the words the reviewer saw.
+  const [reviewing, setReviewing] = useState(false);
+  const busy = working || reviewing;
+  // The changelog editor is saving or rewriting a paragraph: no approval until it is done.
+  const [changing, setChanging] = useState(false);
   const [ask, setAsk] = useState("");
   const [confirmReset, setConfirmReset] = useState(false);
   const [imageIndex, setImageIndex] = useState(0);
@@ -158,6 +165,27 @@ function TextRefine({
   const count = countCharacters(draft);
   const image = piece.images[imageIndex];
   const sidecar = image === undefined ? undefined : files[sidecarOf(image)];
+
+  // Adds flagged sentences to the accepted-claims file; the release's flags are settled again.
+  async function remember(sentences: string[]): Promise<void> {
+    let done = 0;
+    try {
+      for (const sentence of sentences) {
+        await acceptClaim(version, sentence);
+        done += 1;
+      }
+    } catch (error) {
+      // The sentences added before the failure are in the file: show the flags as they are now.
+      if (done > 0) await Promise.resolve(onChanged()).catch(() => {});
+      throw error;
+    }
+    announce(
+      sentences.length === 1
+        ? "Remembered. The sentence is not flagged in this or later releases."
+        : `Remembered ${sentences.length} sentences. They are not flagged in this or later releases.`,
+    );
+    await onChanged();
+  }
 
   async function run(
     action: () => Promise<void>,
@@ -310,6 +338,8 @@ function TextRefine({
                     path={piece.path}
                     source={saved}
                     stale={stale}
+                    held={reviewing}
+                    onBusy={setChanging}
                     onChanged={onChanged}
                     announce={announce}
                   />
@@ -415,16 +445,29 @@ function TextRefine({
                 </div>
               </section>
             )}
-            <FlaggedSentences text={saved} flags={flags} dirty={!changelog && dirty} />
+            <FlaggedSentences
+              text={saved}
+              flags={flags}
+              dirty={!changelog && dirty}
+              stale={stale}
+              onRemember={(sentences) =>
+                remember(sentences).catch((error: unknown) =>
+                  announce(`Could not do that: ${errorMessage(error)}`),
+                )
+              }
+            />
             {reviews !== undefined && onReviews !== undefined && (
               <ReviewPanel
                 version={version}
                 pieceId={piece.id}
                 reviews={reviews}
-                dirty={!changelog && dirty}
+                dirty={(changelog ? changing : dirty) || working}
                 stale={stale}
                 onReviews={onReviews}
                 announce={announce}
+                flagged={flags.map((flag) => saved.slice(flag.start, flag.end))}
+                onRemember={remember}
+                onBusy={setReviewing}
               />
             )}
             {image !== undefined && (

@@ -65,8 +65,12 @@ export async function checkCommand(
 
   let dir: string;
   let findings: Finding[];
+  let stderr = "";
+  const warn = (message: string) => {
+    stderr += `warning: ${message}\n`;
+  };
   try {
-    const { config } = await loadConfig({
+    const { config, file } = await loadConfig({
       cwd: env.cwd,
       ...(values.config === undefined ? {} : { path: values.config }),
     });
@@ -82,7 +86,14 @@ export async function checkCommand(
     }
     dir = found.dir;
     const bundle = await readBundle(dir);
-    findings = await checkReadiness({ dir, bundle, config, plugins: TARGETS, env: env.getEnv });
+    findings = await checkReadiness({
+      dir,
+      bundle,
+      config,
+      plugins: TARGETS,
+      env: env.getEnv,
+      acceptedFrom: { cwd: env.cwd, configFile: file, warn },
+    });
   } catch (error) {
     return fail(exitCodeOf(error), messageOf(error));
   }
@@ -91,7 +102,7 @@ export async function checkCommand(
   const code = values.strict && errors > 0 ? ExitCode.NotReady : ExitCode.Ok;
   if (values.json) {
     const json = { bundle: shownPath(env.cwd, dir), ready: errors === 0, findings };
-    return { code, stdout: `${JSON.stringify(json)}\n`, stderr: "" };
+    return { code, stdout: `${JSON.stringify(json)}\n`, stderr };
   }
   const warnings = findings.length - errors;
   const lines = [
@@ -105,7 +116,7 @@ export async function checkCommand(
         `${finding.severity === "error" ? "✗" : "!"} ${finding.id}: ${printable(finding.message)}\n    Fix: ${printable(finding.where)}`,
     ),
   ];
-  return { code, stdout: `${lines.join("\n")}\n`, stderr: "" };
+  return { code, stdout: `${lines.join("\n")}\n`, stderr };
 }
 
 function parse(args: readonly string[]) {

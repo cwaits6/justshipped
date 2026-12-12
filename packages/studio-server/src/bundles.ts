@@ -6,6 +6,8 @@ import { basename, dirname, isAbsolute, join, relative, sep } from "node:path";
 import {
   assertNoSecrets,
   bundleFolderName,
+  type ClaimSettings,
+  claimFiles,
   detectEdits,
   ENGAGEMENT_JSON,
   isRequesterPath,
@@ -247,6 +249,42 @@ export function generatedKey(bundle: Pick<ReleaseBundle, "fileHashes">, rel: str
   return rel;
 }
 
+/** The text of every file of a bundle the claim check reads, as it is on disk now. */
+export async function claimTexts(
+  dir: string,
+  bundle: Pick<ReleaseBundle, "outputs">,
+): Promise<Record<string, string>> {
+  const texts: Record<string, string> = {};
+  for (const rel of claimFiles(bundle.outputs)) {
+    try {
+      const { path, exists } = await bundleFile(dir, rel);
+      if (exists) texts[rel] = await readFile(path, "utf8");
+    } catch {
+      // A file that cannot be read keeps the verdicts it has.
+    }
+  }
+  return texts;
+}
+
+/**
+ * The level to record with claims settled at `level` on `texts`. A checked file that could not
+ * be read keeps the flags of the level it was checked at, so the recorded level stays where it
+ * was and the next save reads every file again.
+ */
+export function settledLevel(
+  bundle: Pick<ReleaseBundle, "outputs" | "claims" | "claimsLevel">,
+  texts: Readonly<Record<string, string>>,
+  level: NonNullable<ReleaseBundle["claimsLevel"]>,
+): NonNullable<ReleaseBundle["claimsLevel"]> {
+  const recorded = bundle.claimsLevel ?? "standard";
+  if (level === recorded) return level;
+  const skipped = claimFiles(bundle.outputs).some(
+    (file) =>
+      !Object.hasOwn(texts, file) && (bundle.claims ?? []).some((claim) => claim.file === file),
+  );
+  return skipped ? recorded : level;
+}
+
 /**
  * Saves a person's text for a generated file. The file is written, then edit detection turns
  * the difference from the generated hash into a text override, the same way an edit made in
@@ -256,14 +294,29 @@ export async function saveEdits(
   dir: string,
   bundle: ReleaseBundle,
   edits: Readonly<Record<string, string>>,
-  options: { byModel?: boolean } = {},
+  options: { byModel?: boolean; claims?: ClaimSettings | undefined } = {},
 ): Promise<ReleaseBundle> {
   const edited = await writeEdits(dir, bundle, edits, options);
   // The sentences of each saved file are checked again, so the flags and their offsets match
   // the new text; a model's verdict stays only on a sentence that is still there word for word.
-  const { claims: _old, ...rest } = edited;
-  const claims = refreshClaims(edited, edits);
-  return writeBundle(dir, claims === undefined ? rest : { ...rest, claims }, {});
+  // A sentence the person wrote in this save, or accepted for every release, is not flagged.
+  const { claims: _old, claimsLevel: _level, ...rest } = edited;
+  const level = options.claims?.level ?? edited.claimsLevel ?? "standard";
+  // The level changed since the claims were recorded, or none was recorded (a bundle made with
+  // the check off): every checked file is settled at this one, so no file keeps the old level's
+  // flags under the new level's name, or goes unchecked.
+  const texts =
+    level !== "off" && level !== edited.claimsLevel
+      ? { ...(await claimTexts(dir, edited)), ...edits }
+      : edits;
+  const claims = refreshClaims(edited, texts, options.claims);
+  return writeBundle(
+    dir,
+    claims === undefined || level === "off"
+      ? rest
+      : { ...rest, claims, claimsLevel: settledLevel(edited, texts, level) },
+    {},
+  );
 }
 
 /**

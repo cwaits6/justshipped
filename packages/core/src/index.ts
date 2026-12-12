@@ -4,6 +4,7 @@ export * from "./ai";
 export { brand } from "./brand";
 export * from "./brand-detect";
 export * from "./bundle";
+export * from "./claims";
 export { type ClassifyContext, classifyByRules, type RulesClassification } from "./classify/rules";
 export {
   COVERED_BY_PR_RULE,
@@ -52,14 +53,25 @@ export * from "./roundup";
 export * from "./site";
 export * from "./voice";
 export {
+  type CheckedSentence,
   type ClaimContext,
+  type ClaimLevel,
+  type ClaimSettings,
+  carriedVerdicts,
+  checkSentences,
   claimContextOf,
   claimFiles,
+  editedSentences,
   flaggedClaims,
   mergeClaims,
+  normalizeSentence,
+  personSentences,
   refreshClaims,
   ruleClaims,
   type Sentence,
+  type SentenceKind,
+  sentenceKind,
+  settleClaims,
   splitSentences,
 } from "./write/claims";
 export { voiceProfileSection } from "./write/prompts";
