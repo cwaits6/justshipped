@@ -11,7 +11,8 @@ import {
   publishedText,
   zipBundle,
 } from "@justshipped/core";
-import { fakeModel, isolatedGitEnv, writeTestBundle } from "@justshipped/core/testing";
+import { fakeModel, isolatedGitEnv } from "@justshipped/core/testing";
+import { writeTestBundle } from "@justshipped/core/testing/bundle";
 import { afterEach, describe, expect, it } from "vitest";
 import { type RunEnv, run } from "./run";
 

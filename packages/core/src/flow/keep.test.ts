@@ -5,7 +5,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Config } from "@justshipped/sdk";
 import { afterEach, describe, expect, it } from "vitest";
-import { isolatedGitEnv, writeTestBundle } from "../testing";
+import { isolatedGitEnv } from "../testing";
+import { writeTestBundle } from "../testing/bundle";
 import { createGitRunner, type GitRunner } from "./git";
 import { isKeepBranch, KEEP_MARKER, keepOnBranch, readKeptFile, restoreKeptBundles } from "./keep";
 

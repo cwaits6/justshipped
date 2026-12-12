@@ -6,7 +6,7 @@ import { Config } from "@justshipped/sdk";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { readBundle, zipBundle } from "../bundle";
 import type { GitRunner } from "../flow";
-import { writeTestBundle } from "../testing";
+import { writeTestBundle } from "../testing/bundle";
 import { fetchReleaseBundles } from "./releases";
 import { MAX_ZIP_BYTES } from "./unzip";
 

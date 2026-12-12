@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { deflateSync, strToU8, zipSync } from "fflate";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { zipBundle } from "../bundle";
-import { writeTestBundle } from "../testing";
+import { writeTestBundle } from "../testing/bundle";
 import {
   extractBundleZip,
   MAX_UNZIPPED_FILE_BYTES,
