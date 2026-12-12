@@ -527,12 +527,15 @@ export function sentenceKind(
   const key = normalizeSentence(text);
   if (knownFacts(context as ClaimContext).has(key.replace(/\/+$/, ""))) return "known_fact";
   if (/[?？]\s*$/.test(text.trim())) return "question";
-  const spoken = key
-    .replace(/[^\p{L}\p{N}.\s'-]/gu, " ")
-    .replace(/\s+/g, " ")
-    .trim();
+  const speak = (said: string) =>
+    said
+      .replace(/[^\p{L}\p{N}.\s'-]/gu, " ")
+      .replace(/\s+/g, " ")
+      .trim();
+  const spoken = speak(key);
   const app = normalizeSentence(context.app);
-  const version = context.version.toLowerCase().replace(/^v/, "");
+  // Read the way the sentence is, so build metadata ("1.1.0+build") is still found in it.
+  const version = speak(context.version.toLowerCase().replace(/^v/, ""));
   let rest = spoken;
   // Both patterns below hold the app's name and the version only after escapeRegExp, so they
   // match that text literally between fixed, one-character lookarounds: nothing in them can
@@ -1043,9 +1046,26 @@ export function refreshClaims(
     });
     const used = new Set<number>();
     const model: Claim[] = [];
-    for (const recorded of previous) {
-      const claim = recorded.file === file ? modelVerdict(recorded) : undefined;
-      if (claim === undefined) continue;
+    const verdicts = previous
+      .map((recorded) => (recorded.file === file ? modelVerdict(recorded) : undefined))
+      .filter((claim) => claim !== undefined);
+    // The same sentence may be in the file twice, about different items. Each verdict goes
+    // first to an occurrence checked against the same changes, so moving them keeps both.
+    const moved: Claim[] = [];
+    for (const claim of verdicts) {
+      const at = sentences.findIndex(
+        (sentence, index) =>
+          !used.has(index) && sentence.text === claim.text && sentence.basis === claim.basis,
+      );
+      const sentence = sentences[at];
+      if (sentence === undefined) {
+        moved.push(claim);
+        continue;
+      }
+      used.add(at);
+      model.push({ ...claim, start: sentence.start, end: sentence.end });
+    }
+    for (const claim of moved) {
       const at = sentences.findIndex(
         (sentence, index) => !used.has(index) && sentence.text === claim.text,
       );

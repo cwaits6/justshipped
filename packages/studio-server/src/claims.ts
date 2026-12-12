@@ -17,7 +17,7 @@ import {
 } from "@justshipped/core";
 import type { ReleaseBundle } from "@justshipped/sdk";
 import { z } from "zod";
-import { claimTexts, holdsSecret } from "./bundles";
+import { claimTexts, holdsSecret, settledLevel } from "./bundles";
 import { configFile } from "./config";
 import { HttpError } from "./errors";
 import type { Studio } from "./studio";
@@ -94,7 +94,13 @@ async function recheck(studio: Studio, dir: string, bundle: ReleaseBundle): Prom
   const claims = refreshClaims(bundle, texts, settings);
   await writeBundle(
     dir,
-    claims === undefined ? rest : { ...rest, claims, claimsLevel: settings.level ?? "standard" },
+    claims === undefined
+      ? rest
+      : {
+          ...rest,
+          claims,
+          claimsLevel: settledLevel(bundle, texts, settings.level ?? "standard"),
+        },
     {},
   );
 }

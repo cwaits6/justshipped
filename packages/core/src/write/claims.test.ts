@@ -422,6 +422,46 @@ describe("refreshClaims", () => {
     );
     expect(kept?.map((claim) => [claim.status, claim.by])).toEqual([["unsupported", "model"]]);
   });
+
+  it("keeps both verdicts of a sentence that is there twice when its paragraphs swap", () => {
+    const same = "It feels lighter.";
+    const sync = `Background sync is here. ${same}`;
+    const focus = `Focus mode is here. ${same}`;
+    const before = `${sync}\n\n${focus}`;
+    const after = `${focus}\n\n${sync}`;
+    const recorded = checkSentences("post.md", before, { ...context, genericLine: null })
+      .filter((sentence) => sentence.text === same)
+      .map(
+        (sentence): Claim => ({
+          file: "post.md",
+          start: sentence.start,
+          end: sentence.end,
+          status: "supported",
+          reason: "",
+          changeIds: ["pr:github:12"],
+          text: same,
+          by: "model",
+          basis: sentence.basis,
+        }),
+      );
+    expect(recorded).toHaveLength(2);
+    expect(recorded[0]?.basis).not.toBe(recorded[1]?.basis);
+    const claims = refreshClaims(
+      { ...bundle, claims: recorded },
+      { "post.md": after },
+      {
+        level: "strict",
+      },
+    );
+    expect(
+      (claims ?? [])
+        .filter((claim) => claim.text === same)
+        .map((claim) => [claim.status, claim.by, after.slice(claim.start, claim.end)]),
+    ).toEqual([
+      ["supported", "model", same],
+      ["supported", "model", same],
+    ]);
+  });
 });
 
 describe("claimFiles", () => {
@@ -566,6 +606,14 @@ describe("sentenceKind", () => {
     ["Sync is here.", "claim"],
   ])("%s is a %s", (sentence, kind) => {
     expect(sentenceKind(sentence, pebble)).toBe(kind);
+  });
+
+  it("finds a version with build metadata in an announcement", () => {
+    const built = { app: "Pebble", version: "1.1.0+build" };
+    expect(sentenceKind("Pebble 1.1.0+build is here!", built)).toBe("announcement");
+    expect(sentenceKind("Pebble 1.1.0 is here!", { ...built, version: "1.1.0" })).toBe(
+      "announcement",
+    );
   });
 
   it("knows no facts the config does not give", () => {

@@ -226,6 +226,13 @@ export async function addAccepted(
       `The accepted-claims file ${shownPath(path)} was not written: ${problem}.`,
     );
   }
+  // Checked as given too: some credential shapes need their upper case, which the compared
+  // form drops.
+  if (looksLikeSecret(options.text)) {
+    throw new AcceptedClaimsError(
+      "The sentence was not accepted: A sentence holds text shaped like a secret.",
+    );
+  }
   const text = normalizeSentence(options.text);
   if (text === "") throw new AcceptedClaimsError("Give the sentence to accept.");
   const note = options.note?.replace(/\s+/g, " ").trim();

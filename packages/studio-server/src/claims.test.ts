@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-import { readFile, writeFile } from "node:fs/promises";
+import { readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { ACCEPTED_CLAIMS_FILE, readBundle, writeBundle } from "@justshipped/core";
 import { afterEach, describe, expect, it } from "vitest";
@@ -166,6 +166,37 @@ describe("the accepted-claims file in the studio", () => {
     expect(bundle.claimsLevel).toBe("strict");
     // The files that were not saved are checked at strict too, not left as they were.
     expect((bundle.claims ?? []).some((claim) => claim.file !== "post.md")).toBe(true);
+  });
+
+  it("keeps the recorded level while a flagged file could not be read at the new one", async () => {
+    studio = await testStudio({
+      configInput: { app: { name: "Pebble" }, claims: { level: "strict" } },
+    });
+    await flagPost();
+    const flaggedBundle = await readBundle(studio.dir);
+    const [flag] = flaggedBundle.claims ?? [];
+    if (flag === undefined) throw new Error("no flag");
+    await writeBundle(
+      studio.dir,
+      { ...flaggedBundle, claims: [{ ...flag, file: "changelog.md" }, flag] },
+      {},
+    );
+    const changelog = join(studio.dir, "changelog.md");
+    const text = await readFile(changelog, "utf8");
+    await rm(changelog);
+    const save = () =>
+      studio.app.request(`/api/bundles/${VERSION}/files/post.md`, {
+        method: "PUT",
+        body: `# Pebble 1.1.0\n\n${SENTENCE}\n`,
+      });
+    expect((await save()).status).toBe(204);
+    const skipped = await readBundle(studio.dir);
+    expect(skipped.claimsLevel).toBe("standard");
+    expect((skipped.claims ?? []).some((claim) => claim.file === "changelog.md")).toBe(true);
+    // The file is back: the next save reads every file and records the new level.
+    await writeFile(changelog, text);
+    expect((await save()).status).toBe(204);
+    expect((await readBundle(studio.dir)).claimsLevel).toBe("strict");
   });
 
   it("with claims.level off, a save records no claims", async () => {

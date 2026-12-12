@@ -17,6 +17,8 @@ describe("stem", () => {
     ["pause", "paus"],
     ["bigger", "big"],
     ["running", "run"],
+    ["inns", "inn"],
+    ["ebbs", "ebb"],
   ])("%s is %s", (word, expected) => {
     expect(stem(word)).toBe(expected);
   });

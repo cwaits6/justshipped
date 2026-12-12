@@ -267,6 +267,25 @@ export async function claimTexts(
 }
 
 /**
+ * The level to record with claims settled at `level` on `texts`. A checked file that could not
+ * be read keeps the flags of the level it was checked at, so the recorded level stays where it
+ * was and the next save reads every file again.
+ */
+export function settledLevel(
+  bundle: Pick<ReleaseBundle, "outputs" | "claims" | "claimsLevel">,
+  texts: Readonly<Record<string, string>>,
+  level: NonNullable<ReleaseBundle["claimsLevel"]>,
+): NonNullable<ReleaseBundle["claimsLevel"]> {
+  const recorded = bundle.claimsLevel ?? "standard";
+  if (level === recorded) return level;
+  const skipped = claimFiles(bundle.outputs).some(
+    (file) =>
+      !Object.hasOwn(texts, file) && (bundle.claims ?? []).some((claim) => claim.file === file),
+  );
+  return skipped ? recorded : level;
+}
+
+/**
  * Saves a person's text for a generated file. The file is written, then edit detection turns
  * the difference from the generated hash into a text override, the same way an edit made in
  * any editor is found, so `generate` keeps it on a re-run.
@@ -292,7 +311,9 @@ export async function saveEdits(
   const claims = refreshClaims(edited, texts, options.claims);
   return writeBundle(
     dir,
-    claims === undefined || level === "off" ? rest : { ...rest, claims, claimsLevel: level },
+    claims === undefined || level === "off"
+      ? rest
+      : { ...rest, claims, claimsLevel: settledLevel(edited, texts, level) },
     {},
   );
 }

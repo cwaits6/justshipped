@@ -241,6 +241,10 @@ describe("addAccepted", () => {
     await expect(add("the key is ghp_abcdefghijklmnopqrstuvwxyz0123456789")).rejects.toThrow(
       "shaped like a secret",
     );
+    // A shape that needs its upper case is found before the sentence is lower-cased.
+    await expect(add("-----BEGIN PRIVATE KEY----- is the header")).rejects.toThrow(
+      "shaped like a secret",
+    );
     expect(readdirSync(cwd)).toEqual([]);
     writeFileSync(
       join(cwd, FILE),

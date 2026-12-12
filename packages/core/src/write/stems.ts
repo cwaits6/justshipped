@@ -48,8 +48,13 @@ export function stem(word: string): string {
   const lower = word.normalize("NFC").toLowerCase();
   if (!/^[a-z]+$/.test(lower) || lower.length <= MIN_STEM) return lower;
   let stemmed = strip(lower);
-  // "bigger" and "big", "running" and "run".
-  if (stemmed !== lower && /([b-df-hj-np-tv-z])\1$/.test(stemmed) && !/(?:ll|ss)$/.test(stemmed)) {
+  // "running" and "run", "stopped" and "stop". Never under three letters: "inns" is not "in".
+  if (
+    stemmed !== lower &&
+    stemmed.length > MIN_STEM &&
+    /([b-df-hj-np-tv-z])\1$/.test(stemmed) &&
+    !/(?:ll|ss)$/.test(stemmed)
+  ) {
     stemmed = stemmed.slice(0, -1);
   }
   // "paused" and "pause".
