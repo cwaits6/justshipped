@@ -160,16 +160,26 @@ export async function writeLanguages(input: LanguagesInput): Promise<LanguagesRe
       input.warn(`The ${language} files were not written: ${translated.failed}`);
       continue;
     }
-    if (!Object.hasOwn(translated.texts, CHANGELOG) && !edited.has(at(CHANGELOG))) {
-      // A reply that fits the schema but holds no usable text is a failed call like any other.
+    // A reply that fits the schema but holds no usable text is a failed call like any other:
+    // no changelog, or, when a person's edit stands in for the changelog, none of the files
+    // that were asked for.
+    const asked = prose.filter((path) => !edited.has(at(path)));
+    const missing = edited.has(at(CHANGELOG))
+      ? asked.length > 0 && !asked.some((path) => Object.hasOwn(translated.texts, path))
+        ? "text"
+        : undefined
+      : Object.hasOwn(translated.texts, CHANGELOG)
+        ? undefined
+        : "changelog";
+    if (missing !== undefined) {
       recordModelFailure(
         session,
         "write",
         new ModelError(
-          `Model plugin "${session.plugin.id}" returned no ${language} changelog after the rewrites.`,
+          `Model plugin "${session.plugin.id}" returned no ${language} ${missing} after the rewrites.`,
         ),
       );
-      input.warn(`The ${language} files were not written: the model sent no changelog for it.`);
+      input.warn(`The ${language} files were not written: the model sent no ${missing} for it.`);
       continue;
     }
 
