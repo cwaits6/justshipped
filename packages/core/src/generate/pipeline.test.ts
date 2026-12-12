@@ -943,6 +943,8 @@ describe("generate with app areas", () => {
         defaults: { anthropic: { classify: "c", write: "w" } },
       },
       noAi: model === undefined,
+      // The fake answers grouping only: the rest is written by rules.
+      allowRulesFallback: true,
       now: () => NOW,
       generatorVersion: "0.0.0",
       dryRun: false,
@@ -1184,6 +1186,8 @@ describe("generate with a change reverted in the same release", () => {
         defaults: { anthropic: { classify: "c", write: "w" } },
       },
       noAi: false,
+      // The model here answers only some calls: the rest are written by rules.
+      allowRulesFallback: true,
       now: () => NOW,
       generatorVersion: "0.0.0",
       dryRun: true,

@@ -15,6 +15,7 @@ import pkg from "../package.json" with { type: "json" };
 import {
   type CommandResult,
   exitCodeOf,
+  fallbackLines,
   type GenerateEnv,
   messageOf,
   printable,
@@ -37,6 +38,7 @@ const OPTIONS = {
   version: { type: "string" },
   config: { type: "string" },
   "no-ai": { type: "boolean" },
+  "allow-rules-fallback": { type: "boolean" },
   bot: { type: "string" },
   json: { type: "boolean" },
   help: { type: "boolean", short: "h" },
@@ -46,7 +48,10 @@ const SHARED_HELP = `  --event <path>       The event payload file (default: GIT
   --event-name <name>  The event's name (default: GITHUB_EVENT_NAME)
   --version <v>        The release version, when the event does not carry one
   --config <path>      Config file (default: justshipped.config.yaml if present)
-  --no-ai              Use rules only: no AI model is called`;
+  --no-ai              Use rules only: no AI model is called
+  --allow-rules-fallback
+                       When a model call fails, write by rules what the model
+                       could not, instead of failing. Existing AI text is kept`;
 
 const PREVIEW_HELP = `Usage: justshipped preview [options]
 
@@ -89,7 +94,10 @@ function parse(args: readonly string[]) {
 interface Prepared {
   values: Values;
   flow: FlowOptions;
+  /** The warnings so far, as printed on standard error. */
   warnings: () => string;
+  /** The same warnings, one per entry, for `--json`. */
+  warningList: () => string[];
 }
 
 /** Parses the arguments and reads the event; a `CommandResult` means the command is over. */
@@ -127,9 +135,11 @@ async function prepare(
     return fail(ExitCode.Unexpected, messageOf(error));
   }
   let stderr = "";
+  const list: string[] = [];
   return {
     values,
     warnings: () => stderr,
+    warningList: () => list.map(printable),
     flow: {
       cwd: env.cwd,
       configPath: values.config,
@@ -143,11 +153,13 @@ async function prepare(
       videos: env.videos ?? VIDEOS,
       models: { plugins: env.models ?? MODELS, defaults: DEFAULT_MODELS },
       noAi: values["no-ai"] === true,
+      allowRulesFallback: values["allow-rules-fallback"] === true,
       now: env.now,
       generatorVersion: pkg.version,
       fetch: env.fetch,
       env: env.getEnv,
       warn: (message) => {
+        list.push(message);
         stderr += `warning: ${message}\n`;
       },
       git: env.git,
@@ -175,7 +187,7 @@ export async function previewCommand(
 ): Promise<CommandResult> {
   const prepared = await prepare("preview", PREVIEW_HELP, args, env);
   if ("code" in prepared) return prepared;
-  const { values, flow, warnings } = prepared;
+  const { values, flow, warnings, warningList } = prepared;
   let result: Awaited<ReturnType<typeof preview>>;
   try {
     result = await preview({ ...flow, bot: values.bot ?? DEFAULT_BOT, targets: TARGETS });
@@ -203,6 +215,9 @@ export async function previewCommand(
       commentUrl: comment.url ?? null,
       kept: generated.kept,
       regenerated: result.regenerated,
+      warnings: warningList(),
+      rulesWritten: generated.rulesWritten,
+      keptExisting: generated.keptExisting,
     };
     return { code: ExitCode.Ok, stdout: `${JSON.stringify(json)}\n`, stderr: warnings() };
   }
@@ -215,6 +230,7 @@ export async function previewCommand(
       : `${check} ${branch} already matches ${folder}`,
     `${check} ${comment.created ? "Created" : "Updated"} the preview comment${comment.url ? `: ${comment.url}` : ""}`,
     ...generated.kept.map((file) => `Kept a person's edits in ${file}`),
+    ...fallbackLines(generated, (file) => file),
     ...result.regenerated.map((file) => `Wrote ${file} again: its box was ticked`),
   ];
   return { code: ExitCode.Ok, stdout: `${lines.join("\n")}\n`, stderr: warnings() };
@@ -226,7 +242,7 @@ export async function shipCommand(
 ): Promise<CommandResult> {
   const prepared = await prepare("ship", SHIP_HELP, args, env);
   if ("code" in prepared) return prepared;
-  const { values, flow, warnings } = prepared;
+  const { values, flow, warnings, warningList } = prepared;
   if (values.bot !== undefined) {
     return failed("ship", new Error('Unknown option "--bot"'), warnings());
   }
@@ -258,6 +274,7 @@ export async function shipCommand(
       branch: result.branch,
       branchDeleted: result.branchDeleted,
       markerAdvanced: result.markerAdvanced,
+      warnings: warningList(),
     };
     return { code: ExitCode.Ok, stdout: `${JSON.stringify(json)}\n`, stderr: warnings() };
   }

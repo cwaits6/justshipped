@@ -97,6 +97,12 @@
                 "input",
                 "output"
               ]
+            },
+            "rulesWritten": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
             }
           },
           "required": [

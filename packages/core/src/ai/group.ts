@@ -144,7 +144,7 @@ export async function groupWithAi(
     if (!isModelFailure(error)) throw error;
     return {
       ...groupWithoutAi(changes),
-      warnings: [`AI grouping failed (${error.name}); each listed change became its own item.`],
+      warnings: [`AI grouping failed: ${error.message} Each listed change became its own item.`],
     };
   }
 

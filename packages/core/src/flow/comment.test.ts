@@ -276,6 +276,21 @@ describe("parseRegenerateChecklist", () => {
     expect(parseRegenerateChecklist("- [x] Regenerate `changelog.md`")).toEqual([]);
   });
 
+  it("says above everything else that rules wrote the text, the cause kept as text", () => {
+    expect(renderPreviewComment(bundle, options)).not.toContain("Written by rules only");
+    const marked = renderPreviewComment(bundle, {
+      ...options,
+      rulesOnly: { cause: "HTTP 401: [see](https://evil.example) @team <!-- x -->." },
+    });
+    const [marker, , notice, , heading] = marked.split("\n");
+    expect(marker).toBe(PREVIEW_MARKER);
+    expect(notice).toMatch(/^> \*\*Written by rules only: the model call failed\*\* \(HTTP 401: /);
+    expect(heading).toContain("## Release preview: Pebble");
+    expect(notice).not.toContain("](https://evil.example)");
+    expect(notice).not.toContain("@team");
+    expect(notice).not.toContain("<!--");
+  });
+
   it("shows the same findings as justshipped check, untrusted titles kept as text", () => {
     expect(renderPreviewComment(bundle, options)).not.toContain("Is it ready?");
     const ready = renderPreviewComment(bundle, { ...options, findings: [] });

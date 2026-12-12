@@ -34,6 +34,7 @@ export interface FlowOptions
     | "sources"
     | "models"
     | "noAi"
+    | "allowRulesFallback"
     | "now"
     | "generatorVersion"
     | "fetch"
@@ -167,6 +168,9 @@ export async function preview(options: PreviewOptions): Promise<PreviewResult> {
           },
     branch,
     repo,
+    ...(generated.rulesWritten.length > 0 && generated.modelFailure !== undefined
+      ? { rulesOnly: { cause: generated.modelFailure } }
+      : {}),
     files: await shownFiles(generated.dir, generated.bundle),
     findings: await checkReadiness({
       dir: generated.dir,

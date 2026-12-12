@@ -16,6 +16,8 @@ Secrets are read by environment variable name only. For AI, give the job a provi
 
 Before the first run, `justshipped doctor` checks the set-up: git, the config, the credentials, and the settings of each first-party and `exec` target as `publish` checks them. What depends on the bundle (a roundup, a docs update) and every third-party target are left to `publish --plan`. On GitHub it also reads the files in `.github/workflows` (as data; nothing in them is run) and warns when the release tool runs with the workflow's own `GITHUB_TOKEN`: the preview of the pull request such a run creates waits until someone approves it, and the release it publishes starts no other workflow, with nothing to say so. See [Without a personal token](action.md#without-a-personal-token).
 
+When a model is set up and a call that decides or writes public text fails (sorting, grouping, writing or rewriting; a revoked key, a rate limit, a provider outage, a model CLI that hangs), the job **fails with exit 5** and prints the cause with any secret removed. Nothing is written or shared, and a bundle from an earlier run is left as it was, so commit subjects never reach a public Release body under a green check. A failed call in art direction, the claim check or docs updates alone changes no public text, so it stays a warning. To let such a run go on and write by rules what the model could not, pass `--allow-rules-fallback` to `generate`, `preview` or `ship`, or set `model.allow_rules_fallback: true`; text an earlier run wrote with the model is kept, and `justshipped check` then reports `written-without-model`. See [When the model fails](config.md#when-the-model-fails).
+
 ## Install the executable with curl
 
 ```sh

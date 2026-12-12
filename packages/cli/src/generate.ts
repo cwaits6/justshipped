@@ -11,6 +11,8 @@ import {
   generate,
   MissingCredentialsError,
   ModelConfigError,
+  ModelError,
+  ModelRunError,
   ReleaseRangeError,
   SECTION_HEADINGS,
   SourceError,
@@ -80,6 +82,7 @@ const OPTIONS = {
   config: { type: "string" },
   "dry-run": { type: "boolean" },
   "no-ai": { type: "boolean" },
+  "allow-rules-fallback": { type: "boolean" },
   fresh: { type: "boolean" },
   json: { type: "boolean" },
   help: { type: "boolean", short: "h" },
@@ -99,6 +102,9 @@ Options:
   --config <path>    Config file (default: justshipped.config.yaml if present)
   --dry-run          Show what would be written, and write nothing
   --no-ai            Use rules only: no AI model is called
+  --allow-rules-fallback
+                     When a model call fails, write by rules what the model
+                     could not, instead of failing. Existing AI text is kept
   --fresh            Discard edits and overrides in an existing bundle
   --json             Print one JSON object on stdout
   -h, --help         Show this help
@@ -139,6 +145,7 @@ export async function generateCommand(
       videos: env.videos ?? VIDEOS,
       models: { plugins: env.models ?? MODELS, defaults: DEFAULT_MODELS },
       noAi: values["no-ai"] === true,
+      allowRulesFallback: values["allow-rules-fallback"] === true,
       now: env.now,
       generatorVersion: pkg.version,
       dryRun: values["dry-run"] === true,
@@ -233,6 +240,9 @@ function toJson(result: GenerateResult, rows: readonly Row[], shown: (file: stri
     files: result.files.map(shown),
     kept: result.kept.map(shown),
     removed: result.removed.map(shown),
+    warnings: result.warnings.map(printable),
+    rulesWritten: result.rulesWritten.map(shown),
+    keptExisting: result.keptExisting.map(shown),
     model:
       bundle.model === null
         ? null
@@ -313,6 +323,7 @@ function report(
     lines.push(...result.files.map((file) => `  ${shown(file)}`));
   }
   for (const file of result.kept) lines.push(`Kept a person's edits in ${shown(file)}`);
+  for (const line of fallbackLines(result, shown)) lines.push(line);
   for (const file of result.removed) {
     lines.push(
       result.written
@@ -336,11 +347,33 @@ function report(
   return `${lines.join("\n")}\n`;
 }
 
+/** What a run that fell back to rules did with each file, for the report. */
+export function fallbackLines(
+  result: Pick<GenerateResult, "rulesWritten" | "keptExisting" | "written">,
+  shown: (file: string) => string,
+): string[] {
+  return [
+    ...result.rulesWritten.map(
+      (file) =>
+        `${result.written ? "Written" : "A real run writes"} by rules (the model call failed): ${shown(file)}`,
+    ),
+    ...result.keptExisting.map(
+      (file) =>
+        `${result.written ? "Kept" : "A real run keeps"} the existing text of ${shown(file)} (the model call failed)`,
+    ),
+  ];
+}
+
 export function exitCodeOf(error: unknown): ExitCode {
   if (error instanceof ConfigError) return ExitCode.ConfigInvalid;
   if (error instanceof MissingCredentialsError) return ExitCode.MissingCredentials;
   if (error instanceof TargetError) return ExitCode.TargetError;
-  if (error instanceof ModelConfigError) return ExitCode.ModelError;
+  if (
+    error instanceof ModelConfigError ||
+    error instanceof ModelRunError ||
+    error instanceof ModelError
+  )
+    return ExitCode.ModelError;
   if (error instanceof ReleaseRangeError || error instanceof SourceError)
     return ExitCode.SourceError;
   return ExitCode.Unexpected;

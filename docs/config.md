@@ -167,6 +167,8 @@ Which AI provider sorts the changes and writes the text. See [Getting started](g
 | `model.diff_limits.per_run` | integer | `100000` | more than 0 |
 | `model.exclude_paths` | list of string | `[".env*","**/secrets/**"]` | |
 | `model.max_tokens` | integer | | more than 0 |
+| `model.timeout_ms` | integer | | more than 0 |
+| `model.allow_rules_fallback` | boolean | `false` | |
 <!-- generated:model:end -->
 
 - `provider`: with none set, the first of `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `GOOGLE_GENERATIVE_AI_API_KEY`, `OPENROUTER_API_KEY` that is set picks it. With no key either, the run uses rules only and says so once. A provider named here whose key is missing is an error (exit 5); pass `--no-ai` for a rules-only run. `claude-code` runs the Claude Code CLI installed on your computer, on your own subscription, with no key. `codex` does the same with the Codex CLI and your ChatGPT plan. `ollama` talks to `http://localhost:11434` and needs no key.
@@ -176,7 +178,35 @@ Which AI provider sorts the changes and writes the text. See [Getting started](g
 - `send_diffs` sends what each change actually did to the model, so a pull request with a thin title and no description is still described correctly. Off by default: only titles, bodies and paths are sent. When it is on, each commit, and each pull or merge request through the commits it covers, gets a compact diff read from the local repository: a count of changed lines per file, then the lines it removed and added under each hunk's line numbers (no surrounding context, and not the enclosing function's name git would add), files in path order. Git reads each commit's whole patch on your machine; only the files the change lists in its paths go into the diff sent to the model. The diff goes to the classify and group prompts only, inside their data blocks as untrusted text like the rest; the writing prompts never get it, they get the classification and grouping the model made from it. A change from a source with no commits behind it (a ticket, an `exec` source's change) has no diff. See [Security](security.md#what-is-sent-to-a-model) for what is never sent.
 - `diff_limits` caps what `send_diffs` sends, in bytes of diff text: `per_file` for one file of one change, `per_change` for all of a change's files, and `per_run` for every change together. A cut is made at a hunk boundary and marked in the text (`[cut: 3 more hunk(s) not sent]`); a change that does not fit at all is sent without a diff, with a warning. `release.json` records for each change whether its diff was sent, its size in bytes, and whether it was cut (`"diff": { "sent": true, "bytes": 812, "cut": false }`), never the diff.
 - Cost: a token is about 4 bytes of diff text, and each diff is sent twice (classify, then group). A small release of ten changes with short diffs adds a few thousand input tokens; at the default caps the most a run can add is about 50,000 input tokens (2 × 100,000 bytes), on the classify model. The per-stage token counts the run prints include it, and `max_tokens` still caps the run.
-- `max_tokens` is the token budget of one run, shared by every stage. It is checked before each model call, not inside one, so the call that crosses it still finishes and the run's total can end a little above it. Once it is reached, the remaining stages run by rules with a warning.
+- `max_tokens` is the token budget of one run, shared by every stage. It is checked before each model call, not inside one, so the call that crosses it still finishes and the run's total can end a little above it. Once it is reached, the remaining stages run by rules with a warning. Reaching the cap is your own setting, not a failure: the run still exits 0.
+- `timeout_ms` is how long one call to an agent CLI provider (`claude-code`, `codex`) may take before it counts as timed out. The default is 180000 (three minutes). The keyed providers and `ollama` do not read it.
+- `allow_rules_fallback`: see below.
+
+### When the model fails
+
+A model that is set up (`model.provider`, or a provider picked from a key that is set) and then fails is an error, not a quiet switch to rules:
+
+- The run stops with **exit 5** and prints why, for example `HTTP 401` with the provider's message, `"claude" timed out after 180 s`, or `Could not start "claude": ENOENT`. Keys, tokens and the values of the variables your `*_env` settings name are removed from that message first.
+- **Nothing is written.** A bundle that is already there is left exactly as it was: no file is rewritten and none is removed, `post.md` included. `--dry-run` fails the same way.
+- After the first timeout, or a CLI that could not be started, the model is not called again in that run, so a hung CLI costs one `timeout_ms`, not one per stage.
+- This covers the stages that decide or write public text: sorting, grouping, writing and rewriting (translations, the support memo and developer notes included). A failure in art direction, the claim check or docs updates alone changes no public text, so it stays a warning with its cause.
+
+To have the run go on and write by rules instead, pass `--allow-rules-fallback` to `generate`, `preview` or `ship`, or set it for every run:
+
+```yaml
+model:
+  provider: claude-code
+  timeout_ms: 60000            # one call may take a minute
+  allow_rules_fallback: true   # write by rules when the model fails
+```
+
+With the fallback on:
+
+- A file an earlier run wrote with the model **keeps that text**. Only a file that has no such text yet is written by rules, and the run names each one (`Written by rules (the model call failed): ...`, `Kept the existing text of ...`). Nothing is removed on such a run. The one exception: when a change the earlier bundle showed has since become a security, embargoed or excluded one, no earlier text is kept, the rules write every file, and files the release no longer has are removed as on any other run.
+- `release.json` lists the rules-written files under `model.rulesWritten`. While it is there, `justshipped check` and the preview comment show the `written-without-model` warning, and the preview comment says at its top that rules wrote the text and why. Run `generate` again once the model works to have them written by it.
+- `release.json`'s classification and items are the failed run's own, so on such a run they can differ from the kept text.
+
+With no model set up (`--no-ai`, or no key and no `model.provider`), rules-only output is the normal result and the run exits 0, as before.
 
 ## `release`
 

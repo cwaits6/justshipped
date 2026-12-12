@@ -319,6 +319,46 @@ describe("outputs per language", () => {
   });
 });
 
+describe("a translation that comes back blank", () => {
+  it("fails the run with exit 5 and writes nothing", async () => {
+    const cwd = await fixture();
+    const blank = fakeModel((req) => {
+      if (!req.prompt.startsWith("Output: translation into fr")) return respond(req);
+      const texts = block<{ key: string }[]>(req.prompt, "texts") ?? [];
+      return {
+        object: { texts: texts.map(({ key }) => ({ key, text: " " })), items: [], images: [] },
+      };
+    });
+    const result = await generate(cwd, blank);
+    expect(result).toMatchObject({ code: 5, stdout: "" });
+    expect(result.stderr).toContain("returned no fr changelog");
+    expect(existsSync(join(cwd, "releases"))).toBe(false);
+  }, 60_000);
+
+  it("fails the run when the changelog is a person's edit and every other text is blank", async () => {
+    const cwd = await fixture();
+    const first = await generate(cwd, fakeModel(respond));
+    expect(first).toMatchObject({ code: 0 });
+    const dir = join(cwd, "releases", (await readdir(join(cwd, "releases")))[0] as string);
+    const edit = "## Pebble\n\nMon propre texte.\n";
+    await writeFile(join(dir, "fr/changelog.md"), edit);
+    const before = (await readdir(join(dir, "fr"))).sort();
+    const blank = fakeModel((req) => {
+      if (!req.prompt.startsWith("Output: translation into fr")) return respond(req);
+      const texts = block<{ key: string }[]>(req.prompt, "texts") ?? [];
+      expect(texts.length).toBeGreaterThan(0);
+      return {
+        object: { texts: texts.map(({ key }) => ({ key, text: " " })), items: [], images: [] },
+      };
+    });
+    const result = await generate(cwd, blank);
+    expect(result).toMatchObject({ code: 5 });
+    expect(result.stderr).toContain("returned no fr text");
+    expect(await readFile(join(dir, "fr/changelog.md"), "utf8")).toBe(edit);
+    expect((await readdir(join(dir, "fr"))).sort()).toEqual(before);
+  }, 60_000);
+});
+
 describe("chat copy per language", () => {
   it("translates Slack and Discord copy in its own format and leaves no mention in it", async () => {
     const cwd = await fixture(

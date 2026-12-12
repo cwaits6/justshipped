@@ -121,7 +121,9 @@ describe("classifyWithAi", () => {
       });
     }
     expect(result.warnings).toHaveLength(1);
-    expect(result.warnings[0]).toContain("ModelError");
+    expect(result.warnings[0]).toMatch(
+      /^AI classification stopped: Model plugin "fake" failed during classify .+ 3 change\(s\) took the rules-only decision\.$/,
+    );
   });
 
   it("falls back to the rules-only decision when the reply fails the schema twice", async () => {
@@ -141,7 +143,9 @@ describe("classifyWithAi", () => {
     expect(calls).toBe(2);
     expect(result.changes.every((change) => change.classification.rule === "no_ai")).toBe(true);
     expect(result.warnings).toHaveLength(1);
-    expect(result.warnings[0]).toContain("ModelOutputError");
+    expect(result.warnings[0]).toContain(
+      "The model's classify reply did not match the required schema after one retry.",
+    );
   });
 
   it("keeps earlier AI decisions and falls back for the rest when the budget runs out", async () => {
@@ -164,7 +168,7 @@ describe("classifyWithAi", () => {
       });
     }
     expect(result.warnings).toEqual([
-      "AI classification stopped (BudgetExhaustedError); 30 change(s) took the rules-only decision.",
+      "AI classification stopped: Token budget exhausted before the classify call. 30 change(s) took the rules-only decision.",
     ]);
   });
 

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import type { Config, Item, Override, RenderJob } from "@justshipped/sdk";
-import type { ModelSession } from "../ai/call";
+import { type ModelSession, recordModelFailure } from "../ai/call";
+import { ModelError } from "../ai/errors";
 import { applyTextOverrides, localizedPath } from "../bundle";
 import { type ChatPlatform, finishChat } from "../outputs/chat";
 import { renderAtom, renderWhatsNewJson } from "../outputs/feed";
@@ -32,7 +33,7 @@ export interface WrittenLanguage {
 export interface LanguagesInput {
   config: Config;
   /**
-   * The write model's session while there is budget left. Left out for a rules-only run:
+   * The write model's session while it can be asked. Left out for a rules-only run:
    * nothing is translated.
    */
   session?: (() => ModelSession | undefined) | undefined;
@@ -108,7 +109,9 @@ export async function writeLanguages(input: LanguagesInput): Promise<LanguagesRe
     );
     const session = input.session?.();
     if (session === undefined) {
-      input.warn(`The ${language} files were not written: the token cap was reached first.`);
+      input.warn(
+        `The ${language} files were not written: the model could not be asked (the token cap was reached, or an earlier call failed).`,
+      );
       continue;
     }
     const lines = Object.hasOwn(config.rules.lines ?? {}, language)
@@ -157,8 +160,26 @@ export async function writeLanguages(input: LanguagesInput): Promise<LanguagesRe
       input.warn(`The ${language} files were not written: ${translated.failed}`);
       continue;
     }
-    if (!Object.hasOwn(translated.texts, CHANGELOG) && !edited.has(at(CHANGELOG))) {
-      input.warn(`The ${language} files were not written: the model sent no changelog for it.`);
+    // A reply that fits the schema but holds no usable text is a failed call like any other:
+    // no changelog, or, when a person's edit stands in for the changelog, none of the files
+    // that were asked for.
+    const asked = prose.filter((path) => !edited.has(at(path)));
+    const missing = edited.has(at(CHANGELOG))
+      ? asked.length > 0 && !asked.some((path) => Object.hasOwn(translated.texts, path))
+        ? "text"
+        : undefined
+      : Object.hasOwn(translated.texts, CHANGELOG)
+        ? undefined
+        : "changelog";
+    if (missing !== undefined) {
+      recordModelFailure(
+        session,
+        "write",
+        new ModelError(
+          `Model plugin "${session.plugin.id}" returned no ${language} ${missing} after the rewrites.`,
+        ),
+      );
+      input.warn(`The ${language} files were not written: the model sent no ${missing} for it.`);
       continue;
     }
 

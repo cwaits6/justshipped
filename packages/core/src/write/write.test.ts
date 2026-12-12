@@ -594,9 +594,11 @@ describe("writeRelease", () => {
     expect(fake.calls).toHaveLength(1);
     expect(result.items).toEqual(items);
     expect(result.warnings).toEqual([
-      'Model plugin "fake" failed during write (model ""). The text not yet written was made by rules only.',
+      'Model plugin "fake" failed during write (model ""): provider down: request id 123. The text not yet written was made by rules only.',
       "post.md was left out: the post has no rules-only version.",
     ]);
+    expect(result.itemsByRules).toBe(true);
+    expect(result.byRules).toEqual(["post.md", ...Object.keys(result.texts)]);
     expect(Object.keys(result.texts)).toEqual([
       "social/x.md",
       "social/bluesky.md",
@@ -619,9 +621,16 @@ describe("writeRelease", () => {
     expect(result.texts["social/x.md"]).toBe("We leverage your streak.");
     expect(result.texts["social/bluesky.md"]).toContain("Pebble 2.4.0 is out");
     expect(result.warnings).toEqual([
-      'Model plugin "fake" failed during rewrite (model ""). The text not yet written was made by rules only.',
+      'Model plugin "fake" failed during rewrite (model ""): provider down. The text not yet written was made by rules only.',
       'social/x.md was kept with problems the checker found: Remove the word "leverage".',
     ]);
+    // The items and the X post are the model's; only what came after the failure is the rules'.
+    expect(result.itemsByRules).toBe(false);
+    expect(result.byRules).not.toContain("social/x.md");
+    expect(result.byRules).not.toContain("post.md");
+    expect(result.byRules).toEqual(
+      Object.keys(result.texts).filter((path) => path !== "social/x.md" && path !== "post.md"),
+    );
   });
 
   it("adds credits to social posts only when turned on", async () => {

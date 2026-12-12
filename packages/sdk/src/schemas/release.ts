@@ -349,6 +349,11 @@ export const ReleaseBundle = z.object({
         input: z.number().int().nonnegative(),
         output: z.number().int().nonnegative(),
       }),
+      /**
+       * Bundle-relative files written by rules because a model call failed and the fallback
+       * was allowed. Absent when the model wrote everything it was asked for.
+       */
+      rulesWritten: z.array(z.string()).optional(),
     })
     .nullable(),
   changes: z.array(Change),

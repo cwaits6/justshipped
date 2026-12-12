@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createGitRunner, type GitRunner } from "@justshipped/core";
-import { isolatedGitEnv } from "@justshipped/core/testing";
+import { fakeModel, isolatedGitEnv } from "@justshipped/core/testing";
 import { afterEach, describe, expect, it } from "vitest";
 import { type RunEnv, run } from "./run";
 
@@ -708,5 +708,47 @@ describe("publish", () => {
     const unknown = await w.cli(["publish", "--to", "pebble-nowhere"]);
     expect(unknown.code).toBe(2);
     expect(unknown.stderr).toContain("pebble-nowhere");
+  });
+});
+
+describe("preview when the model fails", () => {
+  const KEY = "pebble-model-key-0001";
+  /** The same run with a model set up whose every call is refused. */
+  function failing(w: World, args: string[] = []) {
+    const model = fakeModel(() => {
+      throw new Error(`HTTP 401: the key ${KEY} is not valid`);
+    });
+    return run(["preview", "--event", w.previewEvent, "--event-name", "pull_request", ...args], {
+      ...w.env,
+      getEnv: (name) => (name === "ANTHROPIC_API_KEY" ? KEY : w.env.getEnv?.(name)),
+      models: [{ ...model, id: "ai-sdk" }],
+    });
+  }
+
+  it("exits 5 with the cause, and pushes no branch and posts no comment", async () => {
+    const w = await world();
+    const result = await failing(w);
+    expect(result).toMatchObject({ code: 5, stdout: "" });
+    expect(result.stderr).toContain("HTTP 401: the key [redacted] is not valid");
+    expect(result.stderr).not.toContain(KEY);
+    expect(w.github.ours()).toEqual([]);
+    await expect(w.remote(["rev-parse", "--verify", `refs/heads/${BRANCH}`])).rejects.toThrow();
+  });
+
+  it("with --allow-rules-fallback, says at the top of the comment that rules wrote the text", async () => {
+    const w = await world();
+    const result = await failing(w, ["--allow-rules-fallback", "--json"]);
+    expect(result.code).toBe(0);
+    const json = JSON.parse(result.stdout) as { warnings: string[]; rulesWritten: string[] };
+    expect(json.rulesWritten).toContain("changelog.md");
+    expect(json.warnings.some((warning) => warning.includes("HTTP 401"))).toBe(true);
+    const body = w.github.ours()[0]?.body ?? "";
+    expect(body.split("\n")[2]).toMatch(
+      /^> \*\*Written by rules only: the model call failed\*\* \(HTTP 401: /,
+    );
+    expect(body).toContain("`written-without-model`");
+    expect(body).not.toContain("Nothing is missing from this launch.");
+    expect(body).not.toContain(KEY);
+    expect(result.stdout + result.stderr).not.toContain(KEY);
   });
 });

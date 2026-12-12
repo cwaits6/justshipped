@@ -32,6 +32,6 @@ If the `justshipped` MCP server is connected (tools such as `status`, `generate`
 
 - **"cannot tell the version"**: `HEAD` has commits after the last tag. Use `--to <tag>` or a range.
 - **No tags at all**: ask the person for the range; the docs explain untagged releases.
-- **Exit 5**: the config names a model provider whose key is not set. Set the variable it names, or use `--no-ai`.
+- **Exit 5**: the config names a model provider whose key is not set, or the model's call failed (the cause is printed; nothing was written). Set the variable it names or fix what the cause says, or use `--no-ai`. `--allow-rules-fallback` writes by rules what the model could not and keeps text an earlier run wrote with it, unless a change that text showed is now a security, embargoed or excluded one: then none of it is kept.
 - **An edit was lost**: the bundle was made again with `--fresh`, which discards edits.
 - **No images**: no renderer, or `outputs.images.enabled` is off. `doctor` says which.

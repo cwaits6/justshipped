@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
+import { redactSecrets } from "../bundle/secrets";
 import type { Stage } from "./budget";
 
 /** The token budget was already at or over its cap, so no model call was made. */
@@ -28,9 +29,94 @@ export class ModelOutputError extends Error {
   }
 }
 
-/** A model plugin failed. The message names only stage, plugin and model; see `cause`. */
+/** Why a provider cannot answer at all, as a model plugin's `ModelUnavailableError` names it. */
+export type Unavailable = "timeout" | "not-started";
+
+export interface ModelErrorOptions {
+  cause?: unknown;
+  /** The plugin's own message, redacted: safe to print. */
+  detail?: string | undefined;
+  unavailable?: Unavailable | undefined;
+}
+
+/**
+ * A model plugin failed. The message names the stage, plugin and model, then the plugin's
+ * message with anything shaped like a secret removed; the unredacted error is `cause`.
+ */
 export class ModelError extends Error {
   override readonly name = "ModelError";
+  /** The redacted cause alone, for a sentence of the caller's own. */
+  readonly detail: string | undefined;
+  /** Set when asking again in this run would fail the same way. */
+  readonly unavailable: Unavailable | undefined;
+
+  constructor(message: string, options: ModelErrorOptions = {}) {
+    super(message, options.cause === undefined ? undefined : { cause: options.cause });
+    this.detail = options.detail;
+    this.unavailable = options.unavailable;
+  }
+}
+
+/**
+ * A selected model failed in a stage that writes public text, and writing by rules instead
+ * was not allowed. Thrown before anything is written, so the bundle is as it was. The CLI maps
+ * it to `ExitCode.ModelError`.
+ */
+export class ModelRunError extends Error {
+  override readonly name = "ModelRunError";
+  /** The first failure's redacted cause. */
+  readonly detail: string;
+
+  constructor(detail: string) {
+    super(
+      `The model call failed, so nothing was written: ${detail} The bundle is as it was. Fix the model and run again, or pass --allow-rules-fallback (or set model.allow_rules_fallback) to write by rules what the model could not.`,
+    );
+    this.detail = detail;
+  }
+}
+
+const CAUSE_MAX = 300;
+const NAMED_SECRET =
+  /\b([A-Za-z0-9_-]*(?:key|token|secret|password|passwd|authorization))(["']?\s*[=:]\s*)("[^"]*"|'[^']*'|[^\s,;&)}\]]+)/gi;
+
+/**
+ * A plugin error's message made safe to print: each given secret value, every run shaped like
+ * a credential, bearer tokens, `key=value` style pairs and URL passwords are removed; control
+ * and bidirectional characters become spaces; and the result is one line, cut short. It ends
+ * with a full stop so it can close a sentence.
+ */
+export function redactCause(message: string, secretValues: readonly string[] = []): string {
+  // Every value, however short: a wrong guess only hides a word. One pass, longest first, so
+  // a short value never matches inside a longer one or inside the replacement. Plain string
+  // matching: a pattern is never built from a secret.
+  const values = [...new Set(secretValues)]
+    .filter((value) => value !== "")
+    .sort((a, b) => b.length - a.length);
+  let given = "";
+  for (let at = 0; at < message.length; ) {
+    const hit = values.find((value) => message.startsWith(value, at));
+    given += hit === undefined ? message[at] : "[redacted]";
+    at += hit === undefined ? 1 : hit.length;
+  }
+  let text = redactSecrets(given)
+    // Stricter than what a bundle file is refused for: a wrong guess here only hides a word.
+    .replace(
+      /(?<![A-Za-z0-9])(?:sk|ghp|gho|ghu|ghs|ghr|glpat|xox[abp])[-_][A-Za-z0-9_-]{4,}/g,
+      "[redacted]",
+    )
+    .replace(
+      /(?<![A-Za-z0-9_-])(?=[A-Za-z0-9_-]*[0-9])(?=[A-Za-z0-9_-]*[A-Za-z])[A-Za-z0-9_-]{32,}/g,
+      "[redacted]",
+    )
+    .replace(/\b(Bearer|Basic)\s+[^\s"',;]+/gi, "$1 [redacted]")
+    .replace(/(:\/\/)[^\s/@]+@/g, "$1[redacted]@")
+    .replace(NAMED_SECRET, (_match, name: string, sep: string) => `${name}${sep}[redacted]`)
+    .replace(/[\p{Cc}\u202A-\u202E\u2066-\u2069]/gu, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  if (text === "") text = "no reason was given";
+  if (text.length > CAUSE_MAX) text = `${text.slice(0, CAUSE_MAX - 1).trimEnd()}…`;
+  return /[.!?…]$/.test(text) ? text : `${text}.`;
 }
 
 /**

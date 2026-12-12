@@ -253,9 +253,10 @@ describe("directArt", () => {
     // The fake model refuses a canned object that fails the schema: that is a model failure.
     const result = await directArt(brief, { session: live, model: "m" });
     expect(plugin.calls).toHaveLength(1);
-    expect(result.warnings).toEqual([
-      "AI art direction failed (ModelError); the image designs come from the templates' layouts.",
-    ]);
+    expect(result.warnings).toHaveLength(1);
+    expect(result.warnings[0]).toMatch(
+      /^AI art direction failed: Model plugin "fake" failed during art \(model "m"\): .+ The image designs come from the templates' layouts\.$/,
+    );
     expect(result.directions.get("image-1")).toEqual(ruleDirections(brief));
   });
 
@@ -268,7 +269,9 @@ describe("directArt", () => {
     const result = await directArt(brief, { session: live, model: "m" });
     expect(plugin.calls).toHaveLength(0);
     expect(result.directions.get("image-1")).toEqual(ruleDirections(brief));
-    expect(result.warnings[0]).toMatch(/^AI art direction failed \(BudgetExhaustedError\)/);
+    expect(result.warnings[0]).toMatch(
+      /^AI art direction failed: Token budget exhausted before the art call\./,
+    );
   });
 });
 

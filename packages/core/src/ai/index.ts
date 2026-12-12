@@ -10,7 +10,15 @@ export {
   ruleDirections,
 } from "./art";
 export { type Stage, TokenBudget } from "./budget";
-export { callModel, type ModelCall, type ModelCallResult, type ModelSession } from "./call";
+export {
+  callModel,
+  type ModelCall,
+  type ModelCallResult,
+  type ModelFailure,
+  type ModelHealth,
+  type ModelSession,
+  recordModelFailure,
+} from "./call";
 export {
   type ClaimsCheckInput,
   type ClaimsCheckResult,
@@ -24,7 +32,14 @@ export {
   genericLineFor,
 } from "./classify";
 export { estimateCost, formatCost, PRICES, type Price } from "./cost";
-export { BudgetExhaustedError, ModelConfigError, ModelError, ModelOutputError } from "./errors";
+export {
+  BudgetExhaustedError,
+  ModelConfigError,
+  ModelError,
+  ModelOutputError,
+  ModelRunError,
+  redactCause,
+} from "./errors";
 export { type AiGrouped, groupWithAi } from "./group";
 export { dataBlock, UNTRUSTED_NOTICE } from "./prompt";
 export {

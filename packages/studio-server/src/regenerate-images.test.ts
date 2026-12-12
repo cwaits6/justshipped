@@ -39,6 +39,8 @@ const CONFIG = [
   "  site: https://pebble.example.com",
   "model:",
   "  provider: ollama",
+  // The fake answers only art direction and plain text: the rest is written by rules.
+  "  allow_rules_fallback: true",
   "outputs:",
   "  social: { channels: [x, bluesky] }",
   "  email: true",

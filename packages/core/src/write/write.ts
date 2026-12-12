@@ -2,7 +2,7 @@
 import type { Change, Config, Item } from "@justshipped/sdk";
 import { z } from "zod";
 import type { Stage } from "../ai/budget";
-import { callModel, type ModelSession } from "../ai/call";
+import { callModel, type ModelSession, recordModelFailure } from "../ai/call";
 import { BudgetExhaustedError, ModelError, ModelOutputError } from "../ai/errors";
 import { CHAT_PATHS, CHAT_PLATFORMS, finishChat, renderChatFallback } from "../outputs/chat";
 import { collectCredits, renderCredits } from "../outputs/credits";
@@ -96,6 +96,13 @@ export interface WriteResult {
   /** Bundle path -> content. */
   texts: Record<string, string>;
   warnings: string[];
+  /**
+   * The paths whose text the model was to write and, because a model call failed, did not:
+   * each came from its rules-only renderer, or was left out (`post.md`). Not the token cap.
+   */
+  byRules: string[];
+  /** The model call for the item titles and summaries failed, so they are the rules' own. */
+  itemsByRules: boolean;
 }
 
 function isModelFailure(error: unknown): error is Error {
@@ -158,9 +165,14 @@ export async function writeRelease(input: WriteInput): Promise<WriteResult> {
   });
 
   let rulesOnly = session === undefined;
+  // Set by a failed call, not by the token cap: reaching the cap is the user's own setting.
+  let modelFailed = false;
+  const byRules: string[] = [];
+  let itemsByRules = false;
   const fail = (error: Error) => {
     if (rulesOnly) return;
     rulesOnly = true;
+    modelFailed = !(error instanceof BudgetExhaustedError);
     warnings.push(`${error.message} The text not yet written was made by rules only.`);
   };
 
@@ -243,6 +255,7 @@ export async function writeRelease(input: WriteInput): Promise<WriteResult> {
     } catch (error) {
       if (!isModelFailure(error)) throw error;
       fail(error);
+      itemsByRules = modelFailed;
     }
   }
 
@@ -269,7 +282,11 @@ export async function writeRelease(input: WriteInput): Promise<WriteResult> {
     const reply = await callModel(session, { stage, model, system, prompt });
     const text = reply.text?.trim() ?? "";
     if (text === "") {
-      throw new ModelError(`Model plugin "${session.plugin.id}" returned no text during ${stage}.`);
+      throw recordModelFailure(
+        session,
+        stage,
+        new ModelError(`Model plugin "${session.plugin.id}" returned no text during ${stage}.`),
+      );
     }
     return text;
   };
@@ -287,7 +304,11 @@ export async function writeRelease(input: WriteInput): Promise<WriteResult> {
     finish: (text: string) => string = (text) => text,
     extraBanned: readonly string[] = [],
   ): Promise<string | null> => {
-    if (rulesOnly || nothingToSay) return null;
+    if (nothingToSay) return null;
+    if (rulesOnly) {
+      if (modelFailed) byRules.push(path);
+      return null;
+    }
     const rules = rulesFor(limit, extraBanned);
     const prompt = outputPrompt(output, {
       voice: { ...voice, bannedWords: rules.bannedWords },
@@ -306,6 +327,7 @@ export async function writeRelease(input: WriteInput): Promise<WriteResult> {
     } catch (error) {
       if (!isModelFailure(error)) throw error;
       fail(error);
+      if (modelFailed) byRules.push(path);
       return null;
     }
     let violations = checkText(text, rules);
@@ -439,5 +461,5 @@ export async function writeRelease(input: WriteInput): Promise<WriteResult> {
     }
   }
 
-  return { items, shownItems, texts, warnings };
+  return { items, shownItems, texts, warnings, byRules, itemsByRules };
 }

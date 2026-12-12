@@ -82,8 +82,28 @@ export interface ModelRequest<T> {
   schema?: z.ZodType<T>;
 }
 
+/**
+ * Thrown by a model plugin when the provider cannot answer at all: a call that ran out of
+ * time (`timeout`), or a local CLI that could not be started (`not-started`). The core stops
+ * calling the model for the rest of the run after one. The message is shown to the user, so it
+ * must hold no secret and no collected text.
+ */
+export class ModelUnavailableError extends Error {
+  override readonly name = "ModelUnavailableError";
+  readonly reason: "timeout" | "not-started";
+
+  constructor(reason: "timeout" | "not-started", message: string) {
+    super(message);
+    this.reason = reason;
+  }
+}
+
 export interface ModelPlugin<S extends z.ZodType = z.ZodType> extends PluginBase<S> {
   kind: "model";
+  /**
+   * One model call. A failure is thrown: any error, or `ModelUnavailableError` when asking
+   * again in the same run would only wait and fail again.
+   */
   complete<T>(
     ctx: Ctx,
     req: ModelRequest<T>,

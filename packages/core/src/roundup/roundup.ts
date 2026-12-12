@@ -29,6 +29,7 @@ import {
   visualOutputs,
 } from "../generate/visuals";
 import { retryingFetch } from "../http/retry";
+import { secretEnvNames } from "../readiness/readiness";
 import { readVoiceProfile, voiceProfilePath } from "../voice/profile";
 import {
   existingRoundup,
@@ -162,7 +163,13 @@ export async function roundup(options: RoundupOptions): Promise<RoundupResult> {
   let session: ModelSession | undefined =
     model === undefined
       ? undefined
-      : { plugin: model.plugin, settings: model.settings, ctx, budget };
+      : {
+          plugin: model.plugin,
+          settings: model.settings,
+          ctx,
+          budget,
+          secretEnv: secretEnvNames(config),
+        };
   const liveSession = (): ModelSession | undefined => {
     if (session !== undefined && budget.exhausted()) {
       options.warn(

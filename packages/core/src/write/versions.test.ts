@@ -141,7 +141,7 @@ describe("writeVersions", () => {
   it("writes nothing and calls nothing when no version is turned on", async () => {
     const model = fakeModel(() => ({ text: "x" }));
     const result = await writeVersions(input({}, { session: sessionOf(model) }));
-    expect(result).toEqual({ texts: {}, warnings: [] });
+    expect(result).toEqual({ texts: {}, warnings: [], byRules: [] });
     expect(model.calls).toEqual([]);
   });
 
@@ -267,6 +267,20 @@ describe("writeVersions", () => {
     // The first failure stops further calls for this run.
     expect(broken.calls).toHaveLength(1);
     expect(failed.warnings).toHaveLength(1);
+  });
+
+  it("records the notes the rules write after a failed rewrite of the memo", async () => {
+    let calls = 0;
+    const model = fakeModel(() => {
+      calls += 1;
+      if (calls > 1) throw new Error("provider down");
+      return { text: "Points moved to `src/levels.ts` in #12." };
+    });
+    const result = await writeVersions(input(both, { session: sessionOf(model) }));
+    // The memo keeps the model's text; the notes after it are the rules' own.
+    expect(result.texts[SUPPORT_MEMO]).toBe("Points moved to `src/levels.ts` in #12.");
+    expect(result.texts[DEVELOPER_NOTES]).toContain("## Breaking changes");
+    expect(result.byRules).toEqual([DEVELOPER_NOTES]);
   });
 
   it("names a change's reference only from the id shapes it knows", () => {

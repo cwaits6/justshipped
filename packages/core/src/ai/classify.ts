@@ -202,9 +202,8 @@ export async function classifyWithAi(
       verdicts = reply.object?.classifications ?? [];
     } catch (error) {
       if (!isModelFailure(error)) throw error;
-      // The error's name only: its message and cause can carry provider details.
       warnings.push(
-        `AI classification stopped (${error.name}); ${open.length - start} change(s) took the rules-only decision.`,
+        `AI classification stopped: ${error.message} ${open.length - start} change(s) took the rules-only decision.`,
       );
       break;
     }

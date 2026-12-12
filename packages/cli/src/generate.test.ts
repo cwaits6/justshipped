@@ -30,6 +30,7 @@ import {
   defineVideoPlugin,
   type ImagePlugin,
   type ModelRequest,
+  ModelUnavailableError,
   type RenderJob,
   type VideoRequest,
 } from "@justshipped/sdk";
@@ -1325,5 +1326,252 @@ describe("generate with clips", () => {
       first.requests.map((req) => req.frames.length),
     );
     expect(existsSync(join(bundle, "video", "release-vertical.mp4"))).toBe(true);
+  });
+});
+
+describe("generate when the model fails", () => {
+  const KEY = "pebble-placeholder-key-000";
+  const CAUSE = `HTTP 401: the key ${KEY} is not valid`;
+  const version = "1.1.0";
+  const made: FixtureRepo[] = [];
+
+  /** A repository of its own per test, with the model set up in its config. */
+  async function repo(config = AI_CONFIG): Promise<string> {
+    const built = await buildFixtureRepo("squash-merge");
+    made.push(built);
+    await writeFile(join(built.dir, "justshipped.config.yaml"), config);
+    return built.dir;
+  }
+  afterAll(async () => {
+    for (const built of made) await built.cleanup();
+  });
+
+  function failing(error: () => Error = () => new Error(CAUSE)) {
+    const model = fakeModel(() => {
+      throw error();
+    });
+    const env: RunEnv = {
+      renderer: fakeRenderer,
+      getEnv: (name) => (name === KEY_ENV.anthropic ? KEY : undefined),
+      models: [{ ...model, id: "ai-sdk" }],
+    };
+    return { model, env };
+  }
+
+  /** Every file of the bundle but `release.json`, by path. */
+  async function filesOf(cwd: string): Promise<Record<string, string>> {
+    const folder = join(cwd, "releases", version);
+    const files: Record<string, string> = {};
+    for (const entry of await readdir(folder, { recursive: true, withFileTypes: true })) {
+      if (!entry.isFile() || entry.name === "release.json") continue;
+      const path = join(entry.parentPath, entry.name);
+      files[path.slice(folder.length + 1)] = (await readFile(path)).toString("base64");
+    }
+    return files;
+  }
+  const shown = (file: string) => join("releases", version, file);
+
+  it("exits 5, prints the redacted cause and writes nothing", async () => {
+    const cwd = await repo();
+    const result = await generate(cwd, [], failing().env);
+    expect(result).toMatchObject({ code: 5, stdout: "" });
+    expect(result.stderr).toContain("HTTP 401: the key [redacted] is not valid");
+    expect(result.stderr).toContain("--allow-rules-fallback");
+    expect(result.stderr).not.toContain(KEY);
+    expect(result.stderr).not.toContain("(ModelError)");
+    expect(existsSync(join(cwd, "releases"))).toBe(false);
+  });
+
+  it("leaves a good bundle exactly as it was on a failed re-run, a dry run included", async () => {
+    const cwd = await repo();
+    expect((await generate(cwd, [], withModel())).code).toBe(0);
+    const before = await filesOf(cwd);
+    const json = await bundleFile(cwd, version, "release.json");
+    expect(Object.keys(before)).toContain("post.md");
+
+    const again = await generate(cwd, [], failing().env);
+    expect(again).toMatchObject({ code: 5, stdout: "" });
+    expect(again.stderr).toContain("The bundle is as it was.");
+    expect(await filesOf(cwd)).toEqual(before);
+    expect(await bundleFile(cwd, version, "release.json")).toBe(json);
+
+    const dry = await generate(cwd, ["--dry-run"], failing().env);
+    expect(dry).toMatchObject({ code: 5, stdout: "" });
+    expect(dry.stderr).not.toContain("removes");
+    expect(await filesOf(cwd)).toEqual(before);
+  });
+
+  it("with --allow-rules-fallback, writes by rules, names the files and records them", async () => {
+    const cwd = await repo();
+    const { env } = failing();
+    const result = await generate(cwd, ["--allow-rules-fallback"], env);
+    expect(result.code).toBe(0);
+    expect(result.stdout).toContain(
+      `Written by rules (the model call failed): ${shown("changelog.md")}`,
+    );
+    expect(result.stdout).toContain(
+      `Written by rules (the model call failed): ${shown("social/x.md")}`,
+    );
+    expect(result.stderr).toContain("HTTP 401: the key [redacted] is not valid");
+    expect(result.stderr).not.toContain(KEY);
+    const bundle = JSON.parse(await bundleFile(cwd, version, "release.json"));
+    expect(bundle.model.rulesWritten).toEqual(
+      expect.arrayContaining(["changelog.md", "social/x.md", "store/play.txt", "email.md"]),
+    );
+    expect(await bundleFile(cwd, version, "release.json")).not.toContain(KEY);
+
+    const again = JSON.parse(
+      (await generate(cwd, ["--allow-rules-fallback", "--json"], failing().env)).stdout,
+    ) as { warnings: string[]; rulesWritten: string[]; keptExisting: string[] };
+    expect(again.warnings.some((warning) => warning.includes("HTTP 401"))).toBe(true);
+    expect(again.warnings.join("\n")).not.toContain(KEY);
+    expect(again.rulesWritten).toContain(shown("changelog.md"));
+    expect(again.keptExisting).toEqual([]);
+
+    // The check no longer says nothing is missing.
+    const check = await run(["check", "--json"], { cwd, now: () => NOW, getEnv: () => undefined });
+    const findings = (JSON.parse(check.stdout) as { findings: { id: string }[] }).findings;
+    expect(findings.map((finding) => finding.id)).toContain("written-without-model");
+    const text = await run(["check"], { cwd, now: () => NOW, getEnv: () => undefined });
+    expect(text.stdout).not.toContain("nothing missing");
+  });
+
+  it("with model.allow_rules_fallback, does the same without the flag", async () => {
+    const cwd = await repo(AI_CONFIG.replace("model:", "model:\n  allow_rules_fallback: true"));
+    const result = await generate(cwd, [], failing().env);
+    expect(result.code).toBe(0);
+    expect(result.stdout).toContain("Written by rules (the model call failed)");
+  });
+
+  it("with the fallback over a good bundle, keeps every AI-written file and removes none", async () => {
+    const cwd = await repo();
+    expect((await generate(cwd, [], withModel())).code).toBe(0);
+    const before = await filesOf(cwd);
+
+    const again = await generate(cwd, ["--allow-rules-fallback"], failing().env);
+    expect(again.code).toBe(0);
+    expect(await filesOf(cwd)).toEqual(before);
+    expect(again.stdout).toContain(`Kept the existing text of ${shown("post.md")}`);
+    expect(again.stdout).toContain(`Kept the existing text of ${shown("changelog.md")}`);
+    expect(again.stdout).not.toContain("Written by rules");
+    expect(again.stdout).not.toContain("Removed");
+    const bundle = JSON.parse(await bundleFile(cwd, version, "release.json"));
+    expect(bundle.outputs.post.path).toBe("post.md");
+    expect(bundle.outputs.post.images).toEqual(
+      expect.arrayContaining([expect.stringMatching(/^images\//)]),
+    );
+    expect(bundle.model.rulesWritten).toBeUndefined();
+  });
+
+  it("with the fallback over a good bundle, writes by rules only a piece that has no text yet", async () => {
+    const cwd = await repo();
+    expect((await generate(cwd, [], withModel())).code).toBe(0);
+    const before = await filesOf(cwd);
+    await writeFile(
+      join(cwd, "justshipped.config.yaml"),
+      AI_CONFIG.replace("outputs:", "outputs:\n  chat: { slack: true }"),
+    );
+
+    const again = await generate(cwd, ["--allow-rules-fallback", "--json"], failing().env);
+    expect(again.code).toBe(0);
+    const json = JSON.parse(again.stdout) as { rulesWritten: string[]; keptExisting: string[] };
+    expect(json.rulesWritten).toEqual([shown("chat/slack.md")]);
+    expect(json.keptExisting).toContain(shown("post.md"));
+    const after = await filesOf(cwd);
+    expect(Object.keys(after).sort()).toEqual([...Object.keys(before), "chat/slack.md"].sort());
+    for (const [file, bytes] of Object.entries(before)) expect(after[file]).toBe(bytes);
+    const bundle = JSON.parse(await bundleFile(cwd, version, "release.json"));
+    expect(bundle.model.rulesWritten).toEqual(["chat/slack.md"]);
+  });
+
+  it("with the fallback, keeps no earlier text once a change it showed is a security one", async () => {
+    const cwd = await repo();
+    expect((await generate(cwd, [], withModel())).code).toBe(0);
+    const before = await filesOf(cwd);
+    await writeFile(
+      join(cwd, "justshipped.config.yaml"),
+      `${AI_CONFIG}rules:\n  security: { paths: ["src/**"] }\n`,
+    );
+
+    const again = await generate(cwd, ["--allow-rules-fallback", "--json"], failing().env);
+    expect(again.code).toBe(0);
+    const json = JSON.parse(again.stdout) as {
+      warnings: string[];
+      rulesWritten: string[];
+      keptExisting: string[];
+    };
+    expect(json.keptExisting).toEqual([]);
+    expect(json.rulesWritten).toContain(shown("social/x.md"));
+    expect(json.warnings.join("\n")).toContain("so no earlier text was kept");
+    const after = await filesOf(cwd);
+    expect(after["changelog.md"]).not.toBe(before["changelog.md"]);
+    const changelog = await bundleFile(cwd, version, "changelog.md");
+    expect(await bundleFile(cwd, version, "social/x.md")).not.toMatch(/reminder/i);
+    expect(changelog).toContain("Security improvements.");
+    expect(changelog).not.toMatch(/reminder/i);
+    // What the earlier run wrote for the withdrawn items goes, as on any other run.
+    expect(Object.keys(after)).not.toContain("post.md");
+  });
+
+  it("with the fallback, a rules-written file left as it was stays recorded as the rules'", async () => {
+    const cwd = await repo();
+    expect((await generate(cwd, ["--allow-rules-fallback"], failing().env)).code).toBe(0);
+    const first = JSON.parse(await bundleFile(cwd, version, "release.json"));
+    expect(first.model.rulesWritten).toContain("email.md");
+
+    await writeFile(
+      join(cwd, "justshipped.config.yaml"),
+      AI_CONFIG.replace("  email: true\n", "  email: false\n"),
+    );
+    expect((await generate(cwd, ["--allow-rules-fallback"], failing().env)).code).toBe(0);
+    expect(existsSync(join(cwd, "releases", version, "email.md"))).toBe(true);
+    const second = JSON.parse(await bundleFile(cwd, version, "release.json"));
+    expect(second.model.rulesWritten).toContain("email.md");
+
+    await writeFile(join(cwd, "justshipped.config.yaml"), AI_CONFIG);
+    const third = JSON.parse(
+      (await generate(cwd, ["--allow-rules-fallback", "--json"], failing().env)).stdout,
+    ) as { rulesWritten: string[]; keptExisting: string[] };
+    expect(third.rulesWritten).toContain(shown("email.md"));
+    expect(third.keptExisting).not.toContain(shown("email.md"));
+  });
+
+  it("with the fallback, a memo whose rewrite timed out keeps the model's text", async () => {
+    const cwd = await repo(
+      `${AI_CONFIG.replace("outputs:", "outputs:\n  versions: { support: { enabled: true }, developer: { enabled: true } }")}voice:\n  banned_words: [memo]\n`,
+    );
+    let memoCalls = 0;
+    const model = fakeModel((req) => {
+      // The memo's first text uses the banned word; its rewrite is the call that hangs.
+      if (req.prompt.startsWith("Output: support memo") && ++memoCalls > 1) {
+        throw new ModelUnavailableError("timeout", '"claude" timed out after 180 s');
+      }
+      return respond(req);
+    });
+    const result = await generate(cwd, ["--allow-rules-fallback", "--json"], {
+      ...withModel(),
+      models: [{ ...model, id: "ai-sdk" }],
+    });
+    expect(result.code).toBe(0);
+    const json = JSON.parse(result.stdout) as { rulesWritten: string[] };
+    expect(json.rulesWritten).toEqual([shown("developer.md")]);
+    expect(await bundleFile(cwd, version, "internal/support.md")).toContain("support memo, Pebble");
+  });
+
+  it("stops calling the model after the first timeout", async () => {
+    const timeout = () => new ModelUnavailableError("timeout", '"claude" timed out after 180 s');
+    const cwd = await repo();
+    const strict = failing(timeout);
+    const result = await generate(cwd, [], strict.env);
+    expect(result).toMatchObject({ code: 5, stdout: "" });
+    expect(result.stderr).toContain('"claude" timed out after 180 s');
+    expect(strict.model.calls).toHaveLength(1);
+
+    const allowed = failing(timeout);
+    const fallback = await generate(cwd, ["--allow-rules-fallback"], allowed.env);
+    expect(fallback.code).toBe(0);
+    expect(allowed.model.calls).toHaveLength(1);
+    expect(fallback.stderr.match(/The model was not called again after/g)).toHaveLength(1);
+    expect(fallback.stderr).toContain("timed out after 180 s");
   });
 });

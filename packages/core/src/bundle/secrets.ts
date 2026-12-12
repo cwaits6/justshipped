@@ -25,7 +25,14 @@ const SECRET_SHAPES: readonly { pattern: string; regex: RegExp }[] = [
   { pattern: "github_pat_", regex: /github_pat_[A-Za-z0-9_]{20,}/ },
   { pattern: "xox[abp]-", regex: /xox[abp]-[A-Za-z0-9-]{10,}/ },
   { pattern: "glpat-", regex: /glpat-[A-Za-z0-9_-]{20,}/ },
-  { pattern: "PEM private key", regex: /-----BEGIN (?:[A-Z0-9]+ )*PRIVATE KEY-----/ },
+  // The whole block through its END line, so redacting removes the key and not only its
+  // header; a block cut short still matches by its header and the base64 lines after it, a short
+  // last line included.
+  {
+    pattern: "PEM private key",
+    regex:
+      /-----BEGIN (?:[A-Z0-9]+ )*PRIVATE KEY-----(?:[\s\S]*?-----END (?:[A-Z0-9]+ )*PRIVATE KEY-----|(?:(?:\s|\\[nr])*[A-Za-z0-9+/=]{16,})*(?:(?:\s|\\[nr])*(?:\n|\\[nr])[ \t]*[A-Za-z0-9+/]{1,15}={0,2}(?![A-Za-z0-9+/=]))?)/,
+  },
 ];
 
 /**
@@ -47,4 +54,13 @@ export function looksLikeSecret(text: string): boolean {
 
 function findShape(text: string): string | undefined {
   return SECRET_SHAPES.find(({ regex }) => regex.test(text))?.pattern;
+}
+
+/** `text` with every run shaped like a credential replaced, for a message a person will read. */
+export function redactSecrets(text: string): string {
+  let out = text;
+  for (const { regex } of SECRET_SHAPES) {
+    out = out.replace(new RegExp(regex.source, `${regex.flags.replace("g", "")}g`), "[redacted]");
+  }
+  return out;
 }

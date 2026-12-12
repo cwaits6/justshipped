@@ -36,6 +36,14 @@ export const KEY_ENV = {
   openrouter: "OPENROUTER_API_KEY",
 } as const;
 
+/** Variables that hold a secret without any setting of the config naming them. */
+export const KNOWN_SECRET_ENV = [
+  "ANTHROPIC_AUTH_TOKEN",
+  "GITHUB_TOKEN",
+  "GITLAB_TOKEN",
+  "GITEA_TOKEN",
+] as const;
+
 type KeyedProvider = keyof typeof KEY_ENV;
 
 const AI_SDK = "ai-sdk";
@@ -66,7 +74,9 @@ export function selectModel({
   const { model } = config;
 
   if (isAgentCli(model.provider)) {
-    return build(model.provider, model.provider, {}, config, plugins, defaults);
+    // The agent CLI plugins take no key or address; only how long one call may take.
+    const settings = model.timeout_ms === undefined ? {} : { timeout_ms: model.timeout_ms };
+    return build(model.provider, model.provider, settings, config, plugins, defaults);
   }
 
   let provider = model.provider;

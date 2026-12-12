@@ -9,6 +9,7 @@ import {
   ModelConfigError,
   ModelError,
   ModelOutputError,
+  ModelRunError,
   ReleaseRangeError,
   RoundupError,
   SourceError,
@@ -255,6 +256,7 @@ export function createStudioApp(options: StudioOptions): Hono {
     if (
       error instanceof ModelConfigError ||
       error instanceof ModelError ||
+      error instanceof ModelRunError ||
       error instanceof ModelOutputError ||
       error instanceof BudgetExhaustedError ||
       error instanceof SourceError

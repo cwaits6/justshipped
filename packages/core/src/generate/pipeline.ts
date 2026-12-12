@@ -15,11 +15,12 @@ import {
   type VideoPlugin,
 } from "@justshipped/sdk";
 import { type Stage, TokenBudget } from "../ai/budget";
-import type { ModelSession } from "../ai/call";
+import type { ModelHealth, ModelSession } from "../ai/call";
 import { checkClaimsWithAi } from "../ai/claims";
 import { classifyWithAi, genericLineFor } from "../ai/classify";
 import { estimateCost } from "../ai/cost";
 import { type PromptDiffs, readDiffs } from "../ai/diffs";
+import { ModelRunError } from "../ai/errors";
 import { groupWithAi } from "../ai/group";
 import { type ModelDefaults, selectModel } from "../ai/select";
 import {
@@ -35,6 +36,7 @@ import {
   withGeneratedText,
   writeBundle,
 } from "../bundle";
+import { readInsideBundle } from "../bundle/links";
 import { classifyByRules, flagCovered, missingRuleAudiences } from "../classify/rules";
 import {
   COVERED_BY_PR_RULE,
@@ -72,6 +74,7 @@ import {
   type ResolveRangeOptions,
   resolveRange,
 } from "../range";
+import { secretEnvNames } from "../readiness/readiness";
 import { readVoiceProfile, voiceProfilePath } from "../voice/profile";
 import { type ClaimContext, claimFiles, mergeClaims, ruleClaims } from "../write/claims";
 import { composeRequesterNotes } from "../write/requesters";
@@ -131,6 +134,11 @@ export interface GenerateOptions {
   models: { plugins: readonly ModelPlugin[]; defaults: ModelDefaults };
   /** Rules only: no model is selected or called. */
   noAi: boolean;
+  /**
+   * When a model call fails, write what the model could not by rules instead of failing the
+   * run. Also on with `model.allow_rules_fallback`.
+   */
+  allowRulesFallback?: boolean | undefined;
   /** Fixes `generatedAt` and the changelog date. */
   now: () => Date;
   /** Recorded as the generator version in `release.json`. */
@@ -189,14 +197,41 @@ export interface GenerateResult {
   /** In USD. `null` when no model was selected or a model that used tokens has no known price. */
   estimatedCost: number | null;
   range: ResolvedRange;
+  /** Every warning of the run, in the order `warn` got them. */
+  warnings: string[];
+  /**
+   * Files written by rules because a model call failed and the fallback was allowed, relative
+   * to `dir`. Empty when the model wrote everything it was asked for.
+   */
+  rulesWritten: string[];
+  /** Files that kept the text an earlier run wrote with the model, because this run's call failed. */
+  keptExisting: string[];
+  /** Why the model failed, redacted, when a call in a stage that writes public text did. */
+  modelFailure?: string;
 }
+
+/** The stages whose failure puts rules text where the model's would be. */
+const TEXT_STAGES: ReadonlySet<Stage> = new Set(["classify", "group", "write", "rewrite"]);
 
 /**
  * Load config, resolve the range, collect, classify, group, write, render, write the bundle.
  * With a model, the rules run first and the model decides what they leave open; without one
  * (`noAi`, or no key set) every stage takes its rules-only path.
+ *
+ * A selected model whose call fails in a stage that writes public text throws `ModelRunError`
+ * before anything is written, unless the fallback is allowed. With the fallback, a file an
+ * earlier run wrote with the model keeps that text, only a file with none is written by rules,
+ * and nothing is removed.
  */
-export async function generate(options: GenerateOptions): Promise<GenerateResult> {
+export async function generate(input: GenerateOptions): Promise<GenerateResult> {
+  const warnings: string[] = [];
+  const options: GenerateOptions = {
+    ...input,
+    warn: (message) => {
+      warnings.push(message);
+      input.warn(message);
+    },
+  };
   const { cwd } = options;
   const loaded = await loadConfig({
     cwd,
@@ -234,6 +269,9 @@ export async function generate(options: GenerateOptions): Promise<GenerateResult
   const bundleDir = resolve(cwd, config.outputs.bundle_dir);
   const dir = resolve(bundleDir, bundleFolderName(range.version));
   const previous = options.fresh ? undefined : await existingBundle(dir);
+  // Even with `fresh`, the old bundle's hashes say which files it generated and so may go.
+  // A `release.json` that can't be read names none: nothing is deleted.
+  const prior = options.fresh ? await readBundle(dir).catch(() => undefined) : previous;
 
   const signal = options.signal ?? new AbortController().signal;
   const ctx: Ctx = {
@@ -258,12 +296,41 @@ export async function generate(options: GenerateOptions): Promise<GenerateResult
   const covered = flagCovered(linked.covered, config.rules);
 
   const budget = new TokenBudget(config.model.max_tokens);
+  const health: ModelHealth = { failures: [] };
   let session: ModelSession | undefined =
     model === undefined
       ? undefined
-      : { plugin: model.plugin, settings: model.settings, ctx, budget };
-  /** The session while there is budget left. Once the cap is reached, the rest of the run is rules only. */
-  const liveSession = (): ModelSession | undefined => {
+      : {
+          plugin: model.plugin,
+          settings: model.settings,
+          ctx,
+          budget,
+          health,
+          secretEnv: secretEnvNames(config),
+        };
+  const allowFallback = options.allowRulesFallback === true || config.model.allow_rules_fallback;
+  const textFailure = () => health.failures.find((failure) => TEXT_STAGES.has(failure.stage));
+  /** Rules text never stands in for a failed model call unless the user opted in. */
+  const assertModelWorked = () => {
+    const failure = textFailure();
+    if (failure !== undefined && !allowFallback) throw new ModelRunError(failure.cause);
+  };
+  /** Whether this run is writing by rules what a failed model call left open. */
+  const fellBack = () => allowFallback && textFailure() !== undefined;
+  let stopWarned = false;
+  /**
+   * The session while the model can be asked: there is budget left and no call has found the
+   * provider unable to answer. Past either, the rest of the run is rules only. `text` is false
+   * for a stage that writes no public text (art, docs, claims): going without it is no failure.
+   */
+  const liveSession = (text = true): ModelSession | undefined => {
+    const { stopped } = health;
+    if (session !== undefined && stopped !== undefined) {
+      if (!stopWarned) options.warn(`The model was not called again after: ${stopped.cause}`);
+      stopWarned = true;
+      if (text && textFailure() === undefined) health.failures.push({ ...stopped, stage: "write" });
+      return undefined;
+    }
     if (session !== undefined && budget.exhausted()) {
       options.warn(
         `The token cap of ${budget.cap} (model.max_tokens) was reached; the rest of this run used rules only.`,
@@ -334,6 +401,8 @@ export async function generate(options: GenerateOptions): Promise<GenerateResult
   const genericLine = genericLineFor(decided, config.rules);
   const { securityLine } = byRules;
 
+  assertModelWorked();
+
   // Group.
   const groupSession = liveSession();
   let grouped = groupWithoutAi(decided);
@@ -347,6 +416,7 @@ export async function generate(options: GenerateOptions): Promise<GenerateResult
     for (const warning of ai.warnings) options.warn(warning);
     grouped = ai;
   }
+  assertModelWorked();
   // Areas (`app.areas`): by path globs and labels, plus any the model named from that list.
   const withAreas = applyAreas(grouped.items, grouped.changes, config.app.areas);
   // What earlier releases showed (the learned file): at most one step, only when the owner
@@ -413,6 +483,70 @@ export async function generate(options: GenerateOptions): Promise<GenerateResult
     ...(pastPosts === undefined ? {} : { pastPosts }),
   });
   for (const warning of written.warnings) options.warn(warning);
+  assertModelWorked();
+
+  // The fallback: what the model could not write keeps the text an earlier run wrote with the
+  // model, read from the bundle; only a file with no such text is the rules' own.
+  const rulesWritten: string[] = [];
+  const keptExisting: string[] = [];
+  const earlierRules = new Set(prior?.model?.rulesWritten ?? []);
+  // Earlier text may describe a change that is now a security, embargoed or excluded one.
+  // Then none of it is kept: the rules write every file anew and stale files go as usual.
+  const hidden = ({ classification: c }: Change) => c.security || c.embargoed || c.excluded;
+  const earlierShown = new Set(
+    (prior?.changes ?? []).filter((change) => !hidden(change)).map((change) => change.id),
+  );
+  const withdrawn = changes.some((change) => hidden(change) && earlierShown.has(change.id));
+  const keepsEarlier = () => fellBack() && !withdrawn;
+  let withdrawnWarned = false;
+  const earlierText = async (path: string): Promise<string | undefined> => {
+    if (withdrawn && !withdrawnWarned) {
+      withdrawnWarned = true;
+      options.warn(
+        "A change the earlier bundle showed is now a security, embargoed or excluded one, so no earlier text was kept.",
+      );
+    }
+    if (withdrawn || prior === undefined || prior.model === null) return undefined;
+    if (!Object.hasOwn(prior.fileHashes, path) || earlierRules.has(path)) return undefined;
+    try {
+      return new TextDecoder("utf-8", { fatal: true }).decode(await readInsideBundle(dir, path));
+    } catch {
+      return undefined;
+    }
+  };
+  const settle = async (texts: Record<string, string>, paths: Iterable<string>) => {
+    for (const path of new Set(paths)) {
+      const before = await earlierText(path);
+      if (before !== undefined) {
+        texts[path] = before;
+        if (!keptExisting.includes(path)) keptExisting.push(path);
+      } else if (Object.hasOwn(texts, path) && !rulesWritten.includes(path)) {
+        rulesWritten.push(path);
+      }
+    }
+  };
+  // The items themselves are the rules' when classify, group or the items call failed, and
+  // then so is every file made from them.
+  const allByRules =
+    fellBack() &&
+    (written.itemsByRules ||
+      health.failures.some(({ stage }) => stage === "classify" || stage === "group"));
+  if (allByRules) {
+    // The post and the launch copy depend on an item's importance, which rules decide
+    // differently: one an earlier run wrote is kept while its output is still on.
+    const announced = !range.prerelease || config.release.prerelease.social;
+    const conditional = [
+      ...(config.outputs.post.enabled ? [POST] : []),
+      ...(announced
+        ? LAUNCH_CHANNELS.filter((channel) =>
+            config.outputs.launch.channels.includes(channel),
+          ).flatMap((channel) => LAUNCH_PARTS[channel].map(({ path }) => path))
+        : []),
+    ];
+    await settle(written.texts, [...Object.keys(written.texts), ...conditional]);
+  } else if (fellBack()) {
+    await settle(written.texts, written.byRules);
+  }
   // Each item's screenshot route and recorded demo: from a person (a pull request body or the
   // config), or a model's pick checked against what a person allowed.
   const items = assignDemos(assignScreenshots(written.items, changes), changes, config, overrides);
@@ -446,6 +580,12 @@ export async function generate(options: GenerateOptions): Promise<GenerateResult
     if (json) generated[FEED_JSON] = renderWhatsNewJson(entries);
     if (rss) generated[FEED_ATOM] = renderAtom(entries, { app, site: config.app.site });
   }
+  if (allByRules) {
+    await settle(
+      generated,
+      [CHANGELOG, FEED_JSON, FEED_ATOM].filter((path) => Object.hasOwn(generated, path)),
+    );
+  }
   // Screenshots: only for items that are shown, and never a reason for the run to fail.
   const shownIds = new Set(written.shownItems.map((item) => item.id));
   const screenshots = await captureScreenshots({
@@ -474,7 +614,9 @@ export async function generate(options: GenerateOptions): Promise<GenerateResult
     previous: previous?.outputs,
     renderer: options.renderer,
     // One art-direction call for every image, on the write model, while there is budget.
-    ...(model === undefined ? {} : { art: { session: () => liveSession(), model: model.write } }),
+    ...(model === undefined
+      ? {}
+      : { art: { session: () => liveSession(false), model: model.write } }),
     // Pictures behind the words only when an image plugin is configured and can be used.
     backdrops: "plugin" in (selectImagePlugin(config, options.imageModels ?? []) ?? {}),
     ...(voiceProfile === undefined ? {} : { voiceProfile }),
@@ -495,6 +637,8 @@ export async function generate(options: GenerateOptions): Promise<GenerateResult
     warn: options.warn,
   });
   Object.assign(generated, visuals.sidecars);
+  // An image's words come from the items, so its sidecar follows them.
+  if (allByRules) await settle(generated, Object.keys(visuals.sidecars));
   const { files: texts, kept } = applyTextOverrides(dir, generated, overrides);
   const files: Record<string, string | Uint8Array<ArrayBuffer>> = {
     ...texts,
@@ -505,16 +649,27 @@ export async function generate(options: GenerateOptions): Promise<GenerateResult
   const pictures = { ...backdrops.files, ...screenshots.files };
   // A kept sidecar may draw another design than the first, featuring another item.
   const listedIds = new Set(written.shownItems.map((item) => item.id));
-  let images = visuals.images.map((image) => ({
-    ...image,
-    itemId: chosenItemId(texts[image.sidecarPath], image.itemId, listedIds) ?? image.itemId,
-  }));
+  // A sidecar kept from an earlier run still shows the item that run drew it for.
+  const earlierItems = new Map(
+    (prior?.outputs.images ?? []).map((image) => [image.path, image.itemId]),
+  );
+  let images = visuals.images.map((image) => {
+    const before = keptExisting.includes(image.sidecarPath)
+      ? earlierItems.get(image.path)
+      : undefined;
+    const planned = before !== undefined && listedIds.has(before) ? before : image.itemId;
+    return {
+      ...image,
+      itemId: chosenItemId(texts[image.sidecarPath], planned, listedIds) ?? planned,
+    };
+  });
   // Captures are named by position, so a kept sidecar's screenshot follows its item to the
   // capture this run took of it (or is dropped), and the person's edit records the new text.
+  // The same for a sidecar the fallback kept from an earlier run.
   for (const image of images) {
     const name = image.sidecarPath;
     const before = texts[name];
-    if (before === undefined || !kept.includes(name)) continue;
+    if (before === undefined || (!kept.includes(name) && !keptExisting.includes(name))) continue;
     const after = retargetScreenshots(before, image.itemId, screenshots.images);
     if (after === before) continue;
     texts[name] = after;
@@ -568,6 +723,22 @@ export async function generate(options: GenerateOptions): Promise<GenerateResult
   });
   Object.assign(files, languages.files);
   kept.push(...languages.kept);
+  // A language this run could not translate keeps the files and the record an earlier run made.
+  const keptLanguages = keepsEarlier()
+    ? config.outputs.languages
+        .slice(1)
+        .filter(
+          (language) =>
+            !languages.languages.some((made) => made.language === language) &&
+            prior?.translations !== undefined &&
+            Object.hasOwn(prior.translations, language),
+        )
+    : [];
+  for (const language of keptLanguages) {
+    for (const path of Object.keys(prior?.fileHashes ?? {})) {
+      if (path.startsWith(`${language}/`) && !keptExisting.includes(path)) keptExisting.push(path);
+    }
+  }
   for (const language of languages.languages) {
     if (options.renderer === undefined || language.images.length === 0) continue;
     if (options.dryRun) {
@@ -590,6 +761,7 @@ export async function generate(options: GenerateOptions): Promise<GenerateResult
   }
   // The release for other readers (support memo, developer notes): first language only, and
   // after every public piece, so a tight token cap is spent on those first.
+  const stoppedBeforeVersions = health.stopped !== undefined;
   const versions = await writeVersions({
     config,
     app,
@@ -602,6 +774,14 @@ export async function generate(options: GenerateOptions): Promise<GenerateResult
     model: model?.write ?? "",
   });
   for (const warning of versions.warnings) options.warn(warning);
+  if (fellBack()) {
+    // Stopped before the first version, no call was made and every version is the rules'.
+    // Stopped partway, a version may hold the model's text: `byRules` names the others.
+    await settle(
+      versions.texts,
+      stoppedBeforeVersions ? Object.keys(versions.texts) : versions.byRules,
+    );
+  }
   Object.assign(generated, versions.texts);
   const versionFiles = applyTextOverrides(dir, versions.texts, overrides);
   Object.assign(files, versionFiles.files);
@@ -640,7 +820,7 @@ export async function generate(options: GenerateOptions): Promise<GenerateResult
   const docsEdits: DocsEdit[] = [];
   const docsSession =
     config.outputs.docs.enabled && !range.prerelease && model !== undefined
-      ? liveSession()
+      ? liveSession(false)
       : undefined;
   if (docsSession !== undefined && model !== undefined) {
     const listed = await listDocsPages(cwd, config.outputs.docs.paths, {
@@ -654,7 +834,7 @@ export async function generate(options: GenerateOptions): Promise<GenerateResult
       }),
       items: written.shownItems,
       changes,
-      session: () => liveSession(),
+      session: () => liveSession(false),
       model: model.write,
     });
     for (const warning of proposed.warnings) options.warn(warning);
@@ -798,11 +978,18 @@ export async function generate(options: GenerateOptions): Promise<GenerateResult
       }
     }
   }
-  // Even with `fresh`, the old bundle's hashes say which files it generated and so may go.
-  // A `release.json` that can't be read names none: nothing is deleted.
-  const prior = options.fresh ? await readBundle(dir).catch(() => undefined) : previous;
+  // Nothing is removed on a run that fell back: a file missing from it is missing because the
+  // model failed, not because the release no longer has it. Unless a change was withdrawn.
+  const fallback = keepsEarlier();
+  // A file the rules wrote on an earlier run and this one left as it was is still the rules'.
+  const stillByRules = fallback
+    ? [...earlierRules].filter(
+        (path) => !Object.hasOwn(files, path) && Object.hasOwn(prior?.fileHashes ?? {}, path),
+      )
+    : [];
+  const recordedByRules = [...new Set([...rulesWritten, ...stillByRules])];
   const removed =
-    prior === undefined
+    prior === undefined || fallback
       ? []
       : await staleFiles(dir, prior.fileHashes, Object.keys(files), {
           keepEdited: !options.fresh,
@@ -849,7 +1036,7 @@ export async function generate(options: GenerateOptions): Promise<GenerateResult
   const ruleVerdicts = Object.entries(checked).flatMap(([path, text]) =>
     ruleClaims(path, text, claimContext),
   );
-  const claimsSession = model === undefined ? undefined : liveSession();
+  const claimsSession = model === undefined ? undefined : liveSession(false);
   const byModel =
     claimsSession === undefined || model === undefined
       ? { claims: [], warnings: [] }
@@ -861,6 +1048,30 @@ export async function generate(options: GenerateOptions): Promise<GenerateResult
         });
   for (const warning of byModel.warnings) options.warn(warning);
   const claims = mergeClaims(ruleVerdicts, byModel.claims);
+  // Before anything is written: a failure after the write stage (a translation, a version)
+  // leaves the bundle as it was too.
+  assertModelWorked();
+  const earlierTranslations = prior?.translations ?? {};
+  const translations = {
+    ...Object.fromEntries(
+      languages.languages.map(({ language, items: words, images: drawn }) => [
+        language,
+        {
+          items: words,
+          outputs: outputsOf(Object.keys(files), drawn, [], {
+            prefix: `${language}/`,
+            locales: localesOf(language),
+          }),
+        },
+      ]),
+    ),
+    ...Object.fromEntries(
+      keptLanguages.map((language) => [language, earlierTranslations[language]]),
+    ),
+  };
+  const writtenLanguages = config.outputs.languages
+    .slice(1)
+    .filter((language) => Object.hasOwn(translations, language));
 
   const bundle: ReleaseBundle = ReleaseBundle.parse({
     schemaVersion: 1,
@@ -868,7 +1079,7 @@ export async function generate(options: GenerateOptions): Promise<GenerateResult
     version: range.version,
     prerelease: range.prerelease,
     // The first language, then each other one this run could translate.
-    languages: [firstLanguage, ...languages.languages.map(({ language }) => language)],
+    languages: [firstLanguage, ...writtenLanguages],
     range: { from: range.from, to: range.to },
     generatedAt,
     generator: { name: "justshipped", version: options.generatorVersion },
@@ -881,6 +1092,7 @@ export async function generate(options: GenerateOptions): Promise<GenerateResult
             classify: model.classify || PLUGIN_DEFAULT_MODEL,
             write: model.write || PLUGIN_DEFAULT_MODEL,
             tokens: budget.totals(),
+            ...(recordedByRules.length === 0 ? {} : { rulesWritten: recordedByRules }),
           },
     // Whether each change's diff was sent and its size; never the diff.
     changes:
@@ -891,24 +1103,12 @@ export async function generate(options: GenerateOptions): Promise<GenerateResult
     genericLine,
     securityLine,
     outputs,
-    ...(languages.languages.length === 0
-      ? {}
-      : {
-          translations: Object.fromEntries(
-            languages.languages.map(({ language, items: words, images: drawn }) => [
-              language,
-              {
-                items: words,
-                outputs: outputsOf(Object.keys(files), drawn, [], {
-                  prefix: `${language}/`,
-                  locales: localesOf(language),
-                }),
-              },
-            ]),
-          ),
-        }),
+    ...(writtenLanguages.length === 0 ? {} : { translations }),
+    // On a run that fell back even a `fresh` one keeps the earlier files, so their hashes stay.
     fileHashes: Object.fromEntries(
-      Object.entries(previous?.fileHashes ?? {}).filter(([rel]) => !gone.has(rel)),
+      Object.entries((fallback ? prior : previous)?.fileHashes ?? {}).filter(
+        ([rel]) => !gone.has(rel),
+      ),
     ),
     // Each edit keeps the text it replaced, so `voice learn` has before-and-after pairs.
     overrides: withGeneratedText(dir, overrides, generated),
@@ -916,9 +1116,15 @@ export async function generate(options: GenerateOptions): Promise<GenerateResult
   });
 
   const names = [...Object.keys(files), RELEASE_JSON];
+  const failure = textFailure();
   const usage = {
     tokens: model === undefined ? null : { byStage: budget.byStage(), total: budget.totals() },
     estimatedCost: model === undefined ? null : costOf(model, budget.byStage()),
+    warnings,
+    rulesWritten,
+    // A file a person edited is already reported as their edit.
+    keptExisting: keptExisting.filter((path) => !kept.includes(path)),
+    ...(failure === undefined ? {} : { modelFailure: failure.cause }),
   };
   if (options.dryRun) {
     return {

@@ -1,11 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-import type { Ctx, ModelPlugin, ModelRequest, Usage } from "@justshipped/sdk";
+import {
+  type Ctx,
+  type ModelPlugin,
+  type ModelRequest,
+  ModelUnavailableError,
+  type Usage,
+} from "@justshipped/sdk";
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
 import { fakeModel } from "../testing/fake-model";
 import { TokenBudget } from "./budget";
-import { callModel, type ModelSession } from "./call";
-import { BudgetExhaustedError, ModelError, ModelOutputError } from "./errors";
+import { callModel, type ModelHealth, type ModelSession } from "./call";
+import { BudgetExhaustedError, ModelError, ModelOutputError, redactCause } from "./errors";
 
 const noop = () => {};
 const ctx: Ctx = {
@@ -150,7 +156,7 @@ describe("callModel", () => {
     expect(s.budget.byStage().write).toEqual({ input: 10, output: 3 });
   });
 
-  it("wraps plugin errors without copying their message", async () => {
+  it("wraps plugin errors with their message, redacted", async () => {
     const cause = new Error("401 for key sk-pebble-secret");
     const plugin: ModelPlugin = {
       id: "stub",
@@ -165,8 +171,101 @@ describe("callModel", () => {
     expect(error).toBeInstanceOf(ModelError);
     expect((error as ModelError).cause).toBe(cause);
     expect((error as ModelError).message).not.toContain("sk-pebble-secret");
-    expect((error as ModelError).message).toContain("stub");
+    expect((error as ModelError).message).toBe(
+      'Model plugin "stub" failed during write (model "pebble-small"): 401 for key [redacted].',
+    );
+    expect((error as ModelError).detail).toBe("401 for key [redacted].");
     expect(s.budget.totals()).toEqual({ input: 0, output: 0 });
+  });
+
+  it("removes the values of the session's secret variables from the cause", async () => {
+    const plugin: ModelPlugin = {
+      id: "stub",
+      kind: "model",
+      version: "0.0.0",
+      settings: z.unknown(),
+      complete: () => Promise.reject(new Error("HTTP 401: pebblekey12345 was refused")),
+    };
+    const s: ModelSession = {
+      ...session(plugin),
+      ctx: { ...ctx, env: (name) => (name === "PEBBLE_AI_KEY" ? "pebblekey12345" : undefined) },
+      secretEnv: ["PEBBLE_AI_KEY", "PEBBLE_UNSET"],
+    };
+    const error = (await callModel(s, request).catch((e: unknown) => e)) as ModelError;
+    expect(error.message).toContain("HTTP 401: [redacted] was refused.");
+    expect(error.message).not.toContain("pebblekey12345");
+  });
+
+  it("records each failure, and never the token cap, on the session's health", async () => {
+    const health: ModelHealth = { failures: [] };
+    const down = fakeModel(() => {
+      throw new Error("HTTP 429: slow down");
+    });
+    await expect(callModel({ ...session(down), health }, request)).rejects.toThrow(ModelError);
+    const { plugin } = stubPlugin([
+      { object: { title: 1 }, usage: { input: 1, output: 1 } },
+      { object: { title: 2 }, usage: { input: 1, output: 1 } },
+    ]);
+    await expect(callModel({ ...session(plugin), health }, request)).rejects.toThrow(
+      ModelOutputError,
+    );
+    const spent = new TokenBudget(1);
+    spent.record("write", { input: 1, output: 1 });
+    await expect(callModel({ ...session(down, spent), health }, request)).rejects.toThrow(
+      BudgetExhaustedError,
+    );
+    expect(health).toEqual({
+      failures: [
+        { stage: "write", cause: "HTTP 429: slow down." },
+        {
+          stage: "write",
+          cause: "The model's write reply did not match the required schema after one retry.",
+        },
+      ],
+    });
+  });
+
+  it("does not call the plugin again after a timeout or a CLI that did not start", async () => {
+    for (const reason of ["timeout", "not-started"] as const) {
+      const health: ModelHealth = { failures: [] };
+      const fake = fakeModel(() => {
+        throw new ModelUnavailableError(reason, '"claude" timed out after 180 s');
+      });
+      const s = { ...session(fake), health };
+      const first = (await callModel(s, request).catch((e: unknown) => e)) as ModelError;
+      expect(first.unavailable).toBe(reason);
+      expect(first.message).toContain("timed out after 180 s");
+      const second = (await callModel(s, { ...request, stage: "art" }).catch(
+        (e: unknown) => e,
+      )) as ModelError;
+      expect(second).toBeInstanceOf(ModelError);
+      expect(second.message).toBe(
+        'Model plugin "fake" was not called for art: an earlier call failed. "claude" timed out after 180 s.',
+      );
+      expect(fake.calls).toHaveLength(1);
+      expect(health.stopped).toEqual({
+        stage: "write",
+        cause: '"claude" timed out after 180 s.',
+        unavailable: reason,
+      });
+      expect(health.failures.map((failure) => failure.stage)).toEqual(["write", "art"]);
+    }
+  });
+
+  it("keeps calling after a failure that is not the provider being unavailable", async () => {
+    const health: ModelHealth = { failures: [] };
+    let first = true;
+    const fake = fakeModel(() => {
+      if (first) {
+        first = false;
+        throw new Error("HTTP 500");
+      }
+      return { object: { title: "Streak freeze" } };
+    });
+    const s = { ...session(fake), health };
+    await expect(callModel(s, request)).rejects.toThrow(ModelError);
+    expect((await callModel(s, request)).object).toEqual({ title: "Streak freeze" });
+    expect(health.stopped).toBeUndefined();
   });
 
   it("keeps reply-derived schema paths inside a data block on retry", async () => {
@@ -199,5 +298,54 @@ describe("callModel", () => {
     const s = session(plugin, new TokenBudget(10));
     await expect(callModel(s, request)).rejects.toBeInstanceOf(ModelError);
     expect(s.budget.totals()).toEqual({ input: 0, output: 0 });
+  });
+});
+
+describe("redactCause", () => {
+  it("removes secret values, credential shapes, bearer tokens and named pairs", () => {
+    const key = `sk-ant-${"a1B2".repeat(8)}`;
+    const text = redactCause(
+      `HTTP 401 for ${key}; Authorization: Bearer abc.def.ghi; api_key=pebble123 at https://mira:hunter2@ai.pebble.example.com/v1?token=xyz987 (pebble-secret-value)`,
+      ["pebble-secret-value", "abc"],
+    );
+    for (const secret of [key, "abc.def.ghi", "pebble123", "hunter2", "xyz987", "pebble-secret"]) {
+      expect(text).not.toContain(secret);
+    }
+    expect(text).toContain("HTTP 401");
+    expect(text).toContain("ai.pebble.example.com");
+  });
+
+  it("removes a given value however short, and never part of a longer one", () => {
+    expect(redactCause("HTTP 401: the key a1!b2 is not valid", ["a1!b2"])).toBe(
+      "HTTP 401: the key [redacted] is not valid.",
+    );
+    expect(redactCause("refused red and redacted-long", ["red", "redacted-long", ""])).toBe(
+      "refused [redacted] and [redacted].",
+    );
+  });
+
+  it("removes a whole private key block, and one cut short", () => {
+    const body = ["MIIEvQIBADANBgkqhkiG9w0BAQEFAASC", "BKcwggSjAgEAAoIBAQC7+/abcd=="];
+    const begin = ["-----BEGIN", "PRIVATE", "KEY-----"].join(" ");
+    const end = ["-----END", "PRIVATE", "KEY-----"].join(" ");
+    const whole = redactCause(`bad key ${begin}\n${body.join("\n")}\n${end} in settings`);
+    expect(whole).toBe("bad key [redacted] in settings.");
+    const cut = redactCause(`bad key ${begin}\n${body.join("\n")}`);
+    expect(cut).toBe("bad key [redacted].");
+    const escaped = redactCause(`bad key ${begin}\\n${body.join("\\n")}`);
+    for (const line of body) expect(escaped).not.toContain(line);
+    // A block cut short may end on a line shorter than a full one.
+    const tail = "AQIDBA==";
+    expect(redactCause(`bad key ${begin}\n${body[0]}\n${tail}`)).toBe("bad key [redacted].");
+    expect(redactCause(`bad key ${begin}\\n${body[0]}\\n${tail}`)).toBe("bad key [redacted].");
+  });
+
+  it("makes one printable line, cut short, that closes a sentence", () => {
+    expect(redactCause("HTTP 429\n\u001b[31mslow\u202e down")).toBe("HTTP 429 [31mslow down.");
+    expect(redactCause("")).toBe("no reason was given.");
+    expect(redactCause("Not logged in.")).toBe("Not logged in.");
+    const long = redactCause("word ".repeat(200));
+    expect(long.length).toBeLessThanOrEqual(300);
+    expect(long.endsWith("…")).toBe(true);
   });
 });

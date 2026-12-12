@@ -98,6 +98,53 @@ describe("readinessFindings", () => {
     expect(findings(bundleWith())).toEqual([]);
   });
 
+  it("says which files the rules wrote although a model was set up", () => {
+    const model = {
+      provider: "anthropic",
+      classify: "default",
+      write: "default",
+      tokens: { input: 0, output: 0 },
+    };
+    expect(findings(bundleWith({ model }))).toEqual([]);
+    const [one, ...rest] = findings(
+      bundleWith({ model: { ...model, rulesWritten: ["email.md"] } }),
+    );
+    expect(rest).toEqual([]);
+    expect(one).toEqual({
+      id: "written-without-model",
+      severity: "warning",
+      message:
+        "1 file was written by rules, not by the model, because the model call failed: email.md.",
+      where: "Run `justshipped generate` again once the model works",
+    });
+    const many = ["changelog.md", "social/x.md", "store/play.txt", "email.md", "chat/slack.md"];
+    const [first] = findings(bundleWith({ model: { ...model, rulesWritten: many } }));
+    expect(first?.message).toBe(
+      "5 files were written by rules, not by the model, because the model call failed: changelog.md, social/x.md, store/play.txt and 2 more.",
+    );
+  });
+
+  it("counts a rules-written file under internal/ without naming it", () => {
+    const model = {
+      provider: "anthropic",
+      classify: "default",
+      write: "default",
+      tokens: { input: 0, output: 0 },
+    };
+    const [mixed] = findings(
+      bundleWith({ model: { ...model, rulesWritten: ["internal/support.md", "email.md"] } }),
+    );
+    expect(mixed?.message).toBe(
+      "2 files were written by rules, not by the model, because the model call failed: email.md and 1 more.",
+    );
+    const [only] = findings(
+      bundleWith({ model: { ...model, rulesWritten: ["Internal/support.md"] } }),
+    );
+    expect(only?.message).toBe(
+      "1 file was written by rules, not by the model, because the model call failed.",
+    );
+  });
+
   it("asks for an image only when images are on, and leaves out items readers do not see", () => {
     expect(findings(bundleWith(), { config: config({ outputs: {} }) })).toMatchObject([
       { id: "top-item-no-image", severity: "warning" },
