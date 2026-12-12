@@ -229,13 +229,32 @@ describe("checkClaimsWithAi", () => {
       };
     });
     const result = await checkClaimsWithAi({ files, context, session: live, model: "m" });
-    // Recorded with no change, since it may name none: the next run can keep the verdict.
-    expect(result.claims.map((claim) => [claim.text, claim.status, claim.changeIds])).toEqual([
-      ["Focus mode hides other habits.", "supported", []],
-    ]);
+    // Backed only by ids that are not in this release: no evidence, so no verdict is recorded.
+    expect(result.claims).toEqual([]);
     expect(result.warnings).toEqual([
       "The model's claim check named 1 sentences that were not asked about; those entries were ignored.",
+      "The model's claim check backed 1 sentences only with changes that are not in this release; those verdicts were ignored.",
     ]);
+  });
+
+  it("keeps the known ids of a verdict that also names an unknown one, and a supported one naming none", async () => {
+    const { live } = session((req) => {
+      const [first, second] = block<{ id: string }[]>(req.prompt, "sentences");
+      return {
+        object: {
+          sentences: [
+            { id: first?.id ?? "s1", supported: true, changes: ["c1", "c99"], reason: "" },
+            { id: second?.id ?? "s2", supported: true, changes: [], reason: "" },
+          ],
+        },
+      };
+    });
+    const result = await checkClaimsWithAi({ files, context, session: live, model: "m" });
+    expect(result.claims.map((claim) => [claim.text, claim.status, claim.changeIds])).toEqual([
+      ["Focus mode hides other habits.", "supported", ["pr:github:12"]],
+      ["It doubles your streaks.", "supported", []],
+    ]);
+    expect(result.warnings).toEqual([]);
   });
 
   it("keeps a reason shaped like a credential out of the bundle", async () => {
@@ -342,6 +361,9 @@ describe("checkClaimsWithAi: known facts, sentences that state no fact, and what
     "It states no fact found in the changes.",
     "The sentence does not need backed changes to be wrong.",
     "No change says that paused habits keep their full history.",
+    "No change is needed to pause a habit, but no change says its full history is preserved.",
+    "Pausing needs no backing; however, nothing says the full history is kept.",
+    "It is not a claim, but no change backs the full history.",
   ])("keeps a real invention flagged when the reason is: %s", async (reason) => {
     const { live } = session((req) => ({
       object: {
@@ -400,13 +422,13 @@ describe("checkClaimsWithAi: known facts, sentences that state no fact, and what
       session: live,
       model: "m",
       only: new Set([key]),
-      basis: new Map([[key, "0123456789abcdef"]]),
+      basis: new Map([[key, (ids: readonly string[]) => `0123456789abcde${ids.length}`]]),
     });
     expect(
       block<{ text: string }[]>(plugin.calls[0]?.prompt ?? "", "sentences").map((s) => s.text),
     ).toEqual(["It doubles your streaks."]);
     expect(result.claims.map((claim) => [claim.text, claim.status, claim.basis])).toEqual([
-      ["It doubles your streaks.", "unsupported", "0123456789abcdef"],
+      ["It doubles your streaks.", "unsupported", "0123456789abcde0"],
     ]);
     // Nothing left to ask: no call at all.
     const none = session(answer);

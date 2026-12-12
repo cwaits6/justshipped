@@ -51,6 +51,11 @@ describe("contentStems", () => {
     expect([...stemsOf(decomposed)]).toEqual([...stemsOf(composed)]);
   });
 
+  it("keeps a word whole when its letters carry marks no composed form holds", () => {
+    expect([...contentStems("नमस्ते नमस्कार")]).toEqual(["नमस्ते", "नमस्कार"]);
+    expect([...stemsOf("नमस्ते")]).toEqual(["नमस्ते"]);
+  });
+
   it("stemsOf keeps every word", () => {
     expect(stemsOf("Opens faster").has("fast")).toBe(true);
     expect(stemsOf("Opens faster").has("open")).toBe(true);

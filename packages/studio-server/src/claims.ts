@@ -62,7 +62,8 @@ export async function acceptedView(studio: Studio): Promise<AcceptedView> {
 
 /**
  * Adds a sentence to the accepted-claims file, then checks the open bundle's files again so
- * its flag clears at once. Call under the studio's lock.
+ * its flag clears at once (with the check `off`, every recorded flag does). Call under the
+ * studio's lock.
  */
 export async function acceptClaim(
   studio: Studio,
@@ -88,9 +89,15 @@ export async function acceptClaim(
 /** Settles every checked file of a bundle again on the text it has now. */
 async function recheck(studio: Studio, dir: string, bundle: ReleaseBundle): Promise<void> {
   const settings = await claimSettings(studio);
-  if (settings.level === "off") return;
-  const texts = await claimTexts(dir, bundle);
   const { claims: _old, claimsLevel: _level, ...rest } = bundle;
+  if (settings.level === "off") {
+    // As a save does at `off`: the flags an earlier run recorded are dropped, not left showing.
+    if (bundle.claims !== undefined || bundle.claimsLevel !== undefined) {
+      await writeBundle(dir, rest, {});
+    }
+    return;
+  }
+  const texts = await claimTexts(dir, bundle);
   const claims = refreshClaims(bundle, texts, settings);
   await writeBundle(
     dir,

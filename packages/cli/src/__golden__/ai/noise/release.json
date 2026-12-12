@@ -419,7 +419,7 @@
       ],
       "text": "Replace habit points with streak levels",
       "by": "model",
-      "basis": "1b8668489efe3507"
+      "basis": "47c4bdef183cc526"
     },
     {
       "file": "changelog.md",
@@ -432,7 +432,7 @@
       ],
       "text": "Replace habit points with streak levels, now in Pebble.",
       "by": "model",
-      "basis": "1b8668489efe3507"
+      "basis": "47c4bdef183cc526"
     },
     {
       "file": "changelog.md",

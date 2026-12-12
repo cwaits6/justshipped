@@ -441,7 +441,8 @@ describe("refreshClaims", () => {
           changeIds: ["pr:github:12"],
           text: same,
           by: "model",
-          basis: sentence.basis,
+          // As recorded: one of the two names a change of the other paragraph's item.
+          basis: sentence.basisWith(["pr:github:12"]),
         }),
       );
     expect(recorded).toHaveLength(2);
@@ -627,8 +628,13 @@ describe("normalizeSentence", () => {
     const key = "pebble is a small habit tracker";
     expect(normalizeSentence("Pebble is a small habit tracker.")).toBe(key);
     expect(normalizeSentence("- **Pebble** is a  small habit tracker!")).toBe(key);
+    // A mark between letters or digits is the sentence's own, not formatting.
+    expect(normalizeSentence("Pebble syncs every 2*3 minutes.")).not.toBe(
+      normalizeSentence("Pebble syncs every 23 minutes."),
+    );
     expect(normalizeSentence("> _Pebble_ is a small habit tracker")).toBe(key);
     expect(normalizeSentence("It\u2019s \u201cPebble\u201d")).toBe(`it's "pebble"`);
+    expect(normalizeSentence("***Pebble*** is a __small__ habit tracker.")).toBe(key);
   });
 });
 
@@ -979,6 +985,76 @@ describe("carriedVerdicts", () => {
     // A reworded sentence is a new sentence.
     const reworded = checkSentences("post.md", "Paused habits keep all their history.", pebble);
     expect(carriedVerdicts({ claims: earlier }, reworded, "standard")).toEqual([]);
+  });
+
+  it("keeps a verdict that names another item's change only while that change is the same", () => {
+    // A sentence about no item is checked against every shown change: naming one adds nothing.
+    const [calmer] = checkSentences("post.md", "Habits feel calmer.", pebble);
+    expect(calmer?.basisWith(["commit:a1"])).toBe(calmer?.basis);
+    const [own] = checkSentences("post.md", "Pause a habit: habits feel calmer.", pebble);
+    if (own === undefined) throw new Error("no sentence");
+    expect(own.basisWith(["commit:a1"])).toBe(own.basis);
+    const cited = own.basisWith(["commit:b2"]);
+    expect(cited).not.toBe(own.basis);
+    const verdict: Claim = {
+      file: "post.md",
+      start: own.start,
+      end: own.end,
+      status: "supported",
+      reason: "",
+      changeIds: ["commit:b2"],
+      text: own.text,
+      by: "model",
+      basis: cited,
+    };
+    expect(carriedVerdicts({ claims: [verdict] }, [own], "standard")).toHaveLength(1);
+    // The named change is gone, hidden or reads differently: the verdict is asked for again.
+    const without: ClaimContext = {
+      ...pebble,
+      items: [pebble.items[0] as Item],
+      changes: [pebble.changes[0] as Change],
+    };
+    const reworded: ClaimContext = {
+      ...pebble,
+      changes: [
+        pebble.changes[0] as Change,
+        change("commit:b2", "perf: weekly review opens faster with a few habits"),
+      ],
+    };
+    for (const context of [without, reworded]) {
+      const [now] = checkSentences("post.md", own.text, context);
+      if (now === undefined) throw new Error("no sentence");
+      expect(now.basis).toBe(own.basis);
+      expect(carriedVerdicts({ claims: [verdict] }, [now], "standard")).toEqual([]);
+    }
+  });
+
+  it("keeps a strict flag on a sentence the model supported with no change, so it is not asked again", () => {
+    const strict: ClaimContext = { ...pebble, level: "strict" };
+    const [sentence] = checkSentences("post.md", "Habits feel calmer.", strict);
+    if (sentence === undefined) throw new Error("no sentence");
+    const agreed: Claim = {
+      file: "post.md",
+      start: sentence.start,
+      end: sentence.end,
+      status: "supported",
+      reason: "",
+      changeIds: [],
+      text: sentence.text,
+      by: "model",
+      basis: sentence.basis,
+    };
+    const first = settleClaims([sentence], [agreed], { context: strict });
+    expect(first).toMatchObject([{ status: "unsupported", by: "rule", basis: sentence.basis }]);
+    const carried = carriedVerdicts({ claims: first, claimsLevel: "strict" }, [sentence], "strict");
+    expect(carried).toMatchObject([{ status: "supported", by: "model", changeIds: [] }]);
+    expect(settleClaims([sentence], carried, { context: strict })).toEqual(first);
+    // A strict flag nobody asked the model about holds no answer of its.
+    const alone = settleClaims([sentence], [], { context: strict });
+    expect(alone).toMatchObject([{ status: "unsupported", by: "rule" }]);
+    expect(carriedVerdicts({ claims: alone, claimsLevel: "strict" }, [sentence], "strict")).toEqual(
+      [],
+    );
   });
 
   it("gives the same basis to the same sentence whatever the known facts' order of use", () => {

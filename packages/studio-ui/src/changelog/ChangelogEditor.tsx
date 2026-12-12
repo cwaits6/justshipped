@@ -19,6 +19,8 @@ interface EditorProps {
   source: string;
   /** True when `source` may be older than the file on the server; saving is then held back. */
   stale?: boolean;
+  /** True while a review of this text is being recorded: nothing is saved or rewritten under it. */
+  held?: boolean;
   onChanged: () => Promise<void> | void;
   announce: Announce;
 }
@@ -28,6 +30,7 @@ export function ChangelogEditor({
   path,
   source,
   stale = false,
+  held = false,
   onChanged,
   announce,
 }: EditorProps) {
@@ -131,7 +134,7 @@ export function ChangelogEditor({
                     <button
                       type="button"
                       className="primary"
-                      disabled={busy || stale}
+                      disabled={busy || stale || held}
                       onClick={() => void save(index)}
                     >
                       Save
@@ -146,7 +149,7 @@ export function ChangelogEditor({
                         key={instruction}
                         type="button"
                         className="sm"
-                        disabled={busy || stale || unsaved}
+                        disabled={busy || stale || held || unsaved}
                         aria-label={`${name}: ${label}`}
                         onClick={() => void rewrite(index, instruction)}
                       >
@@ -166,7 +169,7 @@ export function ChangelogEditor({
                       <button
                         type="submit"
                         className="sm"
-                        disabled={busy || stale || unsaved}
+                        disabled={busy || stale || held || unsaved}
                         aria-label={`Rewrite ${label}`}
                       >
                         Rewrite

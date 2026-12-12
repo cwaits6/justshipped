@@ -168,6 +168,26 @@ describe("the accepted-claims file in the studio", () => {
     expect((bundle.claims ?? []).some((claim) => claim.file !== "post.md")).toBe(true);
   });
 
+  it("checks every file on the first save of a bundle that was made with the check off", async () => {
+    studio = await testStudio();
+    const made = await readBundle(studio.dir);
+    expect(made.claims).toBeUndefined();
+    expect(made.claimsLevel).toBeUndefined();
+    await writeFile(
+      join(studio.dir, "changelog.md"),
+      "# Pebble 1.1.0\n\nNow 3x faster for every habit.\n",
+    );
+    const saved = await studio.app.request(`/api/bundles/${VERSION}/files/post.md`, {
+      method: "PUT",
+      body: `# Pebble 1.1.0\n\n${SENTENCE}\n`,
+    });
+    expect(saved.status).toBe(204);
+    const bundle = await readBundle(studio.dir);
+    expect(bundle.claimsLevel).toBe("standard");
+    // The changelog was not saved, and is checked all the same.
+    expect((bundle.claims ?? []).map((claim) => claim.file)).toContain("changelog.md");
+  });
+
   it("keeps the recorded level while a flagged file could not be read at the new one", async () => {
     studio = await testStudio({
       configInput: { app: { name: "Pebble" }, claims: { level: "strict" } },
@@ -209,6 +229,17 @@ describe("the accepted-claims file in the studio", () => {
       body: `# Pebble 1.1.0\n\nNow 3x faster for every habit. ${SENTENCE}\n`,
     });
     expect(saved.status).toBe(204);
+    const bundle = await readBundle(studio.dir);
+    expect(bundle.claims).toBeUndefined();
+    expect(bundle.claimsLevel).toBeUndefined();
+  });
+
+  it("with claims.level off, remembering a sentence leaves no recorded flag showing", async () => {
+    studio = await testStudio({
+      configInput: { app: { name: "Pebble" }, claims: { level: "off" } },
+    });
+    await flagPost();
+    expect((await accept({ text: SENTENCE }, `?version=${VERSION}`)).status).toBe(200);
     const bundle = await readBundle(studio.dir);
     expect(bundle.claims).toBeUndefined();
     expect(bundle.claimsLevel).toBeUndefined();

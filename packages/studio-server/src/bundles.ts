@@ -302,10 +302,11 @@ export async function saveEdits(
   // A sentence the person wrote in this save, or accepted for every release, is not flagged.
   const { claims: _old, claimsLevel: _level, ...rest } = edited;
   const level = options.claims?.level ?? edited.claimsLevel ?? "standard";
-  // The level changed since the claims were recorded: every checked file is settled at the new
-  // one, so no file keeps the old level's flags under the new level's name.
+  // The level changed since the claims were recorded, or none was recorded (a bundle made with
+  // the check off): every checked file is settled at this one, so no file keeps the old level's
+  // flags under the new level's name, or goes unchecked.
   const texts =
-    level !== "off" && level !== (edited.claimsLevel ?? "standard")
+    level !== "off" && level !== edited.claimsLevel
       ? { ...(await claimTexts(dir, edited)), ...edits }
       : edits;
   const claims = refreshClaims(edited, texts, options.claims);

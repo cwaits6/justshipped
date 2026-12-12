@@ -336,6 +336,7 @@ function TextRefine({
                     path={piece.path}
                     source={saved}
                     stale={stale}
+                    held={reviewing}
                     onChanged={onChanged}
                     announce={announce}
                   />

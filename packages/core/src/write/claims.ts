@@ -437,7 +437,8 @@ export type SentenceKind =
 /**
  * The compared form of a sentence: NFC, lower case, curly quotes straightened, list and quote
  * markers, Markdown emphasis and end punctuation dropped, white space collapsed. Two sentences
- * are the same sentence when these are equal.
+ * are the same sentence when these are equal. A `*` or `_` between letters or digits is the
+ * sentence's own ("2*3" is not "23") and stays.
  */
 export function normalizeSentence(text: string): string {
   const plain = text
@@ -446,8 +447,8 @@ export function normalizeSentence(text: string): string {
     .replace(/[“”„]/g, '"')
     .replace(/[‘’]/g, "'")
     .replace(LINE_PREFIX, "")
-    .replace(/[*`]|~~/g, "")
-    .replace(/(?<![\p{L}\p{N}])_+|_+(?![\p{L}\p{N}])/gu, "")
+    .replace(/`|~~/g, "")
+    .replace(/(?<![\p{L}\p{N}])[*_]+|[*_]+(?![\p{L}\p{N}])/gu, "")
     .replace(/\s+/g, " ")
     .trim();
   return trimEndChars(plain, ".!?。！？…").trim();
@@ -580,6 +581,12 @@ export interface CheckedSentence extends Sentence {
   rule?: Claim;
   /** A short hash of what the sentence is checked against: its items' changes and the known facts. */
   basis: string;
+  /**
+   * The same hash with the changes a verdict names added: the model may cite a change of
+   * another item, and its verdict holds only while that change is shown and reads the same.
+   * Equal to `basis` when every named change is one of the sentence's own.
+   */
+  basisWith: (changeIds: readonly string[]) => string;
 }
 
 /** The sentences a person decided: accepted for every release, or their own edit of a file. */
@@ -614,12 +621,21 @@ export function checkSentences(
   const itemsOf = itemMatcher(context, byItem);
   const facts = [context.app, context.version, context.audience ?? "", context.site ?? ""];
   const byId = new Map(context.changes.map((change) => [change.id, change]));
-  const basisOf = (backing: readonly Backing[]): string => {
+  const shown = new Set(all.map((change) => change.id));
+  const basisOf = (backing: readonly Backing[], named: readonly string[] = []): string => {
     const hash = createHash("sha256");
     hash.update(JSON.stringify(facts));
-    for (const { id } of [...backing].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))) {
-      const change = byId.get(id);
-      hash.update(JSON.stringify([id, change?.title, change?.body ?? "", change?.impact ?? null]));
+    const ids = [...new Set([...backing.map((change) => change.id), ...named])];
+    for (const id of ids.sort((a, b) => (a < b ? -1 : a > b ? 1 : 0))) {
+      const change = shown.has(id) ? byId.get(id) : undefined;
+      // A named change that is gone or hidden now backs nothing: the hash says so.
+      hash.update(
+        JSON.stringify(
+          change === undefined
+            ? [id]
+            : [id, change.title, change.body ?? "", change.impact ?? null],
+        ),
+      );
     }
     return hash.digest("hex").slice(0, 16);
   };
@@ -632,7 +648,14 @@ export function checkSentences(
     const named = [...new Set(itemIds.flatMap((id) => byItem.get(id) ?? []))];
     const backing = named.length > 0 ? named : all;
     const where = { file, start: sentence.start, end: sentence.end, text: sentence.text };
-    const base = { ...sentence, itemIds, file, key, basis: basisOf(backing) };
+    const base = {
+      ...sentence,
+      itemIds,
+      file,
+      key,
+      basis: basisOf(backing),
+      basisWith: (changeIds: readonly string[]) => basisOf(backing, changeIds),
+    };
     const kind = sentenceKind(sentence.text, context);
     if (people.accepted?.has(key)) {
       checked.push({ ...base, kind, decided: "accepted" });
@@ -835,7 +858,8 @@ export function settleClaims(
         (merged !== undefined && merged.changeIds.length > 0) ||
         phrases.has(sentence.key);
       if (!backed) {
-        claims.push(flag);
+        // The model's `basis` stays on the flag, so the next run keeps it instead of asking again.
+        claims.push(merged?.basis === undefined ? flag : { ...flag, basis: merged.basis });
         continue;
       }
     }
@@ -867,7 +891,7 @@ export function carriedVerdicts(
         !used.has(claim) &&
         claim.file === sentence.file &&
         claim.text === sentence.text &&
-        claim.basis === sentence.basis,
+        claim.basis === sentence.basisWith(claim.changeIds),
     );
     if (match === undefined) continue;
     used.add(match);
@@ -877,13 +901,16 @@ export function carriedVerdicts(
 }
 
 /**
- * The model's verdict a recorded claim holds, if any: the model's own, or a rules' supported
- * verdict the model agreed with (it carries the model's `basis`).
+ * The model's verdict a recorded claim holds, if any: the model's own, a rules' supported
+ * verdict the model agreed with, or a `strict` flag on a sentence the model supported without
+ * naming a change (each carries the model's `basis`).
  */
 function modelVerdict(claim: Claim): Claim | undefined {
   if (claim.by === "model") return claim;
-  if (claim.by === "rule" && claim.status === "supported" && claim.basis !== undefined) {
-    return { ...claim, by: "model" };
+  if (claim.by !== "rule" || claim.basis === undefined) return undefined;
+  if (claim.status === "supported") return { ...claim, by: "model" };
+  if (claim.status === "unsupported" && claim.reason === STRICT_REASON) {
+    return { ...claim, status: "supported", reason: "", changeIds: [], by: "model" };
   }
   return undefined;
 }
@@ -1055,7 +1082,9 @@ export function refreshClaims(
     for (const claim of verdicts) {
       const at = sentences.findIndex(
         (sentence, index) =>
-          !used.has(index) && sentence.text === claim.text && sentence.basis === claim.basis,
+          !used.has(index) &&
+          sentence.text === claim.text &&
+          sentence.basisWith(claim.changeIds) === claim.basis,
       );
       const sentence = sentences[at];
       if (sentence === undefined) {
@@ -1074,7 +1103,8 @@ export function refreshClaims(
       used.add(at);
       // A supported verdict holds only against the changes it was given on. A flag stays until
       // `generate` asks again: losing one is the unsafe direction.
-      const stale = claim.basis !== undefined && claim.basis !== sentence.basis;
+      const stale =
+        claim.basis !== undefined && claim.basis !== sentence.basisWith(claim.changeIds);
       if (stale && claim.status === "supported") continue;
       model.push({ ...claim, start: sentence.start, end: sentence.end });
     }

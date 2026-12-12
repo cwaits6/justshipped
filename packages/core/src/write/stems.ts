@@ -62,18 +62,21 @@ export function stem(word: string): string {
   return stemmed;
 }
 
+// A word keeps the marks written on its letters: composing first joins an accent to its letter,
+// and the marks no composed form holds (a Hindi vowel sign or virama) must not split the word.
+const WORD = /[\p{L}\p{N}][\p{L}\p{N}\p{M}]*/gu;
+
 /** The stems of every word of a text, common words included. */
 export function stemsOf(text: string): Set<string> {
   const stems = new Set<string>();
-  // Composed first: an accent written as its own mark would split the word in two.
-  for (const match of text.normalize("NFC").matchAll(/[\p{L}\p{N}]+/gu)) stems.add(stem(match[0]));
+  for (const match of text.normalize("NFC").matchAll(WORD)) stems.add(stem(match[0]));
   return stems;
 }
 
 /** The stems of a text's content words: no common words, nothing under three letters. */
 export function contentStems(text: string): Set<string> {
   const stems = new Set<string>();
-  for (const match of text.normalize("NFC").matchAll(/[\p{L}\p{N}]+/gu)) {
+  for (const match of text.normalize("NFC").matchAll(WORD)) {
     const word = match[0].toLowerCase();
     if (word.length < MIN_STEM || STOP_WORDS.has(word) || /^\d+$/.test(word)) continue;
     stems.add(stem(word));

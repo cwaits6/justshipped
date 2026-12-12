@@ -1082,7 +1082,7 @@ export async function generate(input: GenerateOptions): Promise<GenerateResult> 
             session: claimsSession,
             model: model.classify,
             only: new Set(open.map(claimKey)),
-            basis: new Map(open.map((sentence) => [claimKey(sentence), sentence.basis])),
+            basis: new Map(open.map((sentence) => [claimKey(sentence), sentence.basisWith])),
           });
     for (const warning of byModel.warnings) options.warn(warning);
     claims = settleClaims(sentences, [...carried, ...byModel.claims], {
