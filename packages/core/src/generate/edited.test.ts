@@ -220,7 +220,7 @@ describe("gapSentence", () => {
   it("says what is missing and what is still mentioned, as text that cannot draw on a terminal", () => {
     const sentence = gapSentence({
       file: "changelog.md",
-      missing: [{ id: "a", title: "Export\u001b[2J habits\n‮to CSV" }],
+      missing: [{ id: "a", title: "Export\u001b[2J habits\n\u202Eto CSV" }],
       gone: [{ id: "b", title: "Add dark mode" }],
       withheld: 1,
     });

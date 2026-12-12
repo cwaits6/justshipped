@@ -201,7 +201,7 @@ const TITLES_SHOWN = 3;
  */
 function shownTitle(title: string): string {
   const line = title
-    .replace(/[\p{Cc}‪-‮⁦-⁩]/gu, " ")
+    .replace(/[\p{Cc}\u202A-\u202E\u2066-\u2069]/gu, " ")
     .replace(/\s+/g, " ")
     .trim();
   return `“${line.length > 80 ? `${line.slice(0, 79)}…` : line}”`;
