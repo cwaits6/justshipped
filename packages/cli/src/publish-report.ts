@@ -159,6 +159,15 @@ export function summaryLines({ summary, checklist }: PublishReport): string[] {
   ];
 }
 
+/**
+ * What a command prints when a target failed and it has no checklist to print below: the
+ * heading, the line per target, and the summary with the held-back pieces named on it.
+ */
+export function failedLines(heading: string, report: PublishReport, marks: Style): string[] {
+  const { outcomes, summary } = report;
+  return [heading, ...targetLines(outcomes, marks), ...summaryLines({ outcomes, summary })];
+}
+
 /** The command `auto` stands for on this computer. */
 export function copyCommandOf(
   setting: CopyCommand,

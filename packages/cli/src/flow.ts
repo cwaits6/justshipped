@@ -34,6 +34,7 @@ import {
 } from "./generate";
 import {
   checklistLines,
+  failedLines,
   reportExitCode,
   reportHeading,
   reportJson,
@@ -294,11 +295,7 @@ export async function shipCommand(
         ? ""
         : values.json
           ? `${JSON.stringify({ ran: true, targets: partial.outcomes, ...reportJson(partial) })}\n`
-          : `${[
-              `${style(env).prompt} ${reportHeading("the release", partial)}`,
-              ...targetLines(partial.outcomes, style(env)),
-              ...summaryLines(partial),
-            ].join("\n")}\n`;
+          : `${failedLines(`${style(env).prompt} ${reportHeading("the release", partial)}`, partial, style(env)).join("\n")}\n`;
     return failed("ship", error, warnings(), stdout);
   }
   if (!result.ran) {

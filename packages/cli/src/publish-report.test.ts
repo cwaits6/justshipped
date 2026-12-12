@@ -1,7 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 import type { LaunchChecklist } from "@justshipped/core";
 import { describe, expect, it } from "vitest";
-import { checklistLines, copyCommandOf, copyLine, targetLines } from "./publish-report";
+import {
+  checklistLines,
+  copyCommandOf,
+  copyLine,
+  failedLines,
+  targetLines,
+} from "./publish-report";
 
 describe("copyCommandOf", () => {
   it("picks the command for the computer when the setting is auto", () => {
@@ -111,6 +117,40 @@ describe("targetLines", () => {
     expect(lines).toEqual([
       "✓ ghost: draft saved, Ghost draft  https://pebble.example.com/ghost/1",
       "– docs: No docs updates in this bundle.",
+    ]);
+  });
+});
+
+describe("failedLines", () => {
+  it("names the held-back pieces itself, since no checklist is printed below it", () => {
+    const lines = failedLines(
+      "> Partly sent the release",
+      {
+        outcomes: [
+          { id: "folder", plugin: "folder", failed: "the folder is inside the bundle" },
+          { id: "zip", plugin: "zip", notRun: true },
+        ],
+        summary: {
+          pieces: 3,
+          sent: 0,
+          heldBack: ["Bluesky post", "Slack message"],
+          complete: false,
+        },
+        // Stored in the bundle all the same, held-back section and all.
+        checklist: {
+          schemaVersion: 1,
+          items: [{ id: "held:slack", section: "held_back", label: "Approve the Slack message" }],
+          done: {},
+        },
+      },
+      { prompt: ">", check: "✓" },
+    );
+    expect(lines).toEqual([
+      "> Partly sent the release",
+      "✗ folder: failed: the folder is inside the bundle",
+      "– zip: not run, an earlier target failed",
+      "Sent 0 of 3 pieces.",
+      "Held back, not approved yet (2): Bluesky post, Slack message.",
     ]);
   });
 });

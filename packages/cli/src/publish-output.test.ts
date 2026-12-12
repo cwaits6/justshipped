@@ -200,6 +200,15 @@ describe("publish output", () => {
       expect(result.stdout).toContain("  [ ] Approve the Bluesky post, then run publish again");
     });
 
+    it("names them in full once in a plan, not once per target", async () => {
+      await setUp(targets(), review);
+      await approve("changelog", "social-x");
+      const result = await cli(["publish", "--plan"], services().fetch);
+      expect(result.code).toBe(0);
+      expect(count(result.stdout + result.stderr, "Bluesky post")).toBe(1);
+      expect(count(result.stdout, "the same pieces as folder.")).toBe(2);
+    });
+
     it("names them in the summary line when the checklist is off", async () => {
       await setUp(targets(), { ...review, publish: { checklist: { enabled: false } } });
       await approve("changelog", "social-x");

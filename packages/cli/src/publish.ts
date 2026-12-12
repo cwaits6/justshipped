@@ -199,6 +199,8 @@ function render(
   const { prompt, check } = marks;
   if (options.plan) {
     const lines = [`${prompt} Plan for ${folder}`];
+    // The same held-back list is said in full once, then by the target that first had it.
+    const noted = new Map<string, string>();
     for (const outcome of outcomes) {
       if (outcome.plan !== undefined) {
         lines.push(`${outcome.id}: ${printable(outcome.plan.summary)}`);
@@ -206,7 +208,15 @@ function render(
       } else if (outcome.failed !== undefined) {
         lines.push(`${outcome.id}: failed: ${printable(outcome.failed)}`);
       }
-      if (outcome.leftOut !== undefined) lines.push(`  ${printable(outcome.leftOut)}`);
+      if (outcome.leftOut !== undefined) {
+        const first = noted.get(outcome.leftOut);
+        if (first === undefined) noted.set(outcome.leftOut, outcome.id);
+        lines.push(
+          first === undefined
+            ? `  ${printable(outcome.leftOut)}`
+            : `  Left out, not approved yet: the same pieces as ${printable(first)}.`,
+        );
+      }
     }
     return `${lines.join("\n")}\n`;
   }
