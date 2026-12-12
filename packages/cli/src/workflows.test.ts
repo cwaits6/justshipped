@@ -85,7 +85,12 @@ describe("example workflows", () => {
     const workflow = parse(read(join(EXAMPLES, name))) as Workflow;
     expect(workflow.permissions).toEqual({});
     expect(workflow.concurrency?.group).toBeTruthy();
-    expect(Object.keys(workflow.on ?? {})).toEqual(["pull_request", "release"]);
+    // A run by hand ships again; it has no pull request, so it is never cancelled either.
+    expect(Object.keys(workflow.on ?? {})).toEqual([
+      "pull_request",
+      "release",
+      "workflow_dispatch",
+    ]);
     expect(workflow.concurrency?.group).toContain("github.event.pull_request.number");
     expect(workflow.concurrency?.["cancel-in-progress"]).toBe(CANCEL_PREVIEWS_ONLY);
     expect(workflow.jobs.preview?.permissions).toEqual({
@@ -242,11 +247,15 @@ describe("the workflows in docs/action.md", () => {
   it("cancel a superseded preview as the examples do", () => {
     const [flow, ...rest] = triggered("pull_request");
     expect(rest).toEqual([]);
-    expect(Object.keys(flow?.on ?? {})).toEqual(["pull_request", "release"]);
+    expect(Object.keys(flow?.on ?? {})).toEqual(["pull_request", "release", "workflow_dispatch"]);
     expect(flow?.concurrency?.["cancel-in-progress"]).toBe(CANCEL_PREVIEWS_ONLY);
     const example = parse(read(join(EXAMPLES, "release-please.yml"))) as Workflow;
     expect(flow?.on).toEqual(example.on);
     expect(flow?.concurrency).toEqual(example.concurrency);
+    const ship = (workflow: Workflow | undefined) =>
+      (workflow?.jobs.ship as { if?: string } | undefined)?.if;
+    expect(ship(flow)).toContain("github.event_name == 'workflow_dispatch'");
+    expect(ship(flow)).toBe(ship(example));
   });
 
   describe("the preview started by workflow_run", () => {

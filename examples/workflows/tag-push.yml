@@ -3,14 +3,31 @@
 # For a repository with no release tool (release.tool is "none", the default when no
 # release-please, Changesets or semantic-release file is found). Just Shipped never creates a
 # release, so the workflow creates it first and Just Shipped then fills in its body.
+#
+# Ship again: run it by hand from the Actions tab with the released version, after approving
+# pieces that were waiting (review.require_approval) or to replace what a ship wrote. The
+# release is already there then, and the version is read from the event's inputs.
 name: Release notes
 
 on:
   push:
     tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: The released version to ship again, such as 1.2.0
+        required: true
+        type: string
 
 permissions:
   contents: write # the release, its body, and the bundle zip
+
+# One run at a time per version, whether a tag push or a run by hand started it (v1.2.0 for the
+# version 1.2.0), so two runs never write the release body and the bundle zip at once. A run
+# that has started is never cancelled; of the runs waiting behind it, GitHub keeps the newest.
+concurrency:
+  group: release-notes-${{ inputs.version && format('v{0}', inputs.version) || github.ref_name }}
+  cancel-in-progress: false
 
 jobs:
   ship:
@@ -20,6 +37,7 @@ jobs:
         with:
           fetch-depth: 0 # the full history and tags, so the release range can be resolved
       - name: Create the release when it is not there yet
+        if: github.event_name == 'push' # by hand, the ref is a branch and the release exists
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
