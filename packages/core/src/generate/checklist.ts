@@ -453,10 +453,7 @@ export function checklistMarkdown(checklist: LaunchChecklist, options: { marker?
   const lines: string[] = [];
   if (options.marker !== undefined) lines.push(options.marker);
   lines.push("## Launch checklist", "");
-  lines.push(
-    "What still needs a person. Drafts were created: nothing is posted until you post it.",
-    "",
-  );
+  lines.push("What still needs a person: nothing is posted until you post it.", "");
   if (checklist.items.length === 0) lines.push("Nothing is left to do.", "");
   const sections = checklist.items
     .map((item) => item.section)
