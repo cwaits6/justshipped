@@ -4,6 +4,8 @@
 # justshipped/<version> branch and in a comment on the PR. Edit them on that branch.
 # Ship: when the release is published, the notes go into the Release body, the bundle zip is
 # attached, and the branch is deleted.
+# Ship again: run it by hand from the Actions tab with the released version, after approving
+# pieces that were waiting (review.require_approval) or to replace what a ship wrote.
 #
 # release-please must run with a personal access token or a GitHub App token: with the
 # workflow's own GITHUB_TOKEN, the preview of its pull request waits for someone to approve
@@ -15,15 +17,21 @@ on:
     types: [opened, synchronize, reopened, edited]
   release:
     types: [published]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: The released version to ship again, such as 1.2.0
+        required: true
+        type: string
 
 permissions: {}
 
 # One run at a time per pull request or release: two previews at once could both post a comment.
 # A newer pull request event cancels the preview before it: a release tool's update arrives as
 # two events (the push and the edited description), and only the last needs a run. A release
-# run is never cancelled.
+# run is never cancelled, and neither is a run started by hand, which queues by its version.
 concurrency:
-  group: release-notes-${{ github.event.pull_request.number || github.event.release.tag_name }}
+  group: release-notes-${{ github.event.pull_request.number || github.event.release.tag_name || inputs.version }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
@@ -47,7 +55,7 @@ jobs:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }} # optional: without a provider key the run is rules-only
 
   ship:
-    if: github.event_name == 'release'
+    if: github.event_name == 'release' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     permissions:
       contents: write # the Release body and the bundle zip

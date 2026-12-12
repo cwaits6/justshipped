@@ -8,6 +8,8 @@
 // the file's own name. A file that does not parse is skipped.
 import { lstat, readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
+import { createGitRunner, type GitRunner } from "@justshipped/core";
+import type { Config } from "@justshipped/sdk";
 import { parse } from "yaml";
 
 export interface WorkflowFile {
@@ -200,4 +202,80 @@ export function ciStartFindings(files: readonly WorkflowFile[]): CiStartFinding[
     });
   }
   return findings;
+}
+
+/**
+ * The folder whose `.github/workflows` is read: the top of the repository, which is not always
+ * where the config is. The working folder when git cannot say.
+ */
+export async function workflowRoot(env: { cwd: string; git?: GitRunner }): Promise<string> {
+  const git = env.git ?? createGitRunner(env.cwd);
+  const top = (await git(["rev-parse", "--show-toplevel"]).catch(() => "")).trim();
+  return top === "" ? env.cwd : top;
+}
+
+export interface ShipWorkflow {
+  /** Relative to the repository. Safe to print: see `readWorkflowFiles`. */
+  path: string;
+  /** Whether it can be started by hand (`workflow_dispatch`). */
+  dispatch: boolean;
+}
+
+/** The workflows that run `ship`, in the order of `files`. */
+export function shipWorkflows(files: readonly WorkflowFile[]): ShipWorkflow[] {
+  return files
+    .flatMap((file) => parseWorkflow(file) ?? [])
+    .filter((workflow) => workflow.ship)
+    .map(({ path, triggers }) => ({ path, dispatch: triggers.has("workflow_dispatch") }));
+}
+
+export interface ApprovalsFinding {
+  status: "ok" | "warn" | "error";
+  message: string;
+}
+
+/** "a.yml", "a.yml and b.yml", "a.yml, b.yml and c.yml". */
+function listed(paths: readonly string[]): string {
+  if (paths.length <= 1) return paths.join("");
+  return `${paths.slice(0, -1).join(", ")} and ${paths.at(-1)}`;
+}
+
+/**
+ * Whether approvals can reach the ship that runs in CI. Approvals are kept on the computer they
+ * were made on unless `review.share_on_branch` is on, so with `review.require_approval` alone a
+ * ship in CI sees none and sends nothing. And once pieces are approved, ship has to be run
+ * again, which needs a workflow that can be started by hand. Nothing is returned when approval
+ * is not required or no workflow ships.
+ */
+export function approvalsReach(
+  review: Pick<Config["review"], "require_approval" | "share_on_branch">,
+  ships: readonly ShipWorkflow[],
+): ApprovalsFinding[] {
+  if (!review.require_approval || ships.length === 0) return [];
+  const paths = ships.map((ship) => ship.path);
+  if (!review.share_on_branch) {
+    return [
+      {
+        status: "error",
+        message: `review.require_approval is on and ${listed(paths)} ${paths.length === 1 ? "runs" : "run"} ship in CI, but review.share_on_branch is off: approvals stay on the reviewer's computer, so CI sends nothing. Set review.share_on_branch: true (approvals and comments then travel with the bundle branch, which may be public), or publish from the computer where the pieces were approved`,
+      },
+    ];
+  }
+  const manual = ships.filter((ship) => !ship.dispatch).map((ship) => ship.path);
+  // One workflow that can be started by hand is enough to ship again.
+  if (manual.length === ships.length) {
+    return [
+      {
+        status: "warn",
+        message: `review.require_approval is on, but ${listed(manual)} cannot be started by hand: after the waiting pieces are approved, ship has to run again. Add a workflow_dispatch trigger with a version input (docs/action.md, "Run ship again by hand")`,
+      },
+    ];
+  }
+  return [
+    {
+      status: "ok",
+      message:
+        "review.share_on_branch is on, so approvals reach the ship in CI, and it can be run again by hand",
+    },
+  ];
 }

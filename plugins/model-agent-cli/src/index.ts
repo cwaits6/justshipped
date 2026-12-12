@@ -4,8 +4,10 @@ import { z } from "zod";
 import { parseEnvelope } from "./envelope";
 import { extractJson } from "./extract-json";
 import { describeIssues, run, stdinFor } from "./process";
+import { type CliReadiness, type CliReadinessOptions, claudeCliReadiness } from "./readiness";
 
-export { codexModel } from "./codex";
+export { checkCodexCli, codexModel } from "./codex";
+export type { CliReadiness, CliReadinessOptions } from "./readiness";
 
 /** With one of these set, print mode bills the API account instead of the subscription. */
 const API_CREDENTIAL_VARS = ["ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN"];
@@ -32,6 +34,16 @@ const AgentCliSettings = z.object({
 });
 
 type AgentCliSettings = z.infer<typeof AgentCliSettings>;
+
+/**
+ * Whether the `claude` CLI a run would start is installed and signed in. Runs no prompt and
+ * returns the state only: nothing the CLI prints.
+ */
+export function checkClaudeCli(
+  options: Partial<Omit<CliReadinessOptions, "dropEnv">> = {},
+): Promise<CliReadiness> {
+  return claudeCliReadiness({ command: "claude", dropEnv: API_CREDENTIAL_VARS, ...options });
+}
 
 /** Runs the user's local agent CLI on their own subscription, so no API key is needed. */
 export const agentCliModel = defineModelPlugin({

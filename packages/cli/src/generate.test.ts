@@ -23,6 +23,7 @@ import {
   fixtureNames,
   isolatedGitEnv,
 } from "@justshipped/core/testing";
+import { agentCliModel } from "@justshipped/plugin-model-agent-cli";
 import { DEFAULT_API_KEY_ENV } from "@justshipped/plugin-model-ai-sdk";
 import {
   defineImagePlugin,
@@ -1379,6 +1380,29 @@ describe("generate when the model fails", () => {
     expect(result.stderr).toContain("--allow-rules-fallback");
     expect(result.stderr).not.toContain(KEY);
     expect(result.stderr).not.toContain("(ModelError)");
+    expect(existsSync(join(cwd, "releases"))).toBe(false);
+  });
+
+  it("exits 5 and writes nothing when the configured agent CLI is not installed", async () => {
+    const cwd = await repo(AI_CONFIG.replace("provider: anthropic", "provider: claude-code"));
+    // The real plugin, started as a run starts it, with a program no PATH holds.
+    const absent = "justshipped-test-cli-that-is-not-installed";
+    const result = await generate(cwd, [], {
+      renderer: fakeRenderer,
+      models: [
+        {
+          ...agentCliModel,
+          complete: (ctx, req, settings) =>
+            agentCliModel.complete(ctx, req, {
+              ...agentCliModel.settings.parse(settings),
+              command: absent,
+            }),
+        },
+      ],
+    });
+    expect(result).toMatchObject({ code: 5, stdout: "" });
+    expect(result.stderr).toContain(`Could not start "${absent}": ENOENT`);
+    expect(result.stderr).toContain("nothing was written");
     expect(existsSync(join(cwd, "releases"))).toBe(false);
   });
 

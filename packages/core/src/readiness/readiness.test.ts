@@ -83,6 +83,7 @@ const findings = (
     files?: Record<string, string>;
     approved?: string[];
     targets?: TargetReadiness[];
+    shipWorkflows?: string[];
   } = {},
 ) =>
   readinessFindings({
@@ -91,6 +92,7 @@ const findings = (
     files: options.files ?? {},
     approved: new Set(options.approved ?? []),
     targets: options.targets ?? [],
+    ...(options.shipWorkflows === undefined ? {} : { shipWorkflows: options.shipWorkflows }),
   });
 
 describe("readinessFindings", () => {
@@ -287,6 +289,47 @@ describe("readinessFindings", () => {
       { id: "prerelease-announced", message: expect.stringContaining("store text") },
     ]);
     expect(findings(bundleWith({ prerelease: true }))).toEqual([]);
+  });
+
+  describe("approvals that cannot reach CI", () => {
+    const SHIP = ".github/workflows/release-notes.yml";
+    const review = (require_approval: boolean, share_on_branch: boolean) =>
+      config({ review: { require_approval, share_on_branch } });
+
+    it("is an error when approval is required, a workflow ships and approvals are not shared", () => {
+      expect(
+        findings(bundleWith(), { config: review(true, false), shipWorkflows: [SHIP] }),
+      ).toEqual([
+        {
+          id: "approvals-not-shared",
+          severity: "error",
+          message:
+            "review.require_approval is on and .github/workflows/release-notes.yml runs ship in CI, but review.share_on_branch is off: approvals stay on the reviewer's computer, so CI sends nothing.",
+          where:
+            "review.share_on_branch: true in the config (approvals then travel with the bundle branch), or publish from the computer where the pieces were approved",
+        },
+      ]);
+      const [two] = findings(bundleWith(), {
+        config: review(true, false),
+        shipWorkflows: [SHIP, ".github/workflows/again.yml"],
+      });
+      expect(two?.message).toContain("release-notes.yml (and 1 more) runs ship in CI");
+    });
+
+    it.each([
+      ["approval is not required", review(false, false), [SHIP]],
+      ["approvals are shared", review(true, true), [SHIP]],
+      ["neither setting matters", review(false, true), [SHIP]],
+      ["no workflow ships", review(true, false), []],
+      ["the workflows were not read", review(true, false), undefined],
+    ])("finds nothing when %s", (_case, settings, shipWorkflows) => {
+      expect(
+        findings(bundleWith(), {
+          config: settings,
+          ...(shipWorkflows === undefined ? {} : { shipWorkflows }),
+        }),
+      ).toEqual([]);
+    });
   });
 });
 
