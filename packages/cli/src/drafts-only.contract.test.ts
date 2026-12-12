@@ -1622,7 +1622,7 @@ interface ListingService {
 /** The only two documents Buffer's listing may send: read queries, the second by organization. */
 const BUFFER_LISTS = [
   /^query \w+ \{\s*account \{\s*organizations \{\s*id\s+name\s*\}\s*\}\s*\}$/,
-  /^query \w+\(\$input: ChannelsInput!\) \{\s*channels\(input: \$input\) \{\s*id\s+name\s+displayName\s+service\s*\}\s*\}$/,
+  /^query \w+\(\$input: ChannelsInput!\) \{\s*channels\(input: \$input\) \{\s*id\s+name\s+displayName\s+service\s+isLocked\s+isDisconnected\s*\}\s*\}$/,
 ];
 
 /** What each service answers a listing, as its docs show it. */
@@ -1775,7 +1775,7 @@ describe("the channel-listing contract", () => {
     const organizations =
       "query GetOrganizations {\n  account {\n    organizations { id name }\n  }\n}";
     const list =
-      "query GetChannels($input: ChannelsInput!) {\n  channels(input: $input) { id name displayName service }\n}";
+      "query GetChannels($input: ChannelsInput!) {\n  channels(input: $input) { id name displayName service isLocked isDisconnected }\n}";
     expect(ask(organizations)).toEqual([]);
     expect(ask(list, { input: { organizationId: "org1" } })).toEqual([]);
     expect(ask(list, { input: { organizationId: "org1", text: "Pebble 1.2.0" } })).not.toEqual([]);

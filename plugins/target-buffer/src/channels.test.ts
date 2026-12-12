@@ -93,6 +93,41 @@ describe("buffer listChannels", () => {
     }
   });
 
+  it("notes a channel Buffer will not post to, so it is not mapped", async () => {
+    const { fetch } = recorder((request) =>
+      query(request) === LIST_ORGANIZATIONS
+        ? fixture("organizations")
+        : {
+            data: {
+              channels: [
+                { id: "c1", name: "pebble", service: "twitter", isLocked: true },
+                { id: "c2", name: "pebble", service: "linkedin", isDisconnected: true },
+                {
+                  id: "c3",
+                  name: "pebble",
+                  service: "bluesky",
+                  isLocked: false,
+                  isDisconnected: false,
+                },
+              ],
+            },
+          },
+    );
+    const listing = await bufferTarget.listChannels(context(fetch).ctx, {});
+    expect(listing.groups[0]?.channels).toEqual([
+      { id: "c1", name: "pebble", network: "twitter", channel: "x", note: "locked in Buffer" },
+      {
+        id: "c2",
+        name: "pebble",
+        network: "linkedin",
+        channel: "linkedin",
+        note: "needs reconnecting in Buffer",
+      },
+      { id: "c3", name: "pebble", network: "bluesky", channel: "bluesky" },
+    ]);
+    expect(LIST_CHANNELS).toContain("isLocked isDisconnected");
+  });
+
   it("names the env var when there is no key, and sends nothing", async () => {
     const { requests, fetch } = recorder(() => 500);
     await expect(

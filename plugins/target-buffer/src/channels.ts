@@ -21,7 +21,7 @@ export const LIST_ORGANIZATIONS = `query GetOrganizations {
 }`;
 
 export const LIST_CHANNELS = `query GetChannels($input: ChannelsInput!) {
-  channels(input: $input) { id name displayName service }
+  channels(input: $input) { id name displayName service isLocked isDisconnected }
 }`;
 
 const Errors = z
@@ -51,6 +51,8 @@ const ChannelsResponse = z.object({
             name: z.string().nullish(),
             displayName: z.string().nullish(),
             service: z.string().nullish(),
+            isLocked: z.boolean().nullish(),
+            isDisconnected: z.boolean().nullish(),
           }),
         )
         .nullish(),
@@ -141,11 +143,18 @@ export async function listBufferChannels(
       channels: (listed.data?.channels ?? []).map((channel) => {
         const network = channel.service ?? "";
         const mapped = CHANNEL_OF[network.toLowerCase()];
+        // A channel Buffer will not post to is listed with the reason, and left unmapped.
+        const note = channel.isDisconnected
+          ? "needs reconnecting in Buffer"
+          : channel.isLocked
+            ? "locked in Buffer"
+            : undefined;
         return {
           id: channel.id,
           name: channel.displayName || channel.name || "",
           network,
           ...(mapped === undefined ? {} : { channel: mapped }),
+          ...(note === undefined ? {} : { note }),
         };
       }),
     });
