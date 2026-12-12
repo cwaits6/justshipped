@@ -168,8 +168,9 @@ describe("the workflows in docs/action.md", () => {
       expect(workflow?.permissions).toEqual({});
       expect(Object.keys(workflow?.jobs ?? {})).toEqual(["preview"]);
       expect(job?.permissions).toEqual({ contents: "write", "pull-requests": "write" });
+      // The group names what the job's `if` asks for, so a run it refuses cancels no preview.
       expect(workflow?.concurrency).toEqual({
-        group: "release-notes-preview",
+        group: `release-notes-preview-${EXPRESSION} github.event.workflow_run.event }}-${EXPRESSION} github.event.workflow_run.conclusion }}`,
         "cancel-in-progress": true,
       });
     });

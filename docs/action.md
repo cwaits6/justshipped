@@ -113,8 +113,10 @@ on:
 
 permissions: {}
 
+# A newer preview replaces the one before it. A run the job below refuses is in another group,
+# so it cannot cancel a preview.
 concurrency:
-  group: release-notes-preview
+  group: release-notes-preview-${{ github.event.workflow_run.event }}-${{ github.event.workflow_run.conclusion }}
   cancel-in-progress: true
 
 jobs:
