@@ -127,6 +127,22 @@ describe("justshipped check", () => {
       .findings) {
       seen.add(finding.id);
     }
+    // A person edited the changelog before the release's last item was merged.
+    const path = join(image.dir, "release.json");
+    const release = JSON.parse(await readFile(path, "utf8"));
+    release.overrides.push({
+      kind: "text",
+      target: "changelog.md",
+      value: "## New\n\n- A person's own words\n",
+      covers: release.items
+        .slice(1)
+        .map(({ id, title, changeIds }: Record<string, unknown>) => ({ id, title, changeIds })),
+    });
+    await writeFile(path, `${JSON.stringify(release, null, 2)}\n`);
+    for (const finding of (JSON.parse((await cli(["--json"], image.env)).stdout) as Json)
+      .findings) {
+      seen.add(finding.id);
+    }
     expect([...seen].sort()).toEqual([...FINDING_IDS].sort());
   });
 

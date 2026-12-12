@@ -753,6 +753,88 @@ describe("preview when the model fails", () => {
   });
 });
 
+describe("preview of a release that moved on after a person's edit", () => {
+  const args = (w: World, ...more: string[]) => [
+    "preview",
+    "--event",
+    w.previewEvent,
+    "--event-name",
+    "pull_request",
+    "--no-ai",
+    ...more,
+  ];
+  const fresh = (w: World) => rm(join(w.work, "releases"), { recursive: true, force: true });
+
+  async function behind(): Promise<World> {
+    const w = await world();
+    await preview(w);
+    await editOnBranch(w, "editor");
+    await preview(w);
+    // Another pull request is merged into the release after the edit.
+    await writeFile(join(w.work, "export.ts"), "csv\n");
+    await w.git(["add", "--all"]);
+    await w.git(["commit", "--quiet", "-m", "feat: export habits to <b>CSV</b>"]);
+    return w;
+  }
+
+  it("says what the kept changelog does not mention, in the run and in the comment", async () => {
+    const w = await behind();
+    const third = await preview(w);
+    expect(third.code).toBe(0);
+    expect(third.stdout).toContain(
+      "Kept a person's edits in changelog.md\n    Does not mention: “Export habits to <b>CSV</b>”",
+    );
+    expect(third.stderr).toContain("warning: changelog.md was edited by a person");
+    // Kept as the person left it.
+    expect(await branchFile(w, "changelog.md")).toContain(EDIT);
+    expect(await branchFile(w, "changelog.md")).not.toContain("Export habits");
+
+    const body = w.github.ours()[0]?.body ?? "";
+    expect(body).toContain(
+      "Warning `edited-file-missing-items`: changelog.md was edited by a person",
+    );
+    // The title is collected text: it reaches the comment as words, never as markup.
+    const finding = body.split("\n").find((line) => line.includes("edited-file-missing-items"));
+    expect(finding).toContain("Export habits to &lt;b&gt;CSV&lt;/b&gt;");
+    expect(finding).not.toContain("<b>");
+    expect(body).toContain("- changelog.md does not mention 1 item new since the edit.");
+    // The checklist still reads back as the file's name alone.
+    expect(body).toContain("- [ ] Regenerate `changelog.md`");
+
+    await fresh(w);
+    const json = JSON.parse((await w.cli(args(w, "--json"))).stdout);
+    expect(json.editedFiles).toEqual([
+      {
+        file: "changelog.md",
+        missing: ["Export habits to <b>CSV</b>"],
+        gone: [],
+        goneNotNamed: 0,
+        appended: [],
+      },
+    ]);
+  });
+
+  it("adds the new item to the kept changelog with --edited-files append", async () => {
+    const w = await behind();
+    await fresh(w);
+    const run = await w.cli(args(w, "--edited-files", "append"));
+    expect(run.code).toBe(0);
+    expect(run.stdout).toContain(
+      "changelog.md: added to a person's edit: “Export habits to <b>CSV</b>”",
+    );
+    const changelog = await branchFile(w, "changelog.md");
+    expect(changelog).toContain(EDIT);
+    expect(changelog).toContain("- Export habits to <b>CSV</b>");
+    const body = w.github.ours()[0]?.body ?? "";
+    expect(body).not.toContain("edited-file-missing-items");
+
+    await fresh(w);
+    const bad = await w.cli(args(w, "--edited-files", "merge"));
+    expect(bad.code).not.toBe(0);
+    expect(bad.stderr).toContain("--edited-files must be keep or append");
+  });
+});
+
 describe("ship keeps the bundle where outputs.keep.mode says", () => {
   const KEEP = "justshipped/bundles";
   const ship = (w: World, env: RunEnv = w.env) =>

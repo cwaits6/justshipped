@@ -5,7 +5,7 @@ Just Shipped fits around the release tool you already use. It never creates a ta
 ## The three steps
 
 1. **Preview.** When a release pull request opens or updates, `justshipped preview` generates the bundle, pushes its text files and pictures behind the words to a branch of their own, `justshipped/<version>` (the **bundle branch**), and creates or updates one comment on the pull request showing the notes.
-2. **Refine.** Edit the files on the bundle branch on GitHub, or locally in the [studio](studio.md), whose **Push to release** button commits and pushes for you. A file you edited is kept on the next preview; tick its box in the comment to have it written again.
+2. **Refine.** Edit the files on the bundle branch on GitHub, or locally in the [studio](studio.md), whose **Push to release** button commits and pushes for you. A file you edited is kept on the next preview; tick its box in the comment to have it written again. A kept file does not follow the release: when a change is merged after your edit, the run, the comment and `check` name the items the file does not mention (see [When an edited file falls behind](#when-an-edited-file-falls-behind)).
 3. **Ship.** When the release is published, `justshipped ship` takes the bundle from the branch exactly as it is, draws the images again from their sidecars, writes the Release body, attaches the bundle zip, runs every other target in the config (scheduler drafts, a webhook, ...), keeps the bundle where [`outputs.keep.mode`](#keeping-bundles) says (nowhere by default), and deletes the branch.
 
 With `review.require_approval: true` (see [`review`](config.md#review)), ship sends approved pieces only. If a target is skipped because its piece is not approved, ship keeps the bundle branch (making it if there was none), records there what it did send, and says which pieces wait. Approve them in the studio, **Push to release**, and run ship again by hand (`workflow_dispatch`): what was already sent is updated, not made again. Ship runs in CI, so it sees the approvals only when `review.share_on_branch` is on: approvals are kept on the computer they were made on by default. `justshipped doctor` and `justshipped check` say so when `require_approval` is on, a workflow runs ship, and `share_on_branch` is off. The workflows `justshipped init` writes can be started by hand with the version ([Run ship again by hand](action.md#run-ship-again-by-hand)); one written before that needs the `workflow_dispatch` trigger added.
@@ -49,9 +49,41 @@ Each finding has a fixed id (scripts can match on it), a plain sentence and wher
 | `launch-over-limit` | error | A Product Hunt tagline or description, a Show HN title or a Reddit title or body is over the site's limit. A first comment has no documented limit, so it is not measured. |
 | `docs-may-need-update` | warning | A listed item touches a path in [`release.docs_paths`](config.md#release) and no file under `docs/` changed in the release. |
 | `prerelease-announced` | warning | The release is a pre-release and still has social posts or store text that would be shared. |
+| `edited-file-missing-items` | warning, an error with `--strict` | A file a person edited, in any language, does not mention an item that is new since the edit, or still mentions one the release no longer lists on its own. One finding per file, naming the items. See [When an edited file falls behind](#when-an-edited-file-falls-behind). |
 | `approvals-not-shared` | error | [`review.require_approval`](config.md#review) is on, a workflow in `.github/workflows` runs `ship`, and `review.share_on_branch` is off: approvals stay on the reviewer's computer, so CI would send nothing. Only `justshipped check` reports it, since it is the one that reads the workflow files. |
 
 By default `check` only reports and exits 0. With `--strict` it exits 7 when any finding is an error, so CI can stop `ship` until the launch is ready (see [any CI](ci.md#gate-ship-on-the-check)). In CI, run it where the same secrets as `ship` are set, or every target reads as missing its credentials.
+
+## When an edited file falls behind
+
+The first edit you make to a file keeps that file whole from then on: later runs never reword it. They also never add to it, so on a release pull request that keeps receiving merges, an edited changelog can miss a feature the posts written after it mention.
+
+That gap is never silent. When an edit is first kept, `release.json` records which items the release listed (`covers`, on the file's text override). Every later run compares that with the release's items now and, for each kept text file (the changelog, the post, social posts, store text, the newsletter, chat and launch copy, the versions for other readers, and each of them in every language), says:
+
+- which items it **does not mention**: new since your edit;
+- which items it **still mentions** although the release no longer lists them on their own: the change was removed, or bundled into the small fixes. An item whose change became a security, embargoed, excluded or internal one is counted, never named.
+
+You see it in four places:
+
+- `generate` and `preview` print it under "Kept a person's edits in …", repeat it as a warning, and list it in `--json` as `editedFiles` (`file`, `missing`, `gone`, `goneNotNamed`, `appended`). A kept file gets no check mark: it was not written.
+- `justshipped check` reports `edited-file-missing-items`, a warning that `--strict` turns into an error (exit 7).
+- The preview comment shows that finding under "Is it ready?" and a count beside the kept files.
+- The studio's Refine screen for the file lists the items.
+
+To clear it, bring the file up to date yourself (editing it again starts the comparison from the release as it is then), have it written again (tick its box in the comment, **Reset to AI version** in the studio, or `generate --fresh`), or let the tool add the new items:
+
+```sh
+justshipped generate --edited-files append   # this run only; also on preview and ship
+```
+
+```yaml
+review:
+  edited_files: append   # every run; the default is keep
+```
+
+With `append`, the items that are new since your edit are added to an edited `changelog.md` in the changelog's own form, at the end of their section (`## New`, `## Improved`, `## Fixed`), above the generic and security lines when they end it; a section the file lacks is added beside the ones it has. No line you wrote is reworded, removed or moved, and the run names what it added. Translations are then made from the changelog with the items in it. A changelog with none of those sections, or whose section holds no list, is kept as it is with the warning: the tool cannot tell where a new item goes. The same holds for every other piece and for a changelog you edited in another language: a post is prose with no place per item, so it is kept, with the warning. `append` never removes an item the release no longer lists.
+
+A file kept by a version that did not record its items says nothing until its next run, which records them.
 
 ## What counts as a release pull request
 

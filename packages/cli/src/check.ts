@@ -93,6 +93,7 @@ export async function checkCommand(
       config,
       plugins: TARGETS,
       env: env.getEnv,
+      strict: values.strict === true,
       shipWorkflows: shipWorkflows(workflows).map((workflow) => workflow.path),
     });
   } catch (error) {

@@ -192,6 +192,22 @@ export const Override = z.discriminatedUnion("kind", [
      * in the studio. A model's rewrite is never learned from.
      */
     by: z.enum(["person", "model"]).optional(),
+    /**
+     * The items the release listed on their own when this edit was first kept, so a later run
+     * can say which items the kept file does not mention and which it still mentions although
+     * the release no longer lists them. Set for text pieces only; absent on an edit kept by a
+     * version that did not record it. A `title` is dropped once one of the item's changes may
+     * no longer be shown (security, embargoed, excluded, or not public).
+     */
+    covers: z
+      .array(
+        z.object({
+          id: z.string(),
+          title: z.string().optional(),
+          changeIds: z.array(z.string()),
+        }),
+      )
+      .optional(),
   }),
   z.object({ kind: z.literal("exclude"), changeId: z.string() }),
   /** A person dropped the item's recorded demo: it is not recorded again. */

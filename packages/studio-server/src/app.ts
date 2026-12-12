@@ -5,6 +5,7 @@ import {
   bundleFolderName,
   ConfigError,
   checkReadiness,
+  editedFileGaps,
   isRequesterPath,
   ModelConfigError,
   ModelError,
@@ -375,6 +376,21 @@ export function createStudioApp(options: StudioOptions): Hono {
       );
     }
     return c.json({ findings }, 200, { "cache-control": "no-store" });
+  });
+
+  // What each file a person edited does not mention, or still mentions, of the release's
+  // items as they are now: the Refine screen lists it for the open file. Reads only.
+  app.get("/api/bundles/:version/edited-files", async (c) => {
+    const { bundle } = await bundleOf(c);
+    const files = editedFileGaps(bundle);
+    // A title comes from a commit, or from a hand-edited release.json.
+    if (holdsSecret(JSON.stringify(files))) {
+      throw new HttpError(
+        409,
+        "This bundle's release.json holds text shaped like a secret, so it is not shown. Remove it from the file.",
+      );
+    }
+    return c.json({ files }, 200, { "cache-control": "no-store" });
   });
 
   app.get("/api/bundles/:version/reviews", async (c) =>

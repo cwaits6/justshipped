@@ -10,6 +10,7 @@ import { KEY_ENV, KNOWN_SECRET_ENV } from "../ai/select";
 import { isInternalPath } from "../bundle/internal";
 import { insideBundle } from "../bundle/links";
 import { looksLikeSecret } from "../bundle/secrets";
+import { editedFileGaps, gapSentence } from "../generate/edited";
 import { compareItems } from "../generate/group";
 import { GITHUB_RELEASE_TARGET } from "../generate/ship";
 import { LAUNCH_PARTS, type LaunchChannel, launchFiles, launchPartLabel } from "../outputs/launch";
@@ -30,6 +31,7 @@ export const FINDING_IDS = [
   "launch-over-limit",
   "docs-may-need-update",
   "prerelease-announced",
+  "edited-file-missing-items",
   "approvals-not-shared",
 ] as const;
 
@@ -70,6 +72,11 @@ export interface ReadinessInput {
   /** Ids of the pieces a person approved whose content has not changed since. */
   approved: ReadonlySet<string>;
   targets: readonly TargetReadiness[];
+  /**
+   * `check --strict`: a file a person edited that is behind the release's items is an error,
+   * not a warning.
+   */
+  strict?: boolean | undefined;
   /**
    * Paths of the CI workflows that run `ship`, when the caller read them. Left out, nothing is
    * said about approvals reaching CI. Each path is shown as it is: give only safe names.
@@ -283,6 +290,23 @@ export function readinessFindings(input: ReadinessInput): Finding[] {
     });
   }
 
+  // A file a person edited is kept whole, so items merged since never reached it, and an item
+  // since removed or bundled into the small fixes is still in it.
+  for (const gap of editedFileGaps(bundle)) {
+    const internal = isInternalPath(gap.file);
+    findings.push({
+      id: "edited-file-missing-items",
+      severity: input.strict === true ? "error" : "warning",
+      message: gapSentence(gap),
+      where: `${internal ? "That file" : gap.file}: bring it up to date by hand, or write it again${
+        gap.missing.length > 0 &&
+        gap.file.toLowerCase() === bundle.outputs.changelog.path.toLowerCase()
+          ? " (`justshipped generate --edited-files append` adds the new items to it when it can tell where they go)"
+          : ""
+      }`,
+    });
+  }
+
   for (const target of input.targets) {
     if (target.issues.length > 0) {
       const [first] = target.issues;
@@ -418,6 +442,8 @@ export interface CheckReadinessOptions {
   plugins: readonly Plugin[];
   /** Presence only: a value is never copied. */
   env: (name: string) => string | undefined;
+  /** `check --strict`: a file a person edited that is behind the release is an error. */
+  strict?: boolean | undefined;
   /** Paths of the CI workflows that run `ship`. Left out, approvals reaching CI is not checked. */
   shipWorkflows?: readonly string[];
 }
@@ -470,6 +496,7 @@ export async function checkReadiness(options: CheckReadinessOptions): Promise<Fi
     files,
     approved,
     targets: targetReadiness(config, options.plugins, options.env),
+    strict: options.strict,
     ...(options.shipWorkflows === undefined ? {} : { shipWorkflows: options.shipWorkflows }),
   });
 }
