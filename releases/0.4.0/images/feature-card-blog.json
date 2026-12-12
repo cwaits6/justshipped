@@ -1,14 +1,11 @@
 {
-  "template": "release-summary",
+  "template": "feature-card",
   "fields": {
-    "title": "Keep every shipped bundle, or build your site from releases",
-    "summary": "A new setting saves each shipped bundle on its own branch. It is off by default.",
+    "title": "Edited files now get a warning when they miss new items",
+    "summary": "Check, preview comments and the studio Refine screen all warn you. Strict mode makes it an error.",
     "version": "0.4.0",
     "app": "Just Shipped",
-    "item1": "Keep shipped bundles on a branch or build the site from releases",
-    "item2": "Runs fail when a configured model produces nothing",
-    "item3": "List scheduler channels with the configured key",
-    "variant": "spotlight",
+    "variant": "poster",
     "emphasis": "bold"
   },
   "width": 1200,
@@ -17,43 +14,43 @@
   "variation": 0,
   "variations": [
     {
+      "template": "feature-card",
+      "fields": {
+        "title": "Edited files now get a warning when they miss new items",
+        "summary": "Check, preview comments and the studio Refine screen all warn you. Strict mode makes it an error.",
+        "version": "0.4.0",
+        "app": "Just Shipped",
+        "variant": "poster",
+        "emphasis": "bold"
+      },
+      "itemId": "item:pr:github:232"
+    },
+    {
       "template": "release-summary",
       "fields": {
-        "title": "Keep every shipped bundle, or build your site from releases",
-        "summary": "A new setting saves each shipped bundle on its own branch. It is off by default.",
+        "title": "Just Shipped 0.4.0",
+        "summary": "Edited-file warnings, saved bundles and a run that fails when the model gives nothing.",
         "version": "0.4.0",
         "app": "Just Shipped",
         "item1": "Keep shipped bundles on a branch or build the site from releases",
-        "item2": "Runs fail when a configured model produces nothing",
-        "item3": "List scheduler channels with the configured key",
-        "variant": "spotlight",
-        "emphasis": "bold"
+        "item2": "Warnings for edited files that miss new items",
+        "item3": "Fail the run when a configured model produces nothing",
+        "variant": "cards",
+        "emphasis": "quiet"
       },
       "itemId": "item:pr:github:235"
     },
     {
       "template": "feature-card",
       "fields": {
-        "title": "Runs now stop when your model produces nothing",
-        "summary": "You see the cause and your bundle stays as it was. Fall back to rules-written text only if you choose to.",
+        "title": "Fail loudly when your model produces nothing",
+        "summary": "The run stops with a clear cause and writes nothing, unless you choose the rules fallback.",
         "version": "0.4.0",
         "app": "Just Shipped",
         "variant": "minimal",
         "emphasis": "quiet"
       },
       "itemId": "item:pr:github:228"
-    },
-    {
-      "template": "feature-card",
-      "fields": {
-        "title": "List your scheduler channels in one step",
-        "summary": "Works with Buffer, Mixpost, Postiz, Publer and Typefully. It is read-only and never shows your key.",
-        "version": "0.4.0",
-        "app": "Just Shipped",
-        "variant": "panel",
-        "emphasis": "bold"
-      },
-      "itemId": "item:pr:github:229"
     }
   ]
 }
