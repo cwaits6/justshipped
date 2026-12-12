@@ -93,13 +93,25 @@ function text(value: unknown): string | undefined {
   return typeof value === "string" ? value : undefined;
 }
 
+/** An `if` that names `workflow_dispatch` only to leave it out. */
+const NOT_BY_HAND = /\bevent_name\s*!=\s*['"]workflow_dispatch['"]/;
+/** An `if` that is plainly false, as a YAML boolean or written out: GitHub skips what it is on. */
+const NEVER = /^(?:\$\{\{\s*false\s*\}\}|false)$/;
+
 /**
- * Whether an `if` lets a run started by hand through. One that asks for events by name and does
- * not name `workflow_dispatch` skips it; anything else is taken to let it through.
+ * Whether an `if` lets a run started by hand through. One that leaves `workflow_dispatch` out,
+ * or asks for events by name and does not name it, skips it; anything else is taken to let it
+ * through.
  */
 function runsByHand(condition: unknown): boolean {
   const value = typeof condition === "string" ? condition : "";
+  if (NOT_BY_HAND.test(value)) return false;
   return !EVENT_IS.test(value) || value.includes("workflow_dispatch");
+}
+
+/** Whether an `if` switches its job or step off for every run. */
+function neverRuns(condition: unknown): boolean {
+  return condition === false || (typeof condition === "string" && NEVER.test(condition.trim()));
 }
 
 function isDefaultToken(value: unknown): boolean {
@@ -164,7 +176,7 @@ function parseWorkflow(file: WorkflowFile): Parsed | undefined {
         ? [(text(record(step.with).args) ?? "").trim().split(/\s+/)[0]]
         : [...run.replace(COMMENT_LINE, "").matchAll(JUSTSHIPPED_RUN)].map((match) => match[1]);
       if (commands.includes("preview")) parsed.preview = true;
-      if (commands.includes("ship")) {
+      if (commands.includes("ship") && !neverRuns(job.if) && !neverRuns(step.if)) {
         parsed.ship = true;
         if (dispatch && runsByHand(job.if) && runsByHand(step.if)) parsed.shipByHand = true;
       }

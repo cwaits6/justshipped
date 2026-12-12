@@ -55,6 +55,11 @@ describe("embedded init assets", () => {
         const steps = ship.steps as Json[];
         const create = steps.find((step) => String(step.run ?? "").includes("gh release create"));
         expect(create?.if).toBe("github.event_name == 'push'");
+        // Two runs by hand for one version queue: the version names the group, the tag otherwise.
+        expect(String((doc.concurrency as Json).group)).toMatch(
+          /^release-notes-\$\{\{ inputs\.version \|\| github\.ref_name \}\}$/,
+        );
+        expect((doc.concurrency as Json)["cancel-in-progress"]).toBe(false);
         return;
       }
       expect(condition).toBe(

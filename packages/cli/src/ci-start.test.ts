@@ -235,6 +235,24 @@ ${step}`,
     expect(shipWorkflows([workflow("", step)])).toEqual([{ path, dispatch: false }]);
   });
 
+  it("cannot be started by hand when the condition leaves workflow_dispatch out", () => {
+    const job = "    if: github.event_name != 'workflow_dispatch'\n";
+    expect(shipWorkflows([workflow(job, SHIP)])).toEqual([{ path, dispatch: false }]);
+    const step = `      - if: \${{ github.event_name != "workflow_dispatch" }}\n        run: npx justshipped ship\n`;
+    expect(shipWorkflows([workflow("", step)])).toEqual([{ path, dispatch: false }]);
+  });
+
+  it("does not count a ship that is switched off", () => {
+    for (const off of ["false", "$" + "{{ false }}", "'false'"]) {
+      expect(shipWorkflows([workflow(`    if: ${off}\n`, SHIP)])).toEqual([]);
+      const step = `      - if: ${off}\n        run: npx justshipped ship\n`;
+      expect(shipWorkflows([workflow("", step)])).toEqual([]);
+    }
+    // Another step of the same workflow still ships.
+    const two = `      - if: false\n        run: npx justshipped ship\n${SHIP}`;
+    expect(shipWorkflows([workflow("", two)])).toEqual([{ path, dispatch: true }]);
+  });
+
   it("can be started by hand when the condition names workflow_dispatch or no event", () => {
     for (const job of [
       "",
