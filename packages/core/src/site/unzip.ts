@@ -175,12 +175,13 @@ function readDirectory(bytes: Uint8Array): Entry[] {
     if (method !== STORED && method !== DEFLATED) {
       throw new ZipError("it uses a compression a bundle zip never does");
     }
-    if (size > MAX_UNZIPPED_FILE_BYTES) {
-      throw new ZipError(
-        `it holds a file larger than ${MAX_UNZIPPED_FILE_BYTES / 1024 / 1024} MiB`,
-      );
-    }
+    // The caps bound what is inflated and written: a file the site never reads costs neither.
     if (EXTRACTED.has(extname(name).toLowerCase())) {
+      if (size > MAX_UNZIPPED_FILE_BYTES) {
+        throw new ZipError(
+          `it holds a file larger than ${MAX_UNZIPPED_FILE_BYTES / 1024 / 1024} MiB`,
+        );
+      }
       total += size;
       if (total > MAX_UNZIPPED_BYTES) {
         throw new ZipError(`it unpacks to more than ${MAX_UNZIPPED_BYTES / 1024 / 1024} MiB`);

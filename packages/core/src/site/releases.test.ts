@@ -244,6 +244,8 @@ describe("fetchReleaseBundles", () => {
       "Release 5 of 7: its bundle zip was left out, because its download failed with 500.",
       "Release 6 of 7: its bundle zip was left out, because it has a file name that could land outside its folder.",
     ]);
+    // Each zip is unpacked into a numbered folder of `into`: "../release.json" would land beside them.
+    expect((await readdir(into)).filter((name) => !/^\d+$/.test(name))).toEqual([]);
     expect((await readdir(root)).filter((name) => name === "release.json")).toEqual([]);
   });
 

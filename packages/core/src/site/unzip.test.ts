@@ -198,6 +198,18 @@ describe("extractBundleZip", () => {
     );
   });
 
+  it("takes a zip whose file over the cap is one it never extracts", async () => {
+    const written = await extractBundleZip(
+      rawZip([
+        { name: "changelog.md", data: text("small") },
+        { name: "video/clip.mp4", data: text("clip"), size: MAX_UNZIPPED_FILE_BYTES + 1 },
+      ]),
+      dir,
+    );
+    expect(written).toEqual(["changelog.md"]);
+    expect(await readdir(dir)).toEqual(["changelog.md"]);
+  });
+
   it("refuses files that declare more than the cap together", async () => {
     const entries = Array.from({ length: 5 }, (_, index) => ({
       name: `f${index}.md`,
