@@ -1,11 +1,14 @@
 {
-  "template": "feature-card",
+  "template": "release-summary",
   "fields": {
-    "title": "List your scheduler channels with one command",
-    "summary": "The new channels command shows names, networks and ids for Buffer, Mixpost, Postiz, Publer and Typefully.",
+    "title": "Keep every shipped bundle, or build your site from releases",
+    "summary": "A new setting saves each shipped bundle on its own branch. It is off by default.",
     "version": "0.4.0",
     "app": "Just Shipped",
-    "variant": "poster",
+    "item1": "Keep shipped bundles on a branch or build the site from releases",
+    "item2": "Runs fail when a configured model produces nothing",
+    "item3": "List scheduler channels with the configured key",
+    "variant": "spotlight",
     "emphasis": "bold"
   },
   "width": 1200,
@@ -14,43 +17,43 @@
   "variation": 0,
   "variations": [
     {
-      "template": "feature-card",
-      "fields": {
-        "title": "List your scheduler channels with one command",
-        "summary": "The new channels command shows names, networks and ids for Buffer, Mixpost, Postiz, Publer and Typefully.",
-        "version": "0.4.0",
-        "app": "Just Shipped",
-        "variant": "poster",
-        "emphasis": "bold"
-      },
-      "itemId": "item:pr:github:229"
-    },
-    {
       "template": "release-summary",
       "fields": {
-        "title": "Just Shipped 0.4.0",
-        "summary": "A new channels command, clearer failures and smarter doctor checks.",
+        "title": "Keep every shipped bundle, or build your site from releases",
+        "summary": "A new setting saves each shipped bundle on its own branch. It is off by default.",
         "version": "0.4.0",
         "app": "Just Shipped",
-        "item1": "Fail the run when a configured model produces nothing",
-        "item2": "List scheduler channels with the new channels command",
-        "item3": "Catch approvals that can't reach CI and model CLIs that aren't ready",
-        "variant": "cards",
-        "emphasis": "quiet"
+        "item1": "Keep shipped bundles on a branch or build the site from releases",
+        "item2": "Runs fail when a configured model produces nothing",
+        "item3": "List scheduler channels with the configured key",
+        "variant": "spotlight",
+        "emphasis": "bold"
       },
-      "itemId": "item:pr:github:228"
+      "itemId": "item:pr:github:235"
     },
     {
       "template": "feature-card",
       "fields": {
-        "title": "Runs now stop when a model produces nothing",
-        "summary": "Your bundle stays as it was, and the cause is shown with secrets removed.",
+        "title": "Runs now stop when your model produces nothing",
+        "summary": "You see the cause and your bundle stays as it was. Fall back to rules-written text only if you choose to.",
         "version": "0.4.0",
         "app": "Just Shipped",
         "variant": "minimal",
         "emphasis": "quiet"
       },
       "itemId": "item:pr:github:228"
+    },
+    {
+      "template": "feature-card",
+      "fields": {
+        "title": "List your scheduler channels in one step",
+        "summary": "Works with Buffer, Mixpost, Postiz, Publer and Typefully. It is read-only and never shows your key.",
+        "version": "0.4.0",
+        "app": "Just Shipped",
+        "variant": "panel",
+        "emphasis": "bold"
+      },
+      "itemId": "item:pr:github:229"
     }
   ]
 }

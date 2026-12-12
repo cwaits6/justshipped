@@ -1,54 +1,61 @@
-# Just Shipped 0.4.0: list scheduler channels, and fewer silent failures
+# Just Shipped 0.4.0
 
-This release adds a command to find your scheduler channel ids. It also makes several failures loud instead of quiet, so you hear about a bad setup before a release goes out.
+This release makes failures louder and setup problems easier to catch. It also adds a way to keep your shipped bundles, and a new command to find your scheduler channel ids.
 
-## List scheduler channels with the new channels command
+## Keep shipped bundles on a branch, or build the site from releases
 
-Point the channels command at a configured scheduler target. It lists the channels or accounts your key can see, with name, network and id. It also prints the YAML to paste into your config.
+A new outputs.keep setting saves each shipped bundle on its own branch. It can also open a pull request that adds the bundle. It is off by default.
 
-Add the --write option and it puts the ids into your YAML config for you. Comments and formatting stay as they are. Nothing is written unless the result is valid.
+- The roundup, voice learn, engagement and site commands can read the kept bundles.
+- Running site with --from-releases builds the site from the bundle zips on Releases.
+- The site command now fails with a clear message when it finds no bundles. Pass --allow-empty if an empty result is what you want.
 
-It works with Buffer, Mixpost, Postiz, Publer and Typefully. It only reads data, and it never prints your key.
+## Runs fail when a configured model produces nothing
 
-## A model that produces nothing now fails the run
+If your configured model gives no usable text, the run now exits with code 5 and prints the cause. It writes nothing, so your bundle stays as it was.
 
-If a configured model gives no usable text for classify, group, write or rewrite, the run exits with code 5 and prints the redacted cause. Nothing is written, so your bundle stays as it was.
+- To fall back to rules-written text, pass --allow-rules-fallback, or turn on the rules fallback option under the model settings.
+- After the first timeout, the run stops calling the model.
+- The model timeout setting now reaches the Claude Code and Codex plugins.
 
-If you want rules to take over instead, pass the --allow-rules-fallback option or turn on the rules fallback option in the model settings.
+## List scheduler channels with the channels command
 
-After a timeout or a failed CLI start, the run makes no more model calls. The model timeout setting now also applies to the Claude Code and Codex plugins.
+The new justshipped channels command takes the name of your scheduler as its target. It uses your configured key to list the channels or accounts it can see. It works for Buffer, Mixpost, Postiz, Publer and Typefully. It prints the YAML for you to paste.
 
-## Catch approvals that can't reach CI, and model CLIs that aren't ready
+- Add --write to put the ids into your config file.
+- The listing is read-only and never prints your key.
 
-The doctor command (the set-up health check) now fails, and the check command reports approvals-not-shared, when all of these are true:
+## Approvals that can't reach CI, and a model CLI that isn't ready
 
-- approvals are required
-- a CI workflow runs the ship command
-- approvals are not shared on the branch
+The doctor command now fails when approvals are required but not shared on the branch while a CI workflow runs ship. The check command reports the same problem as approvals-not-shared.
 
-doctor also checks that your agent CLI model is installed and signed in. If it can't tell, it says "could not check".
+- Workflows created by init now include a manual run trigger, so you can re-run by hand.
+- The doctor command also checks that your agent CLI model is installed and signed in. It does not run a prompt to do so.
 
-Workflows written by the init command now include a manual run trigger, so you can re-run them by hand.
+## Silent CI and target failures now get caught
 
-## doctor catches silent CI and target set-up failures
+The doctor command now warns when release-please, Changesets or semantic-release use the default GitHub Actions token. That setup leaves Just Shipped workflows waiting.
 
-doctor now warns when release-please, Changesets or semantic-release opens its pull request or release with the default GitHub token. That setup stops your Just Shipped workflow from running.
-
-Generated workflows no longer cancel release runs, and previews run once per update.
-
-doctor and publish --plan (the dry run of publishing) now check targets the same way. A bad target config makes doctor exit 2, as the publish command already does.
+- Preview runs no longer double up on pull request updates.
+- A release run is never cancelled.
+- The doctor command and publish --plan now check targets the same way, with plain messages for missing values.
 
 ## Cleaner rules-only notes
 
-Rules-only drafts no longer end items with a pull request number. They fold junk commit subjects, meaning ones with no type and fewer than three words. A commit and its revert now cancel out.
+Rules-only drafts are tidier.
 
-The generate command (which drafts the notes) prints a "Rules-only draft" note when no model was used.
+- The trailing pull request number in parentheses is dropped from item text.
+- Commits with no conventional type and fewer than three words are folded away.
+- A commit and its revert cancel each other out.
+- The generate command prints a "Rules-only draft" note when no model was used.
 
 ## Clearer error when the version is unknown
 
-The "Cannot tell the version" error now names the last tag and prints two commands to copy:
+When the version cannot be worked out, the error now names the last tag. It also prints two commands you can copy:
 
-- justshipped generate --to, followed by your last tag, for the last release
-- justshipped generate --version, followed by the next version, for unreleased work
+- justshipped generate --to followed by the last tag, for the last release
+- justshipped generate --version followed by the next version, for unreleased work
 
-If the repo has no tags, the error says so and gives a command that works without them. The exit code is unchanged.
+With no tags, the error says so and gives a command that works without them. The exit code is still 4.
+
+Full project: https://github.com/cwaits6/justshipped
