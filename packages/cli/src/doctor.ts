@@ -19,11 +19,23 @@ import {
   retryingFetch,
   selectModel,
 } from "@justshipped/core";
+import {
+  type CliReadiness,
+  checkClaudeCli,
+  checkCodexCli,
+} from "@justshipped/plugin-model-agent-cli";
 import { DEFAULT_MODELS } from "@justshipped/plugin-model-ai-sdk";
 import { satoriRenderer } from "@justshipped/plugin-renderer-satori";
 import { ffmpegProgram } from "@justshipped/plugin-video-ffmpeg";
 import type { Config } from "@justshipped/sdk";
-import { ciStartFindings, readWorkflowFiles } from "./ci-start";
+import {
+  approvalsReach,
+  ciStartFindings,
+  readWorkflowFiles,
+  shipWorkflows,
+  type WorkflowFile,
+  workflowRoot,
+} from "./ci-start";
 import { type GetEnv, isName, isSet, NOT_A_NAME, originOfEnv } from "./env-names";
 import { type CommandResult, type GenerateEnv, messageOf } from "./generate";
 import { inspectPlugins } from "./plugins";
@@ -43,10 +55,10 @@ type Outcome = Check & { blame?: Blame };
 
 /** Everything doctor asks of the machine beyond git. Tests replace each one. */
 export interface DoctorProbes {
-  /** Whether the `claude` CLI answers on `PATH`. */
-  claude(): Promise<boolean>;
+  /** Whether the `claude` CLI is on `PATH` and signed in. Runs no prompt. */
+  claude(): Promise<CliReadiness>;
   /** Whether the `codex` CLI is on `PATH` and signed in with ChatGPT (not an API key). */
-  codex(): Promise<boolean>;
+  codex(): Promise<CliReadiness>;
   /** Renders the default template once, which loads the WASM. Throws when it cannot. */
   render(cwd: string): Promise<void>;
   /** Whether Playwright is installed in the project and its Chromium is on disk. */
@@ -60,16 +72,8 @@ export interface DoctorEnv extends GenerateEnv {
 }
 
 const PROBES: DoctorProbes = {
-  claude: () =>
-    new Promise((resolve) => {
-      execFile("claude", ["--version"], { timeout: 10_000 }, (error) => resolve(!error));
-    }),
-  codex: () =>
-    new Promise((resolve) => {
-      execFile("codex", ["login", "status"], { timeout: 10_000 }, (error, stdout, stderr) =>
-        resolve(!error && /chatgpt/i.test(`${stdout}${stderr}`)),
-      );
-    }),
+  claude: () => checkClaudeCli(),
+  codex: () => checkCodexCli(),
   async render(cwd) {
     const controller = new AbortController();
     const silent = () => undefined;
@@ -122,6 +126,11 @@ when clips are on. Targets are checked as "publish" checks them.
 It also reads the workflow files in .github/workflows (as data; nothing in them is run) and
 warns when the release tool runs with the workflow's own GITHUB_TOKEN: its pull request's
 preview waits for someone to approve it, and its release starts no other workflow.
+With review.require_approval on and a workflow that runs ship, it fails when
+review.share_on_branch is off: approvals stay on the reviewer's computer, so CI would send
+nothing. That check is about CI, so it does not change the exit code.
+For the claude-code and codex providers it checks that the CLI is installed and signed in,
+without running a prompt, and says "could not check" when the CLI does not tell.
 Environment variables are named, never read out.
 
 Exit codes: 0 ready, 2 the config is not valid, 3 credentials are missing.
@@ -226,7 +235,9 @@ export async function doctorCommand(
   }
   if (loaded !== undefined) outcomes.push(...demoChecks(loaded.config));
   if (loaded !== undefined) outcomes.push(previewCheck(loaded.config, env.getEnv));
-  outcomes.push(...(await ciStartChecks(env)));
+  const workflows = await readWorkflowFiles(await workflowRoot(env)).catch(() => []);
+  outcomes.push(...ciStartChecks(workflows));
+  if (loaded !== undefined) outcomes.push(...approvalsChecks(loaded.config, workflows));
 
   const failed = (blame: Blame) => outcomes.some((o) => o.status === "fail" && o.blame === blame);
   const code = failed("config")
@@ -251,15 +262,58 @@ export async function doctorCommand(
   return { code, stdout: `${lines.join("\n")}\n\n${summary}\n`, stderr: "" };
 }
 
-/**
- * Workflow files live at the top of the repository, which is not always where the config is.
- * A warning only: the exit code says whether a run here would work, and this is about CI.
- */
-async function ciStartChecks(env: DoctorEnv): Promise<Outcome[]> {
-  const git = env.git ?? createGitRunner(env.cwd);
-  const top = (await git(["rev-parse", "--show-toplevel"]).catch(() => "")).trim();
-  const files = await readWorkflowFiles(top === "" ? env.cwd : top).catch(() => []);
+/** A warning only: the exit code says whether a run here would work, and this is about CI. */
+function ciStartChecks(files: readonly WorkflowFile[]): Outcome[] {
   return ciStartFindings(files).map((finding) => ({ id: "ci-start", ...finding }));
+}
+
+/**
+ * Approvals that cannot reach the ship in CI fail the check, with no blame: the exit code says
+ * whether a run here would work, and a publish from this computer still would.
+ */
+function approvalsChecks(config: Config, files: readonly WorkflowFile[]): Outcome[] {
+  return approvalsReach(config.review, shipWorkflows(files)).map(({ status, message }) => ({
+    id: "approvals",
+    status: status === "error" ? "fail" : status,
+    message,
+  }));
+}
+
+/** One agent CLI's state as a check. A state the CLI did not tell is a warning, never "ok". */
+function cliCheck(
+  state: CliReadiness,
+  cli: { provider: string; command: string; login: string; signedIn: string },
+): Outcome {
+  const id = "model";
+  const { provider, command, login, signedIn } = cli;
+  if (state === "ready") {
+    return {
+      id,
+      status: "ok",
+      message: `provider ${provider}: the ${command} CLI is installed and ${signedIn}`,
+    };
+  }
+  if (state === "missing") {
+    return {
+      id,
+      status: "fail",
+      blame: "credentials",
+      message: `model.provider is ${provider}, but the ${command} CLI was not found on PATH. Install it and sign in, or pass --no-ai`,
+    };
+  }
+  if (state === "signed-out") {
+    return {
+      id,
+      status: "fail",
+      blame: "credentials",
+      message: `model.provider is ${provider}, but the ${command} CLI is not ${signedIn}. ${login}, or pass --no-ai`,
+    };
+  }
+  return {
+    id,
+    status: "warn",
+    message: `provider ${provider}: the ${command} CLI was found, but doctor could not check whether it is ${signedIn}. ${login} if a run fails`,
+  };
 }
 
 async function gitChecks(git: GitRunner): Promise<Outcome[]> {
@@ -316,26 +370,20 @@ async function modelCheck(config: Config, env: DoctorEnv, probes: DoctorProbes):
     };
   }
   if (provider === "claude-code") {
-    return (await probes.claude().catch(() => false))
-      ? { id, status: "ok", message: "provider claude-code: the claude CLI was found" }
-      : {
-          id,
-          status: "fail",
-          blame: "credentials",
-          message:
-            "model.provider is claude-code, but the claude CLI was not found on PATH. Install it and sign in, or pass --no-ai",
-        };
+    return cliCheck(await probes.claude().catch((): CliReadiness => "unknown"), {
+      provider,
+      command: "claude",
+      login: "Run `claude` and sign in",
+      signedIn: "signed in",
+    });
   }
   if (provider === "codex") {
-    return (await probes.codex().catch(() => false))
-      ? { id, status: "ok", message: "provider codex: the codex CLI is signed in with ChatGPT" }
-      : {
-          id,
-          status: "fail",
-          blame: "credentials",
-          message:
-            "model.provider is codex, but the codex CLI was not found on PATH or is not signed in with ChatGPT. Install it and run `codex login`, or pass --no-ai",
-        };
+    return cliCheck(await probes.codex().catch((): CliReadiness => "unknown"), {
+      provider,
+      command: "codex",
+      login: "Run `codex login`",
+      signedIn: "signed in with ChatGPT",
+    });
   }
   if (provider !== undefined && provider !== "ollama") {
     const name = config.model.api_key_env ?? KEY_ENV[provider];

@@ -1,12 +1,24 @@
 // SPDX-License-Identifier: Apache-2.0
 // `justshipped site`: a static changelog site built from every release bundle on disk, for any
-// static host. It reads only what a public place may see: each release's changelog as a person
+// static host. Bundles kept on the keep branch (`outputs.keep.mode: branch`) are written to disk
+// first, and with `--from-releases` the bundle zips on the forge's Releases are added. It reads only what a public place may see: each release's changelog as a person
 // left it, its shown items and its blog picture, never a security, embargoed or excluded change's
 // words or anything outside the bundle, and no file under `internal/` unless the owner publishes
 // the support memos (`outputs.site.support`, off by default). Beside the pages it writes the same
 // notes as Markdown (`changelog.md`) and an `llms.txt`, for support bots and coding agents.
-// Nothing is fetched and a page loads nothing from another host.
-import { lstat, mkdir, readdir, readFile, realpath, rm, rmdir, writeFile } from "node:fs/promises";
+// Nothing is fetched unless releases are asked for, and a page loads nothing from another host.
+import {
+  lstat,
+  mkdir,
+  mkdtemp,
+  readdir,
+  readFile,
+  realpath,
+  rm,
+  rmdir,
+  writeFile,
+} from "node:fs/promises";
+import { tmpdir } from "node:os";
 import { dirname, extname, isAbsolute, join, relative, resolve, sep, win32 } from "node:path";
 import type { Config, ReleaseBundle, WhatsNewEntry } from "@justshipped/sdk";
 import { z } from "zod";
@@ -14,6 +26,8 @@ import { refuseFolderConflicts, refuseLinkedFolder, refuseSymlinks } from "../bu
 import { isInternalPath } from "../bundle/internal";
 import { safeJoin } from "../bundle/paths";
 import { loadConfig } from "../config";
+import { createGitRunner, type GitRunner } from "../flow/git";
+import { restoreKeptBundles } from "../flow/keep";
 import { FEED_LENGTH } from "../generate/feed";
 import { renderAtom, renderWhatsNewJson, whatsNewItem } from "../outputs/feed";
 import { oneLine } from "../outputs/text";
@@ -37,6 +51,7 @@ import {
   releasePage,
   siteCss,
 } from "./pages";
+import { fetchReleaseBundles } from "./releases";
 import {
   hasCode,
   inLanguage,
@@ -83,6 +98,20 @@ export interface SiteOptions {
   basePath?: string | undefined;
   /** The widget's script, copied to `widget/whats-new.js`. Left out when not given. */
   widget?: string | undefined;
+  /**
+   * Add the bundle zips on the forge's Releases to the bundles on disk. Overrides
+   * `outputs.site.from_releases`; needs `fetch`.
+   */
+  fromReleases?: boolean | undefined;
+  /** Build a site with no release in it, for a first deploy. Without it that is an error. */
+  allowEmpty?: boolean | undefined;
+  /** Used only to read the Releases. */
+  fetch?: typeof fetch | undefined;
+  /** Reads an environment variable: the forge's CI variables and the token for the Releases. */
+  env?: ((name: string) => string | undefined) | undefined;
+  /** Runs git in `cwd`, to read the keep branch and the `origin` remote. */
+  git?: GitRunner | undefined;
+  signal?: AbortSignal | undefined;
   warn: (message: string) => void;
 }
 
@@ -103,10 +132,31 @@ export interface SiteResult {
   languages: string[];
   url: string | undefined;
   basePath: string;
+  /** Where the bundles came from. */
+  sources: {
+    /** Version folders written into the bundle folder from the keep branch for this build. */
+    kept: string[];
+    /** The Releases looked at and the bundles they gave; unset when they were not read. */
+    releases?: { looked: number; bundles: number };
+  };
 }
 
-/** Builds the site from every bundle of the app under `outputs.bundle_dir`. */
+/**
+ * Builds the site from every bundle of the app under `outputs.bundle_dir`, the ones on the
+ * keep branch and, when asked, the ones on the forge's Releases. With no release to show it
+ * fails, writing nothing, unless `allowEmpty`: an empty site deployed over a real one looks
+ * like a green build.
+ */
 export async function buildSite(options: SiteOptions): Promise<SiteResult> {
+  const scratch: string[] = [];
+  try {
+    return await build(options, scratch);
+  } finally {
+    for (const dir of scratch) await rm(dir, { recursive: true, force: true }).catch(() => {});
+  }
+}
+
+async function build(options: SiteOptions, scratch: string[]): Promise<SiteResult> {
   const { cwd, warn } = options;
   const loaded = await loadConfig({
     cwd,
@@ -122,7 +172,37 @@ export async function buildSite(options: SiteOptions): Promise<SiteResult> {
   const outDir = resolve(cwd, options.out ?? "site");
   refuseOverlap(outDir, bundleDir, cwd);
 
-  const sources = await readSources(bundleDir, app, warn);
+  const git = options.git ?? createGitRunner(cwd);
+  const kept = await restoreKeptBundles({ git, cwd, config, warn });
+  const fromReleases = options.fromReleases ?? config.outputs.site.from_releases;
+  let released: Awaited<ReturnType<typeof fetchReleaseBundles>> | undefined;
+  if (fromReleases) {
+    if (options.fetch === undefined) {
+      throw new SiteError("Reading the Releases needs a way to fetch, and none was given.");
+    }
+    const into = await mkdtemp(join(tmpdir(), "justshipped-releases-"));
+    scratch.push(into);
+    try {
+      released = await fetchReleaseBundles({
+        config,
+        app,
+        env: options.env ?? (() => undefined),
+        fetch: options.fetch,
+        git,
+        into,
+        limit: config.outputs.site.releases_limit,
+        warn,
+        signal: options.signal,
+      });
+    } catch (error) {
+      if (options.signal?.aborted) throw error;
+      throw new SiteError(
+        `The site could not be built from the Releases: ${error instanceof Error ? error.message : String(error)}`,
+        { cause: error },
+      );
+    }
+  }
+  const sources = await readSources(bundleDir, app, warn, released?.dirs);
   const files = new Map<string, string | Uint8Array>();
   const brand = await brandFiles(cwd, config, files);
   files.set("assets/site.css", siteCss(brand.css));
@@ -171,6 +251,23 @@ export async function buildSite(options: SiteOptions): Promise<SiteResult> {
   files.set(".nojekyll", "");
   if (options.widget !== undefined) files.set(WIDGET_PATH, options.widget);
 
+  if (shown.size === 0 && options.allowEmpty !== true) {
+    const { keep } = config.outputs;
+    const looked = [
+      `none of ${app} under ${shownFolder(cwd, bundleDir)}`,
+      ...(keep.mode === "branch" && kept.ref === undefined
+        ? [`the branch ${keep.branch} is not in this clone (fetch it first)`]
+        : []),
+      ...(released === undefined
+        ? []
+        : [
+            `no bundle zip of ${app} on the ${released.releases === 0 ? "" : `${released.releases} newest `}${released.from}`,
+          ]),
+    ];
+    throw new SiteError(
+      `No release to build the site from: ${looked.join("; ")}. ${hintForEmpty(keep.mode, fromReleases)} Pass --allow-empty to build an empty site, for a first deploy.`,
+    );
+  }
   const removed = await writeSite(outDir, files);
   return {
     dir: outDir,
@@ -185,7 +282,19 @@ export async function buildSite(options: SiteOptions): Promise<SiteResult> {
     languages: tags,
     url,
     basePath,
+    sources: {
+      kept: kept.restored,
+      ...(released === undefined
+        ? {}
+        : { releases: { looked: released.releases, bundles: released.dirs.length } }),
+    },
   };
+}
+
+/** What to do about an empty site, by what is already set up. */
+function hintForEmpty(mode: Config["outputs"]["keep"]["mode"], fromReleases: boolean): string {
+  if (mode === "branch" || fromReleases) return "Ship a release first.";
+  return 'Run "justshipped generate" first, keep shipped bundles with outputs.keep.mode, or read the Releases with --from-releases.';
 }
 
 /** A language's `changelog.md`: the notes every release's page shows, newest first. */

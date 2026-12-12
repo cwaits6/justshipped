@@ -32,6 +32,7 @@ export const FINDING_IDS = [
   "docs-may-need-update",
   "prerelease-announced",
   "edited-file-missing-items",
+  "approvals-not-shared",
 ] as const;
 
 export type FindingId = (typeof FINDING_IDS)[number];
@@ -76,6 +77,11 @@ export interface ReadinessInput {
    * not a warning.
    */
   strict?: boolean | undefined;
+  /**
+   * Paths of the CI workflows that run `ship`, when the caller read them. Left out, nothing is
+   * said about approvals reaching CI. Each path is shown as it is: give only safe names.
+   */
+  shipWorkflows?: readonly string[];
 }
 
 const NOT_A_NAME =
@@ -215,7 +221,8 @@ function quoted(title: string): string {
 
 /**
  * The findings for one release, in a fixed order: text written without the model, images,
- * sentences to check, destinations, lengths, docs, then the pre-release. Pure: the caller reads the files and the reviews.
+ * sentences to check, destinations, lengths, docs, the pre-release, then approvals that cannot
+ * reach CI. Pure: the caller reads the files and the reviews.
  */
 export function readinessFindings(input: ReadinessInput): Finding[] {
   const { bundle, config, files, approved } = input;
@@ -408,6 +415,21 @@ export function readinessFindings(input: ReadinessInput): Finding[] {
       });
     }
   }
+
+  // Approvals are kept on the computer they were made on unless they are shared on the bundle
+  // branch, so a ship in CI that sends approved pieces only would send nothing.
+  const ships = input.shipWorkflows ?? [];
+  if (config.review.require_approval && !config.review.share_on_branch && ships.length > 0) {
+    const [first] = ships;
+    const more = ships.length > 1 ? ` (and ${ships.length - 1} more)` : "";
+    findings.push({
+      id: "approvals-not-shared",
+      severity: "error",
+      message: `review.require_approval is on and ${first}${more} runs ship in CI, but review.share_on_branch is off: approvals stay on the reviewer's computer, so CI sends nothing.`,
+      where:
+        "review.share_on_branch: true in the config (approvals then travel with the bundle branch), or publish from the computer where the pieces were approved",
+    });
+  }
   return findings;
 }
 
@@ -422,6 +444,8 @@ export interface CheckReadinessOptions {
   env: (name: string) => string | undefined;
   /** `check --strict`: a file a person edited that is behind the release is an error. */
   strict?: boolean | undefined;
+  /** Paths of the CI workflows that run `ship`. Left out, approvals reaching CI is not checked. */
+  shipWorkflows?: readonly string[];
 }
 
 /**
@@ -473,5 +497,6 @@ export async function checkReadiness(options: CheckReadinessOptions): Promise<Fi
     approved,
     targets: targetReadiness(config, options.plugins, options.env),
     strict: options.strict,
+    ...(options.shipWorkflows === undefined ? {} : { shipWorkflows: options.shipWorkflows }),
   });
 }

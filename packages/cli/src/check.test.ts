@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-import { mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { ExitCode, FINDING_IDS } from "@justshipped/core";
@@ -32,6 +32,20 @@ interface Json {
   bundle: string;
   ready: boolean;
   findings: { id: string; severity: string; message: string; where: string }[];
+}
+
+const SHIP_WORKFLOW = ".github/workflows/release-notes.yml";
+
+/** Adds a workflow that runs ship, and the `review` settings, to a launch fixture in `root`. */
+async function withShipInCi(review: Record<string, boolean>, ship = true): Promise<void> {
+  await mkdir(join(root, ".github", "workflows"), { recursive: true });
+  await writeFile(
+    join(root, SHIP_WORKFLOW),
+    `name: Release notes\non:\n  release:\n    types: [published]\njobs:\n  ship:\n    runs-on: ubuntu-latest\n    steps:\n      - run: npx justshipped ${ship ? "ship" : "generate"}\n`,
+  );
+  const file = join(root, "justshipped.config.json");
+  const config = JSON.parse(await readFile(file, "utf8")) as Record<string, unknown>;
+  await writeFile(file, `${JSON.stringify({ ...config, review }, null, 2)}\n`);
 }
 
 /** Every file of a folder, by relative path, to show that the check changes nothing. */
@@ -108,6 +122,7 @@ describe("justshipped check", () => {
     await rm(root, { recursive: true, force: true });
     root = await mkdtemp(join(tmpdir(), "justshipped-check-"));
     const image = await writeLaunchFixture(root, { ready: false, screenshots: false });
+    await withShipInCi({ require_approval: true });
     for (const finding of (JSON.parse((await cli(["--json"], image.env)).stdout) as Json)
       .findings) {
       seen.add(finding.id);
@@ -153,6 +168,58 @@ describe("justshipped check", () => {
     expect(strict.stdout).toContain("5 errors, 5 warnings.");
     expect(strict.stdout).toContain("✗ destination-credentials:");
     expect(strict.stdout).toContain("    Fix: store/play.txt");
+  });
+
+  describe("approvals that cannot reach CI", () => {
+    it("is an error with its fix, and --strict exits 7 on it", async () => {
+      const fixture = await writeLaunchFixture(root, { ready: true });
+      await withShipInCi({ require_approval: true });
+      const before = await snapshot(root);
+      const result = await cli(["--json"], fixture.env);
+      expect(result.code).toBe(ExitCode.Ok);
+      const json = JSON.parse(result.stdout) as Json;
+      expect(json.ready).toBe(false);
+      expect(json.findings).toEqual([
+        {
+          id: "approvals-not-shared",
+          severity: "error",
+          message: `review.require_approval is on and ${SHIP_WORKFLOW} runs ship in CI, but review.share_on_branch is off: approvals stay on the reviewer's computer, so CI sends nothing.`,
+          where:
+            "review.share_on_branch: true in the config (approvals then travel with the bundle branch), or publish from the computer where the pieces were approved",
+        },
+      ]);
+      const strict = await cli(["--strict"], fixture.env);
+      expect(strict.code).toBe(ExitCode.NotReady);
+      expect(strict.stdout).toContain("1 error, 0 warnings.");
+      expect(strict.stdout).toContain("✗ approvals-not-shared: review.require_approval is on");
+      expect(strict.stdout).toContain("    Fix: review.share_on_branch: true in the config");
+      expect(await snapshot(root)).toEqual(before);
+    });
+
+    it.each([
+      [
+        "approvals are shared on the bundle branch",
+        { require_approval: true, share_on_branch: true },
+        true,
+      ],
+      ["approval is not required", { require_approval: false, share_on_branch: false }, true],
+      ["no workflow runs ship", { require_approval: true, share_on_branch: false }, false],
+    ])("finds nothing when %s", async (_case, review, ship) => {
+      const fixture = await writeLaunchFixture(root, { ready: true });
+      await withShipInCi(review, ship);
+      const result = await cli(["--json", "--strict"], fixture.env);
+      expect(result.code).toBe(ExitCode.Ok);
+      expect(JSON.parse(result.stdout)).toMatchObject({ ready: true, findings: [] });
+    });
+
+    it("finds nothing with approval required and no workflow files", async () => {
+      const fixture = await writeLaunchFixture(root, { ready: true });
+      const file = join(root, "justshipped.config.json");
+      const config = JSON.parse(await readFile(file, "utf8")) as Record<string, unknown>;
+      await writeFile(file, JSON.stringify({ ...config, review: { require_approval: true } }));
+      const result = await cli(["--json", "--strict"], fixture.env);
+      expect(JSON.parse(result.stdout)).toMatchObject({ ready: true, findings: [] });
+    });
   });
 
   it("names a variable and never prints its value", async () => {

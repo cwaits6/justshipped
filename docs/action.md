@@ -43,11 +43,17 @@ on:
     types: [opened, synchronize, reopened, edited]
   release:
     types: [published]
+  workflow_dispatch: # ship again by hand, for the version you give
+    inputs:
+      version:
+        description: The released version to ship again, such as 1.2.0
+        required: true
+        type: string
 
 permissions: {}
 
 concurrency:
-  group: release-notes-${{ github.event.pull_request.number || github.event.release.tag_name }}
+  group: release-notes-${{ github.event.pull_request.number || github.event.release.tag_name || inputs.version }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
@@ -68,7 +74,7 @@ jobs:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
 
   ship:
-    if: github.event_name == 'release'
+    if: github.event_name == 'release' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -98,6 +104,16 @@ Things to know:
 - **Other workflows.** A pull request opened or updated with a workflow's own `GITHUB_TOKEN` does not run other workflows by itself: the preview waits, with a banner on the pull request, until someone with write access approves the run, and an edit to the title or body starts nothing. A release published with that token starts no workflow at all, and nothing reports it. Run your release tool with a personal access token or a GitHub App token so its pull request and release start this one, or start the preview with `workflow_run` ([Without a personal token](#without-a-personal-token)). `justshipped doctor` reads the workflow files and warns when the release tool runs with the default token.
 
 Complete workflows for each release tool are in [`examples/workflows/`](../examples/workflows/).
+
+### Run ship again by hand
+
+Every workflow `justshipped init` writes, and each example it is copied from, also has a `workflow_dispatch` trigger with one input, `version`. Start it from the Actions tab (**Run workflow**) or with `gh workflow run justshipped.yml -f version=1.2.0`. `ship` reads the version from the event's inputs, never from the command line, and runs as it does for a release: it takes the bundle from `justshipped/<version>` when the branch is there, and what an earlier ship already sent is updated, not made again.
+
+It is what a team that sets [`review.require_approval`](config.md#review) needs: a ship that left pieces waiting keeps the bundle branch, and after they are approved in the studio and pushed (**Push to release**, with `review.share_on_branch` on so the approvals travel with the branch), a run by hand sends them. It also writes the notes again for a release that was already shipped.
+
+A run by hand queues in the concurrency group of its version, and once started it is never cancelled; of the runs waiting in a group, GitHub keeps the newest. The tag-push workflow has a group too, named by the tag (`v1.2.0` for a run by hand with the version `1.2.0`), so a run by hand also waits for the push's own run. In the tag-push workflow the step that creates the release is skipped for it: the release is already there.
+
+A workflow written by an earlier `init` does not have the trigger. Add the `workflow_dispatch` block, the `|| inputs.version` in the group and the `|| github.event_name == 'workflow_dispatch'` in the ship job's `if` as shown above, or copy the file for your release tool from [`examples/workflows/`](../examples/workflows/) again. `justshipped doctor` says when approval is required and no workflow that ships can be started by hand.
 
 ## Without a personal token
 

@@ -1,14 +1,14 @@
 # Release flow
 
-Just Shipped fits around the release tool you already use. It never creates a tag or a release, and it commits nothing to your default branch.
+Just Shipped fits around the release tool you already use. It never creates a tag or a release, and it commits nothing to your default branch. Where a shipped bundle stays afterwards is yours to choose: see [Keeping bundles](#keeping-bundles).
 
 ## The three steps
 
 1. **Preview.** When a release pull request opens or updates, `justshipped preview` generates the bundle, pushes its text files and pictures behind the words to a branch of their own, `justshipped/<version>` (the **bundle branch**), and creates or updates one comment on the pull request showing the notes.
 2. **Refine.** Edit the files on the bundle branch on GitHub, or locally in the [studio](studio.md), whose **Push to release** button commits and pushes for you. A file you edited is kept on the next preview; tick its box in the comment to have it written again. A kept file does not follow the release: when a change is merged after your edit, the run, the comment and `check` name the items the file does not mention (see [When an edited file falls behind](#when-an-edited-file-falls-behind)).
-3. **Ship.** When the release is published, `justshipped ship` takes the bundle from the branch exactly as it is, draws the images again from their sidecars, writes the Release body, attaches the bundle zip, runs every other target in the config (scheduler drafts, a webhook, ...), and deletes the branch.
+3. **Ship.** When the release is published, `justshipped ship` takes the bundle from the branch exactly as it is, draws the images again from their sidecars, writes the Release body, attaches the bundle zip, runs every other target in the config (scheduler drafts, a webhook, ...), keeps the bundle where [`outputs.keep.mode`](#keeping-bundles) says (nowhere by default), and deletes the branch.
 
-With `review.require_approval: true` (see [`review`](config.md#review)), ship sends approved pieces only. If a target is skipped because its piece is not approved, ship keeps the bundle branch (making it if there was none), records there what it did send, and says which pieces wait. Approve them in the studio, **Push to release**, and run ship again by hand (`workflow_dispatch`): what was already sent is updated, not made again. Ship runs in CI, so it sees the approvals only when `review.share_on_branch` is on: approvals are kept on the computer they were made on by default.
+With `review.require_approval: true` (see [`review`](config.md#review)), ship sends approved pieces only. If a target is skipped because its piece is not approved, ship keeps the bundle branch (making it if there was none), records there what it did send, and says which pieces wait. Approve them in the studio, **Push to release**, and run ship again by hand (`workflow_dispatch`): what was already sent is updated, not made again. Ship runs in CI, so it sees the approvals only when `review.share_on_branch` is on: approvals are kept on the computer they were made on by default. `justshipped doctor` and `justshipped check` say so when `require_approval` is on, a workflow runs ship, and `share_on_branch` is off. The workflows `justshipped init` writes can be started by hand with the version ([Run ship again by hand](action.md#run-ship-again-by-hand)); one written before that needs the `workflow_dispatch` trigger added.
 
 The preview comment opens with [Is it ready?](#is-it-ready): what is still missing from the launch.
 
@@ -50,6 +50,7 @@ Each finding has a fixed id (scripts can match on it), a plain sentence and wher
 | `docs-may-need-update` | warning | A listed item touches a path in [`release.docs_paths`](config.md#release) and no file under `docs/` changed in the release. |
 | `prerelease-announced` | warning | The release is a pre-release and still has social posts or store text that would be shared. |
 | `edited-file-missing-items` | warning, an error with `--strict` | A file a person edited, in any language, does not mention an item that is new since the edit, or still mentions one the release no longer lists on its own. One finding per file, naming the items. See [When an edited file falls behind](#when-an-edited-file-falls-behind). |
+| `approvals-not-shared` | error | [`review.require_approval`](config.md#review) is on, a workflow in `.github/workflows` runs `ship`, and `review.share_on_branch` is off: approvals stay on the reviewer's computer, so CI would send nothing. Only `justshipped check` reports it, since it is the one that reads the workflow files. |
 
 By default `check` only reports and exits 0. With `--strict` it exits 7 when any finding is an error, so CI can stop `ship` until the launch is ready (see [any CI](ci.md#gate-ship-on-the-check)). In CI, run it where the same secrets as `ship` are set, or every target reads as missing its credentials.
 
@@ -127,6 +128,60 @@ For continuous deployment with no tags, each run covers everything since the las
 
 `preview` and `ship` are for GitHub. On GitLab, Gitea, Forgejo or any other CI, run `justshipped generate` and then `justshipped publish`, with a `gitlab-release` or `gitea-release` target for the Release body: see [GitLab CI/CD](gitlab.md), [any CI](ci.md) and [Targets](targets.md).
 
+## Keeping bundles
+
+After a ship the bundle branch is deleted, and by default the zip attached to the Release is the only copy of the bundle. That is enough to read the notes later, but the [changelog site](site.md), `justshipped roundup`, `justshipped voice learn`, `justshipped engagement` and a second ship of the same version all read bundles from the bundle folder. `outputs.keep.mode` says where each shipped bundle is kept for them:
+
+| `outputs.keep.mode` | What `ship` does after every target succeeded | Needs |
+| --- | --- | --- |
+| `none` (default) | Nothing. The zip on the Release is the only copy. | |
+| `branch` | Commits the bundle to a branch of its own, `justshipped/bundles` (set another with `outputs.keep.branch`), under `<bundle_dir>/<version>/`. One commit per ship; every earlier version stays. | `contents: write`, which `ship` already has |
+| `pr` | Opens a draft pull request that adds `<bundle_dir>/<version>/` to your default branch, or updates the one it opened. Nothing reaches the default branch until a person merges it. | `pull-requests: write` on the ship job, and **Settings > Actions > General > Allow GitHub Actions to create and approve pull requests** |
+
+```yaml
+outputs:
+  keep:
+    mode: branch
+```
+
+Nothing is ever committed to your default branch directly, in any mode.
+
+**The keep branch** has no history in common with your code, so it never shows up in a merge. It holds the same files as the bundle branch (text files, the pictures behind the words, `release.json` without what names `internal/`) plus `published.json`, and never `internal/`, the notes for requesters, `reviews.json`, `engagement.json` or the rendered images. The tool makes the branch itself and marks it with a `.justshipped-bundles.json` file: a branch of that name it did not make is refused, as are your default branch and the branch checked out. Two ships at once both land: the push is never forced.
+
+**Reading kept bundles.** With `mode: branch`, `site`, `roundup`, `voice learn` and `engagement` find the kept bundles with no flag, once the branch is in the clone. That is one step in a workflow, after the checkout:
+
+```sh
+git fetch --no-tags --depth=1 origin "+refs/heads/justshipped/bundles:refs/remotes/origin/justshipped/bundles"
+```
+
+Each kept version is then written into the bundle folder, unless a folder for that version is already there: a bundle on disk is never replaced. In your own clone, `git fetch origin` already fetches the branch, and the folders appear under `releases/` as untracked files; add the bundle folder to `.gitignore`, or delete a folder to have it read from the branch again. A release page built from the keep branch has no blog picture, since rendered images are not kept there; a site built `--from-releases` has it, since the zip is the whole bundle.
+
+**Shipping the same version again.** `mode: branch` keeps `published.json`, which holds the ids of the drafts each scheduler made. The next `ship` of that version reads it from the keep branch and updates those drafts instead of creating new ones. `mode: pr` and the zip do not carry `published.json`, so with them a second ship by hand makes new drafts, as with `none`.
+
+**If keeping fails**, the ship fails (exit 6) after the targets ran: the bundle branch is kept with what was sent recorded on it, and the next run finishes the ship and keeps again. A config that can never keep (a bundle folder outside the repository, or with `mode: pr` a target of your own with the id `keep`) is refused before any target runs (exit 2), so nothing is sent.
+
+**`mode: pr` settings.** `outputs.keep.pr.branch` is the branch the pull request comes from (default `justshipped-bundles/{version}`), `base` the branch it targets (default: the repository's default branch). `host`, `repo`, `api_url` and `token_env` default to the forge the run is on. The pull request has the whole bundle, rendered images included. When its branch already exists and this run did not record making it (a second ship from a fresh checkout), the branch is left alone with a warning: the pull request keeps the bundle of the first ship, and the run says no pull request was opened or updated instead of saying the bundle was kept. Delete that branch first to have the second ship open a new one.
+
+### On GitLab, Gitea and other CI
+
+There is no `ship` there, so keep the bundle with a command of its own after `publish`:
+
+```sh
+justshipped generate
+justshipped publish
+justshipped keep          # does what outputs.keep.mode says; --mode branch or --mode pr for one run
+```
+
+`justshipped keep --plan` says what it would do and changes nothing. What each forge needs:
+
+| Forge | `branch` | `pr` |
+| --- | --- | --- |
+| GitHub | The job's token with `contents: write`. | `GITHUB_TOKEN` with `pull-requests: write`. |
+| GitLab | A push credential on `origin`: the CI job token cannot push by default, so set the remote to use a project access token with `write_repository`, or allow job-token pushes in the project's CI/CD settings. | `GITLAB_TOKEN`, a project or personal access token with the `api` scope. A CI job token cannot open a merge request. |
+| Gitea, Forgejo | The job's token with write access to the repository. | `GITEA_TOKEN`; outside Gitea or Forgejo Actions set `outputs.keep.pr.api_url` too. |
+
+`keep` signs its commit as the Actions bot on GitHub, with git's configured identity elsewhere, and with a fixed `Just Shipped` identity when the runner has none.
+
 ## Re-runs
 
-Every step can run again safely. The preview comment, the Release body, the zip asset and a pull request are updated in place, and a scheduler updates the drafts it made instead of creating new ones, using the ids recorded in the bundle's `published.json`. Details are in [Targets](targets.md#re-runs).
+Every step can run again safely. The preview comment, the Release body, the zip asset and a pull request are updated in place, and a scheduler updates the drafts it made instead of creating new ones, using the ids recorded in the bundle's `published.json`. After a ship that succeeded, that file survives only with [`outputs.keep.mode: branch`](#keeping-bundles). Details are in [Targets](targets.md#re-runs).

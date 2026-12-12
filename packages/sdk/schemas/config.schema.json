@@ -742,6 +742,71 @@
             "support": {
               "default": false,
               "type": "boolean"
+            },
+            "from_releases": {
+              "default": false,
+              "type": "boolean"
+            },
+            "releases_limit": {
+              "default": 100,
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 500
+            }
+          }
+        },
+        "keep": {
+          "default": {},
+          "type": "object",
+          "properties": {
+            "mode": {
+              "default": "none",
+              "type": "string",
+              "enum": [
+                "none",
+                "branch",
+                "pr"
+              ]
+            },
+            "branch": {
+              "default": "justshipped/bundles",
+              "type": "string",
+              "pattern": "^(?![-./])(?!.*(?:\\.\\.|\\/\\/|\\/\\.|@\\{|\\.lock(?:\\/|$)))[A-Za-z0-9._@+/-]+(?<![./])$"
+            },
+            "pr": {
+              "default": {},
+              "type": "object",
+              "properties": {
+                "branch": {
+                  "default": "justshipped-bundles/{version}",
+                  "type": "string",
+                  "minLength": 1
+                },
+                "base": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "host": {
+                  "type": "string",
+                  "enum": [
+                    "github",
+                    "gitlab",
+                    "gitea"
+                  ]
+                },
+                "repo": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "api_url": {
+                  "type": "string",
+                  "format": "uri"
+                },
+                "token_env": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
+                }
+              }
             }
           }
         },
