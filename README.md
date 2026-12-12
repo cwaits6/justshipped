@@ -25,7 +25,7 @@ Just Shipped reads the commits, pull requests and tickets in a release and write
 
 ## Quick start
 
-You need Node 22 or newer and a git repository with at least one release tag (`v1.2.0` or `1.2.0`). No Node? Single-file executables for macOS, Linux and Windows are on the [releases page](https://github.com/cwaits6/justshipped/releases), and a Docker image is on `ghcr.io/cwaits6/justshipped`.
+You need Node 22 or newer and a git repository. A release tag is not required: with tags (`v1.2.0` or `1.2.0`) the version comes from the tag, and with none it is the date of the last commit, such as `2026.12.11`. No Node? Single-file executables for macOS, Linux and Windows are on the [releases page](https://github.com/cwaits6/justshipped/releases), and a Docker image is on `ghcr.io/cwaits6/justshipped`.
 
 **1. See your latest release, with no AI and no key.** The first command writes nothing; the second writes the bundle.
 
@@ -35,7 +35,12 @@ npx justshipped generate --dry-run --no-ai
 npx justshipped generate --no-ai
 ```
 
-The run lists every change, who it is for, and what decided that, then writes `releases/<version>/`. If you have commits after your last tag, add `--to <tag>` (for example `--to v1.2.0`) to pick that release.
+The run lists every change, who it is for, and what decided that, then writes `releases/<version>/`. If you have commits after your last release tag, the command stops with "Cannot tell the version", names that tag, and prints the two commands to choose from:
+
+```sh
+npx justshipped generate --dry-run --no-ai --to v1.2.0        # the last release
+npx justshipped generate --dry-run --no-ai --version 1.3.0    # the unreleased work, under the version you give it
+```
 
 **2. Add a model to have the text written for you.** Set a provider key and drop `--no-ai`:
 

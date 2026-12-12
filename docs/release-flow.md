@@ -82,6 +82,7 @@ justshipped generate v1.0.0..v2.0.0       # an explicit range
 justshipped generate --version 2.0.0      # name the version yourself
 ```
 
+- When `HEAD` has commits after the last release tag and you name neither, the run stops with "Cannot tell the version", names that tag and prints both commands: `--to <tag>` for the last release, `--version <next>` for the unreleased work.
 - A stable release starts at the previous stable tag; a pre-release at the previous tag of any kind. A pre-release bundle skips social and store outputs unless [`release.prerelease`](config.md#release) turns them on.
 - In a monorepo, set `release.tag_pattern` (`web@*`) and `release.paths` (`[apps/web]`) so only that app's tags and changes count.
 - Squash-merge and merge-commit histories both work. When a pull request and its commits are both collected, the pull request is what is listed.
