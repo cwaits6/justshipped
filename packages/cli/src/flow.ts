@@ -3,10 +3,12 @@ import { relative, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import {
   checklistMarkdown,
+  createGitRunner,
   DEFAULT_BOT,
   ExitCode,
   type FlowOptions,
   findReleasePullRequest,
+  type GitRunner,
   LAUNCH_CHECKLIST_MD,
   LAUNCH_MARKER,
   type LaunchChecklist,
@@ -325,7 +327,12 @@ export async function shipCommand(
   const comment =
     report.checklist === undefined || settings === undefined || !settings.comment
       ? undefined
-      : await postLaunchComment(report.checklist, env, flow.warn);
+      : await postLaunchComment(
+          report.checklist,
+          env,
+          flow.warn,
+          await releasedCommit(flow.event.name, result.detection.tag, env),
+        );
   const code = reportExitCode(report, values.strict === true || config?.publish.strict === true);
   if (values.json) {
     // Every key up to `warnings` is as it always was; the rest is added.
@@ -376,6 +383,31 @@ export async function shipCommand(
 }
 
 /**
+ * The commit that was released. For a published release and a tag push the run's own commit
+ * (`GITHUB_SHA`) is the tagged one. For any other event (a manual run) it is the head of the
+ * branch the run started from, which may have come from a later, unrelated pull request: there
+ * the release tag is asked instead, and with no such tag in the checkout there is no answer.
+ */
+async function releasedCommit(
+  eventName: string,
+  tag: string | undefined,
+  env: GenerateEnv,
+): Promise<string | undefined> {
+  if (eventName === "release" || eventName === "push") return env.getEnv("GITHUB_SHA");
+  if (tag === undefined) return undefined;
+  const git: GitRunner = env.git ?? createGitRunner(env.cwd);
+  try {
+    // The full ref name, so a tag is never read as an option or as a branch of the same name.
+    const sha = (
+      await git(["rev-parse", "--verify", "--quiet", `refs/tags/${tag}^{commit}`])
+    ).trim();
+    return /^[0-9a-f]{40,64}$/.test(sha) ? sha : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
  * Posts the checklist on the merged pull request the released commit came from, replacing the
  * comment an earlier run left. A release has no comments of its own, so with no such pull
  * request nothing is posted. Never a reason for the ship to fail: a problem is a warning.
@@ -384,10 +416,10 @@ async function postLaunchComment(
   checklist: LaunchChecklist,
   env: GenerateEnv,
   warn: (message: string) => void,
+  sha: string | undefined,
 ): Promise<{ issue: number; url: string | undefined; created: boolean } | undefined> {
   const token = env.getEnv("GITHUB_TOKEN");
   const repo = env.getEnv("GITHUB_REPOSITORY");
-  const sha = env.getEnv("GITHUB_SHA");
   if (!token || !repo || !sha) return undefined;
   const apiUrl = env.getEnv("GITHUB_API_URL");
   const shared = {
@@ -409,8 +441,11 @@ async function postLaunchComment(
     });
     return { issue, url: posted.url, created: posted.created };
   } catch (error) {
+    const reason = messageOf(error);
+    // A refusal is nearly always the job's token: say which permission the comment needs.
+    const hint = /\b403\b/.test(reason) ? " The job needs pull-requests: write to post it." : "";
     warn(
-      `The launch checklist was not posted on the release's pull request: ${messageOf(error)}. It is in the bundle.`,
+      `The launch checklist was not posted on the release's pull request: ${reason}. It is in the bundle.${hint}`,
     );
     return undefined;
   }

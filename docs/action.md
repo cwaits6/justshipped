@@ -72,6 +72,7 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
+      pull-requests: write
     steps:
       - uses: actions/checkout@v7
         with:
@@ -195,7 +196,7 @@ Other settings, such as an AI provider key, are passed as environment variables 
 | Permission | Needed for |
 | --- | --- |
 | `contents: write` | Pushing the bundle branch and writing the Release body. |
-| `pull-requests: write` | The preview comment on the release PR. |
+| `pull-requests: write` | The preview comment on the release PR, and on the ship job the [launch checklist](targets.md#the-launch-checklist) comment on the merged release PR. Without it on the ship job the checklist is still printed and stored, and the run warns that the comment was not posted; set `publish.checklist.comment: false` to leave the comment out. |
 
 AI needs a provider key secret, such as `ANTHROPIC_API_KEY`, passed as an environment variable on the step. Without one the run is rules-only.
 

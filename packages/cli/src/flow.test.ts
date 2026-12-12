@@ -729,6 +729,94 @@ describe("preview and ship", () => {
       expect(shipped.stdout).not.toContain("Posted the launch checklist");
     });
 
+    describe("on a manual run", () => {
+      /**
+       * The release tag names the commit pull request #41 merged as; the run starts from a
+       * branch head that pull request #77 merged later.
+       */
+      const dispatched = async (w: World, { tagged }: { tagged: boolean }) => {
+        await w.git(["switch", "--quiet", "main"]);
+        await w.git(["merge", "--quiet", "--ff-only", TOOL_BRANCH]);
+        const releasedSha = (await w.git(["rev-parse", "HEAD"])).trim();
+        if (tagged) await w.git(["tag", "v1.2.0"]);
+        await w.git(["commit", "--quiet", "--allow-empty", "-m", "feat: a later change"]);
+        const head = (await w.git(["rev-parse", "HEAD"])).trim();
+        const event = join(w.root, "workflow_dispatch.json");
+        await writeFile(event, JSON.stringify({ inputs: { version: "1.2.0" } }));
+        const asked: string[] = [];
+        const fetch = (async (input: string | URL | Request, init?: RequestInit) => {
+          const url = new URL(input instanceof Request ? input.url : String(input));
+          const commit = /\/commits\/([0-9a-f]+)\/pulls$/.exec(url.pathname)?.[1];
+          if (commit !== undefined) {
+            asked.push(commit);
+            return Response.json([
+              { number: commit === releasedSha ? 41 : 77, merged_at: "2026-05-04T09:00:00Z" },
+            ]);
+          }
+          return w.github.fetch(input, init);
+        }) as typeof globalThis.fetch;
+        const getEnv = (name: string) => (name === "GITHUB_SHA" ? head : w.env.getEnv?.(name));
+        const shipped = await run(
+          ["ship", "--event", event, "--event-name", "workflow_dispatch", "--no-ai"],
+          { ...w.env, fetch, getEnv },
+        );
+        return { shipped, asked, releasedSha, head };
+      };
+
+      it("posts on the pull request of the commit the release tag names, not the branch head's", async () => {
+        const w = await world();
+        await withConfig(w, "");
+        const { shipped, asked, releasedSha } = await dispatched(w, { tagged: true });
+        expect(shipped.stderr).toBe("");
+        expect(shipped.code).toBe(0);
+        expect(asked).toEqual([releasedSha]);
+        expect(shipped.stdout).toContain("Posted the launch checklist on pull request #41");
+        expect(shipped.stdout).not.toContain("#77");
+        expect(launchComments(w)).toHaveLength(1);
+      });
+
+      it("posts nothing when the checkout has no release tag to ask", async () => {
+        const w = await world();
+        await withConfig(w, "");
+        const { shipped, asked } = await dispatched(w, { tagged: false });
+        expect(shipped.code).toBe(0);
+        // The branch head's pull request is never looked up, so nothing can land on it.
+        expect(asked).toEqual([]);
+        expect(launchComments(w)).toEqual([]);
+        expect(shipped.stdout).not.toContain("Posted the launch checklist");
+        expect(shipped.stdout).toContain("Launch checklist: what still needs a person");
+      });
+    });
+
+    it("says which permission is missing when the comment is refused", async () => {
+      const w = await world();
+      await withConfig(w, "");
+      const fetch = (async (input: string | URL | Request, init?: RequestInit) => {
+        const url = new URL(input instanceof Request ? input.url : String(input));
+        if (url.pathname === `/repos/${REPO}/commits/${RELEASED}/pulls`) {
+          return Response.json([{ number: 41, merged_at: "2026-05-04T09:00:00Z" }]);
+        }
+        const method = init?.method ?? (input instanceof Request ? input.method : "GET");
+        if (method === "POST" && url.pathname.endsWith("/issues/41/comments")) {
+          return Response.json(
+            { message: "Resource not accessible by integration" },
+            { status: 403 },
+          );
+        }
+        return w.github.fetch(input, init);
+      }) as typeof globalThis.fetch;
+      const getEnv = (name: string) => (name === "GITHUB_SHA" ? RELEASED : w.env.getEnv?.(name));
+      const shipped = await run(
+        ["ship", "--event", w.shipEvent, "--event-name", "release", "--no-ai"],
+        { ...w.env, fetch, getEnv },
+      );
+      expect(shipped.code).toBe(0);
+      expect(shipped.stderr).toContain("The launch checklist was not posted");
+      expect(shipped.stderr).toContain("pull-requests: write");
+      expect(launchComments(w)).toEqual([]);
+      expect(shipped.stdout).toContain("Launch checklist: what still needs a person");
+    });
+
     it("says what was skipped for want of an approval, and exits 7 only with --strict", async () => {
       const w = await world();
       await withConfig(w, "review:\n  require_approval: true\n  share_on_branch: true\n");

@@ -15,6 +15,7 @@ on:
 
 permissions:
   contents: write # the Release body and the bundle zip
+  pull-requests: write # the launch checklist comment on the release pull request
 
 jobs:
   ship:
