@@ -26,7 +26,7 @@ const DraftResponse = z.object({
   id: z.union([z.string(), z.number()]).transform(String),
   status: z.string().optional(),
   private_url: z.string().nullish(),
-  /** A link a reviewer without a Typefully seat can open, when the draft has one. */
+  /** A public link to the draft, set only when a person shared it in Typefully. Never asked for. */
   share_url: z.string().nullish(),
 });
 
