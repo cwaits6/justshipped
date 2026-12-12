@@ -156,14 +156,23 @@ export async function publishTarget(studio: Studio, located: LocatedBundle, id: 
       await (async () => {
         const kept = withoutSecrets(made);
         const published = new Map(Object.entries(await readPublished(dir)));
+        const before = published.get(id);
+        // As the ids: the links of drafts this try did not reach stay on record.
+        const earlier = (before?.links ?? []).filter(
+          (old) => !kept.links.some((link) => link.label === old.label),
+        );
         published.set(id, {
           publishedAt: studio.now().toISOString(),
-          links: kept.links,
-          ids: { ...published.get(id)?.ids, ...kept.ids },
+          links: [...earlier, ...kept.links],
+          ids: { ...before?.ids, ...kept.ids },
         });
         await writePublished(dir, Object.fromEntries(published));
         await checklist();
-      })().catch(() => {});
+      })().catch((failure: unknown) => {
+        said.push(
+          `What was made before the failure could not be saved, so a re-run may make it again: ${failure instanceof Error ? failure.message : String(failure)}`,
+        );
+      });
     }
     // A target that failed after a warning (a docs page left out) still has it shown.
     attachWarnings(error, shownWarnings(said));

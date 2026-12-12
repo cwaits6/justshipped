@@ -547,13 +547,18 @@ async function record(
   }
   const targets = await readPublished(options.dir);
   const before = targets[id]?.ids ?? {};
+  // A run that failed part-way hands back only the links it reached: the earlier ones, for
+  // drafts whose ids are kept, stay beside them. A link of the same label is this run's.
+  const earlier = (partly ? (targets[id]?.links ?? []) : []).filter(
+    (old) => !links.some((link) => link.label === old.label),
+  );
   // Drafts to the people who asked that an earlier run made stay on record even when this run
   // made none (notes unreadable, setting off for now): dropping them would make a later run
   // save the same drafts again. This run's ids win, key by key.
   const kept = Object.fromEntries(Object.entries(before).filter(([key]) => REQUESTER_ID.test(key)));
   targets[id] = {
     publishedAt: options.now().toISOString(),
-    links,
+    links: [...earlier, ...links],
     ids: { ...(partly ? before : kept), ...ids },
   };
   await writeFileAtomic(safeJoin(options.dir, PUBLISHED_JSON), publishedText(targets));
