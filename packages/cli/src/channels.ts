@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-import { readFile, writeFile } from "node:fs/promises";
-import { basename, relative } from "node:path";
+import { randomUUID } from "node:crypto";
+import { chmod, readFile, realpath, rename, rm, stat, writeFile } from "node:fs/promises";
+import { basename, dirname, join, relative } from "node:path";
 import { parseArgs } from "node:util";
 import { ExitCode, loadConfig, resolvePluginEntry, retryingFetch } from "@justshipped/core";
 import { Config, type TargetPlugin } from "@justshipped/sdk";
@@ -173,19 +174,45 @@ export async function channelsCommand(
   const handed = new Set<string>();
   const getEnv = (name: string) => {
     const value = env.getEnv(name);
-    if (value !== undefined && value.length >= MIN_SECRET) handed.add(value);
+    if (value !== undefined && value !== "") handed.add(value);
     return value;
   };
+  // Longest first, so a value that holds another goes whole. Each is matched as read and as
+  // `--json` writes it, where a quote or a backslash in it is escaped.
   const scrub = (text: string) =>
-    [...handed].reduce((clean, value) => clean.replaceAll(value, "[hidden]"), text);
-  const result = await list(args, { ...env, getEnv });
+    [...handed]
+      .sort((a, b) => b.length - a.length)
+      .flatMap((value) => [value, inertJson(value).slice(1, -1)])
+      .reduce((clean, form) => clean.replaceAll(form, "[hidden]"), text);
+  const result = await list(args, { ...env, getEnv }, scrub);
   return { code: result.code, stdout: scrub(result.stdout), stderr: scrub(result.stderr) };
 }
 
-/** Shorter values are not keys, and cutting them out would garble ordinary words. */
-const MIN_SECRET = 8;
+/**
+ * A group with the values read from the environment cut out of every string, before anything
+ * is cut short, escaped or serialized: after that a value no longer looks like itself.
+ */
+function scrubbed(group: Group, scrub: (text: string) => string): Group {
+  return {
+    ...(group.label === undefined ? {} : { label: scrub(group.label) }),
+    settings: Object.fromEntries(
+      Object.entries(group.settings).map(([key, value]) => [scrub(key), scrub(value)]),
+    ),
+    channels: group.channels.map((channel) => ({
+      id: scrub(channel.id),
+      name: scrub(channel.name),
+      network: scrub(channel.network),
+      ...(channel.channel === undefined ? {} : { channel: scrub(channel.channel) }),
+      ...(channel.note === undefined ? {} : { note: scrub(channel.note) }),
+    })),
+  };
+}
 
-async function list(args: readonly string[], env: GenerateEnv): Promise<CommandResult> {
+async function list(
+  args: readonly string[],
+  env: GenerateEnv,
+  scrub: (text: string) => string,
+): Promise<CommandResult> {
   const fail = (code: ExitCode, message: string, stdout = "", before = ""): CommandResult => ({
     code,
     stdout,
@@ -202,7 +229,7 @@ async function list(args: readonly string[], env: GenerateEnv): Promise<CommandR
 
   let stderr = "";
   const warn = (message: string) => {
-    stderr += `warning: ${printable(message)}\n`;
+    stderr += `warning: ${printable(scrub(message))}\n`;
   };
 
   let file: string | undefined;
@@ -266,10 +293,10 @@ async function list(args: readonly string[], env: GenerateEnv): Promise<CommandR
     );
     const parsed = Listing.safeParse(listing);
     if (!parsed.success) throw new Error("the plugin answered a listing in an unexpected shape");
-    ({ groups } = parsed.data);
+    groups = parsed.data.groups.map((group) => scrubbed(group, scrub));
   } catch (error) {
     // A plugin's message names a status and an env var; it is still shown as plain text.
-    return fail(ExitCode.TargetError, printable(messageOf(error)), "", stderr);
+    return fail(ExitCode.TargetError, printable(scrub(messageOf(error))), "", stderr);
   }
 
   const maps = groups.map(mapOf);
@@ -277,7 +304,7 @@ async function list(args: readonly string[], env: GenerateEnv): Promise<CommandR
   let refused: string | undefined;
   if (values.write) {
     try {
-      const outcome = await writeMapping({ file, index, entry, plugin, groups, maps });
+      const outcome = await writeMapping({ file, index, target, entry, plugin, groups, maps });
       if (typeof outcome === "string") refused = outcome;
       else written = outcome;
     } catch (error) {
@@ -368,12 +395,13 @@ function hasYaml(group: Group, map: Mapped | undefined): boolean {
 async function writeMapping(input: {
   file: string | undefined;
   index: number;
+  target: string;
   entry: Config["targets"][number];
   plugin: TargetPlugin;
   groups: readonly Group[];
   maps: readonly Mapped[];
 }): Promise<Written | string> {
-  const { file, index, entry, plugin, groups, maps } = input;
+  const { file, index, target, entry, plugin, groups, maps } = input;
   if (file === undefined) return "--write needs a config file, and there is none.";
   if (basename(file).toLowerCase().endsWith(".json")) {
     return "--write edits a YAML config file only. Add the ids to the JSON file by hand.";
@@ -406,6 +434,16 @@ async function writeMapping(input: {
   if (!isMap(node) || node.get("plugin") !== entry.plugin) {
     return "--write cannot find the target's entry as a plain mapping in the config file. Add the ids by hand.";
   }
+  // The file is read again here, after the listing. The entry at this place must still be the
+  // one the listing was made for: same id, same key variable, same settings that chose the group.
+  const chose = new Set([
+    ...Object.keys(group.settings),
+    ...[...Object.keys(entry), ...Object.keys(node.toJSON())].filter((key) => key.endsWith("_env")),
+  ]);
+  const unchanged =
+    (node.get("id") ?? node.get("plugin")) === target &&
+    [...chose].every((key) => node.get(key) === entry[key]);
+  if (!unchanged) return "the target's entry changed in the config file. Run the command again.";
   const set: string[] = [];
   const kept: string[] = [];
   const path = ["targets", index];
@@ -454,12 +492,27 @@ async function writeMapping(input: {
       .slice(0, 5);
     return `the entry would not pass the ${entry.plugin} plugin's settings check${where.length > 0 ? ` (${where.join(", ")})` : ""}.`;
   }
+  let changed = false;
+  let temp: string | undefined;
   try {
-    await writeFile(file, next);
+    // The new text goes to a file beside the config, which then takes its place in one step: a
+    // write that fails part way leaves the config as it was. Through a link, the file it names.
+    const real = await realpath(file);
+    const { mode } = await stat(real);
+    temp = join(dirname(real), `.${basename(real)}.${randomUUID()}.tmp`);
+    await writeFile(temp, next, { flag: "wx", mode: mode & 0o777 });
+    await chmod(temp, mode & 0o777);
+    changed = (await readFile(real, "utf8")) !== text;
+    if (!changed) await rename(temp, real);
   } catch (error) {
+    if (temp !== undefined) await rm(temp, { force: true }).catch(() => {});
     throw new Error(
       `could not write the config file (${(error as NodeJS.ErrnoException).code ?? "unknown error"}).`,
     );
+  }
+  if (changed) {
+    await rm(temp, { force: true }).catch(() => {});
+    return "the config file changed while the ids were being added. Run the command again.";
   }
   return { file, set, kept };
 }
@@ -467,8 +520,10 @@ async function writeMapping(input: {
 /**
  * The file's own text with only the target's entry replaced by its new form, so every byte
  * outside the entry stays as the person wrote it (the library's own output would also even out
- * spacing elsewhere). When the pieces do not fit, as with an indentation the library does not
- * write, the library's whole output is used: the same content, comments kept.
+ * spacing elsewhere). The entry's new lines are moved to the column the entry starts at in the
+ * file, so a file indented more or less deeply than the library writes still fits. When the
+ * pieces do not fit all the same, the library's whole output is used: the same content, comments
+ * kept, spacing evened out.
  */
 function spliced(
   text: string,
@@ -483,7 +538,10 @@ function spliced(
   if (!range || !isMap(entry) || !entry.range) return rewritten;
   const candidate =
     text.slice(0, range[0]) +
-    rewritten.slice(entry.range[0], entry.range[1]) +
+    moved(
+      rewritten.slice(entry.range[0], entry.range[1]),
+      column(text, range[0]) - column(rewritten, entry.range[0]),
+    ) +
     text.slice(range[1]);
   const parsed = parseDocument(candidate, options);
   const same =
@@ -491,6 +549,24 @@ function spliced(
     JSON.stringify(parsed.toJS()) === JSON.stringify(whole.toJS()) &&
     parsed.toString({ lineWidth: 0 }) === rewritten;
   return same ? candidate : rewritten;
+}
+
+/** How far into its line an offset is. */
+function column(text: string, offset: number): number {
+  return offset - (text.lastIndexOf("\n", offset - 1) + 1);
+}
+
+/** A block with every line after its first moved right (or left) by `by` spaces. */
+function moved(block: string, by: number): string {
+  if (by === 0) return block;
+  return block
+    .split("\n")
+    .map((line, at) => {
+      if (at === 0 || line.trim() === "") return line;
+      if (by > 0) return " ".repeat(by) + line;
+      return line.startsWith(" ".repeat(-by)) ? line.slice(-by) : line;
+    })
+    .join("\n");
 }
 
 function parse(args: readonly string[]) {

@@ -36,7 +36,7 @@ Set these on the publer entry in justshipped.config.yaml, keeping its other sett
 ```
 
 - **It only lists.** It sends read requests and nothing else: no draft is created and nothing is scheduled or published. The shared contract test holds every scheduler's listing to that (see the drafts-only rule in [`targets.md`](targets.md)).
-- **The config is not changed** unless you add `--write`. With it, the ids are written into the entry in your YAML config file. Comments, order and formatting outside the entry stay as they are, a mapping the entry already has is kept (and reported), and nothing is written unless the result passes the plugin's own settings check. A JSON config is not edited: paste the ids by hand.
+- **The config is not changed** unless you add `--write`. With it, the ids are written into the entry in your YAML config file. Comments, order and formatting outside the entry stay as they are (if the entry cannot be replaced in place, the whole file is written again with the same content and comments but evened-out spacing), a mapping the entry already has is kept (and reported), and nothing is written unless the result passes the plugin's own settings check. The file is replaced in one step, and if it changed while the command ran, nothing is written and you are asked to run it again. A JSON config is not edited: paste the ids by hand.
 - **What gets mapped.** A bundle channel is mapped when exactly one usable account is on that network. Two accounts on one network, an account that is disabled or needs reconnecting, and a network the bundle has no channel for (`-` in the table) are listed and left for you to map by hand.
 - **Several workspaces.** When the key sees more than one workspace, organization or social set, each is printed with its own YAML. `--write` then needs to know which: set that one setting (such as `workspace_id`) on the entry and run it again, which also lists only that one.
 - **The key is never printed**, and neither is a response body: an error names the status and the variable. Names come from the service and are printed as plain text with control characters removed; only ids made of plain characters go into the YAML.
@@ -70,7 +70,7 @@ targets:
 justshipped channels buffer
 ```
 
-It sends two read queries, never a mutation: `account { organizations { id name } }`, then `channels(input: { organizationId })` for each organization, reading each channel's `id`, `name`, `displayName` and `service`. Each organization is printed on its own. The entry then looks like this:
+It sends two read queries, never a mutation: `account { organizations { id name } }`, then `channels(input: { organizationId })` for each organization, reading each channel's `id`, `name`, `displayName`, `service`, `isLocked` and `isDisconnected`. Each organization is printed on its own. A channel Buffer marks as locked or disconnected is listed with that note and is not mapped. The entry then looks like this:
 
 ```yaml
 targets:

@@ -1,6 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 import { readFileSync } from "node:fs";
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import {
+  chmod,
+  lstat,
+  mkdtemp,
+  readdir,
+  readFile,
+  rm,
+  stat,
+  symlink,
+  writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -69,11 +79,12 @@ const config = (targets: string) =>
   writeFile(join(cwd, CONFIG), `app:\n  name: Pebble\ntargets:\n${targets}`);
 const configText = () => readFile(join(cwd, CONFIG), "utf8");
 
-function channels(args: string[], fetch: typeof globalThis.fetch, env = true) {
+function channels(args: string[], fetch: typeof globalThis.fetch, env: boolean | string = true) {
+  const key = typeof env === "string" ? env : KEY;
   return run(["channels", ...args], {
     cwd,
     fetch,
-    getEnv: (name) => (env && name.endsWith("_API_KEY") ? KEY : undefined),
+    getEnv: (name) => (env !== false && name.endsWith("_API_KEY") ? key : undefined),
   });
 }
 
@@ -253,6 +264,47 @@ describe("justshipped channels", () => {
     expect(JSON.parse(json.stdout).groups[0].label).toBe(HOSTILE);
   });
 
+  it.each([
+    ["a quote and a backslash", 'pebble"key\\value'],
+    ["a character --json escapes", "pebble\u202ekey-value"],
+    ["a control character and spaces", "pebble\u0007key  value"],
+    ["fewer than eight characters", "pbl-k1"],
+    ["more characters than a name is shown with", `pebble-${"k".repeat(80)}`],
+  ])("never prints a key with %s, even when the service answers with it", async (_, key) => {
+    await config("  - plugin: publer\n");
+    const answer: Answer = (url) =>
+      url.pathname.endsWith("/workspaces")
+        ? [{ id: "66f0pebblews", name: `Pebble ${key}` }]
+        : [{ id: "66f0pebblex", name: `Pebble ${key} app`, provider: key, type: "page" }];
+    const outcomes = [
+      await channels(["publer"], service(answer).fetch, key),
+      await channels(["publer", "--json"], service(answer).fetch, key),
+      await channels(
+        ["publer"],
+        (async () => {
+          throw new Error(`connect failed (authorization: Bearer ${key})`);
+        }) as unknown as typeof globalThis.fetch,
+        key,
+      ),
+    ];
+    expect(outcomes.map((outcome) => outcome.code)).toEqual([0, 0, 6]);
+    // As read, as JSON writes it, and as the table would have cut it short.
+    const forms = [key, JSON.stringify(key).slice(1, -1), key.slice(0, 40)];
+    for (const outcome of outcomes) {
+      for (const form of forms) {
+        expect(outcome.stdout).not.toContain(form);
+        expect(outcome.stderr).not.toContain(form);
+      }
+    }
+    expect(outcomes[0]?.stdout).toContain("[hidden]");
+    expect(JSON.stringify(JSON.parse(outcomes[1]?.stdout ?? ""))).not.toContain(
+      JSON.stringify(key).slice(1, -1),
+    );
+    expect(JSON.parse(outcomes[1]?.stdout ?? "").groups[0].channels[0].name).toBe(
+      "Pebble [hidden] app",
+    );
+  });
+
   it("does not map or write an id that is not a plain value", async () => {
     await config("  - plugin: buffer\n");
     const before = await configText();
@@ -342,6 +394,88 @@ outputs:
       expect(again.code).toBe(0);
       expect(again.stdout).toContain(`${CONFIG}: nothing to change`);
       expect(await configText()).toBe(written);
+    });
+
+    it("keeps a deeper indentation outside the entry as it is", async () => {
+      const DEEP = `app:
+    name:   Pebble
+targets:
+    # Drafts for review, never posts.
+    -   plugin: folder
+        dir:   out
+
+    -   plugin: publer
+        id: social
+outputs:
+    bundle_dir:   releases
+`;
+      await writeFile(join(cwd, CONFIG), DEEP);
+      const result = await channels(
+        ["social", "--write"],
+        service(SERVICES.publer as Answer).fetch,
+      );
+      expect(result.stderr).toBe("");
+      expect(result.code).toBe(0);
+      expect(await configText()).toBe(
+        DEEP.replace(
+          `        id: social
+`,
+          `        id: social
+        workspace_id: 66f0pebblews
+        channels:
+          x: 66f0pebblex
+          linkedin: 66f0pebbleli
+`,
+        ),
+      );
+    });
+
+    it("replaces the file in one step: no stray file, same mode, a link stays a link", async () => {
+      const real = join(cwd, "shared.yaml");
+      await writeFile(real, "app:\n  name: Pebble\ntargets:\n  - plugin: publer\n");
+      await chmod(real, 0o600);
+      await symlink(real, join(cwd, CONFIG));
+      const result = await channels(
+        ["publer", "--write"],
+        service(SERVICES.publer as Answer).fetch,
+      );
+      expect(result.stderr).toBe("");
+      expect(result.code).toBe(0);
+      expect((await readdir(cwd)).sort()).toEqual([CONFIG, "shared.yaml"]);
+      expect((await lstat(join(cwd, CONFIG))).isSymbolicLink()).toBe(true);
+      expect((await stat(real)).mode & 0o777).toBe(0o600);
+      expect(await readFile(real, "utf8")).toContain("workspace_id: 66f0pebblews");
+    });
+
+    it("refuses when the entry is no longer the one the listing was made for", async () => {
+      const first = "  - plugin: publer\n    id: social\n";
+      const second = "  - plugin: publer\n    id: labs\n    api_key_env: LABS_API_KEY\n";
+      await config(first + second);
+      // The two entries change places while the service is being asked.
+      const swapped = service((url, body) => (SERVICES.publer as Answer)(url, body));
+      const fetch = (async (...request: Parameters<typeof globalThis.fetch>) => {
+        await config(second + first);
+        return swapped.fetch(...request);
+      }) as typeof globalThis.fetch;
+      const before = await configText();
+      const result = await channels(["social", "--write"], fetch);
+      expect(before).toContain("id: social\n  - plugin: publer\n    id: labs");
+      expect(result.code).toBe(2);
+      expect(result.stderr).toContain(
+        "the target's entry changed in the config file. Run the command again. Nothing was written.",
+      );
+      expect(await configText()).toBe(`app:\n  name: Pebble\ntargets:\n${second}${first}`);
+
+      // The same place and id, but another key variable: the listing was not made with it.
+      await config(first);
+      const rekeyed = (async (...request: Parameters<typeof globalThis.fetch>) => {
+        await config(`${first}    api_key_env: LABS_API_KEY\n`);
+        return swapped.fetch(...request);
+      }) as typeof globalThis.fetch;
+      const other = await channels(["social", "--write"], rekeyed);
+      expect(other.code).toBe(2);
+      expect(other.stderr).toContain("the target's entry changed in the config file.");
+      expect(await configText()).not.toContain("workspace_id");
     });
 
     it("refuses a JSON config, and says to add the ids by hand", async () => {
