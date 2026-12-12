@@ -159,7 +159,8 @@ export async function publishTarget(studio: Studio, located: LocatedBundle, id: 
         const published = new Map(Object.entries(await readPublished(dir)));
         const before = published.get(id);
         // As the ids: the links of drafts this try did not reach stay on record.
-        const earlier = (before?.links ?? []).filter(
+        // The record may have been edited by hand, so they are looked at as a result is.
+        const earlier = withoutSecrets({ links: before?.links ?? [], ids: {} }).links.filter(
           (old) => !kept.links.some((link) => link.label === old.label),
         );
         published.set(id, {

@@ -359,6 +359,25 @@ describe("publishTargets and a target that made something before it failed", () 
     ]);
   });
 
+  it("does not keep an earlier link shaped like a credential", async () => {
+    await run({});
+    const file = join(dir, PUBLISHED_JSON);
+    const stored = JSON.parse(await readFile(file, "utf8"));
+    // Built at run time so no scanner reads a token in this file.
+    const token = ["ghp", "a".repeat(36)].join("_");
+    stored.targets["pebble-partly"].links.push({
+      label: "Signed",
+      url: `https://pebble.example.com/?token=${token}`,
+    });
+    await writeFile(file, JSON.stringify(stored));
+    await run({ fail: "partly" }).catch(() => {});
+    expect(await readFile(file, "utf8")).not.toContain(token);
+    expect((await readPublished()).targets["pebble-partly"].links).toEqual([
+      { label: "Other", url: "https://pebble.example.com/o1" },
+      { label: "Draft", url: "https://pebble.example.com/c2" },
+    ]);
+  });
+
   it("records nothing for a plain failure, or for a plan", async () => {
     const before = await readFile(join(dir, PUBLISHED_JSON), "utf8");
     await expect(run({ fail: "plain" })).rejects.toThrow(TargetError);
