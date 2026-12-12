@@ -30,6 +30,7 @@ import { type Announce, errorMessage } from "../util.js";
 import { FlaggedSentences } from "./FlaggedSentences.js";
 import { type FrameId, framesOf, ImageFrame } from "./ImageFrames.js";
 import { ImagePanel } from "./ImagePanel.js";
+import { MissingItems, useEditedFile } from "./MissingItems.js";
 import { ReviewPanel } from "./ReviewPanel.js";
 
 /** The rewrite presets. "Warmer" has no preset on the server, so it is sent as words. */
@@ -155,6 +156,8 @@ function TextRefine({
   const canRewrite = piece.rewrite !== undefined;
   const { status } = pieceStatus(piece, changelog ? saved : draft, edited, release);
   const flags = flagsFor(release, piece.path, saved);
+  // A roundup has no items of its own to fall behind. Read again when the release is.
+  const gap = useEditedFile(version, piece.path, roundup === undefined, release);
   const count = countCharacters(draft);
   const image = piece.images[imageIndex];
   const sidecar = image === undefined ? undefined : files[sidecarOf(image)];
@@ -415,6 +418,7 @@ function TextRefine({
                 </div>
               </section>
             )}
+            <MissingItems gap={gap} />
             <FlaggedSentences text={saved} flags={flags} dirty={!changelog && dirty} />
             {reviews !== undefined && onReviews !== undefined && (
               <ReviewPanel

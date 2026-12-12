@@ -534,6 +534,15 @@ export const ReviewConfig = z.object({
    * release PR (and `ship` in CI sees the approvals). The branch may be public.
    */
   share_on_branch: z.boolean().default(false),
+  /**
+   * What a run does with a file a person edited when the release has items that are new since
+   * the edit. `keep` leaves the file exactly as the person left it and says which items it does
+   * not mention. `append` also adds those items to an edited changelog, at the end of their
+   * section, without changing or moving a line the person wrote; a file with no place for them
+   * is kept, with the same warning. `--edited-files` on `generate`, `preview` and `ship`
+   * overrides it for one run.
+   */
+  edited_files: z.enum(["keep", "append"]).default("keep"),
 });
 
 export const Config = z

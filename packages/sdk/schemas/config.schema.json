@@ -1126,6 +1126,14 @@
         "share_on_branch": {
           "default": false,
           "type": "boolean"
+        },
+        "edited_files": {
+          "default": "keep",
+          "type": "string",
+          "enum": [
+            "keep",
+            "append"
+          ]
         }
       }
     }

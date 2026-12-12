@@ -64,7 +64,14 @@ describe("studio edits and generate", () => {
     expect(second.bundle.overrides).toEqual([
       exclude,
       // The studio kept the text the edit replaced.
-      { kind: "text", target: "changelog.md", value: edited, generated: changelog },
+      {
+        kind: "text",
+        target: "changelog.md",
+        value: edited,
+        generated: changelog,
+        // The items the file was written from, recorded when the edit was first kept.
+        covers: expect.any(Array),
+      },
     ]);
     expect(
       second.bundle.changes.find((change) => change.id === summary.id)?.classification,

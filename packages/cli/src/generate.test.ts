@@ -749,8 +749,19 @@ describe("generate", () => {
     expect(await bundleFile(squash, "1.1.0", "changelog.md")).toBe(edited);
     const kept = JSON.parse(await bundleFile(squash, "1.1.0", "release.json"));
     // The text the edit replaced is kept beside it, for learning the owner's voice.
+    // So are the items the file was written from, for saying what it misses later.
     expect(kept.overrides).toEqual([
-      { kind: "text", target: "changelog.md", value: edited, generated: original },
+      {
+        kind: "text",
+        target: "changelog.md",
+        value: edited,
+        generated: original,
+        covers: ["Add streak reminders", "Stop duplicate reminder notifications"].map((title) => ({
+          id: expect.any(String),
+          title,
+          changeIds: [expect.any(String)],
+        })),
+      },
     ]);
 
     // A second regeneration still finds the edit, now recorded as the file's own text.
@@ -775,7 +786,9 @@ describe("generate", () => {
     // On the edited date the generated text equals the edit; the edit must stay recorded.
     expect((await generate(squash, ["--no-ai"], on("2026-05-10"))).code).toBe(0);
     const manifest = JSON.parse(await bundleFile(squash, "1.1.0", "release.json"));
-    expect(manifest.overrides).toEqual([{ kind: "text", target: "changelog.md", value: edited }]);
+    expect(manifest.overrides).toEqual([
+      { kind: "text", target: "changelog.md", value: edited, covers: expect.any(Array) },
+    ]);
 
     const later = await generate(squash, ["--no-ai"], on("2026-05-11"));
     expect(later.stdout).toContain("Kept a person's edits");

@@ -648,3 +648,85 @@ test("refines the notes for support and sales by hand, with no rewrite", async (
     "Rest days are here. Tell customers.",
   );
 });
+
+test("lists the items in this release that an edited file does not mention, as text", async () => {
+  const markup = '<img src=x onerror="alert(1)"> Export habits to CSV';
+  vi.mocked(api.getEditedFiles).mockResolvedValue({
+    files: [
+      {
+        file: "en/social/x.md",
+        missing: [
+          { id: "item:1", title: markup },
+          { id: "item:2", title: "Weekly summary" },
+        ],
+        gone: [{ id: "item:3", title: "Screen readers announce streaks" }],
+        withheld: 1,
+      },
+      {
+        file: "en/changelog.md",
+        missing: [{ id: "item:9", title: "Another file's" }],
+        gone: [],
+        withheld: 0,
+      },
+    ],
+  });
+  const { container } = renderRefine("social-x");
+  const panel = within(await screen.findByRole("region", { name: "Behind the release" }));
+  expect(api.getEditedFiles).toHaveBeenCalledWith("1.4.0");
+  const missing = within(
+    panel.getByRole("list", { name: "Items in this release that this file does not mention" }),
+  );
+  expect(missing.getAllByRole("listitem").map((item) => item.textContent)).toEqual([
+    markup,
+    "Weekly summary",
+  ]);
+  // Collected text is shown as words: no element is made from it.
+  expect(container.querySelector("img[src='x']")).toBeNull();
+  const gone = within(
+    panel.getByRole("list", {
+      name: "Items this file may still mention that the release no longer lists on their own",
+    }),
+  );
+  expect(gone.getAllByRole("listitem").map((item) => item.textContent)).toEqual([
+    "Screen readers announce streaks",
+    "1 item that is not named here",
+  ]);
+  expect(panel.queryByText("Another file's")).toBeNull();
+});
+
+test("shows no such list for a file that is not behind, and reads it again after a save", async () => {
+  const user = userEvent.setup();
+  vi.mocked(api.getEditedFiles).mockResolvedValue({ files: [] });
+  const view = renderRefine("social-x");
+  await waitFor(() => expect(api.getEditedFiles).toHaveBeenCalledTimes(1));
+  expect(screen.queryByRole("region", { name: "Behind the release" })).toBeNull();
+
+  const box = screen.getByRole("textbox", { name: "X post text" });
+  await user.type(box, " More.");
+  await user.click(screen.getByRole("button", { name: "Save" }));
+  // The screen is handed the release as loaded again after the save.
+  vi.mocked(api.getEditedFiles).mockResolvedValue({
+    files: [
+      {
+        file: "en/social/x.md",
+        missing: [{ id: "item:1", title: "Rest days" }],
+        gone: [],
+        withheld: 0,
+      },
+    ],
+  });
+  view.rerender(
+    <RefineScreen
+      version="1.4.0"
+      pieceId="social-x"
+      release={{ ...detail().release }}
+      files={detail().files}
+      edited={new Set()}
+      stale={false}
+      info={{ name: "Pebble" }}
+      onChanged={onChanged}
+      announce={announce}
+    />,
+  );
+  expect(await screen.findByRole("region", { name: "Behind the release" })).toBeTruthy();
+});

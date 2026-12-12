@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-import { mkdtemp, readdir, readFile, rm } from "node:fs/promises";
+import { mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { ExitCode, FINDING_IDS } from "@justshipped/core";
@@ -108,6 +108,22 @@ describe("justshipped check", () => {
     await rm(root, { recursive: true, force: true });
     root = await mkdtemp(join(tmpdir(), "justshipped-check-"));
     const image = await writeLaunchFixture(root, { ready: false, screenshots: false });
+    for (const finding of (JSON.parse((await cli(["--json"], image.env)).stdout) as Json)
+      .findings) {
+      seen.add(finding.id);
+    }
+    // A person edited the changelog before the release's last item was merged.
+    const path = join(image.dir, "release.json");
+    const release = JSON.parse(await readFile(path, "utf8"));
+    release.overrides.push({
+      kind: "text",
+      target: "changelog.md",
+      value: "## New\n\n- A person's own words\n",
+      covers: release.items
+        .slice(1)
+        .map(({ id, title, changeIds }: Record<string, unknown>) => ({ id, title, changeIds })),
+    });
+    await writeFile(path, `${JSON.stringify(release, null, 2)}\n`);
     for (const finding of (JSON.parse((await cli(["--json"], image.env)).stdout) as Json)
       .findings) {
       seen.add(finding.id);

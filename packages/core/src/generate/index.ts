@@ -37,6 +37,16 @@ export {
   resolveSteps,
 } from "./demos";
 export {
+  appendMissing,
+  type CoveredItem,
+  EDITED_FILES_MODES,
+  type EditedFileGap,
+  type EditedFilesMode,
+  editedFileGaps,
+  type GapItem,
+  gapSentence,
+} from "./edited";
+export {
   cleanPost,
   ENGAGEMENT_JSON,
   type EngagementEntry,
@@ -63,6 +73,7 @@ export { type Grouped, groupWithoutAi, isListed, itemTitle } from "./group";
 export { type Origin, originRemote, originRepo, repoFromEnv } from "./origin";
 export {
   collect,
+  type EditedFileReport,
   type GenerateOptions,
   type GenerateResult,
   generate,

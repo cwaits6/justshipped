@@ -82,7 +82,14 @@ export async function checkCommand(
     }
     dir = found.dir;
     const bundle = await readBundle(dir);
-    findings = await checkReadiness({ dir, bundle, config, plugins: TARGETS, env: env.getEnv });
+    findings = await checkReadiness({
+      dir,
+      bundle,
+      config,
+      plugins: TARGETS,
+      env: env.getEnv,
+      strict: values.strict === true,
+    });
   } catch (error) {
     return fail(exitCodeOf(error), messageOf(error));
   }

@@ -14,9 +14,12 @@ import { DEFAULT_MODELS } from "@justshipped/plugin-model-ai-sdk";
 import pkg from "../package.json" with { type: "json" };
 import {
   type CommandResult,
+  editedFilesJson,
+  editedFilesMode,
   exitCodeOf,
   fallbackLines,
   type GenerateEnv,
+  keptLines,
   messageOf,
   printable,
   rendererOf,
@@ -39,6 +42,7 @@ const OPTIONS = {
   config: { type: "string" },
   "no-ai": { type: "boolean" },
   "allow-rules-fallback": { type: "boolean" },
+  "edited-files": { type: "string" },
   bot: { type: "string" },
   json: { type: "boolean" },
   help: { type: "boolean", short: "h" },
@@ -51,7 +55,11 @@ const SHARED_HELP = `  --event <path>       The event payload file (default: GIT
   --no-ai              Use rules only: no AI model is called
   --allow-rules-fallback
                        When a model call fails, write by rules what the model
-                       could not, instead of failing. Existing AI text is kept`;
+                       could not, instead of failing. Existing AI text is kept
+  --edited-files <keep|append>
+                       A file a person edited is kept as it is (keep), or an
+                       edited changelog also gets the items that are new since
+                       the edit added to it (append). Default: review.edited_files`;
 
 const PREVIEW_HELP = `Usage: justshipped preview [options]
 
@@ -119,6 +127,12 @@ async function prepare(
     return fail(ExitCode.Unexpected, `${messageOf(error)}\nRun "justshipped ${name} --help".`);
   }
   if (values.help) return { code: ExitCode.Ok, stdout: help, stderr: "" };
+  let editedFiles: ReturnType<typeof editedFilesMode>;
+  try {
+    editedFiles = editedFilesMode(values["edited-files"]);
+  } catch (error) {
+    return fail(ExitCode.Unexpected, `${messageOf(error)}\nRun "justshipped ${name} --help".`);
+  }
 
   const path = values.event ?? env.getEnv("GITHUB_EVENT_PATH");
   const eventName = values["event-name"] ?? env.getEnv("GITHUB_EVENT_NAME");
@@ -154,6 +168,7 @@ async function prepare(
       models: { plugins: env.models ?? MODELS, defaults: DEFAULT_MODELS },
       noAi: values["no-ai"] === true,
       allowRulesFallback: values["allow-rules-fallback"] === true,
+      editedFiles,
       now: env.now,
       generatorVersion: pkg.version,
       fetch: env.fetch,
@@ -214,6 +229,7 @@ export async function previewCommand(
       commentCreated: comment.created,
       commentUrl: comment.url ?? null,
       kept: generated.kept,
+      editedFiles: editedFilesJson(generated.editedFiles, (file) => file),
       regenerated: result.regenerated,
       warnings: warningList(),
       rulesWritten: generated.rulesWritten,
@@ -229,7 +245,7 @@ export async function previewCommand(
       ? `${check} ${push.created ? "Created" : "Updated"} ${branch} from ${folder}`
       : `${check} ${branch} already matches ${folder}`,
     `${check} ${comment.created ? "Created" : "Updated"} the preview comment${comment.url ? `: ${comment.url}` : ""}`,
-    ...generated.kept.map((file) => `Kept a person's edits in ${file}`),
+    ...keptLines(generated, (file) => file, check),
     ...fallbackLines(generated, (file) => file),
     ...result.regenerated.map((file) => `Wrote ${file} again: its box was ticked`),
   ];

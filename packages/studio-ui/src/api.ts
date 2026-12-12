@@ -372,6 +372,23 @@ export function getReadiness(version: string): Promise<{ findings: Finding[] }> 
   return json(bundlePath(version, "/check"));
 }
 
+/** How one file a person edited differs from the release's items as they are now. */
+export interface EditedFile {
+  /** The kept file, relative to the bundle folder. */
+  file: string;
+  /** Items the release lists that the file does not mention. Titles are untrusted text. */
+  missing: { id: string; title: string }[];
+  /** Items the file was written from that the release no longer lists on their own. */
+  gone: { id: string; title: string }[];
+  /** More of those that are counted, never named. */
+  withheld: number;
+}
+
+/** The files a person edited that are behind the release's items. Reads only. */
+export function getEditedFiles(version: string): Promise<{ files: EditedFile[] }> {
+  return json(bundlePath(version, "/edited-files"));
+}
+
 /** Approves a piece, asks for changes, or sets it back to not reviewed. */
 export function setReview(
   version: string,
