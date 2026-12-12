@@ -973,6 +973,55 @@ describe("ship keeps the bundle where outputs.keep.mode says", () => {
     expect(await heads(w)).toEqual(before.filter((name) => name !== BRANCH));
   });
 
+  it("with mode: pr, does not say the bundle was kept when the pull request's branch is left alone", async () => {
+    const w = await world();
+    await writeFile(configFile(w), withKeep("{ mode: pr }"));
+    const api = `https://api.github.com/repos/${REPO}`;
+    const posted: string[] = [];
+    // A ship of this version already made the branch, and this checkout has no record of it.
+    const fetch = (async (input: string | URL | Request, init?: RequestInit) => {
+      const url = String(input);
+      const rest = url.startsWith(api) ? url.slice(api.length) : undefined;
+      if (rest === "" && (init?.method ?? "GET") === "GET") {
+        return Response.json({ default_branch: "main" });
+      }
+      if (rest === "/git/ref/heads/justshipped-bundles/1.2.0") {
+        return Response.json({ object: { type: "commit", sha: "3".repeat(40) } });
+      }
+      if (rest?.startsWith("/git/") || rest?.startsWith("/pulls")) {
+        posted.push(`${init?.method ?? "GET"} ${rest}`);
+        return Response.json({}, { status: 500 });
+      }
+      return w.github.fetch(input, init);
+    }) as typeof globalThis.fetch;
+    expect((await preview(w)).code).toBe(0);
+
+    const shipped = await ship(w, { ...w.env, fetch });
+
+    expect(shipped.code).toBe(0);
+    expect(shipped.stderr).toContain("justshipped-bundles/1.2.0 already exists");
+    expect(posted).toEqual([]);
+    expect(shipped.stdout).not.toContain("Kept the bundle");
+    expect(shipped.stdout).toContain("No pull request was opened or updated to keep the bundle");
+  });
+
+  it("stops before any target runs when the config cannot keep", async () => {
+    const w = await world();
+    await writeFile(
+      configFile(w),
+      `${withKeep("{ mode: pr }")}  - plugin: pull-request\n    id: keep\n    host: github\n    repo: example/pebble-site\n`,
+    );
+    expect((await preview(w)).code).toBe(0);
+    const before = w.github.release.body;
+
+    const shipped = await ship(w);
+
+    expect(shipped.code).toBe(2);
+    expect(shipped.stderr).toContain("targets[1].id");
+    expect(w.github.release.body).toBe(before);
+    expect(before).not.toContain("<!-- justshipped:start -->");
+  });
+
   it("refuses to keep bundles on the bundle branch of the release", async () => {
     const w = await world();
     await writeFile(configFile(w), withKeep(`{ mode: branch, branch: ${BRANCH} }`));

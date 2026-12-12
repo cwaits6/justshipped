@@ -58,7 +58,10 @@ export type KeptBundle =
     }
   | { mode: "pr"; outcome: TargetOutcome; url?: string };
 
-/** Keeps the bundle in `dir` by `outputs.keep.mode`. Any failure is a `TargetError`. */
+/**
+ * Keeps the bundle in `dir` by `outputs.keep.mode`. A config that cannot keep is a
+ * `ConfigError`; a keep that fails is a `TargetError`.
+ */
 export async function keepBundle(options: KeepBundleOptions): Promise<KeptBundle> {
   const { config, configFile, dir, git } = options;
   const keep = config.outputs.keep;
@@ -66,12 +69,7 @@ export async function keepBundle(options: KeepBundleOptions): Promise<KeptBundle
   if (mode === "none") return { mode };
   const bundle = await readBundle(dir);
   const folder = bundleFolderName(bundle.version);
-  const prefix = (await keptBundlesPath(git, options.cwd, config)) ?? plainFolder(config);
-  if (prefix === undefined) {
-    throw new ConfigError(configFile, [
-      `outputs.bundle_dir: bundles are kept under this folder of the repository, so it must be a folder inside it, not ${JSON.stringify(config.outputs.bundle_dir)}`,
-    ]);
-  }
+  const prefix = await checkKeepConfig({ git, cwd: options.cwd, config, configFile, mode });
   const path = `${prefix}/${folder}`;
 
   if (mode === "branch") {
@@ -95,14 +93,6 @@ export async function keepBundle(options: KeepBundleOptions): Promise<KeptBundle
     }
   }
 
-  const clash = config.targets.findIndex(
-    (target) => (target.id ?? target.plugin) === KEEP_TARGET_ID,
-  );
-  if (clash !== -1) {
-    throw new ConfigError(configFile, [
-      `targets[${clash}].id: ${JSON.stringify(KEEP_TARGET_ID)} is the id outputs.keep.mode: pr records its pull request under. Give this target another id`,
-    ]);
-  }
   const { forge } = options;
   const host = keep.pr.host ?? forge?.kind;
   const repo = keep.pr.repo ?? forge?.repo;
@@ -140,6 +130,40 @@ export async function keepBundle(options: KeepBundleOptions): Promise<KeptBundle
   if (outcome === undefined) throw new TargetError("The pull request target did not run.");
   const url = outcome.links?.[0]?.url;
   return { mode, outcome, ...(url === undefined ? {} : { url }) };
+}
+
+/**
+ * Refuses a config no bundle can be kept with, whatever the bundle: a bundle folder outside the
+ * repository, or with `pr` a configured target under the keep pull request's id. Returns the
+ * folder of the repository bundles are kept under. `ship` runs it before any target, so such a
+ * config stops the run with nothing sent.
+ */
+export async function checkKeepConfig(options: {
+  git: GitRunner;
+  cwd: string;
+  config: Config;
+  configFile: string;
+  /** Used in place of `outputs.keep.mode`. */
+  mode?: KeepMode | undefined;
+}): Promise<string> {
+  const { config, configFile } = options;
+  const prefix = (await keptBundlesPath(options.git, options.cwd, config)) ?? plainFolder(config);
+  if (prefix === undefined) {
+    throw new ConfigError(configFile, [
+      `outputs.bundle_dir: bundles are kept under this folder of the repository, so it must be a folder inside it, not ${JSON.stringify(config.outputs.bundle_dir)}`,
+    ]);
+  }
+  if ((options.mode ?? config.outputs.keep.mode) === "pr") {
+    const clash = config.targets.findIndex(
+      (target) => (target.id ?? target.plugin) === KEEP_TARGET_ID,
+    );
+    if (clash !== -1) {
+      throw new ConfigError(configFile, [
+        `targets[${clash}].id: ${JSON.stringify(KEEP_TARGET_ID)} is the id outputs.keep.mode: pr records its pull request under. Give this target another id`,
+      ]);
+    }
+  }
+  return prefix;
 }
 
 /** `outputs.bundle_dir` as a repository path when no git repository says where the root is. */

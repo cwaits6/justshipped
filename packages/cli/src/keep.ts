@@ -140,7 +140,18 @@ export async function keepCommand(
     return { code: ExitCode.Ok, stdout: `${JSON.stringify(json)}\n`, stderr };
   }
   const { prompt, check } = style(env);
-  const lines = [`${prompt} ${values.plan ? "Plan for keeping" : "Kept"} ${folder}`];
+  // A pull request target that sends nothing (an existing branch it did not record making, or
+  // a base that already has these files) has no link: the bundle is not said to be kept.
+  const nothingSent =
+    kept.mode === "pr" &&
+    kept.outcome.plan === undefined &&
+    kept.outcome.skipped === undefined &&
+    (kept.outcome.links ?? []).length === 0;
+  const lines = [
+    nothingSent
+      ? `${prompt} No pull request was opened or updated for ${folder}`
+      : `${prompt} ${values.plan ? "Plan for keeping" : "Kept"} ${folder}`,
+  ];
   if (kept.mode === "branch") {
     lines.push(
       kept.commit === undefined

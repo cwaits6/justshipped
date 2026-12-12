@@ -263,6 +263,9 @@ export async function shipCommand(
   const skipped = result.outcomes.flatMap((outcome) =>
     outcome.skipped === undefined ? [] : [{ id: outcome.id, reason: outcome.skipped }],
   );
+  // No link: the target left an existing branch alone, or the base already has these files.
+  const NO_KEEP_PULL_REQUEST =
+    "No pull request was opened or updated to keep the bundle: this run's copy is on the Release only";
   const kept =
     result.kept === undefined || result.kept.mode === "none"
       ? undefined
@@ -297,7 +300,9 @@ export async function shipCommand(
       ? undefined
       : kept.mode === "branch"
         ? `${check} Kept the bundle on ${kept.branch}: ${kept.path}/`
-        : `${check} Kept the bundle in a draft pull request${kept.url ? `: ${printable(kept.url)}` : ""}`,
+        : kept.url
+          ? `${check} Kept the bundle in a draft pull request: ${printable(kept.url)}`
+          : NO_KEEP_PULL_REQUEST,
     result.branchDeleted ? `${check} Deleted ${result.branch}` : undefined,
     result.markerAdvanced ? `${check} Moved the "since last run" marker` : undefined,
   ].filter((line) => line !== undefined);

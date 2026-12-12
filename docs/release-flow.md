@@ -125,9 +125,9 @@ Each kept version is then written into the bundle folder, unless a folder for th
 
 **Shipping the same version again.** `mode: branch` keeps `published.json`, which holds the ids of the drafts each scheduler made. The next `ship` of that version reads it from the keep branch and updates those drafts instead of creating new ones. `mode: pr` and the zip do not carry `published.json`, so with them a second ship by hand makes new drafts, as with `none`.
 
-**If keeping fails**, the ship fails (exit 6) after the targets ran: the bundle branch is kept with what was sent recorded on it, and the next run finishes the ship and keeps again.
+**If keeping fails**, the ship fails (exit 6) after the targets ran: the bundle branch is kept with what was sent recorded on it, and the next run finishes the ship and keeps again. A config that can never keep (a bundle folder outside the repository, or with `mode: pr` a target of your own with the id `keep`) is refused before any target runs (exit 2), so nothing is sent.
 
-**`mode: pr` settings.** `outputs.keep.pr.branch` is the branch the pull request comes from (default `justshipped-bundles/{version}`), `base` the branch it targets (default: the repository's default branch). `host`, `repo`, `api_url` and `token_env` default to the forge the run is on. The pull request has the whole bundle, rendered images included. When its branch already exists and this run did not record making it (a second ship from a fresh checkout), the branch is left alone with a warning.
+**`mode: pr` settings.** `outputs.keep.pr.branch` is the branch the pull request comes from (default `justshipped-bundles/{version}`), `base` the branch it targets (default: the repository's default branch). `host`, `repo`, `api_url` and `token_env` default to the forge the run is on. The pull request has the whole bundle, rendered images included. When its branch already exists and this run did not record making it (a second ship from a fresh checkout), the branch is left alone with a warning: the pull request keeps the bundle of the first ship, and the run says no pull request was opened or updated instead of saying the bundle was kept. Delete that branch first to have the second ship open a new one.
 
 ### On GitLab, Gitea and other CI
 

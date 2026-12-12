@@ -20,7 +20,7 @@ import { advanceMarker, markerRef } from "../range";
 import { restoreBundleBranch } from "./branch-read";
 import { TargetError } from "./errors";
 import { repoOf } from "./event";
-import { type KeptBundle, keepBundle, restoreKeptPublished } from "./keep";
+import { checkKeepConfig, type KeptBundle, keepBundle, restoreKeptPublished } from "./keep";
 import { generate } from "./pipeline";
 import { botIdentity, DEFAULT_BOT, type FlowOptions } from "./preview";
 import { PUBLISHED_JSON, publishTargets, type TargetOutcome } from "./publish";
@@ -101,6 +101,10 @@ export async function ship(options: ShipOptions): Promise<ShipResult> {
 
   const branch = bundleBranch(version);
   assertNoBranchClash(config, loaded.file ?? "config", { repo, version, branch });
+  // Before any target runs: a config that cannot keep would else fail after the drafts exist.
+  if (config.outputs.keep.mode !== "none") {
+    await checkKeepConfig({ git, cwd, config, configFile: loaded.file ?? "config" });
+  }
   let dir = resolve(cwd, config.outputs.bundle_dir, bundleFolderName(version));
   const restored = await restoreBundleBranch({ git, dir, branch, warn: options.warn });
   if (
