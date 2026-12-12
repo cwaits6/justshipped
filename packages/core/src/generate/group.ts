@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 import { type Change, type Item, ItemKind } from "@justshipped/sdk";
+import { CONVENTIONAL_PREFIX, revertedSubject } from "../classify/reverts";
 
 const KIND_ORDER = ItemKind.options;
-// Must recognize exactly what source-git's parseMessage does; a test there binds the two.
-const CONVENTIONAL_PREFIX = /^[A-Za-z][\w-]*(?:\([^()\r\n]+\))?!?: (?=\S)/;
 
 const TICKET_ID = /^ticket:/;
 
@@ -81,8 +80,18 @@ export function isListed({ classification: c, folded }: Change): boolean {
   return c.audience === "public" && !folded && !c.security && !c.excluded;
 }
 
-/** The conventional commit description, on one line, with its first letter capitalized. */
+/**
+ * The conventional commit description, on one line, with its first letter capitalized and
+ * without the `(#N)` a squash merge appends. A revert that reaches an item reverts a change
+ * from an earlier release, so it is titled as a removal; the revert of such a revert, as a
+ * restoration.
+ */
 export function itemTitle(title: string): string {
-  const description = title.replace(CONVENTIONAL_PREFIX, "").replace(/\s+/g, " ").trim();
-  return description.charAt(0).toUpperCase() + description.slice(1);
+  const { depth, subject } = revertedSubject(title);
+  const description = subject.replace(CONVENTIONAL_PREFIX, "").replace(/\s+/g, " ").trim();
+  // A subject that is nothing but the reference keeps it: an item needs a title.
+  if (description === "") return title.replace(/\s+/g, " ").trim();
+  const text = description.charAt(0).toUpperCase() + description.slice(1);
+  if (depth === 0) return text;
+  return `${depth % 2 === 1 ? "Removed" : "Restored"}: ${text}`;
 }

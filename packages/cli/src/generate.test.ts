@@ -59,6 +59,7 @@ const CASES: Record<FixtureName, { config?: string; args?: string[] }> = {
   noise: {},
   requesters: {},
   "unusual-text": {},
+  reverts: {},
 };
 
 const AI_FIXTURES = ["noise", "squash-merge", "prerelease"] as const;
@@ -245,6 +246,7 @@ let plain: string;
 let edited: string;
 let capped: string;
 let pruned: string;
+let cleaned: string;
 const ai = new Map<string, string>();
 
 // Builds a dozen git repos: seconds on a loaded machine, past the 10s default.
@@ -277,6 +279,9 @@ beforeAll(async () => {
     }),
     build("squash-merge", AI_CONFIG).then((dir) => {
       pruned = dir;
+    }),
+    build("reverts", AI_CONFIG).then((dir) => {
+      cleaned = dir;
     }),
     ...AI_FIXTURES.map(async (name) => ai.set(name, await build(name, AI_CONFIG))),
   ]);
@@ -469,8 +474,8 @@ describe("generate with a model", () => {
     // The one classify call ran; grouping and writing did not.
     expect(bundle.model.tokens.input).toBeGreaterThan(0);
     expect(bundle.items.map((item: { title: string }) => item.title)).toEqual([
-      "Add streak reminders (#12)",
-      "Stop duplicate reminder notifications (#13)",
+      "Add streak reminders",
+      "Stop duplicate reminder notifications",
     ]);
     expect(bundle.outputs.post).toBeUndefined();
     expect(await bundleFile(capped, "1.1.0", "social/x.md")).toContain("Add streak reminders");
@@ -654,6 +659,39 @@ describe("generate with a model", () => {
 });
 
 describe("generate", () => {
+  it("says a run without a model is the rules-only draft, on a dry run and a real one", async () => {
+    const note = "Rules-only draft: no model was used";
+    const dry = await generate(noise, ["--dry-run", "--no-ai"]);
+    expect(dry.stdout).toContain(note);
+    expect(dry.stdout).toContain("A run with a model rewrites it.");
+    expect((await generate(cleaned, ["--no-ai"])).stdout).toContain(note);
+    expect((await generate(cleaned, ["--dry-run"], withModel())).stdout).not.toContain(note);
+    expect((await generate(noise, ["--dry-run", "--no-ai", "--json"])).stdout).not.toContain(note);
+  });
+
+  it("keeps pull request numbers, empty subjects and a reverted feature out of every piece", async () => {
+    const dir = cleaned;
+    expect((await generate(dir, ["--no-ai", "--fresh"])).code).toBe(0);
+    const bundle = JSON.parse(await bundleFile(dir, "1.2.0", "release.json"));
+    const pieces = Object.keys(bundle.fileHashes).filter((file) => !file.endsWith(".png"));
+    expect(pieces).toEqual(
+      expect.arrayContaining(["changelog.md", "social/x.md", "store/app-store.txt", "feed.xml"]),
+    );
+    for (const file of pieces) {
+      const text = await bundleFile(dir, "1.2.0", file);
+      for (const leaked of ["(#", "#12", "pdate stuff", "Wip", "wip", "onfetti"]) {
+        expect(text, `${file} has ${leaked}`).not.toContain(leaked);
+      }
+    }
+    expect(await bundleFile(dir, "1.2.0", "social/x.md")).toContain("Add streak levels");
+    // The link to the pull request stays in the data.
+    const squashed = bundle.changes.find((c: { title: string }) => c.title.endsWith("(#12)"));
+    expect(squashed).toMatchObject({
+      title: "Add streak levels (#12)",
+      hints: { prNumbers: [12] },
+    });
+  });
+
   it("writes nothing on a dry run", async () => {
     const before = await readdir(noise);
     const result = await generate(noise, ["--dry-run", "--no-ai"]);
@@ -699,7 +737,7 @@ describe("generate", () => {
   it("keeps a person's edit to changelog.md on regeneration, and discards it with --fresh", async () => {
     expect((await generate(squash, ["--no-ai"])).code).toBe(0);
     const original = await bundleFile(squash, "1.1.0", "changelog.md");
-    const edited = original.replace("- Add streak reminders (#12)", "- Streak reminders, finally");
+    const edited = original.replace("- Add streak reminders", "- Streak reminders, finally");
     expect(edited).not.toBe(original);
     await writeFile(join(squash, "releases", "1.1.0", "changelog.md"), edited);
 
@@ -770,7 +808,7 @@ describe("generate", () => {
     });
     const changelog = await bundleFile(overridden, "1.1.0", "changelog.md");
     expect(changelog).not.toContain("Stop duplicate reminder notifications");
-    expect(changelog).toContain("## Improved\n\n- Explain reminder settings (#15)");
+    expect(changelog).toContain("## Improved\n\n- Explain reminder settings");
     expect(JSON.parse(await readFile(manifest, "utf8")).overrides).toEqual(overrides);
 
     const fresh = await generate(overridden, ["--no-ai", "--fresh"]);

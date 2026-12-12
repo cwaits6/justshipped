@@ -296,6 +296,9 @@ export function table(rows: readonly Row[]): string[] {
   );
 }
 
+const RULES_ONLY_NOTE =
+  "Rules-only draft: no model was used, so the text is the commit subjects tidied by rules. A run with a model rewrites it.";
+
 function report(
   result: GenerateResult,
   rows: readonly Row[],
@@ -307,6 +310,7 @@ function report(
     `${prompt} ${printable(bundle.app)} ${bundle.version}${bundle.prerelease ? " (pre-release)" : ""}: ${bundle.range.from ?? "start"}..${bundle.range.to}`,
     "",
   ];
+  if (bundle.model === null) lines.push(RULES_ONLY_NOTE, "");
   lines.push(...(rows.length > 0 ? table(rows) : ["No changes in this range."]));
   lines.push("");
   if (bundle.genericLine !== null) lines.push(`Generic line: ${bundle.genericLine}`);
