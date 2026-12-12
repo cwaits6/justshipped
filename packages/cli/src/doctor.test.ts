@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import { execFile } from "node:child_process";
-import { chmod, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { chmod, cp, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
@@ -206,7 +206,7 @@ describe("doctor", () => {
     expect(code).toBe(ExitCode.ConfigInvalid);
     expect(of("sources[1] (github)")[0]).toMatchObject({ status: "fail" });
     expect(of("sources[1] (github)")[0]?.message).toMatch(/^sources\[1\]\.repo: /);
-    expect(of("targets[0] (webhook)")[0]?.message).toMatch(/^targets\[0\]\.url: /);
+    expect(of("targets[0] (webhook)")[0]?.message).toMatch(/^targets \(webhook\)\.url: /);
     expect(of("sources[0] (git)")[0]?.status).toBe("ok");
   });
 
@@ -456,5 +456,183 @@ outputs:
     expect(result.stdout).toMatch(/^✓ git: git version /);
     expect(result.stdout).toContain("\n! model: no provider key is set");
     expect(result.stdout).toMatch(/\n\nReady\.\n$/);
+  });
+
+  describe("targets, checked as publish checks them", () => {
+    const NO_REPO =
+      "targets (gh): no repository found: GITHUB_REPOSITORY is not set and no `origin` remote names one. Set `repo: owner/name` on the github-release target";
+
+    /** A folder in the repository with a config and a bundle, for `doctor` and `publish --plan`. */
+    async function both(config: string, vars: Record<string, string> = {}, at = repo) {
+      const dir = await mkdtemp(join(at.dir, "targets-"));
+      await writeFile(join(dir, "justshipped.config.yaml"), config);
+      const env = { ...envOf(dir, vars), renderer: null };
+      const generated = await run(["generate", "--no-ai", "--version", "1.3.0"], {
+        ...envOf(dir),
+        renderer: null,
+      });
+      expect(generated.stderr).toBe("");
+      expect(generated.code).toBe(ExitCode.Ok);
+      const checked = await doctorCommand(["--json"], { ...env, probes: PASSING });
+      const { checks } = JSON.parse(checked.stdout) as { checks: Check[] };
+      return { doctor: { ...checked, checks }, plan: await run(["publish", "--plan"], env) };
+    }
+
+    it("fails a GitHub Release target with no repository to send to, as publish does", async () => {
+      const { doctor: checked, plan } = await both(
+        "app:\n  name: Pebble\ntargets:\n  - id: gh\n    plugin: github-release\n",
+        { GITHUB_TOKEN: SENTINEL },
+      );
+      expect(checked.code).toBe(ExitCode.ConfigInvalid);
+      expect(checked.checks.filter((check) => check.status === "fail")).toEqual([
+        { id: "targets[0] (github-release)", status: "fail", message: NO_REPO },
+      ]);
+      expect(plan.code).toBe(ExitCode.ConfigInvalid);
+      expect(plan.stderr).toContain(NO_REPO);
+      for (const output of [checked.stdout, plan.stderr]) {
+        expect(output).not.toContain("Invalid input");
+        expect(output).not.toContain("received undefined");
+      }
+    });
+
+    it("puts the missing repository ahead of the missing token", async () => {
+      const { doctor: checked } = await both(
+        "app:\n  name: Pebble\ntargets:\n  - id: gh\n    plugin: github-release\n",
+      );
+      expect(checked.code).toBe(ExitCode.ConfigInvalid);
+      expect(
+        checked.checks.filter((check) => check.status === "fail").map((check) => check.message),
+      ).toEqual([NO_REPO, "GITHUB_TOKEN is not set"]);
+    });
+
+    it("passes the same target when the run can tell the repository", async () => {
+      const config = "app:\n  name: Pebble\ntargets:\n  - id: gh\n    plugin: github-release\n";
+      const named = await both(config, {
+        GITHUB_TOKEN: SENTINEL,
+        GITHUB_REPOSITORY: "example/pebble",
+      });
+      const withOrigin = await pebbleRepo("https://github.com/example/pebble.git");
+      try {
+        const remote = await both(config, { GITHUB_TOKEN: SENTINEL }, withOrigin);
+        for (const { doctor: checked, plan } of [named, remote]) {
+          expect(checked.code).toBe(ExitCode.Ok);
+          expect(
+            checked.checks.find((check) => check.id === "targets[0] (github-release)"),
+          ).toMatchObject({ status: "ok", message: "settings valid; GITHUB_TOKEN set" });
+          // The plan gets past the config and stops at the forge, which tests never reach.
+          expect(plan.code).not.toBe(ExitCode.ConfigInvalid);
+          expect(plan.stderr).not.toContain("no repository found");
+        }
+      } finally {
+        await withOrigin.cleanup();
+      }
+    });
+
+    it("reports two targets with one id in the same words as publish", async () => {
+      const { doctor: checked, plan } = await both(
+        "app:\n  name: Pebble\ntargets:\n  - plugin: zip\n    path: pebble.zip\n  - plugin: zip\n    path: pebble-again.zip\n",
+      );
+      const problem =
+        'targets[1]: another target already has the id "zip"; give this one its own id';
+      expect(checked.code).toBe(ExitCode.ConfigInvalid);
+      expect(checked.checks.find((check) => check.id === "targets[1] (zip)")).toEqual({
+        id: "targets[1] (zip)",
+        status: "fail",
+        message: problem,
+      });
+      expect(checked.checks.find((check) => check.id === "targets[0] (zip)")?.status).toBe("ok");
+      expect(plan.code).toBe(ExitCode.ConfigInvalid);
+      expect(plan.stderr).toContain(problem);
+    });
+
+    it("checks an exec target's entry without running its command", async () => {
+      const { code, of } = await doctor({
+        config: "targets:\n  - plugin: exec\n    id: pebble-poster\n",
+      });
+      expect(code).toBe(ExitCode.ConfigInvalid);
+      expect(of("targets[0] (pebble-poster)")[0]?.message).toMatch(
+        /^targets \(pebble-poster\)\.command: /,
+      );
+    });
+
+    it("does not load a third-party target to check it", async () => {
+      const { code, of } = await doctor({
+        config: "targets:\n  - plugin: justshipped-plugin-pebble\n",
+      });
+      expect(code).toBe(ExitCode.Ok);
+      expect(of("targets[0] (justshipped-plugin-pebble)")[0]).toMatchObject({
+        status: "ok",
+        message: "not first-party: settings not checked",
+      });
+    });
+  });
+
+  describe("the workflow files", () => {
+    const FIXTURES = new URL("./__fixtures__/workflows/", import.meta.url);
+    const BROKEN = "name: Broken\non: [pull_request\njobs:\n  preview: {{\n";
+
+    async function withWorkflows(names: string[], root?: string) {
+      const dir = root ?? (await mkdtemp(join(tmpdir(), "justshipped-doctor-ci-")));
+      if (root === undefined) scratch.push(dir);
+      const workflows = join(dir, ".github", "workflows");
+      await mkdir(workflows, { recursive: true });
+      for (const name of names) await cp(new URL(name, FIXTURES), join(workflows, name));
+      return dir;
+    }
+
+    it("warns, naming both files and the fix, without changing the exit code", async () => {
+      const dir = await withWorkflows(["release-please-default.yml", "notes-preview-and-ship.yml"]);
+      const { code, of, stdout } = await doctor({ dir, vars: { ANTHROPIC_API_KEY: SENTINEL } });
+      expect(code).toBe(ExitCode.Ok);
+      const [warning, ...rest] = of("ci-start");
+      expect(rest).toEqual([]);
+      expect(warning?.status).toBe("warn");
+      expect(warning?.message).toContain(".github/workflows/release-please-default.yml");
+      expect(warning?.message).toContain(".github/workflows/notes-preview-and-ship.yml");
+      expect(warning?.message).toContain("a personal access token or a GitHub App token");
+      expect(warning?.message).toContain(
+        'workflow_run (docs/action.md, "Without a personal token")',
+      );
+      expect(stdout).not.toContain("release-type");
+      const text = await doctorCommand([], { ...envOf(dir), probes: PASSING });
+      expect(text.stdout).toMatch(
+        /^! ci-start: \.github\/workflows\/release-please-default\.yml /m,
+      );
+    });
+
+    it("says so when the release tool has a token of its own", async () => {
+      const dir = await withWorkflows(["release-please-app.yml", "notes-preview-and-ship.yml"]);
+      expect((await doctor({ dir })).of("ci-start")).toEqual([
+        {
+          id: "ci-start",
+          status: "ok",
+          message:
+            "the release tool does not run with the workflow's own GITHUB_TOKEN, so its pull request and release start the Just Shipped workflow",
+        },
+      ]);
+    });
+
+    it("has no line with no workflow files, or none that runs Just Shipped", async () => {
+      expect((await doctor()).of("ci-start")).toEqual([]);
+      const dir = await withWorkflows(["release-please-default.yml"]);
+      await writeFile(join(dir, ".github", "workflows", "broken.yml"), BROKEN);
+      expect((await doctor({ dir })).of("ci-start")).toEqual([]);
+    });
+
+    it("reads them at the top of the repository when run in a folder below it", async () => {
+      const top = await buildFixtureRepo("untagged");
+      try {
+        await withWorkflows(["changesets-default.yml", "notes-preview-list.yml"], top.dir);
+        const below = join(top.dir, "apps", "pebble");
+        await mkdir(below, { recursive: true });
+        const [warning] = (await doctor({ dir: below })).of("ci-start");
+        expect(warning?.status).toBe("warn");
+        expect(warning?.message).toContain(
+          ".github/workflows/changesets-default.yml runs Changesets",
+        );
+      } finally {
+        await top.cleanup();
+      }
+    });
   });
 });

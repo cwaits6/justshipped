@@ -1,0 +1,11 @@
+name: Release
+on:
+  push:
+    branches: [main]
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: changesets/action@a45c4d594aa4e2c509dc14a9f2b3b67ba3780d0d # v1
+        env:
+          GITHUB_TOKEN: ${{ secrets.PEBBLE_RELEASE_TOKEN }}
