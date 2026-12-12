@@ -2,17 +2,10 @@
 import { type Ctx, defineTargetPlugin } from "@justshipped/sdk";
 import { z } from "zod";
 import { readSocialPosts, type SocialImage, type SocialPost } from "./bundle";
+import { listChannels } from "./channels";
+import { HttpsUrl, PathId } from "./shared";
 
 const CHANNELS = ["x", "linkedin", "bluesky", "threads", "mastodon", "facebook"];
-
-/** An id that goes into a URL path or header: no `.`, `/`, or anything else that could change it. */
-const PathId = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9_-]*$/, "must be a plain id");
-
-/** The key is sent here, so only https, and no credentials, query, or fragment. */
-const HttpsUrl = z.url().refine((value) => {
-  const url = new URL(value);
-  return url.protocol === "https:" && !url.username && !url.password && !url.search && !url.hash;
-}, "must be an https URL without credentials, query, or fragment");
 
 const PublerSettings = z.object({
   workspace_id: PathId,
@@ -158,6 +151,7 @@ export function createPublerTarget(options: { sleep?: Sleep } = {}) {
       }
       return { links: [], ids };
     },
+    listChannels,
   });
 }
 

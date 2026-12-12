@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url";
 import { Config } from "@justshipped/sdk";
 import { describe, expect, it } from "vitest";
 import { parse } from "yaml";
+import { ciStartFindings } from "./ci-start";
 
 const ROOT = fileURLToPath(new URL("../../../", import.meta.url));
 const EXAMPLES = join(ROOT, "examples", "workflows");
@@ -20,6 +21,8 @@ interface Step {
   env?: Record<string, string>;
 }
 interface Workflow {
+  on?: Record<string, unknown>;
+  concurrency?: { group?: string; "cancel-in-progress"?: unknown };
   permissions?: Record<string, string>;
   jobs: Record<string, { permissions?: Record<string, string>; steps: Step[] }>;
 }
@@ -28,6 +31,19 @@ const read = (path: string) => readFileSync(path, "utf8");
 const steps = (workflow: Workflow) => Object.values(workflow.jobs).flatMap((job) => job.steps);
 const secretsIn = (text: string) =>
   [...text.matchAll(/\bsecrets\.([A-Za-z_][A-Za-z0-9_]*)/g)].map((match) => match[1]);
+
+/**
+ * A release tool's update to its pull request is two events, a push and an edited description:
+ * the newer run must replace the older one, and a release run must never be cancelled.
+ */
+const CANCEL_PREVIEWS_ONLY = `${EXPRESSION} github.event_name == 'pull_request' }}`;
+
+/** The fenced `yaml` blocks of a docs page that hold a whole workflow. */
+function workflowBlocks(markdown: string): string[] {
+  return [...markdown.matchAll(/^```yaml\n([\s\S]*?)^```$/gm)]
+    .map((match) => match[1] ?? "")
+    .filter((block) => /^on:/m.test(block) && /^jobs:/m.test(block));
+}
 
 const examples = readdirSync(EXAMPLES).filter((name) => name.endsWith(".yml"));
 
@@ -62,11 +78,12 @@ describe("example workflows", () => {
   it.each(
     examples.filter((name) => "preview" in (parse(read(join(EXAMPLES, name))) as Workflow).jobs),
   )("%s gives each job only its own permissions, one run at a time", (name) => {
-    const workflow = parse(read(join(EXAMPLES, name))) as Workflow & {
-      concurrency?: { group?: string };
-    };
+    const workflow = parse(read(join(EXAMPLES, name))) as Workflow;
     expect(workflow.permissions).toEqual({});
     expect(workflow.concurrency?.group).toBeTruthy();
+    expect(Object.keys(workflow.on ?? {})).toEqual(["pull_request", "release"]);
+    expect(workflow.concurrency?.group).toContain("github.event.pull_request.number");
+    expect(workflow.concurrency?.["cancel-in-progress"]).toBe(CANCEL_PREVIEWS_ONLY);
     expect(workflow.jobs.preview?.permissions).toEqual({
       contents: "write",
       "pull-requests": "write",
@@ -98,11 +115,115 @@ describe("this repository's own workflow", () => {
     }
   });
 
+  it("runs one preview for each update of the release pull request", () => {
+    expect(Object.keys(workflow.on ?? {})).toEqual(["pull_request", "release"]);
+    expect(workflow.concurrency?.group).toContain("github.event.pull_request.number");
+    expect(workflow.concurrency?.["cancel-in-progress"]).toBe(CANCEL_PREVIEWS_ONLY);
+  });
+
   it("has a valid config for Just Shipped itself", () => {
     const config = Config.parse(parse(read(join(ROOT, "justshipped.config.yaml"))));
     expect(config.app.audience).toContain("Developers who maintain apps and open source projects");
     expect(config.release.tool).toBe("release-please");
     expect(config.sources.map((source) => source.plugin)).toEqual(["git", "github"]);
     expect(config.targets.map((target) => target.plugin)).toEqual(["github-release"]);
+  });
+});
+
+describe("the workflows in docs/action.md", () => {
+  const blocks = workflowBlocks(read(join(ROOT, "docs", "action.md"))).map(
+    (block) => parse(block) as Workflow,
+  );
+  const triggered = (name: string) =>
+    blocks.filter((workflow) => Object.keys(workflow.on ?? {}).includes(name));
+
+  it("cancel a superseded preview as the examples do", () => {
+    const [flow, ...rest] = triggered("pull_request");
+    expect(rest).toEqual([]);
+    expect(Object.keys(flow?.on ?? {})).toEqual(["pull_request", "release"]);
+    expect(flow?.concurrency?.["cancel-in-progress"]).toBe(CANCEL_PREVIEWS_ONLY);
+    const example = parse(read(join(EXAMPLES, "release-please.yml"))) as Workflow;
+    expect(flow?.on).toEqual(example.on);
+    expect(flow?.concurrency).toEqual(example.concurrency);
+  });
+
+  describe("the preview started by workflow_run", () => {
+    const [workflow, ...rest] = triggered("workflow_run");
+    const text = read(join(ROOT, "docs", "action.md"));
+    const section = text.slice(
+      text.indexOf("## Without a personal token"),
+      text.indexOf("`justshipped publish [bundle]"),
+    );
+    const job = workflow?.jobs.preview as (Workflow["jobs"][string] & { if?: string }) | undefined;
+
+    it("is the only one, starts on nothing else, and needs no personal token", () => {
+      expect(rest).toEqual([]);
+      expect(workflow?.on).toEqual({
+        workflow_run: { workflows: ["Release"], types: ["completed"] },
+      });
+      expect(new Set(secretsIn(section))).toEqual(new Set(["ANTHROPIC_API_KEY"]));
+    });
+
+    it("has only the preview's permissions and replaces an older run", () => {
+      expect(workflow?.permissions).toEqual({});
+      expect(Object.keys(workflow?.jobs ?? {})).toEqual(["preview"]);
+      expect(job?.permissions).toEqual({ contents: "write", "pull-requests": "write" });
+      // The group names what the job's `if` asks for, so a run it refuses cancels no preview.
+      expect(workflow?.concurrency).toEqual({
+        group: `release-notes-preview-${EXPRESSION} github.event.workflow_run.event }}-${EXPRESSION} github.event.workflow_run.conclusion }}`,
+        "cancel-in-progress": true,
+      });
+    });
+
+    it("follows the release workflow on a push only", () => {
+      expect(job?.if).toContain("github.event.workflow_run.conclusion == 'success'");
+      expect(job?.if).toContain("github.event.workflow_run.event == 'push'");
+    });
+
+    it("never checks out the pull request's code or takes a ref or artifact from the event", () => {
+      const checkouts = (job?.steps ?? []).filter((step) =>
+        (step.uses ?? "").startsWith("actions/checkout@"),
+      );
+      expect(checkouts).toHaveLength(1);
+      expect(checkouts[0]?.with).toEqual({ "fetch-depth": 0 });
+      const yaml = JSON.stringify(workflow);
+      for (const unsafe of [
+        "head_sha",
+        "head_branch",
+        "head_ref",
+        "download-artifact",
+        "refs/pull",
+      ]) {
+        expect(yaml).not.toContain(unsafe);
+      }
+    });
+
+    it("keeps expressions and the pull request's text out of commands, and pins the action", () => {
+      const all = job?.steps ?? [];
+      for (const step of all) expect(step.run ?? "").not.toContain(EXPRESSION);
+      const scripts = all.map((step) => step.run ?? "").join("\n");
+      // The title and body only ever pass from the API to a file, through jq.
+      expect(scripts).not.toMatch(/\$\(|`|\beval\b|\.title|\.body/);
+      const action = all.filter((step) => (step.uses ?? "").includes("cwaits6/justshipped@"));
+      expect(action).toHaveLength(1);
+      expect(action[0]?.uses).toMatch(/^cwaits6\/justshipped@[0-9a-f]{40}$/);
+      expect(action[0]?.with?.args).toBe(
+        `preview --event ${EXPRESSION} runner.temp }}/release-pr.json --event-name pull_request`,
+      );
+      expect(action[0]?.env).toEqual({ ANTHROPIC_API_KEY: KEY });
+    });
+
+    it("is not warned about by doctor, beside a release tool under the default token", () => {
+      const fixture = read(
+        join(ROOT, "packages/cli/src/__fixtures__/workflows/release-please-default.yml"),
+      );
+      const block = workflowBlocks(text).find((candidate) => candidate.includes("workflow_run"));
+      expect(
+        ciStartFindings([
+          { path: ".github/workflows/release.yml", text: fixture },
+          { path: ".github/workflows/release-notes-preview.yml", text: block ?? "" },
+        ]),
+      ).toEqual([]);
+    });
   });
 });

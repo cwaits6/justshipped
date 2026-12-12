@@ -1,0 +1,21 @@
+name: Release notes
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, edited]
+  release:
+    types: [published]
+jobs:
+  preview:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: cwaits6/justshipped@0123456789abcdef0123456789abcdef01234567
+        with:
+          args: preview
+  ship:
+    if: github.event_name == 'release'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: cwaits6/justshipped@0123456789abcdef0123456789abcdef01234567
+        with:
+          args: ship

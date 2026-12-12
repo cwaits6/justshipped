@@ -48,7 +48,7 @@ permissions: {}
 
 concurrency:
   group: release-notes-${{ github.event.pull_request.number || github.event.release.tag_name }}
-  cancel-in-progress: false
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   preview:
@@ -90,13 +90,83 @@ jobs:
 
 Things to know:
 
+- **One preview per update.** A release tool updates its pull request with a push and an edit of the description, which are two events. The `concurrency` group lets the newer event cancel the preview before it, so each update costs one run. A release run is never cancelled. Cancelling a preview partway is safe: the next run pushes the bundle branch and rewrites the one comment.
 - **Edits are kept.** Change any text file on the `justshipped/<version>` branch. The next `preview` keeps your version and lists the file in the comment with a checkbox; tick it to have the file written again on the next run. `ship` uses the branch exactly as it is, so an edit made after the last preview still ships.
 - **The version.** release-please and Changesets pull requests carry it. For a `release:preview` label or semantic-release, pass `--version` (the semantic-release example computes it with a dry run).
 - **The release must exist.** `ship` updates a published release and never creates one. Its part of the body sits between `<!-- justshipped:start -->` and `<!-- justshipped:end -->`, after the release tool's own notes, and is replaced in place on a re-run.
 - **The comment's author.** Only a comment by the token's own login is read and updated, so nobody else's comment can be taken over. The default is `github-actions[bot]`; pass `--bot <login>` when `github-token` belongs to another account or app.
-- **Other workflows.** A pull request or release created with a workflow's own `GITHUB_TOKEN` does not start other workflows. Run your release tool with a personal access token or a GitHub App token so its pull request and release start this one.
+- **Other workflows.** A pull request opened or updated with a workflow's own `GITHUB_TOKEN` does not run other workflows by itself: the preview waits, with a banner on the pull request, until someone with write access approves the run, and an edit to the title or body starts nothing. A release published with that token starts no workflow at all, and nothing reports it. Run your release tool with a personal access token or a GitHub App token so its pull request and release start this one, or start the preview with `workflow_run` ([Without a personal token](#without-a-personal-token)). `justshipped doctor` reads the workflow files and warns when the release tool runs with the default token.
 
 Complete workflows for each release tool are in [`examples/workflows/`](../examples/workflows/).
+
+## Without a personal token
+
+When the release tool runs with the workflow's own `GITHUB_TOKEN`, the `pull_request` runs for its pull request wait for someone to approve them, each time it is updated. A `workflow_run` workflow is started by the release workflow finishing, not by the pull request, so it needs no other token. This one previews a release-please pull request; `workflows` names the workflow that runs the release tool:
+
+```yaml
+name: Release notes preview
+
+on:
+  workflow_run:
+    workflows: [Release] # the name of the workflow that runs release-please
+    types: [completed]
+
+permissions: {}
+
+# A newer preview replaces the one before it. A run the job below refuses is in another group,
+# so it cannot cancel a preview.
+concurrency:
+  group: release-notes-preview-${{ github.event.workflow_run.event }}-${{ github.event.workflow_run.conclusion }}
+  cancel-in-progress: true
+
+jobs:
+  preview:
+    # Only after the release workflow ran for a push, never for a pull request.
+    if: github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      # No ref: a workflow_run job checks out the default branch, never the pull request's code.
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: Find the release pull request
+        id: release-pr
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          BRANCH_PREFIX: release-please--branches--
+        run: |
+          # The open pull request from the release tool's branch in this repository, written
+          # as the payload a pull_request event would carry. Its text stays data in a file.
+          gh api "repos/$REPO/pulls?state=open&per_page=100" > "$RUNNER_TEMP/pulls.json"
+          jq --arg repo "$REPO" --arg prefix "$BRANCH_PREFIX" '
+            [.[] | select(.head.repo.full_name == $repo and (.head.ref | startswith($prefix)))][0]
+            | if . == null then empty
+              else {action: "synchronize", number: .number, pull_request: ., repository: .base.repo} end
+          ' "$RUNNER_TEMP/pulls.json" > "$RUNNER_TEMP/release-pr.json"
+          if [ -s "$RUNNER_TEMP/release-pr.json" ]; then echo "found=true" >> "$GITHUB_OUTPUT"; fi
+      - uses: cwaits6/justshipped@32dcc51d77bb4aef61348bfb952e212056fdb66c # 0.3.0
+        if: steps.release-pr.outputs.found == 'true'
+        with:
+          args: preview --event ${{ runner.temp }}/release-pr.json --event-name pull_request
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+```
+
+For Changesets, set `BRANCH_PREFIX` to `changeset-release/`. With more than one open release pull request, the first one listed is previewed.
+
+A `workflow_run` job has a write token and the repository's secrets whatever started the first workflow, so what it runs matters:
+
+- **It never checks out or runs pull request code.** The checkout has no `ref`, so it is the default branch. Do not add `ref: ${{ github.event.workflow_run.head_sha }}` or a pull request's branch, and do not download and run artifacts of the first workflow. The pull request's own files are only read with `git show`, as data.
+- **It follows the release workflow on a push only.** The `if` refuses a run of the release workflow that a pull request started, which a fork could have opened.
+- **Only this repository's branch counts.** The pull request is found by the release tool's branch prefix and by its head being in this repository. A fork can name a branch anything; its pull request is not picked.
+- **The pull request's text is data.** Its title and body go from the API into a JSON file through `jq`. Nothing from them is put in a command, and no `${{ }}` expression is used inside `run`.
+- **The action is pinned** to a commit, like every other step that runs with the write token.
+
+Two limits. The `release` event is stricter: a release published with the default token does not start `ship`, with nothing to approve, so `ship` still needs the release tool to have a token of its own, or a run by hand ([`examples/workflows/workflow-dispatch.yml`](../examples/workflows/workflow-dispatch.yml)). And an edit made to the pull request by hand (its title, a label) starts nothing here; the preview runs again the next time the release workflow does.
 
 `justshipped publish [bundle] --to <id,...> [--plan]` runs the targets listed under `targets:` in the config on a bundle that is already on disk, and records each target's links in `published.json` in the bundle. `--plan` only says what would be done.
 

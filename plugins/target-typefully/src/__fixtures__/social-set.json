@@ -1,0 +1,33 @@
+{
+  "id": 12345,
+  "username": "pebbleapp",
+  "name": "Pebble",
+  "profile_image_url": null,
+  "team": null,
+  "platforms": {
+    "x": {
+      "platform": "x",
+      "username": "pebbleapp",
+      "name": "Pebble",
+      "profile_image_url": null,
+      "profile_url": "https://x.com/pebbleapp"
+    },
+    "linkedin": null,
+    "mastodon": null,
+    "threads": null,
+    "bluesky": {
+      "platform": "bluesky",
+      "username": "pebble.example.com",
+      "name": null,
+      "profile_image_url": null,
+      "profile_url": "https://bsky.app/profile/pebble.example.com"
+    },
+    "substack": {
+      "platform": "substack",
+      "username": "pebble",
+      "name": "Pebble",
+      "profile_image_url": null,
+      "profile_url": null
+    }
+  }
+}

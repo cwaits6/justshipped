@@ -1,0 +1,46 @@
+[
+  {
+    "number": 57,
+    "state": "open",
+    "draft": false,
+    "title": "docs: explain streak reminders",
+    "body": "Adds a page about reminders.",
+    "labels": [],
+    "merge_commit_sha": "dddddddddddddddddddddddddddddddddddddddd",
+    "head": {
+      "label": "pebble-fan:release-please--branches--main",
+      "ref": "release-please--branches--main",
+      "sha": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+      "repo": { "full_name": "pebble-fan/pebble", "default_branch": "main" }
+    },
+    "base": {
+      "label": "example:main",
+      "ref": "main",
+      "sha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "repo": { "full_name": "example/pebble", "default_branch": "main" }
+    }
+  },
+  {
+    "number": 41,
+    "state": "open",
+    "draft": false,
+    "title": "chore(main): release 1.2.0",
+    "body": ":robot: I have created a release *beep* *boop*",
+    "html_url": "https://github.com/example/pebble/pull/41",
+    "user": { "login": "github-actions[bot]", "type": "Bot" },
+    "labels": [{ "id": 9001, "name": "autorelease: pending", "color": "ededed" }],
+    "merge_commit_sha": null,
+    "head": {
+      "label": "example:release-please--branches--main",
+      "ref": "release-please--branches--main",
+      "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "repo": { "full_name": "example/pebble", "default_branch": "main" }
+    },
+    "base": {
+      "label": "example:main",
+      "ref": "main",
+      "sha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "repo": { "full_name": "example/pebble", "default_branch": "main" }
+    }
+  }
+]

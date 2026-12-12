@@ -3,6 +3,7 @@ import process from "node:process";
 import { ExitCode } from "@justshipped/core";
 import pkg from "../package.json" with { type: "json" };
 import { brandCommand } from "./brand";
+import { channelsCommand } from "./channels";
 import { checkCommand } from "./check";
 import { doctorCommand } from "./doctor";
 import { engagementCommand } from "./engagement";
@@ -40,6 +41,7 @@ const COMMANDS = [
   ["review [bundle]", "Show which pieces are approved"],
   ["publish [bundle]", "Send a bundle to its targets; social posts go as drafts"],
   ["engagement [bundle]", "Read how the posts did, from the schedulers"],
+  ["channels <target>", "List the channels a scheduler's key can see"],
   ["voice learn", "Propose a voice profile from your edits"],
   ["plugins", "List plugins and check their settings"],
   ["doctor", "Check git, config, keys, and browser"],
@@ -60,6 +62,7 @@ const BUILT: Partial<
   review: reviewCommand,
   check: checkCommand,
   engagement: engagementCommand,
+  channels: channelsCommand,
   init: initCommand,
   brand: brandCommand,
   doctor: doctorCommand,

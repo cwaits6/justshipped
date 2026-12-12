@@ -5,7 +5,7 @@ This page takes you from nothing to a release bundle, then to AI-written text, t
 ## What you need
 
 - Node 22 or newer (or Bun), for `npx justshipped`. In CI you can use the single-file executable or the Docker image instead: see [any CI](ci.md).
-- A git repository with at least one release tag, such as `v2.0.0` or `2.0.0`. No tags at all? See [Release flow](release-flow.md#untagged-releases).
+- A git repository. A release tag is not required. With release tags, such as `v2.0.0` or `2.0.0`, the version comes from the tag. With no tags at all, the version is the date of the last commit, such as `2026.12.11`: see [Release flow](release-flow.md#untagged-releases).
 
 No account, no key and no config file are needed for a first run.
 
@@ -20,7 +20,14 @@ npx justshipped generate --dry-run --no-ai
 
 This prints one row per change in your latest release: its audience (`public` or `internal`), its importance, what decided that (`rule`, `label`, `ai`, or `human`), and where it lands in the notes. Nothing is written. `--no-ai` means rules only: no model is called.
 
-If the command says it cannot tell the version, your `HEAD` has commits after the last tag. Name the release with `--to <tag>`, or give a range such as `v1.0.0..v2.0.0`.
+If the command stops with "Cannot tell the version", your `HEAD` has commits after the last release tag. The error names that tag and prints the two commands to choose from:
+
+```sh
+npx justshipped generate --dry-run --no-ai --to v2.0.0        # the last release
+npx justshipped generate --dry-run --no-ai --version 2.1.0    # the unreleased work, under the version you give it
+```
+
+A range such as `v1.0.0..v2.0.0` works too. The tool never picks one of these for you.
 
 Now write the bundle:
 

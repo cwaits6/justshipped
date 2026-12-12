@@ -1,0 +1,34 @@
+{
+  "data": [
+    {
+      "id": 1,
+      "uuid": "5c1f0a9e-pebble-x",
+      "name": "Pebble",
+      "username": "pebbleapp",
+      "image": "https://pebble.example.com/logo.png",
+      "provider": "twitter",
+      "authorized": true,
+      "created_at": "2026-11-01 09:00:00"
+    },
+    {
+      "id": 4,
+      "uuid": "5c1f0a9e-pebble-masto",
+      "name": "Pebble",
+      "username": "pebble",
+      "image": "https://pebble.example.com/logo.png",
+      "provider": "mastodon",
+      "authorized": true,
+      "created_at": "2026-11-01 09:00:00"
+    },
+    {
+      "id": 7,
+      "uuid": "5c1f0a9e-pebble-fb",
+      "name": "Pebble page",
+      "username": null,
+      "image": "https://pebble.example.com/logo.png",
+      "provider": "facebook_page",
+      "authorized": false,
+      "created_at": "2026-11-01 09:00:00"
+    }
+  ]
+}

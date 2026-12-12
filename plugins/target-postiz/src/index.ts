@@ -13,25 +13,27 @@ import { discard, fetchWithRetry, realSleep, type Sleep } from "./retry";
 
 const CLOUD_HOST = "https://api.postiz.com";
 
+const Host = z
+  .url()
+  .refine((value) => {
+    const url = new URL(value);
+    // The API key is sent here, so only over https and never to an address carrying a login.
+    return (
+      url.protocol === "https:" &&
+      url.search === "" &&
+      url.hash === "" &&
+      url.username === "" &&
+      url.password === ""
+    );
+  }, "Expected an https address with no query, fragment, or credentials")
+  .default(CLOUD_HOST);
+
 const PostizSettings = z
   .object({
     /** Name of the env var holding the Postiz API key. */
     api_key_env: z.string().min(1).default("POSTIZ_API_KEY"),
     /** Address of a self-hosted instance. The default is the cloud API. */
-    host: z
-      .url()
-      .refine((value) => {
-        const url = new URL(value);
-        // The API key is sent here, so only over https and never to an address carrying a login.
-        return (
-          url.protocol === "https:" &&
-          url.search === "" &&
-          url.hash === "" &&
-          url.username === "" &&
-          url.password === ""
-        );
-      }, "Expected an https address with no query, fragment, or credentials")
-      .default(CLOUD_HOST),
+    host: Host,
     /** Bundle channel (`x`, `linkedin`, ...) to Postiz integration id. */
     channels: z.record(z.string(), z.string().min(1)).default({}),
     /** Extra provider settings per bundle channel, merged over the defaults. */
@@ -47,6 +49,33 @@ const PostizSettings = z
 type PostizSettings = z.infer<typeof PostizSettings>;
 
 const Integrations = z.array(z.object({ id: z.string(), identifier: z.string() }));
+/** What the listing reads of a config entry: the ids are what is being looked up. */
+const ListSettings = z.object({
+  api_key_env: z.string().min(1).default("POSTIZ_API_KEY"),
+  host: Host,
+});
+/** `GET /integrations` as the listing reads it: each integration's id, name, network and state. */
+const ListedIntegrations = z.array(
+  z.object({
+    id: z.string().min(1),
+    name: z.string().nullish(),
+    identifier: z.string().nullish(),
+    profile: z.string().nullish(),
+    disabled: z.boolean().nullish(),
+  }),
+);
+/** Postiz's provider identifiers for the networks the bundle writes posts for. */
+const CHANNEL_OF: Record<string, string> = {
+  x: "x",
+  linkedin: "linkedin",
+  "linkedin-page": "linkedin",
+  bluesky: "bluesky",
+  threads: "threads",
+  mastodon: "mastodon",
+  facebook: "facebook",
+  instagram: "instagram",
+  "instagram-standalone": "instagram",
+};
 const Uploaded = z.object({ id: z.string(), path: z.string() });
 const Created = z.array(z.object({ postId: z.string(), integration: z.string() }));
 /** `GET /posts` lists posts in a date window; only each post's id and state are read. */
@@ -84,7 +113,7 @@ export function createPostizTarget(options: PostizTargetOptions = {}) {
 
   async function call<T>(
     ctx: Ctx,
-    settings: PostizSettings,
+    settings: Pick<PostizSettings, "host" | "api_key_env">,
     key: string,
     schema: z.ZodType<T>,
     path: string,
@@ -311,6 +340,42 @@ export function createPostizTarget(options: PostizTargetOptions = {}) {
         }
       }
       return answers;
+    },
+
+    async listChannels(ctx, raw) {
+      const parsed = ListSettings.safeParse(raw);
+      if (!parsed.success) {
+        throw new Error(
+          "Postiz: host must be an https address with no query, fragment, or credentials, and api_key_env an env var name",
+        );
+      }
+      const settings = parsed.data;
+      const key = ctx.env(settings.api_key_env);
+      if (key === undefined || key === "") {
+        throw new Error(`Set ${settings.api_key_env} to a Postiz API key`);
+      }
+      // The same read `publish` sends, and the only request here.
+      const integrations = await call(ctx, settings, key, ListedIntegrations, "/integrations", {
+        method: "GET",
+      });
+      return {
+        groups: [
+          {
+            settings: {},
+            channels: integrations.map((integration) => {
+              const network = integration.identifier ?? "";
+              const mapped = CHANNEL_OF[network.toLowerCase()];
+              return {
+                id: integration.id,
+                name: integration.name || integration.profile || "",
+                network,
+                ...(mapped === undefined ? {} : { channel: mapped }),
+                ...(integration.disabled === true ? { note: "disabled in Postiz" } : {}),
+              };
+            }),
+          },
+        ],
+      };
     },
   });
 }
