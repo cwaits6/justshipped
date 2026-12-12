@@ -350,6 +350,18 @@ describe("appendMissing", () => {
     }
   });
 
+  it("does not take a line inside a code fence for an item", () => {
+    const fenced = "## New\n\n- Dark mode\n\n```\n- Example\n```\n";
+    expect(appendMissing(fenced, [item("2")])).toBe(
+      "## New\n\n- Dark mode\n- Export habits to CSV\n\n```\n- Example\n```\n",
+    );
+    // A fence indented under an item is part of that item.
+    const inItem = "## New\n\n- Dark mode\n\n  ```\n- Example\n  ```\n";
+    expect(appendMissing(inItem, [item("2")])).toBe(`${inItem}- Export habits to CSV\n`);
+    // A section that holds only a fence has no list to add to.
+    expect(appendMissing("## New\n\n```\n- Example\n```\n", [item("2")])).toBeUndefined();
+  });
+
   it("keeps the file as it is when it cannot tell where new items go", () => {
     // No section of the changelog's own.
     expect(appendMissing("Dark mode is here, and it is lovely.\n", [item("2")])).toBeUndefined();
@@ -401,6 +413,16 @@ describe("appendToKept", () => {
     ]);
     // What was added is covered now: nothing is left to say.
     expect(editedFileGaps({ ...base, overrides: grown?.overrides ?? [] })).toEqual([]);
+  });
+
+  it("drops the text the edit replaced when the new items have no place in it", () => {
+    const kept: Override = {
+      ...edit("changelog.md", [item("1")], "## New\n\n- Dark mode is here\n"),
+      generated: "Dark mode has arrived.\n",
+    };
+    const grown = appendToKept({ ...base, overrides: [kept] });
+    expect(grown?.text).toBe("## New\n\n- Dark mode is here\n- Export habits to CSV\n");
+    expect(grown?.overrides[0]).not.toHaveProperty("generated");
   });
 
   it("does nothing for a file that is not kept, misses nothing, or has no place for items", () => {

@@ -283,8 +283,10 @@ export function appendToKept(input: AppendToKeptInput): AppendedToKept | undefin
     override.generated === undefined
       ? undefined
       : appendMissing(override.generated, missing, lines);
+  // Where that text has no place for them, it is dropped: kept, it would lack the new lines.
+  const { generated: _replaced, ...rest } = override;
   const grown: TextOverride = {
-    ...override,
+    ...rest,
     value: text,
     ...(generated === undefined ? {} : { generated }),
     covers: [
@@ -397,10 +399,18 @@ function listEnd(
   section: Section,
   fixed: ReadonlySet<string>,
 ): ListEnd | undefined {
+  const prose = proseLines(lines);
   const bullets: { index: number; mark: string; text: string }[] = [];
   let last = -1;
   for (let i = section.heading + 1; i < section.end; i++) {
     const line = bare(lines[i] ?? "");
+    if (!prose[i]) {
+      // A code fence holds no items. Indented under an item, the whole fence is part of it.
+      const inItem = last !== -1 && /^(?: {2,}|\t)\S/.test(line) && onlyListBetween(lines, last, i);
+      while (i + 1 < section.end && !prose[i + 1]) i++;
+      if (inItem) last = i;
+      continue;
+    }
     const bullet = BULLET.exec(line);
     if (bullet !== null) {
       bullets.push({ index: i, mark: bullet[1] ?? "-", text: (bullet[2] ?? "").trim() });
