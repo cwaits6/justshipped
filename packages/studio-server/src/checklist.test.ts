@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import { existsSync } from "node:fs";
-import { readFile } from "node:fs/promises";
+import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { defineTargetPlugin, PartlyPublishedError } from "@justshipped/sdk";
 import { afterEach, describe, expect, it } from "vitest";
@@ -14,7 +14,7 @@ const base = `/api/bundles/${VERSION}`;
 const TARGETS = [{ plugin: "pebble-drafts", id: "drafts", token_env: "PEBBLE_DRAFTS_TOKEN" }];
 
 /** A scheduler-like target: one draft per channel, and `fail` refuses the second channel once. */
-function draftsTarget(options: { fail?: boolean } = {}) {
+function draftsTarget(options: { fail?: boolean; beforeFailing?: () => Promise<void> } = {}) {
   const created: string[] = [];
   const updated: string[] = [];
   const seen: Record<string, string>[] = [];
@@ -37,8 +37,9 @@ function draftsTarget(options: { fail?: boolean } = {}) {
       const ids: Record<string, string> = {};
       for (const channel of ["bluesky", "x"]) {
         const existing = settings.existing[channel];
-        if (existing === undefined && channel === "x" && failing) {
+        if (channel === "x" && failing) {
           failing = false;
+          await options.beforeFailing?.();
           throw new PartlyPublishedError("The service refused the x draft.", { links, ids });
         }
         const id = existing ?? `draft-${channel}`;
@@ -52,7 +53,16 @@ function draftsTarget(options: { fail?: boolean } = {}) {
       return { links, ids };
     },
   });
-  return { plugin, created, updated, seen };
+  return {
+    plugin,
+    created,
+    updated,
+    seen,
+    /** The next try is refused at the second channel, also when its draft exists. */
+    refuse: () => {
+      failing = true;
+    },
+  };
 }
 
 const publish = () => studio.app.request(`${base}/targets/drafts/publish`, { method: "POST" });
@@ -207,5 +217,63 @@ describe("launch checklist", () => {
     expect(target.updated).toEqual(["bluesky"]);
     const after = JSON.parse(await readFile(join(studio.dir, "published.json"), "utf8"));
     expect(after.targets.drafts.ids).toEqual({ bluesky: "draft-bluesky", x: "draft-x" });
+  });
+
+  it("keeps the links of drafts a failed try did not reach, beside their ids", async () => {
+    const target = draftsTarget();
+    studio = await testStudio({ plugins: [target.plugin], configInput: { targets: TARGETS } });
+    expect((await publish()).status).toBe(200);
+    target.refuse();
+    expect((await publish()).ok).toBe(false);
+    const published = JSON.parse(await readFile(join(studio.dir, "published.json"), "utf8"));
+    expect(published.targets.drafts.ids).toEqual({ bluesky: "draft-bluesky", x: "draft-x" });
+    expect(published.targets.drafts.links).toEqual([
+      { label: "Draft for x", url: "https://pebble.example.com/drafts/draft-x" },
+      { label: "Draft for bluesky", url: "https://pebble.example.com/drafts/draft-bluesky" },
+    ]);
+    const item = (await checklist()).checklist?.items.find(
+      (entry) => entry.id === "draft:drafts:draft-for-x",
+    );
+    expect(item?.url).toBe("https://pebble.example.com/drafts/draft-x");
+  });
+
+  it("says so when what a failed try made could not be recorded", async () => {
+    // The record becomes unreadable while the place is at work, so it cannot be added to.
+    const target = draftsTarget({
+      fail: true,
+      beforeFailing: () => writeFile(join(studio.dir, "published.json"), "not json"),
+    });
+    studio = await testStudio({ plugins: [target.plugin], configInput: { targets: TARGETS } });
+    const failed = await publish();
+    expect(failed.ok).toBe(false);
+    expect(JSON.stringify(await failed.json())).toContain(
+      "What was made before the failure could not be saved, so a re-run may make it again",
+    );
+  });
+
+  it("never sends a hand-edited checklist holding text shaped like a secret", async () => {
+    studio = await testStudio({
+      plugins: [draftsTarget().plugin],
+      configInput: { targets: TARGETS },
+    });
+    await publish();
+    const file = join(studio.dir, "launch-checklist.json");
+    const stored = JSON.parse(await readFile(file, "utf8"));
+    // Built at run time so no scanner reads a token in this file.
+    const token = ["ghp", "a".repeat(36)].join("_");
+    stored.items[0].note = `signed with ${token}`;
+    const edited = JSON.stringify(stored);
+    await writeFile(file, edited);
+
+    const read = await studio.app.request(`${base}/checklist`);
+    expect(read.status).toBe(409);
+    expect(await read.text()).not.toContain(token);
+    const ticked = await studio.app.request(
+      `${base}/checklist/${encodeURIComponent(stored.items[0].id)}`,
+      json("POST", { done: true }),
+    );
+    expect(ticked.status).toBe(409);
+    expect(await ticked.text()).not.toContain(token);
+    expect(await readFile(file, "utf8")).toBe(edited);
   });
 });

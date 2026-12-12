@@ -13,7 +13,7 @@ import {
   writeLaunchChecklist,
 } from "@justshipped/core";
 import { z } from "zod";
-import { bundleFile, type LocatedBundle, readPublished } from "./bundles";
+import { bundleFile, holdsSecret, type LocatedBundle, readPublished } from "./bundles";
 import { HttpError } from "./errors";
 import type { Studio } from "./studio";
 
@@ -65,6 +65,17 @@ export async function writeChecklist(
   );
 }
 
+/** Hand-edited text shaped like a secret is not sent to the browser. */
+function shown<T extends LaunchChecklist | undefined>(checklist: T): T {
+  if (checklist !== undefined && holdsSecret(JSON.stringify(checklist))) {
+    throw new HttpError(
+      409,
+      "This bundle's launch-checklist.json holds text shaped like a secret, so it is not shown. Remove it from the file.",
+    );
+  }
+  return checklist;
+}
+
 /** The stored checklist, or `null` when the bundle has none or the checklist is off. */
 export async function checklistOf(
   studio: Studio,
@@ -73,7 +84,7 @@ export async function checklistOf(
   const { enabled } = studio.config.publish.checklist;
   if (!enabled) return { enabled, checklist: null };
   await guard(dir);
-  return { enabled, checklist: (await readLaunchChecklist(dir)) ?? null };
+  return { enabled, checklist: shown(await readLaunchChecklist(dir)) ?? null };
 }
 
 /** Ticks or unticks one stored item; an id the stored list does not hold is refused. */
@@ -86,8 +97,10 @@ export async function tickChecklist(
   const { enabled } = studio.config.publish.checklist;
   if (!enabled) throw new HttpError(409, "The launch checklist is turned off in the config.");
   await guard(dir);
+  // Looked at before the tick is saved, so a refused list is left as it was.
+  shown(await readLaunchChecklist(dir).catch(() => undefined));
   try {
-    return { enabled, checklist: await setChecklistItem(dir, item, done, studio.now) };
+    return { enabled, checklist: shown(await setChecklistItem(dir, item, done, studio.now)) };
   } catch (error) {
     if (error instanceof ChecklistError) throw new HttpError(404, error.message);
     throw error;
