@@ -70,6 +70,23 @@ describe("ciStartFindings", () => {
     expect(finding?.message).not.toContain("workflow_run");
   });
 
+  it("reads the token semantic-release uses: GH_TOKEN when set, else GITHUB_TOKEN", async () => {
+    expect(await findings("semantic-release-gh-token.yml", "notes-preview-and-ship.yml")).toEqual([
+      {
+        status: "ok",
+        message:
+          "the release tool does not run with the workflow's own GITHUB_TOKEN, so its pull request and release start the Just Shipped workflow",
+      },
+    ]);
+    const [finding, ...rest] = await findings(
+      "semantic-release-gh-token-default.yml",
+      "notes-preview-and-ship.yml",
+    );
+    expect(rest).toEqual([]);
+    expect(finding?.status).toBe("warn");
+    expect(finding?.message).toContain("its release will not start the ship in");
+  });
+
   it("does not take a semantic-release dry run for a release", async () => {
     const example = new URL("../../../examples/workflows/semantic-release.yml", import.meta.url);
     const text = await readFile(example, "utf8");

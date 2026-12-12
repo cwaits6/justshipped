@@ -135,10 +135,11 @@ function parseWorkflow(file: WorkflowFile): Parsed | undefined {
         (SEMANTIC_RELEASE_RUN.test(run) && !/--dry-run\b/.test(run))
       ) {
         // The token can also come from the runner's settings, so only a plain statement counts.
-        found(
-          "semantic-release",
-          isDefaultToken(env("GITHUB_TOKEN")) || isDefaultToken(env("GH_TOKEN")),
+        // semantic-release takes GH_TOKEN when it is set, and GITHUB_TOKEN only when it is not.
+        const token = [env("GH_TOKEN"), env("GITHUB_TOKEN")].find(
+          (value) => typeof value === "string" && value.trim() !== "",
         );
+        found("semantic-release", isDefaultToken(token));
       }
       const commands = JUSTSHIPPED_ACTION.test(uses)
         ? [(text(record(step.with).args) ?? "").trim().split(/\s+/)[0]]
