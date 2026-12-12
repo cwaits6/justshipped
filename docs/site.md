@@ -5,7 +5,10 @@
 ```sh
 justshipped site                       # writes site/
 justshipped site --out public/changelog --url https://pebble.example.com/changelog/
+justshipped site --from-releases       # also read the bundle zips on your Releases
 ```
+
+With no release to show, `justshipped site` writes nothing and exits 1: see [Where the bundles come from](#where-the-bundles-come-from).
 
 ## What it writes
 
@@ -36,9 +39,42 @@ Pages are in the language of each folder (`<html lang>`), and a release links to
 | `outputs.site.url` | `--url` | Where the site's index is served, such as `https://pebble.example.com/changelog/`. With it, `feed.xml` and `whats-new.json` link each release's page, and the command prints the widget's snippet with the real address. |
 | `outputs.site.base_path` | `--base-path` | The path the site is served under, such as `/changelog/`. Default: the path of `url` (or `/`, with a warning, when that path is not plain folders), else `/`. Only `404.html` uses it, since a host shows that page at any path. |
 | `outputs.site.support` | | Publish each release's support memo (`internal/support.md`, from [`outputs.versions.support`](config.md#outputs)) as `support/changelog.md`, listed in `llms.txt`, for a support bot. Anyone who can reach the site can read it, so turn it on only for a site your team alone can reach, or when the memo is fine to be public. Default `false`. |
+| `outputs.site.from_releases` | `--from-releases`, `--no-from-releases` | Also read the bundle zips attached to your forge's Releases. Default `false`: nothing is fetched. |
+| `outputs.site.releases_limit` | | How many of the newest Releases are looked at for a bundle zip. Default `100`, at most `500`. |
+| | `--allow-empty` | Build a site with no release in it, for a first deploy. Without it, a build with no release fails. |
 | | `--out` | The folder to write, default `site/`. |
 
-The bundles are read from [`outputs.bundle_dir`](config.md#outputs) in your checkout. Roundups are not part of the site.
+Roundups are not part of the site.
+
+## Where the bundles come from
+
+The site is built from release bundles, and it looks in three places:
+
+1. **The bundle folder**, [`outputs.bundle_dir`](config.md#outputs) in your checkout. This is all it needs when you generate releases locally, or commit the folder.
+2. **The keep branch**, when [`outputs.keep.mode`](release-flow.md#keeping-bundles) is `branch`: `ship` keeps each bundle on `justshipped/bundles`, and the site reads every version there that is not already in the bundle folder. The branch must be in the clone, which in CI is one step after the checkout:
+
+   ```sh
+   git fetch --no-tags --depth=1 origin "+refs/heads/justshipped/bundles:refs/remotes/origin/justshipped/bundles"
+   ```
+
+   Nothing is fetched by the site itself. A release page built this way has no blog picture, since rendered images are not kept on the branch.
+3. **The Releases**, with `--from-releases` or `outputs.site.from_releases: true`, for a repository that keeps nothing: the site downloads the `*-bundle.zip` attached to each of your newest Releases and builds from those. A bundle in the bundle folder wins over the zip of the same version.
+
+A CI checkout after `ship` has no bundle folder, so pick the second or the third for a site built in CI.
+
+**No release, no site.** When none of these gives a release of your app, `justshipped site` says where it looked, writes nothing and exits 1. An empty site deployed over a real one would look like a green build. For the very first deploy, before anything has shipped, pass `--allow-empty`.
+
+### Reading the Releases
+
+| Forge | What is read | Token |
+| --- | --- | --- |
+| GitHub | The releases of the repository and the asset named `<app>-<version>-bundle.zip` that the `github-release` target attaches. | `GITHUB_TOKEN`. Optional for a public repository. |
+| GitLab | The releases of the project and the release link of that name, which the `gitlab-release` target stores as a generic package. | `GITLAB_TOKEN`, or the variable the target's `token_env` names. A link that points off the GitLab host is downloaded without the token. |
+| Gitea, Forgejo | The releases of the repository and the attachment of that name. | `GITEA_TOKEN`. |
+
+The forge and repository are the ones of your config's `github-release`, `gitlab-release` or `gitea-release` target, else the ones the forge's own CI names, else an `origin` on github.com, gitlab.com or codeberg.org. A self-hosted server outside its own CI needs the target in the config, with an `https` address. Draft releases are skipped, and so is a release with no bundle zip.
+
+A downloaded zip is treated as untrusted: anyone who can attach a file to a release wrote it. It is read only when it is at most 64 MiB, lists at most 2,000 entries and unpacks to at most 64 MiB (16 MiB a file); a zip with a file name that could land outside its folder, a symlink, or a file that is not what the zip declares is refused whole. It is unpacked into a temporary folder that is removed when the build ends, only the text files and pictures the site reads are written, and it is used only when it holds a bundle of your app. A zip that is left out is named in a warning by its place in the list, never by its contents. The token is sent to the forge's API only, never to another host a download redirects to.
 
 ## What the site shows, and what it never does
 
@@ -49,7 +85,7 @@ The site is a public place, so it follows the same rules as the targets:
 - Each release page shows the release's changelog. When a change it may still name was hidden after it was written (excluded, or labeled since), or its text repeats a private change's title or link, the page lists the release's shown items instead, with a warning. Generate that release again to write its notes without it.
 - The text is rendered through the Markdown tree with raw HTML dropped: no script, style or embedded picture from the text reaches a page, only `http` and `https` links become links, and a picture in the text is shown as its alt text.
 - `changelog.md` holds exactly what the release pages show, as Markdown: the same notes, or the same list of shown items, with front matter and raw HTML dropped, each picture as its alt text, and a link that does not lead to an `http` or `https` address as its words only.
-- Nothing is fetched while building.
+- Nothing is fetched while building, unless you ask for the Releases (`--from-releases`); then only your forge is asked, for the list of releases and their bundle zips.
 
 The command writes only into a new or empty folder, or one it wrote before. It refuses a folder inside the bundle folder or one that holds it, and refuses to write through a symlink. A file you add to the folder yourself (a `CNAME`, say) is left alone.
 
@@ -138,18 +174,40 @@ All of this happens on the person's device. There is no tracking and no server: 
 
 ## Publish to GitHub Pages
 
-The site is built from the bundles in your checkout, so this assumes your bundle folder is committed, for example when you generate releases locally, or copy each bundle there with the [`folder` target](targets.md). Turn on Pages with **Settings > Pages > Source: GitHub Actions**, then add a workflow such as this one (it is not part of this repository's workflows):
+First choose [where the bundles come from](#where-the-bundles-come-from) in CI: `outputs.keep.mode: branch`, or `outputs.site.from_releases: true`. Turn on Pages with **Settings > Pages > Source: GitHub Actions**. Then write the workflow:
+
+```sh
+justshipped init --site-workflow       # writes .github/workflows/changelog-site.yml
+```
+
+It is [`examples/workflows/changelog-site.yml`](../examples/workflows/changelog-site.yml), with your `outputs.keep.branch` in place of the default name. One file serves both choices: it fetches the keep branch when there is one, and hands the run's token to `justshipped site` for the Releases. The build job only reads (`contents: read`); the deploy job alone may publish to Pages. It runs each time a release is published, and by hand. Nothing that exists is replaced without `--force`.
+
+Before your first release has shipped there is nothing to build from: change the workflow's `args` to `site --out site --allow-empty` for that first run, then take the flag out.
+
+The workflow, as written for the default branch name:
 
 ```yaml
-# .github/workflows/changelog-site.yml
+# The changelog site on GitHub Pages, rebuilt each time a release is published.
+#
+# `justshipped site` builds from the bundles it can find, and fails when it finds none, so an
+# empty site is never deployed over a real one. Choose where they come from in
+# justshipped.config.yaml:
+#   outputs.keep.mode: branch         ship keeps each bundle on the justshipped/bundles branch,
+#                                     which the step below fetches
+#   outputs.site.from_releases: true  the site downloads the bundle zips from the Releases
+# A bundle folder committed to the repository is read as well, with neither set.
+#
+# Turn on Pages first: Settings > Pages > Source: GitHub Actions. The very first run, before
+# any release has shipped, needs `args: site --out site --allow-empty`.
 name: Changelog site
+
 on:
   release:
     types: [published]
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: read # the checkout, the kept bundles, and the Releases
 
 concurrency:
   group: pages
@@ -160,12 +218,17 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
+      - name: Fetch the branch bundles are kept on, when there is one
+        run: |
+          if git ls-remote --exit-code --heads origin refs/heads/justshipped/bundles > /dev/null; then
+            git fetch --no-tags --depth=1 origin "+refs/heads/justshipped/bundles:refs/remotes/origin/justshipped/bundles"
+          fi
       - uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
       - uses: cwaits6/justshipped@32dcc51d77bb4aef61348bfb952e212056fdb66c # 0.3.0
         with:
           args: site --out site
+        env:
+          GITHUB_TOKEN: ${{ github.token }} # reads the Releases when outputs.site.from_releases is on
       - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
         with:
           path: site
@@ -185,3 +248,28 @@ jobs:
 ```
 
 A project site is served under the repository's name, such as `https://example.github.io/pebble/`: set `outputs.site.url` to that address so the feeds link the pages and `404.html` finds the stylesheet. With a custom domain, use that address instead.
+
+## Publish from GitLab, Gitea and other hosts
+
+`init --site-workflow` writes a workflow for GitHub Pages only. Elsewhere the site is still one command, and the folder goes wherever your host serves static files.
+
+On GitLab, [GitLab Pages](https://docs.gitlab.com/user/project/pages/) serves a job's `public` folder:
+
+```yaml
+pages:
+  image:
+    name: ghcr.io/cwaits6/justshipped:latest
+    entrypoint: [""]
+  script:
+    # With outputs.keep.mode: branch. Leave this line out with outputs.site.from_releases.
+    - git fetch --no-tags --depth=1 origin "+refs/heads/justshipped/bundles:refs/remotes/origin/justshipped/bundles"
+    - justshipped site --out public
+  artifacts:
+    paths: [public]
+  rules:
+    - if: $CI_COMMIT_TAG
+```
+
+Set `GITLAB_TOKEN` in the project's CI/CD variables when the site reads the Releases of a private project. Bundles get onto the keep branch there with `justshipped keep`, since GitLab has no `ship` step: see [Keeping bundles](release-flow.md#on-gitlab-gitea-and-other-ci).
+
+Gitea and Forgejo have no Pages host of their own. Build the site in a workflow the same way (fetch the keep branch or use `--from-releases`, then `justshipped site`) and copy the folder to the static host you run, or to Codeberg Pages.

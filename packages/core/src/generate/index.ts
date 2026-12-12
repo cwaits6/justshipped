@@ -60,6 +60,14 @@ export { MissingCredentialsError, SourceError, TargetError } from "./errors";
 export { readEvent, repoOf } from "./event";
 export { FEED_LENGTH, type FeedOptions, feedEntries } from "./feed";
 export { type Grouped, groupWithoutAi, isListed, itemTitle } from "./group";
+export {
+  KEEP_TARGET_ID,
+  type KeepBundleOptions,
+  type KeepMode,
+  type KeptBundle,
+  keepBundle,
+  restoreKeptPublished,
+} from "./keep";
 export { type Origin, originRemote, originRepo, repoFromEnv } from "./origin";
 export {
   collect,
@@ -68,6 +76,7 @@ export {
   generate,
 } from "./pipeline";
 export {
+  botIdentity,
   DEFAULT_BOT,
   type FlowOptions,
   type PreviewOptions,

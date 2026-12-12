@@ -45,7 +45,9 @@ function workflowBlocks(markdown: string): string[] {
     .filter((block) => /^on:/m.test(block) && /^jobs:/m.test(block));
 }
 
-const examples = readdirSync(EXAMPLES).filter((name) => name.endsWith(".yml"));
+/** The Pages workflow for the changelog site: it builds a site, and ships no release. */
+const SITE = "changelog-site.yml";
+const examples = readdirSync(EXAMPLES).filter((name) => name.endsWith(".yml") && name !== SITE);
 
 describe("example workflows", () => {
   it("cover every release flow", () => {
@@ -89,6 +91,52 @@ describe("example workflows", () => {
       "pull-requests": "write",
     });
     expect(workflow.jobs.ship?.permissions).toEqual({ contents: "write" });
+  });
+});
+
+describe("the changelog site workflow", () => {
+  const text = read(join(EXAMPLES, SITE));
+  const workflow = parse(text) as Workflow;
+  const build = workflow.jobs.build?.steps ?? [];
+
+  it("is one of the examples", () => {
+    expect(readdirSync(EXAMPLES)).toContain(SITE);
+    expect(Object.keys(workflow.on ?? {})).toEqual(["release", "workflow_dispatch"]);
+  });
+
+  it("builds with read access only, and deploys with the Pages permissions alone", () => {
+    expect(workflow.permissions).toEqual({ contents: "read" });
+    expect(workflow.jobs.build?.permissions).toBeUndefined();
+    expect(workflow.jobs.deploy?.permissions).toEqual({ pages: "write", "id-token": "write" });
+    expect(workflow.concurrency).toEqual({ group: "pages", "cancel-in-progress": false });
+    // No secret the owner has to add: the run's own token reads the Releases.
+    expect(secretsIn(text)).toEqual([]);
+  });
+
+  it("pins every action to a commit", () => {
+    const used = steps(workflow).flatMap((step) => (step.uses === undefined ? [] : [step.uses]));
+    expect(used.length).toBe(5);
+    for (const uses of used) expect(uses).toMatch(/@[0-9a-f]{40}$/);
+    const action = build.find((step) => ACTION.test(step.uses ?? ""));
+    expect(action?.with?.args).toBe("site --out site");
+    expect(action?.env).toEqual({ GITHUB_TOKEN: `${EXPRESSION} github.token }}` });
+  });
+
+  it("fetches the branch bundles are kept on before building, with no expression in the command", () => {
+    const index = build.findIndex((step) => step.run !== undefined);
+    const fetch = build[index]?.run ?? "";
+    expect(index).toBeLessThan(build.findIndex((step) => ACTION.test(step.uses ?? "")));
+    expect(fetch).not.toContain(EXPRESSION);
+    // The default of outputs.keep.branch, which init replaces with the configured one.
+    expect(Config.parse({}).outputs.keep.branch).toBe("justshipped/bundles");
+    expect(fetch).toContain(
+      "git ls-remote --exit-code --heads origin refs/heads/justshipped/bundles",
+    );
+    expect(fetch).toContain(
+      '"+refs/heads/justshipped/bundles:refs/remotes/origin/justshipped/bundles"',
+    );
+    // A fetch that fails stops the build: it is never swallowed into an empty site.
+    expect(fetch).not.toMatch(/\|\| *true/);
   });
 });
 

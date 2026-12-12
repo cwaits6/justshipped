@@ -72,8 +72,8 @@ const SHIP_HELP = `Usage: justshipped ship [options]
 
 For a published release, a release tag push, or a manual run: take the bundle
 from the justshipped/<version> branch (or generate it), write the Release body,
-attach the bundle zip, run every other target in the config, and delete the
-branch. Scheduler targets only ever create drafts. Any other event does nothing
+attach the bundle zip, run every other target in the config, keep the bundle
+where outputs.keep.mode says (nowhere by default), and delete the branch. Scheduler targets only ever create drafts. Any other event does nothing
 and exits 0. The release must already exist: none is ever created.
 
 Options:
@@ -263,6 +263,12 @@ export async function shipCommand(
   const skipped = result.outcomes.flatMap((outcome) =>
     outcome.skipped === undefined ? [] : [{ id: outcome.id, reason: outcome.skipped }],
   );
+  const kept =
+    result.kept === undefined || result.kept.mode === "none"
+      ? undefined
+      : result.kept.mode === "branch"
+        ? { mode: "branch", branch: result.kept.branch, path: result.kept.path }
+        : { mode: "pr", url: result.kept.url ?? null };
   if (values.json) {
     const json = {
       ran: true,
@@ -274,6 +280,7 @@ export async function shipCommand(
       branch: result.branch,
       branchDeleted: result.branchDeleted,
       markerAdvanced: result.markerAdvanced,
+      ...(kept === undefined ? {} : { kept }),
       warnings: warningList(),
     };
     return { code: ExitCode.Ok, stdout: `${JSON.stringify(json)}\n`, stderr: warnings() };
@@ -286,6 +293,11 @@ export async function shipCommand(
       : `${check} Took the bundle from ${result.branch}`,
     ...links.map((link) => `${check} ${printable(link.label)}: ${printable(link.url)}`),
     ...skipped.map(({ id, reason }) => `Skipped ${printable(id)}: ${printable(reason)}`),
+    kept === undefined
+      ? undefined
+      : kept.mode === "branch"
+        ? `${check} Kept the bundle on ${kept.branch}: ${kept.path}/`
+        : `${check} Kept the bundle in a draft pull request${kept.url ? `: ${printable(kept.url)}` : ""}`,
     result.branchDeleted ? `${check} Deleted ${result.branch}` : undefined,
     result.markerAdvanced ? `${check} Moved the "since last run" marker` : undefined,
   ].filter((line) => line !== undefined);

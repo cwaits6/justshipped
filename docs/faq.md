@@ -25,7 +25,10 @@ No. Edited files are detected by hash and kept, and the run tells you which. `--
 No. release-please, Changesets and semantic-release keep doing what they do. Just Shipped reads their notes as background and writes the public-facing material beside them.
 
 **Does it commit to my default branch?**
-No. During a preview the bundle's text lives on its own branch, `justshipped/<version>`, which is deleted after the ship. To keep bundles in the repository, send them there yourself with a `pull-request` or `folder` target.
+No. During a preview the bundle's text lives on its own branch, `justshipped/<version>`, which is deleted after the ship. By default nothing is kept in the repository afterwards: the zip on the Release is the copy. To keep bundles, set [`outputs.keep.mode`](release-flow.md#keeping-bundles): `branch` keeps each shipped bundle on a branch of its own (`justshipped/bundles`), and `pr` opens a draft pull request that adds the bundle folder, which reaches your default branch only when a person merges it. A `pull-request` or `folder` target does the same by hand.
+
+**How do I publish the changelog site from CI?**
+The site is built from bundles, and a CI checkout has none after a ship. Pick one: keep shipped bundles on a branch (`outputs.keep.mode: branch`), or have the site download the bundle zips from your Releases (`outputs.site.from_releases: true`). Then run `justshipped init --site-workflow` for a GitHub Pages workflow that builds from whichever you set. `justshipped site` fails when it finds no release, so an empty site is never deployed over the real one. See [Changelog site](site.md#where-the-bundles-come-from).
 
 **Does it work in a monorepo?**
 Yes. Give each app a config with `release.tag_pattern` (such as `web@*`) and `release.paths`, and pass it with `--config`.

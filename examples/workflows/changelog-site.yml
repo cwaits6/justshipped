@@ -1,0 +1,58 @@
+# The changelog site on GitHub Pages, rebuilt each time a release is published.
+#
+# `justshipped site` builds from the bundles it can find, and fails when it finds none, so an
+# empty site is never deployed over a real one. Choose where they come from in
+# justshipped.config.yaml:
+#   outputs.keep.mode: branch         ship keeps each bundle on the justshipped/bundles branch,
+#                                     which the step below fetches
+#   outputs.site.from_releases: true  the site downloads the bundle zips from the Releases
+# A bundle folder committed to the repository is read as well, with neither set.
+#
+# Turn on Pages first: Settings > Pages > Source: GitHub Actions. The very first run, before
+# any release has shipped, needs `args: site --out site --allow-empty`.
+name: Changelog site
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+
+permissions:
+  contents: read # the checkout, the kept bundles, and the Releases
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Fetch the branch bundles are kept on, when there is one
+        run: |
+          if git ls-remote --exit-code --heads origin refs/heads/justshipped/bundles > /dev/null; then
+            git fetch --no-tags --depth=1 origin "+refs/heads/justshipped/bundles:refs/remotes/origin/justshipped/bundles"
+          fi
+      - uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
+      - uses: cwaits6/justshipped@32dcc51d77bb4aef61348bfb952e212056fdb66c # 0.3.0
+        with:
+          args: site --out site
+        env:
+          GITHUB_TOKEN: ${{ github.token }} # reads the Releases when outputs.site.from_releases is on
+      - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
+        with:
+          path: site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1

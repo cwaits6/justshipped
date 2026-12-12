@@ -21,6 +21,8 @@ import {
   withGeneratedText,
 } from "../bundle/bundle";
 import { loadConfig } from "../config";
+import { createGitRunner } from "../flow/git";
+import { restoreKeptBundles } from "../flow/keep";
 import { paintPlanned, selectImagePlugin } from "../generate/backdrops";
 import {
   planVisuals,
@@ -126,6 +128,8 @@ export async function roundup(options: RoundupOptions): Promise<RoundupResult> {
 
   const bundleDir = resolve(cwd, config.outputs.bundle_dir);
   const dir = join(bundleDir, ROUNDUPS_DIR, period.name);
+  // Bundles kept on the keep branch count as much as the ones already in the folder.
+  await restoreKeptBundles({ git: createGitRunner(cwd), cwd, config, warn: options.warn });
   const releases = await readRoundupSources({
     bundleDir,
     app,

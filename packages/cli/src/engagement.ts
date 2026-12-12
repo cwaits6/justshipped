@@ -2,6 +2,7 @@
 import { relative, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import {
+  createGitRunner,
   ENGAGEMENT_JSON,
   type EngagementOutcome,
   ExitCode,
@@ -14,6 +15,7 @@ import {
   PUBLISHED_JSON,
   refreshEngagement,
   refreshLearned,
+  restoreKeptBundles,
   retryingFetch,
 } from "@justshipped/core";
 import { type CommandResult, exitCodeOf, type GenerateEnv, messageOf, printable } from "./generate";
@@ -84,6 +86,13 @@ export async function engagementCommand(
     });
     const { config } = loaded;
     const given = positionals[0];
+    // The newest bundle, and the learned file's rows, may be on the branch bundles are kept on.
+    await restoreKeptBundles({
+      git: env.git ?? createGitRunner(env.cwd),
+      cwd: env.cwd,
+      config,
+      warn,
+    });
     const found =
       given === undefined
         ? (await newestBundle(resolve(env.cwd, config.outputs.bundle_dir)))?.dir

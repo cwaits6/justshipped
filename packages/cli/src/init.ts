@@ -37,13 +37,20 @@ const CONFIG_FILES = [CONFIG_FILE, "justshipped.config.yml", "justshipped.config
 const TEMPLATE_FILE = "templates/feature-card.tsx";
 const GITHUB_WORKFLOW = ".github/workflows/justshipped.yml";
 const GITLAB_CI = ".gitlab-ci.yml";
+/** The Pages workflow `--site-workflow` writes. */
+export const SITE_WORKFLOW = ".github/workflows/changelog-site.yml";
+/** The keep branch the example workflow names, replaced by the configured one. */
+const DEFAULT_KEEP_BRANCH = "justshipped/bundles";
 /** Where Claude Code and Codex read a project's skills: a folder per skill holding SKILL.md. */
 export const SKILL_FILES = [
   ".claude/skills/justshipped/SKILL.md",
   ".agents/skills/justshipped/SKILL.md",
 ] as const;
 
-const WORKFLOW_FOR: Record<NonNullable<Config["release"]["tool"]>, keyof typeof workflowSources> = {
+const WORKFLOW_FOR: Record<
+  NonNullable<Config["release"]["tool"]>,
+  Exclude<keyof typeof workflowSources, "changelog-site">
+> = {
   "release-please": "release-please",
   changesets: "changesets",
   "semantic-release": "semantic-release",
@@ -63,8 +70,14 @@ With --agent-skill, write only the skill that teaches a coding agent to run Just
   ${SKILL_FILES[0]}   for Claude Code
   ${SKILL_FILES[1]}   for Codex
 
+With --site-workflow, write only the GitHub Actions workflow that publishes the changelog
+site to GitHub Pages:
+  ${SITE_WORKFLOW}
+
 Options:
   --agent-skill  Write the agent skill for Claude Code and Codex, nothing else
+  --site-workflow
+                 Write the GitHub Pages workflow for the changelog site, nothing else
   --force        Replace files that already exist
   --yes          Do not ask before writing
   -h, --help     Show this help
@@ -76,12 +89,19 @@ interface Planned {
 }
 
 export async function initCommand(args: readonly string[], env: InitEnv): Promise<CommandResult> {
-  let values: { force?: boolean; yes?: boolean; help?: boolean; "agent-skill"?: boolean };
+  let values: {
+    force?: boolean;
+    yes?: boolean;
+    help?: boolean;
+    "agent-skill"?: boolean;
+    "site-workflow"?: boolean;
+  };
   try {
     ({ values } = parseArgs({
       args: [...args],
       options: {
         "agent-skill": { type: "boolean" },
+        "site-workflow": { type: "boolean" },
         force: { type: "boolean" },
         yes: { type: "boolean" },
         help: { type: "boolean", short: "h" },
@@ -92,8 +112,26 @@ export async function initCommand(args: readonly string[], env: InitEnv): Promis
     return fail(ExitCode.Unexpected, `${messageOf(error)}\nRun "justshipped init --help".`);
   }
   if (values.help) return { code: ExitCode.Ok, stdout: HELP, stderr: "" };
+  if (values["agent-skill"] === true && values["site-workflow"] === true) {
+    return fail(
+      ExitCode.Unexpected,
+      "--agent-skill and --site-workflow each write one thing: run init once for each",
+    );
+  }
   if (values["agent-skill"] === true) {
-    return writeAgentSkill(values.force === true, values.yes === true, env);
+    return writeOnly(
+      SKILL_FILES.map((path) => ({ path, text: agentSkillSource })),
+      [
+        'Ask your coding agent to "write the launch kit for this release". It runs Just Shipped',
+        "and leaves publishing to you.",
+      ],
+      values.force === true,
+      values.yes === true,
+      env,
+    );
+  }
+  if (values["site-workflow"] === true) {
+    return writeSiteWorkflow(values.force === true, values.yes === true, env);
   }
 
   let loaded: LoadedConfig;
@@ -230,15 +268,69 @@ export async function initCommand(args: readonly string[], env: InitEnv): Promis
 }
 
 /**
- * Writes the agent skill for Claude Code and Codex, and nothing else. The same rules as init:
- * nothing that exists is replaced without --force, and nothing is written through a link.
+ * The Pages workflow for the changelog site, and nothing else, naming the branch the config
+ * keeps bundles on. Only for a repository on GitHub: other hosts publish the folder their own
+ * way, which the docs show.
  */
-async function writeAgentSkill(force: boolean, yes: boolean, env: InitEnv): Promise<CommandResult> {
-  for (const path of SKILL_FILES) {
+async function writeSiteWorkflow(
+  force: boolean,
+  yes: boolean,
+  env: InitEnv,
+): Promise<CommandResult> {
+  let loaded: LoadedConfig;
+  try {
+    loaded = await loadConfig({ cwd: env.cwd });
+  } catch (error) {
+    if (error instanceof ConfigError) return fail(ExitCode.ConfigInvalid, error.message);
+    return fail(ExitCode.Unexpected, messageOf(error));
+  }
+  if ((await detectHost(env)) !== "github") {
+    return {
+      code: ExitCode.Ok,
+      stdout:
+        "No workflow written: it is for GitHub Pages, and this repository is not on GitHub. See docs/site.md for GitLab Pages and other static hosts.\n",
+      stderr: "",
+    };
+  }
+  const { keep, site } = loaded.config.outputs;
+  // The schema allows only plain branch names, so the name is safe inside the workflow.
+  const text = workflowSources["changelog-site"].replaceAll(DEFAULT_KEEP_BRANCH, keep.branch);
+  const source =
+    keep.mode === "branch"
+      ? `It builds from the bundles ship keeps on ${keep.branch}.`
+      : site.from_releases
+        ? "It builds from the bundle zips on the Releases."
+        : "It builds from a committed bundle folder only: set outputs.keep.mode to branch, or outputs.site.from_releases to true, to have bundles to build from in CI.";
+  return writeOnly(
+    [{ path: SITE_WORKFLOW, text }],
+    [
+      source,
+      "Turn on Pages: Settings > Pages > Source: GitHub Actions.",
+      "Before the first release ships, the first run needs --allow-empty in the workflow's args.",
+    ],
+    force,
+    yes,
+    env,
+  );
+}
+
+/**
+ * Writes the given files, and nothing else. The same rules as init: nothing that exists is
+ * replaced without --force, and nothing is written through a link.
+ */
+async function writeOnly(
+  files: readonly Planned[],
+  after: readonly string[],
+  force: boolean,
+  yes: boolean,
+  env: InitEnv,
+): Promise<CommandResult> {
+  const paths = files.map((file) => file.path);
+  for (const path of paths) {
     const linked = await symlinkOn(env.cwd, path);
     if (linked !== undefined) return refuseLink(linked, []);
   }
-  const inTheWay = SKILL_FILES.filter((path) => existsSync(join(env.cwd, path)));
+  const inTheWay = paths.filter((path) => existsSync(join(env.cwd, path)));
   if (inTheWay.length > 0 && !force) {
     return fail(
       ExitCode.Unexpected,
@@ -249,12 +341,12 @@ async function writeAgentSkill(force: boolean, yes: boolean, env: InitEnv): Prom
   }
   if (shouldAsk(yes, env)) {
     const confirm = env.confirm ?? askTerminal;
-    if (!(await confirm(`Write ${SKILL_FILES.join(", ")}? [y/N] `))) {
+    if (!(await confirm(`Write ${paths.join(", ")}? [y/N] `))) {
       return { code: ExitCode.Ok, stdout: "Nothing written.\n", stderr: "" };
     }
   }
   const written: string[] = [];
-  for (const path of SKILL_FILES) {
+  for (const { path, text } of files) {
     const done = written.length === 0 ? "nothing written" : `only ${written.join(", ")} written`;
     // Checked again just before the write: a link made while init asked is refused too.
     const linked = await symlinkOn(env.cwd, path);
@@ -263,7 +355,7 @@ async function writeAgentSkill(force: boolean, yes: boolean, env: InitEnv): Prom
     try {
       await mkdir(dirname(target), { recursive: true });
       // Without --force the write itself refuses a file that appeared after the check above.
-      await writeFile(target, agentSkillSource, { flag: force ? "w" : "wx" });
+      await writeFile(target, text, { flag: force ? "w" : "wx" });
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code === "EEXIST") {
         return fail(
@@ -276,12 +368,7 @@ async function writeAgentSkill(force: boolean, yes: boolean, env: InitEnv): Prom
     written.push(path);
   }
   const { check } = style(env);
-  const lines = [
-    ...written.map((path) => `${check} ${path}`),
-    "",
-    'Ask your coding agent to "write the launch kit for this release". It runs Just Shipped',
-    "and leaves publishing to you.",
-  ];
+  const lines = [...written.map((path) => `${check} ${path}`), "", ...after];
   return { code: ExitCode.Ok, stdout: `${lines.join("\n")}\n`, stderr: "" };
 }
 

@@ -2,6 +2,8 @@
 import { resolve } from "node:path";
 import type { Config, Usage } from "@justshipped/sdk";
 import type { ModelSession } from "../ai/call";
+import { createGitRunner } from "../flow/git";
+import { restoreKeptBundles } from "../flow/keep";
 import { collectEditPairs, learnVoice } from "./learn";
 import { readVoiceProfile, voiceProfilePath } from "./profile";
 
@@ -43,6 +45,14 @@ export async function proposeVoiceProfile(input: ProposeVoiceInput): Promise<Voi
   const { cwd, config } = input;
   const path = voiceProfilePath(cwd, config, input.configFile);
   const read = await readVoiceProfile(cwd, path);
+  const keptWarnings: string[] = [];
+  // Edits made to bundles kept on the keep branch are learned from too.
+  await restoreKeptBundles({
+    git: createGitRunner(cwd),
+    cwd,
+    config,
+    warn: (message) => keptWarnings.push(message),
+  });
   const collected = await collectEditPairs(resolve(cwd, config.outputs.bundle_dir), {
     app: config.app.name,
     since: input.since,
@@ -54,7 +64,7 @@ export async function proposeVoiceProfile(input: ProposeVoiceInput): Promise<Voi
     pairs: collected.pairs.length,
     leftOut: collected.leftOut,
     withheld: collected.withheld,
-    warnings: [...read.warnings],
+    warnings: [...read.warnings, ...keptWarnings],
   };
   if (collected.pairs.length === 0) return { ...base, proposal: null, usage: null };
   const learned = await learnVoice({

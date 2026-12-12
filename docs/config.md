@@ -399,6 +399,18 @@ Which files a bundle holds. See [Outputs](outputs.md) for each file.
 | `outputs.site.url` | string | | a URL |
 | `outputs.site.base_path` | string | | matches `^\/(?:[A-Za-z0-9_~-][A-Za-z0-9._~-]*\/)*$` |
 | `outputs.site.support` | boolean | `false` | |
+| `outputs.site.from_releases` | boolean | `false` | |
+| `outputs.site.releases_limit` | integer | `100` | 1 to 500 |
+| `outputs.keep` | object | | |
+| `outputs.keep.mode` | string | `"none"` | `none`, `branch`, `pr` |
+| `outputs.keep.branch` | string | `"justshipped/bundles"` | matches `^(?![-./])(?!.*(?:\.\.\|\/\/\|\/\.\|@\{\|\.lock(?:\/\|$)))[A-Za-z0-9._@+/-]+(?<![./])$` |
+| `outputs.keep.pr` | object | | |
+| `outputs.keep.pr.branch` | string | `"justshipped-bundles/{version}"` | not empty |
+| `outputs.keep.pr.base` | string | | not empty |
+| `outputs.keep.pr.host` | string | | `github`, `gitlab`, `gitea` |
+| `outputs.keep.pr.repo` | string | | not empty |
+| `outputs.keep.pr.api_url` | string | | a URL |
+| `outputs.keep.pr.token_env` | string | | matches `^[A-Za-z_][A-Za-z0-9_]*$` |
 | `outputs.images` | object | | |
 | `outputs.images.enabled` | boolean | `true` | |
 | `outputs.images.variations` | integer | `3` | 1 to 6 |
@@ -460,6 +472,11 @@ Which files a bundle holds. See [Outputs](outputs.md) for each file.
 - `chat.slack` and `chat.discord` write announcement copy to paste into a Slack workspace (`chat/slack.md`) and a Discord server (`chat/discord.md`), each in its own formatting. Copy only: nothing is ever posted to either. See [Slack and Discord](outputs.md#slack-and-discord).
 
 The studio's **Settings → What to make** turns each of these on and off: every platform, the blog post, the newsletter, the store text, Slack and Discord, the site feed and images. It writes these same keys, so the command line and CI make the same pieces.
+- `keep` says where a shipped bundle stays after `ship`, so the changelog site, roundups, `voice learn`, `engagement` and a second ship of the same version have it to read. See [Keeping bundles](release-flow.md#keeping-bundles).
+  - `keep.mode`: `none` (the default) keeps nothing, and the zip on the Release is the only copy. `branch` commits each shipped bundle to a branch of its own, one folder per version. `pr` opens a draft pull request that adds the bundle folder to your default branch. No value commits to the default branch directly.
+  - `keep.branch`: the branch `mode: branch` keeps bundles on, default `justshipped/bundles`. A plain branch name; the tool makes the branch and refuses one it did not make, your default branch, and the release's own bundle branch.
+  - `keep.pr.branch` (default `justshipped-bundles/{version}`) and `keep.pr.base` (default: the repository's default branch) name the pull request's branches. `keep.pr.host` (`github`, `gitlab`, `gitea`), `keep.pr.repo`, `keep.pr.api_url` (https) and `keep.pr.token_env` (the **name** of the variable holding the token) default to the forge the run is on and its usual token variable.
+- `site.from_releases` builds the changelog site from the bundle zips on your forge's Releases as well as the bundles on disk, for a repository that keeps none (the same as `justshipped site --from-releases`). Off by default: the site then fetches nothing. `site.releases_limit` is how many of the newest Releases are looked at (default 100). See [Changelog site](site.md#where-the-bundles-come-from).
 - `credits` says where contributors are thanked.
 - `screenshots` names an optional screenshot renderer plugin, which needs a browser. Nothing else depends on it.
 - `versions.support.enabled` writes `internal/support.md`, notes for support and sales that no public target is ever sent; `versions.developer.enabled` writes `developer.md`, notes for developers. Both are off by default and written in the first language only. See [Versions for each audience](outputs.md#versions-for-each-audience).

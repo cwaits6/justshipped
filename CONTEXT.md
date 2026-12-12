@@ -39,6 +39,7 @@ The vocabulary used across code, docs, and issues. Use these words; avoid the al
 - **Release PR**: the pull request a release tool opens to prepare a version (release-please, Changesets), or any PR labeled for preview.
 - **Preview**: generating the bundle before release and showing it on the release PR.
 - **Bundle branch**: `justshipped/<version>`, where the bundle's text files and pictures behind the words live while being refined. Never the release tool's own branch.
+- **Keep branch**: `justshipped/bundles` by default (`outputs.keep.branch`), a branch of its own where each shipped bundle stays after the ship when `outputs.keep.mode` is `branch`, one folder per version. Not the bundle branch, which is deleted after the ship.
 - **Refine**: editing the bundle, on GitHub or in the studio.
 - **Ship**: after the release is published: write the Release body, attach the bundle zip, and create scheduler drafts.
 - **Single-shot mode**: generate and ship in one run, with no preview (tag push or release published).
