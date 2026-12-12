@@ -77,8 +77,13 @@ function cleanReason(reason: string): string {
 
 // A reply that says "unsupported" while its own reason says nothing needs backing contradicts
 // itself: the reason wins. Fixed patterns, matched against the model's words only.
-const NO_BACKING_NEEDED =
-  /\b(?:no (?:change|backing|support|evidence|source)s? (?:is |are )?(?:needed|required|necessary)|(?:needs?|requires?) no (?:backing|support|change|evidence)|(?:does not|doesn't|do not|don't|need not) (?:need|require|be) (?:a change|any change|backing|support|to be backed|backed)|not a (?:factual )?(?:claim|statement)|makes? no (?:factual )?claims?|states? no facts?)\b/i;
+const NEEDS_NONE =
+  /\b(?:no (?:change|backing|support|evidence|source)s? (?:is |are )?(?:needed|required|necessary)|(?:needs?|requires?) no (?:backing|support|change|evidence)|(?:does not|doesn't|do not|don't) (?:need|require) (?:a change|any change|backing|support|to be backed)|need not be backed)\b/i;
+// "Not a claim" says so only when nothing qualifies it: "not a claim any change supports" and
+// "makes no claim the changes back" are flags of a real invention, and must stay flags.
+const NO_CLAIM =
+  /\b(?:not a (?:factual )?(?:claim|statement)|makes? no (?:factual )?claims?|states? no facts?)(?=\s*(?:$|[.,;:!)]|so\b))/i;
+const noBackingNeeded = (reason: string) => NEEDS_NONE.test(reason) || NO_CLAIM.test(reason);
 
 /**
  * Asks the classify model which changes back each sentence of the given files. Only changes
@@ -229,7 +234,7 @@ export async function checkClaimsWithAi(input: ClaimsCheckInput): Promise<Claims
       ...(basis === undefined ? {} : { basis }),
     };
     const noClaim = entry.kind === "no_claim" || entry.kind === "known_fact";
-    if (entry.supported || noClaim || NO_BACKING_NEEDED.test(entry.reason)) {
+    if (entry.supported || noClaim || noBackingNeeded(entry.reason)) {
       claims.push({
         ...where,
         status: "supported",

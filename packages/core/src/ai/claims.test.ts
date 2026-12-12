@@ -308,6 +308,8 @@ describe("checkClaimsWithAi: known facts, sentences that state no fact, and what
     "A greeting; it needs no backing.",
     "It is not a factual claim.",
     "The sentence makes no claim.",
+    "It is not a claim, so there is nothing to back.",
+    "Not a statement; a greeting.",
     "This call to action does not need a change.",
   ])("never records unsupported when the reason itself says: %s", async (reason) => {
     const { live } = session((req) => ({
@@ -328,6 +330,37 @@ describe("checkClaimsWithAi: known facts, sentences that state no fact, and what
     });
     expect(result.claims.map((claim) => [claim.status, claim.reason, claim.changeIds])).toEqual([
       ["supported", "", []],
+    ]);
+  });
+
+  it.each([
+    "This is not a claim any change supports.",
+    "This is not a statement found in any of the changes.",
+    "Full history is not a claim backed by the changes.",
+    "Full history is not a factual claim that appears in any change.",
+    "The sentence makes no claim the changes support about history.",
+    "It states no fact found in the changes.",
+    "The sentence does not need backed changes to be wrong.",
+    "No change says that paused habits keep their full history.",
+  ])("keeps a real invention flagged when the reason is: %s", async (reason) => {
+    const { live } = session((req) => ({
+      object: {
+        sentences: block<{ id: string }[]>(req.prompt, "sentences").map(({ id }) => ({
+          id,
+          supported: false,
+          changes: [],
+          reason,
+        })),
+      },
+    }));
+    const result = await checkClaimsWithAi({
+      files: { "post.md": "Paused habits keep their full history." },
+      context,
+      session: live,
+      model: "m",
+    });
+    expect(result.claims.map((claim) => [claim.status, claim.reason])).toEqual([
+      ["unsupported", reason],
     ]);
   });
 
