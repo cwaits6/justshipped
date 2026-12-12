@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import { existsSync } from "node:fs";
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -370,6 +370,30 @@ describe("commands that read bundles find the kept ones with no flag", () => {
     });
     expect(result.code).toBe(ExitCode.Ok);
     expect(existsSync(join(String(env.cwd), "releases/roundups/2026-05"))).toBe(true);
+  });
+
+  it("a roundup dry run reads the kept release and leaves no folder behind", async () => {
+    const w = await shipped();
+    const env = await checkout(w, "roundup-dry", true);
+    const result = await run(["roundup", "--month", "2026-05", "--no-ai", "--dry-run", "--json"], {
+      ...env,
+      renderer: null,
+    });
+    expect(result.code).toBe(ExitCode.Ok);
+    expect(JSON.parse(result.stdout)).toMatchObject({
+      dryRun: true,
+      sources: [{ version: "1.2.0" }],
+    });
+    expect(existsSync(join(String(env.cwd), "releases"))).toBe(false);
+
+    // A bundle folder that was already there stays, without the kept version in it.
+    await mkdir(join(String(env.cwd), "releases/notes"), { recursive: true });
+    const again = await run(["roundup", "--month", "2026-05", "--no-ai", "--dry-run"], {
+      ...env,
+      renderer: null,
+    });
+    expect(again.code).toBe(ExitCode.Ok);
+    expect(await readdir(join(String(env.cwd), "releases"))).toEqual(["notes"]);
   });
 
   it("voice learn reads the edits of the kept release", async () => {
