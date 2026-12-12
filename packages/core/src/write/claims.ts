@@ -426,6 +426,12 @@ function itemMatcher(
 }
 
 const WORD_CHAR = /^[\p{L}\p{N}]$/u;
+// Whole characters, so a letter outside the basic plane (two code units) is read as one.
+const charAt = (text: string, at: number) => String.fromCodePoint(text.codePointAt(at) ?? 0x20);
+function charBefore(text: string, at: number): string {
+  const low = text.charCodeAt(at - 1);
+  return low >= 0xdc00 && low <= 0xdfff && at >= 2 ? charAt(text, at - 2) : text.charAt(at - 1);
+}
 
 /** What kind of sentence one is, by fixed patterns: only `claim` states a fact to back. */
 export type SentenceKind =
@@ -452,7 +458,7 @@ export function normalizeSentence(text: string): string {
     .replace(/`|~~/g, "")
     // Each whole run of marks, once: kept only between two letters or digits.
     .replace(/[*_]+/g, (run, at: number, whole: string) =>
-      WORD_CHAR.test(whole.charAt(at - 1)) && WORD_CHAR.test(whole.charAt(at + run.length))
+      WORD_CHAR.test(charBefore(whole, at)) && WORD_CHAR.test(charAt(whole, at + run.length))
         ? run
         : "",
     )

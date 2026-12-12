@@ -634,7 +634,7 @@ describe("normalizeSentence", () => {
     const started = performance.now();
     expect(normalizeSentence(`Pebble ${run}syncs${run} 2${run}3`)).toBe(`pebble syncs 2${run}3`);
     expect(performance.now() - started).toBeLessThan(2000);
-    for (const sum of ["2*3", "2**3", "2_3"]) {
+    for (const sum of ["2*3", "2**3", "2_3", "\u{20000}*\u{20001}"]) {
       expect(normalizeSentence(`Pebble syncs every ${sum} minutes.`)).toBe(
         `pebble syncs every ${sum} minutes`,
       );
