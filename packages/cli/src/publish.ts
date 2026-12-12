@@ -14,6 +14,7 @@ import {
   retryingFetch,
   type TargetOutcome,
 } from "@justshipped/core";
+import type { Config } from "@justshipped/sdk";
 import { type CommandResult, exitCodeOf, type GenerateEnv, messageOf, printable } from "./generate";
 import { TARGETS, thirdPartyLoader } from "./registry";
 import { style } from "./style";
@@ -94,7 +95,6 @@ export async function publishCommand(
     if (ids.length === 0 && config.targets.length === 0) {
       throw new ConfigError(configFile, ["targets: no target is configured, and --to names none"]);
     }
-    const repo = await repoOf(env.getEnv, undefined, env.git ?? createGitRunner(env.cwd));
     outcomes = await publishTargets({
       dir,
       config,
@@ -109,7 +109,7 @@ export async function publishCommand(
         signal: new AbortController().signal,
         logger: { debug() {}, info() {}, warn, error: warn },
       },
-      defaults: githubReleaseDefaultsById(config, repo, env.getEnv("GITHUB_API_URL")),
+      defaults: await targetDefaults(config, env),
       now: env.now,
       loadPlugin: thirdPartyLoader(env.cwd),
     });
@@ -141,6 +141,19 @@ export async function publishCommand(
   }
   if (!values.plan) lines.push(`${check} ${relative(env.cwd, resolve(dir, PUBLISHED_JSON))}`);
   return { code: ExitCode.Ok, stdout: `${lines.join("\n")}\n`, stderr };
+}
+
+/**
+ * What a run outside an event fills in for the targets: the GitHub Release target's `repo`
+ * from `GITHUB_REPOSITORY`, else the `origin` remote. `doctor` checks targets with the same
+ * values, so it fails exactly where a publish would.
+ */
+export async function targetDefaults(
+  config: Config,
+  env: Pick<GenerateEnv, "cwd" | "getEnv" | "git">,
+): Promise<Record<string, Record<string, unknown>>> {
+  const repo = await repoOf(env.getEnv, undefined, env.git ?? createGitRunner(env.cwd));
+  return githubReleaseDefaultsById(config, repo, env.getEnv("GITHUB_API_URL"));
 }
 
 function parse(args: readonly string[]) {

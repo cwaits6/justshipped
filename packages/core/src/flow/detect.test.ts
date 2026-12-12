@@ -215,6 +215,42 @@ describe("pull requests", () => {
   });
 });
 
+describe("a pull request found by a workflow_run job", () => {
+  // What the jq filter of the docs/action.md example does with the pull request list.
+  function wrap(pulls: Record<string, unknown>[], repo: string, prefix: string) {
+    // biome-ignore lint/suspicious/noExplicitAny: a recorded payload, read as the filter reads it
+    const found = (pulls as any[]).find(
+      (pull) => pull.head?.repo?.full_name === repo && pull.head?.ref?.startsWith(prefix),
+    );
+    return found === undefined
+      ? undefined
+      : {
+          action: "synchronize",
+          number: found.number,
+          pull_request: found,
+          repository: found.base.repo,
+        };
+  }
+
+  it("is previewed like the pull_request event it stands for, and a fork's branch is not picked", async () => {
+    const pulls = (await payload("rest.pulls.release-please")) as unknown as Record<
+      string,
+      unknown
+    >[];
+    const body = wrap(pulls, "example/pebble", "release-please--branches--");
+    expect(body?.number).toBe(41);
+    const sha = "a".repeat(40);
+    const detection = await detect(
+      "pull_request",
+      body,
+      {},
+      { git: fakeGit({ [`${sha}:CHANGELOG.md`]: CHANGELOG }) },
+    );
+    expect(detection).toMatchObject({ mode: "preview", version: "1.2.0", prNumber: 41 });
+    expect(wrap(pulls, "example/pebble", "changeset-release/")).toBeUndefined();
+  });
+});
+
 describe("releases, tags and manual runs", () => {
   it("ships when a release is published", async () => {
     const body = await payload("release.published");

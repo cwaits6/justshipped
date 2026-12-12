@@ -103,6 +103,12 @@ export {
   ship,
 } from "./ship";
 export {
+  type CheckTargetsOptions,
+  checkTargets,
+  type TargetAdjustment,
+  type TargetCheck,
+} from "./target-settings";
+export {
   CLIP_SIZES,
   type ClipEntry,
   type ClipShape,

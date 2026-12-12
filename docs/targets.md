@@ -30,7 +30,7 @@ targets:
 
 A person reviews everything before it goes public. A scheduler target (Buffer, Mixpost, Postiz, Publer, Typefully) only ever saves a **draft**, or a post that waits for approval. No setting makes one publish, schedule or queue a post, and a re-run never changes a post a person has already scheduled or published: it is left as it is, with a warning.
 
-A shared contract test discovers every scheduler plugin in the repository and fails if any request one sends could publish or schedule. A new scheduler is under that test without being added to a list.
+A shared contract test discovers every scheduler plugin in the repository and fails if any request one sends could publish or schedule. A new scheduler is under that test without being added to a list. The same test holds each scheduler's channel listing (`justshipped channels`, below) to reading: it fails on any method but GET (Buffer: anything but its two fixed read queries, with at most an organization id), a body, another address, or a path that is not one of the service's lists, and on a scheduler that neither lists its channels nor is named as one that cannot.
 
 The [`app-store`](#app-store) and [`play`](#play) targets are held to the same rule: they only set text on a version or release nobody has submitted or rolled out yet. Their own contract test fails on any request to a submission, review or release endpoint, and on any write but that text. For Play it also fails on any change to a release's status, rollout fraction or version codes, on a new or dropped release, on another track, and on a commit that could send changes for review.
 
@@ -489,7 +489,9 @@ targets:
 
 ## Schedulers
 
-Each makes one draft per social post in the bundle, for the channels its `channels` setting maps. A channel with no mapping is skipped. Where to find each key and id is in [`schedulers.md`](schedulers.md).
+Each makes one draft per social post in the bundle, for the channels its `channels` setting maps. A channel with no mapping is skipped. Where to find each key is in [`schedulers.md`](schedulers.md).
+
+The ids do not have to be looked up by hand. With the key in its environment variable, `justshipped channels <target>` lists the channels or accounts the key can see (name, network, id) and prints the YAML for the entry; `--write` puts the ids into your YAML config file, keeping its comments and any mapping it already has. It only reads, and never prints the key. See ["List the ids with your key"](schedulers.md#list-the-ids-with-your-key).
 
 | Plugin | Required | Key (`api_key_env` default) | `channels` maps a bundle channel to |
 | --- | --- | --- | --- |

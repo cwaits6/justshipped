@@ -2,11 +2,14 @@
 import { describe, expect, expectTypeOf, it } from "vitest";
 import { z } from "zod";
 import {
+  type ChannelListing,
+  type Ctx,
   defineSourcePlugin,
   defineTargetPlugin,
   defineVoicePlugin,
   PartlyPublishedError,
   partlyPublished,
+  type TargetPlugin,
 } from "./plugin";
 
 describe("defineVoicePlugin", () => {
@@ -72,6 +75,41 @@ describe("define*Plugin", () => {
       },
     });
     expect(target.capabilities.drafts).toBe(true);
+    // A target that lists nothing is still a target.
+    expectTypeOf(target.listChannels).toEqualTypeOf<TargetPlugin["listChannels"]>();
+    expect(target.listChannels).toBeUndefined();
+  });
+
+  it("lets a scheduler target list the channels its key can see", async () => {
+    const scheduler = defineTargetPlugin({
+      id: "pebble-scheduler",
+      kind: "target",
+      version: "0.0.0",
+      settings: z.object({ workspace_id: z.string() }),
+      capabilities: { drafts: true, approval: false, media: "none", channels: ["x"] },
+      async plan() {
+        return { summary: "", actions: [] };
+      },
+      async publish() {
+        return { links: [], ids: {} };
+      },
+      // The entry as written: the ids being looked up may be missing, so it is not `settings`.
+      async listChannels(_ctx, settings) {
+        expectTypeOf(settings).toEqualTypeOf<Readonly<Record<string, unknown>>>();
+        return {
+          groups: [
+            {
+              label: "Pebble",
+              settings: { workspace_id: "ws1" },
+              channels: [{ id: "acc-x", name: "Pebble", network: "twitter", channel: "x" }],
+            },
+          ],
+        };
+      },
+    });
+    const listing = await scheduler.listChannels({} as Ctx, {});
+    expectTypeOf(listing).toEqualTypeOf<ChannelListing>();
+    expect(listing.groups[0]?.channels[0]?.id).toBe("acc-x");
   });
 });
 

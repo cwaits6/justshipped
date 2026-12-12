@@ -236,6 +236,15 @@ export interface TargetPlugin<S extends z.ZodType = z.ZodType> extends PluginBas
    */
   metricsLimit?: number;
   /**
+   * Optional, for a scheduler target: the channels or accounts its key can see, for set-up.
+   * `settings` is the config entry as written, possibly incomplete (the ids are what is being
+   * looked up), so the plugin reads what it needs from it and checks it itself. Read-only: GET
+   * requests only (a GraphQL API's read query is the one exception), never a write. With no key
+   * it throws naming the env var; an error names the status and the env var, never a key, header
+   * or response body. In-process only: the exec protocol does not carry it.
+   */
+  listChannels?(ctx: Ctx, settings: Readonly<Record<string, unknown>>): Promise<ChannelListing>;
+  /**
    * Optional, for an email target: save one draft email per note to the person who asked for a
    * change (`outputs.requesters`), addressed to the email their source gave. Drafts only: never
    * send, schedule or test-send. The host calls it only on first-party targets whose
@@ -248,6 +257,33 @@ export interface TargetPlugin<S extends z.ZodType = z.ZodType> extends PluginBas
     request: RequesterDraftsRequest,
     settings: z.infer<S>,
   ): Promise<TargetResult>;
+}
+
+/** One channel or account a scheduler key can see. Every string comes from the service: untrusted. */
+export interface ListedChannel {
+  /** The value the target's `channels` setting takes for it. */
+  id: string;
+  name: string;
+  /** The network as the service names it. */
+  network: string;
+  /** The bundle channel it would map (`x`, `linkedin`, ...), when the plugin knows one. */
+  channel?: string | undefined;
+  /** Why it cannot be used as it is (disabled, needs reconnecting), in the plugin's own fixed words. */
+  note?: string | undefined;
+}
+
+/** The channels under one workspace, organization or social set, or all of them when the service has no such level. */
+export interface ChannelGroup {
+  /** The workspace, organization or social set's name, when the service has such a level. Untrusted. */
+  label?: string | undefined;
+  /** Settings the target needs to use this group, such as `{ workspace_id: "..." }`. */
+  settings: Record<string, string>;
+  channels: ListedChannel[];
+}
+
+/** What `TargetPlugin.listChannels` answers. */
+export interface ChannelListing {
+  groups: ChannelGroup[];
 }
 
 /** One draft email to a person who asked for a change. */
