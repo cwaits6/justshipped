@@ -10,30 +10,37 @@ import { type EditedFile, getEditedFiles } from "../api.js";
  * (a save, a reset or a rewrite). Undefined when the file is not behind, or cannot be read.
  */
 export function useEditedFile(version: string, path: string, enabled: boolean, refresh: unknown) {
-  const [gap, setGap] = useState<EditedFile>();
+  // Kept with the file it was read for, so another file's list is never shown while this
+  // file's is being read.
+  const [loaded, setLoaded] = useState<{
+    version: string;
+    path: string;
+    gap: EditedFile | undefined;
+  }>();
   // biome-ignore lint/correctness/useExhaustiveDependencies: `refresh` is a refresh signal only.
   useEffect(() => {
     if (!enabled) {
-      setGap(undefined);
+      setLoaded(undefined);
       return;
     }
     let current = true;
     Promise.resolve()
       .then(() => getEditedFiles(version))
-      .then((loaded: { files: EditedFile[] } | undefined) => {
+      .then((result: { files: EditedFile[] } | undefined) => {
         if (!current) return;
         const key = path.toLowerCase();
-        setGap(loaded?.files.find((entry) => entry.file.toLowerCase() === key));
+        const gap = result?.files.find((entry) => entry.file.toLowerCase() === key);
+        setLoaded({ version, path, gap });
       })
       .catch(() => {
         // The list is a help: without it the screen shows none, never an old one.
-        if (current) setGap(undefined);
+        if (current) setLoaded(undefined);
       });
     return () => {
       current = false;
     };
   }, [version, path, enabled, refresh]);
-  return gap;
+  return enabled && loaded?.version === version && loaded.path === path ? loaded.gap : undefined;
 }
 
 export function MissingItems({ gap }: { gap: EditedFile | undefined }) {

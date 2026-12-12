@@ -350,6 +350,19 @@ describe("appendMissing", () => {
     }
   });
 
+  it("does not add an item inside an HTML comment, where no reader would see it", () => {
+    const hidden = "<!--\n## New\n\n- Example\n-->\n\n## Fixed\n\n- A fix\n";
+    expect(appendMissing(hidden, [item("2")])).toBe(
+      "<!--\n## New\n\n- Example\n-->\n\n## New\n\n- Export habits to CSV\n\n## Fixed\n\n- A fix\n",
+    );
+    // A comment that closes on its own line hides only that line.
+    expect(appendMissing("## New\n\n<!-- soon -->\n- Dark mode\n", [item("2")])).toBe(
+      "## New\n\n<!-- soon -->\n- Dark mode\n- Export habits to CSV\n",
+    );
+    // A section that holds only a comment has no list to add to.
+    expect(appendMissing("## New\n\n<!--\n- Example\n-->\n", [item("2")])).toBeUndefined();
+  });
+
   it("does not take a line inside a code fence for an item", () => {
     const fenced = "## New\n\n- Dark mode\n\n```\n- Example\n```\n";
     expect(appendMissing(fenced, [item("2")])).toBe(

@@ -321,10 +321,14 @@ function bare(line: string): string {
   return line.replace(/\r?\n$/, "");
 }
 
-/** Which lines are Markdown the tool reads: not front matter, not inside a code fence. */
+/**
+ * Which lines are Markdown the tool reads: not front matter, not inside a code fence, not in
+ * an HTML comment that starts a line (a reader never sees what is in one).
+ */
 function proseLines(lines: readonly string[]): boolean[] {
   const prose: boolean[] = [];
   let fence: { char: string; length: number } | undefined;
+  let comment = false;
   let frontMatter = bare(lines[0] ?? "").trim() === "---";
   for (const [i, raw] of lines.entries()) {
     const line = bare(raw);
@@ -349,6 +353,12 @@ function proseLines(lines: readonly string[]): boolean[] {
     if (mark?.[1] !== undefined) {
       fence = { char: mark[1].charAt(0), length: mark[1].length };
       prose.push(false);
+      continue;
+    }
+    const rest: string | undefined = comment ? line : /^ {0,3}<!--(.*)$/.exec(line)?.[1];
+    if (rest !== undefined) {
+      prose.push(false);
+      comment = !rest.includes("-->");
       continue;
     }
     prose.push(true);
@@ -405,7 +415,7 @@ function listEnd(
   for (let i = section.heading + 1; i < section.end; i++) {
     const line = bare(lines[i] ?? "");
     if (!prose[i]) {
-      // A code fence holds no items. Indented under an item, the whole fence is part of it.
+      // A code fence or a comment holds no items. Indented under an item, it is part of it.
       const inItem = last !== -1 && /^(?: {2,}|\t)\S/.test(line) && onlyListBetween(lines, last, i);
       while (i + 1 < section.end && !prose[i + 1]) i++;
       if (inItem) last = i;

@@ -730,3 +730,35 @@ test("shows no such list for a file that is not behind, and reads it again after
   );
   expect(await screen.findByRole("region", { name: "Behind the release" })).toBeTruthy();
 });
+
+test("does not show one file's list while another file's is being read", async () => {
+  vi.mocked(api.getEditedFiles).mockResolvedValue({
+    files: [
+      {
+        file: "en/social/x.md",
+        missing: [{ id: "item:1", title: "Rest days" }],
+        gone: [],
+        withheld: 0,
+      },
+    ],
+  });
+  const view = renderRefine("social-x");
+  expect(await screen.findByRole("region", { name: "Behind the release" })).toBeTruthy();
+
+  // The changelog's list is asked for and has not come back yet.
+  vi.mocked(api.getEditedFiles).mockReturnValue(new Promise(() => {}));
+  view.rerender(
+    <RefineScreen
+      version="1.4.0"
+      pieceId="changelog"
+      release={detail().release}
+      files={detail().files}
+      edited={new Set()}
+      stale={false}
+      info={{ name: "Pebble" }}
+      onChanged={onChanged}
+      announce={announce}
+    />,
+  );
+  expect(screen.queryByRole("region", { name: "Behind the release" })).toBeNull();
+});
