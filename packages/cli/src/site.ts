@@ -17,6 +17,9 @@ const OPTIONS = {
   out: { type: "string" },
   url: { type: "string" },
   "base-path": { type: "string" },
+  "from-releases": { type: "boolean" },
+  "no-from-releases": { type: "boolean" },
+  "allow-empty": { type: "boolean" },
   config: { type: "string" },
   json: { type: "boolean" },
   help: { type: "boolean", short: "h" },
@@ -31,6 +34,10 @@ colors, fonts and logo are used. Links are relative, the pages need no
 JavaScript, and nothing loads from another host. Host the folder anywhere
 static, such as GitHub Pages.
 
+Bundles kept on a branch (outputs.keep.mode: branch) are read too, once that
+branch is fetched. With no release to show, nothing is written and the command
+fails, so an empty site is never deployed over a real one by accident.
+
 Options:
   --out <dir>           The folder to write (default: site). It must be new,
                         empty, or one this command wrote before
@@ -38,6 +45,11 @@ Options:
                         (default: outputs.site.url)
   --base-path <path>    The path it is served under, such as /changelog/
                         (default: outputs.site.base_path, else the path of the URL)
+  --from-releases       Also read the bundle zips on the forge's Releases, for
+                        a repository that keeps no bundle
+                        (default: outputs.site.from_releases)
+  --no-from-releases    Do not read the Releases, whatever the config says
+  --allow-empty         Build a site with no release in it, for a first deploy
   --config <path>       Config file (default: justshipped.config.yaml if present)
   --json                Print one JSON object on stdout
   -h, --help            Show this help
@@ -62,6 +74,9 @@ export async function siteCommand(
     return fail(ExitCode.Unexpected, `${messageOf(error)}\nRun "justshipped site --help".`);
   }
   if (values.help) return { code: ExitCode.Ok, stdout: HELP, stderr: "" };
+  if (values["from-releases"] && values["no-from-releases"]) {
+    return fail(ExitCode.Unexpected, "--from-releases and --no-from-releases cannot both be given");
+  }
 
   let stderr = "";
   const warn = (message: string) => {
@@ -76,6 +91,11 @@ export async function siteCommand(
       url: values.url,
       basePath: values["base-path"],
       widget: WIDGET_SCRIPT,
+      fromReleases: values["from-releases"] ? true : values["no-from-releases"] ? false : undefined,
+      allowEmpty: values["allow-empty"] === true,
+      fetch: env.fetch,
+      env: env.getEnv,
+      git: env.git,
       warn,
     });
   } catch (error) {
@@ -92,6 +112,7 @@ export async function siteCommand(
         releases: result.releases,
         files: result.files,
         removed: result.removed,
+        sources: result.sources,
       })}\n`
     : report(result, shown, env);
   return { code: ExitCode.Ok, stdout, stderr };
@@ -115,6 +136,14 @@ function report(result: SiteResult, shown: (file: string) => string, env: Genera
   const count = result.releases.length;
   const lines = [
     `${prompt} Changelog site: ${count} release${count === 1 ? "" : "s"}, ${result.languages.join(", ")}`,
+    ...(result.sources.kept.length === 0
+      ? []
+      : [`${result.sources.kept.length} read from the branch where bundles are kept`]),
+    ...(result.sources.releases === undefined
+      ? []
+      : [
+          `${result.sources.releases.bundles} bundle zip${result.sources.releases.bundles === 1 ? "" : "s"} read from ${result.sources.releases.looked} Release${result.sources.releases.looked === 1 ? "" : "s"}`,
+        ]),
     "",
     `${check} ${shown("index.html")}`,
     `${check} ${shown("changelog.md")} and ${shown("llms.txt")}, for support bots and coding agents`,

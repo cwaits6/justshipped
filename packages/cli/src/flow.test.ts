@@ -752,3 +752,288 @@ describe("preview when the model fails", () => {
     expect(result.stdout + result.stderr).not.toContain(KEY);
   });
 });
+
+describe("ship keeps the bundle where outputs.keep.mode says", () => {
+  const KEEP = "justshipped/bundles";
+  const ship = (w: World, env: RunEnv = w.env) =>
+    rm(join(w.work, "releases"), { recursive: true, force: true }).then(() =>
+      run(["ship", "--event", w.shipEvent, "--event-name", "release", "--no-ai"], env),
+    );
+  const heads = async (w: World) =>
+    (await w.remote(["for-each-ref", "--format=%(refname:short)", "refs/heads"]))
+      .trim()
+      .split("\n")
+      .sort();
+  const keptFiles = async (w: World, branch = KEEP) =>
+    (await w.remote(["ls-tree", "-r", "--name-only", `refs/heads/${branch}`])).trim().split("\n");
+  const configFile = (w: World) => join(w.work, "justshipped.config.yaml");
+  const withKeep = (keep: string) => CONFIG.replace("outputs:\n", `outputs:\n  keep: ${keep}\n`);
+
+  it("keeps nothing by default, and with mode: none", async () => {
+    const w = await world();
+    await writeFile(configFile(w), withKeep("{ mode: none }"));
+    expect((await preview(w)).code).toBe(0);
+    const shipped = await ship(w);
+    expect(shipped.code).toBe(0);
+    expect(shipped.stdout).not.toContain("Kept");
+    expect(await heads(w)).toEqual(["main", TOOL_BRANCH].sort());
+  });
+
+  it("with mode: branch, commits the bundle to a branch of its own before the bundle branch goes", async () => {
+    const w = await world();
+    await writeFile(configFile(w), withKeep("{ mode: branch }"));
+    expect((await preview(w)).code).toBe(0);
+    await editOnBranch(w, "person");
+    const mainBefore = (await w.remote(["rev-parse", "refs/heads/main"])).trim();
+
+    const shipped = await ship(w);
+
+    expect(shipped.stderr).toBe("");
+    expect(shipped.code).toBe(0);
+    expect(shipped.stdout).toContain(`Kept the bundle on ${KEEP}: releases/1.2.0/`);
+    expect(shipped.stdout).toContain(`Deleted ${BRANCH}`);
+    expect(await heads(w)).toEqual([KEEP, "main", TOOL_BRANCH].sort());
+    const files = await keptFiles(w);
+    expect(files).toContain("releases/1.2.0/changelog.md");
+    expect(files).toContain("releases/1.2.0/release.json");
+    expect(files).toContain("releases/1.2.0/published.json");
+    // What a person edited on the bundle branch is what is kept.
+    expect(await w.remote(["show", `refs/heads/${KEEP}:releases/1.2.0/changelog.md`])).toContain(
+      EDIT,
+    );
+    // A branch of its own: no commit in common with the code, and the code's branch untouched.
+    expect((await w.remote(["rev-list", "--count", `refs/heads/${KEEP}`])).trim()).toBe("1");
+    expect((await w.remote(["rev-parse", "refs/heads/main"])).trim()).toBe(mainBefore);
+  });
+
+  it("uses the branch outputs.keep.branch names, and reports it with --json", async () => {
+    const w = await world();
+    await writeFile(configFile(w), withKeep("{ mode: branch, branch: notes/kept }"));
+    await w.git(["switch", "--quiet", "main"]);
+    await w.git(["merge", "--quiet", "--ff-only", TOOL_BRANCH]);
+    await w.git(["tag", "v1.2.0"]);
+    const shipped = await w.cli([
+      "ship",
+      "--event",
+      w.shipEvent,
+      "--event-name",
+      "release",
+      "--no-ai",
+      "--json",
+    ]);
+    expect(shipped.code).toBe(0);
+    expect(JSON.parse(shipped.stdout).kept).toEqual({
+      mode: "branch",
+      branch: "notes/kept",
+      path: "releases/1.2.0",
+    });
+    expect(await keptFiles(w, "notes/kept")).toContain("releases/1.2.0/release.json");
+  });
+
+  it("ships a version again by hand without making its scheduler drafts again", async () => {
+    const w = await world();
+    const drafts = "/v2/social-sets/set1/drafts";
+    const sent: string[] = [];
+    const fetch = (async (input: string | URL | Request, init?: RequestInit) => {
+      const url = new URL(input instanceof Request ? input.url : String(input));
+      if (url.origin !== "https://api.typefully.com") return w.github.fetch(input, init);
+      const method = init?.method ?? "GET";
+      sent.push(`${method} ${url.pathname}`);
+      const id = url.pathname === drafts ? `d${sent.length}` : url.pathname.split("/").pop();
+      return Response.json({ id, status: "draft", private_url: `https://typefully.com/?d=${id}` });
+    }) as typeof globalThis.fetch;
+    const getEnv = (name: string) =>
+      name === "TYPEFULLY_API_KEY" ? "pebble-test-key-value" : w.env.getEnv?.(name);
+    const typefully =
+      "  - plugin: typefully\n    social_set_id: set1\n    channels: { bluesky: bluesky }\n";
+    // Text only: the in-memory Typefully account takes no media.
+    const config = `${withKeep("{ mode: branch }").replace(
+      "  social:",
+      "  images: { enabled: false }\n  social:",
+    )}${typefully}`;
+    await writeFile(configFile(w), config);
+    await w.git(["switch", "--quiet", "main"]);
+    await w.git(["merge", "--quiet", "--ff-only", TOOL_BRANCH]);
+    await w.git(["tag", "v1.2.0"]);
+    const dispatch = join(w.root, "workflow_dispatch.json");
+    await writeFile(dispatch, JSON.stringify({ inputs: { version: "1.2.0" } }));
+    // Each run starts from a checkout with no bundle folder in it, as a workflow run does.
+    const byHand = () =>
+      rm(join(w.work, "releases"), { recursive: true, force: true }).then(() =>
+        run(["ship", "--event", dispatch, "--event-name", "workflow_dispatch", "--no-ai"], {
+          ...w.env,
+          fetch,
+          getEnv,
+        }),
+      );
+
+    const first = await byHand();
+    expect(first.stderr).toBe("");
+    expect(first.code).toBe(0);
+    expect(sent).toEqual([`POST ${drafts}`]);
+    const kept = JSON.parse(
+      await w.remote(["show", `refs/heads/${KEEP}:releases/1.2.0/published.json`]),
+    );
+    expect(kept.targets.typefully.ids).toEqual({ bluesky: "d1" });
+
+    sent.length = 0;
+    const second = await byHand();
+    expect(second.stderr).toBe("");
+    expect(second.code).toBe(0);
+    expect(sent.filter((request) => request.startsWith("POST"))).toEqual([]);
+    expect(sent).toContain(`PATCH ${drafts}/d1`);
+  });
+
+  it("fails the ship, and keeps the bundle branch, when the bundle cannot be kept", async () => {
+    const w = await world();
+    await writeFile(configFile(w), withKeep("{ mode: branch }"));
+    // Somebody's branch already has the name: it is never written to.
+    await w.git(["push", "--quiet", "origin", `main:refs/heads/${KEEP}`]);
+    const someones = (await w.remote(["rev-parse", `refs/heads/${KEEP}`])).trim();
+    expect((await preview(w)).code).toBe(0);
+
+    const failed = await ship(w);
+
+    expect(failed.code).toBe(6);
+    expect(failed.stderr).toContain(`The bundle could not be kept on ${KEEP}`);
+    expect(failed.stderr).toContain("was not made by this tool");
+    expect((await w.remote(["rev-parse", `refs/heads/${KEEP}`])).trim()).toBe(someones);
+    // The Release was written, so the bundle branch stays and says what shipped.
+    expect(w.github.release.body).toContain("<!-- justshipped:start -->");
+    const published = JSON.parse(await branchFile(w, "published.json"));
+    expect(Object.keys(published.targets)).toEqual(["github-release"]);
+
+    // Fixed, the next run finishes the same ship.
+    await writeFile(configFile(w), withKeep("{ mode: branch, branch: notes/kept }"));
+    const shipped = await ship(w);
+    expect(shipped.code).toBe(0);
+    expect(shipped.stdout).toContain(`Deleted ${BRANCH}`);
+    expect(await keptFiles(w, "notes/kept")).toContain("releases/1.2.0/published.json");
+  });
+
+  it("with mode: pr, opens a draft pull request and pushes nothing itself", async () => {
+    const w = await world();
+    await writeFile(configFile(w), withKeep("{ mode: pr }"));
+    const data = JSON.parse(
+      await readFile(
+        fileURLToPath(
+          new URL(
+            "../../../plugins/target-pull-request/src/__fixtures__/github.json",
+            import.meta.url,
+          ),
+        ),
+        "utf8",
+      ),
+    );
+    const api = `https://api.github.com/repos/${REPO}`;
+    const sent: { call: string; body: Record<string, unknown> }[] = [];
+    const fetch = (async (input: string | URL | Request, init?: RequestInit) => {
+      const url = String(input);
+      const method = init?.method ?? "GET";
+      const rest = url.startsWith(api) ? url.slice(api.length) : undefined;
+      const reply = (body: unknown, status = 200) => {
+        sent.push({
+          call: `${method} ${rest}`,
+          body: typeof init?.body === "string" ? JSON.parse(init.body) : {},
+        });
+        return Response.json(body, { status });
+      };
+      if (rest === "" && method === "GET") return reply(data.repo);
+      if (rest === "/git/ref/heads/justshipped-bundles/1.2.0") return reply({}, 404);
+      if (rest === "/git/ref/heads/main") return reply(data.baseRef);
+      if (rest?.startsWith("/git/commits/") && method === "GET") return reply(data.baseCommit);
+      if (rest === "/git/blobs") return reply(data.blob, 201);
+      if (rest === "/git/trees") return reply(data.tree, 201);
+      if (rest === "/git/commits") return reply(data.commit, 201);
+      if (rest === "/git/refs") return reply(data.headRef, 201);
+      if (rest?.startsWith("/pulls?")) return reply([]);
+      if (rest === "/pulls") return reply(data.pull, 201);
+      return w.github.fetch(input, init);
+    }) as typeof globalThis.fetch;
+    expect((await preview(w)).code).toBe(0);
+    const before = await heads(w);
+
+    const shipped = await ship(w, { ...w.env, fetch });
+
+    expect(shipped.stderr).toBe("");
+    expect(shipped.code).toBe(0);
+    expect(shipped.stdout).toContain(
+      `Kept the bundle in a draft pull request: ${data.pull.html_url}`,
+    );
+    const opened = sent.find((request) => request.call === "POST /pulls")?.body;
+    expect(opened).toMatchObject({ draft: true, head: "justshipped-bundles/1.2.0", base: "main" });
+    const tree = sent.find((request) => request.call === "POST /git/trees")?.body.tree as {
+      path: string;
+    }[];
+    expect(tree.map((entry) => entry.path)).toContain("releases/1.2.0/changelog.md");
+    expect(tree.every((entry) => entry.path.startsWith("releases/1.2.0/"))).toBe(true);
+    // What a target is handed never holds what was published.
+    expect(tree.map((entry) => entry.path)).not.toContain("releases/1.2.0/published.json");
+    // The pull request's branch is made through the API: git pushed only the deletion.
+    expect(await heads(w)).toEqual(before.filter((name) => name !== BRANCH));
+  });
+
+  it("with mode: pr, does not say the bundle was kept when the pull request's branch is left alone", async () => {
+    const w = await world();
+    await writeFile(configFile(w), withKeep("{ mode: pr }"));
+    const api = `https://api.github.com/repos/${REPO}`;
+    const posted: string[] = [];
+    // A ship of this version already made the branch, and this checkout has no record of it.
+    const fetch = (async (input: string | URL | Request, init?: RequestInit) => {
+      const url = String(input);
+      const rest = url.startsWith(api) ? url.slice(api.length) : undefined;
+      if (rest === "" && (init?.method ?? "GET") === "GET") {
+        return Response.json({ default_branch: "main" });
+      }
+      if (rest === "/git/ref/heads/justshipped-bundles/1.2.0") {
+        return Response.json({ object: { type: "commit", sha: "3".repeat(40) } });
+      }
+      if (rest?.startsWith("/git/") || rest?.startsWith("/pulls")) {
+        posted.push(`${init?.method ?? "GET"} ${rest}`);
+        return Response.json({}, { status: 500 });
+      }
+      return w.github.fetch(input, init);
+    }) as typeof globalThis.fetch;
+    expect((await preview(w)).code).toBe(0);
+
+    const shipped = await ship(w, { ...w.env, fetch });
+
+    expect(shipped.code).toBe(0);
+    expect(shipped.stderr).toContain("justshipped-bundles/1.2.0 already exists");
+    expect(posted).toEqual([]);
+    expect(shipped.stdout).not.toContain("Kept the bundle");
+    expect(shipped.stdout).toContain("No pull request was opened or updated to keep the bundle");
+  });
+
+  it("stops before any target runs when the config cannot keep", async () => {
+    const w = await world();
+    await writeFile(
+      configFile(w),
+      `${withKeep("{ mode: pr }")}  - plugin: pull-request\n    id: keep\n    host: github\n    repo: example/pebble-site\n`,
+    );
+    expect((await preview(w)).code).toBe(0);
+    const before = w.github.release.body;
+
+    const shipped = await ship(w);
+
+    expect(shipped.code).toBe(2);
+    expect(shipped.stderr).toContain("targets[1].id");
+    expect(w.github.release.body).toBe(before);
+    expect(before).not.toContain("<!-- justshipped:start -->");
+  });
+
+  it("refuses to keep bundles on the bundle branch of the release", async () => {
+    const w = await world();
+    await writeFile(configFile(w), withKeep(`{ mode: branch, branch: ${BRANCH} }`));
+    const shipped = await ship(w);
+    expect(shipped.code).toBe(2);
+    expect(shipped.stderr).toContain("outputs.keep.branch");
+    await writeFile(
+      configFile(w),
+      withKeep("{ mode: pr, pr: { branch: 'justshipped/{version}' } }"),
+    );
+    const again = await ship(w);
+    expect(again.code).toBe(2);
+    expect(again.stderr).toContain("outputs.keep.pr.branch");
+  });
+});

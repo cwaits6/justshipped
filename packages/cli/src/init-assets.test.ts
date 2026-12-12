@@ -7,7 +7,10 @@ import { approvalsReach, shipWorkflows } from "./ci-start";
 import { workflowSources } from "./init-assets.generated";
 
 type Json = Record<string, unknown>;
-const names = Object.keys(workflowSources) as (keyof typeof workflowSources)[];
+// The changelog-site workflow builds the site and never ships, so it is not checked as one.
+const names = (Object.keys(workflowSources) as (keyof typeof workflowSources)[]).filter(
+  (name) => name !== "changelog-site",
+);
 
 describe("embedded init assets", () => {
   it("matches the example workflows and the default template it is generated from", () => {
