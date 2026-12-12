@@ -118,6 +118,21 @@ async function applySteps(dir: string, baseEnv: NodeJS.ProcessEnv, steps: readon
         "--quiet",
         ...messageArgs(step.commit, step.body),
       ]);
+    } else if ("revert" in step) {
+      clock += HOUR;
+      const log = await git(dir, baseEnv, ["log", "--format=%H %s"]);
+      const sha = log
+        .split("\n")
+        .find((line) => line.slice(line.indexOf(" ") + 1) === step.revert)
+        ?.split(" ")[0];
+      if (sha === undefined) throw new Error(`No commit to revert: ${step.revert}`);
+      await git(dir, baseEnv, ["revert", "--no-commit", sha]);
+      // Worded here, not by git: newer versions title the revert of a revert differently.
+      await git(dir, signed(DEFAULT_AUTHOR), [
+        "commit",
+        "--quiet",
+        ...messageArgs(`Revert "${step.revert}"`, `This reverts commit ${sha}.`),
+      ]);
     } else if ("merge" in step) {
       clock += HOUR;
       await git(dir, signed(DEFAULT_AUTHOR), [

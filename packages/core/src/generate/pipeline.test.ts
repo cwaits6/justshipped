@@ -1,7 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { Config, type Ctx, defineRendererPlugin, defineSourcePlugin } from "@justshipped/sdk";
+import {
+  type CollectedChange,
+  Config,
+  type Ctx,
+  defineRendererPlugin,
+  defineSourcePlugin,
+} from "@justshipped/sdk";
 import { afterAll, beforeAll, describe, expect, it, onTestFinished } from "vitest";
 import { z } from "zod";
 import { ConfigError } from "../config";
@@ -1126,5 +1132,150 @@ describe("generate with a learned file", () => {
     ]);
     expect(on.bundle.items).toEqual(off.bundle.items);
     expect(on.bundle.changes).toEqual(off.bundle.changes);
+  });
+});
+
+describe("generate with a change reverted in the same release", () => {
+  const NOW = new Date("2026-05-04T12:00:00.000Z");
+  const CONFETTI = "1111111111111111111111111111111111111111";
+  let repo: FixtureRepo;
+  const commit = (id: string, title: string, rest: object = {}) => ({
+    id,
+    source: "git",
+    title,
+    labels: [],
+    paths: [],
+    breaking: false,
+    linked: [],
+    hints: { prNumbers: [], ticketRefs: [] },
+    ...rest,
+  });
+  const gitSource = defineSourcePlugin({
+    id: "git",
+    kind: "source",
+    version: "0.0.0",
+    settings: z.object({ paths: z.array(z.string()).default([]) }),
+    async collect() {
+      return [
+        commit("commit:2222222222222222222222222222222222222222", 'Revert "feat: confetti"', {
+          body: `This reverts commit ${CONFETTI}.`,
+        }),
+        commit(`commit:${CONFETTI}`, "feat: confetti", { type: "feat" }),
+        commit("commit:c3", "wip"),
+        commit("commit:d4", "feat: add streak levels (#12)", { type: "feat" }),
+      ];
+    },
+  });
+
+  beforeAll(async () => {
+    repo = await buildFixtureRepo("squash-merge");
+  });
+  afterAll(async () => {
+    await repo.cleanup();
+  });
+
+  function run(model: ReturnType<typeof fakeModel>) {
+    return generate({
+      cwd: repo.dir,
+      version: "1.2.0",
+      sources: [gitSource],
+      models: {
+        plugins: [{ ...model, id: "ai-sdk" }],
+        defaults: { anthropic: { classify: "c", write: "w" } },
+      },
+      noAi: false,
+      now: () => NOW,
+      generatorVersion: "0.0.0",
+      dryRun: true,
+      fresh: true,
+      fetch: () => Promise.reject(new Error("no network in tests")),
+      env: (name) => (name === "ANTHROPIC_API_KEY" ? "placeholder" : undefined),
+      warn() {},
+    });
+  }
+
+  it("never asks the model about the pair, and still asks about every other change", async () => {
+    const model = fakeModel((req) => {
+      if (!req.system.startsWith("You classify")) throw new Error("not asked");
+      return {
+        object: {
+          classifications: [
+            {
+              id: "commit:c3",
+              audience: "internal",
+              kind: "other",
+              importance: 1,
+              reason: "Work in progress.",
+            },
+            {
+              id: "commit:d4",
+              audience: "public",
+              kind: "new",
+              importance: 3,
+              reason: "A new feature.",
+            },
+          ],
+        },
+      };
+    });
+    const { bundle } = await run(model);
+    const classify = model.calls.filter((call) => call.system.startsWith("You classify"));
+    expect(classify).toHaveLength(1);
+    expect(classify[0]?.prompt).toContain("commit:c3");
+    expect(classify[0]?.prompt).toContain("feat: add streak levels (#12)");
+    for (const call of model.calls) expect(call.prompt).not.toContain("confetti");
+
+    const rule = (id: string) => bundle.changes.find((c) => c.id === id)?.classification;
+    expect(rule(`commit:${CONFETTI}`)).toMatchObject({ rule: "reverted", excluded: true });
+    expect(rule("commit:2222222222222222222222222222222222222222")).toMatchObject({
+      rule: "reverted",
+      excluded: true,
+    });
+    expect(rule("commit:c3")).toMatchObject({ decidedBy: "ai", audience: "internal" });
+    expect(bundle.items.map((item) => item.title)).toEqual(["Add streak levels"]);
+  });
+
+  it("falls back to the rules-only decisions when the model fails", async () => {
+    const model = fakeModel(() => {
+      throw new Error("model unavailable");
+    });
+    const { bundle } = await run(model);
+    const wip = bundle.changes.find((c) => c.id === "commit:c3");
+    expect(wip).toMatchObject({ folded: true, classification: { rule: "no_ai", importance: 1 } });
+    expect(bundle.items.map((item) => item.title)).toEqual(["Add streak levels"]);
+    expect(bundle.genericLine).not.toBeNull();
+  });
+
+  it("tells which pull request came first from the commits they cover", async () => {
+    const SQUASHED = "3333333333333333333333333333333333333333";
+    const collects = (changes: CollectedChange[]) =>
+      defineSourcePlugin({ ...gitSource, collect: async () => changes });
+    const pr = commit("pr:github:12", "Add streak levels", { linked: [`commit:${SQUASHED}`] });
+    const squashed = commit(`commit:${SQUASHED}`, "Add streak levels (#12)");
+    const titles = async (changes: CollectedChange[]) => {
+      const { bundle } = await generate({
+        cwd: repo.dir,
+        version: "1.2.0",
+        sources: [collects(changes)],
+        models: { plugins: [], defaults: {} },
+        noAi: true,
+        now: () => NOW,
+        generatorVersion: "0.0.0",
+        dryRun: true,
+        fresh: true,
+        fetch: () => Promise.reject(new Error("no network in tests")),
+        env: () => undefined,
+        warn() {},
+      });
+      return bundle.items.map((item) => item.title);
+    };
+    // No trailer: only the subject and the order of the commits pair the two.
+    const revert = commit("commit:e5", 'Revert "Add streak levels"');
+    expect(await titles([revert, squashed, pr])).toEqual([]);
+    // Reverted first (a change from an earlier release), then landed again: both are listed.
+    expect(await titles([squashed, revert, pr])).toEqual([
+      "Removed: Add streak levels",
+      "Add streak levels",
+    ]);
   });
 });

@@ -1,0 +1,315 @@
+{
+  "schemaVersion": 1,
+  "app": "Pebble",
+  "version": "1.2.0",
+  "prerelease": false,
+  "languages": [
+    "en"
+  ],
+  "range": {
+    "from": "v1.1.0",
+    "to": "v1.2.0"
+  },
+  "generatedAt": "2026-05-04T12:00:00.000Z",
+  "generator": {
+    "name": "justshipped",
+    "version": "<version>"
+  },
+  "model": null,
+  "changes": [
+    {
+      "id": "commit:078d064cbdf798c1904b184ecbcbfbce63b6e72b",
+      "source": "git",
+      "title": "fix: reminders fire at the right time",
+      "labels": [],
+      "paths": [
+        "src/reminders.ts"
+      ],
+      "author": "Pebble Maintainer",
+      "type": "fix",
+      "breaking": false,
+      "linked": [],
+      "hints": {
+        "prNumbers": [],
+        "ticketRefs": []
+      },
+      "classification": {
+        "audience": "public",
+        "kind": "fixed",
+        "importance": 2,
+        "decidedBy": "rule",
+        "rule": "no_ai",
+        "reason": "Rules only: no AI classification.",
+        "security": false,
+        "embargoed": false,
+        "excluded": false
+      },
+      "itemId": "item:commit:078d064cbdf798c1904b184ecbcbfbce63b6e72b",
+      "folded": false
+    },
+    {
+      "id": "commit:ae78a6e2535ffac3ee6c374fb86fe4c1a69ca61e",
+      "source": "git",
+      "title": "Revert \"Revert \"feat: add a monthly report\"\"",
+      "body": "This reverts commit 5bed894906cf699f62cf6fdadda6e18acc8cd7f2.",
+      "labels": [],
+      "paths": [
+        "src/report.ts"
+      ],
+      "author": "Pebble Maintainer",
+      "breaking": false,
+      "linked": [],
+      "hints": {
+        "prNumbers": [],
+        "ticketRefs": []
+      },
+      "classification": {
+        "audience": "public",
+        "kind": "other",
+        "importance": 2,
+        "decidedBy": "rule",
+        "rule": "no_ai",
+        "reason": "Rules only: no AI classification.",
+        "security": false,
+        "embargoed": false,
+        "excluded": false
+      },
+      "itemId": "item:commit:ae78a6e2535ffac3ee6c374fb86fe4c1a69ca61e",
+      "folded": false
+    },
+    {
+      "id": "commit:3f0170da7caf36310e5f8fb4abbd4f18a1b5fb47",
+      "source": "git",
+      "title": "Revert \"feat: add habit points\"",
+      "body": "This reverts commit 362e1df93b9b8ca95c171492f909e662ceab2ea7.",
+      "labels": [],
+      "paths": [
+        "src/points.ts"
+      ],
+      "author": "Pebble Maintainer",
+      "breaking": false,
+      "linked": [],
+      "hints": {
+        "prNumbers": [],
+        "ticketRefs": []
+      },
+      "classification": {
+        "audience": "public",
+        "kind": "other",
+        "importance": 2,
+        "decidedBy": "rule",
+        "rule": "no_ai",
+        "reason": "Rules only: no AI classification.",
+        "security": false,
+        "embargoed": false,
+        "excluded": false
+      },
+      "itemId": "item:commit:3f0170da7caf36310e5f8fb4abbd4f18a1b5fb47",
+      "folded": false
+    },
+    {
+      "id": "commit:82866bb968355d879f7f7bee4dd764fce726d895",
+      "source": "git",
+      "title": "Revert \"feat: confetti when you reach a 7 day streak\"",
+      "body": "This reverts commit 711bf9aa3f7b8de31c6b12432a90c79eba45c2b2.",
+      "labels": [],
+      "paths": [
+        "src/confetti.ts"
+      ],
+      "author": "Pebble Maintainer",
+      "breaking": false,
+      "linked": [],
+      "hints": {
+        "prNumbers": [],
+        "ticketRefs": []
+      },
+      "classification": {
+        "audience": "internal",
+        "kind": "other",
+        "importance": 1,
+        "decidedBy": "rule",
+        "rule": "reverted",
+        "reason": "It reverts a change made in this release, so the two cancel out.",
+        "security": false,
+        "embargoed": false,
+        "excluded": true
+      },
+      "folded": false
+    },
+    {
+      "id": "commit:711bf9aa3f7b8de31c6b12432a90c79eba45c2b2",
+      "source": "git",
+      "title": "feat: confetti when you reach a 7 day streak",
+      "labels": [],
+      "paths": [
+        "src/confetti.ts"
+      ],
+      "author": "Pebble Maintainer",
+      "type": "feat",
+      "breaking": false,
+      "linked": [],
+      "hints": {
+        "prNumbers": [],
+        "ticketRefs": []
+      },
+      "classification": {
+        "audience": "internal",
+        "kind": "new",
+        "importance": 1,
+        "decidedBy": "rule",
+        "rule": "reverted",
+        "reason": "It was reverted in this release, so it and its revert cancel out.",
+        "security": false,
+        "embargoed": false,
+        "excluded": true
+      },
+      "folded": false
+    },
+    {
+      "id": "commit:2e72bb3d8faff2e96a932a29a08b2eef0bcb4aee",
+      "source": "git",
+      "title": "wip",
+      "labels": [],
+      "paths": [
+        "src/settings.ts"
+      ],
+      "author": "Pebble Maintainer",
+      "breaking": false,
+      "linked": [],
+      "hints": {
+        "prNumbers": [],
+        "ticketRefs": []
+      },
+      "classification": {
+        "audience": "public",
+        "kind": "other",
+        "importance": 1,
+        "decidedBy": "rule",
+        "rule": "no_ai",
+        "reason": "Rules only: its subject has no conventional type and fewer than three words, so it is folded.",
+        "security": false,
+        "embargoed": false,
+        "excluded": false
+      },
+      "folded": true
+    },
+    {
+      "id": "commit:15c4a138d0863741efd5d41686f7cabd174bef6e",
+      "source": "git",
+      "title": "update stuff",
+      "labels": [],
+      "paths": [
+        "src/settings.ts"
+      ],
+      "author": "Pebble Maintainer",
+      "breaking": false,
+      "linked": [],
+      "hints": {
+        "prNumbers": [],
+        "ticketRefs": []
+      },
+      "classification": {
+        "audience": "public",
+        "kind": "other",
+        "importance": 1,
+        "decidedBy": "rule",
+        "rule": "no_ai",
+        "reason": "Rules only: its subject has no conventional type and fewer than three words, so it is folded.",
+        "security": false,
+        "embargoed": false,
+        "excluded": false
+      },
+      "folded": true
+    },
+    {
+      "id": "commit:9af331268227daef0459d03193e5bf9c60f3b575",
+      "source": "git",
+      "title": "Add streak levels (#12)",
+      "labels": [],
+      "paths": [
+        "src/levels.ts"
+      ],
+      "author": "Pebble Maintainer",
+      "breaking": false,
+      "linked": [],
+      "hints": {
+        "prNumbers": [
+          12
+        ],
+        "ticketRefs": []
+      },
+      "classification": {
+        "audience": "public",
+        "kind": "other",
+        "importance": 2,
+        "decidedBy": "rule",
+        "rule": "no_ai",
+        "reason": "Rules only: no AI classification.",
+        "security": false,
+        "embargoed": false,
+        "excluded": false
+      },
+      "itemId": "item:commit:9af331268227daef0459d03193e5bf9c60f3b575",
+      "folded": false
+    }
+  ],
+  "items": [
+    {
+      "id": "item:commit:ae78a6e2535ffac3ee6c374fb86fe4c1a69ca61e",
+      "title": "Restored: Add a monthly report",
+      "summary": "",
+      "kind": "improved",
+      "importance": 2,
+      "audience": "public",
+      "changeIds": [
+        "commit:ae78a6e2535ffac3ee6c374fb86fe4c1a69ca61e"
+      ]
+    },
+    {
+      "id": "item:commit:3f0170da7caf36310e5f8fb4abbd4f18a1b5fb47",
+      "title": "Removed: Add habit points",
+      "summary": "",
+      "kind": "improved",
+      "importance": 2,
+      "audience": "public",
+      "changeIds": [
+        "commit:3f0170da7caf36310e5f8fb4abbd4f18a1b5fb47"
+      ]
+    },
+    {
+      "id": "item:commit:9af331268227daef0459d03193e5bf9c60f3b575",
+      "title": "Add streak levels",
+      "summary": "",
+      "kind": "improved",
+      "importance": 2,
+      "audience": "public",
+      "changeIds": [
+        "commit:9af331268227daef0459d03193e5bf9c60f3b575"
+      ]
+    },
+    {
+      "id": "item:commit:078d064cbdf798c1904b184ecbcbfbce63b6e72b",
+      "title": "Reminders fire at the right time",
+      "summary": "",
+      "kind": "fixed",
+      "importance": 2,
+      "audience": "public",
+      "changeIds": [
+        "commit:078d064cbdf798c1904b184ecbcbfbce63b6e72b"
+      ]
+    }
+  ],
+  "genericLine": "Bug fixes and performance improvements.",
+  "securityLine": null,
+  "outputs": {
+    "changelog": {
+      "path": "changelog.md"
+    },
+    "social": [],
+    "images": []
+  },
+  "fileHashes": {
+    "changelog.md": "f127a74b11e65199cf0f68df5c8167c6e49ced4435d0cbb33d9a91c0e959b4f1"
+  },
+  "overrides": []
+}
