@@ -731,6 +731,31 @@ test("shows no such list for a file that is not behind, and reads it again after
   expect(await screen.findByRole("region", { name: "Behind the release" })).toBeTruthy();
 });
 
+test("says so when the list cannot be read, without the reason, and reads it again on request", async () => {
+  const user = userEvent.setup();
+  vi.mocked(api.getEditedFiles).mockRejectedValue(new Error("Rest days <b>secret</b>"));
+  renderRefine("social-x");
+  expect(
+    await screen.findByText("Could not check whether this file is behind the release."),
+  ).toBeTruthy();
+  expect(screen.queryByText(/Rest days/)).toBeNull();
+  expect(screen.queryByRole("region", { name: "Behind the release" })).toBeNull();
+
+  vi.mocked(api.getEditedFiles).mockResolvedValue({
+    files: [
+      {
+        file: "en/social/x.md",
+        missing: [{ id: "item:1", title: "Rest days" }],
+        gone: [],
+        withheld: 0,
+      },
+    ],
+  });
+  await user.click(screen.getByRole("button", { name: "Try again" }));
+  expect(await screen.findByRole("region", { name: "Behind the release" })).toBeTruthy();
+  expect(screen.queryByText("Could not check whether this file is behind the release.")).toBeNull();
+});
+
 test("does not show one file's list while another file's is being read", async () => {
   vi.mocked(api.getEditedFiles).mockResolvedValue({
     files: [

@@ -157,7 +157,7 @@ function TextRefine({
   const { status } = pieceStatus(piece, changelog ? saved : draft, edited, release);
   const flags = flagsFor(release, piece.path, saved);
   // A roundup has no items of its own to fall behind. Read again when the release is.
-  const gap = useEditedFile(version, piece.path, roundup === undefined, release);
+  const editedFile = useEditedFile(version, piece.path, roundup === undefined, release);
   const count = countCharacters(draft);
   const image = piece.images[imageIndex];
   const sidecar = image === undefined ? undefined : files[sidecarOf(image)];
@@ -418,7 +418,7 @@ function TextRefine({
                 </div>
               </section>
             )}
-            <MissingItems gap={gap} />
+            <MissingItems {...editedFile} />
             <FlaggedSentences text={saved} flags={flags} dirty={!changelog && dirty} />
             {reviews !== undefined && onReviews !== undefined && (
               <ReviewPanel

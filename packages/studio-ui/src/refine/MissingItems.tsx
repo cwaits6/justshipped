@@ -2,22 +2,38 @@
 // A file a person edited is kept as they left it, so it does not follow the release. This
 // panel lists what the open file does not mention, and what it may still mention although the
 // release no longer lists it. Titles are collected text: everything here is rendered as text.
-import { useEffect, useId, useState } from "react";
+import { useCallback, useEffect, useId, useState } from "react";
 import { type EditedFile, getEditedFiles } from "../api.js";
+
+export interface EditedFileState {
+  /** Undefined when the file is not behind, or the list is not read yet. */
+  gap: EditedFile | undefined;
+  /** True when the list could not be read, so nobody takes silence for "not behind". */
+  failed: boolean;
+  retry: () => void;
+}
 
 /**
  * How the open file differs from the release's items, read again whenever `refresh` changes
- * (a save, a reset or a rewrite). Undefined when the file is not behind, or cannot be read.
+ * (a save, a reset or a rewrite).
  */
-export function useEditedFile(version: string, path: string, enabled: boolean, refresh: unknown) {
+export function useEditedFile(
+  version: string,
+  path: string,
+  enabled: boolean,
+  refresh: unknown,
+): EditedFileState {
   // Kept with the file it was read for, so another file's list is never shown while this
   // file's is being read.
   const [loaded, setLoaded] = useState<{
     version: string;
     path: string;
     gap: EditedFile | undefined;
+    failed: boolean;
   }>();
-  // biome-ignore lint/correctness/useExhaustiveDependencies: `refresh` is a refresh signal only.
+  const [attempt, setAttempt] = useState(0);
+  const retry = useCallback(() => setAttempt((n) => n + 1), []);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `refresh` and `attempt` are refresh signals only.
   useEffect(() => {
     if (!enabled) {
       setLoaded(undefined);
@@ -30,23 +46,34 @@ export function useEditedFile(version: string, path: string, enabled: boolean, r
         if (!current) return;
         const key = path.toLowerCase();
         const gap = result?.files.find((entry) => entry.file.toLowerCase() === key);
-        setLoaded({ version, path, gap });
+        setLoaded({ version, path, gap, failed: false });
       })
       .catch(() => {
-        // The list is a help: without it the screen shows none, never an old one.
-        if (current) setLoaded(undefined);
+        // Never an old list, and never the reason: it may quote collected text.
+        if (current) setLoaded({ version, path, gap: undefined, failed: true });
       });
     return () => {
       current = false;
     };
-  }, [version, path, enabled, refresh]);
-  return enabled && loaded?.version === version && loaded.path === path ? loaded.gap : undefined;
+  }, [version, path, enabled, refresh, attempt]);
+  const mine = enabled && loaded?.version === version && loaded.path === path ? loaded : undefined;
+  return { gap: mine?.gap, failed: mine?.failed === true, retry };
 }
 
-export function MissingItems({ gap }: { gap: EditedFile | undefined }) {
+export function MissingItems({ gap, failed, retry }: EditedFileState) {
   const headingId = useId();
   const missingId = useId();
   const goneId = useId();
+  if (failed) {
+    return (
+      <p className="error">
+        Could not check whether this file is behind the release.{" "}
+        <button type="button" onClick={retry}>
+          Try again
+        </button>
+      </p>
+    );
+  }
   if (gap === undefined) return null;
   const gone = gap.gone.length + gap.withheld;
   if (gap.missing.length === 0 && gone === 0) return null;
