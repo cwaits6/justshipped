@@ -1,8 +1,8 @@
 {
   "template": "feature-card",
   "fields": {
-    "title": "List your scheduler channels in one command",
-    "summary": "Run justshipped channels to see names, networks and ids, then paste the YAML.",
+    "title": "List your scheduler channels from the CLI",
+    "summary": "The new channels command finds your accounts and prints the YAML to paste.",
     "version": "0.4.0",
     "app": "Just Shipped",
     "variant": "poster",
@@ -16,8 +16,8 @@
     {
       "template": "feature-card",
       "fields": {
-        "title": "List your scheduler channels in one command",
-        "summary": "Run justshipped channels to see names, networks and ids, then paste the YAML.",
+        "title": "List your scheduler channels from the CLI",
+        "summary": "The new channels command finds your accounts and prints the YAML to paste.",
         "version": "0.4.0",
         "app": "Just Shipped",
         "variant": "poster",
@@ -29,13 +29,13 @@
       "template": "release-summary",
       "fields": {
         "title": "Just Shipped 0.4.0",
-        "summary": "Channel listing, smarter doctor checks, cleaner notes and clearer errors.",
+        "summary": "Scheduler channels from the CLI, safer model runs, and a sharper doctor.",
         "version": "0.4.0",
         "app": "Just Shipped",
-        "item1": "List scheduler channels with the channels command",
-        "item2": "doctor now catches silent CI and target set-up failures",
+        "item1": "List scheduler channels from the CLI",
+        "item2": "Runs fail when a configured model produces nothing",
         "item3": "Cleaner rules-only notes",
-        "variant": "cards",
+        "variant": "list",
         "emphasis": "quiet"
       },
       "itemId": "item:pr:github:229"
@@ -43,14 +43,14 @@
     {
       "template": "feature-card",
       "fields": {
-        "title": "doctor now catches silent set-up failures",
-        "summary": "Get warned when your CI would never run Just Shipped, with clear messages for missing values.",
+        "title": "Runs now stop when a model produces nothing",
+        "summary": "Exit code 5, nothing written. Opt in to rules fallback when you want it.",
         "version": "0.4.0",
         "app": "Just Shipped",
         "variant": "panel",
         "emphasis": "bold"
       },
-      "itemId": "item:pr:github:227"
+      "itemId": "item:pr:github:228"
     }
   ]
 }
