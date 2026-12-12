@@ -87,15 +87,17 @@ const NAMED_SECRET =
  */
 export function redactCause(message: string, secretValues: readonly string[] = []): string {
   // Every value, however short: a wrong guess only hides a word. One pass, longest first, so
-  // a short value never matches inside a longer one or inside the replacement.
+  // a short value never matches inside a longer one or inside the replacement. Plain string
+  // matching: a pattern is never built from a secret.
   const values = [...new Set(secretValues)]
     .filter((value) => value !== "")
-    .sort((a, b) => b.length - a.length)
-    .map((value) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
-  const given =
-    values.length === 0
-      ? message
-      : message.replace(new RegExp(values.join("|"), "g"), "[redacted]");
+    .sort((a, b) => b.length - a.length);
+  let given = "";
+  for (let at = 0; at < message.length; ) {
+    const hit = values.find((value) => message.startsWith(value, at));
+    given += hit === undefined ? message[at] : "[redacted]";
+    at += hit === undefined ? 1 : hit.length;
+  }
   let text = redactSecrets(given)
     // Stricter than what a bundle file is refused for: a wrong guess here only hides a word.
     .replace(
