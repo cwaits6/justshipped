@@ -10,8 +10,9 @@
 #   release:
 #     tag_pattern: pebble@*
 #
-# changesets/action must run with a personal access token or a GitHub App token: a pull
-# request or release created with the workflow's own GITHUB_TOKEN does not start other workflows.
+# changesets/action must run with a personal access token or a GitHub App token: with the
+# workflow's own GITHUB_TOKEN, the preview of its pull request waits for someone to approve
+# it, and its release starts no other workflow.
 name: Release notes
 
 on:

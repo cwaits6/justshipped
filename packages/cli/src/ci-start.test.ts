@@ -23,7 +23,7 @@ describe("ciStartFindings", () => {
       {
         status: "warn",
         message:
-          '.github/workflows/release-please-default.yml runs release-please with the workflow\'s own GITHUB_TOKEN, so its pull request will not start the preview and its release will not start the ship in .github/workflows/notes-preview-and-ship.yml, and nothing reports it. Give release-please a personal access token or a GitHub App token, or start the preview with workflow_run (docs/action.md, "Without a personal token")',
+          '.github/workflows/release-please-default.yml runs release-please with the workflow\'s own GITHUB_TOKEN, so in .github/workflows/notes-preview-and-ship.yml the preview of its pull request waits until someone with write access approves the run and its release never starts the ship, and nothing reports that. Give release-please a personal access token or a GitHub App token, or start the preview with workflow_run (docs/action.md, "Without a personal token")',
       },
     ]);
   });
@@ -38,7 +38,7 @@ describe("ciStartFindings", () => {
       expect(finding?.status).toBe("warn");
       expect(finding?.message).toContain(`.github/workflows/${name} runs ${tool} with`);
       expect(finding?.message).toContain(
-        `its pull request will not start the preview in .github/workflows/${waiting}`,
+        `so in .github/workflows/${waiting} the preview of its pull request waits until someone with write access approves the run. Give`,
       );
       expect(finding?.message).toContain("workflow_run");
     }
@@ -65,8 +65,10 @@ describe("ciStartFindings", () => {
     );
     expect(rest).toEqual([]);
     expect(finding?.message).toContain("runs semantic-release with");
-    expect(finding?.message).toContain("its release will not start the ship in");
-    expect(finding?.message).not.toContain("pull request will not start");
+    expect(finding?.message).toContain(
+      "its release never starts the ship, and nothing reports that",
+    );
+    expect(finding?.message).not.toContain("the preview of its pull request");
     expect(finding?.message).not.toContain("workflow_run");
   });
 
@@ -84,7 +86,9 @@ describe("ciStartFindings", () => {
     );
     expect(rest).toEqual([]);
     expect(finding?.status).toBe("warn");
-    expect(finding?.message).toContain("its release will not start the ship in");
+    expect(finding?.message).toContain(
+      "its release never starts the ship, and nothing reports that",
+    );
   });
 
   it("does not take a semantic-release dry run for a release", async () => {

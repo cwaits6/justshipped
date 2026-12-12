@@ -14,7 +14,7 @@ Either way, the job needs the repository's **full history and tags** (no shallow
 
 Secrets are read by environment variable name only. For AI, give the job a provider key such as `ANTHROPIC_API_KEY` from your CI's secret store. Without one the run is rules-only.
 
-Before the first run, `justshipped doctor` checks the set-up: git, the config, the credentials, and the settings of each first-party and `exec` target as `publish` checks them. What depends on the bundle (a roundup, a docs update) and every third-party target are left to `publish --plan`. On GitHub it also reads the files in `.github/workflows` (as data; nothing in them is run) and warns when the release tool runs with the workflow's own `GITHUB_TOKEN`: the pull request and the release such a run creates start no other workflow, so the preview would never run and nothing would say so. See [Without a personal token](action.md#without-a-personal-token).
+Before the first run, `justshipped doctor` checks the set-up: git, the config, the credentials, and the settings of each first-party and `exec` target as `publish` checks them. What depends on the bundle (a roundup, a docs update) and every third-party target are left to `publish --plan`. On GitHub it also reads the files in `.github/workflows` (as data; nothing in them is run) and warns when the release tool runs with the workflow's own `GITHUB_TOKEN`: the preview of the pull request such a run creates waits until someone approves it, and the release it publishes starts no other workflow, with nothing to say so. See [Without a personal token](action.md#without-a-personal-token).
 
 ## Install the executable with curl
 

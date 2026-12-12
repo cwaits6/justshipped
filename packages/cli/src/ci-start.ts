@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Whether the release tool's pull request and release will start the Just Shipped workflow.
-// GitHub starts no workflow for an event made with a workflow's own GITHUB_TOKEN, and says
-// nothing when it does not, so `doctor` reads the workflow files and says it.
+// A pull request opened or pushed to with a workflow's own GITHUB_TOKEN gets `pull_request`
+// runs that wait for someone with write access to approve them; a release published with it
+// starts no workflow, and GitHub says nothing. `doctor` reads the workflow files and says it.
 //
 // The files are read as data: parsed as YAML, never run, and nothing from them is printed but
 // the file's own name. A file that does not parse is skipped.
@@ -155,7 +156,7 @@ const FIX = 'or start the preview with workflow_run (docs/action.md, "Without a 
 
 /**
  * Says where a release tool runs with the workflow's own `GITHUB_TOKEN` while a Just Shipped
- * workflow waits on an event that token never starts: the tool's pull request (`preview` on
+ * workflow waits on an event that token does not start by itself: the tool's pull request (`preview` on
  * `pull_request`; semantic-release opens none) or its release (`ship` on `release`). Nothing
  * is returned when no workflow runs both sides of that.
  */
@@ -177,12 +178,16 @@ export function ciStartFindings(files: readonly WorkflowFile[]): CiStartFinding[
           continue;
         }
         const missed = [
-          ...(preview ? ["its pull request will not start the preview"] : []),
-          ...(ship ? ["its release will not start the ship"] : []),
+          ...(preview
+            ? [
+                "the preview of its pull request waits until someone with write access approves the run",
+              ]
+            : []),
+          ...(ship ? ["its release never starts the ship, and nothing reports that"] : []),
         ].join(" and ");
         findings.push({
           status: "warn",
-          message: `${tooled.path} runs ${tool} with the workflow's own GITHUB_TOKEN, so ${missed} in ${waiting.path}, and nothing reports it. Give ${tool} a personal access token or a GitHub App token${preview ? `, ${FIX}` : ""}`,
+          message: `${tooled.path} runs ${tool} with the workflow's own GITHUB_TOKEN, so in ${waiting.path} ${missed}. Give ${tool} a personal access token or a GitHub App token${preview ? `, ${FIX}` : ""}`,
         });
       }
     }

@@ -5,7 +5,7 @@
 # Ship: when semantic-release publishes the GitHub release (@semantic-release/github).
 #
 # The release must be published with a personal access token or a GitHub App token: one
-# created with the workflow's own GITHUB_TOKEN does not start other workflows.
+# published with the workflow's own GITHUB_TOKEN starts no other workflow.
 name: Release notes
 
 on:

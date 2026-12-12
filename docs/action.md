@@ -95,13 +95,13 @@ Things to know:
 - **The version.** release-please and Changesets pull requests carry it. For a `release:preview` label or semantic-release, pass `--version` (the semantic-release example computes it with a dry run).
 - **The release must exist.** `ship` updates a published release and never creates one. Its part of the body sits between `<!-- justshipped:start -->` and `<!-- justshipped:end -->`, after the release tool's own notes, and is replaced in place on a re-run.
 - **The comment's author.** Only a comment by the token's own login is read and updated, so nobody else's comment can be taken over. The default is `github-actions[bot]`; pass `--bot <login>` when `github-token` belongs to another account or app.
-- **Other workflows.** A pull request or release created with a workflow's own `GITHUB_TOKEN` does not start other workflows, and nothing reports it: the preview just never runs. Run your release tool with a personal access token or a GitHub App token so its pull request and release start this one, or start the preview with `workflow_run` ([Without a personal token](#without-a-personal-token)). `justshipped doctor` reads the workflow files and warns when the release tool runs with the default token.
+- **Other workflows.** A pull request opened or updated with a workflow's own `GITHUB_TOKEN` does not run other workflows by itself: the preview waits, with a banner on the pull request, until someone with write access approves the run, and an edit to the title or body starts nothing. A release published with that token starts no workflow at all, and nothing reports it. Run your release tool with a personal access token or a GitHub App token so its pull request and release start this one, or start the preview with `workflow_run` ([Without a personal token](#without-a-personal-token)). `justshipped doctor` reads the workflow files and warns when the release tool runs with the default token.
 
 Complete workflows for each release tool are in [`examples/workflows/`](../examples/workflows/).
 
 ## Without a personal token
 
-When the release tool runs with the workflow's own `GITHUB_TOKEN`, its pull request starts no `pull_request` workflow. A `workflow_run` workflow is started by the release workflow finishing, not by the pull request, so it needs no other token. This one previews a release-please pull request; `workflows` names the workflow that runs the release tool:
+When the release tool runs with the workflow's own `GITHUB_TOKEN`, the `pull_request` runs for its pull request wait for someone to approve them, each time it is updated. A `workflow_run` workflow is started by the release workflow finishing, not by the pull request, so it needs no other token. This one previews a release-please pull request; `workflows` names the workflow that runs the release tool:
 
 ```yaml
 name: Release notes preview
@@ -166,7 +166,7 @@ A `workflow_run` job has a write token and the repository's secrets whatever sta
 - **The pull request's text is data.** Its title and body go from the API into a JSON file through `jq`. Nothing from them is put in a command, and no `${{ }}` expression is used inside `run`.
 - **The action is pinned** to a commit, like every other step that runs with the write token.
 
-Two limits. The `release` event has the same rule: a release published with the default token does not start `ship`, so `ship` still needs the release tool to have a token of its own, or a run by hand ([`examples/workflows/workflow-dispatch.yml`](../examples/workflows/workflow-dispatch.yml)). And an edit made to the pull request by hand (its title, a label) starts nothing here; the preview runs again the next time the release workflow does.
+Two limits. The `release` event is stricter: a release published with the default token does not start `ship`, with nothing to approve, so `ship` still needs the release tool to have a token of its own, or a run by hand ([`examples/workflows/workflow-dispatch.yml`](../examples/workflows/workflow-dispatch.yml)). And an edit made to the pull request by hand (its title, a label) starts nothing here; the preview runs again the next time the release workflow does.
 
 `justshipped publish [bundle] --to <id,...> [--plan]` runs the targets listed under `targets:` in the config on a bundle that is already on disk, and records each target's links in `published.json` in the bundle. `--plan` only says what would be done.
 

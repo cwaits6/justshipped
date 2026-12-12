@@ -120,8 +120,8 @@ Check that this repository is ready for a run: git, the config, the AI model's k
 source and target, the image renderer, the optional browser for screenshots, and ffmpeg
 when clips are on. Targets are checked as "publish" checks them.
 It also reads the workflow files in .github/workflows (as data; nothing in them is run) and
-warns when the release tool runs with the workflow's own GITHUB_TOKEN, whose pull request
-and release start no other workflow.
+warns when the release tool runs with the workflow's own GITHUB_TOKEN: its pull request's
+preview waits for someone to approve it, and its release starts no other workflow.
 Environment variables are named, never read out.
 
 Exit codes: 0 ready, 2 the config is not valid, 3 credentials are missing.
