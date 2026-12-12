@@ -629,9 +629,11 @@ describe("normalizeSentence", () => {
     expect(normalizeSentence("Pebble is a small habit tracker.")).toBe(key);
     expect(normalizeSentence("- **Pebble** is a  small habit tracker!")).toBe(key);
     // A mark between letters or digits is the sentence's own, not formatting.
-    expect(normalizeSentence("Pebble syncs every 2*3 minutes.")).not.toBe(
-      normalizeSentence("Pebble syncs every 23 minutes."),
-    );
+    for (const sum of ["2*3", "2**3", "2_3"]) {
+      expect(normalizeSentence(`Pebble syncs every ${sum} minutes.`)).toBe(
+        `pebble syncs every ${sum} minutes`,
+      );
+    }
     expect(normalizeSentence("> _Pebble_ is a small habit tracker")).toBe(key);
     expect(normalizeSentence("It\u2019s \u201cPebble\u201d")).toBe(`it's "pebble"`);
     expect(normalizeSentence("***Pebble*** is a __small__ habit tracker.")).toBe(key);

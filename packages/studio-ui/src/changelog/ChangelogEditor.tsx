@@ -21,6 +21,8 @@ interface EditorProps {
   stale?: boolean;
   /** True while a review of this text is being recorded: nothing is saved or rewritten under it. */
   held?: boolean;
+  /** Told while a save or a rewrite is running, so the text is not approved under it. */
+  onBusy?: ((busy: boolean) => void) | undefined;
   onChanged: () => Promise<void> | void;
   announce: Announce;
 }
@@ -31,6 +33,7 @@ export function ChangelogEditor({
   source,
   stale = false,
   held = false,
+  onBusy,
   onChanged,
   announce,
 }: EditorProps) {
@@ -50,6 +53,7 @@ export function ChangelogEditor({
   /** Resolves to whether the action went through, so callers keep the input after a failure. */
   async function run(action: () => Promise<void>, done: string): Promise<boolean> {
     setBusy(true);
+    onBusy?.(true);
     try {
       await action();
       await onChanged();
@@ -60,6 +64,7 @@ export function ChangelogEditor({
       return false;
     } finally {
       setBusy(false);
+      onBusy?.(false);
     }
   }
 

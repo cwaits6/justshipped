@@ -141,6 +141,8 @@ function TextRefine({
   // for the words the reviewer saw.
   const [reviewing, setReviewing] = useState(false);
   const busy = working || reviewing;
+  // The changelog editor is saving or rewriting a paragraph: no approval until it is done.
+  const [changing, setChanging] = useState(false);
   const [ask, setAsk] = useState("");
   const [confirmReset, setConfirmReset] = useState(false);
   const [imageIndex, setImageIndex] = useState(0);
@@ -337,6 +339,7 @@ function TextRefine({
                     source={saved}
                     stale={stale}
                     held={reviewing}
+                    onBusy={setChanging}
                     onChanged={onChanged}
                     announce={announce}
                   />
@@ -458,7 +461,7 @@ function TextRefine({
                 version={version}
                 pieceId={piece.id}
                 reviews={reviews}
-                dirty={!changelog && dirty}
+                dirty={changelog ? changing : dirty || working}
                 stale={stale}
                 onReviews={onReviews}
                 announce={announce}

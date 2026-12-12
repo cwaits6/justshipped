@@ -448,7 +448,8 @@ export function normalizeSentence(text: string): string {
     .replace(/[‘’]/g, "'")
     .replace(LINE_PREFIX, "")
     .replace(/`|~~/g, "")
-    .replace(/(?<![\p{L}\p{N}])[*_]+|[*_]+(?![\p{L}\p{N}])/gu, "")
+    // A whole run of marks at a word's edge: never part of a run between letters or digits.
+    .replace(/(?<![\p{L}\p{N}*_])[*_]+|[*_]+(?![\p{L}\p{N}*_])/gu, "")
     .replace(/\s+/g, " ")
     .trim();
   return trimEndChars(plain, ".!?。！？…").trim();

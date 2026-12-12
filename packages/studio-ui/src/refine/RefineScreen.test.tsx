@@ -752,3 +752,44 @@ test("reads the release again when only some sentences could be remembered, and 
   expect(onChanged).toHaveBeenCalledTimes(1);
   expect(api.setReview).not.toHaveBeenCalled();
 });
+
+test("the changelog cannot be approved while one of its paragraphs is being rewritten", async () => {
+  const user = userEvent.setup();
+  let finish: () => void = () => {};
+  vi.mocked(api.regenerate).mockReturnValue(
+    new Promise<void>((resolve) => {
+      finish = resolve;
+    }),
+  );
+  render(
+    <RefineScreen
+      version="1.4.0"
+      pieceId="changelog"
+      release={detail().release}
+      files={detail().files}
+      edited={new Set()}
+      stale={false}
+      info={{ name: "Pebble" }}
+      reviews={{
+        reviewer: "Ana",
+        requireApproval: false,
+        shared: false,
+        pieces: [
+          { id: "changelog", label: "Changelog", state: "pending", changed: false, comments: [] },
+        ],
+      }}
+      onReviews={vi.fn()}
+      onChanged={onChanged}
+      announce={announce}
+    />,
+  );
+  const approve = within(
+    screen.getByRole("region", { name: "Review" }),
+  ).getByRole<HTMLButtonElement>("button", { name: "Approve" });
+  expect(approve.disabled).toBe(false);
+  await user.click(screen.getByRole("button", { name: "Edit paragraph 2" }));
+  await user.click(screen.getByRole("button", { name: "Shorter: paragraph 2" }));
+  expect(approve.disabled).toBe(true);
+  finish();
+  await waitFor(() => expect(approve.disabled).toBe(false));
+});
