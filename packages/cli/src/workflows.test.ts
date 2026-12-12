@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { readdirSync, readFileSync } from "node:fs";
-import { join } from "node:path";
+import { spawnSync } from "node:child_process";
+import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { delimiter, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { Config } from "@justshipped/sdk";
 import { describe, expect, it } from "vitest";
@@ -154,7 +156,42 @@ describe("the changelog site workflow", () => {
     );
     // A fetch that fails stops the build: it is never swallowed into an empty site.
     expect(fetch).not.toMatch(/\|\| *true/);
+    expect(fetch).toContain('elif [ "$status" -ne 2 ]; then\n  exit "$status"');
   });
+
+  // The step is run as Actions runs it, with a `git` that answers `ls-remote` as told.
+  it.skipIf(process.platform === "win32")(
+    "skips the fetch only when the branch is not there, and fails on any other failure",
+    () => {
+      const script = build.find((step) => step.run !== undefined)?.run ?? "";
+      const bin = mkdtempSync(join(tmpdir(), "justshipped-fetch-step-"));
+      try {
+        const calls = join(bin, "calls");
+        writeFileSync(
+          join(bin, "git"),
+          '#!/bin/sh\necho "$1" >> "$CALLS"\nif [ "$1" = ls-remote ]; then exit "$LS_REMOTE"; fi\n',
+          { mode: 0o755 },
+        );
+        const run = (lsRemote: number) => {
+          writeFileSync(calls, "");
+          const done = spawnSync("bash", ["-e", "-c", script], {
+            env: {
+              PATH: `${bin}${delimiter}${process.env.PATH ?? ""}`,
+              CALLS: calls,
+              LS_REMOTE: String(lsRemote),
+            },
+          });
+          return { status: done.status, calls: read(calls).trim().split("\n") };
+        };
+        expect(run(0)).toEqual({ status: 0, calls: ["ls-remote", "fetch"] });
+        expect(run(2)).toEqual({ status: 0, calls: ["ls-remote"] });
+        expect(run(128)).toEqual({ status: 128, calls: ["ls-remote"] });
+        expect(run(1)).toEqual({ status: 1, calls: ["ls-remote"] });
+      } finally {
+        rmSync(bin, { recursive: true, force: true });
+      }
+    },
+  );
 });
 
 describe("this repository's own workflow", () => {

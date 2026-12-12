@@ -43,8 +43,14 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Fetch the branch bundles are kept on, when there is one
         run: |
-          if git ls-remote --exit-code --heads origin refs/heads/justshipped/bundles > /dev/null; then
+          # Status 2 is "no such branch". Anything else that fails stops the build, so a site
+          # missing the kept bundles is never deployed over the real one.
+          status=0
+          git ls-remote --exit-code --heads origin refs/heads/justshipped/bundles > /dev/null || status=$?
+          if [ "$status" -eq 0 ]; then
             git fetch --no-tags --depth=1 origin "+refs/heads/justshipped/bundles:refs/remotes/origin/justshipped/bundles"
+          elif [ "$status" -ne 2 ]; then
+            exit "$status"
           fi
       - uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
       - uses: cwaits6/justshipped@32dcc51d77bb4aef61348bfb952e212056fdb66c # 0.3.0
