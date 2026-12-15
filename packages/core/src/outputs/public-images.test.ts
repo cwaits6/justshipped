@@ -111,13 +111,15 @@ describe("imageAssetName and imageAssets", () => {
 });
 
 describe("readReleaseImages", () => {
+  let parent: string;
   let dir: string;
   beforeEach(async () => {
-    dir = await mkdtemp(join(tmpdir(), "justshipped-public-images-"));
+    parent = await mkdtemp(join(tmpdir(), "justshipped-public-images-"));
+    dir = join(parent, "bundle");
     await mkdir(join(dir, "images"), { recursive: true });
   });
   afterEach(async () => {
-    await rm(dir, { recursive: true, force: true });
+    await rm(parent, { recursive: true, force: true });
   });
 
   it("reads each image with its asset name and media type", async () => {
@@ -141,8 +143,8 @@ describe("readReleaseImages", () => {
   });
 
   it("leaves out, and names, a linked image, a missing one and a name already taken", async () => {
-    await writeFile(join(root(dir), "outside.png"), "secret");
-    await symlink(join(root(dir), "outside.png"), join(dir, "images/linked.png"));
+    await writeFile(join(parent, "outside.png"), "secret");
+    await symlink(join(parent, "outside.png"), join(dir, "images/linked.png"));
     await writeFile(join(dir, "images/a b.png"), "one");
     await writeFile(join(dir, "images/a-b.png"), "two");
     const warnings: string[] = [];
@@ -164,7 +166,6 @@ describe("readReleaseImages", () => {
     expect(warnings[0]).toContain("images/a-b.png");
     expect(warnings.join("\n")).toContain("images/linked.png is not uploaded");
     expect(warnings.join("\n")).toContain("images/gone.png is not uploaded");
-    await rm(join(root(dir), "outside.png"), { force: true });
   });
 
   it("says so when there are more images than are uploaded", async () => {
@@ -182,11 +183,6 @@ describe("readReleaseImages", () => {
     ]);
   });
 });
-
-/** The folder a test bundle folder sits in. */
-function root(dir: string): string {
-  return join(dir, "..");
-}
 
 describe("safePublicAddress", () => {
   it("keeps a plain https address", () => {
