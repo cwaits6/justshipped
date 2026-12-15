@@ -5,6 +5,7 @@ import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { promisify } from "node:util";
 import { buildFixtureRepo, type FixtureRepo } from "@justshipped/core/testing";
+import type { CliReadiness } from "@justshipped/plugin-model-agent-cli";
 
 const exec = promisify(execFile);
 
@@ -37,5 +38,10 @@ export function envOf(cwd: string, vars: Record<string, string> = {}) {
     now: () => NOW,
     fetch: (() => Promise.reject(new Error("Tests never touch the network"))) as typeof fetch,
     getEnv: (name: string) => (Object.hasOwn(vars, name) ? vars[name] : undefined),
+    // No test runs a real `claude` or `codex`: both answer as not installed unless a test says otherwise.
+    probes: {
+      claude: (): Promise<CliReadiness> => Promise.resolve("missing"),
+      codex: (): Promise<CliReadiness> => Promise.resolve("missing"),
+    },
   };
 }

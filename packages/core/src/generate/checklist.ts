@@ -108,7 +108,7 @@ export interface LaunchChecklistInput {
   /** The config's targets, to know which plugin made an entry of `published.json`. */
   targets: Config["targets"];
   /** The pieces `review.require_approval` holds back; none when it is off. */
-  heldBack: readonly Pick<ReviewPiece, "id" | "label">[];
+  heldBack: readonly (Pick<ReviewPiece, "id" | "label"> & Pick<Partial<ReviewPiece>, "follows">)[];
   /** The open readiness findings (`checkReadiness`). */
   findings: readonly Pick<Finding, "id" | "message" | "where">[];
   /** The sections to list, in order (`publish.checklist.sections`). */
@@ -249,7 +249,12 @@ export function launchChecklist(input: LaunchChecklistInput): LaunchChecklist {
     bySection.held_back.push({
       id: `held:${piece.id}`,
       section: "held_back",
-      label: oneLine(`Approve the ${piece.label}, then run publish again`),
+      // A piece that follows another has no approval of its own to give.
+      label: oneLine(
+        piece.follows === undefined
+          ? `Approve the ${piece.label}, then run publish again`
+          : `Approve the ${piece.follows} again (the ${piece.label} follows its approval), then run publish again`,
+      ),
     });
   }
 

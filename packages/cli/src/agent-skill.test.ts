@@ -109,7 +109,17 @@ describe("the agent skill", () => {
 describe("init --agent-skill", () => {
   it("writes the skill for Claude Code and Codex, and nothing else", async () => {
     const dir = await tempDir();
-    const result = await initCommand(["--agent-skill"], {
+    // With nobody to ask, nothing is written until --yes says to.
+    const stopped = await initCommand(["--agent-skill"], {
+      ...envOf(dir),
+      interactive: false,
+      confirm: never,
+    });
+    expect(stopped.code).toBe(ExitCode.Unexpected);
+    expect(stopped.stderr).toContain("--yes");
+    expect(await readdir(dir)).toEqual([]);
+
+    const result = await initCommand(["--agent-skill", "--yes"], {
       ...envOf(dir),
       interactive: false,
       confirm: never,

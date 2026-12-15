@@ -17,16 +17,10 @@ import {
   retryingFetch,
 } from "@justshipped/core";
 import type { Config } from "@justshipped/sdk";
-import {
-  type CommandResult,
-  exitCodeOf,
-  type GenerateEnv,
-  messageOf,
-  printable,
-  shownPath,
-} from "./generate";
+import { type CommandResult, exitCodeOf, type GenerateEnv, messageOf, shownPath } from "./generate";
 import {
   checklistLines,
+  planLines,
   reportExitCode,
   reportHeading,
   reportJson,
@@ -209,29 +203,7 @@ function render(
   const marks = style(env);
   const { prompt, check } = marks;
   if (options.plan) {
-    const lines = [`${prompt} Plan for ${folder}`];
-    // The same held-back list is said in full once, then by the target that first had it.
-    const noted = new Map<string, string>();
-    for (const outcome of outcomes) {
-      if (outcome.invalid !== undefined) {
-        lines.push(`${printable(outcome.id)}: not valid, so there is no plan for it`);
-        lines.push(...outcome.invalid.map((problem) => `  - ${printable(problem)}`));
-      } else if (outcome.plan !== undefined) {
-        lines.push(`${outcome.id}: ${printable(outcome.plan.summary)}`);
-        lines.push(...outcome.plan.actions.map((action) => `  - ${printable(action)}`));
-      } else if (outcome.failed !== undefined) {
-        lines.push(`${outcome.id}: failed: ${printable(outcome.failed)}`);
-      }
-      if (outcome.leftOut !== undefined) {
-        const first = noted.get(outcome.leftOut);
-        if (first === undefined) noted.set(outcome.leftOut, outcome.id);
-        lines.push(
-          first === undefined
-            ? `  ${printable(outcome.leftOut)}`
-            : `  Left out, not approved yet: the same pieces as ${printable(first)}.`,
-        );
-      }
-    }
+    const lines = [`${prompt} Plan for ${folder}`, ...planLines(outcomes)];
     return `${lines.join("\n")}\n`;
   }
   const lines = [

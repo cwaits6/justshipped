@@ -7,7 +7,12 @@
 import type { Change, Config, Item } from "@justshipped/sdk";
 import type { ModelSession } from "../ai/call";
 import { callModel, recordModelFailure } from "../ai/call";
-import { BudgetExhaustedError, ModelError, ModelOutputError } from "../ai/errors";
+import {
+  BudgetExhaustedError,
+  EstimateOnlyError,
+  ModelError,
+  ModelOutputError,
+} from "../ai/errors";
 import { dataBlock, UNTRUSTED_NOTICE } from "../ai/prompt";
 import { SUPPORT_MEMO } from "../bundle/internal";
 import {
@@ -432,6 +437,8 @@ export async function writeVersions(input: VersionsInput): Promise<VersionsResul
       text = await ask("write", prompt);
     } catch (error) {
       if (!isModelFailure(error)) throw error;
+      // Counted for an estimate, not failed: the next version is still asked for.
+      if (error instanceof EstimateOnlyError) return null;
       failed = true;
       modelFailed = !(error instanceof BudgetExhaustedError);
       if (modelFailed) byRules.push(path);

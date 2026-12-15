@@ -31,9 +31,11 @@ export {
   classifyWithAi,
   genericLineFor,
 } from "./classify";
-export { estimateCost, formatCost, PRICES, type Price } from "./cost";
+export { estimateCost, formatCost, formatCostRange, PRICES, type Price } from "./cost";
 export {
   BudgetExhaustedError,
+  CostLimitError,
+  EstimateOnlyError,
   MODEL_SKIPPED,
   ModelConfigError,
   ModelError,
@@ -44,8 +46,21 @@ export {
   redactData,
   redactText,
 } from "./errors";
+export {
+  approxTokens,
+  BYTES_PER_TOKEN,
+  type EstimatedCall,
+  EstimateRecorder,
+  estimateOf,
+  HIGH_OTHER_SENDS,
+  HIGH_OUTPUT_RATIO,
+  HIGH_WRITE_SENDS,
+  LOW_OUTPUT_RATIO,
+  type WriteEstimate,
+} from "./estimate";
 export { type AiGrouped, groupWithAi } from "./group";
 export { dataBlock, UNTRUSTED_NOTICE } from "./prompt";
+export { ReportedTotals } from "./reported";
 export {
   KEY_ENV,
   type ModelDefaults,

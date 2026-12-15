@@ -255,6 +255,32 @@ function quoted(title: string): string {
  * sentences to check, destinations, lengths, docs, the pre-release, then approvals that cannot
  * reach CI. Pure: the caller reads the files and the reviews.
  */
+/**
+ * How many flagged sentences each file still holds for a person to check: not backed by any
+ * change, not accepted, still in the file, and in a piece nobody has approved since.
+ */
+export function flaggedSentences(
+  input: Pick<ReadinessInput, "bundle" | "config" | "files" | "approved" | "accepted">,
+): Map<string, number> {
+  const { bundle, config, files, approved } = input;
+  const pieces = reviewPieces(bundle.outputs, bundle.translations, {
+    feed: config.review.feed_approval,
+  });
+  const flagged = new Map<string, number>();
+  // With the check off, flags an earlier run recorded are not to check either.
+  for (const claim of config.claims.level === "off" ? [] : (bundle.claims ?? [])) {
+    if (claim.status !== "unsupported" || isInternalPath(claim.file)) continue;
+    if (input.accepted?.has(normalizeSentence(claim.text))) continue;
+    const text = files[claim.file];
+    // A sentence a person already took out of the file has been looked at.
+    if (text !== undefined && claim.text !== "" && !text.includes(claim.text)) continue;
+    const piece = pieces.find((candidate) => candidate.files.includes(claim.file));
+    if (piece !== undefined && approved.has(piece.id)) continue;
+    flagged.set(claim.file, (flagged.get(claim.file) ?? 0) + 1);
+  }
+  return flagged;
+}
+
 export function readinessFindings(input: ReadinessInput): Finding[] {
   const { bundle, config, files, approved } = input;
   const findings: Finding[] = [];
@@ -301,22 +327,12 @@ export function readinessFindings(input: ReadinessInput): Finding[] {
   }
 
   // Sentences no change backs, in a piece nobody has approved since it was checked.
-  const pieces = reviewPieces(bundle.outputs, bundle.translations);
+  const pieces = reviewPieces(bundle.outputs, bundle.translations, {
+    feed: config.review.feed_approval,
+  });
   const piece = (file: string) =>
     pieces.find((candidate) => candidate.files.includes(file))?.id ?? "<piece>";
-  const flagged = new Map<string, number>();
-  // With the check off, flags an earlier run recorded are not to check either.
-  for (const claim of config.claims.level === "off" ? [] : (bundle.claims ?? [])) {
-    if (claim.status !== "unsupported" || isInternalPath(claim.file)) continue;
-    if (input.accepted?.has(normalizeSentence(claim.text))) continue;
-    const text = files[claim.file];
-    // A sentence a person already took out of the file has been looked at.
-    if (text !== undefined && claim.text !== "" && !text.includes(claim.text)) continue;
-    const piece = pieces.find((candidate) => candidate.files.includes(claim.file));
-    if (piece !== undefined && approved.has(piece.id)) continue;
-    flagged.set(claim.file, (flagged.get(claim.file) ?? 0) + 1);
-  }
-  for (const [file, n] of flagged) {
+  for (const [file, n] of flaggedSentences(input)) {
     findings.push({
       id: "unchecked-claims",
       severity: "warning",
@@ -504,7 +520,6 @@ export function readinessFindings(input: ReadinessInput): Finding[] {
   // With `review.require_approval`, publish and ship send approved pieces only: said before
   // the run, so nobody learns from a partial send that most of the kit was not approved.
   if (config.review.require_approval) {
-    const pieces = reviewPieces(bundle.outputs, bundle.translations);
     const waiting = pieces.filter((piece) => !approved.has(piece.id));
     if (waiting.length > 0) {
       findings.push({
@@ -591,31 +606,8 @@ function filesToRead(bundle: ReleaseBundle): string[] {
  * and approvals that cannot be read count as none.
  */
 export async function checkReadiness(options: CheckReadinessOptions): Promise<Finding[]> {
-  const { dir, bundle, config } = options;
-  const files: Record<string, string> = {};
-  for (const path of filesToRead(bundle)) {
-    try {
-      files[path] = await readFile(await insideBundle(dir, path), "utf8");
-    } catch {
-      // Missing or refused: nothing to measure.
-    }
-  }
-  const approved = new Set<string>();
-  try {
-    const pieces = reviewPieces(bundle.outputs, bundle.translations);
-    for (const status of await reviewStatus(dir, pieces)) {
-      if (status.state === "approved") approved.add(status.id);
-    }
-  } catch {
-    // No approvals can be read, so every flagged sentence is still to check.
-  }
-  let accepted: Set<string> | undefined;
-  if (options.acceptedFrom !== undefined && config.claims.level !== "off") {
-    const { cwd, configFile, warn } = options.acceptedFrom;
-    const read = await readAccepted(cwd, acceptedClaimsPath(cwd, config, configFile));
-    if (read.problem !== undefined) warn?.(read.problem);
-    accepted = acceptedSet(read.entries);
-  }
+  const { bundle, config } = options;
+  const { files, approved, accepted } = await readForCheck(options);
   return readinessFindings({
     bundle,
     config,
@@ -630,4 +622,81 @@ export async function checkReadiness(options: CheckReadinessOptions): Promise<Fi
     strict: options.strict,
     ...(options.shipWorkflows === undefined ? {} : { shipWorkflows: options.shipWorkflows }),
   });
+}
+
+/**
+ * The pieces with a finding a person has to settle before approving, by piece id, each with
+ * why in a few words: a flagged sentence nobody has checked, or a file a person edited that
+ * is behind the release's items or still uses an item's old name. Reads only.
+ */
+export async function openPieceFindings(
+  options: Pick<CheckReadinessOptions, "dir" | "bundle" | "config" | "acceptedFrom">,
+): Promise<Map<string, string>> {
+  const { bundle, config } = options;
+  const pieces = reviewPieces(bundle.outputs, bundle.translations, {
+    feed: config.review.feed_approval,
+  });
+  const pieceOf = (file: string) =>
+    pieces.find((candidate) =>
+      candidate.files.some((own) => own.toLowerCase() === file.toLowerCase()),
+    )?.id;
+  const flagged = new Map<string, number>();
+  for (const [file, n] of flaggedSentences({ bundle, config, ...(await readForCheck(options)) })) {
+    const id = pieceOf(file);
+    if (id !== undefined) flagged.set(id, (flagged.get(id) ?? 0) + n);
+  }
+  const edited = new Set<string>();
+  for (const gap of editedFileGaps(bundle)) {
+    const id = pieceOf(gap.file);
+    if (id !== undefined) edited.add(id);
+  }
+  const held = new Map<string, string>();
+  for (const piece of pieces) {
+    const reasons = [
+      ...(flagged.has(piece.id)
+        ? [count(flagged.get(piece.id) ?? 0, "flagged sentence", "flagged sentences")]
+        : []),
+      ...(edited.has(piece.id) ? ["an edited-file warning"] : []),
+    ];
+    if (reasons.length > 0) held.set(piece.id, reasons.join(", "));
+  }
+  return held;
+}
+
+/** What the rules read from the bundle folder: the text files, the approvals, the accepted sentences. */
+async function readForCheck(
+  options: Pick<CheckReadinessOptions, "dir" | "bundle" | "config" | "acceptedFrom">,
+): Promise<{
+  files: Record<string, string>;
+  approved: Set<string>;
+  accepted: Set<string> | undefined;
+}> {
+  const { dir, bundle, config } = options;
+  const files: Record<string, string> = {};
+  for (const path of filesToRead(bundle)) {
+    try {
+      files[path] = await readFile(await insideBundle(dir, path), "utf8");
+    } catch {
+      // Missing or refused: nothing to measure.
+    }
+  }
+  const approved = new Set<string>();
+  try {
+    const pieces = reviewPieces(bundle.outputs, bundle.translations, {
+      feed: config.review.feed_approval,
+    });
+    for (const status of await reviewStatus(dir, pieces)) {
+      if (status.state === "approved") approved.add(status.id);
+    }
+  } catch {
+    // No approvals can be read, so every flagged sentence is still to check.
+  }
+  let accepted: Set<string> | undefined;
+  if (options.acceptedFrom !== undefined && config.claims.level !== "off") {
+    const { cwd, configFile, warn } = options.acceptedFrom;
+    const read = await readAccepted(cwd, acceptedClaimsPath(cwd, config, configFile));
+    if (read.problem !== undefined) warn?.(read.problem);
+    accepted = acceptedSet(read.entries);
+  }
+  return { files, approved, accepted };
 }

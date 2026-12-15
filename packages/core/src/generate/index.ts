@@ -21,6 +21,10 @@ export {
   selectImagePlugin,
 } from "./backdrops";
 export {
+  LocalEditsError,
+  type PullBundleOptions,
+  type PulledBundle,
+  pullBundleBranch,
   type RestoreBundleOptions,
   type RestoredBundle,
   restoreBundleBranch,
@@ -97,7 +101,7 @@ export {
   keepBundle,
   restoreKeptPublished,
 } from "./keep";
-export { type Origin, originRemote, originRepo, repoFromEnv } from "./origin";
+export { type Origin, originAddress, originRemote, originRepo, repoFromEnv } from "./origin";
 export {
   collect,
   type EditedFileReport,
@@ -137,6 +141,7 @@ export {
   MAX_SCREENSHOTS,
 } from "./screenshots";
 export {
+  checkShipTargets,
   GITHUB_RELEASE_TARGET,
   githubReleaseDefaults,
   githubReleaseDefaultsById,

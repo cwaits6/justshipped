@@ -5,6 +5,7 @@ import type { Stage } from "../ai/budget";
 import { callModel, type ModelSession, recordModelFailure } from "../ai/call";
 import {
   BudgetExhaustedError,
+  EstimateOnlyError,
   ModelError,
   ModelOutputError,
   ModelSkippedError,
@@ -243,6 +244,8 @@ export async function writeRelease(input: WriteInput): Promise<WriteResult> {
   const byRules: string[] = [];
   let itemsByRules = false;
   const fail = (error: Error) => {
+    // Counted for an estimate, not failed: the next piece is still asked for, so it is counted too.
+    if (error instanceof EstimateOnlyError) return;
     // A call that was only shown, not made, is no failure: the next piece is still asked for,
     // so every prompt of the stage is built.
     if (rulesOnly || error instanceof ModelSkippedError) return;
@@ -597,7 +600,8 @@ export async function writeRelease(input: WriteInput): Promise<WriteResult> {
   ) {
     const text = await checkedText("post.md", { kind: "post" }, undefined);
     if (text !== null) texts["post.md"] = text;
-    else if (session) warnings.push("post.md was left out: the post has no rules-only version.");
+    else if (session && session.estimate === undefined)
+      warnings.push("post.md was left out: the post has no rules-only version.");
   }
 
   // Social posts.

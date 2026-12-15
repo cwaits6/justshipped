@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
+import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { createGitRunner, type GitRunner } from "@justshipped/core";
+import { createGitRunner, type GitRunner, NO_ORIGIN_REMOTE } from "@justshipped/core";
 import { fakeModel, isolatedGitEnv } from "@justshipped/core/testing";
 import { afterEach, describe, expect, it } from "vitest";
 import { type RunEnv, run } from "./run";
@@ -1500,5 +1501,472 @@ describe("preview and ship while they work", () => {
     expect(live.split("\n")[0]).toBe("Collecting changes...");
     expect(live).toMatch(/^Sorting \d+ changes\.\.\.$/m);
     expect(live).toContain("Writing the bundle...\n");
+  });
+});
+
+describe("rehearsing preview and ship", () => {
+  const previewArgs = (w: World) => [
+    "preview",
+    "--event",
+    w.previewEvent,
+    "--event-name",
+    "pull_request",
+    "--no-ai",
+  ];
+  const shipArgs = (w: World) => ["ship", "--event", w.shipEvent, "--event-name", "release"];
+
+  /** Git history is the only source, so a run with no token has nothing to ask an API for. */
+  const GIT_ONLY = CONFIG.replace("  - plugin: github\n", "");
+  const gitOnly = (w: World, more = "") =>
+    writeFile(join(w.work, "justshipped.config.yaml"), GIT_ONLY + more);
+
+  /** Every ref of the bare origin with its commit: a push, a delete or a marker would show. */
+  const originRefs = (w: World) => w.remote(["for-each-ref", "--format=%(objectname) %(refname)"]);
+
+  /** What a rehearsal must leave alone in the checkout itself. */
+  const checkout = async (w: World) => ({
+    head: await w.git(["rev-parse", "HEAD"]),
+    index: await w.git(["ls-files", "--stage"]),
+    status: await w.git(["status", "--porcelain"]),
+    refs: await w.git([
+      "for-each-ref",
+      "--format=%(objectname) %(refname)",
+      "refs/heads",
+      "refs/tags",
+      "refs/justshipped",
+    ]),
+  });
+
+  /** Every file of the working tree outside `.git`, by path, with a hash of its bytes. */
+  async function files(dir: string, prefix = ""): Promise<Map<string, string>> {
+    const found = new Map<string, string>();
+    for (const entry of await readdir(dir, { withFileTypes: true })) {
+      const name = prefix === "" ? entry.name : `${prefix}/${entry.name}`;
+      if (entry.name === ".git") continue;
+      if (entry.isDirectory()) {
+        for (const [path, hash] of await files(join(dir, entry.name), name)) found.set(path, hash);
+      } else {
+        const bytes = await readFile(join(dir, entry.name));
+        found.set(name, createHash("sha256").update(bytes).digest("hex"));
+      }
+    }
+    return found;
+  }
+
+  /** The paths that are new, gone or different between two snapshots. */
+  function changed(before: Map<string, string>, after: Map<string, string>): string[] {
+    return [...new Set([...before.keys(), ...after.keys()])]
+      .filter((path) => before.get(path) !== after.get(path))
+      .sort();
+  }
+
+  /** The world's API with every request recorded, whatever its token. */
+  function recorded(w: World, values: Record<string, string | undefined> = {}) {
+    const calls: { method: string; url: string }[] = [];
+    const fetch = ((input: string | URL | Request, init?: RequestInit) => {
+      calls.push({
+        method: init?.method ?? "GET",
+        url: input instanceof Request ? input.url : String(input),
+      });
+      return w.github.fetch(input, init);
+    }) as typeof globalThis.fetch;
+    const base: Record<string, string | undefined> = {
+      GITHUB_TOKEN: TOKEN,
+      GITHUB_REPOSITORY: REPO,
+      ...values,
+    };
+    const env: RunEnv = { ...w.env, fetch, getEnv: (name) => base[name] };
+    return { calls, cli: (args: string[]) => run(args, env) };
+  }
+
+  it("preview --local writes the comment to a file, with no token, and pushes and posts nothing", async () => {
+    const w = await world();
+    await gitOnly(w);
+    const { calls, cli } = recorded(w, { GITHUB_TOKEN: undefined });
+    const refs = await originRefs(w);
+    const state = await checkout(w);
+    const before = await files(w.work);
+
+    const result = await cli([...previewArgs(w), "--local"]);
+    expect(result.stderr).not.toContain("justshipped preview:");
+    expect(result.code).toBe(0);
+    expect(result.stdout).toContain("✓ Wrote the bundle to releases/1.2.0");
+    expect(result.stdout).toMatch(
+      /✓ Wrote the preview comment to releases\/preview-comment-1\.2\.0\.md \([\d,]+ bytes\)/,
+    );
+    expect(result.stdout).toContain("Nothing was pushed or posted.");
+
+    const body = await readFile(join(w.work, "releases", "preview-comment-1.2.0.md"), "utf8");
+    expect(body.startsWith("<!-- justshipped:preview -->\n")).toBe(true);
+    expect(body).toContain("## Release preview: Pebble 1.2.0");
+    expect(body).toContain("Add streak reminders");
+    expect(body.trimEnd().split("\n").at(-1)).toBe(
+      "Edit the bundle on [`justshipped/1.2.0`](https://github.com/example/pebble/tree/justshipped/1.2.0), or open it in the studio: `npx justshipped studio --from-branch 1.2.0`.",
+    );
+
+    // No push, no API request of any kind, and no file outside the two stated places.
+    expect(await originRefs(w)).toBe(refs);
+    expect(calls).toEqual([]);
+    expect(await checkout(w)).toEqual(state);
+    const touched = changed(before, await files(w.work));
+    expect(touched).toContain("releases/1.2.0/changelog.md");
+    expect(
+      touched.filter(
+        (path) =>
+          !path.startsWith("releases/1.2.0/") && path !== "releases/preview-comment-1.2.0.md",
+      ),
+    ).toEqual([]);
+  });
+
+  it("preview --local with a token still sends nothing and reads no comment", async () => {
+    const w = await world();
+    const { calls, cli } = recorded(w);
+    const refs = await originRefs(w);
+    const result = await cli([...previewArgs(w), "--local", "--json"]);
+    expect(result.code).toBe(0);
+    expect(JSON.parse(result.stdout)).toMatchObject({
+      ran: true,
+      mode: "preview",
+      version: "1.2.0",
+      branch: BRANCH,
+      local: true,
+      commentFile: "releases/preview-comment-1.2.0.md",
+      commit: null,
+      commentUrl: null,
+      commentCreated: false,
+      branchChanged: false,
+    });
+    // The sources may read pull requests; nothing is written and the comments are not asked for.
+    expect(calls.filter((call) => call.method !== "GET")).toEqual([]);
+    expect(calls.filter((call) => call.url.includes("/issues/"))).toEqual([]);
+    expect(w.github.ours()).toEqual([]);
+    expect(await originRefs(w)).toBe(refs);
+  });
+
+  it("preview --local writes the comment where --comment-file says", async () => {
+    const w = await world();
+    await gitOnly(w);
+    const { cli } = recorded(w, { GITHUB_TOKEN: undefined });
+    const result = await cli([...previewArgs(w), "--local", "--comment-file", "out/comment.md"]);
+    expect(result.code).toBe(0);
+    expect(result.stdout).toContain("Wrote the preview comment to out/comment.md");
+    expect(await readFile(join(w.work, "out", "comment.md"), "utf8")).toContain(
+      "<!-- justshipped:preview -->",
+    );
+    expect(existsSync(join(w.work, "releases", "preview-comment-1.2.0.md"))).toBe(false);
+  });
+
+  it("preview --local leaves the command out of the comment when the config says so, or names the team's own", async () => {
+    const w = await world();
+    const { cli } = recorded(w, { GITHUB_TOKEN: undefined });
+    const lastLine = async () =>
+      (await readFile(join(w.work, "releases", "preview-comment-1.2.0.md"), "utf8"))
+        .trimEnd()
+        .split("\n")
+        .at(-1);
+
+    await gitOnly(w, "review:\n  studio_command: { run: bunx justshipped }\n");
+    expect((await cli([...previewArgs(w), "--local"])).code).toBe(0);
+    expect(await lastLine()).toContain("`bunx justshipped studio --from-branch 1.2.0`");
+
+    await gitOnly(w, "review:\n  studio_command: { comment: false }\n");
+    expect((await cli([...previewArgs(w), "--local"])).code).toBe(0);
+    expect(await lastLine()).toBe(
+      "Edit the bundle on [`justshipped/1.2.0`](https://github.com/example/pebble/tree/justshipped/1.2.0).",
+    );
+  });
+
+  it("preview --local --config names that config in the studio command", async () => {
+    const w = await world();
+    await writeFile(join(w.work, "pebble.yaml"), GIT_ONLY);
+    const { cli } = recorded(w, { GITHUB_TOKEN: undefined });
+    expect((await cli([...previewArgs(w), "--local", "--config", "pebble.yaml"])).code).toBe(0);
+    const body = await readFile(join(w.work, "releases", "preview-comment-1.2.0.md"), "utf8");
+    expect(body.trimEnd().split("\n").at(-1)).toContain(
+      "`npx justshipped studio --from-branch 1.2.0 --config pebble.yaml`.",
+    );
+  });
+
+  it("the posted preview comment names the studio command too", async () => {
+    const w = await world();
+    expect((await preview(w)).code).toBe(0);
+    expect(w.github.ours()[0]?.body).toContain(
+      "or open it in the studio: `npx justshipped studio --from-branch 1.2.0`.",
+    );
+  });
+
+  it("ship --plan says what every target would do, and sends, pushes and deletes nothing", async () => {
+    const w = await world();
+    const out = join(w.root, "out");
+    await writeFile(
+      join(w.work, "justshipped.config.yaml"),
+      `${CONFIG}  - plugin: folder\n    path: ${JSON.stringify(out)}\n`,
+    );
+    expect((await preview(w)).code).toBe(0);
+    const { calls, cli } = recorded(w);
+    const refs = await originRefs(w);
+    const state = await checkout(w);
+    const before = await files(w.work);
+    const bodyBefore = w.github.release.body;
+
+    const result = await cli([...shipArgs(w), "--plan"]);
+    expect(result.stderr).toBe("");
+    expect(result.code).toBe(0);
+    const lines = result.stdout.trimEnd().split("\n");
+    expect(lines[0]).toMatch(/^\S Plan for Pebble 1\.2\.0: /);
+    expect(lines[1]).toBe(`✓ Took the bundle from ${BRANCH} into releases/1.2.0`);
+    expect(result.stdout).toContain("github-release: Update the release example/pebble v1.2.0");
+    expect(result.stdout).toContain("  - upload Pebble-1.2.0-bundle.zip (new)");
+    expect(result.stdout).toMatch(/\nfolder: .+/);
+    expect(lines.at(-2)).toBe(`Would delete ${BRANCH}`);
+    expect(lines.at(-1)).toBe("Nothing was sent, pushed or deleted.");
+
+    // No push, no delete, no marker; no API write; no record of a publish; only the bundle folder.
+    expect(await originRefs(w)).toBe(refs);
+    expect(refs).toContain(`refs/heads/${BRANCH}`);
+    expect(calls.length).toBeGreaterThan(0);
+    expect(calls.filter((call) => call.method !== "GET")).toEqual([]);
+    expect(w.github.release.body).toBe(bodyBefore);
+    expect(w.github.uploads).toEqual([]);
+    expect(w.github.ours()).toHaveLength(1);
+    expect(existsSync(out)).toBe(false);
+    expect(await checkout(w)).toEqual(state);
+    const after = await files(w.work);
+    expect(changed(before, after).filter((path) => !path.startsWith("releases/1.2.0/"))).toEqual(
+      [],
+    );
+    for (const name of ["published.json", "launch-checklist.json", "launch-checklist.md"]) {
+      expect(after.has(`releases/1.2.0/${name}`)).toBe(false);
+    }
+
+    const json = JSON.parse((await cli([...shipArgs(w), "--plan", "--json"])).stdout);
+    expect(json).toMatchObject({
+      ran: true,
+      plan: true,
+      mode: "ship",
+      version: "1.2.0",
+      generated: false,
+      branch: BRANCH,
+      wouldDeleteBranch: true,
+      wouldKeepBranch: false,
+      wouldAdvanceMarker: false,
+    });
+    expect(json.targets.map((target: { id: string }) => target.id)).toEqual([
+      "github-release",
+      "folder",
+    ]);
+    expect(await originRefs(w)).toBe(refs);
+
+    // The real ship still does all of it afterwards.
+    const shipped = await w.cli(shipArgs(w));
+    expect(shipped.code).toBe(0);
+    expect(shipped.stdout).toContain(`Deleted ${BRANCH}`);
+  });
+
+  it("ship --plan generates the bundle when there is no bundle branch, and needs no origin", async () => {
+    const w = await world();
+    await w.git(["switch", "--quiet", "main"]);
+    await w.git(["merge", "--quiet", "--ff-only", TOOL_BRANCH]);
+    await w.git(["tag", "v1.2.0"]);
+    await w.git(["remote", "remove", "origin"]);
+    const { calls, cli } = recorded(w);
+    const state = await checkout(w);
+    const before = await files(w.work);
+
+    const result = await cli([...shipArgs(w), "--plan", "--no-ai"]);
+    expect(result.code).toBe(0);
+    expect(result.stdout).toContain(
+      `✓ Generated the bundle in releases/1.2.0: no ${BRANCH} branch to take it from`,
+    );
+    expect(result.stdout).toContain("github-release: Update the release example/pebble v1.2.0");
+    expect(result.stdout).not.toContain("Would delete");
+    expect(result.stdout.trimEnd().endsWith("Nothing was sent, pushed or deleted.")).toBe(true);
+    expect(calls.filter((call) => call.method !== "GET")).toEqual([]);
+    expect(await checkout(w)).toEqual(state);
+    expect(
+      changed(before, await files(w.work)).filter((path) => !path.startsWith("releases/1.2.0/")),
+    ).toEqual([]);
+  });
+
+  it("ship --plan says a target that is not valid beside the plans of the others, and exits 2", async () => {
+    const w = await world();
+    await writeFile(
+      join(w.work, "justshipped.config.yaml"),
+      `${CONFIG}  - plugin: webhook\n    id: hook\n`,
+    );
+    expect((await preview(w)).code).toBe(0);
+    const { calls, cli } = recorded(w);
+    const refs = await originRefs(w);
+
+    const result = await cli([...shipArgs(w), "--plan"]);
+    expect(result.code).toBe(2);
+    expect(result.stderr).toContain("targets (hook)");
+    expect(result.stdout).toContain("github-release: Update the release example/pebble v1.2.0");
+    expect(result.stdout).toContain("hook: not valid, so there is no plan for it");
+    expect(result.stdout).toContain("Nothing was sent, pushed or deleted.");
+    expect(calls.filter((call) => call.method !== "GET")).toEqual([]);
+    expect(await originRefs(w)).toBe(refs);
+  });
+
+  it("ship --plan uses a folder with edits the branch lacks as it is, and says so", async () => {
+    const w = await world();
+    expect((await preview(w)).code).toBe(0);
+    const changelog = join(w.work, "releases", "1.2.0", "changelog.md");
+    const edited = `${await readFile(changelog, "utf8")}\n${EDIT}\n`;
+    await writeFile(changelog, edited);
+
+    const result = await recorded(w).cli([...shipArgs(w), "--plan"]);
+    expect(result.code).toBe(0);
+    expect(result.stderr).toBe(
+      `warning: The bundle folder has edits ${BRANCH} does not have (changelog.md), so this rehearsal used the folder as it is. The real run starts from the branch: push the edits first (Push to release in the studio), or take the branch's copy with \`justshipped pull 1.2.0 --take-branch\`.\n`,
+    );
+    expect(result.stdout).toContain("✓ Used the bundle in releases/1.2.0 as it is");
+    expect(await readFile(changelog, "utf8")).toBe(edited);
+  });
+
+  it("ship checks every target, the Release it adds too, before it generates or pushes", async () => {
+    const w = await world();
+    await w.git(["switch", "--quiet", "main"]);
+    await w.git(["merge", "--quiet", "--ff-only", TOOL_BRANCH]);
+    await w.git(["tag", "v1.2.0"]);
+    // No Release entry in the config: ship adds one, and takes its API address from here.
+    await writeFile(
+      join(w.work, "justshipped.config.yaml"),
+      CONFIG.replace("targets:\n  - plugin: github-release\n", ""),
+    );
+    const { calls, cli } = recorded(w, { GITHUB_API_URL: "http://127.0.0.1:9" });
+    const refs = await originRefs(w);
+
+    const result = await cli([...shipArgs(w), "--no-ai"]);
+    expect(result.code).toBe(2);
+    expect(result.stderr).toContain(
+      "targets (github-release).api_url: Expected an https API root with no query, fragment, or credentials",
+    );
+    expect(result.stdout).toBe("");
+    expect(existsSync(join(w.work, "releases"))).toBe(false);
+    expect(await originRefs(w)).toBe(refs);
+    expect(refs).not.toContain("refs/heads/justshipped/");
+    expect(calls).toEqual([]);
+  });
+
+  it("says one plain sentence when there is no origin, and what git said only with --verbose", async () => {
+    const w = await world();
+    await w.git(["remote", "remove", "origin"]);
+    for (const args of [previewArgs(w), shipArgs(w)]) {
+      const plain = await w.cli(args);
+      expect(plain.code).toBe(1);
+      expect(plain.stderr).toBe(`justshipped ${args[0]}: ${NO_ORIGIN_REMOTE}\n`);
+
+      const verbose = await w.cli([...args, "--verbose"]);
+      expect(verbose.code).toBe(1);
+      // Git's own wording, on one line after the plain sentence.
+      expect(verbose.stderr).toMatch(
+        /^justshipped \w+: This repository has no `origin` remote.*\ngit said: git ls-remote failed: fatal: 'origin' does not appear to be a git repository[^\n]*\n$/,
+      );
+    }
+    // A rehearsal pushes nothing, so it needs no remote.
+    const local = await w.cli([...previewArgs(w), "--local"]);
+    expect(local.code).toBe(0);
+    expect(local.stderr).not.toContain("origin");
+  });
+
+  it("never prints a credential held in the remote's address", async () => {
+    const w = await world();
+    // Nothing listens on port 9 of the loopback address, so no request leaves this computer.
+    await w.git([
+      "remote",
+      "set-url",
+      "origin",
+      "http://river:pebble-remote-secret@127.0.0.1:9/pebble.git",
+    ]);
+    for (const flags of [[], ["--verbose"]]) {
+      const result = await w.cli([...previewArgs(w), ...flags]);
+      expect(result.code).toBe(1);
+      expect(result.stderr).toContain("Git could not reach `origin`.");
+      expect(result.stderr + result.stdout).not.toContain("pebble-remote-secret");
+    }
+  });
+
+  it("refuses a rehearsal flag on the command it does not belong to", async () => {
+    const w = await world();
+    const refs = await originRefs(w);
+    const local = await w.cli([...shipArgs(w), "--local"]);
+    expect(local.code).toBe(1);
+    expect(local.stderr).toContain('Unknown option "--local"');
+    const plan = await w.cli([...previewArgs(w), "--plan"]);
+    expect(plan.code).toBe(1);
+    expect(plan.stderr).toContain('Unknown option "--plan"');
+    const file = await w.cli([...previewArgs(w), "--comment-file", "out.md"]);
+    expect(file.code).toBe(1);
+    expect(file.stderr).toContain("--comment-file needs --local");
+    expect(await originRefs(w)).toBe(refs);
+    expect(w.github.ours()).toEqual([]);
+  });
+
+  it("the rehearsal in docs/release-flow.md runs as written", async () => {
+    const doc = await readFile(
+      fileURLToPath(new URL("../../../docs/release-flow.md", import.meta.url)),
+      "utf8",
+    );
+    const start = doc.indexOf("## Rehearse it before the first release");
+    const section = doc.slice(start, doc.indexOf("\n## ", start + 1));
+    expect(start).toBeGreaterThan(-1);
+    // The page names what the commands' own help names, so the two cannot drift apart.
+    for (const word of [
+      "GITHUB_EVENT_PATH",
+      "GITHUB_EVENT_NAME",
+      "GITHUB_REPOSITORY",
+      "GITHUB_TOKEN",
+      "GITHUB_API_URL",
+      "preview --local",
+      "ship --plan",
+      "--comment-file",
+      "--verbose",
+      "`https`",
+    ]) {
+      expect(section).toContain(word);
+    }
+    for (const command of ["preview", "ship"]) {
+      const help = (await run([command, "--help"])).stdout;
+      for (const name of ["GITHUB_TOKEN", "GITHUB_REPOSITORY", "GITHUB_API_URL", "Rehearse"]) {
+        expect(help).toContain(name);
+      }
+    }
+
+    const payloads = [...section.matchAll(/```json\n([\s\S]*?)```/g)].map(
+      (match) => match[1] ?? "",
+    );
+    const commands = [...section.matchAll(/^justshipped (.+)$/gm)].map((match) =>
+      (match[1] ?? "").split(" "),
+    );
+    expect(payloads).toHaveLength(2);
+    expect(commands.map(([name]) => name)).toEqual(["preview", "ship"]);
+
+    const w = await world();
+    await writeFile(join(w.work, "pr.json"), payloads[0] ?? "");
+    await writeFile(join(w.work, "release.json"), payloads[1] ?? "");
+    const refs = await originRefs(w);
+    const { calls, cli: inWork } = recorded(w);
+    // The commands run in this process, whose own folder is not the repository's.
+    const cli = (args: string[]) =>
+      inWork(args.map((arg) => (arg.endsWith(".json") ? join(w.work, arg) : arg)));
+
+    const previewed = await cli(commands[0] ?? []);
+    expect(previewed.code).toBe(0);
+    expect(previewed.stdout).toContain("Preview: pull request labeled release:preview.");
+    expect(previewed.stdout).toContain(
+      "Wrote the preview comment to releases/preview-comment-1.2.0.md",
+    );
+    expect(previewed.stdout).toContain("Nothing was pushed or posted.");
+
+    const planned = await cli(commands[1] ?? []);
+    expect(planned.code).toBe(0);
+    expect(planned.stdout).toContain("Plan for Pebble 1.2.0: Ship: the release was published.");
+    expect(planned.stdout).toContain("github-release: Update the release example/pebble v1.2.0");
+    expect(planned.stdout).toContain("  - update the Release body (merge)");
+    expect(planned.stdout).toContain("Nothing was sent, pushed or deleted.");
+
+    expect(await originRefs(w)).toBe(refs);
+    expect(calls.filter((call) => call.method !== "GET")).toEqual([]);
   });
 });

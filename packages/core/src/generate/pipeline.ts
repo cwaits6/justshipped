@@ -16,13 +16,15 @@ import {
   type VideoPlugin,
 } from "@justshipped/sdk";
 import { type Stage, TokenBudget } from "../ai/budget";
-import type { ModelHealth, ModelSession } from "../ai/call";
+import type { ModelFailure, ModelHealth, ModelSession } from "../ai/call";
 import { checkClaimsWithAi } from "../ai/claims";
 import { classifyWithAi, genericLineFor } from "../ai/classify";
 import { estimateCost } from "../ai/cost";
 import { type PromptDiffs, readDiffs } from "../ai/diffs";
-import { ModelRunError } from "../ai/errors";
+import { CostLimitError, ModelRunError } from "../ai/errors";
+import { EstimateRecorder, estimateOf, type WriteEstimate } from "../ai/estimate";
 import { groupWithAi } from "../ai/group";
+import { ReportedTotals } from "../ai/reported";
 import { type ModelDefaults, selectModel } from "../ai/select";
 import {
   applyTextOverrides,
@@ -174,6 +176,13 @@ export interface GenerateOptions {
   generatorVersion: string;
   /** Do everything but write. An existing bundle is still read, so the preview matches a real run. */
   dryRun: boolean;
+  /**
+   * What a dry run with a model does: `estimate` calls it for classify and group only and
+   * counts the rest from the prompts; `full` makes every call. Defaults to `model.dry_run`.
+   */
+  dryRunMode?: Config["model"]["dry_run"] | undefined;
+  /** For this run, instead of `model.max_estimated_cost`: in USD. */
+  maxEstimatedCost?: number | undefined;
   /** Ignore an existing bundle for this version: its overrides and a person's edits are discarded. */
   fresh: boolean;
   fetch: typeof fetch;
@@ -255,6 +264,23 @@ export interface GenerateResult {
   tokens: { byStage: Record<Stage, Usage>; total: Usage } | null;
   /** In USD. `null` when no model was selected or a model that used tokens has no known price. */
   estimatedCost: number | null;
+  /**
+   * In USD, added up from what the provider itself reported for each call (an agent CLI does).
+   * `null` when no call reported a cost.
+   */
+  reportedCost: number | null;
+  /** The ids of the models the provider said answered, or `null` when it named none. */
+  reportedModels: { classify: string[]; write: string[] } | null;
+  /** Set on a dry run: which kind it was. Without a model every dry run is `full`. */
+  dryRunMode?: Config["model"]["dry_run"];
+  /**
+   * What the stages after group would send, counted from their prompts without calling the
+   * model. Present on an `estimate` dry run and on any run with a cost limit. On an `estimate`
+   * dry run `bundle` and `files` are the rules' and name only what the rules can write.
+   */
+  estimate?: WriteEstimate;
+  /** The limit the estimate was held against, in USD, when one is set. */
+  estimateLimit?: number;
   range: ResolvedRange;
   /** The level the sentences were checked at: `claims.level`, or this run's own. */
   claimsLevel: Config["claims"]["level"];
@@ -279,6 +305,62 @@ export interface EditedFileReport extends EditedFileGap {
 /** The stages whose failure puts rules text where the model's would be. */
 const TEXT_STAGES: ReadonlySet<Stage> = new Set(["classify", "group", "write", "rewrite"]);
 
+/** What a run knows about its model's failures, and the session while it can still be asked. */
+interface ModelRun {
+  health: ModelHealth;
+  textFailure: () => ModelFailure | undefined;
+  assertModelWorked: () => void;
+  fellBack: () => boolean;
+  liveSession: (text?: boolean) => ModelSession | undefined;
+  /** What this run has already said, for a second pass over its later stages. */
+  status: () => { ended: boolean; stopWarned: boolean };
+}
+
+function modelRun(input: {
+  session: ModelSession | undefined;
+  budget: TokenBudget;
+  health: ModelHealth;
+  allowFallback: boolean;
+  warn: (message: string) => void;
+  /** The warning that the model is not called again was already given. */
+  stopWarned?: boolean;
+}): ModelRun {
+  const { budget, health, allowFallback, warn } = input;
+  let { session } = input;
+  const textFailure = () => health.failures.find((failure) => TEXT_STAGES.has(failure.stage));
+  /** Rules text never stands in for a failed model call unless the user opted in. */
+  const assertModelWorked = () => {
+    const failure = textFailure();
+    if (failure !== undefined && !allowFallback) throw new ModelRunError(failure.cause);
+  };
+  /** Whether this run is writing by rules what a failed model call left open. */
+  const fellBack = () => allowFallback && textFailure() !== undefined;
+  let stopWarned = input.stopWarned === true;
+  /**
+   * The session while the model can be asked: there is budget left and no call has found the
+   * provider unable to answer. Past either, the rest of the run is rules only. `text` is false
+   * for a stage that writes no public text (art, docs, claims): going without it is no failure.
+   */
+  const liveSession = (text = true): ModelSession | undefined => {
+    const { stopped } = health;
+    if (session !== undefined && stopped !== undefined) {
+      if (!stopWarned) warn(`The model was not called again after: ${stopped.cause}`);
+      stopWarned = true;
+      if (text && textFailure() === undefined) health.failures.push({ ...stopped, stage: "write" });
+      return undefined;
+    }
+    if (session !== undefined && budget.exhausted()) {
+      warn(
+        `The token cap of ${budget.cap} (model.max_tokens) was reached; the rest of this run used rules only.`,
+      );
+      session = undefined;
+    }
+    return session;
+  };
+  const status = () => ({ ended: session === undefined, stopWarned });
+  return { health, textFailure, assertModelWorked, fellBack, liveSession, status };
+}
+
 /**
  * Load config, resolve the range, collect, classify, group, write, render, write the bundle.
  * With a model, the rules run first and the model decides what they leave open; without one
@@ -290,6 +372,63 @@ const TEXT_STAGES: ReadonlySet<Stage> = new Set(["classify", "group", "write", "
  * and nothing is removed.
  */
 export async function generate(input: GenerateOptions): Promise<GenerateResult> {
+  const prepared = await prepare(input);
+  const { options, config, model, session, budget } = prepared;
+  const mode = options.dryRunMode ?? config.model.dry_run;
+  const limit = options.maxEstimatedCost ?? config.model.max_estimated_cost;
+  // Without a model a dry run calls nothing, so there is nothing to estimate.
+  const estimateOnly = options.dryRun && mode === "estimate" && model !== undefined;
+  let estimate: WriteEstimate | undefined;
+  if (model !== undefined && (estimateOnly || limit !== undefined)) {
+    // The write half once with a session that counts each call and makes none. Its warnings
+    // are the run's only when this pass is the run's result.
+    const recorder = new EstimateRecorder();
+    const health: ModelHealth = {
+      ...prepared.run.health,
+      failures: [...prepared.run.health.failures],
+    };
+    const warn = estimateOnly ? options.warn : () => {};
+    // What the first half already warned of (the cap reached, the model stopped) is not said twice.
+    const { ended, stopWarned } = prepared.run.status();
+    const pass = await compose({
+      ...prepared,
+      options: { ...options, dryRun: true, warn },
+      run: modelRun({
+        session:
+          session === undefined || ended ? undefined : { ...session, health, estimate: recorder },
+        budget,
+        health,
+        allowFallback: prepared.allowFallback,
+        warn,
+        stopWarned,
+      }),
+      estimating: true,
+    });
+    estimate = estimateOf(recorder, model.provider, budget);
+    if (limit !== undefined && estimate.cost === null && estimate.calls > 0) {
+      options.warn(
+        `model.max_estimated_cost is set, but ${model.provider} has no known price for ${estimate.unpriced.map((id) => JSON.stringify(id || PLUGIN_DEFAULT_MODEL)).join(" and ")}, so the estimate could not be held against it.`,
+      );
+    }
+    const withLimit = limit === undefined ? {} : { estimateLimit: limit };
+    if (estimateOnly) return { ...pass, dryRunMode: "estimate", estimate, ...withLimit };
+    if (limit !== undefined && estimate.cost !== null && estimate.cost.high > limit) {
+      throw new CostLimitError(estimate.cost.high, limit);
+    }
+    const result = await compose(prepared);
+    return {
+      ...result,
+      ...(options.dryRun ? { dryRunMode: "full" as const } : {}),
+      estimate,
+      ...withLimit,
+    };
+  }
+  const result = await compose(prepared);
+  return options.dryRun ? { ...result, dryRunMode: "full" } : result;
+}
+
+/** The first half of a run: config, range, collect, classify, group and rank. */
+async function prepare(input: GenerateOptions) {
   const warnings: string[] = [];
   const options: GenerateOptions = {
     ...input,
@@ -369,7 +508,8 @@ export async function generate(input: GenerateOptions): Promise<GenerateResult> 
 
   const budget = new TokenBudget(config.model.max_tokens);
   const health: ModelHealth = { failures: [] };
-  let session: ModelSession | undefined =
+  const reported = new ReportedTotals();
+  const session: ModelSession | undefined =
     model === undefined
       ? undefined
       : {
@@ -380,38 +520,11 @@ export async function generate(input: GenerateOptions): Promise<GenerateResult> 
           health,
           secretEnv: secretEnvNames(config),
           observer: options.observe?.model,
+          reported,
         };
   const allowFallback = options.allowRulesFallback === true || config.model.allow_rules_fallback;
-  const textFailure = () => health.failures.find((failure) => TEXT_STAGES.has(failure.stage));
-  /** Rules text never stands in for a failed model call unless the user opted in. */
-  const assertModelWorked = () => {
-    const failure = textFailure();
-    if (failure !== undefined && !allowFallback) throw new ModelRunError(failure.cause);
-  };
-  /** Whether this run is writing by rules what a failed model call left open. */
-  const fellBack = () => allowFallback && textFailure() !== undefined;
-  let stopWarned = false;
-  /**
-   * The session while the model can be asked: there is budget left and no call has found the
-   * provider unable to answer. Past either, the rest of the run is rules only. `text` is false
-   * for a stage that writes no public text (art, docs, claims): going without it is no failure.
-   */
-  const liveSession = (text = true): ModelSession | undefined => {
-    const { stopped } = health;
-    if (session !== undefined && stopped !== undefined) {
-      if (!stopWarned) options.warn(`The model was not called again after: ${stopped.cause}`);
-      stopWarned = true;
-      if (text && textFailure() === undefined) health.failures.push({ ...stopped, stage: "write" });
-      return undefined;
-    }
-    if (session !== undefined && budget.exhausted()) {
-      options.warn(
-        `The token cap of ${budget.cap} (model.max_tokens) was reached; the rest of this run used rules only.`,
-      );
-      session = undefined;
-    }
-    return session;
-  };
+  const run = modelRun({ session, budget, health, allowFallback, warn: options.warn });
+  const { assertModelWorked, liveSession } = run;
 
   // Classify: rules first, then the model for what they leave open.
   // A person's words for an item are checked again on every read: `release.json` can be
@@ -536,6 +649,50 @@ export async function generate(input: GenerateOptions): Promise<GenerateResult> 
     ctx,
     warn: options.warn,
   });
+
+  return {
+    options,
+    warnings,
+    loaded,
+    config,
+    configFile,
+    app,
+    model,
+    range,
+    bundleDir,
+    dir,
+    previous,
+    prior,
+    ctx,
+    sourced,
+    budget,
+    reported,
+    session,
+    allowFallback,
+    run,
+    overrides,
+    changes,
+    ranked,
+    genericLine,
+    securityLine,
+    diffs,
+    modelMarks,
+  };
+}
+
+type Prepared = Awaited<ReturnType<typeof prepare>>;
+
+/**
+ * The second half: write, render, check and write the bundle. With `estimating`, its session
+ * counts every call instead of making it, so the text is the rules' and nothing is written.
+ */
+async function compose(state: Prepared & { estimating?: boolean }): Promise<GenerateResult> {
+  const { options, warnings, loaded, config, configFile, app, model, range } = state;
+  const { bundleDir, dir, previous, prior, ctx, sourced, budget, reported } = state;
+  const { changes, ranked, genericLine, securityLine, diffs, modelMarks } = state;
+  const { health, textFailure, assertModelWorked, fellBack, liveSession } = state.run;
+  const { cwd } = options;
+  let { overrides } = state;
 
   // The owner's voice profile, read only when a model will write: trusted config, checked here.
   const profile =
@@ -1119,7 +1276,8 @@ export async function generate(input: GenerateOptions): Promise<GenerateResult> 
     : [];
   const recordedByRules = [...new Set([...rulesWritten, ...stillByRules])];
   const removed =
-    prior === undefined || fallback
+    // An estimate's files are only what the rules can write: no say on what a real run removes.
+    prior === undefined || fallback || state.estimating === true
       ? []
       : await staleFiles(dir, prior.fileHashes, Object.keys(files), {
           keepEdited: !options.fresh,
@@ -1232,6 +1390,8 @@ export async function generate(input: GenerateOptions): Promise<GenerateResult> 
     .slice(1)
     .filter((language) => Object.hasOwn(translations, language));
 
+  const reportedCost = reported.cost();
+  const reportedModels = reported.models();
   const bundle: ReleaseBundle = ReleaseBundle.parse({
     schemaVersion: 1,
     app,
@@ -1252,6 +1412,14 @@ export async function generate(input: GenerateOptions): Promise<GenerateResult> 
             write: model.write || PLUGIN_DEFAULT_MODEL,
             tokens: budget.totals(),
             ...(recordedByRules.length === 0 ? {} : { rulesWritten: recordedByRules }),
+            ...(reportedCost === null && reportedModels === null
+              ? {}
+              : {
+                  reported: {
+                    ...(reportedCost === null ? {} : { costUsd: reportedCost }),
+                    ...(reportedModels === null ? {} : { models: reportedModels }),
+                  },
+                }),
           },
     // Whether each change's diff was sent and its size; never the diff.
     changes:
@@ -1271,7 +1439,10 @@ export async function generate(input: GenerateOptions): Promise<GenerateResult> 
     ),
     // Each edit keeps the text it replaced, so `voice learn` has before-and-after pairs.
     overrides: withGeneratedText(dir, overrides, generated),
-    ...(claims.length === 0 || claimsLevel === "off" ? {} : { claims, claimsLevel }),
+    // An estimate checked the rules' text, which nobody sees: it reports no sentence.
+    ...(claims.length === 0 || claimsLevel === "off" || state.estimating === true
+      ? {}
+      : { claims, claimsLevel }),
     // What did not reach the public notes and what is a close call, for a person to review.
     ...buildReviewLists({
       changes,
@@ -1314,9 +1485,16 @@ export async function generate(input: GenerateOptions): Promise<GenerateResult> 
     options.warn(`${gapSentence(entry)}${advice}`);
   }
   const failure = textFailure();
+  const spent = budget.totals();
   const usage = {
     tokens: model === undefined ? null : { byStage: budget.byStage(), total: budget.totals() },
-    estimatedCost: model === undefined ? null : costOf(model, budget.byStage()),
+    // A call that failed before the provider counted anything cost an unknown amount, not none.
+    estimatedCost:
+      model === undefined || (spent.input + spent.output === 0 && health.failures.length > 0)
+        ? null
+        : costOf(model, budget.byStage()),
+    reportedCost,
+    reportedModels,
     claimsLevel,
     warnings,
     rulesWritten,

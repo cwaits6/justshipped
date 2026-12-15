@@ -219,6 +219,84 @@ describe("doctor", () => {
     });
   });
 
+  describe("with no provider and no key, an installed agent CLI", () => {
+    const RULES_ONLY = "no provider key is set, so runs will be rules-only.";
+    type State = Awaited<ReturnType<DoctorProbes["claude"]>>;
+    const model = async (claude: State, codex: State, setup: Setup = {}) => {
+      const { code, of } = await doctor({
+        ...setup,
+        probes: { claude: () => Promise.resolve(claude), codex: () => Promise.resolve(codex) },
+      });
+      // A hint never changes the result: still a warning, still exit 0.
+      expect(code).toBe(ExitCode.Ok);
+      expect(of("model")[0]?.status).toBe("warn");
+      return of("model")[0]?.message ?? "";
+    };
+
+    it("is pointed to, with how to use it, for each state it can be in", async () => {
+      const ready = await model("ready", "ready");
+      expect(ready).toContain(RULES_ONLY);
+      expect(ready).toContain(
+        "Claude Code is installed and signed in: add `model: { provider: claude-code }` to the config to write with your subscription",
+      );
+      expect(ready).toContain(
+        "Codex is installed and signed in with ChatGPT: add `model: { provider: codex }` to the config to write with your subscription",
+      );
+
+      const signedOut = await model("signed-out", "signed-out");
+      expect(signedOut).toContain(
+        "Claude Code is installed: run `claude` and sign in, then add `model: { provider: claude-code }`",
+      );
+      expect(signedOut).toContain(
+        "Codex is installed: run `codex login`, then add `model: { provider: codex }`",
+      );
+
+      const unknown = await model("unknown", "missing");
+      expect(unknown).toContain(
+        "Claude Code is installed (whether it is signed in could not be checked): add `model: { provider: claude-code }`",
+      );
+      expect(unknown).not.toContain("Codex");
+    });
+
+    it("is not mentioned when none is installed, or when the check fails", async () => {
+      expect(await model("missing", "missing")).not.toMatch(/Claude Code|Codex/);
+      const { of, stdout } = await doctor({
+        probes: {
+          claude: () => Promise.reject(new Error(SENTINEL)),
+          codex: () => Promise.reject(new Error(SENTINEL)),
+        },
+      });
+      expect(of("model")[0]?.message).not.toMatch(/Claude Code|Codex/);
+      expect(stdout).not.toContain(SENTINEL);
+    });
+
+    it("is not looked for in CI, or when a key or a provider already answers", async () => {
+      const never = () => {
+        throw new Error("doctor ran a CLI check");
+      };
+      const inCi = await doctor({ probes: { claude: never, codex: never }, env: { CI: "true" } });
+      expect(inCi.of("model")[0]?.message).toContain(RULES_ONLY);
+      expect(inCi.of("model")[0]?.message).not.toMatch(/Claude Code|Codex/);
+
+      const fromVariable = await doctor({
+        probes: { claude: never, codex: never },
+        vars: { CI: "1" },
+      });
+      expect(fromVariable.of("model")[0]?.message).not.toMatch(/Claude Code|Codex/);
+
+      const withKey = await doctor({
+        probes: { claude: never, codex: never },
+        vars: { OPENAI_API_KEY: SENTINEL },
+      });
+      expect(withKey.of("model")[0]).toMatchObject({ status: "ok" });
+      const withProvider = await doctor({
+        config: "model:\n  provider: ollama\n",
+        probes: { claude: never, codex: never },
+      });
+      expect(withProvider.of("model")[0]).toMatchObject({ status: "ok" });
+    });
+  });
+
   it("says the run will be rules-only with no provider and no key, and exits 0", async () => {
     const { code, of } = await doctor();
     expect(code).toBe(ExitCode.Ok);

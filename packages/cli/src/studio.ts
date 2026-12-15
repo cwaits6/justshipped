@@ -8,7 +8,14 @@ import process from "node:process";
 import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 import { createAdaptorServer } from "@hono/node-server";
-import { ExitCode, loadConfig } from "@justshipped/core";
+import {
+  createGitRunner,
+  ExitCode,
+  loadConfig,
+  type PulledBundle,
+  pullBundleBranch,
+  readBundle,
+} from "@justshipped/core";
 import { DEFAULT_MODELS } from "@justshipped/plugin-model-ai-sdk";
 import type { Plugin } from "@justshipped/sdk";
 import {
@@ -18,13 +25,16 @@ import {
   StudioStartError,
 } from "@justshipped/studio-server";
 import pkg from "../package.json" with { type: "json" };
+import { gitSaid } from "./flow";
 import {
   type CommandResult,
   exitCodeOf,
   type GenerateEnv,
   messageOf,
+  printable,
   rendererOf,
 } from "./generate";
+import { noBranchMessage, pulledLine } from "./pull";
 import { ALL_PLUGINS, SCREENSHOTS, thirdPartyLoader } from "./registry";
 import { style } from "./style";
 import { type UiAssets, uiAssets } from "./ui-assets";
@@ -38,6 +48,9 @@ const OPTIONS = {
   host: { type: "string" },
   "allowed-host": { type: "string", multiple: true },
   open: { type: "boolean" },
+  "from-branch": { type: "string" },
+  "take-branch": { type: "boolean" },
+  verbose: { type: "boolean" },
   config: { type: "string" },
   help: { type: "boolean", short: "h" },
 } as const;
@@ -54,6 +67,15 @@ Options:
                      Another name the studio is reached under, such as a TLS
                      proxy's (repeatable; without a port, any port)
   --open             Open the studio in the browser (not when CI=true)
+  --from-branch <version>
+                     First fetch that release's bundle from its
+                     justshipped/<version> branch on origin into the bundle
+                     folder (as "justshipped pull" does), then open it. Local
+                     edits the branch does not have are never overwritten: the
+                     studio does not start, and the files are named
+  --take-branch      With --from-branch, replace local edits with the branch's
+                     copy
+  --verbose          When git fails, also print what git itself said
   --config <path>    Config file (default: justshipped.config.yaml if present)
   -h, --help         Show this help
 
@@ -94,6 +116,11 @@ export interface StartStudioOptions {
   allowedHosts?: readonly string[] | undefined;
   open?: boolean | undefined;
   configPath?: string | undefined;
+  /**
+   * The version of the release the link opens at. It is put in the link percent-encoded, as
+   * the studio's own links write it.
+   */
+  release?: string | undefined;
 }
 
 export interface RunningStudio {
@@ -139,8 +166,9 @@ function escapeHtml(text: string): string {
  * `launch` id, not a secret, tells the studio which launch file was used, so only that one is
  * removed and a second tab's file stays until it is opened.
  */
-export function launchPage(address: string, token: string, launch: string): string {
-  const action = escapeHtml(new URL(SESSION_PATH, address).href);
+export function launchPage(address: string, token: string, launch: string, hash = ""): string {
+  // The browser carries the fragment over the redirect that follows the post.
+  const action = escapeHtml(new URL(SESSION_PATH, address).href + hash);
   return [
     "<!DOCTYPE html>",
     '<html lang="en"><head><meta charset="utf-8"><meta name="referrer" content="no-referrer">',
@@ -161,12 +189,13 @@ async function writeLaunchFile(
   address: string,
   token: string,
   launch: string,
+  hash: string,
 ): Promise<{ dir: string; file: string }> {
   const dir = await mkdtemp(join(tmpdir(), "justshipped-studio-"));
   try {
     await chmod(dir, 0o700);
     const file = join(dir, "open-studio.html");
-    await writeFile(file, launchPage(address, token, launch), { mode: 0o600, flag: "wx" });
+    await writeFile(file, launchPage(address, token, launch, hash), { mode: 0o600, flag: "wx" });
     return { dir, file };
   } catch (error) {
     await rm(dir, { recursive: true, force: true }).catch(() => {});
@@ -260,17 +289,20 @@ export async function startStudio(
   if (listening !== port) app = appFor(listening);
   const shownHost = host.includes(":") ? `[${host}]` : host;
   const address = `http://${shownHost}:${listening}/`;
-  const url = token === undefined ? address : `${address}?token=${token}`;
+  // The studio's route for one release; a fragment, so it never reaches the server.
+  const hash =
+    options.release === undefined ? "" : `#/releases/${encodeURIComponent(options.release)}`;
+  const url = `${token === undefined ? address : `${address}?token=${token}`}${hash}`;
   const opener = env.opener ?? openInBrowser;
   const open = async () => {
     if (token === undefined) {
-      opener(address);
+      opener(`${address}${hash}`);
       return;
     }
     // Another user on this computer can read a process's arguments, so the opener (and the
     // browser it starts) is handed a file only this user can read, not the link.
     const id = crypto.randomUUID();
-    const launch = await writeLaunchFile(address, token, id);
+    const launch = await writeLaunchFile(address, token, id, hash);
     launchDirs.set(id, launch.dir);
     opener(pathToFileURL(launch.file).href);
   };
@@ -322,6 +354,51 @@ export async function studioCommand(
     return fail(ExitCode.Unexpected, `--port must be a number from 0 to 65535, got ${values.port}`);
   }
 
+  if (values["take-branch"] === true && values["from-branch"] === undefined) {
+    return fail(ExitCode.Unexpected, "--take-branch needs --from-branch <version>");
+  }
+  const { prompt, check } = style(env);
+  const write = env.write ?? ((text: string) => void process.stdout.write(text));
+
+  // Fetched before anything listens: when the fetch stops, the studio does not start.
+  let release: string | undefined;
+  if (values["from-branch"] !== undefined) {
+    let warnings = "";
+    let pulled: PulledBundle;
+    try {
+      const { config } = await loadConfig({
+        cwd: env.cwd,
+        ...(values.config === undefined ? {} : { path: values.config }),
+      });
+      pulled = await pullBundleBranch({
+        git: env.git ?? createGitRunner(env.cwd),
+        cwd: env.cwd,
+        config,
+        version: values["from-branch"],
+        takeBranch: values["take-branch"] === true,
+        warn: (message) => {
+          warnings += `warning: ${printable(message)}\n`;
+        },
+      });
+    } catch (error) {
+      const failure = fail(exitCodeOf(error), messageOf(error));
+      return {
+        ...failure,
+        stderr: `${warnings}${failure.stderr}${gitSaid(error, values.verbose === true || env.diagnostics?.verbose === true)}`,
+      };
+    }
+    if (!pulled.found) {
+      const failure = fail(ExitCode.Unexpected, noBranchMessage(pulled.branch));
+      return { ...failure, stderr: warnings + failure.stderr };
+    }
+    write(`${warnings}${check} ${pulledLine(env.cwd, pulled)}\n`);
+    // The version as the bundle itself gives it, which is how the studio names the release.
+    release = await readBundle(pulled.dir).then(
+      (bundle) => bundle.version,
+      () => undefined,
+    );
+  }
+
   let studio: RunningStudio;
   try {
     studio = await startStudio(
@@ -331,6 +408,7 @@ export async function studioCommand(
         allowedHosts: values["allowed-host"],
         open: values.open,
         configPath: values.config,
+        release,
       },
       env,
     );
@@ -341,8 +419,6 @@ export async function studioCommand(
     }
     return fail(exitCodeOf(error), messageOf(error));
   }
-  const { prompt } = style(env);
-  const write = env.write ?? ((text: string) => void process.stdout.write(text));
   if (!isLoopbackHost(values.host ?? DEFAULT_HOST)) {
     write(`${prompt} Warning: ${PLAIN_HTTP_WARNING}\n`);
   }

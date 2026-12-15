@@ -6,6 +6,8 @@ export {
   type Finding,
   type FindingId,
   type FindingSeverity,
+  flaggedSentences,
+  openPieceFindings,
   type ReadinessInput,
   readinessFindings,
   secretEnvNames,

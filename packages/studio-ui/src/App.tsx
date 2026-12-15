@@ -355,6 +355,7 @@ function ReleaseView({ version, route, published, info, onShared, announce }: Re
         />
       ) : (
         <KitScreen
+          onReviews={setReviews}
           version={version}
           release={release}
           files={files}

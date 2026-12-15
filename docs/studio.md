@@ -54,11 +54,14 @@ Each piece's refine screen has a **Review** box: **Approve**, **Request changes*
 - Comments are shown as plain text. They are never sent to an AI model or to any place you share to, and they are not in **Download all** or the bundle zip.
 - Everything is kept in `reviews.json` beside `release.json` (or `roundup.json`), on this computer only. No push puts it on the bundle branch, and Just Shipped never stages or commits it. If your bundle folder is inside the repository, add `reviews.json` to `.gitignore` to keep it out of your own commits too. Under the box, the studio says "Kept on this computer only."
 - To review as a team through the release PR, turn on `review.share_on_branch` (see [`review`](config.md#review)). Then **Push to release**, `preview` and `ship` put `reviews.json` on the bundle branch with the rest of the bundle, and the box says so. The branch may be public: use a private repository for team comments.
+- **Approve all that have no open findings**, under the approved count on the launch kit, approves every piece that has nothing open on it in one step. A piece with a flagged sentence nobody has checked, with an edited-file warning (it is [behind the release](#when-an-edited-file-falls-behind) or still uses an item's old name), or with changes requested is left for a person, even if it was edited since the changes were asked for. Afterwards the kit says how many pieces it approved and names each one it left, with why: "Approved 12 pieces. Left 2 for you: Blog post (changes requested), X post (1 flagged sentence)." Each approval is for the piece as it is at that moment, signed with your name, so a later edit sets it back like any approval. The button shows once a review has started or approvals are required, and goes away when every piece is approved.
 - `justshipped review [bundle]` prints each piece's state, and `justshipped review approve <piece>... [--all] [--by <name>] [--bundle <bundle>]` approves pieces from the command line. It records the same approval this box does (the state, the name, the time and the piece's content), so it also clears the piece's "not backed by any change" warning in `check`. The name is `--by`, else `git config user.name`.
+- `justshipped review request-changes <piece>... [--comment <text>] [--by <name>] [--bundle <bundle>]` sends pieces back from the command line, recorded as **Request changes** records it. `--comment` adds one comment to each piece named, as the comment box does: kept as you typed it, at most 4000 characters, shown as plain text, and never run or sent to a model or a target. A comment that is empty, too long or shaped like a credential is refused and nothing is recorded. There is no `--all` for it: name the pieces that need changes.
+- **The Site feed** (`feed.xml`, `whats-new.json`) is made from the notes and has nothing of its own to refine, so by default it follows the changelog's approval: approving the changelog approves the feed as it is then, requesting changes on the changelog sends both back, and its card says "Follows the changelog's approval". The approval is still for the feed's own files: a change to the changelog or to a feed file afterwards sets the feed back to not reviewed, until the changelog is approved again. A changelog approved before this was introduced does not cover the feed until it is approved again. With [`review.feed_approval: own`](config.md#review) the feed is its own piece: **Approve** is on its card, **Review** on the card opens its Review box (approve, request changes, comments), and `justshipped review approve feed` works. With `none` it is not a piece to review and is never held back.
 - **Sentences to check and later releases.** A flagged sentence that is true of the app whatever the release ("Pebble is a small habit tracker") can be remembered: press **Remember for later releases** beside it under "Sentences to check", or tick **Remember the flagged sentences for later releases** before you press **Approve**. The sentence goes into the [accepted-claims file](config.md#claims) beside your config and stops being flagged at once, in this release and every later one. Commit that file. The tick box is off unless you tick it: approving alone remembers nothing. A sentence you typed yourself is never flagged, so it needs neither.
 - With `review.require_approval: true` in the config, sharing sends approved pieces only: in **Share…** a place whose piece is not approved is shown as not available and says which pieces it waits for, and `publish` and `ship` skip it the same way (see [`review`](config.md#review)). It reads the approvals in the bundle folder it runs on, so `publish` on this computer sees them. A run in CI (`ship`, or `publish` on a runner) sees them only with `review.share_on_branch` on; without it every piece waits, and the run says why.
 - The clips (**Short videos**) are a piece too: with `review.require_approval` on they are held back until approved. They have no refine screen, so **Approve** is on their card in the launch kit. The approval is for the words on their frames; making the clips again with other words sets it back to not reviewed.
-- Roundups are reviewed the same way. A roundup has no changelog to approve.
+- Roundups are reviewed the same way, **Approve all that have no open findings** included (there only changes requested leaves a piece). A roundup has no changelog to approve.
 
 Approvals are a workflow aid, not access control: anyone who can push the bundle branch or edit the bundle folder can change `reviews.json`.
 
@@ -100,6 +103,30 @@ Writing a file again needs a model. With no model, one output or one block is le
 ## Push to release
 
 In the **Share…** box on the launch kit, **Push to release** commits the bundle's text files to the bundle branch `justshipped/<version>` and pushes with plain git and your own credentials. Files under `internal/` (the notes for support and sales) stay off the branch, which may be public. The team's `reviews.json` goes on it only with `review.share_on_branch` on. That is the branch `justshipped ship` publishes from: see [Release flow](release-flow.md).
+
+When the push fails for a reason git names (no `origin` remote, a refused key or token, a host that cannot be reached, a branch that changed meanwhile, a branch rule), the box says it in one plain sentence, such as "Could not push: This repository has no `origin` remote, so there is nowhere to push. Add a remote, then try again." Git's own text and the remote's address are never shown in the browser. The sentences are listed under [When git fails](release-flow.md#when-git-fails).
+
+### Open a preview's bundle
+
+A release preview's bundle lives on its bundle branch, `justshipped/<version>`. To refine it in the studio, fetch it into the local bundle folder and open it in one step, from the app's repository:
+
+```sh
+npx justshipped studio --from-branch 1.2.0
+```
+
+The preview comment on the release pull request ends with this command, with the release's version filled in. When the preview ran with `--config <path>`, the command ends with the same `--config <path>`, so the studio opens the bundle folder that preview wrote. It fetches the branch from `origin`, writes its text files and pictures behind the words into `releases/1.2.0/`, starts the studio, and the printed link opens at that release. Images are drawn again from their sidecars when you regenerate or ship. Edit, then **Push to release** to send your edits back to the branch.
+
+`justshipped pull 1.2.0` does the fetch alone (add `--json` for one JSON object). Either takes the version the comment names, or the release's tag (`v1.2.0`). Nothing is checked out: your working tree, `HEAD` and branches stay as they are, and only the bundle folder is written.
+
+**Your edits are never overwritten silently.** If the bundle folder holds a file that differs from the branch's and is not simply an older copy of the branch, the fetch stops, changes nothing, names the files, and the studio does not start:
+
+```
+releases/1.2.0 has edits justshipped/1.2.0 does not have: changelog.md. Nothing was changed. Push them first (Push to release in the studio), or take the branch's copy with `justshipped pull 1.2.0 --take-branch`.
+```
+
+Push your edits first, or pass `--take-branch` (on `pull` or with `--from-branch`) to replace them with the branch's copy. A folder that only holds what the branch held earlier is brought up to date without the flag, and a file only your folder has is left where it is. There is no setting that turns this check off.
+
+If your team starts the CLI another way, set [`review.studio_command.run`](config.md#review) (`bunx justshipped`, `pnpm exec justshipped`, `justshipped`) and the comment names that; `review.studio_command.comment: false` leaves the command out of the comment.
 
 ## Publishing from the studio
 

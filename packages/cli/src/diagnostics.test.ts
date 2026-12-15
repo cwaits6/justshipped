@@ -497,13 +497,17 @@ describe("the spinner", () => {
 describe("--verbose", () => {
   it("says what each model call did, on standard error only", async () => {
     const dir = await pebble();
-    const quiet = await run(["generate", "--dry-run"], {
+    // A full dry run: the default one only counts the write calls, so none is made to report.
+    const quiet = await run(["generate", "--dry-run=full"], {
       ...surroundings().env,
       cwd: dir,
       progress: undefined,
     });
     const seen = surroundings();
-    const result = await run(["--verbose", "generate", "--dry-run"], { ...seen.env, cwd: dir });
+    const result = await run(["--verbose", "generate", "--dry-run=full"], {
+      ...seen.env,
+      cwd: dir,
+    });
     expect(result).toEqual(quiet);
     expect(seen.live).toMatch(
       /^verbose: model call, classify: model "[^"]+" \(ai-sdk\), prompt \d+ characters, system \d+$/m,

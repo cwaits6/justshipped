@@ -11,13 +11,16 @@ import { type ModelObserver, report } from "../observe/observer";
 import { isValidUsage, type Stage, type TokenBudget } from "./budget";
 import {
   BudgetExhaustedError,
+  EstimateOnlyError,
   ModelError,
   ModelOutputError,
   ModelSkippedError,
   redactCause,
   type Unavailable,
 } from "./errors";
+import type { EstimateRecorder } from "./estimate";
 import { dataBlock } from "./prompt";
+import type { ReportedTotals } from "./reported";
 
 /** One failed model call of a run. */
 export interface ModelFailure {
@@ -51,6 +54,13 @@ export interface ModelSession {
   secretEnv?: readonly string[] | undefined;
   /** Told of every attempt, its reply and its failure. It may ask for a call not to be made. */
   observer?: ModelObserver | undefined;
+  /**
+   * With a recorder, no call reaches the plugin: each is counted from its prompt and then
+   * refused with `EstimateOnlyError`. Nothing is recorded on the budget.
+   */
+  estimate?: EstimateRecorder | undefined;
+  /** Collects the cost and model id the provider reports for each call that is made. */
+  reported?: ReportedTotals | undefined;
 }
 
 export interface ModelCall<T> {
@@ -125,7 +135,7 @@ function secretValues(session: ModelSession): string[] {
 
 /**
  * One budgeted model call. Throws `BudgetExhaustedError` before calling when the budget is at
- * or over its cap, retries once when the reply fails the schema, and records every attempt's
+ * or over its cap (and `EstimateOnlyError` when the session only estimates), retries once when the reply fails the schema, and records every attempt's
  * usage against the stage.
  *
  * The schema is applied here, once: a plugin returns the reply's object as received and this
@@ -155,6 +165,11 @@ export async function callModel<T = unknown>(
           { detail: stopped.cause, unavailable: stopped.unavailable },
         ),
       );
+    }
+
+    if (session.estimate !== undefined) {
+      session.estimate.record(stage, model, system, prompt);
+      throw new EstimateOnlyError(stage);
     }
 
     const said = { stage, plugin: plugin.id, model, attempt };
@@ -200,6 +215,7 @@ export async function callModel<T = unknown>(
     budget.record(stage, result.usage);
     const { input, output } = result.usage;
     report(() => observer?.response?.({ ...said, usage: { input, output }, ms: ms() }));
+    session.reported?.add(stage, result.reported, secretValues(session));
     usage.input += result.usage.input;
     usage.output += result.usage.output;
 

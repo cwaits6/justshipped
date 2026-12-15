@@ -4,12 +4,46 @@ import type { Stage } from "./budget";
 
 /** The token budget was already at or over its cap, so no model call was made. */
 export class BudgetExhaustedError extends Error {
-  override readonly name = "BudgetExhaustedError";
+  override readonly name: string = "BudgetExhaustedError";
   readonly stage: Stage;
 
   constructor(stage: Stage) {
     super(`Token budget exhausted before the ${stage} call.`);
     this.stage = stage;
+  }
+}
+
+/**
+ * The call was counted for an estimate and not made. A kind of `BudgetExhaustedError` so that
+ * every stage treats it as it treats the cap: no failure, the rules' text stands in. Unlike
+ * the cap it ends nothing: the stage goes on to its next call, so that one is counted too.
+ */
+export class EstimateOnlyError extends BudgetExhaustedError {
+  override readonly name = "EstimateOnlyError";
+}
+
+/**
+ * The estimated cost of the run is over `model.max_estimated_cost`. Thrown after classify and
+ * group, before any write call and before anything is written. The CLI maps it to
+ * `ExitCode.ModelError`.
+ */
+export class CostLimitError extends Error {
+  override readonly name = "CostLimitError";
+  /** The high end of the estimate, in USD. */
+  readonly estimate: number;
+  readonly limit: number;
+
+  constructor(estimate: number, limit: number) {
+    // A limit may be far below a cent: it is printed as it was set, not as $0.0000.
+    const usd = (value: number) =>
+      value >= 0.0001
+        ? `$${value.toFixed(value < 1 ? 4 : 2)}`
+        : `$${value.toFixed(8).replace(/0+$/, "")}`;
+    super(
+      `The estimated cost of the rest of this run is up to ${usd(estimate)}, over the limit of ${usd(limit)} (model.max_estimated_cost), so the model was not asked to write anything and nothing was written. The bundle is as it was. Raise the limit, pass --max-estimated-cost for one run, or run with --no-ai.`,
+    );
+    this.estimate = estimate;
+    this.limit = limit;
   }
 }
 

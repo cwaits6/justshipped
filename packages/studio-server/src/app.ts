@@ -11,6 +11,7 @@ import {
   ModelError,
   ModelOutputError,
   ModelRunError,
+  openPieceFindings,
   ReleaseRangeError,
   RoundupError,
   SourceError,
@@ -37,7 +38,13 @@ import { ChecklistTickRequest, checklistOf, tickChecklist } from "./checklist";
 import { AcceptClaimRequest, acceptClaim, acceptedView, claimSettings } from "./claims";
 import { configFile, patchConfig } from "./config";
 
-import { bundleBranch, createGitRunner, pushBundle } from "./core-internals";
+import {
+  bundleBranch,
+  createGitRunner,
+  GitRemoteError,
+  pushBundle,
+  withoutCredentials,
+} from "./core-internals";
 import { dropDemo } from "./demos";
 import { engagementView, refreshEngagementView } from "./engagement";
 import { envStatus } from "./env-status";
@@ -49,7 +56,9 @@ import { ImagePreviewRequest, previewImage } from "./preview";
 import { RegenerateRequest, regenerate } from "./regenerate";
 import { renderImages } from "./render";
 import {
+  ApproveAllRequest,
   addComment,
+  approveAll,
   piecesOf,
   ReviewCommentRequest,
   ReviewStateRequest,
@@ -99,11 +108,6 @@ import {
 const DEFAULT_HOST = "127.0.0.1";
 /** The largest request body: one edited text file, or an override patch carrying one, JSON-escaped. */
 const MAX_BODY_BYTES = 2 * MAX_TEXT_BYTES + 64 * 1024;
-
-/** A git remote can carry a credential in its URL, and git prints the URL when a push fails. */
-function withoutCredentials(message: string): string {
-  return message.replace(/([a-z][a-z0-9+.-]*:\/\/)[^/@\s]+@/gi, "$1");
-}
 
 async function jsonBody(c: Context): Promise<unknown> {
   try {
@@ -268,6 +272,8 @@ export function createStudioApp(options: StudioOptions): Hono {
     ) {
       return c.json({ error: error.message, ...warnings }, 409);
     }
+    // A known git failure, in plain words. What git itself said stays out of the browser.
+    if (error instanceof GitRemoteError) return c.json({ error: error.message, ...warnings }, 409);
     const message = error instanceof Error ? error.message : "The studio server failed.";
     return c.json({ error: withoutCredentials(message), ...warnings }, 500);
   });
@@ -380,7 +386,7 @@ export function createStudioApp(options: StudioOptions): Hono {
   // Comments and approvals per piece, in the bundle's `reviews.json`.
   const releaseReviews = async (c: Context) => {
     const { dir, bundle } = await bundleOf(c);
-    return piecesOf(dir, bundle);
+    return piecesOf(dir, bundle, studio.config.review.feed_approval);
   };
 
   // "Is it ready?": the list `justshipped check` prints and the preview comment shows. Reads only.
@@ -422,6 +428,24 @@ export function createStudioApp(options: StudioOptions): Hono {
   app.get("/api/bundles/:version/reviews", async (c) =>
     c.json(await reviewsOf(studio, await releaseReviews(c)), 200, { "cache-control": "no-store" }),
   );
+
+  // Approves every piece with nothing open on it: no flagged sentence, no edited-file warning,
+  // no changes requested. The findings are read inside the same turn as the write.
+  app.post("/api/bundles/:version/reviews/approve-all", async (c) => {
+    const request = ApproveAllRequest.parse(await jsonBody(c));
+    return c.json(
+      await studio.exclusive(async () => {
+        const { dir, bundle } = await bundleOf(c);
+        const held = await openPieceFindings({
+          dir,
+          bundle,
+          config: studio.config,
+          acceptedFrom: { cwd: studio.cwd, configFile: (await configFile(studio)).file },
+        });
+        return approveAll(studio, await releaseReviews(c), held, request);
+      }),
+    );
+  });
 
   app.post("/api/bundles/:version/reviews/:piece/state", async (c) => {
     const request = ReviewStateRequest.parse(await jsonBody(c));
@@ -629,6 +653,16 @@ export function createStudioApp(options: StudioOptions): Hono {
   app.get("/api/roundups/:name/reviews", async (c) =>
     c.json(await reviewsOf(studio, await roundupReviews(c)), 200, { "cache-control": "no-store" }),
   );
+
+  // A roundup has no checked sentences or edited-file findings: only changes requested holds.
+  app.post("/api/roundups/:name/reviews/approve-all", async (c) => {
+    const request = ApproveAllRequest.parse(await jsonBody(c));
+    return c.json(
+      await studio.exclusive(async () =>
+        approveAll(studio, await roundupReviews(c), new Map(), request),
+      ),
+    );
+  });
 
   app.post("/api/roundups/:name/reviews/:piece/state", async (c) => {
     const request = ReviewStateRequest.parse(await jsonBody(c));

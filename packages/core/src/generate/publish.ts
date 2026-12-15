@@ -224,9 +224,10 @@ export async function publishTargetsDetailed(
     const bundle = await readBundle(dir);
     outputs = bundle.outputs;
     imagePaths = { version: bundle.version, paths: publicImagePaths(bundle) };
-    pieces = reviewPieces(bundle.outputs, bundle.translations);
+    const feed = { feed: config.review.feed_approval };
+    pieces = reviewPieces(bundle.outputs, bundle.translations, feed);
     if (config.review.require_approval) {
-      gate = await reviewGate(dir, bundle.outputs, bundle.translations);
+      gate = await reviewGate(dir, bundle.outputs, bundle.translations, feed);
     }
     // The pieces not approved have a section of their own, so their finding is not repeated.
     findings = async () =>
