@@ -1,11 +1,14 @@
 {
-  "template": "feature-card",
+  "template": "release-summary",
   "fields": {
-    "title": "Your release note, in your own words",
-    "summary": "A Release note section in a change description now becomes the text for that change in every piece.",
+    "title": "Request changes and approve whole kits",
+    "summary": "Request changes from the command line, and approve every kit that has no open findings.",
     "version": "0.4.0",
     "app": "Just Shipped",
-    "variant": "poster",
+    "item1": "Request changes and approve whole kits",
+    "item2": "Rehearse preview and ship locally",
+    "item3": "Use the release note from the pull request",
+    "variant": "spotlight",
     "emphasis": "bold"
   },
   "width": 1200,
@@ -14,43 +17,43 @@
   "variation": 0,
   "variations": [
     {
-      "template": "feature-card",
+      "template": "release-summary",
       "fields": {
-        "title": "Your release note, in your own words",
-        "summary": "A Release note section in a change description now becomes the text for that change in every piece.",
+        "title": "Request changes and approve whole kits",
+        "summary": "Request changes from the command line, and approve every kit that has no open findings.",
         "version": "0.4.0",
         "app": "Just Shipped",
-        "variant": "poster",
+        "item1": "Request changes and approve whole kits",
+        "item2": "Rehearse preview and ship locally",
+        "item3": "Use the release note from the pull request",
+        "variant": "spotlight",
         "emphasis": "bold"
       },
-      "itemId": "item:pr:github:242"
+      "itemId": "item:pr:github:245"
     },
     {
       "template": "feature-card",
       "fields": {
-        "title": "Rename an item once, in every piece",
-        "summary": "Your new title or summary carries into the changelog, posts, store text, email and feed.",
+        "title": "Rehearse preview and ship locally",
+        "summary": "Preview writes the comment to a file and posts nothing. Ship prints a plan for each target.",
         "version": "0.4.0",
         "app": "Just Shipped",
         "variant": "panel",
-        "emphasis": "quiet"
-      },
-      "itemId": "item:pr:github:239"
-    },
-    {
-      "template": "release-summary",
-      "fields": {
-        "title": "Public addresses for release images",
-        "summary": "Choose nowhere, your Release, or your site. You get a warning when a target needs an image address and has none.",
-        "version": "0.4.0",
-        "app": "Just Shipped",
-        "item1": "Public addresses for release images",
-        "item2": "Author's release note in the pull request",
-        "item3": "Rename an item once, in every piece",
-        "variant": "list",
         "emphasis": "bold"
       },
-      "itemId": "item:pr:github:240"
+      "itemId": "item:pr:github:244"
+    },
+    {
+      "template": "feature-card",
+      "fields": {
+        "title": "Estimate cost before a run",
+        "summary": "A dry run now prints a token and cost estimate for the write stages.",
+        "version": "0.4.0",
+        "app": "Just Shipped",
+        "variant": "minimal",
+        "emphasis": "quiet"
+      },
+      "itemId": "item:pr:github:243"
     }
   ]
 }
