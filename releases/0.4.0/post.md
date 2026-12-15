@@ -1,95 +1,73 @@
 # Just Shipped 0.4.0
 
-This release changes what happens when a model fails, what the publish step tells you, and how images, bundles and edited files are handled. Some of it changes exit codes, so check your CI.
+This release tells you more about what it did and what it skipped. You can rename an item in one place, see what was left out, and get a checklist after drafts are created. A failed model run now stops the run instead of quietly falling back.
 
-## Runs fail when a configured model produces nothing
+## Rename an item once, everywhere
 
-If a configured model produces nothing usable, the run now exits with code 5 and prints the redacted cause. It no longer writes commit subjects as public text. It no longer replaces text you already reviewed.
+The new command justshipped item edit sets a title or summary for an item once, and every piece uses it. It takes the options --title, --summary and --clear. Run justshipped item list to see the items. The studio has a new Rename button beside Why? and Move.
 
-- To let rules write only the pieces that have no text yet, pass --allow-rules-fallback or turn on the matching model setting.
-- After a first timeout, later model calls in the run are skipped.
-
-## A launch checklist after drafts are created
-
-The publish and ship commands no longer say "Published". They print "Shared as drafts" or "Drafts created", one line per target. Then they print a launch checklist of what still needs a person.
-
-- The checklist is saved in the bundle.
-- The --no-checklist option turns it off for one publish.
-- The --strict option makes the command exit 7 when anything is left out.
-- A re-run after a partial failure creates only what is missing.
+A new review setting decides what a rename does to files you kept. It can rewrite them, or only mark them.
 
 ## Public addresses for release images
 
-The new outputs.images.public setting says where a release's images get a public address. It takes none (the default), release or site.
+The new outputs.images.public setting says where images get a public address. Its values are none, release or site.
 
-- With release, images are uploaded as assets of the GitHub, GitLab or Gitea/Forgejo Release.
-- With site, the justshipped site command copies them.
-- The doctor and check commands warn when a target needs an image address and nothing provides one.
+- With release, images upload as assets of the GitHub, GitLab or Gitea/Forgejo Release.
+- With site, justshipped site copies them.
 
-## Left out and unsure lists in the preview
+doctor and check warn when a target needs image addresses and nothing provides them.
 
-The preview comment, the studio review screen and the bundle now show two lists:
+## See what was left out and what is unsure
 
-- "Left out" gives a reason for each change.
-- "Unsure" lists close calls.
+The preview comment, the studio review screen and the bundle now list the Left out changes, each with a reason. They also list the Unsure entries, which are the close calls.
 
-The check command adds an unsure-entries warning that never blocks a run. Settings control whether each list shows and how many rows appear.
+justshipped check adds an unsure-entries warning. It never blocks, even with --strict.
 
-## Warnings when an edited file misses new changes
+## A launch checklist after drafts are created
 
-Once you edit a file by hand, later runs report which release items it does not mention. The check command flags this as edited-file-missing-items. The preview comment and the studio Refine screen list the same items.
+publish and ship now say Shared as drafts or Drafts created. They print a launch checklist of what still needs a person, and save it in the bundle.
 
-A new review setting for edited files takes keep (the default) or append. Append adds new items without rewording your text.
+- --strict exits 7 when anything is left out.
+- --no-checklist turns the checklist off.
+- Scheduler targets that partly fail pick up where they stopped when you re-run.
+- GitHub and Gitea Release targets have a new opt-in setting that creates a draft Release when none exists.
 
-## Keep shipped bundles, or build the site from releases
+## Keep shipped bundles after ship
 
-The new outputs.keep setting takes none (the default), branch or pr. It saves each shipped bundle on a separate branch or in a pull request. The roundup, voice learn, engagement and site commands can read the saved bundles from there.
+The new outputs.keep setting saves each shipped bundle to a branch or a pull request. Its values are none, branch or pr. Later roundup, voice learn, engagement and site runs can then find the bundle.
 
-- The site command with --from-releases builds the site from bundle zips on Releases.
-- The site command now fails when it finds no bundles, unless you pass --allow-empty.
+site --from-releases builds the site from bundle zips on Releases. Running site with no bundles now fails unless you pass --allow-empty.
 
 ## List scheduler channels from the command line
 
-The new justshipped channels command takes a target name. It uses that target's configured key to list the channels or accounts it can see, then prints the YAML to paste. Add --write to put the ids into your config. It works for Buffer, Mixpost, Postiz, Publer and Typefully, and it only reads.
+Run justshipped channels with a target name. It uses your configured key to list the channels or accounts it can see, then prints the YAML to paste. Add --write to put the ids into your config.
 
-## Cleaner init and clearer target config errors
+It works for Buffer, Mixpost, Postiz, Publer and Typefully. It only reads.
 
-- The init command no longer writes the feature card template file unless you pass --template.
-- The publish command with --plan shows a plan for each valid target and reports invalid ones inline. A real publish still stops on an invalid target unless you pass --skip-invalid.
-- A settings: key nested in a target now gets a message saying to move it into the target entry.
-- The new app.description key holds the app description, separate from app.audience.
+## A failed model run now fails the run
 
-## Warnings for approvals that can't reach CI and a model CLI that isn't ready
+If a configured model produces nothing usable, the run exits 5. It prints the cause with secrets removed and writes nothing.
 
-- The doctor command fails, and check reports approvals-not-shared, when approval is required, CI ships, and approvals are not shared on the branch.
-- Workflows written by init now include a manual-run trigger, so you can re-run by hand.
-- The doctor command checks that the agent CLI model is installed and signed in, or says "could not check".
+To let rules fill in instead, pass --allow-rules-fallback or turn on the matching model setting. Rules then write only the pieces that have no text yet.
 
-## doctor catches silent CI and target set-up failures
+After one timeout, no more model calls are made. The model timeout setting now also reaches the Claude Code and Codex plugins.
 
-The doctor command now warns when a release tool opens its pull request or release with the default GitHub token. That token stops Just Shipped workflows from running.
+## Edited files warn about missed changes
 
-- Preview runs in the generated workflows no longer run twice per update.
-- A release run is never cancelled.
-- The doctor command and publish --plan now check targets the same way. A bad target config gets a plain message, and doctor exits with code 2.
+When you hand-edit a file, later runs tell you which new items it does not mention. check reports edited-file-missing-items, and the studio Refine screen lists the gaps.
 
-## Fewer false alarms from the claim check
+A new review setting for edited files, with the values keep or append, can add the new items without rewording your text.
 
-The claim check no longer flags questions, greetings or calls to action. It gives the same count across runs over the same commits.
+## Smaller improvements
 
-- You can remember accepted sentences in an accepted-claims file. Use the review approve command for a piece, or the studio.
-- A new claim strictness setting takes standard (the default), off or strict.
+- **Init and target errors:** init no longer writes the sample feature card template unless you pass init --template. publish --plan reports an invalid target next to the valid plans, and --skip-invalid lets a real publish send the rest. A settings: key nested inside a target now gets a message telling you to move it up. A new app.description key holds the app's description, separate from app.audience.
+- **Claim check:** it no longer flags questions, greetings and calls to action, and it gives the same count on every run. You can remember an accepted sentence in an accepted-claims file, or with justshipped review approve and a piece name. A new setting sets claim strictness to standard, off or strict.
+- **Approvals and model CLIs:** doctor fails, and check reports approvals-not-shared, when approvals are required, CI ships, and sharing approvals on the branch is off. Workflows written by init now have a manual run trigger, so you can re-run them by hand. doctor also checks that your agent CLI model is installed and signed in.
 
-## Cleaner rules-only notes
+## Fixes
 
-Rules-only notes now:
+- **Rules-only notes:** items no longer end with a trailing pull request number. Junk commit subjects such as wip or fix are folded. A commit and its revert cancel each other out. generate prints a Rules-only draft note when no model was used.
+- **CI and target set-up:** doctor warns when release-please, Changesets or semantic-release opens its pull request or release with the default GitHub token, which keeps your Just Shipped workflow from starting. Preview runs no longer double up on a pull request. doctor and publish --plan now check targets the same way, so doctor exits 2 on a config that publish rejects.
+- **Unknown version:** the Cannot tell the version error now names the last tag. It prints two commands to copy: justshipped generate --to with that tag, and justshipped generate --version with the next version. With no tags, it says so and gives the command that works without them. The docs now say a release tag is not required.
 
-- drop trailing pull request numbers
-- fold junk commit subjects such as "wip"
-- cancel out a commit and its revert
-
-The generate command prints a "Rules-only draft" note when no model was used.
-
-## Clearer error when the version is unknown
-
-When the version can't be found, the error names the last tag. It prints two commands to copy: one for the last release (generate with --to) and one for unreleased work (generate with --version). With no tags, it says so. The exit code is still 4.
+Full project: https://github.com/cwaits6/justshipped

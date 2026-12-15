@@ -1,8 +1,8 @@
 {
   "template": "feature-card",
   "fields": {
-    "title": "Public addresses for release images",
-    "summary": "Choose where a release's images get a public address: none, release or site.",
+    "title": "Rename an item once, everywhere",
+    "summary": "Set a title or summary one time and every piece uses it. The studio now has a Rename button.",
     "version": "0.4.0",
     "app": "Just Shipped",
     "variant": "poster",
@@ -16,41 +16,44 @@
     {
       "template": "feature-card",
       "fields": {
-        "title": "Public addresses for release images",
-        "summary": "Choose where a release's images get a public address: none, release or site.",
+        "title": "Rename an item once, everywhere",
+        "summary": "Set a title or summary one time and every piece uses it. The studio now has a Rename button.",
         "version": "0.4.0",
         "app": "Just Shipped",
         "variant": "poster",
         "emphasis": "bold"
       },
-      "itemId": "item:pr:github:240"
+      "itemId": "item:pr:github:239"
     },
     {
       "template": "release-summary",
       "fields": {
-        "title": "Just Shipped 0.4.0",
-        "summary": "Drafts get a launch checklist, and runs fail clearly when a model produces nothing.",
+        "title": "See what was left out and what is unsure",
+        "summary": "Previews and the studio review screen now list left-out changes with a reason, plus the close calls.",
         "version": "0.4.0",
         "app": "Just Shipped",
-        "item1": "A launch checklist after drafts are created",
-        "item2": "Public addresses for release images",
-        "item3": "Runs fail when a configured model produces nothing",
-        "variant": "list",
+        "item1": "See what was left out and what is unsure",
+        "item2": "Rename an item once, everywhere",
+        "item3": "Public addresses for release images",
+        "variant": "spotlight",
         "emphasis": "quiet"
       },
-      "itemId": "item:pr:github:236"
+      "itemId": "item:pr:github:238"
     },
     {
-      "template": "feature-card",
+      "template": "release-summary",
       "fields": {
-        "title": "Runs fail when a model produces nothing",
-        "summary": "No more commit subjects as public text. You get exit code 5 and the cause.",
+        "title": "Public addresses for release images",
+        "summary": "Choose where images get a public address: with the release, or on your site.",
         "version": "0.4.0",
         "app": "Just Shipped",
-        "variant": "minimal",
+        "item1": "Public addresses for release images",
+        "item2": "Rename an item once, everywhere",
+        "item3": "See what was left out and what is unsure",
+        "variant": "cards",
         "emphasis": "bold"
       },
-      "itemId": "item:pr:github:228"
+      "itemId": "item:pr:github:240"
     }
   ]
 }
