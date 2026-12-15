@@ -1,11 +1,14 @@
 {
-  "template": "feature-card",
+  "template": "release-summary",
   "fields": {
-    "title": "Know what's left to do after drafts are created",
-    "summary": "Publishing now ends with a launch checklist of what still needs a person: review links, store steps, held-back pieces and open warnings.",
+    "title": "See what was left out and what is unsure",
+    "summary": "Version 0.4.0 adds two short lists: each change that missed the public notes, and each close call, with a reason.",
     "version": "0.4.0",
     "app": "Just Shipped",
-    "variant": "poster",
+    "item1": "See what was left out and what is unsure",
+    "item2": "Launch checklist after drafts are created",
+    "item3": "Warn when an edited file misses new changes",
+    "variant": "spotlight",
     "emphasis": "bold"
   },
   "width": 1200,
@@ -14,43 +17,43 @@
   "variation": 0,
   "variations": [
     {
-      "template": "feature-card",
-      "fields": {
-        "title": "Know what's left to do after drafts are created",
-        "summary": "Publishing now ends with a launch checklist of what still needs a person: review links, store steps, held-back pieces and open warnings.",
-        "version": "0.4.0",
-        "app": "Just Shipped",
-        "variant": "poster",
-        "emphasis": "bold"
-      },
-      "itemId": "item:pr:github:236"
-    },
-    {
       "template": "release-summary",
       "fields": {
-        "title": "See what was left out, and what was a close call",
-        "summary": "Previews now list the changes left out of the public notes with a reason, plus the entries that were close calls.",
+        "title": "See what was left out and what is unsure",
+        "summary": "Version 0.4.0 adds two short lists: each change that missed the public notes, and each close call, with a reason.",
         "version": "0.4.0",
         "app": "Just Shipped",
-        "item1": "Preview shows what was left out and what is unsure",
+        "item1": "See what was left out and what is unsure",
         "item2": "Launch checklist after drafts are created",
-        "item3": "Warning when an edited file misses new changes",
+        "item3": "Warn when an edited file misses new changes",
         "variant": "spotlight",
-        "emphasis": "quiet"
+        "emphasis": "bold"
       },
       "itemId": "item:pr:github:238"
     },
     {
       "template": "feature-card",
       "fields": {
-        "title": "Runs now stop when a model produces nothing",
-        "summary": "You see the cause and your bundle stays as it was. Prefer a fallback to rules? You can turn it on.",
+        "title": "A launch checklist once your drafts are created",
+        "summary": "See what was shared as drafts, with a link for each target, and what still needs a person.",
         "version": "0.4.0",
         "app": "Just Shipped",
         "variant": "minimal",
         "emphasis": "quiet"
       },
-      "itemId": "item:pr:github:228"
+      "itemId": "item:pr:github:236"
+    },
+    {
+      "template": "feature-card",
+      "fields": {
+        "title": "Know when your edited file misses new changes",
+        "summary": "Later runs report which release items your hand-edited text does not mention.",
+        "version": "0.4.0",
+        "app": "Just Shipped",
+        "variant": "panel",
+        "emphasis": "bold"
+      },
+      "itemId": "item:pr:github:232"
     }
   ]
 }
