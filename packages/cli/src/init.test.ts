@@ -38,8 +38,11 @@ const neverAsk = (): Promise<string> => {
   throw new Error("init asked a set-up question");
 };
 const read = (dir: string, file: string) => readFile(join(dir, file), "utf8");
-/** An example workflow as init writes it for a config with no model block: no key passed. */
-const keyless = (text: string) => text.replace(/^\s*ANTHROPIC_API_KEY: .*\n/gm, "");
+/**
+ * An example workflow as init writes it for a config with no model block: no key passed, and
+ * no `env:` left empty (every example's step passes the key alone).
+ */
+const keyless = (text: string) => text.replace(/^\s*env:\n\s*ANTHROPIC_API_KEY: .*\n/gm, "");
 
 describe("init", () => {
   it("writes the config and the workflow, and generate then runs with them", async () => {

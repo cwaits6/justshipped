@@ -5,6 +5,33 @@ import { KEY_ENV } from "@justshipped/core";
 const EXAMPLE_KEY_LINE =
   /^(\s*)ANTHROPIC_API_KEY: \$\{\{ secrets\.ANTHROPIC_API_KEY \}\}( #[^\n]*)?$/gm;
 
+/** One example key line, for a line-by-line read. */
+const KEY_LINE = new RegExp(EXAMPLE_KEY_LINE.source);
+/** A step's `env:` key with its entries on the lines below it. */
+const ENV_KEY = /^(\s*)env:\s*$/;
+
+const indentOf = (line: string): number => line.length - line.trimStart().length;
+
+/**
+ * `text` without its example key lines. An `env:` left with no entries goes too: YAML reads an
+ * empty one as null, which a workflow's `env` may not be.
+ */
+function withoutKeyLines(text: string): string {
+  const lines = text.split("\n");
+  const kept: string[] = [];
+  for (const [index, line] of lines.entries()) {
+    if (!KEY_LINE.test(line)) {
+      kept.push(line);
+      continue;
+    }
+    const env = ENV_KEY.exec(kept.at(-1) ?? "");
+    if (env === null) continue;
+    const next = lines.slice(index + 1).find((later) => later.trim() !== "");
+    if (next === undefined || indentOf(next) <= (env[1] ?? "").length) kept.pop();
+  }
+  return kept.join("\n");
+}
+
 /** A plain environment variable name: the only thing that may go into a workflow file. */
 const ENV_NAME = /^[A-Za-z_][A-Za-z0-9_]{0,199}$/;
 
@@ -40,12 +67,10 @@ export function modelKey(model: unknown): ModelKey {
  */
 export function withModelKey(text: string, key: ModelKey): { text: string; note?: string } {
   const { name } = key;
-  if (name === undefined) {
-    return { text: text.replace(new RegExp(`${EXAMPLE_KEY_LINE.source}\\n?`, "gm"), "") };
-  }
+  if (name === undefined) return { text: withoutKeyLines(text) };
   if (!ENV_NAME.test(name)) {
     return {
-      text: text.replace(new RegExp(`${EXAMPLE_KEY_LINE.source}\\n?`, "gm"), ""),
+      text: withoutKeyLines(text),
       note: "The model's key variable is not a plain variable name, so the workflow passes no key: add it to the Just Shipped step's `env` by hand.",
     };
   }
