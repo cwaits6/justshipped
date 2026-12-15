@@ -524,6 +524,12 @@ export const OutputsConfig = z.object({
       release_body: z.boolean().default(true),
       changelog: z.boolean().default(false),
       social: z.boolean().default(false),
+      maintainers_only: z
+        .enum(["skip", "always"])
+        .default("skip")
+        .describe(
+          "The Release body's credits line when everyone it would thank is a known owner or maintainer of the repository: skip (default) leaves it out, always keeps it. An author whose role the source does not say is thanked either way.",
+        ),
     }),
     {},
   ),

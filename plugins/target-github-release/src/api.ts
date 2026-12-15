@@ -211,6 +211,24 @@ export async function deleteAsset(
   if (!response.ok && response.status !== 404) throw requestError(response, url, client);
 }
 
+/** Renames an asset in place: its id stays, its download address follows the new name. */
+export async function renameAsset(
+  ctx: RequestCtx,
+  client: GitHubClient,
+  assetId: number,
+  name: string,
+): Promise<Asset> {
+  const url = `${repoUrl(client)}/releases/assets/${assetId}`;
+  const response = await ctx.fetch(url, {
+    method: "PATCH",
+    headers: { ...headersFor(client), "Content-Type": "application/json" },
+    body: JSON.stringify({ name }),
+    signal: ctx.signal,
+  });
+  if (!response.ok) throw requestError(response, url, client);
+  return Asset.parse(await response.json());
+}
+
 export async function uploadAsset(
   ctx: RequestCtx,
   client: GitHubClient,

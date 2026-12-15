@@ -137,6 +137,7 @@ describe("githubSource", () => {
         labels: [],
         paths: ["src/reminders.ts"],
         author: "pebble-contributor",
+        authorRole: "outside",
         type: "fix",
         scope: "reminders",
         breaking: false,
@@ -156,6 +157,7 @@ describe("githubSource", () => {
         labels: ["release:public", "area:reminders"],
         paths: ["src/reminders.ts"],
         author: "pebble-maintainer",
+        authorRole: "maintainer",
         type: "feat",
         breaking: false,
         linked: [run.id("feat: add streak reminders (#12)"), "issue:github:9"],
@@ -163,6 +165,8 @@ describe("githubSource", () => {
       },
     ]);
     expect(run.requests).toHaveLength(3);
+    // The recorded payload of #15 carries no association, so its author's role stays unknown.
+    expect(changes[0]).not.toHaveProperty("authorRole");
   });
 
   it("maps merge-commit history to pull requests, once each, merged only", async () => {
