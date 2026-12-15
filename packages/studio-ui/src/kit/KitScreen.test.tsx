@@ -1068,7 +1068,7 @@ test("the clips are approved on their card, since they have no refine screen", a
       reviews={{
         requireApproval: true,
         shared: false,
-        reviewer: "",
+        reviewer: "Ana",
         pieces: [
           { id: "video", label: "Short videos", state: "pending", changed: false, comments: [] },
         ],
@@ -1080,7 +1080,7 @@ test("the clips are approved on their card, since they have no refine screen", a
     />,
   );
   await userEvent.click(screen.getByRole("button", { name: "Approve: Short videos" }));
-  expect(api.setReview).toHaveBeenCalledWith("1.4.0", "video", "approved");
+  expect(api.setReview).toHaveBeenCalledWith("1.4.0", "video", "approved", "Ana");
   await waitFor(() => expect(onChanged).toHaveBeenCalled());
 });
 
@@ -1208,7 +1208,40 @@ test("a feed with its own approval is approved on its card and reviewed on its o
     "refine/feed",
   );
   await user.click(feed.getByRole("button", { name: "Approve: Site feed" }));
-  expect(api.setReview).toHaveBeenCalledWith("1.4.0", "feed", "approved");
+  expect(api.setReview).toHaveBeenCalledWith("1.4.0", "feed", "approved", "Ana");
+});
+
+test("a card's approval is signed with the name typed before, or one asked for when git has none", async () => {
+  localStorage.clear();
+  vi.mocked(api.setReview).mockResolvedValue({
+    reviewer: null,
+    requireApproval: true,
+    shared: false,
+    pieces: [],
+  });
+  const prompt = vi.spyOn(window, "prompt").mockReturnValue(null);
+  const user = userEvent.setup();
+  renderReviewed(
+    [pendingPiece("changelog", "Changelog"), pendingPiece("feed", "Site feed")],
+    vi.fn(),
+    null,
+  );
+  const approveFeed = card("Site feed").getByRole("button", { name: "Approve: Site feed" });
+  await user.click(approveFeed);
+  expect(prompt).toHaveBeenCalledTimes(1);
+  expect(api.setReview).not.toHaveBeenCalled();
+
+  prompt.mockReturnValue(" Ben ");
+  await user.click(approveFeed);
+  await waitFor(() =>
+    expect(api.setReview).toHaveBeenCalledWith("1.4.0", "feed", "approved", "Ben"),
+  );
+  // The name is kept, so the next approval does not ask.
+  await user.click(approveFeed);
+  expect(prompt).toHaveBeenCalledTimes(2);
+  await waitFor(() => expect(api.setReview).toHaveBeenCalledTimes(2));
+  prompt.mockRestore();
+  localStorage.clear();
 });
 
 test("a feed that is not a piece to review shows no review on its card", () => {

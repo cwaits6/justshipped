@@ -165,13 +165,7 @@ export function KitScreen({
   }, [sharing]);
 
   async function approveClear() {
-    // Signed as a review is: the name typed here before, else git's, else asked for once.
-    const name = (
-      storedName() ||
-      reviews?.reviewer ||
-      window.prompt("Your name, to sign the approvals") ||
-      ""
-    ).trim();
+    const name = signingName(reviews?.reviewer, "Your name, to sign the approvals");
     if (name === "") return;
     setApproving(true);
     try {
@@ -394,6 +388,7 @@ export function KitScreen({
             edited={edited}
             review={reviewed.find((entry) => entry.id === piece.id)}
             showPending={reviews?.requireApproval === true}
+            reviewer={reviews?.reviewer}
             info={info}
             onChanged={onChanged}
             announce={announce}
@@ -418,6 +413,7 @@ export function KitScreen({
                 edited={edited}
                 review={reviewed.find((entry) => entry.id === piece.id)}
                 showPending={reviews?.requireApproval === true}
+                reviewer={reviews?.reviewer}
                 info={info}
                 announce={announce}
               />
@@ -471,6 +467,14 @@ function useBrandNote(brandSet: boolean | undefined): string | undefined {
   return note;
 }
 
+/**
+ * The name a review is signed with: the one typed here before, else git's, else asked for
+ * once. Empty when the person gives none.
+ */
+function signingName(reviewer: string | null | undefined, ask: string): string {
+  return (storedName() || reviewer || window.prompt(ask) || "").trim();
+}
+
 /** How a followed piece is named in a sentence: "changelog". */
 function followedName(id: string): string {
   return id.replace(/-/g, " ");
@@ -487,6 +491,8 @@ interface CardProps {
   /** The piece's review; its badge shows once it is set, or always when approval is needed. */
   review?: Reviews["pieces"][number] | undefined;
   showPending: boolean;
+  /** The name git gives for the person reviewing, when it has one. */
+  reviewer?: string | null | undefined;
   info: AppInfo;
   onChanged?: (() => void) | undefined;
   announce: Announce;
@@ -501,6 +507,7 @@ function PieceCard({
   edited,
   review,
   showPending,
+  reviewer,
   info,
   onChanged,
   announce,
@@ -531,8 +538,11 @@ function PieceCard({
   const cardApproval = piece.kind === "video" || piece.path === undefined ? ownReview : undefined;
 
   async function approve(state: "approved" | "pending") {
+    const name = signingName(reviewer, "Your name, to sign the review");
+    if (name === "") return;
     try {
-      await setReview(version, piece.id, state);
+      await setReview(version, piece.id, state, name);
+      keepName(name);
       announce(
         state === "approved"
           ? `Approved the ${piece.title}.`
