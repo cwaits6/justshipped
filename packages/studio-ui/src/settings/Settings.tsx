@@ -10,6 +10,7 @@ import {
   type PluginInfo,
   patchConfig,
 } from "../api.js";
+import { savedHere } from "../shell/ConfigNotice.js";
 import { type Announce, errorMessage } from "../util.js";
 import { BrandFinder } from "./BrandFinder.js";
 import { brandWarnings } from "./contrast.js";
@@ -318,7 +319,7 @@ export function Settings({ announce, section: focusSection, onSaved }: SettingsP
     }
     setSaving(true);
     try {
-      const config = await patchConfig(patch);
+      const config = await savedHere(() => patchConfig(patch));
       // The names may have changed; a failure here leaves the earlier badges in place.
       const env = await getEnvStatus().catch(() => loaded.env);
       setLoaded({ ...loaded, config, env });

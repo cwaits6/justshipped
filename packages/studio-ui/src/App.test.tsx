@@ -5,6 +5,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { App } from "./App.js";
 import * as api from "./api.js";
+import { savedHere } from "./shell/ConfigNotice.js";
 import { config, detail, SUMMARIES } from "./testing/fixtures.js";
 
 vi.mock("./api.js");
@@ -183,19 +184,20 @@ test("says when the config file changed on disk since the page opened", async ()
   expect(screen.queryByText(/Settings changed in/)).toBeNull();
 });
 
-test("says nothing of the studio's own settings save, or with the notice turned off", async () => {
+test("says nothing of this page's own settings save, or with the notice turned off", async () => {
   window.location.hash = "#/releases/1.4.0";
   render(<App />);
   await screen.findByRole("heading", { name: "Pebble 1.4.0 launch kit" });
   await waitFor(() => expect(api.getConfigStamp).toHaveBeenCalled());
   vi.mocked(api.getConfigStamp).mockResolvedValue({
-    stamp: "b",
+    stamp: "own",
     file: "justshipped.config.yaml",
     notice: true,
     byStudio: true,
   });
+  await savedHere(async () => undefined);
   window.dispatchEvent(new Event("focus"));
-  await waitFor(() => expect(api.getConfigStamp).toHaveBeenCalledTimes(2));
+  await waitFor(() => expect(api.getConfigStamp).toHaveBeenCalledTimes(3));
   vi.mocked(api.getConfigStamp).mockResolvedValue({
     stamp: "c",
     file: "justshipped.config.yaml",
@@ -203,7 +205,48 @@ test("says nothing of the studio's own settings save, or with the notice turned 
     byStudio: false,
   });
   window.dispatchEvent(new Event("focus"));
-  await waitFor(() => expect(api.getConfigStamp).toHaveBeenCalledTimes(3));
+  await waitFor(() => expect(api.getConfigStamp).toHaveBeenCalledTimes(4));
+  expect(screen.queryByText(/Settings changed in/)).toBeNull();
+});
+
+test("says when another page saved the settings", async () => {
+  window.location.hash = "#/releases/1.4.0";
+  render(<App />);
+  await screen.findByRole("heading", { name: "Pebble 1.4.0 launch kit" });
+  await waitFor(() => expect(api.getConfigStamp).toHaveBeenCalled());
+  vi.mocked(api.getConfigStamp).mockResolvedValue({
+    stamp: "elsewhere",
+    file: "justshipped.config.yaml",
+    notice: true,
+    byStudio: true,
+  });
+  window.dispatchEvent(new Event("focus"));
+  expect(await screen.findByText(/since this page opened\. Reload to use them\./)).toBeTruthy();
+});
+
+test("an older look at the config file never brings back a dismissed notice", async () => {
+  window.location.hash = "#/releases/1.4.0";
+  render(<App />);
+  await screen.findByRole("heading", { name: "Pebble 1.4.0 launch kit" });
+  await waitFor(() => expect(api.getConfigStamp).toHaveBeenCalled());
+  const stamp = (value: string) => ({
+    stamp: value,
+    file: "justshipped.config.yaml",
+    notice: true,
+    byStudio: false,
+  });
+  let answerOld: (value: ReturnType<typeof stamp>) => void = () => undefined;
+  vi.mocked(api.getConfigStamp).mockImplementationOnce(
+    () => new Promise((resolve) => (answerOld = resolve)),
+  );
+  window.dispatchEvent(new Event("focus"));
+  vi.mocked(api.getConfigStamp).mockResolvedValue(stamp("b"));
+  window.dispatchEvent(new Event("focus"));
+  expect(await screen.findByText(/since this page opened/)).toBeTruthy();
+  const user = userEvent.setup();
+  await user.click(screen.getByRole("button", { name: "Dismiss" }));
+  answerOld(stamp("a"));
+  await new Promise((resolve) => setTimeout(resolve, 20));
   expect(screen.queryByText(/Settings changed in/)).toBeNull();
 });
 

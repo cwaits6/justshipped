@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-import { chmod, readFile, writeFile } from "node:fs/promises";
+import { chmod, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { type FakeModel, fakeModel } from "@justshipped/core/testing";
 import type { ModelPlugin } from "@justshipped/sdk";
@@ -157,6 +157,57 @@ describe("a rewrite held as a proposal", () => {
       expect(again.status).toBe(404);
     },
   );
+
+  // Root writes through a read-only folder, so the failure cannot be staged there.
+  it.skipIf(process.getuid?.() === 0)(
+    "puts the file back when Keep fails after writing it, so Keep can be tried again",
+    async () => {
+      studio = await withModel(replying(SHORTER));
+      const manifest = await releaseJson();
+      const proposal = await propose({ target: "social:bluesky", instruction: "shorter" });
+      // The text is in a subfolder; the manifest, in the bundle root, cannot then be written.
+      await chmod(studio.dir, 0o555);
+      const failed = await studio.app.request(`${base}/rewrites/${proposal.id}/keep`, {
+        method: "POST",
+      });
+      await chmod(studio.dir, 0o755);
+      expect(failed.status).toBeGreaterThanOrEqual(500);
+      expect(await fileText("social/bluesky.md")).toBe(FILES["social/bluesky.md"]);
+      expect(await releaseJson()).toBe(manifest);
+      const kept = await studio.app.request(`${base}/rewrites/${proposal.id}/keep`, {
+        method: "POST",
+      });
+      expect(kept.status).toBe(200);
+      expect(await fileText("social/bluesky.md")).toBe(SHORTER);
+    },
+  );
+
+  it("keeps a rewrite of a listed file that is not there", async () => {
+    studio = await withModel(replying(SHORTER));
+    await rm(join(studio.dir, "social/bluesky.md"));
+    const proposal = await propose({ target: "social:bluesky", instruction: "shorter" });
+    expect(proposal.before).toBe("");
+    const kept = await studio.app.request(`${base}/rewrites/${proposal.id}/keep`, {
+      method: "POST",
+    });
+    expect(kept.status).toBe(200);
+    expect(await fileText("social/bluesky.md")).toBe(SHORTER);
+  });
+
+  it("refuses to undo a rewrite once the file was generated again", async () => {
+    studio = await withModel(replying(SHORTER));
+    const proposal = await propose({ target: "social:bluesky", instruction: "shorter" });
+    await studio.app.request(`${base}/rewrites/${proposal.id}/keep`, { method: "POST" });
+    const manifest = JSON.parse(await releaseJson()) as { fileHashes: Record<string, string> };
+    manifest.fileHashes["social/bluesky.md"] = "0".repeat(64);
+    await writeFile(join(studio.dir, "release.json"), JSON.stringify(manifest));
+    const undone = await studio.app.request(
+      `${base}/rewrites/undo`,
+      json("POST", { path: "social/bluesky.md" }),
+    );
+    expect(undone.status).toBe(409);
+    expect(await fileText("social/bluesky.md")).toBe(SHORTER);
+  });
 
   it("keeps nothing once the text changed under the proposal or the kept rewrite", async () => {
     studio = await withModel(replying(SHORTER));

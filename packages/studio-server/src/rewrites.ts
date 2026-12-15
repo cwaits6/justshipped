@@ -2,7 +2,7 @@
 // A rewrite held as a proposal until a person keeps it, and the undo of the last kept one.
 // Both live in memory for as long as the studio runs: nothing about them is written to the
 // bundle until a person keeps a rewrite.
-import { readFile } from "node:fs/promises";
+import { readFile, writeFile } from "node:fs/promises";
 import type { ModelSession } from "@justshipped/core";
 import type { Override, ReleaseBundle } from "@justshipped/sdk";
 import { z } from "zod";
@@ -44,6 +44,8 @@ export interface KeptRewrite {
   before: string;
   /** The text override the file had before the rewrite, if any. */
   override: TextOverride | undefined;
+  /** The file's generated hash when the rewrite was kept; the undo is refused once it changes. */
+  hash: string | undefined;
 }
 
 /** What a rewrite of one piece did: proposed new text, or wrote it. */
@@ -139,13 +141,23 @@ async function keepText(
   after: string,
 ): Promise<void> {
   const override = textOverrideOf(bundle, path);
-  await saveEdits(
-    dir,
-    bundle,
-    { [path]: after },
-    { byModel: true, claims: await claimSettings(studio) },
-  );
-  studio.lastRewrites.set(undoKey(dir, bundle.version, path), { kept: after, before, override });
+  const claims = await claimSettings(studio);
+  let saved: ReleaseBundle;
+  try {
+    saved = await saveEdits(dir, bundle, { [path]: after }, { byModel: true, claims });
+  } catch (error) {
+    // The text may be written while the manifest is not: put the file back, so the rewrite is
+    // not left in it unrecorded and Keep can be tried again.
+    const file = await bundleFile(dir, path).catch(() => undefined);
+    if (file?.exists === true) await writeFile(file.path, before).catch(() => undefined);
+    throw error;
+  }
+  studio.lastRewrites.set(undoKey(dir, bundle.version, path), {
+    kept: after,
+    before,
+    override,
+    hash: saved.fileHashes[path],
+  });
 }
 
 function heldProposal(studio: Studio, { dir, bundle }: LocatedBundle, id: string): HeldProposal {
@@ -166,7 +178,8 @@ export async function keepProposal(
   const proposal = heldProposal(studio, located, id);
   // Held until it is written or can never be, so Keep can be tried again after a failure
   // such as an unreadable config file.
-  if ((await currentText(dir, proposal.path)) !== proposal.file.before) {
+  // A file not there was read as empty text when the rewrite was made.
+  if (((await currentText(dir, proposal.path)) ?? "") !== proposal.file.before) {
     studio.proposals.delete(id);
     throw new HttpError(
       409,
@@ -201,7 +214,9 @@ export async function undoRewrite(
   const key = undoKey(dir, bundle.version, path);
   const last = studio.lastRewrites.get(key);
   if (last === undefined) throw new HttpError(404, "There is no rewrite of this text to undo.");
-  if ((await currentText(dir, path)) !== last.kept) {
+  // A file generated again since the rewrite was kept has a new generated text: putting the old
+  // one back would pin it as a person's edit over the new one.
+  if ((await currentText(dir, path)) !== last.kept || bundle.fileHashes[path] !== last.hash) {
     studio.lastRewrites.delete(key);
     throw new HttpError(
       409,

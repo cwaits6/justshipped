@@ -7,6 +7,28 @@ import { type ConfigStamp, getConfigStamp } from "../api.js";
 /** How often an open, visible page looks at the config file's stamp. */
 const CHECK_MS = 10_000;
 
+// The stamps this page's own settings saves left. The server's `byStudio` is true for a save
+// from any page, so another open page still shows the notice.
+const ownStamps = new Set<string>();
+let ownSaving = 0;
+
+/** Runs a settings save from this page, so the file it writes brings this page no notice. */
+export async function savedHere<T>(save: () => Promise<T>): Promise<T> {
+  ownSaving += 1;
+  try {
+    const result = await save();
+    try {
+      const stamp = await getConfigStamp();
+      if (stamp?.byStudio === true) ownStamps.add(stamp.stamp);
+    } catch {
+      // The save is done either way; a later look may then show this page the notice.
+    }
+    return result;
+  } finally {
+    ownSaving -= 1;
+  }
+}
+
 export interface ConfigNoticeState {
   /** The config file's name, while the notice is shown. */
   changed: string | undefined;
@@ -16,9 +38,12 @@ export interface ConfigNoticeState {
 export function useConfigNotice(): ConfigNoticeState {
   const baseline = useRef<string>(undefined);
   const latest = useRef<ConfigStamp>(undefined);
+  const asked = useRef(0);
   const [changed, setChanged] = useState<string>();
 
   const check = useCallback(async () => {
+    asked.current += 1;
+    const ask = asked.current;
     let stamp: ConfigStamp | undefined;
     try {
       stamp = await getConfigStamp();
@@ -26,9 +51,14 @@ export function useConfigNotice(): ConfigNoticeState {
       // The server is away: there is nothing to compare, and nothing to say.
       return;
     }
-    if (stamp === undefined) return;
+    // A later look was started: its answer is the newer one.
+    if (stamp === undefined || ask !== asked.current) return;
     latest.current = stamp;
-    if (baseline.current === undefined || stamp.byStudio) {
+    if (
+      baseline.current === undefined ||
+      ownStamps.has(stamp.stamp) ||
+      (stamp.byStudio && ownSaving > 0)
+    ) {
       // The studio's own save is what the page already shows.
       baseline.current = stamp.stamp;
       return;
