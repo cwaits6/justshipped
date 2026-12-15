@@ -597,7 +597,7 @@ export function createMcpServer(options: McpServerOptions, env: McpEnv): JustShi
     return untrusted({ version: bundle.version, ...rest });
   };
 
-  /** `review.mcp: read_only` keeps approving a person's act: the writing tools refuse. */
+  /** With `review.mcp: read_only` the writing tools refuse. */
   const mayReview = async (): Promise<void> => {
     const { config } = await loadConfig({
       cwd: env.cwd,

@@ -593,7 +593,7 @@ Comments and approvals for each piece, made in the studio or with `justshipped r
     require_approval: true
     feed_approval: own
   ```
-- `mcp` says what a coding agent may do with approvals through [`justshipped mcp`](mcp.md). `full` (the default): it can read each piece's review, approve pieces and request changes, as the CLI does. `read_only`: it can only read them, so approving stays a person's act. Neither value lets an agent publish.
+- `mcp` says what a coding agent may do with approvals through [`justshipped mcp`](mcp.md). `full` (the default): it can read each piece's review, approve pieces and request changes, as the CLI does. `read_only`: through that server it can only read them. It limits the MCP tools only: an agent with a shell can still run `justshipped review approve`. Neither value adds a way to publish.
 
 ## `publish`
 

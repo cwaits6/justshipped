@@ -706,8 +706,8 @@ export const ReviewConfig = z.object({
   feed_approval: z.enum(["changelog", "own", "none"]).default("changelog"),
   /**
    * What an agent may do with approvals through `justshipped mcp`. `full`: read each piece's
-   * review, approve and request changes, as the CLI does. `read_only`: read only, so an
-   * approval stays a person's act.
+   * review, approve and request changes, as the CLI does. `read_only`: read only. It
+   * limits the MCP tools, not an agent's shell, which can still run the CLI.
    */
   mcp: z.enum(["full", "read_only"]).default("full"),
   left_out: z.prefault(LeftOutListConfig, {}),
