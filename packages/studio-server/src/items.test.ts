@@ -120,6 +120,18 @@ describe("POST /api/bundles/:version/items/:itemId/override", () => {
     expect(body.effects.rewritten).not.toContain("changelog.md");
   });
 
+  it("names a piece edited on disk as kept, before any run or save has recorded the edit", async () => {
+    const { first, rename } = await studio();
+    const changelog = await readFile(join(first.dir, "changelog.md"), "utf8");
+    await writeFile(
+      join(first.dir, "changelog.md"),
+      `${changelog}\nA person's own closing line.\n`,
+    );
+    const body = (await (await rename({ title: "Pause a habit" })).json()) as Renamed;
+    expect(body.effects.kept).toEqual(["changelog.md"]);
+    expect(body.effects.rewritten).not.toContain("changelog.md");
+  });
+
   it("refuses a body that is not a rename", async () => {
     const { first, rename } = await studio();
     for (const body of [

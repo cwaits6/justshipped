@@ -337,9 +337,13 @@ export function readinessFindings(input: ReadinessInput): Finding[] {
   // A rename on record that the files do not carry: no run since the edit, `review.item_renames`
   // is `mark`, or its changes are not listed on their own now.
   const renames = listItems(bundle);
+  // The preview comment is public: a rename with no listed item may be waiting because its
+  // changes are now security, embargoed or excluded, so it is counted, never named.
   const notApplied = [
     ...renames.items.flatMap((item) => (item.pending === undefined ? [] : [item.pending.title])),
-    ...renames.unplaced.map(({ override }) => override.title),
+    ...renames.unplaced.map(({ override, reason }) =>
+      reason === "merged" ? override.title : undefined,
+    ),
   ];
   if (notApplied.length > 0) {
     const n = notApplied.length;

@@ -98,6 +98,19 @@ const findings = (
   });
 
 describe("readinessFindings", () => {
+  it("counts a rename whose item is no longer listed, and names only one on a listed item", () => {
+    const rename = { kind: "item", itemId: "item-1", changeIds: ["commit:a1"] };
+    const waiting = bundleWith({
+      overrides: [{ ...rename, changeIds: ["commit:gone"], title: "Fix the login bypass" }],
+    });
+    const hidden = findings(waiting).find((finding) => finding.id === "item-rename-not-applied");
+    expect(hidden?.message).toBe("1 item rename is on record and not in the files yet.");
+    const pending = findings(bundleWith({ overrides: [{ ...rename, title: "Habit levels" }] }));
+    expect(pending.find((finding) => finding.id === "item-rename-not-applied")?.message).toBe(
+      "1 item rename is on record and not in the files yet: “Habit levels”.",
+    );
+  });
+
   it("finds nothing in a plain release", () => {
     expect(findings(bundleWith())).toEqual([]);
   });

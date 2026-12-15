@@ -4,6 +4,7 @@
 import { resolve } from "node:path";
 import { parseArgs } from "node:util";
 import {
+  bundleFolderName,
   type EditedItem,
   ExitCode,
   editItem,
@@ -186,7 +187,16 @@ export async function itemCommand(
     const detected = (await existingBundle(dir)) ?? edited.bundle;
     const effects = renameEffects(detected, edited.item, await textsOf(dir, bundle));
     const marking = config.review.item_renames === "mark";
-    const command = followUp(bundle, values.config, marking && edited.override !== undefined);
+    // `generate` writes only under `outputs.bundle_dir`: for a bundle named from elsewhere
+    // there is no run to offer, and one printed here would write another folder.
+    const reachable = resolve(bundleDir, bundleFolderName(bundle.version)) === resolve(dir);
+    const command = reachable
+      ? followUp(bundle, values.config, marking && edited.override !== undefined)
+      : undefined;
+    // A path that needs quoting is not printed into a command, and without it the run would
+    // read another config.
+    const needsConfig =
+      command !== undefined && values.config !== undefined && !SAFE_ARG.test(values.config);
     if (values.json) {
       const json = {
         bundle: where,
@@ -206,14 +216,13 @@ export async function itemCommand(
         changed: edited.changed,
         rewritten: effects.rewritten,
         kept: effects.kept,
-        command,
+        command: command ?? null,
+        ...(needsConfig ? { needsConfig: true } : {}),
       };
       return { code: ExitCode.Ok, stdout: `${JSON.stringify(json)}\n`, stderr: leftOut };
     }
     const report = editReport(edited, values.clear === true, where, effects, command, marking);
-    // A path that needs quoting is not printed into a command, and without it the run would
-    // read another config: say so.
-    if (values.config !== undefined && !SAFE_ARG.test(values.config)) {
+    if (needsConfig) {
       report.push(
         "  Add --config with your config file: its path needs quoting, so it is not printed here.",
       );
@@ -272,7 +281,7 @@ function editReport(
   clearing: boolean,
   where: string,
   effects: { rewritten: string[]; kept: string[] },
-  command: string,
+  command: string | undefined,
   marking: boolean,
 ): string[] {
   const { item, override } = edited;
@@ -316,7 +325,14 @@ function editReport(
       'review.item_renames is "mark": a plain run only says the rename is not applied yet.',
     );
   }
-  lines.push("", "To write the pieces again:", `  ${command}`);
+  if (command === undefined) {
+    lines.push(
+      "",
+      'This bundle is not where "justshipped generate" writes (outputs.bundle_dir), so no run from this config writes its pieces again.',
+    );
+  } else {
+    lines.push("", "To write the pieces again:", `  ${command}`);
+  }
   return lines;
 }
 

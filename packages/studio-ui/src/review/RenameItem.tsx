@@ -24,9 +24,11 @@ export function renamableItem(change: Change, release: ReleaseBundle): Item | un
     (candidate) => candidate.id === change.itemId || candidate.changeIds.includes(change.id),
   );
   if (item === undefined || item.audience !== "public") return undefined;
+  // The same rule the server applies (`renamableItems` in the core).
   const hidden = release.changes.some(
-    ({ id, classification: c }) =>
-      item.changeIds.includes(id) && (c.security || c.embargoed || c.excluded),
+    ({ id, folded, classification: c }) =>
+      item.changeIds.includes(id) &&
+      (c.security || c.embargoed || c.excluded || folded || c.audience !== "public"),
   );
   return hidden ? undefined : item;
 }
@@ -141,6 +143,11 @@ export function RenameForm({
     const nextSummary = summary.trim();
     if (nextTitle === "") {
       setError("Give the item a name.");
+      return;
+    }
+    // There is no empty description to record: closing the form would look like a save.
+    if (nextSummary === "" && opened.summary.trim() !== "") {
+      setError("A description cannot be empty. Write one, or put the earlier one back.");
       return;
     }
     // Only what the person changed here is sent: the rest stays the tool's to write, or what

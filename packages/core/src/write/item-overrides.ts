@@ -106,12 +106,18 @@ export function validItemOverrides(overrides: readonly Override[]): {
   return { overrides: kept, dropped: overrides.length - kept.length };
 }
 
-/** A change whose text may never be shown, so an item holding one is not listed. */
-function isHidden({ classification: c }: Change): boolean {
-  return c.security || c.embargoed || c.excluded;
+/**
+ * A change that keeps its item off the list: its text may never be shown, or a person moved it
+ * to the small fixes or out of the notes since the item was made.
+ */
+function isHidden({ classification: c, folded }: Change): boolean {
+  return c.security || c.embargoed || c.excluded || folded || c.audience !== "public";
 }
 
-/** The items a person may rename: public, and holding no security, embargoed or excluded change. */
+/**
+ * The items a person may rename: public, and holding no security, embargoed, excluded, folded
+ * or non-public change.
+ */
 function listed<I extends Pick<Item, "audience" | "changeIds">>(
   items: readonly I[],
   changes: readonly Change[],

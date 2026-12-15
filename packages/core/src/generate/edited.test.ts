@@ -562,6 +562,17 @@ describe("a kept file and a renamed item", () => {
     ).toEqual([]);
   });
 
+  it("says nothing of an old name that another listed item carries now", () => {
+    const other: Item = { ...item("2"), title: "Add dark mode", overridden: ["title"] };
+    const kept = edit("email.md", [item("1"), item("2")], "- Night theme\n- Add dark mode\n");
+    const gaps = editedFileGaps({
+      items: [renamed, other],
+      changes: [change("c1"), change("c2")],
+      overrides: [kept, rename],
+    });
+    expect(gaps.flatMap((gap) => gap.renamed)).toEqual([]);
+  });
+
   it("says nothing while the rename is not in the release's items yet", () => {
     const kept = edit("email.md", [item("1")], "- Add dark mode\n");
     expect(gapsOf([kept, rename], [item("1")])).toEqual([]);

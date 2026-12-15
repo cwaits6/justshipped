@@ -175,6 +175,8 @@ describe("placeItemOverrides", () => {
       [[item("item:c1", "Hidden", ["c1"])], [change("c1", { security: true })]],
       [[item("item:c1", "Embargoed", ["c1"])], [change("c1", { embargoed: true })]],
       [[item("item:c1", "Internal", ["c1"], { audience: "internal" })], changes],
+      [[item("item:c1", "Folded", ["c1"])], [{ ...change("c1"), folded: true }]],
+      [[item("item:c1", "Moved", ["c1"])], [change("c1", { audience: "internal" })]],
     ];
     for (const [items, all] of cases) {
       const placement = placeItemOverrides(items, all, [override]);
@@ -223,6 +225,11 @@ describe("editItem", () => {
     expect(() => editItem(bundleOf(items, changes), { item: "item:c3", title: "X" })).toThrow(
       "not listed on its own",
     );
+    // A change moved to the small fixes keeps its item in the bundle until the next rewrite.
+    const moved = [{ ...change("c1"), folded: true }];
+    const kept = bundleOf([item("item:c1", "Add dark mode", ["c1"])], moved);
+    expect(listItems(kept).items).toEqual([]);
+    expect(() => editItem(kept, { item: "item:c1", title: "X" })).toThrow("not listed on its own");
   });
 
   it("keeps a field an earlier edit set, and what the tool wrote before a person did", () => {

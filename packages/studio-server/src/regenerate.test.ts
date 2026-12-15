@@ -169,6 +169,34 @@ describe("regenerate", () => {
     expect(model.calls.every((call) => call.schema)).toBe(true);
   });
 
+  it("with item_renames on mark, writes from the tool's own title, not the person's", async () => {
+    const model = fakeModel((req) => (req.schema ? { object: { items: [] } } : { text: "unused" }));
+    studio = await testStudio({
+      plugins: [{ ...model, id: "ai-sdk" }],
+      configInput: { model: { provider: "ollama" }, review: { item_renames: "mark" } },
+    });
+    // As an earlier rewrite with `rewrite` left it: the person's title in the item.
+    const path = join(studio.dir, "release.json");
+    const release = JSON.parse(await readFile(path, "utf8"));
+    const [first] = release.items;
+    const own = first.title;
+    first.title = "Your week, summed up";
+    first.overridden = ["title"];
+    release.overrides.push({
+      kind: "item",
+      itemId: first.id,
+      changeIds: first.changeIds,
+      title: "Your week, summed up",
+      generated: { title: own },
+    });
+    await writeFile(path, JSON.stringify(release));
+    expect((await regenerate({ target: "changelog" })).status).toBe(204);
+    expect(JSON.stringify(model.calls)).not.toContain("Your week, summed up");
+    const text = await readFile(join(studio.dir, "changelog.md"), "utf8");
+    expect(text).toContain(`- ${own}`);
+    expect(text).not.toContain("Your week, summed up");
+  });
+
   it("leaves an excluded change's item out of the rewritten changelog", async () => {
     const model = fakeModel(() => ({ object: { items: [] } }));
     studio = await withModel(model);

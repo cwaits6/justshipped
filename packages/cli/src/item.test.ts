@@ -2,7 +2,7 @@
 // `justshipped item`: a person's title or summary for an item is recorded once and the next
 // run carries it into every piece.
 import { execFile } from "node:child_process";
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
@@ -420,6 +420,39 @@ describe("item edit, what it refuses", () => {
     expect(edit.code).toBe(ExitCode.Ok);
     expect(edit.stdout).not.toContain("my config.yaml");
     expect(edit.stdout).toContain("Add --config with your config file");
+    const json = JSON.parse(
+      (
+        await item(dir, [
+          "edit",
+          "1",
+          "--summary",
+          "Easy on the eyes.",
+          "--config",
+          "my config.yaml",
+          "--json",
+        ])
+      ).stdout,
+    );
+    expect(json.command).not.toContain("config");
+    expect(json.needsConfig).toBe(true);
+  });
+
+  it("offers no run for a bundle outside the folder generate writes", async () => {
+    const { dir } = await pebble();
+    await rulesOnly(dir);
+    const kept = join(dir, "archives", VERSION);
+    await cp(join(dir, "releases", VERSION), kept, { recursive: true });
+    const edit = await item(dir, ["edit", "1", "--title", "Night mode", "--bundle", kept]);
+    expect(edit.code).toBe(ExitCode.Ok);
+    expect(edit.stdout).not.toContain("justshipped generate ");
+    expect(edit.stdout).toContain('This bundle is not where "justshipped generate" writes');
+    const json = JSON.parse(
+      (await item(dir, ["edit", "1", "--title", "Dark theme", "--bundle", kept, "--json"])).stdout,
+    );
+    expect(json.command).toBeNull();
+    // The bundle generate writes is still offered its run.
+    const here = await item(dir, ["edit", "1", "--title", "Night mode"]);
+    expect(here.stdout).toContain("To write the pieces again:\n  justshipped generate ");
   });
 
   it("needs one item, and either words or --clear", async () => {

@@ -198,7 +198,7 @@ export function editedFileGaps(
       override.covers === undefined
         ? { missing: [], gone: [], withheld: 0 }
         : gapOf(override.covers, listed, bundle.changes);
-    const renamed = renamedIn(override, renames);
+    const renamed = renamedIn(override, renames, listed);
     if (missing.length + gone.length + withheld + renamed.length === 0) continue;
     gaps.push({
       file: override.target,
@@ -233,12 +233,18 @@ function appliedRenames(
   });
 }
 
+const sameTitle = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
+
 /**
  * The renamed items a kept file still calls by an old title: the one the rename replaced, or
  * the one the file's own record holds for the same changes. Only a text piece or an image's
  * sidecar carries item names; a docs update is a page of the app's docs.
  */
-function renamedIn(override: TextOverride, renames: readonly AppliedRename[]): RenamedItem[] {
+function renamedIn(
+  override: TextOverride,
+  renames: readonly AppliedRename[],
+  current: readonly Item[],
+): RenamedItem[] {
   if (renames.length === 0) return [];
   const key = fileKey(override.target);
   const sidecar = /^(?:[a-z0-9-]+\/)?images\/.+\.json$/.test(key);
@@ -246,6 +252,9 @@ function renamedIn(override: TextOverride, renames: readonly AppliedRename[]): R
   const words = readable(key, override.value);
   const renamed: RenamedItem[] = [];
   for (const { item, replaced } of renames) {
+    // A name another listed item carries now is that item's, not this one's old one.
+    const taken = (old: string) =>
+      current.some((other) => other.id !== item.id && sameTitle(other.title, old));
     const changes = new Set(item.changeIds);
     const recorded = (override.covers ?? []).flatMap((covered) =>
       covered.title !== undefined && (covered.id === item.id || touches(covered, changes))
@@ -256,7 +265,8 @@ function renamedIn(override: TextOverride, renames: readonly AppliedRename[]): R
       (old) =>
         old !== undefined &&
         old.trim() !== "" &&
-        old.trim().toLowerCase() !== item.title.trim().toLowerCase() &&
+        !sameTitle(old, item.title) &&
+        !taken(old) &&
         holdsOutside(words, old, item.title),
     );
     if (from !== undefined) renamed.push({ id: item.id, from, to: item.title });

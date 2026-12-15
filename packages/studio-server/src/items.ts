@@ -3,6 +3,7 @@
 // item, recorded exactly as `justshipped item edit` records it.
 import {
   editItem,
+  existingBundle,
   ItemEditError,
   ItemTextError,
   parseItemText,
@@ -78,7 +79,10 @@ export async function renameItem(
       ([path]) => NAMES_ITEMS.test(path) && generated.has(path.toLowerCase()),
     ),
   );
-  const effects = renameEffects(edited.bundle, edited.item, texts);
+  // With a person's edits on disk found, so a file they changed counts as kept: the bundle
+  // read for this request holds only the edits a run or a save already recorded.
+  const detected = (await existingBundle(dir)) ?? edited.bundle;
+  const effects = renameEffects(detected, edited.item, texts);
   // Nothing to save, so the core's check on writing never ran: a `release.json` edited by hand
   // is refused here as the bundle route refuses it.
   if (!edited.changed && holdsSecret(JSON.stringify(bundle))) {

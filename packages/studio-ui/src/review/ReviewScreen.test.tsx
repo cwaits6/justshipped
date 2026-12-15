@@ -369,6 +369,19 @@ test("a field left as the form opened is not sent again over what is on record",
   });
 });
 
+test("an emptied description is refused, not dropped as if it were saved", async () => {
+  const user = userEvent.setup();
+  vi.mocked(api.renameItem).mockClear();
+  renderReview(true, renamable());
+  const row = group(/^Also new/);
+  await user.click(row.getByRole("button", { name: "Rename “Rest days”" }));
+  await user.clear(row.getByRole("textbox", { name: "Description" }));
+  await user.click(row.getByRole("button", { name: "Save" }));
+  expect(row.getByRole("alert").textContent).toContain("A description cannot be empty.");
+  expect(api.renameItem).not.toHaveBeenCalled();
+  expect(row.getByRole("textbox", { name: "Name" })).toBeTruthy();
+});
+
 test("a change moved out of the list keeps no Rename until the kit is rewritten", async () => {
   const user = userEvent.setup();
   const bundle = renamable();
