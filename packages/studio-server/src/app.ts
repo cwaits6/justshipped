@@ -42,6 +42,7 @@ import { dropDemo } from "./demos";
 import { engagementView, refreshEngagementView } from "./engagement";
 import { envStatus } from "./env-status";
 import { HttpError, StudioStartError, warningsOf } from "./errors";
+import { ItemOverrideRequest, renameItem } from "./items";
 import { learnedView } from "./learned";
 import { OverridePatch, patchOverrides } from "./overrides";
 import { ImagePreviewRequest, previewImage } from "./preview";
@@ -333,6 +334,15 @@ export function createStudioApp(options: StudioOptions): Hono {
     const itemId = c.req.param("itemId") ?? "";
     const clips = await studio.exclusive(async () => dropDemo(studio, await bundleOf(c), itemId));
     return c.json({ clips });
+  });
+
+  // A person's own title and summary for one item, as `justshipped item edit` records them.
+  app.post("/api/bundles/:version/items/:itemId/override", async (c) => {
+    const itemId = c.req.param("itemId") ?? "";
+    const request = ItemOverrideRequest.parse(await jsonBody(c));
+    return c.json(
+      await studio.exclusive(async () => renameItem(studio, await bundleOf(c), itemId, request)),
+    );
   });
 
   // Draws one design of an image, or the chosen one with unsaved words, and saves nothing.

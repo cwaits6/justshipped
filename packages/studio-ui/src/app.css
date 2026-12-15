@@ -1837,6 +1837,25 @@ a.quiet:focus-visible {
   border: 0;
 }
 
+.rename-note {
+  margin: var(--s-1) 0 0;
+}
+
+.rename-form {
+  margin-top: var(--s-2);
+  padding: 10px var(--s-3);
+  background: var(--surface-2);
+  border-radius: var(--r-sm);
+  font-size: var(--fs-md);
+  display: grid;
+  gap: var(--s-1);
+}
+
+.rename-form input,
+.rename-form textarea {
+  width: 100%;
+}
+
 .rewrite-bar {
   margin-top: var(--s-7);
   display: flex;

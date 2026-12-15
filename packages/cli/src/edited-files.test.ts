@@ -155,6 +155,7 @@ describe("an item merged after a person edited a file, rules only", () => {
         gone: [],
         goneNotNamed: 0,
         appended: [],
+        renamed: [],
       })),
     );
     // `files` and `kept` are as before: a script reading them sees no change.
@@ -276,6 +277,7 @@ describe("an item removed or bundled into the small fixes after the edit", () =>
         gone: ["Let screen readers announce streaks"],
         goneNotNamed: 0,
         appended: [],
+        renamed: [],
       },
     ]);
     const check = JSON.parse((await cli(dir, ["check", "--json"])).stdout) as CheckJson;
@@ -392,6 +394,7 @@ describe("append mode", () => {
         gone: [],
         goneNotNamed: 0,
         appended: ["Export habits to CSV"],
+        renamed: [],
       },
     ]);
   });

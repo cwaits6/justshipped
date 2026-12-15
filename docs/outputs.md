@@ -124,6 +124,46 @@ A kept file does not follow the release. When a change is merged after your edit
 
 A file an earlier run generated and the new run no longer produces (say you removed a channel) is deleted, unless you edited it.
 
+## Renaming an item
+
+An item's name is in every piece: the changelog, the post, each social post, both store texts, the newsletter, the Slack and Discord copy, the launch copy, the images, the feed, every translation, roundups, the support memo and the developer notes. Editing it in one file leaves the other name everywhere else. To change it once, give the item your own title, your own summary, or both:
+
+```sh
+justshipped item list                                   # the items, numbered
+justshipped item edit 2 --title "Pause a habit"         # by number, id, or exact title
+justshipped item edit 2 --summary "A paused habit keeps its streak until you come back."
+justshipped item edit 2 --clear                         # back to the tool's own words
+```
+
+Both commands take `--bundle` and `--json` like the others. In the [studio](studio.md), **Rename** on the "What's in this release" screen records the same thing. After an edit the command names the files that will change and the ones you edited that will not, and prints the command to run (none for a bundle outside `outputs.bundle_dir`, which `generate` does not write; with `--json`, `command` is then `null`, and `needsConfig` is set when your `--config` path has to be added to it). The next `generate` then writes every piece with your words:
+
+- **Rules only** (`--no-ai`, or no model): your title and summary are used word for word. In the developer notes, which list changes, the item's changes become one line under your title with their references.
+- **With a model**: your title is the item's fixed name. The model may shorten the words around it to fit a channel's limit, or leave the item out of a short post, but may not rename, reword or abbreviate it. A piece that goes back to the earlier name is sent back to the model, and kept with a warning if it still does after two tries. A title you gave is not rewritten; when you gave only a title, the model writes the summary to match it, and the other way round. A translation translates your name once and uses that wording throughout the language.
+
+What is recorded, in `release.json`:
+
+- an override of kind `item` with your `title` and `summary`, the item's `changeIds` at the time you edited it, and `generated`, the tool's own words yours replaced;
+- on the item, `overridden: ["title"]`, `["summary"]` or both, once a run has written your words.
+
+Both are additions: a bundle written before this still reads. A tool older than this change cannot read a bundle that holds an `item` override. `generate --fresh` discards it with every other edit.
+
+**Your words are trusted as wording, not as markup or instructions.** A title is one line of at most 120 characters, a summary at most 600 (line breaks become spaces). Control characters and text shaped like a credential are refused, and the refusal never repeats what you typed. They are escaped wherever any other text is (the feed's XML, mentions in chat copy), and in a prompt they sit only inside a data block. `release.json` is checked again on every run: a rename written into it by hand that would be refused is dropped, with a warning that does not print it.
+
+**The claim check leaves them alone.** A sentence that is your title or your summary is recorded as decided by a person and never flagged, at `standard` and at `strict`, and a number or a word such as "everywhere" inside them is not held against a longer sentence that repeats them. What the tool writes around your words is still checked. See [Sentences to check](#sentences-to-check).
+
+**A file you edited is still kept whole.** A rename never rewrites it. When a kept file still uses the title you replaced, the run, `justshipped check` (`edited-file-old-item-name`, a warning) and the studio name the file and both titles: change the name there by hand, or have the file written again. See [When an edited file falls behind](release-flow.md#when-an-edited-file-falls-behind).
+
+**The rename follows the item's changes, not its id.** A model may group the same changes under another item on a later run:
+
+- The rename goes to the item that holds the most of its changes, and on a tie to the one holding the change recorded first.
+- **Split**: when its changes end up in several items, that item keeps your words and the tool writes the others. The run says so, and you can rename the others too.
+- **Merge**: when two renamed items become one, the rename that shares more changes with the merged item wins, and on a tie the one you made last. The other stays on record, is not applied, and is reported.
+- When none of its changes is listed on its own any more (bundled into the small fixes, made private, or gone), the rename stays on record, is reported as not applied, and applies again if one is listed again. `item edit --clear` removes one that is on an item, with any that lost a merge to it; `generate --fresh` removes them all.
+
+**Rewrite now, or only mark.** By default the next run rewrites every generated piece. With [`review.item_renames: mark`](config.md#review) (or `--item-renames mark` on `generate`, `preview` and `ship`) the run keeps the rename on record but writes every piece with the tool's own words, and says the rename is not applied (`item-rename-not-applied` in `check`), so the kit never carries two names; `generate --item-renames rewrite` applies it.
+
+Not covered: which changes an item holds cannot be edited here, and a rename is made in the first language (a translation is made from it). When a pull request also supplies its own release note for an item, your rename here wins.
+
 ## Images
 
 Images are made by default (`outputs.images.enabled`). Each social post gets an image of the release's most important item at its platform's size, and the blog post and the newsletter each get a header when they are made:

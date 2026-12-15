@@ -7,7 +7,7 @@
 import { z } from "zod";
 import { checkBackdropPrompt, MAX_BACKDROP_PROMPT } from "../generate/backdrops";
 import { type CheckRules, checkText } from "../write/check";
-import { pastPostsSection, voiceProfileSection } from "../write/prompts";
+import { FIXED_TITLE_NOTE, pastPostsSection, voiceProfileSection } from "../write/prompts";
 import { callModel, type ModelSession } from "./call";
 import { isModelFailure } from "./classify";
 import { dataBlock, UNTRUSTED_NOTICE } from "./prompt";
@@ -41,6 +41,8 @@ export interface ArtItem {
   summary: string;
   kind: string;
   importance: number;
+  /** The title is a person's own name for the item: a headline that names it uses it exactly. */
+  fixedTitle?: boolean | undefined;
 }
 
 export interface ArtBrief {
@@ -234,11 +236,13 @@ export function artPrompt(brief: ArtBrief): string {
       ranked(brief.items).map((item) => ({
         id: itemIds.get(item.id),
         title: item.title,
+        ...(item.fixedTitle === true ? { fixed_title: true } : {}),
         summary: item.summary,
         kind: item.kind,
         importance: item.importance,
       })),
     ),
+    ...(brief.items.some((item) => item.fixedTitle === true) ? [FIXED_TITLE_NOTE] : []),
   ].join("\n");
 }
 

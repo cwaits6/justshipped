@@ -63,6 +63,7 @@ export {
   editedFileGaps,
   type GapItem,
   gapSentence,
+  type RenamedItem,
 } from "./edited";
 export {
   cleanPost,

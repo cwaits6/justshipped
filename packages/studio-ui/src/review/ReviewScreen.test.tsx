@@ -242,6 +242,157 @@ test("focus returns to the moved change's Move button, even when the reload fail
   await waitFor(() => expect(document.activeElement).toBe(move));
 });
 
+function renamable() {
+  const bundle = release();
+  const first = bundle.changes[0];
+  if (!first) throw new Error("no change");
+  first.itemId = "item-1";
+  return bundle;
+}
+
+test("renaming an item saves the person's words and asks for a rewrite", async () => {
+  const user = userEvent.setup();
+  vi.mocked(api.renameItem).mockResolvedValue();
+  renderReview(false, renamable());
+  const row = group(/^Also new/);
+  await user.click(row.getByRole("button", { name: "Rename “Rest days”" }));
+  const name = row.getByRole("textbox", { name: "Name" }) as HTMLInputElement;
+  expect(name.value).toBe("Rest days");
+  expect((row.getByRole("textbox", { name: "Description" }) as HTMLTextAreaElement).value).toBe(
+    "Streaks survive a rest day.",
+  );
+  // Nothing to go back to until a rename is on record.
+  expect(row.queryByRole("button", { name: "Use the tool's words" })).toBeNull();
+  await user.clear(name);
+  await user.type(name, "Take a day off");
+  await user.click(row.getByRole("button", { name: "Save" }));
+  // Only the words the person changed become theirs.
+  expect(api.renameItem).toHaveBeenCalledWith("1.4.0", "item-1", { title: "Take a day off" });
+  expect(onPendingRewrite).toHaveBeenCalledWith(true);
+  expect(onChanged).toHaveBeenCalled();
+  expect(announce).toHaveBeenCalledWith(
+    "Renamed to “Take a day off”. Rewrite the kit to use it everywhere.",
+  );
+  await waitFor(() => expect(row.queryByRole("textbox", { name: "Name" })).toBeNull());
+});
+
+test("a rename the kit does not carry yet is shown as text, and can be taken back", async () => {
+  const user = userEvent.setup();
+  vi.mocked(api.renameItem).mockResolvedValue();
+  const bundle = renamable();
+  const markup = '<img src=x onerror="alert(1)"> Take a day off';
+  bundle.overrides.push({
+    kind: "item",
+    itemId: "item-1",
+    changeIds: ["commit:a1"],
+    title: markup,
+    generated: { title: "Rest days" },
+  });
+  const { container } = render(
+    <ReviewScreen
+      version="1.4.0"
+      release={bundle}
+      info={{ name: "Pebble", pictures: false }}
+      pendingRewrite={true}
+      onPendingRewrite={onPendingRewrite}
+      onChanged={onChanged}
+      announce={announce}
+    />,
+  );
+  const row = group(/^Also new/);
+  expect(
+    row.getByText(`Renamed to “${markup}”. The kit uses it once it is rewritten.`),
+  ).toBeTruthy();
+  expect(container.querySelector("img[src='x']")).toBeNull();
+  expect(
+    screen.getByText(
+      "Your choices are saved. The kit still has the old text until you rewrite it.",
+    ),
+  ).toBeTruthy();
+  await user.click(row.getByRole("button", { name: "Rename “Rest days”" }));
+  // The form starts from the words on record, not the kit's.
+  expect((row.getByRole("textbox", { name: "Name" }) as HTMLInputElement).value).toBe(markup);
+  await user.click(row.getByRole("button", { name: "Use the tool's words" }));
+  expect(api.renameItem).toHaveBeenCalledWith("1.4.0", "item-1", { clear: true });
+  expect(onPendingRewrite).toHaveBeenCalledWith(true);
+});
+
+test("a rename the server refuses says why and keeps the form open", async () => {
+  const user = userEvent.setup();
+  vi.mocked(api.renameItem).mockRejectedValue(new Error("A title is one line."));
+  renderReview(false, renamable());
+  const row = group(/^Also new/);
+  await user.click(row.getByRole("button", { name: "Rename “Rest days”" }));
+  await user.type(row.getByRole("textbox", { name: "Name" }), " and nights");
+  await user.click(row.getByRole("button", { name: "Save" }));
+  expect((await row.findByRole("alert")).textContent).toBe("A title is one line.");
+  expect(row.getByRole("textbox", { name: "Name" })).toBeTruthy();
+  expect(onPendingRewrite).not.toHaveBeenCalled();
+});
+
+test("Rename is offered only for a change listed in the notes on its own", async () => {
+  const user = userEvent.setup();
+  renderReview(false, renamable());
+  expect(group(/^Also new/).getByRole("button", { name: /^Rename/ })).toBeTruthy();
+  await user.click(screen.getByRole("button", { name: /^Bundled as/ }));
+  await user.click(screen.getByRole("button", { name: /^Not mentioned/ }));
+  await user.click(screen.getByRole("button", { name: /^Covered by security improvements/ }));
+  expect(screen.getAllByRole("button", { name: /^Rename/ })).toHaveLength(1);
+
+  // An item that holds a change kept private is not renamed either.
+  cleanup();
+  const bundle = renamable();
+  bundle.items[0]?.changeIds.push("commit:e5");
+  renderReview(false, bundle);
+  expect(screen.queryByRole("button", { name: /^Rename/ })).toBeNull();
+});
+
+test("a field left as the form opened is not sent again over what is on record", async () => {
+  const user = userEvent.setup();
+  vi.mocked(api.renameItem).mockResolvedValue();
+  const bundle = renamable();
+  bundle.overrides.push({
+    kind: "item",
+    itemId: "item-1",
+    changeIds: ["commit:a1"],
+    title: "Take a day off",
+  });
+  renderReview(true, bundle);
+  const row = group(/^Also new/);
+  await user.click(row.getByRole("button", { name: "Rename “Rest days”" }));
+  const description = row.getByRole("textbox", { name: "Description" });
+  await user.clear(description);
+  await user.type(description, "Skip a day and keep your streak.");
+  await user.click(row.getByRole("button", { name: "Save" }));
+  expect(api.renameItem).toHaveBeenCalledWith("1.4.0", "item-1", {
+    summary: "Skip a day and keep your streak.",
+  });
+});
+
+test("an emptied description is refused, not dropped as if it were saved", async () => {
+  const user = userEvent.setup();
+  vi.mocked(api.renameItem).mockClear();
+  renderReview(true, renamable());
+  const row = group(/^Also new/);
+  await user.click(row.getByRole("button", { name: "Rename “Rest days”" }));
+  await user.clear(row.getByRole("textbox", { name: "Description" }));
+  await user.click(row.getByRole("button", { name: "Save" }));
+  expect(row.getByRole("alert").textContent).toContain("A description cannot be empty.");
+  expect(api.renameItem).not.toHaveBeenCalled();
+  expect(row.getByRole("textbox", { name: "Name" })).toBeTruthy();
+});
+
+test("a change moved out of the list keeps no Rename until the kit is rewritten", async () => {
+  const user = userEvent.setup();
+  const bundle = renamable();
+  const first = bundle.changes[0];
+  if (!first) throw new Error("no change");
+  first.folded = true;
+  renderReview(true, bundle);
+  await user.click(screen.getByRole("button", { name: /^Bundled as/ }));
+  expect(screen.queryByRole("button", { name: /^Rename/ })).toBeNull();
+});
+
 const HOSTILE_TITLE = '<img src=x onerror="alert(1)"> [tap](https://pebble.example.com)';
 const HOSTILE_REASON = "<script>alert(1)</script> **bold** [link](javascript:alert(1))";
 

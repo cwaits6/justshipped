@@ -1214,6 +1214,14 @@
             "append"
           ]
         },
+        "item_renames": {
+          "default": "rewrite",
+          "type": "string",
+          "enum": [
+            "rewrite",
+            "mark"
+          ]
+        },
         "left_out": {
           "default": {},
           "type": "object",

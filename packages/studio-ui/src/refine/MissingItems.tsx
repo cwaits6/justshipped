@@ -64,6 +64,7 @@ export function MissingItems({ gap, failed, retry }: EditedFileState) {
   const headingId = useId();
   const missingId = useId();
   const goneId = useId();
+  const renamedId = useId();
   if (failed) {
     return (
       <p className="error">
@@ -76,7 +77,8 @@ export function MissingItems({ gap, failed, retry }: EditedFileState) {
   }
   if (gap === undefined) return null;
   const gone = gap.gone.length + gap.withheld;
-  if (gap.missing.length === 0 && gone === 0) return null;
+  const renamed = gap.renamed ?? [];
+  if (gap.missing.length === 0 && gone === 0 && renamed.length === 0) return null;
   return (
     <section className="panel gaps" aria-labelledby={headingId}>
       <div className="panel-h">
@@ -113,6 +115,18 @@ export function MissingItems({ gap, failed, retry }: EditedFileState) {
                     : `${gap.withheld} items that are not named here`}
                 </li>
               )}
+            </ul>
+          </>
+        )}
+        {renamed.length > 0 && (
+          <>
+            <h3 id={renamedId}>Items you renamed that this file still calls by the old name</h3>
+            <ul aria-labelledby={renamedId}>
+              {renamed.map((item) => (
+                <li key={item.id}>
+                  “{item.from}” is now “{item.to}”
+                </li>
+              ))}
             </ul>
           </>
         )}

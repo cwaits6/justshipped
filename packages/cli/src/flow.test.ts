@@ -1074,6 +1074,7 @@ describe("preview of a release that moved on after a person's edit", () => {
         gone: [],
         goneNotNamed: 0,
         appended: [],
+        renamed: [],
       },
     ]);
   });

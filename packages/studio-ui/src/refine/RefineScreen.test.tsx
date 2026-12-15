@@ -839,6 +839,36 @@ test("lists the items in this release that an edited file does not mention, as t
   expect(panel.queryByText("Another file's")).toBeNull();
 });
 
+test("lists the items a person renamed that an edited file still calls by the old name", async () => {
+  const markup = '<img src=x onerror="alert(1)"> Update stuff';
+  vi.mocked(api.getEditedFiles).mockResolvedValue({
+    files: [
+      {
+        file: "en/social/x.md",
+        missing: [],
+        gone: [],
+        withheld: 0,
+        renamed: [{ id: "item:1", from: markup, to: "Smoother scrolling everywhere" }],
+      },
+    ],
+  });
+  const { container } = renderRefine("social-x");
+  const panel = within(await screen.findByRole("region", { name: "Behind the release" }));
+  const renamed = within(
+    panel.getByRole("list", {
+      name: "Items you renamed that this file still calls by the old name",
+    }),
+  );
+  expect(renamed.getAllByRole("listitem").map((item) => item.textContent)).toEqual([
+    `“${markup}” is now “Smoother scrolling everywhere”`,
+  ]);
+  expect(container.querySelector("img[src='x']")).toBeNull();
+  // A file behind only by a name lists nothing else.
+  expect(
+    panel.queryByRole("list", { name: "Items in this release that this file does not mention" }),
+  ).toBeNull();
+});
+
 test("shows no such list for a file that is not behind, and reads it again after a save", async () => {
   const user = userEvent.setup();
   vi.mocked(api.getEditedFiles).mockResolvedValue({ files: [] });

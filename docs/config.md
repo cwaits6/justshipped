@@ -523,6 +523,7 @@ Comments and approvals for each piece, made in the studio (approvals also with `
 | `review.require_approval` | boolean | `false` | |
 | `review.share_on_branch` | boolean | `false` | |
 | `review.edited_files` | string | `"keep"` | `keep`, `append` |
+| `review.item_renames` | string | `"rewrite"` | `rewrite`, `mark` |
 | `review.left_out` | object | | |
 | `review.left_out.comment` | boolean | `true` | |
 | `review.left_out.max_rows` | integer | `10` | 1 to 50 |
@@ -535,6 +536,7 @@ Comments and approvals for each piece, made in the studio (approvals also with `
 <!-- generated:review:end -->
 
 - `edited_files` decides what a run does with a file a person edited once the release has items that are new since the edit. `keep` (the default) leaves the file exactly as the person left it. `append` also adds those items to an edited `changelog.md`, at the end of their section, without rewording, removing or moving a line the person wrote; a changelog with no place for them, and every other piece, is kept as it is. Either way the run, `justshipped check` (`edited-file-missing-items`), the preview comment and the studio say which items each kept file does not mention. `--edited-files keep` or `--edited-files append` on `generate`, `preview` and `ship` overrides the setting for one run. See [When an edited file falls behind](release-flow.md#when-an-edited-file-falls-behind).
+- `item_renames` decides what the next run does with an item a person renamed (`justshipped item edit`, or **Rename** in the studio). `rewrite` (the default) writes every generated piece with the person's title and summary. `mark` keeps the rename on record but writes with the tool's own words, and the run and `justshipped check` (`item-rename-not-applied`) say it is not applied yet, so no piece carries two names; run `generate --item-renames rewrite` to apply it. Either way a file a person edited is kept whole and named when it still uses the old title (`edited-file-old-item-name`). `--item-renames rewrite` or `--item-renames mark` on `generate`, `preview` and `ship` overrides the setting for one run. See [Renaming an item](outputs.md#renaming-an-item).
 - `left_out` and `unsure` are the two lists a reviewer reads before trusting the notes: what did not reach them, and what was a close call ([Left out and unsure](outputs.md#left-out-and-unsure)). Both are always recorded in `release.json` and shown in the studio; these settings decide where else they appear.
   - `left_out.comment` and `unsure.comment` show each list in the [preview comment](release-flow.md#what-the-preview-comment-shows). With both `false`, the comment is laid out as it was before the lists existed.
   - `left_out.max_rows` and `unsure.max_rows` (1 to 50, default 10) are the most rows the comment shows before "And N more". The comment has a size limit, so a list also stops at about 6,000 characters.

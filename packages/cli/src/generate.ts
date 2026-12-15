@@ -11,6 +11,8 @@ import {
   type GenerateResult,
   type GitRunner,
   generate,
+  ITEM_RENAMES_MODES,
+  type ItemRenamesMode,
   MissingCredentialsError,
   ModelConfigError,
   ModelError,
@@ -94,6 +96,7 @@ const OPTIONS = {
   fresh: { type: "boolean" },
   claims: { type: "string" },
   "edited-files": { type: "string" },
+  "item-renames": { type: "string" },
   json: { type: "boolean" },
   help: { type: "boolean", short: "h" },
 } as const;
@@ -123,6 +126,11 @@ Options:
                      A file a person edited is kept as it is (keep), or an
                      edited changelog also gets the items that are new since
                      the edit added to it (append). Default: review.edited_files
+  --item-renames <rewrite|mark>
+                     An item a person renamed ("justshipped item edit") is
+                     written into every generated piece (rewrite), or the
+                     rename is only reported as not applied yet (mark).
+                     Default: review.item_renames
   --json             Print one JSON object on stdout
   -h, --help         Show this help
 `;
@@ -141,7 +149,9 @@ export async function generateCommand(
   if (values.help) return { code: ExitCode.Ok, stdout: HELP, stderr: "" };
 
   let editedFiles: EditedFilesMode | undefined;
+  let itemRenames: ItemRenamesMode | undefined;
   try {
+    itemRenames = itemRenamesMode(values["item-renames"]);
     editedFiles = editedFilesMode(values["edited-files"]);
   } catch (error) {
     return failure(ExitCode.Unexpected, `${messageOf(error)}\nRun "justshipped generate --help".`);
@@ -176,6 +186,7 @@ export async function generateCommand(
       fresh: values.fresh === true,
       claimsLevel: values.claims,
       editedFiles,
+      itemRenames,
       fetch: env.fetch,
       env: env.getEnv,
       warn,
@@ -201,6 +212,16 @@ export function editedFilesMode(value: string | undefined): EditedFilesMode | un
   const mode = EDITED_FILES_MODES.find((candidate) => candidate === value);
   if (mode === undefined) {
     throw new Error(`--edited-files must be ${EDITED_FILES_MODES.join(" or ")}`);
+  }
+  return mode;
+}
+
+/** The value of `--item-renames`: absent leaves the choice to `review.item_renames`. */
+export function itemRenamesMode(value: string | undefined): ItemRenamesMode | undefined {
+  if (value === undefined) return undefined;
+  const mode = ITEM_RENAMES_MODES.find((candidate) => candidate === value);
+  if (mode === undefined) {
+    throw new Error(`--item-renames must be ${ITEM_RENAMES_MODES.join(" or ")}`);
   }
   return mode;
 }
@@ -280,6 +301,7 @@ function toJson(result: GenerateResult, rows: readonly Row[], shown: (file: stri
     files: result.files.map(shown),
     kept: result.kept.map(shown),
     editedFiles: editedFilesJson(result.editedFiles, shown),
+    itemRenames: itemRenamesJson(result.itemRenames),
     removed: result.removed.map(shown),
     warnings: result.warnings.map(printable),
     rulesWritten: result.rulesWritten.map(shown),
@@ -313,7 +335,36 @@ export function editedFilesJson(files: readonly EditedFile[], shown: (file: stri
     gone: titles(entry.gone),
     goneNotNamed: entry.withheld,
     appended: titles(entry.appended),
+    renamed: entry.renamed.map(({ from, to }) => ({ from: printable(from), to: printable(to) })),
   }));
+}
+
+/** What became of each item a person renamed, for `--json`: titles are shown as text only. */
+export function itemRenamesJson(renames: GenerateResult["itemRenames"]) {
+  const note = ({ id, title, from, fields }: GenerateResult["itemRenames"]["applied"][number]) => ({
+    id: printable(id),
+    title: printable(title),
+    ...(from === undefined ? {} : { from: printable(from) }),
+    fields,
+  });
+  return {
+    applied: renames.applied.map(note),
+    notApplied: renames.notApplied.map(note),
+    waiting: renames.waiting.map(note),
+    merged: renames.merged.map(note),
+    split: renames.split.map((entry) => ({ ...note(entry), others: entry.others.map(printable) })),
+  };
+}
+
+const quotedTitle = (title: string) => `“${printable(title).replace(/\s+/g, " ").trim()}”`;
+
+/** One line for each rename this run wrote into the pieces. The others are warnings already. */
+export function renameLines(renames: GenerateResult["itemRenames"]): string[] {
+  return renames.applied.map((note) =>
+    note.fields.includes("title")
+      ? `Renamed by a person: ${quotedTitle(note.title)}${note.from === undefined ? "" : ` (was ${quotedTitle(note.from)})`}${note.fields.includes("summary") ? ", with their summary" : ""}`
+      : `Summary by a person: ${quotedTitle(note.title)}`,
+  );
 }
 
 function quotedTitles(items: readonly { title: string }[]): string {
@@ -356,6 +407,9 @@ export function keptLines(
       lines.push(
         `    Still mentions, no longer listed on ${gone === 1 ? "its" : "their"} own: ${quotedTitles(entry.gone)}${unnamed}`,
       );
+    }
+    for (const { from, to } of entry.renamed) {
+      lines.push(`    Still uses the old name ${quotedTitle(from)}, now ${quotedTitle(to)}`);
     }
   }
   return lines;
@@ -429,6 +483,7 @@ function report(
     lines.push(...made.map((file) => `  ${shown(file)}`));
   }
   lines.push(...keptLines(result, shown, check));
+  lines.push(...renameLines(result.itemRenames));
   for (const line of fallbackLines(result, shown)) lines.push(line);
   for (const file of result.removed) {
     lines.push(

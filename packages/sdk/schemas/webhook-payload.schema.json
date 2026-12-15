@@ -506,6 +506,17 @@
                   "raised",
                   "reason"
                 ]
+              },
+              "overridden": {
+                "minItems": 1,
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "enum": [
+                    "title",
+                    "summary"
+                  ]
+                }
               }
             },
             "required": [
@@ -1658,6 +1669,51 @@
                 "required": [
                   "kind",
                   "itemId"
+                ]
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "const": "item"
+                  },
+                  "itemId": {
+                    "type": "string"
+                  },
+                  "changeIds": {
+                    "minItems": 1,
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "title": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 120
+                  },
+                  "summary": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 600
+                  },
+                  "generated": {
+                    "type": "object",
+                    "properties": {
+                      "title": {
+                        "type": "string"
+                      },
+                      "summary": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                },
+                "required": [
+                  "kind",
+                  "itemId",
+                  "changeIds"
                 ]
               }
             ]

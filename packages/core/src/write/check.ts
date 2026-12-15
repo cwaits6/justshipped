@@ -1,7 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 import { trimEndChars } from "../outputs/trim";
+import { holdsOutside, holdsPhrase, phraseHits } from "./phrases";
 
-export type ViolationKind = "banned" | "glossary" | "length" | "technical";
+export type ViolationKind = "banned" | "glossary" | "length" | "technical" | "fixed-name";
+
+/** An item's name a person chose, and the tool's own name for it that the person replaced. */
+export interface FixedName {
+  name: string;
+  replaced: string;
+}
 
 export interface CheckRules {
   /** Words that must not appear. Whole-word, case-insensitive. */
@@ -17,7 +24,22 @@ export interface CheckRules {
    * hashes): for the developer notes only, which are written for people who read code.
    */
   allowTechnical?: boolean;
+  /**
+   * Items a person renamed: a text that still uses the replaced name anywhere but inside the
+   * new one is sent back. The names never appear in a violation's message: `replaced` may be
+   * collected text, which belongs in a data block.
+   */
+  fixedNames?: readonly FixedName[];
+  /**
+   * A person's own words for an item (its title, its summary): wherever a text repeats one,
+   * those words are not checked for banned words, the glossary or technical tokens. The
+   * person chose them, and a model could not pass a check that forbids what it must say.
+   */
+  exemptPhrases?: readonly string[];
 }
+
+/** What the write stage hands every later writer about the items a person renamed. */
+export type NameRules = Pick<CheckRules, "fixedNames" | "exemptPhrases">;
 
 export interface Violation {
   kind: ViolationKind;
@@ -204,12 +226,14 @@ function checkBanned(prose: string, bannedWords: readonly string[]): Violation[]
 function checkGlossary(
   prose: string,
   glossary: Readonly<Record<string, readonly string[]>>,
+  /** The same text before a person's own words were blanked: where a preferred term is read. */
+  whole = prose,
 ): Violation[] {
   const found: Array<Hit & { preferred: string }> = [];
   for (const [rawPreferred, alternatives] of Object.entries(glossary)) {
     const preferred = oneLine(rawPreferred);
     if (preferred === "") continue;
-    const preferredHits = findTerm(prose, preferred);
+    const preferredHits = findTerm(whole, preferred);
     for (const alternative of alternatives) {
       if (oneLine(alternative).toLowerCase() === preferred.toLowerCase()) {
         continue;
@@ -405,6 +429,28 @@ function checkTechnical(text: string, allowTokens: readonly string[]): Violation
   return violations;
 }
 
+/** Said once however many names a text still uses; the rewrite prompt lists them as data. */
+export const FIXED_NAME_MESSAGE =
+  'A person renamed an item: use its name exactly as the items data gives it, and remove the earlier name listed in the "replaced_names" data block.';
+
+/** Whether `replaced` is worth checking for: a phrase of two words or more that `name` does not hold. */
+export function isCheckableRename({ name, replaced }: FixedName): boolean {
+  return /\S\s+\S/u.test(replaced.trim()) && !holdsPhrase(name, replaced);
+}
+
+/** The renamed items whose earlier name `text` still uses outside the new one. */
+export function replacedNamesIn(text: string, fixedNames: readonly FixedName[]): FixedName[] {
+  return fixedNames.filter(
+    (fixed) => isCheckableRename(fixed) && holdsOutside(text, fixed.replaced, fixed.name),
+  );
+}
+
+function checkFixedNames(text: string, fixedNames: readonly FixedName[]): Violation[] {
+  return replacedNamesIn(text, fixedNames).length === 0
+    ? []
+    : [{ kind: "fixed-name", message: FIXED_NAME_MESSAGE }];
+}
+
 /**
  * Check a piece of public text against the voice rules. Violations come back
  * grouped by kind (banned, glossary, length, technical), in text order within
@@ -414,12 +460,25 @@ export function checkText(text: string, rules: CheckRules): Violation[] {
   // One normal form, so "é" typed as one code point or as "e" plus a
   // combining accent matches the same rule.
   const normal = text.normalize("NFC");
-  const prose = maskUrls(normal, PROSE_FILL);
+  const whole = maskUrls(normal, PROSE_FILL);
+  // Blanked with spaces: the same length, so every index still points into the text. Words
+  // inside a URL are left there: a hole in a URL would leave its two halves to be read as
+  // something else, and the URL is masked whole anyway.
+  const own = (rules.exemptPhrases ?? []).flatMap((phrase) =>
+    phraseHits(normal, phrase).flatMap(({ start, end }) =>
+      Array.from(whole.slice(start, end)).every((char) => char === PROSE_FILL)
+        ? []
+        : [{ index: start, match: normal.slice(start, end) }],
+    ),
+  );
+  const checked = blankRanges(normal, own);
+  const prose = maskUrls(checked, PROSE_FILL);
   return [
     ...checkBanned(prose, rules.bannedWords),
-    ...checkGlossary(prose, rules.glossary),
+    ...checkGlossary(prose, rules.glossary, whole),
     ...checkLength(text, rules.maxLength),
-    ...(rules.allowTechnical === true ? [] : checkTechnical(normal, rules.allowTokens ?? [])),
+    ...(rules.allowTechnical === true ? [] : checkTechnical(checked, rules.allowTokens ?? [])),
+    ...checkFixedNames(normal, rules.fixedNames ?? []),
   ];
 }
 

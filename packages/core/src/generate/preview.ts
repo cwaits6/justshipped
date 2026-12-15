@@ -36,6 +36,7 @@ export interface FlowOptions
     | "noAi"
     | "allowRulesFallback"
     | "editedFiles"
+    | "itemRenames"
     | "now"
     | "generatorVersion"
     | "fetch"

@@ -168,7 +168,19 @@ export const Item = z.object({
       reason: z.string().min(1),
     })
     .optional(),
+  /**
+   * Which of the item's words are a person's (an `item` override), not the tool's: the writers
+   * keep them as they are and the claim check does not flag them. Left out when neither is.
+   */
+  overridden: z
+    .array(z.enum(["title", "summary"]))
+    .min(1)
+    .optional(),
 });
+
+/** The longest title and summary a person may give an item. */
+export const ITEM_TITLE_MAX = 120;
+export const ITEM_SUMMARY_MAX = 600;
 
 export const Override = z.discriminatedUnion("kind", [
   z.object({
@@ -212,6 +224,33 @@ export const Override = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("exclude"), changeId: z.string() }),
   /** A person dropped the item's recorded demo: it is not recorded again. */
   z.object({ kind: z.literal("drop-demo"), itemId: z.string() }),
+  /**
+   * A person's own title, summary or both for an item (`justshipped item edit`, or a rename in
+   * the studio). Every piece is written with these words. It is tied to the item's changes,
+   * not its id: a model may group the same changes under another item id on a later run.
+   */
+  z
+    .object({
+      kind: z.literal("item"),
+      /** The item the override was last placed on. Refreshed by every run. */
+      itemId: z.string(),
+      /** The item's changes when the person edited it. Never rewritten by a run. */
+      changeIds: z.array(z.string()).min(1),
+      /** One line. */
+      title: z.string().min(1).max(ITEM_TITLE_MAX).optional(),
+      summary: z.string().min(1).max(ITEM_SUMMARY_MAX).optional(),
+      /**
+       * The tool's own words the person's replaced, as of the last run, so a kept file that
+       * still uses the old title can be named. Dropped once one of the item's changes may no
+       * longer be shown (security, embargoed, excluded, or not public).
+       */
+      generated: z
+        .object({ title: z.string().optional(), summary: z.string().optional() })
+        .optional(),
+    })
+    .refine((o) => o.title !== undefined || o.summary !== undefined, {
+      message: "An item override needs a title or a summary",
+    }),
 ]);
 
 const OutputFile = z.object({ path: z.string(), title: z.string().optional() });

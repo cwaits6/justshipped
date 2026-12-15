@@ -186,6 +186,18 @@ export async function dropDemo(version: string, itemId: string): Promise<void> {
   await request(bundlePath(version, `/demos/${segment(itemId)}/drop`), send("POST", {}));
 }
 
+/**
+ * Records a person's own title and summary for an item, or removes them (`clear`). Every piece
+ * uses them once the kit is rewritten.
+ */
+export async function renameItem(
+  version: string,
+  itemId: string,
+  body: { title?: string; summary?: string; clear?: true },
+): Promise<void> {
+  await request(bundlePath(version, `/items/${segment(itemId)}/override`), send("POST", body));
+}
+
 /** Draws the images again from their details: every one, or only those named. */
 export async function render(version: string, images?: string[]): Promise<void> {
   await request(
@@ -455,6 +467,8 @@ export interface EditedFile {
   gone: { id: string; title: string }[];
   /** More of those that are counted, never named. */
   withheld: number;
+  /** Items a person renamed that the file still calls by the old name. Untrusted text. */
+  renamed?: { id: string; from: string; to: string }[];
 }
 
 /** The files a person edited that are behind the release's items. Reads only. */
