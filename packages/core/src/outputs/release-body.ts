@@ -175,7 +175,8 @@ function unwrapDeveloperNotes(text: string): string {
  * The developer notes made safe to sit between `<details>` and `</details>`. They are
  * collected text, kept as they are except where they could end the block early or swallow
  * its end: a `details` tag, a tag that opens an HTML block running to its own end tag, an
- * unclosed comment, processing instruction or CDATA section, and an unclosed code fence.
+ * unclosed comment, processing instruction, declaration or CDATA section, and an unclosed
+ * code fence.
  * Each `<` of those becomes `&lt;`, which renders as the same character; done twice, it
  * changes nothing more, so a re-run is stable.
  */
@@ -188,7 +189,7 @@ function insideDetails(notes: string): string {
   ] as const) {
     text = escapeUnclosed(text, open, close);
   }
-  return closeOpenFence(text);
+  return closeOpenFence(escapeUnclosedDeclaration(text));
 }
 
 /** Escapes `open` from the first one with no `close` after it, as such a one runs to the end. */
@@ -205,6 +206,19 @@ function escapeUnclosed(text: string, open: string, close: string): string {
   }
 }
 
+/** Escapes each declaration opener, `<!` and a letter, from the first one with no `>` after it. */
+function escapeUnclosedDeclaration(text: string): string {
+  const opener = /<!(?=[A-Za-z])/g;
+  for (let match = opener.exec(text); match !== null; match = opener.exec(text)) {
+    const shut = text.indexOf(">", match.index + 2);
+    if (shut === -1) {
+      return text.slice(0, match.index) + text.slice(match.index).replace(opener, "&lt;!");
+    }
+    opener.lastIndex = shut + 1;
+  }
+  return text;
+}
+
 /** Closes a fenced code block left open at the end, which would otherwise hold `</details>`. */
 function closeOpenFence(text: string): string {
   const last = fromMarkdown(text).children.at(-1);
@@ -212,7 +226,7 @@ function closeOpenFence(text: string): string {
   const source = text.slice(last.position?.start.offset ?? 0, last.position?.end.offset);
   const fence = /^ {0,3}(`{3,}|~{3,})/.exec(source)?.[1];
   if (fence === undefined) return text;
-  const lines = source.split("\n");
+  const lines = source.split(/\r\n|\r|\n/);
   if (lines.length > 1 && closesFence(lines.at(-1) ?? "", fence)) return text;
   return `${text}\n${fence}`;
 }

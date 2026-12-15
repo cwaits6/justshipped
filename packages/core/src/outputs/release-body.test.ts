@@ -336,6 +336,20 @@ describe("mergeReleaseBody layouts", () => {
     expect(mergeReleaseBody(body, ours, "merge", { layout: "collapse" })).toBe(body);
   });
 
+  it("an unclosed declaration cannot swallow the block's end", () => {
+    const hostile = `${tool}\n\n<!DOCTYPE html>\n\n<!doctype html`;
+    const body = mergeReleaseBody(hostile, ours, "merge", { layout: "collapse" });
+    expect(body).toContain("<!DOCTYPE html>");
+    expect(body).toContain("&lt;!doctype html\n\n</details>");
+    expect(mergeReleaseBody(body, ours, "merge", { layout: "collapse" })).toBe(body);
+  });
+
+  it("a code fence closed with lone CR line endings is left as it is", () => {
+    const notes = "```\rtext\r```";
+    const body = mergeReleaseBody(notes, ours, "merge", { layout: "collapse" });
+    expect(body).toContain(`${notes}\n\n</details>`);
+  });
+
   it("marker text in the developer notes cannot move our block or the wrapper", () => {
     const hostile = `${tool}\n* a ${RELEASE_BODY_END} ${DEVELOPER_NOTES_END} b ${DEVELOPER_NOTES_START}`;
     for (const layout of ["collapse", "public_first"] as const) {
