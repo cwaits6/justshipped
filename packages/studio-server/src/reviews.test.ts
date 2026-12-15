@@ -131,7 +131,7 @@ describe("reviews", () => {
         `${base}/regenerate`,
         json("POST", { target, instruction: "shorter" }),
       );
-      expect(response.status).toBe(204);
+      expect(response.status).toBe(200);
     }
     expect(model.calls.length).toBeGreaterThan(0);
     expect(JSON.stringify(model.calls)).not.toContain("streak");

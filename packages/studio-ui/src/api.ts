@@ -177,8 +177,53 @@ export async function putFile(version: string, path: string, text: string): Prom
   });
 }
 
-export async function regenerate(version: string, body: RegenerateRequest): Promise<void> {
-  await request(bundlePath(version, "/regenerate"), send("POST", body));
+/** A rewrite held until the person keeps or discards it. Both texts are untrusted: show as text only. */
+export interface Proposal {
+  id: string;
+  path: string;
+  /** The text the rewrite would replace: the whole piece, or one changelog paragraph. */
+  before: string;
+  after: string;
+  /** Tokens the rewrite used, when the model reported any. */
+  tokens?: number;
+}
+
+/** What a rewrite of one piece did: a proposal that wrote nothing, or text written at once. */
+export type RewriteResult =
+  | { proposal: Proposal; written?: undefined }
+  | { written: { path: string; tokens?: number; undo: boolean }; proposal?: undefined };
+
+/** `all` answers nothing; one piece or paragraph answers what the rewrite did. */
+export async function regenerate(
+  version: string,
+  body: RegenerateRequest,
+): Promise<RewriteResult | undefined> {
+  const response = await request(bundlePath(version, "/regenerate"), send("POST", body));
+  if (response.status === 204) return undefined;
+  return (await response.json()) as RewriteResult;
+}
+
+/** Writes a proposed rewrite to the file. Refused when the text changed since it was proposed. */
+export async function keepRewrite(version: string, id: string): Promise<void> {
+  await request(bundlePath(version, `/rewrites/${segment(id)}/keep`), send("POST"));
+}
+
+/** Drops a proposed rewrite. The file is not touched. */
+export async function discardRewrite(version: string, id: string): Promise<void> {
+  await request(bundlePath(version, `/rewrites/${segment(id)}`), send("DELETE"));
+}
+
+/** Whether the last kept rewrite of a file can be undone. */
+export async function canUndoRewrite(version: string, path: string): Promise<boolean> {
+  const { undo } = await json<{ undo: boolean }>(
+    bundlePath(version, `/rewrites/last?path=${encodeURIComponent(path)}`),
+  );
+  return undo;
+}
+
+/** Puts back the text the last kept rewrite of a file replaced. */
+export async function undoRewrite(version: string, path: string): Promise<void> {
+  await request(bundlePath(version, "/rewrites/undo"), send("POST", { path }));
 }
 
 export interface RewriteStatus {
@@ -544,6 +589,21 @@ export function fileUrl(version: string, path: string): string {
 
 export function getConfig(): Promise<Config> {
   return json("api/config");
+}
+
+/** Tells whether the config file changed since a page loaded: a hash of its bytes, never its text. */
+export interface ConfigStamp {
+  stamp: string;
+  /** The config file's name. */
+  file: string;
+  /** Whether the notice is wanted (`studio.config_notice`). */
+  notice: boolean;
+  /** The file is as the studio's own settings save left it. */
+  byStudio: boolean;
+}
+
+export function getConfigStamp(): Promise<ConfigStamp> {
+  return json("api/config/stamp");
 }
 
 export function getPlugins(): Promise<PluginInfo[]> {

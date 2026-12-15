@@ -110,7 +110,7 @@ describe("GET /api/bundles/:version/rewrite-status", () => {
       `${base}/regenerate`,
       json("POST", { target: "social:bluesky" }),
     );
-    expect(one.status).toBe(204);
+    expect(one.status).toBe(200);
     expect(await (await studio.app.request(`${base}/rewrite-status`)).json()).toEqual({
       running: false,
     });

@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
+import { createHash } from "node:crypto";
 import { readFile, writeFile } from "node:fs/promises";
 import { basename, resolve } from "node:path";
-import { loadConfig } from "@justshipped/core";
+import { ConfigError, loadConfig } from "@justshipped/core";
 import { Config } from "@justshipped/sdk";
 import { type Document, parseDocument } from "yaml";
 import { holdsSecret } from "./bundles";
@@ -44,6 +45,96 @@ export async function configFile(studio: Studio): Promise<{ file: string; text: 
     if (text !== undefined) return { file, text };
   }
   return { file: resolve(studio.cwd, DEFAULT_NAMES[0]), text: "" };
+}
+
+/**
+ * The config as the file says now, set as `studio.config`. Every plan, publish and rewrite
+ * reads it, so a change made outside the studio takes effect at once. A file that cannot be
+ * read or is not valid is a 409 the person sees; the config the studio had is never used in
+ * its place. With no config file the studio keeps the one it started with (the defaults, as
+ * `generate` has them), unless a file was read earlier and is now gone.
+ */
+export async function freshConfig(studio: Studio, doing: string): Promise<Config> {
+  let file: string | undefined;
+  try {
+    const found = await findConfig(studio);
+    file = found?.file;
+    if (found === undefined) {
+      if (studio.configSeen) {
+        throw new HttpError(
+          409,
+          `The config file is gone, so ${doing}. Put it back, or restart the studio to use the defaults.`,
+        );
+      }
+      return studio.config;
+    }
+    studio.config = (await loadConfig({ cwd: studio.cwd, path: found.file })).config;
+    studio.configSeen = true;
+    return studio.config;
+  } catch (error) {
+    if (error instanceof HttpError) throw error;
+    // The problems name keys and lines, never the file's text, which may hold a pasted secret.
+    const problems =
+      error instanceof ConfigError
+        ? error.problems.slice(0, 10)
+        : ["(root): the file could not be read"];
+    throw new HttpError(
+      409,
+      `${basename(file ?? "the config file")} cannot be used right now, so ${doing}: ${problems.join("; ")}`,
+    );
+  }
+}
+
+/** The config file that exists, if any: the one `configPath` names, else the first default name found. */
+async function findConfig(studio: Studio): Promise<{ file: string; text: string } | undefined> {
+  if (studio.configPath !== undefined) {
+    const file = resolve(studio.cwd, studio.configPath);
+    const text = await readIfExists(file);
+    return text === undefined ? undefined : { file, text };
+  }
+  for (const name of DEFAULT_NAMES) {
+    const file = resolve(studio.cwd, name);
+    const text = await readIfExists(file);
+    if (text !== undefined) return { file, text };
+  }
+  return undefined;
+}
+
+export interface ConfigStamp {
+  /** A hash of the file's bytes, or `none` when there is no file. Never the file's text. */
+  stamp: string;
+  /** The config file's name, without its folder. */
+  file: string;
+  /** `studio.config_notice` as the file says now. */
+  notice: boolean;
+  /** The file is as the studio's own last settings save wrote it: no notice is due. */
+  byStudio: boolean;
+}
+
+const stampOf = (text: string) => createHash("sha256").update(text).digest("hex");
+
+/**
+ * What an open page compares to tell whether the config file changed since it loaded. A file
+ * that is not valid still gets a stamp and the notice: reloading then shows why it cannot be used.
+ */
+export async function configStamp(studio: Studio): Promise<ConfigStamp> {
+  const found = await findConfig(studio).catch(() => undefined);
+  if (found === undefined) {
+    return {
+      stamp: "none",
+      file: basename((await configFile(studio)).file),
+      notice: studio.config.studio.config_notice,
+      byStudio: false,
+    };
+  }
+  let notice = true;
+  try {
+    notice = (await loadConfig({ cwd: studio.cwd, path: found.file })).config.studio.config_notice;
+  } catch {
+    // Not valid now: the notice stays on, so the person learns of it.
+  }
+  const stamp = stampOf(found.text);
+  return { stamp, file: basename(found.file), notice, byStudio: stamp === studio.writtenStamp };
 }
 
 /** Sets each leaf of `patch` in the document, leaving every other node and its comments alone. `null` removes a key. */
@@ -143,7 +234,9 @@ export async function patchConfig(studio: Studio, patch: unknown): Promise<Confi
     );
   }
   await writeFile(file, output);
+  studio.writtenStamp = stampOf(output);
   // Loaded again so inferred values are filled in exactly as they are for `generate`.
   studio.config = (await loadConfig({ cwd: studio.cwd, path: file })).config;
+  studio.configSeen = true;
   return studio.config;
 }

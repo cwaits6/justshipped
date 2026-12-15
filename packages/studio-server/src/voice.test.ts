@@ -150,7 +150,7 @@ describe("voice profile routes", () => {
       `/api/bundles/${VERSION}/regenerate`,
       json("POST", { target: "social:bluesky" }),
     );
-    expect(response.status).toBe(204);
+    expect(response.status).toBe(200);
     for (const call of model.calls) {
       expect(call.prompt).toContain("--- voice profile ---\n- Warm and plain.\n");
     }
@@ -169,7 +169,7 @@ describe("voice profile routes", () => {
       `${base}/regenerate`,
       json("POST", { target: "social:bluesky" }),
     );
-    expect(rewrite.status).toBe(204);
+    expect(rewrite.status).toBe(200);
 
     // The model's rewrite alone gives nothing to learn from.
     const none = await studio.app.request("/api/voice/learn", json("POST", {}));

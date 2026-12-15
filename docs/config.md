@@ -720,3 +720,24 @@ cli:
 - `log.prompts: true` records the full text of each prompt in the log file, as `--log-prompts` does for one run. Off, the log has each prompt's size and stage. Prompts hold your commit messages, pull request text and tickets.
 
 Every line shown or logged is redacted first, prompts included. Redaction removes the values of the secret variables the config names, the provider keys and strings shaped like a credential. Other sensitive text in a commit message, pull request or ticket is not removed, so treat a log made with `log.prompts` as sensitive. See [Logs and verbose output](security.md#logs-and-verbose-output).
+
+## `studio`
+
+How the local studio (`justshipped studio`) behaves while it runs. The studio reads the config file again for every plan, every publish and every page that shows settings, so these keys, like every other, take effect without a restart. See [The studio](studio.md).
+
+<!-- generated:studio:start -->
+| Key | Type | Default | Allowed |
+| --- | --- | --- | --- |
+| `studio` | object | | |
+| `studio.config_notice` | boolean | `true` | |
+| `studio.rewrite` | string | `"propose"` | `propose`, `write` |
+<!-- generated:studio:end -->
+
+```yaml
+studio:
+  config_notice: true   # say on an open page when the config file changed on disk
+  rewrite: propose      # or write: put a rewrite straight into the file
+```
+
+- `config_notice: false` stops the notice "Settings changed in justshipped.config.yaml since this page opened" on an open studio page. It hides the notice only: **Share…** plans and sends from the file as it is now with either value, and a config that cannot be read or is not valid at that moment is an error on the screen, never a fall back to the one the studio started with.
+- `rewrite: propose` (the default) holds a per-piece or per-paragraph **Rewrite** as a proposal: the old and the new text side by side, with **Keep** and **Discard**. Nothing is written to the file until **Keep**, so a discarded rewrite leaves the file and its hash as they were. `rewrite: write` writes the new text to the file at once, as earlier versions did. With either value, **Undo last rewrite** puts back the text a kept rewrite replaced.

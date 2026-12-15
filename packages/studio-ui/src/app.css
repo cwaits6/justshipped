@@ -3118,3 +3118,93 @@ a.quiet:focus-visible {
 .what-worked li .numbers {
   display: inline;
 }
+
+/* ---------- The config file changed on disk ---------- */
+.config-notice {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--s-2);
+  margin: var(--s-4) 40px 0;
+  padding: var(--s-2) var(--s-3);
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  background: var(--look-bg);
+  color: var(--look-text);
+  font-size: var(--fs-sm);
+}
+
+.config-notice > span {
+  flex: 1 1 16rem;
+}
+
+/* ---------- Pieces turned on but not written yet ---------- */
+.missing-pieces {
+  list-style: none;
+  margin: 0 0 var(--s-4);
+  padding: 0;
+  display: grid;
+  gap: var(--s-2);
+}
+
+.missing-pieces li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-3);
+  padding: var(--s-2) var(--s-3);
+  border: 1px dashed var(--line-strong);
+  border-radius: var(--r);
+  background: var(--surface);
+  font-size: var(--fs-sm);
+}
+
+/* Open findings, counted beside a card's one state. */
+.chip.findings {
+  background: var(--sunken);
+  color: var(--look-text);
+}
+
+/* ---------- A rewrite before it is kept ---------- */
+.proposal {
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  background: var(--surface-2);
+  padding: var(--s-3);
+  margin-bottom: var(--s-3);
+  display: grid;
+  gap: var(--s-2);
+}
+
+.proposal-cols {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
+  gap: var(--s-3);
+}
+
+.proposal figure {
+  margin: 0;
+  min-width: 0;
+}
+
+.proposal figcaption {
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  color: var(--muted);
+  margin-bottom: var(--s-1);
+}
+
+.proposal-text {
+  margin: 0;
+  padding: var(--s-2);
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  background: var(--surface);
+  color: var(--text);
+  font-family: inherit;
+  font-size: var(--fs-sm);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 22rem;
+  overflow: auto;
+}

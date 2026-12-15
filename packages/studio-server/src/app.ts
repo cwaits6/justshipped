@@ -36,7 +36,7 @@ import {
 } from "./bundles";
 import { ChecklistTickRequest, checklistOf, tickChecklist } from "./checklist";
 import { AcceptClaimRequest, acceptClaim, acceptedView, claimSettings } from "./claims";
-import { configFile, patchConfig } from "./config";
+import { configFile, configStamp, freshConfig, patchConfig } from "./config";
 
 import {
   bundleBranch,
@@ -65,6 +65,7 @@ import {
   reviewsOf,
   setState,
 } from "./reviews";
+import { canUndo, discardProposal, keepProposal, UndoRequest, undoRewrite } from "./rewrites";
 import {
   listRoundups,
   locateRoundup,
@@ -106,6 +107,8 @@ import {
 } from "./voice";
 
 const DEFAULT_HOST = "127.0.0.1";
+const PLAN_REFUSED = "nothing was planned";
+const PUBLISH_REFUSED = "nothing was sent";
 /** The largest request body: one edited text file, or an override patch carrying one, JSON-escaped. */
 const MAX_BODY_BYTES = 2 * MAX_TEXT_BYTES + 64 * 1024;
 
@@ -323,7 +326,40 @@ export function createStudioApp(options: StudioOptions): Hono {
 
   app.post("/api/bundles/:version/regenerate", async (c) => {
     const request = RegenerateRequest.parse(await jsonBody(c));
-    await studio.exclusive(async () => regenerate(studio, await bundleOf(c), request));
+    const result = await studio.exclusive(async () => {
+      // A platform turned on, or a rewrite setting changed, outside the studio counts at once.
+      await freshConfig(studio, "nothing was rewritten");
+      return regenerate(studio, await bundleOf(c), request);
+    });
+    return result === undefined
+      ? c.body(null, 204)
+      : c.json(result, 200, { "cache-control": "no-store" });
+  });
+
+  // A proposed rewrite: kept (written as the model's edit) or discarded (nothing is touched).
+  app.post("/api/bundles/:version/rewrites/:id/keep", async (c) =>
+    c.json(
+      await studio.exclusive(async () =>
+        keepProposal(studio, await bundleOf(c), c.req.param("id")),
+      ),
+    ),
+  );
+
+  app.delete("/api/bundles/:version/rewrites/:id", async (c) => {
+    discardProposal(studio, (await bundleOf(c)).bundle, c.req.param("id"));
+    return c.body(null, 204);
+  });
+
+  // Whether the last kept rewrite of a file can be undone, and the undo itself.
+  app.get("/api/bundles/:version/rewrites/last", async (c) => {
+    const { path } = UndoRequest.parse({ path: c.req.query("path") });
+    const { bundle } = await bundleOf(c);
+    return c.json({ undo: canUndo(studio, bundle, path) }, 200, { "cache-control": "no-store" });
+  });
+
+  app.post("/api/bundles/:version/rewrites/undo", async (c) => {
+    const { path } = UndoRequest.parse(await jsonBody(c));
+    await studio.exclusive(async () => undoRewrite(studio, await bundleOf(c), path));
     return c.body(null, 204);
   });
 
@@ -479,15 +515,19 @@ export function createStudioApp(options: StudioOptions): Hono {
     );
   });
 
-  app.get("/api/bundles/:version/targets/:id/plan", async (c) =>
-    c.json(await planTarget(studio, await bundleOf(c), c.req.param("id"))),
-  );
+  // Plans and publishes act on the config file as it is now, never on the one the studio
+  // started with, so a review gate or a target changed outside the studio applies at once.
+  app.get("/api/bundles/:version/targets/:id/plan", async (c) => {
+    await freshConfig(studio, PLAN_REFUSED);
+    return c.json(await planTarget(studio, await bundleOf(c), c.req.param("id")));
+  });
 
   app.post("/api/bundles/:version/targets/:id/publish", async (c) =>
     c.json(
-      await studio.exclusive(async () =>
-        publishTarget(studio, await bundleOf(c), c.req.param("id")),
-      ),
+      await studio.exclusive(async () => {
+        await freshConfig(studio, PUBLISH_REFUSED);
+        return publishTarget(studio, await bundleOf(c), c.req.param("id"));
+      }),
     ),
   );
 
@@ -682,15 +722,17 @@ export function createStudioApp(options: StudioOptions): Hono {
     );
   });
 
-  app.get("/api/roundups/:name/targets/:id/plan", async (c) =>
-    c.json(await planRoundupTarget(studio, await roundupOf(c), c.req.param("id"))),
-  );
+  app.get("/api/roundups/:name/targets/:id/plan", async (c) => {
+    await freshConfig(studio, PLAN_REFUSED);
+    return c.json(await planRoundupTarget(studio, await roundupOf(c), c.req.param("id")));
+  });
 
   app.post("/api/roundups/:name/targets/:id/publish", async (c) =>
     c.json(
-      await studio.exclusive(async () =>
-        publishRoundupTarget(studio, await roundupOf(c), c.req.param("id")),
-      ),
+      await studio.exclusive(async () => {
+        await freshConfig(studio, PUBLISH_REFUSED);
+        return publishRoundupTarget(studio, await roundupOf(c), c.req.param("id"));
+      }),
     ),
   );
 
@@ -722,7 +764,8 @@ export function createStudioApp(options: StudioOptions): Hono {
 
   // The config holds env var names only (`*_env`); no value is ever read into it. One with
   // a credential pasted in by hand (a target's settings take any key) is not shown.
-  app.get("/api/config", (c) => {
+  app.get("/api/config", async (c) => {
+    await freshConfig(studio, "the settings are not shown");
     if (holdsSecret(JSON.stringify(studio.config))) {
       throw new HttpError(
         409,
@@ -731,6 +774,11 @@ export function createStudioApp(options: StudioOptions): Hono {
     }
     return c.json(studio.config);
   });
+
+  // Whether the config file changed since a page loaded: a hash of its bytes, never its text.
+  app.get("/api/config/stamp", async (c) =>
+    c.json(await configStamp(studio), 200, { "cache-control": "no-store" }),
+  );
 
   app.patch("/api/config", async (c) => {
     const patch = await jsonBody(c);

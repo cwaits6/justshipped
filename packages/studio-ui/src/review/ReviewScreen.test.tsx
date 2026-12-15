@@ -28,8 +28,8 @@ function renderReview(pendingRewrite = false, bundle = release(), pictures = fal
 }
 
 beforeEach(() => {
-  vi.mocked(api.patchOverrides).mockResolvedValue();
-  vi.mocked(api.regenerate).mockResolvedValue();
+  vi.mocked(api.patchOverrides).mockResolvedValue(undefined);
+  vi.mocked(api.regenerate).mockResolvedValue(undefined);
 });
 
 afterEach(() => {
@@ -200,8 +200,8 @@ async function startRewrite() {
     fail: () => {},
   };
   vi.mocked(api.regenerate).mockReturnValue(
-    new Promise<void>((resolve, reject) => {
-      answer.finish = resolve;
+    new Promise((resolve, reject) => {
+      answer.finish = () => resolve(undefined);
       answer.fail = reject;
     }),
   );
@@ -323,7 +323,7 @@ function renamable() {
 
 test("renaming an item saves the person's words and asks for a rewrite", async () => {
   const user = userEvent.setup();
-  vi.mocked(api.renameItem).mockResolvedValue();
+  vi.mocked(api.renameItem).mockResolvedValue(undefined);
   renderReview(false, renamable());
   const row = group(/^Also new/);
   await user.click(row.getByRole("button", { name: "Rename “Rest days”" }));
@@ -349,7 +349,7 @@ test("renaming an item saves the person's words and asks for a rewrite", async (
 
 test("a rename the kit does not carry yet is shown as text, and can be taken back", async () => {
   const user = userEvent.setup();
-  vi.mocked(api.renameItem).mockResolvedValue();
+  vi.mocked(api.renameItem).mockResolvedValue(undefined);
   const bundle = renamable();
   const markup = '<img src=x onerror="alert(1)"> Take a day off';
   bundle.overrides.push({
@@ -420,7 +420,7 @@ test("Rename is offered only for a change listed in the notes on its own", async
 
 test("a field left as the form opened is not sent again over what is on record", async () => {
   const user = userEvent.setup();
-  vi.mocked(api.renameItem).mockResolvedValue();
+  vi.mocked(api.renameItem).mockResolvedValue(undefined);
   const bundle = renamable();
   bundle.overrides.push({
     kind: "item",

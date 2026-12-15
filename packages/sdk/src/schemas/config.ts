@@ -876,6 +876,21 @@ export const CliConfig = z.object({
   ),
 });
 
+/** How the local studio behaves while it runs. Read again from the file on every request. */
+export const StudioConfig = z.object({
+  /**
+   * Show a notice on an open studio page when the config file changed on disk since the page
+   * loaded. Off hides the notice only: a plan or a publish always reads the file as it is now.
+   */
+  config_notice: z.boolean().default(true),
+  /**
+   * What a per-piece **Rewrite** does. `propose` shows the old and the new text side by side and
+   * writes nothing until **Keep**; `write` writes the new text to the file at once.
+   */
+  rewrite: z.enum(["propose", "write"]).default("propose"),
+});
+export type StudioConfig = z.infer<typeof StudioConfig>;
+
 export const Config = z
   .object({
     app: z.prefault(AppConfig, {}),
@@ -891,6 +906,7 @@ export const Config = z
     publish: z.prefault(PublishConfig, {}),
     claims: z.prefault(ClaimsConfig, {}),
     cli: z.prefault(CliConfig, {}),
+    studio: z.prefault(StudioConfig, {}),
   })
   .refine(
     ({ outputs: { docs }, targets }) =>

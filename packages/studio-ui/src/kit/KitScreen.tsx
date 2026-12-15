@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // The release's home: everything made for it, each piece previewed as its platform shows it.
-import type { ReleaseBundle } from "@justshipped/sdk";
+import type { Config, ReleaseBundle } from "@justshipped/sdk";
 import { useEffect, useRef, useState } from "react";
 import {
   type ApproveAllResult,
@@ -11,6 +11,7 @@ import {
   findBrand,
   type PostNumbers,
   type Reviews,
+  regenerate,
   setReview,
   zipUrl,
 } from "../api.js";
@@ -23,7 +24,7 @@ import {
   RefineIcon,
   ShareIcon,
 } from "../icons.js";
-import { keepName, ReviewChip, storedName } from "../refine/ReviewPanel.js";
+import { keepName, storedName } from "../refine/ReviewPanel.js";
 import { countGroups, securityLine, smallLine } from "../review/groups.js";
 import type { RoundupInfo } from "../roundup.js";
 import { refineHref, reviewHref, routeHref } from "../routes.js";
@@ -33,20 +34,38 @@ import { LanguagePicker } from "./LanguagePicker.js";
 import { LaunchChecklist, useChecklist } from "./LaunchChecklist.js";
 import { type AppInfo, PiecePreview, shortDate } from "./Previews.js";
 import {
+  type CardState,
+  type CardStatus,
+  cardStatus,
   languagesOf,
+  type MissingPiece,
+  missingPieces,
   type Piece,
-  type PieceStatus,
-  pieceStatus,
   piecesOf,
-  STATUS_LABELS,
+  STATE_LABELS,
   teamPiecesOf,
 } from "./pieces.js";
 import { ReadinessList, useReadiness } from "./Readiness.js";
 import { ShareDialog } from "./ShareDialog.js";
 import { useLearned, WhatWorked } from "./WhatWorked.js";
 
-export function StatusChip({ status }: { status: PieceStatus }) {
-  return <span className={`chip ${status}`}>{STATUS_LABELS[status]}</span>;
+const CHIP_CLASS: Record<CardState, string> = {
+  changes: "look",
+  approved: "ready",
+  look: "look",
+  edited: "edited",
+  ready: "ready",
+  unreviewed: "pending",
+};
+
+/** A card's one state, and its open findings counted beside it. */
+export function StateChip({ status }: { status: CardStatus }) {
+  return (
+    <>
+      <span className={`chip ${CHIP_CLASS[status.state]}`}>{STATE_LABELS[status.state]}</span>
+      {status.findings > 0 && <span className="chip findings">{status.findings} flagged</span>}
+    </>
+  );
 }
 
 const plural = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`;
@@ -71,6 +90,8 @@ interface Props {
   /** Told the reviews as they read after "Approve all that have no open findings". */
   onReviews?: ((reviews: Reviews) => void) | undefined;
   info: AppInfo;
+  /** The settings: a piece they turn on that the release lacks is offered to write. */
+  config?: Config | undefined;
   onShared: () => void;
   /** After a change made from the kit, such as a dropped recording: the bundle is read again. */
   onChanged?: (() => void) | undefined;
@@ -106,6 +127,7 @@ export function KitScreen({
   reviews,
   onReviews,
   info,
+  config,
   onShared,
   onChanged,
   announce,
@@ -376,6 +398,17 @@ export function KitScreen({
         </p>
       )}
 
+      {roundup === undefined &&
+        config !== undefined &&
+        (language === undefined || language === release.languages[0]) && (
+          <MissingPieces
+            version={version}
+            missing={missingPieces(config, release)}
+            onChanged={onChanged}
+            announce={announce}
+          />
+        )}
+
       <ul className="grid" aria-label="Pieces">
         {pieces.map((piece) => (
           <PieceCard
@@ -387,7 +420,7 @@ export function KitScreen({
             files={files}
             edited={edited}
             review={reviewed.find((entry) => entry.id === piece.id)}
-            showPending={reviews?.requireApproval === true}
+            approvalNeeded={reviews?.requireApproval === true}
             reviewer={reviews?.reviewer}
             info={info}
             onChanged={onChanged}
@@ -412,7 +445,7 @@ export function KitScreen({
                 files={files}
                 edited={edited}
                 review={reviewed.find((entry) => entry.id === piece.id)}
-                showPending={reviews?.requireApproval === true}
+                approvalNeeded={reviews?.requireApproval === true}
                 reviewer={reviews?.reviewer}
                 info={info}
                 announce={announce}
@@ -422,6 +455,61 @@ export function KitScreen({
         </section>
       )}
     </div>
+  );
+}
+
+/**
+ * One prompt per platform the settings turn on that this release has no piece for. Writing it
+ * writes that piece only: every other piece, edited or not, is left as it is.
+ */
+function MissingPieces({
+  version,
+  missing,
+  onChanged,
+  announce,
+}: {
+  version: string;
+  missing: MissingPiece[];
+  onChanged?: (() => void) | undefined;
+  announce: Announce;
+}) {
+  const [writing, setWriting] = useState<string>();
+  if (missing.length === 0) return null;
+
+  async function write(piece: MissingPiece) {
+    setWriting(piece.key);
+    try {
+      for (const target of piece.targets) await regenerate(version, { target });
+      announce(`Wrote the ${piece.title}.`);
+      onChanged?.();
+    } catch (error) {
+      announce(`Could not write the ${piece.title}: ${errorMessage(error)}`);
+      // A part written before the failure is in the kit now.
+      onChanged?.();
+    } finally {
+      setWriting(undefined);
+    }
+  }
+
+  return (
+    <ul className="missing-pieces" aria-label="Turned on, not written yet">
+      {missing.map((piece) => (
+        <li key={piece.key}>
+          <span>
+            {piece.title} is on but not written yet for <span className="mono">{version}</span>.
+          </span>
+          <button
+            type="button"
+            className="sm"
+            disabled={writing !== undefined}
+            aria-label={`Write it now: ${piece.title}`}
+            onClick={() => void write(piece)}
+          >
+            {writing === piece.key ? "Writing…" : "Write it now"}
+          </button>
+        </li>
+      ))}
+    </ul>
   );
 }
 
@@ -488,9 +576,10 @@ interface CardProps {
   release: ReleaseBundle;
   files: Record<string, string>;
   edited: ReadonlySet<string>;
-  /** The piece's review; its badge shows once it is set, or always when approval is needed. */
+  /** The piece's review: an approval or a request for changes is the card's state. */
   review?: Reviews["pieces"][number] | undefined;
-  showPending: boolean;
+  /** Only approved pieces are shared: a piece with nothing else to say is "Not reviewed". */
+  approvalNeeded: boolean;
   /** The name git gives for the person reviewing, when it has one. */
   reviewer?: string | null | undefined;
   info: AppInfo;
@@ -506,7 +595,7 @@ function PieceCard({
   files,
   edited,
   review,
-  showPending,
+  approvalNeeded,
   reviewer,
   info,
   onChanged,
@@ -514,7 +603,16 @@ function PieceCard({
 }: CardProps) {
   const comments = review?.comments.length ?? 0;
   const text = piece.path === undefined ? "" : (files[piece.path] ?? "");
-  const { status, note } = pieceStatus(piece, text, edited, release);
+  const status = cardStatus(
+    piece,
+    text,
+    edited,
+    release,
+    review?.state,
+    // A piece that is not reviewed (a feed that follows nothing) is never "Not reviewed".
+    approvalNeeded && review !== undefined,
+  );
+  const { note } = status;
   const titleId = `piece-${piece.id}`;
 
   const [dropping, setDropping] = useState(false);
@@ -575,10 +673,7 @@ function PieceCard({
             <p className="meta">{piece.meta}</p>
           </div>
           <span className="card-chips">
-            <StatusChip status={status} />
-            {review !== undefined && (review.state !== "pending" || showPending) && (
-              <ReviewChip state={review.state} />
-            )}
+            <StateChip status={status} />
           </span>
         </header>
         <div className="pv">

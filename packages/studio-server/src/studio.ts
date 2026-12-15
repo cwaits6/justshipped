@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
+import { existsSync } from "node:fs";
 import { resolve } from "node:path";
 import {
   type LoadPlugin,
@@ -17,6 +18,7 @@ import type {
   TargetPlugin,
   VideoPlugin,
 } from "@justshipped/sdk";
+import type { HeldProposal, KeptRewrite } from "./rewrites";
 
 export interface StudioOptions {
   /** The repository directory: the config, git, and the bundle folder are relative to it. */
@@ -85,10 +87,14 @@ export interface RewriteStatus {
   finishedAt?: string;
 }
 
-/** What every route works from. `config` changes when the config file is patched. */
+/** What every route works from. `config` is read again from the file for each plan, publish and rewrite. */
 export interface Studio {
   readonly cwd: string;
   config: Config;
+  /** A config file was read since the studio started: one missing later is an error, not the defaults. */
+  configSeen: boolean;
+  /** The hash of the config text the studio's own settings save last wrote. */
+  writtenStamp: string | undefined;
   readonly sources: readonly SourcePlugin[];
   readonly models: readonly ModelPlugin[];
   readonly renderers: readonly RendererPlugin[];
@@ -115,8 +121,21 @@ export interface Studio {
   ctx(): Ctx;
   /** The last full rewrite of each bundle since the studio started, by version. */
   readonly rewrites: Map<string, RewriteStatus>;
+  /** Rewrites a person has not kept or discarded yet, by id. In memory only. */
+  readonly proposals: Map<string, HeldProposal>;
+  /** The last kept rewrite of each file, by version and path, for **Undo last rewrite**. In memory only. */
+  readonly lastRewrites: Map<string, KeptRewrite>;
   /** Runs `work` after every earlier one has finished: a bundle folder has one writer at a time. */
   exclusive<T>(work: () => Promise<T>): Promise<T>;
+}
+
+/** Whether a config file is there when the studio starts: it was what the studio started from. */
+function hasConfigFile(cwd: string, configPath: string | undefined): boolean {
+  const names =
+    configPath === undefined
+      ? ["justshipped.config.yaml", "justshipped.config.yml", "justshipped.config.json"]
+      : [configPath];
+  return names.some((name) => existsSync(resolve(cwd, name)));
 }
 
 export function createStudio(options: StudioOptions): Studio {
@@ -127,6 +146,8 @@ export function createStudio(options: StudioOptions): Studio {
   const studio: Studio = {
     cwd: resolve(options.cwd),
     config: options.config,
+    writtenStamp: undefined,
+    configSeen: hasConfigFile(resolve(options.cwd), options.configPath),
     plugins,
     loadPlugin: options.loadPlugin,
     visuals: options.visuals,
@@ -156,6 +177,8 @@ export function createStudio(options: StudioOptions): Studio {
       };
     },
     rewrites: new Map(),
+    proposals: new Map(),
+    lastRewrites: new Map(),
     exclusive<T>(work: () => Promise<T>): Promise<T> {
       const run = queue.then(work, work);
       queue = run.catch(() => {});

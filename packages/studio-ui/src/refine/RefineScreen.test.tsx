@@ -30,9 +30,9 @@ function renderRefine(pieceId: string, files = detail().files, release = detail(
 }
 
 beforeEach(() => {
-  vi.mocked(api.putFile).mockResolvedValue();
-  vi.mocked(api.regenerate).mockResolvedValue();
-  vi.mocked(api.render).mockResolvedValue();
+  vi.mocked(api.putFile).mockResolvedValue(undefined);
+  vi.mocked(api.regenerate).mockResolvedValue(undefined);
+  vi.mocked(api.render).mockResolvedValue(undefined);
   vi.mocked(api.previewImage).mockImplementation(async (_version, request) => ({
     src: `data:image/png;base64,${btoa(JSON.stringify(request))}`,
     width: 1080,
@@ -107,7 +107,7 @@ test("underlines a sentence no change backs, with its reason on hover and keyboa
     ],
   };
   renderRefine("social-x", detail().files, release);
-  expect(screen.getByText("Needs a look")).toBeTruthy();
+  expect(screen.getByText("1 flagged")).toBeTruthy();
   const panel = within(screen.getByRole("region", { name: "Sentences to check" }));
   const sentence = panel.getByText(text);
   expect(sentence.className).toBe("claim");
@@ -757,8 +757,8 @@ test("the changelog cannot be approved while one of its paragraphs is being rewr
   const user = userEvent.setup();
   let finish: () => void = () => {};
   vi.mocked(api.regenerate).mockReturnValue(
-    new Promise<void>((resolve) => {
-      finish = resolve;
+    new Promise((resolve) => {
+      finish = () => resolve(undefined);
     }),
   );
   render(
@@ -1019,4 +1019,124 @@ test("a feed with its own approval has the Review box: approve, request changes,
   await user.click(screen.getByRole("button", { name: "Approve" }));
   expect(api.setReview).toHaveBeenCalledWith("1.4.0", "feed", "approved", "Ana");
   await waitFor(() => expect(onReviews).toHaveBeenCalledWith(next));
+});
+
+const BEFORE = "Pebble 1.4.0 is out: rest days keep your streak alive.";
+
+test("holds a rewrite as before and after, as text, until it is kept", async () => {
+  const user = userEvent.setup();
+  const after = 'Rest days are here. <img src=x onerror="alert(1)">';
+  vi.mocked(api.regenerate).mockResolvedValue({
+    proposal: { id: "p1", path: "en/social/x.md", before: BEFORE, after, tokens: 1234 },
+  });
+  vi.mocked(api.keepRewrite).mockResolvedValue(undefined);
+  const { container } = renderRefine("social-x");
+  await user.click(screen.getByRole("button", { name: "Rewrite: Shorter" }));
+  const proposal = within(await screen.findByRole("region", { name: "Proposed rewrite" }));
+  expect(proposal.getByRole("figure", { name: "Before" }).querySelector("pre")?.textContent).toBe(
+    BEFORE,
+  );
+  // Model text is shown as text: the tag is words on the page, not an element.
+  expect(proposal.getByRole("figure", { name: "After" }).querySelector("pre")?.textContent).toBe(
+    after,
+  );
+  expect(container.querySelector("img[onerror]")).toBeNull();
+  expect(proposal.getByText("Used 1,234 tokens.")).toBeTruthy();
+  // Nothing was saved, and the editor still holds the old text.
+  expect(api.putFile).not.toHaveBeenCalled();
+  expect(screen.getByRole<HTMLTextAreaElement>("textbox", { name: "X post text" }).value).toBe(
+    BEFORE,
+  );
+  expect(screen.getByRole<HTMLButtonElement>("button", { name: "Rewrite: Shorter" }).disabled).toBe(
+    true,
+  );
+
+  await user.click(proposal.getByRole("button", { name: "Keep" }));
+  expect(api.keepRewrite).toHaveBeenCalledWith("1.4.0", "p1");
+  expect(onChanged).toHaveBeenCalled();
+  expect(screen.queryByRole("region", { name: "Proposed rewrite" })).toBeNull();
+});
+
+test("a discarded rewrite leaves the text as it was", async () => {
+  const user = userEvent.setup();
+  vi.mocked(api.regenerate).mockResolvedValue({
+    proposal: { id: "p2", path: "en/social/x.md", before: BEFORE, after: "Shorter." },
+  });
+  vi.mocked(api.discardRewrite).mockResolvedValue(undefined);
+  renderRefine("social-x");
+  await user.click(screen.getByRole("button", { name: "Rewrite: Shorter" }));
+  const proposal = within(await screen.findByRole("region", { name: "Proposed rewrite" }));
+  // The model reported no tokens: no line about them.
+  expect(proposal.queryByText(/^Used /)).toBeNull();
+  onChanged.mockClear();
+  await user.click(proposal.getByRole("button", { name: "Discard" }));
+  expect(api.discardRewrite).toHaveBeenCalledWith("1.4.0", "p2");
+  expect(api.keepRewrite).not.toHaveBeenCalled();
+  expect(onChanged).not.toHaveBeenCalled();
+  expect(screen.queryByRole("region", { name: "Proposed rewrite" })).toBeNull();
+  expect(screen.getByRole<HTMLTextAreaElement>("textbox", { name: "X post text" }).value).toBe(
+    BEFORE,
+  );
+});
+
+test("a rewrite written at once says what it used, and can be undone", async () => {
+  const user = userEvent.setup();
+  vi.mocked(api.regenerate).mockResolvedValue({
+    written: { path: "en/social/x.md", tokens: 512, undo: true },
+  });
+  vi.mocked(api.canUndoRewrite).mockResolvedValue(false);
+  vi.mocked(api.undoRewrite).mockResolvedValue(undefined);
+  const { rerender } = renderRefine("social-x");
+  expect(screen.queryByRole("button", { name: "Undo last rewrite" })).toBeNull();
+  await user.click(screen.getByRole("button", { name: "Rewrite: Shorter" }));
+  expect(screen.queryByRole("region", { name: "Proposed rewrite" })).toBeNull();
+  expect(announce).toHaveBeenCalledWith("Rewrote the text. Used 512 tokens.");
+
+  // Read again with the new text: the undo is offered.
+  vi.mocked(api.canUndoRewrite).mockResolvedValue(true);
+  const files = { ...detail().files, "en/social/x.md": "Rest days are here." };
+  rerender(
+    <RefineScreen
+      version="1.4.0"
+      pieceId="social-x"
+      release={detail().release}
+      files={files}
+      edited={new Set()}
+      stale={false}
+      info={{ name: "Pebble" }}
+      onChanged={onChanged}
+      announce={announce}
+    />,
+  );
+  await user.click(await screen.findByRole("button", { name: "Undo last rewrite" }));
+  expect(api.undoRewrite).toHaveBeenCalledWith("1.4.0", "en/social/x.md");
+});
+
+test("the header shows the piece's one state, with its approval first", () => {
+  render(
+    <RefineScreen
+      version="1.4.0"
+      pieceId="social-x"
+      release={detail().release}
+      files={detail().files}
+      edited={new Set(["en/social/x.md"])}
+      stale={false}
+      reviews={{
+        reviewer: "Ana",
+        requireApproval: false,
+        shared: false,
+        pieces: [
+          { id: "social-x", label: "X post", state: "approved", changed: false, comments: [] },
+        ],
+      }}
+      onReviews={vi.fn()}
+      info={{ name: "Pebble" }}
+      onChanged={onChanged}
+      announce={announce}
+    />,
+  );
+  const titlebar = screen.getByRole("heading", { name: "X post", level: 1 }).parentElement;
+  if (!titlebar) throw new Error("no title bar");
+  expect(within(titlebar).getByText("Approved")).toBeTruthy();
+  expect(within(titlebar).queryByText("Edited")).toBeNull();
 });

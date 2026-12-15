@@ -9,6 +9,9 @@ import {
   LAUNCH_CHANNELS,
   LAUNCH_PARTS,
   type LaunchChannel,
+  type LaunchPart,
+  launchFiles,
+  launchRecord,
   type ModelSession,
   placeItemOverrides,
   readVoiceProfile,
@@ -21,6 +24,7 @@ import {
   validItemOverrides,
   voiceProfilePath,
   voiceProfileSection,
+  writeBundle,
   writeRelease,
 } from "@justshipped/core";
 import type { Change, Config, Item, Override, ReleaseBundle } from "@justshipped/sdk";
@@ -33,6 +37,7 @@ import { claimSettings } from "./claims";
 import { configFile } from "./config";
 import { readChangelogTemplate } from "./core-internals";
 import { HttpError } from "./errors";
+import { type RewriteResult, settleRewrite, tokensOf } from "./rewrites";
 import type { Studio } from "./studio";
 
 export const RegenerateRequest = z.strictObject({
@@ -58,17 +63,27 @@ export function instructionText(instruction: string | undefined): string | undef
   return Object.hasOwn(PRESETS, text) ? PRESETS[text] : text;
 }
 
+/**
+ * `all` rewrites the kit and answers nothing. One piece or paragraph answers what was done:
+ * with `studio.rewrite: propose` and an instruction, a proposal that writes nothing until it is
+ * kept; else the text written at once (a reset to the AI version, `studio.rewrite: write`, or a
+ * piece written for the first time).
+ */
 export async function regenerate(
   studio: Studio,
   located: LocatedBundle,
   request: RegenerateRequest,
-): Promise<void> {
+): Promise<RewriteResult | undefined> {
   const { target } = request;
   const instruction = instructionText(request.instruction);
-  if (target === "all") return regenerateAll(studio, located.bundle);
+  if (target === "all") {
+    await regenerateAll(studio, located.bundle);
+    return undefined;
+  }
+  const propose = instruction !== undefined && studio.config.studio.rewrite === "propose";
   const block = BLOCK_TARGET.exec(target);
-  if (block) return rewriteBlock(studio, located, Number(block[1]), instruction);
-  return rewriteOutput(studio, located, target, instruction);
+  if (block) return rewriteBlock(studio, located, Number(block[1]), instruction, propose);
+  return rewriteOutput(studio, located, target, instruction, propose);
 }
 
 /**
@@ -208,12 +223,14 @@ export function writer(studio: Studio): Writer {
 }
 
 /** `launch:<site>:<part>`, such as `launch:hacker-news:title`, as its site and file. */
-function launchTarget(target: string): { channel: LaunchChannel; path: string } | undefined {
+function launchTarget(
+  target: string,
+): { channel: LaunchChannel; part: LaunchPart; path: string } | undefined {
   const [kind, channel, part, ...rest] = target.split(":");
   if (kind !== "launch" || rest.length > 0) return undefined;
   const site = LAUNCH_CHANNELS.find((candidate) => candidate === channel);
   const spec = site && LAUNCH_PARTS[site].find((candidate) => candidate.part === part);
-  return site && spec ? { channel: site, path: spec.path } : undefined;
+  return site && spec ? { channel: site, part: spec.part, path: spec.path } : undefined;
 }
 
 interface OutputTarget {
@@ -272,21 +289,76 @@ function outputTarget(bundle: ReleaseBundle, config: Config, target: string): Ou
   throw new HttpError(400, "That is not something the studio can rewrite.");
 }
 
+/** Whether the config has the piece a target names turned on ("What to make"). */
+function turnedOn(config: Config, target: string): boolean {
+  const launch = launchTarget(target);
+  if (launch !== undefined) return config.outputs.launch.channels.includes(launch.channel);
+  if (target === "chat:slack") return config.outputs.chat.slack;
+  if (target === "chat:discord") return config.outputs.chat.discord;
+  if (target === "post") return config.outputs.post.enabled;
+  if (target === "email") return config.outputs.email;
+  if (target === "store:app_store") return config.outputs.store.app_store;
+  if (target === "store:play") return config.outputs.store.play;
+  if (target.startsWith("social:")) {
+    return config.outputs.social.channels.includes(target.slice("social:".length));
+  }
+  return false;
+}
+
+/** The release's `outputs` with a newly written piece listed, as `generate` lists it. */
+function withOutput(
+  bundle: ReleaseBundle,
+  config: Config,
+  target: string,
+  path: string,
+): ReleaseBundle["outputs"] {
+  const outputs = { ...bundle.outputs };
+  const launch = launchTarget(target);
+  if (launch !== undefined) {
+    const files = [...launchFiles(outputs.launch), { ...launch }];
+    const record = launchRecord(files);
+    if (record !== undefined) outputs.launch = record;
+  } else if (target === "chat:slack" || target === "chat:discord") {
+    outputs.chat = { ...outputs.chat, [target.slice("chat:".length)]: { path } };
+  } else if (target === "post") {
+    outputs.post = { path };
+  } else if (target === "email") {
+    outputs.email = { path };
+  } else if (target === "store:app_store" || target === "store:play") {
+    const store = target === "store:play" ? "play" : "app_store";
+    const locale = config.outputs.store.locales?.[bundle.languages[0] ?? ""]?.[store];
+    const file = locale === undefined ? { path } : { path, locale };
+    outputs.store = { ...outputs.store, [store === "play" ? "play" : "appStore"]: file };
+  } else {
+    outputs.social = [
+      ...outputs.social,
+      { channel: target.slice("social:".length), path, images: [] },
+    ];
+  }
+  return outputs;
+}
+
 /**
  * One output through the core's write stage, with the config narrowed to that output. The
  * instruction is added to the voice rules, which the write stage sends inside its `voice`
- * data block. The new text is saved as an edit, so a later `generate` keeps it.
+ * data block. The new text is saved as an edit, so a later `generate` keeps it. A piece the
+ * release does not have yet, whose platform is on in the config, is written and saved as
+ * generated: listed in `release.json` with its hash, every other file left as it is.
  */
 async function rewriteOutput(
   studio: Studio,
-  { dir, bundle }: LocatedBundle,
+  located: LocatedBundle,
   target: string,
   instruction: string | undefined,
-): Promise<void> {
+  propose: boolean,
+): Promise<RewriteResult> {
+  const { dir, bundle } = located;
   const { config } = studio;
   const { path, outputs } = outputTarget(bundle, config, target);
   const launchPath = launchTarget(target)?.path;
-  generatedKey(bundle, path);
+  const missing = target !== "changelog" && !Object.hasOwn(bundle.fileHashes, path);
+  // Only a piece whose platform is on may be written new; any other path must be generated.
+  if (!missing || !turnedOn(config, target)) generatedKey(bundle, path);
   const { session, model } = writer(studio);
   // A person's names for the items hold in a rewrite of one piece too.
   const overrides = validItemOverrides(bundle.overrides).overrides;
@@ -344,12 +416,32 @@ async function rewriteOutput(
   if (text === undefined) {
     throw new HttpError(409, "This release has nothing to write there. Nothing was changed.");
   }
-  await saveEdits(
-    dir,
-    bundle,
-    { [path]: text },
-    { byModel: true, claims: await claimSettings(studio) },
-  );
+  if (missing) {
+    const file = await bundleFile(dir, path);
+    if (file.exists) {
+      throw new HttpError(
+        409,
+        "A file the release does not list is in that place. Nothing was changed.",
+      );
+    }
+    // Written as `generate` would have: a hash, no override, so the piece is not edited. The
+    // save after it settles the new file's sentences.
+    const written = await writeBundle(
+      dir,
+      { ...bundle, outputs: withOutput(bundle, config, target, path) },
+      { [path]: text },
+    );
+    await saveEdits(dir, written, { [path]: text }, { claims: await claimSettings(studio) });
+    return { written: { path, ...tokensOf(session), undo: false } };
+  }
+  const before = await readFile((await bundleFile(dir, path)).path, "utf8").catch(() => "");
+  return settleRewrite(studio, located, {
+    path,
+    file: { before, after: text },
+    shown: { before, after: text },
+    tokens: tokensOf(session),
+    propose,
+  });
 }
 
 interface Block {
@@ -379,10 +471,12 @@ const BLOCK_SYSTEM = [
 
 async function rewriteBlock(
   studio: Studio,
-  { dir, bundle }: LocatedBundle,
+  located: LocatedBundle,
   index: number,
   instruction: string | undefined,
-): Promise<void> {
+  propose: boolean,
+): Promise<RewriteResult> {
+  const { dir, bundle } = located;
   const { config } = studio;
   const key = generatedKey(bundle, bundle.outputs.changelog.path);
   const file = await bundleFile(dir, key);
@@ -416,10 +510,11 @@ async function rewriteBlock(
   });
   const text = (reply.text ?? "").replace(/^(?:[ \t]*\r?\n)+/, "").trimEnd();
   if (text === "") throw new HttpError(409, "The model returned no text. Nothing was changed.");
-  await saveEdits(
-    dir,
-    bundle,
-    { [key]: source.slice(0, block.start) + text + source.slice(block.end) },
-    { byModel: true, claims: await claimSettings(studio) },
-  );
+  return settleRewrite(studio, located, {
+    path: key,
+    file: { before: source, after: source.slice(0, block.start) + text + source.slice(block.end) },
+    shown: { before: source.slice(block.start, block.end), after: text },
+    tokens: tokensOf(session),
+    propose,
+  });
 }

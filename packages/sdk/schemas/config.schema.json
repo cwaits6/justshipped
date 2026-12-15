@@ -1476,6 +1476,24 @@
           }
         }
       }
+    },
+    "studio": {
+      "default": {},
+      "type": "object",
+      "properties": {
+        "config_notice": {
+          "default": true,
+          "type": "boolean"
+        },
+        "rewrite": {
+          "default": "propose",
+          "type": "string",
+          "enum": [
+            "propose",
+            "write"
+          ]
+        }
+      }
     }
   }
 }

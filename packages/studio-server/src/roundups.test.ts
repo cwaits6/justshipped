@@ -71,9 +71,15 @@ async function roundupStudio(
     ...(options.review ? { review: { require_approval: true } } : {}),
   };
   studio = await testStudio({ plugins: options.plugins ?? [], configInput: configInput as never });
+  // The studio reads the file for each plan and publish, so the targets and the gate are in it.
+  const more = [
+    ...(options.model ? ["model:", "  provider: ollama"] : []),
+    ...(options.targets ? [`targets: ${JSON.stringify(options.targets)}`] : []),
+    ...(options.review ? ["review:", "  require_approval: true"] : []),
+  ];
   await writeFile(
     join(studio.cwd, "justshipped.config.yaml"),
-    options.model ? `${CONFIG}model:\n  provider: ollama\n` : CONFIG,
+    more.length === 0 ? CONFIG : `${CONFIG}${more.join("\n")}\n`,
   );
   const made = await runRoundup(studio.cwd, options.renderer);
   return made.dir;
