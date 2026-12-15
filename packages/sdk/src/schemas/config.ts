@@ -636,6 +636,32 @@ export const PublishConfig = z.object({
   checklist: z.prefault(ChecklistConfig, {}),
 });
 
+/** How strict the check for sentences no change backs is. */
+export const ClaimsLevel = z.enum(["off", "standard", "strict"]);
+export type ClaimsLevel = z.infer<typeof ClaimsLevel>;
+
+/**
+ * The check for sentences "not backed by any change". Flagged sentences are for a person to
+ * look at; no level blocks anything.
+ */
+export const ClaimsConfig = z.object({
+  /**
+   * `off`: no sentence is checked and no model is asked. `standard` (the default): a number, a
+   * comparison or absolute ("faster", "every", "never"), a quoted name or a statement of fact
+   * that no change backs is flagged; questions, greetings, release announcements, calls to
+   * action and facts from this config (the app's name, version, `app.audience`, `app.site`)
+   * are not. `strict`: every sentence that no change and no such fact backs is flagged,
+   * questions, greetings and calls to action included.
+   */
+  level: ClaimsLevel.default("standard"),
+  /**
+   * The accepted-claims file: sentences a person accepted as true of the app, not flagged in
+   * any release. Relative to the config file's folder, inside the repo; commit it. Add to it
+   * with `justshipped claims add` or from the studio.
+   */
+  accepted_file: z.string().min(1).default("justshipped.claims.json"),
+});
+
 export const Config = z
   .object({
     app: z.prefault(AppConfig, {}),
@@ -649,6 +675,7 @@ export const Config = z
     targets: z.array(PluginEntry).default([]),
     review: z.prefault(ReviewConfig, {}),
     publish: z.prefault(PublishConfig, {}),
+    claims: z.prefault(ClaimsConfig, {}),
   })
   .refine(
     ({ outputs: { docs }, targets }) =>

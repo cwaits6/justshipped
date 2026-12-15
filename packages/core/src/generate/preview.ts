@@ -91,7 +91,7 @@ const TOKEN_ENV = "GITHUB_TOKEN";
 export async function preview(options: PreviewOptions): Promise<PreviewResult> {
   const { cwd } = options;
   const git = options.git ?? createGitRunner(cwd);
-  const { config } = await loadConfig({
+  const { config, file: configFile } = await loadConfig({
     cwd,
     ...(options.configPath === undefined ? {} : { path: options.configPath }),
   });
@@ -180,6 +180,7 @@ export async function preview(options: PreviewOptions): Promise<PreviewResult> {
       config,
       plugins: options.targets ?? [],
       env: options.env,
+      acceptedFrom: { cwd, configFile },
     }),
   });
   const { apiUrl, ...rest } = api;

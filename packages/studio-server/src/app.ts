@@ -34,7 +34,9 @@ import {
   textFiles,
 } from "./bundles";
 import { ChecklistTickRequest, checklistOf, tickChecklist } from "./checklist";
-import { patchConfig } from "./config";
+import { AcceptClaimRequest, acceptClaim, acceptedView, claimSettings } from "./claims";
+import { configFile, patchConfig } from "./config";
+
 import { bundleBranch, createGitRunner, pushBundle } from "./core-internals";
 import { dropDemo } from "./demos";
 import { engagementView, refreshEngagementView } from "./engagement";
@@ -296,7 +298,12 @@ export function createStudioApp(options: StudioOptions): Hono {
     const text = await c.req.text();
     await studio.exclusive(async () => {
       const { dir, bundle } = await bundleOf(c);
-      await saveEdits(dir, bundle, { [generatedKey(bundle, rel)]: text });
+      await saveEdits(
+        dir,
+        bundle,
+        { [generatedKey(bundle, rel)]: text },
+        { claims: await claimSettings(studio) },
+      );
     });
     return c.body(null, 204);
   });
@@ -368,6 +375,7 @@ export function createStudioApp(options: StudioOptions): Hono {
       config: studio.config,
       plugins: studio.targets,
       env: studio.env,
+      acceptedFrom: { cwd: studio.cwd, configFile: (await configFile(studio)).file },
     });
     // A message may quote an item's title from a hand-edited release.json.
     if (holdsSecret(JSON.stringify(findings))) {
@@ -457,6 +465,24 @@ export function createStudioApp(options: StudioOptions): Hono {
       ),
     ),
   );
+
+  // The accepted-claims file: sentences accepted as true of the app, never flagged again.
+  app.get("/api/claims/accepted", async (c) =>
+    c.json(await acceptedView(studio), 200, { "cache-control": "no-store" }),
+  );
+  // "Remember for later releases". With `version`, that bundle's flags are settled again.
+  app.post("/api/claims/accepted", async (c) => {
+    const request = AcceptClaimRequest.parse(await jsonBody(c));
+    const version = c.req.query("version");
+    const view = await studio.exclusive(async () =>
+      acceptClaim(
+        studio,
+        request,
+        version === undefined ? undefined : await locateBundle(studio, version),
+      ),
+    );
+    return c.json(view, 200, { "cache-control": "no-store" });
+  });
 
   // What worked: the learned file's verdicts (numbers and ids only), for the kit's panel.
   app.get("/api/learned", async (c) =>

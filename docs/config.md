@@ -509,7 +509,7 @@ Where a bundle is sent by `justshipped publish` and `justshipped ship`. Each ent
 
 ## `review`
 
-Comments and approvals for each piece, made in the studio and kept in the bundle's `reviews.json`. See [Reviewing with your team](studio.md#reviewing-with-your-team).
+Comments and approvals for each piece, made in the studio (approvals also with `justshipped review approve <piece>`) and kept in the bundle's `reviews.json`. See [Reviewing with your team](studio.md#reviewing-with-your-team).
 
 <!-- generated:review:start -->
 | Key | Type | Default | Allowed |
@@ -547,3 +547,47 @@ How `justshipped publish` and `justshipped ship` report what they did, and the l
 - `checklist.copy_command` is the command printed beside each piece to paste: `auto` picks `pbcopy` on macOS, `clip` on Windows and `xclip` elsewhere, and `none` prints the file's path only. The command is printed for you to run; Just Shipped never runs it.
 
 Nothing here posts, schedules or queues anything: the checklist lists what a person still does.
+
+## `claims`
+
+The check for sentences "not backed by any change". See [Sentences to check](outputs.md#sentences-to-check) for what it does.
+
+<!-- generated:claims:start -->
+| Key | Type | Default | Allowed |
+| --- | --- | --- | --- |
+| `claims` | object | | |
+| `claims.level` | string | `"standard"` | `off`, `standard`, `strict` |
+| `claims.accepted_file` | string | `"justshipped.claims.json"` | not empty |
+<!-- generated:claims:end -->
+
+```yaml
+claims:
+  level: standard                          # off | standard | strict
+  accepted_file: justshipped.claims.json   # beside the config file; commit it
+```
+
+`level` says how strict the check is. No level blocks anything: a flagged sentence is for a person to look at.
+
+| Level | What is flagged |
+| --- | --- |
+| `off` | Nothing. No sentence is checked, the model is not asked, `release.json` has no `claims`, and `check` has no `unchecked-claims` finding. |
+| `standard` (default) | A number, a comparison or absolute ("faster", "every", "never"), a quoted name, or (with a model) a statement of fact that no change backs. Not flagged: a question, a greeting or thanks, a release announcement ("Pebble 1.2.0 is here!"), a call to action made of everyday words ("Update today."), and a sentence that restates a known fact: the app's name, the version, `app.audience`, `app.site`. |
+| `strict` | Everything the check cannot back. A sentence passes only when a change backs it, or it is the title or summary of an item, or it restates a known fact word for word, or it is the generic or security line. Questions, greetings, announcements and calls to action are flagged too. |
+
+At every level but `off`, a sentence a person edited and a sentence in the accepted-claims file are not flagged: a person decided those. For one run, `justshipped generate --claims <level>` overrides the setting.
+
+`accepted_file` is the accepted-claims file: sentences a person accepted as true of the app ("Pebble is a small habit tracker"), which are not flagged in this or any later release. Its path is relative to the config file's folder and must stay inside the repository; commit it, so CI and your team use the same list. Add to it with `justshipped claims add "<sentence>" [--note <text>]`, list it with `justshipped claims list`, or tick **Remember for later releases** in the studio.
+
+```json
+{
+  "schemaVersion": 1,
+  "accepted": [
+    { "text": "pebble is a small habit tracker", "note": "From the site", "added": "2026-05-04" }
+  ]
+}
+```
+
+- `text` is the sentence in its compared form: lower case, white space collapsed, curly quotes straightened, list markers, Markdown emphasis and end punctuation dropped. A sentence matches when its compared form equals an entry's; nothing else in the file is used.
+- The file is data. It is parsed strictly (an unknown key makes it invalid), its text is never run, used as a path or pattern, or sent to a model.
+- Limits: 256 KB, 500 entries, 600 characters a sentence, 200 a note, one line each, and nothing shaped like a credential.
+- A file that is not there accepts nothing. A file that cannot be read, is too large or is not valid accepts nothing either: `generate`, `check` and the studio warn, naming the file and the problem, and `claims add` refuses to write over it.

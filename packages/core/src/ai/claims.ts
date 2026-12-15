@@ -4,7 +4,7 @@
 import type { Claim } from "@justshipped/sdk";
 import { z } from "zod";
 import { looksLikeSecret } from "../bundle/secrets";
-import { type ClaimContext, isHiddenChange, splitSentences } from "../write/claims";
+import { type ClaimContext, claimKey, isHiddenChange, splitSentences } from "../write/claims";
 import { roughly } from "../write/counts";
 import { callModel, type ModelSession } from "./call";
 import { BudgetExhaustedError, ModelError, ModelOutputError } from "./errors";
@@ -24,6 +24,8 @@ const ClaimsReply = z.object({
       supported: z.boolean(),
       changes: z.array(z.string()),
       reason: z.string(),
+      /** What the sentence is: only a `claim` states a fact a change must back. */
+      kind: z.enum(["claim", "no_claim", "known_fact"]).optional(),
     }),
   ),
 });
@@ -35,6 +37,16 @@ export interface ClaimsCheckInput {
   session: ModelSession;
   /** The classify model. */
   model: string;
+  /**
+   * The sentences to ask about, by file and offsets (`claimKey`). Left out, every sentence is
+   * asked about. A sentence a person, the rules or an earlier run already decided is not sent.
+   */
+  only?: ReadonlySet<string> | undefined;
+  /**
+   * What each sentence is checked against, by the same key, given the changes its verdict
+   * names (`CheckedSentence.basisWith`): recorded with the verdict.
+   */
+  basis?: ReadonlyMap<string, (changeIds: readonly string[]) => string> | undefined;
 }
 
 export interface ClaimsCheckResult {
@@ -47,8 +59,9 @@ function systemPrompt(): string {
     "You check public release notes against the changes they were written from.",
     "For each sentence, list the ids of the changes whose text backs what it says. A number, a comparison (faster, all, every, never), a user count or a feature name must appear in, or follow plainly from, a change's text.",
     'A change may have an "impact": how many people an error it fixes reached ("users") and how many times it happened ("events"), exact and rounded ("about"), from an error tracker. These numbers back a sentence that states them, exactly or as "about" the rounded value, such as "fixed a crash that hit about 1,200 people". A count of people (people, users, customers) is backed by "users" only, never by "events"; a count of errors, crashes or times by "events" only. "Hundreds", "thousands" and "millions" are backed only by a count in that range (100 to 999, 1,000 to 999,999, a million or more).',
-    "A sentence that states no fact, such as a greeting or a call to update, is supported with no ids.",
-    "When no change backs a sentence, set supported to false, list no ids, and give a reason of exactly one plain sentence saying what is not backed.",
+    'The "known_facts" block holds what is known about the app apart from the changes: its name, this version, the release date, who it is for and its site. A sentence that only restates one of these, or only says that this version is out, is supported with no ids and has kind "known_fact".',
+    'A sentence that states no fact (a question, a greeting, thanks, a call to update or to read more) is supported with no ids and has kind "no_claim". Every other sentence has kind "claim".',
+    'When no change and no known fact backs a sentence of kind "claim", set supported to false, list no ids, and give a reason of exactly one plain sentence saying what is not backed. Never set supported to false for a sentence that needs no backing.',
     "Reply with one entry for every sentence, using its id.",
     UNTRUSTED_NOTICE,
   ].join("\n");
@@ -65,12 +78,31 @@ function cleanReason(reason: string): string {
   return sentence;
 }
 
+// A reply that says "unsupported" while its own reason says nothing needs backing contradicts
+// itself: the reason wins. Fixed patterns, matched against the model's words only.
+const NEEDS_NONE =
+  /\b(?:no (?:change|backing|support|evidence|source)s? (?:is |are )?(?:needed|required|necessary)|(?:needs?|requires?) no (?:backing|support|change|evidence)|(?:does not|doesn't|do not|don't) (?:need|require) (?:a change|any change|backing|support|to be backed)|need not be backed)\b/i;
+// "Not a claim" says so only when nothing qualifies it: "not a claim any change supports" and
+// "makes no claim the changes back" are flags of a real invention, and must stay flags.
+const NO_CLAIM =
+  /\b(?:not a (?:factual )?(?:claim|statement)|makes? no (?:factual )?claims?|states? no facts?)(?=\s*(?:$|[.,;:!)]|so\b))/i;
+// "No change is needed to pause a habit, but no change says its history is kept" exempts only
+// its first half: what follows a contrast is the flag, so the reason clears nothing.
+const CONTRAST = /\b(?:but|however|although|though|yet|except|whereas|while)\b/i;
+function noBackingNeeded(reason: string): boolean {
+  return [NEEDS_NONE, NO_CLAIM].some((pattern) => {
+    const match = pattern.exec(reason);
+    return match !== null && !CONTRAST.test(reason.slice(match.index + match[0].length));
+  });
+}
+
 /**
  * Asks the classify model which changes back each sentence of the given files. Only changes
  * that may be shown are sent (never a security, embargoed or excluded one), each under an
  * opaque id, with the sentences, all in data blocks. A reply that fails, or entries that name
- * an unknown sentence, are ignored; an unknown change id is dropped. Supported sentences with
- * no backing change are not recorded.
+ * an unknown sentence, are ignored; an unknown change id is dropped, and a claim backed only by
+ * unknown ids gets no verdict. Every other verdict is recorded, a supported one that names no
+ * change too, so the next run can keep it instead of asking again.
  */
 export async function checkClaimsWithAi(input: ClaimsCheckInput): Promise<ClaimsCheckResult> {
   const { context, session, model } = input;
@@ -127,6 +159,7 @@ export async function checkClaimsWithAi(input: ClaimsCheckInput): Promise<Claims
   for (const [file, text] of Object.entries(input.files)) {
     for (const sentence of splitSentences(text, context)) {
       if (sentence.exempt) continue;
+      if (input.only !== undefined && !input.only.has(claimKey({ file, ...sentence }))) continue;
       if (sentences.length >= MAX_CLAIM_SENTENCES) {
         skipped += 1;
         continue;
@@ -153,6 +186,13 @@ export async function checkClaimsWithAi(input: ClaimsCheckInput): Promise<Claims
       "sentences",
       sentences.map(({ id, text }) => ({ id, text })),
     ),
+    dataBlock("known_facts", {
+      app: context.app,
+      version: context.version,
+      ...(context.date === undefined ? {} : { date: context.date }),
+      ...(context.audience === undefined ? {} : { audience: context.audience }),
+      ...(context.site === undefined ? {} : { site: context.site }),
+    }),
     dataBlock("items", items),
     dataBlock("changes", changes),
   ].join("\n\n");
@@ -188,6 +228,7 @@ export async function checkClaimsWithAi(input: ClaimsCheckInput): Promise<Claims
   const sentenceById = new Map(sentences.map((sentence) => [sentence.id, sentence]));
   const done = new Set<string>();
   let ignored = 0;
+  let unbacked = 0;
   const claims: Claim[] = [];
   for (const entry of reply.sentences) {
     const sentence = sentenceById.get(entry.id);
@@ -197,14 +238,28 @@ export async function checkClaimsWithAi(input: ClaimsCheckInput): Promise<Claims
     }
     done.add(entry.id);
     const changeIds = [...new Set(entry.changes.flatMap((key) => realChange.get(key) ?? []))];
-    const where = { file: sentence.file, start: sentence.start, end: sentence.end };
-    if (entry.supported) {
-      if (changeIds.length === 0) continue;
+    const noClaim = entry.kind === "no_claim" || entry.kind === "known_fact";
+    // Backed only by changes that are not in this release: no evidence, so no verdict to keep.
+    if (entry.supported && !noClaim && entry.changes.length > 0 && changeIds.length === 0) {
+      unbacked += 1;
+      continue;
+    }
+    const supported = entry.supported || noClaim || noBackingNeeded(entry.reason);
+    // A sentence that states no fact is backed by no change, whatever ids came with it.
+    const named = entry.supported && !noClaim ? changeIds : [];
+    const basis = input.basis?.get(claimKey(sentence))?.(named);
+    const where = {
+      file: sentence.file,
+      start: sentence.start,
+      end: sentence.end,
+      ...(basis === undefined ? {} : { basis }),
+    };
+    if (supported) {
       claims.push({
         ...where,
         status: "supported",
         reason: "",
-        changeIds,
+        changeIds: named,
         text: sentence.text,
         by: "model",
       });
@@ -222,6 +277,11 @@ export async function checkClaimsWithAi(input: ClaimsCheckInput): Promise<Claims
   if (ignored > 0) {
     warnings.push(
       `The model's claim check named ${ignored} sentences that were not asked about; those entries were ignored.`,
+    );
+  }
+  if (unbacked > 0) {
+    warnings.push(
+      `The model's claim check backed ${unbacked} sentences only with changes that are not in this release; those verdicts were ignored.`,
     );
   }
   return { claims, warnings };

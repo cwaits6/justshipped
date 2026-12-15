@@ -5,6 +5,7 @@ import { readFile } from "node:fs/promises";
 import { type Change, Override, type ReleaseBundle } from "@justshipped/sdk";
 import { z } from "zod";
 import { bundleFile, type LocatedBundle, saveEdits } from "./bundles";
+import { claimSettings } from "./claims";
 import { HttpError } from "./errors";
 import type { Studio } from "./studio";
 
@@ -104,7 +105,7 @@ export async function patchOverrides(
     touched.has(change.id) ? decided(change, overrides) : change,
   );
   const next: ReleaseBundle = { ...bundle, overrides, changes, fileHashes };
-  return saveEdits(dir, next, edits);
+  return saveEdits(dir, next, edits, { claims: await claimSettings(studio) });
 }
 
 function decided(change: Change, overrides: readonly Override[]): Change {
