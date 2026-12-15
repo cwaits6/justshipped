@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-import { readFile, writeFile } from "node:fs/promises";
+import { chmod, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { type FakeModel, fakeModel } from "@justshipped/core/testing";
 import type { ModelPlugin } from "@justshipped/sdk";
@@ -131,6 +131,32 @@ describe("a rewrite held as a proposal", () => {
     expect(await fileText("social/bluesky.md")).toBe(mine);
     expect(JSON.parse(await releaseJson()).overrides).toEqual(edited);
   });
+
+  // Root writes through a read-only file, so the failure cannot be staged there.
+  it.skipIf(process.getuid?.() === 0)(
+    "holds a proposal whose Keep failed before writing, so Keep can be tried again",
+    async () => {
+      studio = await withModel(replying(SHORTER));
+      const proposal = await propose({ target: "social:bluesky", instruction: "shorter" });
+      const file = join(studio.dir, "social/bluesky.md");
+      await chmod(file, 0o444);
+      const failed = await studio.app.request(`${base}/rewrites/${proposal.id}/keep`, {
+        method: "POST",
+      });
+      expect(failed.status).toBeGreaterThanOrEqual(500);
+      await chmod(file, 0o644);
+      const kept = await studio.app.request(`${base}/rewrites/${proposal.id}/keep`, {
+        method: "POST",
+      });
+      expect(kept.status).toBe(200);
+      expect(await fileText("social/bluesky.md")).toBe(SHORTER);
+      // Gone once kept.
+      const again = await studio.app.request(`${base}/rewrites/${proposal.id}/keep`, {
+        method: "POST",
+      });
+      expect(again.status).toBe(404);
+    },
+  );
 
   it("keeps nothing once the text changed under the proposal or the kept rewrite", async () => {
     studio = await withModel(replying(SHORTER));

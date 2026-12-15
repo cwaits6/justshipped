@@ -518,8 +518,10 @@ export function createStudioApp(options: StudioOptions): Hono {
 
   // Plans and publishes act on the config file as it is now, never on the one the studio
   // started with, so a review gate or a target changed outside the studio applies at once.
+  // Every read of the file is queued with the writers, so a slow read never replaces the
+  // config a publish or rewrite loaded and is still acting on.
   app.get("/api/bundles/:version/targets/:id/plan", async (c) => {
-    await freshConfig(studio, PLAN_REFUSED);
+    await studio.exclusive(() => freshConfig(studio, PLAN_REFUSED));
     return c.json(await planTarget(studio, await bundleOf(c), c.req.param("id")));
   });
 
@@ -724,7 +726,7 @@ export function createStudioApp(options: StudioOptions): Hono {
   });
 
   app.get("/api/roundups/:name/targets/:id/plan", async (c) => {
-    await freshConfig(studio, PLAN_REFUSED);
+    await studio.exclusive(() => freshConfig(studio, PLAN_REFUSED));
     return c.json(await planRoundupTarget(studio, await roundupOf(c), c.req.param("id")));
   });
 
@@ -766,14 +768,14 @@ export function createStudioApp(options: StudioOptions): Hono {
   // The config holds env var names only (`*_env`); no value is ever read into it. One with
   // a credential pasted in by hand (a target's settings take any key) is not shown.
   app.get("/api/config", async (c) => {
-    await freshConfig(studio, "the settings are not shown");
-    if (holdsSecret(JSON.stringify(studio.config))) {
+    const config = await studio.exclusive(() => freshConfig(studio, "the settings are not shown"));
+    if (holdsSecret(JSON.stringify(config))) {
       throw new HttpError(
         409,
         "The config file holds text shaped like a secret, so it is not shown. Put the secret in an environment variable and name it in a *_env setting.",
       );
     }
-    return c.json(studio.config);
+    return c.json(config);
   });
 
   // Whether the config file changed since a page loaded: a hash of its bytes, never its text.

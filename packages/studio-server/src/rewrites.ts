@@ -164,14 +164,17 @@ export async function keepProposal(
 ): Promise<{ path: string; undo: boolean }> {
   const { dir, bundle } = located;
   const proposal = heldProposal(studio, located, id);
-  studio.proposals.delete(id);
+  // Held until it is written or can never be, so Keep can be tried again after a failure
+  // such as an unreadable config file.
   if ((await currentText(dir, proposal.path)) !== proposal.file.before) {
+    studio.proposals.delete(id);
     throw new HttpError(
       409,
       "The text changed since this rewrite was made, so it was not kept. Rewrite it again.",
     );
   }
   await keepText(studio, dir, bundle, proposal.path, proposal.file.before, proposal.file.after);
+  studio.proposals.delete(id);
   return { path: proposal.path, undo: true };
 }
 

@@ -2,7 +2,7 @@
 // A rewrite before it is kept: the old and the new text side by side. Both are bundle or model
 // text, so they are shown as plain text only.
 import { useState } from "react";
-import { discardRewrite, keepRewrite, type Proposal } from "../api.js";
+import { ApiError, discardRewrite, keepRewrite, type Proposal } from "../api.js";
 import { type Announce, errorMessage } from "../util.js";
 
 /** "Used 1,234 tokens.", or nothing when the model reported none. */
@@ -34,8 +34,12 @@ export function RewriteProposal({ version, proposal, onDone, announce, keepHeld 
       await onDone(keep);
     } catch (error) {
       announce(`Could not keep the rewrite: ${errorMessage(error)}`);
-      // The text changed under it: show the text as it is now.
-      await onDone(true);
+      // Refused (the text changed under it, or the rewrite is no longer held): show the text
+      // as it is now. After a dropped connection or a server failure the proposal stays, so
+      // Keep can be tried again without another model call.
+      if (error instanceof ApiError && error.status >= 400 && error.status < 500) {
+        await onDone(true);
+      }
     } finally {
       setBusy(false);
     }

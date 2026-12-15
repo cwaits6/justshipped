@@ -1057,6 +1057,32 @@ test("holds a rewrite as before and after, as text, until it is kept", async () 
   expect(screen.queryByRole("region", { name: "Proposed rewrite" })).toBeNull();
 });
 
+test("a Keep that failed in transit holds the rewrite; a refused one drops it", async () => {
+  const user = userEvent.setup();
+  vi.mocked(api.regenerate).mockResolvedValue({
+    proposal: { id: "p3", path: "en/social/x.md", before: BEFORE, after: "Shorter." },
+  });
+  vi.mocked(api.keepRewrite).mockRejectedValueOnce(new TypeError("Failed to fetch"));
+  renderRefine("social-x");
+  await user.click(screen.getByRole("button", { name: "Rewrite: Shorter" }));
+  const proposal = within(await screen.findByRole("region", { name: "Proposed rewrite" }));
+  onChanged.mockClear();
+  await user.click(proposal.getByRole("button", { name: "Keep" }));
+  expect(announce).toHaveBeenCalledWith("Could not keep the rewrite: Failed to fetch");
+  expect(onChanged).not.toHaveBeenCalled();
+  expect(screen.getByRole("region", { name: "Proposed rewrite" })).toBeTruthy();
+
+  // The api module is mocked, so the refusal is built on the real class's prototype.
+  const refused = Object.assign(Object.create(api.ApiError.prototype) as api.ApiError, {
+    status: 409,
+    message: "The text changed since this rewrite was made, so it was not kept.",
+  });
+  vi.mocked(api.keepRewrite).mockRejectedValueOnce(refused);
+  await user.click(proposal.getByRole("button", { name: "Keep" }));
+  await waitFor(() => expect(onChanged).toHaveBeenCalled());
+  expect(screen.queryByRole("region", { name: "Proposed rewrite" })).toBeNull();
+});
+
 test("a discarded rewrite leaves the text as it was", async () => {
   const user = userEvent.setup();
   vi.mocked(api.regenerate).mockResolvedValue({
