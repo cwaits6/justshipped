@@ -16,6 +16,7 @@ import { keepCommand } from "./keep";
 import { mcpCommand } from "./mcp";
 import { pluginsCommand } from "./plugins";
 import { publishCommand } from "./publish";
+import { pullCommand } from "./pull";
 import { renderCommand } from "./render";
 import { reviewCommand } from "./review";
 import { roundupCommand } from "./roundup";
@@ -40,8 +41,9 @@ const COMMANDS = [
   ["mcp", "Let a coding agent drive Just Shipped over MCP (stdio)"],
   ["preview", "Show a release PR its notes: bundle branch and comment"],
   ["ship", "Write the Release body from the bundle and attach its zip"],
+  ["pull <version>", "Fetch a preview's bundle from its branch, to refine it"],
   ["check [bundle]", "Tell what is missing before a release ships"],
-  ["review [bundle]", "Show which pieces are approved, or approve one"],
+  ["review [bundle]", "Show which pieces are approved, approve them or request changes"],
   ["item <command>", "List a bundle's items, or give one your own title"],
   ["claims <command>", "List or add sentences accepted as true of the app"],
   ["publish [bundle]", "Send a bundle to its targets; social posts go as drafts"],
@@ -64,6 +66,7 @@ const BUILT: Partial<
   mcp: mcpCommand,
   preview: previewCommand,
   ship: shipCommand,
+  pull: pullCommand,
   publish: publishCommand,
   keep: keepCommand,
   review: reviewCommand,

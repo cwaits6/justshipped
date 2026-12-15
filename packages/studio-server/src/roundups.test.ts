@@ -498,6 +498,33 @@ describe("roundups in the studio", () => {
     expect(Object.keys(readZip(zip))).not.toContain("reviews.json");
   });
 
+  it("approves every piece of a roundup but one with changes requested", async () => {
+    await roundupStudio({ review: true });
+    await studio.app.request(
+      `${base}/reviews/post/state`,
+      json("POST", { state: "changes_requested", author: "Ben" }),
+    );
+    const response = await studio.app.request(
+      `${base}/reviews/approve-all`,
+      json("POST", { author: "Ana" }),
+    );
+    expect(response.status).toBe(200);
+    const body = (await response.json()) as {
+      pieces: { id: string; state: string }[];
+      result: { approved: string[]; left: unknown[]; already: string[] };
+    };
+    expect(body.result).toEqual({
+      approved: ["social-bluesky", "email"],
+      left: [{ id: "post", label: "Blog post", reason: "changes requested" }],
+      already: [],
+    });
+    expect(body.pieces.map((piece) => piece.state)).toEqual([
+      "approved",
+      "changes_requested",
+      "approved",
+    ]);
+  });
+
   it("says no image model is set up for a roundup without one, and downloads the roundup", async () => {
     const dir = await roundupStudio();
     // The run's own records and the team's files are never part of a download.

@@ -3,6 +3,8 @@
 import type { ReleaseBundle } from "@justshipped/sdk";
 import { useEffect, useRef, useState } from "react";
 import {
+  type ApproveAllResult,
+  approveAll,
   dropDemo,
   type FoundBrand,
   fileUrl,
@@ -21,7 +23,7 @@ import {
   RefineIcon,
   ShareIcon,
 } from "../icons.js";
-import { ReviewChip } from "../refine/ReviewPanel.js";
+import { keepName, ReviewChip, storedName } from "../refine/ReviewPanel.js";
 import { countGroups, securityLine, smallLine } from "../review/groups.js";
 import type { RoundupInfo } from "../roundup.js";
 import { refineHref, reviewHref, routeHref } from "../routes.js";
@@ -66,11 +68,24 @@ interface Props {
   roundup?: RoundupInfo | undefined;
   /** Comments and approvals per piece, when they could be read. */
   reviews?: Reviews | undefined;
+  /** Told the reviews as they read after "Approve all that have no open findings". */
+  onReviews?: ((reviews: Reviews) => void) | undefined;
   info: AppInfo;
   onShared: () => void;
   /** After a change made from the kit, such as a dropped recording: the bundle is read again. */
   onChanged?: (() => void) | undefined;
   announce: Announce;
+}
+
+/** "Approved 12 pieces. Left 2 for you: Blog post (changes requested), X post (1 flagged sentence)." */
+export function approveAllSentence(result: ApproveAllResult): string {
+  const approved =
+    result.approved.length === 0
+      ? "Approved nothing new."
+      : `Approved ${plural(result.approved.length, "piece", "pieces")}.`;
+  if (result.left.length === 0) return approved;
+  const left = result.left.map((piece) => `${piece.label} (${piece.reason})`).join(", ");
+  return `${approved} Left ${result.left.length} for you: ${left}.`;
 }
 
 /** "1.2.0, 1.3.0 and 1.4.0". */
@@ -89,12 +104,16 @@ export function KitScreen({
   published,
   roundup,
   reviews,
+  onReviews,
   info,
   onShared,
   onChanged,
   announce,
 }: Props) {
   const [sharing, setSharing] = useState(false);
+  const [approving, setApproving] = useState(false);
+  // What the last "approve all" did, kept on the page: the announcement alone is gone at once.
+  const [approvedAll, setApprovedAll] = useState<string>();
   // While a share runs the box stays open, so it cannot be started again over itself.
   const shareBusy = useRef(false);
   const shareButton = useRef<HTMLButtonElement>(null);
@@ -144,6 +163,27 @@ export function KitScreen({
     document.addEventListener("mousedown", onClick);
     return () => document.removeEventListener("mousedown", onClick);
   }, [sharing]);
+
+  async function approveClear() {
+    const name = signingName(reviews?.reviewer, "Your name, to sign the approvals");
+    if (name === "") return;
+    setApproving(true);
+    try {
+      const { result, ...next } = await approveAll(version, name);
+      keepName(name);
+      const sentence = approveAllSentence(result);
+      setApprovedAll(sentence);
+      announce(sentence);
+      onReviews?.(next);
+      // Read again: the approvals settle findings in "Is it ready?", and a card's approval
+      // saved meanwhile is not in this answer.
+      onChanged?.();
+    } catch (error) {
+      announce(`Could not approve the pieces: ${errorMessage(error)}`);
+    } finally {
+      setApproving(false);
+    }
+  }
 
   function closeShare() {
     if (shareBusy.current) return;
@@ -198,6 +238,24 @@ export function KitScreen({
             <p className="review-count">
               {approved} of {plural(reviewed.length, "piece", "pieces")} approved
               {reviews?.requireApproval ? " · only approved pieces are shared" : ""}
+            </p>
+          )}
+          {showReviews && approved < reviewed.length && (
+            <p className="review-all">
+              <button
+                type="button"
+                className="sm"
+                disabled={approving}
+                onClick={() => void approveClear()}
+              >
+                <CheckIcon />
+                Approve all that have no open findings
+              </button>
+            </p>
+          )}
+          {approvedAll !== undefined && (
+            <p className="review-count" role="status">
+              {approvedAll}
             </p>
           )}
         </div>
@@ -330,6 +388,7 @@ export function KitScreen({
             edited={edited}
             review={reviewed.find((entry) => entry.id === piece.id)}
             showPending={reviews?.requireApproval === true}
+            reviewer={reviews?.reviewer}
             info={info}
             onChanged={onChanged}
             announce={announce}
@@ -354,6 +413,7 @@ export function KitScreen({
                 edited={edited}
                 review={reviewed.find((entry) => entry.id === piece.id)}
                 showPending={reviews?.requireApproval === true}
+                reviewer={reviews?.reviewer}
                 info={info}
                 announce={announce}
               />
@@ -407,6 +467,19 @@ function useBrandNote(brandSet: boolean | undefined): string | undefined {
   return note;
 }
 
+/**
+ * The name a review is signed with: the one typed here before, else git's, else asked for
+ * once. Empty when the person gives none.
+ */
+function signingName(reviewer: string | null | undefined, ask: string): string {
+  return (storedName() || reviewer || window.prompt(ask) || "").trim();
+}
+
+/** How a followed piece is named in a sentence: "changelog". */
+function followedName(id: string): string {
+  return id.replace(/-/g, " ");
+}
+
 interface CardProps {
   version: string;
   piece: Piece;
@@ -418,6 +491,8 @@ interface CardProps {
   /** The piece's review; its badge shows once it is set, or always when approval is needed. */
   review?: Reviews["pieces"][number] | undefined;
   showPending: boolean;
+  /** The name git gives for the person reviewing, when it has one. */
+  reviewer?: string | null | undefined;
   info: AppInfo;
   onChanged?: (() => void) | undefined;
   announce: Announce;
@@ -432,6 +507,7 @@ function PieceCard({
   edited,
   review,
   showPending,
+  reviewer,
   info,
   onChanged,
   announce,
@@ -457,10 +533,16 @@ function PieceCard({
     }
   }
 
-  // The clips have no refine screen, so their approval is set here on the card.
+  // A piece with no text of its own has no editor, so its approval is set here on the card.
+  const ownReview = review !== undefined && review.follows === undefined ? review : undefined;
+  const cardApproval = piece.kind === "video" || piece.path === undefined ? ownReview : undefined;
+
   async function approve(state: "approved" | "pending") {
+    const name = signingName(reviewer, "Your name, to sign the review");
+    if (name === "") return;
     try {
-      await setReview(version, piece.id, state);
+      await setReview(version, piece.id, state, name);
+      keepName(name);
       announce(
         state === "approved"
           ? `Approved the ${piece.title}.`
@@ -584,17 +666,33 @@ function PieceCard({
           {comments > 0 && (
             <span className="comment-count">{plural(comments, "comment", "comments")}</span>
           )}
-          {piece.kind === "video" && review !== undefined && (
+          {review?.follows !== undefined && (
+            <span className="comment-count">
+              Follows the {followedName(review.follows)}'s approval
+            </span>
+          )}
+          {cardApproval !== undefined && (
             <button
               type="button"
               className="btn sm"
-              aria-pressed={review.state === "approved"}
-              aria-label={`${review.state === "approved" ? "Approved" : "Approve"}: ${piece.title}`}
-              onClick={() => void approve(review.state === "approved" ? "pending" : "approved")}
+              aria-pressed={cardApproval.state === "approved"}
+              aria-label={`${cardApproval.state === "approved" ? "Approved" : "Approve"}: ${piece.title}`}
+              onClick={() =>
+                void approve(cardApproval.state === "approved" ? "pending" : "approved")
+              }
             >
               <CheckIcon />
-              {review.state === "approved" ? "Approved" : "Approve"}
+              {cardApproval.state === "approved" ? "Approved" : "Approve"}
             </button>
+          )}
+          {piece.kind === "feed" && ownReview !== undefined && (
+            <a
+              className="btn sm refine"
+              href={refineHref(version, piece.id)}
+              aria-label={`Review: ${piece.title}`}
+            >
+              Review
+            </a>
           )}
           {piece.path !== undefined && (
             <a

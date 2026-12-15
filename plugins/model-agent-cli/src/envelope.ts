@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-import type { Usage } from "@justshipped/sdk";
+import { type ReportedUsage, reportedModelId, type Usage } from "@justshipped/sdk";
 
 const EXCERPT_LENGTH = 200;
 
 export interface Envelope {
   text: string;
   usage: Usage;
+  /** The cost and the model id the CLI reported, when it reported either. */
+  reported: ReportedUsage | undefined;
 }
 
 /**
@@ -35,7 +37,33 @@ export function parseEnvelope(stdout: string): Envelope {
     const subtype = typeof result.subtype === "string" ? ` (${result.subtype})` : "";
     throw new Error(`The CLI output had no reply text${subtype}`);
   }
-  return { text: result.result, usage: readUsage(result.usage) };
+  return { text: result.result, usage: readUsage(result.usage), reported: readReported(result) };
+}
+
+/**
+ * The run's cost and the model that answered, from the result alone. A number and a
+ * shape-checked id: the result also holds a session id and may hold account details, and none
+ * of its other fields is read here. `modelUsage` can name a second, small model the CLI used
+ * for its own housekeeping, so the id is the one most of the cost went to.
+ */
+function readReported(result: Record<string, unknown>): ReportedUsage | undefined {
+  const reported: ReportedUsage = {};
+  const cost = result.total_cost_usd;
+  if (typeof cost === "number" && Number.isFinite(cost) && cost >= 0) reported.costUsd = cost;
+  if (isRecord(result.modelUsage)) {
+    let most = -1;
+    for (const [id, used] of Object.entries(result.modelUsage)) {
+      if (!isRecord(used)) continue;
+      const weight =
+        count(used.costUSD) || (count(used.inputTokens) + count(used.outputTokens)) / 1e12;
+      if (weight <= most) continue;
+      most = weight;
+      reported.model = reportedModelId(id);
+    }
+    if (reported.model === undefined) delete reported.model;
+  }
+  if (reported.costUsd === undefined && reported.model === undefined) return undefined;
+  return reported;
 }
 
 /**

@@ -11,6 +11,8 @@ npx justshipped generate --no-ai
 npx justshipped studio
 ```
 
+With a model set up, `generate --dry-run` calls it only to sort and group the changes, then prints an estimate of what the rest of the run would send and cost. With `model.dry_run: full` in the config, or `--dry-run=full`, it makes every call a real run would and throws the text away, which costs a real run.
+
 Needs Node 22 or newer. Single-file executables and a Docker image are on the [releases page](https://github.com/cwaits6/justshipped/releases).
 
 | Command | What it does |
@@ -20,9 +22,10 @@ Needs Node 22 or newer. Single-file executables and a Docker image are on the [r
 | `generate [range]` | Collect, classify and write a release bundle |
 | `render [bundle]` | Re-render images from their sidecars |
 | `review [bundle]` | Show which pieces are approved |
-| `studio` | Open the local web app to refine a bundle |
-| `preview` | Show a release PR its notes: bundle branch and comment |
-| `ship` | Write the Release body from the bundle and attach its zip |
+| `studio` | Open the local web app to refine a bundle; `--from-branch <version>` first fetches a preview's bundle from its branch |
+| `preview` | Show a release PR its notes: bundle branch and comment; `--local` rehearses it, writing the comment to a file and pushing nothing |
+| `ship` | Write the Release body from the bundle and attach its zip; `--plan` rehearses it, saying what each target would do and sending nothing |
+| `pull <version>` | Fetch a preview's bundle from its `justshipped/<version>` branch into the bundle folder, to refine it |
 | `publish [bundle]` | Send a bundle to its targets; social posts go as drafts |
 | `channels <target>` | List the channels a scheduler's key can see |
 | `plugins` | List plugins and check their settings |

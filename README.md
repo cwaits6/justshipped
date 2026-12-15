@@ -42,6 +42,8 @@ npx justshipped generate --dry-run --no-ai --to v1.2.0        # the last release
 npx justshipped generate --dry-run --no-ai --version 1.3.0    # the unreleased work, under the version you give it
 ```
 
+With a model set up, `--dry-run` calls it only to sort and group the changes, then prints an estimate of what the rest of the run would send and cost, so the first look does not cost a full run ([FAQ](docs/faq.md)). `--dry-run=full`, or `model.dry_run: full` in the config, makes every call a real run would instead.
+
 **2. Add a model to have the text written for you.** Set a provider key and drop `--no-ai`:
 
 ```sh
@@ -120,12 +122,13 @@ Sources: git, GitHub, GitLab, Gitea, Jira, Linear, Shortcut, PostHog and Sentry.
 | `justshipped render [bundle]` | Re-render images from their sidecars |
 | `justshipped roundup` | Combine a month or quarter of releases into one kit |
 | `justshipped site` | Build a static changelog site and the What's new widget |
-| `justshipped studio` | Open the local web app to refine a bundle |
+| `justshipped studio` | Open the local web app to refine a bundle; `--from-branch <version>` first fetches a preview's bundle from its branch |
 | `justshipped mcp` | Let a coding agent drive Just Shipped over MCP (stdio) |
-| `justshipped preview` | Show a release PR its notes: bundle branch and comment |
-| `justshipped ship` | Write the Release body from the bundle and attach its zip |
+| `justshipped preview` | Show a release PR its notes: bundle branch and comment; `--local` rehearses it, writing the comment to a file and pushing nothing |
+| `justshipped ship` | Write the Release body from the bundle and attach its zip; `--plan` rehearses it, saying what each target would do and sending nothing |
+| `justshipped pull <version>` | Fetch a preview's bundle from its `justshipped/<version>` branch into the bundle folder, to refine it |
 | `justshipped check [bundle]` | Tell what is missing before a release ships |
-| `justshipped review [bundle]` | Show which pieces are approved; `review approve <piece>` approves one |
+| `justshipped review [bundle]` | Show which pieces are approved; `review approve <piece>` approves one, `review request-changes <piece>` sends one back |
 | `justshipped item list`, `item edit <item>` | List a bundle's items; give one your own title or summary (`--title`, `--summary`, `--clear`), carried into every piece on the next run |
 | `justshipped claims <command>` | List or add sentences accepted as true of the app, so they are not flagged |
 | `justshipped publish [bundle]` | Send a bundle to its targets; social posts go as drafts |

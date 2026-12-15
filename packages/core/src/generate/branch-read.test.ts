@@ -73,6 +73,8 @@ describe("restoreBundleBranch", () => {
     expect(restored).toEqual({
       tip,
       files: ["changelog.md", "release.json", "social/bluesky.md"],
+      replaced: 0,
+      unchanged: 0,
     });
     expect(await readFile(join(dir, "changelog.md"), "utf8")).toBe(
       "## New\n\n- Streak reminders, é\n",

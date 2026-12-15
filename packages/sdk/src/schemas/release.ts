@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import { z } from "zod";
-import { AreaId, Importance } from "./common.js";
+import { AreaId, Importance, ReportedModelId } from "./common.js";
 import { DemoFlowId } from "./demo.js";
 
 /** `release.json`: the source of truth inside a release bundle. */
@@ -507,6 +507,23 @@ export const ReleaseBundle = z.object({
        * was allowed. Absent when the model wrote everything it was asked for.
        */
       rulesWritten: z.array(z.string()).optional(),
+      /**
+       * What the provider itself reported for this run's calls (the `claude-code` CLI does):
+       * their cost in US dollars, added up, and the ids of the models that answered, for the
+       * classify side (classify, group, claims) and the write side (everything else). Absent
+       * when nothing was reported. `classify` and `write` above stay what was configured.
+       */
+      reported: z
+        .object({
+          costUsd: z.number().nonnegative().optional(),
+          models: z
+            .object({
+              classify: z.array(ReportedModelId).max(8),
+              write: z.array(ReportedModelId).max(8),
+            })
+            .optional(),
+        })
+        .optional(),
     })
     .nullable(),
   changes: z.array(Change),

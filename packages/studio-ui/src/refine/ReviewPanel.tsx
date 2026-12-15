@@ -26,7 +26,7 @@ export function ReviewChip({ state }: { state: ReviewState }) {
 }
 
 /** The name typed in this browser before; it is kept here and in the reviews only. */
-function storedName(): string {
+export function storedName(): string {
   try {
     return localStorage.getItem(NAME_KEY) ?? "";
   } catch {
@@ -34,7 +34,7 @@ function storedName(): string {
   }
 }
 
-function keepName(name: string): void {
+export function keepName(name: string): void {
   try {
     localStorage.setItem(NAME_KEY, name);
   } catch {

@@ -962,3 +962,61 @@ test("does not show one file's list while another file's is being read", async (
   );
   expect(screen.queryByRole("region", { name: "Behind the release" })).toBeNull();
 });
+
+function renderFeed(feed: api.PieceReview, onReviews = vi.fn()) {
+  const changelog: api.PieceReview = {
+    id: "changelog",
+    label: "Changelog",
+    state: "approved",
+    changed: false,
+    comments: [],
+  };
+  render(
+    <RefineScreen
+      version="1.4.0"
+      pieceId="feed"
+      release={detail().release}
+      files={detail().files}
+      edited={new Set()}
+      stale={false}
+      reviews={{ reviewer: "Ana", requireApproval: true, shared: false, pieces: [changelog, feed] }}
+      onReviews={onReviews}
+      info={{ name: "Pebble" }}
+      onChanged={onChanged}
+      announce={announce}
+    />,
+  );
+  return onReviews;
+}
+
+const feedReview: api.PieceReview = {
+  id: "feed",
+  label: "Site feed",
+  state: "pending",
+  changed: false,
+  comments: [],
+};
+
+test("a feed that follows the changelog says so, and sends the person to the changelog", () => {
+  renderFeed({ ...feedReview, state: "approved", follows: "changelog" });
+  expect(screen.getByRole("heading", { name: "Nothing to refine here" })).toBeTruthy();
+  expect(screen.getByText(/Its approval follows the changelog's: it is approved\./)).toBeTruthy();
+  expect(screen.getByRole("link", { name: "Review the changelog" }).getAttribute("href")).toContain(
+    "refine/changelog",
+  );
+  expect(screen.queryByRole("button", { name: "Approve" })).toBeNull();
+});
+
+test("a feed with its own approval has the Review box: approve, request changes, comments", async () => {
+  const next = { reviewer: "Ana", requireApproval: true, shared: false, pieces: [] };
+  vi.mocked(api.setReview).mockResolvedValue(next);
+  const user = userEvent.setup();
+  const onReviews = renderFeed(feedReview);
+  expect(screen.getByRole("heading", { name: "Nothing to refine here" })).toBeTruthy();
+  expect(screen.getByRole("heading", { name: "Review" })).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Request changes" })).toBeTruthy();
+  expect(screen.getByRole("textbox", { name: "Add a comment" })).toBeTruthy();
+  await user.click(screen.getByRole("button", { name: "Approve" }));
+  expect(api.setReview).toHaveBeenCalledWith("1.4.0", "feed", "approved", "Ana");
+  await waitFor(() => expect(onReviews).toHaveBeenCalledWith(next));
+});

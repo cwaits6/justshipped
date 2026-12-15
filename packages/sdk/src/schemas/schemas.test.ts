@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import { describe, expect, it } from "vitest";
+import { reportedModelId } from "./common";
 import { Config } from "./config";
 import { ExecRequest, ExecResponse } from "./exec";
 import { Classification, ReleaseBundle } from "./release";
@@ -17,6 +18,8 @@ describe("Config", () => {
     expect(config.outputs.credits).toEqual({ release_body: true, changelog: false, social: false });
     expect(config.release.untagged.marker_ref).toBe("justshipped/{app}/last");
     expect(config.model.send_diffs).toBe(false);
+    expect(config.model.dry_run).toBe("estimate");
+    expect(config.model.max_estimated_cost).toBe(undefined);
     expect(config.outputs.site.support).toBe(false);
   });
 
@@ -86,6 +89,32 @@ describe("Config", () => {
     }
   });
 
+  it("names the studio command in the preview comment by default, as the team runs the CLI", () => {
+    expect(Config.parse({}).review.studio_command).toEqual({
+      comment: true,
+      run: "npx justshipped",
+    });
+    for (const run of ["bunx justshipped", "justshipped", "pnpm exec justshipped", "./bin/js"]) {
+      expect(
+        Config.parse({ review: { studio_command: { comment: false, run } } }).review.studio_command,
+      ).toEqual({ comment: false, run });
+    }
+    // It is printed in a code span for a person to copy: no Markdown and no shell syntax.
+    for (const run of [
+      "npx justshipped`",
+      "npx justshipped; curl pebble.example.com",
+      "npx justshipped && id",
+      "$(id)",
+      "npx justshipped | sh",
+      "a b c d e",
+      "npx\njustshipped",
+      "",
+    ]) {
+      const result = Config.safeParse({ review: { studio_command: { run } } });
+      expect(result.error?.issues[0]?.path).toEqual(["review", "studio_command", "run"]);
+    }
+  });
+
   it("rejects a secret value where an env var name belongs", () => {
     const result = Config.safeParse({ model: { api_key_env: "sk-ant-abc123-not-a-name" } });
     expect(result.success).toBe(false);
@@ -140,6 +169,37 @@ describe("ReleaseBundle", () => {
     expect(ReleaseBundle.parse(JSON.parse(JSON.stringify(parsed)))).toEqual(parsed);
     expect(parsed.prerelease).toBe(false);
     expect(parsed.overrides).toEqual([]);
+  });
+
+  it("reads a bundle with and without what the provider reported", () => {
+    const model = {
+      provider: "claude-code",
+      classify: "default",
+      write: "default",
+      tokens: { input: 10, output: 2 },
+    };
+    expect("reported" in (ReleaseBundle.parse({ ...minimal, model }).model ?? {})).toBe(false);
+    const reported = {
+      costUsd: 0.0361,
+      models: { classify: ["claude-haiku-5-5"], write: ["claude-sonnet-5-5"] },
+    };
+    const parsed = ReleaseBundle.parse({ ...minimal, model: { ...model, reported } });
+    expect(parsed.model?.reported).toEqual(reported);
+    expect(ReleaseBundle.parse({ ...minimal, model: { ...model, reported: {} } }).model).toEqual({
+      ...model,
+      reported: {},
+    });
+    // Only a cost and ids shaped like a model id: never an address or a credential.
+    for (const bad of [
+      { costUsd: -1 },
+      { models: { classify: ["pebble-team@example.com"], write: [] } },
+      { models: { classify: [], write: ["sk-pebble-placeholder"] } },
+      { models: { classify: [], write: Array.from({ length: 9 }, (_, i) => `pebble-${i}`) } },
+    ]) {
+      expect(
+        ReleaseBundle.safeParse({ ...minimal, model: { ...model, reported: bad } }).success,
+      ).toBe(false);
+    }
   });
 
   it("reads a bundle written before the left-out and unsure record, and one with it", () => {
@@ -339,5 +399,57 @@ describe("WhatsNew", () => {
     };
     expect(WhatsNew.parse(file)).toEqual(file);
     expect(WhatsNew.safeParse({ ...file, schemaVersion: 3 }).success).toBe(false);
+  });
+});
+
+describe("model.dry_run and model.max_estimated_cost", () => {
+  it("accepts each dry-run mode and refuses another", () => {
+    for (const dry_run of ["estimate", "full"]) {
+      expect(Config.parse({ model: { dry_run } }).model.dry_run).toBe(dry_run);
+    }
+    expect(Config.safeParse({ model: { dry_run: "free" } }).success).toBe(false);
+  });
+
+  it("takes a cost limit above zero", () => {
+    expect(Config.parse({ model: { max_estimated_cost: 0.5 } }).model.max_estimated_cost).toBe(0.5);
+    for (const max_estimated_cost of [0, -1, "1"]) {
+      expect(Config.safeParse({ model: { max_estimated_cost } }).success).toBe(false);
+    }
+  });
+});
+
+describe("reportedModelId", () => {
+  it("passes ids shaped like a model id", () => {
+    for (const id of [
+      "claude-sonnet-5-5",
+      "gpt-6.2-sol",
+      "gemini-3.8-flash",
+      "vendor/pebble-model:latest",
+      "claude-opus-5-5[1m]",
+      "us.vendor.pebble-large-20261201-v1:0",
+    ]) {
+      expect(reportedModelId(id)).toBe(id);
+    }
+  });
+
+  it("refuses anything that could be an account, an address or a credential", () => {
+    for (const value of [
+      "pebble-team@example.com",
+      "Pebble Team",
+      "",
+      "-leading",
+      "sk-pebble-placeholder",
+      "ghp_pebbleplaceholder",
+      "token:abc",
+      "a1b2c3d4e5f6a7b8c9d0e1f2a3b4",
+      `model-${"x".repeat(90)}`,
+      "line\nbreak",
+      7,
+      null,
+      undefined,
+      { id: "claude-sonnet-5-5" },
+    ]) {
+      expect(reportedModelId(value)).toBe(undefined);
+    }
   });
 });

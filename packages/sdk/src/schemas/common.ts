@@ -47,3 +47,28 @@ export const AreaId = z
     /^[a-z0-9][a-z0-9_-]{0,39}$/,
     "must be an area id of lowercase letters, digits, - and _ (at most 40 characters)",
   );
+
+/** The characters and length of a model id. `reportedModelId` checks more. */
+export const MODEL_ID_SHAPE = /^[A-Za-z0-9][A-Za-z0-9._:/[\]-]{0,79}$/;
+const CREDENTIAL_START =
+  /^(?:sk|pk|rk|ghp|gho|ghu|ghs|ghr|glpat|xox[abp]|key|token|secret|bearer|basic)[-_:]/i;
+/** A model id is short words and numbers between separators: a long unbroken run is not one. */
+const UNBROKEN_RUN = /[A-Za-z0-9]{24,}/;
+
+/**
+ * `value` when it is shaped like a model id (`claude-sonnet-5-5`, `gpt-6.2-sol`,
+ * `vendor/name:tag`), else `undefined`. An email address, a name with spaces, anything that
+ * starts like a credential or holds a long unbroken run of letters and digits is refused, so a
+ * provider's output can name its model without carrying anything else into a bundle.
+ */
+export function reportedModelId(value: unknown): string | undefined {
+  if (typeof value !== "string" || !MODEL_ID_SHAPE.test(value)) return undefined;
+  if (CREDENTIAL_START.test(value) || UNBROKEN_RUN.test(value)) return undefined;
+  return value;
+}
+
+/** A model id as `release.json` records one a provider reported. */
+export const ReportedModelId = z
+  .string()
+  .regex(MODEL_ID_SHAPE)
+  .refine((value) => reportedModelId(value) !== undefined, "must be shaped like a model id");

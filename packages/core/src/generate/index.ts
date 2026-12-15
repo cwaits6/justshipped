@@ -21,6 +21,10 @@ export {
   selectImagePlugin,
 } from "./backdrops";
 export {
+  LocalEditsError,
+  type PullBundleOptions,
+  type PulledBundle,
+  pullBundleBranch,
   type RestoreBundleOptions,
   type RestoredBundle,
   restoreBundleBranch,
@@ -137,6 +141,7 @@ export {
   MAX_SCREENSHOTS,
 } from "./screenshots";
 export {
+  checkShipTargets,
   GITHUB_RELEASE_TARGET,
   githubReleaseDefaults,
   githubReleaseDefaultsById,

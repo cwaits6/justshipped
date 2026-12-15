@@ -124,6 +124,40 @@
                   "items": {
                     "type": "string"
                   }
+                },
+                "reported": {
+                  "type": "object",
+                  "properties": {
+                    "costUsd": {
+                      "type": "number",
+                      "minimum": 0
+                    },
+                    "models": {
+                      "type": "object",
+                      "properties": {
+                        "classify": {
+                          "maxItems": 8,
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/[\\]-]{0,79}$"
+                          }
+                        },
+                        "write": {
+                          "maxItems": 8,
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/[\\]-]{0,79}$"
+                          }
+                        }
+                      },
+                      "required": [
+                        "classify",
+                        "write"
+                      ]
+                    }
+                  }
                 }
               },
               "required": [

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import { type ReleaseBundle, UNSURE_SENTENCES } from "@justshipped/sdk";
 import { isInternalPath } from "../bundle/internal";
+import { shellOption } from "../range/hint";
 import type { Finding } from "../readiness/readiness";
 import { mayBeNamed, openLeftOut, openUnsure } from "../review/lists";
 
@@ -29,6 +30,8 @@ const CHECKLIST_CHARS = /^[A-Za-z0-9._@+/-]+$/;
 export interface PreviewCost {
   /** Estimated cost of the run in US dollars. */
   usd: number;
+  /** The figure is what the provider's own CLI reported, not the tool's estimate. */
+  reported?: boolean;
   inputTokens?: number;
   outputTokens?: number;
 }
@@ -72,7 +75,22 @@ export interface PreviewCommentOptions {
         unsure?: { maxRows: number } | undefined;
       }
     | undefined;
+  /**
+   * How the team starts the CLI (`npx justshipped`), from the config. When given, the last line
+   * also names the command that opens this bundle in the studio. Left out: no command.
+   */
+  studioCommand?: string | undefined;
+  /**
+   * The `--config` path the preview ran with, when it had one. The studio command names it too,
+   * so the studio opens the bundle folder this preview wrote.
+   */
+  studioConfig?: string | undefined;
 }
+
+/** What `review.studio_command.run` may be: plain words, so it is safe in a code span. */
+const RUN_COMMAND = /^[A-Za-z0-9@._/-]+(?: [A-Za-z0-9@._/-]+){0,3}$/;
+/** A `--config` path the comment may name: one plain word that cannot be read as an option. */
+const CONFIG_PATH = /^[A-Za-z0-9@._/][A-Za-z0-9@._/-]*$/;
 
 type Bucket = "public" | "internal" | "folded" | "security" | "excluded";
 
@@ -227,7 +245,25 @@ export function renderPreviewComment(
     .split("/")
     .map(encodeURIComponent)
     .join("/")}`;
-  tail.push(`Edit the bundle on [\`${inline(options.branch)}\`](${branchUrl}).`);
+  // The version is the branch's own name part, which holds only `[A-Za-z0-9._@+-]`: never the
+  // detected text as it came, so the command is safe in a code span and in a shell.
+  const name = /^justshipped\/([A-Za-z0-9][A-Za-z0-9._@+-]*)$/.exec(options.branch)?.[1];
+  // A config path that is not plain leaves the whole command out: without the path the command
+  // would open the bundle folder of another config.
+  const config =
+    options.studioConfig === undefined
+      ? ""
+      : CONFIG_PATH.test(options.studioConfig)
+        ? ` ${shellOption("--config", options.studioConfig)}`
+        : undefined;
+  const studio =
+    options.studioCommand !== undefined &&
+    RUN_COMMAND.test(options.studioCommand) &&
+    name &&
+    config !== undefined
+      ? `, or open it in the studio: \`${options.studioCommand} studio --from-branch ${name}${config}\``
+      : "";
+  tail.push(`Edit the bundle on [\`${inline(options.branch)}\`](${branchUrl})${studio}.`);
 
   const body = () => [...head, ...sections, ...tail].join("\n\n");
   for (let last = sections.length - 1; last >= 0 && body().length > BODY_MAX; last--) {
@@ -371,7 +407,8 @@ function costLine(cost: PreviewCost | null | undefined): string {
     cost.inputTokens === undefined || cost.outputTokens === undefined
       ? ""
       : ` (${cost.inputTokens} input and ${cost.outputTokens} output tokens)`;
-  return `Estimated cost: $${cost.usd.toFixed(cost.usd < 1 ? 4 : 2)}${tokens}.`;
+  const label = cost.reported === true ? "Cost, as reported by the CLI" : "Estimated cost";
+  return `${label}: $${cost.usd.toFixed(cost.usd < 1 ? 4 : 2)}${tokens}.`;
 }
 
 /** Multi-line bundle text, kept as Markdown but unable to break out of where it is placed. */

@@ -54,6 +54,7 @@ export {
   type ResolvedRange,
   type ResolveRangeOptions,
   resolveRange,
+  shellOption,
 } from "./range";
 export * from "./readiness";
 export * from "./review";

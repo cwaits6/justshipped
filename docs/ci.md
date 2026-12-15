@@ -60,6 +60,17 @@ docker run --rm \
 - `-e ANTHROPIC_API_KEY` passes the variable through by name; its value never appears in the command.
 - Pin the image to a version tag, or to a digest.
 
+## Try it before CI runs it
+
+`preview` and `ship` can be rehearsed on your own computer, with nothing pushed, posted or sent:
+
+```sh
+justshipped preview --local --no-ai --version 1.2.0 --event pr.json --event-name pull_request
+justshipped ship --plan --no-ai --event release.json --event-name release
+```
+
+`preview --local` writes the comment to a file and prints its path; `ship --plan` says what the Release target and every other target would do. [Rehearse it before the first release](release-flow.md#rehearse-it-before-the-first-release) has the two event files to copy, the variables each command reads (`GITHUB_EVENT_PATH`, `GITHUB_EVENT_NAME`, `GITHUB_REPOSITORY`, `GITHUB_TOKEN`) and what a rehearsal cannot show.
+
 ## Gate ship on the check
 
 `justshipped check --strict` exits **7** when the launch has an error finding: a target with no credentials or settings `doctor` would fail, or store text or a social post over its limit, or `review.require_approval` with a workflow that runs `ship` while `review.share_on_branch` is off (`approvals-not-shared`: CI would send nothing). It exits 0 when there is none (warnings do not fail it), and 2 when the config is not valid. Without `--strict` it only reports and exits 0. It checks a bundle already in the job (`releases/<version>/`) and exits 1 when there is none, so run it after the step that makes or restores the bundle and before the step that sends it, with the same secrets:
