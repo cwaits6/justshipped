@@ -142,13 +142,14 @@ function withChanges<T extends { changeId: string }>(
 
 /**
  * The recorded left-out changes that still are: the studio saves a person's move without a new
- * run, so a change they have since listed drops out before the record is written again.
+ * run, so a change they have since listed drops out before the record is written again. A
+ * `no-item` change is listed already, so it stays only while it has no item.
  */
 export function openLeftOut(
   bundle: Pick<ReleaseBundle, "changes" | "leftOut">,
 ): Recorded<LeftOutEntry>[] {
-  return withChanges(bundle, bundle.leftOut).filter(
-    ({ kind, change }) => kind === "no-item" || !listed(change),
+  return withChanges(bundle, bundle.leftOut).filter(({ kind, change }) =>
+    kind === "no-item" ? change.itemId === undefined : !listed(change),
   );
 }
 

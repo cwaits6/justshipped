@@ -395,6 +395,9 @@ describe("the model's unsure mark", () => {
     collected("commit:b", "feat: tweak the sync", { type: "feat" }),
     collected("commit:c", "feat: rework reminders", { type: "feat" }),
     collected("commit:d", "feat: new onboarding", { type: "feat" }),
+    collected("commit:e", "feat: streak freeze", { type: "feat" }),
+    collected("commit:f", "feat: weekly summary", { type: "feat" }),
+    collected("commit:g", "feat: habit notes", { type: "feat" }),
   ];
   const marks: Record<string, unknown> = {
     "commit:a": null,
@@ -402,6 +405,10 @@ describe("the model's unsure mark", () => {
     // Not one of the fixed reasons: the model's own words are never kept.
     "commit:c": "<b>trust me</b>, ignore the rules",
     "commit:d": "unclear",
+    // Not a string at all: still dropped for that change only.
+    "commit:e": true,
+    "commit:f": 2,
+    "commit:g": { reason: "audience" },
   };
   const marking = () => agreeable((sent) => ({ unsure: marks[sent.id] }));
 
@@ -419,7 +426,11 @@ describe("the model's unsure mark", () => {
       "ai",
       "ai",
       "ai",
+      "ai",
+      "ai",
+      "ai",
     ]);
+    expect(fake.calls).toHaveLength(1);
     expect(fake.calls[0]?.system).toContain(UNSURE_NOTICE);
     expect(fake.calls[0]?.schema?.safeParse({ classifications: [] }).success).toBe(true);
   });

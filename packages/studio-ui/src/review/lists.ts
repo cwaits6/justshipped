@@ -61,7 +61,9 @@ function canBeUnsure({ classification: c }: Change): boolean {
 export function leftOutRows(release: ReleaseBundle): ListRow[] | undefined {
   if (release.leftOut === undefined) return undefined;
   return recorded<LeftOutEntry>(release, release.leftOut)
-    .filter(({ kind, change }) => kind === "no-item" || !listed(change))
+    .filter(({ kind, change }) =>
+      kind === "no-item" ? change.itemId === undefined : !listed(change),
+    )
     .map(({ changeId, change, reason }) => ({
       changeId,
       title: plainTitle(change, release),

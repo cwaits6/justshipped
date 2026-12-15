@@ -244,6 +244,18 @@ describe("reading the record back", () => {
     expect(openUnsure(read).map((entry) => entry.changeId)).toEqual(["commit:still"]);
   });
 
+  it("keeps a no-item entry only while its change has no item", () => {
+    const orphan = change("commit:orphan");
+    const placed = change("commit:placed", { itemId: "item-1" });
+    const read = bundle([orphan, placed], {
+      leftOut: [
+        { changeId: "commit:orphan", kind: "no-item", reason: "No item." },
+        { changeId: "commit:placed", kind: "no-item", reason: "No item." },
+      ],
+    });
+    expect(openLeftOut(read).map((entry) => entry.changeId)).toEqual(["commit:orphan"]);
+  });
+
   it("reads a bundle written before the record as having neither list", () => {
     const old = bundle([change("commit:a1", { folded: true })], {});
     expect(old.leftOut).toBeUndefined();

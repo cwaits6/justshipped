@@ -62,13 +62,13 @@ const ClassifyReply = z.object({
 });
 
 /**
- * The reply when the model may mark a verdict unsure (`review.unsure.model`). A plain string: a
- * value outside the fixed set is dropped for that change instead of failing the whole batch.
+ * The reply when the model may mark a verdict unsure (`review.unsure.model`). A value
+ * outside the fixed set, of any type, is dropped for that change instead of failing the whole batch.
  */
 const ClassifyReplyWithUnsure = z.object({
   classifications: z.array(
     ClassifyReply.shape.classifications.element.extend({
-      unsure: z.string().nullable().default(null),
+      unsure: z.string().nullable().catch(null),
     }),
   ),
 });

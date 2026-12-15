@@ -40,3 +40,16 @@ test("never unsure: a security, excluded or label-decided change, even in a hand
   ];
   expect(unsureRows(bundle)).toEqual([]);
 });
+
+test("a no-item entry stays only while its change has no item", () => {
+  const bundle = release();
+  const [first] = bundle.changes;
+  if (first === undefined) throw new Error("the fixture has no changes");
+  bundle.leftOut = [
+    { changeId: first.id, kind: "no-item", reason: "No item in the notes was made from it." },
+  ];
+  delete first.itemId;
+  expect(leftOutRows(bundle)?.map((row) => row.changeId)).toEqual([first.id]);
+  first.itemId = "item-1";
+  expect(leftOutRows(bundle)).toEqual([]);
+});
