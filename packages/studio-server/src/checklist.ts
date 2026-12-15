@@ -61,6 +61,7 @@ export async function writeChecklist(
       heldBack: gate?.unapproved ?? [],
       findings,
       sections: settings.sections,
+      imagesPublic: studio.config.outputs.images.public,
     }),
   );
 }

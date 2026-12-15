@@ -217,7 +217,14 @@ describe("resend target", () => {
     const { ctx, lines } = context(fetch);
     await target.publish(ctx, { dir }, settings());
     expect(requests[0]?.body?.html).not.toContain("<img");
-    expect(lines.some((line) => line.includes("no image_base_url"))).toBe(true);
+    expect(
+      lines.some(
+        (line) =>
+          line.includes("gets no header image") &&
+          line.includes("outputs.images.public") &&
+          line.includes("image_base_url"),
+      ),
+    ).toBe(true);
   });
 
   it("updates its own draft on a re-run", async () => {
@@ -303,7 +310,7 @@ describe("resend target", () => {
     expect(requests).toEqual([]);
     expect(plan.actions).toEqual([
       `update draft broadcast ${BROADCAST} ("Pebble 1.2.0"), unless it is no longer a draft`,
-      "no image_base_url: the broadcast gets no header image",
+      "the broadcast gets no header image. No public address for images/feature-card-newsletter.png: set outputs.images.public to release or site, or image_base_url on this target.",
       "set the RESEND_API_KEY environment variable before publishing",
     ]);
   });
@@ -420,5 +427,67 @@ describe("drafts to the people who asked", () => {
       .catch((caught: unknown) => caught);
     expect(String(error)).toMatch(/POST \/inboxes\/pebble-inbox-1\/drafts answered 422/);
     expect(String(error)).not.toContain(person.to);
+  });
+});
+
+describe("the header image's public address", () => {
+  const HEADER = "images/feature-card-newsletter.png";
+  const fromRelease = {
+    from: "release" as const,
+    urls: {
+      [HEADER]:
+        "https://github.com/example/pebble/releases/download/v1.2.0/images-feature-card-newsletter.png",
+    },
+  };
+  const fromSite = {
+    from: "site" as const,
+    pending: true,
+    urls: {
+      [HEADER]: "https://pebble.example.com/releases/1.2.0/images/feature-card-newsletter.png",
+    },
+  };
+  const send = async (handle: object, extra: Record<string, unknown> = {}) => {
+    await bundle(EMAIL, [HEADER]);
+    const { requests, fetch } = recorder({ [CREATE]: fixture("broadcast-created") });
+    const { ctx, lines } = context(fetch);
+    await target.publish(ctx, { dir, ...handle }, settings(extra));
+    return { html: String(requests[0]?.body?.html), lines, requests };
+  };
+
+  it("release and site: the address the host handed over heads the draft", async () => {
+    for (const images of [fromRelease, fromSite]) {
+      const { html, lines, requests } = await send({ images });
+      expect(html.startsWith(`<p><img src="${images.urls[HEADER]}"`)).toBe(true);
+      expect(lines.some((line) => line.includes("no header image"))).toBe(false);
+      // The image is linked, never fetched.
+      expect(calls(requests)).toEqual([CREATE]);
+    }
+  });
+
+  it("an explicit image_base_url wins", async () => {
+    const { html } = await send(
+      { images: fromRelease },
+      { image_base_url: "https://cdn.pebble.example.com/1.2.0" },
+    );
+    expect(html.startsWith(`<p><img src="https://cdn.pebble.example.com/1.2.0/${HEADER}"`)).toBe(
+      true,
+    );
+  });
+
+  it("no address: no image, and the reason is said", async () => {
+    const why =
+      "The repository is not public, so its Release assets cannot be loaded without a login.";
+    const { html, lines } = await send({ images: { from: "release", urls: {}, missing: why } });
+    expect(html).not.toContain("<img");
+    expect(lines).toContain(`resend: the broadcast gets no header image. ${why}`);
+  });
+
+  it("a plan says when the image waits for the site", async () => {
+    await bundle(EMAIL, [HEADER]);
+    const { ctx } = context(recorder({}).fetch);
+    const plan = await target.plan(ctx, { dir, images: fromSite }, settings());
+    expect(plan.actions).toContain(
+      "the broadcast's header image is linked from the changelog site and loads once the site is built and deployed with this release",
+    );
   });
 });

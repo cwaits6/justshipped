@@ -2,7 +2,9 @@
 import { Buffer } from "node:buffer";
 import { extname } from "node:path";
 import { readBundle, readInsideBundle } from "@justshipped/core";
+import { IMAGES_PUBLIC_SETTING, resolvePublicImage } from "@justshipped/core/public-images";
 import {
+  type BundleHandle,
   type Ctx,
   defineTargetPlugin,
   EnvVarName,
@@ -51,7 +53,10 @@ const WebhookSettings = z
     url_env: EnvVarName.optional(),
     /** Name of the env var holding the signing secret. With none, the request is unsigned. */
     secret_env: EnvVarName.optional(),
-    /** How images travel: left out, as URLs under `image_base_url`, or inline as base64. */
+    /**
+     * How images travel: left out, as URLs (under `image_base_url`, else where
+     * `outputs.images.public` gives them an address), or inline as base64.
+     */
     images: z.enum(["none", "url", "base64"]).default("none"),
     /** Where the bundle's images are served from; each URL is this plus the bundle path. */
     image_base_url: z
@@ -62,10 +67,6 @@ const WebhookSettings = z
   .refine((s) => (s.url === undefined) !== (s.url_env === undefined), {
     message: "Set exactly one of url and url_env",
     path: ["url"],
-  })
-  .refine((s) => s.images !== "url" || s.image_base_url !== undefined, {
-    message: 'images: "url" needs image_base_url',
-    path: ["image_base_url"],
   });
 type Settings = z.infer<typeof WebhookSettings>;
 
@@ -95,6 +96,7 @@ export const webhookTarget = defineTargetPlugin({
       actions: [
         `send release.json and ${textPaths(bundle).length} text file(s)`,
         `images: ${settings.images} (${bundle.outputs.images.length})`,
+        ...addressNotes(settings, handle, bundle.outputs.images),
         settings.secret_env === undefined
           ? "unsigned (no secret_env)"
           : `signed with the secret in ${settings.secret_env}`,
@@ -123,12 +125,17 @@ export const webhookTarget = defineTargetPlugin({
       });
     }
     const images: WebhookImage[] = [];
+    for (const note of addressNotes(settings, handle, bundle.outputs.images)) {
+      ctx.logger.warn(`webhook: ${note}`);
+    }
     if (settings.images !== "none") {
       for (const image of bundle.outputs.images) {
         const entry: WebhookImage = { path: image.path, kind: image.kind };
         if (image.itemId !== undefined) entry.itemId = image.itemId;
         if (settings.images === "url") {
-          entry.url = imageUrl(settings.image_base_url as string, image.path);
+          const found = addressOf(settings, handle, image.path);
+          // An image with no public address is listed without `url`, never with a made-up one.
+          if ("url" in found) entry.url = found.url;
         } else {
           entry.base64 = Buffer.from(await readInsideBundle(handle.dir, image.path)).toString(
             "base64",
@@ -215,10 +222,38 @@ function textPaths(bundle: ReleaseBundle): string[] {
   return [...new Set(paths)];
 }
 
-/** The image path joins the base's path; a query or fragment on the base stays where it is. */
-function imageUrl(base: string, path: string): string {
-  const encoded = path.split("/").map(encodeURIComponent).join("/");
-  const url = new URL(base);
-  url.pathname = `${url.pathname.replace(/\/+$/, "")}/${encoded}`;
-  return url.href;
+function addressOf(settings: Settings, handle: BundleHandle, path: string) {
+  return resolvePublicImage({
+    explicitBase: settings.image_base_url,
+    images: handle.images,
+    path,
+  });
+}
+
+/**
+ * What to say about images sent by address that have none, one line per reason. `images: url`
+ * with no address from anywhere is an error, as it was when the settings refused it.
+ */
+function addressNotes(
+  settings: Settings,
+  handle: BundleHandle,
+  images: readonly { path: string }[],
+): string[] {
+  if (settings.images !== "url") return [];
+  if (settings.image_base_url === undefined && handle.images === undefined) {
+    throw new Error(
+      `images: "url" needs image_base_url, or ${IMAGES_PUBLIC_SETTING} set to release or site`,
+    );
+  }
+  const without = new Map<string, string[]>();
+  for (const image of images) {
+    const found = addressOf(settings, handle, image.path);
+    if ("missing" in found && !found.planned) {
+      without.set(found.missing, [...(without.get(found.missing) ?? []), image.path]);
+    }
+  }
+  return [...without].map(
+    ([why, paths]) =>
+      `${paths.length} image(s) are sent without a url (${paths.join(", ")}). ${why}`,
+  );
 }

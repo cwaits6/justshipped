@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import { readFileSync } from "node:fs";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { writeBundle, zipBundle } from "@justshipped/core";
@@ -16,7 +16,8 @@ const GITLAB = "https://gitlab.com";
 const SELF_MANAGED = "https://gitlab.pebble.example.com";
 const PROJECT = "/api/v4/projects/example%2Fpebble";
 const RELEASE = `${PROJECT}/releases/v1.4.0`;
-const PACKAGE = `${PROJECT}/packages/generic/justshipped-bundle/1.4.0/${ZIP}`;
+const PACKAGE_FOLDER = `${PROJECT}/packages/generic/justshipped-bundle/1.4.0`;
+const PACKAGE = `${PACKAGE_FOLDER}/${ZIP}`;
 const TOOL_NOTES =
   "## [1.4.0](https://gitlab.com/example/pebble/-/compare/v1.3.0...v1.4.0)\n\n### Features\n\n* streak reminders ([!12](https://gitlab.com/example/pebble/-/merge_requests/12))";
 
@@ -80,6 +81,7 @@ interface Recorded {
   jobToken: string | null;
   json?: unknown;
   bytes?: Uint8Array;
+  type?: string | null;
 }
 
 interface FakeLink {
@@ -100,7 +102,12 @@ interface FakeRelease {
  * An in-memory GitLab at `host` holding at most one release, seeded from recorded payloads;
  * every request is recorded, and a request to any other host fails.
  */
-function fakeGitLab(initial: { description: string | null } | null, host = GITLAB) {
+function fakeGitLab(
+  initial: { description: string | null } | null,
+  host = GITLAB,
+  /** How the project answers: its recorded payload changed, or `members` for a token only. */
+  project: Record<string, unknown> | "members" = {},
+) {
   const calls: Recorded[] = [];
   let nextLinkId = 100;
   const release: FakeRelease | null =
@@ -126,7 +133,10 @@ function fakeGitLab(initial: { description: string | null } | null, host = GITLA
       jobToken: headers.get("job-token"),
     };
     if (typeof init.body === "string") call.json = JSON.parse(init.body);
-    else if (init.body instanceof Uint8Array) call.bytes = init.body;
+    else if (init.body instanceof Uint8Array) {
+      call.bytes = init.body;
+      call.type = headers.get("content-type");
+    }
     calls.push(call);
     if (url.origin !== new URL(host).origin) throw new Error(`Unexpected request to ${url}`);
 
@@ -135,6 +145,16 @@ function fakeGitLab(initial: { description: string | null } | null, host = GITLA
     if (route === `GET ${RELEASE}`) {
       if (release === null) return reply(404, { message: "404 Not Found" });
       return reply(200, release);
+    }
+    if (route === `GET ${PROJECT}`) {
+      // A job token may not read the project; nobody in particular may read a public one.
+      if (call.jobToken !== null) return reply(403, { message: "403 Forbidden" });
+      if (project === "members") {
+        return call.privateToken === null
+          ? reply(404, { message: "404 Project Not Found" })
+          : reply(200, { ...recorded<object>("project", host), visibility: "private" });
+      }
+      return reply(200, { ...recorded<object>("project", host), ...project });
     }
     if (release === null) return reply(404, { message: "404 Not Found" });
     if (route === `PUT ${RELEASE}`) {
@@ -173,7 +193,7 @@ function fakeGitLab(initial: { description: string | null } | null, host = GITLA
       if (typeof put.link_type === "string") existing.link_type = put.link_type;
       return reply(200, existing);
     }
-    if (route === `PUT ${PACKAGE}`) {
+    if (route === `PUT ${PACKAGE}` || route.startsWith(`PUT ${PACKAGE_FOLDER}/images-`)) {
       state.uploads.push(url.toString());
       return reply(201, { message: "201 Created" });
     }
@@ -577,5 +597,130 @@ describe("gitlabReleaseTarget", () => {
         true,
       );
     }
+  });
+});
+
+describe("image_assets", () => {
+  const withImages: ReleaseBundle = {
+    ...pebble,
+    outputs: {
+      changelog: { path: "changelog.md" },
+      social: [{ channel: "x", path: "social/x.md", images: ["images/social-x.png"] }],
+      images: [{ path: "images/social-x.png", kind: "template" }],
+      post: { path: "post.md", images: ["images/post.webp"] },
+    },
+  };
+  const X = "images-social-x.png";
+  const POST = "images-post.webp";
+  const at = (name: string, host = GITLAB) => `${host}${PACKAGE_FOLDER}/${name}`;
+  const on = (overrides: Record<string, unknown> = {}) =>
+    settings({ image_assets: true, ...overrides });
+  const uploads = (calls: readonly Recorded[]) =>
+    calls
+      .filter((call) => call.bytes !== undefined)
+      .map((call) => [call.method, call.path.split("/").pop(), call.type]);
+  const imageLinks = (links: readonly FakeLink[]) =>
+    links.filter((link) => link.link_type === "image").map(({ name, url }) => ({ name, url }));
+
+  beforeEach(async () => {
+    await writeBundle(dir, withImages, {
+      "changelog.md": changelog("Streak reminders arrive on time."),
+      "social/x.md": "Pebble 1.4.0 is out.\n",
+      "post.md": "# Pebble 1.4.0\n\nStreak reminders.\n",
+    });
+    await mkdir(join(dir, "images"), { recursive: true });
+    await writeFile(join(dir, "images/social-x.png"), "x-png-bytes");
+    await writeFile(join(dir, "images/post.webp"), "post-webp-bytes");
+  });
+
+  it("is off by default", async () => {
+    const gitlab = fakeGitLab({ description: "" });
+    const result = await gitlabReleaseTarget.publish(ctxFor(gitlab.fetch), { dir }, settings());
+    expect(uploads(gitlab.calls)).toEqual([["PUT", ZIP, "application/zip"]]);
+    expect(result).not.toHaveProperty("images");
+    expect(gitlab.calls.map((call) => call.path)).not.toContain(PROJECT);
+  });
+
+  it("stores each image as a package file, links it as an image, and returns the addresses", async () => {
+    const gitlab = fakeGitLab({ description: "" });
+    const result = await gitlabReleaseTarget.publish(ctxFor(gitlab.fetch), { dir }, on());
+    expect(uploads(gitlab.calls)).toEqual([
+      ["PUT", ZIP, "application/zip"],
+      ["PUT", POST, "image/webp"],
+      ["PUT", X, "image/png"],
+    ]);
+    expect(imageLinks(gitlab.state.links)).toEqual([
+      { name: POST, url: at(POST) },
+      { name: X, url: at(X) },
+    ]);
+    expect(result.images).toEqual({
+      urls: { "images/post.webp": at(POST), "images/social-x.png": at(X) },
+    });
+    expect(JSON.stringify(result)).not.toContain(TOKEN);
+  });
+
+  it("a re-run updates each image's link in place and adds none", async () => {
+    const gitlab = fakeGitLab({ description: "" });
+    await gitlabReleaseTarget.publish(ctxFor(gitlab.fetch), { dir }, on());
+    const first = gitlab.state.links.map((link) => link.id);
+    gitlab.calls.length = 0;
+    await gitlabReleaseTarget.publish(ctxFor(gitlab.fetch), { dir }, on());
+    expect(gitlab.state.links.map((link) => link.id)).toEqual(first);
+    expect(gitlab.calls.filter((call) => call.method === "POST")).toEqual([]);
+    expect(imageLinks(gitlab.state.links)).toHaveLength(2);
+  });
+
+  it("uses the configured host for the addresses", async () => {
+    const gitlab = fakeGitLab({ description: "" }, SELF_MANAGED);
+    const result = await gitlabReleaseTarget.publish(
+      ctxFor(gitlab.fetch),
+      { dir },
+      on({ host: SELF_MANAGED }),
+    );
+    expect(result.images?.urls["images/social-x.png"]).toBe(at(X, SELF_MANAGED));
+  });
+
+  it("a project that is not public, or whose registry is members only, hands on no address", async () => {
+    for (const project of [
+      { visibility: "private" },
+      { visibility: "internal" },
+      { package_registry_access_level: "private" },
+      { package_registry_access_level: "disabled" },
+    ]) {
+      const gitlab = fakeGitLab({ description: "" }, GITLAB, project);
+      const result = await gitlabReleaseTarget.publish(ctxFor(gitlab.fetch), { dir }, on());
+      expect(result.images, JSON.stringify(project)).toEqual({ urls: {}, unavailable: "private" });
+    }
+  });
+
+  it("a job token that may not read the project: a public one is asked for without a token", async () => {
+    const env = { CI_JOB_TOKEN: TOKEN };
+    const open = fakeGitLab({ description: "" });
+    const result = await gitlabReleaseTarget.publish(
+      ctxFor(open.fetch, env),
+      { dir },
+      on({ token_env: "CI_JOB_TOKEN" }),
+    );
+    expect(Object.keys(result.images?.urls ?? {})).toHaveLength(2);
+    const reads = open.calls.filter((call) => call.method === "GET" && call.path === PROJECT);
+    expect(reads.map((call) => call.jobToken)).toEqual([TOKEN, null]);
+
+    const closed = fakeGitLab({ description: "" }, GITLAB, "members");
+    expect(
+      (
+        await gitlabReleaseTarget.publish(
+          ctxFor(closed.fetch, env),
+          { dir },
+          on({ token_env: "CI_JOB_TOKEN" }),
+        )
+      ).images,
+    ).toEqual({ urls: {}, unavailable: "unknown" });
+  });
+
+  it("plan counts the image assets and changes nothing", async () => {
+    const gitlab = fakeGitLab({ description: "" });
+    const plan = await gitlabReleaseTarget.plan(ctxFor(gitlab.fetch), { dir }, on());
+    expect(plan.actions).toContain("upload 2 image asset(s) (2 new, 0 replaced)");
+    expect(gitlab.calls.every((call) => call.method === "GET")).toBe(true);
   });
 });

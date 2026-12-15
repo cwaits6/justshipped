@@ -4,6 +4,8 @@ What each scheduler target needs, and where it comes from. Every one of them onl
 
 Keys are secrets. Put each in an environment variable (a CI secret, or your shell for a local run) and give the config only the variable's **name**. Ids are not secrets and go in the config.
 
+Mixpost, Postiz, Publer and Typefully upload a post's images themselves. Buffer takes an image only by public address: see [Buffer](#buffer) and [Public image addresses](targets.md#public-image-addresses).
+
 The settings, addresses and headers below are what the plugins use. Where a key is created in each service's own app comes from that service and can change: check it against the service's current documentation.
 
 ## List the ids with your key
@@ -81,7 +83,29 @@ targets:
     image_base_url: https://pebble.example.com/releases
 ```
 
-Buffer takes images by public address only, so drafts carry images only when `image_base_url` is set to where the bundle's files are served.
+Buffer takes images by public address only. A draft carries its images when one of these gives them an address, in this order:
+
+1. `image_base_url` on the target: where you serve the bundle's files yourself. It always wins.
+2. [`outputs.images.public`](targets.md#public-image-addresses) set to `release` (the forge Release target uploads the images as assets of your Release, and Buffer links those) or `site` (`justshipped site` copies them into your changelog site, and Buffer links them under `outputs.site.url`).
+
+With neither, the draft is saved without its images and the run names both settings; `doctor` warns about it beforehand.
+
+```yaml
+outputs:
+  images:
+    public: release
+targets:
+  - plugin: github-release   # listed before buffer: it uploads the images
+    repo: example/pebble
+  - plugin: buffer
+    channels:
+      x: 6650f1a2pebblex
+```
+
+- With `release`, a Release that is still a draft has no public address for its assets: the Buffer drafts are made without images and the run says so. Publish the Release and run `justshipped publish` again. The same goes for a repository that is not public.
+- With `release`, when Buffer is listed before the Release target in a `publish` run, the run says the images have no address yet and names the fix. `ship` writes the Release first.
+- With `site`, the image loads in Buffer only once the site is built and deployed with this release. The run and the launch checklist say so; the address is not fetched to check.
+- An image is linked, never uploaded to Buffer's own media library.
 
 On a re-run, each recorded post's status is read first, and only a post Buffer still calls a draft is edited. A post someone has scheduled or sent is left as it is with a warning, and its id stays recorded. A post that is gone gets a new draft. When the key may not read posts (Buffer's App Clients cannot), the post is left as it is with a warning that reading it needs a personal API key.
 

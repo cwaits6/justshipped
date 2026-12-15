@@ -30,6 +30,7 @@ import { createGitRunner, type GitRunner } from "../flow/git";
 import { restoreKeptBundles } from "../flow/keep";
 import { FEED_LENGTH } from "../generate/feed";
 import { renderAtom, renderWhatsNewJson, whatsNewItem } from "../outputs/feed";
+import { publicImagePaths, siteImagePath } from "../outputs/public-images";
 import { oneLine } from "../outputs/text";
 import {
   CHANGELOG_FILE,
@@ -240,6 +241,11 @@ async function build(options: SiteOptions, scratch: string[]): Promise<SiteResul
       renderAtom(entries, { app, site: url === undefined ? undefined : `${url}${lang.prefix}` }),
     );
     files.set(`${lang.prefix}${CHANGELOG_FILE}`, publicChangelog(app, sections, url, lang.prefix));
+  }
+  if (config.outputs.images.public === "site") {
+    for (const source of sources) {
+      if (shown.has(source.bundle.version)) await copyPublicImages(source, files, warn);
+    }
   }
   const support = config.outputs.site.support;
   if (support)
@@ -514,6 +520,44 @@ async function pictureOf(
       `The picture of ${version} cannot be used: ${error instanceof Error ? error.message : String(error)}`,
     );
     return undefined;
+  }
+}
+
+/**
+ * A release's social, blog and newsletter images, copied to the address the targets link
+ * (`outputs.images.public: site`): `releases/<folder>/<bundle path>`. The paths come from the
+ * bundle's own file list; a linked file is refused, and one that is not there is counted.
+ */
+async function copyPublicImages(
+  source: Source,
+  files: Map<string, string | Uint8Array>,
+  warn: (message: string) => void,
+): Promise<void> {
+  const { bundle, dir } = source;
+  let absent = 0;
+  for (const path of publicImagePaths(bundle)) {
+    const at = siteImagePath(bundle.version, path);
+    // A page or its picture already has the address: it is not written over.
+    if (files.has(at)) continue;
+    try {
+      await refuseSymlinks(dir, path);
+      const full = safeJoin(dir, path);
+      if (!(await lstat(full)).isFile()) continue;
+      files.set(at, new Uint8Array(await readFile(full)));
+    } catch (error) {
+      if (hasCode(error, "ENOENT")) {
+        absent++;
+        continue;
+      }
+      warn(
+        `The image ${path} of ${bundle.version} is not copied to the site: ${error instanceof Error ? error.message : String(error)}`,
+      );
+    }
+  }
+  if (absent > 0) {
+    warn(
+      `${absent} image(s) of ${bundle.version} are not in its bundle, so the site has no copy of them and a draft that links them shows none. Render the images (\`justshipped render\`) before building the site.`,
+    );
   }
 }
 

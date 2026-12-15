@@ -1,8 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 import { readFile } from "node:fs/promises";
 import { bundleFolderName, insideBundle, readBundle, zipBundle } from "@justshipped/core";
+import { imageAssets, publicImagePaths, readReleaseImages } from "@justshipped/core/public-images";
 import { mergeReleaseBody, renderReleaseBody } from "@justshipped/core/release-body";
-import { type Ctx, defineTargetPlugin, type ReleaseBundle } from "@justshipped/sdk";
+import {
+  type Ctx,
+  defineTargetPlugin,
+  type ReleaseBundle,
+  type UploadedImages,
+} from "@justshipped/sdk";
 import { z } from "zod";
 import {
   assertTagName,
@@ -10,6 +16,9 @@ import {
   deleteLink,
   type GitLabClient,
   getReleaseByTag,
+  isPublicProject,
+  type Link,
+  type LinkInput,
   listLinks,
   type Release,
   updateDescription,
@@ -55,6 +64,12 @@ const GitLabReleaseSettings = z.object({
   credits: z.boolean().default(true),
   /** `rules.internal_authors`, passed by the caller. */
   internal_authors: z.array(z.string()).default([]),
+  image_assets: z
+    .boolean()
+    .default(false)
+    .describe(
+      "Upload the release's social, blog and newsletter images as assets of the Release, so targets that take an image only by address can link them. Turned on by outputs.images.public: release.",
+    ),
 });
 type Settings = z.infer<typeof GitLabReleaseSettings>;
 
@@ -74,11 +89,23 @@ export const gitlabReleaseTarget = defineTargetPlugin({
     const tag = tagFor(bundle, settings);
     await getReleaseByTag(ctx, client, tag);
     const actions = [`update the Release description (${settings.mode})`];
+    const links =
+      settings.attach_zip || settings.image_assets ? await listLinks(ctx, client, tag) : [];
     if (settings.attach_zip) {
       const { name } = zipFile(bundle);
-      const links = await listLinks(ctx, client, tag);
       const exists = links.some((link) => link.name === name);
       actions.push(exists ? `replace ${name}` : `upload ${name} (new)`);
+    }
+    if (settings.image_assets) {
+      const { assets } = imageAssets(publicImagePaths(bundle));
+      const replaced = assets.filter((asset) =>
+        links.some((link) => link.name === asset.name),
+      ).length;
+      actions.push(
+        assets.length === 0
+          ? "no images to upload as assets"
+          : `upload ${assets.length} image asset(s) (${assets.length - replaced} new, ${replaced} replaced)`,
+      );
     }
     return { summary: `Update the release ${settings.project} ${tag}`, actions };
   },
@@ -100,6 +127,9 @@ export const gitlabReleaseTarget = defineTargetPlugin({
     // Built before any write, so a bundle that can't be zipped changes nothing.
     const zip = settings.attach_zip ? await zipBundle(handle.dir) : undefined;
     const file = zipFile(bundle);
+    const pictures = settings.image_assets
+      ? await readReleaseImages(handle.dir, bundle, (message) => ctx.logger.warn(message))
+      : undefined;
 
     const release = await getReleaseByTag(ctx, client, tag);
     const updated = await updateDescription(
@@ -109,20 +139,55 @@ export const gitlabReleaseTarget = defineTargetPlugin({
       mergeReleaseBody(release.description, ours, settings.mode),
     );
     const ids: Record<string, string> = { release: tag };
-    if (zip !== undefined) {
-      const url = await uploadPackageFile(ctx, client, file, zip);
-      const link = { name: file.name, url };
-      const [first, ...extra] = (await listLinks(ctx, client, tag)).filter(
-        (existing) => existing.name === file.name,
+    // Read once, after the first upload: a refused upload then changes no link.
+    let listed: Promise<Link[]> | undefined;
+    const existingLinks = () => {
+      listed ??= listLinks(ctx, client, tag);
+      return listed;
+    };
+    // One link per name: the first of a name is updated in place, any other removed.
+    const saveLink = async (link: LinkInput) => {
+      const [first, ...extra] = (await existingLinks()).filter(
+        (existing) => existing.name === link.name,
       );
       for (const duplicate of extra) await deleteLink(ctx, client, tag, duplicate.id);
-      const saved =
-        first === undefined
-          ? await createLink(ctx, client, tag, link)
-          : await updateLink(ctx, client, tag, first.id, link);
-      ids.link = String(saved.id);
+      return first === undefined
+        ? createLink(ctx, client, tag, link)
+        : updateLink(ctx, client, tag, first.id, link);
+    };
+    if (zip !== undefined) {
+      const url = await uploadPackageFile(ctx, client, file, zip);
+      ids.link = String((await saveLink({ name: file.name, url })).id);
     }
-    return { links: [{ label: "Release", url: pageUrl(updated, settings, tag) }], ids };
+    let images: UploadedImages | undefined;
+    if (pictures !== undefined) {
+      const urls: Record<string, string> = {};
+      for (const picture of pictures) {
+        // The same package file address on every run, so a re-run replaces the picture.
+        const url = await uploadPackageFile(
+          ctx,
+          client,
+          { ...file, name: picture.name },
+          picture.bytes,
+          picture.type,
+        );
+        await saveLink({ name: picture.name, url, type: "image" });
+        urls[picture.path] = url;
+      }
+      if (pictures.length === 0) images = { urls: {} };
+      else {
+        const open = await isPublicProject(ctx, client);
+        images =
+          open === true
+            ? { urls }
+            : { urls: {}, unavailable: open === false ? "private" : "unknown" };
+      }
+    }
+    return {
+      links: [{ label: "Release", url: pageUrl(updated, settings, tag) }],
+      ids,
+      ...(images === undefined ? {} : { images }),
+    };
   },
 });
 

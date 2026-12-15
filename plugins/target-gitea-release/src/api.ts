@@ -2,7 +2,12 @@
 import type { Ctx } from "@justshipped/sdk";
 import { z } from "zod";
 
-const Asset = z.object({ id: z.number().int(), name: z.string() });
+const Asset = z.object({
+  id: z.number().int(),
+  name: z.string(),
+  /** Where the attachment is downloaded from. Of a draft's, an address only a login opens. */
+  browser_download_url: z.string().nullish(),
+});
 export type Asset = z.infer<typeof Asset>;
 
 const Release = z.object({
@@ -213,10 +218,11 @@ export async function uploadAsset(
   releaseId: number,
   name: string,
   bytes: Uint8Array,
+  type = "application/zip",
 ): Promise<Asset> {
   const url = `${repoUrl(client)}/releases/${releaseId}/assets?name=${encodeURIComponent(name)}`;
   const form = new FormData();
-  form.set("attachment", new Blob([new Uint8Array(bytes)], { type: "application/zip" }), name);
+  form.set("attachment", new Blob([new Uint8Array(bytes)], { type }), name);
   // No Content-Type header: fetch writes the multipart boundary itself.
   const response = await ctx.fetch(url, {
     method: "POST",
@@ -226,6 +232,30 @@ export async function uploadAsset(
   });
   if (!response.ok) throw requestError(response, url, client);
   return Asset.parse(await response.json());
+}
+
+const Repository = z.object({ private: z.boolean() });
+
+/**
+ * Whether anyone can load the repository's Release attachments without a login. `undefined`
+ * when the repository could not be read, which is not taken for public.
+ */
+export async function isPublicRepository(
+  ctx: RequestCtx,
+  client: GiteaClient,
+): Promise<boolean | undefined> {
+  try {
+    const response = await ctx.fetch(repoUrl(client), {
+      headers: headersFor(client),
+      signal: ctx.signal,
+    });
+    if (!response.ok) return undefined;
+    const parsed = Repository.safeParse(await response.json());
+    return parsed.success ? !parsed.data.private : undefined;
+  } catch (error) {
+    if (ctx.signal.aborted) throw error;
+    return undefined;
+  }
 }
 
 function headersFor(client: GiteaClient): Record<string, string> {
@@ -246,7 +276,7 @@ function requestError(response: Response, url: string, client: GiteaClient): Err
       : status === 403 || status === 404
         ? ` Check the repo and host settings and that the token in ${client.tokenEnv} can write releases.`
         : status === 413
-          ? " The bundle zip is larger than the instance allows for an attachment."
+          ? " The file is larger than the instance allows for an attachment."
           : "";
   return new Error(`Gitea request failed with HTTP ${status} for ${new URL(url).pathname}.${hint}`);
 }

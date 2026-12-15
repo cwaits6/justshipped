@@ -7,6 +7,7 @@ import { type Change, type Item, ReleaseBundle, WhatsNew } from "@justshipped/sd
 import { XMLParser } from "fast-xml-parser";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { writeBundle } from "../bundle";
+import { siteImageUrls } from "../outputs/public-images";
 import { escapeHtml, markdownToHtml } from "./html";
 import {
   buildSite,
@@ -637,5 +638,92 @@ describe("buildSite", () => {
     const result = await buildSite(options());
     expect(result.releases.map((r) => r.version)).toEqual(["2.0.0", "1.9.0"]);
     expect(await allSiteText()).not.toContain("Other thing");
+  });
+
+  describe("outputs.images.public", () => {
+    const X = "images/social-x.png";
+    const HEADER = "images/email header.png";
+    const LINKED = "images/social-linkedin.png";
+
+    /** A release whose pieces name three images and a screenshot no piece names. */
+    async function withImages(): Promise<string> {
+      const dir = await writeRelease(bundleDir, {
+        version: "2.1.0",
+        generatedAt: "2026-06-01T10:00:00.000Z",
+        changes: [change("c:r", "feat: reminders")],
+        items: [item("i1", "Reminders", ["c:r"])],
+        changelog: "## New\n\n- Reminders\n",
+        outputs: {
+          social: [
+            { channel: "x", path: "social/x.md", images: [X] },
+            { channel: "linkedin", path: "social/linkedin.md", images: [LINKED, "../outside.png"] },
+          ],
+          email: { path: "email.md", images: [HEADER] },
+          images: [{ path: "images/screenshot-1.png", kind: "screenshot" }],
+        },
+        files: {
+          "social/x.md": "Pebble 2.1.0 is out.\n",
+          "social/linkedin.md": "Pebble 2.1.0 is out.\n",
+          "email.md": "# Pebble 2.1.0\n",
+          [X]: PNG,
+          [HEADER]: PNG,
+          "images/screenshot-1.png": PNG,
+        },
+      });
+      await writeFile(join(cwd, "outside.png"), "not the bundle's");
+      await symlink(join(cwd, "outside.png"), join(dir, LINKED));
+      return dir;
+    }
+    const images = (files: readonly string[]) =>
+      files.filter((file) => file.startsWith("releases/2.1.0/") && !file.endsWith("index.html"));
+
+    it("site: copies each release's social, blog and newsletter images to a stable path", async () => {
+      await withImages();
+      await config({
+        outputs: { images: { public: "site" }, site: { url: "https://pebble.example.com" } },
+      });
+      const result = await buildSite(options());
+      expect(images(result.files)).toEqual([
+        "releases/2.1.0/images/email header.png",
+        "releases/2.1.0/images/social-x.png",
+      ]);
+      const copied = await readFile(join(cwd, "site", "releases", "2.1.0", X));
+      expect(new Uint8Array(copied)).toEqual(PNG);
+      // The path is the one the targets link: outputs.site.url plus it.
+      expect(siteImageUrls("https://pebble.example.com", "2.1.0", [X])).toEqual({
+        [X]: `https://pebble.example.com/releases/2.1.0/${X}`,
+      });
+      // The blog post's picture of another release is copied under its own path too.
+      expect(result.files).toContain("releases/2.0.0/images/card-blog.png");
+      expect(result.files).toContain("releases/2.0.0/image.png");
+      // A linked file is refused and said; a screenshot no piece names is not copied.
+      expect(warnings.filter((line) => line.includes(LINKED))).toHaveLength(1);
+      expect(warnings.join("\n")).toContain("is not copied to the site");
+      expect(result.files).not.toContain("releases/2.1.0/images/screenshot-1.png");
+      expect(await allSiteText()).not.toContain("not the bundle's");
+    });
+
+    it("site: counts the images a bundle no longer holds, once per release", async () => {
+      const dir = await withImages();
+      await rm(join(dir, LINKED));
+      await rm(join(dir, X));
+      await config({ outputs: { images: { public: "site" } } });
+      const result = await buildSite(options());
+      expect(images(result.files)).toEqual(["releases/2.1.0/images/email header.png"]);
+      expect(warnings.filter((line) => line.includes("are not in its bundle"))).toEqual([
+        "2 image(s) of 2.1.0 are not in its bundle, so the site has no copy of them and a draft that links them shows none. Render the images (`justshipped render`) before building the site.",
+      ]);
+    });
+
+    it.each(["none", "release"])("%s: copies no image, so the site is as before", async (mode) => {
+      await withImages();
+      const before = await buildSite(options());
+      await config({ outputs: { images: { public: mode } } });
+      const result = await buildSite(options());
+      expect(result.files).toEqual(before.files);
+      expect(images(result.files)).toEqual([]);
+      expect(result.files).toContain("releases/2.0.0/image.png");
+      expect(result.files).not.toContain("releases/2.0.0/images/card-blog.png");
+    });
   });
 });

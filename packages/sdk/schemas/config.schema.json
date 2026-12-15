@@ -849,6 +849,16 @@
               "required": [
                 "plugin"
               ]
+            },
+            "public": {
+              "default": "none",
+              "description": "Where the release's images get a public address for targets that take an image only by address: none (default), release (assets of the forge Release), or site (copied into the changelog site, under outputs.site.url). An explicit image_base_url on a target wins.",
+              "type": "string",
+              "enum": [
+                "none",
+                "release",
+                "site"
+              ]
             }
           }
         },

@@ -16,6 +16,12 @@ import { compareItems } from "../generate/group";
 import { GITHUB_RELEASE_TARGET } from "../generate/ship";
 import { LAUNCH_PARTS, type LaunchChannel, launchFiles, launchPartLabel } from "../outputs/launch";
 import { SOCIAL_LIMITS, STORE_LIMITS } from "../outputs/limits";
+import {
+  IMAGES_PUBLIC_SETTING,
+  type ImageAddressGap,
+  imageAddressGaps,
+  publicImagePaths,
+} from "../outputs/public-images";
 import { graphemeLength } from "../outputs/text";
 import { channelName, reviewPieces, reviewStatus } from "../review/reviews";
 import { normalizeSentence } from "../write/claims";
@@ -36,6 +42,7 @@ export const FINDING_IDS = [
   "pieces-not-approved",
   "edited-file-missing-items",
   "approvals-not-shared",
+  "images-no-public-address",
 ] as const;
 
 export type FindingId = (typeof FINDING_IDS)[number];
@@ -90,6 +97,11 @@ export interface ReadinessInput {
    * said about approvals reaching CI. Each path is shown as it is: give only safe names.
    */
   shipWorkflows?: readonly string[];
+  /**
+   * The configured targets that take images by public address only while nothing gives the
+   * images one (`imageAddressGaps`). Left out, nothing is said about image addresses.
+   */
+  imageGaps?: readonly ImageAddressGap[];
 }
 
 const NOT_A_NAME =
@@ -456,6 +468,18 @@ export function readinessFindings(input: ReadinessInput): Finding[] {
         "review.share_on_branch: true in the config (approvals then travel with the bundle branch), or publish from the computer where the pieces were approved",
     });
   }
+  // A target that takes images by address only, with no address for them to have: its drafts
+  // would go out without the images this release has.
+  if (publicImagePaths(bundle).length > 0) {
+    for (const gap of input.imageGaps ?? []) {
+      findings.push({
+        id: "images-no-public-address",
+        severity: "warning",
+        message: gap.message,
+        where: `${IMAGES_PUBLIC_SETTING} in the config, or ${gap.where}`,
+      });
+    }
+  }
   return findings;
 }
 
@@ -538,6 +562,10 @@ export async function checkReadiness(options: CheckReadinessOptions): Promise<Fi
     approved,
     accepted,
     targets: targetReadiness(config, options.plugins, options.env),
+    imageGaps: imageAddressGaps(
+      config,
+      options.plugins.filter((plugin) => plugin.kind === "target"),
+    ),
     strict: options.strict,
     ...(options.shipWorkflows === undefined ? {} : { shipWorkflows: options.shipWorkflows }),
   });

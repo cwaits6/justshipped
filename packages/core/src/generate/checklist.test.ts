@@ -15,6 +15,7 @@ import {
   launchChecklist,
   parseLaunchChecklist,
   readLaunchChecklist,
+  SITE_IMAGES_NOTE,
   safeLink,
   setChecklistItem,
   writeLaunchChecklist,
@@ -86,6 +87,55 @@ const input: LaunchChecklistInput = {
 };
 
 const ids = (checklist: { items: { id: string }[] }) => checklist.items.map((item) => item.id);
+
+describe("launchChecklist and images linked from the site", () => {
+  const buffer: LaunchChecklistInput = {
+    ...input,
+    published: {
+      buffer: {
+        publishedAt: AT,
+        links: [{ label: "Buffer draft (x)", url: "https://publish.buffer.com" }],
+        ids: { x: "post-1" },
+      },
+      typefully: input.published.typefully as NonNullable<typeof input.published.typefully>,
+    },
+    targets: [{ plugin: "buffer" }, { plugin: "typefully" }],
+    sections: ["drafts"],
+  };
+  const notes = (checklist: { items: { note?: string }[] }) => [
+    ...new Set(checklist.items.map((item) => item.note)),
+  ];
+
+  it("site: a draft whose images are linked from the site says they load once it is deployed", () => {
+    expect(notes(launchChecklist({ ...buffer, imagesPublic: "site" }))).toEqual([
+      `buffer. ${SITE_IMAGES_NOTE}`,
+      // Typefully uploads its images, so nothing is said of its drafts.
+      "typefully",
+    ]);
+    expect(SITE_IMAGES_NOTE).toContain("load only once the site is built and deployed");
+  });
+
+  it.each(["none", "release", undefined] as const)("%s: the draft's line is as before", (mode) => {
+    expect(notes(launchChecklist({ ...buffer, imagesPublic: mode }))).toEqual([
+      "buffer",
+      "typefully",
+    ]);
+  });
+
+  it("site: a target with its own image_base_url is not said to wait for the site", () => {
+    const own = {
+      ...buffer,
+      imagesPublic: "site" as const,
+      targets: [{ plugin: "buffer", image_base_url: "https://cdn.pebble.example.com/1.2.0" }],
+    };
+    expect(notes(launchChecklist(own))).toEqual(["buffer", "typefully"]);
+  });
+
+  it("the note reaches the Markdown checklist", () => {
+    const text = checklistMarkdown(launchChecklist({ ...buffer, imagesPublic: "site" }));
+    expect(text).toContain("load only once the site is built and deployed");
+  });
+});
 
 describe("launchChecklist", () => {
   it("lists each draft with its link, each piece to paste, the store step and the warnings", () => {

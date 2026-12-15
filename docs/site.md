@@ -16,6 +16,7 @@ With no release to show, `justshipped site` writes nothing and exits 1: see [Whe
 | --- | --- |
 | `index.html` | Every release, newest first, with its items. |
 | `releases/<version>/index.html` | One page per release: its `changelog.md` as a person left it, edits included, and the blog post's picture when there is one (`image.png`). |
+| `releases/<version>/<image path>` | Only with [`outputs.images.public: site`](#release-images-at-a-public-address): each release's social, blog and newsletter images, under their bundle path (`releases/2.1.0/images/social-x.png`). |
 | `feed.xml` | An Atom feed of the newest 20 releases. |
 | `whats-new.json` | The newest 20 releases for the widget or your own code. Schema: `whats-new.schema.json`. |
 | `changelog.md` | Every release's notes in Markdown, newest first, for support bots and coding agents. See [The Markdown changelog](#the-markdown-changelog-and-llmstxt). |
@@ -45,6 +46,19 @@ Pages are in the language of each folder (`<html lang>`), and a release links to
 | | `--out` | The folder to write, default `site/`. |
 
 Roundups are not part of the site.
+
+## Release images at a public address
+
+Some targets (Buffer, the email targets, dev.to, Hashnode, the webhook with `images: url`) take an image only as a public address. With [`outputs.images.public: site`](config.md#outputs), the site is where those images live:
+
+- `justshipped site` copies each release's social images, blog share image and newsletter header, in every language, to `releases/<version>/<the image's bundle path>`. The path is stable: the same release and image always land at the same address, so a re-run of a target links the same file.
+- The targets link `outputs.site.url` plus that path (`https://pebble.example.com/changelog/releases/2.1.0/images/social-x.png`). `outputs.site.url` must be an `https` address; `doctor` says so when it is not.
+- **The address may not answer yet.** Drafts are made at `ship`; the site is built and deployed after. Until the site is deployed with this release, an image in a draft does not load. The run says so, the launch checklist says it on each such draft, and nothing fetches the address to check. Build and deploy the site, then look at the drafts before posting.
+- Only the pictures a piece of the bundle names are copied, from the bundle's own file list: never a file under `internal/`, never through a symlink, and not a screenshot or backdrop no piece names. An image that is no longer in the bundle is counted in a warning and left out.
+- The images must be in the bundle the site is built from. A bundle restored from the keep branch has no rendered images; build from the bundle folder, or with `--from-releases`, whose zips hold them.
+- With `none` (the default) or `release`, no image is copied and the site is as it was. The blog post's picture on a release's page (`image.png`) is not affected by this setting.
+
+An explicit `image_base_url` on a target wins over the setting. The other choice, `release`, and the full rules are in [Public image addresses](targets.md#public-image-addresses).
 
 ## Where the bundles come from
 

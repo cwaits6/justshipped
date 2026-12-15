@@ -2,8 +2,9 @@
 import {
   EmailAddress,
   HeaderText,
+  headerImage,
   headerImageHtml,
-  headerImageUrl,
+  headerImageNote,
   ImageBaseUrl,
   type Newsletter,
   readNewsletter,
@@ -13,6 +14,7 @@ import {
   defineTargetPlugin,
   EnvVarName,
   PartlyPublishedError,
+  type PublicImages,
   type RequesterDraft,
 } from "@justshipped/sdk";
 import { z } from "zod";
@@ -40,7 +42,10 @@ const MailchimpSettings = z.object({
   reply_to: EmailAddress.optional(),
   /** The subject. Unset: the snippet's title, else the app and version. */
   subject: HeaderText.optional(),
-  /** Where the app serves the bundle's files, so the header image can be shown. Unset: no image. */
+  /**
+   * Where the app serves the bundle's files, so the header image can be shown. It wins over
+   * `outputs.images.public`; with neither, no image.
+   */
   image_base_url: ImageBaseUrl.optional(),
   /**
    * Also save a draft campaign to each person who asked for a change (`outputs.requesters`)
@@ -104,11 +109,11 @@ export function requesterCampaignBody(draft: RequesterDraft, settings: Settings,
 }
 
 /** The campaign's content: the snippet as HTML, and as plain text. */
-export function contentBody(email: Newsletter, settings: Settings) {
+export function contentBody(email: Newsletter, settings: Settings, images?: PublicImages) {
   let html = email.html;
-  if (settings.image_base_url !== undefined && email.image !== undefined) {
-    const alt = settings.subject ?? email.subject;
-    html = headerImageHtml(headerImageUrl(settings.image_base_url, email.image), alt) + html;
+  const image = headerImage(email, settings.image_base_url, images);
+  if (image !== undefined && "url" in image) {
+    html = headerImageHtml(image.url, settings.subject ?? email.subject) + html;
   }
   return { html: neutralizeHtml(html), plain_text: neutralizeText(email.text) };
 }
@@ -160,9 +165,11 @@ export function createMailchimpTarget() {
           ? `create a draft campaign "${subject}" for audience ${settings.list_id}`
           : `update draft campaign ${existing} ("${subject}"), unless it is no longer a draft`,
       ];
-      if (email.image !== undefined && settings.image_base_url === undefined) {
-        actions.push("no image_base_url: the campaign gets no header image");
-      }
+      const note = headerImageNote(
+        headerImage(email, settings.image_base_url, handle.images),
+        "campaign",
+      );
+      if (note !== undefined) actions.push(note);
       if (!ctx.env(settings.api_key_env)) {
         actions.push(`set the ${settings.api_key_env} environment variable before publishing`);
       }
@@ -202,8 +209,11 @@ export function createMailchimpTarget() {
           update = existing;
         }
       }
-      if (email.image !== undefined && settings.image_base_url === undefined) {
-        ctx.logger.warn("mailchimp: no image_base_url is set, so the campaign has no header image");
+      const image = headerImage(email, settings.image_base_url, handle.images);
+      const note = headerImageNote(image, "campaign");
+      // Said at once for an image left out; an address that may not answer yet is said by the run.
+      if (note !== undefined && image !== undefined && "missing" in image) {
+        ctx.logger.warn(`mailchimp: ${note}`);
       }
 
       const saved = parse(
@@ -220,7 +230,12 @@ export function createMailchimpTarget() {
       }
       const made = { links: [editor(saved.web_id)], ids: { campaign: saved.id } };
       try {
-        await call(api, "PUT", `/campaigns/${saved.id}/content`, contentBody(email, settings));
+        await call(
+          api,
+          "PUT",
+          `/campaigns/${saved.id}/content`,
+          contentBody(email, settings, handle.images),
+        );
       } catch (error) {
         if (update !== undefined) throw error;
         // The new draft is kept and recorded, so the next run fills it in rather than making

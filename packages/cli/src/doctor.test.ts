@@ -288,6 +288,57 @@ describe("doctor", () => {
     expect(code).toBe(ExitCode.Ok);
   });
 
+  describe("a target that takes images by public address only", () => {
+    const BUFFER = "targets:\n  - plugin: buffer\n    channels:\n      x: c1\n";
+    const vars = { BUFFER_API_KEY: SENTINEL, GITHUB_TOKEN: SENTINEL };
+
+    it("warns, naming the setting, when nothing gives the images an address", async () => {
+      const { code, of } = await doctor({ config: BUFFER, vars });
+      expect(of("images")).toEqual([
+        {
+          id: "images",
+          status: "warn",
+          message:
+            "buffer takes images by public address only, and nothing gives this release's images one (outputs.images.public is none), so its drafts carry no image: set outputs.images.public to release or site, or image_base_url on the target.",
+        },
+      ]);
+      // A warning: the drafts are still made.
+      expect(code).toBe(ExitCode.Ok);
+    });
+
+    it.each([
+      [
+        "the target has its own image_base_url",
+        `${BUFFER}    image_base_url: https://cdn.pebble.example.com/1.4.0\n`,
+      ],
+      [
+        "the images go to the site",
+        `outputs:\n  images:\n    public: site\n  site:\n    url: https://pebble.example.com\n${BUFFER}`,
+      ],
+      [
+        "the images go to the Release",
+        `outputs:\n  images:\n    public: release\n${BUFFER}  - plugin: github-release\n    repo: example/pebble\n`,
+      ],
+      ["no images are made", `outputs:\n  images:\n    enabled: false\n${BUFFER}`],
+    ])("is silent when %s", async (_name, config) => {
+      const { of } = await doctor({ config, vars });
+      expect(of("images")).toEqual([]);
+    });
+
+    it("warns when the setting is on with nothing behind it", async () => {
+      const site = await doctor({
+        config: `outputs:\n  images:\n    public: site\n${BUFFER}`,
+        vars,
+      });
+      expect(site.of("images")[0]?.message).toContain("outputs.site.url is not set");
+      const release = await doctor({
+        config: `outputs:\n  images:\n    public: release\n${BUFFER}`,
+        vars,
+      });
+      expect(release.of("images")[0]?.message).toContain("no forge Release target");
+    });
+  });
+
   it("exits 3 when a variable a source or target names is not set", async () => {
     const config =
       "sources:\n  - plugin: git\n  - plugin: github\n    repo: example/pebble\ntargets:\n  - plugin: webhook\n    url: https://hooks.pebble.example.com/release\n    secret_env: PEBBLE_WEBHOOK_SECRET\n";

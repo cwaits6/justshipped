@@ -455,3 +455,65 @@ describe("drafts to the people who asked", () => {
     expect(run.lines.join("\n")).toMatch(/no longer a draft/);
   });
 });
+
+describe("the header image's public address", () => {
+  const HEADER = "images/feature-card-newsletter.png";
+  const fromRelease = {
+    from: "release" as const,
+    urls: {
+      [HEADER]:
+        "https://github.com/example/pebble/releases/download/v1.2.0/images-feature-card-newsletter.png",
+    },
+  };
+  const fromSite = {
+    from: "site" as const,
+    pending: true,
+    urls: {
+      [HEADER]: "https://pebble.example.com/releases/1.2.0/images/feature-card-newsletter.png",
+    },
+  };
+  const send = async (handle: object, extra: Record<string, unknown> = {}) => {
+    await bundle(EMAIL, [HEADER]);
+    const { requests, fetch } = recorder({
+      [CREATE]: fixture("campaign-created"),
+      [CONTENT]: fixture("content-set"),
+    });
+    const { ctx, lines } = context(fetch);
+    await target.publish(ctx, { dir, ...handle }, settings(extra));
+    return { html: String(requests[1]?.body?.html), lines, requests };
+  };
+
+  it("none: no image, and the warning names both settings", async () => {
+    const { html, lines } = await send({});
+    expect(html).not.toContain("<img");
+    const warning = lines.find((line) => line.includes("gets no header image")) ?? "";
+    expect(warning).toContain("outputs.images.public");
+    expect(warning).toContain("image_base_url");
+  });
+
+  it("release and site: the address the host handed over heads the draft", async () => {
+    for (const images of [fromRelease, fromSite]) {
+      const { html, lines, requests } = await send({ images });
+      expect(html.startsWith(`<p><img src="${images.urls[HEADER]}"`)).toBe(true);
+      expect(lines.some((line) => line.includes("no header image"))).toBe(false);
+      expect(calls(requests)).toEqual([CREATE, CONTENT]);
+    }
+  });
+
+  it("an explicit image_base_url wins", async () => {
+    const { html } = await send(
+      { images: fromSite },
+      { image_base_url: "https://cdn.pebble.example.com/1.2.0" },
+    );
+    expect(html.startsWith(`<p><img src="https://cdn.pebble.example.com/1.2.0/${HEADER}"`)).toBe(
+      true,
+    );
+  });
+
+  it("no address: no image, and the reason is said", async () => {
+    const why = "The Release is still a draft, and a draft's assets have no public address.";
+    const { html, lines } = await send({ images: { from: "release", urls: {}, missing: why } });
+    expect(html).not.toContain("<img");
+    expect(lines).toContain(`mailchimp: the campaign gets no header image. ${why}`);
+  });
+});

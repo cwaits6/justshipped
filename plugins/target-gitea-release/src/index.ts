@@ -1,8 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 import { readFile } from "node:fs/promises";
 import { bundleFolderName, insideBundle, readBundle, zipBundle } from "@justshipped/core";
+import { imageAssets, publicImagePaths, readReleaseImages } from "@justshipped/core/public-images";
 import { mergeReleaseBody, renderReleaseBody } from "@justshipped/core/release-body";
-import { type Ctx, defineTargetPlugin, type ReleaseBundle } from "@justshipped/sdk";
+import {
+  type Ctx,
+  defineTargetPlugin,
+  type ReleaseBundle,
+  type UploadedImages,
+} from "@justshipped/sdk";
 import { z } from "zod";
 import {
   createDraftRelease,
@@ -11,6 +17,7 @@ import {
   findReleaseById,
   findReleaseByTag,
   type GiteaClient,
+  isPublicRepository,
   listAssets,
   missingRelease,
   type Release,
@@ -56,6 +63,12 @@ const GiteaReleaseSettings = z.object({
     .describe(
       "Create a draft release when the tag has none. A draft only: never a published release, never a tag.",
     ),
+  image_assets: z
+    .boolean()
+    .default(false)
+    .describe(
+      "Upload the release's social, blog and newsletter images as assets of the Release, so targets that take an image only by address can link them. Turned on by outputs.images.public: release.",
+    ),
   /** `release`: the id of the release an earlier run wrote to, looked up when the tag has none. */
   existing: z.record(z.string(), z.string()).default({}),
 });
@@ -87,14 +100,25 @@ export const giteaReleaseTarget = defineTargetPlugin({
       if (!settings.create_draft_release) throw missingRelease(client, tag);
       const actions = ["create a draft Release (new)", `write the Release body (${settings.mode})`];
       if (settings.attach_zip) actions.push(`upload ${assetName(bundle)} (new)`);
+      if (settings.image_assets) actions.push(...imageActions(bundle, [], true));
       return { summary: `Create a draft release ${settings.repo} ${tag}`, actions };
     }
     const actions = [`update the Release body (${settings.mode})`];
+    const assets =
+      settings.attach_zip || settings.image_assets ? await listAssets(ctx, client, release) : [];
     if (settings.attach_zip) {
       const name = assetName(bundle);
-      const assets = await listAssets(ctx, client, release);
       const exists = assets.some((asset) => asset.name === name);
       actions.push(exists ? `replace ${name}` : `upload ${name} (new)`);
+    }
+    if (settings.image_assets) {
+      actions.push(
+        ...imageActions(
+          bundle,
+          assets.map((asset) => asset.name),
+          release.draft === true,
+        ),
+      );
     }
     const what = release.draft === true ? "draft release" : "release";
     return { summary: `Update the ${what} ${settings.repo} ${tag}`, actions };
@@ -115,6 +139,9 @@ export const giteaReleaseTarget = defineTargetPlugin({
     );
     // Built before any write, so a bundle that can't be zipped changes nothing.
     const zip = settings.attach_zip ? await zipBundle(handle.dir) : undefined;
+    const pictures = settings.image_assets
+      ? await readReleaseImages(handle.dir, bundle, (message) => ctx.logger.warn(message))
+      : undefined;
 
     const tag = settings.tag ?? `v${bundle.version}`;
     let release = await findRelease(ctx, client, tag, settings);
@@ -129,18 +156,51 @@ export const giteaReleaseTarget = defineTargetPlugin({
       mergeReleaseBody(release.body, ours, settings.mode),
     );
     const ids: Record<string, string> = { release: String(release.id) };
+    const assets =
+      zip !== undefined || pictures !== undefined ? await listAssets(ctx, client, release) : [];
     if (zip !== undefined) {
       const name = assetName(bundle);
-      const previous = (await listAssets(ctx, client, release)).filter(
-        (asset) => asset.name === name,
-      );
+      const previous = assets.filter((asset) => asset.name === name);
       // Uploaded first: the server accepts a second attachment of a name, and a refused upload
       // then leaves the download that was there.
       ids.asset = String((await uploadAsset(ctx, client, release.id, name, zip)).id);
       for (const asset of previous) await deleteAsset(ctx, client, release.id, asset.id);
     }
+    let images: UploadedImages | undefined;
+    if (pictures !== undefined) {
+      const urls: Record<string, string> = {};
+      for (const picture of pictures) {
+        const previous = assets.filter((asset) => asset.name === picture.name);
+        const saved = await uploadAsset(
+          ctx,
+          client,
+          release.id,
+          picture.name,
+          picture.bytes,
+          picture.type,
+        );
+        for (const asset of previous) await deleteAsset(ctx, client, release.id, asset.id);
+        if (typeof saved.browser_download_url === "string") {
+          urls[picture.path] = saved.browser_download_url;
+        }
+      }
+      // A draft's attachments answer only to a login, so no address is handed on.
+      if (updated.draft === true) images = { urls: {}, unavailable: "draft" };
+      else if (pictures.length === 0) images = { urls: {} };
+      else {
+        const open = await isPublicRepository(ctx, client);
+        images =
+          open === true
+            ? { urls }
+            : { urls: {}, unavailable: open === false ? "private" : "unknown" };
+      }
+    }
     const label = updated.draft === true ? "Draft Release" : "Release";
-    return { links: [{ label, url: updated.html_url }], ids };
+    return {
+      links: [{ label, url: updated.html_url }],
+      ids,
+      ...(images === undefined ? {} : { images }),
+    };
   },
 });
 
@@ -196,6 +256,26 @@ function clientFor(ctx: Ctx, settings: Settings): GiteaClient {
 function assetName(bundle: ReleaseBundle): string {
   const part = (text: string) => bundleFolderName(text).replace(/[^A-Za-z0-9._-]/g, "-");
   return `${part(bundle.app)}-${part(bundle.version)}-bundle.zip`;
+}
+
+/** What a plan says about the image assets: how many are new, how many replace one of the name. */
+function imageActions(
+  bundle: ReleaseBundle,
+  existing: readonly string[],
+  draft: boolean,
+): string[] {
+  const { assets } = imageAssets(publicImagePaths(bundle));
+  if (assets.length === 0) return ["no images to upload as assets"];
+  const replaced = assets.filter((asset) => existing.includes(asset.name)).length;
+  const actions = [
+    `upload ${assets.length} image asset(s) (${assets.length - replaced} new, ${replaced} replaced)`,
+  ];
+  if (draft) {
+    actions.push(
+      "the Release is a draft, so its image assets have no public address until it is published",
+    );
+  }
+  return actions;
 }
 
 /** The path comes from `release.json`; a symlink on it could put an outside file in a public body. */

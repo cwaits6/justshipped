@@ -16,6 +16,7 @@ Target plugin `gitea-release`: writes the Release body on a Gitea or Forgejo ins
 | `token_env` | `GITEA_TOKEN` | Name of the env var holding a token that can write releases |
 | `tag` | `v<version>` | The release's tag |
 | `attach_zip` | `true` | Attach `<app>-<version>-bundle.zip` |
+| `image_assets` | `false` | Upload the release's social, blog and newsletter images as assets, so targets that take an image only by address can link them. Turned on by `outputs.images.public: release` |
 | `mode` | `merge` | `merge` or `replace` |
 | `credits` | `true` | Add the "Thanks to" line |
 | `internal_authors` | `[]` | Names never credited |

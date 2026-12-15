@@ -76,7 +76,7 @@ After the drafts are created there is still work only a person can do. `publish`
 
 | Section | What it lists |
 | --- | --- |
-| `drafts` | Each draft a target made, with its link: scheduler drafts, a blog or newsletter draft, a draft pull request, a draft Release. Where a scheduler gives a review link for a draft (Typefully's `share_url`, when the draft is shared), it is listed beside the draft |
+| `drafts` | Each draft a target made, with its link (and, with [`outputs.images.public: site`](#public-image-addresses), a note on a draft whose images load only once the site is deployed): scheduler drafts, a blog or newsletter draft, a draft pull request, a draft Release. Where a scheduler gives a review link for a draft (Typefully's `share_url`, when the draft is shared), it is listed beside the draft |
 | `copy` | Each piece no target sends: the Slack and Discord messages, the Product Hunt, Hacker News and Reddit copy, and the clips to upload. For text, the terminal prints a copy command (`pbcopy < 'releases/1.2.0/chat/slack.md'`) for you to run |
 | `store` | Submit the version for review in App Store Connect or the Play Console: after the `app-store` or `play` target set the text as a draft, or with the file to paste when no store target is configured |
 | `held_back` | The pieces left out because they are not approved yet |
@@ -146,6 +146,55 @@ The other targets are idempotent by their nature: a Release body is replaced bet
 
 A setting ending in `_env` is the **name** of an environment variable. The value is read at run time and is never written to the bundle, the log or `published.json`.
 
+## Public image addresses
+
+Some services take an image only as a public address and never as an upload. The bundle is hosted nowhere by default, so without help their drafts carry no image and a person uploads each PNG by hand. [`outputs.images.public`](config.md#outputs) says where the release's images get an address of their own:
+
+| Value | Where the images go | The address a target links |
+| --- | --- | --- |
+| `none` (default) | Nowhere. As before, only a target's own `image_base_url` (or `main_image`, `cover_image`) gives it an address | |
+| `release` | The forge Release target (`github-release`, `gitlab-release`, `gitea-release`) uploads them as assets of the Release it writes | The asset's own download address, as the forge answers it |
+| `site` | [`justshipped site`](site.md) copies them into the changelog site | [`outputs.site.url`](site.md#settings) plus `releases/<version>/<the image's bundle path>` |
+
+Nothing here uses a service run by the project: the images go to your own Release or your own site.
+
+The targets that take an image only by address, and the setting on each that wins over `outputs.images.public`:
+
+| Target | Image | Its own setting |
+| --- | --- | --- |
+| [`buffer`](#schedulers) | each social post's images | `image_base_url` |
+| [`resend`](#resend), [`mailchimp`](#mailchimp) | the newsletter's header image | `image_base_url` |
+| [`webhook`](#webhook) with `images: url` | every image's `url` in the payload | `image_base_url` |
+| [`devto`](#devto) | the cover image: the blog post's share image | `main_image` |
+| [`hashnode`](#hashnode) | the cover image: the blog post's share image | `cover_image` |
+
+The schedulers that upload (`mixpost`, `postiz`, `publer`, `typefully`), `ghost` and `wordpress` are not affected, and `loops` still takes only images it hosts.
+
+- **An explicit address always wins.** A target with its own `image_base_url` (or `main_image`, `cover_image`) uses it, whatever the setting says.
+- **Which images.** The social posts' images, the blog post's share image and the newsletter's header, in every language: the pictures a piece of the bundle names. A screenshot or a backdrop no piece names is not given an address, and never a file under `internal/`. Paths and asset names come from the bundle's own file list, never from collected or written text. An asset is named after its bundle path, kept to letters, digits, `.`, `_` and `-` (`images/social-x.png` becomes `images-social-x.png`).
+- **`release`: order matters, and is said.** `ship` writes the Release first, so the targets after it have the addresses. `publish` runs targets in the config's order: list the Release target before the targets that need the addresses. A target that runs before it is told so in a warning that names the fix (and `--plan` shows it before anything is sent); its draft is made without the image, never with a link that will not load. The addresses are kept in `published.json` under the Release target's entry (`images`), so a later `publish --target buffer` finds them.
+- **`release`: a draft Release has no public address.** Its assets answer only to a login, and on GitHub their address changes when the draft is published. The images are still uploaded, the run says the Release is a draft, and later targets make their drafts without images. Publish the Release, then run `justshipped publish` again: the assets are replaced, not doubled, and the drafts are updated with their images.
+- **`release`: the repository must be public.** The Release target reads the repository once (GitHub and Gitea: `private`; GitLab: `visibility` and the package registry's access level). A repository that is not public, or that could not be read, hands on no address, and the run says which. Use `site` or `image_base_url` then.
+- **`site`: the address may not answer yet.** The site is built and deployed after the drafts are made, so an image in a draft loads only once `justshipped site` has run with this release and the result is deployed. The run says so once, and the [launch checklist](#the-launch-checklist) says it on each such draft's line. The address is never fetched to check. A release kept on the [keep branch](release-flow.md#keeping-bundles) has no rendered images there, so build the site where the bundle's images are (or with `--from-releases`, whose zips hold them).
+- **Addresses are checked before they are handed on.** Only an `https` address with no login, query or fragment is used or recorded: a signed link, which carries a token, is dropped with a warning.
+- A roundup's images get no address from this setting: set `image_base_url` on the target.
+- An [`exec`](#exec-a-target-in-any-language) target or a plugin from npm is not handed the addresses yet.
+- [`doctor`](getting-started.md) warns (`images`) and [`check`](release-flow.md#is-it-ready) reports `images-no-public-address` when a configured target takes images by address only and nothing gives them one.
+
+```yaml
+outputs:
+  images:
+    public: release   # none (default), release or site
+targets:
+  - plugin: github-release
+    repo: example/pebble
+  - plugin: buffer      # after the Release target
+    channels:
+      x: 6650f1a2pebblex
+```
+
+Built against each forge's published API documentation and recorded responses, like the targets themselves; no scheduler has been checked fetching these addresses from a live forge. On GitLab an image is a file of the project's generic package registry, linked from the release as an `image` link. GitLab's documentation says anyone can pull a package of a public project; it does not say which media type the file is served with, and whether a given service accepts the registry's download address as an image has not been tried. A re-run writes the file to the same address; where the group allows duplicate generic packages (GitLab's default), GitLab keeps the earlier upload in the package beside the new one, as it does for the bundle zip, and the release still has one link per image.
+
 ## Forge releases
 
 These write the Release body between `<!-- justshipped:start -->` and `<!-- justshipped:end -->` and attach the bundle zip. They update a release that already exists. None publishes a release or creates a tag, and none creates a release unless you turn on `create_draft_release`, which makes a draft and nothing more.
@@ -176,6 +225,7 @@ Gitea and Forgejo name `tea release create --tag v1.2.0 --draft`, and GitLab `gl
 | `attach_zip` | `true` | Attach the bundle zip as a release asset |
 | `mode` | `merge` | `merge` keeps a release tool's notes; `replace` writes only ours |
 | `create_draft_release` | `false` | When the tag has no release, create a **draft** one (see above). Never a published release, never a tag |
+| `image_assets` | `false`; `true` with [`outputs.images.public: release`](#public-image-addresses) | Upload the release's social, blog and newsletter images as assets, each under its own type, and hand their addresses to the targets after this one. A re-run deletes an asset of the same name before uploading it again |
 
 ```yaml
 targets:
@@ -192,6 +242,7 @@ targets:
 | `host` | `https://gitlab.com` | Where GitLab is served |
 | `token_env` | `GITLAB_TOKEN` | Env var holding a token that can write releases and packages |
 | `tag`, `attach_zip`, `mode` | as above | The zip is stored as a generic package and linked from the release |
+| `image_assets` | `false`; `true` with [`outputs.images.public: release`](#public-image-addresses) | Store each image as a file of the same generic package and link it from the release as an `image` link. A re-run writes the same file and updates the link in place. GitLab has no draft releases, so only the project's visibility decides whether the addresses are handed on |
 
 ```yaml
 targets:
@@ -209,6 +260,7 @@ For Gitea and Forgejo.
 | `host` | (required) | The instance, such as `https://codeberg.org` |
 | `token_env` | `GITEA_TOKEN` | Env var holding a token that can write releases |
 | `tag`, `attach_zip`, `mode`, `create_draft_release` | as above | |
+| `image_assets` | `false`; `true` with [`outputs.images.public: release`](#public-image-addresses) | Upload the images as attachments of the release. A re-run uploads the new attachment, then deletes the earlier one of the same name |
 
 ```yaml
 targets:
@@ -259,7 +311,7 @@ When [`outputs.docs.target`](outputs.md#docs-updates) names a `pull-request` tar
 
 ## `webhook`
 
-One signed `POST` per run. Settings, headers and body are in [`webhook.md`](webhook.md).
+One signed `POST` per run. Settings, headers and body are in [`webhook.md`](webhook.md). With `images: url`, each image's address is `image_base_url` plus its path, else the one [`outputs.images.public`](#public-image-addresses) gives it.
 
 **The receiver must drop repeats.** Every run of `publish` or `ship` posts again, with the same body and the same `Idempotency-Key` header (`justshipped-<app>-<version>`) for one app and version; the tool keeps no record that would stop a second delivery. A receiver that acts on a delivery (posts to a channel, starts a build) must remember the keys it has handled and ignore, or replace, a delivery whose key it has seen.
 
@@ -427,7 +479,7 @@ The post's leading `#` heading becomes the article's title (else the bundle's ti
 
 On a re-run it updates the draft it made (its id is in `published.json`, or set `existing: { article: <id> }`). It finds that article in the account's own list of articles (`GET /api/articles/me/all`, since the single-article endpoint answers only for published ones). When the article is published, or set to publish later, it is left as it is with a warning, and nothing is written. When it is gone, a new draft is made.
 
-dev.to has no image upload in its API, so the article gets a cover image only when `main_image` names one.
+dev.to has no image upload in its API, so the article gets a cover image only by address: `main_image` when set, else the blog post's share image when [`outputs.images.public`](#public-image-addresses) gives it an address, else none.
 
 | Setting | Default | What |
 | --- | --- | --- |
@@ -456,7 +508,7 @@ The post's leading `#` heading becomes the draft's title (else the bundle's titl
 
 On a re-run it updates the draft it made (its id is in `published.json`, or set `existing: { draft: <id> }`), after reading it. When that draft is scheduled or submitted for review, it is left as it is with a warning, and nothing is written. When it is no longer a draft, the target asks for a post with the same id: when there is one, someone published it, so it is left as it is with a warning; when there is none, the draft is gone and a new one is made. Hashnode's documentation does not say whether a published draft's post keeps the draft's id; if it does not, a published draft is taken as gone and a second draft is made, and the published post is still never touched.
 
-There is no image upload: the draft gets a cover image only when `cover_image` names one.
+There is no image upload: the draft gets a cover image only by address: `cover_image` when set, else the blog post's share image when [`outputs.images.public`](#public-image-addresses) gives it an address, else none.
 
 | Setting | Default | What |
 | --- | --- | --- |
@@ -485,7 +537,7 @@ The same rules hold for all three:
 
 - The subject is the `subject` setting, else the snippet's leading `#` heading, else the bundle's title for it, else the app and version (`Pebble 1.2.0`).
 - The body is the snippet's Markdown made into HTML the same way as for [`ghost`](#ghost): raw HTML dropped, links only `http`, `https` and `mailto`, images only `https`. A plain-text part is made from the same Markdown. Text that the tool would read as a personalization tag (`{{{contact.*}}}` in Resend, `*|TAG|*` in Mailchimp, `{contact.*}` in Loops) is written so that it shows the same but fills nothing.
-- The header image is linked, never uploaded: only when `image_base_url` names the `https` address the app serves the bundle's files from (the image's bundle path is added to it). Loops takes only images it hosts, so its drafts have no header image.
+- The header image is linked, never uploaded. Its address is `image_base_url` (the `https` address the app serves the bundle's files from) plus the image's bundle path when that is set, else the address [`outputs.images.public`](#public-image-addresses) gives it (a Release asset, or the changelog site). With neither, the draft has no header image and the run says so. Loops takes only images it hosts, so its drafts have no header image.
 - On a re-run each one updates the draft it made (its id is in `published.json`, or set `existing`). When that draft has been sent, scheduled or is sending, it is left as it is with a warning, and nothing is written. When it is gone, a new draft is made.
 - When Mailchimp or Loops creates a new campaign but its content cannot be written, the run fails, but the empty draft is kept and its id is recorded in `published.json`, so the next run fills in that same draft rather than making another. The error names the campaign and its link; delete it in the tool if it is not wanted. Nothing is ever deleted by the target.
 - The key is read from the `*_env` variable and sent only to the service's own API address, with redirects refused. It is never logged, written, or put in an error; errors name the method, path and status only.
@@ -506,7 +558,7 @@ Creates a draft broadcast with `POST /broadcasts` and, on a re-run, reads it (`G
 | `from` | (required) | The sender, on a domain verified in Resend: `news@pebble.example.com` or `Pebble <news@pebble.example.com>` |
 | `subject` | from the snippet | The subject |
 | `reply_to` | | Where replies go |
-| `image_base_url` | | Where the app serves the bundle's files, for the header image |
+| `image_base_url` | | Where the app serves the bundle's files, for the header image. Wins over [`outputs.images.public`](#public-image-addresses) |
 | `requesters` | `false` | Also save a draft to each person who asked (see above), in the inbox `inbox_id` |
 | `inbox_id` | | The Resend inbox the drafts to the people who asked are saved in. Needed with `requesters` |
 | `existing` | from `published.json` | `broadcast`: the id of the draft an earlier run made |
@@ -533,7 +585,7 @@ Creates a regular campaign with `POST /3.0/campaigns` (Mailchimp saves it with t
 | `from_name` | the audience's | The sender's name |
 | `reply_to` | the audience's | Where replies go. Mailchimp needs one before the campaign can be sent |
 | `subject` | from the snippet | The subject, also used as the campaign's title |
-| `image_base_url` | | Where the app serves the bundle's files, for the header image |
+| `image_base_url` | | Where the app serves the bundle's files, for the header image. Wins over [`outputs.images.public`](#public-image-addresses) |
 | `requesters` | `false` | Also save a draft campaign to each person who asked (see above) |
 | `existing` | from `published.json` | `campaign`: the id of the draft an earlier run made |
 
@@ -593,7 +645,7 @@ Other settings:
 
 | Plugin | Setting | Default | What |
 | --- | --- | --- | --- |
-| `buffer` | `image_base_url` | | Public `https` address the bundle's files are served from. Without it, drafts carry no images |
+| `buffer` | `image_base_url` | | Public `https` address the bundle's files are served from. It wins over [`outputs.images.public`](#public-image-addresses); with neither, drafts carry no images |
 | `mixpost` | `host` | | The address the instance's API sits under, such as `https://mixpost.pebble.example.com/mixpost` |
 | `postiz` | `host` | `https://api.postiz.com` | A self-hosted instance's address |
 | `postiz` | `provider_settings` | | Extra provider settings per bundle channel |

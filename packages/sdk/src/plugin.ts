@@ -200,6 +200,40 @@ export interface BundleHandle {
    * write inside neither.
    */
   source?: string | undefined;
+  /**
+   * The public addresses of the release's images, when `outputs.images.public` gives them one.
+   * Set by the host; a target that takes an image only by address reads it through
+   * `resolvePublicImage` of `@justshipped/core/public-images`.
+   */
+  images?: PublicImages | undefined;
+}
+
+/** Where the release's images can be loaded from by a service that takes an address only. */
+export interface PublicImages {
+  /** `release`: assets of the forge Release. `site`: files of the changelog site. */
+  from: "release" | "site";
+  /** Bundle path of an image to its https address. Never holds a credential. */
+  urls: Readonly<Record<string, string>>;
+  /** The addresses may not answer yet: the site is built and deployed after the drafts are made. */
+  pending?: boolean | undefined;
+  /** Why there are no addresses, as one fixed sentence a person can act on. */
+  missing?: string | undefined;
+  /** A plan only: a Release target earlier in the run uploads the images, so a real run has them. */
+  planned?: boolean | undefined;
+}
+
+/** Why a Release's image assets cannot be linked from elsewhere. */
+export type ImagesUnavailable = "draft" | "private" | "unknown";
+
+/** What a forge Release target says about the image assets it uploaded. */
+export interface UploadedImages {
+  /** Bundle path of an image to the address of its asset. */
+  urls: Record<string, string>;
+  /**
+   * Set when the assets cannot be loaded without a login: the Release is a `draft`, the
+   * repository is `private`, or which could not be read (`unknown`). `urls` is then empty.
+   */
+  unavailable?: ImagesUnavailable | undefined;
 }
 
 export interface TargetCapabilities {
@@ -383,6 +417,12 @@ export interface PostMetrics extends PostRef {
 export interface TargetResult {
   links: { label: string; url: string }[];
   ids: Record<string, string>;
+  /**
+   * Set by a forge Release target that uploaded the release's images as assets
+   * (`outputs.images.public: release`). The host hands the addresses to the targets after it
+   * and takes them from a first-party Release target only.
+   */
+  images?: UploadedImages | undefined;
 }
 
 /**

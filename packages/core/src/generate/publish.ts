@@ -3,6 +3,8 @@ import { lstat, readFile, rename, rm, writeFile } from "node:fs/promises";
 import {
   type Config,
   type Ctx,
+  type ImagesUnavailable,
+  type PublicImages,
   partlyPublished,
   type RequesterDraft,
   type TargetPlugin,
@@ -14,6 +16,15 @@ import { looksLikeSecret } from "../bundle/secrets";
 import { ConfigError } from "../config";
 import { docsTargetRun } from "../docs/pull-request";
 import { noteToEmail } from "../outputs/newsletter";
+import {
+  IMAGES_PUBLIC_SETTING,
+  needsPublicImages,
+  publicImagePaths,
+  RELEASE_TARGET_IDS,
+  safeImageUrls,
+  siteImageUrls,
+  unavailableSentence,
+} from "../outputs/public-images";
 import type { LoadPlugin } from "../plugins/resolve";
 import { checkReadiness, type Finding } from "../readiness/readiness";
 import { gateNote, gateSkip, type ReviewGate, reviewGate, targetPieces } from "../review/gate";
@@ -140,6 +151,13 @@ export interface PublishedEntry {
   publishedAt: string;
   links: { label: string; url: string }[];
   ids: Record<string, string>;
+  /**
+   * A forge Release target only (`outputs.images.public: release`): bundle path of each image
+   * to the address of its asset, so a later run of another target finds them.
+   */
+  images?: Record<string, string>;
+  /** Why the Release's image assets cannot be linked, when they cannot. */
+  imagesUnavailable?: ImagesUnavailable;
 }
 
 /** The targets `published.json` holds, keyed by target id. */
@@ -177,6 +195,8 @@ export async function publishTargetsDetailed(
   let pieces: ReviewPiece[];
   let outputs: PieceOutputs;
   let findings: () => Promise<Finding[]> = async () => [];
+  // The images that could be given a public address; a roundup's get none.
+  let imagePaths: { version: string; paths: string[] } | undefined;
   if (roundup) {
     const manifest = await readRoundup(dir);
     outputs = manifest.outputs;
@@ -185,6 +205,7 @@ export async function publishTargetsDetailed(
   } else {
     const bundle = await readBundle(dir);
     outputs = bundle.outputs;
+    imagePaths = { version: bundle.version, paths: publicImagePaths(bundle) };
     pieces = reviewPieces(bundle.outputs, bundle.translations);
     if (config.review.require_approval) {
       gate = await reviewGate(dir, bundle.outputs, bundle.translations);
@@ -229,9 +250,14 @@ export async function publishTargetsDetailed(
       for (const warning of docs?.warnings ?? []) options.ctx.logger.warn(warning);
       if (docs?.kind === "nothing") return { nothing: docs.reason };
       if (roundup) refuseReleaseTarget(id, plugin.id);
-      return docs === undefined
-        ? undefined
-        : { defaults: docs.defaults, overrides: docs.overrides };
+      // With `outputs.images.public: release` the Release target uploads the images, unless
+      // its own entry says otherwise.
+      const assets =
+        config.outputs.images.public === "release" && isReleaseTarget(options, plugin)
+          ? { image_assets: true }
+          : undefined;
+      if (docs === undefined) return assets === undefined ? undefined : { defaults: assets };
+      return { defaults: { ...assets, ...docs.defaults }, overrides: docs.overrides };
     },
   });
   const problems = checks.flatMap((check) => check.problems);
@@ -242,6 +268,7 @@ export async function publishTargetsDetailed(
       : [{ id, plugin, settings, ...(nothing === undefined ? {} : { nothing }) }],
   );
 
+  const images = imageRun(options, runs, published, imagePaths);
   const progress: Progress = { outcomes: [], asked: new Set(), sent: new Set(), held: new Map() };
   const all = gate?.pieces ?? pieces;
   const report = async (): Promise<PublishReport> => {
@@ -271,6 +298,7 @@ export async function publishTargetsDetailed(
           heldBack: gate?.unapproved ?? [],
           findings: settings.sections.includes("warnings") ? await findings().catch(() => []) : [],
           sections: settings.sections,
+          imagesPublic: config.outputs.images.public,
         }),
       ))().catch((error: unknown) => {
       options.ctx.logger.warn(
@@ -288,12 +316,12 @@ export async function publishTargetsDetailed(
     await (roundup
       ? withRoundupAsRelease(
           dir,
-          (staged) => runTargets(options, runs, staged, gate, all, progress),
+          (staged) => runTargets(options, runs, staged, gate, all, progress, images),
           {
             leaveOut: gate?.unapproved,
           },
         )
-      : runTargets(options, runs, dir, gate, all, progress));
+      : runTargets(options, runs, dir, gate, all, progress, images));
   } catch (error) {
     if (error instanceof TargetError) reports.set(error, await report());
     throw error;
@@ -316,6 +344,7 @@ async function runTargets(
   gate: ReviewGate | undefined,
   pieces: readonly ReviewPiece[],
   progress: Progress,
+  images: ImageRun | undefined,
 ): Promise<void> {
   const leaveOut = gate?.unapproved ?? [];
   // A target with nothing to send is not run, so it needs no copy.
@@ -344,9 +373,139 @@ async function runTargets(
         gate,
         pieces,
         progress,
+        images,
       ),
     ),
   );
+}
+
+/** Whether `plugin` is one of the first-party forge Release targets, not a plugin named like one. */
+function isReleaseTarget(options: PublishTargetsOptions, plugin: TargetPlugin): boolean {
+  return RELEASE_TARGET_IDS.has(plugin.id) && options.targets.includes(plugin);
+}
+
+/** Whether this run of a target uploads the release's images as assets of its Release. */
+function uploadsImages(options: PublishTargetsOptions, run: Run): boolean {
+  return (
+    run.nothing === undefined &&
+    isReleaseTarget(options, run.plugin) &&
+    isRecord(run.settings) &&
+    run.settings.image_assets === true
+  );
+}
+
+/** The public addresses of the release's images as one run of the targets knows them. */
+interface ImageRun {
+  /** What a target is handed when no Release target of this run is involved. */
+  current: PublicImages;
+  /** `release` only: the id of a Release target that has uploaded (or, in a plan, would). */
+  uploadedBy?: string;
+}
+
+/**
+ * The image addresses the run starts with, or `undefined` when `outputs.images.public` is
+ * `none`. `site`: computed from `outputs.site.url`, and nothing is fetched. `release`: what an
+ * earlier run's Release target recorded in `published.json`, until one runs here.
+ */
+function imageRun(
+  options: PublishTargetsOptions,
+  runs: readonly Run[],
+  published: PublishedTargets,
+  bundle: { version: string; paths: string[] } | undefined,
+): ImageRun | undefined {
+  const { config, ctx } = options;
+  const mode = config.outputs.images.public;
+  if (mode === "none") return undefined;
+  if (bundle === undefined) {
+    return {
+      current: {
+        from: mode,
+        urls: {},
+        missing: `A roundup's images get no public address from ${IMAGES_PUBLIC_SETTING}: set image_base_url on the target.`,
+      },
+    };
+  }
+  if (mode === "site") {
+    const urls = siteImageUrls(config.outputs.site.url, bundle.version, bundle.paths);
+    if (urls === undefined) {
+      return {
+        current: {
+          from: "site",
+          urls: {},
+          missing: `${IMAGES_PUBLIC_SETTING} is site, but outputs.site.url is not set to an https address: set it, or image_base_url on the target.`,
+        },
+      };
+    }
+    const users = runs.filter((run) => {
+      const entry = config.targets.find((target) => (target.id ?? target.plugin) === run.id);
+      return (
+        run.nothing === undefined &&
+        entry !== undefined &&
+        needsPublicImages(entry, options.targets) !== undefined
+      );
+    });
+    if (users.length > 0 && Object.keys(urls).length > 0) {
+      // Said once, and never checked: the site is built after the drafts are made.
+      ctx.logger.warn(
+        `${IMAGES_PUBLIC_SETTING} is site: the images in the drafts of ${users.map((run) => run.id).join(", ")} are linked from ${new URL(config.outputs.site.url as string).origin} and load only once \`justshipped site\` is built and deployed with this release. The addresses were not fetched to check.`,
+      );
+    }
+    return { current: { from: "site", urls, pending: true } };
+  }
+  let urls: Record<string, string> = {};
+  let unavailable: ImagesUnavailable | undefined;
+  for (const entry of Object.values(published)) {
+    urls = { ...urls, ...(entry.images ?? {}) };
+    unavailable ??= entry.imagesUnavailable;
+  }
+  if (Object.keys(urls).length > 0) return { current: { from: "release", urls } };
+  const configured = config.targets.some((target) => RELEASE_TARGET_IDS.has(target.plugin));
+  return {
+    current: {
+      from: "release",
+      urls: {},
+      missing:
+        unavailable !== undefined
+          ? unavailableSentence(unavailable)
+          : configured || runs.some((run) => uploadsImages(options, run))
+            ? `${IMAGES_PUBLIC_SETTING} is release, but no Release target has uploaded this release's images yet: run the Release target first (it runs first in \`ship\`), or set image_base_url on this target.`
+            : `${IMAGES_PUBLIC_SETTING} is release, but no forge Release target (github-release, gitlab-release, gitea-release) is configured: add one, or set image_base_url on this target.`,
+    },
+  };
+}
+
+/**
+ * What one target is handed as the images' addresses. Under `release`, a target that runs
+ * before the run's Release target cannot have this run's addresses: it is told so, or, when an
+ * earlier run recorded some, handed those with a warning.
+ */
+function imagesFor(
+  options: PublishTargetsOptions,
+  runs: readonly Run[],
+  index: number,
+  images: ImageRun | undefined,
+): PublicImages | undefined {
+  if (images === undefined) return undefined;
+  const run = runs[index] as Run;
+  if (images.current.from !== "release" || uploadsImages(options, run)) return images.current;
+  if (images.uploadedBy !== undefined) return images.current;
+  const later = runs.slice(index + 1).find((candidate) => uploadsImages(options, candidate));
+  if (later === undefined) return images.current;
+  const entry = options.config.targets.find((target) => (target.id ?? target.plugin) === run.id);
+  const uses = entry !== undefined && needsPublicImages(entry, options.targets) !== undefined;
+  if (Object.keys(images.current.urls).length > 0) {
+    if (uses) {
+      options.ctx.logger.warn(
+        `Target "${run.id}" runs before the Release target "${later.id}" in this run, so it links the image addresses an earlier run recorded, which that target may replace. List "${later.id}" before it in the config's targets.`,
+      );
+    }
+    return images.current;
+  }
+  return {
+    from: "release",
+    urls: {},
+    missing: `${IMAGES_PUBLIC_SETTING} is release, but the Release target "${later.id}" runs after "${run.id}" in this run, so the images have no address yet: list "${later.id}" before it in the config's targets, or run \`ship\`, which writes the Release first.`,
+  };
 }
 
 async function runEach(
@@ -356,6 +515,7 @@ async function runEach(
   gate: ReviewGate | undefined,
   pieces: readonly ReviewPiece[],
   progress: Progress,
+  images: ImageRun | undefined,
 ): Promise<void> {
   const { ctx, dir } = options;
   const { outcomes } = progress;
@@ -393,7 +553,13 @@ async function runEach(
     const noted = leftOut === undefined ? {} : { leftOut };
     const handleDir = handleOf(index);
     // A copy names the bundle's own folder, so a target that writes files keeps out of it.
-    const handle = handleDir === dir ? { dir } : { dir: handleDir, source: dir };
+    const addresses = imagesFor(options, runs, index, images);
+    const handle = {
+      ...(handleDir === dir ? { dir } : { dir: handleDir, source: dir }),
+      ...(addresses === undefined ? {} : { images: addresses }),
+    };
+    const uploader =
+      images?.current.from === "release" && uploadsImages(options, runs[index] as Run);
     // Drafts to the people who asked: only a first-party target that makes them and has its
     // `requesters` setting on, and only for notes with an email a source gave. Notes that
     // cannot be read (a symlink on the way, a file that cannot be opened) cost only these
@@ -416,6 +582,11 @@ async function runEach(
           );
         }
         outcomes.push({ id, plugin: plugin.id, plan, ...noted });
+        if (uploader && images !== undefined && images.uploadedBy === undefined) {
+          // Nothing was uploaded, so there is no address to show: a real run would have them.
+          images.uploadedBy = id;
+          images.current = { ...images.current, planned: true };
+        }
         continue;
       }
       let result = await plugin.publish(ctx, handle, settings as never);
@@ -430,7 +601,15 @@ async function runEach(
           throw new PartlyMade(error, made === undefined ? main : withRequesterIds(main, made));
         }
       }
-      const { links, ids } = await record(options, id, result, false);
+      const uploaded = uploader ? uploadedImages(options, id, result) : undefined;
+      const { links, ids } = await record(options, id, result, false, uploaded);
+      if (uploaded !== undefined && images !== undefined) {
+        images.uploadedBy = id;
+        images.current =
+          uploaded.unavailable === undefined
+            ? { from: "release", urls: uploaded.urls }
+            : { from: "release", urls: {}, missing: unavailableSentence(uploaded.unavailable) };
+      }
       outcomes.push({ id, plugin: plugin.id, links, ids, ...noted });
       for (const piece of own) if (!unapproved.has(piece.id)) progress.sent.add(piece.id);
     } catch (error) {
@@ -463,6 +642,47 @@ async function runEach(
       throw new TargetError(`Target "${id}" failed: ${reason}`, { cause });
     }
   }
+}
+
+/** A Release target's image assets as the run keeps them: safe addresses only, or why none. */
+interface Uploaded {
+  urls: Record<string, string>;
+  unavailable?: ImagesUnavailable;
+}
+
+const UNAVAILABLE: ReadonlySet<string> = new Set(["draft", "private", "unknown"]);
+
+function unavailableOf(value: unknown): ImagesUnavailable | undefined {
+  return typeof value === "string" && UNAVAILABLE.has(value)
+    ? (value as ImagesUnavailable)
+    : undefined;
+}
+
+/**
+ * What a Release target says it uploaded, checked: an address that is not a plain https one
+ * (a signed link, one with a login) is dropped and counted, never handed to another service.
+ * A case that leaves the drafts without images is said here, once.
+ */
+function uploadedImages(
+  options: PublishTargetsOptions,
+  id: string,
+  result: TargetResult,
+): Uploaded {
+  const { logger } = options.ctx;
+  const unavailable = unavailableOf(result.images?.unavailable);
+  if (unavailable !== undefined) {
+    logger.warn(`Target "${id}": ${unavailableSentence(unavailable)}`);
+    return { urls: {}, unavailable };
+  }
+  const given = result.images?.urls ?? {};
+  const urls = safeImageUrls(given);
+  const dropped = Object.keys(given).length - Object.keys(urls).length;
+  if (dropped > 0) {
+    logger.warn(
+      `Target "${id}" returned ${dropped} image address(es) that are not plain https addresses. They are not used, so the drafts of later targets go without those images.`,
+    );
+  }
+  return { urls };
 }
 
 /** Ids of drafts to the people who asked, in `published.json`: `requester:<note key>`. */
@@ -535,6 +755,7 @@ async function record(
   id: string,
   result: Parameters<typeof withoutSecrets>[0],
   partly: boolean,
+  uploaded?: Uploaded,
 ): Promise<Pick<PublishedEntry, "links" | "ids">> {
   const { links, ids } = withoutSecrets(result);
   const dropped =
@@ -562,6 +783,8 @@ async function record(
     publishedAt: options.now().toISOString(),
     links: [...earlier, ...links],
     ids: { ...(partly ? before : kept), ...ids },
+    // A run that failed part-way keeps the addresses an earlier run recorded.
+    ...imageRecord(partly ? targets[id] : uploaded),
   };
   await writeFileAtomic(safeJoin(options.dir, PUBLISHED_JSON), publishedText(targets));
   return { links, ids };
@@ -569,6 +792,21 @@ async function record(
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+/** The image fields of a `published.json` entry, each only when it holds something. */
+function imageRecord(
+  from:
+    | { urls?: unknown; images?: unknown; unavailable?: unknown; imagesUnavailable?: unknown }
+    | undefined,
+): Pick<PublishedEntry, "images" | "imagesUnavailable"> {
+  if (from === undefined) return {};
+  const images = safeImageUrls(from.urls ?? from.images);
+  const unavailable = unavailableOf(from.unavailable ?? from.imagesUnavailable);
+  return {
+    ...(Object.keys(images).length === 0 ? {} : { images }),
+    ...(unavailable === undefined ? {} : { imagesUnavailable: unavailable }),
+  };
 }
 
 /**
@@ -629,7 +867,7 @@ function publishedTargetsOf(text: string): PublishedTargets | undefined {
           : typeof entry.at === "string"
             ? entry.at
             : "";
-      return [[id, { publishedAt, links, ids }]];
+      return [[id, { publishedAt, links, ids, ...imageRecord(entry) }]];
     }),
   );
 }

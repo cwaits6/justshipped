@@ -12,6 +12,7 @@ import {
   EXEC_PLUGIN,
   ExitCode,
   type GitRunner,
+  imageAddressGaps,
   KEY_ENV,
   type LoadedConfig,
   loadConfig,
@@ -238,6 +239,7 @@ export async function doctorCommand(
   const workflows = await readWorkflowFiles(await workflowRoot(env)).catch(() => []);
   outcomes.push(...ciStartChecks(workflows));
   if (loaded !== undefined) outcomes.push(...approvalsChecks(loaded.config, workflows));
+  if (loaded !== undefined) outcomes.push(...imageAddressChecks(loaded.config));
 
   const failed = (blame: Blame) => outcomes.some((o) => o.status === "fail" && o.blame === blame);
   const code = failed("config")
@@ -275,6 +277,18 @@ function approvalsChecks(config: Config, files: readonly WorkflowFile[]): Outcom
   return approvalsReach(config.review, shipWorkflows(files)).map(({ status, message }) => ({
     id: "approvals",
     status: status === "error" ? "fail" : status,
+    message,
+  }));
+}
+
+/**
+ * A target that takes images by public address only while nothing gives the release's images
+ * one: its drafts would carry none. A warning, since the drafts are still made.
+ */
+function imageAddressChecks(config: Config): Outcome[] {
+  return imageAddressGaps(config, TARGETS).map(({ message }) => ({
+    id: "images",
+    status: "warn",
     message,
   }));
 }
