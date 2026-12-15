@@ -93,11 +93,29 @@ interface Heading {
   rest: string;
 }
 
+const isBlank = (char: string | undefined): boolean => char === " " || char === "\t";
+
+/**
+ * A heading's text without its closing `#`s (`## Name ##`), which count only after a space.
+ * Walked by hand from the end: a pattern for it backtracks over a long run of spaces, and the
+ * line is anyone's text.
+ */
+function withoutClosingMarks(text: string): string {
+  let end = text.length;
+  while (end > 0 && isBlank(text[end - 1])) end--;
+  let marks = end;
+  while (marks > 0 && text[marks - 1] === "#") marks--;
+  if (marks === end || marks === 0 || !isBlank(text[marks - 1])) return text;
+  let cut = marks;
+  while (cut > 0 && isBlank(text[cut - 1])) cut--;
+  return text.slice(0, cut);
+}
+
 /** The line as a heading, or `undefined`. Parsed by hand: no pattern is built from any text. */
 function headingOf(line: string): Heading | undefined {
   const atx = ATX.exec(line);
   if (atx?.[1] !== undefined) {
-    const text = (atx[2] ?? "").replace(/[ \t]+#+[ \t]*$/, "");
+    const text = withoutClosingMarks(atx[2] ?? "");
     return { level: atx[1].length, name: withoutColon(text).name, rest: "" };
   }
   const trimmed = line.trim();
@@ -149,6 +167,8 @@ function sectionsOf(lines: readonly Line[], names: ReadonlySet<string>): string[
 }
 
 const WORD = /[\p{L}\p{N}]/u;
+/** Passes of link, image and tag removal before the characters they are made of are dropped. */
+const MAX_PASSES = 8;
 
 /**
  * A section as one plain line: tags, images, link targets, list and quote markers, heading
@@ -163,22 +183,32 @@ function plainText(section: string): string {
       .replace(/^\[[ xX]\][ \t]+/, "")
       .replace(/^#{1,6}[ \t]+/, ""),
   );
-  return (
-    lines
-      .join(" ")
+  let text = lines
+    .join(" ")
+    .replace(/\*\*|__|~~|`/g, "")
+    // A single mark is emphasis unless it sits inside a word (`snake_case`, `2*3`).
+    .replace(/[*_]/g, (mark, at: number, whole: string) =>
+      WORD.test(whole.charAt(at - 1)) && WORD.test(whole.charAt(at + 1)) ? mark : "",
+    )
+    .replace(/[\p{Cc}\p{Cf}\u2028\u2029]/gu, " ");
+  // Marks go first and the rest repeats: taking one piece out can put a link, an image or a
+  // tag together from what stood around it (`[text]**(url)`, `[[a](b)](url)`).
+  for (let pass = 0; ; pass++) {
+    if (pass === MAX_PASSES) {
+      // Still changing: drop what any of them is made of.
+      text = text.replace(/[[\]()<>]/g, " ");
+      break;
+    }
+    const before = text;
+    text = text
       .replace(/!\[[^\]]*\]\([^)]*\)/g, " ")
       .replace(/\[([^\]]*)\]\([^)]*\)/g, "$1")
       .replace(/<(https?:\/\/[^>\s]+)>/g, "$1")
-      .replace(/<[^>]*>/g, " ")
-      .replace(/\*\*|__|~~|`/g, "")
-      // A single mark is emphasis unless it sits inside a word (`snake_case`, `2*3`).
-      .replace(/[*_]/g, (mark, at: number, whole: string) =>
-        WORD.test(whole.charAt(at - 1)) && WORD.test(whole.charAt(at + 1)) ? mark : "",
-      )
-      .replace(/[\p{Cc}\p{Cf}\u2028\u2029]/gu, " ")
-      .replace(/\s+/g, " ")
-      .trim()
-  );
+      // A tag opens with a letter, `/`, `!` or `?`: "a < b > c" is a comparison and stays.
+      .replace(/<[A-Za-z/!?][^>]*>/g, " ");
+    if (text === before) break;
+  }
+  return text.replace(/\s+/g, " ").trim();
 }
 
 /** `text` in at most `limit` characters, cut at a word where there is one, ending in `…`. */
