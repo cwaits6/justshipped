@@ -360,6 +360,79 @@ export const Translation = z.object({
   outputs: ReleaseOutputs,
 });
 
+/** Why a change did not reach the public notes. The first that applies, in this order. */
+export const LeftOutKind = z.enum([
+  /** Under an embargo label. */
+  "embargoed",
+  /** A security change: only the security line stands for it. */
+  "security",
+  /** Excluded by a label, a rule (a revert pair) or a person. */
+  "excluded",
+  /** Its audience is not `public`. */
+  "internal",
+  /** Public but too minor to list: the generic line stands for it. */
+  "folded",
+  /** Public and shown, but no item was made from it (a ticket no listed change links to). */
+  "no-item",
+]);
+export type LeftOutKind = z.infer<typeof LeftOutKind>;
+
+/**
+ * Why a change's classification or wording is a close call. A fixed set: what a reader is shown
+ * is the sentence for the code (`UNSURE_SENTENCES`), never a model's own words.
+ */
+export const UnsureReason = z.enum([
+  "model-gave-no-answer",
+  "short-subject",
+  "no-rule-matched",
+  "audience",
+  "importance",
+  "unclear",
+  "importance-at-threshold",
+]);
+export type UnsureReason = z.infer<typeof UnsureReason>;
+
+/** The reasons a model may give for its own verdict. The rest are rule signals. */
+export const MODEL_UNSURE_REASONS = [
+  "audience",
+  "importance",
+  "unclear",
+] as const satisfies readonly UnsureReason[];
+
+/** The one sentence shown for each unsure reason, wherever the list is shown. */
+export const UNSURE_SENTENCES: Readonly<Record<UnsureReason, string>> = {
+  "model-gave-no-answer":
+    "The model gave no usable answer for it, so it was kept out of the notes by default.",
+  "short-subject": "It is bundled with the small fixes only because its subject says little.",
+  "no-rule-matched": "No rule matched it, so it is listed by default.",
+  audience: "The model was unsure whether the app's users can notice it.",
+  importance: "The model was unsure how much it matters.",
+  unclear: "The model found its description unclear, so the wording may be off.",
+  "importance-at-threshold":
+    "Its importance sits right at the line between listed on its own and bundled with the small fixes.",
+};
+
+/** One change that did not reach the public notes. Ids and a reason, never a title. */
+export const LeftOutEntry = z.object({
+  changeId: z.string().min(1),
+  kind: LeftOutKind,
+  /**
+   * One sentence: the reason recorded with the change's classification, or a fixed sentence
+   * for `no-item`. Untrusted when a model decided the change.
+   */
+  reason: z.string(),
+});
+export type LeftOutEntry = z.infer<typeof LeftOutEntry>;
+
+/** One change whose classification or wording is a close call. */
+export const UnsureEntry = z.object({
+  changeId: z.string().min(1),
+  reason: UnsureReason,
+  /** A rule signal over what the run recorded, or the model's mark on its own verdict. */
+  by: z.enum(["rule", "model"]),
+});
+export type UnsureEntry = z.infer<typeof UnsureEntry>;
+
 export const ReleaseBundle = z.object({
   schemaVersion: z.literal(1),
   app: z.string(),
@@ -409,6 +482,18 @@ export const ReleaseBundle = z.object({
    * run is reused only at the same level.
    */
   claimsLevel: z.enum(["standard", "strict"]).optional(),
+  /**
+   * The changes that did not reach the public notes, in collected order, each with why. A commit
+   * its pull request covers is not listed: the pull request stands for it. Empty when every
+   * change reached the notes; absent in a bundle written before this was recorded.
+   */
+  leftOut: z.array(LeftOutEntry).optional(),
+  /**
+   * The changes whose classification or wording is a close call, in collected order, one reason
+   * each. Never a security, embargoed or excluded change, or one a person or a label decided.
+   * Absent in a bundle written before this was recorded.
+   */
+  unsure: z.array(UnsureEntry).optional(),
 });
 
 export type Claim = z.infer<typeof Claim>;

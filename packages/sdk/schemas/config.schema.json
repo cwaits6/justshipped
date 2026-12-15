@@ -1199,6 +1199,50 @@
             "keep",
             "append"
           ]
+        },
+        "left_out": {
+          "default": {},
+          "type": "object",
+          "properties": {
+            "comment": {
+              "default": true,
+              "type": "boolean"
+            },
+            "max_rows": {
+              "default": 10,
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 50
+            }
+          }
+        },
+        "unsure": {
+          "default": {},
+          "type": "object",
+          "properties": {
+            "comment": {
+              "default": true,
+              "type": "boolean"
+            },
+            "max_rows": {
+              "default": 10,
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 50
+            },
+            "check": {
+              "default": true,
+              "type": "boolean"
+            },
+            "model": {
+              "default": true,
+              "type": "boolean"
+            },
+            "at_threshold": {
+              "default": true,
+              "type": "boolean"
+            }
+          }
         }
       }
     },

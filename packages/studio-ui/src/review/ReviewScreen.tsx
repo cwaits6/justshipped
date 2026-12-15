@@ -21,6 +21,7 @@ import {
   patchForGroup,
   plainTitle,
 } from "./groups.js";
+import { type ListRow, leftOutRows, unsureRows } from "./lists.js";
 
 /** What each group means for the notes. The two lines say which printed line covers them. */
 function groupHint(group: Group, count: number): string {
@@ -76,6 +77,8 @@ export function ReviewScreen({
   // Set before the first await, so a second click during a save cannot send a second patch.
   const saving = useRef(false);
   const app = info.name ?? release.app;
+  const leftOut = leftOutRows(release);
+  const unsure = unsureRows(release);
 
   // Keep focus on the change that was moved, so a keyboard user can keep going. Its Move button
   // is disabled while saving, so focus waits until the save is over, whether the reload worked.
@@ -143,6 +146,25 @@ export function ReviewScreen({
         Every change in {app} <span className="mono">{release.version}</span>, and where it goes.
         Move one and the kit follows when you rewrite it.
       </p>
+
+      {unsure !== undefined && (
+        <ReviewList
+          id="list-unsure"
+          title="Unsure"
+          hint="A close call: check where each one sits and how it is worded."
+          empty="Nothing was a close call."
+          rows={unsure}
+        />
+      )}
+      {leftOut !== undefined && (
+        <ReviewList
+          id="list-left-out"
+          title="Left out"
+          hint="Did not reach the notes people read, and why."
+          empty="Every change reached the notes."
+          rows={leftOut}
+        />
+      )}
 
       {GROUPS.map((group) => {
         const changes = release.changes.filter((change) => groupOf(change) === group);
@@ -228,6 +250,46 @@ export function ReviewScreen({
         )}
       </div>
     </div>
+  );
+}
+
+interface ListProps {
+  id: string;
+  title: string;
+  hint: string;
+  empty: string;
+  rows: readonly ListRow[];
+}
+
+/** One of the two review lists, folded away until opened. Titles and reasons are text only. */
+function ReviewList({ id, title, hint, empty, rows }: ListProps) {
+  const [open, setOpen] = useState(false);
+  return (
+    <section className="group review-list" aria-labelledby={`${id}-h`}>
+      <h2 id={`${id}-h`}>
+        <button
+          type="button"
+          className="group-toggle"
+          aria-expanded={open}
+          aria-controls={id}
+          onClick={() => setOpen((current) => !current)}
+        >
+          <ChevronIcon />
+          <span>{title}</span>
+          <span className="count">{rows.length}</span>
+        </button>
+      </h2>
+      <p className="muted group-hint">{hint}</p>
+      <ul id={id} className="changes" hidden={!open}>
+        {rows.map((row) => (
+          <li key={row.changeId} className="change">
+            <p className="change-title">{row.title}</p>
+            <p className="muted list-reason">{row.reason}</p>
+          </li>
+        ))}
+        {rows.length === 0 && <li className="empty muted">{empty}</li>}
+      </ul>
+    </section>
   );
 }
 
