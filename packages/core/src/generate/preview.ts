@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { readFile } from "node:fs/promises";
-import { resolve } from "node:path";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { basename, dirname, resolve } from "node:path";
 import type { Plugin, ReleaseBundle } from "@justshipped/sdk";
-import { bundleFolderName, safeJoin } from "../bundle";
+import { bundleFolderName, linkOnBundlePath, safeJoin } from "../bundle";
 import { loadConfig } from "../config";
 import {
   bundleBranch,
@@ -18,7 +18,7 @@ import {
   upsertComment,
 } from "../flow";
 import { checkReadiness } from "../readiness/readiness";
-import { restoreBundleBranch } from "./branch-read";
+import { restoreBundleBranch, restoreForRehearsal } from "./branch-read";
 import { findComment } from "./comment-read";
 import { MissingCredentialsError } from "./errors";
 import { repoOf } from "./event";
@@ -64,6 +64,12 @@ export interface PreviewOptions extends FlowOptions {
    * one's settings and credentials are checked as `justshipped check` checks them.
    */
   targets?: readonly Plugin[];
+  /**
+   * Rehearse: write the comment body to a file and stop there. Nothing is pushed, no comment is
+   * read or posted, and no token is asked for. `commentFile` (relative to `cwd`) replaces the
+   * default, `preview-comment-<version>.md` beside the bundle folder.
+   */
+  local?: { commentFile?: string | undefined } | undefined;
 }
 
 export type PreviewResult =
@@ -73,8 +79,12 @@ export type PreviewResult =
       detection: Detection;
       version: string;
       branch: string;
-      push: PushBundleResult;
-      comment: UpsertCommentResult;
+      /** Absent in a rehearsal (`local`), which pushes nothing. */
+      push?: PushBundleResult;
+      /** Absent in a rehearsal (`local`), which posts nothing. */
+      comment?: UpsertCommentResult;
+      /** Set in a rehearsal: where the comment body was written, and its size in bytes. */
+      local?: { commentFile: string; bytes: number };
       /** Files written again because their box was ticked in the comment. */
       regenerated: string[];
       generated: GenerateResult;
@@ -110,8 +120,9 @@ export async function preview(options: PreviewOptions): Promise<PreviewResult> {
   }
   const { version, prNumber } = detection;
   if (prNumber === undefined) throw new Error("The event names no pull request to comment on.");
-  const token = options.env(TOKEN_ENV);
-  if (token === undefined || token === "") {
+  const local = options.local;
+  const token = local === undefined ? options.env(TOKEN_ENV) : undefined;
+  if (local === undefined && (token === undefined || token === "")) {
     throw new MissingCredentialsError(
       `The preview comment needs a token: set the ${TOKEN_ENV} environment variable.`,
     );
@@ -120,19 +131,28 @@ export async function preview(options: PreviewOptions): Promise<PreviewResult> {
   if (repo === undefined) {
     throw new Error("Cannot tell which repository this is: set GITHUB_REPOSITORY to owner/name.");
   }
-  const api = {
-    fetch: options.fetch,
-    repo,
-    issue: prNumber,
-    token,
-    apiUrl: options.env("GITHUB_API_URL") || undefined,
-    author: options.bot,
-  };
+  const api =
+    token === undefined
+      ? undefined
+      : {
+          fetch: options.fetch,
+          repo,
+          issue: prNumber,
+          token,
+          apiUrl: options.env("GITHUB_API_URL") || undefined,
+          author: options.bot,
+        };
 
   const branch = bundleBranch(version);
   const dir = resolve(cwd, config.outputs.bundle_dir, bundleFolderName(version));
-  const restored = await restoreBundleBranch({ git, dir, branch, warn: options.warn });
-  const existing = await findComment(api);
+  const restored = await (local === undefined ? restoreBundleBranch : restoreForRehearsal)({
+    git,
+    dir,
+    branch,
+    warn: options.warn,
+  });
+  // The ticked boxes live in the posted comment, which a rehearsal does not read.
+  const existing = api === undefined ? undefined : await findComment(api);
   const regenerate = existing === undefined ? [] : parseRegenerateChecklist(existing);
 
   const generated = await generate({
@@ -144,16 +164,19 @@ export async function preview(options: PreviewOptions): Promise<PreviewResult> {
     dryRun: false,
     fresh: false,
   });
-  const push = await pushBundle({
-    git,
-    dir: generated.dir,
-    branch,
-    message: `chore(release): preview ${version}`,
-    reviews: config.review.share_on_branch,
-    author: botIdentity(options.bot),
-    expectedTip: restored?.tip ?? null,
-    warn: options.warn,
-  });
+  const push =
+    local !== undefined
+      ? undefined
+      : await pushBundle({
+          git,
+          dir: generated.dir,
+          branch,
+          message: `chore(release): preview ${version}`,
+          reviews: config.review.share_on_branch,
+          author: botIdentity(options.bot),
+          expectedTip: restored?.tip ?? null,
+          warn: options.warn,
+        });
   const body = renderPreviewComment(generated.bundle, {
     kept: generated.kept,
     behind: generated.editedFiles,
@@ -171,6 +194,9 @@ export async function preview(options: PreviewOptions): Promise<PreviewResult> {
           },
     branch,
     repo,
+    ...(config.review.studio_command.comment
+      ? { studioCommand: config.review.studio_command.run }
+      : {}),
     ...(generated.rulesWritten.length > 0 && generated.modelFailure !== undefined
       ? { rulesOnly: { cause: generated.modelFailure } }
       : {}),
@@ -192,6 +218,24 @@ export async function preview(options: PreviewOptions): Promise<PreviewResult> {
       acceptedFrom: { cwd, configFile },
     }),
   });
+  if (api === undefined || push === undefined) {
+    const commentFile = await writeCommentFile({
+      cwd,
+      file:
+        local?.commentFile ??
+        resolve(dirname(generated.dir), `preview-comment-${basename(generated.dir)}.md`),
+      body,
+    });
+    return {
+      ran: true,
+      detection,
+      version,
+      branch,
+      local: { commentFile, bytes: new TextEncoder().encode(body).length },
+      regenerated: regenerate,
+      generated,
+    };
+  }
   const { apiUrl, ...rest } = api;
   const comment = await upsertComment({ ...rest, body, ...(apiUrl ? { apiUrl } : {}) });
   return {
@@ -204,6 +248,26 @@ export async function preview(options: PreviewOptions): Promise<PreviewResult> {
     regenerated: regenerate,
     generated,
   };
+}
+
+/**
+ * Writes a rehearsal's comment body and returns the file's absolute path. The one file a
+ * rehearsal writes outside the bundle folder: it is refused when it is a symlink or sits
+ * behind one, so it lands where its path says.
+ */
+async function writeCommentFile(options: {
+  cwd: string;
+  file: string;
+  body: string;
+}): Promise<string> {
+  const file = resolve(options.cwd, options.file);
+  const parent = dirname(file);
+  await mkdir(parent, { recursive: true });
+  if (await linkOnBundlePath(parent, basename(file), { missingOk: true })) {
+    throw new Error(`Refusing to write the comment to ${JSON.stringify(file)}: it is a symlink.`);
+  }
+  await writeFile(file, options.body);
+  return file;
 }
 
 /** The identity a bot's commits carry on GitHub. */

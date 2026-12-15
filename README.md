@@ -118,10 +118,11 @@ Sources: git, GitHub, GitLab, Gitea, Jira, Linear, Shortcut, PostHog and Sentry.
 | `justshipped render [bundle]` | Re-render images from their sidecars |
 | `justshipped roundup` | Combine a month or quarter of releases into one kit |
 | `justshipped site` | Build a static changelog site and the What's new widget |
-| `justshipped studio` | Open the local web app to refine a bundle |
+| `justshipped studio` | Open the local web app to refine a bundle; `--from-branch <version>` first fetches a preview's bundle from its branch |
 | `justshipped mcp` | Let a coding agent drive Just Shipped over MCP (stdio) |
-| `justshipped preview` | Show a release PR its notes: bundle branch and comment |
-| `justshipped ship` | Write the Release body from the bundle and attach its zip |
+| `justshipped preview` | Show a release PR its notes: bundle branch and comment; `--local` rehearses it, writing the comment to a file and pushing nothing |
+| `justshipped ship` | Write the Release body from the bundle and attach its zip; `--plan` rehearses it, saying what each target would do and sending nothing |
+| `justshipped pull <version>` | Fetch a preview's bundle from its `justshipped/<version>` branch into the bundle folder, to refine it |
 | `justshipped check [bundle]` | Tell what is missing before a release ships |
 | `justshipped review [bundle]` | Show which pieces are approved; `review approve <piece>` approves one |
 | `justshipped item list`, `item edit <item>` | List a bundle's items; give one your own title or summary (`--title`, `--summary`, `--clear`), carried into every piece on the next run |

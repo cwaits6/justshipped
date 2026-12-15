@@ -72,7 +72,15 @@ export interface PreviewCommentOptions {
         unsure?: { maxRows: number } | undefined;
       }
     | undefined;
+  /**
+   * How the team starts the CLI (`npx justshipped`), from the config. When given, the last line
+   * also names the command that opens this bundle in the studio. Left out: no command.
+   */
+  studioCommand?: string | undefined;
 }
+
+/** What `review.studio_command.run` may be: plain words, so it is safe in a code span. */
+const RUN_COMMAND = /^[A-Za-z0-9@._/-]+(?: [A-Za-z0-9@._/-]+){0,3}$/;
 
 type Bucket = "public" | "internal" | "folded" | "security" | "excluded";
 
@@ -227,7 +235,14 @@ export function renderPreviewComment(
     .split("/")
     .map(encodeURIComponent)
     .join("/")}`;
-  tail.push(`Edit the bundle on [\`${inline(options.branch)}\`](${branchUrl}).`);
+  // The version is the branch's own name part, which holds only `[A-Za-z0-9._@+-]`: never the
+  // detected text as it came, so the command is safe in a code span and in a shell.
+  const name = /^justshipped\/([A-Za-z0-9][A-Za-z0-9._@+-]*)$/.exec(options.branch)?.[1];
+  const studio =
+    options.studioCommand !== undefined && RUN_COMMAND.test(options.studioCommand) && name
+      ? `, or open it in the studio: \`${options.studioCommand} studio --from-branch ${name}\``
+      : "";
+  tail.push(`Edit the bundle on [\`${inline(options.branch)}\`](${branchUrl})${studio}.`);
 
   const body = () => [...head, ...sections, ...tail].join("\n\n");
   for (let last = sections.length - 1; last >= 0 && body().length > BODY_MAX; last--) {

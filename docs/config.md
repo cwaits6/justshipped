@@ -565,6 +565,9 @@ Comments and approvals for each piece, made in the studio (approvals also with `
 | `review.unsure.check` | boolean | `true` | |
 | `review.unsure.model` | boolean | `true` | |
 | `review.unsure.at_threshold` | boolean | `true` | |
+| `review.studio_command` | object | | |
+| `review.studio_command.comment` | boolean | `true` | |
+| `review.studio_command.run` | string | `"npx justshipped"` | matches `^[A-Za-z0-9@._/-]+(?: [A-Za-z0-9@._/-]+){0,3}$` |
 <!-- generated:review:end -->
 
 - `edited_files` decides what a run does with a file a person edited once the release has items that are new since the edit. `keep` (the default) leaves the file exactly as the person left it. `append` also adds those items to an edited `changelog.md`, at the end of their section, without rewording, removing or moving a line the person wrote; a changelog with no place for them, and every other piece, is kept as it is. Either way the run, `justshipped check` (`edited-file-missing-items`), the preview comment and the studio say which items each kept file does not mention. `--edited-files keep` or `--edited-files append` on `generate`, `preview` and `ship` overrides the setting for one run. See [When an edited file falls behind](release-flow.md#when-an-edited-file-falls-behind).
@@ -583,6 +586,15 @@ Comments and approvals for each piece, made in the studio (approvals also with `
     left_out: { max_rows: 20 }
     unsure: { comment: true, check: false }
   ```
+- `studio_command` is the command the [preview comment](release-flow.md#what-the-preview-comment-shows) names on its last line for opening the bundle in the studio ([Open a preview's bundle](studio.md#open-a-previews-bundle)):
+  - `studio_command.comment` (default `true`) names it. With `false`, the last line only links the bundle branch, as it did before.
+  - `studio_command.run` (default `npx justshipped`) is how your team starts the CLI: `bunx justshipped`, `pnpm exec justshipped`, or `justshipped` for a global install. Up to four plain words (letters, digits and `@ . _ / -`), so it cannot carry Markdown or shell syntax. The tool prints it for a person to copy and never runs it.
+
+  ```yaml
+  review:
+    studio_command: { run: bunx justshipped }
+  ```
+
 - `require_approval: true` makes `justshipped publish` and `justshipped ship` send approved pieces only. A target whose piece is not approved is skipped, and the run says which pieces it waits for; `publish --plan` shows the same. A scheduler sends the approved posts on the channels it maps, leaves out the rest, and is skipped when none of its own channels has an approved post. A folder, zip, webhook, `exec` or third-party target is sent the bundle without the pieces not approved, and waits while the changelog is not approved; the run names the pieces it left out. Which pieces a target sends is known only for the built-in targets, so an `exec` target or plugin of your own is treated this way whatever id it has, even one like `devto` or `buffer`. A roundup's copy leaves out the same pieces from its `roundup.json`, edits included. [Docs updates](outputs.md#docs-updates) are not a piece of their own: the target `outputs.docs.target` names waits on the changelog's approval like any `pull-request` target, and the pull request it opens is a draft for review. Off by default. Approvals are read from the bundle folder the run uses: in CI that is the bundle branch, so there it needs `share_on_branch`. A run that finds no `reviews.json` says so. The clips ("Short videos") are a piece too: they are held back, with their frames, until approved in the studio's kit. The run names the held-back pieces once and says "Sent N of M pieces"; `justshipped check` warns about them beforehand (`pieces-not-approved`), and `--strict` on `publish` or `ship` exits 7 when anything was held back.
 - `share_on_branch: true` puts `reviews.json` on the bundle branch with every push (**Push to release**, `preview`, `ship`), so the team reviews through the release PR and a CI run sees the approvals. The branch may be public: use a private repository for team comments. Off by default: reviews stay on the computer they were made on, and Just Shipped never pushes, stages or commits them (add `reviews.json` to `.gitignore` if the bundle folder is in your repository).
 

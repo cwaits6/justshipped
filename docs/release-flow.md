@@ -5,7 +5,7 @@ Just Shipped fits around the release tool you already use. It never creates a ta
 ## The three steps
 
 1. **Preview.** When a release pull request opens or updates, `justshipped preview` generates the bundle, pushes its text files and pictures behind the words to a branch of their own, `justshipped/<version>` (the **bundle branch**), and creates or updates one comment on the pull request showing the notes.
-2. **Refine.** Edit the files on the bundle branch on GitHub, or locally in the [studio](studio.md), whose **Push to release** button commits and pushes for you. A file you edited is kept on the next preview; tick its box in the comment to have it written again. A kept file does not follow the release: when a change is merged after your edit, the run, the comment and `check` name the items the file does not mention (see [When an edited file falls behind](#when-an-edited-file-falls-behind)).
+2. **Refine.** Edit the files on the bundle branch on GitHub, or locally in the [studio](studio.md): `justshipped studio --from-branch <version>` fetches the bundle branch into the local bundle folder and opens it (`justshipped pull <version>` does the fetch alone), and the studio's **Push to release** button commits and pushes for you. The preview comment ends with that exact command; [`review.studio_command`](config.md#review) sets how it is written. See [Open a preview's bundle](studio.md#open-a-previews-bundle). A file you edited is kept on the next preview; tick its box in the comment to have it written again. A kept file does not follow the release: when a change is merged after your edit, the run, the comment and `check` name the items the file does not mention (see [When an edited file falls behind](#when-an-edited-file-falls-behind)).
 3. **Ship.** When the release is published, `justshipped ship` takes the bundle from the branch exactly as it is, draws the images again from their sidecars, writes the Release body, attaches the bundle zip, runs every other target in the config (scheduler drafts, a webhook, ...), keeps the bundle where [`outputs.keep.mode`](#keeping-bundles) says (nowhere by default), and deletes the branch.
 
 With `review.require_approval: true` (see [`review`](config.md#review)), ship sends approved pieces only. If a target is skipped because its piece is not approved, ship keeps the bundle branch (making it if there was none), records there what it did send, and says which pieces wait. Approve them in the studio, **Push to release**, and run ship again by hand (`workflow_dispatch`): what was already sent is updated, not made again. Ship runs in CI, so it sees the approvals only when `review.share_on_branch` is on: approvals are kept on the computer they were made on by default. `justshipped doctor` and `justshipped check` say so when `require_approval` is on, a workflow runs ship, and `share_on_branch` is off. The workflows `justshipped init` writes can be started by hand with the version ([Run ship again by hand](action.md#run-ship-again-by-hand)); one written before that needs the `workflow_dispatch` trigger added.
@@ -33,7 +33,9 @@ Both lists come from the record in `release.json` (`leftOut` and `unsure`), so a
 
 **Exit codes.** `ship` exits 0 when every target ran, also when approvals held pieces back (its output then says "Partly sent" and names them); 7 with `--strict` or [`publish.strict`](config.md#publish) when a piece was held back or a target skipped; 6 when a target failed; 2 when the config is not valid, which includes a target entry that is not valid: nothing is sent then, unless [`publish.skip_invalid`](config.md#publish) lets the valid targets run (still exit 2, with each target not sent named). See [What a run prints](targets.md#what-a-run-prints).
 
-Both commands read the GitHub event and do nothing, with exit 0, on an event that is not theirs, so one workflow can call them on every event.
+`ship` checks every target's settings, the Release target it adds itself included, before it generates anything or pushes the bundle branch: a target that is not valid stops the run with exit 2 and nothing made.
+
+Both commands read the GitHub event and do nothing, with exit 0, on an event that is not theirs, so one workflow can call them on every event. To try them on your own computer first, see [Rehearse it before the first release](#rehearse-it-before-the-first-release).
 
 ```yaml
       - uses: cwaits6/justshipped@32dcc51d77bb4aef61348bfb952e212056fdb66c # 0.3.0
@@ -44,6 +46,98 @@ Both commands read the GitHub event and do nothing, with exit 0, on an event tha
 ```
 
 AI in CI needs a provider key secret. Without one, and with no `model.provider` in the config, the run is rules-only; a provider named in the config whose key is missing fails with exit 5, and so does a model whose call fails in a stage that decides or writes public text, with the cause printed and nothing written (see [When the model fails](config.md#when-the-model-fails)). Add `--no-ai` to `args` for a rules-only run. [GitHub Action](action.md) has the inputs and permissions.
+
+## Rehearse it before the first release
+
+`preview` and `ship` normally run in CI, on a release pull request and on a published release. Both can be tried on your own computer first, start to finish, with nothing pushed, posted or sent:
+
+| Command | What it does | What it writes | What it never does |
+| --- | --- | --- | --- |
+| `justshipped preview --local` | Everything `preview` does up to the push: reads the event, generates the bundle, builds the comment | The bundle folder, and the comment body in `preview-comment-<version>.md` beside it (or where `--comment-file` says). It prints the file's path | Push the bundle branch, read or post the comment, ask for a token |
+| `justshipped ship --plan` | Everything `ship` does up to its targets: reads the event, checks every target's settings, takes the bundle from the bundle branch (or generates it), then asks each target what it would do, like [`publish --plan`](targets.md) | The bundle folder | Write the Release body, upload the zip, create a draft, push or delete the bundle branch, move the "since last run" marker, write `published.json` or the launch checklist |
+
+Both read an event from a file, as CI hands it to them. In the app's repository (Pebble here), save two small payloads:
+
+`pr.json`, a pull request labeled `release:preview`:
+
+```json
+{
+  "action": "opened",
+  "pull_request": { "number": 7, "state": "open", "labels": [{ "name": "release:preview" }] },
+  "repository": { "full_name": "example/pebble", "default_branch": "main" }
+}
+```
+
+`release.json`, a published release:
+
+```json
+{
+  "action": "published",
+  "release": { "tag_name": "v1.2.0", "draft": false, "prerelease": false },
+  "repository": { "full_name": "example/pebble", "default_branch": "main" }
+}
+```
+
+Then, in order:
+
+```sh
+# 1. The preview: the bundle, and the comment as a file to read.
+justshipped preview --local --no-ai --version 1.2.0 --event pr.json --event-name pull_request
+
+# 2. The ship: what the Release target and every other target would do.
+justshipped ship --plan --no-ai --event release.json --event-name release
+```
+
+```
+> Pebble 1.2.0: Preview: pull request labeled release:preview.
+✓ Wrote the bundle to releases/1.2.0
+✓ Wrote the preview comment to releases/preview-comment-1.2.0.md (952 bytes)
+Nothing was pushed or posted.
+```
+
+```
+> Plan for Pebble 1.2.0: Ship: the release was published.
+✓ Generated the bundle in releases/1.2.0: no justshipped/1.2.0 branch to take it from
+github-release: Update the release example/pebble v1.2.0
+  - update the Release body (merge)
+  - upload Pebble-1.2.0-bundle.zip (new)
+Nothing was sent, pushed or deleted.
+```
+
+Drop `--no-ai` to rehearse with your model (that costs what a real run costs). A release pull request of your release tool works as the event too: `--version` is only needed for the `release:preview` label. `--json` on either command prints the same facts as one object (`local: true` and `commentFile`; `plan: true`, `targets`, `wouldDeleteBranch`, `wouldKeepBranch`, `wouldAdvanceMarker`).
+
+The variables a run reads, and which of them a rehearsal needs:
+
+| Variable | What it is | `preview --local` | `ship --plan` | The real run in CI |
+| --- | --- | --- | --- | --- |
+| `GITHUB_EVENT_PATH` | The event payload file | Or `--event` | Or `--event` | Set by the workflow |
+| `GITHUB_EVENT_NAME` | `pull_request`, `release`, `push` or `workflow_dispatch` | Or `--event-name` | Or `--event-name` | Set by the workflow |
+| `GITHUB_REPOSITORY` | `owner/name` | Not needed when the payload has `repository.full_name` or `origin` names it | The same | Set by the workflow |
+| `GITHUB_TOKEN` | The token for comments and the Release | Not needed, and never asked for. A `github` source still reads pull requests with it when it is set | Optional: with it the Release target's plan can see the release, a draft included | Needed |
+| `GITHUB_API_URL` | The API root, for GitHub Enterprise Server | Not read | Optional | Optional |
+
+What to know before you rely on a rehearsal:
+
+- **A plan reads.** Like `publish --plan`, a target's plan may ask its service what is there, with `GET` requests only. The Release target looks the release up, so before the release exists its line says so and names the command that makes one (`gh release create v1.2.0 --draft`), and the plan exits 6: the real `ship` would say the same. Make a draft release first, or set [`create_draft_release: true`](targets.md#forge-releases), to see the rest of its plan. The plans of the other targets are printed either way.
+- **The API address must be `https`.** That rule is unchanged, so a stand-in API on a plain `http://` address is not a way to rehearse `ship`: it stops with exit 2 and `targets (github-release).api_url: Expected an https API root …`. Since this check now runs first, it stops before anything is generated or pushed.
+- **No remote is needed.** A rehearsal pushes nothing, so a repository with no `origin` is fine: it is treated as having no bundle branch. When `origin` has the bundle branch, the rehearsal takes the bundle from it as the real run would.
+- **Your local edits are safe.** If the bundle folder holds edits the bundle branch does not have, a rehearsal does not replace them: it uses the folder as it is and warns that the real run starts from the branch. Push the edits (**Push to release** in the studio) or take the branch's copy with `justshipped pull <version> --take-branch`.
+- **A rehearsal is not the run.** It cannot show that the workflow's token may push a branch or comment. `justshipped doctor` checks credentials, and the first real preview on a pull request checks the rest without publishing anything.
+
+### When git fails
+
+`preview`, `ship`, `pull` and the studio's **Push to release** say a known git failure in one plain sentence, the same everywhere:
+
+| What happened | What is said |
+| --- | --- |
+| The repository has no `origin` remote | This repository has no `origin` remote, so there is nowhere to push. Add a remote, then try again. |
+| The key or token was refused | Git could not sign in to `origin`. Check that the key or token git uses here may write to the repository (in a workflow, the job needs contents: write), then try again. |
+| The host cannot be reached | Git could not reach `origin`. Check the network and the remote's address (git remote -v), then try again. |
+| The bundle branch changed meanwhile | `justshipped/1.2.0` changed on `origin` while this ran, so nothing was pushed. Run it again to start from the branch as it is now. |
+| A branch rule or hook refused the push | `origin` refused the push to `justshipped/1.2.0`: a branch rule or a hook there does not allow it. Allow it for justshipped/ branches, then try again. |
+| The remote repository is not there | The repository `origin` points at was not found, or git may not see it from here. Check the remote's address (git remote -v) and what the key or token may read. |
+
+A sentence names the remote and the branch only, never the remote's address, which can hold a token. `--verbose` on `preview`, `ship`, `pull` and `studio --from-branch` adds a `git said:` line with git's own text, with any user and password in an address removed. The studio never shows git's own text. A git failure that is none of these is still printed in git's words, with the same removal.
 
 ## Is it ready?
 
