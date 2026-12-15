@@ -216,5 +216,23 @@
       "by": "rule"
     }
   ],
-  "claimsLevel": "standard"
+  "claimsLevel": "standard",
+  "leftOut": [
+    {
+      "changeId": "commit:c4ed3c65cd5bc75a0094f0245d034051222b0ed2",
+      "kind": "internal",
+      "reason": "Its commit type is configured as internal."
+    },
+    {
+      "changeId": "commit:07b94966b69c5c961850ec1b7f8014a2aba2a6c1",
+      "kind": "internal",
+      "reason": "Its commit type is configured as internal."
+    },
+    {
+      "changeId": "commit:2315d4a17f1e9988a43b5732f40f3111ba5f815e",
+      "kind": "internal",
+      "reason": "Its commit type is configured as internal."
+    }
+  ],
+  "unsure": []
 }

@@ -311,5 +311,54 @@
   "fileHashes": {
     "changelog.md": "f127a74b11e65199cf0f68df5c8167c6e49ced4435d0cbb33d9a91c0e959b4f1"
   },
-  "overrides": []
+  "overrides": [],
+  "leftOut": [
+    {
+      "changeId": "commit:82866bb968355d879f7f7bee4dd764fce726d895",
+      "kind": "excluded",
+      "reason": "It reverts a change made in this release, so the two cancel out."
+    },
+    {
+      "changeId": "commit:711bf9aa3f7b8de31c6b12432a90c79eba45c2b2",
+      "kind": "excluded",
+      "reason": "It was reverted in this release, so it and its revert cancel out."
+    },
+    {
+      "changeId": "commit:2e72bb3d8faff2e96a932a29a08b2eef0bcb4aee",
+      "kind": "folded",
+      "reason": "Rules only: its subject has no conventional type and fewer than three words, so it is folded."
+    },
+    {
+      "changeId": "commit:15c4a138d0863741efd5d41686f7cabd174bef6e",
+      "kind": "folded",
+      "reason": "Rules only: its subject has no conventional type and fewer than three words, so it is folded."
+    }
+  ],
+  "unsure": [
+    {
+      "changeId": "commit:ae78a6e2535ffac3ee6c374fb86fe4c1a69ca61e",
+      "reason": "no-rule-matched",
+      "by": "rule"
+    },
+    {
+      "changeId": "commit:3f0170da7caf36310e5f8fb4abbd4f18a1b5fb47",
+      "reason": "no-rule-matched",
+      "by": "rule"
+    },
+    {
+      "changeId": "commit:2e72bb3d8faff2e96a932a29a08b2eef0bcb4aee",
+      "reason": "short-subject",
+      "by": "rule"
+    },
+    {
+      "changeId": "commit:15c4a138d0863741efd5d41686f7cabd174bef6e",
+      "reason": "short-subject",
+      "by": "rule"
+    },
+    {
+      "changeId": "commit:9af331268227daef0459d03193e5bf9c60f3b575",
+      "reason": "no-rule-matched",
+      "by": "rule"
+    }
+  ]
 }

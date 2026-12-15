@@ -17,13 +17,16 @@ export interface InferredValue {
   value: unknown;
   /** Where the value came from, e.g. `package.json name` or `default`. */
   source: string;
+  /** Set when the config holds the key with a blank value, which reads as unset. */
+  blank?: true;
 }
 
 type ReleaseTool = NonNullable<Config["release"]["tool"]>;
 
 export const DEFAULT_AUDIENCE =
   "People who use this app. Not developers. Use plain words and short sentences.";
-const AUDIENCE_MAX = 300;
+/** The most of a README paragraph kept as `app.description`: it is collected text. */
+const DESCRIPTION_MAX = 300;
 const README_NAMES = ["README.md", "readme.md", "Readme.md", "README"];
 
 interface RepoFacts {
@@ -55,8 +58,21 @@ export async function applyInference(
     const site = inferSite(repo);
     if (site) config.app.site = record("app.site", site);
   }
-  if (config.app.audience === undefined) {
-    config.app.audience = record("app.audience", inferAudience(repo));
+  // The README says what the app is, not who reads the notes, so it never fills the audience.
+  // A blank audience (what `init` writes, to be filled in) reads as unset.
+  if (config.app.audience === undefined || config.app.audience.trim() === "") {
+    const blank = config.app.audience !== undefined;
+    config.app.audience = DEFAULT_AUDIENCE;
+    inferred.push({
+      path: "app.audience",
+      value: DEFAULT_AUDIENCE,
+      source: "default",
+      ...(blank ? { blank: true as const } : {}),
+    });
+  }
+  if (config.app.description === undefined) {
+    const description = inferDescription(repo);
+    if (description) config.app.description = record("app.description", description);
   }
   if (config.release.tool === undefined) {
     config.release.tool = record("release.tool", inferReleaseTool(repo));
@@ -127,12 +143,10 @@ function inferSite(repo: RepoFacts): { value: string; source: string } | undefin
   return { value: homepage, source: "package.json homepage" };
 }
 
-function inferAudience(repo: RepoFacts): { value: string; source: string } {
+function inferDescription(repo: RepoFacts): { value: string; source: string } | undefined {
   const paragraph = repo.readme && firstParagraph(repo.readme.text);
-  if (repo.readme && paragraph) {
-    return { value: capAtWord(paragraph, AUDIENCE_MAX), source: `${repo.readme.file} paragraph` };
-  }
-  return { value: DEFAULT_AUDIENCE, source: "default" };
+  if (!repo.readme || !paragraph) return undefined;
+  return { value: capAtWord(paragraph, DESCRIPTION_MAX), source: `${repo.readme.file} paragraph` };
 }
 
 function inferReleaseTool(repo: RepoFacts): { value: ReleaseTool; source: string } {

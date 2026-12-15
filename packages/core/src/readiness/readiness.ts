@@ -14,9 +14,11 @@ import { acceptedClaimsPath, acceptedSet, readAccepted } from "../claims/accepte
 import { editedFileGaps, gapSentence } from "../generate/edited";
 import { compareItems } from "../generate/group";
 import { GITHUB_RELEASE_TARGET } from "../generate/ship";
+import { isMisplaced, nestedSentence, nestedSettings } from "../generate/target-settings";
 import { LAUNCH_PARTS, type LaunchChannel, launchFiles, launchPartLabel } from "../outputs/launch";
 import { SOCIAL_LIMITS, STORE_LIMITS } from "../outputs/limits";
 import { graphemeLength } from "../outputs/text";
+import { openUnsure } from "../review/lists";
 import { channelName, reviewPieces, reviewStatus } from "../review/reviews";
 import { normalizeSentence } from "../write/claims";
 import { listItems } from "../write/item-overrides";
@@ -39,6 +41,7 @@ export const FINDING_IDS = [
   "approvals-not-shared",
   "edited-file-old-item-name",
   "item-rename-not-applied",
+  "unsure-entries",
 ] as const;
 
 export type FindingId = (typeof FINDING_IDS)[number];
@@ -165,10 +168,15 @@ export function targetReadiness(
     let values: unknown = settings;
     if (plugin !== undefined) {
       const parsed = plugin.settings.safeParse(settings);
+      // Settings under a `settings:` key are said as `publish` and `doctor` say them, in place
+      // of the schema errors the nesting causes.
+      const nested = nestedSettings(plugin, settings, parsed);
+      if (nested !== undefined) issues.push(`${where}: ${nestedSentence(nested)}`);
       if (parsed.success) {
         values = parsed.data;
       } else {
         for (const issue of parsed.error.issues) {
+          if (isMisplaced(settings, nested, issue)) continue;
           const [key] = issue.path;
           const filled =
             name === GITHUB_RELEASE_TARGET &&
@@ -303,6 +311,21 @@ export function readinessFindings(input: ReadinessInput): Finding[] {
       message: `${count(n, "sentence", "sentences")} in ${file} ${n === 1 ? "is" : "are"} not backed by any change, and nobody has approved ${n === 1 ? "it" : "them"} yet.`,
       where: `${file}. When you have checked ${n === 1 ? "it" : "them"}: "justshipped review approve ${piece(file)}", or "justshipped claims add" for a sentence that is true in every release`,
     });
+  }
+
+  // Close calls the run recorded and nobody has decided since. A count only: the message is
+  // shown in the public preview comment.
+  if (config.review.unsure.check) {
+    const unsure = openUnsure(bundle).length;
+    if (unsure > 0) {
+      findings.push({
+        id: "unsure-entries",
+        severity: "warning",
+        message: `${count(unsure, "entry is", "entries are")} a close call: the tool was unsure how to classify or word ${unsure === 1 ? "it" : "them"}.`,
+        where:
+          "The studio's \"What's in this release\" screen, or `unsure` in release.json. Move the ones that sit in the wrong place",
+      });
+    }
   }
 
   // A file a person edited is kept whole, so items merged since never reached it, and an item

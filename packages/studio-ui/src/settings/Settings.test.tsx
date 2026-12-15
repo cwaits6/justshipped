@@ -154,6 +154,22 @@ test("a problem found before saving is shown at its field, which takes the focus
   expect(screen.getByRole("alert").textContent).toContain("2 settings need a change");
 });
 
+test("what the app is has a field of its own, apart from who reads the notes", async () => {
+  const user = await open();
+  const description = screen.getByRole("textbox", { name: "What the app is" });
+  expect(description).not.toBe(screen.getByRole("textbox", { name: "Who reads the notes" }));
+  expect(
+    screen.getByText("A sentence or two. Background for the writer, not who reads the notes."),
+  ).toBeTruthy();
+  await user.type(description, "Pebble is a small habit tracker.");
+  await user.click(save());
+  await waitFor(() =>
+    expect(api.patchConfig).toHaveBeenCalledWith({
+      app: { description: "Pebble is a small habit tracker." },
+    }),
+  );
+});
+
 test("a problem the server reports is shown at its field", async () => {
   const user = await open();
   vi.mocked(api.patchConfig).mockRejectedValue(
@@ -209,6 +225,8 @@ test("the form works from the keyboard", async () => {
   name.focus();
   await user.tab();
   expect(document.activeElement).toBe(screen.getByRole("textbox", { name: "Site" }));
+  await user.tab();
+  expect(document.activeElement).toBe(screen.getByRole("textbox", { name: "What the app is" }));
   await user.tab();
   expect(document.activeElement).toBe(screen.getByRole("textbox", { name: "Who reads the notes" }));
 

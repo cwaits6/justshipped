@@ -160,6 +160,7 @@ export async function writeRoundup(input: RoundupWriteInput): Promise<RoundupWri
   warnings.push(...read.warnings);
   const voice: Voice = {
     audience: config.app.audience,
+    appDescription: config.app.description,
     tone: config.voice.tone,
     rules: config.voice.rules,
     glossary: config.voice.glossary,

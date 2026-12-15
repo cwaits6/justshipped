@@ -446,6 +446,34 @@ describe("targetReadiness", () => {
     expect(JSON.stringify(result)).not.toContain("ghp_");
   });
 
+  it("names the key to move out of a nested settings: block, in place of the schema error", () => {
+    const folder = fake("folder", z.object({ path: z.string(), token_env: z.string().optional() }));
+    const targets = targetReadiness(
+      config({
+        targets: [
+          { plugin: "folder", id: "out", settings: { path: "../pebble-site", pasted: 1 } },
+          { plugin: "folder", path: "../pebble-site" },
+        ],
+      }),
+      [folder],
+      env({}),
+    );
+    expect(targets).toEqual([
+      {
+        where: "targets[0]",
+        name: "out",
+        missing: [],
+        issues: [
+          "targets[0]: put `path` directly in the target entry, not under `settings:`. A target's settings are written flat, beside `plugin`",
+        ],
+      },
+      { where: "targets[1]", name: "folder", missing: [], issues: [] },
+    ]);
+    const [finding] = findings(bundleWith(), { targets });
+    expect(finding?.message).toContain("put `path` directly in the target entry");
+    expect(finding?.message).not.toContain("expected string");
+  });
+
   it("turns each destination's problems into findings", () => {
     const targets = targetReadiness(
       config({ targets: [{ plugin: "typefully", id: "second" }] }),
@@ -456,5 +484,60 @@ describe("targetReadiness", () => {
       { id: "destination-settings", severity: "error", where: "targets[0] in the config" },
       { id: "destination-credentials", severity: "error" },
     ]);
+  });
+});
+
+describe("unsure entries", () => {
+  const second = {
+    id: "commit:b2",
+    source: "git",
+    title: "<img src=x onerror=alert(1)> tidy the sync",
+    folded: true,
+    classification: {
+      audience: "public",
+      kind: "fixed",
+      importance: 1,
+      decidedBy: "rule",
+      rule: "no_ai",
+      reason: "Its subject says little.",
+    },
+  };
+  const withUnsure = (changes: Record<string, unknown>[] = [second]) => {
+    const plain = bundleWith();
+    return bundleWith({
+      changes: [...plain.changes, ...changes],
+      leftOut: [{ changeId: "commit:b2", kind: "folded", reason: "Its subject says little." }],
+      unsure: [
+        { changeId: "commit:a1", reason: "importance", by: "model" },
+        { changeId: "commit:b2", reason: "short-subject", by: "rule" },
+      ],
+    });
+  };
+
+  it("reports the count as a warning of its own id, naming no change", () => {
+    const [unsure, ...rest] = findings(withUnsure());
+    expect(rest).toEqual([]);
+    expect(unsure).toMatchObject({ id: "unsure-entries", severity: "warning" });
+    expect(unsure?.message).toBe(
+      "2 entries are a close call: the tool was unsure how to classify or word them.",
+    );
+    expect(`${unsure?.message} ${unsure?.where}`).not.toMatch(/img|sync|streak levels/i);
+  });
+
+  it("does not count a change a person has decided since", () => {
+    const moved = { ...second, classification: { ...second.classification, decidedBy: "human" } };
+    const [unsure] = findings(withUnsure([moved]));
+    expect(unsure?.message).toBe(
+      "1 entry is a close call: the tool was unsure how to classify or word it.",
+    );
+  });
+
+  it("says nothing with review.unsure.check off, with none, or for an old bundle", () => {
+    expect(
+      findings(withUnsure(), { config: config({ review: { unsure: { check: false } } }) }),
+    ).toEqual([]);
+    expect(findings(bundleWith({ leftOut: [], unsure: [] }))).toEqual([]);
+    expect(bundleWith().unsure).toBeUndefined();
+    expect(findings(bundleWith())).toEqual([]);
   });
 });

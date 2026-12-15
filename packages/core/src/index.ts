@@ -17,6 +17,7 @@ export {
 } from "./collect";
 export {
   ConfigError,
+  DEFAULT_AUDIENCE,
   type InferredValue,
   type LoadConfigOptions,
   type LoadedConfig,
@@ -96,7 +97,7 @@ export {
   type UnplacedOverride,
   validItemOverrides,
 } from "./write/item-overrides";
-export { voiceProfileSection } from "./write/prompts";
+export { appSection, voiceProfileSection } from "./write/prompts";
 export {
   type ItemRenameNote,
   type ItemRenames,

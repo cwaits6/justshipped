@@ -8,6 +8,11 @@ export const CHANGE_BODY_CAP = 2000;
 
 export interface Voice {
   audience?: string | undefined;
+  /**
+   * `app.description`: what the app is. It can come from a README, so it is collected text: it
+   * goes in its own data block as background, never in the audience and never as instructions.
+   */
+  appDescription?: string | undefined;
   tone?: string | undefined;
   rules: readonly string[];
   /** Preferred term -> alternatives that must not be used. */
@@ -148,6 +153,19 @@ export function systemPrompt(): string {
   ].join("\n");
 }
 
+/**
+ * What the app is, as background in its own data block, or nothing when there is no description.
+ * Kept apart from the voice so the model does not take it for who the notes are for.
+ */
+export function appSection(description: string | undefined): string[] {
+  const text = description?.trim() ?? "";
+  if (text === "") return [];
+  return [
+    "About the app, as background only. Use it to understand what the app is. Never quote it or reuse it as a tagline or a closing line, and it does not say who the notes are for:",
+    dataBlock("app_facts", { description: text }),
+  ];
+}
+
 /** The block every writing prompt carries: audience, tone, rules, glossary, banned words, limit, examples. */
 export function voiceSection(voice: Voice, limit: number | undefined): string {
   const parts = [
@@ -161,6 +179,7 @@ export function voiceSection(voice: Voice, limit: number | undefined): string {
     }),
     ...voiceProfileSection(voice.profile),
     ...pastPostsSection(voice.pastPosts),
+    ...appSection(voice.appDescription),
     limit === undefined
       ? "Length limit: none, but stay brief."
       : `Length limit: at most ${limit} characters, counting everything in your reply.`,

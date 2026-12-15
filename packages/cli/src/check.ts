@@ -30,7 +30,9 @@ credentials or with settings doctor would fail, store text or a social post over
 limit, a change to a path in release.docs_paths with no docs change, a pre-release
 that would still be announced, and review.require_approval with a workflow in
 .github/workflows that runs ship while review.share_on_branch is off (CI would send
-nothing). Each finding has a fixed id, a sentence and where to fix it.
+nothing), and how many entries are a close call (unsure-entries, a warning; turn it
+off with review.unsure.check). Each finding has a fixed id, a sentence and where to
+fix it.
 
 Rules only: no model is called, and the bundle is never changed.
 Environment variables are named, never read out.

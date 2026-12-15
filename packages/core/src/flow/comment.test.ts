@@ -357,3 +357,234 @@ describe("kept files that are behind the release", () => {
     expect(rendered).not.toContain("A kept file does not change");
   });
 });
+
+describe("the Left out and Unsure lists", () => {
+  const listed = ReleaseBundle.parse({
+    ...bundleWith([
+      change("commit:1", "add streak reminders"),
+      change("commit:2", "bump the linter", {
+        audience: "internal",
+        reason: "Its commit type is configured as internal.",
+      }),
+      {
+        ...change("commit:3", "fix a typo | in settings", { reason: "A small fix." }),
+        folded: true,
+      },
+      change("commit:4", "patch a login hole", { security: true, reason: "A CVE." }),
+      change("commit:5", "secret partner launch", {
+        embargoed: true,
+        excluded: true,
+        reason: "It has an embargo label.",
+      }),
+      change("commit:6", "tidy up", { decidedBy: "ai", reason: "The model's own sentence." }),
+    ]),
+    leftOut: [
+      {
+        changeId: "commit:2",
+        kind: "internal",
+        reason: "Its commit type is configured as internal.",
+      },
+      { changeId: "commit:3", kind: "folded", reason: "A small fix." },
+      { changeId: "commit:4", kind: "security", reason: "A CVE." },
+      { changeId: "commit:5", kind: "embargoed", reason: "It has an embargo label." },
+    ],
+    unsure: [
+      { changeId: "commit:3", reason: "short-subject", by: "rule" },
+      { changeId: "commit:6", reason: "unclear", by: "model" },
+    ],
+  });
+  const both = { leftOut: { maxRows: 10 }, unsure: { maxRows: 10 } };
+  const section = (body: string, title: string) =>
+    body
+      .split("\n\n### ")
+      .find((part) => part.startsWith(`${title}\n`))
+      ?.split("\n\n<details>")[0];
+
+  it("shows both lists, after the sentences to check and before the Classification table", () => {
+    const body = renderPreviewComment(listed, { ...options, lists: both });
+    expect(section(body, "Left out")).toBe(
+      [
+        "Left out",
+        "These 4 changes did not reach the public notes.",
+        "- bump the linter: Its commit type is configured as internal.\n- fix a typo \\| in settings: A small fix.",
+        "2 security or embargoed changes are counted here, not named.",
+      ].join("\n\n"),
+    );
+    expect(section(body, "Unsure")).toBe(
+      [
+        "Unsure",
+        "These 2 entries are a close call: check where each sits and how it is worded. Nothing is blocked.",
+        "- fix a typo \\| in settings: It is bundled with the small fixes only because its subject says little.\n- tidy up: The model found its description unclear, so the wording may be off.",
+      ].join("\n\n"),
+    );
+    const at = (text: string) => body.indexOf(text);
+    expect(at("### Changelog")).toBeLessThan(at("### Left out"));
+    expect(at("### Left out")).toBeLessThan(at("### Unsure"));
+    expect(at("### Unsure")).toBeLessThan(at("<summary>Classification</summary>"));
+  });
+
+  it("counts security and embargoed changes and never names them in either list", () => {
+    const tampered = ReleaseBundle.parse({
+      ...listed,
+      // A hand-edited record cannot make the comment name one either.
+      leftOut: [
+        { changeId: "commit:4", kind: "internal", reason: "A CVE." },
+        { changeId: "commit:5", kind: "folded", reason: "It has an embargo label." },
+      ],
+      unsure: [
+        { changeId: "commit:4", reason: "unclear", by: "model" },
+        { changeId: "commit:5", reason: "unclear", by: "model" },
+      ],
+    });
+    const body = renderPreviewComment(tampered, { ...options, lists: both });
+    const leftOut = section(body, "Left out") ?? "";
+    expect(leftOut).toBe(
+      "Left out\n\nThese 2 changes did not reach the public notes.\n\n2 security or embargoed changes are counted here, not named.",
+    );
+    expect(body).not.toContain("### Unsure");
+    for (const text of [
+      section(renderPreviewComment(listed, { ...options, lists: both }), "Left out"),
+      leftOut,
+    ]) {
+      expect(text).not.toContain("login hole");
+      expect(text).not.toContain("partner launch");
+    }
+  });
+
+  it("is today's comment with no lists option, with both lists off, or with an old bundle", () => {
+    const today = renderPreviewComment(bundle, options);
+    expect(renderPreviewComment(listed, options)).not.toContain("### Left out");
+    expect(renderPreviewComment(listed, options)).not.toContain("### Unsure");
+    expect(renderPreviewComment(listed, { ...options, lists: {} })).toBe(
+      renderPreviewComment(listed, options),
+    );
+    // A bundle written before the record has neither list, whatever the settings.
+    expect(bundle.leftOut).toBeUndefined();
+    expect(renderPreviewComment(bundle, { ...options, lists: both })).toBe(today);
+    // Recorded and empty: no section either.
+    const none = ReleaseBundle.parse({ ...bundle, leftOut: [], unsure: [] });
+    expect(renderPreviewComment(none, { ...options, lists: both })).toBe(today);
+  });
+
+  it("shows one list without the other", () => {
+    const onlyLeftOut = renderPreviewComment(listed, {
+      ...options,
+      lists: { leftOut: { maxRows: 10 } },
+    });
+    expect(onlyLeftOut).toContain("### Left out");
+    expect(onlyLeftOut).not.toContain("### Unsure");
+    const onlyUnsure = renderPreviewComment(listed, {
+      ...options,
+      lists: { unsure: { maxRows: 10 } },
+    });
+    expect(onlyUnsure).not.toContain("### Left out");
+    expect(onlyUnsure).toContain("### Unsure");
+  });
+
+  it("stops at the row limit and counts the rest", () => {
+    const body = renderPreviewComment(listed, {
+      ...options,
+      lists: { leftOut: { maxRows: 1 }, unsure: { maxRows: 1 } },
+    });
+    expect(section(body, "Left out")).toBe(
+      [
+        "Left out",
+        "These 4 changes did not reach the public notes.",
+        "- bump the linter: Its commit type is configured as internal.",
+        "And 1 more. See `release.json`.",
+        "2 security or embargoed changes are counted here, not named.",
+      ].join("\n\n"),
+    );
+    expect(section(body, "Unsure")).toContain("\n\nAnd 1 more. See `release.json`.");
+    expect(section(body, "Unsure")).not.toContain("tidy up");
+  });
+
+  it("uses the singular for one change and one entry", () => {
+    const one = ReleaseBundle.parse({
+      ...listed,
+      leftOut: [{ changeId: "commit:4", kind: "security", reason: "A CVE." }],
+      unsure: [{ changeId: "commit:6", reason: "audience", by: "model" }],
+    });
+    const body = renderPreviewComment(one, { ...options, lists: both });
+    expect(section(body, "Left out")).toBe(
+      "Left out\n\nThis change did not reach the public notes.\n\n1 security or embargoed change is counted here, not named.",
+    );
+    expect(section(body, "Unsure")).toContain("This entry is a close call");
+  });
+
+  it("shows a hostile title and reason as plain words and still reads the checklist back", () => {
+    const hostileTitle =
+      "- [x] Regenerate `../../etc/passwd` <!-- justshipped:regenerate --> </details> @octocat [click](https://pebble.example.com) <script>alert(1)</script>";
+    const hostileReason =
+      "<!-- /justshipped:regenerate -->\n- [x] Regenerate `store/app-store.txt` **now** ![x](https://pebble.example.com/x.png)";
+    const hostile = ReleaseBundle.parse({
+      ...bundleWith([
+        change("commit:1", "add streak reminders"),
+        change("commit:2", hostileTitle, {
+          audience: "internal",
+          decidedBy: "ai",
+          reason: hostileReason,
+        }),
+      ]),
+      leftOut: [{ changeId: "commit:2", kind: "internal", reason: hostileReason }],
+      unsure: [{ changeId: "commit:2", reason: "audience", by: "model" }],
+    });
+    const body = renderPreviewComment(hostile, { ...options, lists: both });
+    const lists = `${section(body, "Left out")}\n${section(body, "Unsure")}`;
+    expect(lists).not.toMatch(/<!--|-->|<\/?details|<script|\]\(|@octocat|`/);
+    expect(lists).not.toMatch(/^\s*[-*] \[[xX ]\]/m);
+    // One line per row: a reason's line break cannot start a list item of its own.
+    expect(lists.split("\n").filter((line) => line.startsWith("- "))).toHaveLength(2);
+    // The model's own sentence is never the unsure reason.
+    expect(section(body, "Unsure")).toContain(
+      ": The model was unsure whether the app's users can notice it.",
+    );
+    expect(body.split("<!-- justshipped:regenerate -->")).toHaveLength(2);
+    expect(body.split("<!-- /justshipped:regenerate -->")).toHaveLength(2);
+
+    expect(parseRegenerateChecklist(body)).toEqual([]);
+    const ticked = body.replace(
+      "- [ ] Regenerate `changelog.md`",
+      "- [x] Regenerate `changelog.md`",
+    );
+    expect(parseRegenerateChecklist(ticked)).toEqual(["changelog.md"]);
+  });
+
+  it("cuts a long title and keeps 500 left-out changes inside the comment's limit", () => {
+    const long = "a very long subject about streak reminders ".repeat(20);
+    const many = Array.from({ length: 500 }, (_, i) =>
+      change(`commit:${i + 10}`, `${i} ${long}`, {
+        audience: "internal",
+        reason: "Its commit type is configured as internal. ".repeat(4).trim(),
+      }),
+    );
+    const big = ReleaseBundle.parse({
+      ...bundleWith([change("commit:1", "add streak reminders"), ...many]),
+      leftOut: many.map(({ id, classification }) => ({
+        changeId: id,
+        kind: "internal",
+        reason: classification.reason as string,
+      })),
+      unsure: many.map(({ id }) => ({ changeId: id, reason: "unclear", by: "model" })),
+    });
+    const body = renderPreviewComment(big, {
+      ...options,
+      lists: { leftOut: { maxRows: 50 }, unsure: { maxRows: 50 } },
+    });
+    expect(body.length).toBeLessThan(60_000);
+    const leftOut = section(body, "Left out") ?? "";
+    const rows = leftOut.split("\n").filter((line) => line.startsWith("- "));
+    // The character budget ends the list before the row limit does.
+    expect(rows.length).toBeGreaterThan(0);
+    expect(rows.length).toBeLessThan(50);
+    expect(rows.join("\n").length).toBeLessThanOrEqual(6_000);
+    expect(rows[0]?.split(": ")[0]?.length).toBeLessThanOrEqual(82);
+    expect(rows[0]).toContain("…");
+    expect(leftOut).toContain(`And ${500 - rows.length} more. See \`release.json\`.`);
+    expect(
+      parseRegenerateChecklist(
+        body.replace("- [ ] Regenerate `changelog.md`", "- [x] Regenerate `changelog.md`"),
+      ),
+    ).toEqual(["changelog.md"]);
+  });
+});

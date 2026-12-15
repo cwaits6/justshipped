@@ -294,5 +294,38 @@
   "fileHashes": {
     "changelog.md": "36ca88d465c9e52c5ba3ec88eec36a6061328a38a8dd69925168f42f7feb11c1"
   },
-  "overrides": []
+  "overrides": [],
+  "leftOut": [
+    {
+      "changeId": "commit:eaca3f3591ddb7c3f83f3f826a79a47aaae679d9",
+      "kind": "security",
+      "reason": "It references a CVE or GHSA advisory, so it is folded into the security line."
+    },
+    {
+      "changeId": "commit:6b95eabee61876d119f010b29bcda091eb248898",
+      "kind": "internal",
+      "reason": "Its author is configured as internal."
+    },
+    {
+      "changeId": "commit:96e0a30fabfadadd7b8b2ca498a5dcea31f85aa5",
+      "kind": "internal",
+      "reason": "Its commit type is configured as internal."
+    },
+    {
+      "changeId": "commit:88e33bfa77e2f050aeabe92ffb9e5f53542e2a05",
+      "kind": "internal",
+      "reason": "Its commit type is configured as internal."
+    },
+    {
+      "changeId": "commit:d954659cdbbc34a14987de749e7e19b80144bec2",
+      "kind": "internal",
+      "reason": "Its commit type is configured as internal."
+    },
+    {
+      "changeId": "commit:31b27167f1e1327e4bd2b6bf9ecef547d7f78587",
+      "kind": "internal",
+      "reason": "Its commit type is configured as internal."
+    }
+  ],
+  "unsure": []
 }

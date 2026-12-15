@@ -17,6 +17,7 @@ export interface JsonSchema {
   maximum?: number;
   exclusiveMinimum?: number;
   minLength?: number;
+  maxLength?: number;
   minItems?: number;
   pattern?: string;
   format?: string;
@@ -122,6 +123,9 @@ function problemWith(field: Field, value: unknown): string | undefined {
         return schema.minLength === 1
           ? "This cannot be empty."
           : `This needs at least ${schema.minLength} characters.`;
+      }
+      if (schema.maxLength !== undefined && value.length > schema.maxLength) {
+        return `This can have at most ${schema.maxLength} characters.`;
       }
       if (schema.format === "uri" && !isUrl(value)) return "This must be a full URL.";
       if (schema.pattern !== undefined) {

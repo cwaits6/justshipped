@@ -38,6 +38,54 @@ describe("Config", () => {
     expect(result.error?.issues[0]?.path).toEqual(["review", "item_renames"]);
   });
 
+  it("takes what the app is apart from who reads the notes, up to 600 characters", () => {
+    expect(Config.parse({}).app.description).toBeUndefined();
+    const app = { audience: "People who track habits.", description: "A small habit tracker." };
+    expect(Config.parse({ app }).app).toMatchObject(app);
+    // An older config, with the description in the audience, still parses as it is.
+    expect(Config.parse({ app: { audience: app.description } }).app.audience).toBe(app.description);
+    const long = Config.safeParse({ app: { description: "a".repeat(601) } });
+    expect(long.error?.issues[0]?.path).toEqual(["app", "description"]);
+  });
+
+  it("stops a publish on an invalid target unless publish.skip_invalid is on", () => {
+    expect(Config.parse({}).publish.skip_invalid).toBe(false);
+    expect(Config.parse({ publish: { skip_invalid: true } }).publish.skip_invalid).toBe(true);
+    expect(Config.safeParse({ publish: { skip_invalid: "yes" } }).success).toBe(false);
+  });
+
+  it("shows the left-out and unsure lists by default, each with its own settings", () => {
+    const { left_out, unsure } = Config.parse({}).review;
+    expect(left_out).toEqual({ comment: true, max_rows: 10 });
+    expect(unsure).toEqual({
+      comment: true,
+      max_rows: 10,
+      check: true,
+      model: true,
+      at_threshold: true,
+    });
+    const off = Config.parse({
+      review: {
+        left_out: { comment: false, max_rows: 1 },
+        unsure: { comment: false, max_rows: 50, check: false, model: false, at_threshold: false },
+      },
+    }).review;
+    expect(off.left_out).toEqual({ comment: false, max_rows: 1 });
+    expect(off.unsure).toEqual({
+      comment: false,
+      max_rows: 50,
+      check: false,
+      model: false,
+      at_threshold: false,
+    });
+    for (const max_rows of [0, 51, 2.5]) {
+      for (const list of ["left_out", "unsure"]) {
+        const result = Config.safeParse({ review: { [list]: { max_rows } } });
+        expect(result.error?.issues[0]?.path).toEqual(["review", list, "max_rows"]);
+      }
+    }
+  });
+
   it("rejects a secret value where an env var name belongs", () => {
     const result = Config.safeParse({ model: { api_key_env: "sk-ant-abc123-not-a-name" } });
     expect(result.success).toBe(false);
@@ -72,6 +120,22 @@ describe("ReleaseBundle", () => {
     expect(ReleaseBundle.parse(JSON.parse(JSON.stringify(parsed)))).toEqual(parsed);
     expect(parsed.prerelease).toBe(false);
     expect(parsed.overrides).toEqual([]);
+  });
+
+  it("reads a bundle written before the left-out and unsure record, and one with it", () => {
+    const old = ReleaseBundle.parse(minimal);
+    expect("leftOut" in old).toBe(false);
+    expect("unsure" in old).toBe(false);
+    const record = {
+      leftOut: [{ changeId: "commit:1", kind: "internal", reason: "Chore commits are internal." }],
+      unsure: [{ changeId: "commit:2", reason: "no-rule-matched", by: "rule" }],
+    };
+    const parsed = ReleaseBundle.parse({ ...minimal, ...record });
+    expect(parsed).toMatchObject(record);
+    expect(ReleaseBundle.parse(JSON.parse(JSON.stringify(parsed)))).toEqual(parsed);
+    // The unsure reason is a code from a fixed set, never free text.
+    const free = { changeId: "commit:2", reason: "The model was not sure.", by: "model" };
+    expect(ReleaseBundle.safeParse({ ...minimal, unsure: [free] }).success).toBe(false);
   });
 
   it("rejects an unknown schema version", () => {

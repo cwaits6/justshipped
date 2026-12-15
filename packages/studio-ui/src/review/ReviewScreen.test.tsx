@@ -392,3 +392,100 @@ test("a change moved out of the list keeps no Rename until the kit is rewritten"
   await user.click(screen.getByRole("button", { name: /^Bundled as/ }));
   expect(screen.queryByRole("button", { name: /^Rename/ })).toBeNull();
 });
+
+const HOSTILE_TITLE = '<img src=x onerror="alert(1)"> [tap](https://pebble.example.com)';
+const HOSTILE_REASON = "<script>alert(1)</script> **bold** [link](javascript:alert(1))";
+
+function listedRelease() {
+  const bundle = release();
+  const tooling = bundle.changes[2];
+  if (!tooling) throw new Error("no change");
+  tooling.title = HOSTILE_TITLE;
+  tooling.classification.decidedBy = "ai";
+  tooling.classification.reason = HOSTILE_REASON;
+  bundle.leftOut = [
+    { changeId: "commit:b2", kind: "folded", reason: "A small fix." },
+    { changeId: "commit:c3", kind: "internal", reason: HOSTILE_REASON },
+    { changeId: "commit:e5", kind: "security", reason: "Touches a security path." },
+    { changeId: "commit:gone", kind: "internal", reason: "Its change is no longer here." },
+  ];
+  bundle.unsure = [
+    { changeId: "commit:b2", reason: "short-subject", by: "rule" },
+    { changeId: "commit:c3", reason: "audience", by: "model" },
+  ];
+  return bundle;
+}
+
+test("lists what was left out and what is unsure, folded away until opened", async () => {
+  const user = userEvent.setup();
+  renderReview(false, listedRelease());
+  const leftOutToggle = screen.getByRole("button", { name: /^Left out/ });
+  expect(leftOutToggle.getAttribute("aria-expanded")).toBe("false");
+  expect(leftOutToggle.textContent).toContain("3");
+  await user.click(leftOutToggle);
+  const leftOut = group(/^Left out/);
+  expect(leftOut.getAllByRole("listitem")).toHaveLength(3);
+  expect(leftOut.getByText("Fix a typo in the settings screen")).toBeTruthy();
+  expect(leftOut.getByText("A small fix.")).toBeTruthy();
+  // The studio is local, so a security change is named here as the screen already names it.
+  expect(leftOut.getByText("Fix a token check")).toBeTruthy();
+
+  const unsureToggle = screen.getByRole("button", { name: /^Unsure/ });
+  expect(unsureToggle.textContent).toContain("2");
+  await user.click(unsureToggle);
+  const unsure = group(/^Unsure/);
+  expect(
+    unsure.getByText("It is bundled with the small fixes only because its subject says little."),
+  ).toBeTruthy();
+  // The fixed sentence for the code, never the model's own reason.
+  expect(
+    unsure.getByText("The model was unsure whether the app's users can notice it."),
+  ).toBeTruthy();
+  // A hostile fixture the test looks for as plain text; the assertion is that it is absent.
+  // nosemgrep: javascript.lang.security.audit.unknown-value-with-script-tag.unknown-value-with-script-tag
+  expect(unsure.queryByText(HOSTILE_REASON)).toBeNull();
+});
+
+test("collected markup in a list's title or reason is shown as words", async () => {
+  const user = userEvent.setup();
+  renderReview(false, listedRelease());
+  await user.click(screen.getByRole("button", { name: /^Left out/ }));
+  await user.click(screen.getByRole("button", { name: /^Unsure/ }));
+  for (const name of [/^Left out/, /^Unsure/]) {
+    const region = screen.getByRole("region", { name });
+    expect(within(region).getByText(HOSTILE_TITLE, { exact: false })).toBeTruthy();
+    expect(region.querySelector("img, script, a, strong")).toBeNull();
+  }
+  expect(group(/^Left out/).getByText(HOSTILE_REASON)).toBeTruthy();
+});
+
+test("a change a person has decided since the run drops out of both lists", () => {
+  const bundle = listedRelease();
+  const typo = bundle.changes[1];
+  if (!typo) throw new Error("no change");
+  // Moved to "Also new" in the studio: saved on the change without a new run.
+  typo.folded = false;
+  typo.classification.decidedBy = "human";
+  renderReview(false, bundle);
+  expect(screen.getByRole("button", { name: /^Left out/ }).textContent).toContain("2");
+  expect(screen.getByRole("button", { name: /^Unsure/ }).textContent).toContain("1");
+  expect(group(/^Unsure/).queryByText("Fix a typo in the settings screen")).toBeNull();
+});
+
+test("a bundle written before the lists were recorded shows neither", () => {
+  renderReview();
+  expect(screen.queryByRole("button", { name: /^Left out/ })).toBeNull();
+  expect(screen.queryByRole("button", { name: /^Unsure/ })).toBeNull();
+});
+
+test("recorded and empty, each list says so", async () => {
+  const user = userEvent.setup();
+  const bundle = release();
+  bundle.leftOut = [];
+  bundle.unsure = [];
+  renderReview(false, bundle);
+  await user.click(screen.getByRole("button", { name: /^Left out/ }));
+  await user.click(screen.getByRole("button", { name: /^Unsure/ }));
+  expect(group(/^Left out/).getByText("Every change reached the notes.")).toBeTruthy();
+  expect(group(/^Unsure/).getByText("Nothing was a close call.")).toBeTruthy();
+});

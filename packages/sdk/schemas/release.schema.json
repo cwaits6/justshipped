@@ -1768,6 +1768,73 @@
         "standard",
         "strict"
       ]
+    },
+    "leftOut": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "changeId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "embargoed",
+              "security",
+              "excluded",
+              "internal",
+              "folded",
+              "no-item"
+            ]
+          },
+          "reason": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "changeId",
+          "kind",
+          "reason"
+        ]
+      }
+    },
+    "unsure": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "changeId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "reason": {
+            "type": "string",
+            "enum": [
+              "model-gave-no-answer",
+              "short-subject",
+              "no-rule-matched",
+              "audience",
+              "importance",
+              "unclear",
+              "importance-at-threshold"
+            ]
+          },
+          "by": {
+            "type": "string",
+            "enum": [
+              "rule",
+              "model"
+            ]
+          }
+        },
+        "required": [
+          "changeId",
+          "reason",
+          "by"
+        ]
+      }
     }
   },
   "required": [

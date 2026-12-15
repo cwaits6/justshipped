@@ -27,6 +27,8 @@ export interface ClaimContext {
   securityLine: string | null;
   /** `app.audience` from the config: a known fact, never flagged when restated. */
   audience?: string | undefined;
+  /** `app.description` from the config: a known fact, never flagged when restated. */
+  description?: string | undefined;
   /** `app.site` from the config: a known fact. */
   site?: string | undefined;
   /** `standard` when left out. */
@@ -508,13 +510,17 @@ function escapeRegExp(text: string): string {
   return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
-/** The known facts as compared: `app.audience` whole and by sentence, and the site's address. */
+/**
+ * The known facts as compared: `app.audience` and `app.description`, each whole and by sentence,
+ * and the site's address.
+ */
 function knownFacts(context: ClaimContext): Set<string> {
   const facts = new Set<string>();
-  const audience = context.audience?.trim() ?? "";
-  if (audience !== "") {
-    facts.add(normalizeSentence(audience));
-    for (const { segment } of sentenceSegmenter.segment(audience)) {
+  for (const stated of [context.audience, context.description]) {
+    const text = stated?.trim() ?? "";
+    if (text === "") continue;
+    facts.add(normalizeSentence(text));
+    for (const { segment } of sentenceSegmenter.segment(text)) {
       facts.add(normalizeSentence(segment));
     }
   }
@@ -531,13 +537,13 @@ function knownFacts(context: ClaimContext): Set<string> {
 /**
  * What kind of sentence this is. A question, a greeting or thanks, an announcement that this
  * version is out and a call to action state no fact; a known fact restates the config
- * (`app.audience`, `app.site`) word for word. Everything else is a claim. A greeting or a call
- * to action counts only while it is made of everyday words: one that names anything else may
- * be announcing a feature, so it is a claim.
+ * (`app.audience`, `app.description`, `app.site`) word for word. Everything else is a claim. A
+ * greeting or a call to action counts only while it is made of everyday words: one that names
+ * anything else may be announcing a feature, so it is a claim.
  */
 export function sentenceKind(
   text: string,
-  context: Pick<ClaimContext, "app" | "version" | "audience" | "site">,
+  context: Pick<ClaimContext, "app" | "version" | "audience" | "description" | "site">,
 ): SentenceKind {
   const key = normalizeSentence(text);
   if (knownFacts(context as ClaimContext).has(key.replace(/\/+$/, ""))) return "known_fact";
@@ -677,7 +683,14 @@ export function checkSentences(
     .map((item) => normal(item.title.trim()))
     .filter((title) => title !== "");
   const itemsOf = itemMatcher(context, byItem);
-  const facts = [context.app, context.version, context.audience ?? "", context.site ?? ""];
+  // The description is added only when there is one, so a release without it keeps its hashes.
+  const facts = [
+    context.app,
+    context.version,
+    context.audience ?? "",
+    context.site ?? "",
+    ...(context.description === undefined ? [] : [context.description]),
+  ];
   const byId = new Map(context.changes.map((change) => [change.id, change]));
   const shown = new Set(all.map((change) => change.id));
   const basisOf = (backing: readonly Backing[], named: readonly string[] = []): string => {
@@ -1058,6 +1071,7 @@ function sortClaims(claims: Claim[]): Claim[] {
 /** What the config adds to the check: the known facts, the level and the accepted sentences. */
 export interface ClaimSettings extends PeopleDecisions {
   audience?: string | undefined;
+  description?: string | undefined;
   site?: string | undefined;
   /** `off` checks nothing. The bundle's own level, else `standard`, when left out. */
   level?: ClaimLevel | "off" | undefined;
@@ -1068,7 +1082,7 @@ export interface ClaimSettings extends PeopleDecisions {
 /** The context the rules need, from a bundle and the config's known facts. */
 export function claimContextOf(
   bundle: ReleaseBundle,
-  settings: Pick<ClaimSettings, "audience" | "site" | "level"> = {},
+  settings: Pick<ClaimSettings, "audience" | "description" | "site" | "level"> = {},
 ): ClaimContext {
   const level = settings.level === "off" ? undefined : settings.level;
   return {
@@ -1080,6 +1094,7 @@ export function claimContextOf(
     genericLine: bundle.genericLine,
     securityLine: bundle.securityLine,
     audience: settings.audience,
+    description: settings.description,
     site: settings.site,
     level: level ?? bundle.claimsLevel ?? "standard",
   };

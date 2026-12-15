@@ -30,6 +30,7 @@ Who the notes are about and who reads them.
 | `app.name` | string | | not empty |
 | `app.site` | string | | a URL |
 | `app.audience` | string | | |
+| `app.description` | string | | |
 | `app.audiences` | list of string | `["public","internal"]` | not empty; at least 1 |
 | `app.areas` | map of string to object | `{}` | |
 <!-- generated:app:end -->
@@ -37,6 +38,8 @@ Who the notes are about and who reads them.
 - `name` appears in headings, feed titles and image fields. Inferred from the repository when unset.
 - `site` is the link used in feeds and `whats-new.json`.
 - `audience` is one or two sentences describing the readers. It goes to the writing model as part of the voice.
+- When `audience` is unset or empty, this sentence is used: "People who use this app. Not developers. Use plain words and short sentences." `justshipped init` leaves it empty for you to fill in, and `doctor` warns while it is.
+- `description` is what the app is, in a sentence or two (at most 600 characters). Inferred from the first paragraph of the README, cut at 300 characters, when unset. It is background, kept apart from `audience`: the writing and sorting models get it as data about the app with a note not to quote it or reuse it as a tagline, and the [claim check](outputs.md#sentences-to-check) treats it as a known fact, so a sentence that restates it is not flagged. It is never taken as who the notes are for. A config written before this key existed may hold the description in `audience`; it keeps working as it is, and `doctor` suggests moving it.
 - `audiences` are the groups a change can be sorted into. Only `public` changes reach the notes; add your own (for example `admins`) to sort changes further in the studio.
 - `areas` names the parts of your app, by a short id of lowercase letters, digits, `-` and `_` (at most 40). Each area has optional `paths` (globs; a folder also matches what is inside it), `labels`, and a `name` people read. An item touches an area when one of its changes changes a matching path or carries one of its labels; with a model, grouping may add an area too, but only one listed here. Each item records its areas in `release.json` (`items[].areas`) and `whats-new.json`, so the [What's new widget](site.md#show-each-person-their-news) can show each person the news about what they use. An area may also list `events`: analytics event names whose use shows the area is used. `justshipped engagement` counts them in the weeks before and after a release (adoption, see `outputs.learn_from_engagement`); an area with no `events` has no adoption numbers.
 
@@ -519,10 +522,33 @@ Comments and approvals for each piece, made in the studio (approvals also with `
 | `review.share_on_branch` | boolean | `false` | |
 | `review.edited_files` | string | `"keep"` | `keep`, `append` |
 | `review.item_renames` | string | `"rewrite"` | `rewrite`, `mark` |
+| `review.left_out` | object | | |
+| `review.left_out.comment` | boolean | `true` | |
+| `review.left_out.max_rows` | integer | `10` | 1 to 50 |
+| `review.unsure` | object | | |
+| `review.unsure.comment` | boolean | `true` | |
+| `review.unsure.max_rows` | integer | `10` | 1 to 50 |
+| `review.unsure.check` | boolean | `true` | |
+| `review.unsure.model` | boolean | `true` | |
+| `review.unsure.at_threshold` | boolean | `true` | |
 <!-- generated:review:end -->
 
 - `edited_files` decides what a run does with a file a person edited once the release has items that are new since the edit. `keep` (the default) leaves the file exactly as the person left it. `append` also adds those items to an edited `changelog.md`, at the end of their section, without rewording, removing or moving a line the person wrote; a changelog with no place for them, and every other piece, is kept as it is. Either way the run, `justshipped check` (`edited-file-missing-items`), the preview comment and the studio say which items each kept file does not mention. `--edited-files keep` or `--edited-files append` on `generate`, `preview` and `ship` overrides the setting for one run. See [When an edited file falls behind](release-flow.md#when-an-edited-file-falls-behind).
 - `item_renames` decides what the next run does with an item a person renamed (`justshipped item edit`, or **Rename** in the studio). `rewrite` (the default) writes every generated piece with the person's title and summary. `mark` keeps the rename on record but writes with the tool's own words, and the run and `justshipped check` (`item-rename-not-applied`) say it is not applied yet, so no piece carries two names; run `generate --item-renames rewrite` to apply it. Either way a file a person edited is kept whole and named when it still uses the old title (`edited-file-old-item-name`). `--item-renames rewrite` or `--item-renames mark` on `generate`, `preview` and `ship` overrides the setting for one run. See [Renaming an item](outputs.md#renaming-an-item).
+- `left_out` and `unsure` are the two lists a reviewer reads before trusting the notes: what did not reach them, and what was a close call ([Left out and unsure](outputs.md#left-out-and-unsure)). Both are always recorded in `release.json` and shown in the studio; these settings decide where else they appear.
+  - `left_out.comment` and `unsure.comment` show each list in the [preview comment](release-flow.md#what-the-preview-comment-shows). With both `false`, the comment is laid out as it was before the lists existed.
+  - `left_out.max_rows` and `unsure.max_rows` (1 to 50, default 10) are the most rows the comment shows before "And N more". The comment has a size limit, so a list also stops at about 6,000 characters.
+  - `unsure.check: false` stops `justshipped check` (and "Is it ready?" in the comment and the studio) reporting the count as the warning `unsure-entries`. On or off, nothing is blocked.
+  - `unsure.model: false` stops asking the classifying model to mark a verdict it is unsure of. The model is then asked exactly what it was asked before the mark existed, and only rule signals fill the list.
+  - `unsure.at_threshold: false` stops counting an importance right at [`rules.min_public_importance`](#rules) as a close call, for a team that finds it marks too much.
+
+  No value of these settings names a security or embargoed change in the comment, or shows a model's own words as an unsure reason.
+
+  ```yaml
+  review:
+    left_out: { max_rows: 20 }
+    unsure: { comment: true, check: false }
+  ```
 - `require_approval: true` makes `justshipped publish` and `justshipped ship` send approved pieces only. A target whose piece is not approved is skipped, and the run says which pieces it waits for; `publish --plan` shows the same. A scheduler sends the approved posts on the channels it maps, leaves out the rest, and is skipped when none of its own channels has an approved post. A folder, zip, webhook, `exec` or third-party target is sent the bundle without the pieces not approved, and waits while the changelog is not approved; the run names the pieces it left out. Which pieces a target sends is known only for the built-in targets, so an `exec` target or plugin of your own is treated this way whatever id it has, even one like `devto` or `buffer`. A roundup's copy leaves out the same pieces from its `roundup.json`, edits included. [Docs updates](outputs.md#docs-updates) are not a piece of their own: the target `outputs.docs.target` names waits on the changelog's approval like any `pull-request` target, and the pull request it opens is a draft for review. Off by default. Approvals are read from the bundle folder the run uses: in CI that is the bundle branch, so there it needs `share_on_branch`. A run that finds no `reviews.json` says so. The clips ("Short videos") are a piece too: they are held back, with their frames, until approved in the studio's kit. The run names the held-back pieces once and says "Sent N of M pieces"; `justshipped check` warns about them beforehand (`pieces-not-approved`), and `--strict` on `publish` or `ship` exits 7 when anything was held back.
 - `share_on_branch: true` puts `reviews.json` on the bundle branch with every push (**Push to release**, `preview`, `ship`), so the team reviews through the release PR and a CI run sees the approvals. The branch may be public: use a private repository for team comments. Off by default: reviews stay on the computer they were made on, and Just Shipped never pushes, stages or commits them (add `reviews.json` to `.gitignore` if the bundle folder is in your repository).
 
@@ -535,6 +561,7 @@ How `justshipped publish` and `justshipped ship` report what they did, and the l
 | --- | --- | --- | --- |
 | `publish` | object | | |
 | `publish.strict` | boolean | `false` | |
+| `publish.skip_invalid` | boolean | `false` | |
 | `publish.checklist` | object | | |
 | `publish.checklist.enabled` | boolean | `true` | |
 | `publish.checklist.sections` | list of string | `["drafts","copy","store","held_back","warnings"]` | `drafts`, `copy`, `store`, `held_back`, `warnings` |
@@ -542,6 +569,7 @@ How `justshipped publish` and `justshipped ship` report what they did, and the l
 | `publish.checklist.copy_command` | string | `"auto"` | `auto`, `pbcopy`, `xclip`, `wl-copy`, `clip`, `none` |
 <!-- generated:publish:end -->
 
+- `skip_invalid: true` lets `publish` and `ship` run the valid targets when another target's entry is not valid, as `publish --skip-invalid` does for one run. The output names each target that was not sent and why, its first line says "Partly sent", nothing is recorded in `published.json` for it, and the exit code is still 2 (when a valid target fails in the same run, too), so a script still sees that the config needs fixing. Off by default: a publish with an invalid target stops before anything is sent. `publish --plan` plans each valid target either way. See [When a target is not valid](targets.md#when-a-target-is-not-valid).
 - `strict: true` makes `publish` and `ship` exit 7 when a piece is held back by `review.require_approval` or a target is skipped, as `--strict` does for one run. Off by default: such a run exits 0, its first line says "Partly sent", and it names what was not sent. A target that fails exits 6 either way.
 - `checklist.enabled: false` turns the launch checklist off: nothing is printed, no `launch-checklist.json` or `launch-checklist.md` is written, and `ship` posts no comment. `--no-checklist` does the same for one run. A checklist an earlier run wrote is left as it is.
 - `checklist.sections` chooses the sections and their order: `drafts` (each draft a target made, with its link and a scheduler's review link where it gives one), `copy` (Slack, Discord, Product Hunt, Hacker News, Reddit and the clips, to paste or upload by hand), `store` (submit the version for review), `held_back` (pieces not approved) and `warnings` (open `justshipped check` findings). A section left out is not printed, stored or posted.

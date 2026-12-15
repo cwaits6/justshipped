@@ -213,6 +213,7 @@ export async function checkClaimsWithAi(input: ClaimsCheckInput): Promise<Claims
       version: context.version,
       ...(context.date === undefined ? {} : { date: context.date }),
       ...(context.audience === undefined ? {} : { audience: context.audience }),
+      ...(context.description === undefined ? {} : { description: context.description }),
       ...(context.site === undefined ? {} : { site: context.site }),
     }),
     dataBlock("items", items),
