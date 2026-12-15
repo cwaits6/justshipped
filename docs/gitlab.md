@@ -73,3 +73,4 @@ The job saves `releases/` as an artifact, without the bundle's `internal/` folde
 - The job sets `GIT_DEPTH: "0"`, because the release range is resolved from the full history and tags.
 - The image runs as a non-root user. GitLab's Docker and Kubernetes executors make the checkout writable for any user by default; if your runner changes that (`FF_DISABLE_UMASK_FOR_DOCKER_EXECUTOR`), the job needs write access to the project directory to save `releases/`.
 - The image carries Chromium, which screenshots use.
+- A `## Release note` section in a merge request's description is read as its author's note for users. `justshipped init --pr-template` writes `.gitlab/merge_request_templates/Default.md` with the section. See [Release note section](config.md#release-note-section).

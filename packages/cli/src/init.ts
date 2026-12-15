@@ -22,6 +22,7 @@ import pkg from "../package.json" with { type: "json" };
 import { brandSettings, isSet, setPlain } from "./brand";
 import { type CommandResult, type GenerateEnv, messageOf } from "./generate";
 import { agentSkillSource, featureCardSource, workflowSources } from "./init-assets.generated";
+import { planPrTemplate } from "./init-pr-template";
 import { style } from "./style";
 
 export interface InitEnv extends GenerateEnv {
@@ -74,8 +75,14 @@ With --site-workflow, write only the GitHub Actions workflow that publishes the 
 site to GitHub Pages:
   ${SITE_WORKFLOW}
 
+With --pr-template, write only a pull request template with a "Release note" section, where
+the author of a change says what changed for users (rules.author_note). A template that is
+already there is left as it is and the section is printed to paste; with --force the section
+is added at its end.
+
 Options:
   --agent-skill  Write the agent skill for Claude Code and Codex, nothing else
+  --pr-template  Write a pull request template with the release note section, nothing else
   --site-workflow
                  Write the GitHub Pages workflow for the changelog site, nothing else
   --force        Replace files that already exist
@@ -95,6 +102,7 @@ export async function initCommand(args: readonly string[], env: InitEnv): Promis
     help?: boolean;
     "agent-skill"?: boolean;
     "site-workflow"?: boolean;
+    "pr-template"?: boolean;
   };
   try {
     ({ values } = parseArgs({
@@ -102,6 +110,7 @@ export async function initCommand(args: readonly string[], env: InitEnv): Promis
       options: {
         "agent-skill": { type: "boolean" },
         "site-workflow": { type: "boolean" },
+        "pr-template": { type: "boolean" },
         force: { type: "boolean" },
         yes: { type: "boolean" },
         help: { type: "boolean", short: "h" },
@@ -112,11 +121,15 @@ export async function initCommand(args: readonly string[], env: InitEnv): Promis
     return fail(ExitCode.Unexpected, `${messageOf(error)}\nRun "justshipped init --help".`);
   }
   if (values.help) return { code: ExitCode.Ok, stdout: HELP, stderr: "" };
-  if (values["agent-skill"] === true && values["site-workflow"] === true) {
+  const only = ["agent-skill", "site-workflow", "pr-template"] as const;
+  if (only.filter((name) => values[name] === true).length > 1) {
     return fail(
       ExitCode.Unexpected,
-      "--agent-skill and --site-workflow each write one thing: run init once for each",
+      "--agent-skill, --site-workflow and --pr-template each write one thing: run init once for each",
     );
+  }
+  if (values["pr-template"] === true) {
+    return writePrTemplate(values.force === true, values.yes === true, env);
   }
   if (values["agent-skill"] === true) {
     return writeOnly(
@@ -263,6 +276,7 @@ export async function initCommand(args: readonly string[], env: InitEnv): Promis
     "",
     ...notes,
     "Next: run `justshipped doctor` to see what is still missing.",
+    "For a release note section in your pull request template: `justshipped init --pr-template`.",
   ];
   return { code: ExitCode.Ok, stdout: `${lines.join("\n")}\n`, stderr: "" };
 }
@@ -313,6 +327,31 @@ async function writeSiteWorkflow(
     yes,
     env,
   );
+}
+
+/**
+ * The pull request template with the release note section, and nothing else. A template that is
+ * already there is never replaced: its section is printed to paste, or with --force added at
+ * the end of the file, whose own text stays as it was.
+ */
+async function writePrTemplate(force: boolean, yes: boolean, env: InitEnv): Promise<CommandResult> {
+  let loaded: LoadedConfig;
+  try {
+    loaded = await loadConfig({ cwd: env.cwd });
+  } catch (error) {
+    if (error instanceof ConfigError) return fail(ExitCode.ConfigInvalid, error.message);
+    return fail(ExitCode.Unexpected, messageOf(error));
+  }
+  const plan = await planPrTemplate({
+    cwd: env.cwd,
+    host: await detectHost(env),
+    settings: loaded.config.rules.author_note,
+    force,
+  });
+  if (plan.kind === "say") return { code: ExitCode.Ok, stdout: plan.stdout, stderr: "" };
+  if (plan.kind === "refuse") return fail(ExitCode.Unexpected, plan.message);
+  // An append rewrites the file with its own text first, so it needs the replacing write.
+  return writeOnly([plan.file], plan.after, plan.kind === "append", yes, env);
 }
 
 /**

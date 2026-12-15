@@ -263,6 +263,26 @@ sources:
     team: PEB
 ```
 
+### Release note section
+
+The person who built a change often knows best how to describe it to the app's users. A named section of the pull or merge request body is their note for that change. It works the same for `github`, `gitlab` and `gitea` (Forgejo included), with no setting on the source:
+
+```markdown
+## Release note
+
+Pebble now reminds you in the evening before a streak would break.
+```
+
+- **Where it is read.** A Markdown heading of any level (`## Release note`, `#### Release notes:`) or a line that is only bold (`**Release note**`, `**Release note:** the text`), whatever the case. A heading's section runs to the next heading of the same or a higher level; a bold line's runs to the next heading, bold line or `---`. The first section with text wins. Headings in a code block or an HTML comment are not read, and neither are `Release note` lines underlined with `---` (setext headings) or a release-please `BEGIN_COMMIT_OVERRIDE` block.
+- **What is kept.** Plain text on one line: HTML comments (the template's hints), tags, images, link targets and Markdown marks are dropped, and it is cut to `max_length`. A section left empty, or holding only the template's comment, is no note. A note with text shaped like a credential is dropped with a warning that names the change and never the text.
+- **What it does.** The note is the starting text of the change's item in every piece. With a model, every writing prompt carries it as data and tells the model it may change the length and tone for the output but must not contradict it. Without a model (`--no-ai`, or no key), the note is the item text in place of the commit subject: its first sentence is the title when it is at most 100 characters, the rest is the summary. A change with a note is listed even when its subject is one a rules-only run would fold ("wip").
+- **Several notes in one item.** When an item is grouped from several changes with notes, each note is kept whole, in the order of the item's changes, and the same note twice counts once. The model gets all of them. Rules-only text takes its title from the first note and joins the rest into the summary, cut to `max_length`.
+- **Skip words.** A note that is only `none`, `internal`, `n/a` or `skip` (any case, with or without a closing period) keeps the change out of the public notes, and `release.json` records why: `Its author's release note says "none", so it stays out of the public notes.` The embargo and skip labels and a person's own decision come first; the public label and the model come after. A change that is also a security change still counts for the security line.
+- **What still wins.** A file you edited is kept as you left it, as it is over any generated text. A person's reclassification of the change beats a skip word.
+- **Still collected text.** Anyone who can open a pull request can write the note, so it goes only into the data blocks of prompts, never into instructions, a command, a path or a browser step. See [Security](security.md#collected-text-is-untrusted).
+
+`justshipped init --pr-template` writes a pull request template with the section for your host (`.github/pull_request_template.md`, `.gitlab/merge_request_templates/Default.md`, or `.gitea/` and `.forgejo/` when the repository has that folder), using the first of `headings`. A template that is already there is left as it is and the section is printed for you to paste; with `--force` the section is added at the end of that file and nothing else in it changes. The settings are [`rules.author_note`](#rules).
+
 ### Tickets
 
 Ticket sources collect nothing on their own. After every source has collected, each one is handed the references the collected changes name, looks up only those tickets (never a listing), and adds each as a change linked to the changes that named it. A ticket linked to a security, embargoed or excluded change is hidden with it. Ticket text is untrusted, like a commit message: it reaches a model only inside a data block.
@@ -357,6 +377,12 @@ How changes are sorted before, or without, a model. The order is: a person's ove
 | `rules.features[].events` | list of string | | required; matches `^[A-Za-z0-9_$][A-Za-z0-9 _$.:/-]{0,199}$`; at least 1 |
 | `rules.generic_line` | string | `"Bug fixes and performance improvements."` | |
 | `rules.lines` | map of string to object | | |
+| `rules.author_note` | object | | |
+| `rules.author_note.enabled` | boolean | `true` | |
+| `rules.author_note.headings` | list of string | `["Release note","Release notes"]` | not empty; at least 1 |
+| `rules.author_note.skip_words` | list of string | `["none","internal","n/a","skip"]` | not empty |
+| `rules.author_note.skip_as` | string | `"internal"` | `internal`, `excluded` |
+| `rules.author_note.max_length` | integer | `600` | 50 to 4000 |
 <!-- generated:rules:end -->
 
 - `internal_commit_types`, `internal_paths` and `internal_authors` mark a change as internal, so it stays out of the notes.
@@ -364,6 +390,12 @@ How changes are sorted before, or without, a model. The order is: a person's ove
 - `security.paths` marks changes touching those paths as security changes. Every security change is folded into `security.line`, and its details never reach the writing model.
 - `min_public_importance`: a public change the model rates below this is folded into `generic_line` instead of being listed.
 - `lines` gives the generic and security lines of each language after the first, by language tag: `lines.fr.generic` and `lines.fr.security`. A language with no `security` keeps `security.line` word for word: the model never writes a security line. A language with no `generic` has `generic_line` translated by the model.
+- `author_note` reads the release note an author wrote in a pull or merge request (see [Release note section](#release-note-section)):
+  - `enabled` (default `true`): `false` reads no body for a note, and nothing else changes.
+  - `headings` (default `Release note`, `Release notes`): the names of the section. Compared as plain text, whatever the case and the spacing.
+  - `skip_words` (default `none`, `internal`, `n/a`, `skip`): a note that is only one of these words keeps the change out of the public notes. `[]` turns that off, so "none" is then read as a note like any other.
+  - `skip_as` (default `internal`): what a skip word does. `internal` makes the change internal: out of the public notes, still in the developer notes and the support memo. `excluded` keeps it out of every output, like the skip label.
+  - `max_length` (default `600`, 50 to 4000): the most characters of one note that are kept. A longer note is cut at a word and the run warns, naming the change.
 
 ## `outputs`
 

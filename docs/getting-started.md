@@ -50,6 +50,7 @@ npx justshipped plugins
 ```
 
 - `init` writes `justshipped.config.yaml` with the inferred values spelled out, `templates/feature-card.tsx` (the image template, yours to edit), and a CI example for your host. It also fills `brand` with the logo, colors and fonts it finds in the repository, each under a comment naming the file it came from (see [Finding the brand](config.md#finding-the-brand-in-the-repository)). It never replaces an existing file unless you pass `--force`. Without `--yes` it asks first.
+- `init --pr-template` writes only a pull request template with a "Release note" section, where the author of a change says what changed for users. The notes start from it. See [Release note section](config.md#release-note-section).
 - `doctor` checks git, the config, the model's key, each source and target, the image renderer, and the optional browser for screenshots. It exits 0 when ready, 2 when the config is not valid, and 3 when a credential is missing.
 - `plugins` lists every source, model, renderer and target, and whether the config uses it.
 

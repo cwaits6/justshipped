@@ -4,6 +4,7 @@ import { z } from "zod";
 import type { Stage } from "../ai/budget";
 import { callModel, type ModelSession, recordModelFailure } from "../ai/call";
 import { BudgetExhaustedError, ModelError, ModelOutputError } from "../ai/errors";
+import { itemStart } from "../collect/start";
 import { CHAT_PATHS, CHAT_PLATFORMS, finishChat, renderChatFallback } from "../outputs/chat";
 import { collectCredits, renderCredits } from "../outputs/credits";
 import { renderEmailSnippet } from "../outputs/email";
@@ -187,6 +188,7 @@ export async function writeRelease(input: WriteInput): Promise<WriteResult> {
     if (shown.length < own.length) tainted.add(item.id);
     if (shown.length === 0) continue;
     const impact = itemImpact(shown);
+    const start = itemStart(item, changeById);
     forWriting.push({
       id: item.id,
       title: tainted.has(item.id) ? undefined : item.title,
@@ -194,6 +196,7 @@ export async function writeRelease(input: WriteInput): Promise<WriteResult> {
       importance: item.importance,
       changes: shown.map((change) => ({ title: change.title, body: change.body })),
       ...(impact === undefined ? {} : { impact }),
+      ...(start === undefined ? {} : { authorNotes: start.notes }),
     });
   }
 
@@ -263,8 +266,11 @@ export async function writeRelease(input: WriteInput): Promise<WriteResult> {
   // A tainted item the model did not rewrite keeps a title that may not be shown to it.
   // The same holds for publishing it, so the rules-only renderers skip it too.
   const shownItems = items.filter((item) => !tainted.has(item.id) || written.has(item.id));
-  const promptItems: WrittenItem[] = shownItems.map(
-    ({ title, summary, kind, importance, usage }) => ({
+  const promptItems: WrittenItem[] = shownItems.map((item) => {
+    const { title, summary, kind, importance, usage } = item;
+    // Only from changes that may be shown: a hidden change's note starts nothing.
+    const start = itemStart(item, changeById);
+    return {
       title,
       summary,
       kind,
@@ -273,8 +279,9 @@ export async function writeRelease(input: WriteInput): Promise<WriteResult> {
       ...(usage === undefined
         ? {}
         : { usage: { people: roughly(usage.users), events: roughly(usage.events) } }),
-    }),
-  );
+      ...(start === undefined ? {} : { authorNotes: start.notes }),
+    };
+  });
   const nothingToSay = promptItems.length === 0 && genericLine === null && securityLine === null;
 
   const ask = async (stage: Stage, prompt: string): Promise<string> => {

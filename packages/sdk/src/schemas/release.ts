@@ -100,6 +100,17 @@ export const CollectedChange = z.object({
    * `release.json`, a prompt or a log.
    */
   requesters: z.array(Requester).optional(),
+  /**
+   * The author's release note, read by the core from the named section of a pull or merge
+   * request body (`rules.author_note`): its text as one plain line, or the skip word it was.
+   * Only the core sets it; one a source sends is discarded. Collected text, like the body.
+   */
+  note: z
+    .union([
+      z.strictObject({ text: z.string().min(1).max(4000) }),
+      z.strictObject({ skip: z.string().min(1).max(40) }),
+    ])
+    .optional(),
 });
 
 /**

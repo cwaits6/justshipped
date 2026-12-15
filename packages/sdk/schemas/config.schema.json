@@ -576,6 +576,57 @@
               }
             }
           }
+        },
+        "author_note": {
+          "default": {},
+          "type": "object",
+          "properties": {
+            "enabled": {
+              "default": true,
+              "type": "boolean"
+            },
+            "headings": {
+              "default": [
+                "Release note",
+                "Release notes"
+              ],
+              "minItems": 1,
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 80
+              }
+            },
+            "skip_words": {
+              "default": [
+                "none",
+                "internal",
+                "n/a",
+                "skip"
+              ],
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 40
+              }
+            },
+            "skip_as": {
+              "default": "internal",
+              "type": "string",
+              "enum": [
+                "internal",
+                "excluded"
+              ]
+            },
+            "max_length": {
+              "default": 600,
+              "type": "integer",
+              "minimum": 50,
+              "maximum": 4000
+            }
+          }
         }
       }
     },

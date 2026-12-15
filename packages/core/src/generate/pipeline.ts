@@ -49,6 +49,7 @@ import {
   isTicketResolver,
   linkChanges,
   type RequestersByChange,
+  readAuthorNotes,
   resolveTickets,
   takeRequesters,
   ticketKeyCollisions,
@@ -333,9 +334,14 @@ export async function generate(input: GenerateOptions): Promise<GenerateResult> 
     options.loadPlugin,
   );
   const linked = linkChanges(sourced.changes);
-  const collected = linked.changes;
+  // The author's release note of each pull or merge request, read from its body here and
+  // nowhere else: one a source sent is dropped.
+  const collected = readAuthorNotes(linked.changes, config.rules.author_note, options.warn);
   // A covered commit is not classified, but its ticket still hides with a security one.
-  const covered = flagCovered(linked.covered, config.rules);
+  const covered = flagCovered(
+    readAuthorNotes(linked.covered, config.rules.author_note),
+    config.rules,
+  );
 
   const budget = new TokenBudget(config.model.max_tokens);
   const health: ModelHealth = { failures: [] };
@@ -449,7 +455,7 @@ export async function generate(input: GenerateOptions): Promise<GenerateResult> 
 
   // Group.
   const groupSession = liveSession();
-  let grouped = groupWithoutAi(decided);
+  let grouped = groupWithoutAi(decided, config.rules.author_note.max_length);
   if (groupSession !== undefined && model !== undefined) {
     const ai = await groupWithAi(decided, {
       session: groupSession,

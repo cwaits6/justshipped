@@ -6,6 +6,7 @@ The vocabulary used across code, docs, and issues. Use these words; avoid the al
 
 - **Change**: one input item collected for a release: a commit, a pull or merge request, or a ticket. Every change is kept in the bundle, nothing is dropped. Not "entry" or "update".
 - **Item**: a public-facing entry in the notes, made by grouping one or more changes that describe one user-visible feature or fix. Changes are inputs; items are outputs.
+- **Author's note**: the release note the author of a pull or merge request wrote for the app's users, in a named section of its body (`rules.author_note`). The starting text of the change's item in every piece; a note that is only a skip word keeps the change out of the public notes. Collected text. Not a "release note override" or a "changelog entry".
 - **Audience**: who a change matters to. Defaults are `public` and `internal`; an app can add its own (for example `admins`).
 - **Folded**: a public change too minor to list on its own. Folded changes are summarized by the generic line.
 - **Generic line**: the single catch-all sentence, such as "Bug fixes and performance improvements."
