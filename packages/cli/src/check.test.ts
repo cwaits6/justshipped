@@ -145,6 +145,33 @@ describe("justshipped check", () => {
       .findings) {
       seen.add(finding.id);
     }
+    // A person then renamed an item the kept changelog names, and another rename is on record
+    // that no run has written yet.
+    const [waiting, renamed] = release.items;
+    const old = renamed.title;
+    release.overrides.at(-1).value += `- ${old}\n`;
+    release.overrides.push(
+      {
+        kind: "item",
+        itemId: renamed.id,
+        changeIds: renamed.changeIds,
+        title: "A name a person chose",
+        generated: { title: old },
+      },
+      {
+        kind: "item",
+        itemId: waiting.id,
+        changeIds: waiting.changeIds,
+        title: "A name no run has written",
+      },
+    );
+    renamed.title = "A name a person chose";
+    renamed.overridden = ["title"];
+    await writeFile(path, `${JSON.stringify(release, null, 2)}\n`);
+    for (const finding of (JSON.parse((await cli(["--json"], image.env)).stdout) as Json)
+      .findings) {
+      seen.add(finding.id);
+    }
     expect([...seen].sort()).toEqual([...FINDING_IDS].sort());
   });
 

@@ -11,6 +11,7 @@ import { engagementCommand } from "./engagement";
 import { previewCommand, shipCommand } from "./flow";
 import { type CommandResult, type GenerateEnv, generateCommand } from "./generate";
 import { initCommand } from "./init";
+import { itemCommand } from "./item";
 import { keepCommand } from "./keep";
 import { mcpCommand } from "./mcp";
 import { pluginsCommand } from "./plugins";
@@ -41,6 +42,7 @@ const COMMANDS = [
   ["ship", "Write the Release body from the bundle and attach its zip"],
   ["check [bundle]", "Tell what is missing before a release ships"],
   ["review [bundle]", "Show which pieces are approved, or approve one"],
+  ["item <command>", "List a bundle's items, or give one your own title"],
   ["claims <command>", "List or add sentences accepted as true of the app"],
   ["publish [bundle]", "Send a bundle to its targets; social posts go as drafts"],
   ["keep [bundle]", "Keep a bundle on a branch or in a pull request, for later"],
@@ -65,6 +67,7 @@ const BUILT: Partial<
   publish: publishCommand,
   keep: keepCommand,
   review: reviewCommand,
+  item: itemCommand,
   check: checkCommand,
   claims: claimsCommand,
   engagement: engagementCommand,

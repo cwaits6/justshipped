@@ -10,8 +10,21 @@ import { callModel, recordModelFailure } from "../ai/call";
 import { BudgetExhaustedError, ModelError, ModelOutputError } from "../ai/errors";
 import { dataBlock, UNTRUSTED_NOTICE } from "../ai/prompt";
 import { SUPPORT_MEMO } from "../bundle/internal";
-import { type CheckRules, checkText, formatViolations } from "./check";
-import { CHANGE_BODY_CAP, rewritePrompt, type Voice, voiceSection } from "./prompts";
+import {
+  type CheckRules,
+  checkText,
+  formatViolations,
+  type NameRules,
+  replacedNamesIn,
+} from "./check";
+import {
+  CHANGE_BODY_CAP,
+  FIXED_TITLE_NOTE,
+  replacedNamesSection,
+  rewritePrompt,
+  type Voice,
+  voiceSection,
+} from "./prompts";
 import { MAX_REWRITES } from "./write";
 
 export const DEVELOPER_NOTES = "developer.md";
@@ -35,6 +48,8 @@ export interface VersionsInput {
   session?: (() => ModelSession | undefined) | undefined;
   /** The write model's id. */
   model: string;
+  /** How a version is checked against the items a person renamed (from the write stage). */
+  nameRules?: NameRules | undefined;
 }
 
 export interface VersionsResult {
@@ -172,11 +187,13 @@ export function supportPrompt(input: {
       "items",
       input.items.map((item) => ({
         title: item.title,
+        ...(item.overridden?.includes("title") ? { fixed_title: true } : {}),
         summary: item.summary,
         kind: item.kind,
         importance: item.importance,
       })),
     ),
+    ...(input.items.some((item) => item.overridden?.includes("title")) ? [FIXED_TITLE_NOTE] : []),
     "Smaller public changes, covered in the notes by one general line:",
     dataBlock(
       "smaller_changes",
@@ -195,13 +212,51 @@ export function supportPrompt(input: {
   ].join("\n\n");
 }
 
+/** An item a person named, with the references of its changes the developer notes list. */
+export interface NamedItem {
+  title: string;
+  summary?: string;
+  /** The ids of its changes, among the ones the notes draw on. */
+  changeIds: string[];
+}
+
+/**
+ * The items whose title or summary is a person's, each with those of its changes the
+ * developer notes list. The notes are written from changes, so this is how a person's name for
+ * an item reaches them.
+ */
+export function namedItems(items: readonly Item[], changes: readonly Change[]): NamedItem[] {
+  const listed = new Set(changes.map((change) => change.id));
+  return items.flatMap((item) => {
+    const fields = item.overridden ?? [];
+    const changeIds = item.changeIds.filter((id) => listed.has(id));
+    if (fields.length === 0 || changeIds.length === 0) return [];
+    return [
+      {
+        title: item.title,
+        ...(fields.includes("summary") ? { summary: item.summary } : {}),
+        changeIds,
+      },
+    ];
+  });
+}
+
+const NAMED_ITEMS_NOTE =
+  'The "named_items" data block lists features a person named, each with the refs of its changes and sometimes a summary the person wrote. When you describe one of those changes, call the feature by that name exactly, and never rename, reword or abbreviate the name.';
+
 export function developerPrompt(input: {
   voice: Voice;
   app: string;
   version: string;
   changes: readonly Change[];
   securityLine: string | null;
+  named?: readonly NamedItem[] | undefined;
 }): string {
+  const named = (input.named ?? []).map((item) => ({
+    name: item.title,
+    ...(item.summary === undefined ? {} : { summary: item.summary }),
+    refs: item.changeIds.flatMap((id) => changeRef(id) ?? []),
+  }));
   return [
     "Output: developer notes",
     'Write the notes in Markdown with these sections: "Breaking changes" (each with the steps to migrate, when the data gives them), "API and behavior changes", and "Other changes". Leave out a section with nothing in it. Name each change\'s reference (its "ref") where it helps a reader look it up.',
@@ -216,6 +271,7 @@ export function developerPrompt(input: {
         .slice(0, VERSION_CHANGES_MAX)
         .map((change) => forVersion(change, { body: true, audience: false })),
     ),
+    ...(named.length === 0 ? [] : [NAMED_ITEMS_NOTE, dataBlock("named_items", named)]),
     ...fixedLinesSection([input.securityLine]),
   ].join("\n\n");
 }
@@ -260,16 +316,39 @@ export function renderDeveloperFallback(input: {
   version: string;
   changes: readonly Change[];
   securityLine: string | null;
+  /** Items a person named: their changes are listed once, under the person's words. */
+  named?: readonly NamedItem[] | undefined;
 }): string {
   const line = (change: Change) => {
     const ref = changeRef(change.id);
     return bullet(ref === undefined ? change.title : `${change.title} (${ref})`);
   };
-  const breaking = input.changes.filter((change) => change.breaking);
-  const rest = input.changes.filter((change) => !change.breaking);
+  // A named item takes the place of its first change; its other changes are not listed again.
+  const nameOf = new Map<string, NamedItem>();
+  for (const item of input.named ?? []) for (const id of item.changeIds) nameOf.set(id, item);
+  const entries: { text: string; breaking: boolean }[] = [];
+  const done = new Set<NamedItem>();
+  for (const change of input.changes) {
+    const item = nameOf.get(change.id);
+    if (item === undefined) {
+      entries.push({ text: line(change), breaking: change.breaking });
+      continue;
+    }
+    if (done.has(item)) continue;
+    done.add(item);
+    const own = input.changes.filter((candidate) => item.changeIds.includes(candidate.id));
+    const refs = own.flatMap((candidate) => changeRef(candidate.id) ?? []);
+    const words = item.summary === undefined ? item.title : `${item.title}: ${item.summary}`;
+    entries.push({
+      text: bullet(refs.length === 0 ? words : `${words} (${refs.join(", ")})`),
+      breaking: own.some((candidate) => candidate.breaking),
+    });
+  }
+  const breaking = entries.filter((entry) => entry.breaking).map((entry) => entry.text);
+  const rest = entries.filter((entry) => !entry.breaking).map((entry) => entry.text);
   const lines = [`# ${input.app} ${input.version}: developer notes`];
-  if (breaking.length > 0) lines.push("", "## Breaking changes", "", ...breaking.map(line));
-  if (rest.length > 0) lines.push("", "## Changes", "", ...rest.map(line));
+  if (breaking.length > 0) lines.push("", "## Breaking changes", "", ...breaking);
+  if (rest.length > 0) lines.push("", "## Changes", "", ...rest);
   if (input.securityLine !== null) lines.push("", input.securityLine);
   if (breaking.length + rest.length === 0 && input.securityLine === null) {
     lines.push("", "No changes for developers in this release.");
@@ -307,11 +386,15 @@ export async function writeVersions(input: VersionsInput): Promise<VersionsResul
     bannedWords: config.voice.banned_words,
     examples: [],
   };
+  const { fixedNames = [], exemptPhrases = [] } = input.nameRules ?? {};
   const rulesFor = (allowTechnical: boolean): CheckRules => ({
     bannedWords: config.voice.banned_words,
     glossary: config.voice.glossary,
     allowTokens: [app],
     allowTechnical,
+    // The developer notes quote change titles, which may be the very words a person replaced.
+    ...(allowTechnical || fixedNames.length === 0 ? {} : { fixedNames }),
+    ...(exemptPhrases.length === 0 ? {} : { exemptPhrases }),
   });
   let failed = false;
   let modelFailed = false;
@@ -354,7 +437,11 @@ export async function writeVersions(input: VersionsInput): Promise<VersionsResul
     let violations = checkText(text, rules);
     for (let round = 0; violations.length > 0 && round < MAX_REWRITES; round++) {
       try {
-        text = await ask("rewrite", rewritePrompt(prompt, text, formatViolations(violations)));
+        const feedback = [
+          formatViolations(violations),
+          ...replacedNamesSection(replacedNamesIn(text, rules.fixedNames ?? [])),
+        ].join("\n\n");
+        text = await ask("rewrite", rewritePrompt(prompt, text, feedback));
       } catch (error) {
         if (!isModelFailure(error)) throw error;
         failed = true;
@@ -393,11 +480,13 @@ export async function writeVersions(input: VersionsInput): Promise<VersionsResul
       )) ?? renderSupportFallback(data);
   }
   if (developer.enabled) {
+    const changes = developerChanges(input.changes);
     const data = {
       app,
       version,
-      changes: developerChanges(input.changes),
+      changes,
       securityLine: input.securityLine,
+      named: namedItems(input.items, changes),
     };
     texts[DEVELOPER_NOTES] =
       (await written(

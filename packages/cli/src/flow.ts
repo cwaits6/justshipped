@@ -31,9 +31,12 @@ import {
   exitCodeOf,
   fallbackLines,
   type GenerateEnv,
+  itemRenamesJson,
+  itemRenamesMode,
   keptLines,
   messageOf,
   printable,
+  renameLines,
   rendererOf,
   shownPath,
 } from "./generate";
@@ -65,6 +68,7 @@ const OPTIONS = {
   "no-ai": { type: "boolean" },
   "allow-rules-fallback": { type: "boolean" },
   "edited-files": { type: "string" },
+  "item-renames": { type: "string" },
   bot: { type: "string" },
   strict: { type: "boolean" },
   json: { type: "boolean" },
@@ -82,7 +86,11 @@ const SHARED_HELP = `  --event <path>       The event payload file (default: GIT
   --edited-files <keep|append>
                        A file a person edited is kept as it is (keep), or an
                        edited changelog also gets the items that are new since
-                       the edit added to it (append). Default: review.edited_files`;
+                       the edit added to it (append). Default: review.edited_files
+  --item-renames <rewrite|mark>
+                       An item a person renamed is written into every generated
+                       piece (rewrite), or the rename is only reported as not
+                       applied yet (mark). Default: review.item_renames`;
 
 const PREVIEW_HELP = `Usage: justshipped preview [options]
 
@@ -165,7 +173,9 @@ async function prepare(
   }
   if (values.help) return { code: ExitCode.Ok, stdout: help, stderr: "" };
   let editedFiles: ReturnType<typeof editedFilesMode>;
+  let itemRenames: ReturnType<typeof itemRenamesMode>;
   try {
+    itemRenames = itemRenamesMode(values["item-renames"]);
     editedFiles = editedFilesMode(values["edited-files"]);
   } catch (error) {
     return fail(ExitCode.Unexpected, `${messageOf(error)}\nRun "justshipped ${name} --help".`);
@@ -206,6 +216,7 @@ async function prepare(
       noAi: values["no-ai"] === true,
       allowRulesFallback: values["allow-rules-fallback"] === true,
       editedFiles,
+      itemRenames,
       now: env.now,
       generatorVersion: pkg.version,
       fetch: env.fetch,
@@ -270,6 +281,7 @@ export async function previewCommand(
       commentUrl: comment.url ?? null,
       kept: generated.kept,
       editedFiles: editedFilesJson(generated.editedFiles, (file) => file),
+      itemRenames: itemRenamesJson(generated.itemRenames),
       regenerated: result.regenerated,
       warnings: warningList(),
       rulesWritten: generated.rulesWritten,
@@ -286,6 +298,7 @@ export async function previewCommand(
       : `${check} ${branch} already matches ${folder}`,
     `${check} ${comment.created ? "Created" : "Updated"} the preview comment${comment.url ? `: ${comment.url}` : ""}`,
     ...keptLines(generated, (file) => file, check),
+    ...renameLines(generated.itemRenames),
     ...fallbackLines(generated, (file) => file),
     ...result.regenerated.map((file) => `Wrote ${file} again: its box was ticked`),
   ];

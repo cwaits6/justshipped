@@ -1199,6 +1199,14 @@
             "keep",
             "append"
           ]
+        },
+        "item_renames": {
+          "default": "rewrite",
+          "type": "string",
+          "enum": [
+            "rewrite",
+            "mark"
+          ]
         }
       }
     },

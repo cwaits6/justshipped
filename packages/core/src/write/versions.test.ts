@@ -8,6 +8,8 @@ import { type FakeModel, type FakeReply, fakeModel } from "../testing/fake-model
 import {
   changeRef,
   DEVELOPER_NOTES,
+  namedItems,
+  renderDeveloperFallback,
   SUPPORT_MEMO,
   type VersionsInput,
   writeVersions,
@@ -289,5 +291,64 @@ describe("writeVersions", () => {
     expect(changeRef("commit:abcdef1234567")).toBe("abcdef1");
     expect(changeRef("ticket:linear:PEB-88")).toBe("PEB-88");
     expect(changeRef("pr:github:12; rm -rf")).toBeUndefined();
+  });
+});
+
+describe("an item a person named, in the versions", () => {
+  const named: Item[] = [
+    {
+      ...(items[0] as Item),
+      title: "Levels for your streaks",
+      overridden: ["title"],
+      changeIds: ["pr:github:12", "pr:github:13", "pr:github:14"],
+    },
+  ];
+  const fixedNames = [{ name: "Levels for your streaks", replaced: "Streak levels" }];
+
+  it("lists its changes once in the developer notes by rules, under the person's name", () => {
+    const notes = renderDeveloperFallback({
+      app: "Pebble",
+      version: "2.0.0",
+      changes: changes.slice(0, 2),
+      securityLine: null,
+      named: namedItems(named, changes.slice(0, 2)),
+    });
+    expect(notes).toBe(
+      "# Pebble 2.0.0: developer notes\n\n## Breaking changes\n\n- Levels for your streaks (#12, #13)\n",
+    );
+  });
+
+  it("names only the changes the notes may list, and nothing for an item the tool named", () => {
+    // The security change of the item is not among the notes' changes.
+    expect(namedItems(named, changes.slice(0, 2))).toEqual([
+      { title: "Levels for your streaks", changeIds: ["pr:github:12", "pr:github:13"] },
+    ]);
+    expect(namedItems(items, changes)).toEqual([]);
+  });
+
+  it("flags the name as fixed in both prompts and sends the memo back for the old one", async () => {
+    const reply = replies({
+      "Output: support memo": [
+        "## What changed\n\nStreak levels are here.",
+        "## What changed\n\nLevels for your streaks are here.",
+      ],
+      "Output: developer notes": ["## Breaking changes\n\nStreak levels replace points (#12)."],
+    });
+    const model = fakeModel((req) => reply(req.prompt));
+    const result = await writeVersions(
+      input(both, { items: named, session: sessionOf(model), nameRules: { fixedNames } }),
+    );
+    expect(result.warnings).toEqual([]);
+    expect(result.texts[SUPPORT_MEMO]).toContain("Levels for your streaks are here.");
+    // The developer notes quote change titles, so the old words are not held against them.
+    expect(result.texts[DEVELOPER_NOTES]).toContain("Streak levels replace points");
+    const [memo, again, developer] = model.calls.map((call) => call.prompt);
+    expect(memo).toContain('"fixed_title": true');
+    expect(again).toContain('<data name="replaced_names">');
+    expect(developer).toContain('<data name="named_items">');
+    for (const prompt of [memo, again, developer]) {
+      const outside = (prompt ?? "").replace(/<data name="[^"]*">\n[\s\S]*?\n<\/data>/g, "");
+      expect(outside).not.toContain("Levels for your streaks");
+    }
   });
 });

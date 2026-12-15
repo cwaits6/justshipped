@@ -21,6 +21,7 @@ import {
   patchForGroup,
   plainTitle,
 } from "./groups.js";
+import { RenameForm, RenameNote, renamableItem } from "./RenameItem.js";
 
 /** What each group means for the notes. The two lines say which printed line covers them. */
 function groupHint(group: Group, count: number): string {
@@ -177,6 +178,14 @@ export function ReviewScreen({
                     else moveButtons.current.delete(change.id);
                   }}
                   onMove={(to) => void move(change, to)}
+                  rename={{
+                    version,
+                    announce,
+                    onSaved: async () => {
+                      onPendingRewrite(true);
+                      await onChanged();
+                    },
+                  }}
                 />
               ))}
               {changes.length === 0 && <li className="empty muted">Nothing here.</li>}
@@ -238,11 +247,14 @@ interface RowProps {
   busy: boolean;
   buttonRef: (element: HTMLButtonElement | null) => void;
   onMove: (to: Destination) => void;
+  rename: { version: string; announce: Announce; onSaved: () => Promise<void> | void };
 }
 
-function ChangeRow({ change, group, release, busy, buttonRef, onMove }: RowProps) {
+function ChangeRow({ change, group, release, busy, buttonRef, onMove, rename }: RowProps) {
   const [menu, setMenu] = useState(false);
   const [why, setWhy] = useState(false);
+  const [renaming, setRenaming] = useState(false);
+  const item = renamableItem(change, release);
   const locked = lockReason(change, release.overrides);
   const url = httpUrl(change.url);
   const id = useId();
@@ -262,6 +274,19 @@ function ChangeRow({ change, group, release, busy, buttonRef, onMove }: RowProps
           >
             Why?
           </button>
+          {item && !locked && (
+            <button
+              type="button"
+              className="ghost sm"
+              aria-expanded={renaming}
+              aria-controls={`${id}-rename`}
+              aria-label={`Rename “${title}”`}
+              disabled={busy}
+              onClick={() => setRenaming((open) => !open)}
+            >
+              Rename
+            </button>
+          )}
           {locked ? (
             <span className="locked">
               <LockIcon />
@@ -283,6 +308,17 @@ function ChangeRow({ change, group, release, busy, buttonRef, onMove }: RowProps
           )}
         </div>
       </div>
+      {item && <RenameNote item={item} release={release} />}
+      {renaming && item && !locked && (
+        <RenameForm
+          id={`${id}-rename`}
+          item={item}
+          release={release}
+          busy={busy}
+          onClose={() => setRenaming(false)}
+          {...rename}
+        />
+      )}
       {why && (
         <div id={`${id}-why`} className="why">
           <p>{change.classification.reason}</p>

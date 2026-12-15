@@ -40,8 +40,11 @@ export interface TranslateInput {
      */
     finish?: ((text: string) => string) | undefined;
   }[];
-  /** The items people see, in the first language. */
-  items: readonly { id: string; title: string; summary: string }[];
+  /**
+   * The items people see, in the first language. `fixed_title` marks a title a person chose:
+   * it is translated once and that translation is the item's name in every text.
+   */
+  items: readonly { id: string; title: string; summary: string; fixed_title?: true }[];
   /** The words drawn on each image, by sidecar path and field name. */
   images: readonly { path: string; fields: Readonly<Record<string, string>> }[];
   genericLine: FixedLine | null;
@@ -96,6 +99,10 @@ export function translateSystemPrompt(): string {
   ].join("\n");
 }
 
+/** Said only when an item carries a name a person chose. It quotes no item text. */
+const FIXED_TITLE_TRANSLATION =
+  'An item with "fixed_title": true has a name a person chose. Translate that name once, and use exactly that translation for the item in its title and in every text and image field that names it: never a second wording of it.';
+
 /** The first line of a translation prompt, which a fake model in tests matches on. */
 export function translateMarker(language: string): string {
   return `Output: translation into ${language}`;
@@ -148,6 +155,7 @@ export function translatePrompt(input: TranslateInput): string {
     ),
     "Items:",
     dataBlock("items", input.items),
+    ...(input.items.some((item) => item.fixed_title === true) ? [FIXED_TITLE_TRANSLATION] : []),
     "Images:",
     dataBlock(
       "images",
@@ -283,7 +291,7 @@ export async function translateRelease(input: TranslateInput): Promise<Translate
     if (!isModelFailure(error)) throw error;
     return {
       texts: {},
-      items: input.items.map((item) => ({ ...item })),
+      items: input.items.map(({ id, title, summary }) => ({ id, title, summary })),
       images: {},
       warnings,
       failed: error.message,
@@ -330,7 +338,11 @@ export async function translateRelease(input: TranslateInput): Promise<Translate
         `Item ${JSON.stringify(item.id)} has no ${input.language} translation, so it keeps its ${input.from} words.`,
       );
     }
-    result.items.push({ id: item.id, ...(text ?? { title: item.title, summary: item.summary }) });
+    result.items.push({
+      id: item.id,
+      title: text?.title ?? item.title,
+      summary: text?.summary ?? item.summary,
+    });
   }
   for (const [index, image] of input.images.entries()) {
     const fields = images.get(index) ?? {};

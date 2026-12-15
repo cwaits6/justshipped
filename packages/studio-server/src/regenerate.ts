@@ -15,6 +15,7 @@ import {
   selectModel,
   TokenBudget,
   UNTRUSTED_NOTICE,
+  validItemOverrides,
   voiceProfilePath,
   voiceProfileSection,
   writeRelease,
@@ -275,6 +276,9 @@ async function rewriteOutput(
     securityLine: bundle.securityLine,
     ...(launchPath === undefined ? {} : { launchPath }),
     ...(await profileOf(studio)),
+    // A person's names for the items hold in a rewrite of one piece too.
+    overrides: validItemOverrides(bundle.overrides).overrides,
+    itemRenames: config.review.item_renames,
   });
   if (written.warnings.some((warning) => warning.endsWith(RULES_ONLY_WARNING))) {
     throw new HttpError(409, "The model could not rewrite this. Nothing was changed.");

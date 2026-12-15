@@ -11,6 +11,7 @@ import {
   type ReleaseBundle,
 } from "@justshipped/sdk";
 import { isInternalPath } from "../bundle/internal";
+import { holdsOutside, readable } from "../write/phrases";
 import { renderItem, SECTION_HEADINGS } from "./changelog";
 
 type TextOverride = Extract<Override, { kind: "text" }>;
@@ -44,6 +45,18 @@ export interface EditedFileGap {
    * security, embargoed, excluded or not public.
    */
   withheld: number;
+  /**
+   * Items a person renamed whose old title the kept file still uses. `from` is the tool's
+   * earlier title (collected or written text), `to` the person's: both shown as text only.
+   */
+  renamed: RenamedItem[];
+}
+
+/** An item a kept file still calls by the title a person replaced. */
+export interface RenamedItem {
+  id: string;
+  from: string;
+  to: string;
 }
 
 const DOCS_UPDATES = "docs-updates/";
@@ -177,19 +190,78 @@ export function editedFileGaps(
   bundle: Pick<ReleaseBundle, "items" | "changes" | "overrides">,
 ): EditedFileGap[] {
   const listed = listedItems(bundle.items, bundle.changes);
+  const renames = appliedRenames(bundle, listed);
   const gaps: EditedFileGap[] = [];
   for (const override of bundle.overrides) {
-    if (override.kind !== "text" || override.covers === undefined) continue;
-    const { missing, gone, withheld } = gapOf(override.covers, listed, bundle.changes);
-    if (missing.length === 0 && gone.length === 0 && withheld === 0) continue;
+    if (override.kind !== "text") continue;
+    const { missing, gone, withheld } =
+      override.covers === undefined
+        ? { missing: [], gone: [], withheld: 0 }
+        : gapOf(override.covers, listed, bundle.changes);
+    const renamed = renamedIn(override, renames);
+    if (missing.length + gone.length + withheld + renamed.length === 0) continue;
     gaps.push({
       file: override.target,
       missing: missing.map(({ id, title }) => ({ id, title })),
       gone,
       withheld,
+      renamed,
     });
   }
   return gaps;
+}
+
+interface AppliedRename {
+  item: Item;
+  /** The tool's own title the person's replaced, when the item override records it. */
+  replaced: string | undefined;
+}
+
+/** The listed items whose title in the release is a person's, with the title it replaced. */
+function appliedRenames(
+  bundle: Pick<ReleaseBundle, "overrides">,
+  listed: readonly Item[],
+): AppliedRename[] {
+  return listed.flatMap((item) => {
+    if (!item.overridden?.includes("title")) return [];
+    const override = bundle.overrides.find(
+      (candidate) =>
+        candidate.kind === "item" && candidate.itemId === item.id && candidate.title === item.title,
+    );
+    if (override?.kind !== "item") return [];
+    return [{ item, replaced: override.generated?.title }];
+  });
+}
+
+/**
+ * The renamed items a kept file still calls by an old title: the one the rename replaced, or
+ * the one the file's own record holds for the same changes. Only a text piece or an image's
+ * sidecar carries item names; a docs update is a page of the app's docs.
+ */
+function renamedIn(override: TextOverride, renames: readonly AppliedRename[]): RenamedItem[] {
+  if (renames.length === 0) return [];
+  const key = fileKey(override.target);
+  const sidecar = /^(?:[a-z0-9-]+\/)?images\/.+\.json$/.test(key);
+  if (!isTextPiece(override.target) && !sidecar) return [];
+  const words = readable(key, override.value);
+  const renamed: RenamedItem[] = [];
+  for (const { item, replaced } of renames) {
+    const changes = new Set(item.changeIds);
+    const recorded = (override.covers ?? []).flatMap((covered) =>
+      covered.title !== undefined && (covered.id === item.id || touches(covered, changes))
+        ? [covered.title]
+        : [],
+    );
+    const from = [replaced, ...recorded].find(
+      (old) =>
+        old !== undefined &&
+        old.trim() !== "" &&
+        old.trim().toLowerCase() !== item.title.trim().toLowerCase() &&
+        holdsOutside(words, old, item.title),
+    );
+    if (from !== undefined) renamed.push({ id: item.id, from, to: item.title });
+  }
+  return renamed;
 }
 
 /** How many titles a sentence names before it counts the rest. */
@@ -235,6 +307,16 @@ export function gapSentence(gap: EditedFileGap): string {
   if (gone > 0) {
     parts.push(
       `${parts.length > 0 ? "It still" : "still"} mentions ${countOf(gone)} the release no longer lists on ${gone === 1 ? "its" : "their"} own${titleList(gap.gone, gap.withheld)}`,
+    );
+  }
+  if (gap.renamed.length > 0) {
+    const names = gap.renamed
+      .slice(0, TITLES_SHOWN)
+      .map(({ from, to }) => `${shownTitle(from)}, now ${shownTitle(to)}`)
+      .join("; ");
+    const rest = gap.renamed.length - Math.min(gap.renamed.length, TITLES_SHOWN);
+    parts.push(
+      `${parts.length > 0 ? "It still" : "still"} uses the old name of ${countOf(gap.renamed.length)}: ${names}${rest > 0 ? ` and ${rest} more` : ""}`,
     );
   }
   return `${file} was edited by a person and ${parts.join(". ")}.`;

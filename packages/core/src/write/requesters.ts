@@ -21,8 +21,8 @@ import { dataBlock, UNTRUSTED_NOTICE } from "../ai/prompt";
 import { sha256Hex } from "../bundle/hash";
 import { requesterFileName } from "../bundle/requesters";
 import { type RequestersByChange, requesterIdentity } from "../collect/requesters";
-import { type CheckRules, checkText } from "./check";
-import { type Voice, voiceSection } from "./prompts";
+import { type CheckRules, checkText, type NameRules } from "./check";
+import { FIXED_TITLE_NOTE, type Voice, voiceSection } from "./prompts";
 
 /** The longest subject kept. */
 export const SUBJECT_MAX = 120;
@@ -46,6 +46,8 @@ export interface RequesterNotesInput {
   model: string;
   /** The owner's reviewed voice profile: trusted config. */
   voiceProfile?: string | undefined;
+  /** How a note is checked against the items a person renamed (from the write stage). */
+  nameRules?: NameRules | undefined;
 }
 
 export interface RequesterNotesResult {
@@ -104,8 +106,9 @@ export function notePrompt(input: {
   voice: Voice;
   app: string;
   version: string;
-  item: Pick<Item, "title" | "summary">;
+  item: Pick<Item, "title" | "summary" | "overridden">;
 }): string {
+  const fixed = input.item.overridden?.includes("title") === true;
   return [
     "Output: a note to a person who asked for this change",
     `Reply with a subject line (at most ${SUBJECT_MAX} characters) and the note's body.`,
@@ -113,7 +116,12 @@ export function notePrompt(input: {
     "Release:",
     dataBlock("release", { app: input.app, version: input.version }),
     "The change, as the public notes describe it:",
-    dataBlock("item", { title: input.item.title, summary: input.item.summary }),
+    dataBlock("item", {
+      title: input.item.title,
+      ...(fixed ? { fixed_title: true } : {}),
+      summary: input.item.summary,
+    }),
+    ...(fixed ? [FIXED_TITLE_NOTE] : []),
   ].join("\n\n");
 }
 
@@ -246,6 +254,7 @@ export async function composeRequesterNotes(
     bannedWords: config.voice.banned_words,
     glossary: config.voice.glossary,
     allowTokens: [app],
+    ...input.nameRules,
   };
   const earlierByItem = new Map(
     [...input.previous.values()].map((notes) => [notes.item.id, notes] as const),

@@ -1140,3 +1140,92 @@ describe("refreshClaims with a person's decisions", () => {
     expect(refreshClaims(flagged, { "post.md": edited }, { level: "off" })).toBe(undefined);
   });
 });
+
+describe("an item's title and summary a person wrote", () => {
+  const TITLE = "Smoother scrolling everywhere";
+  const SUMMARY = "Every list now scrolls 2x faster. All 50 screens were tuned.";
+  const renamed = (overridden: Item["overridden"]): ClaimContext => ({
+    ...context,
+    items: [
+      {
+        ...item("item-1", TITLE, ["pr:github:12"]),
+        summary: SUMMARY,
+        ...(overridden ? { overridden } : {}),
+      },
+      items[1] as Item,
+    ],
+  });
+  const text = `## New\n\n- ${TITLE}\n\n  ${SUMMARY}\n\n- Focus mode\n\n  Hides all 99 other habits.\n`;
+  const settled = (ctx: ClaimContext, model: Claim[] = []) =>
+    settleClaims(checkSentences("changelog.md", text, ctx), model, { context: ctx });
+
+  it("is flagged like any other text while it is the tool's", () => {
+    expect(flaggedClaims(settled(renamed(undefined))).map((claim) => claim.text)).toEqual([
+      TITLE,
+      "Every list now scrolls 2x faster.",
+      "All 50 screens were tuned.",
+      "Hides all 99 other habits.",
+    ]);
+  });
+
+  it.each(["standard", "strict"] as const)(
+    "is never flagged at %s, and the rest still is",
+    (level) => {
+      const ctx = { ...renamed(["title", "summary"]), level };
+      const claims = settled(ctx);
+      expect(flaggedClaims(claims).map((claim) => claim.text)).toEqual([
+        "Hides all 99 other habits.",
+      ]);
+      expect(claims.filter((claim) => claim.by === "person").map((claim) => claim.text)).toEqual([
+        TITLE,
+        "Every list now scrolls 2x faster.",
+        "All 50 screens were tuned.",
+      ]);
+    },
+  );
+
+  it("is not sent to the model, whose flag on it would not stand anyway", () => {
+    const ctx = renamed(["title", "summary"]);
+    const sentences = checkSentences("changelog.md", text, ctx);
+    const own = sentences.filter((sentence) => sentence.decided === "item_words");
+    expect(own.map((sentence) => sentence.text)).toEqual([
+      TITLE,
+      "Every list now scrolls 2x faster.",
+      "All 50 screens were tuned.",
+    ]);
+    const flags = own.map(
+      (sentence): Claim => ({
+        file: sentence.file,
+        start: sentence.start,
+        end: sentence.end,
+        text: sentence.text,
+        status: "unsupported",
+        reason: "No change says this.",
+        changeIds: [],
+        by: "model",
+      }),
+    );
+    expect(flaggedClaims(settled(ctx, flags)).map((claim) => claim.text)).toEqual([
+      "Hides all 99 other habits.",
+    ]);
+  });
+
+  it("covers only the field a person wrote", () => {
+    const claims = settled(renamed(["title"]));
+    expect(flaggedClaims(claims).map((claim) => claim.text)).toEqual([
+      "Every list now scrolls 2x faster.",
+      "All 50 screens were tuned.",
+      "Hides all 99 other habits.",
+    ]);
+  });
+
+  it("does not take the person's words inside a longer sentence for the tool's claim", () => {
+    const ctx = renamed(["title", "summary"]);
+    const post = `Pebble 2.0.0 brings ${TITLE.toLowerCase()} and 7 more things.\n`;
+    const [sentence] = checkSentences("post.md", post, ctx);
+    // "everywhere" is the person's; "7" is the tool's and no change backs it.
+    expect(sentence?.rule?.status).toBe("unsupported");
+    expect(sentence?.rule?.reason).toContain('"7"');
+    expect(sentence?.rule?.reason).not.toContain("everywhere");
+  });
+});

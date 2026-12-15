@@ -598,6 +598,15 @@ export const ReviewConfig = z.object({
    * overrides it for one run.
    */
   edited_files: z.enum(["keep", "append"]).default("keep"),
+  /**
+   * What the next run does with an item a person renamed (`justshipped item edit`, or a rename
+   * in the studio). `rewrite` writes every generated piece with the person's title and summary.
+   * `mark` keeps the rename on record but writes with the tool's own words, and says the rename
+   * is not applied yet, so each piece is behind by name until a run with `--item-renames
+   * rewrite`. Either way a file a person edited is kept whole and named when it still uses the
+   * old title. `--item-renames` on `generate`, `preview` and `ship` overrides it for one run.
+   */
+  item_renames: z.enum(["rewrite", "mark"]).default("rewrite"),
 });
 
 /** The sections of the launch checklist, in the order they are shown by default. */

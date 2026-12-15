@@ -580,7 +580,7 @@ export function sentenceKind(
 }
 
 /** Who decided a sentence before any check: a person, or the config's own facts. */
-export type Decided = "accepted" | "edited" | "known_fact" | "no_claim";
+export type Decided = "accepted" | "edited" | "item_words" | "known_fact" | "no_claim";
 
 /** One sentence of a checked file with everything the check knows before the model is asked. */
 export interface CheckedSentence extends Sentence {
@@ -601,6 +601,45 @@ export interface CheckedSentence extends Sentence {
    */
   basisWith: (changeIds: readonly string[]) => string;
 }
+
+/**
+ * The words of the items a person wrote themselves (`Item.overridden`): whole sentences that
+ * are theirs, as compared forms, and every phrase of theirs as `normal` text, so a number or a
+ * claim word inside one is not checked wherever a sentence repeats it.
+ */
+function personItemWords(context: Pick<ClaimContext, "items">): {
+  sentences: Set<string>;
+  phrases: string[];
+} {
+  const sentences = new Set<string>();
+  const phrases: string[] = [];
+  for (const item of context.items) {
+    const fields = item.overridden ?? [];
+    if (fields.length === 0) continue;
+    if (fields.includes("title")) {
+      sentences.add(normalizeSentence(item.title));
+      phrases.push(normal(item.title.trim()));
+    }
+    if (fields.includes("summary")) {
+      sentences.add(normalizeSentence(item.summary));
+      for (const { segment } of sentenceSegmenter.segment(item.summary)) {
+        sentences.add(normalizeSentence(segment));
+        phrases.push(normal(trimEndChars(segment.trim(), ".!?。")));
+      }
+    }
+    // The title joined to the summary is the person's only when both are.
+    if (fields.includes("title") && fields.includes("summary")) {
+      for (const joiner of ITEM_JOINERS) {
+        sentences.add(normalizeSentence(`${item.title}${joiner}${item.summary}`));
+      }
+    }
+  }
+  sentences.delete("");
+  return { sentences, phrases: phrases.filter((phrase) => phrase.length >= MIN_TITLE) };
+}
+
+/** How the rules-only renderers join an item's title to its summary. */
+const ITEM_JOINERS = [" ", ": ", ". ", " - ", " — ", " – "] as const;
 
 /** The sentences a person decided: accepted for every release, or their own edit of a file. */
 export interface PeopleDecisions {
@@ -653,6 +692,7 @@ export function checkSentences(
     return hash.digest("hex").slice(0, 16);
   };
   const edited = people.edited?.[file];
+  const personWords = personItemWords(context);
   const checked: CheckedSentence[] = [];
   for (const sentence of splitSentences(text, context)) {
     if (sentence.exempt) continue;
@@ -678,13 +718,23 @@ export function checkSentences(
       checked.push({ ...base, kind, decided: "edited" });
       continue;
     }
+    // An item's title or summary a person wrote is theirs wherever a piece repeats it whole.
+    if (personWords.sentences.has(key)) {
+      checked.push({ ...base, kind, decided: "item_words" });
+      continue;
+    }
     if (kind === "known_fact") {
       checked.push({ ...base, kind, decided: "known_fact" });
       continue;
     }
+    // Inside a longer sentence, what the person's words say is still not the tool's claim.
+    const said = normal(sentence.text);
+    const quotedWords = personWords.phrases.filter((phrase) => said.includes(phrase));
     const tokens = tokensOf(sentence.text, exempt, itemTitles).filter(
       // The app's own name in quotes is no claim.
-      (token) => normal(token.shown) !== appName,
+      (token) =>
+        normal(token.shown) !== appName &&
+        !quotedWords.some((phrase) => phrase.includes(normal(token.shown))),
     );
     // A greeting or a call to action is everyday words only, so "all" or "everyone" in one is
     // no claim. A question or an announcement with a number or a claim word is still checked.
@@ -762,6 +812,7 @@ export function personSentences(
 }
 
 export const EDITED_REASON = "A person edited this sentence.";
+export const ITEM_WORDS_REASON = "A person wrote this item's title or summary.";
 const STRICT_REASON = "No change or known fact backs this sentence.";
 
 /** One line for a reason, never shaped like anything but a file name. */
@@ -789,7 +840,7 @@ function restatable(context: ClaimContext): Set<string> {
     const summary = normalizeSentence(item.summary);
     phrases.add(title);
     phrases.add(summary);
-    for (const joiner of [" ", ": ", ". ", " - ", " — ", " – "]) {
+    for (const joiner of ITEM_JOINERS) {
       phrases.add(normalizeSentence(`${item.title}${joiner}${item.summary}`));
     }
     for (const id of own) {
@@ -845,6 +896,10 @@ export function settleClaims(
     }
     if (sentence.decided === "edited") {
       claims.push(person(EDITED_REASON));
+      continue;
+    }
+    if (sentence.decided === "item_words") {
+      claims.push(person(ITEM_WORDS_REASON));
       continue;
     }
     if (sentence.decided === "known_fact") continue;

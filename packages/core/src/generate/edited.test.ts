@@ -119,6 +119,7 @@ describe("editedFileGaps", () => {
         missing: [{ id: "item:c2", title: "Export habits to CSV" }],
         gone: [],
         withheld: 0,
+        renamed: [],
       },
     ]);
   });
@@ -162,6 +163,7 @@ describe("editedFileGaps", () => {
         { id: "item:c3", title: "Let screen readers announce streaks" },
       ],
       withheld: 0,
+      renamed: [],
     });
   });
 
@@ -177,7 +179,7 @@ describe("editedFileGaps", () => {
         changes: [change("c1"), change("c2", hidden)],
         overrides: [edit("changelog.md", [item("1"), item("2")])],
       });
-      expect(gap).toMatchObject({ gone: [], withheld: 1 });
+      expect(gap).toMatchObject({ gone: [], withheld: 1, renamed: [] });
       expect(JSON.stringify(gap)).not.toContain("Export habits");
     }
   });
@@ -223,6 +225,7 @@ describe("gapSentence", () => {
       missing: [{ id: "a", title: "Export\u001b[2J habits\n\u202Eto CSV" }],
       gone: [{ id: "b", title: "Add dark mode" }],
       withheld: 1,
+      renamed: [],
     });
     expect(sentence).toBe(
       "changelog.md was edited by a person and does not mention 1 item that is new since the edit: “Export [2J habits to CSV”. It still mentions 2 items the release no longer lists on their own: “Add dark mode” and 1 more.",
@@ -231,7 +234,7 @@ describe("gapSentence", () => {
 
   it("names at most three titles and counts the rest", () => {
     const missing = ["A", "B", "C", "D", "E"].map((title) => ({ id: title, title }));
-    expect(gapSentence({ file: "post.md", missing, gone: [], withheld: 0 })).toBe(
+    expect(gapSentence({ file: "post.md", missing, gone: [], withheld: 0, renamed: [] })).toBe(
       "post.md was edited by a person and does not mention 5 items that are new since the edit: “A”, “B”, “C” and 2 more.",
     );
   });
@@ -242,6 +245,7 @@ describe("gapSentence", () => {
       missing: [],
       gone: [],
       withheld: 2,
+      renamed: [],
     });
     expect(sentence).toBe(
       "A file under internal/ was edited by a person and still mentions 2 items the release no longer lists on their own.",
@@ -498,5 +502,68 @@ describe("appendToKept", () => {
       overrides: [edit("changelog.md", [item("1")], "## New\n\n- Dark mode is here\n")],
     });
     expect(grown).toBeUndefined();
+  });
+});
+
+describe("a kept file and a renamed item", () => {
+  const renamed: Item = { ...item("1"), title: "Night theme", overridden: ["title"] };
+  const rename: Override = {
+    kind: "item",
+    itemId: "item:c1",
+    changeIds: ["c1"],
+    title: "Night theme",
+    generated: { title: "Add dark mode" },
+  };
+  const gapsOf = (overrides: Override[], items: Item[] = [renamed]) =>
+    editedFileGaps({ items, changes: [change("c1")], overrides });
+
+  it("names a kept text piece that still uses the title the rename replaced", () => {
+    const kept = edit("email.md", [item("1")], "# Pebble\n\n- add  DARK mode, at last\n");
+    expect(gapsOf([kept, rename])).toEqual([
+      {
+        file: "email.md",
+        missing: [],
+        gone: [],
+        withheld: 0,
+        renamed: [{ id: "item:c1", from: "Add dark mode", to: "Night theme" }],
+      },
+    ]);
+    expect(gapSentence(gapsOf([kept, rename])[0] as never)).toBe(
+      "email.md was edited by a person and still uses the old name of 1 item: “Add dark mode”, now “Night theme”.",
+    );
+  });
+
+  it("reads the old title from the file's own record when the rename holds none", () => {
+    const { generated: _unknown, ...bare } = rename as Extract<Override, { kind: "item" }>;
+    const kept = edit("changelog.md", [item("1")], "- Add dark mode\n");
+    expect(gapsOf([kept, bare])[0]?.renamed).toEqual([
+      { id: "item:c1", from: "Add dark mode", to: "Night theme" },
+    ]);
+  });
+
+  it("reads an image's words from its sidecar, and leaves a docs update alone", () => {
+    const words = JSON.stringify({ template: "t", fields: { title: "Add dark mode" } });
+    const sidecar: Override = { kind: "text", target: "images/bluesky.json", value: words };
+    const docs: Override = {
+      kind: "text",
+      target: "docs-updates/docs/themes.md",
+      value: "Add dark mode",
+    };
+    expect(gapsOf([sidecar, docs, rename]).map((gap) => gap.file)).toEqual(["images/bluesky.json"]);
+  });
+
+  it("says nothing of a file that uses the new name, or the old one only inside it", () => {
+    const current = edit("email.md", [item("1")], "- Night theme\n");
+    expect(gapsOf([current, rename])).toEqual([]);
+    const longer: Item = { ...renamed, title: "Add dark mode everywhere" };
+    const inside = edit("email.md", [item("1")], "- Add dark mode everywhere\n");
+    expect(
+      gapsOf([inside, { ...rename, title: "Add dark mode everywhere" } as Override], [longer]),
+    ).toEqual([]);
+  });
+
+  it("says nothing while the rename is not in the release's items yet", () => {
+    const kept = edit("email.md", [item("1")], "- Add dark mode\n");
+    expect(gapsOf([kept, rename], [item("1")])).toEqual([]);
   });
 });

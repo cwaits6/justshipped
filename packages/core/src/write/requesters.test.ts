@@ -11,6 +11,7 @@ import {
   composeRequesterNotes,
   greeting,
   itemChanges,
+  notePrompt,
   type RequesterNotesInput,
 } from "./requesters";
 
@@ -342,5 +343,26 @@ describe("greeting", () => {
     expect(greeting({ name: "Dana Reyes", handle: "dana" })).toBe("Hi Dana Reyes,");
     expect(greeting({ handle: "dana" })).toBe("Hi @dana,");
     expect(greeting({ email: "dana@pebble-customer.example.com" })).toBe("Hi,");
+  });
+});
+
+describe("a note about an item a person named", () => {
+  const voice = { rules: [], glossary: {}, bannedWords: [], examples: [] };
+  const item = { title: "Pause a habit", summary: "Its streak waits for you." };
+
+  it("flags the name as fixed, keeps it in the data block, and says nothing more otherwise", () => {
+    const fixed = notePrompt({
+      voice,
+      app: "Pebble",
+      version: "1.2.0",
+      item: { ...item, overridden: ["title"] },
+    });
+    expect(fixed).toContain('"fixed_title": true');
+    const outside = fixed.replace(/<data name="[^"]*">\n[\s\S]*?\n<\/data>/g, "");
+    expect(outside).toContain("never rename, reword, translate or abbreviate it");
+    expect(outside).not.toContain("Pause a habit");
+    expect(notePrompt({ voice, app: "Pebble", version: "1.2.0", item })).not.toContain(
+      "fixed_title",
+    );
   });
 });

@@ -63,6 +63,11 @@ export interface ItemForWriting {
   kind: string;
   importance: number;
   changes: readonly { title: string; body?: string | undefined }[];
+  /** A person's summary for the item: sent with `fixed_summary`, and returned unchanged. */
+  summary?: string | undefined;
+  /** The title, the summary, or both are a person's words: the model must not change them. */
+  fixedTitle?: boolean | undefined;
+  fixedSummary?: boolean | undefined;
   /** How many people the error this item fixes reached, rounded; only from an error tracker's counts. */
   impact?: ItemImpact | undefined;
 }
@@ -72,6 +77,8 @@ export interface WrittenItem {
   summary: string;
   kind: string;
   importance: number;
+  /** The title is a person's own name for the item: used exactly, never reworded. */
+  fixedTitle?: boolean | undefined;
   /**
    * How much the features the item touches were used, from analytics: rounded aggregate
    * counts, shaped like an error tracker's `impact` (`people`, `events`).
@@ -86,6 +93,28 @@ export interface WrittenItem {
  */
 export const USAGE_NOTE =
   'An item\'s "usage", when given, is roughly how many people ("people") used the features it touches before this release, and how many times ("events"), from the app\'s analytics. Use it only to judge what matters most to readers; never quote these numbers or say how many people use something.';
+
+/**
+ * Said once in a prompt that lists an item a person named. It quotes no item text: the name
+ * itself sits only in the data block, like every other word of an item.
+ */
+export const FIXED_TITLE_NOTE =
+  'An item with "fixed_title": true has a name a person chose. Use that name exactly as given wherever you mention the item: never rename, reword, translate or abbreviate it. To fit a length limit, shorten the words around the name or leave the item out, never the name itself.';
+
+/** The same for the item-writing prompt, which also returns the item's own words. */
+export const FIXED_ITEM_NOTE =
+  'An item with "fixed_title": true has a title a person chose, and one with "fixed_summary": true a summary a person wrote. Return a fixed title or summary exactly as given, and write the other one to match it: a summary describes the item under its fixed title and never gives it another name.';
+
+/** The names a text must stop using, as data, for the rewrite prompt. */
+export function replacedNamesSection(
+  names: readonly { name: string; replaced: string }[],
+): string[] {
+  if (names.length === 0) return [];
+  return [
+    'Renamed items. Each entry gives the name to use ("name") and the earlier name to remove ("replaced"):',
+    dataBlock("replaced_names", names),
+  ];
+}
 
 export type Output =
   | { kind: "post" }
@@ -179,6 +208,9 @@ export function itemsPrompt(
           'An item may have an "impact": how many people the problem it fixes reached ("people"), how many times it happened ("events"), already rounded, and whether it was a crash. You may say so in its summary, for example "fixes a crash that hit about 1,200 people", using these numbers exactly as given with "about". Never change them, add others, or mention impact for an item that has none.',
         ]
       : []),
+    ...(items.some((item) => item.fixedTitle === true || item.fixedSummary === true)
+      ? [FIXED_ITEM_NOTE]
+      : []),
     voiceSection(voice, undefined),
     "Items:",
     dataBlock(
@@ -186,6 +218,9 @@ export function itemsPrompt(
       items.map((item) => ({
         id: item.id,
         ...(item.title === undefined ? {} : { title: item.title }),
+        ...(item.fixedTitle === true ? { fixed_title: true } : {}),
+        ...(item.summary === undefined ? {} : { summary: item.summary }),
+        ...(item.fixedSummary === true ? { fixed_summary: true } : {}),
         kind: item.kind,
         importance: item.importance,
         changes: item.changes.map((change) => {
@@ -285,6 +320,7 @@ export function outputPrompt(output: Output, input: OutputPromptInput): string {
       "items",
       input.items.map((item) => ({
         title: item.title,
+        ...(item.fixedTitle === true ? { fixed_title: true } : {}),
         summary: item.summary,
         kind: item.kind,
         importance: item.importance,
@@ -294,6 +330,7 @@ export function outputPrompt(output: Output, input: OutputPromptInput): string {
       })),
     ),
   ];
+  if (input.items.some((item) => item.fixedTitle === true)) parts.push(FIXED_TITLE_NOTE);
   if (input.items.some((item) => item.usage !== undefined)) parts.push(USAGE_NOTE);
   parts.push(...toolNotesSection(input.toolNotes));
   if (fixedLines.length > 0) {

@@ -19,6 +19,7 @@ import { SOCIAL_LIMITS, STORE_LIMITS } from "../outputs/limits";
 import { graphemeLength } from "../outputs/text";
 import { channelName, reviewPieces, reviewStatus } from "../review/reviews";
 import { normalizeSentence } from "../write/claims";
+import { listItems } from "../write/item-overrides";
 
 /** Every finding's id. Fixed: scripts and CI may match on them; never rename one. */
 export const FINDING_IDS = [
@@ -36,6 +37,8 @@ export const FINDING_IDS = [
   "pieces-not-approved",
   "edited-file-missing-items",
   "approvals-not-shared",
+  "edited-file-old-item-name",
+  "item-rename-not-applied",
 ] as const;
 
 export type FindingId = (typeof FINDING_IDS)[number];
@@ -306,6 +309,18 @@ export function readinessFindings(input: ReadinessInput): Finding[] {
   // since removed or bundled into the small fixes is still in it.
   for (const gap of editedFileGaps(bundle)) {
     const internal = isInternalPath(gap.file);
+    // A kept file that still calls a renamed item by its old title is its own finding, never
+    // an error: the file is the person's, and only they can say which name it should carry.
+    if (gap.renamed.length > 0) {
+      findings.push({
+        id: "edited-file-old-item-name",
+        severity: "warning",
+        message: gapSentence({ ...gap, missing: [], gone: [], withheld: 0 }),
+        where: `${internal ? "That file" : gap.file}: change the name there by hand, or write the file again`,
+      });
+    }
+    if (gap.missing.length + gap.gone.length + gap.withheld === 0) continue;
+    gap.renamed = [];
     findings.push({
       id: "edited-file-missing-items",
       severity: input.strict === true ? "error" : "warning",
@@ -316,6 +331,25 @@ export function readinessFindings(input: ReadinessInput): Finding[] {
           ? " (`justshipped generate --edited-files append` adds the new items to it when it can tell where they go)"
           : ""
       }`,
+    });
+  }
+
+  // A rename on record that the files do not carry: no run since the edit, `review.item_renames`
+  // is `mark`, or its changes are not listed on their own now.
+  const renames = listItems(bundle);
+  const notApplied = [
+    ...renames.items.flatMap((item) => (item.pending === undefined ? [] : [item.pending.title])),
+    ...renames.unplaced.map(({ override }) => override.title),
+  ];
+  if (notApplied.length > 0) {
+    const n = notApplied.length;
+    const named = notApplied.flatMap((title) => (title === undefined ? [] : [`“${title}”`]));
+    findings.push({
+      id: "item-rename-not-applied",
+      severity: "warning",
+      message: `${count(n, "item rename is", "item renames are")} on record and not in the files yet${named.length > 0 ? `: ${named.slice(0, 3).join(", ")}${named.length > 3 ? ` and ${named.length - 3} more` : ""}` : ""}.`,
+      where:
+        "`justshipped generate` writes the pieces with the person's words (with `--item-renames rewrite` when `review.item_renames` is `mark`); `justshipped item list` shows each one",
     });
   }
 

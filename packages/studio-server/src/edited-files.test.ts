@@ -22,6 +22,7 @@ interface Listed {
     missing: { title: string }[];
     gone: { title: string }[];
     withheld: number;
+    renamed: { id: string; from: string; to: string }[];
   }[];
 }
 
@@ -102,6 +103,7 @@ describe("GET /api/bundles/:version/edited-files", () => {
           missing: [],
           gone: [{ id: item.id, title: item.title }],
           withheld: 0,
+          renamed: [],
         },
       ],
     });
@@ -145,6 +147,7 @@ describe("GET /api/bundles/:version/edited-files", () => {
           missing: [{ id: "item:commit:export", title }],
           gone: [],
           withheld: 0,
+          renamed: [],
         },
       ],
     });
