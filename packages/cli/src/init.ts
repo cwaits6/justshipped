@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-import { existsSync } from "node:fs";
+import { constants, existsSync } from "node:fs";
 import { lstat, mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import process from "node:process";
@@ -93,7 +93,10 @@ Options:
 interface Planned {
   path: string;
   text: string;
-  /** The text the file held when `text` was made from it: it is written only while that holds. */
+  /**
+   * Set when `text` is added at the end of a file that is there: the text the file held when
+   * it was planned. Nothing is added once the file holds anything else.
+   */
   was?: string;
 }
 
@@ -352,7 +355,7 @@ async function writePrTemplate(force: boolean, yes: boolean, env: InitEnv): Prom
   });
   if (plan.kind === "say") return { code: ExitCode.Ok, stdout: plan.stdout, stderr: "" };
   if (plan.kind === "refuse") return fail(ExitCode.Unexpected, plan.message);
-  // An append rewrites the file with its own text first, so it needs the replacing write.
+  // An append is to a file that is there, which only --force's rules let through.
   return writeOnly([plan.file], plan.after, plan.kind === "append", yes, env);
 }
 
@@ -401,6 +404,13 @@ async function writeOnly(
           ExitCode.Unexpected,
           `${done}, because this file changed while init was waiting:\n  ${path}\nRun the command again.`,
         );
+      }
+      if (was !== undefined) {
+        // Added to what the file holds now, never written over it: a save that lands after the
+        // check above is kept. Not created: a file that is gone is an error.
+        await writeFile(target, text, { flag: constants.O_WRONLY | constants.O_APPEND });
+        written.push(path);
+        continue;
       }
       await mkdir(dirname(target), { recursive: true });
       // Without --force the write itself refuses a file that appeared after the check above.

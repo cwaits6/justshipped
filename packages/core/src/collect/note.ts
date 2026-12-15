@@ -169,22 +169,33 @@ function sectionsOf(lines: readonly Line[], names: ReadonlySet<string>): string[
 }
 
 const WORD = /[\p{L}\p{N}]/u;
+/** A link reference definition on its own line: `[label]: target "title"`. */
+const REFERENCE =
+  /^\[([^\]]+)\]:[ \t]*(?:<[^>]*>|\S+)(?:[ \t]+(?:"[^"]*"|'[^']*'|\([^)]*\)))?[ \t]*$/;
+/** A reference label as compared: case and inner white space aside. */
+const labelKey = (label: string): string => label.toLowerCase().replace(/\s+/g, " ").trim();
 /** Passes of link, image and tag removal before the characters they are made of are dropped. */
 const MAX_PASSES = 8;
 
 /**
- * A section as one plain line: tags, images, link targets, list and quote markers, heading
- * marks, emphasis and control characters removed, white space collapsed. Text only, so nothing
- * of it can be read as markup wherever it is shown.
+ * A section as one plain line: tags, images, link targets, link reference definitions, list
+ * and quote markers, heading marks, emphasis, control characters and halves of a character
+ * removed, white space collapsed. Text only, so nothing of it can be read as markup wherever
+ * it is shown.
  */
 function plainText(section: string): string {
-  const lines = section.split("\n").map((line) =>
-    line
+  const labels = new Set<string>();
+  const lines = section.split("\n").map((line) => {
+    const text = line
       .replace(/^[ \t]*(?:>[ \t]*)*/, "")
       .replace(/^(?:[-*+]|\d{1,9}[.)])[ \t]+/, "")
       .replace(/^\[[ xX]\][ \t]+/, "")
-      .replace(/^#{1,6}[ \t]+/, ""),
-  );
+      .replace(/^#{1,6}[ \t]+/, "");
+    const label = REFERENCE.exec(text)?.[1];
+    if (label === undefined) return text;
+    labels.add(labelKey(label));
+    return "";
+  });
   let text = lines
     .join(" ")
     .replace(/\*\*|__|~~|`/g, "")
@@ -192,7 +203,8 @@ function plainText(section: string): string {
     .replace(/[*_]/g, (mark, at: number, whole: string) =>
       WORD.test(whole.charAt(at - 1)) && WORD.test(whole.charAt(at + 1)) ? mark : "",
     )
-    .replace(/[\p{Cc}\p{Cf}\u2028\u2029]/gu, " ");
+    // A surrogate matched alone is half a character: the cut of a long body can leave one.
+    .replace(/[\p{Cc}\p{Cf}\p{Cs}\u2028\u2029]/gu, " ");
   // Marks go first and the rest repeats: taking one piece out can put a link, an image or a
   // tag together from what stood around it (`[text]**(url)`, `[[a](b)](url)`).
   for (let pass = 0; ; pass++) {
@@ -205,6 +217,12 @@ function plainText(section: string): string {
     text = text
       .replace(/!\[[^\]]*\]\([^)]*\)/g, " ")
       .replace(/\[([^\]]*)\]\([^)]*\)/g, "$1")
+      // A reference link is one only where the section defines its label, as a forge shows it.
+      .replace(
+        /(!?)\[([^\]]*)\](?:\[([^\]]*)\])?/g,
+        (whole, image: string, shown: string, label) =>
+          !labels.has(labelKey(label || shown)) ? whole : image === "" ? shown : " ",
+      )
       .replace(/<(https?:\/\/[^>\s]+)>/g, "$1")
       // A tag opens with a letter, `/`, `!` or `?`: "a < b > c" is a comparison and stays.
       .replace(/<[A-Za-z/!?][^>]*>/g, " ");
@@ -246,8 +264,12 @@ export function authorNote(body: string | undefined, settings: AuthorNoteSetting
     const plain = plainText(raw);
     if (plain === "") continue;
     if (looksLikeSecret(raw) || looksLikeSecret(plain)) return { dropped: "secret" };
+    // A skip word is the whole section: text past what was cleaned makes it a note.
+    const whole = section.length <= MAX_SECTION || !WORD.test(section.slice(MAX_SECTION));
     const key = skipKey(plain);
-    const word = settings.skip_words.find((candidate) => skipKey(candidate) === key);
+    const word = whole
+      ? settings.skip_words.find((candidate) => skipKey(candidate) === key)
+      : undefined;
     if (word !== undefined) return { skip: word };
     let kept = cutAtWord(plain, settings.max_length);
     // `max_length` counts characters; one outside the basic plane is two units of the bound.

@@ -11,7 +11,7 @@ type Forge = "github" | "gitlab" | "gitea" | "forgejo";
 export type PrTemplatePlan =
   /** A new template: created exclusively, so one that appears meanwhile is kept. */
   | { kind: "write"; file: { path: string; text: string }; after: string[] }
-  /** The existing template with the section added at its end; its own text comes first, whole. */
+  /** The section, added at the end of the existing template: `text` is only what is added. */
   | { kind: "append"; file: { path: string; text: string; was: string }; after: string[] }
   /** Nothing to write: what to tell the person instead. */
   | { kind: "say"; stdout: string }
@@ -27,6 +27,10 @@ export interface PrTemplateInput {
 
 const TEMPLATE_NAME = "pull_request_template.md";
 const GITLAB_DIR = ".gitlab/merge_request_templates";
+/** One template as plain text: Markdown, `.txt`, or no extension at all. */
+const TEXT_TEMPLATE = /^pull_request_template(?:\.md|\.txt)?$/;
+/** A form in YAML, which Gitea and Forgejo read and which has no text to add a section to. */
+const FORM_TEMPLATE = /^pull_request_template\.ya?ml$/;
 
 /** Where a new template goes for each forge. */
 const NEW_FILE: Readonly<Record<Forge, string>> = {
@@ -61,12 +65,13 @@ async function isDirectory(path: string): Promise<boolean> {
 
 /**
  * The template that is already there, by the name it has on disk (forges match it without
- * regard to case), or `many` for a folder of several templates, which has no one file to add to.
+ * regard to case), `many` for a folder of several templates, which has no one file to add to,
+ * or `form` for a YAML form.
  */
 async function existingTemplate(
   cwd: string,
   forge: Forge,
-): Promise<{ path: string } | { many: string } | undefined> {
+): Promise<{ path: string } | { many: string } | { form: string } | undefined> {
   const at = (dir: string, name: string) => (dir === "" ? name : `${dir}/${name}`);
   if (forge === "gitlab") {
     const found = (await entries(cwd, GITLAB_DIR)).filter((name) => /\.md$/i.test(name));
@@ -77,13 +82,20 @@ async function existingTemplate(
   for (const dir of TEMPLATE_DIRS[forge]) {
     for (const name of await entries(cwd, dir)) {
       const lower = name.toLowerCase();
-      if (lower === TEMPLATE_NAME) return { path: at(dir, name) };
+      if (forge !== "github" && FORM_TEMPLATE.test(lower)) return { form: at(dir, name) };
+      if (!TEXT_TEMPLATE.test(lower)) continue;
       if (lower === "pull_request_template" && (await isDirectory(join(cwd, dir, name)))) {
         return { many: at(dir, name) };
       }
+      return { path: at(dir, name) };
     }
   }
   return undefined;
+}
+
+/** The name the section gets: the first configured heading. */
+function sectionHeading(settings: Settings): string {
+  return (settings.headings[0] ?? "Release note").replace(/\s+/g, " ").trim();
 }
 
 /** A skip word that can sit in an HTML comment as written. */
@@ -94,7 +106,7 @@ const PLAIN_WORD = /^[\p{L}\p{N}][\p{L}\p{N} /._-]*$/u;
  * a pull request never sees and Just Shipped never reads as part of the note.
  */
 export function prTemplateSection(settings: Settings): string {
-  const heading = (settings.headings[0] ?? "Release note").replace(/\s+/g, " ").trim();
+  const heading = sectionHeading(settings);
   const word = settings.skip_words.find((candidate) => PLAIN_WORD.test(candidate));
   const hint = [
     "<!-- What changed for the people who use the app? One or two plain sentences.",
@@ -160,6 +172,12 @@ export async function planPrTemplate(input: PrTemplateInput): Promise<PrTemplate
       ].join("\n"),
     };
   }
+  if ("form" in existing) {
+    return {
+      kind: "say",
+      stdout: `No template written: ${existing.form} is a form in YAML, which init does not edit. Add a text field labelled ${JSON.stringify(sectionHeading(settings))} to it.\n`,
+    };
+  }
   const { path } = existing;
   let text: string;
   try {
@@ -194,10 +212,11 @@ export async function planPrTemplate(input: PrTemplateInput): Promise<PrTemplate
       ].join("\n"),
     };
   }
-  const kept = text.trimEnd();
+  // One empty line before the section, whatever the file ends in.
+  const gap = text === "" || text.endsWith("\n\n") ? "" : text.endsWith("\n") ? "\n" : "\n\n";
   return {
     kind: "append",
-    file: { path, text: kept === "" ? section : `${kept}\n\n${section}`, was: text },
+    file: { path, text: `${gap}${section}`, was: text },
     after: [
       `The section was added at the end of ${path}; nothing else in it was changed.`,
       ...after,

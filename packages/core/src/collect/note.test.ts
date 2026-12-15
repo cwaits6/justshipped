@@ -123,6 +123,35 @@ describe("authorNote: what the note is", () => {
     expect(text(`## Release note\n\n${line}`)).toBe("See the guide now.");
   });
 
+  it("keeps the text of a reference link and drops the line that defines it", () => {
+    const body = [
+      "## Release note",
+      "",
+      "Try [reminders][guide], the [streak page][] and the [guide]. ![shot][pic]",
+      "",
+      "[guide]: https://pebble.example.com/reminders",
+      '[Streak  Page]: <https://pebble.example.com/streaks> "Streaks"',
+      "[pic]: https://pebble.example.com/shot.png",
+    ].join("\n");
+    expect(text(body)).toBe("Try reminders, the streak page and the guide.");
+  });
+
+  it("leaves brackets that name no defined reference as they are", () => {
+    expect(text("## Release note\n\nThe grid[0][1] cell and [beta] habits load.")).toBe(
+      "The grid[0][1] cell and [beta] habits load.",
+    );
+    expect(text("## Release note\n\n[Fixed]: the evening reminder arrives again.")).toBe(
+      "[Fixed]: the evening reminder arrives again.",
+    );
+  });
+
+  it("keeps no half of a character that the cut of a long section left", () => {
+    const read = authorNote(`## Release note\n\n${" ".repeat(8191)}🎉`, settings());
+    expect(read).toBeUndefined();
+    const kept = text(`## Release note\n\nReminders arrive.${" ".repeat(8174)}🎉`);
+    expect(kept).toBe("Reminders arrive.");
+  });
+
   it("makes no link of a text and a target that a tag stood between", () => {
     const note = text("## Release note\n\nSee [the guide]<b>(https://pebble.example.com/x) now.");
     expect(note).not.toMatch(/\]\(|[<>]/);
@@ -236,6 +265,15 @@ describe("authorNote: skip words", () => {
     expect(text("## Release note\n\nNone of your streaks reset at midnight now.")).toBe(
       "None of your streaks reset at midnight now.",
     );
+  });
+
+  it("reads a skip word with text past the part that is cleaned as a note", () => {
+    const far = `## Release note\n\nnone${" ".repeat(8192)}`;
+    expect(authorNote(`${far}of your streaks reset now.`, settings())).toEqual({
+      text: "none",
+      cut: true,
+    });
+    expect(authorNote(`${far}\n\n`, settings())).toEqual({ skip: "none" });
   });
 
   it("uses only the configured words, and none when the list is empty", () => {

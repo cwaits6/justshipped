@@ -281,7 +281,7 @@ Pebble now reminds you in the evening before a streak would break.
 - **What still wins.** A file you edited is kept as you left it, as it is over any generated text. A person's reclassification of the change beats a skip word: a new audience lifts it, and a new importance alone leaves the change where the skip word put it.
 - **Still collected text.** Anyone who can open a pull request can write the note, so it goes only into the data blocks of prompts, never into instructions, a command, a path or a browser step. See [Security](security.md#collected-text-is-untrusted).
 
-`justshipped init --pr-template` writes a pull request template with the section for your host (`.github/pull_request_template.md`, `.gitlab/merge_request_templates/Default.md`, or `.gitea/` and `.forgejo/` when the repository has that folder), using the first of `headings`. A template that is already there is left as it is and the section is printed for you to paste; with `--force` the section is added at the end of that file and nothing else in it changes. The settings are [`rules.author_note`](#rules).
+`justshipped init --pr-template` writes a pull request template with the section for your host (`.github/pull_request_template.md`, `.gitlab/merge_request_templates/Default.md`, or `.gitea/` and `.forgejo/` when the repository has that folder), using the first of `headings`. A template that is already there is left as it is and the section is printed for you to paste; with `--force` the section is added at the end of that file and nothing else in it changes. A template named `.txt` or with no extension counts as already there; a YAML form (Gitea, Forgejo) is named and left alone, for you to add the field to. The settings are [`rules.author_note`](#rules).
 
 ### Tickets
 
@@ -394,7 +394,7 @@ How changes are sorted before, or without, a model. The order is: a person's ove
   - `enabled` (default `true`): `false` reads no body for a note, and nothing else changes.
   - `headings` (default `Release note`, `Release notes`): the names of the section. Compared as plain text, whatever the case and the spacing.
   - `skip_words` (default `none`, `internal`, `n/a`, `skip`): a note that is only one of these words keeps the change out of the public notes. `[]` turns that off, so "none" is then read as a note like any other.
-  - `skip_as` (default `internal`): what a skip word does. `internal` makes the change internal: out of the public notes, still in the developer notes and the support memo. `excluded` keeps it out of every output, like the skip label.
+  - `skip_as` (default `internal`): what a skip word does. `internal` makes the change internal: out of the public notes and the developer notes, still in the support memo. `excluded` keeps it out of every output, like the skip label.
   - `max_length` (default `600`, 50 to 4000): the most characters of one note that are kept. A longer note is cut at a word and the run warns, naming the change.
 
 ## `outputs`

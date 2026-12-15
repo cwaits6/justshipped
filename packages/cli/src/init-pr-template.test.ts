@@ -114,6 +114,8 @@ describe("init --pr-template", () => {
     ".github/PULL_REQUEST_TEMPLATE.md",
     "PULL_REQUEST_TEMPLATE.md",
     "docs/pull_request_template.md",
+    ".github/pull_request_template.txt",
+    ".github/PULL_REQUEST_TEMPLATE",
   ])("leaves the template %s as it is and prints the section to paste", async (path) => {
     const dir = await repo(GITHUB);
     const own = "## Summary\n\n## Testing\n";
@@ -148,6 +150,37 @@ describe("init --pr-template", () => {
     expect(again.stdout).toBe(`Nothing written: ${path} already has the release note section.\n`);
     expect(await read(dir, path)).toBe(`${own.trimEnd()}\n\n${SECTION}`);
   });
+
+  it("adds the section to what the file holds, with one empty line before it", async () => {
+    const dir = await repo(GITHUB);
+    const path = ".github/pull_request_template.txt";
+    await mkdir(join(dir, ".github"), { recursive: true });
+    for (const own of ["", "## Summary", "## Summary\n\n"]) {
+      await writeFile(join(dir, path), own);
+      await initCommand(["--pr-template", "--force", "--yes"], envOf(dir));
+      expect(await read(dir, path)).toBe(
+        own === "## Summary" ? `${own}\n\n${SECTION}` : own + SECTION,
+      );
+    }
+    expect(existsSync(join(dir, ".github/pull_request_template.md"))).toBe(false);
+  });
+
+  it.each([".gitea/PULL_REQUEST_TEMPLATE.yaml", ".gitea/pull_request_template.yml"])(
+    "names the YAML form %s and writes nothing, even with --force",
+    async (path) => {
+      const dir = await repo("https://git.pebble.example.com/example/pebble.git");
+      const own = "name: Change\nbody:\n  - type: textarea\n    id: summary\n";
+      await mkdir(join(dir, ".gitea"), { recursive: true });
+      await writeFile(join(dir, path), own);
+      const result = await initCommand(["--pr-template", "--force", "--yes"], envOf(dir));
+      expect(result).toMatchObject({ code: ExitCode.Ok, stderr: "" });
+      expect(result.stdout).toBe(
+        `No template written: ${path} is a form in YAML, which init does not edit. Add a text field labelled "Release note" to it.\n`,
+      );
+      expect(await read(dir, path)).toBe(own);
+      expect(existsSync(join(dir, ".gitea/pull_request_template.md"))).toBe(false);
+    },
+  );
 
   it("leaves a template that has the section under another configured name", async () => {
     const dir = await repo(GITHUB);

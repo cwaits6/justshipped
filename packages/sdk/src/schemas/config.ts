@@ -283,8 +283,8 @@ export const RulesConfig = z.object({
         .array(z.string().trim().min(1).max(40))
         .default(["none", "internal", "n/a", "skip"]),
       /**
-       * What a skip word does: `internal` keeps the change for the developer notes and the
-       * support memo; `excluded` keeps it out of every output, like the skip label.
+       * What a skip word does: `internal` keeps the change for the support memo only;
+       * `excluded` keeps it out of every output, like the skip label.
        */
       skip_as: z.enum(["internal", "excluded"]).default("internal"),
       /** The most characters of one note that are kept; a longer one is cut at a word. */
