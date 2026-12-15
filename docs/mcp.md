@@ -74,7 +74,7 @@ The server reads the same environment as `justshipped generate`: a provider key 
 | --- | --- | --- |
 | `status` | none | The checks of [`justshipped doctor`](getting-started.md): git and tags, the config, the model's key, each source and target, the renderer, the browser. Variables are named with whether they are set, never read out. |
 | `list_releases` | none | Every bundle in the bundle folder, newest first, with counts and whether it was published. |
-| `generate` | `range`, `from`, `to`, `version`, `dry_run`, `no_ai`, `fresh` (all optional) | Runs `justshipped generate`. Your edits in an existing bundle are kept unless `fresh` is set. `dry_run` writes nothing. |
+| `generate` | `range`, `from`, `to`, `version`, `dry_run`, `no_ai`, `fresh` (all optional) | Runs `justshipped generate`. Your edits in an existing bundle are kept unless `fresh` is set. `dry_run` writes nothing; with a model it calls it for classify and group only and returns an estimate for the rest (`model.dry_run`). |
 | `read_bundle` | `version` (default: the newest) | The release's app, version, range, items, outputs, every file with its size, the files a person edited, and the targets it was published to. |
 | `read_file` | `path`, `version` | One bundle file by its bundle-relative path (`changelog.md`, `social/x.md`, `images/feature-card-x.json`). Text comes back as data; a PNG comes back as an image. |
 | `write_file` | `path`, `text`, `version` | Replaces a generated file's text. It is saved as a text override, exactly like an edit in your editor or the studio, so the next `generate` keeps it. |

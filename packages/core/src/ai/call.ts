@@ -10,12 +10,15 @@ import type { z } from "zod";
 import { isValidUsage, type Stage, type TokenBudget } from "./budget";
 import {
   BudgetExhaustedError,
+  EstimateOnlyError,
   ModelError,
   ModelOutputError,
   redactCause,
   type Unavailable,
 } from "./errors";
+import type { EstimateRecorder } from "./estimate";
 import { dataBlock } from "./prompt";
+import type { ReportedTotals } from "./reported";
 
 /** One failed model call of a run. */
 export interface ModelFailure {
@@ -47,6 +50,13 @@ export interface ModelSession {
    * `ctx.env`, are removed from a failure's message before anyone sees it.
    */
   secretEnv?: readonly string[] | undefined;
+  /**
+   * With a recorder, no call reaches the plugin: each is counted from its prompt and then
+   * refused with `EstimateOnlyError`. Nothing is recorded on the budget.
+   */
+  estimate?: EstimateRecorder | undefined;
+  /** Collects the cost and model id the provider reports for each call that is made. */
+  reported?: ReportedTotals | undefined;
 }
 
 export interface ModelCall<T> {
@@ -121,7 +131,7 @@ function secretValues(session: ModelSession): string[] {
 
 /**
  * One budgeted model call. Throws `BudgetExhaustedError` before calling when the budget is at
- * or over its cap, retries once when the reply fails the schema, and records every attempt's
+ * or over its cap (and `EstimateOnlyError` when the session only estimates), retries once when the reply fails the schema, and records every attempt's
  * usage against the stage.
  *
  * The schema is applied here, once: a plugin returns the reply's object as received and this
@@ -151,6 +161,11 @@ export async function callModel<T = unknown>(
           { detail: stopped.cause, unavailable: stopped.unavailable },
         ),
       );
+    }
+
+    if (session.estimate !== undefined) {
+      session.estimate.record(stage, model, system, prompt);
+      throw new EstimateOnlyError(stage);
     }
 
     let result: Awaited<ReturnType<ModelPlugin["complete"]>>;
@@ -184,6 +199,7 @@ export async function callModel<T = unknown>(
       );
     }
     budget.record(stage, result.usage);
+    session.reported?.add(stage, result.reported);
     usage.input += result.usage.input;
     usage.output += result.usage.output;
 

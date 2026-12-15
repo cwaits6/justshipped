@@ -42,6 +42,8 @@ npx justshipped generate --dry-run --no-ai --to v1.2.0        # the last release
 npx justshipped generate --dry-run --no-ai --version 1.3.0    # the unreleased work, under the version you give it
 ```
 
+With a model set up, `--dry-run` calls it only to sort and group the changes, then prints an estimate of what the rest of the run would send and cost, so the first look does not cost a full run ([FAQ](docs/faq.md)).
+
 **2. Add a model to have the text written for you.** Set a provider key and drop `--no-ai`:
 
 ```sh

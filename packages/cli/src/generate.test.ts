@@ -30,9 +30,11 @@ import {
   defineRendererPlugin,
   defineVideoPlugin,
   type ImagePlugin,
+  type ModelPlugin,
   type ModelRequest,
   ModelUnavailableError,
   type RenderJob,
+  type ReportedUsage,
   type VideoRequest,
 } from "@justshipped/sdk";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -589,14 +591,14 @@ describe("generate with a model", () => {
   it("prints token totals per stage and the estimated cost", async () => {
     const dir = ai.get("noise") as string;
     // Fresh: a verdict kept from the bundle's last run would cost the claims stage nothing.
-    const text = await generate(dir, ["--dry-run", "--fresh"], withModel());
+    const text = await generate(dir, ["--dry-run=full", "--fresh"], withModel());
     expect(text.code).toBe(0);
     for (const stage of ["classify", "group", "write", "art", "claims", "total"]) {
       expect(text.stdout).toMatch(new RegExp(`Tokens, ${stage}: \\d+ in, \\d+ out`));
     }
     expect(text.stdout).toMatch(/Estimated cost: <?\$\d/);
 
-    const json = await generate(dir, ["--dry-run", "--fresh", "--json"], withModel());
+    const json = await generate(dir, ["--dry-run=full", "--fresh", "--json"], withModel());
     expect(json.stdout.trim().split("\n")).toHaveLength(1);
     const parsed = JSON.parse(json.stdout);
     expect(parsed.model).toEqual({
@@ -1928,5 +1930,404 @@ outputs:
     expect((await generate(dir, ["--claims", "standard"], standard.env)).code).toBe(0);
     expect(standard.asked.flat()).toEqual(expect.arrayContaining(INVENTED));
     expect(await flaggedIn(dir, "post.md")).toEqual(["We read every comment.", ...INVENTED]);
+  });
+});
+
+describe("generate: the dry run, the estimate and the cost of a run", () => {
+  const version = "1.1.0";
+  const made: FixtureRepo[] = [];
+  const isFirstHalf = (req: ModelRequest<unknown>) =>
+    req.prompt.startsWith("Classify each change") || req.prompt.startsWith("Group the changes");
+
+  async function repo(config = AI_CONFIG): Promise<string> {
+    const built = await buildFixtureRepo("squash-merge");
+    made.push(built);
+    await writeFile(join(built.dir, "justshipped.config.yaml"), config);
+    return built.dir;
+  }
+  afterAll(async () => {
+    for (const built of made) await built.cleanup();
+  });
+  const withSetting = (line: string) => AI_CONFIG.replace("model:", `model:\n  ${line}`);
+
+  /** The stand-in model, its calls on record, and a network that counts every use. */
+  function recording(provider: keyof typeof KEY_ENV = "anthropic") {
+    const model = fakeModel(respond);
+    let fetched = 0;
+    const env: RunEnv = {
+      ...withModel(provider),
+      models: [{ ...model, id: "ai-sdk" }],
+      fetch: () => {
+        fetched++;
+        return Promise.reject(new Error("generate must not use the network"));
+      },
+    };
+    return { model, env, fetched: () => fetched };
+  }
+
+  /** An agent CLI stand-in: the provider picks the model, and may report what the call cost. */
+  function agentCli(reported?: (req: ModelRequest<unknown>) => unknown) {
+    const model = fakeModel(respond);
+    const plugin: ModelPlugin = {
+      ...model,
+      id: "claude-code",
+      async complete(ctx, req, settings) {
+        const result = await model.complete(ctx, req, settings);
+        return reported === undefined
+          ? result
+          : { ...result, reported: reported(req as ModelRequest<unknown>) as ReportedUsage };
+      },
+    };
+    const env: RunEnv = { renderer: fakeRenderer, models: [plugin] };
+    return { model, env };
+  }
+  const CLI_CONFIG = AI_CONFIG.replace("provider: anthropic", "provider: claude-code");
+
+  it("by default calls the model for classify and group only, and prints the table and an estimate", async () => {
+    const cwd = await repo();
+    const { model, env, fetched } = recording();
+    const result = await generate(cwd, ["--dry-run"], env);
+    expect(result.code).toBe(0);
+
+    expect(model.calls.length).toBeGreaterThan(0);
+    expect(model.calls.every(isFirstHalf)).toBe(true);
+    expect(fetched()).toBe(0);
+    expect(existsSync(join(cwd, "releases"))).toBe(false);
+
+    const { stdout } = result;
+    expect(stdout).toContain("AUDIENCE");
+    expect(stdout).toContain(
+      "Dry run: nothing written. The model was called for classify and group only.",
+    );
+    expect(stdout).toContain("A real run writes at least:");
+    expect(stdout).toContain(`  ${join("releases", version, "changelog.md")}`);
+    expect(stdout).toContain("--dry-run=full shows them, at the cost of a real run.");
+    // It says plainly that it is an estimate, and that the counting is approximate.
+    expect(stdout).toContain(
+      "Estimate for the rest of the run (not measured: token counts are a local approximation, about 4 bytes per token):",
+    );
+    expect(stdout).toMatch(/\n {2}write: \d+ calls, about \d+ input tokens\n/);
+    expect(stdout).toMatch(/\n {2}art: 1 call, about \d+ input tokens\n/);
+    expect(stdout).toMatch(
+      /\nEstimated cost of the rest: <?\$\d\.\d\d to \$\d+\.\d\d \(an estimate: /,
+    );
+    // Only what was really spent is printed as tokens, and no text was written to check.
+    expect(stdout).toMatch(/Tokens, classify: \d+ in, \d+ out/);
+    expect(stdout).not.toContain("Tokens, write");
+    expect(stdout).not.toContain("backed by a");
+    expect(stdout).not.toContain("Not backed by any change");
+    expect(result.stderr).not.toContain("post.md was left out");
+    expect(result.stderr).not.toContain("Token budget exhausted");
+  });
+
+  it("prints the estimate as JSON: tokens per stage and a cost range", async () => {
+    const cwd = await repo();
+    const { env } = recording();
+    const parsed = JSON.parse((await generate(cwd, ["--dry-run", "--json"], env)).stdout);
+    expect(parsed).toMatchObject({ dryRun: true, dryRunMode: "estimate", flaggedSentences: null });
+    expect(parsed.estimate).toMatchObject({
+      approximate: true,
+      unpricedModels: [],
+      capReached: false,
+    });
+    // Every piece the config turns on has its call counted: items, post, two social posts, two
+    // store texts and the email.
+    expect(parsed.estimate.stages.write.calls).toBe(7);
+    expect(parsed.estimate.stages.write.inputTokens).toBeGreaterThan(0);
+    expect(parsed.estimate.stages.art.calls).toBe(1);
+    expect(parsed.estimate.stages.classify).toEqual({ calls: 0, inputTokens: 0 });
+    expect(parsed.estimate.inputTokens).toBe(
+      Object.values(parsed.estimate.stages as Record<string, { inputTokens: number }>).reduce(
+        (sum, stage) => sum + stage.inputTokens,
+        0,
+      ),
+    );
+    expect(parsed.estimate.costUsd.low).toBeGreaterThan(0);
+    expect(parsed.estimate.costUsd.low).toBeLessThan(parsed.estimate.costUsd.high);
+    // The token cap counts only what was really sent: classify and group.
+    expect(parsed.tokens.total.input).toBe(
+      parsed.tokens.classify.input + parsed.tokens.group.input,
+    );
+    expect(parsed.tokens.write).toEqual({ input: 0, output: 0 });
+    expect(parsed.estimatedCostUsd).toBeGreaterThan(0);
+  });
+
+  it("counts the translations and the versions for other readers too, with no warning about them", async () => {
+    const cwd = await repo(
+      AI_CONFIG.replace(
+        "outputs:",
+        "outputs:\n  languages: [en, de]\n  versions: { support: { enabled: true }, developer: { enabled: true } }",
+      ),
+    );
+    const { model, env } = recording();
+    const result = await generate(cwd, ["--dry-run", "--json"], env);
+    expect(result.code).toBe(0);
+    expect(model.calls.every(isFirstHalf)).toBe(true);
+    // The seven pieces of the first language, one call for German, one for each version.
+    expect(JSON.parse(result.stdout).estimate.stages.write.calls).toBe(10);
+    expect(result.stderr).toBe("");
+  });
+
+  it("makes every call with --dry-run=full, and reports as a real run would", async () => {
+    const cwd = await repo();
+    const { model, env } = recording();
+    const result = await generate(cwd, ["--dry-run=full"], env);
+    expect(result.code).toBe(0);
+    expect(model.calls.some((req) => !isFirstHalf(req))).toBe(true);
+    expect(result.stdout).toContain("Dry run: nothing written. A real run writes:");
+    expect(result.stdout).toContain(join("releases", version, "post.md"));
+    expect(result.stdout).toMatch(/Tokens, write: \d+ in, \d+ out/);
+    expect(result.stdout).toContain("backed by a");
+    expect(result.stdout).not.toContain("Estimate for the rest of the run");
+    expect(existsSync(join(cwd, "releases"))).toBe(false);
+    const parsed = JSON.parse((await generate(cwd, ["--dry-run=full", "--json"], env)).stdout);
+    expect(parsed.dryRunMode).toBe("full");
+    expect("estimate" in parsed).toBe(false);
+    expect(typeof parsed.flaggedSentences).toBe("number");
+  });
+
+  it("takes the default from model.dry_run, and the flag's value over it", async () => {
+    const full = await repo(withSetting("dry_run: full"));
+    const bare = recording();
+    expect((await generate(full, ["--dry-run"], bare.env)).stdout).toContain(
+      "Dry run: nothing written. A real run writes:",
+    );
+    expect(bare.model.calls.some((req) => !isFirstHalf(req))).toBe(true);
+
+    const flagged = recording();
+    expect((await generate(full, ["--dry-run=estimate"], flagged.env)).stdout).toContain(
+      "Estimate for the rest of the run",
+    );
+    expect(flagged.model.calls.every(isFirstHalf)).toBe(true);
+
+    const estimate = await repo(withSetting("dry_run: estimate"));
+    const set = recording();
+    expect((await generate(estimate, ["--dry-run"], set.env)).stdout).toContain(
+      "Estimate for the rest of the run",
+    );
+    expect(set.model.calls.every(isFirstHalf)).toBe(true);
+
+    const bad = await generate(estimate, ["--dry-run=free"], recording().env);
+    expect(bad.code).toBe(1);
+    expect(bad.stderr).toContain('--dry-run takes estimate or full, not "free"');
+  });
+
+  it("prints a rules-only dry run as before: there is nothing to estimate", async () => {
+    const cwd = await repo();
+    const result = await generate(cwd, ["--dry-run", "--no-ai"]);
+    expect(result.stdout).toContain("Dry run: nothing written. A real run writes:");
+    expect(result.stdout).not.toContain("Estimate");
+    expect(
+      JSON.parse((await generate(cwd, ["--dry-run", "--no-ai", "--json"])).stdout),
+    ).toMatchObject({ dryRunMode: "full", estimatedCostUsd: null, reportedCostUsd: null });
+  });
+
+  it('prints "unknown" for a price the tool does not know, never a figure', async () => {
+    const unpriced = await repo(withSetting("write_model: pebble-own-model"));
+    const result = await generate(unpriced, ["--dry-run"], recording().env);
+    expect(result.stdout).toContain(
+      'Estimated cost of the rest: unknown (no known price for anthropic "pebble-own-model")',
+    );
+    expect(result.stdout).not.toMatch(/Estimated cost of the rest: .*\$/);
+    const parsed = JSON.parse(
+      (await generate(unpriced, ["--dry-run", "--json"], recording().env)).stdout,
+    );
+    expect(parsed.estimate.costUsd).toBe(null);
+    expect(parsed.estimate.unpricedModels).toEqual(["pebble-own-model"]);
+    expect(parsed.estimate.inputTokens).toBeGreaterThan(0);
+
+    // A subscription CLI has no price list, and each of its calls carries more than the prompt.
+    const cli = await generate(await repo(CLI_CONFIG), ["--dry-run"], agentCli().env);
+    expect(cli.code).toBe(0);
+    expect(cli.stdout).toContain(
+      'Estimated cost of the rest: unknown (no known price for claude-code "default")',
+    );
+    expect(cli.stdout).toContain(
+      "Each call to an agent CLI also carries the CLI's own prompt, which is not counted here.",
+    );
+  });
+
+  it("refuses a run whose estimate is over model.max_estimated_cost, before any write call", async () => {
+    const cwd = await repo(withSetting("max_estimated_cost: 0.000001"));
+    const { model, env } = recording();
+    const result = await generate(cwd, [], env);
+    expect(result).toMatchObject({ code: 5, stdout: "" });
+    expect(result.stderr).toContain("The estimated cost of the rest of this run is up to $");
+    expect(result.stderr).toContain("over the limit of $0.000001 (model.max_estimated_cost)");
+    expect(result.stderr).toContain("nothing was written");
+    expect(model.calls.every(isFirstHalf)).toBe(true);
+    expect(existsSync(join(cwd, "releases"))).toBe(false);
+
+    // The flag sets the limit for one run, over the config's.
+    const allowed = recording();
+    const over = await generate(cwd, ["--max-estimated-cost", "100"], allowed.env);
+    expect(over.code).toBe(0);
+    expect(existsSync(join(cwd, "releases", version, "release.json"))).toBe(true);
+    const before = await bundleFile(cwd, version, "release.json");
+    const post = await bundleFile(cwd, version, "post.md");
+
+    // An existing bundle is left exactly as it was, a full dry run included.
+    for (const args of [[], ["--dry-run=full"], ["--fresh"]]) {
+      expect((await generate(cwd, args, recording().env)).code).toBe(5);
+      expect(await bundleFile(cwd, version, "release.json")).toBe(before);
+      expect(await bundleFile(cwd, version, "post.md")).toBe(post);
+    }
+    // The default dry run spends nothing more, so it says what a real run would do.
+    const dry = await generate(cwd, ["--dry-run"], recording().env);
+    expect(dry.code).toBe(0);
+    expect(dry.stdout).toContain(
+      "A real run would be refused: the high end is over model.max_estimated_cost",
+    );
+
+    for (const value of ["0", "-1", "lots"]) {
+      const bad = await generate(cwd, [`--max-estimated-cost=${value}`], recording().env);
+      expect(bad.code).toBe(1);
+      expect(bad.stderr).toContain("--max-estimated-cost takes an amount in US dollars above 0");
+    }
+  });
+
+  it("runs as ever under the limit, and makes no estimate when none is set", async () => {
+    const plain = recording();
+    expect((await generate(await repo(), ["--json"], plain.env)).code).toBe(0);
+
+    const limited = await repo(withSetting("max_estimated_cost: 100"));
+    const under = recording();
+    const result = await generate(limited, ["--json"], under.env);
+    expect(result.code).toBe(0);
+    // The estimate costs no call: the model sees exactly what it sees without the limit.
+    expect(under.model.calls.map((req) => req.prompt)).toEqual(
+      plain.model.calls.map((req) => req.prompt),
+    );
+    const parsed = JSON.parse(result.stdout);
+    expect(parsed.estimate.limitUsd).toBe(100);
+    expect(parsed.estimate.costUsd.high).toBeLessThan(100);
+    expect(parsed.dryRun).toBe(false);
+    // No warning of the counting pass reaches the run.
+    expect(result.stderr).toBe("");
+
+    const none = JSON.parse((await generate(await repo(), ["--json"], recording().env)).stdout);
+    expect("estimate" in none).toBe(false);
+    expect("dryRunMode" in none).toBe(false);
+  });
+
+  it("goes ahead with a warning when the limit cannot be checked against an unknown price", async () => {
+    const cwd = await repo(CLI_CONFIG.replace("model:", "model:\n  max_estimated_cost: 0.000001"));
+    const result = await generate(cwd, [], agentCli().env);
+    expect(result.code).toBe(0);
+    expect(result.stderr).toContain(
+      'warning: model.max_estimated_cost is set, but claude-code has no known price for "default", so the estimate could not be held against it.',
+    );
+    expect(existsSync(join(cwd, "releases", version, "release.json"))).toBe(true);
+  });
+
+  it("leaves model.max_tokens as it was: the estimate records nothing against the cap", async () => {
+    // Classify and group fit under the cap; a real run would go on to write.
+    const cwd = await repo(withSetting("max_tokens: 100000"));
+    const parsed = JSON.parse(
+      (await generate(cwd, ["--dry-run", "--json"], recording().env)).stdout,
+    );
+    expect(parsed.tokens.total.input).toBe(
+      parsed.tokens.classify.input + parsed.tokens.group.input,
+    );
+    expect(parsed.estimate.stages.write.calls).toBe(7);
+    expect(parsed.estimate.capReached).toBe(false);
+
+    // A cap the first call crosses leaves nothing for the model, in the estimate as in a run.
+    const capped = await repo(withSetting("max_tokens: 1"));
+    const result = await generate(capped, ["--dry-run"], recording().env);
+    // Said once, though the cap is met in both halves of the run.
+    expect(result.stderr.split("The token cap of 1 (model.max_tokens) was reached")).toHaveLength(
+      2,
+    );
+    expect(result.stdout).toContain(
+      "Estimate for the rest of the run: no model call is left to make.",
+    );
+  });
+
+  it("records and prints the cost and the model the CLI reported, and nothing else of its report", async () => {
+    const cwd = await repo(CLI_CONFIG);
+    const { model, env } = agentCli((req) => ({
+      costUsd: 0.01,
+      // The claim check runs on the classify side, like classify and group.
+      model:
+        isFirstHalf(req) || req.prompt.startsWith("Check each sentence")
+          ? "claude-haiku-5-5"
+          : "claude-sonnet-5-5",
+      account: "pebble-team@example.com",
+      session_id: "00000000-0000-4000-8000-000000000000",
+    }));
+    const result = await generate(cwd, [], env);
+    expect(result.code).toBe(0);
+    const cost = model.calls.length * 0.01;
+    expect(result.stdout).toContain(`Cost, as reported by the CLI: $${cost.toFixed(2)}`);
+    expect(result.stdout).toContain(
+      "Model, as reported by the CLI: claude-haiku-5-5, claude-sonnet-5-5",
+    );
+    expect(result.stdout).not.toContain("Estimated cost:");
+
+    const json = await bundleFile(cwd, version, "release.json");
+    const bundle = JSON.parse(json);
+    expect(bundle.model).toMatchObject({
+      provider: "claude-code",
+      classify: "default",
+      write: "default",
+    });
+    expect(bundle.model.reported.costUsd).toBeCloseTo(cost);
+    expect(bundle.model.reported.models).toEqual({
+      classify: ["claude-haiku-5-5"],
+      write: ["claude-sonnet-5-5"],
+    });
+    expect(Object.keys(bundle.model.reported).sort()).toEqual(["costUsd", "models"]);
+    expect(json).not.toContain("pebble-team@example.com");
+    expect(json).not.toContain("00000000-0000-4000-8000-000000000000");
+    expect(result.stdout + result.stderr).not.toContain("pebble-team@example.com");
+
+    const parsed = JSON.parse((await generate(cwd, ["--json"], env)).stdout);
+    expect(parsed.reportedCostUsd).toBeGreaterThan(0);
+    expect(parsed.reportedModels.write).toEqual(["claude-sonnet-5-5"]);
+    expect(parsed.estimatedCostUsd).toBe(null);
+  });
+
+  it("drops a reported model id that is not shaped like one, and keeps the cost", async () => {
+    const cwd = await repo(CLI_CONFIG);
+    const { env } = agentCli(() => ({ costUsd: 0.25, model: "pebble-team@example.com" }));
+    const result = await generate(cwd, [], env);
+    expect(result.stdout).toMatch(/Cost, as reported by the CLI: \$\d+\.\d\d/);
+    expect(result.stdout).not.toContain("Model, as reported by the CLI");
+    const json = await bundleFile(cwd, version, "release.json");
+    expect(Object.keys(JSON.parse(json).model.reported)).toEqual(["costUsd"]);
+    expect(json).not.toContain('example.com"');
+  });
+
+  it('prints "unknown" when the CLI reported no cost', async () => {
+    const cwd = await repo(CLI_CONFIG);
+    const result = await generate(cwd, [], agentCli().env);
+    expect(result.stdout).toContain("Estimated cost: unknown");
+    expect("reported" in JSON.parse(await bundleFile(cwd, version, "release.json")).model).toBe(
+      false,
+    );
+  });
+
+  it('prints "unknown", not "$0.00", when the run failed before any cost was reported', async () => {
+    for (const config of [AI_CONFIG, CLI_CONFIG]) {
+      const cwd = await repo(config);
+      const model = fakeModel(() => {
+        throw new Error("HTTP 500: the provider is down");
+      });
+      const env: RunEnv = {
+        ...withModel(),
+        models: [{ ...model, id: config === AI_CONFIG ? "ai-sdk" : "claude-code" }],
+      };
+      const result = await generate(cwd, ["--allow-rules-fallback"], env);
+      expect(result.code).toBe(0);
+      expect(result.stdout).toContain("Tokens, total: 0 in, 0 out");
+      expect(result.stdout).toContain("Estimated cost: unknown");
+      expect(result.stdout).not.toContain("$0.00");
+      const parsed = JSON.parse(
+        (await generate(cwd, ["--allow-rules-fallback", "--json"], env)).stdout,
+      );
+      expect(parsed.estimatedCostUsd).toBe(null);
+      expect(parsed.reportedCostUsd).toBe(null);
+    }
   });
 });

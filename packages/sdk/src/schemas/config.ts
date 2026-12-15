@@ -162,6 +162,20 @@ export const ModelConfig = z.object({
    * `--allow-rules-fallback` flag turns it on for one run.
    */
   allow_rules_fallback: z.boolean().default(false),
+  /**
+   * What `generate --dry-run` does with a model. `estimate` (the default) calls it for the
+   * classify and group stages only, then prints an estimate of what the rest of the run would
+   * send. `full` makes every call a real run would and throws the text away, at the cost of a
+   * real run. `--dry-run=estimate` and `--dry-run=full` choose for one run.
+   */
+  dry_run: z.enum(["estimate", "full"]).default("estimate"),
+  /**
+   * Refuse a run whose estimated cost is over this many US dollars, before any write call and
+   * before anything is written. Compared with the high end of the estimate. Off when absent.
+   * A run whose model has no known price cannot be checked and goes ahead with a warning.
+   * `--max-estimated-cost` sets it for one run.
+   */
+  max_estimated_cost: z.number().positive().optional(),
 });
 
 export const ReleaseConfig = z.object({

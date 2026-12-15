@@ -48,6 +48,30 @@ Label its pull request `release:embargo`. It stays out of every written output u
 **What does a run cost?**
 After a run with a model the CLI prints the tokens each stage used and an estimated cost, and the preview comment shows it too. `model.max_tokens` sets a token budget for a run: it is checked before each model call, and once it is reached the remaining stages run by rules.
 
+**Can I see the cost before I pay it?**
+Yes: `justshipped generate --dry-run`. With a model it calls it for the classify and group stages only (the table needs them), writes nothing, and prints an estimate for everything after: the input tokens each stage would send, and a cost range.
+
+```text
+Estimate for the rest of the run (not measured: token counts are a local approximation, about 4 bytes per token):
+  write: 7 calls, about 31200 input tokens
+  art: 1 call, about 2100 input tokens
+  claims: 1 call, about 5400 input tokens
+Estimated cost of the rest: $0.08 to $0.31 (an estimate: from every call made once with a short reply, to every rewrite round with a long one)
+```
+
+- It is an estimate, and says so. The prompts are built as a real run builds them and counted on your machine at about 4 bytes per token; no tokenizer is used and nothing is sent anywhere. The later prompts are built from the rules' wording of each item, since the model has not written its own yet.
+- The low end is every call made once with a reply a tenth the size of its prompt. The high end sends each write call three times (the checker may ask for two rewrites) and every other call twice (one retry when a reply does not fit), with a reply half the size of the prompt. Neither end is a guarantee.
+- A price the tool does not know is printed as `unknown`, never guessed. That is every model outside the built-in price list (`openrouter`, `ollama`, your own model id) and the subscription CLIs (`claude-code`, `codex`), which have no price list. The token counts are still printed. With a subscription CLI each call also carries the CLI's own prompt (several thousand tokens), which is not counted.
+- The dry run's file list holds what the rules can write. Files only the model writes (a post, translations, docs updates) are not listed.
+- `--dry-run=full` makes every call a real run would and throws the text away, to see everything a real run reports. It costs a real run. `model.dry_run: full` makes it the default.
+- `--dry-run --no-ai` calls nothing and estimates nothing.
+
+**Can I stop a run that would cost too much?**
+Set `model.max_estimated_cost` (in US dollars), or pass `--max-estimated-cost 0.50` for one run. The run makes the same estimate after classify and group, and when the high end is over the limit it stops with exit 5 before any write call: nothing is written and a bundle that is there is left as it was. Classify and group have run by then. The setting is off by default. When the price is not known the limit cannot be checked: the run goes ahead and warns once. `model.max_tokens` is separate and works as before.
+
+**Why is the cost "unknown" with Claude Code or Codex?**
+Those run on your subscription, which has no per-token price list. The Claude Code CLI reports what each call would have cost and which model answered; the run adds that up, prints it as `Cost, as reported by the CLI` and `Model, as reported by the CLI`, and records both in `release.json` (`model.reported`). Only the number and the model id are taken from what the CLI prints. Codex reports token counts but no cost and no model id, so its cost stays `unknown`. A run whose model call failed before anything was counted also prints `unknown`, not `$0.00`.
+
 **Is my code sent to the model?**
 Not by default. Titles, bodies and paths are sent; diffs only with `model.send_diffs`. See [Security](security.md#what-is-sent-to-a-model).
 
