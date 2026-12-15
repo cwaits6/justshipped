@@ -1,8 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
 import { resolve } from "node:path";
 import { parseArgs } from "node:util";
-import { checkReadiness, ExitCode, type Finding, loadConfig, readBundle } from "@justshipped/core";
+import {
+  type BranchCopy,
+  checkReadiness,
+  copyBundleBranch,
+  createGitRunner,
+  ExitCode,
+  type Finding,
+  loadConfig,
+  readBundle,
+} from "@justshipped/core";
 import { readWorkflowFiles, shipWorkflows, workflowRoot } from "./ci-start";
+import { gitSaid } from "./flow";
 import {
   type CommandResult,
   exitCodeOf,
@@ -19,6 +29,8 @@ const OPTIONS = {
   config: { type: "string" },
   json: { type: "boolean" },
   strict: { type: "boolean" },
+  "from-branch": { type: "string" },
+  verbose: { type: "boolean" },
   help: { type: "boolean", short: "h" },
 } as const;
 
@@ -44,7 +56,16 @@ Options:
   --config <path>    Config file (default: justshipped.config.yaml if present)
   --json             Print one JSON object on stdout
   --strict           Exit ${ExitCode.NotReady} when any finding is an error (default: report only)
+  --from-branch <version>
+                     Check the bundle on the justshipped/<version> branch on
+                     origin, as ship would take it, instead of a local folder.
+                     The branch is read into a temporary folder: the local
+                     bundle folder is left as it is
+  --verbose          When git fails, also print what git itself said
   -h, --help         Show this help
+
+To stop a ship on the check, ship --check errors (or publish.check) runs it on
+the bundle ship takes, before anything is sent.
 
 Exit codes: 0 checked (and, with --strict, no errors), ${ExitCode.NotReady} --strict found an error,
 2 the config is not valid.
@@ -68,7 +89,18 @@ export async function checkCommand(
   const { values, positionals } = parsed;
   if (values.help) return { code: ExitCode.Ok, stdout: HELP, stderr: "" };
 
+  const fromBranch = values["from-branch"];
+  if (fromBranch !== undefined && positionals[0] !== undefined) {
+    return fail(
+      ExitCode.Unexpected,
+      `Give a bundle or --from-branch, not both.\nRun "justshipped check --help".`,
+    );
+  }
+
   let dir: string;
+  /** Where the findings are said to be: the folder, or the branch it came from. */
+  let shown: string;
+  let copy: BranchCopy | undefined;
   let findings: Finding[];
   let stderr = "";
   const warn = (message: string) => {
@@ -79,17 +111,36 @@ export async function checkCommand(
       cwd: env.cwd,
       ...(values.config === undefined ? {} : { path: values.config }),
     });
-    const bundleDir = resolve(env.cwd, config.outputs.bundle_dir);
-    const found = await locateBundleOrRoundup(env.cwd, bundleDir, positionals[0]);
-    if (found === undefined || found.kind !== "release") {
-      return fail(
-        ExitCode.Unexpected,
-        positionals[0] === undefined
-          ? `No bundle under ${config.outputs.bundle_dir}. Run "justshipped generate" first, or name the bundle folder.`
-          : `No bundle at ${JSON.stringify(positionals[0])}: give a bundle folder or a version.`,
-      );
+    if (fromBranch !== undefined) {
+      copy = await copyBundleBranch({
+        git: env.git ?? createGitRunner(env.cwd),
+        cwd: env.cwd,
+        config,
+        version: fromBranch,
+        warn,
+      });
+      if (!copy.found) {
+        return fail(
+          ExitCode.Unexpected,
+          `${copy.branch} is not on origin: there is no preview of that release to check.`,
+        );
+      }
+      dir = copy.dir;
+      shown = copy.branch;
+    } else {
+      const bundleDir = resolve(env.cwd, config.outputs.bundle_dir);
+      const found = await locateBundleOrRoundup(env.cwd, bundleDir, positionals[0]);
+      if (found === undefined || found.kind !== "release") {
+        return fail(
+          ExitCode.Unexpected,
+          positionals[0] === undefined
+            ? `No bundle under ${config.outputs.bundle_dir}. Run "justshipped generate" first, or name the bundle folder.`
+            : `No bundle at ${JSON.stringify(positionals[0])}: give a bundle folder or a version.`,
+        );
+      }
+      dir = found.dir;
+      shown = shownPath(env.cwd, dir);
     }
-    dir = found.dir;
     const bundle = await readBundle(dir);
     // Read as data, as doctor reads them. A folder that cannot be read has no workflows.
     const workflows = await readWorkflowFiles(await workflowRoot(env)).catch(() => []);
@@ -104,18 +155,29 @@ export async function checkCommand(
       shipWorkflows: shipWorkflows(workflows).map((workflow) => workflow.path),
     });
   } catch (error) {
-    return fail(exitCodeOf(error), messageOf(error));
+    const failure = fail(exitCodeOf(error), messageOf(error));
+    return {
+      ...failure,
+      stderr: `${stderr}${failure.stderr}${gitSaid(error, values.verbose === true || env.diagnostics?.verbose === true)}`,
+    };
+  } finally {
+    if (copy?.found) await copy.remove();
   }
 
   const errors = findings.filter((finding) => finding.severity === "error").length;
   const code = values.strict && errors > 0 ? ExitCode.NotReady : ExitCode.Ok;
   if (values.json) {
-    const json = { bundle: shownPath(env.cwd, dir), ready: errors === 0, findings };
+    const json = {
+      bundle: shown,
+      ...(copy?.found ? { branch: copy.branch, commit: copy.tip } : {}),
+      ready: errors === 0,
+      findings,
+    };
     return { code, stdout: `${JSON.stringify(json)}\n`, stderr };
   }
   const warnings = findings.length - errors;
   const lines = [
-    `${shownPath(env.cwd, dir)}: ${
+    `${shown}: ${
       findings.length === 0
         ? `${style(env).check} nothing missing.`
         : `${errors} ${errors === 1 ? "error" : "errors"}, ${warnings} ${warnings === 1 ? "warning" : "warnings"}.`

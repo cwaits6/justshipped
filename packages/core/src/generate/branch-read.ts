@@ -294,14 +294,12 @@ export type PulledBundle =
 const VERSION_ARGUMENT = /^[A-Za-z0-9][A-Za-z0-9._@+-]*$/;
 
 /**
- * Fetches the bundle branch of `version` from `origin` into the local bundle folder. The
- * version is a person's argument: it is checked before any git call and can only ever name a
- * `justshipped/<version>` branch. A folder holding edits the branch lacks is never overwritten
- * (`LocalEditsError`) unless `takeBranch` is set.
+ * The release names a version a person typed can mean, as typed first and then without a
+ * tag's leading "v" (`v1.2.0` is the release 1.2.0). Checked before any git call, so it can
+ * only ever name a `justshipped/<version>` branch.
  */
-export async function pullBundleBranch(options: PullBundleOptions): Promise<PulledBundle> {
-  const { git, cwd, config } = options;
-  const typed = options.version.trim();
+function versionNames(version: string): string[] {
+  const typed = version.trim();
   if (
     !VERSION_ARGUMENT.test(typed) ||
     typed.includes("..") ||
@@ -311,11 +309,66 @@ export async function pullBundleBranch(options: PullBundleOptions): Promise<Pull
     typed.length > 100
   ) {
     throw new Error(
-      `${JSON.stringify(options.version)} is not a release version. Give the version the preview comment names, such as 1.2.0.`,
+      `${JSON.stringify(version)} is not a release version. Give the version the preview comment names, such as 1.2.0.`,
     );
   }
-  // The name as typed first, then without a tag's leading "v": `v1.2.0` is the release 1.2.0.
-  const names = [...new Set([typed, givenVersion(typed) ?? typed])];
+  return [...new Set([typed, givenVersion(typed) ?? typed])];
+}
+
+export type BranchCopy =
+  | { found: false; branch: string }
+  | {
+      found: true;
+      branch: string;
+      /** A temporary folder holding the branch's bundle; remove it with `remove`. */
+      dir: string;
+      tip: string;
+      remove: () => Promise<void>;
+    };
+
+/**
+ * Fetches the bundle branch of `version` from `origin` into a temporary folder, leaving the
+ * local bundle folder as it is: for a run that only reads the bundle (`check --from-branch`).
+ */
+export async function copyBundleBranch(options: {
+  git: GitRunner;
+  cwd: string;
+  config: Config;
+  version: string;
+  warn?: ((message: string) => void) | undefined;
+}): Promise<BranchCopy> {
+  const { git, cwd, config } = options;
+  const names = versionNames(options.version);
+  const root = await realpath((await git(["rev-parse", "--show-toplevel"])).trim());
+  const base = resolve(await realpath(cwd), config.outputs.bundle_dir);
+  for (const name of names) {
+    const branch = bundleBranch(name);
+    const path = relative(root, resolve(base, bundleFolderName(name)))
+      .split(sep)
+      .join("/");
+    const dir = await mkdtemp(join(tmpdir(), "justshipped-branch-"));
+    const remove = () => rm(dir, { recursive: true, force: true });
+    try {
+      const restored = await restoreBundleBranch({ git, dir, branch, path, warn: options.warn });
+      if (restored !== undefined) return { found: true, branch, dir, tip: restored.tip, remove };
+    } catch (error) {
+      await remove();
+      throw error;
+    }
+    await remove();
+  }
+  return { found: false, branch: bundleBranch(names[0] as string) };
+}
+
+/**
+ * Fetches the bundle branch of `version` from `origin` into the local bundle folder. The
+ * version is a person's argument: it is checked before any git call and can only ever name a
+ * `justshipped/<version>` branch. A folder holding edits the branch lacks is never overwritten
+ * (`LocalEditsError`) unless `takeBranch` is set.
+ */
+export async function pullBundleBranch(options: PullBundleOptions): Promise<PulledBundle> {
+  const { git, cwd, config } = options;
+  const names = versionNames(options.version);
   const first = bundleBranch(names[0] as string);
   for (const name of names) {
     const branch = bundleBranch(name);

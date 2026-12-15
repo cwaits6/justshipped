@@ -1,0 +1,82 @@
+// SPDX-License-Identifier: Apache-2.0
+import { describe, expect, it } from "vitest";
+import { MAX_COMMAND_BODY, parseApproveCommands } from "./pr-commands";
+
+describe("parseApproveCommands", () => {
+  it("reads the pieces a command line names, once each, in lower case", () => {
+    expect(
+      parseApproveCommands(
+        "Looks good.\n/justshipped approve changelog social-bluesky\n  /JustShipped Approve CHANGELOG post  \n",
+      ),
+    ).toEqual({
+      found: true,
+      pieces: ["changelog", "social-bluesky", "post"],
+      malformed: 0,
+      tooLong: false,
+    });
+  });
+
+  it("finds nothing in a body with no command", () => {
+    for (const body of ["", "Ship it!", "use /justshipped approve changelog inline", null, 42]) {
+      expect(parseApproveCommands(body)).toMatchObject({ found: false, pieces: [], malformed: 0 });
+    }
+  });
+
+  it("skips quoted lines and fenced code", () => {
+    const body = [
+      "> /justshipped approve changelog",
+      "```",
+      "/justshipped approve post",
+      "```",
+      "~~~",
+      "/justshipped approve email",
+      "~~~",
+    ].join("\n");
+    expect(parseApproveCommands(body)).toMatchObject({ found: false, pieces: [], malformed: 0 });
+  });
+
+  it("refuses a line that is anything but the fixed grammar, and reads nothing from it", () => {
+    const attempts = [
+      "/justshipped approve changelog; rm -rf /",
+      "/justshipped approve $(curl https://pebble.example.com)",
+      "/justshipped approve ../../etc/passwd",
+      "/justshipped approve [changelog](https://pebble.example.com)",
+      "/justshipped approve `changelog`",
+      "/justshipped approve",
+      "/justshipped reject changelog",
+      "/justshipped",
+      `/justshipped approve ${Array.from({ length: 33 }, (_, i) => `p${i}`).join(" ")}`,
+      `/justshipped approve ${"a".repeat(65)}`,
+      "/justshipped approve -changelog",
+    ];
+    for (const line of attempts) {
+      expect(parseApproveCommands(line)).toEqual({
+        found: false,
+        pieces: [],
+        malformed: 1,
+        tooLong: false,
+      });
+    }
+  });
+
+  it("keeps a well-formed line beside a malformed one", () => {
+    expect(
+      parseApproveCommands("/justshipped approve changelog\n/justshipped approve ../x"),
+    ).toEqual({ found: true, pieces: ["changelog"], malformed: 1, tooLong: false });
+  });
+
+  it("does not read an over-long body at all", () => {
+    const body = `/justshipped approve changelog\n${"x".repeat(MAX_COMMAND_BODY)}`;
+    expect(parseApproveCommands(body)).toEqual({
+      found: false,
+      pieces: [],
+      malformed: 0,
+      tooLong: true,
+    });
+  });
+
+  it("takes up to 32 names on a line", () => {
+    const names = Array.from({ length: 32 }, (_, i) => `piece-${i}`);
+    expect(parseApproveCommands(`/justshipped approve ${names.join(" ")}`).pieces).toEqual(names);
+  });
+});

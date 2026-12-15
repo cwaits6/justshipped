@@ -61,6 +61,12 @@ export interface PreviewCommentOptions {
   /** What `justshipped check` finds missing from the launch; no section when absent. */
   findings?: readonly Finding[];
   /**
+   * What the findings can block, from the config, for the "Is it ready?" advice: the ship's
+   * check (`publish.check`), the commit status (`review.status`) and how pieces are approved
+   * on the pull request (`review.pull_request`). Absent: nothing is said to block.
+   */
+  gates?: PreviewGates | undefined;
+  /**
    * Set when this run wrote files by rules because the model call failed: the comment says so
    * above everything else, with the redacted cause.
    */
@@ -85,6 +91,13 @@ export interface PreviewCommentOptions {
    * so the studio opens the bundle folder this preview wrote.
    */
   studioConfig?: string | undefined;
+}
+
+export interface PreviewGates {
+  ship?: "off" | "errors" | "warnings" | undefined;
+  status?: { context: string; failOn: "errors" | "warnings" } | undefined;
+  approveComment?: boolean | undefined;
+  approveReview?: "off" | "all" | "named" | undefined;
 }
 
 /** What `review.studio_command.run` may be: plain words, so it is safe in a code span. */
@@ -143,7 +156,9 @@ export function renderPreviewComment(
   ];
 
   const sections: string[] = [];
-  if (options.findings !== undefined) sections.push(readinessSection(options.findings));
+  if (options.findings !== undefined) {
+    sections.push(readinessSection(options.findings, options.gates));
+  }
   const changelog = fileText(bundle.outputs.changelog.path);
   sections.push(
     `### Changelog\n\n${changelog === undefined ? "_Not shown here. See the bundle branch._" : block(changelog, CHANGELOG_MAX)}`,
@@ -377,9 +392,10 @@ function isChecklistFile(file: string): boolean {
 }
 
 /** The "Is it ready?" list: the same findings `justshipped check` prints. */
-function readinessSection(findings: readonly Finding[]): string {
+function readinessSection(findings: readonly Finding[], gates?: PreviewGates): string {
+  const approve = approveLine(gates);
   if (findings.length === 0) {
-    return "### Is it ready?\n\nNothing is missing from this launch.";
+    return `### Is it ready?\n\nNothing is missing from this launch.${approve}`;
   }
   const errors = findings.filter((finding) => finding.severity === "error").length;
   const warnings = findings.length - errors;
@@ -389,16 +405,49 @@ function readinessSection(findings: readonly Finding[]): string {
   ]
     .filter(Boolean)
     .join(" and ");
-  const advice =
-    errors > 0
-      ? " Fix the errors before the release ships: `justshipped check --strict` fails on them."
-      : " Nothing is blocked.";
+  const advice = blockAdvice(errors, warnings, gates);
   // A message may quote an item's title, which is bundle text: untrusted.
   const lines = findings.map(
     (finding) =>
       `- ${finding.severity === "error" ? "**Error**" : "Warning"} \`${finding.id}\`: ${plain(finding.message)} Fix: ${plain(finding.where)}`,
   );
-  return `### Is it ready?\n\n${counts}.${advice}\n\n${lines.join("\n")}`;
+  return `### Is it ready?\n\n${counts}.${advice}${approve}\n\n${lines.join("\n")}`;
+}
+
+/** A status context as it is shown: the config only allows plain words, slashes and dashes. */
+function contextSpan(context: string): string {
+  return /^[A-Za-z0-9][A-Za-z0-9 ._/-]{0,99}$/.test(context) ? `\`${context}\`` : "the status";
+}
+
+/** What the findings block, by the gates the config turns on. */
+function blockAdvice(errors: number, warnings: number, gates?: PreviewGates): string {
+  const blocks = (level: "errors" | "warnings" | "off" | undefined) =>
+    level === "warnings" ? errors + warnings > 0 : level === "errors" ? errors > 0 : false;
+  const blocked = [
+    gates?.status !== undefined && blocks(gates.status.failOn)
+      ? `the ${contextSpan(gates.status.context)} status fails, so a branch rule that requires it blocks the merge`
+      : "",
+    blocks(gates?.ship) ? "`ship` stops before it sends anything (`publish.check`)" : "",
+  ].filter(Boolean);
+  if (blocked.length > 0) return ` Blocked: ${blocked.join("; ")}.`;
+  return errors > 0
+    ? " Fix the errors before the release ships: `justshipped check --strict` fails on them."
+    : " Nothing is blocked.";
+}
+
+/** How a person with write access approves here, when the config allows it. */
+function approveLine(gates?: PreviewGates): string {
+  const ways = [
+    gates?.approveComment ? "comment `/justshipped approve <piece>...`" : "",
+    gates?.approveReview === "all"
+      ? "approve the pull request (every piece, or the pieces a `/justshipped approve` line in the review names)"
+      : gates?.approveReview === "named"
+        ? "approve the pull request with a `/justshipped approve <piece>...` line in the review"
+        : "",
+  ].filter(Boolean);
+  return ways.length === 0
+    ? ""
+    : ` To approve pieces here, ${ways.join(", or ")}; it needs write access to the repository.`;
 }
 
 function costLine(cost: PreviewCost | null | undefined): string {

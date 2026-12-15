@@ -124,14 +124,14 @@ Sources: git, GitHub, GitLab, Gitea, Jira, Linear, Shortcut, PostHog and Sentry.
 | `justshipped site` | Build a static changelog site and the What's new widget |
 | `justshipped studio` | Open the local web app to refine a bundle; `--from-branch <version>` first fetches a preview's bundle from its branch |
 | `justshipped mcp` | Let a coding agent drive Just Shipped over MCP (stdio) |
-| `justshipped preview` | Show a release PR its notes: bundle branch and comment; `--local` rehearses it, writing the comment to a file and pushing nothing |
-| `justshipped ship` | Write the Release body from the bundle and attach its zip; `--plan` rehearses it, saying what each target would do and sending nothing |
+| `justshipped preview` | Show a release PR its notes: bundle branch and comment. Needs a pull request event (it runs in CI); `--local` rehearses it with a saved event, writing the comment to a file and pushing nothing. Sends nothing to a target. Optional: a readiness commit status (`review.status`), and approvals from a pull request review or a `/justshipped approve` comment (`review.pull_request`) |
+| `justshipped ship` | Finish a release on GitHub: take the bundle from its branch (or generate it), write the Release body and attach its zip, run every other target in the config, keep the bundle (`outputs.keep`) and delete the bundle branch. Needs a published release, a tag push or a manual run (`workflow_dispatch`) event, so it runs in CI; `--plan` rehearses it with a saved event, saying what each target would do and sending nothing. `--check errors` stops it before anything is sent when the readiness check finds an error |
 | `justshipped pull <version>` | Fetch a preview's bundle from its `justshipped/<version>` branch into the bundle folder, to refine it |
-| `justshipped check [bundle]` | Tell what is missing before a release ships |
+| `justshipped check [bundle]` | Tell what is missing before a release ships; `--from-branch <version>` checks the bundle on its `justshipped/<version>` branch |
 | `justshipped review [bundle]` | Show which pieces are approved; `review approve <piece>` approves one, `review request-changes <piece>` sends one back |
 | `justshipped item list`, `item edit <item>` | List a bundle's items; give one your own title or summary (`--title`, `--summary`, `--clear`), carried into every piece on the next run |
 | `justshipped claims <command>` | List or add sentences accepted as true of the app, so they are not flagged |
-| `justshipped publish [bundle]` | Send a bundle to its targets; social posts go as drafts |
+| `justshipped publish [bundle]` | Send a local bundle to every target in the config, from any computer or CI on any host; social posts go as drafts. It does not touch a bundle branch or a release's tag |
 | `justshipped keep [bundle]` | Keep a bundle on a branch or in a pull request, for later |
 | `justshipped engagement [bundle]` | Read how the posts did, from the schedulers |
 | `justshipped channels <target>` | List the channels a scheduler's key can see |
@@ -140,6 +140,17 @@ Sources: git, GitHub, GitLab, Gitea, Jira, Linear, Shortcut, PostHog and Sentry.
 | `justshipped doctor` | Check git, config, keys, and browser |
 
 Every command takes `--help`.
+
+### Which command when
+
+| You want to | On GitHub | On any other host, or on your computer |
+| --- | --- | --- |
+| See the notes on the release pull request | `preview`, in CI on the pull request | `generate`, then open the bundle in `studio` |
+| Rehearse before the first release | `preview --local` and `ship --plan` with a saved event file | `publish --plan` |
+| Finish the job: the Release body, the zip and every other target | `ship`, in CI when the release is published (or by hand with `workflow_dispatch`) | `publish` |
+| Stop a ship that is not ready | `ship --check errors` (or `publish.check`) | `publish --check errors`, or `check --strict` first |
+
+`ship` and `publish` send the same targets. `ship` also takes the bundle from the bundle branch, puts the Release first and deletes the branch afterwards, which is why it needs the release's GitHub event; `publish` sends the bundle folder you give it. There is no third way to send. See [Release flow](docs/release-flow.md#which-command-when).
 
 Options every command takes, before or after the command's name:
 

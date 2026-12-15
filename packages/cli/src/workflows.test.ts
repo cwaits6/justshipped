@@ -49,7 +49,11 @@ function workflowBlocks(markdown: string): string[] {
 
 /** The Pages workflow for the changelog site: it builds a site, and ships no release. */
 const SITE = "changelog-site.yml";
-const examples = readdirSync(EXAMPLES).filter((name) => name.endsWith(".yml") && name !== SITE);
+/** The workflow that approves from the pull request: it ships nothing and calls no model. */
+const APPROVE = "approve-on-pull-request.yml";
+const examples = readdirSync(EXAMPLES).filter(
+  (name) => name.endsWith(".yml") && name !== SITE && name !== APPROVE,
+);
 
 describe("example workflows", () => {
   it("cover every release flow", () => {
@@ -111,6 +115,42 @@ describe("example workflows", () => {
       expect(workflow.permissions).toEqual({ contents: "write", "pull-requests": "write" });
     },
   );
+});
+
+describe("the approval workflow", () => {
+  const text = read(join(EXAMPLES, APPROVE));
+  const workflow = parse(text) as Workflow;
+  const job = workflow.jobs.approve as
+    | { if?: string; permissions?: Record<string, string>; steps?: Step[] }
+    | undefined;
+
+  it("runs preview on a submitted review or a new comment, and on nothing else", () => {
+    expect(readdirSync(EXAMPLES)).toContain(APPROVE);
+    expect(workflow.on).toEqual({
+      pull_request_review: { types: ["submitted"] },
+      issue_comment: { types: ["created"] },
+    });
+    const action = (job?.steps ?? []).filter((step) => ACTION.test(step.uses ?? ""));
+    expect(action.map((step) => step.with?.args)).toEqual(["preview"]);
+    expect(job?.if).toContain("github.event.review.state == 'approved'");
+    expect(job?.if).toContain("github.event.issue.pull_request");
+  });
+
+  it("needs no secret, checks out the default branch and writes only what it must", () => {
+    expect(secretsIn(text)).toEqual([]);
+    expect(workflow.permissions).toEqual({});
+    expect(job?.permissions).toEqual({ contents: "write", "pull-requests": "write" });
+    const checkout = (job?.steps ?? []).find((step) => step.uses?.startsWith("actions/checkout"));
+    expect(checkout?.with?.ref).toBe(`${EXPRESSION} github.event.repository.default_branch }}`);
+    for (const step of job?.steps ?? []) expect(step.run).toBeUndefined();
+  });
+
+  it("queues with the preview of the same pull request and is never cancelled", () => {
+    expect(workflow.concurrency?.group).toBe(
+      `release-notes-${EXPRESSION} github.event.pull_request.number || github.event.issue.number }}`,
+    );
+    expect(workflow.concurrency?.["cancel-in-progress"]).toBe(false);
+  });
 });
 
 describe("the changelog site workflow", () => {

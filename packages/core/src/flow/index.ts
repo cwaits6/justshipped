@@ -11,6 +11,7 @@ export {
   PREVIEW_MARKER,
   type PreviewCommentOptions,
   type PreviewCost,
+  type PreviewGates,
   parseRegenerateChecklist,
   renderPreviewComment,
 } from "./comment";
@@ -38,8 +39,17 @@ export {
   withoutCredentials,
 } from "./git-errors";
 export {
+  type CommitStatus,
+  canWrite,
+  collaboratorPermission,
+  createComment,
   type FindReleasePullRequestOptions,
   findReleasePullRequest,
+  type GitHubAccess,
+  GitHubApiError,
+  getPullRequest,
+  isGitHubLogin,
+  postCommitStatus,
   type UpsertCommentOptions,
   type UpsertCommentResult,
   upsertComment,

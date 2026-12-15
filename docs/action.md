@@ -92,8 +92,10 @@ jobs:
 
 | Command | Runs on | What it does |
 | --- | --- | --- |
-| `preview` | A release pull request: release-please, Changesets, a pull request labeled `release:preview`, or with semantic-release any pull request to the default branch | Generates the bundle, pushes its text files to `justshipped/<version>`, and creates or updates one comment on the pull request. |
-| `ship` | A published release, a pushed release tag when no release tool is configured, or a manual run | Takes the bundle from `justshipped/<version>` as it is (or generates it when there is no such branch), writes the Release body, attaches the bundle zip, and deletes the branch. A re-run for a published release whose notes are already in place and whose branch is gone does nothing, so the notes that shipped are never replaced by a fresh draft. |
+| `preview` | A release pull request: release-please, Changesets, a pull request labeled `release:preview`, or with semantic-release any pull request to the default branch. Also an approving review or a `/justshipped approve` comment, when [approving on the pull request](#approve-on-the-pull-request) is on | Generates the bundle, pushes its text files to `justshipped/<version>`, and creates or updates one comment on the pull request. Sends nothing to a target. With [`review.status`](config.md#review), also posts the readiness commit status. |
+| `ship` | A published release, a pushed release tag when no release tool is configured, or a manual run | Takes the bundle from `justshipped/<version>` as it is (or generates it when there is no such branch), writes the Release body, attaches the bundle zip, runs every other target in the config, keeps the bundle where `outputs.keep.mode` says, and deletes the branch: it finishes the job. With `--check errors` (or `publish.check`) it stops before any of that when the readiness check finds an error. A re-run for a published release whose notes are already in place and whose branch is gone does nothing, so the notes that shipped are never replaced by a fresh draft. |
+
+Neither runs on a computer without a saved event: `preview --local` and `ship --plan` rehearse them and send nothing. To send a bundle from your own computer, use `justshipped publish`. See [Which command when](release-flow.md#which-command-when).
 
 Things to know:
 
@@ -105,6 +107,46 @@ Things to know:
 - **Other workflows.** A pull request opened or updated with a workflow's own `GITHUB_TOKEN` does not run other workflows by itself: the preview waits, with a banner on the pull request, until someone with write access approves the run, and an edit to the title or body starts nothing. A release published with that token starts no workflow at all, and nothing reports it. Run your release tool with a personal access token or a GitHub App token so its pull request and release start this one, or start the preview with `workflow_run` ([Without a personal token](#without-a-personal-token)). `justshipped doctor` reads the workflow files and warns when the release tool runs with the default token.
 
 Complete workflows for each release tool are in [`examples/workflows/`](../examples/workflows/).
+
+### Block the merge until it is ready
+
+With [`review.status`](config.md#review) on, `preview` posts the readiness check's result as a commit status on the pull request's head commit, so a branch rule can require it:
+
+```yaml
+review:
+  status:
+    enabled: true
+    fail_on: errors # or warnings
+    context: justshipped/ready
+```
+
+Give the preview job `statuses: write` beside its other permissions, then add `justshipped/ready` as a required status check in the branch rule (or ruleset) of the default branch. The status is `failure` when the check finds an error (any finding, with `fail_on: warnings`), else `success`; its description holds counts only, and it links to the preview comment. A status that cannot be posted is a warning: the preview still exits 0. To stop the ship instead, run `ship --check errors` (see [Gate ship on the check](ci.md#gate-ship-on-the-check)).
+
+### Approve on the pull request
+
+A team that reviews the release text on the release pull request can approve it there. Turn on one or both paths in the config (both are off by default, and either needs `share_on_branch`, so the approval reaches the ship in CI):
+
+```yaml
+review:
+  share_on_branch: true
+  require_approval: true # optional: ship sends approved pieces only
+  pull_request:
+    review: all # an approving review approves every piece; or named, or off
+    comment: true # "/justshipped approve changelog social-bluesky"
+```
+
+Then add [`examples/workflows/approve-on-pull-request.yml`](../examples/workflows/approve-on-pull-request.yml) beside the workflow that previews. It runs `preview` on `pull_request_review` (`submitted`) and `issue_comment` (`created`) events, checks out the default branch only (never the pull request's code), needs no model key, and queues behind the preview of the same pull request. Its job needs `contents: write` (to record the approval on the bundle branch, and to read the author's permission) and `pull-requests: write` (for the reply); add `statuses: write` with `review.status`.
+
+For each such event, the run:
+
+1. does nothing unless the event is one the config turns on (an approving review, or a new comment on a pull request with a `/justshipped approve` line) and its author is a person, not a bot;
+2. checks that the pull request is a release pull request;
+3. asks GitHub for the author's permission on the repository, with the job's token. Only `write`, `maintain` and `admin` may approve. The comment's text, the author's name and the event's `author_association` are never used for it. Anyone else gets a reply that nothing was approved because only people with write access can approve here, and nothing more. When the permission cannot be read, nothing is approved and the run fails;
+4. takes the bundle from the bundle branch and matches the named pieces against its own piece ids: an unknown id or a malformed line approves nothing, and the reply lists the ids there are;
+5. refuses an approval written before the bundle branch last changed, since the text may not be what the person read;
+6. records each approval in `reviews.json`, with the piece's hash, the login as `by`, and pushes it to the bundle branch; then replies with what it approved.
+
+An approval made this way holds for the text as it was approved, exactly like one made in the studio or with `justshipped review approve`: an edit afterwards sets the piece back to not reviewed. It only records approvals; it never sends anything.
 
 ### Run ship again by hand
 
@@ -213,6 +255,7 @@ Other settings, such as an AI provider key, are passed as environment variables 
 | --- | --- |
 | `contents: write` | Pushing the bundle branch and writing the Release body. |
 | `pull-requests: write` | The preview comment on the release PR, and on the ship job the [launch checklist](targets.md#the-launch-checklist) comment on the merged release PR. Without it on the ship job the checklist is still printed and stored, and the run warns that the comment was not posted; set `publish.checklist.comment: false` to leave the comment out. |
+| `statuses: write` | Only with [`review.status`](config.md#review): the readiness commit status `preview` posts on the release PR's head commit. Without it the run warns and the preview still succeeds. |
 
 AI needs a provider key secret, such as `ANTHROPIC_API_KEY`, passed as an environment variable on the step. Without one the run is rules-only.
 

@@ -12,6 +12,18 @@ With `review.require_approval: true` (see [`review`](config.md#review)), ship se
 
 The preview comment opens with [Is it ready?](#is-it-ready): what is still missing from the launch.
 
+### Which command when
+
+Three commands send or show things. Only `ship` and `publish` send to targets, and they send the same targets: there is no third way to send.
+
+| Command | Runs | Needs | What it does |
+| --- | --- | --- | --- |
+| `preview` | In CI on the release pull request | A `pull_request` event (`--local` rehearses it on your computer with a saved event file) | Pushes the bundle branch and posts the comment. Sends nothing to a target |
+| `ship` | In CI when the release is published, or by hand | A `release` (published), tag `push` or `workflow_dispatch` event (`--plan` rehearses it with a saved event file and sends nothing) | Takes the bundle from the bundle branch (or generates it), writes the Release body and attaches the zip, runs every other target, keeps the bundle and deletes the bundle branch. **This finishes the job on GitHub** |
+| `publish` | Anywhere: your computer, or CI on any host | A bundle folder (`generate` makes one) | Runs every target in the config on that folder. **This finishes the job everywhere else**, and on GitHub when you ship from your own computer. It never touches a bundle branch |
+
+`ship` on your own computer, without an event, stops with "No event to read": run `publish` there instead, with the bundle the studio or `pull` left in the bundle folder. Both take `--check errors` to stop before anything is sent when the launch is not ready (see [Is it ready?](#is-it-ready)).
+
 ### What the preview comment shows
 
 From top to bottom: "Is it ready?", the changelog, the [sentences to check](outputs.md#sentences-to-check), then two short lists, the social and store text, the Classification table of every change, and the files kept because a person edited them, each with a box to tick.
@@ -172,7 +184,25 @@ Each finding has a fixed id (scripts can match on it), a plain sentence and wher
 | `approvals-not-shared` | error | [`review.require_approval`](config.md#review) is on, a workflow in `.github/workflows` runs `ship`, and `review.share_on_branch` is off: approvals stay on the reviewer's computer, so CI would send nothing. Only `justshipped check` reports it, since it is the one that reads the workflow files. |
 | `unsure-entries` | warning | The run recorded changes whose classification or wording is a close call (`unsure` in `release.json`), and nobody has decided them since. The message gives the count and names no change. Look at them in the studio's "What's in this release" screen or the preview comment's "Unsure" list, and move the ones that sit in the wrong place: a change a person has placed is no longer counted. Never an error, so `--strict` does not fail on it. Not raised with [`review.unsure.check: false`](config.md#review), or for a bundle written before the list was recorded. |
 
-By default `check` only reports and exits 0. With `--strict` it exits 7 when any finding is an error, so CI can stop `ship` until the launch is ready (see [any CI](ci.md#gate-ship-on-the-check)). In CI, run it where the same secrets as `ship` are set, or every target reads as missing its credentials.
+By default `check` only reports and exits 0. With `--strict` it exits 7 when any finding is an error, so CI can stop `ship` until the launch is ready (see [any CI](ci.md#gate-ship-on-the-check)). In CI, run it where the same secrets as `ship` are set, or every target reads as missing its credentials. `check --from-branch <version>` checks the bundle on the bundle branch, as `ship` would take it, without touching the local bundle folder.
+
+Nothing is blocked by the findings unless you ask for it, in one of two places:
+
+- **The ship.** `ship --check errors` (or [`publish.check: errors`](config.md#publish)) runs the check on the bundle `ship` took, before anything is sent, and stops on an error: nothing is sent, pushed, kept or deleted, the findings are named, and it exits 7. `warnings` stops on any finding. `publish` takes the same flag and setting.
+- **The merge.** With [`review.status.enabled`](config.md#review), `preview` posts the result as a commit status (`justshipped/ready` by default) on the pull request's head commit: `failure` when an error is found (or any finding, with `fail_on: warnings`), else `success`. Make it a required status check in a branch rule, and the release pull request cannot merge until the launch is ready. The job needs `statuses: write`; a status that cannot be posted is a warning, and the preview still succeeds.
+
+The comment's "Is it ready?" line says which of these is on: "Nothing is blocked" only when neither would stop on what it found.
+
+### Approve on the pull request
+
+A team that reviews the release text on the release pull request can approve pieces there, with [`review.pull_request`](config.md#review) (both off by default, and either needs `review.share_on_branch: true`):
+
+- `review: all`: an approving pull request review approves every piece, or only the pieces a `/justshipped approve <piece>...` line in the review names. `review: named`: only the pieces the review names; a review that names none approves nothing.
+- `comment: true`: a comment with a line `/justshipped approve changelog social-bluesky` approves those pieces.
+
+Piece ids are the ones `justshipped review` lists (`changelog`, `post`, `social-<channel>`, ...). Only the line itself counts: quoted lines and code blocks are skipped, and a line that is not exactly the command and piece ids approves nothing. Only a person the forge says has write access to the repository can approve: the run asks GitHub with its own token, and nothing the person wrote, nor the event's `author_association`, is trusted for it. Anyone else gets a reply that says nothing was approved and why.
+
+An approval is for the text as it is: it is recorded in `reviews.json` on the bundle branch with the hash of the piece, so an edit or a regeneration afterwards sets the piece back to not reviewed. A review or comment written before the bundle branch last changed approves nothing: read the new text and approve again. The run replies on the pull request with what it approved. These events run `preview` (it does not generate for them), from the workflow in [`examples/workflows/approve-on-pull-request.yml`](../examples/workflows/approve-on-pull-request.yml); see [Approve on the pull request](action.md#approve-on-the-pull-request).
 
 ## When an edited file falls behind
 
@@ -248,7 +278,7 @@ For continuous deployment with no tags, each run covers everything since the las
 
 ## Other hosts
 
-`preview` and `ship` are for GitHub. On GitLab, Gitea, Forgejo or any other CI, run `justshipped generate` and then `justshipped publish`, with a `gitlab-release` or `gitea-release` target for the Release body: see [GitLab CI/CD](gitlab.md), [any CI](ci.md) and [Targets](targets.md).
+`preview` and `ship` are for GitHub, and so are the readiness status and approving on the pull request. On GitLab, Gitea, Forgejo or any other CI, run `justshipped generate` and then `justshipped publish`, with a `gitlab-release` or `gitea-release` target for the Release body: see [GitLab CI/CD](gitlab.md), [any CI](ci.md) and [Targets](targets.md).
 
 ## Keeping bundles
 

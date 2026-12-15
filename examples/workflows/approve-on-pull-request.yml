@@ -1,0 +1,53 @@
+# Approve release text on the release pull request (review.pull_request in the config).
+#
+# With review.pull_request.review set to all or named, an approving review approves every
+# piece, or the pieces a "/justshipped approve <piece>..." line in the review names. With
+# review.pull_request.comment on, a comment with such a line approves the pieces it names.
+# Both are off by default and need review.share_on_branch: true. Add this file beside the
+# workflow that previews and ships (release-please.yml, changesets.yml, ...).
+#
+# Only a person the forge says has write access to this repository can approve: the run
+# reads their permission with its own token, never from the comment or the event. The
+# approval is recorded in reviews.json on the justshipped/<version> branch, for the text as
+# it is then, and a reply on the pull request says what was approved. It calls no model.
+#
+# The job checks out the default branch, never the pull request's code: the config it reads
+# is the one already merged.
+name: Release text approvals
+
+on:
+  pull_request_review:
+    types: [submitted]
+  issue_comment:
+    types: [created]
+
+permissions: {}
+
+# The same group as the preview of the same pull request, so an approval never runs beside a
+# preview that is rewriting the text. It queues and is never cancelled by another approval.
+concurrency:
+  group: release-notes-${{ github.event.pull_request.number || github.event.issue.number }}
+  cancel-in-progress: false
+
+jobs:
+  approve:
+    # Only events that can carry an approval start a job; the tool checks everything again.
+    if: >-
+      (github.event_name == 'pull_request_review' &&
+      github.event.review.state == 'approved') ||
+      (github.event_name == 'issue_comment' &&
+      github.event.issue.pull_request &&
+      contains(github.event.comment.body, '/justshipped approve'))
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # reviews.json on the bundle branch, and reading the author's permission
+      pull-requests: write # the reply on the pull request
+      # statuses: write # with review.status: the readiness status after an approval
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          fetch-depth: 0
+      - uses: cwaits6/justshipped@32dcc51d77bb4aef61348bfb952e212056fdb66c # 0.3.0
+        with:
+          args: preview

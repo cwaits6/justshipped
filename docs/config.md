@@ -580,6 +580,13 @@ Comments and approvals for each piece, made in the studio or with `justshipped r
 | `review.studio_command` | object | | |
 | `review.studio_command.comment` | boolean | `true` | |
 | `review.studio_command.run` | string | `"npx justshipped"` | matches `^[A-Za-z0-9@._/-]+(?: [A-Za-z0-9@._/-]+){0,3}$` |
+| `review.status` | object | | |
+| `review.status.enabled` | boolean | `false` | |
+| `review.status.fail_on` | string | `"errors"` | `errors`, `warnings` |
+| `review.status.context` | string | `"justshipped/ready"` | matches `^[A-Za-z0-9][A-Za-z0-9 ._/-]{0,99}$` |
+| `review.pull_request` | object | | |
+| `review.pull_request.review` | string | `"off"` | `off`, `all`, `named` |
+| `review.pull_request.comment` | boolean | `false` | |
 <!-- generated:review:end -->
 
 - `edited_files` decides what a run does with a file a person edited once the release has items that are new since the edit. `keep` (the default) leaves the file exactly as the person left it. `append` also adds those items to an edited `changelog.md`, at the end of their section, without rewording, removing or moving a line the person wrote; a changelog with no place for them, and every other piece, is kept as it is. Either way the run, `justshipped check` (`edited-file-missing-items`), the preview comment and the studio say which items each kept file does not mention. `--edited-files keep` or `--edited-files append` on `generate`, `preview` and `ship` overrides the setting for one run. See [When an edited file falls behind](release-flow.md#when-an-edited-file-falls-behind).
@@ -616,6 +623,26 @@ Comments and approvals for each piece, made in the studio or with `justshipped r
     feed_approval: own
   ```
 - `mcp` says what a coding agent may do with approvals through [`justshipped mcp`](mcp.md). `full` (the default): it can read each piece's review, approve pieces and request changes, as the CLI does. `read_only`: through that server it can only read them. It limits the MCP tools only: an agent with a shell can still run `justshipped review approve`. Neither value adds a way to publish.
+- `status` makes `preview` post the [readiness check](release-flow.md#is-it-ready)'s result as a commit status on the release pull request's head commit, so a branch rule can require it before the merge ([Block the merge until it is ready](action.md#block-the-merge-until-it-is-ready)). Off by default.
+  - `status.enabled: true` posts it. The preview job needs `statuses: write`; a status that cannot be posted is a warning, and the preview still exits 0. `preview --local` posts nothing and says what it would set.
+  - `status.fail_on` is `errors` (the default: `failure` when any finding is an error, as `check --strict` fails) or `warnings` (`failure` on any finding).
+  - `status.context` (default `justshipped/ready`) is the status's name, the one the branch rule requires: letters, digits, spaces and `. _ / -`.
+
+  ```yaml
+  review:
+    status: { enabled: true, fail_on: warnings }
+  ```
+- `pull_request` lets a person with write access approve pieces on the release pull request ([Approve on the pull request](action.md#approve-on-the-pull-request)). Both paths are off by default, and turning either on without `share_on_branch: true` is a config error, since the approval travels on the bundle branch.
+  - `pull_request.review`: `off` (the default), `all` (an approving review approves every piece, or only the pieces a `/justshipped approve <piece>...` line in it names) or `named` (only the pieces it names; a review that names none approves nothing).
+  - `pull_request.comment: true`: a comment with a line `/justshipped approve <piece>...` approves those pieces.
+
+  Who may approve is read from GitHub with the run's token (write, maintain or admin), never from the comment. An approval holds for the text as it is: an edit afterwards sets the piece back to not reviewed. No value sends anything.
+
+  ```yaml
+  review:
+    share_on_branch: true
+    pull_request: { review: named, comment: true }
+  ```
 
 ## `publish`
 
@@ -627,6 +654,7 @@ How `justshipped publish` and `justshipped ship` report what they did, and the l
 | `publish` | object | | |
 | `publish.strict` | boolean | `false` | |
 | `publish.skip_invalid` | boolean | `false` | |
+| `publish.check` | string | `"off"` | `off`, `errors`, `warnings` |
 | `publish.checklist` | object | | |
 | `publish.checklist.enabled` | boolean | `true` | |
 | `publish.checklist.sections` | list of string | `["drafts","copy","store","held_back","warnings"]` | `drafts`, `copy`, `store`, `held_back`, `warnings` |
@@ -640,6 +668,13 @@ How `justshipped publish` and `justshipped ship` report what they did, and the l
 - `checklist.sections` chooses the sections and their order: `drafts` (each draft a target made, with its link and a scheduler's review link where it gives one), `copy` (Slack, Discord, Product Hunt, Hacker News, Reddit and the clips, to paste or upload by hand), `store` (submit the version for review), `held_back` (pieces not approved) and `warnings` (open `justshipped check` findings). A section left out is not printed, stored or posted.
 - `checklist.comment: false` stops `ship` from posting the checklist on the release's merged pull request. It is still printed and stored. The comment needs `pull-requests: write` on the ship job; see [Where the comment goes](targets.md#the-launch-checklist).
 - `checklist.copy_command` is the command printed beside each piece to paste: `auto` picks `pbcopy` on macOS, `clip` on Windows and `xclip` elsewhere, and `none` prints the file's path only. The command is printed for you to run; Just Shipped never runs it.
+
+- `check` runs the [readiness check](release-flow.md#is-it-ready) (as `check --strict`) on the bundle before `publish` or `ship` sends anything, and stops the run when it finds what the level blocks: `off` (the default) runs no check, `errors` stops on an error finding, `warnings` on any finding. A stopped run sends, pushes, keeps and deletes nothing, names the findings that stopped it, and exits 7. `--check <level>` on `publish` and `ship` overrides it for one run. See [Gate ship on the check](ci.md#gate-ship-on-the-check).
+
+  ```yaml
+  publish:
+    check: errors
+  ```
 
 Nothing here posts, schedules or queues anything: the checklist lists what a person still does.
 
