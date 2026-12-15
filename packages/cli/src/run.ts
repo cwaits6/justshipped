@@ -43,7 +43,7 @@ const COMMANDS = [
   ["ship", "Write the Release body from the bundle and attach its zip"],
   ["pull <version>", "Fetch a preview's bundle from its branch, to refine it"],
   ["check [bundle]", "Tell what is missing before a release ships"],
-  ["review [bundle]", "Show which pieces are approved, or approve one"],
+  ["review [bundle]", "Show which pieces are approved, approve them or request changes"],
   ["item <command>", "List a bundle's items, or give one your own title"],
   ["claims <command>", "List or add sentences accepted as true of the app"],
   ["publish [bundle]", "Send a bundle to its targets; social posts go as drafts"],

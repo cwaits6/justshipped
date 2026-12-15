@@ -382,6 +382,16 @@ export interface PieceReview {
   changed: boolean;
   recorded?: { state: ReviewState; by?: string; at?: string };
   comments: ReviewComment[];
+  /** The id of the piece whose approval this one follows; it has no state of its own to set. */
+  follows?: string;
+}
+
+/** What "Approve all that have no open findings" did. */
+export interface ApproveAllResult {
+  approved: string[];
+  /** The pieces left for a person, each with why in a few words. */
+  left: { id: string; label: string; reason: string }[];
+  already: string[];
 }
 
 export interface Reviews {
@@ -487,6 +497,14 @@ export function setReview(
     bundlePath(version, `/reviews/${segment(piece)}/state`),
     send("POST", { state, ...(author ? { author } : {}) }),
   );
+}
+
+/** Approves every piece with no flagged sentence, edited-file warning or changes requested. */
+export function approveAll(
+  version: string,
+  author?: string,
+): Promise<Reviews & { result: ApproveAllResult }> {
+  return json(bundlePath(version, "/reviews/approve-all"), send("POST", author ? { author } : {}));
 }
 
 export function addComment(

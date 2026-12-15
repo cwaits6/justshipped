@@ -95,7 +95,9 @@ async function gateOf(
   { dir, bundle }: LocatedBundle,
 ): Promise<ReviewGate | undefined> {
   if (!studio.config.review.require_approval) return undefined;
-  return reviewGate(dir, bundle.outputs, bundle.translations);
+  return reviewGate(dir, bundle.outputs, bundle.translations, {
+    feed: studio.config.review.feed_approval,
+  });
 }
 
 export async function planTarget(studio: Studio, located: LocatedBundle, id: string) {

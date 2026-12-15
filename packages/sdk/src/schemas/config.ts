@@ -730,6 +730,21 @@ export const ReviewConfig = z.object({
    * old title. `--item-renames` on `generate`, `preview` and `ship` overrides it for one run.
    */
   item_renames: z.enum(["rewrite", "mark"]).default("rewrite"),
+  /**
+   * How the Site feed (`feed.xml`, `whats-new.json`) is approved. `changelog`: it follows the
+   * changelog's approval, since it is made from the same notes and has nothing of its own to
+   * refine; approving the changelog approves the feed as it is then, and a later change to
+   * either sets the feed back to not reviewed. `own`: it is a piece approved on its own, in
+   * the studio or with `justshipped review approve feed`. `none`: it is not a piece to
+   * review, so `review.require_approval` never holds it back.
+   */
+  feed_approval: z.enum(["changelog", "own", "none"]).default("changelog"),
+  /**
+   * What an agent may do with approvals through `justshipped mcp`. `full`: read each piece's
+   * review, approve and request changes, as the CLI does. `read_only`: read only. It
+   * limits the MCP tools, not an agent's shell, which can still run the CLI.
+   */
+  mcp: z.enum(["full", "read_only"]).default("full"),
   left_out: z.prefault(LeftOutListConfig, {}),
   unsure: z.prefault(UnsureListConfig, {}),
   studio_command: z.prefault(StudioCommandConfig, {}),

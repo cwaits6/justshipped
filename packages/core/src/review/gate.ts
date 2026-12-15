@@ -12,6 +12,7 @@ import {
   CLIPS_PIECE,
   type PieceOutputs,
   type ReviewPiece,
+  type ReviewPieceOptions,
   reviewPieces,
   reviewStatus,
 } from "./reviews";
@@ -62,8 +63,9 @@ export async function reviewGate(
   dir: string,
   outputs: PieceOutputs,
   translations?: Readonly<Record<string, { outputs: PieceOutputs }>>,
+  options?: ReviewPieceOptions,
 ): Promise<ReviewGate> {
-  const pieces = reviewPieces(outputs, translations);
+  const pieces = reviewPieces(outputs, translations, options);
   const statuses = await reviewStatus(dir, pieces);
   const approved = new Set(statuses.filter((s) => s.state === "approved").map((s) => s.id));
   return { pieces, unapproved: pieces.filter((piece) => !approved.has(piece.id)) };

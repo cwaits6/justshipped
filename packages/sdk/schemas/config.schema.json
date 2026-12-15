@@ -1285,6 +1285,23 @@
             "mark"
           ]
         },
+        "feed_approval": {
+          "default": "changelog",
+          "type": "string",
+          "enum": [
+            "changelog",
+            "own",
+            "none"
+          ]
+        },
+        "mcp": {
+          "default": "full",
+          "type": "string",
+          "enum": [
+            "full",
+            "read_only"
+          ]
+        },
         "left_out": {
           "default": {},
           "type": "object",

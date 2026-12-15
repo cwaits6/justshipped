@@ -26,13 +26,13 @@ import {
   teamPiecesOf,
 } from "../kit/pieces.js";
 import type { RoundupInfo } from "../roundup.js";
-import { kitHref } from "../routes.js";
+import { kitHref, refineHref } from "../routes.js";
 import { type Announce, errorMessage } from "../util.js";
 import { FlaggedSentences } from "./FlaggedSentences.js";
 import { type FrameId, framesOf, ImageFrame } from "./ImageFrames.js";
 import { ImagePanel } from "./ImagePanel.js";
 import { MissingItems, useEditedFile } from "./MissingItems.js";
-import { ReviewPanel } from "./ReviewPanel.js";
+import { REVIEW_LABELS, ReviewPanel } from "./ReviewPanel.js";
 
 /** The rewrite presets. "Warmer" has no preset on the server, so it is sent as words. */
 const PRESETS: { label: string; instruction: RegenerateInstruction }[] = [
@@ -71,6 +71,12 @@ export function RefineScreen(props: Props) {
   const app = info.name ?? release.app;
 
   if (!piece || piece.path === undefined) {
+    // A piece with no text of its own (the feed) is still reviewed: here, or with the piece it follows.
+    const own = props.reviews?.pieces.find((entry) => entry.id === pieceId);
+    const followed =
+      own?.follows === undefined
+        ? undefined
+        : props.reviews?.pieces.find((entry) => entry.id === own.follows);
     return (
       <div className="page">
         <a className="back" href={kitHref(version)}>
@@ -83,6 +89,30 @@ export function RefineScreen(props: Props) {
             ? "This piece is made from the notes. Refine the changelog to change it."
             : "This release has no piece by that name."}
         </p>
+        {piece && followed !== undefined && (
+          <p>
+            Its approval follows the {followed.label.toLowerCase()}'s: it is{" "}
+            {REVIEW_LABELS[own?.state ?? "pending"].toLowerCase()}.{" "}
+            <a href={refineHref(version, followed.id)}>Review the {followed.label.toLowerCase()}</a>
+          </p>
+        )}
+        {piece &&
+          own !== undefined &&
+          own.follows === undefined &&
+          props.reviews !== undefined &&
+          props.onReviews !== undefined && (
+            <div className="review-alone">
+              <ReviewPanel
+                version={version}
+                pieceId={piece.id}
+                reviews={props.reviews}
+                dirty={false}
+                stale={props.stale}
+                onReviews={props.onReviews}
+                announce={props.announce}
+              />
+            </div>
+          )}
       </div>
     );
   }
