@@ -9,6 +9,7 @@ Settled design decisions. Change one only on purpose, and record the change here
 | Purpose | Turn a release's commits, PRs, and tickets into plain-language public material in the app's own voice. |
 | Users, in priority order | Indie and solo developers; open source maintainers; small teams with a marketing or community person. |
 | Review | A person reviews everything before it goes public. Scheduler targets only create drafts or needs-approval posts. Nothing is ever posted live. |
+| No opt-out from drafts | Decided 2026-12-12: drafts-only has no opt-out, not even for an owner's own channels, and no setting dates, schedules or queues a draft. A person presses publish on each draft in the scheduler. The rule is what lets every user trust a run in CI, and one switch would end that for everyone. The launch checklist makes the last step short instead: it lists each draft with its link and what still needs a person. |
 | Hosting | None. No accounts, no billing, no telemetry. Users bring their own AI key. |
 | Source of truth | The release bundle folder. Hosts and schedulers are targets, not storage. |
 | Not a developer changelog | Tools like release-please keep writing `CHANGELOG.md`; Just Shipped reads it as extra input. |
