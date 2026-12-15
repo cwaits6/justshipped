@@ -172,8 +172,16 @@ const WORD = /[\p{L}\p{N}]/u;
 /** A link reference definition on its own line: `[label]: target "title"`. */
 const REFERENCE =
   /^\[([^\]]+)\]:[ \t]*(?:<[^>]*>|\S+)(?:[ \t]+(?:"[^"]*"|'[^']*'|\([^)]*\)))?[ \t]*$/;
-/** A reference label as compared: case and inner white space aside. */
-const labelKey = (label: string): string => label.toLowerCase().replace(/\s+/g, " ").trim();
+/**
+ * A reference label as compared: case, inner white space and emphasis marks aside. The marks
+ * are gone from the text by the time a link is looked up, so they count on neither side.
+ */
+const labelKey = (label: string): string =>
+  label
+    .toLowerCase()
+    .replace(/[*_~`]/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
 /** Passes of link, image and tag removal before the characters they are made of are dropped. */
 const MAX_PASSES = 8;
 

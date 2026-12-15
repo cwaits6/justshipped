@@ -127,9 +127,9 @@ describe("authorNote: what the note is", () => {
     const body = [
       "## Release note",
       "",
-      "Try [reminders][guide], the [streak page][] and the [guide]. ![shot][pic]",
+      "Try [reminders][**guide**], the [streak page][] and the [guide]. ![shot][pic]",
       "",
-      "[guide]: https://pebble.example.com/reminders",
+      "[**guide**]: https://pebble.example.com/reminders",
       '[Streak  Page]: <https://pebble.example.com/streaks> "Streaks"',
       "[pic]: https://pebble.example.com/shot.png",
     ].join("\n");
