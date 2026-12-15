@@ -1,11 +1,14 @@
 {
-  "template": "feature-card",
+  "template": "release-summary",
   "fields": {
-    "title": "Edited files now get a warning when they miss new items",
-    "summary": "Check, preview comments and the studio Refine screen all warn you. Strict mode makes it an error.",
+    "title": "Edited files now warn you when they miss new changes",
+    "summary": "Later runs tell you which release items your hand-edited file leaves out. Keep the file as it is, or let the tool add what's missing.",
     "version": "0.4.0",
     "app": "Just Shipped",
-    "variant": "poster",
+    "item1": "Warning when an edited file misses new changes",
+    "item2": "Keep shipped bundles on a branch or build the site from releases",
+    "item3": "List scheduler channels with the configured key",
+    "variant": "spotlight",
     "emphasis": "bold"
   },
   "width": 1200,
@@ -14,43 +17,46 @@
   "variation": 0,
   "variations": [
     {
-      "template": "feature-card",
+      "template": "release-summary",
       "fields": {
-        "title": "Edited files now get a warning when they miss new items",
-        "summary": "Check, preview comments and the studio Refine screen all warn you. Strict mode makes it an error.",
+        "title": "Edited files now warn you when they miss new changes",
+        "summary": "Later runs tell you which release items your hand-edited file leaves out. Keep the file as it is, or let the tool add what's missing.",
         "version": "0.4.0",
         "app": "Just Shipped",
-        "variant": "poster",
+        "item1": "Warning when an edited file misses new changes",
+        "item2": "Keep shipped bundles on a branch or build the site from releases",
+        "item3": "List scheduler channels with the configured key",
+        "variant": "spotlight",
         "emphasis": "bold"
       },
       "itemId": "item:pr:github:232"
     },
     {
-      "template": "release-summary",
-      "fields": {
-        "title": "Just Shipped 0.4.0",
-        "summary": "Edited-file warnings, saved bundles and a run that fails when the model gives nothing.",
-        "version": "0.4.0",
-        "app": "Just Shipped",
-        "item1": "Keep shipped bundles on a branch or build the site from releases",
-        "item2": "Warnings for edited files that miss new items",
-        "item3": "Fail the run when a configured model produces nothing",
-        "variant": "cards",
-        "emphasis": "quiet"
-      },
-      "itemId": "item:pr:github:235"
-    },
-    {
       "template": "feature-card",
       "fields": {
-        "title": "Fail loudly when your model produces nothing",
-        "summary": "The run stops with a clear cause and writes nothing, unless you choose the rules fallback.",
+        "title": "See your scheduler channels in one step",
+        "summary": "List the channels or accounts your key can see, then paste the result into your config. Works with Buffer, Mixpost, Postiz, Publer and Typefully.",
         "version": "0.4.0",
         "app": "Just Shipped",
-        "variant": "minimal",
+        "variant": "panel",
         "emphasis": "quiet"
       },
-      "itemId": "item:pr:github:228"
+      "itemId": "item:pr:github:229"
+    },
+    {
+      "template": "release-summary",
+      "fields": {
+        "title": "Fewer false alarms from the claim check",
+        "summary": "Questions, greetings and calls to action are skipped, and you can remember accepted sentences for later releases.",
+        "version": "0.4.0",
+        "app": "Just Shipped",
+        "item1": "Fewer false alarms from the claim check",
+        "item2": "Warning when an edited file misses new changes",
+        "item3": "Keep shipped bundles on a branch or build the site from releases",
+        "variant": "cards",
+        "emphasis": "bold"
+      },
+      "itemId": "item:pr:github:233"
     }
   ]
 }
