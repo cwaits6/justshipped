@@ -258,14 +258,30 @@ function withoutInvalidRenames(raw: unknown, warn: (message: string) => void): u
     ) {
       return true;
     }
-    if (OverrideSchema.safeParse(entry).success) return true;
-    // The rename's own text is never printed: only the item it was on.
+    const parsed = OverrideSchema.safeParse(entry);
+    if (parsed.success) return true;
+    // The rename's own text is never printed: only the item it was on, and which rule it broke.
     warn(
-      `The rename of ${shownItem((entry as { itemId?: unknown }).itemId)} in ${RELEASE_JSON} does not fit (a title is one line of at most ${ITEM_TITLE_MAX} characters, a summary at most ${ITEM_SUMMARY_MAX}), so it was dropped.`,
+      `The rename of ${shownItem((entry as { itemId?: unknown }).itemId)} in ${RELEASE_JSON} ${renameProblem(parsed.error.issues)}, so it was dropped.`,
     );
     return false;
   });
   return kept.length === overrides.length ? raw : { ...raw, overrides: kept };
+}
+
+/** Why an item rename was refused, from the fields the schema named: never the values. */
+function renameProblem(issues: readonly { path: readonly PropertyKey[] }[]): string {
+  const fields = new Set(issues.map((issue) => issue.path[0]));
+  if (fields.has("title") || fields.has("summary")) {
+    return `does not fit (a title is one line of at most ${ITEM_TITLE_MAX} characters, a summary at most ${ITEM_SUMMARY_MAX})`;
+  }
+  if (fields.has("itemId") || fields.has("changeIds")) {
+    return "is not tied to an item (it needs the item's id and at least one of its changes)";
+  }
+  if (issues.some((issue) => issue.path.length === 0)) {
+    return "has neither a title nor a summary";
+  }
+  return "is not a valid rename";
 }
 
 function shownItem(itemId: unknown): string {

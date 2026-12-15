@@ -483,6 +483,30 @@ describe("readBundle with a warn", () => {
     expect(warnings[0]).not.toContain("xxxx");
   });
 
+  it("says why a rename was dropped without blaming its text when the text is fine", async () => {
+    await writeRaw({
+      ...pebbleBundle(),
+      overrides: [
+        { ...valid, itemId: "item:pr:github:14", changeIds: [] },
+        { kind: "item", itemId: "item:pr:github:15", changeIds: ["pr:github:15"] },
+        { ...valid, itemId: "item:pr:github:16", generated: { title: 3 } },
+        overLong,
+      ],
+    });
+    const warnings: string[] = [];
+    const bundle = await readBundle(dir, { warn: (message) => warnings.push(message) });
+    expect(bundle.overrides).toEqual([]);
+    expect(warnings).toHaveLength(4);
+    expect(warnings[0]).toContain("is not tied to an item");
+    expect(warnings[1]).toContain("has neither a title nor a summary");
+    expect(warnings[2]).toContain("is not a valid rename");
+    expect(warnings[3]).toContain("does not fit");
+    for (const warning of warnings.slice(0, 3)) {
+      expect(warning).not.toContain("characters");
+      expect(warning).not.toContain(valid.title);
+    }
+  });
+
   it("still refuses the same bundle without a warn", async () => {
     await writeRaw({ ...pebbleBundle(), overrides: [valid, overLong] });
     await expect(readBundle(dir)).rejects.toThrow(/invalid "overrides\.1\.title"/);
