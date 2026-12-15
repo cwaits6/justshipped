@@ -145,10 +145,11 @@ describe("the approval workflow", () => {
     for (const step of job?.steps ?? []) expect(step.run).toBeUndefined();
   });
 
-  it("queues with the preview of the same pull request and is never cancelled", () => {
+  it("runs in a group of its own for each event, so no approval is replaced or cancelled", () => {
     expect(workflow.concurrency?.group).toBe(
-      `release-notes-${EXPRESSION} github.event.pull_request.number || github.event.issue.number }}`,
+      `release-approve-${EXPRESSION} github.event.review.id || github.event.comment.id }}`,
     );
+    expect(workflow.concurrency?.group).not.toContain("release-notes");
     expect(workflow.concurrency?.["cancel-in-progress"]).toBe(false);
   });
 });

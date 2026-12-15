@@ -23,10 +23,12 @@ on:
 
 permissions: {}
 
-# The same group as the preview of the same pull request, so an approval never runs beside a
-# preview that is rewriting the text. It queues and is never cancelled by another approval.
+# A group of its own for each review or comment, never the preview's: a group keeps only one
+# waiting run, and the preview's cancels on a push, so sharing it would drop approvals. A run
+# beside a preview is safe: the approval is pushed only onto the branch tip it read, and one
+# written before the text last changed is refused.
 concurrency:
-  group: release-notes-${{ github.event.pull_request.number || github.event.issue.number }}
+  group: release-approve-${{ github.event.review.id || github.event.comment.id }}
   cancel-in-progress: false
 
 jobs:

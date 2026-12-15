@@ -135,7 +135,7 @@ review:
     comment: true # "/justshipped approve changelog social-bluesky"
 ```
 
-Then add [`examples/workflows/approve-on-pull-request.yml`](../examples/workflows/approve-on-pull-request.yml) beside the workflow that previews. It runs `preview` on `pull_request_review` (`submitted`) and `issue_comment` (`created`) events, checks out the default branch only (never the pull request's code), needs no model key, and queues behind the preview of the same pull request. Its job needs `contents: write` (to record the approval on the bundle branch, and to read the author's permission) and `pull-requests: write` (for the reply); add `statuses: write` with `review.status`.
+Then add [`examples/workflows/approve-on-pull-request.yml`](../examples/workflows/approve-on-pull-request.yml) beside the workflow that previews. It runs `preview` on `pull_request_review` (`submitted`) and `issue_comment` (`created`) events, checks out the default branch only (never the pull request's code), needs no model key, and runs in a concurrency group of its own for each review or comment, never the preview's, so a push to the pull request or a second comment does not cancel or replace an approval. A run beside a preview is safe: the approval is pushed only onto the branch tip it read, and one written before the text last changed is refused. Its job needs `contents: write` (to record the approval on the bundle branch, and to read the author's permission) and `pull-requests: write` (for the reply); add `statuses: write` with `review.status`.
 
 For each such event, the run:
 
