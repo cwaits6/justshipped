@@ -115,7 +115,7 @@ export async function listLinks(
 }
 
 /**
- * Stores the zip in the project's generic package registry and returns its address, which is
+ * Stores a file in the project's generic package registry and returns its address, which is
  * built from the configured API root and never from a response.
  */
 export async function uploadPackageFile(
@@ -123,11 +123,12 @@ export async function uploadPackageFile(
   client: GitLabClient,
   file: { packageName: string; version: string; name: string },
   bytes: Uint8Array,
+  type = "application/zip",
 ): Promise<string> {
   const url = `${projectUrl(client)}/packages/generic/${encodeURIComponent(file.packageName)}/${encodeURIComponent(file.version)}/${encodeURIComponent(file.name)}`;
   const response = await ctx.fetch(url, {
     method: "PUT",
-    headers: { ...headersFor(client), "Content-Type": "application/zip" },
+    headers: { ...headersFor(client), "Content-Type": type },
     body: new Uint8Array(bytes),
     signal: ctx.signal,
   });
@@ -135,11 +136,18 @@ export async function uploadPackageFile(
   return url;
 }
 
+/** A release link: the bundle zip is a `package`, a picture an `image`. */
+export interface LinkInput {
+  name: string;
+  url: string;
+  type?: "package" | "image";
+}
+
 export async function createLink(
   ctx: RequestCtx,
   client: GitLabClient,
   tag: string,
-  link: { name: string; url: string },
+  link: LinkInput,
 ): Promise<Link> {
   const url = `${releaseUrl(client, tag)}/assets/links`;
   return sendLink(ctx, client, "POST", url, link);
@@ -150,7 +158,7 @@ export async function updateLink(
   client: GitLabClient,
   tag: string,
   linkId: number,
-  link: { name: string; url: string },
+  link: LinkInput,
 ): Promise<Link> {
   const url = `${releaseUrl(client, tag)}/assets/links/${linkId}`;
   return sendLink(ctx, client, "PUT", url, link);
@@ -161,12 +169,12 @@ async function sendLink(
   client: GitLabClient,
   method: "POST" | "PUT",
   url: string,
-  link: { name: string; url: string },
+  link: LinkInput,
 ): Promise<Link> {
   const response = await ctx.fetch(url, {
     method,
     headers: { ...headersFor(client), "Content-Type": "application/json" },
-    body: JSON.stringify({ name: link.name, url: link.url, link_type: "package" }),
+    body: JSON.stringify({ name: link.name, url: link.url, link_type: link.type ?? "package" }),
     signal: ctx.signal,
   });
   if (!response.ok) throw requestError(response, url, client);
@@ -187,6 +195,43 @@ export async function deleteLink(
   });
   // Already gone is the state we want.
   if (!response.ok && response.status !== 404) throw requestError(response, url, client);
+}
+
+const Project = z.object({
+  visibility: z.string(),
+  package_registry_access_level: z.string().nullish(),
+});
+
+/**
+ * Whether anyone can load a file of the project's package registry without a login: the
+ * project is public and its registry is not kept to members. `undefined` when the project
+ * could not be read, which is not taken for public. A token that may not read the project (a
+ * CI job token) is no proof either way, so the project is then asked for without one: an
+ * answer to nobody in particular is an answer to anyone.
+ */
+export async function isPublicProject(
+  ctx: RequestCtx,
+  client: GitLabClient,
+): Promise<boolean | undefined> {
+  const read = async (headers: Record<string, string>): Promise<boolean | undefined> => {
+    const response = await ctx.fetch(projectUrl(client), { headers, signal: ctx.signal });
+    if (!response.ok) return undefined;
+    const parsed = Project.safeParse(await response.json());
+    if (!parsed.success) return undefined;
+    if (parsed.data.visibility !== "public") return false;
+    const registry = parsed.data.package_registry_access_level;
+    // An answer that does not say how the registry is kept is not taken for public.
+    if (registry === undefined || registry === null) return undefined;
+    return registry !== "private" && registry !== "disabled";
+  };
+  try {
+    const known = await read(headersFor(client));
+    if (known !== undefined || client.token === undefined) return known;
+    return (await read(headersFor({ ...client, token: undefined }))) === true ? true : undefined;
+  } catch (error) {
+    if (ctx.signal.aborted) throw error;
+    return undefined;
+  }
 }
 
 /** A CI job token has its own header; every other token kind goes in `PRIVATE-TOKEN`. */

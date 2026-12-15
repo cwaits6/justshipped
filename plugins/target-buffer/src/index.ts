@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
+
+import { ImageBaseUrl, resolvePublicImage } from "@justshipped/core/public-images";
 import {
+  type BundleHandle,
   type Ctx,
   defineTargetPlugin,
   PartlyPublishedError,
@@ -19,21 +22,11 @@ const BufferSettings = z.object({
   api_key_env: z.string().min(1).default("BUFFER_API_KEY"),
   /** Bundle channel (`x`, `linkedin`, ...) to Buffer channel id. */
   channels: z.record(z.string(), z.string().min(1)).default({}),
-  /** Public address the bundle's files are served from. Without it, drafts carry no images. */
-  image_base_url: z
-    .url()
-    .refine((value) => {
-      const url = new URL(value);
-      // Image paths are appended to it, and the result is public, so it carries no login.
-      return (
-        url.protocol === "https:" &&
-        url.search === "" &&
-        url.hash === "" &&
-        url.username === "" &&
-        url.password === ""
-      );
-    }, "Expected an https address with no query, fragment, or credentials")
-    .optional(),
+  /**
+   * Public address the bundle's files are served from. It wins over `outputs.images.public`;
+   * with neither, drafts carry no images.
+   */
+  image_base_url: ImageBaseUrl.optional(),
   /** Bundle channel to the draft id a previous run created, from `published.json`. */
   existing: z.record(z.string(), z.string().min(1)).default({}),
 });
@@ -251,18 +244,42 @@ export function createBufferTarget(options: BufferTargetOptions = {}) {
     return { status: post.status ?? undefined };
   }
 
-  function assetsFor(ctx: Ctx, settings: BufferSettings, post: SocialPost): Asset[] | undefined {
-    if (post.images.length === 0) return [];
-    if (settings.image_base_url === undefined) {
-      ctx.logger.warn(
-        `No image_base_url is set, so the ${post.channel} draft is saved without ${post.images.join(", ")}`,
-      );
-      return undefined;
+  /** Each image of the post by public address, and those with none, by the reason. */
+  function addressesOf(settings: BufferSettings, bundle: BundleHandle, post: SocialPost) {
+    const assets: Asset[] = [];
+    const without = new Map<string, string[]>();
+    for (const image of post.images) {
+      const found = resolvePublicImage({
+        explicitBase: settings.image_base_url,
+        images: bundle.images,
+        path: image,
+      });
+      if ("url" in found) assets.push({ image: { url: found.url } });
+      // In a plan, an image the Release target of the same run uploads is no problem to name.
+      else if (!found.planned) {
+        without.set(found.missing, [...(without.get(found.missing) ?? []), image]);
+      }
     }
-    const base = settings.image_base_url.replace(/\/+$/, "");
-    return post.images.map((image) => ({
-      image: { url: `${base}/${image.split("/").map(encodeURIComponent).join("/")}` },
-    }));
+    const notes = [...without].map(
+      ([why, images]) => `The ${post.channel} draft is saved without ${images.join(", ")}. ${why}`,
+    );
+    return { assets, notes };
+  }
+
+  /**
+   * The post's images by public address, or `undefined` when none has one: an edit then keeps
+   * the images the draft has. An image with no address is named, with the reason, never linked.
+   */
+  function assetsFor(
+    ctx: Ctx,
+    settings: BufferSettings,
+    bundle: BundleHandle,
+    post: SocialPost,
+  ): Asset[] | undefined {
+    if (post.images.length === 0) return [];
+    const { assets, notes } = addressesOf(settings, bundle, post);
+    for (const note of notes) ctx.logger.warn(note);
+    return assets.length === 0 ? undefined : assets;
   }
 
   return defineTargetPlugin({
@@ -289,6 +306,9 @@ export function createBufferTarget(options: BufferTargetOptions = {}) {
           actions.push(`Create a Buffer draft for ${post.channel}`);
           drafts++;
         }
+        if (settings.channels[post.channel] !== undefined) {
+          actions.push(...addressesOf(settings, bundle, post).notes);
+        }
       }
       return { summary: `${drafts} Buffer draft(s), nothing published`, actions };
     },
@@ -309,7 +329,7 @@ export function createBufferTarget(options: BufferTargetOptions = {}) {
           if (key === undefined || key === "") {
             throw new Error(`Set ${settings.api_key_env} to a Buffer API key`);
           }
-          const assets = assetsFor(ctx, settings, post);
+          const assets = assetsFor(ctx, settings, bundle, post);
           const existing = settings.existing[post.channel];
           let outcome: Outcome = { notFound: true };
           if (existing !== undefined) {

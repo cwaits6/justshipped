@@ -8,9 +8,11 @@ import {
   type Ctx,
   defineTargetPlugin,
   PartlyPublishedError,
+  type PublicImages,
   type ReleaseBundle,
+  type UploadedImages,
 } from "@justshipped/sdk";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { z } from "zod";
 import { writeBundle } from "../bundle";
 import { ConfigError } from "../config";
@@ -715,5 +717,307 @@ describe("publishTargets and the drafts to the people who asked", () => {
       await rm(linked, { recursive: true, force: true });
       await rm(elsewhere, { recursive: true, force: true });
     }
+  });
+});
+
+describe("publishTargets and the images' public address", () => {
+  const X = "images/social-x.png";
+  const ASSET = "https://github.com/example/pebble/releases/download/v1.2.0/images-social-x.png";
+  const withImages: ReleaseBundle = {
+    ...bundle,
+    outputs: {
+      changelog: { path: "changelog.md" },
+      social: [{ channel: "x", path: "social/x.md", images: [X] }],
+      images: [{ path: X, kind: "template" }],
+    },
+  };
+
+  /** What the fake Release target answers with, and the settings it was run with. */
+  let answer: UploadedImages | undefined;
+  let releaseSettings: unknown[];
+  const release = defineTargetPlugin({
+    id: "github-release",
+    kind: "target",
+    version: "0.0.0",
+    capabilities: { drafts: false, approval: false, media: "upload", channels: [] },
+    settings: z.object({ image_assets: z.boolean().default(false) }),
+    async plan(_ctx, _bundle, settings) {
+      releaseSettings.push(settings);
+      return { summary: "Update the release", actions: [] };
+    },
+    async publish(_ctx, _bundle, settings) {
+      releaseSettings.push(settings);
+      return {
+        links: [{ label: "Release", url: "https://github.com/example/pebble/releases/v1.2.0" }],
+        ids: { release: "7" },
+        ...(settings.image_assets && answer !== undefined ? { images: answer } : {}),
+      };
+    },
+  });
+
+  /** A target that takes images by address only: it records the addresses it was handed. */
+  let handed: (PublicImages | undefined)[];
+  const buffer = defineTargetPlugin({
+    id: "buffer",
+    kind: "target",
+    version: "0.0.0",
+    capabilities: { drafts: true, approval: false, media: "url", channels: [] },
+    settings: z.object({ image_base_url: z.string().optional() }),
+    async plan(_ctx, handle) {
+      handed.push(handle.images);
+      return { summary: "1 Buffer draft", actions: [] };
+    },
+    async publish(_ctx, handle) {
+      handed.push(handle.images);
+      return { links: [], ids: { x: "post-1" } };
+    },
+  });
+
+  let at: string;
+  let warnings: string[];
+  let fetched: string[];
+  beforeEach(async () => {
+    at = await mkdtemp(join(tmpdir(), "justshipped-publish-images-"));
+    await writeBundle(at, withImages, {
+      "changelog.md": "## New\n\n- Streak reminders\n",
+      "social/x.md": "Pebble 1.2.0 is out.\n",
+    });
+    answer = { urls: { [X]: ASSET } };
+    releaseSettings = [];
+    handed = [];
+    warnings = [];
+    fetched = [];
+  });
+  afterEach(async () => {
+    await rm(at, { recursive: true, force: true });
+  });
+
+  const RELEASE = { plugin: "github-release" };
+  const BUFFER = { plugin: "buffer" };
+  function run(
+    images: Record<string, unknown>,
+    targets: unknown[],
+    rest: Partial<Parameters<typeof publishTargets>[0]> & { site?: unknown } = {},
+  ) {
+    const { site, ...options } = rest;
+    return publishTargets({
+      dir: at,
+      config: Config.parse({
+        app: { name: "Pebble" },
+        outputs: { images, ...(site === undefined ? {} : { site }) },
+        targets,
+      }),
+      configFile: "justshipped.config.yaml",
+      targets: [release, buffer, folder],
+      plan: false,
+      ctx: {
+        ...ctx,
+        fetch: (input) => {
+          fetched.push(String(input));
+          return Promise.reject(new Error("no network in tests"));
+        },
+        logger: { ...ctx.logger, warn: (message) => void warnings.push(message) },
+      },
+      now: () => new Date("2026-05-04T12:00:00.000Z"),
+      checklist: false,
+      ...options,
+    });
+  }
+  const published = async () =>
+    JSON.parse(await readFile(join(at, PUBLISHED_JSON), "utf8")).targets;
+
+  it("none, the default: no target is handed addresses and the Release uploads no image", async () => {
+    await run({}, [RELEASE, BUFFER]);
+    expect(releaseSettings).toEqual([{ image_assets: false }]);
+    expect(handed).toEqual([undefined]);
+    expect((await published())["github-release"]).not.toHaveProperty("images");
+    expect(warnings).toEqual([]);
+  });
+
+  it("release: the Release target uploads, and the targets after it get the assets' addresses", async () => {
+    await run({ public: "release" }, [RELEASE, BUFFER]);
+    expect(releaseSettings).toEqual([{ image_assets: true }]);
+    expect(handed).toEqual([{ from: "release", urls: { [X]: ASSET } }]);
+    expect((await published())["github-release"].images).toEqual({ [X]: ASSET });
+    expect(warnings).toEqual([]);
+    expect(fetched).toEqual([]);
+  });
+
+  it("release: an entry's own image_assets: false is kept, and is said to later targets", async () => {
+    await run({ public: "release" }, [{ ...RELEASE, image_assets: false }, BUFFER]);
+    expect(releaseSettings).toEqual([{ image_assets: false }]);
+    expect(handed[0]?.urls).toEqual({});
+    expect(handed[0]?.missing).toContain("no Release target has uploaded this release's images");
+  });
+
+  it("release: a target listed before the Release target is told so, in a run and in a plan", async () => {
+    for (const plan of [true, false]) {
+      handed = [];
+      await run({ public: "release" }, [BUFFER, RELEASE], { plan });
+      expect(handed).toHaveLength(1);
+      expect(handed[0]?.urls).toEqual({});
+      expect(handed[0]?.missing).toBe(
+        'outputs.images.public is release, but the Release target "github-release" runs after "buffer" in this run, so the images have no address yet: list "github-release" before it in the config\'s targets, or run `ship`, which writes the Release first.',
+      );
+    }
+  });
+
+  it("release: a plan tells a target after the Release target that a real run has the addresses", async () => {
+    await run({ public: "release" }, [RELEASE, BUFFER], { plan: true });
+    expect(handed).toEqual([expect.objectContaining({ from: "release", urls: {}, planned: true })]);
+    expect(existsSync(join(at, PUBLISHED_JSON))).toBe(false);
+  });
+
+  it("release: a later run of one target finds the addresses in published.json", async () => {
+    await run({ public: "release" }, [RELEASE, BUFFER], { ids: ["github-release"] });
+    expect(handed).toEqual([]);
+    await run({ public: "release" }, [RELEASE, BUFFER], { ids: ["buffer"] });
+    expect(handed).toEqual([{ from: "release", urls: { [X]: ASSET } }]);
+  });
+
+  it("release: with nothing uploaded yet, a target run alone is told to run the Release target", async () => {
+    await run({ public: "release" }, [RELEASE, BUFFER], { ids: ["buffer"] });
+    expect(handed[0]?.missing).toContain("run the Release target first");
+    await run({ public: "release" }, [BUFFER], { ids: ["buffer"] });
+    expect(handed[1]?.missing).toContain("no forge Release target");
+  });
+
+  it("release: a draft Release hands on no address, says so once, and is remembered", async () => {
+    answer = { urls: {}, unavailable: "draft" };
+    await run({ public: "release" }, [RELEASE, BUFFER]);
+    expect(handed[0]?.urls).toEqual({});
+    expect(handed[0]?.missing).toContain("The Release is still a draft");
+    expect(warnings.filter((line) => line.includes("still a draft"))).toHaveLength(1);
+    const entry = (await published())["github-release"];
+    expect(entry).not.toHaveProperty("images");
+    expect(entry.imagesUnavailable).toBe("draft");
+
+    await run({ public: "release" }, [RELEASE, BUFFER], { ids: ["buffer"] });
+    expect(handed[1]?.missing).toContain(
+      "publish the Release, then run `justshipped publish` again",
+    );
+
+    // Once the Release is published, a run of the Release target replaces the record.
+    answer = { urls: { [X]: ASSET } };
+    await run({ public: "release" }, [RELEASE, BUFFER]);
+    expect(handed[2]).toEqual({ from: "release", urls: { [X]: ASSET } });
+    expect((await published())["github-release"]).not.toHaveProperty("imagesUnavailable");
+  });
+
+  it("release: a private repository's assets are not handed on", async () => {
+    answer = { urls: {}, unavailable: "private" };
+    await run({ public: "release" }, [RELEASE, BUFFER]);
+    expect(handed[0]?.missing).toContain("The repository is not public");
+  });
+
+  it("release: a second Release target with no address to give keeps the first one's", async () => {
+    const second = defineTargetPlugin({
+      ...release,
+      id: "gitlab-release",
+      async publish() {
+        return { links: [], ids: {}, images: { urls: {}, unavailable: "private" } };
+      },
+    });
+    await run({ public: "release" }, [RELEASE, { plugin: "gitlab-release" }, BUFFER], {
+      targets: [release, second, buffer, folder],
+    });
+    expect(handed).toEqual([{ from: "release", urls: { [X]: ASSET } }]);
+    expect((await published())["gitlab-release"].imagesUnavailable).toBe("private");
+  });
+
+  it("release: an address that is signed or holds a login is never handed on or recorded", async () => {
+    answer = {
+      urls: {
+        [X]: `${ASSET}?X-Amz-Signature=0123456789abcdef`,
+        "images/post.png": "https://river:pw@github.com/example/pebble/post.png",
+        "../outside.png": ASSET,
+      },
+    };
+    await run({ public: "release" }, [RELEASE, BUFFER]);
+    expect(handed[0]?.urls).toEqual({});
+    expect(warnings.join("\n")).toContain("3 image address(es) that are not plain https addresses");
+    const text = await readFile(join(at, PUBLISHED_JSON), "utf8");
+    expect(text).not.toContain("X-Amz-Signature");
+    expect(text).not.toContain("river:pw");
+  });
+
+  it("release: a target that is not the first-party Release target is not asked to upload", async () => {
+    const impostor = { ...release, publish: release.publish, plan: release.plan };
+    await publishTargets({
+      dir: at,
+      config: Config.parse({
+        app: { name: "Pebble" },
+        outputs: { images: { public: "release" } },
+        targets: [RELEASE, BUFFER],
+      }),
+      configFile: "justshipped.config.yaml",
+      targets: [buffer],
+      loadPlugin: async () => impostor,
+      plan: false,
+      ctx,
+      now: () => new Date("2026-05-04T12:00:00.000Z"),
+      checklist: false,
+    });
+    expect(releaseSettings).toEqual([{ image_assets: false }]);
+    expect(handed[0]?.urls).toEqual({});
+  });
+
+  it("site: targets get outputs.site.url plus the image's path, said to be not checked, and nothing is fetched", async () => {
+    await run({ public: "site" }, [RELEASE, BUFFER], {
+      site: { url: "https://pebble.example.com/changelog" },
+    });
+    expect(releaseSettings).toEqual([{ image_assets: false }]);
+    expect(handed).toEqual([
+      {
+        from: "site",
+        pending: true,
+        urls: { [X]: "https://pebble.example.com/changelog/releases/1.2.0/images/social-x.png" },
+      },
+    ]);
+    expect(warnings).toEqual([
+      "outputs.images.public is site: the images in the drafts of buffer are linked from https://pebble.example.com and load only once `justshipped site` is built and deployed with this release. The addresses were not fetched to check.",
+    ]);
+    expect(fetched).toEqual([]);
+    expect((await published())["github-release"]).not.toHaveProperty("images");
+  });
+
+  it("site: a target with its own image_base_url is not named in the warning", async () => {
+    await run(
+      { public: "site" },
+      [{ ...BUFFER, image_base_url: "https://cdn.pebble.example.com/1.2.0" }],
+      { site: { url: "https://pebble.example.com" } },
+    );
+    expect(warnings).toEqual([]);
+  });
+
+  it("site: an image_base_url a caller's override gives counts as the target's own", async () => {
+    await run({ public: "site" }, [BUFFER], {
+      site: { url: "https://pebble.example.com" },
+      overrides: { buffer: { image_base_url: "https://cdn.pebble.example.com/1.2.0" } },
+    });
+    expect(warnings).toEqual([]);
+  });
+
+  it("release: a target before the Release target links recorded addresses with a warning, unless an override gives it its own", async () => {
+    await run({ public: "release" }, [RELEASE, BUFFER]);
+    const earlier =
+      'Target "buffer" runs before the Release target "github-release" in this run, so it links the image addresses an earlier run recorded, which that target may replace. List "github-release" before it in the config\'s targets.';
+    handed = [];
+    await run({ public: "release" }, [BUFFER, RELEASE]);
+    expect(handed).toEqual([{ from: "release", urls: { [X]: ASSET } }]);
+    expect(warnings).toEqual([earlier]);
+    warnings = [];
+    await run({ public: "release" }, [BUFFER, RELEASE], {
+      overrides: { buffer: { image_base_url: "https://cdn.pebble.example.com/1.2.0" } },
+    });
+    expect(warnings).toEqual([]);
+  });
+
+  it("site: without an https outputs.site.url, says which setting to set", async () => {
+    await run({ public: "site" }, [BUFFER]);
+    expect(handed[0]?.urls).toEqual({});
+    expect(handed[0]?.missing).toBe(
+      "outputs.images.public is site, but outputs.site.url is not set to an https address: set it, or image_base_url on the target.",
+    );
   });
 });

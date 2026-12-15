@@ -434,6 +434,7 @@ describe("buffer target", () => {
     expect(plan.summary).toBe("2 Buffer draft(s), nothing published");
     expect(plan.actions).toEqual([
       "Update Buffer draft post-1 for x, unless it is no longer a draft",
+      "The x draft is saved without images/hero card.png. No public address for images/hero card.png: set outputs.images.public to release or site, or image_base_url on this target.",
       "Create a Buffer draft for linkedin",
       "Skip bluesky: no Buffer channel id in settings",
     ]);
@@ -611,5 +612,82 @@ describe("buffer target, failing part-way", () => {
       .catch((thrown) => thrown);
     expect(error).toBeInstanceOf(Error);
     expect(partlyPublished(error)).toBeUndefined();
+  });
+});
+
+describe("the images' public address", () => {
+  const HERO = "images/hero card.png";
+  const fromRelease = {
+    from: "release" as const,
+    urls: {
+      [HERO]: "https://github.com/example/pebble/releases/download/v1.2.0/images-hero-card.png",
+    },
+  };
+  const fromSite = {
+    from: "site" as const,
+    pending: true,
+    urls: { [HERO]: "https://pebble.example.com/releases/1.2.0/images/hero%20card.png" },
+  };
+  const assetsOf = (request: Recorded | undefined) => request?.body.variables.input.assets;
+
+  it("none: a draft is saved without its image, and the warning names both settings", async () => {
+    await writePebble();
+    const { ctx, requests, logs, target } = harness();
+    await target.publish(ctx, { dir }, target.settings.parse({ channels }));
+    assertDraftOnly(requests);
+    expect(assetsOf(requests[0])).toEqual([]);
+    const warning = logs.find((line) => line.includes("saved without")) ?? "";
+    expect(warning).toContain("The x draft is saved without images/hero card.png");
+    expect(warning).toContain("outputs.images.public");
+    expect(warning).toContain("image_base_url");
+  });
+
+  it("release: links the Release asset the host handed over", async () => {
+    await writePebble();
+    const { ctx, requests, logs, target } = harness();
+    await target.publish(ctx, { dir, images: fromRelease }, target.settings.parse({ channels }));
+    assertDraftOnly(requests);
+    expect(assetsOf(requests[0])).toEqual([{ image: { url: fromRelease.urls[HERO] } }]);
+    expect(logs.join("\n")).not.toContain("saved without");
+  });
+
+  it("site: links the image under the site's address", async () => {
+    await writePebble();
+    const { ctx, requests, target } = harness();
+    await target.publish(ctx, { dir, images: fromSite }, target.settings.parse({ channels }));
+    expect(assetsOf(requests[0])).toEqual([{ image: { url: fromSite.urls[HERO] } }]);
+    // Only Buffer is asked: the address is never fetched to check.
+    expect(new Set(requests.map((request) => request.url))).toEqual(
+      new Set(["https://api.buffer.com"]),
+    );
+  });
+
+  it("an explicit image_base_url wins over the setting's address", async () => {
+    await writePebble();
+    for (const images of [fromRelease, fromSite]) {
+      const { ctx, requests, target } = harness();
+      await target.publish(
+        ctx,
+        { dir, images },
+        target.settings.parse({ channels, image_base_url: "https://cdn.pebble.example.com/1.2.0" }),
+      );
+      expect(assetsOf(requests[0])).toEqual([
+        { image: { url: "https://cdn.pebble.example.com/1.2.0/images/hero%20card.png" } },
+      ]);
+    }
+  });
+
+  it("says why when the Release target has not given the images an address", async () => {
+    await writePebble();
+    const why =
+      "The Release is still a draft, and a draft's assets have no public address: publish the Release, then run `justshipped publish` again.";
+    const { ctx, requests, logs, target } = harness();
+    await target.publish(
+      ctx,
+      { dir, images: { from: "release", urls: {}, missing: why } },
+      target.settings.parse({ channels }),
+    );
+    expect(assetsOf(requests[0])).toEqual([]);
+    expect(logs).toContain(`The x draft is saved without images/hero card.png. ${why}`);
   });
 });

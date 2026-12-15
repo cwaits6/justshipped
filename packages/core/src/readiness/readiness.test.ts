@@ -2,6 +2,7 @@
 import { Config, defineTargetPlugin, ReleaseBundle } from "@justshipped/sdk";
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
+import { imageAddressGaps } from "../outputs/public-images";
 import { readinessFindings, type TargetReadiness, targetReadiness } from "./readiness";
 
 const fake = (id: string, settings: z.ZodType) =>
@@ -471,6 +472,85 @@ describe("targetReadiness", () => {
       { id: "destination-settings", severity: "error", where: "targets[0] in the config" },
       { id: "destination-credentials", severity: "error" },
     ]);
+  });
+});
+
+describe("images-no-public-address", () => {
+  const withImage = () =>
+    bundleWith({
+      outputs: {
+        changelog: { path: "changelog.md" },
+        social: [{ channel: "x", path: "social/x.md", images: ["images/social-x.png"] }],
+      },
+    });
+  const pebble = (images: Record<string, unknown>, targets: unknown[], site?: unknown) =>
+    Config.parse({
+      app: { name: "Pebble" },
+      outputs: { images, ...(site === undefined ? {} : { site }) },
+      targets,
+    });
+  const found = (bundle: ReleaseBundle, config: Config) =>
+    readinessFindings({
+      bundle,
+      config,
+      files: {},
+      approved: new Set(),
+      targets: [],
+      imageGaps: imageAddressGaps(config),
+    }).filter((finding) => finding.id === "images-no-public-address");
+  const buffer = { plugin: "buffer", channels: { x: "c1" } };
+
+  it("warns for a target that takes images by address only when nothing gives them one", () => {
+    expect(found(withImage(), pebble({}, [buffer, { plugin: "typefully" }]))).toEqual([
+      {
+        id: "images-no-public-address",
+        severity: "warning",
+        message:
+          "buffer takes images by public address only, and nothing gives this release's images one (outputs.images.public is none), so its drafts carry no image: set outputs.images.public to release or site, or image_base_url on the target.",
+        where: "outputs.images.public in the config, or targets[0]",
+      },
+    ]);
+  });
+
+  it("says nothing once the setting, or the target's own address, provides one", () => {
+    const site = { url: "https://pebble.example.com" };
+    expect(found(withImage(), pebble({ public: "site" }, [buffer], site))).toEqual([]);
+    expect(
+      found(
+        withImage(),
+        pebble({ public: "release" }, [
+          buffer,
+          { plugin: "github-release", repo: "example/pebble" },
+        ]),
+      ),
+    ).toEqual([]);
+    expect(
+      found(
+        withImage(),
+        pebble({}, [{ ...buffer, image_base_url: "https://cdn.pebble.example.com/2.1.0" }]),
+      ),
+    ).toEqual([]);
+  });
+
+  it("warns when the setting is on but has nothing to work with", () => {
+    expect(found(withImage(), pebble({ public: "site" }, [buffer]))[0]?.message).toContain(
+      "outputs.site.url is not set to an https address",
+    );
+    expect(found(withImage(), pebble({ public: "release" }, [buffer]))[0]?.message).toContain(
+      "no forge Release target",
+    );
+  });
+
+  it("says nothing for a release with no image to carry, or when it is not asked", () => {
+    expect(found(bundleWith(), pebble({}, [buffer]))).toEqual([]);
+    const unasked = readinessFindings({
+      bundle: withImage(),
+      config: pebble({}, [buffer]),
+      files: {},
+      approved: new Set(),
+      targets: [],
+    });
+    expect(unasked.map((finding) => finding.id)).not.toContain("images-no-public-address");
   });
 });
 
