@@ -83,9 +83,9 @@ function failureOf(text: string, context: GitRemoteContext): GitRemoteFailure | 
 }
 
 // Fixed sentences that name only the remote and the branch: never the remote's address, which
-// may hold a token.
+// may hold a token. A caller may pass an address as the remote, so its credential is removed.
 function sentenceOf(kind: GitRemoteFailure, context: GitRemoteContext): string {
-  const remote = `\`${context.remote}\``;
+  const remote = `\`${withoutCredentials(context.remote)}\``;
   const branch = context.branch === undefined ? "the branch" : `\`${context.branch}\``;
   switch (kind) {
     case "no-remote":

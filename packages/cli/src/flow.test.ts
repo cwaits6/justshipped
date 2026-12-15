@@ -1629,6 +1629,17 @@ describe("rehearsing preview and ship", () => {
     );
   });
 
+  it("preview --local --config names that config in the studio command", async () => {
+    const w = await world();
+    await writeFile(join(w.work, "pebble.yaml"), GIT_ONLY);
+    const { cli } = recorded(w, { GITHUB_TOKEN: undefined });
+    expect((await cli([...previewArgs(w), "--local", "--config", "pebble.yaml"])).code).toBe(0);
+    const body = await readFile(join(w.work, "releases", "preview-comment-1.2.0.md"), "utf8");
+    expect(body.trimEnd().split("\n").at(-1)).toContain(
+      "`npx justshipped studio --from-branch 1.2.0 --config pebble.yaml`.",
+    );
+  });
+
   it("the posted preview comment names the studio command too", async () => {
     const w = await world();
     expect((await preview(w)).code).toBe(0);

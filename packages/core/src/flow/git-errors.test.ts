@@ -127,6 +127,19 @@ describe("explainGitError", () => {
     }
   });
 
+  it("removes the credential of a remote given as an address from the sentence", () => {
+    const error = explainGitError(said("push", "fatal: Authentication failed"), {
+      remote: ADDRESS,
+      action: "push",
+    });
+    expect(error).toBeInstanceOf(GitRemoteError);
+    expect((error as Error).message).toContain(
+      "`https://git.pebble.example.com/example/pebble.git`",
+    );
+    expect((error as Error).message).not.toContain(SECRET);
+    expect((error as Error).message).not.toContain("river");
+  });
+
   it("keeps an unknown git failure in git's words, without a credential", () => {
     const error = explainGitError(said("push", `fatal: something new about ${ADDRESS}`), push);
     expect(error).toBeInstanceOf(GitError);

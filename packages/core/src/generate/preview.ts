@@ -195,7 +195,7 @@ export async function preview(options: PreviewOptions): Promise<PreviewResult> {
     branch,
     repo,
     ...(config.review.studio_command.comment
-      ? { studioCommand: config.review.studio_command.run }
+      ? { studioCommand: config.review.studio_command.run, studioConfig: options.configPath }
       : {}),
     ...(generated.rulesWritten.length > 0 && generated.modelFailure !== undefined
       ? { rulesOnly: { cause: generated.modelFailure } }

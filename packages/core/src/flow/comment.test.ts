@@ -624,6 +624,28 @@ describe("the studio command in the preview comment", () => {
     expect(lastLine(body)).not.toMatch(/[;|#]/);
   });
 
+  it("names the config the preview ran with, so the studio opens the same bundle folder", () => {
+    const body = renderPreviewComment(bundle, {
+      ...options,
+      studioCommand: "npx justshipped",
+      studioConfig: "apps/pebble/justshipped.yml",
+    });
+    expect(lastLine(body)).toContain(
+      "`npx justshipped studio --from-branch 1.2.0 --config apps/pebble/justshipped.yml`.",
+    );
+  });
+
+  it("leaves the command out when the config path is not a plain word", () => {
+    for (const studioConfig of ["my config.yml", "-c.yml", "a`b.yml", "$(id).yml", ""]) {
+      const body = renderPreviewComment(bundle, {
+        ...options,
+        studioCommand: "npx justshipped",
+        studioConfig,
+      });
+      expect(lastLine(body)).not.toContain("studio");
+    }
+  });
+
   it("leaves the command out when the run words or the branch are not plain", () => {
     for (const studioCommand of ["npx justshipped`", "npx justshipped; id", "$(id)"]) {
       expect(lastLine(renderPreviewComment(bundle, { ...options, studioCommand }))).not.toContain(

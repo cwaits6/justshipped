@@ -111,7 +111,7 @@ A release preview's bundle lives on its bundle branch, `justshipped/<version>`. 
 npx justshipped studio --from-branch 1.2.0
 ```
 
-The preview comment on the release pull request ends with this command, with the release's version filled in. It fetches the branch from `origin`, writes its text files and pictures behind the words into `releases/1.2.0/`, starts the studio, and the printed link opens at that release. Images are drawn again from their sidecars when you regenerate or ship. Edit, then **Push to release** to send your edits back to the branch.
+The preview comment on the release pull request ends with this command, with the release's version filled in. When the preview ran with `--config <path>`, the command ends with the same `--config <path>`, so the studio opens the bundle folder that preview wrote. It fetches the branch from `origin`, writes its text files and pictures behind the words into `releases/1.2.0/`, starts the studio, and the printed link opens at that release. Images are drawn again from their sidecars when you regenerate or ship. Edit, then **Push to release** to send your edits back to the branch.
 
 `justshipped pull 1.2.0` does the fetch alone (add `--json` for one JSON object). Either takes the version the comment names, or the release's tag (`v1.2.0`). Nothing is checked out: your working tree, `HEAD` and branches stay as they are, and only the bundle folder is written.
 
