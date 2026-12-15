@@ -186,7 +186,7 @@ Which AI provider sorts the changes and writes the text. See [Getting started](g
 - `allow_rules_fallback`: see below.
 - `justshipped doctor` checks an agent CLI provider without running a prompt: `claude-code` with `claude auth status` and `codex` with `codex login status`, each call given 10 seconds. A CLI that is not installed, or installed and signed out, fails the `model` check (exit 3). When the CLI does not tell, the check warns that it could not check. Nothing the CLI prints is shown. A wrong `write_model` or `classify_model` is not caught there: the first run says so.
 
-`justshipped init` asks what writes the text and writes this block for the answer (`--model <name>`; `rules`, the default, writes none). When no key is set and no provider is named, `init` and `doctor` look for the Claude Code and Codex CLIs on `PATH`, outside CI, and say how to use one that is installed: `model: { provider: claude-code }` or `model: { provider: codex }`. `init` leaves that block in the config as a comment.
+`justshipped init` asks what writes the text and writes this block for the answer (`--model <name>`; `rules`, the default, adds none and keeps a block that is already there). When no key is set and no provider is named, `init` and `doctor` look for the Claude Code and Codex CLIs on `PATH`, outside CI, and say how to use one that is installed: `model: { provider: claude-code }` or `model: { provider: codex }`. `init` leaves that block in the config as a comment.
 
 ### When the model fails
 

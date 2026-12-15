@@ -173,12 +173,23 @@ describe("the set-up plan", () => {
       api_key_env: "GOOGLE_GENERATIVE_AI_API_KEY",
     });
     expect(model("ollama").model).toEqual({ provider: "ollama" });
+    // The workflow examples pass one provider's key: any other is named as a line to add.
+    expect(model("google").notes.join("\n")).toContain(
+      "do not pass GOOGLE_GENERATIVE_AI_API_KEY to the Just Shipped step",
+    );
+    expect(model("anthropic").notes.join("\n")).not.toContain("that step's `env`");
     expect(model("codex").model).toEqual({ provider: "codex" });
     expect(model("codex").modelComment).toEqual([]);
   });
 
   it("leaves the commented block out when a model block is already there", () => {
     expect(plan({ hadModel: true }).modelComment).toEqual([]);
+    // Rules never takes the block away, so the note says it stays.
+    expect(plan({ hadModel: true }).model).toBeUndefined();
+    expect(plan({ hadModel: true }).notes.join("\n")).toContain(
+      "The model block of the config that was here is kept as it was",
+    );
+    expect(plan().notes.join("\n")).not.toContain("kept as it was, so it still says");
     const found = { ...NOTHING_FOUND, codex: "ready" as const };
     expect(plan({ found }).modelComment.join("\n")).toContain("provider: codex");
     expect(cliHints(found)).toHaveLength(1);

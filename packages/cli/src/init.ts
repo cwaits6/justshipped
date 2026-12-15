@@ -146,7 +146,7 @@ interface Planned {
 }
 
 /** Thrown where a question is left with Ctrl+C or a closed input. Every question comes before any write. */
-class Cancelled extends Error {}
+export class Cancelled extends Error {}
 
 export async function initCommand(args: readonly string[], env: InitEnv): Promise<CommandResult> {
   try {
@@ -743,14 +743,26 @@ const NOBODY_TO_ASK = [
   'Run "justshipped init --help" for their values.',
 ].join("\n");
 
-async function askText(question: string): Promise<string> {
-  const readline = createInterface({ input: process.stdin, output: process.stdout });
+/** Exported for its tests, which give it streams of their own. */
+export async function askText(
+  question: string,
+  input: NodeJS.ReadableStream = process.stdin,
+  output: NodeJS.WritableStream = process.stdout,
+): Promise<string> {
+  const readline = createInterface({ input, output });
+  // An input that ends leaves the question pending for good, so the close itself has to end it.
+  let onClose = () => {};
+  const closed = new Promise<never>((_, reject) => {
+    onClose = () => reject(new Cancelled());
+    readline.once("close", onClose);
+  });
   try {
-    return await readline.question(question);
+    return await Promise.race([readline.question(question), closed]);
   } catch {
     // The only way a question fails: it was left unanswered. That is never an answer of Enter.
     throw new Cancelled();
   } finally {
+    readline.off("close", onClose);
     readline.close();
   }
 }

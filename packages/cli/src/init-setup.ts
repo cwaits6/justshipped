@@ -67,8 +67,8 @@ the defaults. Without a terminal (or in CI) init writes only with --yes or all f
   --scheduler <name>   The scheduler that holds your drafts: ${SCHEDULERS.join(", ")};
                        or none (the default)
   --model <name>       What writes the text: ${MODEL_PROVIDERS.join(", ")};
-                       or rules (the default: no model block, so a provider key in the
-                       environment still turns AI on)
+                       or rules (the default: no model block is added, so a provider key
+                       in the environment still turns AI on)
   --bundles <choice>   commit (the default: the bundle folder is yours to commit) or
                        ignore (add it to .gitignore)
   --forge <name>       The forge behind the origin remote, when its host is not
@@ -519,9 +519,14 @@ export function planSetup(input: SetupInput): SetupPlan {
         );
       }
     }
+    const readFrom = ownKeyEnv ?? keyEnv;
     notes.push(
       keyEnv !== undefined
-        ? `Model: ${provider}, reading its key from ${ownKeyEnv ?? keyEnv} (the name only is written). With the provider named, a run stops when that variable is not set; pass --no-ai for a run without AI.`
+        ? `Model: ${provider}, reading its key from ${readFrom} (the name only is written). With the provider named, a run stops when that variable is not set; pass --no-ai for a run without AI.${
+            readFrom === KEY_ENV.anthropic
+              ? ""
+              : `\nThe GitHub workflow examples do not pass ${readFrom} to the Just Shipped step, so for runs there add it to that step's \`env\`.`
+          }`
         : provider === "ollama"
           ? "Model: ollama, which needs no key and runs on this computer."
           : `Model: ${provider}, which writes with your subscription through the CLI installed here. It is for runs on your computer, not CI. \`justshipped doctor\` checks that it is signed in.`,
@@ -559,6 +564,11 @@ export function planSetup(input: SetupInput): SetupPlan {
           : "No model block written, so text is written by rules until a provider key is set.",
         ...hints.map((hint) => `${hint}.`),
       ].join("\n"),
+    );
+  } else {
+    // Rules is also what --yes and a bare Enter give, so it never takes a block away.
+    notes.push(
+      "The model block of the config that was here is kept as it was, so it still says what writes the text. For rules only, remove the block, or pass --no-ai to a run.",
     );
   }
 

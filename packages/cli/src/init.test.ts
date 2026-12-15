@@ -3,12 +3,13 @@ import { existsSync } from "node:fs";
 import { mkdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import process from "node:process";
+import { PassThrough } from "node:stream";
 import { DEFAULT_AUDIENCE, ExitCode, loadConfig } from "@justshipped/core";
 import type { FixtureRepo } from "@justshipped/core/testing";
 import { afterAll, describe, expect, it, vi } from "vitest";
 import { parse } from "yaml";
 import { envOf, pebbleRepo, SENTINEL } from "./health-fixtures";
-import { type InitEnv, initCommand } from "./init";
+import { askText, Cancelled, type InitEnv, initCommand } from "./init";
 import { featureCardSource, workflowSources } from "./init-assets.generated";
 import { run } from "./run";
 
@@ -1247,5 +1248,20 @@ describe("init set-up", () => {
       expect(existsSync(join(dir, FILES[0] as string))).toBe(false);
       expect(existsSync(join(dir, ".gitignore"))).toBe(false);
     });
+  });
+});
+
+describe("askText", () => {
+  it("is cancelled by an input that ends, and takes Enter as an empty answer", async () => {
+    const ended = new PassThrough();
+    const left = askText("Model [rules]: ", ended, new PassThrough());
+    ended.end();
+    await expect(left).rejects.toBeInstanceOf(Cancelled);
+
+    const entered = new PassThrough();
+    const answered = askText("Model [rules]: ", entered, new PassThrough());
+    entered.write("\n");
+    await expect(answered).resolves.toBe("");
+    entered.end();
   });
 });
