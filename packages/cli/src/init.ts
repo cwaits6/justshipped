@@ -93,6 +93,8 @@ Options:
 interface Planned {
   path: string;
   text: string;
+  /** The text the file held when `text` was made from it: it is written only while that holds. */
+  was?: string;
 }
 
 export async function initCommand(args: readonly string[], env: InitEnv): Promise<CommandResult> {
@@ -386,13 +388,20 @@ async function writeOnly(
     }
   }
   const written: string[] = [];
-  for (const { path, text } of files) {
+  for (const { path, text, was } of files) {
     const done = written.length === 0 ? "nothing written" : `only ${written.join(", ")} written`;
     // Checked again just before the write: a link made while init asked is refused too.
     const linked = await symlinkOn(env.cwd, path);
     if (linked !== undefined) return refuseLink(linked, written);
     const target = join(env.cwd, path);
     try {
+      // So is a save made while init asked: the write would replace it.
+      if (was !== undefined && (await readFile(target, "utf8")) !== was) {
+        return fail(
+          ExitCode.Unexpected,
+          `${done}, because this file changed while init was waiting:\n  ${path}\nRun the command again.`,
+        );
+      }
       await mkdir(dirname(target), { recursive: true });
       // Without --force the write itself refuses a file that appeared after the check above.
       await writeFile(target, text, { flag: force ? "w" : "wx" });

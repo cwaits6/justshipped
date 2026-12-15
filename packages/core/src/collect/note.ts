@@ -18,6 +18,8 @@ const FORGE_CHANGE = /^(?:pr:github|pr:gitea|mr:gitlab):/;
 const MAX_BODY = 262_144;
 /** The most of one section that is cleaned: every allowed `max_length` fits with its markup. */
 const MAX_SECTION = 8192;
+/** The most of a note `release.json` holds, in UTF-16 units as its schema counts them. */
+const MAX_NOTE_UNITS = 4000;
 const FENCE = /^ {0,3}(`{3,}|~{3,})(.*)$/;
 const ATX = /^ {0,3}(#{1,6})(?:[ \t]+(.*))?$/;
 const THEMATIC_BREAK = /^ {0,3}(?:(?:\*[ \t]*){3,}|(?:-[ \t]*){3,}|(?:_[ \t]*){3,})$/;
@@ -152,7 +154,7 @@ function sectionsOf(lines: readonly Line[], names: ReadonlySet<string>): string[
       if (!following.fenced) {
         const other = headingOf(following.text);
         if (heading.level === 0) {
-          if (other !== undefined && other.rest === "") break;
+          if (other !== undefined) break;
           if (THEMATIC_BREAK.test(following.text)) break;
         } else if (other !== undefined && other.level > 0 && other.level <= heading.level) {
           break;
@@ -247,7 +249,12 @@ export function authorNote(body: string | undefined, settings: AuthorNoteSetting
     const key = skipKey(plain);
     const word = settings.skip_words.find((candidate) => skipKey(candidate) === key);
     if (word !== undefined) return { skip: word };
-    const kept = cutAtWord(plain, settings.max_length);
+    let kept = cutAtWord(plain, settings.max_length);
+    // `max_length` counts characters; one outside the basic plane is two units of the bound.
+    for (let limit = settings.max_length; kept.length > MAX_NOTE_UNITS; ) {
+      limit -= kept.length - MAX_NOTE_UNITS;
+      kept = cutAtWord(plain, limit);
+    }
     return { text: kept, cut: kept !== plain || section.length > MAX_SECTION };
   }
   return undefined;

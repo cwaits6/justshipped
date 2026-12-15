@@ -229,10 +229,9 @@ function humanDecision(
     };
   }
   // Not judged by its subject: a person who reclassifies a change has read it.
+  const skipped = authorSkipDecision(change, ctx.rules);
   const base =
-    authorSkipDecision(change, ctx.rules) ??
-    audienceDecision(change, security, ctx.rules, matchers) ??
-    rulesOnlyDecision();
+    skipped ?? audienceDecision(change, security, ctx.rules, matchers) ?? rulesOnlyDecision();
   const { audience, importance, folded } = override.classification ?? {};
   return {
     audience: audience ?? base.audience,
@@ -240,6 +239,8 @@ function humanDecision(
     decidedBy: "human",
     reason: "A person reclassified this change.",
     ...(folded === undefined ? {} : { folded }),
+    // Only a new audience lifts the author's skip: an importance alone leaves it where it was.
+    ...(audience === undefined && skipped?.excluded === true ? { excluded: true } : {}),
   };
 }
 

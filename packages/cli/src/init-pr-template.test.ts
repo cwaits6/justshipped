@@ -194,6 +194,24 @@ describe("init --pr-template", () => {
     expect(existsSync(join(dir, ".github/pull_request_template.md"))).toBe(false);
   });
 
+  it("leaves a template that was saved while it asked", async () => {
+    const dir = await repo(GITHUB);
+    const file = join(dir, ".github/pull_request_template.md");
+    await mkdir(join(dir, ".github"), { recursive: true });
+    await writeFile(file, "## Summary\n");
+    const result = await initCommand(["--pr-template", "--force"], {
+      ...envOf(dir),
+      interactive: true,
+      confirm: async () => {
+        await writeFile(file, "## Summary\n\n## Testing\n");
+        return true;
+      },
+    });
+    expect(result.code).toBe(ExitCode.Unexpected);
+    expect(result.stderr).toContain("changed while init was waiting");
+    expect(await readFile(file, "utf8")).toBe("## Summary\n\n## Testing\n");
+  });
+
   it("writes nothing when the feature is turned off", async () => {
     const dir = await repo(GITHUB);
     await writeFile(

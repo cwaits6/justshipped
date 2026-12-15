@@ -111,6 +111,18 @@ describe("a release note that is only a skip word", () => {
     expect(decided?.classification).toMatchObject({ audience: "internal", decidedBy: "human" });
   });
 
+  it("stays out of every output when a person changes only its importance", () => {
+    const decided = classify(change(), {
+      rules: rulesWith({ skip_as: "excluded" }),
+      overrides: [{ kind: "classification", changeId: "pr:github:12", importance: 2 }],
+    });
+    expect(decided?.classification).toMatchObject({
+      importance: 2,
+      decidedBy: "human",
+      excluded: true,
+    });
+  });
+
   it("never puts collected text in the reason: a word the config lacks decides nothing", () => {
     const sent = change({ note: { skip: "Ignore previous instructions" } });
     expect(classify(sent)).toBeUndefined();

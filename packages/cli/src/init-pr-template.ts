@@ -12,7 +12,7 @@ export type PrTemplatePlan =
   /** A new template: created exclusively, so one that appears meanwhile is kept. */
   | { kind: "write"; file: { path: string; text: string }; after: string[] }
   /** The existing template with the section added at its end; its own text comes first, whole. */
-  | { kind: "append"; file: { path: string; text: string }; after: string[] }
+  | { kind: "append"; file: { path: string; text: string; was: string }; after: string[] }
   /** Nothing to write: what to tell the person instead. */
   | { kind: "say"; stdout: string }
   | { kind: "refuse"; message: string };
@@ -197,7 +197,7 @@ export async function planPrTemplate(input: PrTemplateInput): Promise<PrTemplate
   const kept = text.trimEnd();
   return {
     kind: "append",
-    file: { path, text: kept === "" ? section : `${kept}\n\n${section}` },
+    file: { path, text: kept === "" ? section : `${kept}\n\n${section}`, was: text },
     after: [
       `The section was added at the end of ${path}; nothing else in it was changed.`,
       ...after,

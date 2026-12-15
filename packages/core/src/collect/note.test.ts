@@ -43,6 +43,7 @@ describe("authorNote: where the section is", () => {
     expect(text(`**Release note**\n${NOTE}\n\n**Testing**\nRan it.`)).toBe(NOTE);
     expect(text(`**Release note**\n${NOTE}\n\n## Testing\nRan it.`)).toBe(NOTE);
     expect(text(`**Release note**\n${NOTE}\n\n---\nRan it.`)).toBe(NOTE);
+    expect(text(`**Release note:** ${NOTE}\n**Testing:** Ran it.`)).toBe(NOTE);
   });
 
   it("takes the first section that has text", () => {
@@ -184,6 +185,17 @@ describe("authorNote: what the note is", () => {
       settings({ max_length: max }),
     );
     expect([...(read as { text: string }).text].length).toBeLessThanOrEqual(max);
+  });
+
+  it("keeps a note of characters outside the basic plane within what release.json holds", () => {
+    const read = authorNote(
+      `## Release note\n\n${"word ".repeat(700)}${"🎉".repeat(600)}`,
+      settings({ max_length: 4000 }),
+    );
+    const kept = (read as { text: string }).text;
+    expect(kept.length).toBeLessThanOrEqual(4000);
+    expect(kept).not.toMatch(/\p{Cs}/u);
+    expect(read).toMatchObject({ cut: true });
   });
 
   it("drops a note that holds text shaped like a credential", () => {
