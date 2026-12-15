@@ -686,3 +686,37 @@ At every level but `off`, a sentence a person edited and a sentence in the accep
 - The file is data. It is parsed strictly (an unknown key makes it invalid), its text is never run, used as a path or pattern, or sent to a model.
 - Limits: 256 KB, 500 entries, 600 characters a sentence, 200 a note, one line each, and nothing shaped like a credential.
 - A file that is not there accepts nothing. A file that cannot be read, is too large or is not valid accepts nothing either: `generate`, `check` and the studio warn, naming the file and the problem, and `claims add` refuses to write over it.
+
+## `cli`
+
+What the command line says while it works, and what it records for someone debugging a run. See [How do I see what the tool is doing?](faq.md).
+
+<!-- generated:cli:start -->
+| Key | Type | Default | Allowed |
+| --- | --- | --- | --- |
+| `cli` | object | | |
+| `cli.progress` | boolean | `true` | |
+| `cli.spinner` | boolean | `true` | |
+| `cli.verbose` | boolean | `false` | |
+| `cli.log` | object | | |
+| `cli.log.file` | string | | not empty |
+| `cli.log.prompts` | boolean | `false` | |
+<!-- generated:cli:end -->
+
+```yaml
+cli:
+  progress: true      # a line on standard error as each stage starts
+  spinner: true       # beside that line, on a terminal only
+  verbose: false      # what each model call and request did
+  log:
+    file: justshipped.log        # optional; relative, inside the repository
+    prompts: false               # true records full prompts, not only their size
+```
+
+- `progress: false` stops the stage lines `generate`, `preview`, `ship` and `roundup` write to standard error ("Sorting 12 changes..."). `--no-progress` and `--quiet` do the same for one run, and a `--json` run prints none either way. Standard output is the same with any value.
+- `spinner: false` leaves the stage lines as plain lines on a terminal too. A spinner is never drawn when standard error is not a terminal, in CI, or with `TERM=dumb`.
+- `verbose: true` adds the lines `--verbose` adds, on standard error. `--quiet` turns them off for one run.
+- `log.file` names a log file every run appends to, as JSON Lines. It must be a relative path inside the repository with no `..`; its folder must exist, and it is best added to `.gitignore`. `--log <file>` and `JUSTSHIPPED_LOG=<file>` name a file for one run, anywhere on the computer, and win over this setting: the flag first, then the variable, then the config. A log file is refused when it, or a folder on the way to it from the working directory, is a symbolic link, when it lies in the bundle folder (`outputs.bundle_dir`), by its path or through a linked folder, and when it is not a regular file. It is created readable by its owner only.
+- `log.prompts: true` records the full text of each prompt in the log file, as `--log-prompts` does for one run. Off, the log has each prompt's size and stage. Prompts hold your commit messages, pull request text and tickets.
+
+Every line shown or logged is redacted first, prompts included. Redaction removes the values of the secret variables the config names, the provider keys and strings shaped like a credential. Other sensitive text in a commit message, pull request or ticket is not removed, so treat a log made with `log.prompts` as sensitive. See [Logs and verbose output](security.md#logs-and-verbose-output).

@@ -43,6 +43,7 @@ export {
   timerSleep,
 } from "./http/retry";
 export * from "./learned";
+export * from "./observe";
 export * from "./outputs";
 export * from "./plugins";
 export {

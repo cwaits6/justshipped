@@ -8,6 +8,7 @@ import {
   EstimateOnlyError,
   ModelError,
   ModelOutputError,
+  ModelSkippedError,
 } from "../ai/errors";
 import { itemStart } from "../collect/start";
 import { CHAT_PATHS, CHAT_PLATFORMS, finishChat, renderChatFallback } from "../outputs/chat";
@@ -245,7 +246,9 @@ export async function writeRelease(input: WriteInput): Promise<WriteResult> {
   const fail = (error: Error) => {
     // Counted for an estimate, not failed: the next piece is still asked for, so it is counted too.
     if (error instanceof EstimateOnlyError) return;
-    if (rulesOnly) return;
+    // A call that was only shown, not made, is no failure: the next piece is still asked for,
+    // so every prompt of the stage is built.
+    if (rulesOnly || error instanceof ModelSkippedError) return;
     rulesOnly = true;
     modelFailed = !(error instanceof BudgetExhaustedError);
     warnings.push(`${error.message} The text not yet written was made by rules only.`);

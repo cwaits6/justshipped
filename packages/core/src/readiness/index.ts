@@ -10,6 +10,7 @@ export {
   openPieceFindings,
   type ReadinessInput,
   readinessFindings,
+  secretEnvNames,
   type TargetReadiness,
   targetReadiness,
 } from "./readiness";

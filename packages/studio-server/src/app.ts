@@ -327,6 +327,13 @@ export function createStudioApp(options: StudioOptions): Hono {
     return c.body(null, 204);
   });
 
+  // How the last full rewrite is going. Not queued behind the rewrite: it answers while one runs.
+  app.get("/api/bundles/:version/rewrite-status", async (c) => {
+    const { bundle } = await bundleOf(c);
+    const status = studio.rewrites.get(bundle.version) ?? { running: false };
+    return c.json(status, 200, { "cache-control": "no-store" });
+  });
+
   app.post("/api/bundles/:version/render", async (c) => {
     // No body draws every image; `{ images: [...] }` draws only those.
     const text = await c.req.text();

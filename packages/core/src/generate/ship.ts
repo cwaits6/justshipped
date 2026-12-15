@@ -15,6 +15,7 @@ import {
   pushBundle,
 } from "../flow";
 import { retryingFetch } from "../http/retry";
+import { observedLogger } from "../observe/observer";
 import { RELEASE_BODY_START } from "../outputs/release-body";
 import { advanceMarker, markerRef } from "../range";
 import { restoreBundleBranch, restoreForRehearsal } from "./branch-read";
@@ -199,7 +200,7 @@ export async function ship(options: ShipOptions): Promise<ShipResult> {
     fetch: retryingFetch(options.fetch, { signal }),
     env: options.env,
     signal,
-    logger: { debug() {}, info() {}, warn: options.warn, error: options.warn },
+    logger: observedLogger(options.warn, options.observe),
   };
   if (restored !== undefined) {
     // The bundle branch holds text and pictures behind the words only: the images are drawn

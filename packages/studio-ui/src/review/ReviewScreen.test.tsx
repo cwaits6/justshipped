@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // @vitest-environment jsdom
-import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import * as api from "../api.js";
@@ -35,6 +35,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   vi.resetAllMocks();
+  vi.useRealTimers();
 });
 
 const group = (name: RegExp) => within(screen.getByRole("region", { name }));
@@ -188,6 +189,76 @@ test("rewrite with these choices asks first, then regenerates everything", async
   await user.click(rewrite);
   expect(api.regenerate).toHaveBeenCalledWith("1.4.0", { target: "all" });
   expect(onPendingRewrite).toHaveBeenCalledWith(false);
+});
+
+async function startRewrite() {
+  // Only the polling timer is faked: the clicks run in real time.
+  vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+  const user = userEvent.setup();
+  const answer: { finish: () => void; fail: (error: Error) => void } = {
+    finish: () => {},
+    fail: () => {},
+  };
+  vi.mocked(api.regenerate).mockReturnValue(
+    new Promise<void>((resolve, reject) => {
+      answer.finish = resolve;
+      answer.fail = reject;
+    }),
+  );
+  await user.click(screen.getByRole("button", { name: "Rewrite with these choices" }));
+  await user.click(screen.getByRole("button", { name: "Rewrite" }));
+  return answer;
+}
+
+test("the bar names the stage while the rewrite runs, and says it is done after", async () => {
+  vi.mocked(api.rewriteStatus).mockResolvedValue({ running: true, stage: "Writing 9 items..." });
+  renderReview();
+  const { finish } = await startRewrite();
+  expect(screen.getByRole("status").textContent).toBe("Rewriting...");
+  expect(api.rewriteStatus).not.toHaveBeenCalled();
+
+  await act(() => vi.advanceTimersByTimeAsync(1000));
+  expect(api.rewriteStatus).toHaveBeenCalledWith("1.4.0");
+  expect(screen.getByRole("status").textContent).toBe("Rewriting: Writing 9 items...");
+
+  // A status that cannot be read changes nothing.
+  vi.mocked(api.rewriteStatus).mockRejectedValue(new Error("offline"));
+  await act(() => vi.advanceTimersByTimeAsync(1000));
+  expect(screen.getByRole("status").textContent).toBe("Rewriting: Writing 9 items...");
+
+  await act(async () => finish());
+  expect(screen.queryByRole("status")).toBeNull();
+  expect(screen.getByText("Done. The kit was rewritten with your choices.")).toBeTruthy();
+  expect(announce).toHaveBeenCalledWith("Rewrote the kit with your choices.");
+
+  // The polling ended with the rewrite, and the words stay.
+  const asked = vi.mocked(api.rewriteStatus).mock.calls.length;
+  await act(() => vi.advanceTimersByTimeAsync(5000));
+  expect(api.rewriteStatus).toHaveBeenCalledTimes(asked);
+  expect(screen.getByText("Done. The kit was rewritten with your choices.")).toBeTruthy();
+});
+
+test("a rewrite that fails says so and leaves the bar as it was", async () => {
+  vi.mocked(api.rewriteStatus).mockResolvedValue({ running: true, stage: "Collecting changes..." });
+  renderReview(true);
+  const { fail } = await startRewrite();
+  await act(() => vi.advanceTimersByTimeAsync(1000));
+  expect(screen.getByRole("status").textContent).toBe("Rewriting: Collecting changes...");
+
+  await act(async () => fail(new Error("No AI model is set up.")));
+  expect(announce).toHaveBeenCalledWith("Could not rewrite: No AI model is set up.");
+  expect(screen.queryByRole("status")).toBeNull();
+  expect(screen.queryByText(/^Done\./)).toBeNull();
+  expect(screen.getByText(/Your choices are saved/)).toBeTruthy();
+});
+
+test("leaving the screen stops asking how the rewrite is going", async () => {
+  vi.mocked(api.rewriteStatus).mockResolvedValue({ running: true });
+  renderReview();
+  await startRewrite();
+  cleanup();
+  await vi.advanceTimersByTimeAsync(5000);
+  expect(api.rewriteStatus).not.toHaveBeenCalled();
 });
 
 test("the confirmation says new pictures may cost money when an image model is set up", async () => {

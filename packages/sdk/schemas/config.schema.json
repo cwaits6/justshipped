@@ -1443,6 +1443,39 @@
           "minLength": 1
         }
       }
+    },
+    "cli": {
+      "default": {},
+      "type": "object",
+      "properties": {
+        "progress": {
+          "default": true,
+          "type": "boolean"
+        },
+        "spinner": {
+          "default": true,
+          "type": "boolean"
+        },
+        "verbose": {
+          "default": false,
+          "type": "boolean"
+        },
+        "log": {
+          "default": {},
+          "type": "object",
+          "properties": {
+            "file": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 1024
+            },
+            "prompts": {
+              "default": false,
+              "type": "boolean"
+            }
+          }
+        }
+      }
     }
   }
 }

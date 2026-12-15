@@ -6,6 +6,7 @@ import { brandCommand } from "./brand";
 import { channelsCommand } from "./channels";
 import { checkCommand } from "./check";
 import { claimsCommand } from "./claims";
+import { GLOBAL_OPTIONS_HELP, type GlobalFlags, takeGlobalFlags } from "./diagnostics";
 import { doctorCommand } from "./doctor";
 import { engagementCommand } from "./engagement";
 import { previewCommand, shipCommand } from "./flow";
@@ -98,12 +99,23 @@ function help(env: ColorEnv): string {
     "Options:",
     "  -h, --help     Show this help",
     "  -v, --version  Show the version",
+    ...GLOBAL_OPTIONS_HELP,
     "",
   ].join("\n");
 }
 
 export async function run(argv: readonly string[], env: RunEnv = {}): Promise<RunResult> {
-  const [first, ...rest] = argv;
+  let taken: { args: string[]; flags: GlobalFlags };
+  try {
+    taken = takeGlobalFlags(argv);
+  } catch (error) {
+    return {
+      code: ExitCode.Unexpected,
+      stdout: "",
+      stderr: `justshipped: ${error instanceof Error ? error.message : String(error)}\n`,
+    };
+  }
+  const [first, ...rest] = taken.args;
   if (first === undefined || first === "-h" || first === "--help" || first === "help") {
     return { code: ExitCode.Ok, stdout: help(env), stderr: "" };
   }
@@ -119,6 +131,7 @@ export async function run(argv: readonly string[], env: RunEnv = {}): Promise<Ru
       now: env.now ?? (() => new Date()),
       fetch: env.fetch ?? globalThis.fetch,
       getEnv: env.getEnv ?? ((name) => process.env[name]),
+      diagnostics: taken.flags,
     });
   }
   const known = COMMANDS.some(([name]) => name.split(" ")[0] === first);

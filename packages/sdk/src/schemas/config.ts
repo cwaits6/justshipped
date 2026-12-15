@@ -819,6 +819,63 @@ export const ClaimsConfig = z.object({
   accepted_file: z.string().min(1).default("justshipped.claims.json"),
 });
 
+/** A log file the config may name: relative, inside the repository, never through `..`. */
+const LogFilePath = z
+  .string()
+  .min(1)
+  .max(1024)
+  .refine(
+    (path) =>
+      !path.includes("\0") &&
+      !/^(?:[\\/]|[A-Za-z]:)/.test(path) &&
+      !path.split(/[\\/]/).includes(".."),
+    { message: 'must be a relative path inside the repository, with no ".." segment' },
+  );
+
+/**
+ * What the command line says while it works, and what it records for someone debugging a run.
+ * None of it changes standard output. Every line shown or logged is redacted first: the values
+ * of the configured secret variables and strings shaped like a credential are removed. Other
+ * sensitive text in a prompt is not, so a log made with `log.prompts` is sensitive.
+ */
+export const CliConfig = z.object({
+  /**
+   * One line on standard error as each stage of `generate`, `preview`, `ship` and `roundup`
+   * starts ("Sorting 12 changes..."). `--no-progress` or `--quiet` turns it off for one run;
+   * `--json` runs print none.
+   */
+  progress: z.boolean().default(true),
+  /**
+   * A spinner beside the stage line. Only ever drawn when standard error is a terminal, and
+   * never in CI or with `TERM=dumb`.
+   */
+  spinner: z.boolean().default(true),
+  /**
+   * Verbose lines on standard error, as `--verbose` gives for one run: each model call (stage,
+   * model, prompt size, time, tokens), each request (method, host and path, status) and the
+   * quiet lines plugins log, all redacted.
+   */
+  verbose: z.boolean().default(false),
+  log: z.prefault(
+    z.object({
+      /**
+       * A log file every run appends to, as JSON Lines, redacted. Relative to the repository and
+       * inside it; add it to `.gitignore`. `--log <file>` and `JUSTSHIPPED_LOG=<file>` name one
+       * for a run and may point anywhere. Never inside the bundle folder, never through a
+       * symbolic link, created for its owner only.
+       */
+      file: LogFilePath.optional(),
+      /**
+       * Record the full text of each prompt in the log file, redacted. Off, the log has each
+       * prompt's size and stage only. Prompts hold your commit messages, pull request text and
+       * tickets. `--log-prompts` turns it on for one run.
+       */
+      prompts: z.boolean().default(false),
+    }),
+    {},
+  ),
+});
+
 export const Config = z
   .object({
     app: z.prefault(AppConfig, {}),
@@ -833,6 +890,7 @@ export const Config = z
     review: z.prefault(ReviewConfig, {}),
     publish: z.prefault(PublishConfig, {}),
     claims: z.prefault(ClaimsConfig, {}),
+    cli: z.prefault(CliConfig, {}),
   })
   .refine(
     ({ outputs: { docs }, targets }) =>

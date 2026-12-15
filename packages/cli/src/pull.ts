@@ -109,7 +109,7 @@ export async function pullCommand(
     const failure = fail(
       exitCodeOf(error),
       messageOf(error),
-      gitSaid(error, values.verbose === true),
+      gitSaid(error, values.verbose === true || env.diagnostics?.verbose === true),
     );
     return { ...failure, stderr: stderr + failure.stderr };
   }

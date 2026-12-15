@@ -1457,6 +1457,53 @@ describe("preview with the left-out and unsure lists", () => {
   });
 });
 
+describe("preview and ship while they work", () => {
+  it("write one line per stage to standard error as it starts, and none with --json", async () => {
+    const w = await world();
+    const event = ["--event", w.previewEvent, "--event-name", "pull_request", "--no-ai"];
+    let live = "";
+    const progress = {
+      isTTY: false,
+      write: (text: string) => {
+        live += text;
+      },
+    };
+    const shown = await run(["preview", ...event], { ...w.env, progress });
+    expect(shown).toMatchObject({ code: 0, stderr: "" });
+    expect(live).toBe(
+      [
+        "Collecting changes...",
+        "Sorting 3 changes...",
+        "Grouping 2 changes...",
+        "Writing 2 items...",
+        "Drawing images...",
+        "Writing the bundle...",
+        "",
+      ].join("\n"),
+    );
+
+    live = "";
+    const quiet = await run(["preview", ...event, "--json"], { ...w.env, progress });
+    expect(quiet.code).toBe(0);
+    expect(live).toBe("");
+
+    // No bundle branch to take the bundle from: ship generates it, and says so as it goes.
+    const fresh = await world();
+    await fresh.git(["switch", "--quiet", "main"]);
+    await fresh.git(["merge", "--quiet", "--ff-only", TOOL_BRANCH]);
+    await fresh.git(["tag", "v1.2.0"]);
+    live = "";
+    const shipped = await run(
+      ["ship", "--event", fresh.shipEvent, "--event-name", "release", "--no-ai"],
+      { ...fresh.env, progress },
+    );
+    expect(shipped.code).toBe(0);
+    expect(live.split("\n")[0]).toBe("Collecting changes...");
+    expect(live).toMatch(/^Sorting \d+ changes\.\.\.$/m);
+    expect(live).toContain("Writing the bundle...\n");
+  });
+});
+
 describe("rehearsing preview and ship", () => {
   const previewArgs = (w: World) => [
     "preview",

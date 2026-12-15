@@ -3,7 +3,7 @@
 // and a way to move it. Moves are overrides, kept when the notes are made again.
 import type { Change, ReleaseBundle } from "@justshipped/sdk";
 import { useEffect, useId, useRef, useState } from "react";
-import { type OverridePatch, patchOverrides, regenerate } from "../api.js";
+import { type OverridePatch, patchOverrides, regenerate, rewriteStatus } from "../api.js";
 import { BackIcon, ChevronIcon, LockIcon } from "../icons.js";
 import type { AppInfo } from "../kit/Previews.js";
 import { kitHref } from "../routes.js";
@@ -118,19 +118,41 @@ export function ReviewScreen({
     wasConfirming.current = confirming;
   }, [confirming]);
 
+  // The stage of the rewrite under way: "" until the first one is known, undefined when none runs.
+  const [stage, setStage] = useState<string>();
+  const [rewritten, setRewritten] = useState(false);
+  const poll = useRef<ReturnType<typeof setInterval>>(undefined);
+  useEffect(() => () => clearInterval(poll.current), []);
+
   async function rewrite() {
     if (saving.current) return;
     saving.current = true;
     setConfirming(false);
     setBusy(true);
+    setRewritten(false);
+    setStage("");
+    const timer = setInterval(async () => {
+      try {
+        const status = await rewriteStatus(version);
+        // An answer that arrives after the rewrite ended is dropped.
+        if (poll.current === timer && status.running && status.stage) setStage(status.stage);
+      } catch {
+        // The rewrite's own answer says how it went.
+      }
+    }, 1000);
+    poll.current = timer;
     try {
       await regenerate(version, { target: "all" });
       onPendingRewrite(false);
+      setRewritten(true);
       await onChanged();
       announce("Rewrote the kit with your choices.");
     } catch (error) {
       announce(`Could not rewrite: ${errorMessage(error)}`);
     } finally {
+      clearInterval(timer);
+      poll.current = undefined;
+      setStage(undefined);
       saving.current = false;
       setBusy(false);
     }
@@ -241,11 +263,17 @@ export function ReviewScreen({
           </fieldset>
         ) : (
           <>
-            <p>
-              {pendingRewrite
-                ? "Your choices are saved. The kit still has the old text until you rewrite it."
-                : "Rewrite the kit when you have moved what you want."}
-            </p>
+            {stage !== undefined ? (
+              <p role="status">{stage === "" ? "Rewriting..." : `Rewriting: ${stage}`}</p>
+            ) : (
+              <p>
+                {pendingRewrite
+                  ? "Your choices are saved. The kit still has the old text until you rewrite it."
+                  : rewritten
+                    ? "Done. The kit was rewritten with your choices."
+                    : "Rewrite the kit when you have moved what you want."}
+              </p>
+            )}
             <button
               ref={rewriteButton}
               type="button"

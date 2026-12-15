@@ -384,7 +384,7 @@ export async function studioCommand(
       const failure = fail(exitCodeOf(error), messageOf(error));
       return {
         ...failure,
-        stderr: `${warnings}${failure.stderr}${gitSaid(error, values.verbose === true)}`,
+        stderr: `${warnings}${failure.stderr}${gitSaid(error, values.verbose === true || env.diagnostics?.verbose === true)}`,
       };
     }
     if (!pulled.found) {
