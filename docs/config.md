@@ -625,7 +625,7 @@ Comments and approvals for each piece, made in the studio or with `justshipped r
 - `mcp` says what a coding agent may do with approvals through [`justshipped mcp`](mcp.md). `full` (the default): it can read each piece's review, approve pieces and request changes, as the CLI does. `read_only`: through that server it can only read them. It limits the MCP tools only: an agent with a shell can still run `justshipped review approve`. Neither value adds a way to publish.
 - `status` makes `preview` post the [readiness check](release-flow.md#is-it-ready)'s result as a commit status on the release pull request's head commit, so a branch rule can require it before the merge ([Block the merge until it is ready](action.md#block-the-merge-until-it-is-ready)). Off by default.
   - `status.enabled: true` posts it. The preview job needs `statuses: write`; a status that cannot be posted is a warning, and the preview still exits 0. `preview --local` posts nothing and says what it would set.
-  - `status.fail_on` is `errors` (the default: `failure` when any finding is an error, as `check --strict` fails) or `warnings` (`failure` on any finding).
+  - `status.fail_on` is `errors` (the default: `failure` when any finding is an error) or `warnings` (`failure` on any finding). The status reads a file a person edited that is behind the release (`edited-file-missing-items`) as a warning, where `check --strict` makes it an error: use `warnings` to block the merge on it too.
   - `status.context` (default `justshipped/ready`) is the status's name, the one the branch rule requires: letters, digits, spaces and `. _ / -`.
 
   ```yaml

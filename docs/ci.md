@@ -81,7 +81,7 @@ justshipped ship --plan --no-ai --event release.json --event-name release
 justshipped generate && justshipped check --strict && justshipped publish
 ```
 
-`publish --check errors` does the same in one step: it runs the check (as `--strict` does) on the bundle it is given and sends nothing when the check finds an error. `--check warnings` stops on any finding, and `--check off` turns the check off for one run. [`publish.check`](config.md#publish) sets it for every run.
+`publish --check errors` does the same in one step: it runs the check (as `--strict` does) on the bundle it is given and sends nothing when the check finds an error. `--check warnings` stops on any finding, and `--check off` turns the check off for one run. With `--to`, the check reads only the destinations it names. A roundup folder is not a release bundle, so the check does not read it: the run warns and sends it. [`publish.check`](config.md#publish) sets it for every run.
 
 `ship` fetches its bundle from the bundle branch itself. To gate it, give it the same flag or setting: `ship --check errors` runs the check on the bundle it fetched (after its images are drawn again), and a ship it stops sends nothing, pushes nothing, keeps nothing and deletes nothing. The output names each finding that stopped it, `--json` prints `{ "ran": true, "blocked": true, "check": "errors", "findings": [...] }`, and the exit code is 7, as `check --strict` uses. A ship that holds pieces back under `--strict` also exits 7; the output tells the two apart. `ship --plan --check errors` stops the same way, so a rehearsal tells the truth.
 

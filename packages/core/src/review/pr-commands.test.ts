@@ -35,6 +35,15 @@ describe("parseApproveCommands", () => {
     expect(parseApproveCommands(body)).toMatchObject({ found: false, pieces: [], malformed: 0 });
   });
 
+  it("closes a fence only on a matching fence: same character, as long, nothing after", () => {
+    for (const inner of ["```", "~~~~", "````text"]) {
+      const body = ["````", inner, "/justshipped approve changelog", "````"].join("\n");
+      expect(parseApproveCommands(body)).toMatchObject({ found: false, pieces: [] });
+    }
+    const after = ["~~~", "/justshipped approve post", "~~~~~", "/justshipped approve changelog"];
+    expect(parseApproveCommands(after.join("\n")).pieces).toEqual(["changelog"]);
+  });
+
   it("refuses a line that is anything but the fixed grammar, and reads nothing from it", () => {
     const attempts = [
       "/justshipped approve changelog; rm -rf /",

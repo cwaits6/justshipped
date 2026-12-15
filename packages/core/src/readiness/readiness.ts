@@ -580,6 +580,11 @@ export interface CheckReadinessOptions {
   strict?: boolean | undefined;
   /** Paths of the CI workflows that run `ship`. Left out, approvals reaching CI is not checked. */
   shipWorkflows?: readonly string[];
+  /**
+   * The ids (`id`, else `plugin`) of the destinations this run sends to, as `publish --to`
+   * names them. Left out or empty, every configured destination is checked.
+   */
+  targetIds?: readonly string[] | undefined;
 }
 
 /**
@@ -614,7 +619,13 @@ export async function checkReadiness(options: CheckReadinessOptions): Promise<Fi
     files,
     approved,
     accepted,
-    targets: targetReadiness(config, options.plugins, options.env),
+    targets: targetReadiness(config, options.plugins, options.env).filter(
+      (_, index) =>
+        !options.targetIds?.length ||
+        options.targetIds.includes(
+          config.targets[index]?.id ?? config.targets[index]?.plugin ?? "",
+        ),
+    ),
     imageGaps: imageAddressGaps(
       config,
       options.plugins.filter((plugin) => plugin.kind === "target"),

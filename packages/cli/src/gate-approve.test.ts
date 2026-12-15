@@ -411,6 +411,18 @@ describe("ship --check and publish.check", () => {
     expect(sent.code).toBe(0);
     expect(existsSync(join(w.out, "changelog.md"))).toBe(true);
   });
+
+  it("publish --check reads only the destinations --to names", async () => {
+    const w = await world("  - plugin: webhook\n    id: hook\n    url_env: PEBBLE_HOOK_URL\n");
+    expect((await w.cli(["pull", "1.2.0"])).code).toBe(0);
+    const all = await w.cli(["publish", "releases/1.2.0", "--check", "errors"]);
+    expect(all.code).toBe(7);
+    expect(all.stdout).toContain("destination-credentials");
+    expect(existsSync(w.out)).toBe(false);
+    const one = await w.cli(["publish", "releases/1.2.0", "--check", "errors", "--to", "folder"]);
+    expect(one.code).toBe(0);
+    expect(existsSync(join(w.out, "changelog.md"))).toBe(true);
+  });
 });
 
 describe("check --from-branch", () => {

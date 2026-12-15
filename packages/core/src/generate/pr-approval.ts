@@ -137,10 +137,11 @@ export async function approveFromPullRequest(
     apiUrl: options.env("GITHUB_API_URL") || undefined,
   };
 
+  // Read from the forge for a review too: the event's copy is the pull request as it was when
+  // the review was written, and it may have closed since.
   const pull =
-    kind === "review"
-      ? record(payload.pull_request)
-      : await getPullRequest(access, incoming.issue).then((found) => found ?? {});
+    (await getPullRequest(access, incoming.issue)) ??
+    (kind === "review" ? record(payload.pull_request) : {});
   const detection = await detectRelease(
     { name: "pull_request", payload: { pull_request: pull, repository: payload.repository } },
     { config, git, ...(options.version === undefined ? {} : { version: options.version }) },
@@ -239,11 +240,12 @@ export async function approveFromPullRequest(
   }
 
   // The approval is for the text the person read: when the bundle branch moved after the
-  // review or comment was written, the text may not be what they saw.
+  // review or comment was written, the text may not be what they saw. Both times are whole
+  // seconds, so a commit in the same second as the approval is refused too.
   const tipTime = Date.parse(
     (await git(["log", "-1", "--format=%cI", restored.tip]).catch(() => "")).trim(),
   );
-  if (Number.isNaN(at) || Number.isNaN(tipTime) || tipTime > at) {
+  if (Number.isNaN(at) || Number.isNaN(tipTime) || tipTime >= at) {
     return {
       ...base,
       refused: "changed-since",

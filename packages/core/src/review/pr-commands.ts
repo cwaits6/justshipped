@@ -12,7 +12,7 @@ export const MAX_NAMED_PIECES = 32;
 
 const PIECE_NAME = /^[a-z0-9][a-z0-9-]{0,63}$/;
 const COMMAND_LINE = /^\/justshipped(?:\s+(.*))?$/i;
-const FENCE = /^(?:```|~~~)/;
+const FENCE = /^(`{3,}|~{3,})(.*)$/;
 
 export interface ParsedApproval {
   /** At least one line is a well-formed approve command. */
@@ -38,14 +38,30 @@ export function parseApproveCommands(body: unknown): ParsedApproval {
   const pieces: string[] = [];
   let found = false;
   let malformed = 0;
-  let fenced = false;
+  // The open fence, when inside a block: only a line of the same character, at least as
+  // long and with nothing after it, closes it (as GitHub reads Markdown).
+  let fence: string | undefined;
   for (const raw of body.split(/\r?\n/)) {
     const line = raw.trim();
-    if (FENCE.test(line)) {
-      fenced = !fenced;
+    const marker = FENCE.exec(line);
+    if (fence === undefined) {
+      if (marker !== null) {
+        fence = marker[1];
+        continue;
+      }
+    } else {
+      const [, run, rest] = marker ?? [];
+      if (
+        run !== undefined &&
+        run[0] === fence[0] &&
+        run.length >= fence.length &&
+        rest?.trim() === ""
+      ) {
+        fence = undefined;
+      }
       continue;
     }
-    if (fenced || line.startsWith(">")) continue;
+    if (line.startsWith(">")) continue;
     const command = COMMAND_LINE.exec(line);
     if (command === null) continue;
     const words = (command[1] ?? "").split(/\s+/).filter((word) => word !== "");

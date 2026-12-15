@@ -10,6 +10,7 @@ import {
   createGitRunner,
   ExitCode,
   githubReleaseDefaultsById,
+  isRoundupFolder,
   LAUNCH_CHECKLIST_MD,
   loadConfig,
   NotReadyError,
@@ -152,7 +153,12 @@ export async function publishCommand(
       throw new ConfigError(configFile, ["targets: no target is configured, and --to names none"]);
     }
     const gate = level ?? config.publish.check;
-    if (gate !== "off") {
+    if (gate !== "off" && (await isRoundupFolder(dir))) {
+      // The check reads a release bundle; a roundup has none, so it is sent unchecked.
+      warn(
+        `The readiness check (--check ${gate}) reads release bundles only: this roundup was not checked.`,
+      );
+    } else if (gate !== "off") {
       assertReady(
         await checkReadiness({
           dir,
@@ -162,6 +168,7 @@ export async function publishCommand(
           env: env.getEnv,
           acceptedFrom: { cwd: env.cwd, configFile: loaded.file, warn },
           strict: true,
+          targetIds: ids,
         }),
         gate,
       );

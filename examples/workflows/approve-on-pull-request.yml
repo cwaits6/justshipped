@@ -45,6 +45,9 @@ jobs:
       contents: write # reviews.json on the bundle branch, and reading the author's permission
       pull-requests: write # the reply on the pull request
       # statuses: write # with review.status: the readiness status after an approval
+    # With review.status, the status after an approval checks every target's credentials, as
+    # the preview job does: give this job the same env: of target secrets as the preview job,
+    # or a missing one sets the status to failure. Approving alone needs none of them.
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
