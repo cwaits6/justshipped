@@ -29,6 +29,8 @@ const CHECKLIST_CHARS = /^[A-Za-z0-9._@+/-]+$/;
 export interface PreviewCost {
   /** Estimated cost of the run in US dollars. */
   usd: number;
+  /** The figure is what the provider's own CLI reported, not the tool's estimate. */
+  reported?: boolean;
   inputTokens?: number;
   outputTokens?: number;
 }
@@ -371,7 +373,8 @@ function costLine(cost: PreviewCost | null | undefined): string {
     cost.inputTokens === undefined || cost.outputTokens === undefined
       ? ""
       : ` (${cost.inputTokens} input and ${cost.outputTokens} output tokens)`;
-  return `Estimated cost: $${cost.usd.toFixed(cost.usd < 1 ? 4 : 2)}${tokens}.`;
+  const label = cost.reported === true ? "Cost, as reported by the CLI" : "Estimated cost";
+  return `${label}: $${cost.usd.toFixed(cost.usd < 1 ? 4 : 2)}${tokens}.`;
 }
 
 /** Multi-line bundle text, kept as Markdown but unable to break out of where it is placed. */

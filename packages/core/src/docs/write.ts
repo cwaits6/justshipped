@@ -4,7 +4,12 @@
 import type { Change, Item } from "@justshipped/sdk";
 import { z } from "zod";
 import { callModel, type ModelSession } from "../ai/call";
-import { BudgetExhaustedError, ModelError, ModelOutputError } from "../ai/errors";
+import {
+  BudgetExhaustedError,
+  EstimateOnlyError,
+  ModelError,
+  ModelOutputError,
+} from "../ai/errors";
 import { dataBlock, UNTRUSTED_NOTICE } from "../ai/prompt";
 import { sha256Hex } from "../bundle/hash";
 import { looksLikeSecret } from "../bundle/secrets";
@@ -146,6 +151,8 @@ export async function proposeDocsEdits(input: DocsEditsInput): Promise<DocsEdits
       reply = result.object;
     } catch (error) {
       if (!isModelFailure(error)) throw error;
+      // Counted for an estimate, not failed: the next page is still asked for.
+      if (error instanceof EstimateOnlyError) continue;
       warnings.push(`${error.message} No more docs pages were edited.`);
       break;
     }

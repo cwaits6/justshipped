@@ -152,7 +152,7 @@ describe("the voice profile in generate", () => {
     await writeFile(join(repo.dir, PROFILE_FILE), `${profile}\n`);
     try {
       const model = recorder();
-      const result = await cli(repo.dir, ["generate", "--dry-run", "--allow-rules-fallback"], {
+      const result = await cli(repo.dir, ["generate", "--dry-run=full", "--allow-rules-fallback"], {
         getEnv: KEY,
         models: [model],
       });
@@ -169,7 +169,7 @@ describe("the voice profile in generate", () => {
 
   it("changes nothing when the file is missing", async () => {
     const model = recorder();
-    const result = await cli(repo.dir, ["generate", "--dry-run", "--allow-rules-fallback"], {
+    const result = await cli(repo.dir, ["generate", "--dry-run=full", "--allow-rules-fallback"], {
       getEnv: KEY,
       models: [model],
     });
@@ -186,7 +186,7 @@ describe("the voice profile in generate", () => {
     ] as const) {
       await writeFile(join(repo.dir, PROFILE_FILE), text);
       const model = recorder();
-      const result = await cli(repo.dir, ["generate", "--dry-run", "--allow-rules-fallback"], {
+      const result = await cli(repo.dir, ["generate", "--dry-run=full", "--allow-rules-fallback"], {
         getEnv: KEY,
         models: [model],
       });
@@ -204,7 +204,7 @@ describe("the voice profile in generate", () => {
       "app:\n  name: Pebble\nvoice:\n  profile: ../voice.md\n",
     );
     try {
-      const result = await cli(repo.dir, ["generate", "--dry-run", "--allow-rules-fallback"], {
+      const result = await cli(repo.dir, ["generate", "--dry-run=full", "--allow-rules-fallback"], {
         getEnv: KEY,
         models: [recorder()],
       });

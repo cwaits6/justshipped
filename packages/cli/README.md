@@ -11,6 +11,8 @@ npx justshipped generate --no-ai
 npx justshipped studio
 ```
 
+With a model set up, `generate --dry-run` calls it only to sort and group the changes, then prints an estimate of what the rest of the run would send and cost. With `model.dry_run: full` in the config, or `--dry-run=full`, it makes every call a real run would and throws the text away, which costs a real run.
+
 Needs Node 22 or newer. Single-file executables and a Docker image are on the [releases page](https://github.com/cwaits6/justshipped/releases).
 
 | Command | What it does |

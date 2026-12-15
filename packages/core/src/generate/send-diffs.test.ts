@@ -160,6 +160,7 @@ function run(model: ReturnType<typeof fakeModel>, configPath?: string) {
     now: () => NOW,
     generatorVersion: "0.0.0",
     dryRun: true,
+    dryRunMode: "full",
     fresh: true,
     fetch: () => Promise.reject(new Error("no network in tests")),
     env: (name) => (name === "ANTHROPIC_API_KEY" ? "placeholder" : undefined),
