@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { readdirSync, readFileSync } from "node:fs";
-import { join } from "node:path";
+import { spawnSync } from "node:child_process";
+import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { delimiter, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { Config } from "@justshipped/sdk";
 import { describe, expect, it } from "vitest";
@@ -45,7 +47,9 @@ function workflowBlocks(markdown: string): string[] {
     .filter((block) => /^on:/m.test(block) && /^jobs:/m.test(block));
 }
 
-const examples = readdirSync(EXAMPLES).filter((name) => name.endsWith(".yml"));
+/** The Pages workflow for the changelog site: it builds a site, and ships no release. */
+const SITE = "changelog-site.yml";
+const examples = readdirSync(EXAMPLES).filter((name) => name.endsWith(".yml") && name !== SITE);
 
 describe("example workflows", () => {
   it("cover every release flow", () => {
@@ -81,7 +85,12 @@ describe("example workflows", () => {
     const workflow = parse(read(join(EXAMPLES, name))) as Workflow;
     expect(workflow.permissions).toEqual({});
     expect(workflow.concurrency?.group).toBeTruthy();
-    expect(Object.keys(workflow.on ?? {})).toEqual(["pull_request", "release"]);
+    // A run by hand ships again; it has no pull request, so it is never cancelled either.
+    expect(Object.keys(workflow.on ?? {})).toEqual([
+      "pull_request",
+      "release",
+      "workflow_dispatch",
+    ]);
     expect(workflow.concurrency?.group).toContain("github.event.pull_request.number");
     expect(workflow.concurrency?.["cancel-in-progress"]).toBe(CANCEL_PREVIEWS_ONLY);
     expect(workflow.jobs.preview?.permissions).toEqual({
@@ -90,6 +99,104 @@ describe("example workflows", () => {
     });
     expect(workflow.jobs.ship?.permissions).toEqual({ contents: "write" });
   });
+});
+
+describe("the changelog site workflow", () => {
+  const text = read(join(EXAMPLES, SITE));
+  const workflow = parse(text) as Workflow;
+  const build = workflow.jobs.build?.steps ?? [];
+
+  it("is one of the examples", () => {
+    expect(readdirSync(EXAMPLES)).toContain(SITE);
+  });
+
+  it("builds after the ship workflow finished, never on the release that starts the ship", () => {
+    // Ship keeps the bundle and attaches the zip at its end: a build started by the release
+    // itself would read the branch and the Releases before this release is on them.
+    expect(Object.keys(workflow.on ?? {})).toEqual(["workflow_run", "workflow_dispatch"]);
+    const after = workflow.on?.workflow_run as { workflows?: string[]; types?: string[] };
+    expect(after.types).toEqual(["completed"]);
+    const names = new Set(
+      examples.map((name) => (parse(read(join(EXAMPLES, name))) as { name?: string }).name),
+    );
+    expect([...names]).toEqual(after.workflows);
+    const condition = (workflow.jobs.build as { if?: string } | undefined)?.if ?? "";
+    expect(condition).toContain("github.event_name == 'workflow_dispatch'");
+    expect(condition).toContain("github.event.workflow_run.conclusion == 'success'");
+    // A preview on a release pull request is a run of the same workflow, and ships nothing.
+    expect(condition).toContain("github.event.workflow_run.event != 'pull_request'");
+    expect((workflow.jobs.deploy as { needs?: string } | undefined)?.needs).toBe("build");
+  });
+
+  it("builds with read access only, and deploys with the Pages permissions alone", () => {
+    expect(workflow.permissions).toEqual({ contents: "read" });
+    expect(workflow.jobs.build?.permissions).toBeUndefined();
+    expect(workflow.jobs.deploy?.permissions).toEqual({ pages: "write", "id-token": "write" });
+    expect(workflow.concurrency).toEqual({ group: "pages", "cancel-in-progress": false });
+    // No secret the owner has to add: the run's own token reads the Releases.
+    expect(secretsIn(text)).toEqual([]);
+  });
+
+  it("pins every action to a commit", () => {
+    const used = steps(workflow).flatMap((step) => (step.uses === undefined ? [] : [step.uses]));
+    expect(used.length).toBe(5);
+    for (const uses of used) expect(uses).toMatch(/@[0-9a-f]{40}$/);
+    const action = build.find((step) => ACTION.test(step.uses ?? ""));
+    expect(action?.with?.args).toBe("site --out site");
+    expect(action?.env).toEqual({ GITHUB_TOKEN: `${EXPRESSION} github.token }}` });
+  });
+
+  it("fetches the branch bundles are kept on before building, with no expression in the command", () => {
+    const index = build.findIndex((step) => step.run !== undefined);
+    const fetch = build[index]?.run ?? "";
+    expect(index).toBeLessThan(build.findIndex((step) => ACTION.test(step.uses ?? "")));
+    expect(fetch).not.toContain(EXPRESSION);
+    // The default of outputs.keep.branch, which init replaces with the configured one.
+    expect(Config.parse({}).outputs.keep.branch).toBe("justshipped/bundles");
+    expect(fetch).toContain(
+      "git ls-remote --exit-code --heads origin refs/heads/justshipped/bundles",
+    );
+    expect(fetch).toContain(
+      '"+refs/heads/justshipped/bundles:refs/remotes/origin/justshipped/bundles"',
+    );
+    // A fetch that fails stops the build: it is never swallowed into an empty site.
+    expect(fetch).not.toMatch(/\|\| *true/);
+    expect(fetch).toContain('elif [ "$status" -ne 2 ]; then\n  exit "$status"');
+  });
+
+  // The step is run as Actions runs it, with a `git` that answers `ls-remote` as told.
+  it.skipIf(process.platform === "win32")(
+    "skips the fetch only when the branch is not there, and fails on any other failure",
+    () => {
+      const script = build.find((step) => step.run !== undefined)?.run ?? "";
+      const bin = mkdtempSync(join(tmpdir(), "justshipped-fetch-step-"));
+      try {
+        const calls = join(bin, "calls");
+        writeFileSync(
+          join(bin, "git"),
+          '#!/bin/sh\necho "$1" >> "$CALLS"\nif [ "$1" = ls-remote ]; then exit "$LS_REMOTE"; fi\n',
+          { mode: 0o755 },
+        );
+        const run = (lsRemote: number) => {
+          writeFileSync(calls, "");
+          const done = spawnSync("bash", ["-e", "-c", script], {
+            env: {
+              PATH: `${bin}${delimiter}${process.env.PATH ?? ""}`,
+              CALLS: calls,
+              LS_REMOTE: String(lsRemote),
+            },
+          });
+          return { status: done.status, calls: read(calls).trim().split("\n") };
+        };
+        expect(run(0)).toEqual({ status: 0, calls: ["ls-remote", "fetch"] });
+        expect(run(2)).toEqual({ status: 0, calls: ["ls-remote"] });
+        expect(run(128)).toEqual({ status: 128, calls: ["ls-remote"] });
+        expect(run(1)).toEqual({ status: 1, calls: ["ls-remote"] });
+      } finally {
+        rmSync(bin, { recursive: true, force: true });
+      }
+    },
+  );
 });
 
 describe("this repository's own workflow", () => {
@@ -140,11 +247,15 @@ describe("the workflows in docs/action.md", () => {
   it("cancel a superseded preview as the examples do", () => {
     const [flow, ...rest] = triggered("pull_request");
     expect(rest).toEqual([]);
-    expect(Object.keys(flow?.on ?? {})).toEqual(["pull_request", "release"]);
+    expect(Object.keys(flow?.on ?? {})).toEqual(["pull_request", "release", "workflow_dispatch"]);
     expect(flow?.concurrency?.["cancel-in-progress"]).toBe(CANCEL_PREVIEWS_ONLY);
     const example = parse(read(join(EXAMPLES, "release-please.yml"))) as Workflow;
     expect(flow?.on).toEqual(example.on);
     expect(flow?.concurrency).toEqual(example.concurrency);
+    const ship = (workflow: Workflow | undefined) =>
+      (workflow?.jobs.ship as { if?: string } | undefined)?.if;
+    expect(ship(flow)).toContain("github.event_name == 'workflow_dispatch'");
+    expect(ship(flow)).toBe(ship(example));
   });
 
   describe("the preview started by workflow_run", () => {

@@ -154,7 +154,7 @@ export async function pushBundle(options: PushBundleOptions): Promise<PushBundle
  * `undefined` when the bundle's own can go as it is. One that cannot be read as a bundle and
  * mentions `internal/` is refused rather than sent.
  */
-async function publicManifest(dir: string, to: string): Promise<string | undefined> {
+export async function publicManifest(dir: string, to: string): Promise<string | undefined> {
   let release: Awaited<ReturnType<typeof readBundle>>;
   try {
     release = await readBundle(dir);
@@ -206,13 +206,13 @@ function assertBundleBranch(branch: string): void {
   }
 }
 
-function assertRemote(remote: string): void {
+export function assertRemote(remote: string): void {
   if (remote === "" || remote.startsWith("-")) {
     throw new Error(`Refusing the git remote ${JSON.stringify(remote)}.`);
   }
 }
 
-function bundlePath(path: string): string {
+export function bundlePath(path: string): string {
   const segments = path.split("/");
   if (path === "" || segments.some((segment) => ["", ".", "..", ".git"].includes(segment))) {
     throw new Error(
@@ -222,7 +222,11 @@ function bundlePath(path: string): string {
   return path;
 }
 
-async function remoteTip(git: GitRunner, remote: string, ref: string): Promise<string | undefined> {
+export async function remoteTip(
+  git: GitRunner,
+  remote: string,
+  ref: string,
+): Promise<string | undefined> {
   const stdout = await git(["ls-remote", "--refs", remote, ref]);
   for (const line of stdout.split("\n")) {
     const [sha, name] = line.split("\t");
@@ -235,7 +239,7 @@ async function remoteTip(git: GitRunner, remote: string, ref: string): Promise<s
  * Text files and backdrop-shaped files under `dir`, as sorted `/`-separated relative paths.
  * Symlinks are not followed.
  */
-async function bundleFiles(
+export async function bundleFiles(
   dir: string,
   reviews: boolean,
   prefix = "",
@@ -269,7 +273,7 @@ async function bundleFiles(
  * each and `MAX_BRANCH_BACKDROPS_BYTES` together, in name order. A picture over a cap is left
  * off with a warning; its image is then drawn without it, as for any missing picture.
  */
-async function branchBackdrops(
+export async function branchBackdrops(
   dir: string,
   names: readonly string[],
   warn: ((message: string) => void) | undefined,

@@ -11,6 +11,7 @@ import { engagementCommand } from "./engagement";
 import { previewCommand, shipCommand } from "./flow";
 import { type CommandResult, type GenerateEnv, generateCommand } from "./generate";
 import { initCommand } from "./init";
+import { keepCommand } from "./keep";
 import { mcpCommand } from "./mcp";
 import { pluginsCommand } from "./plugins";
 import { publishCommand } from "./publish";
@@ -42,6 +43,7 @@ const COMMANDS = [
   ["review [bundle]", "Show which pieces are approved, or approve one"],
   ["claims <command>", "List or add sentences accepted as true of the app"],
   ["publish [bundle]", "Send a bundle to its targets; social posts go as drafts"],
+  ["keep [bundle]", "Keep a bundle on a branch or in a pull request, for later"],
   ["engagement [bundle]", "Read how the posts did, from the schedulers"],
   ["channels <target>", "List the channels a scheduler's key can see"],
   ["voice learn", "Propose a voice profile from your edits"],
@@ -61,6 +63,7 @@ const BUILT: Partial<
   preview: previewCommand,
   ship: shipCommand,
   publish: publishCommand,
+  keep: keepCommand,
   review: reviewCommand,
   check: checkCommand,
   claims: claimsCommand,

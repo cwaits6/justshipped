@@ -3,7 +3,13 @@ import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promis
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
-import { ciStartFindings, readWorkflowFiles, type WorkflowFile } from "./ci-start";
+import {
+  approvalsReach,
+  ciStartFindings,
+  readWorkflowFiles,
+  shipWorkflows,
+  type WorkflowFile,
+} from "./ci-start";
 
 const fixture = async (name: string, as = name): Promise<WorkflowFile> => ({
   path: `.github/workflows/${as}`,
@@ -182,5 +188,141 @@ describe("readWorkflowFiles", () => {
     await mkdir(join(dir, ".github"));
     await symlink(elsewhere, join(dir, ".github", "workflows"));
     expect(await readWorkflowFiles(dir)).toEqual([]);
+  });
+});
+
+describe("shipWorkflows", () => {
+  it("lists the workflows that run ship, and whether each can be started by hand", async () => {
+    const files = await Promise.all(
+      [
+        "notes-generate-only.yml",
+        "notes-preview-and-ship.yml",
+        "notes-preview-list.yml",
+        "notes-ship-dispatch.yml",
+        "notes-ship-run.yml",
+        "release-please-default.yml",
+      ].map((name) => fixture(name)),
+    );
+    const broken = { path: ".github/workflows/broken.yml", text: "on: [release\njobs: {{\n" };
+    expect(shipWorkflows([broken, ...files])).toEqual([
+      { path: ".github/workflows/notes-preview-and-ship.yml", dispatch: false },
+      { path: ".github/workflows/notes-ship-dispatch.yml", dispatch: true },
+      { path: ".github/workflows/notes-ship-run.yml", dispatch: false },
+    ]);
+  });
+});
+
+describe("shipWorkflows, read from the steps", () => {
+  const path = ".github/workflows/notes.yml";
+  const workflow = (job: string, step: string) => ({
+    path,
+    text: `on:
+  release:
+    types: [published]
+  workflow_dispatch:
+jobs:
+  ship:
+${job}    runs-on: ubuntu-latest
+    steps:
+${step}`,
+  });
+  const SHIP = "      - run: npx justshipped ship\n";
+
+  it("cannot be started by hand when the ship job runs for other events only", () => {
+    const only = "    if: github.event_name == 'release'\n";
+    expect(shipWorkflows([workflow(only, SHIP)])).toEqual([{ path, dispatch: false }]);
+    const step = `      - if: \${{ github.event_name == 'release' }}\n        run: npx justshipped ship\n`;
+    expect(shipWorkflows([workflow("", step)])).toEqual([{ path, dispatch: false }]);
+  });
+
+  it("cannot be started by hand when the condition leaves workflow_dispatch out", () => {
+    const job = "    if: github.event_name != 'workflow_dispatch'\n";
+    expect(shipWorkflows([workflow(job, SHIP)])).toEqual([{ path, dispatch: false }]);
+    const step = `      - if: \${{ github.event_name != "workflow_dispatch" }}\n        run: npx justshipped ship\n`;
+    expect(shipWorkflows([workflow("", step)])).toEqual([{ path, dispatch: false }]);
+  });
+
+  it("does not count a ship that is switched off", () => {
+    for (const off of ["false", "$" + "{{ false }}", "'false'"]) {
+      expect(shipWorkflows([workflow(`    if: ${off}\n`, SHIP)])).toEqual([]);
+      const step = `      - if: ${off}\n        run: npx justshipped ship\n`;
+      expect(shipWorkflows([workflow("", step)])).toEqual([]);
+    }
+    // Another step of the same workflow still ships.
+    const two = `      - if: false\n        run: npx justshipped ship\n${SHIP}`;
+    expect(shipWorkflows([workflow("", two)])).toEqual([{ path, dispatch: true }]);
+  });
+
+  it("can be started by hand when the condition names workflow_dispatch or no event", () => {
+    for (const job of [
+      "",
+      "    if: github.event_name == 'release' || github.event_name == 'workflow_dispatch'\n",
+      "    if: github.event_name != 'pull_request'\n",
+      "    if: github.event_name != 'workflow_dispatch' || inputs.version != ''\n",
+      "    if: github.repository == 'example/pebble'\n",
+    ]) {
+      expect(shipWorkflows([workflow(job, SHIP)])).toEqual([{ path, dispatch: true }]);
+    }
+  });
+
+  it("does not take a ship named in a comment for a ship that runs", () => {
+    const step = `      - run: |
+          # Run justshipped ship locally after review.
+          npx justshipped generate
+`;
+    expect(shipWorkflows([workflow("", step)])).toEqual([]);
+  });
+});
+
+describe("approvalsReach", () => {
+  const PLAIN = { path: ".github/workflows/notes.yml", dispatch: false };
+  const BY_HAND = { path: ".github/workflows/again.yml", dispatch: true };
+  const review = (require_approval: boolean, share_on_branch: boolean) => ({
+    require_approval,
+    share_on_branch,
+  });
+
+  it("says nothing when approval is not required, whatever the workflows are", () => {
+    expect(approvalsReach(review(false, false), [PLAIN])).toEqual([]);
+    expect(approvalsReach(review(false, true), [PLAIN, BY_HAND])).toEqual([]);
+  });
+
+  it("says nothing when no workflow ships", () => {
+    expect(approvalsReach(review(true, false), [])).toEqual([]);
+    expect(approvalsReach(review(true, true), [])).toEqual([]);
+  });
+
+  it("is an error naming both settings, the file and the fix when approvals are not shared", () => {
+    const [finding, ...rest] = approvalsReach(review(true, false), [BY_HAND]);
+    expect(rest).toEqual([]);
+    expect(finding?.status).toBe("error");
+    expect(finding?.message).toBe(
+      "review.require_approval is on and .github/workflows/again.yml runs ship in CI, but review.share_on_branch is off: approvals stay on the reviewer's computer, so CI sends nothing. Set review.share_on_branch: true (approvals and comments then travel with the bundle branch, which may be public), or publish from the computer where the pieces were approved",
+    );
+    const [both] = approvalsReach(review(true, false), [PLAIN, BY_HAND]);
+    expect(both?.message).toContain(
+      ".github/workflows/notes.yml and .github/workflows/again.yml run ship in CI",
+    );
+  });
+
+  it("warns when approvals are shared but no shipping workflow can be started by hand", () => {
+    const [finding, ...rest] = approvalsReach(review(true, true), [PLAIN]);
+    expect(rest).toEqual([]);
+    expect(finding?.status).toBe("warn");
+    expect(finding?.message).toContain(".github/workflows/notes.yml cannot be started by hand");
+    expect(finding?.message).toContain("workflow_dispatch");
+    expect(finding?.message).toContain('docs/action.md, "Run ship again by hand"');
+  });
+
+  it("is fine when approvals are shared and one shipping workflow can be started by hand", () => {
+    for (const ships of [[BY_HAND], [PLAIN, BY_HAND]]) {
+      expect(approvalsReach(review(true, true), ships)).toEqual([
+        {
+          status: "ok",
+          message:
+            "review.share_on_branch is on, so approvals reach the ship in CI, and it can be run again by hand",
+        },
+      ]);
+    }
   });
 });

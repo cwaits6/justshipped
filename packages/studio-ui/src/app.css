@@ -2536,6 +2536,21 @@ a.quiet:focus-visible {
   font-size: var(--fs-xs);
 }
 
+/* ---------- Behind the release ---------- */
+.gaps h3 {
+  margin: 0;
+  font-size: var(--fs-sm);
+}
+
+.gaps ul {
+  margin: 0;
+  padding-left: 1.2em;
+  display: grid;
+  gap: 4px;
+  font-size: var(--fs-sm);
+  overflow-wrap: anywhere;
+}
+
 /* ---------- Sentences to check ---------- */
 .claim-lines {
   margin: 10px 0 0;

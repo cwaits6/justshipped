@@ -1,0 +1,9 @@
+name: Release notes
+on:
+  release:
+    types: [published]
+jobs:
+  ship:
+    runs-on: ubuntu-latest
+    steps:
+      - run: npx justshipped@0.3.0 ship

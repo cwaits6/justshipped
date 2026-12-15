@@ -26,7 +26,8 @@ export const SECTION_HEADINGS: Readonly<Record<Item["kind"], string>> = {
   fixed: "Fixed",
 };
 
-function renderItem(item: Item): string {
+/** One item as the changelog lists it: a bullet with its title, then its summary as a paragraph. */
+export function renderItem(item: Pick<Item, "title" | "summary">): string {
   const summary = item.summary.trim();
   if (summary === "") return `- ${item.title}`;
   // Indented two spaces after a blank line, the summary is a paragraph of the list item.

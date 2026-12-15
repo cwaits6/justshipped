@@ -126,6 +126,7 @@ Sources: git, GitHub, GitLab, Gitea, Jira, Linear, Shortcut, PostHog and Sentry.
 | `justshipped review [bundle]` | Show which pieces are approved; `review approve <piece>` approves one |
 | `justshipped claims <command>` | List or add sentences accepted as true of the app, so they are not flagged |
 | `justshipped publish [bundle]` | Send a bundle to its targets; social posts go as drafts |
+| `justshipped keep [bundle]` | Keep a bundle on a branch or in a pull request, for later |
 | `justshipped engagement [bundle]` | Read how the posts did, from the schedulers |
 | `justshipped channels <target>` | List the channels a scheduler's key can see |
 | `justshipped voice learn` | Propose a voice profile from your edits |

@@ -47,8 +47,8 @@ const PNG_SIGNATURE = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
 const HOOK = "https://hooks.pebble.example.com/release";
 
 const PASSING: DoctorProbes = {
-  codex: () => Promise.resolve(true),
-  claude: () => Promise.resolve(true),
+  codex: () => Promise.resolve("ready"),
+  claude: () => Promise.resolve("ready"),
   render: () => Promise.resolve(),
   browser: () => Promise.resolve(true),
   ffmpeg: () => Promise.resolve(true),

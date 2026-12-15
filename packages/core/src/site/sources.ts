@@ -21,18 +21,23 @@ export interface Source {
   folder: string;
 }
 
-/** The app's bundles directly under the bundle folder, newest first. Linked folders are skipped. */
+/**
+ * The app's bundles directly under the bundle folder, newest first. Linked folders are skipped.
+ * `extra` names bundle folders from elsewhere (unpacked release zips), each used only for a
+ * version the bundle folder does not hold.
+ */
 export async function readSources(
   bundleDir: string,
   app: string,
   warn: (message: string) => void,
+  extra: readonly string[] = [],
 ): Promise<Source[]> {
   let entries: Dirent[];
   try {
     entries = await readdir(bundleDir, { withFileTypes: true });
   } catch (error) {
-    if (hasCode(error, "ENOENT")) return [];
-    throw error;
+    if (!hasCode(error, "ENOENT")) throw error;
+    entries = [];
   }
   const found: Source[] = [];
   for (const entry of entries) {
@@ -49,6 +54,13 @@ export async function readSources(
       continue;
     }
     if (bundle.app !== app) continue;
+    found.push({ dir, bundle, folder: bundleFolderName(bundle.version) });
+  }
+  const onDisk = new Set(found.map((source) => source.bundle.version));
+  for (const dir of extra) {
+    const bundle = await readBundle(dir).catch(() => undefined);
+    if (bundle === undefined || bundle.app !== app || onDisk.has(bundle.version)) continue;
+    onDisk.add(bundle.version);
     found.push({ dir, bundle, folder: bundleFolderName(bundle.version) });
   }
   found.sort(

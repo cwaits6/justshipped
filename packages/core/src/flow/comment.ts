@@ -14,6 +14,8 @@ const CHANGELOG_MAX = 20_000;
 const SNIPPET_MAX = 4_000;
 const TABLE_ROWS_MAX = 100;
 const KEPT_MAX = 15_000;
+/** Kept files noted as behind the release; the "Is it ready?" list has every one. */
+const BEHIND_MAX = 20;
 /** Flagged sentences listed in the comment; the rest are counted. */
 const CLAIMS_MAX = 30;
 const OMITTED = "_Left out to keep this comment short. See the bundle branch._";
@@ -30,6 +32,17 @@ export interface PreviewCost {
 export interface PreviewCommentOptions {
   /** Bundle-relative paths of files kept because a person edited them. */
   kept: readonly string[];
+  /**
+   * Kept files that are behind the release's items: how many items each does not mention and
+   * how many it still mentions that the release no longer lists on their own. Counts only
+   * here; the "Is it ready?" list names the items.
+   */
+  behind?: readonly {
+    file: string;
+    missing: readonly unknown[];
+    gone: readonly unknown[];
+    withheld: number;
+  }[];
   /** Null or absent when no AI was used. */
   cost?: PreviewCost | null;
   /** The bundle branch, `justshipped/<version>`. */
@@ -165,8 +178,28 @@ export function renderPreviewComment(
     }
     const unlisted = kept.length - lines.length;
     const more = unlisted > 0 ? `\n\nAnd ${unlisted} more kept files. See the bundle branch.` : "";
+    // Outside the checklist, so a ticked line still reads back as the file's name alone.
+    const behind = (options.behind ?? [])
+      .filter((gap) => !isInternalPath(gap.file))
+      .flatMap((gap) => {
+        const gone = gap.gone.length + gap.withheld;
+        const parts = [
+          gap.missing.length > 0
+            ? `does not mention ${items(gap.missing.length)} new since the edit`
+            : "",
+          gone > 0
+            ? `still mentions ${items(gone)} the release no longer lists on ${gone === 1 ? "its" : "their"} own`
+            : "",
+        ].filter(Boolean);
+        return parts.length === 0 ? [] : [`- ${inline(gap.file)} ${parts.join(" and ")}.`];
+      })
+      .slice(0, BEHIND_MAX);
+    const behindNote =
+      behind.length === 0
+        ? ""
+        : `\n\nA kept file does not change when the release does:\n\n${behind.join("\n")}`;
     tail.push(
-      `### Kept because a person edited them\n\nTick a box to have that file written again on the next run.\n\n${CHECKLIST_START}\n${lines.join("\n")}\n${CHECKLIST_END}${more}`,
+      `### Kept because a person edited them\n\nTick a box to have that file written again on the next run.\n\n${CHECKLIST_START}\n${lines.join("\n")}\n${CHECKLIST_END}${more}${behindNote}`,
     );
   }
   tail.push(costLine(options.cost));
@@ -181,6 +214,10 @@ export function renderPreviewComment(
     sections[last] = OMITTED;
   }
   return `${body()}\n`;
+}
+
+function items(n: number): string {
+  return `${n} ${n === 1 ? "item" : "items"}`;
 }
 
 /** The files whose "Regenerate" boxes are ticked in a preview comment body. */

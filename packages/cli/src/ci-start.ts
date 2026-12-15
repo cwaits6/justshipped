@@ -8,6 +8,8 @@
 // the file's own name. A file that does not parse is skipped.
 import { lstat, readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
+import { createGitRunner, type GitRunner } from "@justshipped/core";
+import type { Config } from "@justshipped/sdk";
 import { parse } from "yaml";
 
 export interface WorkflowFile {
@@ -65,6 +67,8 @@ interface Parsed {
   tools: Map<Tool, boolean>;
   preview: boolean;
   ship: boolean;
+  /** Whether a step that runs `ship` runs for `workflow_dispatch`. */
+  shipByHand: boolean;
 }
 
 const RELEASE_PLEASE = /^(?:googleapis|google-github-actions)\/release-please-action@/i;
@@ -73,6 +77,9 @@ const SEMANTIC_RELEASE_ACTION = /^cycjimmy\/semantic-release-action@/i;
 const SEMANTIC_RELEASE_RUN = /(?:^|[\s/"'])semantic-release(?:@[\w.-]+)?(?=$|[\s"'])/;
 const JUSTSHIPPED_ACTION = /^(?:https:\/\/github\.com\/)?cwaits6\/justshipped@/i;
 const JUSTSHIPPED_RUN = /\bjustshipped(?:@[\w.-]+)?\s+(preview|ship)\b/g;
+/** A whole line that is a shell comment: a command named there does not run. */
+const COMMENT_LINE = /^\s*#.*$/gm;
+const EVENT_IS = /\bevent_name\s*==/;
 /** The whole value is the token GitHub gives the run, by either of its names. */
 const DEFAULT_TOKEN = /^\$\{\{\s*(?:secrets\.GITHUB_TOKEN|github\.token)\s*\}\}$/i;
 
@@ -84,6 +91,27 @@ function record(value: unknown): Json {
 
 function text(value: unknown): string | undefined {
   return typeof value === "string" ? value : undefined;
+}
+
+/** An `if` that names `workflow_dispatch` only to leave it out. */
+const NOT_BY_HAND = /\bevent_name\s*!=\s*['"]workflow_dispatch['"]/;
+/** An `if` that is plainly false, as a YAML boolean or written out: GitHub skips what it is on. */
+const NEVER = /^(?:\$\{\{\s*false\s*\}\}|false)$/;
+
+/**
+ * Whether an `if` lets a run started by hand through. One that leaves `workflow_dispatch` out,
+ * or asks for events by name and does not name it, skips it; anything else is taken to let it
+ * through. So is one that leaves it out beside an `||`, whose other side may let it through.
+ */
+function runsByHand(condition: unknown): boolean {
+  const value = typeof condition === "string" ? condition : "";
+  if (NOT_BY_HAND.test(value) && !value.includes("||")) return false;
+  return !EVENT_IS.test(value) || value.includes("workflow_dispatch");
+}
+
+/** Whether an `if` switches its job or step off for every run. */
+function neverRuns(condition: unknown): boolean {
+  return condition === false || (typeof condition === "string" && NEVER.test(condition.trim()));
 }
 
 function isDefaultToken(value: unknown): boolean {
@@ -111,7 +139,9 @@ function parseWorkflow(file: WorkflowFile): Parsed | undefined {
     tools: new Map(),
     preview: false,
     ship: false,
+    shipByHand: false,
   };
+  const dispatch = parsed.triggers.has("workflow_dispatch");
   // A tool that runs twice counts as under the default token when any of its steps is.
   const found = (tool: Tool, byDefault: boolean) =>
     parsed.tools.set(tool, byDefault || parsed.tools.get(tool) === true);
@@ -144,9 +174,12 @@ function parseWorkflow(file: WorkflowFile): Parsed | undefined {
       }
       const commands = JUSTSHIPPED_ACTION.test(uses)
         ? [(text(record(step.with).args) ?? "").trim().split(/\s+/)[0]]
-        : [...run.matchAll(JUSTSHIPPED_RUN)].map((match) => match[1]);
+        : [...run.replace(COMMENT_LINE, "").matchAll(JUSTSHIPPED_RUN)].map((match) => match[1]);
       if (commands.includes("preview")) parsed.preview = true;
-      if (commands.includes("ship")) parsed.ship = true;
+      if (commands.includes("ship") && !neverRuns(job.if) && !neverRuns(step.if)) {
+        parsed.ship = true;
+        if (dispatch && runsByHand(job.if) && runsByHand(step.if)) parsed.shipByHand = true;
+      }
     }
   }
   return parsed;
@@ -200,4 +233,80 @@ export function ciStartFindings(files: readonly WorkflowFile[]): CiStartFinding[
     });
   }
   return findings;
+}
+
+/**
+ * The folder whose `.github/workflows` is read: the top of the repository, which is not always
+ * where the config is. The working folder when git cannot say.
+ */
+export async function workflowRoot(env: { cwd: string; git?: GitRunner }): Promise<string> {
+  const git = env.git ?? createGitRunner(env.cwd);
+  const top = (await git(["rev-parse", "--show-toplevel"]).catch(() => "")).trim();
+  return top === "" ? env.cwd : top;
+}
+
+export interface ShipWorkflow {
+  /** Relative to the repository. Safe to print: see `readWorkflowFiles`. */
+  path: string;
+  /** Whether its ship can be started by hand: `workflow_dispatch`, and no `if` that skips it. */
+  dispatch: boolean;
+}
+
+/** The workflows that run `ship`, in the order of `files`. */
+export function shipWorkflows(files: readonly WorkflowFile[]): ShipWorkflow[] {
+  return files
+    .flatMap((file) => parseWorkflow(file) ?? [])
+    .filter((workflow) => workflow.ship)
+    .map(({ path, shipByHand }) => ({ path, dispatch: shipByHand }));
+}
+
+export interface ApprovalsFinding {
+  status: "ok" | "warn" | "error";
+  message: string;
+}
+
+/** "a.yml", "a.yml and b.yml", "a.yml, b.yml and c.yml". */
+function listed(paths: readonly string[]): string {
+  if (paths.length <= 1) return paths.join("");
+  return `${paths.slice(0, -1).join(", ")} and ${paths.at(-1)}`;
+}
+
+/**
+ * Whether approvals can reach the ship that runs in CI. Approvals are kept on the computer they
+ * were made on unless `review.share_on_branch` is on, so with `review.require_approval` alone a
+ * ship in CI sees none and sends nothing. And once pieces are approved, ship has to be run
+ * again, which needs a workflow that can be started by hand. Nothing is returned when approval
+ * is not required or no workflow ships.
+ */
+export function approvalsReach(
+  review: Pick<Config["review"], "require_approval" | "share_on_branch">,
+  ships: readonly ShipWorkflow[],
+): ApprovalsFinding[] {
+  if (!review.require_approval || ships.length === 0) return [];
+  const paths = ships.map((ship) => ship.path);
+  if (!review.share_on_branch) {
+    return [
+      {
+        status: "error",
+        message: `review.require_approval is on and ${listed(paths)} ${paths.length === 1 ? "runs" : "run"} ship in CI, but review.share_on_branch is off: approvals stay on the reviewer's computer, so CI sends nothing. Set review.share_on_branch: true (approvals and comments then travel with the bundle branch, which may be public), or publish from the computer where the pieces were approved`,
+      },
+    ];
+  }
+  const manual = ships.filter((ship) => !ship.dispatch).map((ship) => ship.path);
+  // One workflow that can be started by hand is enough to ship again.
+  if (manual.length === ships.length) {
+    return [
+      {
+        status: "warn",
+        message: `review.require_approval is on, but ${listed(manual)} cannot be started by hand: after the waiting pieces are approved, ship has to run again. Add a workflow_dispatch trigger with a version input, and let the ship job's if run for it (docs/action.md, "Run ship again by hand")`,
+      },
+    ];
+  }
+  return [
+    {
+      status: "ok",
+      message:
+        "review.share_on_branch is on, so approvals reach the ship in CI, and it can be run again by hand",
+    },
+  ];
 }

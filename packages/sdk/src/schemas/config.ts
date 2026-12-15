@@ -263,6 +263,17 @@ export const RulesConfig = z.object({
 export const LaunchChannel = z.enum(["product-hunt", "hacker-news", "reddit"]);
 export type LaunchChannel = z.infer<typeof LaunchChannel>;
 
+/**
+ * A branch name the tool may create and push: plain segments, nothing git reads as an option,
+ * a range or a lock file.
+ */
+const KeepBranch = z
+  .string()
+  .regex(
+    /^(?![-./])(?!.*(?:\.\.|\/\/|\/\.|@\{|\.lock(?:\/|$)))[A-Za-z0-9._@+/-]+(?<![./])$/,
+    "must be a plain branch name, such as justshipped/bundles",
+  );
+
 export const OutputsConfig = z.object({
   bundle_dir: z.string().default("releases"),
   /**
@@ -364,6 +375,50 @@ export const OutputsConfig = z.object({
        * only.
        */
       support: z.boolean().default(false),
+      /**
+       * Build the site from the bundle zips on the forge's Releases as well as the bundles on
+       * disk (`justshipped site --from-releases`), for a repository that keeps no bundle. A
+       * bundle on disk wins over the zip of the same version. Off by default: nothing is
+       * fetched.
+       */
+      from_releases: z.boolean().default(false),
+      /** How many of the newest Releases are looked at for a bundle zip. */
+      releases_limit: z.number().int().min(1).max(500).default(100),
+    }),
+    {},
+  ),
+  /**
+   * Where a shipped bundle is kept, so the site, roundups, `voice learn` and `engagement` have
+   * it to read later. Never a commit on the default branch.
+   */
+  keep: z.prefault(
+    z.object({
+      /**
+       * `none` keeps nothing (the default: the zip on the Release is the only copy). `branch`
+       * commits each shipped bundle to a branch of its own, one folder per version. `pr` opens
+       * a draft pull request that adds the bundle folder to the default branch.
+       */
+      mode: z.enum(["none", "branch", "pr"]).default("none"),
+      /** The branch `mode: branch` keeps bundles on. It is made by the tool, never by hand. */
+      branch: KeepBranch.default("justshipped/bundles"),
+      /** Settings of the pull request `mode: pr` opens. Each one defaults to what the run knows. */
+      pr: z.prefault(
+        z.object({
+          /** The branch the bundle is committed to. `{version}` is the bundle's version. */
+          branch: z.string().min(1).default("justshipped-bundles/{version}"),
+          /** The branch the pull request targets (default: the repository's default branch). */
+          base: z.string().min(1).optional(),
+          /** The forge (default: the one the run is on). */
+          host: z.enum(["github", "gitlab", "gitea"]).optional(),
+          /** `owner/name`, or a GitLab project path (default: this repository). */
+          repo: z.string().min(1).optional(),
+          /** The API root; a Gitea server outside its own CI must set it. https only. */
+          api_url: z.url({ protocol: /^https$/ }).optional(),
+          /** Name of the env var holding the token (default: the forge's usual one). */
+          token_env: EnvVarName.optional(),
+        }),
+        {},
+      ),
     }),
     {},
   ),
@@ -534,6 +589,15 @@ export const ReviewConfig = z.object({
    * release PR (and `ship` in CI sees the approvals). The branch may be public.
    */
   share_on_branch: z.boolean().default(false),
+  /**
+   * What a run does with a file a person edited when the release has items that are new since
+   * the edit. `keep` leaves the file exactly as the person left it and says which items it does
+   * not mention. `append` also adds those items to an edited changelog, at the end of their
+   * section, without changing or moving a line the person wrote; a file with no place for them
+   * is kept, with the same warning. `--edited-files` on `generate`, `preview` and `ship`
+   * overrides it for one run.
+   */
+  edited_files: z.enum(["keep", "append"]).default("keep"),
 });
 
 /** How strict the check for sentences no change backs is. */
