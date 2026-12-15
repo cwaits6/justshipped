@@ -120,7 +120,7 @@ export function resolveDiagnostics(input: {
 /** One line a terminal can show: control and bidirectional characters become spaces. */
 function oneLine(text: string, max = 2000): string {
   const line = text
-    .replace(/[\p{Cc}‪-‮⁦-⁩]/gu, " ")
+    .replace(/[\p{Cc}\u202a-\u202e\u2066-\u2069]/gu, " ")
     .replace(/\s+/g, " ")
     .trim();
   return line.length > max ? `${line.slice(0, max - 1)}…` : line;

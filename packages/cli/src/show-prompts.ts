@@ -11,7 +11,7 @@ export const SHOW_PROMPTS_NOTE =
  * character and every bidirectional override becomes a space.
  */
 function shown(text: string): string {
-  return text.replace(/[^\P{Cc}\n\t]|[‪-‮⁦-⁩]/gu, " ");
+  return text.replace(/[^\P{Cc}\n\t]|[\u202a-\u202e\u2066-\u2069]/gu, " ");
 }
 
 /** Each line behind a bar, so nothing inside a prompt can pass for a heading of this listing. */
