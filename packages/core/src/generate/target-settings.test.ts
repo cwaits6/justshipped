@@ -172,6 +172,29 @@ describe("checkTargets", () => {
       ]);
     });
 
+    it("leaves the key alone when another setting is what is wrong", async () => {
+      const wrapped = defineTargetPlugin({
+        ...optional,
+        id: "pebble-wrapped",
+        // An optional wrapper hides the keys one level down; the plugin's functions are never
+        // called here, so the settings type they take is not what is under test.
+        settings: z
+          .object({ settings: z.object({ place: z.string() }), draft: z.boolean() })
+          .optional() as unknown as typeof optional.settings,
+      });
+      const found = await check(
+        [
+          { plugin: "pebble-keeps", place: 7, settings: { place: "drafts" } },
+          { plugin: "pebble-wrapped", draft: "yes", settings: { place: "drafts" } },
+        ],
+        { targets: [...targets, wrapped] },
+      );
+      for (const one of found) {
+        expect(one.problems).toHaveLength(1);
+        expect(one.problems[0]).not.toContain("directly in the target entry");
+      }
+    });
+
     it("leaves alone a plugin that has a `settings` key or keeps the key as it is", async () => {
       const checks = await check(
         [

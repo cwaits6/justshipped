@@ -159,24 +159,42 @@ export function nestedSettings(
   if (!isRecord(entry.settings)) return undefined;
   const shape = shapeOf(plugin.settings);
   if (shape !== undefined && Object.hasOwn(shape, "settings")) return undefined;
+  // A schema whose keys cannot be read is not second-guessed: the key may be its own.
+  if (shape === undefined) return undefined;
   if (parsed.success) {
     // Only a schema known to drop the key: then the nested block was silently ignored.
-    if (shape === undefined || !isRecord(parsed.data) || "settings" in parsed.data) {
-      return undefined;
-    }
+    if (!isRecord(parsed.data) || "settings" in parsed.data) return undefined;
+  } else if (keepsUnknownKeys(plugin.settings)) {
+    // It keeps the key whatever else is wrong with the entry.
+    return undefined;
   }
-  return Object.keys(entry.settings).filter(
-    (key) => shape !== undefined && Object.hasOwn(shape, key),
-  );
+  return Object.keys(entry.settings).filter((key) => Object.hasOwn(shape, key));
 }
 
-/** The keys of an object schema, also behind a transform; `undefined` for any other schema. */
-function shapeOf(schema: unknown): Record<string, unknown> | undefined {
-  for (let at = schema, depth = 0; isObject(at) && depth < 4; depth++) {
-    if (isRecord(at.shape)) return at.shape;
-    at = at.in;
+/** The object schema inside a transform or an optional, nullable or default wrapper. */
+function objectSchemaOf(schema: unknown): Record<string, unknown> | undefined {
+  for (let at = schema, depth = 0; isObject(at) && depth < 6; depth++) {
+    if (isRecord(at.shape)) return at;
+    const def = isObject(at.def) ? at.def : undefined;
+    at = at.in ?? def?.innerType;
   }
   return undefined;
+}
+
+/** The keys of an object schema, also behind a wrapper; `undefined` for any other schema. */
+function shapeOf(schema: unknown): Record<string, unknown> | undefined {
+  const object = objectSchemaOf(schema);
+  return object !== undefined && isRecord(object.shape) ? object.shape : undefined;
+}
+
+/** Whether an object schema keeps keys it does not name (a loose object or a catchall). */
+function keepsUnknownKeys(schema: unknown): boolean {
+  const object = objectSchemaOf(schema);
+  const def = object !== undefined && isObject(object.def) ? object.def : undefined;
+  const catchall = def !== undefined && isObject(def.catchall) ? def.catchall : undefined;
+  if (catchall === undefined) return false;
+  const inner = isObject(catchall.def) ? catchall.def : undefined;
+  return inner?.type !== "never";
 }
 
 /**

@@ -100,7 +100,7 @@ A script that must know everything went out should pass `--strict`, or read `com
 
 ### `--json`
 
-`publish --json` prints one object. `bundle`, `plan` and `targets` are as they have always been; `sent`, `pieces`, `heldBack`, `complete` and `checklist` were added. An entry of `targets` may now also have `failed` (why it failed; its `links` and `ids` hold what it made first) or `notRun: true`, or `invalid` (why its config is not valid: nothing was planned for it or sent to it). When a target fails, the same object is printed on standard output with `"complete": false` and the exit code is 6. `ship --json` keeps its keys and adds `targets`, `sent`, `pieces`, `heldBack`, `complete`, `checklist` and, when it posted the checklist, `checklistCommentUrl`.
+`publish --json` prints one object. `bundle`, `plan` and `targets` are as they have always been; `sent`, `pieces`, `heldBack`, `complete` and `checklist` were added. An entry of `targets` may now also have `failed` (why it failed; its `links` and `ids` hold what it made first) or `notRun: true`, or `invalid` (why its config is not valid: nothing was planned for it or sent to it). When a target fails, the same object is printed on standard output with `"complete": false` and the exit code is 6, or 2 when `--skip-invalid` (or `publish.skip_invalid: true`) also left out a target whose config is not valid: the config error is reported first. `ship --json` keeps its keys and adds `targets`, `sent`, `pieces`, `heldBack`, `complete`, `checklist` and, when it posted the checklist, `checklistCommentUrl`.
 
 ## The launch checklist
 
