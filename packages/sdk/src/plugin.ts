@@ -98,17 +98,29 @@ export class ModelUnavailableError extends Error {
   }
 }
 
+/**
+ * What the provider itself said about one call. Only these two facts: a plugin never passes on
+ * an account name, an email address, a session id or a token.
+ */
+export interface ReportedUsage {
+  /** The cost of the call in US dollars, as the provider reported it. */
+  costUsd?: number | undefined;
+  /** The id of the model that answered, when it passes `reportedModelId`. */
+  model?: string | undefined;
+}
+
 export interface ModelPlugin<S extends z.ZodType = z.ZodType> extends PluginBase<S> {
   kind: "model";
   /**
    * One model call. A failure is thrown: any error, or `ModelUnavailableError` when asking
-   * again in the same run would only wait and fail again.
+   * again in the same run would only wait and fail again. `reported` is optional: the cost and
+   * the model id the provider reported for this call, when it reports them.
    */
   complete<T>(
     ctx: Ctx,
     req: ModelRequest<T>,
     settings: z.infer<S>,
-  ): Promise<{ text?: string; object?: T; usage: Usage }>;
+  ): Promise<{ text?: string; object?: T; usage: Usage; reported?: ReportedUsage | undefined }>;
 }
 
 export interface RenderJob {

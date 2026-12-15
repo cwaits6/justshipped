@@ -52,6 +52,29 @@ A pre-release bundle skips social and store outputs, the Slack and Discord copy 
 - Items are ranked by importance. With [`outputs.learn_from_engagement`](config.md#outputs) on, what earlier releases showed may move an item one step, never more (see [What worked](#what-worked)); [feature usage](config.md#feature-usage) may then raise it one more.
 - A change with the embargo label is left out of every written output (the changelog, post, social and store text, email, Slack and Discord copy, feeds and images) until the label is removed. `release.json` still records it, title and body included, as it records every change, and the [webhook payload](webhook.md) carries `release.json` in full.
 
+## The model record
+
+`release.json` records the run's model in `model` (`null` with `--no-ai`): the `provider`, the `classify` and `write` model ids as configured (`default` when the provider picks its own, as the subscription CLIs do), and the `tokens` used.
+
+When the provider itself reports what its calls cost or which model answered, that is recorded beside them in `model.reported`, and left out when nothing was reported:
+
+```json
+"model": {
+  "provider": "claude-code",
+  "classify": "default",
+  "write": "default",
+  "tokens": { "input": 49120, "output": 4457 },
+  "reported": {
+    "costUsd": 0.4312,
+    "models": { "classify": ["claude-sonnet-5-5"], "write": ["claude-sonnet-5-5"] }
+  }
+}
+```
+
+- `costUsd` is the sum of what each call reported, in US dollars. The Claude Code CLI reports it; Codex does not. On a subscription it is what the calls would have cost at list price, not a charge.
+- `models` lists the ids of the models that answered, for the classify side (classify, group, claims) and the write side (everything else), at most 8 each.
+- Only a number and ids shaped like a model id are taken from a provider's output. An id with an `@`, a space, a credential's prefix or a long unbroken run of letters and digits is dropped. No account name, email address, session id or token is read, recorded or printed.
+
 ## Left out and unsure
 
 Every run, with or without a model, records two lists in `release.json` for a person to review. Both hold change ids, never titles; look a change up in `changes` by its id.

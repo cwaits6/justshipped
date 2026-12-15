@@ -166,3 +166,102 @@ describe("parseEnvelope", () => {
     );
   });
 });
+
+/**
+ * The result of a real one-turn `claude -p --output-format json` run, cut to the fields read
+ * here and the ones that must not be: its ids and dates are placeholders.
+ */
+const RECORDED = {
+  type: "result",
+  subtype: "success",
+  is_error: false,
+  num_turns: 1,
+  result: REPLY,
+  session_id: "00000000-0000-4000-8000-000000000000",
+  uuid: "00000000-0000-4000-8000-000000000001",
+  total_cost_usd: 0.0361328,
+  usage: {
+    input_tokens: 2,
+    cache_creation_input_tokens: 8974,
+    cache_read_input_tokens: 649,
+    output_tokens: 4,
+    service_tier: "standard",
+  },
+  modelUsage: {
+    // The CLI's own housekeeping call: more output tokens, almost none of the cost.
+    "claude-haiku-5-5": { inputTokens: 1174, outputTokens: 21, costUSD: 0.0001279 },
+    "claude-sonnet-5-5": {
+      inputTokens: 2,
+      outputTokens: 4,
+      cacheReadInputTokens: 649,
+      cacheCreationInputTokens: 8974,
+      costUSD: 0.0360049,
+    },
+  },
+  permission_denials: [],
+  credential_expires_at: "2027-01-01T00:00:00.000Z",
+};
+
+describe("parseEnvelope and what the CLI reports", () => {
+  it("reads the cost and the model most of it went to, from a result object", () => {
+    expect(parse(RECORDED)).toEqual({
+      text: REPLY,
+      usage: { input: 9625, output: 4 },
+      reported: { costUsd: 0.0361328, model: "claude-sonnet-5-5" },
+    });
+  });
+
+  it("reads them from the result event of an event array", () => {
+    const events = [
+      { type: "system", subtype: "init", model: "claude-opus-5-5", apiKeySource: "none" },
+      { type: "assistant", message: { content: [{ type: "text", text: REPLY }] } },
+      RECORDED,
+    ];
+    // Only the result is read: the init event's model is what was asked for, not what answered.
+    expect(parse(events).reported).toEqual({ costUsd: 0.0361328, model: "claude-sonnet-5-5" });
+  });
+
+  it("picks by tokens when the CLI gives no cost per model", () => {
+    const modelUsage = {
+      "claude-haiku-5-5": { inputTokens: 10, outputTokens: 1 },
+      "claude-sonnet-5-5": { inputTokens: 900, outputTokens: 80 },
+    };
+    expect(parse(result({ modelUsage })).reported).toEqual({ model: "claude-sonnet-5-5" });
+  });
+
+  it("reports nothing when the result carries neither", () => {
+    expect(parse(result()).reported).toBe(undefined);
+  });
+
+  it("takes a number and a model id only: never an account, an email, a token or a session", () => {
+    const envelope = parse(
+      result({
+        total_cost_usd: "0.04",
+        session_id: "00000000-0000-4000-8000-000000000000",
+        account: { email: "pebble-team@example.com", name: "Pebble Team" },
+        modelUsage: {
+          "pebble-team@example.com": { costUSD: 3 },
+          "sk-pebble-placeholder-000": { costUSD: 2 },
+          [`model-${"x".repeat(90)}`]: { costUSD: 1 },
+        },
+      }),
+    );
+    expect(envelope).toEqual({ text: REPLY, usage: { input: 5, output: 7 }, reported: undefined });
+    expect(Object.keys(envelope).sort()).toEqual(["reported", "text", "usage"]);
+
+    // A refused id never lets a cheaper, well-formed one stand in for it.
+    const mixed = parse(
+      result({
+        total_cost_usd: 0.5,
+        modelUsage: {
+          "pebble-team@example.com": { costUSD: 3 },
+          "claude-haiku-5-5": { costUSD: 0.001 },
+        },
+      }),
+    );
+    expect(mixed.reported).toEqual({ costUsd: 0.5 });
+    for (const bad of [-1, Number.NaN, null, { usd: 1 }]) {
+      expect(parse(result({ total_cost_usd: bad })).reported).toBe(undefined);
+    }
+  });
+});

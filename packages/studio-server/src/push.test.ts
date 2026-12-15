@@ -123,6 +123,55 @@ describe("push to release", () => {
     expect(await git(["status", "--porcelain"])).toBe(status);
   });
 
+  it("says in plain words that there is no origin, and keeps git's own text out of the answer", async () => {
+    repo = await buildFixtureRepo("v-tags");
+    scratch = await mkdtemp(join(tmpdir(), "justshipped-studio-push-"));
+    const env = await isolatedGitEnv(join(scratch, "home"));
+    const cwd = repo.dir;
+    await writeBundle(join(cwd, "releases", VERSION), pebbleBundle(), FILES);
+    const app = testApp({
+      cwd,
+      config: Config.parse({ app: { name: "Pebble" } }),
+      plugins: [],
+      assets: {},
+      gitEnv: env,
+    });
+    const response = await app.request(`/api/bundles/${VERSION}/push`, { method: "POST" });
+    expect(response.status).toBe(409);
+    const text = await response.text();
+    expect(JSON.parse(text)).toEqual({
+      error:
+        "This repository has no `origin` remote, so there is nowhere to push. Add a remote, then try again.",
+    });
+    expect(text).not.toMatch(/fatal|ls-remote/);
+  });
+
+  it("never answers with a credential held in the remote's address", async () => {
+    repo = await buildFixtureRepo("v-tags");
+    scratch = await mkdtemp(join(tmpdir(), "justshipped-studio-push-"));
+    const env = await isolatedGitEnv(join(scratch, "home"));
+    const cwd = repo.dir;
+    // Nothing listens on port 9 of the loopback address, so no request leaves this computer.
+    await run(
+      "git",
+      ["remote", "add", "origin", "http://river:pebble-remote-secret@127.0.0.1:9/pebble.git"],
+      { cwd, env },
+    );
+    await writeBundle(join(cwd, "releases", VERSION), pebbleBundle(), FILES);
+    const app = testApp({
+      cwd,
+      config: Config.parse({ app: { name: "Pebble" } }),
+      plugins: [],
+      assets: {},
+      gitEnv: env,
+    });
+    const response = await app.request(`/api/bundles/${VERSION}/push`, { method: "POST" });
+    expect(response.status).toBe(409);
+    const text = await response.text();
+    expect(JSON.parse(text).error).toMatch(/^Git could not reach `origin`\./);
+    expect(text).not.toMatch(/pebble-remote-secret|127\.0\.0\.1|fatal/);
+  });
+
   it("answers 404 for a version with no bundle", async () => {
     const app = testApp({
       cwd: tmpdir(),

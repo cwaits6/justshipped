@@ -104,6 +104,30 @@ Writing a file again needs a model. With no model, one output or one block is le
 
 In the **Share…** box on the launch kit, **Push to release** commits the bundle's text files to the bundle branch `justshipped/<version>` and pushes with plain git and your own credentials. Files under `internal/` (the notes for support and sales) stay off the branch, which may be public. The team's `reviews.json` goes on it only with `review.share_on_branch` on. That is the branch `justshipped ship` publishes from: see [Release flow](release-flow.md).
 
+When the push fails for a reason git names (no `origin` remote, a refused key or token, a host that cannot be reached, a branch that changed meanwhile, a branch rule), the box says it in one plain sentence, such as "Could not push: This repository has no `origin` remote, so there is nowhere to push. Add a remote, then try again." Git's own text and the remote's address are never shown in the browser. The sentences are listed under [When git fails](release-flow.md#when-git-fails).
+
+### Open a preview's bundle
+
+A release preview's bundle lives on its bundle branch, `justshipped/<version>`. To refine it in the studio, fetch it into the local bundle folder and open it in one step, from the app's repository:
+
+```sh
+npx justshipped studio --from-branch 1.2.0
+```
+
+The preview comment on the release pull request ends with this command, with the release's version filled in. When the preview ran with `--config <path>`, the command ends with the same `--config <path>`, so the studio opens the bundle folder that preview wrote. It fetches the branch from `origin`, writes its text files and pictures behind the words into `releases/1.2.0/`, starts the studio, and the printed link opens at that release. Images are drawn again from their sidecars when you regenerate or ship. Edit, then **Push to release** to send your edits back to the branch.
+
+`justshipped pull 1.2.0` does the fetch alone (add `--json` for one JSON object). Either takes the version the comment names, or the release's tag (`v1.2.0`). Nothing is checked out: your working tree, `HEAD` and branches stay as they are, and only the bundle folder is written.
+
+**Your edits are never overwritten silently.** If the bundle folder holds a file that differs from the branch's and is not simply an older copy of the branch, the fetch stops, changes nothing, names the files, and the studio does not start:
+
+```
+releases/1.2.0 has edits justshipped/1.2.0 does not have: changelog.md. Nothing was changed. Push them first (Push to release in the studio), or take the branch's copy with `justshipped pull 1.2.0 --take-branch`.
+```
+
+Push your edits first, or pass `--take-branch` (on `pull` or with `--from-branch`) to replace them with the branch's copy. A folder that only holds what the branch held earlier is brought up to date without the flag, and a file only your folder has is left where it is. There is no setting that turns this check off.
+
+If your team starts the CLI another way, set [`review.studio_command.run`](config.md#review) (`bunx justshipped`, `pnpm exec justshipped`, `justshipped`) and the comment names that; `review.studio_command.comment: false` leaves the command out of the comment.
+
 ## Publishing from the studio
 
 The studio runs the same targets as `justshipped publish` and records what they made in the same `published.json`, so a draft made in one place is updated, not duplicated, by the other. Scheduler targets only ever create drafts.

@@ -7,7 +7,7 @@ import { looksLikeSecret } from "../bundle/secrets";
 import { type ClaimContext, claimKey, isHiddenChange, splitSentences } from "../write/claims";
 import { roughly } from "../write/counts";
 import { callModel, type ModelSession } from "./call";
-import { BudgetExhaustedError, ModelError, ModelOutputError } from "./errors";
+import { BudgetExhaustedError, EstimateOnlyError, ModelError, ModelOutputError } from "./errors";
 import { dataBlock, UNTRUSTED_NOTICE } from "./prompt";
 
 /** At most this many sentences go to the model in one run; the rest keep the rules' verdict. */
@@ -234,6 +234,8 @@ export async function checkClaimsWithAi(input: ClaimsCheckInput): Promise<Claims
     });
     reply = result.object;
   } catch (error) {
+    // Counted for an estimate, not failed.
+    if (error instanceof EstimateOnlyError) return { claims: [], warnings };
     if (
       error instanceof BudgetExhaustedError ||
       error instanceof ModelError ||

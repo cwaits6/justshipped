@@ -327,7 +327,7 @@ function expectedTag(release: Config["release"], version: string): string {
  * A version a person typed (`--version`, the manual run's input), trimmed, with the leading "v"
  * of a tag dropped so `v1.2.0` does not become the tag `vv1.2.0`.
  */
-function givenVersion(value: string | undefined): string | undefined {
+export function givenVersion(value: string | undefined): string | undefined {
   const version = value?.trim();
   if (version === undefined || version === "") return undefined;
   return /^v\d/i.test(version) && isSemver(version.slice(1)) ? version.slice(1) : version;

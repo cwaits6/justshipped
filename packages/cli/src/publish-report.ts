@@ -152,6 +152,34 @@ export function targetLines(outcomes: readonly TargetOutcome[], { check }: Style
  * "Sent N of M pieces." and the pieces held back, named once: here, unless the checklist
  * printed below has them under its own heading, in which case only their number is said.
  */
+/** What each target would do, as `publish --plan` and `ship --plan` both say it. */
+export function planLines(outcomes: readonly TargetOutcome[]): string[] {
+  const lines: string[] = [];
+  // The same held-back list is said in full once, then by the target that first had it.
+  const noted = new Map<string, string>();
+  for (const outcome of outcomes) {
+    if (outcome.invalid !== undefined) {
+      lines.push(`${printable(outcome.id)}: not valid, so there is no plan for it`);
+      lines.push(...outcome.invalid.map((problem) => `  - ${printable(problem)}`));
+    } else if (outcome.plan !== undefined) {
+      lines.push(`${outcome.id}: ${printable(outcome.plan.summary)}`);
+      lines.push(...outcome.plan.actions.map((action) => `  - ${printable(action)}`));
+    } else if (outcome.failed !== undefined) {
+      lines.push(`${outcome.id}: failed: ${printable(outcome.failed)}`);
+    }
+    if (outcome.leftOut !== undefined) {
+      const first = noted.get(outcome.leftOut);
+      if (first === undefined) noted.set(outcome.leftOut, outcome.id);
+      lines.push(
+        first === undefined
+          ? `  ${printable(outcome.leftOut)}`
+          : `  Left out, not approved yet: the same pieces as ${printable(first)}.`,
+      );
+    }
+  }
+  return lines;
+}
+
 export function summaryLines({ summary, checklist }: PublishReport): string[] {
   const sent = `Sent ${summary.sent} of ${count(summary.pieces, "piece", "pieces")}.`;
   const held = summary.heldBack.length;

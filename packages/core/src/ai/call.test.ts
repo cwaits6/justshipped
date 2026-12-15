@@ -4,6 +4,7 @@ import {
   type ModelPlugin,
   type ModelRequest,
   ModelUnavailableError,
+  type ReportedUsage,
   type Usage,
 } from "@justshipped/sdk";
 import { describe, expect, it } from "vitest";
@@ -11,7 +12,15 @@ import { z } from "zod";
 import { fakeModel } from "../testing/fake-model";
 import { TokenBudget } from "./budget";
 import { callModel, type ModelHealth, type ModelSession } from "./call";
-import { BudgetExhaustedError, ModelError, ModelOutputError, redactCause } from "./errors";
+import {
+  BudgetExhaustedError,
+  EstimateOnlyError,
+  ModelError,
+  ModelOutputError,
+  redactCause,
+} from "./errors";
+import { EstimateRecorder } from "./estimate";
+import { ReportedTotals } from "./reported";
 
 const noop = () => {};
 const ctx: Ctx = {
@@ -347,5 +356,82 @@ describe("redactCause", () => {
     const long = redactCause("word ".repeat(200));
     expect(long.length).toBeLessThanOrEqual(300);
     expect(long.endsWith("…")).toBe(true);
+  });
+});
+
+describe("callModel with a session that only estimates", () => {
+  it("counts the call from its prompt and never reaches the plugin or the budget", async () => {
+    const { plugin, calls } = stubPlugin([
+      { object: { title: "x" }, usage: { input: 1, output: 1 } },
+    ]);
+    const budget = new TokenBudget(10_000);
+    const estimate = new EstimateRecorder();
+    const health: ModelHealth = { failures: [] };
+
+    const error = await callModel({ ...session(plugin, budget), estimate, health }, request).catch(
+      (thrown: unknown) => thrown,
+    );
+    // The stages already treat the cap as "no failure, the rules take over".
+    expect(error).toBeInstanceOf(EstimateOnlyError);
+    expect(error).toBeInstanceOf(BudgetExhaustedError);
+    expect(calls).toHaveLength(0);
+    expect(budget.totals()).toEqual({ input: 0, output: 0 });
+    expect(health.failures).toEqual([]);
+    expect(estimate.calls()).toEqual([
+      // "Write a title." is 14 bytes and "Streak freeze shipped." is 22: 4 and 6 tokens.
+      { stage: "write", model: "pebble-small", inputTokens: 10 },
+    ]);
+  });
+
+  it("still stops at the token cap first, as a real run would", async () => {
+    const { plugin } = stubPlugin([]);
+    const budget = new TokenBudget(5);
+    budget.record("classify", { input: 5, output: 0 });
+    const estimate = new EstimateRecorder();
+    const error = await callModel({ ...session(plugin, budget), estimate }, request).catch(
+      (thrown: unknown) => thrown,
+    );
+    expect(error).toBeInstanceOf(BudgetExhaustedError);
+    expect(error).not.toBeInstanceOf(EstimateOnlyError);
+    expect(estimate.calls()).toEqual([]);
+  });
+});
+
+describe("callModel and what the provider reports", () => {
+  function reporting(reported: unknown): ModelPlugin {
+    return {
+      id: "stub",
+      kind: "model",
+      version: "0.0.0",
+      settings: z.unknown(),
+      async complete() {
+        return { text: "ok", usage: { input: 1, output: 1 }, reported: reported as ReportedUsage };
+      },
+    };
+  }
+
+  it("collects the cost and the model id of each call on the session", async () => {
+    const reported = new ReportedTotals();
+    const plugin = reporting({ costUsd: 0.03, model: "claude-sonnet-5-5" });
+    await callModel({ ...session(plugin), reported }, base);
+    await callModel({ ...session(plugin), reported }, { ...base, stage: "classify" });
+    expect(reported.cost()).toBeCloseTo(0.06);
+    expect(reported.models()).toEqual({
+      classify: ["claude-sonnet-5-5"],
+      write: ["claude-sonnet-5-5"],
+    });
+  });
+
+  it("ignores a report that is not a number and a model id", async () => {
+    const reported = new ReportedTotals();
+    const plugin = reporting({
+      costUsd: "free",
+      model: "pebble-team@example.com",
+      account: "pebble-team@example.com",
+    });
+    const result = await callModel({ ...session(plugin), reported }, base);
+    expect(result).toEqual({ text: "ok", usage: { input: 1, output: 1 } });
+    expect(reported.cost()).toBe(null);
+    expect(reported.models()).toBe(null);
   });
 });

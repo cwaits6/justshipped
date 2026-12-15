@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 export {
+  assertBundleBranch,
   bundleBranch,
   deleteBundleBranch,
   type PushBundleOptions,
@@ -18,6 +19,7 @@ export {
   type Detection,
   type DetectOptions,
   detectRelease,
+  givenVersion,
   manifestVersion,
   PREVIEW_LABEL,
   parseReleasePleaseTitle,
@@ -25,6 +27,16 @@ export {
 } from "./detect";
 export { type Forge, type ForgeKind, resolveForge } from "./forge";
 export { createGitRunner, GitError, type GitRunner, type GitRunOptions, showFile } from "./git";
+export {
+  explainGitError,
+  type GitRemoteAction,
+  type GitRemoteContext,
+  GitRemoteError,
+  type GitRemoteFailure,
+  NO_ORIGIN_REMOTE,
+  remoteGit,
+  withoutCredentials,
+} from "./git-errors";
 export {
   type FindReleasePullRequestOptions,
   findReleasePullRequest,

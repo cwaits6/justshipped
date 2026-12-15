@@ -38,7 +38,13 @@ import { ChecklistTickRequest, checklistOf, tickChecklist } from "./checklist";
 import { AcceptClaimRequest, acceptClaim, acceptedView, claimSettings } from "./claims";
 import { configFile, patchConfig } from "./config";
 
-import { bundleBranch, createGitRunner, pushBundle } from "./core-internals";
+import {
+  bundleBranch,
+  createGitRunner,
+  GitRemoteError,
+  pushBundle,
+  withoutCredentials,
+} from "./core-internals";
 import { dropDemo } from "./demos";
 import { engagementView, refreshEngagementView } from "./engagement";
 import { envStatus } from "./env-status";
@@ -102,11 +108,6 @@ import {
 const DEFAULT_HOST = "127.0.0.1";
 /** The largest request body: one edited text file, or an override patch carrying one, JSON-escaped. */
 const MAX_BODY_BYTES = 2 * MAX_TEXT_BYTES + 64 * 1024;
-
-/** A git remote can carry a credential in its URL, and git prints the URL when a push fails. */
-function withoutCredentials(message: string): string {
-  return message.replace(/([a-z][a-z0-9+.-]*:\/\/)[^/@\s]+@/gi, "$1");
-}
 
 async function jsonBody(c: Context): Promise<unknown> {
   try {
@@ -271,6 +272,8 @@ export function createStudioApp(options: StudioOptions): Hono {
     ) {
       return c.json({ error: error.message, ...warnings }, 409);
     }
+    // A known git failure, in plain words. What git itself said stays out of the browser.
+    if (error instanceof GitRemoteError) return c.json({ error: error.message, ...warnings }, 409);
     const message = error instanceof Error ? error.message : "The studio server failed.";
     return c.json({ error: withoutCredentials(message), ...warnings }, 500);
   });

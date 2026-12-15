@@ -16,7 +16,12 @@ import type {
 } from "@justshipped/sdk";
 import { z } from "zod";
 import { callModel, type ModelSession } from "../ai/call";
-import { BudgetExhaustedError, ModelError, ModelOutputError } from "../ai/errors";
+import {
+  BudgetExhaustedError,
+  EstimateOnlyError,
+  ModelError,
+  ModelOutputError,
+} from "../ai/errors";
 import { dataBlock, UNTRUSTED_NOTICE } from "../ai/prompt";
 import { sha256Hex } from "../bundle/hash";
 import { requesterFileName } from "../bundle/requesters";
@@ -285,6 +290,8 @@ export async function composeRequesterNotes(
       return { subject, body };
     } catch (error) {
       if (!isModelFailure(error)) throw error;
+      // Counted for an estimate, not failed: the next item's note is still asked for.
+      if (error instanceof EstimateOnlyError) return fallback;
       failed = true;
       result.warnings.push(
         `${error.message} The notes for the people who asked were written by rules only from here on.`,

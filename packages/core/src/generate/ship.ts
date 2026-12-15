@@ -17,13 +17,14 @@ import {
 import { retryingFetch } from "../http/retry";
 import { RELEASE_BODY_START } from "../outputs/release-body";
 import { advanceMarker, markerRef } from "../range";
-import { restoreBundleBranch } from "./branch-read";
+import { restoreBundleBranch, restoreForRehearsal } from "./branch-read";
 import { TargetError } from "./errors";
 import { repoOf } from "./event";
 import { checkKeepConfig, type KeptBundle, keepBundle, restoreKeptPublished } from "./keep";
 import { generate } from "./pipeline";
 import { botIdentity, DEFAULT_BOT, type FlowOptions } from "./preview";
 import { PUBLISHED_JSON, publishTargets, type TargetOutcome } from "./publish";
+import { type CheckTargetsOptions, checkTargets } from "./target-settings";
 import { renderBundle } from "./visuals";
 
 export const GITHUB_RELEASE_TARGET = "github-release";
@@ -43,6 +44,12 @@ export interface ShipOptions extends FlowOptions {
    * the config lists runs after it.
    */
   targets: readonly TargetPlugin[];
+  /**
+   * Rehearse: get the bundle as a real ship would and say what each target would do. Nothing
+   * is sent, pushed or deleted, and the marker stays where it is. Only the bundle folder is
+   * written.
+   */
+  plan?: boolean | undefined;
 }
 
 export type ShipResult =
@@ -62,6 +69,17 @@ export type ShipResult =
       markerAdvanced: boolean;
       /** Where the bundle was kept (`outputs.keep.mode`); unset when the ship is not finished. */
       kept?: KeptBundle;
+      /**
+       * Set for a rehearsal (`plan`): what the real run would do after its targets.
+       * `branchDeleted` and `markerAdvanced` are then false, and `kept` is where it would keep.
+       */
+      plan?: {
+        wouldDeleteBranch: boolean;
+        wouldKeepBranch: boolean;
+        wouldAdvanceMarker: boolean;
+        /** The folder had edits the bundle branch lacks, so it was used in place of the branch. */
+        usedLocalFolder: boolean;
+      };
     };
 
 /**
@@ -105,8 +123,37 @@ export async function ship(options: ShipOptions): Promise<ShipResult> {
   if (config.outputs.keep.mode !== "none") {
     await checkKeepConfig({ git, cwd, config, configFile: loaded.file ?? "config" });
   }
+  const plan = options.plan === true;
+  const apiUrl = options.env("GITHUB_API_URL");
+  const releaseId = releaseTargetId(config);
+  // The Release first, then every other configured target.
+  const ids = [
+    releaseId,
+    ...config.targets.map((target) => target.id ?? target.plugin).filter((id) => id !== releaseId),
+  ];
+  const defaults = githubReleaseDefaultsById(config, repo, apiUrl);
+  const overrides = { [releaseId]: tag === undefined ? {} : { tag } };
+  // Before the bundle is restored, generated or pushed: a target that cannot run, the Release
+  // this run adds included, would else be found only after all of that. A plan goes on and
+  // says each problem beside the other targets' plans.
+  if (!plan && !config.publish.skip_invalid) {
+    await checkShipTargets({
+      config,
+      configFile: loaded.file ?? "config",
+      targets: options.targets,
+      ids,
+      defaults,
+      overrides,
+      loadPlugin: options.loadPlugin,
+    });
+  }
   let dir = resolve(cwd, config.outputs.bundle_dir, bundleFolderName(version));
-  const restored = await restoreBundleBranch({ git, dir, branch, warn: options.warn });
+  const restored = await (plan ? restoreForRehearsal : restoreBundleBranch)({
+    git,
+    dir,
+    branch,
+    warn: options.warn,
+  });
   if (
     restored === undefined &&
     detection.mode === "ship" &&
@@ -172,8 +219,6 @@ export async function ship(options: ShipOptions): Promise<ShipResult> {
       options.warn("No renderer is available, so the bundle ships without its images.");
     }
   }
-  const apiUrl = options.env("GITHUB_API_URL");
-  const releaseId = releaseTargetId(config);
   let outcomes: TargetOutcome[];
   let kept: KeptBundle | undefined;
   try {
@@ -182,18 +227,12 @@ export async function ship(options: ShipOptions): Promise<ShipResult> {
       config,
       configFile: loaded.file ?? "config",
       targets: options.targets,
-      // The Release first, then every other configured target.
-      ids: [
-        releaseId,
-        ...config.targets
-          .map((target) => target.id ?? target.plugin)
-          .filter((id) => id !== releaseId),
-      ],
+      ids,
       loadPlugin: options.loadPlugin,
-      plan: false,
+      plan,
       ctx,
-      defaults: githubReleaseDefaultsById(config, repo, apiUrl),
-      overrides: { [releaseId]: tag === undefined ? {} : { tag } },
+      defaults,
+      overrides,
       now: options.now,
     });
     // Kept before the bundle branch goes, and only when the ship is whole. A keep that fails
@@ -222,12 +261,14 @@ export async function ship(options: ShipOptions): Promise<ShipResult> {
             typeof releaseEntry?.token_env === "string" ? releaseEntry.token_env : "GITHUB_TOKEN",
         },
         author: botIdentity(DEFAULT_BOT),
-        plan: false,
+        plan,
         now: options.now,
         warn: options.warn,
       });
     }
   } catch (error) {
+    // A rehearsal sent nothing, so there is nothing to record, and it pushes nothing.
+    if (plan) throw error;
     // A CI checkout is thrown away. What the targets before the failed one made is kept on
     // the bundle branch, created here when there was none, so the next run finds the ids in
     // `published.json` and updates those drafts instead of making them again. A target that
@@ -259,6 +300,30 @@ export async function ship(options: ShipOptions): Promise<ShipResult> {
   // ship is not finished. The bundle branch is kept (or made), with what was sent recorded, so
   // the team can approve on it and run ship again, which then updates what was already made.
   const skipped = outcomes.filter((outcome) => outcome.skipped !== undefined);
+  if (plan) {
+    return {
+      ran: true,
+      detection,
+      version,
+      dir,
+      bundle,
+      generated: restored === undefined,
+      outcomes,
+      branch,
+      branchDeleted: false,
+      markerAdvanced: false,
+      ...(kept === undefined ? {} : { kept }),
+      plan: {
+        usedLocalFolder: restored?.kept !== undefined,
+        wouldDeleteBranch: skipped.length === 0 && restored !== undefined,
+        wouldKeepBranch: skipped.length > 0,
+        wouldAdvanceMarker:
+          skipped.length === 0 &&
+          untaggedTo !== undefined &&
+          config.release.untagged.mode === "marker",
+      },
+    };
+  }
   if (skipped.length > 0) {
     await pushBundle({
       git,
@@ -315,6 +380,28 @@ export async function ship(options: ShipOptions): Promise<ShipResult> {
     markerAdvanced,
     ...(kept === undefined ? {} : { kept }),
   };
+}
+
+/**
+ * Checks the settings of every target a ship runs, with the Release target it adds itself and
+ * the same defaults and overrides the run uses, and throws a `ConfigError` naming each problem.
+ * Nothing is read from a bundle, so it can run before there is one; what only a bundle decides
+ * (the docs pull request) is checked again when the targets run.
+ */
+export async function checkShipTargets(
+  options: Pick<
+    CheckTargetsOptions,
+    "config" | "configFile" | "targets" | "ids" | "defaults" | "overrides" | "loadPlugin"
+  >,
+): Promise<void> {
+  const { config } = options;
+  const { docs } = config.outputs;
+  const checks = await checkTargets(options);
+  const problems = checks
+    // The docs target's settings are filled in from the bundle, which is not there yet.
+    .filter((check) => !(docs.enabled && docs.target === check.id))
+    .flatMap((check) => check.problems);
+  if (problems.length > 0) throw new ConfigError(options.configFile, problems);
 }
 
 const MARKER_TRAILER = "Justshipped-Marker";

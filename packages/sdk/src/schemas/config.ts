@@ -162,6 +162,20 @@ export const ModelConfig = z.object({
    * `--allow-rules-fallback` flag turns it on for one run.
    */
   allow_rules_fallback: z.boolean().default(false),
+  /**
+   * What `generate --dry-run` does with a model. `estimate` (the default) calls it for the
+   * classify and group stages only, then prints an estimate of what the rest of the run would
+   * send. `full` makes every call a real run would and throws the text away, at the cost of a
+   * real run. `--dry-run=estimate` and `--dry-run=full` choose for one run.
+   */
+  dry_run: z.enum(["estimate", "full"]).default("estimate"),
+  /**
+   * Refuse a run whose estimated cost is over this many US dollars, before any write call and
+   * before anything is written. Compared with the high end of the estimate. Off when absent.
+   * A run whose model has no known price cannot be checked and goes ahead with a warning.
+   * `--max-estimated-cost` sets it for one run.
+   */
+  max_estimated_cost: z.number().positive().optional(),
 });
 
 export const ReleaseConfig = z.object({
@@ -670,6 +684,27 @@ export const UnsureListConfig = z.object({
   at_threshold: z.boolean().default(true),
 });
 
+/**
+ * The command the preview comment names for opening the bundle in the studio. It is printed
+ * for a person to copy; the tool never runs it.
+ */
+export const StudioCommandConfig = z.object({
+  /** Name the command in the preview comment. Off: the comment only links the bundle branch. */
+  comment: z.boolean().default(true),
+  /**
+   * How the team starts the CLI: `npx justshipped`, `bunx justshipped`, `pnpm exec justshipped`
+   * or plain `justshipped`. Up to four plain words, so it cannot carry Markdown or shell syntax.
+   */
+  run: z
+    .string()
+    .regex(
+      /^[A-Za-z0-9@._/-]+(?: [A-Za-z0-9@._/-]+){0,3}$/,
+      "Expected up to four plain words, such as npx justshipped",
+    )
+    .max(80)
+    .default("npx justshipped"),
+});
+
 export const ReviewConfig = z.object({
   require_approval: z.boolean().default(false),
   /**
@@ -712,6 +747,7 @@ export const ReviewConfig = z.object({
   mcp: z.enum(["full", "read_only"]).default("full"),
   left_out: z.prefault(LeftOutListConfig, {}),
   unsure: z.prefault(UnsureListConfig, {}),
+  studio_command: z.prefault(StudioCommandConfig, {}),
 });
 
 /** The sections of the launch checklist, in the order they are shown by default. */

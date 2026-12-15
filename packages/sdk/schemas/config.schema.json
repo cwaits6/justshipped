@@ -327,6 +327,18 @@
         "allow_rules_fallback": {
           "default": false,
           "type": "boolean"
+        },
+        "dry_run": {
+          "default": "estimate",
+          "type": "string",
+          "enum": [
+            "estimate",
+            "full"
+          ]
+        },
+        "max_estimated_cost": {
+          "type": "number",
+          "exclusiveMinimum": 0
         }
       }
     },
@@ -1331,6 +1343,22 @@
             "at_threshold": {
               "default": true,
               "type": "boolean"
+            }
+          }
+        },
+        "studio_command": {
+          "default": {},
+          "type": "object",
+          "properties": {
+            "comment": {
+              "default": true,
+              "type": "boolean"
+            },
+            "run": {
+              "default": "npx justshipped",
+              "type": "string",
+              "maxLength": 80,
+              "pattern": "^[A-Za-z0-9@._/-]+(?: [A-Za-z0-9@._/-]+){0,3}$"
             }
           }
         }
