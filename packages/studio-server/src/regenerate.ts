@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import { readFile } from "node:fs/promises";
 import {
+  appSection,
   callModel,
   collectCredits,
   dataBlock,
@@ -368,6 +369,7 @@ async function rewriteBlock(
         banned_words: config.voice.banned_words,
       }),
       ...voiceProfileSection((await profileOf(studio)).voiceProfile),
+      ...appSection(config.app.description),
       "Request:",
       dataBlock("request", instruction ?? "Rewrite it in the app's voice."),
     ].join("\n\n"),

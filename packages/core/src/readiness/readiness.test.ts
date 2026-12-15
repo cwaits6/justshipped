@@ -433,6 +433,34 @@ describe("targetReadiness", () => {
     expect(JSON.stringify(result)).not.toContain("ghp_");
   });
 
+  it("names the key to move out of a nested settings: block, in place of the schema error", () => {
+    const folder = fake("folder", z.object({ path: z.string(), token_env: z.string().optional() }));
+    const targets = targetReadiness(
+      config({
+        targets: [
+          { plugin: "folder", id: "out", settings: { path: "../pebble-site", pasted: 1 } },
+          { plugin: "folder", path: "../pebble-site" },
+        ],
+      }),
+      [folder],
+      env({}),
+    );
+    expect(targets).toEqual([
+      {
+        where: "targets[0]",
+        name: "out",
+        missing: [],
+        issues: [
+          "targets[0]: put `path` directly in the target entry, not under `settings:`. A target's settings are written flat, beside `plugin`",
+        ],
+      },
+      { where: "targets[1]", name: "folder", missing: [], issues: [] },
+    ]);
+    const [finding] = findings(bundleWith(), { targets });
+    expect(finding?.message).toContain("put `path` directly in the target entry");
+    expect(finding?.message).not.toContain("expected string");
+  });
+
   it("turns each destination's problems into findings", () => {
     const targets = targetReadiness(
       config({ targets: [{ plugin: "typefully", id: "second" }] }),

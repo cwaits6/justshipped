@@ -20,7 +20,7 @@
     "classify": "claude-haiku-5-5",
     "write": "claude-sonnet-5-5",
     "tokens": {
-      "input": 3100,
+      "input": 3707,
       "output": 1235
     }
   },
@@ -243,7 +243,7 @@
       ],
       "text": "Archive habits you no longer track",
       "by": "model",
-      "basis": "b9c4051c73268fc3"
+      "basis": "59bab18c6fbe83c9"
     },
     {
       "file": "changelog.md",
@@ -256,7 +256,7 @@
       ],
       "text": "Archive habits you no longer track, now in Pebble.",
       "by": "model",
-      "basis": "b9c4051c73268fc3"
+      "basis": "59bab18c6fbe83c9"
     },
     {
       "file": "changelog.md",
@@ -269,7 +269,7 @@
       ],
       "text": "Leave archived habits out of reminders",
       "by": "model",
-      "basis": "b9c4051c73268fc3"
+      "basis": "59bab18c6fbe83c9"
     },
     {
       "file": "changelog.md",
@@ -282,7 +282,7 @@
       ],
       "text": "Leave archived habits out of reminders, now in Pebble.",
       "by": "model",
-      "basis": "b9c4051c73268fc3"
+      "basis": "59bab18c6fbe83c9"
     },
     {
       "file": "changelog.md",
@@ -295,7 +295,7 @@
       ],
       "text": "Thanks to Pebble Maintainer.",
       "by": "model",
-      "basis": "b9c4051c73268fc3"
+      "basis": "59bab18c6fbe83c9"
     },
     {
       "file": "email.md",
@@ -308,7 +308,7 @@
       ],
       "text": "email snippet, Pebble 1.8.0: Archive habits you no longer track; Leave archived habits out of reminders.",
       "by": "model",
-      "basis": "b9c4051c73268fc3"
+      "basis": "59bab18c6fbe83c9"
     },
     {
       "file": "post.md",
@@ -321,7 +321,7 @@
       ],
       "text": "post, Pebble 1.8.0: Archive habits you no longer track; Leave archived habits out of reminders.",
       "by": "model",
-      "basis": "b9c4051c73268fc3"
+      "basis": "59bab18c6fbe83c9"
     },
     {
       "file": "social/bluesky.md",
@@ -334,7 +334,7 @@
       ],
       "text": "social post for bluesky, Pebble 1.8.0: Archive habits you no longer track; Leave archived habits out of reminders.",
       "by": "model",
-      "basis": "b9c4051c73268fc3"
+      "basis": "59bab18c6fbe83c9"
     },
     {
       "file": "social/x.md",
@@ -347,7 +347,7 @@
       ],
       "text": "social post for x, Pebble 1.8.0: Archive habits you no longer track; Leave archived habits out of reminders.",
       "by": "model",
-      "basis": "b9c4051c73268fc3"
+      "basis": "59bab18c6fbe83c9"
     },
     {
       "file": "store/app-store.txt",
@@ -360,7 +360,7 @@
       ],
       "text": "store text for app store, Pebble 1.8.0: Archive habits you no longer track; Leave archived habits out of reminders.",
       "by": "model",
-      "basis": "b9c4051c73268fc3"
+      "basis": "59bab18c6fbe83c9"
     },
     {
       "file": "store/play.txt",
@@ -373,7 +373,7 @@
       ],
       "text": "store text for play, Pebble 1.8.0: Archive habits you no longer track; Leave archived habits out of reminders.",
       "by": "model",
-      "basis": "b9c4051c73268fc3"
+      "basis": "59bab18c6fbe83c9"
     }
   ],
   "claimsLevel": "standard",

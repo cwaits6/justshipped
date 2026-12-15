@@ -6,6 +6,7 @@ import {
   copyCommandOf,
   copyLine,
   failedLines,
+  reportHeading,
   targetLines,
 } from "./publish-report";
 
@@ -122,6 +123,25 @@ describe("targetLines", () => {
 });
 
 describe("failedLines", () => {
+  it("says a target that is not valid was not sent, with each problem under it", () => {
+    const outcomes = [
+      { id: "out", plugin: "folder", links: [], ids: { path: "dist/site" } },
+      { id: "hook\u0007", plugin: "webhook", invalid: ["targets (hook): `url` is\u001b not set"] },
+    ];
+    expect(targetLines(outcomes, { prompt: ">", check: "✓" } as never)).toEqual([
+      "✓ out: copied to dist/site",
+      "✗ hook : not sent. Its config is not valid:",
+      "    targets (hook): `url` is  not set",
+    ]);
+    const summary = { pieces: 1, sent: 1, heldBack: [], complete: false };
+    expect(reportHeading("releases/1.2.0", { outcomes, summary })).toBe(
+      "Partly sent releases/1.2.0",
+    );
+    expect(reportHeading("releases/1.2.0", { outcomes: outcomes.slice(1), summary })).toBe(
+      "Nothing sent for releases/1.2.0: no target is valid",
+    );
+  });
+
   it("names the held-back pieces itself, since no checklist is printed below it", () => {
     const lines = failedLines(
       "> Partly sent the release",

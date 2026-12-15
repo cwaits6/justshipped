@@ -48,6 +48,12 @@ export const AppConfig = z.object({
   name: z.string().min(1).optional(),
   site: z.url().optional(),
   audience: z.string().optional(),
+  /**
+   * What the app is, in a sentence or two. Background for the model and a known fact for the
+   * claim check; it is not who reads the notes (`audience`). Inferred from the README's first
+   * paragraph when unset.
+   */
+  description: z.string().max(600).optional(),
   audiences: z.array(z.string().min(1)).min(1).default(["public", "internal"]),
   /**
    * The parts of the app, by short id. Each item of the notes records the areas it touches
@@ -668,6 +674,13 @@ export const PublishConfig = z.object({
    * `--strict` does for one run. Off: such a run exits 0 and says what was not sent.
    */
   strict: z.boolean().default(false),
+  /**
+   * What `publish` and `ship` do when a target's entry is not valid. Off (the default): the
+   * run stops before anything is sent. On, as `publish --skip-invalid` does for one run: the
+   * valid targets still run, each invalid one is named as not sent, and the exit code is
+   * still 2. `publish --plan` shows the valid targets' plans either way.
+   */
+  skip_invalid: z.boolean().default(false),
   checklist: z.prefault(ChecklistConfig, {}),
 });
 
@@ -684,8 +697,8 @@ export const ClaimsConfig = z.object({
    * `off`: no sentence is checked and no model is asked. `standard` (the default): a number, a
    * comparison or absolute ("faster", "every", "never"), a quoted name or a statement of fact
    * that no change backs is flagged; questions, greetings, release announcements, calls to
-   * action and facts from this config (the app's name, version, `app.audience`, `app.site`)
-   * are not. `strict`: every sentence that no change and no such fact backs is flagged,
+   * action and facts from this config (the app's name, version, `app.audience`,
+   * `app.description`, `app.site`) are not. `strict`: every sentence that no change and no such fact backs is flagged,
    * questions, greetings and calls to action included.
    */
   level: ClaimsLevel.default("standard"),

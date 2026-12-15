@@ -176,7 +176,7 @@ export async function doctorCommand(
       status: "ok",
       message: loaded.file ? "the config file is valid" : "no config file: values are inferred",
     });
-    for (const warning of loaded.warnings) {
+    for (const warning of [...loaded.warnings, ...audienceAdvice(loaded)]) {
       outcomes.push({ id: "config", status: "warn", message: warning });
     }
   } catch (error) {
@@ -455,6 +455,34 @@ async function targetProblems(
     problems.set(check.index, [...(problems.get(check.index) ?? []), ...check.problems]);
   }
   return problems;
+}
+
+/**
+ * Advice about `app.audience`, as warnings. Neither quotes the config: the audience and the
+ * description can hold text from a README.
+ */
+export function audienceAdvice({ config, inferred }: LoadedConfig): string[] {
+  const of = (path: string) => inferred.find((value) => value.path === path);
+  if (of("app.audience")?.blank === true) {
+    return [
+      "app.audience is empty: say who reads the notes in a sentence or two. Until then the default audience is used",
+    ];
+  }
+  const audience = of("app.audience") === undefined ? config.app.audience?.trim() : undefined;
+  // What `init` wrote before `app.description` existed: the README's paragraph as the audience.
+  const description = of("app.description")?.value;
+  if (typeof description === "string" && audience === description) {
+    return [
+      "app.audience holds the README's description of the app. Move it to app.description, and say who reads the notes in app.audience",
+    ];
+  }
+  // The same text under both keys, as `init --force` leaves such a config.
+  if (audience !== undefined && audience !== "" && audience === config.app.description?.trim()) {
+    return [
+      "app.audience repeats app.description, which says what the app is. Say who reads the notes in app.audience",
+    ];
+  }
+  return [];
 }
 
 async function pluginChecks(

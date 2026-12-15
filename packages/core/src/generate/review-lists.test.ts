@@ -138,7 +138,7 @@ describe("the left-out and unsure record in release.json", () => {
   };
   const answering = () =>
     fakeModel((req) => {
-      const sent = /<data name="changes">\n([\s\S]*)\n<\/data>/.exec(req.prompt)?.[1];
+      const sent = /<data name="changes">\n([\s\S]*?)\n<\/data>/.exec(req.prompt)?.[1];
       const ids = (JSON.parse(sent ?? "[]") as { id: string }[]).map(({ id }) => id);
       if (req.system.startsWith("You classify")) {
         return {

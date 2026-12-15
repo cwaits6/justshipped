@@ -30,6 +30,7 @@ Who the notes are about and who reads them.
 | `app.name` | string | | not empty |
 | `app.site` | string | | a URL |
 | `app.audience` | string | | |
+| `app.description` | string | | |
 | `app.audiences` | list of string | `["public","internal"]` | not empty; at least 1 |
 | `app.areas` | map of string to object | `{}` | |
 <!-- generated:app:end -->
@@ -37,6 +38,8 @@ Who the notes are about and who reads them.
 - `name` appears in headings, feed titles and image fields. Inferred from the repository when unset.
 - `site` is the link used in feeds and `whats-new.json`.
 - `audience` is one or two sentences describing the readers. It goes to the writing model as part of the voice.
+- When `audience` is unset or empty, this sentence is used: "People who use this app. Not developers. Use plain words and short sentences." `justshipped init` leaves it empty for you to fill in, and `doctor` warns while it is.
+- `description` is what the app is, in a sentence or two (at most 600 characters). Inferred from the first paragraph of the README, cut at 300 characters, when unset. It is background, kept apart from `audience`: the writing and sorting models get it as data about the app with a note not to quote it or reuse it as a tagline, and the [claim check](outputs.md#sentences-to-check) treats it as a known fact, so a sentence that restates it is not flagged. It is never taken as who the notes are for. A config written before this key existed may hold the description in `audience`; it keeps working as it is, and `doctor` suggests moving it.
 - `audiences` are the groups a change can be sorted into. Only `public` changes reach the notes; add your own (for example `admins`) to sort changes further in the studio.
 - `areas` names the parts of your app, by a short id of lowercase letters, digits, `-` and `_` (at most 40). Each area has optional `paths` (globs; a folder also matches what is inside it), `labels`, and a `name` people read. An item touches an area when one of its changes changes a matching path or carries one of its labels; with a model, grouping may add an area too, but only one listed here. Each item records its areas in `release.json` (`items[].areas`) and `whats-new.json`, so the [What's new widget](site.md#show-each-person-their-news) can show each person the news about what they use. An area may also list `events`: analytics event names whose use shows the area is used. `justshipped engagement` counts them in the weeks before and after a release (adoption, see `outputs.learn_from_engagement`); an area with no `events` has no adoption numbers.
 
@@ -556,6 +559,7 @@ How `justshipped publish` and `justshipped ship` report what they did, and the l
 | --- | --- | --- | --- |
 | `publish` | object | | |
 | `publish.strict` | boolean | `false` | |
+| `publish.skip_invalid` | boolean | `false` | |
 | `publish.checklist` | object | | |
 | `publish.checklist.enabled` | boolean | `true` | |
 | `publish.checklist.sections` | list of string | `["drafts","copy","store","held_back","warnings"]` | `drafts`, `copy`, `store`, `held_back`, `warnings` |
@@ -563,6 +567,7 @@ How `justshipped publish` and `justshipped ship` report what they did, and the l
 | `publish.checklist.copy_command` | string | `"auto"` | `auto`, `pbcopy`, `xclip`, `wl-copy`, `clip`, `none` |
 <!-- generated:publish:end -->
 
+- `skip_invalid: true` lets `publish` and `ship` run the valid targets when another target's entry is not valid, as `publish --skip-invalid` does for one run. The output names each target that was not sent and why, its first line says "Partly sent", nothing is recorded in `published.json` for it, and the exit code is still 2 (when a valid target fails in the same run, too), so a script still sees that the config needs fixing. Off by default: a publish with an invalid target stops before anything is sent. `publish --plan` plans each valid target either way. See [When a target is not valid](targets.md#when-a-target-is-not-valid).
 - `strict: true` makes `publish` and `ship` exit 7 when a piece is held back by `review.require_approval` or a target is skipped, as `--strict` does for one run. Off by default: such a run exits 0, its first line says "Partly sent", and it names what was not sent. A target that fails exits 6 either way.
 - `checklist.enabled: false` turns the launch checklist off: nothing is printed, no `launch-checklist.json` or `launch-checklist.md` is written, and `ship` posts no comment. `--no-checklist` does the same for one run. A checklist an earlier run wrote is left as it is.
 - `checklist.sections` chooses the sections and their order: `drafts` (each draft a target made, with its link and a scheduler's review link where it gives one), `copy` (Slack, Discord, Product Hunt, Hacker News, Reddit and the clips, to paste or upload by hand), `store` (submit the version for review), `held_back` (pieces not approved) and `warnings` (open `justshipped check` findings). A section left out is not printed, stored or posted.

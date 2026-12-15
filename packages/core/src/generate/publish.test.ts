@@ -15,7 +15,7 @@ import { z } from "zod";
 import { writeBundle } from "../bundle";
 import { ConfigError } from "../config";
 import { TargetError } from "./errors";
-import { PUBLISHED_JSON, publishTargets } from "./publish";
+import { PUBLISHED_JSON, publishReport, publishTargets } from "./publish";
 import { githubReleaseDefaultsById } from "./ship";
 
 const bundle: ReleaseBundle = {
@@ -155,6 +155,151 @@ describe("publishTargets", () => {
         { plugin: "pebble-folder", place: "site" },
       ]),
     ).rejects.toThrow(/already has the id "pebble-folder"/);
+  });
+});
+
+describe("publishTargets with a target that is not valid", () => {
+  const unplannable = defineTargetPlugin({
+    id: "pebble-unplannable",
+    kind: "target",
+    version: "0.0.0",
+    capabilities: { drafts: true, approval: false, media: "none", channels: [] },
+    settings: z.object({}),
+    plan: () => Promise.reject(new Error("the shelf is locked")),
+    publish: () => Promise.reject(new Error("the shelf is locked")),
+  });
+  // One target with no `place`, between two that are fine.
+  const targets = [
+    { plugin: "pebble-folder", id: "first", place: "first-place" },
+    { plugin: "pebble-folder", id: "broken" },
+    { plugin: "pebble-folder", id: "last", place: "last-place" },
+  ];
+  const problem = "targets (broken): `place` is not set. Set `place` on the pebble-folder target";
+  const thrown = (run: Promise<unknown>) =>
+    run.then(
+      () => {
+        throw new Error("the run did not fail");
+      },
+      (error: unknown) => error,
+    );
+
+  it("plans each valid target, reports the invalid one in its place, and is a config error", async () => {
+    const error = await thrown(publish(targets, { plan: true }));
+    expect(error).toBeInstanceOf(ConfigError);
+    expect((error as ConfigError).problems).toEqual([problem]);
+    const report = publishReport(error);
+    expect(report?.outcomes).toEqual([
+      {
+        id: "first",
+        plugin: "pebble-folder",
+        plan: { summary: "Copy to first-place", actions: ["copy changelog.md"] },
+      },
+      { id: "broken", plugin: "pebble-folder", invalid: [problem] },
+      {
+        id: "last",
+        plugin: "pebble-folder",
+        plan: { summary: "Copy to last-place", actions: ["copy changelog.md"] },
+      },
+    ]);
+    expect(report?.summary.complete).toBe(false);
+    expect(sent).not.toContain("first-place");
+  });
+
+  it("reports an id nothing is configured for and a plugin that is not available the same way", async () => {
+    const error = await thrown(
+      publish([...targets.slice(0, 1), { plugin: "pebble-fax" }], {
+        plan: true,
+        ids: ["pebble-nowhere", "first", "pebble-fax"],
+      }),
+    );
+    expect(error).toBeInstanceOf(ConfigError);
+    expect(publishReport(error)?.outcomes).toMatchObject([
+      { id: "pebble-nowhere", plugin: "pebble-nowhere", invalid: [expect.any(String)] },
+      { id: "first", plan: { summary: "Copy to first-place" } },
+      { id: "pebble-fax", plugin: "pebble-fax", invalid: [expect.any(String)] },
+    ]);
+  });
+
+  it("goes on to the next target when one cannot be planned", async () => {
+    const error = await thrown(
+      publish([{ plugin: "pebble-unplannable" }, targets[2]], {
+        plan: true,
+        targets: [folder, unplannable],
+      }),
+    );
+    expect(error).toBeInstanceOf(TargetError);
+    expect((error as Error).message).toContain('Target "pebble-unplannable" failed');
+    expect(publishReport(error)?.outcomes).toEqual([
+      { id: "pebble-unplannable", plugin: "pebble-unplannable", failed: "the shelf is locked" },
+      {
+        id: "last",
+        plugin: "pebble-folder",
+        plan: { summary: "Copy to last-place", actions: ["copy changelog.md"] },
+      },
+    ]);
+
+    // With an invalid target beside it, the config is what the error is about.
+    const both = await thrown(
+      publish([{ plugin: "pebble-unplannable" }, ...targets], {
+        plan: true,
+        targets: [folder, unplannable],
+      }),
+    );
+    expect(both).toBeInstanceOf(ConfigError);
+    expect(publishReport(both)?.outcomes.map((outcome) => Object.keys(outcome)[2])).toEqual([
+      "failed",
+      "plan",
+      "invalid",
+      "plan",
+    ]);
+  });
+
+  it("sends nothing in a publish, by default and with skip_invalid off", async () => {
+    const before = [...sent];
+    for (const rest of [{}, { skipInvalid: false }]) {
+      const error = await thrown(publish(targets, rest));
+      expect(error).toBeInstanceOf(ConfigError);
+      // It stopped before the targets ran: there is no report of a run.
+      expect(publishReport(error)).toBeUndefined();
+    }
+    expect(sent).toEqual(before);
+  });
+
+  it("with skipInvalid, sends the valid targets, records only those, and is still a config error", async () => {
+    const error = await thrown(publish(targets, { skipInvalid: true }));
+    expect(error).toBeInstanceOf(ConfigError);
+    expect((error as ConfigError).problems).toEqual([problem]);
+    expect(sent.slice(-2)).toEqual(["first-place", "last-place"]);
+    const report = publishReport(error);
+    expect(report?.outcomes).toMatchObject([
+      { id: "first", ids: { place: "first-place" } },
+      { id: "broken", plugin: "pebble-folder", invalid: [problem] },
+      { id: "last", ids: { place: "last-place" } },
+    ]);
+    expect(report?.summary.complete).toBe(false);
+    const recorded = Object.keys((await readPublished()).targets);
+    expect(recorded).toEqual(expect.arrayContaining(["first", "last"]));
+    expect(recorded).not.toContain("broken");
+  });
+
+  it("takes publish.skip_invalid from the config when the caller does not say", async () => {
+    const config = Config.parse({
+      app: { name: "Pebble" },
+      targets: [targets[1], { ...targets[2], place: "from-config" }],
+      publish: { skip_invalid: true },
+    });
+    const error = await thrown(publish([], { config }));
+    expect(error).toBeInstanceOf(ConfigError);
+    expect(sent.at(-1)).toBe("from-config");
+    // The caller's own word wins.
+    const before = sent.length;
+    await thrown(publish([], { config, skipInvalid: false }));
+    expect(sent).toHaveLength(before);
+  });
+
+  it("with skipInvalid and nothing wrong, runs as it always did", async () => {
+    const outcomes = await publish([targets[0]], { skipInvalid: true });
+    expect(outcomes).toMatchObject([{ id: "first", ids: { place: "first-place" } }]);
   });
 });
 

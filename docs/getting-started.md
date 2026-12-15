@@ -49,7 +49,8 @@ npx justshipped doctor
 npx justshipped plugins
 ```
 
-- `init` writes `justshipped.config.yaml` with the inferred values spelled out, `templates/feature-card.tsx` (the image template, yours to edit), and a CI example for your host. It also fills `brand` with the logo, colors and fonts it finds in the repository, each under a comment naming the file it came from (see [Finding the brand](config.md#finding-the-brand-in-the-repository)). It never replaces an existing file unless you pass `--force`. Without `--yes` it asks first.
+- `init` writes `justshipped.config.yaml` with the inferred values spelled out, and a CI example for your host. Images are on by default and need no file; `init --template` also writes `templates/feature-card.tsx`, a copy of the built-in image design to edit (at a terminal, `init` asks), which is used once you list it under `outputs.social.image_templates`. It also fills `brand` with the logo, colors and fonts it finds in the repository, each under a comment naming the file it came from (see [Finding the brand](config.md#finding-the-brand-in-the-repository)). It never replaces an existing file unless you pass `--force`. Without `--yes` it asks first.
+- `init` writes what the app is, from the README's first paragraph, to `app.description`, and leaves `app.audience` empty: open the config and say who reads the notes, in a sentence or two. Until you do, a general audience is used and `doctor` reminds you.
 - `doctor` checks git, the config, the model's key, each source and target, the image renderer, and the optional browser for screenshots. It exits 0 when ready, 2 when the config is not valid, and 3 when a credential is missing.
 - `plugins` lists every source, model, renderer and target, and whether the config uses it.
 

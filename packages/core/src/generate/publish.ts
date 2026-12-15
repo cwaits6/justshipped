@@ -61,6 +61,13 @@ export interface PublishTargetsOptions {
   loadPlugin?: LoadPlugin | undefined;
   /** `false` leaves the launch checklist unwritten for this run, whatever the config says. */
   checklist?: boolean | undefined;
+  /**
+   * What a publish does when a target's config is not valid. Off: it stops before anything is
+   * sent. On: the valid targets run, each invalid one is reported as not sent, and the run
+   * still ends with the `ConfigError`. `publish.skip_invalid` from the config when left out.
+   * A plan always goes on to the valid targets.
+   */
+  skipInvalid?: boolean | undefined;
 }
 
 export interface TargetOutcome {
@@ -90,6 +97,11 @@ export interface TargetOutcome {
   failed?: string;
   /** Set when an earlier target failed, which stops the run: this one was not started. */
   notRun?: true;
+  /**
+   * Set when the target's config is not valid: why, one sentence per problem. Nothing was
+   * planned for it or sent to it, and `published.json` is not touched.
+   */
+  invalid?: string[];
 }
 
 /** How much of what was asked for went out. */
@@ -100,7 +112,7 @@ export interface PublishSummary {
   sent: number;
   /** The pieces held back because they are not approved, by label, each named once. */
   heldBack: string[];
-  /** Nothing was held back, skipped, failed or left unrun. */
+  /** Nothing was held back, skipped, failed, left unrun or not valid. */
   complete: boolean;
 }
 
@@ -112,8 +124,8 @@ export interface PublishReport {
   checklist?: LaunchChecklist;
 }
 
-// The report travels with the outcomes `publishTargets` returns and with the `TargetError` it
-// throws, so a caller that only passes them on (`ship`) loses nothing.
+// The report travels with the outcomes `publishTargets` returns and with the `TargetError` or
+// `ConfigError` it throws, so a caller that only passes them on (`ship`) loses nothing.
 const reports = new WeakMap<object, PublishReport>();
 
 /**
@@ -164,6 +176,11 @@ export async function publishTargets(options: PublishTargetsOptions): Promise<Ta
 /**
  * As `publishTargets`, with the summary and the launch checklist. A target that fails still
  * stops the run with a `TargetError`; `publishReport(error)` then says what each target did.
+ *
+ * A target whose config is not valid ends the run with a `ConfigError`. A publish throws it
+ * before anything is sent, unless `skipInvalid` is on. A plan, and a publish with
+ * `skipInvalid`, first goes through the valid targets, each on its own, and throws it last:
+ * `publishReport(error)` then holds every target, the invalid ones with `invalid` set.
  */
 export async function publishTargetsDetailed(
   options: PublishTargetsOptions,
@@ -235,30 +252,48 @@ export async function publishTargetsDetailed(
     },
   });
   const problems = checks.flatMap((check) => check.problems);
-  if (problems.length > 0) throw new ConfigError(configFile, problems);
-  const runs: Run[] = checks.flatMap(({ id, plugin, settings, nothing }) =>
-    plugin === undefined
+  const goOn = options.plan || (options.skipInvalid ?? config.publish.skip_invalid);
+  if (problems.length > 0 && !goOn) throw new ConfigError(configFile, problems);
+  const invalid = problems.length === 0 ? undefined : new ConfigError(configFile, problems);
+  const runs: Run[] = checks.flatMap(({ id, plugin, settings, nothing, problems: own }) =>
+    plugin === undefined || own.length > 0
       ? []
       : [{ id, plugin, settings, ...(nothing === undefined ? {} : { nothing }) }],
   );
 
   const progress: Progress = { outcomes: [], asked: new Set(), sent: new Set(), held: new Map() };
   const all = gate?.pieces ?? pieces;
+  // Every target in the order it was asked for: `runEach` leaves one outcome per run, and a
+  // target that is not valid takes its place among them.
+  const outcomesInOrder = (): TargetOutcome[] => {
+    if (invalid === undefined) return progress.outcomes;
+    const ran = [...progress.outcomes];
+    return checks.flatMap((check): TargetOutcome[] => {
+      if (check.problems.length === 0) return ran.splice(0, 1);
+      const entry = check.index === undefined ? undefined : config.targets[check.index];
+      const plugin = check.plugin?.id ?? entry?.plugin ?? check.id;
+      return [{ id: check.id, plugin, invalid: [...check.problems] }];
+    });
+  };
   const report = async (): Promise<PublishReport> => {
+    const outcomes = outcomesInOrder();
     const summary: PublishSummary = {
       pieces: progress.asked.size,
       sent: progress.sent.size,
       heldBack: [...progress.held.values()],
       complete:
         progress.held.size === 0 &&
-        progress.outcomes.every(
+        outcomes.every(
           (outcome) =>
-            outcome.skipped === undefined && outcome.failed === undefined && !outcome.notRun,
+            outcome.skipped === undefined &&
+            outcome.failed === undefined &&
+            !outcome.notRun &&
+            outcome.invalid === undefined,
         ),
     };
     const settings = config.publish.checklist;
     if (options.plan || !settings.enabled || options.checklist === false) {
-      return { outcomes: progress.outcomes, summary };
+      return { outcomes, summary };
     }
     // The checklist is a record of the run, never a reason for it to fail.
     const checklist = await (async () =>
@@ -278,11 +313,7 @@ export async function publishTargetsDetailed(
       );
       return undefined;
     });
-    return {
-      outcomes: progress.outcomes,
-      summary,
-      ...(checklist === undefined ? {} : { checklist }),
-    };
+    return { outcomes, summary, ...(checklist === undefined ? {} : { checklist }) };
   };
   try {
     await (roundup
@@ -295,10 +326,18 @@ export async function publishTargetsDetailed(
         )
       : runTargets(options, runs, dir, gate, all, progress));
   } catch (error) {
-    if (error instanceof TargetError) reports.set(error, await report());
-    throw error;
+    if (!(error instanceof TargetError)) throw error;
+    // The config problem is the one to fix first, so it is the error; the report still says
+    // which target failed.
+    const thrown = invalid ?? error;
+    reports.set(thrown, await report());
+    throw thrown;
   }
   const done = await report();
+  if (invalid !== undefined) {
+    reports.set(invalid, done);
+    throw invalid;
+  }
   reports.set(done.outcomes, done);
   return done;
 }
@@ -360,6 +399,7 @@ async function runEach(
   const { ctx, dir } = options;
   const { outcomes } = progress;
   const unapproved = new Set((gate?.unapproved ?? []).map((piece) => piece.id));
+  let planFailed: TargetError | undefined;
   for (const [index, { id, plugin, settings, nothing }] of runs.entries()) {
     if (nothing !== undefined) {
       outcomes.push({
@@ -450,6 +490,12 @@ async function runEach(
         ...(made === undefined ? {} : withoutSecrets(made)),
         ...noted,
       });
+      if (options.plan) {
+        // Nothing is sent in a plan, so each target is planned on its own: one that cannot be
+        // planned does not hide the plans of the others.
+        planFailed ??= new TargetError(`Target "${id}" failed: ${reason}`, { cause });
+        continue;
+      }
       // A failed target stops the run: the ones after it are named, so nobody takes them as sent.
       for (const later of runs.slice(index + 1)) {
         outcomes.push({ id: later.id, plugin: later.plugin.id, notRun: true });
@@ -463,6 +509,7 @@ async function runEach(
       throw new TargetError(`Target "${id}" failed: ${reason}`, { cause });
     }
   }
+  if (planFailed !== undefined) throw planFailed;
 }
 
 /** Ids of drafts to the people who asked, in `published.json`: `requester:<note key>`. */

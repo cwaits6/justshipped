@@ -146,6 +146,19 @@ function systemPrompt(config: Config, withDiffs: boolean, withUnsure: boolean): 
   ].join("\n");
 }
 
+/**
+ * What the app is, as data after the changes. `app.description` can come from a README, so it
+ * never goes in the system prompt.
+ */
+function appBlock(description: string | undefined): string[] {
+  const text = description?.trim() ?? "";
+  if (text === "") return [];
+  return [
+    'The "app" data block says what the app is, as background for judging what its users notice:',
+    dataBlock("app", { description: text }),
+  ];
+}
+
 /** One line, first sentence only, never empty. */
 function oneSentence(reason: string): string {
   const line = reason.replace(/\s+/g, " ").trim();
@@ -226,10 +239,14 @@ export async function classifyWithAi(
           stage: "classify",
           model,
           system,
-          prompt: `Classify each change in the data block.\n${dataBlock(
-            "changes",
-            sent.map((change) => promptChange(change, excluded, diffs)),
-          )}`,
+          prompt: [
+            "Classify each change in the data block.",
+            dataBlock(
+              "changes",
+              sent.map((change) => promptChange(change, excluded, diffs)),
+            ),
+            ...appBlock(config.app.description),
+          ].join("\n"),
           schema: withUnsure ? ClassifyReplyWithUnsure : ClassifyReply,
         }),
       );

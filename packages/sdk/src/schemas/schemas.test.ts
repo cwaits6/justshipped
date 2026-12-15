@@ -28,6 +28,22 @@ describe("Config", () => {
     expect(result.error?.issues[0]?.path).toEqual(["review", "edited_files"]);
   });
 
+  it("takes what the app is apart from who reads the notes, up to 600 characters", () => {
+    expect(Config.parse({}).app.description).toBeUndefined();
+    const app = { audience: "People who track habits.", description: "A small habit tracker." };
+    expect(Config.parse({ app }).app).toMatchObject(app);
+    // An older config, with the description in the audience, still parses as it is.
+    expect(Config.parse({ app: { audience: app.description } }).app.audience).toBe(app.description);
+    const long = Config.safeParse({ app: { description: "a".repeat(601) } });
+    expect(long.error?.issues[0]?.path).toEqual(["app", "description"]);
+  });
+
+  it("stops a publish on an invalid target unless publish.skip_invalid is on", () => {
+    expect(Config.parse({}).publish.skip_invalid).toBe(false);
+    expect(Config.parse({ publish: { skip_invalid: true } }).publish.skip_invalid).toBe(true);
+    expect(Config.safeParse({ publish: { skip_invalid: "yes" } }).success).toBe(false);
+  });
+
   it("shows the left-out and unsure lists by default, each with its own settings", () => {
     const { left_out, unsure } = Config.parse({}).review;
     expect(left_out).toEqual({ comment: true, max_rows: 10 });

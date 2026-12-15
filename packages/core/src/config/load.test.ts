@@ -257,7 +257,7 @@ describe("loadConfig inference", () => {
       "README.md",
       "# Pebble\n\nPeople who track habits. <!--\ninternal build notes\n-->\n",
     );
-    expect(inferredAt(await loadConfig({ cwd }), "app.audience")?.value).toBe(
+    expect(inferredAt(await loadConfig({ cwd }), "app.description")?.value).toBe(
       "People who track habits.",
     );
   });
@@ -349,7 +349,7 @@ describe("loadConfig inference", () => {
     expect(result.config.app.site).toBeUndefined();
   });
 
-  it("infers the audience from the README's first plain paragraph", async () => {
+  it("infers the description from the README's first plain paragraph", async () => {
     await write(
       "README.md",
       [
@@ -367,7 +367,7 @@ describe("loadConfig inference", () => {
         "A later paragraph.",
       ].join("\n"),
     );
-    expect(inferredAt(await loadConfig({ cwd }), "app.audience")).toMatchObject({
+    expect(inferredAt(await loadConfig({ cwd }), "app.description")).toMatchObject({
       value: "People who want to build small daily habits and keep a streak going.",
       source: "README.md paragraph",
     });
@@ -386,7 +386,7 @@ describe("loadConfig inference", () => {
         "People who track habits.",
       ].join("\n"),
     );
-    expect(inferredAt(await loadConfig({ cwd }), "app.audience")?.value).toBe(
+    expect(inferredAt(await loadConfig({ cwd }), "app.description")?.value).toBe(
       "People who track habits.",
     );
   });
@@ -404,14 +404,14 @@ describe("loadConfig inference", () => {
         "People who track habits.",
       ].join("\n"),
     );
-    expect(inferredAt(await loadConfig({ cwd }), "app.audience")?.value).toBe(
+    expect(inferredAt(await loadConfig({ cwd }), "app.description")?.value).toBe(
       "People who track habits.",
     );
   });
 
   it("keeps prose that merely contains a pipe", async () => {
     await write("README.md", "# Pebble\n\nFor people who track habits | streaks.\n");
-    expect(inferredAt(await loadConfig({ cwd }), "app.audience")?.value).toBe(
+    expect(inferredAt(await loadConfig({ cwd }), "app.description")?.value).toBe(
       "For people who track habits | streaks.",
     );
   });
@@ -428,7 +428,7 @@ describe("loadConfig inference", () => {
         "People who track habits.",
       ].join("\n"),
     );
-    expect(inferredAt(await loadConfig({ cwd }), "app.audience")?.value).toBe(
+    expect(inferredAt(await loadConfig({ cwd }), "app.description")?.value).toBe(
       "People who track habits.",
     );
   });
@@ -448,7 +448,7 @@ describe("loadConfig inference", () => {
         "People who want to build small daily habits.",
       ].join("\n"),
     );
-    expect(inferredAt(await loadConfig({ cwd }), "app.audience")?.value).toBe(
+    expect(inferredAt(await loadConfig({ cwd }), "app.description")?.value).toBe(
       "People who want to build small daily habits.",
     );
   });
@@ -469,7 +469,7 @@ describe("loadConfig inference", () => {
         "People who track habits.",
       ].join("\n"),
     );
-    expect(inferredAt(await loadConfig({ cwd }), "app.audience")?.value).toBe(
+    expect(inferredAt(await loadConfig({ cwd }), "app.description")?.value).toBe(
       "People who track habits.",
     );
   });
@@ -479,14 +479,14 @@ describe("loadConfig inference", () => {
       "README.md",
       ["<div>", "Generated metadata", "</div>", "", "People who track habits."].join("\n"),
     );
-    expect(inferredAt(await loadConfig({ cwd }), "app.audience")?.value).toBe(
+    expect(inferredAt(await loadConfig({ cwd }), "app.description")?.value).toBe(
       "People who track habits.",
     );
   });
 
   it("reads prose right after a one-line HTML comment", async () => {
     await write("README.md", ["# Pebble", "<!-- toc -->", "People who track habits."].join("\n"));
-    expect(inferredAt(await loadConfig({ cwd }), "app.audience")?.value).toBe(
+    expect(inferredAt(await loadConfig({ cwd }), "app.description")?.value).toBe(
       "People who track habits.",
     );
   });
@@ -506,14 +506,14 @@ describe("loadConfig inference", () => {
         "People who track habits.",
       ].join("\n"),
     );
-    expect(inferredAt(await loadConfig({ cwd }), "app.audience")?.value).toBe(
+    expect(inferredAt(await loadConfig({ cwd }), "app.description")?.value).toBe(
       "People who track habits.",
     );
   });
 
   it("reads a paragraph that is not after a list", async () => {
     await write("README.md", ["# Pebble", "", "  People who track habits."].join("\n"));
-    expect(inferredAt(await loadConfig({ cwd }), "app.audience")?.value).toBe(
+    expect(inferredAt(await loadConfig({ cwd }), "app.description")?.value).toBe(
       "People who track habits.",
     );
   });
@@ -522,19 +522,19 @@ describe("loadConfig inference", () => {
     await write("README.md", "> Metadata\n# Pebble\nPeople who track habits.\n");
     const result = await loadConfig({ cwd });
     expect(inferredAt(result, "app.name")?.value).toBe("Pebble");
-    expect(inferredAt(result, "app.audience")?.value).toBe("People who track habits.");
+    expect(inferredAt(result, "app.description")?.value).toBe("People who track habits.");
   });
 
   it("recognizes a fence whose info string holds a comment opener", async () => {
     await write("README.md", "```text <!--\nx\n```\n\n# Pebble\n\nPeople who track habits.\n");
     const result = await loadConfig({ cwd });
     expect(inferredAt(result, "app.name")?.value).toBe("Pebble");
-    expect(inferredAt(result, "app.audience")?.value).toBe("People who track habits.");
+    expect(inferredAt(result, "app.description")?.value).toBe("People who track habits.");
   });
 
   it("skips front matter closed with ...", async () => {
     await write("README.md", "---\ntitle: Pebble\n...\n\n# Pebble\n\nPeople who track habits.\n");
-    expect(inferredAt(await loadConfig({ cwd }), "app.audience")?.value).toBe(
+    expect(inferredAt(await loadConfig({ cwd }), "app.description")?.value).toBe(
       "People who track habits.",
     );
   });
@@ -544,7 +544,7 @@ describe("loadConfig inference", () => {
       "README.md",
       "[logo]: https://pebble.example.com/logo.svg\n\n# Pebble\n\nPeople who track habits.\n",
     );
-    expect(inferredAt(await loadConfig({ cwd }), "app.audience")?.value).toBe(
+    expect(inferredAt(await loadConfig({ cwd }), "app.description")?.value).toBe(
       "People who track habits.",
     );
   });
@@ -566,11 +566,11 @@ describe("loadConfig inference", () => {
     expect(inferredAt(result, "app.name")?.source).toBe("folder name");
   });
 
-  it("caps the inferred audience at 300 characters on a word boundary", async () => {
+  it("caps the inferred description at 300 characters on a word boundary", async () => {
     await write("README.md", `# Pebble\n\n${"habit ".repeat(80)}\n`);
-    const audience = inferredAt(await loadConfig({ cwd }), "app.audience")?.value as string;
-    expect(audience.length).toBeLessThanOrEqual(300);
-    expect(audience.endsWith("habit")).toBe(true);
+    const description = inferredAt(await loadConfig({ cwd }), "app.description")?.value as string;
+    expect(description.length).toBeLessThanOrEqual(300);
+    expect(description.endsWith("habit")).toBe(true);
   });
 
   it.each([
@@ -618,6 +618,42 @@ describe("loadConfig inference", () => {
     expect((await loadConfig({ cwd })).warnings).toEqual([]);
   });
 
+  it("never takes the README for the audience", async () => {
+    await write("README.md", "# Pebble\n\nPebble is a small habit tracker.\n");
+    const result = await loadConfig({ cwd });
+    expect(result.config.app.audience).toBe(DEFAULT_AUDIENCE);
+    expect(result.config.app.description).toBe("Pebble is a small habit tracker.");
+    expect(inferredAt(result, "app.audience")).toEqual({
+      path: "app.audience",
+      value: DEFAULT_AUDIENCE,
+      source: "default",
+    });
+  });
+
+  it.each(['""', '"  "'])(
+    "reads an audience of %s as unset, and says it was blank",
+    async (blank) => {
+      await write("justshipped.config.yaml", `app:\n  audience: ${blank}\n`);
+      const result = await loadConfig({ cwd });
+      expect(result.config.app.audience).toBe(DEFAULT_AUDIENCE);
+      expect(inferredAt(result, "app.audience")).toEqual({
+        path: "app.audience",
+        value: DEFAULT_AUDIENCE,
+        source: "default",
+        blank: true,
+      });
+    },
+  );
+
+  it("keeps an audience that holds the app's description, as older configs do", async () => {
+    await write("README.md", "# Pebble\n\nPebble is a small habit tracker.\n");
+    await write("justshipped.config.yaml", "app:\n  audience: Pebble is a small habit tracker.\n");
+    const result = await loadConfig({ cwd });
+    expect(result.config.app.audience).toBe("Pebble is a small habit tracker.");
+    expect(inferredAt(result, "app.audience")).toBeUndefined();
+    expect(result.config.app.description).toBe("Pebble is a small habit tracker.");
+  });
+
   it("never replaces a value the config sets", async () => {
     git("remote", "add", "origin", "https://github.com/example/pebble.git");
     await write("package.json", {
@@ -634,6 +670,7 @@ describe("loadConfig inference", () => {
         "  name: Pebble",
         "  site: https://pebble.example.com",
         "  audience: People who track habits.",
+        "  description: Pebble is a small habit tracker.",
         "release:",
         "  tool: none",
         "",
