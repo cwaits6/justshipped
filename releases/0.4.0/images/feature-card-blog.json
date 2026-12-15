@@ -1,13 +1,13 @@
 {
   "template": "release-summary",
   "fields": {
-    "title": "Request changes and approve whole kits",
-    "summary": "Request changes from the command line, and approve every kit that has no open findings.",
+    "title": "Just Shipped 0.4.0: rehearse your release first",
+    "summary": "Preview locally with no token, and see what every target would do before anything is sent.",
     "version": "0.4.0",
     "app": "Just Shipped",
-    "item1": "Request changes and approve whole kits",
-    "item2": "Rehearse preview and ship locally",
-    "item3": "Use the release note from the pull request",
+    "item1": "Rehearse preview and ship locally",
+    "item2": "init asks what to set up",
+    "item3": "Request changes and approve whole kits from the CLI",
     "variant": "spotlight",
     "emphasis": "bold"
   },
@@ -19,26 +19,14 @@
     {
       "template": "release-summary",
       "fields": {
-        "title": "Request changes and approve whole kits",
-        "summary": "Request changes from the command line, and approve every kit that has no open findings.",
+        "title": "Just Shipped 0.4.0: rehearse your release first",
+        "summary": "Preview locally with no token, and see what every target would do before anything is sent.",
         "version": "0.4.0",
         "app": "Just Shipped",
-        "item1": "Request changes and approve whole kits",
-        "item2": "Rehearse preview and ship locally",
-        "item3": "Use the release note from the pull request",
+        "item1": "Rehearse preview and ship locally",
+        "item2": "init asks what to set up",
+        "item3": "Request changes and approve whole kits from the CLI",
         "variant": "spotlight",
-        "emphasis": "bold"
-      },
-      "itemId": "item:pr:github:245"
-    },
-    {
-      "template": "feature-card",
-      "fields": {
-        "title": "Rehearse preview and ship locally",
-        "summary": "Preview writes the comment to a file and posts nothing. Ship prints a plan for each target.",
-        "version": "0.4.0",
-        "app": "Just Shipped",
-        "variant": "panel",
         "emphasis": "bold"
       },
       "itemId": "item:pr:github:244"
@@ -46,12 +34,24 @@
     {
       "template": "feature-card",
       "fields": {
-        "title": "Estimate cost before a run",
-        "summary": "A dry run now prints a token and cost estimate for the write stages.",
+        "title": "Setup now asks what you want",
+        "summary": "Choose your platforms, scheduler, model and bundle, or take the defaults in one step.",
         "version": "0.4.0",
         "app": "Just Shipped",
-        "variant": "minimal",
+        "variant": "panel",
         "emphasis": "quiet"
+      },
+      "itemId": "item:pr:github:247"
+    },
+    {
+      "template": "feature-card",
+      "fields": {
+        "title": "See the cost before you run",
+        "summary": "A dry run now stops early and prints an estimate for the writing stages.",
+        "version": "0.4.0",
+        "app": "Just Shipped",
+        "variant": "poster",
+        "emphasis": "bold"
       },
       "itemId": "item:pr:github:243"
     }
