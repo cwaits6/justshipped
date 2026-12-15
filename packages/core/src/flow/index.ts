@@ -25,7 +25,7 @@ export {
   parseReleasePleaseTitle,
   type ReleaseEvent,
 } from "./detect";
-export { type Forge, type ForgeKind, resolveForge } from "./forge";
+export { type Forge, type ForgeKind, forgeOfOrigin, resolveForge } from "./forge";
 export { createGitRunner, GitError, type GitRunner, type GitRunOptions, showFile } from "./git";
 export {
   explainGitError,

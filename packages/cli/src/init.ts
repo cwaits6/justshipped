@@ -12,25 +12,60 @@ import {
   type DetectedBrand,
   detectBrand,
   ExitCode,
-  KEY_ENV,
+  forgeOfOrigin,
   type LoadedConfig,
   loadConfig,
   originRemote,
 } from "@justshipped/core";
+import {
+  type CliReadiness,
+  checkClaudeCli,
+  checkCodexCli,
+} from "@justshipped/plugin-model-agent-cli";
 import type { Config } from "@justshipped/sdk";
-import { Document, isMap, isScalar, parse, type YAMLMap } from "yaml";
+import { Document, isMap, isScalar, parse, type YAMLMap, type YAMLSeq } from "yaml";
 import pkg from "../package.json" with { type: "json" };
 import { brandSettings, isSet, setPlain } from "./brand";
 import { type CommandResult, type GenerateEnv, messageOf } from "./generate";
 import { agentSkillSource, featureCardSource, workflowSources } from "./init-assets.generated";
 import { planPrTemplate } from "./init-pr-template";
+import {
+  alreadyIgnored,
+  bundlesQuestion,
+  DEFAULTS,
+  type FoundModels,
+  forgeConflict,
+  forgeQuestion,
+  keysSet,
+  modelQuestion,
+  NOTHING_FOUND,
+  parseBundles,
+  parseForge,
+  parseModel,
+  parsePlatforms,
+  parseScheduler,
+  parseSetupFlags,
+  planSetup,
+  platformsQuestion,
+  SETUP_FLAGS,
+  SETUP_HELP,
+  SETUP_OPTIONS,
+  type SetupAnswers,
+  type SetupPlan,
+  STUDIO_LINE,
+  schedulerQuestion,
+} from "./init-setup";
 import { style } from "./style";
 
 export interface InitEnv extends GenerateEnv {
   /** Asks one yes/no question. Default: the terminal. Tests pass a fake here. */
   confirm?: (question: string) => Promise<boolean>;
+  /** Asks one question answered in words. Default: the terminal. Tests pass a fake here. */
+  ask?: (question: string) => Promise<string>;
   /** Whether a person can answer. Default: stdin is a terminal. */
   interactive?: boolean;
+  /** Whether each agent CLI is installed and signed in. Tests replace them, so none is run. */
+  probes?: { claude?: () => Promise<CliReadiness>; codex?: () => Promise<CliReadiness> };
 }
 
 const CONFIG_FILE = "justshipped.config.yaml";
@@ -39,6 +74,7 @@ const CONFIG_FILES = [CONFIG_FILE, "justshipped.config.yml", "justshipped.config
 const TEMPLATE_FILE = "templates/feature-card.tsx";
 const GITHUB_WORKFLOW = ".github/workflows/justshipped.yml";
 const GITLAB_CI = ".gitlab-ci.yml";
+const GITIGNORE = ".gitignore";
 /** The Pages workflow `--site-workflow` writes. */
 export const SITE_WORKFLOW = ".github/workflows/changelog-site.yml";
 /** The keep branch the example workflow names, replaced by the configured one. */
@@ -65,8 +101,11 @@ Write a starter setup from what the repository already says:
   ${CONFIG_FILE}       the inferred config, made explicit
   a CI example for the detected host (GitHub Actions or GitLab CI)
 
-Nothing that exists is replaced unless --force is given.
+Nothing that exists is replaced unless --force is given. A .gitignore is only ever added to.
+When the origin remote is on github.com, gitlab.com or codeberg.org, the config gets that
+forge's source, and init says which variable its token is read from.
 
+${SETUP_HELP}
 Images are on by default and need no file. With --template, also write a copy of the
 built-in image design to edit (at a terminal, init asks):
   ${TEMPLATE_FILE}
@@ -92,7 +131,7 @@ Options:
                  Write the GitHub Pages workflow for the changelog site, nothing else
   --template     Also write the image template, ${TEMPLATE_FILE}
   --force        Replace files that already exist
-  --yes          Do not ask before writing
+  --yes          Take the default of every question, and do not ask before writing
   -h, --help     Show this help
 `;
 
@@ -106,7 +145,19 @@ interface Planned {
   was?: string;
 }
 
+/** Thrown where a question is left with Ctrl+C or a closed input. Every question comes before any write. */
+export class Cancelled extends Error {}
+
 export async function initCommand(args: readonly string[], env: InitEnv): Promise<CommandResult> {
+  try {
+    return await runInit(args, env);
+  } catch (error) {
+    if (error instanceof Cancelled) return fail(ExitCode.Unexpected, "cancelled. Nothing written.");
+    throw error;
+  }
+}
+
+async function runInit(args: readonly string[], env: InitEnv): Promise<CommandResult> {
   let values: {
     force?: boolean;
     yes?: boolean;
@@ -115,6 +166,11 @@ export async function initCommand(args: readonly string[], env: InitEnv): Promis
     "site-workflow"?: boolean;
     "pr-template"?: boolean;
     template?: boolean;
+    platforms?: string;
+    scheduler?: string;
+    model?: string;
+    bundles?: string;
+    forge?: string;
   };
   try {
     ({ values } = parseArgs({
@@ -127,6 +183,7 @@ export async function initCommand(args: readonly string[], env: InitEnv): Promis
         force: { type: "boolean" },
         yes: { type: "boolean" },
         help: { type: "boolean", short: "h" },
+        ...SETUP_OPTIONS,
       },
       strict: true,
     }));
@@ -141,6 +198,21 @@ export async function initCommand(args: readonly string[], env: InitEnv): Promis
     return fail(
       ExitCode.Unexpected,
       `${single.map((name) => `--${name}`).join(" and ")} each write one thing: run init once for each`,
+    );
+  }
+  const flags = parseSetupFlags(values);
+  if (!flags.ok) return fail(ExitCode.Unexpected, `${flags.error}\nNothing written.`);
+  const answers: SetupAnswers = flags.value;
+  const setupFlag = ([...SETUP_FLAGS, "forge"] as const).find((name) => values[name] !== undefined);
+  // With a config already here --template writes one file too; without one it joins the set-up.
+  const oneThing =
+    single[0] === "template" && !CONFIG_FILES.some((name) => existsSync(join(env.cwd, name)))
+      ? undefined
+      : single[0];
+  if (oneThing !== undefined && setupFlag !== undefined) {
+    return fail(
+      ExitCode.Unexpected,
+      `--${oneThing} writes one thing here and asks no set-up question, so --${setupFlag} does not apply`,
     );
   }
   if (values["pr-template"] === true) {
@@ -176,6 +248,12 @@ export async function initCommand(args: readonly string[], env: InitEnv): Promis
     );
   }
 
+  const asking = shouldAsk(values.yes === true, env);
+  // Nobody to ask and questions left open: writing now would be choosing for the person.
+  if (!asking && values.yes !== true && SETUP_FLAGS.some((name) => answers[name] === undefined)) {
+    return fail(ExitCode.Unexpected, NOBODY_TO_ASK);
+  }
+
   let loaded: LoadedConfig;
   try {
     loaded = await loadConfig({ cwd: env.cwd });
@@ -185,20 +263,21 @@ export async function initCommand(args: readonly string[], env: InitEnv): Promis
   }
 
   let existing: unknown;
+  let existingText: string | undefined;
   try {
     // The same options as the loader: the library's warnings go to process.emitWarning and its
     // pretty errors quote the source, either of which could print a pasted secret.
-    existing =
-      loaded.file === undefined
-        ? undefined
-        : parse(await readFile(loaded.file, "utf8"), { logLevel: "error", prettyErrors: false });
+    if (loaded.file !== undefined) {
+      existingText = await readFile(loaded.file, "utf8");
+      existing = parse(existingText, { logLevel: "error", prettyErrors: false });
+    }
   } catch {
     // No detail: the parser's message can quote the file, which may hold a pasted secret.
     return fail(ExitCode.Unexpected, "cannot read the config that is already here");
   }
 
   // The app's own logo, colors and fonts, from local files only. Detection never stops init.
-  const found = await detectBrand(env.cwd, {
+  const brandFound = await detectBrand(env.cwd, {
     ...(loaded.config.app.name === undefined ? {} : { appName: loaded.config.app.name }),
   }).catch(() => undefined);
 
@@ -208,6 +287,11 @@ export async function initCommand(args: readonly string[], env: InitEnv): Promis
   const planned: Planned[] = [{ path: CONFIG_FILE, text: "" }];
   if (values.template === true) planned.push({ path: TEMPLATE_FILE, text: featureCardSource });
   const host = await detectHost(env);
+  // Only the parsed host, port and path: the remote's URL, which may hold a login, is never kept.
+  const origin = await originRemote(env.git ?? createGitRunner(env.cwd));
+  const recognised = forgeOfOrigin(origin, env.getEnv);
+  const conflict = forgeConflict(answers.forge, recognised, origin);
+  if (conflict !== undefined) return fail(ExitCode.Unexpected, `${conflict}\nNothing written.`);
   if (host === "github") {
     const tool = loaded.config.release.tool ?? "none";
     planned.push({ path: GITHUB_WORKFLOW, text: workflowSources[WORKFLOW_FOR[tool]] });
@@ -246,11 +330,133 @@ export async function initCommand(args: readonly string[], env: InitEnv): Promis
     );
   }
 
-  if (shouldAsk(values.yes === true, env)) {
+  // The agent CLIs are looked for only when the model is still open, and never in CI, where a
+  // subscription CLI is not what runs. Key variables are read by name either way: a set one
+  // turns AI on whatever is chosen here.
+  const found: FoundModels =
+    answers.model !== undefined || inCi(env)
+      ? { ...NOTHING_FOUND, keys: keysSet(env.getEnv) }
+      : await findModels(env).catch(() => NOTHING_FOUND);
+
+  if (asking) {
+    const ask = env.ask ?? askText;
+    const open = async <T>(
+      question: string,
+      fallback: T,
+      parse: (text: string, what: string) => { ok: true; value: T } | { ok: false; error: string },
+    ): Promise<T | undefined> => {
+      const last = question.split("\n").at(-1) ?? "";
+      const what = last.split(" ")[0] ?? "Answer";
+      let prompt = question;
+      for (let attempt = 0; attempt < 3; attempt++) {
+        const reply = (await ask(prompt)).trim();
+        if (reply === "") return fallback;
+        const parsed = parse(reply, what);
+        if (parsed.ok) return parsed.value;
+        prompt = `${parsed.error}\n${last}`;
+      }
+      return undefined;
+    };
+    const unanswered = () =>
+      fail(ExitCode.Unexpected, "no usable answer after three tries. Nothing written.");
+    if (answers.platforms === undefined) {
+      const reply = await open(platformsQuestion(), [...DEFAULTS.platforms], parsePlatforms);
+      if (reply === undefined) return unanswered();
+      answers.platforms = reply;
+    }
+    if (answers.scheduler === undefined) {
+      const reply = await open<NonNullable<SetupAnswers["scheduler"]>>(
+        schedulerQuestion(),
+        DEFAULTS.scheduler,
+        parseScheduler,
+      );
+      if (reply === undefined) return unanswered();
+      answers.scheduler = reply;
+    }
+    if (answers.model === undefined) {
+      const reply = await open<NonNullable<SetupAnswers["model"]>>(
+        modelQuestion(found),
+        DEFAULTS.model,
+        parseModel,
+      );
+      if (reply === undefined) return unanswered();
+      answers.model = reply;
+    }
+    if (answers.bundles === undefined) {
+      const reply = await open<NonNullable<SetupAnswers["bundles"]>>(
+        bundlesQuestion(loaded.config.outputs.bundle_dir.replace(/\/+$/, "")),
+        DEFAULTS.bundles,
+        parseBundles,
+      );
+      if (reply === undefined) return unanswered();
+      answers.bundles = reply;
+    }
+    // Asked only when there is a host to ask about and nothing already says which forge it is.
+    if (
+      answers.forge === undefined &&
+      origin !== undefined &&
+      recognised === undefined &&
+      !loaded.config.sources.some((entry) => ["github", "gitlab", "gitea"].includes(entry.plugin))
+    ) {
+      // Enter is not an answer of "none": the note on how to add the source is still owed.
+      const reply = await open<NonNullable<SetupAnswers["forge"]> | "unset">(
+        forgeQuestion(origin.host),
+        "unset",
+        parseForge,
+      );
+      if (reply === undefined) return unanswered();
+      if (reply !== "unset") answers.forge = reply;
+    }
+  }
+  const setup = planSetup({
+    answers: {
+      platforms: answers.platforms ?? [...DEFAULTS.platforms],
+      scheduler: answers.scheduler ?? DEFAULTS.scheduler,
+      model: answers.model ?? DEFAULTS.model,
+      bundles: answers.bundles ?? DEFAULTS.bundles,
+      ...(answers.forge === undefined ? {} : { forge: answers.forge }),
+    },
+    config: loaded.config,
+    hadModel: isRecord(existing) && "model" in existing,
+    ...(isRecord(existing) && "model" in existing ? { oldModel: existing.model } : {}),
+    origin,
+    recognised,
+    found,
+  });
+  notes.push(...setup.notes.flatMap((note) => [note, ""]));
+
+  // The one file init adds to instead of creating: a .gitignore that is there keeps its text.
+  let ignore: Planned | undefined;
+  if (setup.ignore !== undefined) {
+    const linked = await symlinkOn(env.cwd, GITIGNORE);
+    if (linked !== undefined) return refuseLink(linked, []);
+    let was: string | undefined;
+    try {
+      was = await readFile(join(env.cwd, GITIGNORE), "utf8");
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "ENOENT") {
+        return cannotWrite("nothing written", GITIGNORE, error);
+      }
+    }
+    const lines = `# Just Shipped release bundles\n${setup.ignore}\n`;
+    if (was === undefined) ignore = { path: GITIGNORE, text: lines };
+    else if (!alreadyIgnored(was, setup.ignore)) {
+      ignore = {
+        path: GITIGNORE,
+        text: `${was === "" || was.endsWith("\n") ? "" : "\n"}${lines}`,
+        was,
+      };
+    }
+  }
+
+  if (asking) {
     const confirm = env.confirm ?? askTerminal;
-    const question = `Write ${planned.map((file) => file.path).join(", ")}? [y/N] `;
+    const paths = [...planned.map((file) => file.path)];
+    if (ignore !== undefined)
+      paths.push(ignore.was === undefined ? GITIGNORE : `${GITIGNORE} (two lines added)`);
+    const question = `Write ${paths.join(", ")}? [y/N] `;
     if (!(await confirm(question))) {
-      return { code: ExitCode.Ok, stdout: "Nothing written.\n", stderr: "" };
+      return { code: ExitCode.Ok, stdout: `Nothing written.\n${STUDIO_LINE}\n`, stderr: "" };
     }
     // Offered only where it would replace nothing: replacing a file takes --template --force.
     if (
@@ -263,7 +469,7 @@ export async function initCommand(args: readonly string[], env: InitEnv): Promis
     }
   }
   const withTemplate = planned.some((file) => file.path === TEMPLATE_FILE);
-  (planned[0] as Planned).text = configText(loaded, existing, found, withTemplate);
+  (planned[0] as Planned).text = configText(loaded, existing, brandFound, withTemplate, setup);
 
   // A config under any name that appeared while init asked was not read, so its settings would
   // be lost or shadowed by the new file: leave everything as it is, even with --force.
@@ -275,6 +481,18 @@ export async function initCommand(args: readonly string[], env: InitEnv): Promis
         .map((path) => `  ${path}`)
         .join("\n")}\nRun init again to include its settings.`,
     );
+  }
+
+  // So is a save made to the config while init asked: --force would replace it with what was
+  // read before.
+  if (loaded.file !== undefined && existingText !== undefined) {
+    const now = await readFile(loaded.file, "utf8").catch(() => undefined);
+    if (now !== existingText) {
+      return fail(
+        ExitCode.Unexpected,
+        "nothing written, because the config changed while init was waiting. Run init again to include what it holds now.",
+      );
+    }
   }
 
   const written: string[] = [];
@@ -310,6 +528,38 @@ export async function initCommand(args: readonly string[], env: InitEnv): Promis
     }
     written.push(file.path);
   }
+  if (ignore !== undefined) {
+    const done = `only ${written.join(", ")} written`;
+    const linked = await symlinkOn(env.cwd, GITIGNORE);
+    if (linked !== undefined) return refuseLink(linked, written);
+    const target = join(env.cwd, GITIGNORE);
+    try {
+      if (ignore.was === undefined) {
+        // Created exclusively: one that appeared while init asked is not written over.
+        await writeFile(target, ignore.text, { flag: "wx" });
+      } else {
+        if ((await readFile(target, "utf8")) !== ignore.was) {
+          return fail(
+            ExitCode.Unexpected,
+            `${done}, because this file changed while init was waiting:\n  ${GITIGNORE}\nAdd the line ${setup.ignore} to it yourself.`,
+          );
+        }
+        // Added to what the file holds now, never written over it.
+        await writeFile(target, ignore.text, { flag: constants.O_WRONLY | constants.O_APPEND });
+      }
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === "EEXIST") {
+        return fail(
+          ExitCode.Unexpected,
+          `${done}, because this file appeared while init was waiting:\n  ${GITIGNORE}\nAdd the line ${setup.ignore} to it yourself.`,
+        );
+      }
+      return cannotWrite(done, GITIGNORE, error);
+    }
+    written.push(
+      ignore.was === undefined ? GITIGNORE : `${GITIGNORE} (two lines added, the rest kept)`,
+    );
+  }
   const { check } = style(env);
   const lines = [
     ...written.map((path) => `${check} ${path}`),
@@ -317,6 +567,7 @@ export async function initCommand(args: readonly string[], env: InitEnv): Promis
     ...notes,
     "Next: run `justshipped doctor` to see what is still missing.",
     "For a release note section in your pull request template: `justshipped init --pr-template`.",
+    STUDIO_LINE,
   ];
   return { code: ExitCode.Ok, stdout: `${lines.join("\n")}\n`, stderr: "" };
 }
@@ -419,7 +670,14 @@ async function writeOnly(
         .join("\n")}\nPass --force to replace them.`,
     );
   }
-  if (shouldAsk(yes, env)) {
+  const asking = shouldAsk(yes, env);
+  if (!asking && !yes) {
+    return fail(
+      ExitCode.Unexpected,
+      "nothing written, because nobody is here to ask: standard input is not a terminal, or CI is set. Pass --yes to write without asking.",
+    );
+  }
+  if (asking) {
     const confirm = env.confirm ?? askTerminal;
     if (!(await confirm(`Write ${paths.join(", ")}? [y/N] `))) {
       return { code: ExitCode.Ok, stdout: "Nothing written.\n", stderr: "" };
@@ -468,20 +726,59 @@ async function writeOnly(
 
 /** Asks only when a person is there to answer: a terminal, outside CI, without --yes. */
 function shouldAsk(yes: boolean, env: InitEnv): boolean {
-  if (yes) return false;
-  const ci = env.CI ?? env.getEnv("CI");
-  // The same rule as color: only unset, "" or "false" mean not CI.
-  if (ci !== undefined && ci !== "" && ci.toLowerCase() !== "false") return false;
+  if (yes || inCi(env)) return false;
   return env.interactive ?? process.stdin.isTTY === true;
 }
 
-async function askTerminal(question: string): Promise<boolean> {
-  const readline = createInterface({ input: process.stdin, output: process.stdout });
+function inCi(env: InitEnv): boolean {
+  const ci = env.CI ?? env.getEnv("CI");
+  // The same rule as color: only unset, "" or "false" mean not CI.
+  return ci !== undefined && ci !== "" && ci.toLowerCase() !== "false";
+}
+
+const NOBODY_TO_ASK = [
+  "nothing written, because nobody is here to ask: standard input is not a terminal, or CI is set.",
+  "Pass --yes to take the defaults, or answer with the flags:",
+  "  --platforms <list>  --scheduler <name>  --model <name>  --bundles <commit|ignore>",
+  'Run "justshipped init --help" for their values.',
+].join("\n");
+
+/** Exported for its tests, which give it streams of their own. */
+export async function askText(
+  question: string,
+  input: NodeJS.ReadableStream = process.stdin,
+  output: NodeJS.WritableStream = process.stdout,
+): Promise<string> {
+  const readline = createInterface({ input, output });
+  // An input that ends leaves the question pending for good, so the close itself has to end it.
+  let onClose = () => {};
+  const closed = new Promise<never>((_, reject) => {
+    onClose = () => reject(new Cancelled());
+    readline.once("close", onClose);
+  });
   try {
-    return /^y(es)?$/i.test((await readline.question(question)).trim());
+    return await Promise.race([readline.question(question), closed]);
+  } catch {
+    // The only way a question fails: it was left unanswered. That is never an answer of Enter.
+    throw new Cancelled();
   } finally {
+    readline.off("close", onClose);
     readline.close();
   }
+}
+
+async function askTerminal(question: string): Promise<boolean> {
+  return /^y(es)?$/i.test((await askText(question)).trim());
+}
+
+/** Provider keys by name, and both agent CLIs at once. A check that fails finds nothing. */
+async function findModels(env: InitEnv): Promise<FoundModels> {
+  const probe = (run: () => Promise<CliReadiness>) => run().catch((): CliReadiness => "missing");
+  const [claude, codex] = await Promise.all([
+    probe(env.probes?.claude ?? (() => checkClaudeCli())),
+    probe(env.probes?.codex ?? (() => checkCodexCli())),
+  ]);
+  return { keys: keysSet(env.getEnv), claude, codex };
 }
 
 /**
@@ -536,6 +833,7 @@ function configText(
   existing: unknown,
   found: DetectedBrand | undefined,
   withTemplate: boolean,
+  setup: SetupPlan,
 ): string {
   const from = (path: string, fallback: string) => {
     const source = inferred.find((value) => value.path === path)?.source;
@@ -558,15 +856,38 @@ function configText(
       audience: audienceDefaulted ? "" : config.app.audience,
     },
     release: { tool: config.release.tool ?? "none" },
-    sources: config.sources,
+    sources: setup.sources,
     ...(brand.length === 0 ? {} : { brand: brandObject }),
     rules: { generic_line: config.rules.generic_line },
     outputs: {
       bundle_dir: config.outputs.bundle_dir,
-      social: { channels: config.outputs.social.channels },
+      social: { channels: setup.channels },
+      ...(setup.store === undefined ? {} : { store: setup.store }),
+      ...(setup.feed === undefined ? {} : { feed: setup.feed }),
+      ...(setup.email === undefined ? {} : { email: setup.email }),
     },
+    // The entries that were here are carried as they were written, not as the schema reads them.
+    ...(setup.target === undefined
+      ? {}
+      : {
+          targets: [
+            ...(isRecord(existing) && Array.isArray(existing.targets) ? existing.targets : []),
+            setup.target,
+          ],
+        }),
+    ...(setup.model === undefined ? {} : { model: setup.model }),
   };
-  const doc = new Document(withTheRest(explicit, existing));
+  // Settings written for the provider that was here do not follow a newly chosen one.
+  const rest =
+    setup.modelDropped.length > 0 && isRecord(existing) && isRecord(existing.model)
+      ? {
+          ...existing,
+          model: Object.fromEntries(
+            Object.entries(existing.model).filter(([key]) => !setup.modelDropped.includes(key)),
+          ),
+        }
+      : existing;
+  const doc = new Document(withTheRest(explicit, rest));
   const comment = (path: string, text: string) => {
     const keys = path.split(".");
     let map = doc.contents as YAMLMap;
@@ -592,6 +913,10 @@ function configText(
   );
   comment("release.tool", `${from("release.tool", kept)}. The tool that prepares a release`);
   comment("sources", "Where changes are collected from. git needs no token");
+  if (setup.forgeComment !== undefined) {
+    const added = (doc.getIn(["sources"]) as YAMLSeq | undefined)?.items.at(-1);
+    if (isMap(added)) added.commentBefore = ` ${setup.forgeComment}`;
+  }
   if (brand.length > 0) {
     comment("brand", "The look of images. Found in this repository; change any value");
   }
@@ -599,6 +924,18 @@ function configText(
   comment("rules.generic_line", "The one line that stands for changes too small to list");
   comment("outputs.bundle_dir", "The folder each release bundle is written under");
   comment("outputs.social.channels", "One post per channel, such as x, linkedin or bluesky");
+  if (setup.store !== undefined) comment("outputs.store", "Store text, within each store's limit");
+  if (setup.feed !== undefined) comment("outputs.feed", "The site feed");
+  if (setup.email !== undefined) comment("outputs.email", "The newsletter");
+  if (setup.target !== undefined) {
+    comment(
+      "targets",
+      "Where a bundle is sent. A scheduler only ever gets drafts. Its key is read from a variable",
+    );
+  }
+  if (setup.model !== undefined) {
+    comment("model", "What writes the text. A key is named by its variable, never written here");
+  }
   doc.commentBefore = [
     " Just Shipped config. Values the repository already implied are written out here so they",
     " can be seen and changed. Every key is optional.",
@@ -614,16 +951,7 @@ function configText(
           " under outputs.social:",
         ]),
     `   image_templates: [${TEMPLATE_FILE}]`,
-    ...(isRecord(existing) && "model" in existing
-      ? []
-      : [
-          "",
-          " AI writing turns on when a provider key is set in the environment. The config holds",
-          " the variable's name only, never the key:",
-          " model:",
-          "   provider: anthropic",
-          `   api_key_env: ${KEY_ENV.anthropic}`,
-        ]),
+    ...(setup.modelComment.length === 0 ? [] : ["", ...setup.modelComment]),
   ].join("\n");
   return doc.toString({ lineWidth: 0 });
 }

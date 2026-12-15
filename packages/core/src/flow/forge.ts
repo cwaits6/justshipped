@@ -104,6 +104,25 @@ export async function resolveForge(options: {
   return { kind, apiUrl: apiUrl.replace(/\/+$/, ""), repo, tokenEnv };
 }
 
+/**
+ * The forge an `origin` is known to be on, or `undefined`: github.com, gitlab.com and
+ * codeberg.org by their host, and inside a forge's own CI the forge that runs it. A self-hosted
+ * forge is never guessed from its host name, since a token is sent to the address found.
+ */
+export function forgeOfOrigin(
+  origin: Origin | undefined,
+  env: (name: string) => string | undefined,
+): ForgeKind | undefined {
+  if (origin === undefined) return undefined;
+  const known = kindOfHost(origin);
+  if (known !== undefined) return known;
+  if (env("GITLAB_CI") === "true" && env("CI_SERVER_HOST")?.toLowerCase() === origin.host) {
+    return "gitlab";
+  }
+  if (env("GITEA_ACTIONS") === "true" || env("FORGEJO_ACTIONS") === "true") return "gitea";
+  return undefined;
+}
+
 function kindOfHost(origin: Origin | undefined): ForgeKind | undefined {
   if (origin?.host === GITHUB_HOST) return "github";
   if (origin?.host === GITLAB_HOST) return "gitlab";
