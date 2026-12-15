@@ -546,7 +546,7 @@ Where a bundle is sent by `justshipped publish` and `justshipped ship`. Each ent
 
 ## `review`
 
-Comments and approvals for each piece, made in the studio (approvals also with `justshipped review approve <piece>`) and kept in the bundle's `reviews.json`. See [Reviewing with your team](studio.md#reviewing-with-your-team).
+Comments and approvals for each piece, made in the studio or with `justshipped review approve <piece>` and `justshipped review request-changes <piece>`, and kept in the bundle's `reviews.json`. See [Reviewing with your team](studio.md#reviewing-with-your-team).
 
 <!-- generated:review:start -->
 | Key | Type | Default | Allowed |
@@ -556,6 +556,8 @@ Comments and approvals for each piece, made in the studio (approvals also with `
 | `review.share_on_branch` | boolean | `false` | |
 | `review.edited_files` | string | `"keep"` | `keep`, `append` |
 | `review.item_renames` | string | `"rewrite"` | `rewrite`, `mark` |
+| `review.feed_approval` | string | `"changelog"` | `changelog`, `own`, `none` |
+| `review.mcp` | string | `"full"` | `full`, `read_only` |
 | `review.left_out` | object | | |
 | `review.left_out.comment` | boolean | `true` | |
 | `review.left_out.max_rows` | integer | `10` | 1 to 50 |
@@ -585,6 +587,13 @@ Comments and approvals for each piece, made in the studio (approvals also with `
   ```
 - `require_approval: true` makes `justshipped publish` and `justshipped ship` send approved pieces only. A target whose piece is not approved is skipped, and the run says which pieces it waits for; `publish --plan` shows the same. A scheduler sends the approved posts on the channels it maps, leaves out the rest, and is skipped when none of its own channels has an approved post. A folder, zip, webhook, `exec` or third-party target is sent the bundle without the pieces not approved, and waits while the changelog is not approved; the run names the pieces it left out. Which pieces a target sends is known only for the built-in targets, so an `exec` target or plugin of your own is treated this way whatever id it has, even one like `devto` or `buffer`. A roundup's copy leaves out the same pieces from its `roundup.json`, edits included. [Docs updates](outputs.md#docs-updates) are not a piece of their own: the target `outputs.docs.target` names waits on the changelog's approval like any `pull-request` target, and the pull request it opens is a draft for review. Off by default. Approvals are read from the bundle folder the run uses: in CI that is the bundle branch, so there it needs `share_on_branch`. A run that finds no `reviews.json` says so. The clips ("Short videos") are a piece too: they are held back, with their frames, until approved in the studio's kit. The run names the held-back pieces once and says "Sent N of M pieces"; `justshipped check` warns about them beforehand (`pieces-not-approved`), and `--strict` on `publish` or `ship` exits 7 when anything was held back.
 - `share_on_branch: true` puts `reviews.json` on the bundle branch with every push (**Push to release**, `preview`, `ship`), so the team reviews through the release PR and a CI run sees the approvals. The branch may be public: use a private repository for team comments. Off by default: reviews stay on the computer they were made on, and Just Shipped never pushes, stages or commits them (add `reviews.json` to `.gitignore` if the bundle folder is in your repository).
+- `feed_approval` says how the Site feed (`feed.xml`, `whats-new.json`) is approved. `changelog` (the default): it follows the changelog's approval, because it is made from the same notes and has nothing of its own to refine. Approving the changelog approves the feed as it is then; a later change to the changelog or to a feed file sets the feed back to not reviewed until the changelog is approved again, and the feed cannot be approved by its own id. `own`: the feed is a piece approved on its own, on its card in the studio's kit or with `justshipped review approve feed`. `none`: the feed is not a piece to review, so `require_approval` never holds it back and `review` does not list it. A release with a feed and no changelog treats `changelog` as `own`.
+  ```yaml
+  review:
+    require_approval: true
+    feed_approval: own
+  ```
+- `mcp` says what a coding agent may do with approvals through [`justshipped mcp`](mcp.md). `full` (the default): it can read each piece's review, approve pieces and request changes, as the CLI does. `read_only`: it can only read them, so approving stays a person's act. Neither value lets an agent publish.
 
 ## `publish`
 

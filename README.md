@@ -123,7 +123,7 @@ Sources: git, GitHub, GitLab, Gitea, Jira, Linear, Shortcut, PostHog and Sentry.
 | `justshipped preview` | Show a release PR its notes: bundle branch and comment |
 | `justshipped ship` | Write the Release body from the bundle and attach its zip |
 | `justshipped check [bundle]` | Tell what is missing before a release ships |
-| `justshipped review [bundle]` | Show which pieces are approved; `review approve <piece>` approves one |
+| `justshipped review [bundle]` | Show which pieces are approved; `review approve <piece>` approves one, `review request-changes <piece>` sends one back |
 | `justshipped item list`, `item edit <item>` | List a bundle's items; give one your own title or summary (`--title`, `--summary`, `--clear`), carried into every piece on the next run |
 | `justshipped claims <command>` | List or add sentences accepted as true of the app, so they are not flagged |
 | `justshipped publish [bundle]` | Send a bundle to its targets; social posts go as drafts |

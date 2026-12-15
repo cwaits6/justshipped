@@ -1083,3 +1083,132 @@ test("the clips are approved on their card, since they have no refine screen", a
   expect(api.setReview).toHaveBeenCalledWith("1.4.0", "video", "approved");
   await waitFor(() => expect(onChanged).toHaveBeenCalled());
 });
+
+const pendingPiece = (id: string, label: string): api.PieceReview => ({
+  id,
+  label,
+  state: "pending",
+  changed: false,
+  comments: [],
+});
+
+function renderReviewed(
+  pieces: api.PieceReview[],
+  onReviews = vi.fn(),
+  reviewer: string | null = "Ana",
+) {
+  const { release, files } = detail();
+  render(
+    <KitScreen
+      version="1.4.0"
+      release={release}
+      files={files}
+      edited={new Set()}
+      published={false}
+      reviews={{ reviewer, requireApproval: true, shared: false, pieces }}
+      onReviews={onReviews}
+      info={{ name: "Pebble" }}
+      onShared={vi.fn()}
+      announce={announce}
+    />,
+  );
+  return onReviews;
+}
+
+test("approves all that have no open findings, and says how many it approved and left", async () => {
+  localStorage.clear();
+  const pieces = [
+    pendingPiece("social-x", "X post"),
+    pendingPiece("post", "Blog post"),
+    pendingPiece("changelog", "Changelog"),
+  ];
+  const next = {
+    reviewer: "Ana",
+    requireApproval: true,
+    shared: false,
+    pieces: pieces.map((piece) =>
+      piece.id === "post" ? piece : { ...piece, state: "approved" as const },
+    ),
+  };
+  vi.mocked(api.approveAll).mockResolvedValue({
+    ...next,
+    result: {
+      approved: ["social-x", "changelog"],
+      left: [{ id: "post", label: "Blog post", reason: "1 flagged sentence" }],
+      already: [],
+    },
+  });
+  const user = userEvent.setup();
+  const onReviews = renderReviewed(pieces);
+  await user.click(screen.getByRole("button", { name: "Approve all that have no open findings" }));
+  // Signed with the name git offers when none was typed in this browser.
+  expect(api.approveAll).toHaveBeenCalledWith("1.4.0", "Ana");
+  const sentence = "Approved 2 pieces. Left 1 for you: Blog post (1 flagged sentence).";
+  await waitFor(() => expect(screen.getByRole("status").textContent).toBe(sentence));
+  expect(announce).toHaveBeenCalledWith(sentence);
+  expect(onReviews).toHaveBeenCalledWith(next);
+});
+
+test("approve all asks for a name when there is none, and does nothing without one", async () => {
+  localStorage.clear();
+  const prompt = vi.spyOn(window, "prompt").mockReturnValue("  ");
+  const user = userEvent.setup();
+  renderReviewed([pendingPiece("changelog", "Changelog")], vi.fn(), null);
+  await user.click(screen.getByRole("button", { name: "Approve all that have no open findings" }));
+  expect(prompt).toHaveBeenCalled();
+  expect(api.approveAll).not.toHaveBeenCalled();
+  prompt.mockRestore();
+});
+
+test("approve all says so when it fails, and is not offered when every piece is approved", async () => {
+  localStorage.clear();
+  vi.mocked(api.approveAll).mockRejectedValue(new Error("reviews.json is not valid"));
+  const user = userEvent.setup();
+  renderReviewed([pendingPiece("changelog", "Changelog")]);
+  await user.click(screen.getByRole("button", { name: "Approve all that have no open findings" }));
+  await waitFor(() =>
+    expect(announce).toHaveBeenCalledWith(
+      "Could not approve the pieces: reviews.json is not valid",
+    ),
+  );
+  cleanup();
+  renderReviewed([{ ...pendingPiece("changelog", "Changelog"), state: "approved" }]);
+  expect(screen.queryByRole("button", { name: /Approve all/ })).toBeNull();
+});
+
+test("a feed that follows the changelog says so on its card, with no approval of its own", () => {
+  renderReviewed([
+    { ...pendingPiece("changelog", "Changelog"), state: "approved" },
+    { ...pendingPiece("feed", "Site feed"), state: "approved", follows: "changelog" },
+  ]);
+  const feed = card("Site feed");
+  expect(feed.getByText("Approved")).toBeTruthy();
+  expect(feed.getByText("Follows the changelog's approval")).toBeTruthy();
+  expect(feed.queryByRole("button", { name: /Approve/ })).toBeNull();
+  expect(feed.queryByRole("link", { name: /Review/ })).toBeNull();
+});
+
+test("a feed with its own approval is approved on its card and reviewed on its own page", async () => {
+  vi.mocked(api.setReview).mockResolvedValue({
+    reviewer: "Ana",
+    requireApproval: true,
+    shared: false,
+    pieces: [],
+  });
+  const user = userEvent.setup();
+  renderReviewed([pendingPiece("changelog", "Changelog"), pendingPiece("feed", "Site feed")]);
+  const feed = card("Site feed");
+  expect(feed.getByText("Not reviewed")).toBeTruthy();
+  expect(feed.getByRole("link", { name: "Review: Site feed" }).getAttribute("href")).toContain(
+    "refine/feed",
+  );
+  await user.click(feed.getByRole("button", { name: "Approve: Site feed" }));
+  expect(api.setReview).toHaveBeenCalledWith("1.4.0", "feed", "approved");
+});
+
+test("a feed that is not a piece to review shows no review on its card", () => {
+  renderReviewed([pendingPiece("changelog", "Changelog")]);
+  const feed = card("Site feed");
+  expect(feed.queryByText("Not reviewed")).toBeNull();
+  expect(feed.queryByRole("button", { name: /Approve/ })).toBeNull();
+});

@@ -5,6 +5,8 @@
 // to a model or a target.
 import {
   addReviewComment,
+  approveClear,
+  type FeedApproval,
   type PieceOutputs,
   type PieceReviewStatus,
   ReviewError,
@@ -33,6 +35,8 @@ export const ReviewStateRequest = z.object({
   author: Name.optional(),
 });
 
+export const ApproveAllRequest = z.object({ author: Name.optional() });
+
 export const ReviewCommentRequest = z.object({
   text: z.string().trim().min(1).max(MAX_COMMENT_LENGTH),
   author: Name.optional(),
@@ -51,6 +55,18 @@ export interface ReviewsResponse {
   pieces: PieceReviewStatus[];
 }
 
+/** What "Approve all that have no open findings" did. */
+export interface ApproveAllResponse extends ReviewsResponse {
+  result: {
+    /** The pieces approved now, by id. */
+    approved: string[];
+    /** The pieces left for a person, each with why in a few words. */
+    left: { id: string; label: string; reason: string }[];
+    /** The pieces that were approved already. */
+    already: string[];
+  };
+}
+
 /** The pieces of a release or a roundup, as the core reads them for review and for publish. */
 export type PiecesOf = { pieces: ReviewPiece[]; dir: string };
 
@@ -60,8 +76,9 @@ export function piecesOf(
     outputs: PieceOutputs;
     translations?: Readonly<Record<string, { outputs: PieceOutputs }>> | undefined;
   },
+  feed?: FeedApproval,
 ): PiecesOf {
-  return { dir, pieces: reviewPieces(bundle.outputs, bundle.translations) };
+  return { dir, pieces: reviewPieces(bundle.outputs, bundle.translations, { feed }) };
 }
 
 /** `git config user.name` in the repository, or null when it is not set or git is missing. */
@@ -153,4 +170,21 @@ export async function addComment(
     }),
   );
   return reviewsOf(studio, located);
+}
+
+/**
+ * Approves every piece with no open finding and says which it left. `held` names the pieces
+ * with a finding, each with why; a piece with changes requested is left whatever it holds.
+ */
+export async function approveAll(
+  studio: Studio,
+  located: PiecesOf,
+  held: ReadonlyMap<string, string>,
+  request: z.infer<typeof ApproveAllRequest>,
+): Promise<ApproveAllResponse> {
+  const author = await authorOf(studio, request.author);
+  const { approved, left, already } = await asHttp(() =>
+    approveClear(located.dir, located.pieces, { held, author, now: studio.now }),
+  );
+  return { ...(await reviewsOf(studio, located)), result: { approved, left, already } };
 }

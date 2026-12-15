@@ -320,6 +320,15 @@ textarea {
   color: var(--muted);
 }
 
+.review-all {
+  margin-top: var(--s-2);
+}
+
+.review-alone {
+  max-width: 420px;
+  margin-top: var(--s-4);
+}
+
 .comment-count {
   font-size: var(--fs-xs);
   color: var(--muted);

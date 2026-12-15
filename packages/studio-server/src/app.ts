@@ -11,6 +11,7 @@ import {
   ModelError,
   ModelOutputError,
   ModelRunError,
+  openPieceFindings,
   ReleaseRangeError,
   RoundupError,
   SourceError,
@@ -49,7 +50,9 @@ import { ImagePreviewRequest, previewImage } from "./preview";
 import { RegenerateRequest, regenerate } from "./regenerate";
 import { renderImages } from "./render";
 import {
+  ApproveAllRequest,
   addComment,
+  approveAll,
   piecesOf,
   ReviewCommentRequest,
   ReviewStateRequest,
@@ -373,7 +376,7 @@ export function createStudioApp(options: StudioOptions): Hono {
   // Comments and approvals per piece, in the bundle's `reviews.json`.
   const releaseReviews = async (c: Context) => {
     const { dir, bundle } = await bundleOf(c);
-    return piecesOf(dir, bundle);
+    return piecesOf(dir, bundle, studio.config.review.feed_approval);
   };
 
   // "Is it ready?": the list `justshipped check` prints and the preview comment shows. Reads only.
@@ -415,6 +418,24 @@ export function createStudioApp(options: StudioOptions): Hono {
   app.get("/api/bundles/:version/reviews", async (c) =>
     c.json(await reviewsOf(studio, await releaseReviews(c)), 200, { "cache-control": "no-store" }),
   );
+
+  // Approves every piece with nothing open on it: no flagged sentence, no edited-file warning,
+  // no changes requested. The findings are read inside the same turn as the write.
+  app.post("/api/bundles/:version/reviews/approve-all", async (c) => {
+    const request = ApproveAllRequest.parse(await jsonBody(c));
+    return c.json(
+      await studio.exclusive(async () => {
+        const { dir, bundle } = await bundleOf(c);
+        const held = await openPieceFindings({
+          dir,
+          bundle,
+          config: studio.config,
+          acceptedFrom: { cwd: studio.cwd, configFile: (await configFile(studio)).file },
+        });
+        return approveAll(studio, await releaseReviews(c), held, request);
+      }),
+    );
+  });
 
   app.post("/api/bundles/:version/reviews/:piece/state", async (c) => {
     const request = ReviewStateRequest.parse(await jsonBody(c));
@@ -622,6 +643,16 @@ export function createStudioApp(options: StudioOptions): Hono {
   app.get("/api/roundups/:name/reviews", async (c) =>
     c.json(await reviewsOf(studio, await roundupReviews(c)), 200, { "cache-control": "no-store" }),
   );
+
+  // A roundup has no checked sentences or edited-file findings: only changes requested holds.
+  app.post("/api/roundups/:name/reviews/approve-all", async (c) => {
+    const request = ApproveAllRequest.parse(await jsonBody(c));
+    return c.json(
+      await studio.exclusive(async () =>
+        approveAll(studio, await roundupReviews(c), new Map(), request),
+      ),
+    );
+  });
 
   app.post("/api/roundups/:name/reviews/:piece/state", async (c) => {
     const request = ReviewStateRequest.parse(await jsonBody(c));

@@ -5,6 +5,7 @@
 import { createHash } from "node:crypto";
 import { readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import {
+  MAX_COMMENT_LENGTH,
   type PieceReview,
   type ReleaseOutputs,
   type ReviewComment,
@@ -39,7 +40,28 @@ export interface ReviewPiece {
    * with the piece: a clip's frames, which hold its words and are not named in `release.json`.
    */
   folders?: string[];
+  /**
+   * The piece whose approval this one follows (`review.feed_approval: changelog`): it has no
+   * state of its own to set, and reads approved only while that piece does and its own files
+   * are as they were when that piece was approved.
+   */
+  follows?: string;
 }
+
+/** `review.feed_approval`: how the Site feed is approved. */
+export type FeedApproval = "changelog" | "own" | "none";
+
+export interface ReviewPieceOptions {
+  /**
+   * `changelog` (the default, as the config's): the feed follows the changelog's approval.
+   * `own`: it is approved on its own. `none`: it is not a piece, so it is never held back.
+   */
+  feed?: FeedApproval | undefined;
+}
+
+/** The feed's piece, and the piece it follows by default. */
+export const FEED_PIECE = "feed";
+const CHANGELOG_PIECE = "changelog";
 
 /** The clips' piece, by the id the studio's kit gives it. */
 export const CLIPS_PIECE = "video";
@@ -96,7 +118,9 @@ function sidecarOf(image: string): string {
 export function reviewPieces(
   outputs: PieceOutputs,
   translations: Readonly<Record<string, { outputs: PieceOutputs }>> = {},
+  options: ReviewPieceOptions = {},
 ): ReviewPiece[] {
+  const feed = options.feed ?? "changelog";
   const pieces = new Map<string, ReviewPiece>();
   const add = (id: string, label: string, text: string, images: readonly string[] = []) => {
     if (text === "" || isInternalPath(text)) return;
@@ -124,8 +148,8 @@ export function reviewPieces(
     if (set.store?.appStore)
       add("app-store", LABELS["app-store"] as string, set.store.appStore.path);
     if (set.store?.play) add("play", LABELS.play as string, set.store.play.path);
-    for (const file of [set.feed?.rss, set.feed?.json]) {
-      if (file) add("feed", LABELS.feed as string, file.path);
+    for (const file of feed === "none" ? [] : [set.feed?.rss, set.feed?.json]) {
+      if (file) add(FEED_PIECE, LABELS.feed as string, file.path);
     }
     if (set.versions?.developer) {
       add("developer", LABELS.developer as string, set.versions.developer.path);
@@ -144,6 +168,11 @@ export function reviewPieces(
       if (!piece.images.includes(clip.path)) piece.images.push(clip.path);
       pieces.set(CLIPS_PIECE, piece);
     }
+  }
+  // With no changelog to follow (a hand-made bundle), the feed is approved on its own.
+  const follower = pieces.get(FEED_PIECE);
+  if (feed === "changelog" && follower !== undefined && pieces.has(CHANGELOG_PIECE)) {
+    follower.follows = CHANGELOG_PIECE;
   }
   return [...pieces.values()];
 }
@@ -273,6 +302,8 @@ export interface PieceReviewStatus {
   /** The state as recorded, with who set it and when. */
   recorded?: { state: ReviewState; by?: string; at?: string } | undefined;
   comments: ReviewComment[];
+  /** The id of the piece whose approval this one follows; its own state cannot be set. */
+  follows?: string | undefined;
 }
 
 /** Each piece's review, its state checked against the piece's content now. */
@@ -303,7 +334,19 @@ export async function reviewStatus(
           }
         : {}),
       comments: review?.comments ?? [],
+      ...(piece.follows === undefined ? {} : { follows: piece.follows }),
     });
+  }
+  // A follower holds the followed piece's state only while that piece holds it too and its
+  // own files are as they were when the state was set: an edit to either sets it back.
+  for (const status of statuses) {
+    if (status.follows === undefined) continue;
+    const followed = statuses.find((candidate) => candidate.id === status.follows);
+    if (followed === undefined) continue;
+    if (status.state !== "pending" && status.state !== followed.state) {
+      status.state = "pending";
+      status.changed = status.changed || followed.changed;
+    }
   }
   return statuses;
 }
@@ -328,11 +371,62 @@ export interface SetReviewOptions {
   state: ReviewState;
   author: string;
   now: () => Date;
+  /**
+   * A comment saved with the state, in the same write: one record like any other comment. A
+   * person's text, kept as typed (trimmed) and never interpreted.
+   */
+  comment?: string | undefined;
+}
+
+/** The comment as it is kept, or a refusal: empty, too long, or shaped like a secret. */
+function commentText(raw: string): string {
+  const text = raw.trim();
+  if (text === "") throw new ReviewError("That comment is empty.");
+  // Counted as the schema counts it, so a comment refused here is one the file would refuse.
+  if (text.length > MAX_COMMENT_LENGTH) {
+    throw new ReviewError(
+      `That comment is too long: ${text.length} characters, and at most ${MAX_COMMENT_LENGTH} are kept.`,
+    );
+  }
+  checked(text, "comment");
+  return text;
+}
+
+function followers(pieces: readonly ReviewPiece[], id: string): ReviewPiece[] {
+  return pieces.filter((piece) => piece.follows === id);
+}
+
+function refuseFollower(pieces: readonly ReviewPiece[], piece: ReviewPiece): void {
+  if (piece.follows === undefined) return;
+  const followed = pieces.find((candidate) => candidate.id === piece.follows);
+  throw new ReviewError(
+    `The ${piece.label} follows the ${followed?.label ?? piece.follows}'s approval, so it has none of its own to set: review the ${followed?.label ?? piece.follows} instead, or set review.feed_approval to "own".`,
+  );
+}
+
+/** A piece's record with a state set now, for its content now; its comments are kept. */
+async function stateRecord(
+  dir: string,
+  piece: ReviewPiece,
+  earlier: PieceReview | undefined,
+  state: ReviewState,
+  author: string,
+  at: string,
+): Promise<PieceReview> {
+  const comments = earlier?.comments ?? [];
+  return state === "pending"
+    ? { state: "pending", comments }
+    : { state, by: author, at, hash: await pieceHash(dir, piece), comments };
+}
+
+function recordOf(reviews: Reviews, id: string): PieceReview | undefined {
+  return Object.hasOwn(reviews.pieces, id) ? reviews.pieces[id] : undefined;
 }
 
 /**
  * Approves a piece, asks for changes, or sets it back to pending. The piece's content hash is
- * recorded with the state, so an edit afterwards makes it pending again.
+ * recorded with the state, so an edit afterwards makes it pending again. A piece that follows
+ * this one is given the same state, for its own content now.
  */
 export async function setReviewState(
   dir: string,
@@ -340,22 +434,124 @@ export async function setReviewState(
   options: SetReviewOptions,
 ): Promise<Reviews> {
   const piece = pieceNamed(pieces, options.piece);
+  refuseFollower(pieces, piece);
   checked(options.author, "name");
+  const comment = options.comment === undefined ? undefined : commentText(options.comment);
   const reviews = await readReviews(dir);
-  const earlier = Object.hasOwn(reviews.pieces, piece.id) ? reviews.pieces[piece.id] : undefined;
-  const comments = earlier?.comments ?? [];
-  reviews.pieces[piece.id] =
-    options.state === "pending"
-      ? { state: "pending", comments }
-      : {
-          state: options.state,
-          by: options.author,
-          at: options.now().toISOString(),
-          hash: await pieceHash(dir, piece),
-          comments,
-        };
+  const at = options.now().toISOString();
+  for (const one of [piece, ...followers(pieces, piece.id)]) {
+    reviews.pieces[one.id] = await stateRecord(
+      dir,
+      one,
+      recordOf(reviews, one.id),
+      options.state,
+      options.author,
+      at,
+    );
+  }
+  if (comment !== undefined) {
+    const record = reviews.pieces[piece.id] as PieceReview;
+    reviews.pieces[piece.id] = {
+      ...record,
+      comments: [...record.comments, { author: options.author, at, text: comment }],
+    };
+  }
   await writeReviews(dir, reviews);
   return reviews;
+}
+
+export interface ApproveClearOptions {
+  /**
+   * The pieces with an open finding, by id, each with why in a few words ("1 flagged
+   * sentence"): they are left for a person.
+   */
+  held?: ReadonlyMap<string, string> | undefined;
+  author: string;
+  now: () => Date;
+}
+
+export interface ApproveClearResult {
+  reviews: Reviews;
+  /** The ids approved now. */
+  approved: string[];
+  /** The pieces left for a person, each with why. */
+  left: { id: string; label: string; reason: string }[];
+  /** The ids that were approved already, for their content now. */
+  already: string[];
+}
+
+/**
+ * Approves every piece that has no open finding, in one write: not one in `held`, and not one
+ * with changes requested on record, even if it was edited since (a person says it is fixed).
+ * A piece that follows another is approved when that piece is, and left when it is. Each
+ * approval is for the piece's content now, so a later edit sets it back like any approval.
+ */
+export async function approveClear(
+  dir: string,
+  pieces: readonly ReviewPiece[],
+  options: ApproveClearOptions,
+): Promise<ApproveClearResult> {
+  checked(options.author, "name");
+  const reviews = await readReviews(dir);
+  const before = new Map(
+    (await reviewStatus(dir, pieces, reviews)).map((status) => [status.id, status]),
+  );
+  const at = options.now().toISOString();
+  const approved: string[] = [];
+  const already: string[] = [];
+  const left: ApproveClearResult["left"] = [];
+  const leave = (piece: ReviewPiece, reason: string) =>
+    left.push({ id: piece.id, label: piece.label, reason });
+  const approve = async (piece: ReviewPiece) => {
+    reviews.pieces[piece.id] = await stateRecord(
+      dir,
+      piece,
+      recordOf(reviews, piece.id),
+      "approved",
+      options.author,
+      at,
+    );
+    approved.push(piece.id);
+  };
+  /** Why a piece is left for a person, from its own record and findings. */
+  const reasonOf = (piece: ReviewPiece): string | undefined =>
+    recordOf(reviews, piece.id)?.state === "changes_requested"
+      ? "changes requested"
+      : options.held?.get(piece.id);
+  const leaders = new Set<string>();
+  for (const piece of pieces) {
+    if (piece.follows !== undefined) continue;
+    const reason = reasonOf(piece);
+    if (reason !== undefined) leave(piece, reason);
+    else if (before.get(piece.id)?.state === "approved") {
+      already.push(piece.id);
+      leaders.add(piece.id);
+    } else {
+      await approve(piece);
+      leaders.add(piece.id);
+    }
+  }
+  for (const piece of pieces) {
+    if (piece.follows === undefined) continue;
+    const followed = pieces.find((candidate) => candidate.id === piece.follows);
+    const reason = options.held?.get(piece.id);
+    if (reason !== undefined) leave(piece, reason);
+    else if (!leaders.has(piece.follows)) {
+      leave(piece, `follows the ${(followed?.label ?? piece.follows).toLowerCase()}`);
+    } else if (before.get(piece.id)?.state === "approved" && !approved.includes(piece.follows)) {
+      already.push(piece.id);
+    } else await approve(piece);
+  }
+  if (approved.length > 0) await writeReviews(dir, reviews);
+  // In the order the kit shows the pieces.
+  const order = new Map(pieces.map((piece, index) => [piece.id, index]));
+  const byOrder = (a: string, b: string) => (order.get(a) ?? 0) - (order.get(b) ?? 0);
+  return {
+    reviews,
+    approved: approved.sort(byOrder),
+    left: left.sort((a, b) => byOrder(a.id, b.id)),
+    already: already.sort(byOrder),
+  };
 }
 
 export interface AddCommentOptions {
@@ -375,7 +571,7 @@ export async function addReviewComment(
   checked(options.author, "name");
   checked(options.text, "comment");
   const reviews = await readReviews(dir);
-  const earlier = Object.hasOwn(reviews.pieces, piece.id) ? reviews.pieces[piece.id] : undefined;
+  const earlier = recordOf(reviews, piece.id);
   reviews.pieces[piece.id] = {
     ...(earlier ?? { state: "pending" }),
     comments: [
