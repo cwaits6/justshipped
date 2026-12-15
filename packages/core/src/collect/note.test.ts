@@ -100,7 +100,7 @@ describe("authorNote: what the note is", () => {
       "- **Evening reminders** are [here](https://pebble.example.com/reminders).",
       "- Turn them on in `Settings`, under _Streaks_.",
       "> ![shot](https://pebble.example.com/a.png) <b>New</b> <script>alert(1)</script>",
-      "snake_case stays\u0007‮.",
+      "snake_case stays\u0007\u202e.",
     ].join("\n");
     expect(text(body)).toBe(
       "Evening reminders are here. Turn them on in Settings, under Streaks. New alert(1) snake_case stays .",
