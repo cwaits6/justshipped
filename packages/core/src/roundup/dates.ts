@@ -18,8 +18,22 @@ export interface Placement {
   by: PlacedBy;
 }
 
-/** The targets whose `published.json` entry is a forge Release, whose date is its publish date. */
-const RELEASE_TARGETS = ["github-release", "gitlab-release", "gitea-release"];
+/** The plugins whose `published.json` entry is a forge Release, whose date is its publish date. */
+const RELEASE_PLUGINS = ["github-release", "gitlab-release", "gitea-release"];
+
+/**
+ * The `published.json` keys a forge Release is recorded under: a run records a target by its
+ * own `id` when the config gives one, else by its plugin name. The plugin names are always
+ * looked at too, for a bundle published before the target was given an id.
+ */
+export function releaseTargetIds(
+  targets: readonly { plugin: string; id?: string | undefined }[] = [],
+): string[] {
+  const ids = targets.flatMap((target) =>
+    RELEASE_PLUGINS.includes(target.plugin) ? [target.id ?? target.plugin] : [],
+  );
+  return [...new Set([...ids, ...RELEASE_PLUGINS])];
+}
 
 /**
  * Each tag's date by name: the tagger date of an annotated tag, the commit date of a
@@ -48,7 +62,8 @@ export async function tagDates(cwd: string): Promise<Map<string, string>> {
 /**
  * Where a release is placed. With `release`, the first known of: the date of the tag its range
  * ends at (or the tag named by its version, bare or with a `v`), the publish date a forge
- * Release target recorded in its `published.json`, and its `generatedAt`. With `bundle`, its
+ * Release target recorded in its `published.json` (under one of `releaseTargets`, see
+ * {@link releaseTargetIds}), and its `generatedAt`. With `bundle`, its
  * `generatedAt` alone.
  */
 export async function placeRelease(
@@ -56,6 +71,7 @@ export async function placeRelease(
   bundle: Pick<ReleaseBundle, "version" | "range" | "generatedAt">,
   placeBy: PlaceBy,
   tags: ReadonlyMap<string, string>,
+  releaseTargets: readonly string[] = RELEASE_PLUGINS,
 ): Promise<Placement> {
   const fallback: Placement = { at: bundle.generatedAt, by: "bundle" };
   if (placeBy === "bundle") return fallback;
@@ -64,10 +80,13 @@ export async function placeRelease(
     if (at !== undefined) return { at, by: "tag" };
   }
   const published = await readPublished(dir).catch(() => ({}));
-  const dates = RELEASE_TARGETS.flatMap((id) => {
-    const at = isoOf((published as Record<string, { publishedAt?: unknown }>)[id]?.publishedAt);
-    return at === undefined ? [] : [at];
-  }).sort();
+  const dates = releaseTargets
+    .flatMap((id) => {
+      if (!Object.hasOwn(published, id)) return [];
+      const at = isoOf((published as Record<string, { publishedAt?: unknown }>)[id]?.publishedAt);
+      return at === undefined ? [] : [at];
+    })
+    .sort();
   const first = dates[0];
   return first === undefined ? fallback : { at: first, by: "release" };
 }

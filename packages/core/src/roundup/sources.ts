@@ -14,7 +14,7 @@ import { sha256Hex } from "../bundle/hash";
 import { safeJoin } from "../bundle/paths";
 import { looksLikeSecret } from "../bundle/secrets";
 import { COVERED_BY_PR_RULE } from "../collect";
-import { type PlaceBy, type PlacedBy, placeRelease, tagDates } from "./dates";
+import { type PlaceBy, type PlacedBy, placeRelease, releaseTargetIds, tagDates } from "./dates";
 import { ROUNDUPS_DIR } from "./manifest";
 
 /** The most characters of one release's notes that reach the model. */
@@ -92,6 +92,7 @@ export async function readRoundupSources(options: ReadSourcesOptions): Promise<R
   const placeBy = options.placeBy ?? options.config.roundup.place_by;
   const tags =
     placeBy === "release" && options.cwd !== undefined ? await tagDates(options.cwd) : new Map();
+  const releaseTargets = releaseTargetIds(options.config.targets);
   const releases: RoundupRelease[] = [];
   for (const entry of entries) {
     if (!entry.isDirectory() || entry.name === ROUNDUPS_DIR) continue;
@@ -108,7 +109,7 @@ export async function readRoundupSources(options: ReadSourcesOptions): Promise<R
       continue;
     }
     if (bundle.app !== options.app || bundle.prerelease) continue;
-    const placed = await placeRelease(dir, bundle, placeBy, tags);
+    const placed = await placeRelease(dir, bundle, placeBy, tags, releaseTargets);
     const date = placed.at.slice(0, 10);
     if (date < options.from || date > options.to) continue;
     const bytes = new Uint8Array(await readFile(safeJoin(dir, "release.json")));

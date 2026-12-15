@@ -849,6 +849,24 @@ describe("roundup placing by release date", () => {
     expect(december.placedByBundleDate).toEqual(["1.3.0"]);
   });
 
+  it("finds the publish date of a Release target the config gives its own id", async () => {
+    await config({ targets: [{ plugin: "github-release", id: "pebble-forge" }] });
+    await writeFile(
+      join(bundleDir, "1.3.0", "published.json"),
+      JSON.stringify({
+        schemaVersion: 1,
+        targets: {
+          "pebble-forge": { publishedAt: "2026-10-28T08:00:00.000Z", links: [], ids: {} },
+        },
+      }),
+    );
+    const october = await run("2026-10");
+    expect(versions(october)).toEqual(["1.1.0", "1.3.0"]);
+    expect(october.placedByBundleDate).toEqual([]);
+    // A record under the plugin's own name, from before the id was given, is still read.
+    expect(versions(await run("2026-11"))).toEqual(["1.2.0"]);
+  });
+
   it("places every release by its bundle's date with place_by: bundle, or --place-by", async () => {
     const byOption = await run("2026-12", { placeBy: "bundle" });
     expect(versions(byOption)).toEqual(["1.0.0", "1.1.0", "1.2.0", "1.3.0"]);
