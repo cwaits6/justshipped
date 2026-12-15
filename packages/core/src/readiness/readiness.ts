@@ -18,6 +18,7 @@ import { isMisplaced, nestedSentence, nestedSettings } from "../generate/target-
 import { LAUNCH_PARTS, type LaunchChannel, launchFiles, launchPartLabel } from "../outputs/launch";
 import { SOCIAL_LIMITS, STORE_LIMITS } from "../outputs/limits";
 import { graphemeLength } from "../outputs/text";
+import { openUnsure } from "../review/lists";
 import { channelName, reviewPieces, reviewStatus } from "../review/reviews";
 import { normalizeSentence } from "../write/claims";
 
@@ -37,6 +38,7 @@ export const FINDING_IDS = [
   "pieces-not-approved",
   "edited-file-missing-items",
   "approvals-not-shared",
+  "unsure-entries",
 ] as const;
 
 export type FindingId = (typeof FINDING_IDS)[number];
@@ -306,6 +308,21 @@ export function readinessFindings(input: ReadinessInput): Finding[] {
       message: `${count(n, "sentence", "sentences")} in ${file} ${n === 1 ? "is" : "are"} not backed by any change, and nobody has approved ${n === 1 ? "it" : "them"} yet.`,
       where: `${file}. When you have checked ${n === 1 ? "it" : "them"}: "justshipped review approve ${piece(file)}", or "justshipped claims add" for a sentence that is true in every release`,
     });
+  }
+
+  // Close calls the run recorded and nobody has decided since. A count only: the message is
+  // shown in the public preview comment.
+  if (config.review.unsure.check) {
+    const unsure = openUnsure(bundle).length;
+    if (unsure > 0) {
+      findings.push({
+        id: "unsure-entries",
+        severity: "warning",
+        message: `${count(unsure, "entry is", "entries are")} a close call: the tool was unsure how to classify or word ${unsure === 1 ? "it" : "them"}.`,
+        where:
+          "The studio's \"What's in this release\" screen, or `unsure` in release.json. Move the ones that sit in the wrong place",
+      });
+    }
   }
 
   // A file a person edited is kept whole, so items merged since never reached it, and an item

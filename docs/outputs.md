@@ -6,7 +6,7 @@ A run writes one **release bundle**: a folder of plain files, `releases/<version
 
 | File | Turned on by | What |
 | --- | --- | --- |
-| `release.json` | always | Every collected change with its classification and one-sentence reason, the items, the generic and security lines, the model and tokens used, your overrides, a hash of each generated file, and the sentences checked against the changes ([Sentences to check](#sentences-to-check)). Schema: `release.schema.json` in `@justshipped/sdk/schemas`. |
+| `release.json` | always | Every collected change with its classification and one-sentence reason, the items, the generic and security lines, the model and tokens used, your overrides, a hash of each generated file, the sentences checked against the changes ([Sentences to check](#sentences-to-check)), and what was left out of the public notes and what was a close call ([Left out and unsure](#left-out-and-unsure)). Schema: `release.schema.json` in `@justshipped/sdk/schemas`. |
 | `changelog.md` | always | The public changelog entry: items under New, Improved and Fixed, with the generic line and the security line as the last entries under Fixed, then the credits when `outputs.credits.changelog` is on. `outputs.changelog_template` swaps in your own layout. |
 | `post.md` | `outputs.post.enabled`, a model, and an item of at least `outputs.post.min_importance` | A longer post for an important release. It has no rules-only version. |
 | `social/<channel>.md` | `outputs.social.channels` | One post per channel, kept within the channel's limit: `x` 280, `bluesky` 300, `producthunt` 260, `threads` 500, `mastodon` 500, `instagram` 2200, `linkedin` 3000, `facebook` 63206. |
@@ -48,6 +48,41 @@ A pre-release bundle skips social and store outputs, the Slack and Discord copy 
 - Security changes are always folded into the fixed security line. Their details are never sent to the writing model.
 - Items are ranked by importance. With [`outputs.learn_from_engagement`](config.md#outputs) on, what earlier releases showed may move an item one step, never more (see [What worked](#what-worked)); [feature usage](config.md#feature-usage) may then raise it one more.
 - A change with the embargo label is left out of every written output (the changelog, post, social and store text, email, Slack and Discord copy, feeds and images) until the label is removed. `release.json` still records it, title and body included, as it records every change, and the [webhook payload](webhook.md) carries `release.json` in full.
+
+## Left out and unsure
+
+Every run, with or without a model, records two lists in `release.json` for a person to review. Both hold change ids, never titles; look a change up in `changes` by its id.
+
+**`leftOut`**: each change that did not reach the public notes, in collected order, with a `kind` and its `reason`. A commit its pull request covers is not listed: the pull request stands for it.
+
+| Kind | What it means |
+| --- | --- |
+| `embargoed` | It has the embargo label. |
+| `security` | A security change: only the security line stands for it. |
+| `excluded` | Excluded by a label, by a revert in the same release, or by a person. |
+| `internal` | Its audience is not `public`. |
+| `folded` | Public but too minor to list: the generic line stands for it. |
+| `no-item` | Public, but no item was made from it, such as a ticket no listed change links to. |
+
+The `reason` is the one sentence already recorded with the change's classification. When a model decided the change, that sentence is the model's, so treat it as untrusted text.
+
+**`unsure`**: each change whose classification or wording is a close call, with a `reason` code and `by` (`rule` or `model`). One reason per change. A security, embargoed or excluded change is never in it, nor one a person or a label decided.
+
+| Reason | By | When | What a reader is shown |
+| --- | --- | --- | --- |
+| `model-gave-no-answer` | rule | The model's answer for the change could not be used, so it was marked internal. | The model gave no usable answer for it, so it was kept out of the notes by default. |
+| `short-subject` | rule | No rule matched it and its subject has fewer than three words, so it was folded. | It is bundled with the small fixes only because its subject says little. |
+| `no-rule-matched` | rule | No rule matched it and it has no conventional type, so it is listed by default (rules only). | No rule matched it, so it is listed by default. |
+| `audience` | model | The model marked its own verdict: it could not tell whether the app's users can notice the change. | The model was unsure whether the app's users can notice it. |
+| `importance` | model | The model could not tell how much the change matters. | The model was unsure how much it matters. |
+| `unclear` | model | The model found the change's description too vague. This is the mark for wording that may be off. | The model found its description unclear, so the wording may be off. |
+| `importance-at-threshold` | rule | A change the model listed at exactly [`rules.min_public_importance`](config.md#rules), or one folded one step below it. | Its importance sits right at the line between listed on its own and bundled with the small fixes. |
+
+- **Rules only** fills `leftOut`, and fills `unsure` from the rule signals. A change the rules list gets the same importance as every other, so the threshold signal marks only folded changes there.
+- **With a model**, the classifier may also mark a verdict with `audience`, `importance` or `unclear`. It picks from those three codes; any other value is dropped for that change, and its free text is never shown as the reason. [`review.unsure.model: false`](config.md#review) asks the model exactly what it was asked before the mark existed.
+- **Where they are shown**: the [preview comment](release-flow.md#what-the-preview-comment-shows) (security and embargoed changes counted, not named), the studio's ["What's in this release"](studio.md#screens) screen, and `justshipped check`, which reports the count of unsure changes as the warning `unsure-entries`. Nothing is blocked on either list.
+- **After a move in the studio**, the record is one step behind until the kit is rewritten, so every reader leaves out a change a person has decided since.
+- **Older bundles** have neither key. They read as before and show no lists; the next `generate` records them. An empty array means the run recorded the list and found none.
 
 ## What worked
 

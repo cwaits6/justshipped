@@ -376,5 +376,7 @@
       "basis": "59bab18c6fbe83c9"
     }
   ],
-  "claimsLevel": "standard"
+  "claimsLevel": "standard",
+  "leftOut": [],
+  "unsure": []
 }

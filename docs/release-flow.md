@@ -12,6 +12,21 @@ With `review.require_approval: true` (see [`review`](config.md#review)), ship se
 
 The preview comment opens with [Is it ready?](#is-it-ready): what is still missing from the launch.
 
+### What the preview comment shows
+
+From top to bottom: "Is it ready?", the changelog, the [sentences to check](outputs.md#sentences-to-check), then two short lists, the social and store text, the Classification table of every change, and the files kept because a person edited them, each with a box to tick.
+
+- **Left out.** Each change that did not reach the public notes, with the one-sentence reason recorded for it: an internal change, one bundled into the generic line, one a label or a revert excluded. Rules-only runs fill it too. For example: `- chore: bump the linter: Its commit type is configured as internal.`
+- **Unsure.** Each change whose classification or wording is a close call, with why. The reason is always one of a fixed set of sentences (see [Left out and unsure](outputs.md#left-out-and-unsure)); a model's own words are never shown here. Nothing is blocked: [`check`](#is-it-ready) counts them as the warning `unsure-entries`.
+
+The lists are safe to show on a public pull request:
+
+- **Security and embargoed changes are counted, never named**, in both lists: "2 security or embargoed changes are counted here, not named."
+- **Titles and reasons are collected text**, shown as plain words: no markup, no link, no mention, and nothing that could pass for a line of the checklist. A title is cut at 80 characters.
+- **Each list is capped.** It shows at most `max_rows` rows (10 by default), then "And N more. See `release.json`.", and never more than about 6,000 characters. The bundle's record always has every one.
+
+Both lists come from the record in `release.json` (`leftOut` and `unsure`), so a comment for a bundle written before they were recorded shows neither. [`review.left_out`](config.md#review) and [`review.unsure`](config.md#review) turn each list off in the comment and set its row limit; with both off, the comment is laid out as it was before the lists existed. The lists are sections of their own, apart from the Classification table. Re-runs update the comment in place, and the tick boxes are read back as before.
+
 **After ship: the launch checklist.** Ship creates drafts; posting them is yours. So `ship` (and `publish`) ends by saying what each target made and listing what still needs a person: each draft with its link, each piece to paste by hand (Slack, Discord, Product Hunt, Hacker News, Reddit, the clips), the store submission, the pieces held back because they are not approved, and the open warnings. The list is kept in the bundle (`launch-checklist.md`), shown with tick boxes in the studio, and posted as a comment on the release's merged pull request. See [The launch checklist](targets.md#the-launch-checklist); [`publish.checklist`](config.md#publish) chooses its sections or turns it off.
 
 **When the tag has no release** (a local `publish`, or a tag pushed with no release made), the Release target says so and names the command that creates one; with `create_draft_release: true` it makes a draft release itself. See [Forge releases](targets.md#forge-releases).
@@ -58,6 +73,7 @@ Each finding has a fixed id (scripts can match on it), a plain sentence and wher
 | `pieces-not-approved` | warning | [`review.require_approval`](config.md#review) is on and some pieces are not approved: `publish` and `ship` will hold them back. It says how many of how many, and names them. |
 | `edited-file-missing-items` | warning, an error with `--strict` | A file a person edited, in any language, does not mention an item that is new since the edit, or still mentions one the release no longer lists on its own. One finding per file, naming the items. See [When an edited file falls behind](#when-an-edited-file-falls-behind). |
 | `approvals-not-shared` | error | [`review.require_approval`](config.md#review) is on, a workflow in `.github/workflows` runs `ship`, and `review.share_on_branch` is off: approvals stay on the reviewer's computer, so CI would send nothing. Only `justshipped check` reports it, since it is the one that reads the workflow files. |
+| `unsure-entries` | warning | The run recorded changes whose classification or wording is a close call (`unsure` in `release.json`), and nobody has decided them since. The message gives the count and names no change. Look at them in the studio's "What's in this release" screen or the preview comment's "Unsure" list, and move the ones that sit in the wrong place: a change a person has placed is no longer counted. Never an error, so `--strict` does not fail on it. Not raised with [`review.unsure.check: false`](config.md#review), or for a bundle written before the list was recorded. |
 
 By default `check` only reports and exits 0. With `--strict` it exits 7 when any finding is an error, so CI can stop `ship` until the launch is ready (see [any CI](ci.md#gate-ship-on-the-check)). In CI, run it where the same secrets as `ship` are set, or every target reads as missing its credentials.
 

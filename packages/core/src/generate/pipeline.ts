@@ -77,6 +77,7 @@ import {
   resolveRange,
 } from "../range";
 import { secretEnvNames } from "../readiness/readiness";
+import { buildReviewLists } from "../review/lists";
 import { readVoiceProfile, voiceProfilePath } from "../voice/profile";
 import {
   type ClaimContext,
@@ -395,6 +396,8 @@ export async function generate(input: GenerateOptions): Promise<GenerateResult> 
     order: sourced.changes.map((change) => change.id),
   });
   let decided: Change[] = byRules.decided;
+  // The model's mark on a verdict it was unsure of: a fixed reason per change id.
+  let modelMarks: ReadonlyMap<string, string> | undefined;
   // Diffs (`model.send_diffs`): read only with a model, for the changes the rules left open and
   // the ones they listed. Never for a security, embargoed, skipped or excluded change.
   let diffs: PromptDiffs | undefined;
@@ -429,6 +432,7 @@ export async function generate(input: GenerateOptions): Promise<GenerateResult> 
       const ai = await classifyWithAi(open, { session, model: model.classify, config, diffs });
       for (const warning of ai.warnings) options.warn(warning);
       fromAi.push(...ai.changes);
+      modelMarks = ai.unsure;
     }
     // Back into collected order: every part kept it.
     const asked = new Set<CollectedChange>(open);
@@ -1206,6 +1210,13 @@ export async function generate(input: GenerateOptions): Promise<GenerateResult> 
     // Each edit keeps the text it replaced, so `voice learn` has before-and-after pairs.
     overrides: withGeneratedText(dir, overrides, generated),
     ...(claims.length === 0 || claimsLevel === "off" ? {} : { claims, claimsLevel }),
+    // What did not reach the public notes and what is a close call, for a person to review.
+    ...buildReviewLists({
+      changes,
+      rules: config.rules,
+      modelMarks,
+      atThreshold: config.review.unsure.at_threshold,
+    }),
   });
 
   const names = [...Object.keys(files), RELEASE_JSON];

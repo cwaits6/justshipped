@@ -1383,3 +1383,74 @@ describe("ship keeps the bundle where outputs.keep.mode says", () => {
     expect(again.stderr).toContain("outputs.keep.pr.branch");
   });
 });
+
+describe("preview with the left-out and unsure lists", () => {
+  /** Two more commits: one the rules keep internal, one whose subject says too little. */
+  async function listed(): Promise<World> {
+    const w = await world();
+    for (const subject of ["chore: tidy <b>the</b> build for @octocat", "wip"]) {
+      await writeFile(join(w.work, "build.txt"), `${subject}\n`);
+      await w.git(["add", "--all"]);
+      await w.git(["commit", "--quiet", "-m", subject]);
+    }
+    return w;
+  }
+  async function withReview(w: World, review: string): Promise<string> {
+    await writeFile(join(w.work, "justshipped.config.yaml"), `${CONFIG}review:\n${review}`);
+    await w.git(["add", "--all"]);
+    await w.git(["commit", "--quiet", "-m", "chore: change the review settings"]);
+    expect((await preview(w)).code).toBe(0);
+    // Always the one comment, updated in place.
+    expect(w.github.ours()).toHaveLength(1);
+    return w.github.ours()[0]?.body ?? "";
+  }
+
+  it("shows both lists by default, with collected text as plain words", async () => {
+    const w = await listed();
+    expect((await preview(w)).code).toBe(0);
+    const body = w.github.ours()[0]?.body ?? "";
+    expect(body).toContain("### Left out\n\nThese ");
+    expect(body).toContain(
+      "- chore: tidy &lt;b&gt;the&lt;/b&gt; build for @​octocat: Its commit type is configured as internal.",
+    );
+    expect(body).toContain(
+      "### Unsure\n\nThis entry is a close call: check where each sits and how it is worded. Nothing is blocked.\n\n- wip: It is bundled with the small fixes only because its subject says little.",
+    );
+    expect(body).toContain("`unsure-entries`");
+    const bundle = JSON.parse(await branchFile(w, "release.json"));
+    expect(bundle.unsure).toEqual([
+      { changeId: expect.stringMatching(/^commit:/), reason: "short-subject", by: "rule" },
+    ]);
+  });
+
+  it("leaves each list out of the comment when its setting is off, and keeps the record", async () => {
+    const w = await listed();
+    const neither = await withReview(
+      w,
+      "  left_out: { comment: false }\n  unsure: { comment: false, check: false }\n",
+    );
+    expect(neither).not.toContain("### Left out");
+    expect(neither).not.toContain("### Unsure");
+    expect(neither).not.toContain("unsure-entries");
+    const bundle = JSON.parse(await branchFile(w, "release.json"));
+    expect(bundle.leftOut.length).toBeGreaterThan(1);
+    expect(bundle.unsure).toHaveLength(1);
+
+    const onlyUnsure = await withReview(w, "  left_out: { comment: false }\n");
+    expect(onlyUnsure).not.toContain("### Left out");
+    expect(onlyUnsure).toContain("### Unsure");
+    const onlyLeftOut = await withReview(w, "  unsure: { comment: false }\n");
+    expect(onlyLeftOut).toContain("### Left out");
+    expect(onlyLeftOut).not.toContain("### Unsure");
+    // The finding is its own setting: still reported with the list hidden.
+    expect(onlyLeftOut).toContain("`unsure-entries`");
+  });
+
+  it("shows at most review.left_out.max_rows rows, then counts the rest", async () => {
+    const w = await listed();
+    const body = await withReview(w, "  left_out: { max_rows: 1 }\n");
+    const section = body.split("### Left out")[1]?.split("\n\n###")[0] ?? "";
+    expect(section.split("\n").filter((line) => line.startsWith("- "))).toHaveLength(1);
+    expect(section).toMatch(/And \d+ more\. See `release\.json`\./);
+  });
+});
