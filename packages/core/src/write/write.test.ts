@@ -13,6 +13,7 @@ import {
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { TokenBudget } from "../ai/budget";
 import type { ModelSession } from "../ai/call";
+import { ModelError } from "../ai/errors";
 import { UNTRUSTED_NOTICE } from "../ai/prompt";
 import { renderEmailSnippet } from "../outputs/email";
 import { renderStoreText } from "../outputs/store";
@@ -1097,5 +1098,147 @@ describe("writeRelease, items a person renamed", () => {
     );
     expect(result.items.map((item) => item.title)).toEqual(["Quiet hours", "Focus mode"]);
     expect(result.nameRules.fixedNames).toEqual([{ name: "Focus mode", replaced: "Night theme" }]);
+  });
+});
+
+describe("writeRelease, keeping unchanged pieces", () => {
+  it("records who wrote each piece and a fingerprint for each the model wrote", async () => {
+    const result = await writeRelease(input(model()));
+    expect(result.writtenBy).toEqual({
+      "post.md": "ai",
+      "social/x.md": "ai",
+      "social/bluesky.md": "ai",
+      "store/app-store.txt": "ai",
+      "store/play.txt": "ai",
+      "email.md": "ai",
+    });
+    expect(Object.keys(result.fingerprints.files).sort()).toEqual(
+      Object.keys(result.writtenBy).sort(),
+    );
+    expect(Object.keys(result.fingerprints.items)).toEqual(["item-1", "item-2"]);
+    expect(result.itemsBy).toBe("ai");
+    // The same inputs give the same fingerprints.
+    const again = await writeRelease(input(model()));
+    expect(again.fingerprints).toEqual(result.fingerprints);
+  });
+
+  it("makes no call for a piece or an item the caller keeps, and writes the rest", async () => {
+    const first = await writeRelease(input(model()));
+    const fake = model();
+    const kept = await writeRelease(
+      input(fake, ALL_OUTPUTS, {
+        keep: async (path, print) =>
+          path !== "email.md" && first.fingerprints.files[path] === print
+            ? `kept ${path}`
+            : undefined,
+        keepItem: (id, print) => {
+          const item = first.items.find((candidate) => candidate.id === id);
+          return first.fingerprints.items[id] === print && item ? item : undefined;
+        },
+      }),
+    );
+    expect(fake.calls.map((call) => marker(call.prompt))).toEqual(["Output: email snippet"]);
+    expect(kept.texts["social/x.md"]).toBe("kept social/x.md");
+    expect(kept.texts["email.md"]).toBe(CANNED["Output: email snippet"]);
+    expect(kept.kept).toEqual([
+      "post.md",
+      "social/x.md",
+      "social/bluesky.md",
+      "store/app-store.txt",
+      "store/play.txt",
+    ]);
+    expect(kept.keptItems).toEqual(["item-1", "item-2"]);
+    expect(kept.items).toEqual(first.items);
+    // A kept piece keeps its earlier record: only the written one is listed.
+    expect(kept.writtenBy).toEqual({ "email.md": "ai" });
+  });
+
+  it("asks again for a piece whose items changed", async () => {
+    const first = await writeRelease(input(model()));
+    const fake = model();
+    const changed = items.map((item) => (item.id === "item-2" ? { ...item, importance: 4 } : item));
+    await writeRelease(
+      input(fake, ALL_OUTPUTS, {
+        items: changed,
+        keep: async (path, print) =>
+          first.fingerprints.files[path] === print ? "kept" : undefined,
+        keepItem: (id, print) =>
+          first.fingerprints.items[id] === print ? { title: "Kept", summary: "Kept." } : undefined,
+      }),
+    );
+    // item-1 is unchanged and kept; item-2 is worded again, so every piece made from it is too.
+    const worded = fake.calls.find(
+      (call) => marker(call.prompt) === "Output: item titles and summaries",
+    );
+    expect(worded?.prompt).toContain('"id": "item-2"');
+    expect(worded?.prompt).not.toContain('"id": "item-1"');
+    expect(fake.calls).toHaveLength(7);
+  });
+
+  it("records a piece written by rules after a failed call", async () => {
+    const fake = model((name) => {
+      if (name === "Output: store text for app_store") throw new ModelError("HTTP 500");
+      return undefined;
+    });
+    const result = await writeRelease(input(fake));
+    expect(result.writtenBy).toEqual({
+      "post.md": "ai",
+      "social/x.md": "ai",
+      "social/bluesky.md": "ai",
+      "store/app-store.txt": "rules",
+      "store/play.txt": "rules",
+      "email.md": "rules",
+    });
+    expect(Object.keys(result.fingerprints.files)).toEqual([
+      "post.md",
+      "social/x.md",
+      "social/bluesky.md",
+    ]);
+  });
+
+  it("records every piece as written by rules without a session", async () => {
+    const result = await writeRelease(input(model(), ALL_OUTPUTS, { session: undefined }));
+    expect(new Set(Object.values(result.writtenBy))).toEqual(new Set(["rules"]));
+    expect(result.itemsBy).toBe("rules");
+    expect(result.fingerprints).toEqual({ files: {}, items: {} });
+  });
+});
+
+describe("writeRelease, trimming a text a little over its limit", () => {
+  const SHORT = { ...ALL_OUTPUTS, outputs: { social: { channels: ["bluesky"] } } };
+  const long = `Pebble 2.4.0 nudges you in the evening before a streak would break. ${"Check-ins just before midnight now count for the right day. ".repeat(5)}Try it.`;
+  const over = (text: string) =>
+    model((name) => (name.includes("social post") ? { text } : undefined));
+
+  it("trims by rule after the model's attempts, and says so", async () => {
+    const text = `${"word ".repeat(60).trim()} a`;
+    expect(text).toHaveLength(301);
+    const fake = over(text);
+    const result = await writeRelease(input(fake, SHORT));
+    expect(result.texts["social/bluesky.md"]?.length).toBeLessThanOrEqual(300);
+    expect(result.trimmed).toEqual(["social/bluesky.md"]);
+    expect(result.writtenBy["social/bluesky.md"]).toBe("ai");
+    expect(result.warnings).toEqual([
+      "social/bluesky.md was 1 character over its limit of 300 after the model's attempts, so it was trimmed by rule at a word boundary.",
+    ]);
+    // The items, the blog post, then the Bluesky post's first text and both rewrites.
+    expect(fake.calls).toHaveLength(5);
+  });
+
+  it("keeps a text over by more than the margin with the checker's warning", async () => {
+    expect(long.length).toBeGreaterThan(320);
+    const result = await writeRelease(input(over(long), SHORT));
+    expect(result.trimmed).toEqual([]);
+    expect(result.texts["social/bluesky.md"]).toBe(long);
+    expect(result.warnings.join("\n")).toContain("was kept with problems the checker found");
+  });
+
+  it("never trims with a margin of 0", async () => {
+    const text = `${"word ".repeat(60).trim()} a`;
+    const result = await writeRelease(
+      input(over(text), { ...SHORT, outputs: { ...SHORT.outputs, trim_over_limit: 0 } }),
+    );
+    expect(result.trimmed).toEqual([]);
+    expect(result.texts["social/bluesky.md"]).toBe(text);
   });
 });

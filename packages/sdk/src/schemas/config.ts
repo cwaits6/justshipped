@@ -373,6 +373,13 @@ export const OutputsConfig = z.object({
   ),
   email: z.boolean().default(false),
   /**
+   * How many characters over its hard limit a model's text may still be, after its rewrites,
+   * to be trimmed by rule to fit: whole trailing sentences are dropped, or else it is cut at a
+   * word with "…", and a last line of only a link or hashtags is kept. The run says which file
+   * it trimmed. Text further over is kept with the checker's warning. `0` never trims.
+   */
+  trim_over_limit: z.number().int().min(0).max(1000).default(20),
+  /**
    * Announcement copy for a Slack workspace (`chat/slack.md`, Slack mrkdwn) and a Discord server
    * (`chat/discord.md`, Discord Markdown, within 2000 characters). Copy only: no target posts
    * them, since neither service has drafts. Off by default.
@@ -730,6 +737,14 @@ export const ReviewConfig = z.object({
    * old title. `--item-renames` on `generate`, `preview` and `ship` overrides it for one run.
    */
   item_renames: z.enum(["rewrite", "mark"]).default("rewrite"),
+  /**
+   * What a run does with a piece nobody edited whose inputs did not change since the model
+   * wrote it: the items it covers (ids, titles, summaries, order), the settings and voice that
+   * shape it, and the prompt version. `keep` keeps its text and makes no model call for it.
+   * `rewrite` asks the model again on every run. A file a person edited is kept either way.
+   * `--unchanged-pieces` on `generate` overrides it for one run; `--fresh` rewrites everything.
+   */
+  unchanged_pieces: z.enum(["keep", "rewrite"]).default("keep"),
   /**
    * How the Site feed (`feed.xml`, `whats-new.json`) is approved. `changelog`: it follows the
    * changelog's approval, since it is made from the same notes and has nothing of its own to

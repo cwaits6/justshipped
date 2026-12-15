@@ -540,6 +540,26 @@ export const ReleaseBundle = z.object({
   fileHashes: z.record(z.string(), z.string().regex(/^[0-9a-f]{64}$/)).default({}),
   overrides: z.array(Override).default([]),
   /**
+   * Who wrote the tool's text of each generated text file, by bundle-relative path: `ai` (the
+   * model, its text possibly trimmed by rule to fit a limit) or `rules` (a rules-only renderer:
+   * a run without a model, a failed call with the fallback allowed, or the token cap). A file a
+   * person edited keeps the record of the text their edit replaced. Absent for a file, or as a
+   * whole in a bundle written before this was recorded: not known, so the next run writes it.
+   */
+  writtenBy: z.record(z.string(), z.enum(["ai", "rules"])).optional(),
+  /**
+   * What each piece the model wrote was made from, as a sha256 over its prompt without the
+   * release tool's notes, its check rules and the prompt version (`files`, by path), and the
+   * same for each item's title and summary (`items`, by item id). A later run whose fingerprint
+   * is the same keeps the text instead of asking the model again (`review.unchanged_pieces`).
+   */
+  fingerprints: z
+    .object({
+      files: z.record(z.string(), z.string().regex(/^[0-9a-f]{64}$/)).default({}),
+      items: z.record(z.string(), z.string().regex(/^[0-9a-f]{64}$/)).default({}),
+    })
+    .optional(),
+  /**
    * Checked sentences of the first language's text files, in file then text order. Left out
    * when no sentence was checked. Flagged sentences are for a person to look at; nothing blocks.
    */

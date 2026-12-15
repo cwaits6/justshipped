@@ -3,27 +3,23 @@ import { readFile } from "node:fs/promises";
 import {
   appSection,
   callModel,
-  collectCredits,
   dataBlock,
   generate,
-  LAUNCH_CHANNELS,
-  LAUNCH_PARTS,
-  type LaunchChannel,
+  instructionText,
   type ModelSession,
-  placeItemOverrides,
+  NothingToRetryError,
+  pieceTarget,
+  RewriteError,
   readVoiceProfile,
-  renderChangelog,
-  renderCredits,
+  rewritePiece,
   selectModel,
   stageLabel,
   TokenBudget,
   UNTRUSTED_NOTICE,
-  validItemOverrides,
   voiceProfilePath,
   voiceProfileSection,
-  writeRelease,
 } from "@justshipped/core";
-import type { Change, Config, Item, Override, ReleaseBundle } from "@justshipped/sdk";
+import type { ReleaseBundle } from "@justshipped/sdk";
 import { fromMarkdown } from "mdast-util-from-markdown";
 import { gfmFromMarkdown } from "mdast-util-gfm";
 import { gfm } from "micromark-extension-gfm";
@@ -31,7 +27,6 @@ import { z } from "zod";
 import { bundleFile, generatedKey, type LocatedBundle, saveEdits } from "./bundles";
 import { claimSettings } from "./claims";
 import { configFile } from "./config";
-import { readChangelogTemplate } from "./core-internals";
 import { HttpError } from "./errors";
 import type { Studio } from "./studio";
 
@@ -41,22 +36,9 @@ export const RegenerateRequest = z.strictObject({
 });
 export type RegenerateRequest = z.infer<typeof RegenerateRequest>;
 
-const PRESETS: Readonly<Record<string, string>> = {
-  shorter: "Make this text shorter.",
-  simpler: "Use simpler words and shorter sentences.",
-  "more-detail": "Add more detail about what changed for the people who use the app.",
-};
-
-// The same rule the write stage has: a channel name becomes a file name.
-const CHANNEL_NAME = /^[a-z0-9][a-z0-9_-]*$/;
 const BLOCK_TARGET = /^changelog#(\d{1,6})$/;
 
-/** A preset's sentence, or a person's own words. Either way it only ever goes in a data block. */
-export function instructionText(instruction: string | undefined): string | undefined {
-  const text = instruction?.trim();
-  if (text === undefined || text === "") return undefined;
-  return Object.hasOwn(PRESETS, text) ? PRESETS[text] : text;
-}
+export { instructionText };
 
 export async function regenerate(
   studio: Studio,
@@ -66,6 +48,8 @@ export async function regenerate(
   const { target } = request;
   const instruction = instructionText(request.instruction);
   if (target === "all") return regenerateAll(studio, located.bundle);
+  // Only the files an earlier run wrote by rules are asked for again; the rest stay as they are.
+  if (target === "fallbacks") return regenerateAll(studio, located.bundle, true);
   const block = BLOCK_TARGET.exec(target);
   if (block) return rewriteBlock(studio, located, Number(block[1]), instruction);
   return rewriteOutput(studio, located, target, instruction);
@@ -77,20 +61,31 @@ export async function regenerate(
  * edited is kept, a picture already in the bundle is used again at no cost, and new pictures
  * stay within `max_per_run`.
  */
-async function regenerateAll(studio: Studio, bundle: ReleaseBundle): Promise<void> {
+async function regenerateAll(
+  studio: Studio,
+  bundle: ReleaseBundle,
+  retryFallbacks = false,
+): Promise<void> {
   const { version } = bundle;
   studio.rewrites.set(version, { running: true });
   let ok = false;
   try {
-    await runGenerate(studio, bundle);
+    await runGenerate(studio, bundle, retryFallbacks);
     ok = true;
+  } catch (error) {
+    if (error instanceof NothingToRetryError) throw new HttpError(409, error.message);
+    throw error;
   } finally {
     // Whether it worked and when: an error's message can hold collected text, so it stays out.
     studio.rewrites.set(version, { running: false, ok, finishedAt: studio.now().toISOString() });
   }
 }
 
-async function runGenerate(studio: Studio, bundle: ReleaseBundle): Promise<void> {
+async function runGenerate(
+  studio: Studio,
+  bundle: ReleaseBundle,
+  retryFallbacks: boolean,
+): Promise<void> {
   await generate({
     cwd: studio.cwd,
     configPath: studio.configPath,
@@ -109,6 +104,7 @@ async function runGenerate(studio: Studio, bundle: ReleaseBundle): Promise<void>
     generatorVersion: studio.generatorVersion,
     dryRun: false,
     fresh: false,
+    ...(retryFallbacks ? { retryFallbacks: true } : {}),
     fetch: studio.fetch,
     env: studio.env,
     warn() {},
@@ -137,52 +133,6 @@ interface Writer {
   model: string;
 }
 
-// How the write stage's one warning for a model failure ends. It makes that warning for every
-// kind of failure (the plugin, a reply that fails its schema, the token cap) and then writes
-// the rest by rules only; its result says so nowhere else.
-const RULES_ONLY_WARNING = "The text not yet written was made by rules only.";
-
-function isHidden(change: Change): boolean {
-  const { security, excluded, embargoed } = change.classification;
-  return security || excluded || embargoed;
-}
-
-/**
- * What the write stage is given for one output. A change moved off the board's public column
- * (to another audience, or folded) after its item was made is passed as excluded, so the write
- * stage treats it as it does any hidden change. An item made partly of hidden changes loses
- * its stored text, which may repeat one of them, and is shown only once the model has
- * written it again: an empty title marks one it did not. With `review.item_renames: mark` an
- * item that carries a person's words from an earlier rewrite is handed over with the tool's
- * own words the rename recorded, so the piece is not written from the person's name.
- */
-function forRewrite(
-  bundle: ReleaseBundle,
-  overrides: readonly Override[],
-  marking: boolean,
-): { changes: Change[]; items: Item[] } {
-  const inItem = new Set(bundle.items.flatMap((item) => item.changeIds));
-  const changes = bundle.changes.map((change) => {
-    const listed = change.classification.audience === "public" && !change.folded;
-    if (listed || !inItem.has(change.id) || isHidden(change)) return change;
-    return { ...change, classification: { ...change.classification, excluded: true } };
-  });
-  const hidden = new Set(changes.filter(isHidden).map((change) => change.id));
-  const { placed } = placeItemOverrides(bundle.items, changes, overrides);
-  const items = bundle.items.flatMap((item) => {
-    const count = item.changeIds.filter((id) => hidden.has(id)).length;
-    if (count > 0) {
-      return count === item.changeIds.length ? [] : [{ ...item, title: "", summary: "" }];
-    }
-    const own = marking ? placed.get(item.id)?.generated : undefined;
-    if (own === undefined) return [item];
-    const tools = (field: "title" | "summary") =>
-      item.overridden?.includes(field) ? (own[field] ?? item[field]) : item[field];
-    return [{ ...item, title: tools("title"), summary: tools("summary") }];
-  });
-  return { changes, items };
-}
-
 export function writer(studio: Studio): Writer {
   const selection = selectModel({
     config: studio.config,
@@ -207,74 +157,9 @@ export function writer(studio: Studio): Writer {
   };
 }
 
-/** `launch:<site>:<part>`, such as `launch:hacker-news:title`, as its site and file. */
-function launchTarget(target: string): { channel: LaunchChannel; path: string } | undefined {
-  const [kind, channel, part, ...rest] = target.split(":");
-  if (kind !== "launch" || rest.length > 0) return undefined;
-  const site = LAUNCH_CHANNELS.find((candidate) => candidate === channel);
-  const spec = site && LAUNCH_PARTS[site].find((candidate) => candidate.part === part);
-  return site && spec ? { channel: site, path: spec.path } : undefined;
-}
-
-interface OutputTarget {
-  /** The bundle file the output is written to. */
-  path: string;
-  /** The config's outputs with only this one left on. */
-  outputs: Partial<Config["outputs"]>;
-}
-
-function outputTarget(bundle: ReleaseBundle, config: Config, target: string): OutputTarget {
-  const off = {
-    post: { enabled: false, min_importance: Number.POSITIVE_INFINITY },
-    social: { ...config.outputs.social, channels: [] },
-    store: { app_store: false, play: false },
-    email: false,
-    chat: { slack: false, discord: false },
-    launch: { ...config.outputs.launch, channels: [] },
-  };
-  const launch = launchTarget(target);
-  if (launch !== undefined) {
-    return {
-      path: launch.path,
-      // Asked for by name, so written whatever the release's importance.
-      outputs: { ...off, launch: { channels: [launch.channel], min_importance: 1 } },
-    };
-  }
-  if (target === "chat:slack") {
-    return { path: "chat/slack.md", outputs: { ...off, chat: { slack: true, discord: false } } };
-  }
-  if (target === "chat:discord") {
-    return { path: "chat/discord.md", outputs: { ...off, chat: { slack: false, discord: true } } };
-  }
-  if (target === "changelog") return { path: bundle.outputs.changelog.path, outputs: off };
-  if (target === "post")
-    return {
-      path: "post.md",
-      outputs: { ...off, post: { ...config.outputs.post, enabled: true } },
-    };
-  if (target === "email") return { path: "email.md", outputs: { ...off, email: true } };
-  if (target === "store:app_store") {
-    return {
-      path: "store/app-store.txt",
-      outputs: { ...off, store: { app_store: true, play: false } },
-    };
-  }
-  if (target === "store:play") {
-    return { path: "store/play.txt", outputs: { ...off, store: { app_store: false, play: true } } };
-  }
-  const channel = target.startsWith("social:") ? target.slice("social:".length) : "";
-  if (CHANNEL_NAME.test(channel)) {
-    return {
-      path: `social/${channel}.md`,
-      outputs: { ...off, social: { ...config.outputs.social, channels: [channel] } },
-    };
-  }
-  throw new HttpError(400, "That is not something the studio can rewrite.");
-}
-
 /**
- * One output through the core's write stage, with the config narrowed to that output. The
- * instruction is added to the voice rules, which the write stage sends inside its `voice`
+ * One output through the core's per-piece rewrite, with the config narrowed to that output.
+ * The instruction is added to the voice rules, which the write stage sends inside its `voice`
  * data block. The new text is saved as an edit, so a later `generate` keeps it.
  */
 async function rewriteOutput(
@@ -284,72 +169,32 @@ async function rewriteOutput(
   instruction: string | undefined,
 ): Promise<void> {
   const { config } = studio;
-  const { path, outputs } = outputTarget(bundle, config, target);
-  const launchPath = launchTarget(target)?.path;
-  generatedKey(bundle, path);
-  const { session, model } = writer(studio);
-  // A person's names for the items hold in a rewrite of one piece too.
-  const overrides = validItemOverrides(bundle.overrides).overrides;
-  const { changes, items } = forRewrite(bundle, overrides, config.review.item_renames === "mark");
-  const written = await writeRelease({
-    items,
-    changes,
-    app: bundle.app,
-    version: bundle.version,
-    config: {
-      ...config,
-      model: { ...config.model, write_model: model },
-      voice: {
-        ...config.voice,
-        rules:
-          instruction === undefined ? config.voice.rules : [...config.voice.rules, instruction],
-      },
-      outputs: { ...config.outputs, ...outputs },
-    },
-    session,
-    cwd: studio.cwd,
-    // Asked for by name, so written even when a prerelease would skip it.
-    prerelease: false,
-    genericLine: bundle.genericLine,
-    securityLine: bundle.securityLine,
-    ...(launchPath === undefined ? {} : { launchPath }),
-    ...(await profileOf(studio)),
-    overrides,
-    itemRenames: config.review.item_renames,
-  });
-  if (written.warnings.some((warning) => warning.endsWith(RULES_ONLY_WARNING))) {
-    throw new HttpError(409, "The model could not rewrite this. Nothing was changed.");
-  }
-
-  let text: string | undefined;
-  if (target === "changelog") {
-    const template = await readChangelogTemplate(studio.cwd, config.outputs.changelog_template);
-    text = renderChangelog({
-      app: bundle.app,
-      version: bundle.version,
-      date: bundle.generatedAt.slice(0, 10),
-      items: written.items.filter((item) => item.title !== ""),
-      genericLine: bundle.genericLine,
-      securityLine: bundle.securityLine,
-      credits: config.outputs.credits.changelog
-        ? renderCredits(
-            collectCredits(bundle.changes, { internalAuthors: config.rules.internal_authors }),
-          )
-        : null,
-      template: template.template,
+  try {
+    const piece = pieceTarget(bundle, config, target);
+    generatedKey(bundle, piece.path);
+    const { session, model } = writer(studio);
+    const { path, text } = await rewritePiece({
+      bundle,
+      config,
+      cwd: studio.cwd,
+      session,
+      model,
+      target: piece,
+      instruction,
+      ...(await profileOf(studio)),
     });
-  } else if (Object.hasOwn(written.texts, path)) {
-    text = written.texts[path];
+    await saveEdits(
+      dir,
+      bundle,
+      { [path]: text },
+      { byModel: true, claims: await claimSettings(studio) },
+    );
+  } catch (error) {
+    if (error instanceof RewriteError) {
+      throw new HttpError(error.kind === "unknown-target" ? 400 : 409, error.message);
+    }
+    throw error;
   }
-  if (text === undefined) {
-    throw new HttpError(409, "This release has nothing to write there. Nothing was changed.");
-  }
-  await saveEdits(
-    dir,
-    bundle,
-    { [path]: text },
-    { byModel: true, claims: await claimSettings(studio) },
-  );
 }
 
 interface Block {

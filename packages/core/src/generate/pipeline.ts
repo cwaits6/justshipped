@@ -21,7 +21,7 @@ import { checkClaimsWithAi } from "../ai/claims";
 import { classifyWithAi, genericLineFor } from "../ai/classify";
 import { estimateCost } from "../ai/cost";
 import { type PromptDiffs, readDiffs } from "../ai/diffs";
-import { CostLimitError, ModelRunError } from "../ai/errors";
+import { CostLimitError, ModelConfigError, ModelRunError } from "../ai/errors";
 import { EstimateRecorder, estimateOf, type WriteEstimate } from "../ai/estimate";
 import { groupWithAi } from "../ai/group";
 import { ReportedTotals } from "../ai/reported";
@@ -30,6 +30,7 @@ import {
   applyTextOverrides,
   bundleFolderName,
   existingBundle,
+  isProsePath,
   readBundle,
   readRequesterNotes,
   removeRequesterNotes,
@@ -100,7 +101,7 @@ import {
 } from "../write/item-overrides";
 import { composeRequesterNotes } from "../write/requesters";
 import { DEVELOPER_NOTES, SUPPORT_MEMO, writeVersions } from "../write/versions";
-import { type ItemRenames, writeRelease } from "../write/write";
+import { type ItemRenames, type WrittenBy, writeRelease } from "../write/write";
 import { applyAreas } from "./areas";
 import { paintPlanned, selectImagePlugin } from "./backdrops";
 import { renderChangelog } from "./changelog";
@@ -123,6 +124,13 @@ import { writeLanguages } from "./languages";
 import { type Origin, originAddress, originRemote, repoFromEnv } from "./origin";
 import { assignScreenshots, captureScreenshots } from "./screenshots";
 import { readChangelogTemplate } from "./template";
+import {
+  earlierWriter,
+  keeperFor,
+  NothingToRetryError,
+  rulesWrittenFiles,
+  type UnchangedPiecesMode,
+} from "./unchanged";
 import { answersUsage, applyUsage, type UsageSource, usageWindow } from "./usage";
 import { drawFrames, keptClips, makeClips, planClips } from "./video";
 import {
@@ -207,6 +215,16 @@ export interface GenerateOptions {
    * or only `mark` the rename as not applied. Defaults to `review.item_renames`.
    */
   itemRenames?: ItemRenamesMode | undefined;
+  /**
+   * What to do with a piece nobody edited whose inputs did not change since the model wrote
+   * it: `keep` its text, or `rewrite` it. Defaults to `review.unchanged_pieces`.
+   */
+  unchangedPieces?: UnchangedPiecesMode | undefined;
+  /**
+   * Ask the model only for the files the existing bundle's run wrote by rules; every other
+   * file keeps its text. Throws `NothingToRetryError` before collecting when there are none.
+   */
+  retryFallbacks?: boolean | undefined;
   /** Runs git in `cwd`. Defaults to a runner on the process environment. */
   git?: GitRunner | undefined;
   /** Loads a source the config names that is neither first-party nor `exec`. */
@@ -293,6 +311,13 @@ export interface GenerateResult {
   rulesWritten: string[];
   /** Files that kept the text an earlier run wrote with the model, because this run's call failed. */
   keptExisting: string[];
+  /**
+   * Files that kept their earlier text with no model call: what they are made from did not
+   * change, or, with `retryFallbacks`, the model wrote them. Not a person's edit.
+   */
+  keptUnchanged: string[];
+  /** Files whose model text was a little over its limit and was trimmed by rule to fit. */
+  trimmed: string[];
   /** Why the model failed, redacted, when a call in a stage that writes public text did. */
   modelFailure?: string;
 }
@@ -474,6 +499,26 @@ async function prepare(input: GenerateOptions) {
   const bundleDir = resolve(cwd, config.outputs.bundle_dir);
   const dir = resolve(bundleDir, bundleFolderName(range.version));
   const previous = options.fresh ? undefined : await existingBundle(dir);
+  if (options.retryFallbacks === true) {
+    if (options.fresh || options.noAi) {
+      throw new Error(
+        "Retrying what fell back to rules cannot be combined with --fresh or --no-ai.",
+      );
+    }
+    const retry = previous === undefined ? [] : rulesWrittenFiles(previous);
+    if (retry.length === 0) {
+      throw new NothingToRetryError(
+        previous === undefined
+          ? "There is no bundle for this version yet, so nothing fell back to rules."
+          : "No file of this bundle was written by rules, so there is nothing to retry.",
+      );
+    }
+    if (model === undefined) {
+      throw new ModelConfigError(
+        `Retrying what fell back to rules needs a model. ${selection?.kind === "none" ? selection.warning : ""}`.trim(),
+      );
+    }
+  }
   // Even with `fresh`, the old bundle's hashes say which files it generated and so may go.
   // A `release.json` that can't be read names none: nothing is deleted.
   const prior = options.fresh ? await readBundle(dir).catch(() => undefined) : previous;
@@ -708,6 +753,17 @@ async function compose(state: Prepared & { estimating?: boolean }): Promise<Gene
       : undefined;
 
   const itemRenamesMode = options.itemRenames ?? config.review.item_renames;
+  // A piece whose inputs did not change keeps its text; a retry keeps all but the rules' files.
+  const keeper = keeperFor({
+    mode:
+      options.retryFallbacks === true
+        ? "retry"
+        : (options.unchangedPieces ?? config.review.unchanged_pieces),
+    previous,
+    dir,
+    overrides,
+    regenerate: options.regenerate ?? [],
+  });
   // Write: item text, post, social, store, email, chat and launch copy.
   startStage(options.observe, "write", ranked.length);
   const written = await writeRelease({
@@ -730,6 +786,8 @@ async function compose(state: Prepared & { estimating?: boolean }): Promise<Gene
     ...(pastPosts === undefined ? {} : { pastPosts }),
     overrides,
     itemRenames: itemRenamesMode,
+    keep: keeper.keep,
+    keepItem: keeper.keepItem,
   });
   for (const warning of written.warnings) options.warn(warning);
   assertModelWorked();
@@ -1055,6 +1113,7 @@ async function compose(state: Prepared & { estimating?: boolean }): Promise<Gene
     ...(model === undefined ? {} : { session: () => liveSession() }),
     model: model?.write ?? "",
     nameRules: written.nameRules,
+    keep: keeper.keep,
   });
   for (const warning of versions.warnings) options.warn(warning);
   if (fellBack()) {
@@ -1390,6 +1449,44 @@ async function compose(state: Prepared & { estimating?: boolean }): Promise<Gene
     .slice(1)
     .filter((language) => Object.hasOwn(translations, language));
 
+  // Who wrote each text file and what each piece the model wrote was made from. A file this
+  // run did not write (kept unchanged, kept by the fallback, a person's edit) keeps its record.
+  const earlier = fallback ? prior : previous;
+  const writers: Record<string, WrittenBy> = {
+    [CHANGELOG]: written.itemsBy,
+    ...written.writtenBy,
+    ...versions.writtenBy,
+  };
+  const filePrints: Record<string, string> = {
+    ...written.fingerprints.files,
+    ...versions.fingerprints,
+  };
+  for (const path of [...Object.keys(languages.files), ...Object.keys(docsTexts)]) {
+    writers[path] = "ai";
+  }
+  for (const path of rulesWritten) writers[path] = "rules";
+  const carried = new Set([...written.kept, ...versions.kept, ...keptExisting]);
+  const present = new Set([
+    ...Object.keys(files),
+    ...(fallback ? Object.keys(prior?.fileHashes ?? {}).filter((path) => !gone.has(path)) : []),
+  ]);
+  const writtenBy: Record<string, WrittenBy> = {};
+  const fileFingerprints: Record<string, string> = {};
+  for (const path of [...present].filter(isProsePath).sort()) {
+    const carry = carried.has(path) || !Object.hasOwn(writers, path);
+    const by = carry ? earlier && earlierWriter(earlier, path) : writers[path];
+    if (by !== undefined) writtenBy[path] = by;
+    const print = carry ? earlier?.fingerprints?.files[path] : filePrints[path];
+    if (print !== undefined && by === "ai") fileFingerprints[path] = print;
+  }
+  const itemFingerprints: Record<string, string> = { ...written.fingerprints.items };
+  for (const id of written.keptItems) {
+    const print = previous?.fingerprints?.items[id];
+    if (print === undefined) delete itemFingerprints[id];
+    else itemFingerprints[id] = print;
+  }
+  const keptUnchanged = [...written.kept, ...versions.kept].filter((path) => !kept.includes(path));
+
   const reportedCost = reported.cost();
   const reportedModels = reported.models();
   const bundle: ReleaseBundle = ReleaseBundle.parse({
@@ -1439,6 +1536,11 @@ async function compose(state: Prepared & { estimating?: boolean }): Promise<Gene
     ),
     // Each edit keeps the text it replaced, so `voice learn` has before-and-after pairs.
     overrides: withGeneratedText(dir, overrides, generated),
+    writtenBy,
+    // Only a model writes from a fingerprint: a run without one records none.
+    ...(Object.keys(fileFingerprints).length + Object.keys(itemFingerprints).length === 0
+      ? {}
+      : { fingerprints: { files: fileFingerprints, items: itemFingerprints } }),
     // An estimate checked the rules' text, which nobody sees: it reports no sentence.
     ...(claims.length === 0 || claimsLevel === "off" || state.estimating === true
       ? {}
@@ -1500,6 +1602,8 @@ async function compose(state: Prepared & { estimating?: boolean }): Promise<Gene
     rulesWritten,
     // A file a person edited is already reported as their edit.
     keptExisting: keptExisting.filter((path) => !kept.includes(path)),
+    keptUnchanged,
+    trimmed: written.trimmed,
     ...(failure === undefined ? {} : { modelFailure: failure.cause }),
   };
   if (options.dryRun) {

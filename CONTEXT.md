@@ -24,6 +24,8 @@ The vocabulary used across code, docs, and issues. Use these words; avoid the al
 
 - **Release bundle** (or just **bundle**): the folder of plain files for one release (`release.json`, Markdown, PNGs). It is the source of truth. Downloading it is a complete result.
 - **Override**: a human decision stored in the bundle that survives regeneration: a reclassification, an exclusion, edited text, or a person's own title and summary for an item (a **rename**, which every piece then uses).
+- **Fingerprint**: what a generated piece, or an item's title and summary, was made from, as a hash recorded in `release.json`. While it is the same, a run keeps the piece's words and asks the model nothing for it (`review.unchanged_pieces`). Not a "cache key".
+- **Written by**: who wrote the tool's text of a generated file, `ai` (the model) or `rules` (a rules-only renderer), recorded per file in `release.json` as `writtenBy`. Files written by rules are what `--retry-fallbacks` asks the model for again.
 - **Generated-file hash**: the hash of each file as the tool wrote it. If a file no longer matches, a person edited it, and the edit becomes a text override.
 - **Roundup**: one kit (post, social posts, newsletter snippet, images) made from the bundles of the releases over a period, in `<bundle_dir>/roundups/<name>/` with `roundup.json` as its manifest. Not a "digest" or "recap".
 - **Version** (of a release, for an audience): the same release written for other readers than the app's users: the support memo `internal/support.md` and the developer notes `developer.md` (`outputs.versions`). Not a "variant" or "edition". Files under `internal/` never reach a public target.

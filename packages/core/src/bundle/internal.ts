@@ -79,10 +79,14 @@ function publicOutputs(outputs: ReleaseOutputs): ReleaseOutputs {
   return Object.keys(kept).length === 0 ? rest : { ...rest, versions: kept };
 }
 
+function withoutInternal<T>(byPath: Readonly<Record<string, T>>): Record<string, T> {
+  return Object.fromEntries(Object.entries(byPath).filter(([path]) => !isInternalPath(path)));
+}
+
 /**
  * `release.json` as a public place may see it: no output, file hash, text edit (whose value
- * is the memo's text) or checked sentence that names a file under `internal/`. Everything
- * else is kept.
+ * is the memo's text), checked sentence, writer or fingerprint that names a file under
+ * `internal/`. Everything else is kept.
  */
 export function publicRelease(bundle: ReleaseBundle): ReleaseBundle {
   return {
@@ -104,6 +108,15 @@ export function publicRelease(bundle: ReleaseBundle): ReleaseBundle {
     overrides: bundle.overrides.filter(
       (override) => override.kind !== "text" || !isInternalPath(override.target),
     ),
+    ...(bundle.writtenBy === undefined ? {} : { writtenBy: withoutInternal(bundle.writtenBy) }),
+    ...(bundle.fingerprints === undefined
+      ? {}
+      : {
+          fingerprints: {
+            ...bundle.fingerprints,
+            files: withoutInternal(bundle.fingerprints.files),
+          },
+        }),
     // A checked sentence carries its text, so none from a file under `internal/` is kept.
     ...(bundle.claims === undefined
       ? {}

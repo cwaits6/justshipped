@@ -214,6 +214,7 @@ With the fallback on:
 
 - A file an earlier run wrote with the model **keeps that text**. Only a file that has no such text yet is written by rules, and the run names each one (`Written by rules (the model call failed): ...`, `Kept the existing text of ...`). Nothing is removed on such a run. The one exception: when a change the earlier bundle showed has since become a security, embargoed or excluded one, no earlier text is kept, the rules write every file, and files the release no longer has are removed as on any other run.
 - `release.json` lists the rules-written files under `model.rulesWritten`. While it is there, `justshipped check` and the preview comment show the `written-without-model` warning, and the preview comment says at its top that rules wrote the text and why. Run `generate` again once the model works to have them written by it.
+- `release.json` also records who wrote each text file, `writtenBy`: `ai` or `rules` (a failed call with the fallback on, or the token cap). `justshipped check` and the studio's "Is it ready?" list name the files written by rules while a model is set up (`written-without-model`). `justshipped generate --retry-fallbacks` (the studio's **Try the model again**, the MCP `generate` tool's `retry_fallbacks`) then calls the model only for those files and keeps every other file as it is; with none, it says there is nothing to retry and calls nothing. It cannot be combined with `--fresh` or `--no-ai`. A file a person edited is never retried.
 - `release.json`'s classification and items are the failed run's own, so on such a run they can differ from the kept text.
 
 With no model set up (`--no-ai`, or no key and no `model.provider`), rules-only output is the normal result and the run exits 0, as before.
@@ -433,6 +434,7 @@ Which files a bundle holds. See [Outputs](outputs.md) for each file.
 | `outputs.feed.json` | boolean | `false` | |
 | `outputs.feed.rss` | boolean | `false` | |
 | `outputs.email` | boolean | `false` | |
+| `outputs.trim_over_limit` | integer | `20` | 0 to 1000 |
 | `outputs.chat` | object | | |
 | `outputs.chat.slack` | boolean | `false` | |
 | `outputs.chat.discord` | boolean | `false` | |
@@ -517,6 +519,7 @@ Whether the bundle folder is committed is your choice, and `justshipped init` as
 - `store.app_store` and `store.play` write the stores' "What's New" text (4000 and 500 characters). `store.locales` maps a language to each store's locale code (`fr: { app_store: fr-FR, play: fr-FR }`), which the `app-store` and `play` targets write that language's text to.
 - `feed.json` writes `whats-new.json`; `feed.rss` writes `feed.xml`.
 - `email` writes a newsletter snippet.
+- `trim_over_limit` (default `20`, `0` to turn it off) is how many characters over its hard limit a model's text may still be, after the model's two rewrites, to be trimmed by rule instead of kept over the limit: whole trailing sentences are dropped, or else the text is cut at a word with "…", and a last line of only a link or hashtags is kept. The run says which file it trimmed (`... was 1 character over its limit of 300 after the model's attempts, so it was trimmed by rule at a word boundary.`). A text further over is kept with the checker's warning, as before.
 - `chat.slack` and `chat.discord` write announcement copy to paste into a Slack workspace (`chat/slack.md`) and a Discord server (`chat/discord.md`), each in its own formatting. Copy only: nothing is ever posted to either. See [Slack and Discord](outputs.md#slack-and-discord).
 
 The studio's **Settings → What to make** turns each of these on and off: every platform, the blog post, the newsletter, the store text, Slack and Discord, the site feed and images. It writes these same keys, so the command line and CI make the same pieces.
@@ -566,6 +569,7 @@ Comments and approvals for each piece, made in the studio or with `justshipped r
 | `review.share_on_branch` | boolean | `false` | |
 | `review.edited_files` | string | `"keep"` | `keep`, `append` |
 | `review.item_renames` | string | `"rewrite"` | `rewrite`, `mark` |
+| `review.unchanged_pieces` | string | `"keep"` | `keep`, `rewrite` |
 | `review.feed_approval` | string | `"changelog"` | `changelog`, `own`, `none` |
 | `review.mcp` | string | `"full"` | `full`, `read_only` |
 | `review.left_out` | object | | |
@@ -584,6 +588,7 @@ Comments and approvals for each piece, made in the studio or with `justshipped r
 
 - `edited_files` decides what a run does with a file a person edited once the release has items that are new since the edit. `keep` (the default) leaves the file exactly as the person left it. `append` also adds those items to an edited `changelog.md`, at the end of their section, without rewording, removing or moving a line the person wrote; a changelog with no place for them, and every other piece, is kept as it is. Either way the run, `justshipped check` (`edited-file-missing-items`), the preview comment and the studio say which items each kept file does not mention. `--edited-files keep` or `--edited-files append` on `generate`, `preview` and `ship` overrides the setting for one run. See [When an edited file falls behind](release-flow.md#when-an-edited-file-falls-behind).
 - `item_renames` decides what the next run does with an item a person renamed (`justshipped item edit`, or **Rename** in the studio). `rewrite` (the default) writes every generated piece with the person's title and summary. `mark` keeps the rename on record but writes with the tool's own words, and the run and `justshipped check` (`item-rename-not-applied`) say it is not applied yet, so no piece carries two names; run `generate --item-renames rewrite` to apply it. Either way a file a person edited is kept whole and named when it still uses the old title (`edited-file-old-item-name`). `--item-renames rewrite` or `--item-renames mark` on `generate`, `preview` and `ship` overrides the setting for one run. See [Renaming an item](outputs.md#renaming-an-item).
+- `unchanged_pieces` decides what a run does with a piece nobody edited whose inputs did not change since the model wrote it: the items it covers (their ids, titles, summaries and order), the settings and voice that shape it, and the prompt version. `keep` (the default) keeps its text and makes no model call for it, so a post a person read and liked is not reworded by the next merge; an item's title and summary are kept the same way while its changes are. `rewrite` asks the model again for every piece on every run. A file a person edited is kept either way, and costs no call once the text it replaced is on record. `--unchanged-pieces keep` or `--unchanged-pieces rewrite` on `generate` overrides the setting for one run, and `--fresh` rewrites everything. `release.json` records what each piece was made from as `fingerprints`; a bundle from before has none, so its pieces are written once and then kept. The release tool's own notes are not part of a fingerprint (they grow with every commit). Classify and group still ask the model on every run.
 - `left_out` and `unsure` are the two lists a reviewer reads before trusting the notes: what did not reach them, and what was a close call ([Left out and unsure](outputs.md#left-out-and-unsure)). Both are always recorded in `release.json` and shown in the studio; these settings decide where else they appear.
   - `left_out.comment` and `unsure.comment` show each list in the [preview comment](release-flow.md#what-the-preview-comment-shows). With both `false`, the comment is laid out as it was before the lists existed.
   - `left_out.max_rows` and `unsure.max_rows` (1 to 50, default 10) are the most rows the comment shows before "And N more". The comment has a size limit, so a list also stops at about 6,000 characters.

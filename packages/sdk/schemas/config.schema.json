@@ -756,6 +756,12 @@
           "default": false,
           "type": "boolean"
         },
+        "trim_over_limit": {
+          "default": 20,
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1000
+        },
         "chat": {
           "default": {},
           "type": "object",
@@ -1283,6 +1289,14 @@
           "enum": [
             "rewrite",
             "mark"
+          ]
+        },
+        "unchanged_pieces": {
+          "default": "keep",
+          "type": "string",
+          "enum": [
+            "keep",
+            "rewrite"
           ]
         },
         "feed_approval": {

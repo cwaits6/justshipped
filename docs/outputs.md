@@ -151,6 +151,8 @@ A kept file does not follow the release. When a change is merged after your edit
 
 A file an earlier run generated and the new run no longer produces (say you removed a channel) is deleted, unless you edited it.
 
+A piece nobody edited keeps its words too while nothing it is made from has changed: its items, your settings and voice, and the prompt version. The run says `Kept ... as it was` and makes no model call for it ([`review.unchanged_pieces`](config.md#review); `--unchanged-pieces rewrite` or `--fresh` to write everything again). To write one piece again on purpose, use `justshipped rewrite social/linkedin.md --instruction "shorter"`, or **Rewrite** in the studio. A model's text that is still a few characters over a platform's hard limit after its two rewrites is trimmed by rule at a sentence or a word ([`outputs.trim_over_limit`](config.md#outputs)), and the run says so.
+
 ## Renaming an item
 
 An item's name is in every piece: the changelog, the post, each social post, both store texts, the newsletter, the Slack and Discord copy, the launch copy, the images, the feed, every translation, roundups, the support memo and the developer notes. Editing it in one file leaves the other name everywhere else. To change it once, give the item your own title, your own summary, or both:
