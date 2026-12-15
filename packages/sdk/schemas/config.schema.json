@@ -327,6 +327,18 @@
         "allow_rules_fallback": {
           "default": false,
           "type": "boolean"
+        },
+        "dry_run": {
+          "default": "estimate",
+          "type": "string",
+          "enum": [
+            "estimate",
+            "full"
+          ]
+        },
+        "max_estimated_cost": {
+          "type": "number",
+          "exclusiveMinimum": 0
         }
       }
     },

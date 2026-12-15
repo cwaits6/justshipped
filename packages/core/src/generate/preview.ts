@@ -181,10 +181,11 @@ export async function preview(options: PreviewOptions): Promise<PreviewResult> {
     kept: generated.kept,
     behind: generated.editedFiles,
     cost:
-      generated.estimatedCost === null
+      (generated.reportedCost ?? generated.estimatedCost) === null
         ? null
         : {
-            usd: generated.estimatedCost,
+            usd: generated.reportedCost ?? generated.estimatedCost ?? 0,
+            ...(generated.reportedCost === null ? {} : { reported: true }),
             ...(generated.tokens === null
               ? {}
               : {

@@ -93,6 +93,17 @@ describe("renderPreviewComment", () => {
     );
   });
 
+  it("labels a cost the provider's CLI reported as that", () => {
+    const reported = renderPreviewComment(bundle, {
+      ...options,
+      cost: { usd: 0.4312, reported: true, inputTokens: 49120, outputTokens: 4457 },
+    });
+    expect(reported).toContain(
+      "Cost, as reported by the CLI: $0.4312 (49120 input and 4457 output tokens).",
+    );
+    expect(reported).not.toContain("Estimated cost");
+  });
+
   it("says so when no AI was used and nothing was kept", () => {
     const plain = renderPreviewComment(bundle, { ...options, kept: [], cost: null });
     expect(plain).toContain("Estimated cost: none (no AI was used).");

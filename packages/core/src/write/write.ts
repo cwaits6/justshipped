@@ -3,7 +3,12 @@ import type { Change, Config, Item, Override } from "@justshipped/sdk";
 import { z } from "zod";
 import type { Stage } from "../ai/budget";
 import { callModel, type ModelSession, recordModelFailure } from "../ai/call";
-import { BudgetExhaustedError, ModelError, ModelOutputError } from "../ai/errors";
+import {
+  BudgetExhaustedError,
+  EstimateOnlyError,
+  ModelError,
+  ModelOutputError,
+} from "../ai/errors";
 import { itemStart } from "../collect/start";
 import { CHAT_PATHS, CHAT_PLATFORMS, finishChat, renderChatFallback } from "../outputs/chat";
 import { collectCredits, renderCredits } from "../outputs/credits";
@@ -238,6 +243,8 @@ export async function writeRelease(input: WriteInput): Promise<WriteResult> {
   const byRules: string[] = [];
   let itemsByRules = false;
   const fail = (error: Error) => {
+    // Counted for an estimate, not failed: the next piece is still asked for, so it is counted too.
+    if (error instanceof EstimateOnlyError) return;
     if (rulesOnly) return;
     rulesOnly = true;
     modelFailed = !(error instanceof BudgetExhaustedError);
@@ -590,7 +597,8 @@ export async function writeRelease(input: WriteInput): Promise<WriteResult> {
   ) {
     const text = await checkedText("post.md", { kind: "post" }, undefined);
     if (text !== null) texts["post.md"] = text;
-    else if (session) warnings.push("post.md was left out: the post has no rules-only version.");
+    else if (session && session.estimate === undefined)
+      warnings.push("post.md was left out: the post has no rules-only version.");
   }
 
   // Social posts.

@@ -162,7 +162,10 @@ export async function writeLanguages(input: LanguagesInput): Promise<LanguagesRe
     });
     for (const warning of translated.warnings) input.warn(warning);
     if (translated.failed !== undefined) {
-      input.warn(`The ${language} files were not written: ${translated.failed}`);
+      // A session that only estimates counted the call: nothing failed, so nothing to say.
+      if (session.estimate === undefined) {
+        input.warn(`The ${language} files were not written: ${translated.failed}`);
+      }
       continue;
     }
     // A reply that fits the schema but holds no usable text is a failed call like any other:

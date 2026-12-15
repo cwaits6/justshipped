@@ -196,6 +196,42 @@ describe("parseEvents", () => {
     expect(out).toEqual({ text: "Pebble syncs.", usage: { input: 12, output: 3 } });
   });
 
+  it("reports no cost and no model for a recorded run: Codex's events carry neither", () => {
+    // A real `codex exec --json` run (codex-cli 0.174.0), its thread id replaced.
+    const recorded = lines(
+      { type: "thread.started", thread_id: "00000000-0000-7000-8000-000000000000" },
+      { type: "turn.started" },
+      { type: "item.completed", item: { id: "item_0", type: "agent_message", text: "ok" } },
+      {
+        type: "turn.completed",
+        usage: {
+          input_tokens: 18648,
+          cached_input_tokens: 0,
+          cache_write_input_tokens: 0,
+          output_tokens: 5,
+          reasoning_output_tokens: 0,
+        },
+      },
+    );
+    expect(parseEvents(recorded)).toEqual({
+      text: "ok",
+      usage: { input: 18648, output: 5 },
+      reported: undefined,
+    });
+  });
+
+  it("takes a model id from an event that names one, and nothing else of it", () => {
+    const named = { type: "thread.started", thread_id: "t", model: "gpt-6.2-sol", user: "pebble" };
+    const out = parseEvents(
+      lines(named, { type: "turn.started", model: "gpt-6-luna" }, message("ok"), done(1, 1)),
+    );
+    expect(out.reported).toEqual({ model: "gpt-6.2-sol" });
+    for (const model of ["pebble-team@example.com", "sk-pebble-placeholder", 7, { id: "gpt" }]) {
+      const event = { type: "thread.started", model };
+      expect(parseEvents(lines(event, message("ok"), done(1, 1))).reported).toBe(undefined);
+    }
+  });
+
   it("refuses a run in which a tool ran, whatever it replied", () => {
     const tool = { type: "item.started", item: { type: "command_execution", command: "cat x" } };
     expect(() => parseEvents(lines(tool, message("secret"), done()))).toThrow(

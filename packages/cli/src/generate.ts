@@ -3,11 +3,13 @@ import { isAbsolute, join, relative, resolve, sep } from "node:path";
 import { parseArgs } from "node:util";
 import {
   ConfigError,
+  CostLimitError,
   EDITED_FILES_MODES,
   type EditedFilesMode,
   ExitCode,
   flaggedClaims,
   formatCost,
+  formatCostRange,
   type GenerateResult,
   type GitRunner,
   generate,
@@ -91,6 +93,7 @@ const OPTIONS = {
   version: { type: "string" },
   config: { type: "string" },
   "dry-run": { type: "boolean" },
+  "max-estimated-cost": { type: "string" },
   "no-ai": { type: "boolean" },
   "allow-rules-fallback": { type: "boolean" },
   fresh: { type: "boolean" },
@@ -113,7 +116,16 @@ Options:
   --to <ref>         Where the release ends (default: HEAD)
   --version <v>      The release version (default: from the tag or config)
   --config <path>    Config file (default: justshipped.config.yaml if present)
-  --dry-run          Show what would be written, and write nothing
+  --dry-run[=estimate|full]
+                     Show what would be written, and write nothing. With a
+                     model, "estimate" calls it for classify and group only
+                     and prints an estimate of the rest; "full" makes every
+                     call a real run would, at the cost of one.
+                     Default: model.dry_run in the config (estimate)
+  --max-estimated-cost <usd>
+                     Refuse the run, before any write call, when the high end
+                     of its estimated cost is over this many US dollars
+                     (default: model.max_estimated_cost, off when unset)
   --no-ai            Use rules only: no AI model is called
   --allow-rules-fallback
                      When a model call fails, write by rules what the model
@@ -183,6 +195,8 @@ export async function generateCommand(
       now: env.now,
       generatorVersion: pkg.version,
       dryRun: values["dry-run"] === true,
+      dryRunMode: parsed.dryRunMode,
+      maxEstimatedCost: parsed.maxEstimatedCost,
       fresh: values.fresh === true,
       claimsLevel: values.claims,
       editedFiles,
@@ -242,9 +256,24 @@ export function shownPath(cwd: string, path: string): string {
   return rel === ".." || rel.startsWith(`..${sep}`) || isAbsolute(rel) ? absolute : rel;
 }
 
+const DRY_RUN_MODES = ["estimate", "full"] as const;
+const DRY_RUN_VALUE = /^--dry-run=(.*)$/s;
+
 function parse(args: readonly string[]) {
+  // `parseArgs` has no option with an optional value, so `--dry-run=<mode>` is read here and
+  // handed on as the plain flag.
+  let dryRunMode: (typeof DRY_RUN_MODES)[number] | undefined;
+  const plain = args.map((arg) => {
+    const value = DRY_RUN_VALUE.exec(arg)?.[1];
+    if (value === undefined) return arg;
+    dryRunMode = DRY_RUN_MODES.find((mode) => mode === value);
+    if (dryRunMode === undefined) {
+      throw new Error(`--dry-run takes estimate or full, not ${JSON.stringify(value)}`);
+    }
+    return "--dry-run";
+  });
   const { values, positionals } = parseArgs({
-    args: [...args],
+    args: plain,
     options: OPTIONS,
     allowPositionals: true,
     strict: true,
@@ -256,7 +285,22 @@ function parse(args: readonly string[]) {
   if (claims !== undefined && !claims.success) {
     throw new Error(`--claims takes off, standard or strict, not ${JSON.stringify(values.claims)}`);
   }
-  return { values: { ...values, claims: claims?.data }, range: positionals[0] };
+  const limit = values["max-estimated-cost"];
+  const maxEstimatedCost = limit === undefined ? undefined : Number(limit);
+  if (
+    maxEstimatedCost !== undefined &&
+    !(Number.isFinite(maxEstimatedCost) && maxEstimatedCost > 0)
+  ) {
+    throw new Error(
+      `--max-estimated-cost takes an amount in US dollars above 0, not ${JSON.stringify(limit)}`,
+    );
+  }
+  return {
+    values: { ...values, claims: claims?.data },
+    range: positionals[0],
+    dryRunMode,
+    maxEstimatedCost,
+  };
 }
 
 function toRow(change: Change, items: ReadonlyMap<string, Item>): Row {
@@ -317,7 +361,26 @@ function toJson(result: GenerateResult, rows: readonly Row[], shown: (file: stri
     tokens:
       result.tokens === null ? null : { ...result.tokens.byStage, total: result.tokens.total },
     estimatedCostUsd: result.estimatedCost,
-    flaggedSentences: flaggedClaims(bundle.claims).length,
+    reportedCostUsd: result.reportedCost,
+    reportedModels: result.reportedModels,
+    ...(result.dryRunMode === undefined ? {} : { dryRunMode: result.dryRunMode }),
+    ...(result.estimate === undefined
+      ? {}
+      : {
+          estimate: {
+            // Counted from the prompts by a local approximation; nothing was measured.
+            approximate: true,
+            stages: result.estimate.byStage,
+            calls: result.estimate.calls,
+            inputTokens: result.estimate.inputTokens,
+            costUsd: result.estimate.cost,
+            unpricedModels: result.estimate.unpriced,
+            capReached: result.estimate.capReached,
+            ...(result.estimateLimit === undefined ? {} : { limitUsd: result.estimateLimit }),
+          },
+        }),
+    // An estimate wrote no text to check.
+    flaggedSentences: result.dryRunMode === "estimate" ? null : flaggedClaims(bundle.claims).length,
     claimsLevel: result.claimsLevel,
     ...(result.requesterNotes === undefined ? {} : { requesterNotes: result.requesterNotes }),
   };
@@ -476,8 +539,18 @@ function report(
   // A file a person edited was kept, not written: it is listed below, not here.
   const kept = new Set(result.kept);
   const made = result.files.filter((file) => !kept.has(file));
+  const estimated = result.dryRunMode === "estimate";
   if (result.written) {
     lines.push(...made.map((file) => `${check} ${shown(file)}`));
+  } else if (estimated) {
+    lines.push(
+      "Dry run: nothing written. The model was called for classify and group only.",
+      "A real run writes at least:",
+    );
+    lines.push(...made.map((file) => `  ${shown(file)}`));
+    lines.push(
+      "Files only the model writes (a post, translations, docs updates) are not listed. --dry-run=full shows them, at the cost of a real run.",
+    );
   } else {
     lines.push("Dry run: nothing written. A real run writes:");
     lines.push(...made.map((file) => `  ${shown(file)}`));
@@ -494,7 +567,9 @@ function report(
   }
   if (result.requesterNotes !== undefined)
     lines.push(requesterLine(result.requesterNotes, result.written));
-  lines.push(flaggedLine(flaggedClaims(bundle.claims).length, result.claimsLevel === "off"));
+  if (!estimated) {
+    lines.push(flaggedLine(flaggedClaims(bundle.claims).length, result.claimsLevel === "off"));
+  }
   if (result.tokens !== null) {
     const { byStage, total } = result.tokens;
     lines.push("");
@@ -503,9 +578,79 @@ function report(
       if (input + output > 0) lines.push(`Tokens, ${stage}: ${input} in, ${output} out`);
     }
     lines.push(`Tokens, total: ${total.input} in, ${total.output} out`);
-    lines.push(`Estimated cost: ${formatCost(result.estimatedCost)}`);
+    lines.push(...costLines(result));
+  }
+  if (estimated && result.estimate !== undefined && bundle.model !== null) {
+    lines.push("", ...estimateLines(result.estimate, bundle.model.provider, result.estimateLimit));
   }
   return `${lines.join("\n")}\n`;
+}
+
+/**
+ * What the run cost. A figure the provider's own CLI reported is labelled as that; otherwise
+ * it is the tool's estimate from the token counts and the known prices, or "unknown".
+ */
+export function costLines(
+  result: Pick<GenerateResult, "estimatedCost" | "reportedCost" | "reportedModels">,
+): string[] {
+  const lines = [
+    result.reportedCost === null
+      ? `Estimated cost: ${formatCost(result.estimatedCost)}`
+      : `Cost, as reported by the CLI: ${formatCost(result.reportedCost)}`,
+  ];
+  if (result.reportedModels !== null) {
+    const ids = [...new Set([...result.reportedModels.classify, ...result.reportedModels.write])];
+    lines.push(`Model, as reported by the CLI: ${ids.map(printable).join(", ")}`);
+  }
+  return lines;
+}
+
+/** The providers that run a local agent CLI, whose every call carries the CLI's own prompt. */
+const AGENT_CLI_PROVIDERS: ReadonlySet<string> = new Set(["claude-code", "codex"]);
+
+/** The estimate for the stages a dry run did not call the model for. */
+export function estimateLines(
+  estimate: NonNullable<GenerateResult["estimate"]>,
+  provider: string,
+  limit?: number,
+): string[] {
+  if (estimate.calls === 0) {
+    return ["Estimate for the rest of the run: no model call is left to make."];
+  }
+  const lines = [
+    "Estimate for the rest of the run (not measured: token counts are a local approximation, about 4 bytes per token):",
+  ];
+  for (const stage of STAGES) {
+    const { calls, inputTokens } = estimate.byStage[stage];
+    if (calls === 0) continue;
+    lines.push(
+      `  ${stage}: ${calls} ${calls === 1 ? "call" : "calls"}, about ${inputTokens} input tokens`,
+    );
+  }
+  if (estimate.cost === null) {
+    const models = estimate.unpriced.map((id) => JSON.stringify(id === "" ? "default" : id));
+    lines.push(
+      `Estimated cost of the rest: unknown (no known price for ${provider} ${models.join(" and ")})`,
+    );
+  } else {
+    lines.push(
+      `Estimated cost of the rest: ${formatCostRange(estimate.cost.low, estimate.cost.high)} (an estimate: from every call made once with a short reply, to every rewrite round with a long one)`,
+    );
+    if (limit !== undefined && estimate.cost.high > limit) {
+      lines.push(
+        `A real run would be refused: the high end is over model.max_estimated_cost (${formatCost(limit)}).`,
+      );
+    }
+  }
+  if (AGENT_CLI_PROVIDERS.has(provider)) {
+    lines.push(
+      "Each call to an agent CLI also carries the CLI's own prompt, which is not counted here.",
+    );
+  }
+  if (estimate.capReached) {
+    lines.push("model.max_tokens would be reached on the way: the stages after that run by rules.");
+  }
+  return lines;
 }
 
 /** What a run that fell back to rules did with each file, for the report. */
@@ -532,7 +677,8 @@ export function exitCodeOf(error: unknown): ExitCode {
   if (
     error instanceof ModelConfigError ||
     error instanceof ModelRunError ||
-    error instanceof ModelError
+    error instanceof ModelError ||
+    error instanceof CostLimitError
   )
     return ExitCode.ModelError;
   if (error instanceof ReleaseRangeError || error instanceof SourceError)

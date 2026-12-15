@@ -2,7 +2,14 @@
 import { lstat, mkdir, mkdtemp, rm, symlink } from "node:fs/promises";
 import { homedir, tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { type Ctx, defineModelPlugin, type ModelRequest, type Usage } from "@justshipped/sdk";
+import {
+  type Ctx,
+  defineModelPlugin,
+  type ModelRequest,
+  type ReportedUsage,
+  reportedModelId,
+  type Usage,
+} from "@justshipped/sdk";
 import { z } from "zod";
 import { extractJson } from "./extract-json";
 import { describeIssues, run, stdinFor } from "./process";
@@ -121,14 +128,14 @@ export const codexModel = defineModelPlugin({
     } finally {
       await removeQuietly(ctx, scratch.root);
     }
-    const { text, usage } = parseEvents(stdout);
-    if (req.schema === undefined) return { text, usage };
+    const { text, usage, reported } = parseEvents(stdout);
+    if (req.schema === undefined) return { text, usage, reported };
 
     const parsed = req.schema.safeParse(extractJson(text));
     if (!parsed.success) {
       throw new Error(`Reply did not match the schema: ${describeIssues(parsed.error)}`);
     }
-    return { object: parsed.data, usage };
+    return { object: parsed.data, usage, reported };
   },
 });
 
@@ -239,7 +246,14 @@ const TEXT_ITEMS = new Set(["agent_message", "reasoning", "todo_list", "error"])
  * message. A run in which any tool ran is refused, whatever it replied: tools are switched
  * off, so a tool call means the switches no longer hold, and its reply may carry what it read.
  */
-export function parseEvents(stdout: string): { text: string; usage: Usage } {
+export function parseEvents(stdout: string): {
+  text: string;
+  usage: Usage;
+  reported: ReportedUsage | undefined;
+} {
+  // Codex's events carry no cost. Its JSON events name no model either (codex-cli 0.174.0):
+  // an event's own `model` field is read if a version sends one, as a shape-checked id only.
+  let model: string | undefined;
   let text: string | undefined;
   let usage: Usage = { input: 0, output: 0 };
   let failed: string | undefined;
@@ -256,6 +270,7 @@ export function parseEvents(stdout: string): { text: string; usage: Usage } {
     }
     if (!isRecord(event)) continue;
     any = true;
+    model ??= reportedModelId(event.model);
     if (event.type === "item.completed" || event.type === "item.started") {
       const item = event.item;
       if (!isRecord(item)) continue;
@@ -285,7 +300,7 @@ export function parseEvents(stdout: string): { text: string; usage: Usage } {
     const reason = lastError === undefined ? "" : `: ${excerpt(lastError)}`;
     throw new Error(`Codex finished without a reply${reason}`);
   }
-  return { text, usage };
+  return { text, usage, reported: model === undefined ? undefined : { model } };
 }
 
 /** A failed run exits non-zero and may still print its reason, such as a missing login. */

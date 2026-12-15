@@ -10,6 +10,7 @@ import { type CheckRules, checkText } from "../write/check";
 import { FIXED_TITLE_NOTE, pastPostsSection, voiceProfileSection } from "../write/prompts";
 import { callModel, type ModelSession } from "./call";
 import { isModelFailure } from "./classify";
+import { EstimateOnlyError } from "./errors";
 import { dataBlock, UNTRUSTED_NOTICE } from "./prompt";
 
 /** Accent-heavy, or quiet with small accent touches. */
@@ -337,6 +338,8 @@ export async function directArt(
     return { directions: checkDirections(brief, reply.object ?? { images: [] }), warnings: [] };
   } catch (error) {
     if (!isModelFailure(error)) throw error;
+    // Counted for an estimate, not failed.
+    if (error instanceof EstimateOnlyError) return { directions: byRule(), warnings: [] };
     return {
       directions: byRule(),
       warnings: [

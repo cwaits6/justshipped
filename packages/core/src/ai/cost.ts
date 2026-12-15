@@ -50,3 +50,10 @@ export function formatCost(cost: number | null): string {
   if (cost < 0.01) return "<$0.01";
   return `$${cost.toFixed(2)}`;
 }
+
+/** A cost range for an estimate: one figure when both ends print the same. */
+export function formatCostRange(low: number, high: number): string {
+  const from = formatCost(low);
+  const to = formatCost(high);
+  return from === to ? from : `${from} to ${to}`;
+}

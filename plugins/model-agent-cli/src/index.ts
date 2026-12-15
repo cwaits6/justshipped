@@ -58,14 +58,14 @@ export const agentCliModel = defineModelPlugin({
       argvFor(req, settings),
       stdinFor(req),
     );
-    const { text, usage } = parseEnvelope(stdout);
-    if (req.schema === undefined) return { text, usage };
+    const { text, usage, reported } = parseEnvelope(stdout);
+    if (req.schema === undefined) return { text, usage, reported };
 
     const parsed = req.schema.safeParse(extractJson(text));
     if (!parsed.success) {
       throw new Error(`Reply did not match the schema: ${describeIssues(parsed.error)}`);
     }
-    return { object: parsed.data, usage };
+    return { object: parsed.data, usage, reported };
   },
 });
 
