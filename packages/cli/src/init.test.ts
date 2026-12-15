@@ -655,8 +655,21 @@ describe("init set-up", () => {
         "targets:\n  - plugin: webhook\n    url_env: PEBBLE_WEBHOOK_URL\n  - plugin: buffer\n    channels: { x: abc }\n",
       );
       const before = (await config(dir)).targets;
-      await init(dir, ["--yes", "--force", "--scheduler", "buffer"]);
+      // The one that was here is not told to set up again, and nothing chosen keeps what was on.
+      const again = await init(dir, [
+        "--yes",
+        "--force",
+        "--scheduler",
+        "buffer",
+        "--platforms",
+        "x",
+      ]);
       expect((await config(dir)).targets).toEqual(before);
+      expect(again.stdout).toContain("The buffer target of the config that was here is kept");
+      expect(again.stdout).not.toContain("BUFFER_API_KEY");
+      const none = await init(dir, ["--yes", "--force", "--platforms", "none"]);
+      expect(none.stdout).toContain("No platforms added.");
+      expect(none.stdout).not.toContain("No platforms chosen");
       await init(dir, ["--yes", "--force", "--scheduler", "typefully"]);
       expect((await config(dir)).targets).toEqual([...before, { plugin: "typefully" }]);
     });
@@ -730,6 +743,8 @@ describe("init set-up", () => {
       // The same provider again: everything stays, its own key variable included.
       const same = await init(dir, ["--yes", "--force", "--model", "anthropic"]);
       expect(same.stdout).not.toContain("not carried over");
+      expect(same.stdout).toContain("reading its key from PEBBLE_AI_KEY");
+      expect(same.stdout).not.toContain("ANTHROPIC_API_KEY");
       expect((await config(dir)).model).toMatchObject({
         provider: "anthropic",
         api_key_env: "PEBBLE_AI_KEY",
@@ -783,6 +798,21 @@ describe("init set-up", () => {
       expect(both.text).toContain("# model:\n#   provider: claude-code\n");
       expect(both.text).not.toMatch(/^model:/m);
 
+      // The signed-in one is the example, and one that is not says what comes first.
+      const codexReady = await run("signed-out", "ready");
+      expect(codexReady.text).toContain("# model:\n#   provider: codex\n");
+      const signedOut = await run("signed-out", "missing");
+      expect(signedOut.text).toContain("run `claude` and sign in, then uncomment:");
+      expect(signedOut.text).toContain("# model:\n#   provider: claude-code\n");
+
+      // A key that is set is seen even when --model answers, so the note does not say otherwise.
+      const keyed = await initCommand(["--yes", "--model", "rules"], {
+        ...envOf(await repo(), { OPENAI_API_KEY: SENTINEL }),
+        probes: probes("ready", "ready"),
+      });
+      expect(keyed.stdout).toContain("OPENAI_API_KEY is set, so AI writing is already on");
+      expect(keyed.stdout).not.toContain(SENTINEL);
+
       const codexOnly = await run("missing", "ready");
       expect(codexOnly.stdout).not.toContain("Claude Code");
       expect(codexOnly.stdout).toContain("Codex is installed and signed in with ChatGPT");
@@ -803,16 +833,15 @@ describe("init set-up", () => {
     it("runs no CLI check when --model already answers, or when a check throws", async () => {
       const dir = await repo();
       const boom = () => Promise.reject(new Error(SENTINEL));
+      const claude = vi.fn(boom);
+      const codex = vi.fn(boom);
       const chosen = await initCommand(["--yes", "--model", "rules"], {
         ...envOf(dir),
-        probes: {
-          claude: () => {
-            throw new Error("init ran a CLI check");
-          },
-          codex: boom,
-        },
+        probes: { claude, codex },
       });
       expect(chosen).toMatchObject({ code: ExitCode.Ok, stderr: "" });
+      expect(claude).not.toHaveBeenCalled();
+      expect(codex).not.toHaveBeenCalled();
       const failed = await initCommand(["--yes"], {
         ...envOf(await repo()),
         probes: { claude: boom, codex: boom },
@@ -914,6 +943,25 @@ describe("init set-up", () => {
       expect(result.code).toBe(ExitCode.Unexpected);
       expect(result.stderr).toContain("/releases/");
       expect(await read(dir, ".gitignore")).toBe("dist\nsaved meanwhile\n");
+    });
+
+    it("leaves a config that changes while it asks, even with --force", async () => {
+      const dir = await repo();
+      await init(dir, ["--yes"]);
+      const saved = `${await read(dir, FILES[0] as string)}# saved meanwhile\n`;
+      const result = await initCommand(["--force"], {
+        ...envOf(dir),
+        interactive: true,
+        ask: enter,
+        confirm: async (question) => {
+          if (!question.startsWith("Write ")) return false;
+          await writeFile(join(dir, FILES[0] as string), saved);
+          return true;
+        },
+      });
+      expect(result.code).toBe(ExitCode.Unexpected);
+      expect(result.stderr).toContain("the config changed while init was waiting");
+      expect(await read(dir, FILES[0] as string)).toBe(saved);
     });
 
     it("refuses another value", async () => {

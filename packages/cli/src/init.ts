@@ -145,7 +145,19 @@ interface Planned {
   was?: string;
 }
 
+/** Thrown where a question is left with Ctrl+C or a closed input. Every question comes before any write. */
+class Cancelled extends Error {}
+
 export async function initCommand(args: readonly string[], env: InitEnv): Promise<CommandResult> {
+  try {
+    return await runInit(args, env);
+  } catch (error) {
+    if (error instanceof Cancelled) return fail(ExitCode.Unexpected, "cancelled. Nothing written.");
+    throw error;
+  }
+}
+
+async function runInit(args: readonly string[], env: InitEnv): Promise<CommandResult> {
   let values: {
     force?: boolean;
     yes?: boolean;
@@ -251,13 +263,14 @@ export async function initCommand(args: readonly string[], env: InitEnv): Promis
   }
 
   let existing: unknown;
+  let existingText: string | undefined;
   try {
     // The same options as the loader: the library's warnings go to process.emitWarning and its
     // pretty errors quote the source, either of which could print a pasted secret.
-    existing =
-      loaded.file === undefined
-        ? undefined
-        : parse(await readFile(loaded.file, "utf8"), { logLevel: "error", prettyErrors: false });
+    if (loaded.file !== undefined) {
+      existingText = await readFile(loaded.file, "utf8");
+      existing = parse(existingText, { logLevel: "error", prettyErrors: false });
+    }
   } catch {
     // No detail: the parser's message can quote the file, which may hold a pasted secret.
     return fail(ExitCode.Unexpected, "cannot read the config that is already here");
@@ -318,10 +331,11 @@ export async function initCommand(args: readonly string[], env: InitEnv): Promis
   }
 
   // The agent CLIs are looked for only when the model is still open, and never in CI, where a
-  // subscription CLI is not what runs.
+  // subscription CLI is not what runs. Key variables are read by name either way: a set one
+  // turns AI on whatever is chosen here.
   const found: FoundModels =
     answers.model !== undefined || inCi(env)
-      ? NOTHING_FOUND
+      ? { ...NOTHING_FOUND, keys: keysSet(env.getEnv) }
       : await findModels(env).catch(() => NOTHING_FOUND);
 
   if (asking) {
@@ -467,6 +481,18 @@ export async function initCommand(args: readonly string[], env: InitEnv): Promis
         .map((path) => `  ${path}`)
         .join("\n")}\nRun init again to include its settings.`,
     );
+  }
+
+  // So is a save made to the config while init asked: --force would replace it with what was
+  // read before.
+  if (loaded.file !== undefined && existingText !== undefined) {
+    const now = await readFile(loaded.file, "utf8").catch(() => undefined);
+    if (now !== existingText) {
+      return fail(
+        ExitCode.Unexpected,
+        "nothing written, because the config changed while init was waiting. Run init again to include what it holds now.",
+      );
+    }
   }
 
   const written: string[] = [];
@@ -721,6 +747,9 @@ async function askText(question: string): Promise<string> {
   const readline = createInterface({ input: process.stdin, output: process.stdout });
   try {
     return await readline.question(question);
+  } catch {
+    // The only way a question fails: it was left unanswered. That is never an answer of Enter.
+    throw new Cancelled();
   } finally {
     readline.close();
   }

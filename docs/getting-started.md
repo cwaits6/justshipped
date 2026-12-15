@@ -72,7 +72,7 @@ Each question has a flag, so the same answers can be given without a terminal. P
 npx justshipped init --platforms x,linkedin,email --scheduler typefully --model claude-code --bundles ignore
 ```
 
-With all of `--platforms`, `--scheduler`, `--model` and `--bundles` given, nothing is left to ask, so `init` writes without `--yes` even with no terminal. A value a flag does not know is an error, and nothing is written.
+With all of `--platforms`, `--scheduler`, `--model` and `--bundles` given, nothing is left to ask, so `init` writes without `--yes` even with no terminal. A value a flag does not know is an error, and nothing is written. The flags that write one thing and ask no set-up question (`--agent-skill`, `--pr-template`, `--site-workflow`, and `--template` where a config is already there) still ask before they write, so with no terminal, or in CI, each needs `--yes`.
 
 - **Platforms** go to `outputs.social.channels`, `outputs.store`, `outputs.email` and `outputs.feed`.
 - **Scheduler** adds the target, for example `- plugin: typefully`. `init` names the variable its key is read from (such as `TYPEFULLY_API_KEY`) and the next step, `justshipped channels typefully --write`, which fills in the ids of your accounts. A scheduler only ever gets drafts. See [Scheduler keys and ids](schedulers.md).

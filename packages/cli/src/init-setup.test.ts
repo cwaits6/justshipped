@@ -67,6 +67,11 @@ describe("set-up answers", () => {
       ok: false,
       error: "--scheduler must be one of: buffer, mixpost, postiz, publer, typefully, none",
     });
+    // A name every object has is not an alias.
+    for (const word of ["constructor", "toString", "__proto__"]) {
+      expect(parseScheduler(word, "--scheduler").ok).toBe(false);
+      expect(parseForge(word, "--forge").ok).toBe(false);
+    }
   });
 
   it("stops at the first flag it cannot use", () => {
@@ -101,12 +106,17 @@ describe("the .gitignore line", () => {
   });
 
   it("is not added twice, however the folder was spelled", () => {
-    for (const entry of ["releases", "releases/", "/releases", "/releases/", " /releases/ \r"]) {
+    for (const entry of ["releases", "releases/", "/releases", "/releases/", "/releases/  \r"]) {
       expect(alreadyIgnored(`dist\n${entry}\n`, "/releases/")).toBe(true);
     }
-    for (const entry of ["", "releases-old/", "docs/releases/", "# /releases/", "!/releases/"]) {
+    // Git reads a space at the start of a line as part of the name.
+    for (const entry of ["", "releases-old/", "docs/releases/", "# /releases/", " /releases/"]) {
       expect(alreadyIgnored(`${entry}\n`, "/releases/")).toBe(false);
     }
+    // The last line that names the folder wins.
+    expect(alreadyIgnored("!/releases/\n", "/releases/")).toBe(false);
+    expect(alreadyIgnored("/releases/\n!/releases/\n", "/releases/")).toBe(false);
+    expect(alreadyIgnored("!releases\n/releases/\n", "/releases/")).toBe(true);
   });
 });
 

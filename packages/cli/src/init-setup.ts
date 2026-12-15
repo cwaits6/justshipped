@@ -111,7 +111,12 @@ function parseChoice<T extends string>(
   aliases: Record<string, T> = {},
 ): Parsed<T> {
   const word = text.trim().toLowerCase();
-  const value = (allowed as readonly string[]).includes(word) ? (word as T) : aliases[word];
+  // An own key only: `constructor` and the like are not aliases.
+  const value = (allowed as readonly string[]).includes(word)
+    ? (word as T)
+    : Object.hasOwn(aliases, word)
+      ? aliases[word]
+      : undefined;
   if (value !== undefined) return { ok: true, value };
   return { ok: false, error: `${what} must be one of: ${allowed.join(", ")}` };
 }
@@ -285,11 +290,21 @@ export function ignoreLine(bundleDir: string): string | undefined {
   return `/${dir}/`;
 }
 
-/** Whether a `.gitignore` already ignores the folder `line` names, under any of its spellings. */
+/**
+ * Whether a `.gitignore` already ignores the folder `line` names, under any of its spellings.
+ * Read as git reads it: spaces at the end of a line do not count, a space at its start does,
+ * and the last line that names the folder wins, so a later `!` line takes the folder back.
+ */
 export function alreadyIgnored(gitignore: string, line: string): boolean {
   const dir = line.slice(1, -1);
   const same = new Set([dir, `${dir}/`, `/${dir}`, `/${dir}/`, `${dir}/*`, `/${dir}/*`]);
-  return gitignore.split(/\r?\n/).some((entry) => same.has(entry.trim()));
+  let ignored = false;
+  for (const raw of gitignore.split(/\r?\n/)) {
+    const entry = raw.replace(/ +$/, "");
+    if (same.has(entry)) ignored = true;
+    else if (entry.startsWith("!") && same.has(entry.slice(1))) ignored = false;
+  }
+  return ignored;
 }
 
 const TOKEN_ENV: Record<ForgeKind, string> = {
@@ -413,10 +428,11 @@ export function planSetup(input: SetupInput): SetupPlan {
     notes.push(
       [
         `No forge source written: the origin remote is on ${origin.host}, which init does not recognise, and a host is never guessed from its name.`,
-        "Without one, pull request text, labels and credits are not read. Run init again with --forge gitlab, --forge gitea (also Forgejo) or --forge github, or add under sources:",
+        "Without one, pull request text, labels and credits are not read. To add it, write under sources in the config:",
         "  - plugin: gitlab   # or gitea",
         `    host: ${address}`,
         `For GitHub Enterprise: \`- plugin: github\` with \`api_url: ${address}/api/v3\`. Each reads its token from a variable: ${TOKEN_ENV.gitlab}, ${TOKEN_ENV.gitea}, ${TOKEN_ENV.github}.`,
+        "Or run init again with --force and --forge gitlab, --forge gitea (also Forgejo) or --forge github: --force keeps the config's settings and replaces the CI example init wrote.",
       ].join("\n"),
     );
   }
@@ -437,10 +453,21 @@ export function planSetup(input: SetupInput): SetupPlan {
     ...(chosen.includes("rss") ? { rss: true as const } : {}),
     ...(chosen.includes("json-feed") ? { json: true as const } : {}),
   };
+  // What the config that was here already turns on stays on, whatever is chosen now.
+  const { outputs } = config;
+  const already =
+    outputs.social.channels.length > 0 ||
+    outputs.store.app_store ||
+    outputs.store.play ||
+    outputs.feed.rss ||
+    outputs.feed.json ||
+    outputs.email;
   notes.push(
-    chosen.length === 0
-      ? "No platforms chosen, so no social posts, store text, email or feed are written. Pass --platforms, or turn them on in the studio's Settings."
-      : `Writing for: ${chosen.join(", ")}.`,
+    chosen.length > 0
+      ? `Writing for: ${chosen.join(", ")}.`
+      : already
+        ? "No platforms added. What the config that was here already writes for is kept as it was."
+        : "No platforms chosen, so no social posts, store text, email or feed are written. Pass --platforms, or turn them on in the studio's Settings.",
   );
 
   // Scheduler.
@@ -450,19 +477,19 @@ export function planSetup(input: SetupInput): SetupPlan {
     const there = config.targets.some((entry) => entry.plugin === name);
     if (!there) target = { plugin: name };
     notes.push(
-      [
-        there
-          ? `The ${name} target of the config that was here is kept as it was.`
-          : `Added the ${name} target. It only ever makes drafts. Before \`publish\` can use it:`,
-        `  set ${SCHEDULER_KEY_ENV[name]} to your API key (the config never holds the key)`,
-        ...(name === "mixpost"
-          ? ["  set `host` (your Mixpost address, https) and `workspace` on the target"]
-          : name === "postiz"
-            ? ["  for a self-hosted Postiz, set `host` on the target"]
-            : []),
-        `  run \`justshipped channels ${name} --write\` to fill in the ids of your accounts`,
-        "Until then `justshipped doctor` fails on this target and names what is still missing. See docs/schedulers.md.",
-      ].join("\n"),
+      there
+        ? `The ${name} target of the config that was here is kept as it was. \`justshipped doctor\` names anything it still needs.`
+        : [
+            `Added the ${name} target. It only ever makes drafts. Before \`publish\` can use it:`,
+            `  set ${SCHEDULER_KEY_ENV[name]} to your API key (the config never holds the key)`,
+            ...(name === "mixpost"
+              ? ["  set `host` (your Mixpost address, https) and `workspace` on the target"]
+              : name === "postiz"
+                ? ["  for a self-hosted Postiz, set `host` on the target"]
+                : []),
+            `  run \`justshipped channels ${name} --write\` to fill in the ids of your accounts`,
+            "Until then `justshipped doctor` fails on this target and names what is still missing. See docs/schedulers.md.",
+          ].join("\n"),
     );
   }
 
@@ -478,10 +505,11 @@ export function planSetup(input: SetupInput): SetupPlan {
     const old = isPlainRecord(input.oldModel) ? input.oldModel : {};
     const sameProvider = old.provider === provider;
     // A variable the same provider was already given stays: only a new provider gets the default.
-    const ownKeyEnv = sameProvider && typeof old.api_key_env === "string";
+    const ownKeyEnv =
+      sameProvider && typeof old.api_key_env === "string" ? old.api_key_env : undefined;
     model = {
       provider,
-      ...(keyEnv === undefined || ownKeyEnv ? {} : { api_key_env: keyEnv }),
+      ...(keyEnv === undefined || ownKeyEnv !== undefined ? {} : { api_key_env: keyEnv }),
     };
     if (!sameProvider) {
       modelDropped = PROVIDER_BOUND.filter((key) => key in old && !(key in (model ?? {})));
@@ -493,14 +521,21 @@ export function planSetup(input: SetupInput): SetupPlan {
     }
     notes.push(
       keyEnv !== undefined
-        ? `Model: ${provider}, reading its key from ${keyEnv} (the name only is written). With the provider named, a run stops when that variable is not set; pass --no-ai for a run without AI.`
+        ? `Model: ${provider}, reading its key from ${ownKeyEnv ?? keyEnv} (the name only is written). With the provider named, a run stops when that variable is not set; pass --no-ai for a run without AI.`
         : provider === "ollama"
           ? "Model: ollama, which needs no key and runs on this computer."
           : `Model: ${provider}, which writes with your subscription through the CLI installed here. It is for runs on your computer, not CI. \`justshipped doctor\` checks that it is signed in.`,
     );
   } else if (!input.hadModel) {
     const hints = cliHints(found);
-    const cli = CLIS.find(({ provider }) => stateOf(found, provider) !== "missing");
+    // The one that is signed in first: its block works as soon as it is uncommented.
+    const cli =
+      CLIS.find(({ provider }) => stateOf(found, provider) === "ready") ??
+      CLIS.find(({ provider }) => stateOf(found, provider) !== "missing");
+    const first =
+      cli !== undefined && stateOf(found, cli.provider) === "signed-out"
+        ? `${cli.login}, then `
+        : "";
     modelComment =
       cli === undefined
         ? [
@@ -511,7 +546,7 @@ export function planSetup(input: SetupInput): SetupPlan {
             `   api_key_env: ${KEY_ENV.anthropic}`,
           ]
         : [
-            ` ${cli.name} is installed here. To write with your subscription, no key needed, uncomment:`,
+            ` ${cli.name} is installed here. To write with your subscription, no key needed, ${first}uncomment:`,
             " model:",
             `   provider: ${cli.provider}`,
             " AI writing also turns on when a provider key is set in the environment, such as",
