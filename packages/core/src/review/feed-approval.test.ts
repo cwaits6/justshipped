@@ -322,6 +322,40 @@ describe("approving every piece with no open finding", () => {
     expect((await stateOf("feed"))?.state).toBe("approved");
   });
 
+  it("keeps a held feed not reviewed when its edited changelog is approved again", async () => {
+    await approve("changelog");
+    await addReviewComment(dir, pieces(), {
+      piece: "feed",
+      author: "Ben",
+      text: "Check the title.",
+      now: NOW,
+    });
+    await writeFile(join(dir, "changelog.md"), "## New\n\n- Streak reminders, reworded\n");
+    const result = await clear({ feed: "an edited-file warning" });
+    expect(result.approved).toContain("changelog");
+    expect(result.left).toEqual([
+      { id: "feed", label: "Site feed", reason: "an edited-file warning" },
+    ]);
+    expect((await stateOf("changelog"))?.state).toBe("approved");
+    expect(await stateOf("feed")).toMatchObject({ state: "pending", changed: false });
+    expect((await readReviews(dir)).pieces.feed?.comments).toHaveLength(1);
+  });
+
+  it("leaves a feed with changes requested from when it had its own approval", async () => {
+    await approve("changelog", "own");
+    await setReviewState(dir, pieces("own"), {
+      piece: "feed",
+      state: "changes_requested",
+      author: "Ben",
+      now: NOW,
+    });
+    const result = await clear();
+    expect(result.already).toContain("changelog");
+    expect(result.left).toEqual([{ id: "feed", label: "Site feed", reason: "changes requested" }]);
+    expect((await readReviews(dir)).pieces.feed?.state).toBe("changes_requested");
+    expect((await stateOf("feed"))?.state).toBe("pending");
+  });
+
   it("is undone for a piece edited after, like any approval", async () => {
     await clear();
     expect((await stateOf("post"))?.state).toBe("approved");

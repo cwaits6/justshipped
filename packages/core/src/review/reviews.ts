@@ -535,9 +535,19 @@ export async function approveClear(
     if (piece.follows === undefined) continue;
     const followed = pieces.find((candidate) => candidate.id === piece.follows);
     const reason = options.held?.get(piece.id);
-    if (reason !== undefined) leave(piece, reason);
-    else if (!leaders.has(piece.follows)) {
+    if (reason !== undefined) {
+      leave(piece, reason);
+      // Its earlier approval was for the followed piece as it was then: with that piece
+      // approved again now, the old record would read as a new approval of this one.
+      const record = recordOf(reviews, piece.id);
+      if (record?.state === "approved" && approved.includes(piece.follows)) {
+        reviews.pieces[piece.id] = { state: "pending", comments: record.comments };
+      }
+    } else if (!leaders.has(piece.follows)) {
       leave(piece, `follows the ${(followed?.label ?? piece.follows).toLowerCase()}`);
+    } else if (recordOf(reviews, piece.id)?.state === "changes_requested") {
+      // Asked for while it had its own approval (`review.feed_approval: own`).
+      leave(piece, "changes requested");
     } else if (before.get(piece.id)?.state === "approved" && !approved.includes(piece.follows)) {
       already.push(piece.id);
     } else await approve(piece);

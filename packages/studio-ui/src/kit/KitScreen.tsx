@@ -181,6 +181,9 @@ export function KitScreen({
       setApprovedAll(sentence);
       announce(sentence);
       onReviews?.(next);
+      // Read again: the approvals settle findings in "Is it ready?", and a card's approval
+      // saved meanwhile is not in this answer.
+      onChanged?.();
     } catch (error) {
       announce(`Could not approve the pieces: ${errorMessage(error)}`);
     } finally {

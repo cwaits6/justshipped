@@ -1096,6 +1096,7 @@ function renderReviewed(
   pieces: api.PieceReview[],
   onReviews = vi.fn(),
   reviewer: string | null = "Ana",
+  onChanged = vi.fn(),
 ) {
   const { release, files } = detail();
   render(
@@ -1107,6 +1108,7 @@ function renderReviewed(
       published={false}
       reviews={{ reviewer, requireApproval: true, shared: false, pieces }}
       onReviews={onReviews}
+      onChanged={onChanged}
       info={{ name: "Pebble" }}
       onShared={vi.fn()}
       announce={announce}
@@ -1139,7 +1141,8 @@ test("approves all that have no open findings, and says how many it approved and
     },
   });
   const user = userEvent.setup();
-  const onReviews = renderReviewed(pieces);
+  const onChanged = vi.fn();
+  const onReviews = renderReviewed(pieces, vi.fn(), "Ana", onChanged);
   await user.click(screen.getByRole("button", { name: "Approve all that have no open findings" }));
   // Signed with the name git offers when none was typed in this browser.
   expect(api.approveAll).toHaveBeenCalledWith("1.4.0", "Ana");
@@ -1147,6 +1150,8 @@ test("approves all that have no open findings, and says how many it approved and
   await waitFor(() => expect(screen.getByRole("status").textContent).toBe(sentence));
   expect(announce).toHaveBeenCalledWith(sentence);
   expect(onReviews).toHaveBeenCalledWith(next);
+  // The release is read again, so "Is it ready?" drops what the approvals settled.
+  expect(onChanged).toHaveBeenCalledTimes(1);
 });
 
 test("approve all asks for a name when there is none, and does nothing without one", async () => {
