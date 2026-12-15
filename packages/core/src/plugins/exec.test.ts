@@ -272,6 +272,29 @@ describe("execPlugin", () => {
     const changes = await source.collect(ctx, { from: "v1.3.0", to: "v1.4.0" }, {});
     expect(changes[0]).toMatchObject({ id: "commit:abc123", labels: [], breaking: false });
 
+    // A note is the core's to set: whatever a source sends as one is dropped, not judged.
+    const noted = execPlugin({
+      kind: "source",
+      command: fake(
+        reply({
+          ok: true,
+          result: [
+            {
+              id: "pr:github:1",
+              source: "exec",
+              title: "feat: a",
+              note: { text: "x".repeat(5000) },
+            },
+            { id: "pr:github:2", source: "exec", title: "feat: b", note: { text: "" } },
+            { id: "pr:github:3", source: "exec", title: "feat: c", note: "Evening reminders." },
+          ],
+        }),
+      ),
+    });
+    const kept = await noted.collect(ctx, { from: "v1.3.0", to: "v1.4.0" }, {});
+    expect(kept.map((change) => change.id)).toEqual(["pr:github:1", "pr:github:2", "pr:github:3"]);
+    for (const change of kept) expect(change).not.toHaveProperty("note");
+
     const model = execPlugin({
       kind: "model",
       command: fake(

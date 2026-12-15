@@ -263,6 +263,41 @@ export const RulesConfig = z.object({
       z.object({ generic: z.string().min(1).optional(), security: z.string().min(1).optional() }),
     )
     .optional(),
+  /**
+   * The author's release note: a named section of a pull or merge request body (GitHub,
+   * GitLab, Gitea/Forgejo) that its author wrote for the app's users. It is the starting text of
+   * the change's item in every piece, and rules-only text uses it in place of the commit
+   * subject. Still collected text: it reaches a model only inside a data block.
+   */
+  author_note: z.prefault(
+    z.object({
+      /** `false`: no body is read for a note, and nothing else changes. */
+      enabled: z.boolean().default(true),
+      /**
+       * The names of the section, as a Markdown heading of any level or a line that is only
+       * bold. Compared as plain text, case and inner white space aside.
+       */
+      headings: z
+        .array(z.string().trim().min(1).max(80))
+        .min(1)
+        .default(["Release note", "Release notes"]),
+      /**
+       * A note that is only one of these words (case, surrounding space and closing punctuation
+       * aside) keeps its change out of the public notes. `[]` turns that off.
+       */
+      skip_words: z
+        .array(z.string().trim().min(1).max(40))
+        .default(["none", "internal", "n/a", "skip"]),
+      /**
+       * What a skip word does: `internal` keeps the change for the support memo only;
+       * `excluded` keeps it out of every output, like the skip label.
+       */
+      skip_as: z.enum(["internal", "excluded"]).default("internal"),
+      /** The most characters of one note that are kept; a longer one is cut at a word. */
+      max_length: z.number().int().min(50).max(4000).default(600),
+    }),
+    {},
+  ),
 });
 
 /** A site a launch is posted on by hand: the launch copy is written for each one listed. */

@@ -158,7 +158,8 @@ export function execPlugin(
         ...base,
         kind: "source",
         collect: (ctx, range, settings) =>
-          run(ctx, "collect", settings, { range }, z.array(CollectedChange)),
+          // Without `note`: only the core sets one, so a source's is dropped, never judged.
+          run(ctx, "collect", settings, { range }, z.array(CollectedChange.omit({ note: true }))),
       };
     case "model":
       return {

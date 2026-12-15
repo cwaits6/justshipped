@@ -7,10 +7,17 @@ export * from "./bundle";
 export * from "./claims";
 export { type ClassifyContext, classifyByRules, type RulesClassification } from "./classify/rules";
 export {
+  type AuthorNoteSettings,
+  authorNote,
   COVERED_BY_PR_RULE,
   demoBlock,
+  hasNoteSection,
+  type ItemStart,
+  itemStart,
   type LinkedChanges,
   linkChanges,
+  readAuthorNotes,
+  START_SOURCES,
   TICKET_RULE,
   type TicketResolver,
   ticketRefs,

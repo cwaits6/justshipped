@@ -117,6 +117,7 @@ export async function checkClaimsWithAi(input: ClaimsCheckInput): Promise<Claims
     id: string;
     title: string;
     body?: string;
+    note?: string;
     impact?: { users: number; users_about: number; events: number; events_about: number };
   }[] = [];
   const realChange = new Map<string, string>();
@@ -146,6 +147,8 @@ export async function checkClaimsWithAi(input: ClaimsCheckInput): Promise<Claims
           id: key,
           title: change.title,
           ...(change.body === undefined ? {} : { body: change.body.slice(0, MAX_BODY) }),
+          // Its own key: the cut body may end before the section the note was read from.
+          ...(change.note !== undefined && "text" in change.note ? { note: change.note.text } : {}),
           // Counts only, from an error tracker: never any of its text.
           ...(change.impact === undefined
             ? {}

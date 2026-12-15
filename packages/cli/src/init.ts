@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-import { existsSync } from "node:fs";
+import { constants, existsSync } from "node:fs";
 import { lstat, mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import process from "node:process";
@@ -23,6 +23,7 @@ import pkg from "../package.json" with { type: "json" };
 import { brandSettings, isSet, setPlain } from "./brand";
 import { type CommandResult, type GenerateEnv, messageOf } from "./generate";
 import { agentSkillSource, featureCardSource, workflowSources } from "./init-assets.generated";
+import { planPrTemplate } from "./init-pr-template";
 import { style } from "./style";
 
 export interface InitEnv extends GenerateEnv {
@@ -79,8 +80,14 @@ With --site-workflow, write only the GitHub Actions workflow that publishes the 
 site to GitHub Pages:
   ${SITE_WORKFLOW}
 
+With --pr-template, write only a pull request template with a "Release note" section, where
+the author of a change says what changed for users (rules.author_note). A template that is
+already there is left as it is and the section is printed to paste; with --force the section
+is added at its end.
+
 Options:
   --agent-skill  Write the agent skill for Claude Code and Codex, nothing else
+  --pr-template  Write a pull request template with the release note section, nothing else
   --site-workflow
                  Write the GitHub Pages workflow for the changelog site, nothing else
   --template     Also write the image template, ${TEMPLATE_FILE}
@@ -92,6 +99,11 @@ Options:
 interface Planned {
   path: string;
   text: string;
+  /**
+   * Set when `text` is added at the end of a file that is there: the text the file held when
+   * it was planned. Nothing is added once the file holds anything else.
+   */
+  was?: string;
 }
 
 export async function initCommand(args: readonly string[], env: InitEnv): Promise<CommandResult> {
@@ -101,6 +113,7 @@ export async function initCommand(args: readonly string[], env: InitEnv): Promis
     help?: boolean;
     "agent-skill"?: boolean;
     "site-workflow"?: boolean;
+    "pr-template"?: boolean;
     template?: boolean;
   };
   try {
@@ -109,6 +122,7 @@ export async function initCommand(args: readonly string[], env: InitEnv): Promis
       options: {
         "agent-skill": { type: "boolean" },
         "site-workflow": { type: "boolean" },
+        "pr-template": { type: "boolean" },
         template: { type: "boolean" },
         force: { type: "boolean" },
         yes: { type: "boolean" },
@@ -120,7 +134,7 @@ export async function initCommand(args: readonly string[], env: InitEnv): Promis
     return fail(ExitCode.Unexpected, `${messageOf(error)}\nRun "justshipped init --help".`);
   }
   if (values.help) return { code: ExitCode.Ok, stdout: HELP, stderr: "" };
-  const single = (["agent-skill", "site-workflow", "template"] as const).filter(
+  const single = (["agent-skill", "site-workflow", "template", "pr-template"] as const).filter(
     (name) => values[name] === true,
   );
   if (single.length > 1) {
@@ -128,6 +142,9 @@ export async function initCommand(args: readonly string[], env: InitEnv): Promis
       ExitCode.Unexpected,
       `${single.map((name) => `--${name}`).join(" and ")} each write one thing: run init once for each`,
     );
+  }
+  if (values["pr-template"] === true) {
+    return writePrTemplate(values.force === true, values.yes === true, env);
   }
   if (values["agent-skill"] === true) {
     return writeOnly(
@@ -299,6 +316,7 @@ export async function initCommand(args: readonly string[], env: InitEnv): Promis
     "",
     ...notes,
     "Next: run `justshipped doctor` to see what is still missing.",
+    "For a release note section in your pull request template: `justshipped init --pr-template`.",
   ];
   return { code: ExitCode.Ok, stdout: `${lines.join("\n")}\n`, stderr: "" };
 }
@@ -352,6 +370,31 @@ async function writeSiteWorkflow(
 }
 
 /**
+ * The pull request template with the release note section, and nothing else. A template that is
+ * already there is never replaced: its section is printed to paste, or with --force added at
+ * the end of the file, whose own text stays as it was.
+ */
+async function writePrTemplate(force: boolean, yes: boolean, env: InitEnv): Promise<CommandResult> {
+  let loaded: LoadedConfig;
+  try {
+    loaded = await loadConfig({ cwd: env.cwd });
+  } catch (error) {
+    if (error instanceof ConfigError) return fail(ExitCode.ConfigInvalid, error.message);
+    return fail(ExitCode.Unexpected, messageOf(error));
+  }
+  const plan = await planPrTemplate({
+    cwd: env.cwd,
+    host: await detectHost(env),
+    settings: loaded.config.rules.author_note,
+    force,
+  });
+  if (plan.kind === "say") return { code: ExitCode.Ok, stdout: plan.stdout, stderr: "" };
+  if (plan.kind === "refuse") return fail(ExitCode.Unexpected, plan.message);
+  // An append is to a file that is there, which only --force's rules let through.
+  return writeOnly([plan.file], plan.after, plan.kind === "append", yes, env);
+}
+
+/**
  * Writes the given files, and nothing else. The same rules as init: nothing that exists is
  * replaced without --force, and nothing is written through a link.
  */
@@ -383,13 +426,27 @@ async function writeOnly(
     }
   }
   const written: string[] = [];
-  for (const { path, text } of files) {
+  for (const { path, text, was } of files) {
     const done = written.length === 0 ? "nothing written" : `only ${written.join(", ")} written`;
     // Checked again just before the write: a link made while init asked is refused too.
     const linked = await symlinkOn(env.cwd, path);
     if (linked !== undefined) return refuseLink(linked, written);
     const target = join(env.cwd, path);
     try {
+      // So is a save made while init asked: the write would replace it.
+      if (was !== undefined && (await readFile(target, "utf8")) !== was) {
+        return fail(
+          ExitCode.Unexpected,
+          `${done}, because this file changed while init was waiting:\n  ${path}\nRun the command again.`,
+        );
+      }
+      if (was !== undefined) {
+        // Added to what the file holds now, never written over it: a save that lands after the
+        // check above is kept. Not created: a file that is gone is an error.
+        await writeFile(target, text, { flag: constants.O_WRONLY | constants.O_APPEND });
+        written.push(path);
+        continue;
+      }
       await mkdir(dirname(target), { recursive: true });
       // Without --force the write itself refuses a file that appeared after the check above.
       await writeFile(target, text, { flag: force ? "w" : "wx" });

@@ -17,3 +17,7 @@ Only merged pull requests count. The token is sent as `Authorization: token <val
 | `host` | (required) | The instance's https address, for example `https://git.pebble.example.com`; a subpath is kept |
 | `token_env` | `GITEA_TOKEN` | Name of the env var holding the token; unset means unauthenticated requests |
 | `paths` | `[]` | Globs; when set, only pull requests touching a matching path are collected |
+
+## Release note section
+
+The plugin passes each pull request's body on whole. The core reads a named section of it (`## Release note` by default) as the author's note for the app's users: the starting text of the change's item, or, when it is only a skip word such as `none`, the reason the change stays out of the public notes. The names, the skip words and the length cap are `rules.author_note` in the config; nothing is set on this plugin. See [Release note section](../../docs/config.md#release-note-section).

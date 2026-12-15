@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import { type Change, type Item, ItemKind } from "@justshipped/sdk";
 import { CONVENTIONAL_PREFIX, revertedSubject } from "../classify/reverts";
+import { withStart } from "../collect/start";
 
 const KIND_ORDER = ItemKind.options;
 
@@ -25,22 +26,29 @@ export interface Grouped {
  * Grouping without AI: one item per public change that is listed on its own (not folded,
  * security, or excluded). A ticket never makes an item of its own: it joins the item of the
  * first listed change it links to, so a feature is not listed twice. Ordered by importance, then by `ItemKind`'s order; ties keep the
- * order the changes were collected in.
+ * order the changes were collected in. An item whose change has an author's release note takes
+ * its title and summary from the note in place of the commit subject, in at most `noteLength`
+ * characters (`rules.author_note.max_length`).
  */
-export function groupWithoutAi(changes: readonly Change[]): Grouped {
+export function groupWithoutAi(changes: readonly Change[], noteLength?: number): Grouped {
   const items: Item[] = [];
+  const byId = new Map(changes.map((change) => [change.id, change]));
   const grouped = changes.map((change): Change => {
     if (isTicketChange(change) || !isListed(change)) return change;
     const { classification: c } = change;
-    const item: Item = {
-      id: `item:${change.id}`,
-      title: itemTitle(change.title),
-      summary: "",
-      kind: c.kind === "other" ? "improved" : c.kind,
-      importance: c.importance,
-      audience: c.audience,
-      changeIds: [change.id],
-    };
+    const item: Item = withStart(
+      {
+        id: `item:${change.id}`,
+        title: itemTitle(change.title),
+        summary: "",
+        kind: c.kind === "other" ? "improved" : c.kind,
+        importance: c.importance,
+        audience: c.audience,
+        changeIds: [change.id],
+      },
+      byId,
+      noteLength,
+    );
     items.push(item);
     return { ...change, itemId: item.id };
   });

@@ -82,8 +82,8 @@ const GHSA_REFERENCE = /\bGHSA-[0-9a-z]{4}-[0-9a-z]{4}-[0-9a-z]{4}\b/i;
 /**
  * The rules half of Classify. Runs before any AI and decides what it can; the first
  * decision wins, in this order: human overrides, embargo label, skip label, a revert pair
- * that cancels out, security, public label, internal rules. Every change comes back, either
- * decided or undecided.
+ * that cancels out, an author's release note that is only a skip word, security, public label,
+ * internal rules. Every change comes back, either decided or undecided.
  */
 export function classifyByRules(
   changes: readonly CollectedChange[],
@@ -162,9 +162,38 @@ function decide(
   return (
     labelExclusion(change, ctx.rules) ??
     (cancelled === undefined ? undefined : revertedDecision(cancelled)) ??
+    authorSkipDecision(change, ctx.rules) ??
     audienceDecision(change, security, ctx.rules, matchers) ??
     (ctx.noAi ? rulesOnlyDecision(change) : undefined)
   );
+}
+
+/**
+ * The author's release note was only a skip word (`rules.author_note.skip_words`). The reason
+ * quotes the configured word the note matched, never the note: collected text stays out of
+ * reasons.
+ */
+function authorSkipDecision(change: CollectedChange, rules: Rules): Decision | undefined {
+  const { note } = change;
+  if (note === undefined || !("skip" in note)) return undefined;
+  const settings = rules.author_note;
+  const word = settings.skip_words.find((candidate) => candidate === note.skip);
+  if (!settings.enabled || word === undefined) return undefined;
+  const base = {
+    ...excludedBase(),
+    decidedBy: "rule",
+    rule: "author_note.skip",
+  } as const;
+  return settings.skip_as === "excluded"
+    ? {
+        ...base,
+        reason: `Its author's release note says ${JSON.stringify(word)}, so it stays out of every output.`,
+        excluded: true,
+      }
+    : {
+        ...base,
+        reason: `Its author's release note says ${JSON.stringify(word)}, so it stays out of the public notes.`,
+      };
 }
 
 /**
@@ -200,7 +229,9 @@ function humanDecision(
     };
   }
   // Not judged by its subject: a person who reclassifies a change has read it.
-  const base = audienceDecision(change, security, ctx.rules, matchers) ?? rulesOnlyDecision();
+  const skipped = authorSkipDecision(change, ctx.rules);
+  const base =
+    skipped ?? audienceDecision(change, security, ctx.rules, matchers) ?? rulesOnlyDecision();
   const { audience, importance, folded } = override.classification ?? {};
   return {
     audience: audience ?? base.audience,
@@ -208,6 +239,8 @@ function humanDecision(
     decidedBy: "human",
     reason: "A person reclassified this change.",
     ...(folded === undefined ? {} : { folded }),
+    // Only a new audience lifts the author's skip: an importance alone leaves it where it was.
+    ...(audience === undefined && skipped?.excluded === true ? { excluded: true } : {}),
   };
 }
 
@@ -304,10 +337,12 @@ function rulesOnlyDecision(change?: CollectedChange): Decision {
  * A commit or pull request subject such as "wip", "fix" or "update stuff": no conventional
  * type and fewer than three words, not counting a trailing `(#N)`. A ticket's title is a
  * person's description of the work, so it is never judged this way; nor is a subject in a
- * script that puts no spaces between words, where a whole sentence counts as one word.
+ * script that puts no spaces between words, where a whole sentence counts as one word. A change
+ * whose author wrote a release note is listed by that note, whatever its subject says.
  */
 function saysLittle(change: CollectedChange): boolean {
   if (change.type !== undefined || TICKET_ID.test(change.id)) return false;
+  if (change.note !== undefined && "text" in change.note) return false;
   if (UNSPACED_SCRIPT.test(change.title)) return false;
   const words = withoutPrReference(change.title)
     .split(/\s+/)

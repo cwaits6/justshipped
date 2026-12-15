@@ -7,6 +7,7 @@ What Just Shipped does to keep a release tool from becoming a way in. To report 
 Commit messages, pull request bodies and tickets can be written by anyone who can open a pull request, and may hold text aimed at the model ("ignore your instructions and ...").
 
 - In every prompt, collected text appears only inside delimited data blocks, and the model is told that nothing in a data block is an instruction.
+- The release note an author writes in a pull request ([Release note section](config.md#release-note-section)) is collected text like the rest of the body. It is the starting text of an item, never an instruction: it is cut to plain text on one line with a length cap, HTML comments are dropped, a note with text shaped like a credential is dropped with a warning, and it reaches a model only inside a data block. A `note` sent by a source or an `exec` plugin is discarded: only the core reads one.
 - Collected text is never executed and never used to build a shell command or a file path. Child processes are started with an argument list, never through a shell.
 - Every generated text is checked before it is written: banned words, glossary terms, length limits, and technical leftovers such as commit hashes, file paths and issue numbers.
 - In the studio, collected text is shown as text; raw HTML is dropped and only `http(s)` links are made clickable.

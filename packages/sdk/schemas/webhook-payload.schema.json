@@ -255,6 +255,38 @@
                   }
                 }
               },
+              "note": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "text": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 4000
+                      }
+                    },
+                    "required": [
+                      "text"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "skip": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 40
+                      }
+                    },
+                    "required": [
+                      "skip"
+                    ],
+                    "additionalProperties": false
+                  }
+                ]
+              },
               "classification": {
                 "type": "object",
                 "properties": {

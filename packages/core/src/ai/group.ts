@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import { type Change, type Config, Importance, type Item, ItemKind } from "@justshipped/sdk";
 import { z } from "zod";
+import { withStart } from "../collect/start";
 import { knownAreas } from "../generate/areas";
 import {
   attachTickets,
@@ -94,7 +95,8 @@ export async function groupWithAi(
   { session, model, config, diffs }: AiStageOptions,
 ): Promise<AiGrouped> {
   const listed = changes.filter((change) => isListed(change) && !isTicketChange(change));
-  if (listed.length < 2) return { ...groupWithoutAi(changes), warnings: [] };
+  const noteLength = config.rules.author_note.max_length;
+  if (listed.length < 2) return { ...groupWithoutAi(changes, noteLength), warnings: [] };
 
   const excluded = excludedPathMatcher(config.model.exclude_paths);
   const flowIds = new Set(config.outputs.demos.flows.map((flow) => flow.id));
@@ -143,7 +145,7 @@ export async function groupWithAi(
   } catch (error) {
     if (!isModelFailure(error)) throw error;
     return {
-      ...groupWithoutAi(changes),
+      ...groupWithoutAi(changes, noteLength),
       warnings: [`AI grouping failed: ${error.message} Each listed change became its own item.`],
     };
   }
@@ -189,7 +191,7 @@ export async function groupWithAi(
     const first = byId.get(ids[0] ?? "") as Change;
     const id = `item:${first.id}`;
     for (const changeId of ids) itemIdOf.set(changeId, id);
-    return {
+    const item: Item = {
       id,
       title: itemTitle(first.title),
       summary: "",
@@ -204,6 +206,8 @@ export async function groupWithAi(
       // Checked again by `assignDemos`: a flow id from the config, never steps.
       ...(flow === undefined ? {} : { demo: { flow } }),
     };
+    // The notes the item's changes' authors wrote are its starting text, as without a model.
+    return withStart(item, byId, noteLength);
   });
   items.sort(compareItems);
 
