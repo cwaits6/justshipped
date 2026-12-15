@@ -1202,6 +1202,50 @@ describe("writeRelease, keeping unchanged pieces", () => {
     expect(result.itemsBy).toBe("rules");
     expect(result.fingerprints).toEqual({ files: {}, items: {} });
   });
+
+  it("keeps the model's earlier text when the token cap left no session for the write", async () => {
+    const first = await writeRelease(input(model()));
+    const result = await writeRelease(
+      input(model(), ALL_OUTPUTS, {
+        session: undefined,
+        keep: async (path, print) =>
+          first.fingerprints.files[path] === print ? `kept ${path}` : undefined,
+        keepItem: (id, print) => {
+          const item = first.items.find((candidate) => candidate.id === id);
+          return first.fingerprints.items[id] === print && item ? item : undefined;
+        },
+      }),
+    );
+    expect(result.kept.sort()).toEqual(Object.keys(first.writtenBy).sort());
+    expect(result.texts["social/x.md"]).toBe("kept social/x.md");
+    expect(result.items).toEqual(first.items);
+    expect(result.itemsBy).toBe("ai");
+    expect(result.writtenBy).toEqual({});
+  });
+
+  it("words an item again when the words another item's rename lets through change", async () => {
+    const rename = (title: string): Override => ({
+      kind: "item",
+      itemId: "item-2",
+      changeIds: ["commit:b2"],
+      title,
+    });
+    const first = await writeRelease(
+      input(model(), ALL_OUTPUTS, { overrides: [rename("Focus mode")] }),
+    );
+    const fake = model();
+    await writeRelease(
+      input(fake, ALL_OUTPUTS, {
+        overrides: [rename("Quiet hours")],
+        keepItem: (id, print) =>
+          first.fingerprints.items[id] === print ? { title: "Kept", summary: "Kept." } : undefined,
+      }),
+    );
+    const worded = fake.calls.find(
+      (call) => marker(call.prompt) === "Output: item titles and summaries",
+    );
+    expect(worded?.prompt).toContain('"id": "item-1"');
+  });
 });
 
 describe("writeRelease, trimming a text a little over its limit", () => {

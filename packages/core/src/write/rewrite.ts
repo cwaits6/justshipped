@@ -24,6 +24,7 @@ export const REWRITE_PRESETS: Readonly<Record<string, string>> = {
 export type RewriteErrorKind =
   | "unknown-target"
   | "instruction-too-long"
+  | "instruction-not-text"
   | "model-failed"
   | "nothing-to-write";
 
@@ -146,8 +147,12 @@ export function pieceTarget(bundle: ReleaseBundle, config: Config, target: strin
     return of("chat/discord.md", { ...off, chat: { slack: false, discord: true } });
   }
   if (target === "changelog") return of(bundle.outputs.changelog.path, off);
+  // Asked for by name, so written whatever the release's importance.
   if (target === "post")
-    return of("post.md", { ...off, post: { ...config.outputs.post, enabled: true } });
+    return of("post.md", {
+      ...off,
+      post: { ...config.outputs.post, enabled: true, min_importance: 1 },
+    });
   if (target === "email") return of("email.md", { ...off, email: true });
   if (target === "store:app_store") {
     return of("store/app-store.txt", { ...off, store: { app_store: true, play: false } });
@@ -211,7 +216,7 @@ export interface RewritePieceInput {
  * One output through the write stage, with the config narrowed to that output and the
  * bundle's own items and changes. The instruction is added to the voice rules. Returns the new
  * text for the caller to save as an edit made by the model; writes nothing itself. Throws
- * `RewriteError` when the instruction is too long, the model fails or there is nothing to write.
+ * `RewriteError` when the instruction is too long or holds control characters, the model fails or there is nothing to write.
  */
 export async function rewritePiece(
   input: RewritePieceInput,
@@ -221,6 +226,13 @@ export async function rewritePiece(
     throw new RewriteError(
       "instruction-too-long",
       `An instruction is at most ${REWRITE_INSTRUCTION_MAX} characters.`,
+    );
+  }
+  // Line breaks and tabs are a person's own; any other control character is refused.
+  if (/\p{Cc}/u.test((input.instruction?.trim() ?? "").replace(/[\n\t]/g, ""))) {
+    throw new RewriteError(
+      "instruction-not-text",
+      "An instruction may not hold control characters.",
     );
   }
   const instruction = instructionText(input.instruction);

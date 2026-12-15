@@ -121,8 +121,9 @@ export interface WriteInput {
   itemRenames?: ItemRenamesMode | undefined;
   /**
    * Asked before the model writes a piece, with its bundle path and fingerprint: the text to
-   * keep instead, or `undefined` to write it. A kept piece makes no model call. Only asked
-   * with a session.
+   * keep instead, or `undefined` to write it. A kept piece makes no model call. Pass it only
+   * when a model is configured: it is asked even when the token cap left no session, so the
+   * model's earlier text is kept rather than replaced by the rules'.
    */
   keep?: ((path: string, fingerprint: string) => Promise<string | undefined>) | undefined;
   /** The same for an item's title and summary, by item id. */
@@ -244,7 +245,10 @@ export async function writeRelease(input: WriteInput): Promise<WriteResult> {
         ? config.rules.security.line
         : null;
 
-  const read = session
+  // A model is configured, though the token cap may have left no session: earlier model text
+  // can still be kept, so its prompts are built as a run with a session builds them.
+  const modelRun = session !== undefined || input.keep !== undefined;
+  const read = modelRun
     ? await readVoiceExamples(input.cwd, config.voice.examples)
     : { examples: [], warnings: [] };
   warnings.push(...read.warnings);
@@ -256,8 +260,8 @@ export async function writeRelease(input: WriteInput): Promise<WriteResult> {
     glossary: config.voice.glossary,
     bannedWords: config.voice.banned_words,
     examples: read.examples,
-    ...(session && input.voiceProfile !== undefined ? { profile: input.voiceProfile } : {}),
-    ...(session && input.pastPosts !== undefined ? { pastPosts: input.pastPosts } : {}),
+    ...(modelRun && input.voiceProfile !== undefined ? { profile: input.voiceProfile } : {}),
+    ...(modelRun && input.pastPosts !== undefined ? { pastPosts: input.pastPosts } : {}),
   };
   // Set once the items are written: the renamed items whose earlier name a text must not use.
   let fixedNames: FixedName[] = [];
@@ -393,17 +397,18 @@ export async function writeRelease(input: WriteInput): Promise<WriteResult> {
   };
 
   // Each item's words are kept when what they are written from is unchanged: the item's own
-  // entry, the voice and the names it must not go back to.
+  // entry, the voice, the names it must not go back to and the words the checker lets through.
   const itemPrints: Record<string, string> = {};
   const keptItems = new Set<string>();
   const toWrite: ItemForWriting[] = [];
   for (const entry of forWriting) {
-    if (!session) break;
+    if (!modelRun) break;
     const print = fingerprint({
       item: itemsPrompt(voice, [entry], undefined),
       model,
       system,
       earlierNames,
+      ...(exemptPhrases.length === 0 ? {} : { exemptPhrases }),
     });
     const kept = input.keepItem?.(entry.id, print);
     if (kept === undefined) {
@@ -636,7 +641,7 @@ export async function writeRelease(input: WriteInput): Promise<WriteResult> {
       trim: margin,
       extra,
     });
-    if (session && input.keep !== undefined) {
+    if (input.keep !== undefined) {
       const before = await input.keep(path, print);
       if (before !== undefined) {
         kept.push(path);
@@ -850,6 +855,11 @@ export async function writeRelease(input: WriteInput): Promise<WriteResult> {
     kept,
     keptItems: [...keptItems],
     trimmed,
-    itemsBy: session && forWriting.every((entry) => written.has(entry.id)) ? "ai" : "rules",
+    // With no session, the items are the model's only when every one kept its earlier words.
+    itemsBy:
+      forWriting.every((entry) => written.has(entry.id)) &&
+      (session !== undefined || (modelRun && forWriting.length > 0))
+        ? "ai"
+        : "rules",
   };
 }

@@ -398,6 +398,29 @@ describe("generate --retry-fallbacks", () => {
     expect(nothing.calls).toEqual([]);
   });
 
+  it("keeps no earlier text when a change the bundle showed is now a security one", async () => {
+    const cwd = await repo();
+    await commit(cwd, "feat: share a streak with a friend", "src/share.ts");
+    expect((await generate(cwd, ["--allow-rules-fallback"], withModel(failingFromX()))).code).toBe(
+      0,
+    );
+    const before = await texts(cwd);
+    // The reminder changes are now security ones: what the model wrote about them may not stay.
+    await writeFile(
+      join(cwd, "justshipped.config.yaml"),
+      `${CONFIG}rules:\n  security: { paths: ["src/reminders.ts"] }\n`,
+    );
+    const retry = fakeModel(respond);
+    const result = await generate(cwd, ["--retry-fallbacks"], withModel(retry));
+    expect(result.code).toBe(0);
+    expect(result.stderr).toContain("so no earlier text was kept");
+    const after = await texts(cwd);
+    // The post the model wrote about the reminders is written again, not kept.
+    expect(before["post.md"]).toContain("reminders");
+    expect(outputCalls(retry)).toContain("Output: post");
+    expect(after["post.md"]).not.toContain("reminders");
+  });
+
   it("refuses --fresh and --no-ai", async () => {
     const cwd = await repo();
     for (const flag of ["--fresh", "--no-ai"]) {

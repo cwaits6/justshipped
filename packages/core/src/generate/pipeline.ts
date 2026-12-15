@@ -221,8 +221,10 @@ export interface GenerateOptions {
    */
   unchangedPieces?: UnchangedPiecesMode | undefined;
   /**
-   * Ask the model only for the files the existing bundle's run wrote by rules; every other
-   * file keeps its text. Throws `NothingToRetryError` before collecting when there are none.
+   * Ask the write stage's model only for the files the existing bundle's run wrote by rules;
+   * every other piece it writes keeps its text. Translations and docs edits are not kept by
+   * any mode yet, so they are made as on any run. Throws `NothingToRetryError` before
+   * collecting when there are none.
    */
   retryFallbacks?: boolean | undefined;
   /** Runs git in `cwd`. Defaults to a runner on the process environment. */
@@ -753,17 +755,36 @@ async function compose(state: Prepared & { estimating?: boolean }): Promise<Gene
       : undefined;
 
   const itemRenamesMode = options.itemRenames ?? config.review.item_renames;
+  // Earlier text may describe a change that is now a security, embargoed or excluded one.
+  // Then none of it is kept, by the fallback, the unchanged pieces or a retry: the rules or the
+  // model write every file anew and stale files go as usual.
+  const hidden = ({ classification: c }: Change) => c.security || c.embargoed || c.excluded;
+  const earlierShown = new Set(
+    (prior?.changes ?? []).filter((change) => !hidden(change)).map((change) => change.id),
+  );
+  const withdrawn = changes.some((change) => hidden(change) && earlierShown.has(change.id));
+  const keepsEarlier = () => fellBack() && !withdrawn;
+  let withdrawnWarned = false;
   // A piece whose inputs did not change keeps its text; a retry keeps all but the rules' files.
+  const keepMode =
+    options.retryFallbacks === true
+      ? "retry"
+      : (options.unchangedPieces ?? config.review.unchanged_pieces);
+  if (withdrawn && previous !== undefined && keepMode !== "rewrite") {
+    withdrawnWarned = true;
+    options.warn(
+      "A change the earlier bundle showed is now a security, embargoed or excluded one, so no earlier text was kept.",
+    );
+  }
   const keeper = keeperFor({
-    mode:
-      options.retryFallbacks === true
-        ? "retry"
-        : (options.unchangedPieces ?? config.review.unchanged_pieces),
-    previous,
+    mode: keepMode,
+    previous: withdrawn ? undefined : previous,
     dir,
     overrides,
     regenerate: options.regenerate ?? [],
   });
+  // Only a run with a model keeps earlier text: it is asked even once the token cap is reached.
+  const keep = model === undefined ? {} : { keep: keeper.keep, keepItem: keeper.keepItem };
   // Write: item text, post, social, store, email, chat and launch copy.
   startStage(options.observe, "write", ranked.length);
   const written = await writeRelease({
@@ -786,8 +807,7 @@ async function compose(state: Prepared & { estimating?: boolean }): Promise<Gene
     ...(pastPosts === undefined ? {} : { pastPosts }),
     overrides,
     itemRenames: itemRenamesMode,
-    keep: keeper.keep,
-    keepItem: keeper.keepItem,
+    ...keep,
   });
   for (const warning of written.warnings) options.warn(warning);
   assertModelWorked();
@@ -801,15 +821,6 @@ async function compose(state: Prepared & { estimating?: boolean }): Promise<Gene
   const rulesWritten: string[] = [];
   const keptExisting: string[] = [];
   const earlierRules = new Set(prior?.model?.rulesWritten ?? []);
-  // Earlier text may describe a change that is now a security, embargoed or excluded one.
-  // Then none of it is kept: the rules write every file anew and stale files go as usual.
-  const hidden = ({ classification: c }: Change) => c.security || c.embargoed || c.excluded;
-  const earlierShown = new Set(
-    (prior?.changes ?? []).filter((change) => !hidden(change)).map((change) => change.id),
-  );
-  const withdrawn = changes.some((change) => hidden(change) && earlierShown.has(change.id));
-  const keepsEarlier = () => fellBack() && !withdrawn;
-  let withdrawnWarned = false;
   const earlierText = async (path: string): Promise<string | undefined> => {
     if (withdrawn && !withdrawnWarned) {
       withdrawnWarned = true;
@@ -1113,7 +1124,7 @@ async function compose(state: Prepared & { estimating?: boolean }): Promise<Gene
     ...(model === undefined ? {} : { session: () => liveSession() }),
     model: model?.write ?? "",
     nameRules: written.nameRules,
-    keep: keeper.keep,
+    ...(keep.keep === undefined ? {} : { keep: keep.keep }),
   });
   for (const warning of versions.warnings) options.warn(warning);
   if (fellBack()) {

@@ -43,9 +43,12 @@ export function trimToLimit(text: string, limit: number): Trimmed | undefined {
   }
   if (best !== undefined) return { text: join(best), cut: "sentence" };
 
-  const parts = graphemes(body).slice(0, Math.max(0, room - ELLIPSIS.length));
+  const all = graphemes(body);
+  const parts = all.slice(0, Math.max(0, room - ELLIPSIS.length));
   const kept = parts.join("");
-  const space = kept.search(/\s\S*$/u);
+  // A prefix that ends at a word's end keeps that word; else the cut-off fragment goes.
+  const whole = /^\s+$/u.test(all[parts.length] ?? "");
+  const space = whole ? kept.length : kept.search(/\s\S*$/u);
   if (space <= 0) return undefined;
   const head = kept
     .slice(0, space)

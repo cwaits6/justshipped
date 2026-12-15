@@ -191,7 +191,8 @@ async function rewriteOutput(
     );
   } catch (error) {
     if (error instanceof RewriteError) {
-      throw new HttpError(error.kind === "unknown-target" ? 400 : 409, error.message);
+      const refused = error.kind === "unknown-target" || error.kind === "instruction-not-text";
+      throw new HttpError(refused ? 400 : 409, error.message);
     }
     throw error;
   }

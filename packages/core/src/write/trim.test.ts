@@ -37,6 +37,13 @@ describe("trimToLimit", () => {
     expect(graphemeLength(cut?.text ?? "")).toBeLessThanOrEqual(40);
   });
 
+  it("keeps a whole word that ends where the cut falls", () => {
+    expect(trimToLimit("Pebble has new reminders", 15)).toEqual({
+      text: "Pebble has new…",
+      cut: "word",
+    });
+  });
+
   it("counts an emoji as one character and never splits one", () => {
     const text = "🎉 Pebble 2.4.0 is out with evening reminders for every streak 🔥";
     const cut = trimToLimit(text, graphemeLength(text) - 1);

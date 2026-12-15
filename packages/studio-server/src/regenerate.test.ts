@@ -127,6 +127,18 @@ describe("regenerate", () => {
     expect(await readFile(join(studio.dir, "email.md"), "utf8")).toBe("## Pebble 1.1.0\n\nShort.");
   });
 
+  it("rewrites the post when asked for it by name, whatever the release's importance", async () => {
+    const model = fakeModel((req) =>
+      req.schema ? { object: { items: [] } } : { text: "# Pebble 1.1.0\n\nA new post.\n" },
+    );
+    studio = await testStudio({
+      plugins: [{ ...model, id: "ai-sdk" }],
+      configInput: { model: { provider: "ollama" }, outputs: { post: { min_importance: 5 } } },
+    });
+    expect((await regenerate({ target: "post" })).status).toBe(204);
+    expect(await readFile(join(studio.dir, "post.md"), "utf8")).toContain("A new post.");
+  });
+
   it("rewrites one block of the changelog", async () => {
     const model = fakeModel(() => ({ text: "\n- Weekly summary\n\n  Your week in one look.\n" }));
     studio = await withModel(model);
@@ -310,6 +322,7 @@ describe("regenerate", () => {
       [{ target: "social:../x" }, 400],
       [{ target: "feed" }, 400],
       [{ target: "post", instruction: "x".repeat(501) }, 400],
+      [{ target: "email", instruction: "shorter\u0000please" }, 400],
       [{}, 400],
     ] as const) {
       expect((await regenerate(body)).status, JSON.stringify(body)).toBe(status);
