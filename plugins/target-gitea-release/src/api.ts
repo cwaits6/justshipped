@@ -234,6 +234,16 @@ export async function uploadAsset(
   return Asset.parse(await response.json());
 }
 
+/**
+ * Where a release's attachment is downloaded by its name. The address the API answers with
+ * names the attachment's own id, which a re-run replaces; this one stays the same.
+ */
+export function assetDownloadUrl(client: GiteaClient, tag: string, name: string): string {
+  const web = client.apiUrl.replace(/\/api\/v1$/, "");
+  const part = encodeURIComponent;
+  return `${web}/${part(client.owner)}/${part(client.repo)}/releases/download/${part(tag)}/${part(name)}`;
+}
+
 const Repository = z.object({ private: z.boolean() });
 
 /**

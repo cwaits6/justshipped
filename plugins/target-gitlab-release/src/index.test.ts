@@ -693,6 +693,16 @@ describe("image_assets", () => {
     }
   });
 
+  it("a public project whose answer does not say how the registry is kept is not taken for public", async () => {
+    for (const level of [undefined, null]) {
+      const gitlab = fakeGitLab({ description: "" }, GITLAB, {
+        package_registry_access_level: level,
+      });
+      const result = await gitlabReleaseTarget.publish(ctxFor(gitlab.fetch), { dir }, on());
+      expect(result.images).toEqual({ urls: {}, unavailable: "unknown" });
+    }
+  });
+
   it("a job token that may not read the project: a public one is asked for without a token", async () => {
     const env = { CI_JOB_TOKEN: TOKEN };
     const open = fakeGitLab({ description: "" });

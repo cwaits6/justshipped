@@ -1,7 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 import { readFile } from "node:fs/promises";
 import { bundleFolderName, insideBundle, readBundle, zipBundle } from "@justshipped/core";
-import { imageAssets, publicImagePaths, readReleaseImages } from "@justshipped/core/public-images";
+import {
+  imageAssets,
+  MAX_PUBLIC_IMAGES,
+  publicImagePaths,
+  readReleaseImages,
+} from "@justshipped/core/public-images";
 import { mergeReleaseBody, renderReleaseBody } from "@justshipped/core/release-body";
 import {
   type Ctx,
@@ -97,7 +102,8 @@ export const gitlabReleaseTarget = defineTargetPlugin({
       actions.push(exists ? `replace ${name}` : `upload ${name} (new)`);
     }
     if (settings.image_assets) {
-      const { assets } = imageAssets(publicImagePaths(bundle));
+      // The cap is the one the upload keeps to.
+      const assets = imageAssets(publicImagePaths(bundle)).assets.slice(0, MAX_PUBLIC_IMAGES);
       const replaced = assets.filter((asset) =>
         links.some((link) => link.name === asset.name),
       ).length;

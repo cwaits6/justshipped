@@ -765,6 +765,21 @@ describe("publishTargets and the images' public address", () => {
     expect(handed[0]?.missing).toContain("The repository is not public");
   });
 
+  it("release: a second Release target with no address to give keeps the first one's", async () => {
+    const second = defineTargetPlugin({
+      ...release,
+      id: "gitlab-release",
+      async publish() {
+        return { links: [], ids: {}, images: { urls: {}, unavailable: "private" } };
+      },
+    });
+    await run({ public: "release" }, [RELEASE, { plugin: "gitlab-release" }, BUFFER], {
+      targets: [release, second, buffer, folder],
+    });
+    expect(handed).toEqual([{ from: "release", urls: { [X]: ASSET } }]);
+    expect((await published())["gitlab-release"].imagesUnavailable).toBe("private");
+  });
+
   it("release: an address that is signed or holds a login is never handed on or recorded", async () => {
     answer = {
       urls: {

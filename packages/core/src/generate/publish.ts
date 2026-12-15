@@ -605,9 +605,15 @@ async function runEach(
       const { links, ids } = await record(options, id, result, false, uploaded);
       if (uploaded !== undefined && images !== undefined) {
         images.uploadedBy = id;
+        // Another Release target's addresses still stand when this one has none to give.
+        let urls: Record<string, string> = {};
+        for (const [other, entry] of Object.entries(await readPublished(options.dir))) {
+          if (other !== id) urls = { ...urls, ...(entry.images ?? {}) };
+        }
+        urls = { ...urls, ...uploaded.urls };
         images.current =
-          uploaded.unavailable === undefined
-            ? { from: "release", urls: uploaded.urls }
+          uploaded.unavailable === undefined || Object.keys(urls).length > 0
+            ? { from: "release", urls }
             : { from: "release", urls: {}, missing: unavailableSentence(uploaded.unavailable) };
       }
       outcomes.push({ id, plugin: plugin.id, links, ids, ...noted });

@@ -1,7 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 import { readFile } from "node:fs/promises";
 import { bundleFolderName, insideBundle, readBundle, zipBundle } from "@justshipped/core";
-import { imageAssets, publicImagePaths, readReleaseImages } from "@justshipped/core/public-images";
+import {
+  imageAssets,
+  MAX_PUBLIC_IMAGES,
+  publicImagePaths,
+  readReleaseImages,
+} from "@justshipped/core/public-images";
 import { mergeReleaseBody, renderReleaseBody } from "@justshipped/core/release-body";
 import {
   type Ctx,
@@ -11,6 +16,7 @@ import {
 } from "@justshipped/sdk";
 import { z } from "zod";
 import {
+  assetDownloadUrl,
   createDraftRelease,
   deleteAsset,
   findDraftByTag,
@@ -171,18 +177,9 @@ export const giteaReleaseTarget = defineTargetPlugin({
       const urls: Record<string, string> = {};
       for (const picture of pictures) {
         const previous = assets.filter((asset) => asset.name === picture.name);
-        const saved = await uploadAsset(
-          ctx,
-          client,
-          release.id,
-          picture.name,
-          picture.bytes,
-          picture.type,
-        );
+        await uploadAsset(ctx, client, release.id, picture.name, picture.bytes, picture.type);
         for (const asset of previous) await deleteAsset(ctx, client, release.id, asset.id);
-        if (typeof saved.browser_download_url === "string") {
-          urls[picture.path] = saved.browser_download_url;
-        }
+        urls[picture.path] = assetDownloadUrl(client, updated.tag_name ?? tag, picture.name);
       }
       // A draft's attachments answer only to a login, so no address is handed on.
       if (updated.draft === true) images = { urls: {}, unavailable: "draft" };
@@ -264,7 +261,8 @@ function imageActions(
   existing: readonly string[],
   draft: boolean,
 ): string[] {
-  const { assets } = imageAssets(publicImagePaths(bundle));
+  // The cap is the one the upload keeps to.
+  const assets = imageAssets(publicImagePaths(bundle)).assets.slice(0, MAX_PUBLIC_IMAGES);
   if (assets.length === 0) return ["no images to upload as assets"];
   const replaced = assets.filter((asset) => existing.includes(asset.name)).length;
   const actions = [

@@ -218,8 +218,11 @@ export async function isPublicProject(
     if (!response.ok) return undefined;
     const parsed = Project.safeParse(await response.json());
     if (!parsed.success) return undefined;
+    if (parsed.data.visibility !== "public") return false;
     const registry = parsed.data.package_registry_access_level;
-    return parsed.data.visibility === "public" && registry !== "private" && registry !== "disabled";
+    // An answer that does not say how the registry is kept is not taken for public.
+    if (registry === undefined || registry === null) return undefined;
+    return registry !== "private" && registry !== "disabled";
   };
   try {
     const known = await read(headersFor(client));

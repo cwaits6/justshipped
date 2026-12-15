@@ -1,7 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 import { readFile } from "node:fs/promises";
 import { bundleFolderName, insideBundle, readBundle, zipBundle } from "@justshipped/core";
-import { imageAssets, publicImagePaths, readReleaseImages } from "@justshipped/core/public-images";
+import {
+  imageAssets,
+  MAX_PUBLIC_IMAGES,
+  publicImagePaths,
+  readReleaseImages,
+} from "@justshipped/core/public-images";
 import { mergeReleaseBody, renderReleaseBody } from "@justshipped/core/release-body";
 import {
   type Ctx,
@@ -265,7 +270,8 @@ function imageActions(
   existing: readonly string[],
   draft: boolean,
 ): string[] {
-  const { assets } = imageAssets(publicImagePaths(bundle));
+  // The cap is the one the upload keeps to.
+  const assets = imageAssets(publicImagePaths(bundle)).assets.slice(0, MAX_PUBLIC_IMAGES);
   if (assets.length === 0) return ["no images to upload as assets"];
   const replaced = assets.filter((asset) => existing.includes(asset.name)).length;
   const actions = [

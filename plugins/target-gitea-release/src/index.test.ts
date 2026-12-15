@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { writeBundle, zipBundle } from "@justshipped/core";
 import type { Ctx, ReleaseBundle } from "@justshipped/sdk";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { assetDownloadUrl } from "./api";
 import { giteaReleaseTarget } from "./index";
 
 const START = "<!-- justshipped:start -->";
@@ -92,7 +93,8 @@ function fakeForge(
     download_count: 0,
     created_at: "2026-11-30T12:05:00Z",
     uuid: `00000000-0000-4000-8000-${String(id).padStart(12, "0")}`,
-    browser_download_url: `${HOST}/example/pebble/releases/download/v1.4.0/${name}`,
+    // As the servers answer: an address that names the attachment, gone when it is replaced.
+    browser_download_url: `${HOST}/attachments/00000000-0000-4000-8000-${String(id).padStart(12, "0")}`,
     ...(forge === "forgejo" ? { type: "attachment" } : {}),
   });
   const make = (body: string | null, draft: boolean, name = "Pebble 1.4.0") => ({
@@ -797,7 +799,7 @@ describe.each(["gitea", "forgejo"] as const)("image_assets on %s", (forge) => {
     expect(result).not.toHaveProperty("images");
   });
 
-  it("uploads each image as an attachment and returns the attachments' addresses", async () => {
+  it("uploads each image as an attachment and returns an address by tag and name", async () => {
     const server = fakeForge(forge, { body: "" });
     const result = await giteaReleaseTarget.publish(ctxFor(server.fetch), { dir }, on());
     expect(uploads(server.calls)).toEqual([
@@ -814,11 +816,26 @@ describe.each(["gitea", "forgejo"] as const)("image_assets on %s", (forge) => {
     expect(JSON.stringify(result)).not.toContain(TOKEN);
   });
 
+  it("builds the address under the host's subpath, with the tag and the name escaped", () => {
+    const client = {
+      apiUrl: "https://pebble.example.com/git/api/v1",
+      owner: "example",
+      repo: "pebble",
+      token: undefined,
+      tokenEnv: "GITEA_TOKEN",
+    };
+    expect(assetDownloadUrl(client, "web/v1.4.0", "images-social x.png")).toBe(
+      "https://pebble.example.com/git/example/pebble/releases/download/web%2Fv1.4.0/images-social%20x.png",
+    );
+  });
+
   it("a re-run ends with one attachment of each name", async () => {
     const server = fakeForge(forge, { body: "" });
-    await giteaReleaseTarget.publish(ctxFor(server.fetch), { dir }, on());
+    const before = await giteaReleaseTarget.publish(ctxFor(server.fetch), { dir }, on());
     const first = server.release?.assets.map((asset) => asset.id) ?? [];
-    await giteaReleaseTarget.publish(ctxFor(server.fetch), { dir }, on());
+    const after = await giteaReleaseTarget.publish(ctxFor(server.fetch), { dir }, on());
+    // The address a draft made by the first run links still answers after the second.
+    expect(after.images).toEqual(before.images);
     expect(server.release?.assets.map((asset) => asset.name).sort()).toEqual(
       [ASSET, HEADER, X].sort(),
     );
