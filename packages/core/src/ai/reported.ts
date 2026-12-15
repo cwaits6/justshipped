@@ -16,8 +16,11 @@ export class ReportedTotals {
   readonly #classify = new Set<string>();
   readonly #write = new Set<string>();
 
-  /** Takes a finite, non-negative cost and a model id of the checked shape; ignores the rest. */
-  add(stage: Stage, reported: unknown): void {
+  /**
+   * Takes a finite, non-negative cost and a model id of the checked shape; ignores the rest.
+   * An id that holds one of `secrets` (the run's secret values) is not taken.
+   */
+  add(stage: Stage, reported: unknown, secrets: readonly string[] = []): void {
     if (typeof reported !== "object" || reported === null) return;
     const { costUsd, model } = reported as Record<string, unknown>;
     if (typeof costUsd === "number" && Number.isFinite(costUsd) && costUsd >= 0) {
@@ -26,6 +29,8 @@ export class ReportedTotals {
     const id = reportedModelId(model);
     // An id the secret shapes would redact is not an id.
     if (id === undefined || redactSecrets(id) !== id) return;
+    // A secret can have an id's shape. Plain string matching: no pattern is built from one.
+    if (secrets.some((secret) => secret !== "" && id.includes(secret))) return;
     const side = CLASSIFY_SIDE.has(stage) ? this.#classify : this.#write;
     if (side.size < MAX_MODELS) side.add(id);
   }

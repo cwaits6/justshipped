@@ -13,9 +13,10 @@ export const LOW_OUTPUT_RATIO = 0.1;
 export const HIGH_OUTPUT_RATIO = 0.5;
 /**
  * The high end sends each write call again for every rewrite round the checker may ask for
- * (`MAX_REWRITES` and the translations' own limit, both 2).
+ * (`MAX_REWRITES` and the translations' own limit, both 2), and each of those three twice:
+ * one retry when a reply fails its schema.
  */
-export const HIGH_WRITE_SENDS = 3;
+export const HIGH_WRITE_SENDS = 6;
 /** The high end sends every other call twice: one retry when a reply fails its schema. */
 export const HIGH_OTHER_SENDS = 2;
 
@@ -93,12 +94,14 @@ export function estimateOf(
     high += most;
   }
   const remaining = budget?.remaining() ?? null;
+  // The budget counts replies too, so the low end's reply is part of what would be used.
+  const lowTokens = inputTokens * (1 + LOW_OUTPUT_RATIO);
   return {
     byStage,
     calls: recorder.calls().length,
     inputTokens,
     cost: unpriced.size > 0 ? null : { low, high },
     unpriced: [...unpriced].sort(),
-    capReached: remaining !== null && recorder.calls().length > 0 && inputTokens >= remaining,
+    capReached: remaining !== null && recorder.calls().length > 0 && lowTokens >= remaining,
   };
 }

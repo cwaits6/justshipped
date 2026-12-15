@@ -45,8 +45,8 @@ describe("estimateOf", () => {
 
   it("gives a range from each call's own model price: once with a short reply, to every rewrite round with a long one", () => {
     expect([LOW_OUTPUT_RATIO, HIGH_OUTPUT_RATIO, HIGH_OTHER_SENDS]).toEqual([0.1, 0.5, 2]);
-    // One first call and every rewrite round the checker may ask for.
-    expect(HIGH_WRITE_SENDS).toBe(1 + MAX_REWRITES);
+    // One first call and every rewrite round the checker may ask for, each with its one retry.
+    expect(HIGH_WRITE_SENDS).toBe((1 + MAX_REWRITES) * 2);
     const recorder = new EstimateRecorder();
     recorder.record("write", SONNET, "", text(1_000_000));
     recorder.record("claims", HAIKU, "", text(1_000_000));
@@ -58,7 +58,7 @@ describe("estimateOf", () => {
       sonnet.input + 0.1 * sonnet.output + haiku.input + 0.1 * haiku.output,
     );
     expect(cost?.high).toBeCloseTo(
-      3 * sonnet.input + 1.5 * sonnet.output + 2 * haiku.input + haiku.output,
+      6 * sonnet.input + 3 * sonnet.output + 2 * haiku.input + haiku.output,
     );
     expect(cost?.low).toBeLessThan(cost?.high ?? 0);
   });
@@ -96,6 +96,15 @@ describe("estimateOf", () => {
     recorder.record("write", SONNET, "", text(100));
     expect(estimateOf(recorder, "anthropic", budget).capReached).toBe(true);
     expect(budget.totals()).toEqual({ input: 600, output: 100 });
+  });
+
+  it("counts the replies toward the token cap, as the budget does", () => {
+    const budget = new TokenBudget(1000);
+    budget.record("classify", { input: 690, output: 100 });
+    const recorder = new EstimateRecorder();
+    // 200 input tokens fit in the 210 left; with the low end's 20 of reply they do not.
+    recorder.record("write", SONNET, "", text(200));
+    expect(estimateOf(recorder, "anthropic", budget).capReached).toBe(true);
   });
 });
 

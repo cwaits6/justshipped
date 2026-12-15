@@ -199,7 +199,7 @@ export async function callModel<T = unknown>(
       );
     }
     budget.record(stage, result.usage);
-    session.reported?.add(stage, result.reported);
+    session.reported?.add(stage, result.reported, secretValues(session));
     usage.input += result.usage.input;
     usage.output += result.usage.output;
 

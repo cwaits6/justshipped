@@ -47,6 +47,18 @@ describe("ReportedTotals", () => {
     expect(totals.models()).toEqual({ classify: [], write: ["gpt-6.2-sol"] });
   });
 
+  it("takes no id that holds one of the run's secret values", () => {
+    const totals = new ReportedTotals();
+    // Shaped like a model id, so only the value itself tells it apart.
+    const secret = "pebble-habit-key";
+    totals.add("write", { model: secret }, [secret]);
+    totals.add("write", { model: `${secret}-v2`, costUsd: 0.01 }, ["", secret]);
+    expect(totals.models()).toBeNull();
+    expect(totals.cost()).toBe(0.01);
+    totals.add("write", { model: "claude-sonnet-5-5" }, [secret]);
+    expect(totals.models()).toEqual({ classify: [], write: ["claude-sonnet-5-5"] });
+  });
+
   it("keeps at most eight ids per side", () => {
     const totals = new ReportedTotals();
     for (let i = 0; i < 12; i++) totals.add("write", { model: `pebble-model-${i}` });

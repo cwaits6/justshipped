@@ -60,7 +60,7 @@ Estimated cost of the rest: $0.08 to $0.31 (an estimate: from every call made on
 ```
 
 - It is an estimate, and says so. The prompts are built as a real run builds them and counted on your machine at about 4 bytes per token; no tokenizer is used and nothing is sent anywhere. The later prompts are built from the rules' wording of each item, since the model has not written its own yet.
-- The low end is every call made once with a reply a tenth the size of its prompt. The high end sends each write call three times (the checker may ask for two rewrites) and every other call twice (one retry when a reply does not fit), with a reply half the size of the prompt. Neither end is a guarantee.
+- The low end is every call made once with a reply a tenth the size of its prompt. The high end sends each write call six times (the checker may ask for two rewrites, and each of the three may be sent again once when its reply does not fit) and every other call twice (that one retry), with a reply half the size of the prompt. Neither end is a guarantee.
 - A price the tool does not know is printed as `unknown`, never guessed. That is every model outside the built-in price list (`openrouter`, `ollama`, your own model id) and the subscription CLIs (`claude-code`, `codex`), which have no price list. The token counts are still printed. With a subscription CLI each call also carries the CLI's own prompt (several thousand tokens), which is not counted.
 - The dry run's file list holds what the rules can write. Files only the model writes (a post, translations, docs updates) are not listed.
 - `--dry-run=full` makes every call a real run would and throws the text away, to see everything a real run reports. It costs a real run. `model.dry_run: full` makes it the default.
