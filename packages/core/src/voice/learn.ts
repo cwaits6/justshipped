@@ -132,10 +132,10 @@ export async function collectEditPairs(
     if (!entry.isDirectory()) continue;
     // A folder that is not a readable bundle has nothing to learn from.
     const warn = options.warn;
+    // The folder's name is printed: control characters and bidi overrides become spaces.
+    const label = entry.name.replace(/[\p{Cc}\u202A-\u202E\u2066-\u2069]/gu, " ");
     const bundle = await existingBundle(join(bundleDir, entry.name), {
-      ...(warn === undefined
-        ? {}
-        : { warn: (message: string) => warn(`${entry.name}: ${message}`) }),
+      ...(warn === undefined ? {} : { warn: (message: string) => warn(`${label}: ${message}`) }),
     }).catch(() => undefined);
     if (bundle === undefined) continue;
     if (options.app !== undefined && bundle.app !== options.app) continue;
@@ -157,14 +157,17 @@ export async function collectEditPairs(
 
   const result: CollectedPairs = { pairs: [], leftOut: 0, withheld: 0, titles: [] };
   let total = 0;
+  // Every bundle's titles are protected, an older one's too: `since` limits the edits only.
   for (const bundle of bundles) {
-    if (Date.parse(bundle.generatedAt) < from) continue;
     result.titles.push(
       ...bundle.items.map((item) => item.title),
       ...bundle.overrides.flatMap((override) =>
         override.kind === "item" && override.title !== undefined ? [override.title] : [],
       ),
     );
+  }
+  for (const bundle of bundles) {
+    if (Date.parse(bundle.generatedAt) < from) continue;
     const marks = hiddenMarks(bundle);
     // The profile is the owner's voice in the first language: a translation's edits are not
     // it, even one kept from a run whose translation failed or was skipped.

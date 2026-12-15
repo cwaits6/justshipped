@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-import { mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { type Ctx, type Override, ReleaseBundle } from "@justshipped/sdk";
@@ -119,6 +119,23 @@ describe("collectEditPairs", () => {
       1,
     );
     await expect(collectEditPairs(root, { since: "3.0.0" })).rejects.toThrow(VoiceLearnError);
+  });
+
+  it("prints a bundle folder's name in a warning without its control characters", async () => {
+    const name = "1.1.0\u001b[31m\u202e";
+    const made = bundle("1.1.0", "2026-02-01T00:00:00.000Z", []);
+    await writeBundle(join(root, name), made, {});
+    const raw = JSON.parse(await readFile(join(root, name, "release.json"), "utf8"));
+    raw.overrides = [
+      { kind: "item", itemId: "i1", changeIds: ["commit:aaa1"], title: "x".repeat(200) },
+    ];
+    await writeFile(join(root, name, "release.json"), JSON.stringify(raw));
+    const warnings: string[] = [];
+    await collectEditPairs(root, { warn: (message) => warnings.push(message) });
+    expect(warnings).toHaveLength(1);
+    expect(warnings[0]).toMatch(/^1\.1\.0 \[31m\s*: /);
+    expect(warnings[0]).not.toContain("\u001b");
+    expect(warnings[0]).not.toContain("\u202e");
   });
 
   it("withholds an edit that repeats a security change, or holds a credential", async () => {
@@ -333,5 +350,13 @@ describe("words to avoid that are the app's own", () => {
     await writeFile(join(dir, "changelog.md"), AFTER);
     const { titles } = await collectEditPairs(root);
     expect(titles).toEqual(["Archive old habits", "Restore a habit"]);
+
+    // A bundle before the --since cutoff gives no edits, but its titles are still protected.
+    await writeEdited("1.2.0", "2026-03-01T00:00:00.000Z", [
+      { kind: "text", target: "changelog.md", value: "Newer edit.\n", generated: "Newer.\n" },
+    ]);
+    const since = await collectEditPairs(root, { since: "1.2.0" });
+    expect(since.pairs.map((pair) => pair.version)).toEqual(["1.2.0"]);
+    expect(since.titles).toEqual(["Archive old habits", "Restore a habit"]);
   });
 });
