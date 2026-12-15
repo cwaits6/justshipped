@@ -3,6 +3,8 @@
 # semantic-release has no release PR, so every pull request to the default branch gets a
 # preview of the release its merge would make. The version comes from a dry run.
 # Ship: when semantic-release publishes the GitHub release (@semantic-release/github).
+# Ship again: run it by hand from the Actions tab with the released version, after approving
+# pieces that were waiting (review.require_approval) or to replace what a ship wrote.
 #
 # The release must be published with a personal access token or a GitHub App token: one
 # published with the workflow's own GITHUB_TOKEN starts no other workflow.
@@ -13,14 +15,20 @@ on:
     branches: [main]
   release:
     types: [published]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: The released version to ship again, such as 1.2.0
+        required: true
+        type: string
 
 permissions: {}
 
 # One run at a time per pull request or release: two previews at once could both post a comment.
 # A newer push to the pull request cancels the preview before it. A release run is never
-# cancelled.
+# cancelled, and neither is a run started by hand, which queues by its version.
 concurrency:
-  group: release-notes-${{ github.event.pull_request.number || github.event.release.tag_name }}
+  group: release-notes-${{ github.event.pull_request.number || github.event.release.tag_name || inputs.version }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
@@ -62,7 +70,7 @@ jobs:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }} # optional: without a provider key the run is rules-only
 
   ship:
-    if: github.event_name == 'release'
+    if: github.event_name == 'release' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     permissions:
       contents: write # the Release body and the bundle zip

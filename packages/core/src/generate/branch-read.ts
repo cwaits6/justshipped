@@ -71,6 +71,36 @@ export async function restoreBundleBranch(
     throw new Error(`The bundle folder must be inside the repository: ${JSON.stringify(prefix)}`);
   }
 
+  const files = await writeTreeFiles({
+    git,
+    tip,
+    prefix,
+    dir,
+    where: branch,
+    warn: options.warn,
+  });
+  return { tip, files };
+}
+
+/**
+ * Writes the files of the tree at `tip` under `prefix/` into `dir`, by the rules of the bundle
+ * branch: regular blobs only, text files and the pictures behind the words (PNG, within the
+ * size caps), nothing outside `dir` and nothing through a symlink. Returns the paths written,
+ * relative to `dir`.
+ */
+export async function writeTreeFiles(options: {
+  git: GitRunner;
+  /** A commit or tree already in the local repository. */
+  tip: string;
+  /** The repository path whose files are written, without a trailing `/`. */
+  prefix: string;
+  /** The folder on disk, real path. */
+  dir: string;
+  /** How the place the files come from is named in a warning. */
+  where: string;
+  warn?: ((message: string) => void) | undefined;
+}): Promise<string[]> {
+  const { git, tip, prefix, dir, where } = options;
   const listing = await git(["ls-tree", "-r", "-z", "--full-tree", tip, "--", `${prefix}/`]);
   const files: string[] = [];
   let pictureBytes = 0;
@@ -85,7 +115,7 @@ export async function restoreBundleBranch(
     if (isBackdropPath(rel)) {
       const size = Number((await git(["cat-file", "-s", blob])).trim());
       if (size > MAX_BRANCH_BACKDROP_BYTES || pictureBytes + size > MAX_BRANCH_BACKDROPS_BYTES) {
-        options.warn?.(`The picture ${rel} on ${branch} is over the size cap, so it was not used.`);
+        options.warn?.(`The picture ${rel} on ${where} is over the size cap, so it was not used.`);
         continue;
       }
       const picture = Buffer.from(
@@ -93,7 +123,7 @@ export async function restoreBundleBranch(
         "base64",
       );
       if (picture.length !== size || !isPng(picture)) {
-        options.warn?.(`The picture ${rel} on ${branch} is not a PNG, so it was not used.`);
+        options.warn?.(`The picture ${rel} on ${where} is not a PNG, so it was not used.`);
         continue;
       }
       pictureBytes += size;
@@ -112,5 +142,5 @@ export async function restoreBundleBranch(
     await writeFile(target, bytes);
     files.push(rel);
   }
-  return { tip, files };
+  return files;
 }

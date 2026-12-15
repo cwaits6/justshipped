@@ -323,3 +323,37 @@ describe("parseRegenerateChecklist", () => {
     expect(listed.indexOf("Is it ready?")).toBeLessThan(listed.indexOf("### Changelog"));
   });
 });
+
+describe("kept files that are behind the release", () => {
+  const behind = [
+    { file: "changelog.md", missing: [{}, {}], gone: [], withheld: 0 },
+    { file: "social/bluesky.txt", missing: [], gone: [{}], withheld: 1 },
+    { file: "internal/support.md", missing: [{}], gone: [], withheld: 0 },
+  ];
+
+  it("notes each one with counts only, outside the checklist", () => {
+    const rendered = renderPreviewComment(bundle, {
+      ...options,
+      kept: ["changelog.md", "social/bluesky.txt", "internal/support.md"],
+      behind,
+    });
+    expect(rendered).toContain(
+      [
+        "A kept file does not change when the release does:",
+        "",
+        "- changelog.md does not mention 2 items new since the edit.",
+        "- social/bluesky.txt still mentions 2 items the release no longer lists on their own.",
+      ].join("\n"),
+    );
+    // The comment is public: a file under internal/ is not named.
+    expect(rendered).not.toContain("internal/support.md");
+    // Ticked boxes read back as before.
+    const ticked = rendered.replaceAll("- [ ] Regenerate", "- [x] Regenerate");
+    expect(parseRegenerateChecklist(ticked)).toEqual(["changelog.md", "social/bluesky.txt"]);
+  });
+
+  it("says nothing when no kept file is behind", () => {
+    const rendered = renderPreviewComment(bundle, { ...options, behind: [] });
+    expect(rendered).not.toContain("A kept file does not change");
+  });
+});

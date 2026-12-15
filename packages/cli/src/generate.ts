@@ -3,6 +3,8 @@ import { isAbsolute, join, relative, resolve, sep } from "node:path";
 import { parseArgs } from "node:util";
 import {
   ConfigError,
+  EDITED_FILES_MODES,
+  type EditedFilesMode,
   ExitCode,
   flaggedClaims,
   formatCost,
@@ -84,6 +86,7 @@ const OPTIONS = {
   "no-ai": { type: "boolean" },
   "allow-rules-fallback": { type: "boolean" },
   fresh: { type: "boolean" },
+  "edited-files": { type: "string" },
   json: { type: "boolean" },
   help: { type: "boolean", short: "h" },
 } as const;
@@ -106,6 +109,10 @@ Options:
                      When a model call fails, write by rules what the model
                      could not, instead of failing. Existing AI text is kept
   --fresh            Discard edits and overrides in an existing bundle
+  --edited-files <keep|append>
+                     A file a person edited is kept as it is (keep), or an
+                     edited changelog also gets the items that are new since
+                     the edit added to it (append). Default: review.edited_files
   --json             Print one JSON object on stdout
   -h, --help         Show this help
 `;
@@ -122,6 +129,13 @@ export async function generateCommand(
   }
   const { values, range } = parsed;
   if (values.help) return { code: ExitCode.Ok, stdout: HELP, stderr: "" };
+
+  let editedFiles: EditedFilesMode | undefined;
+  try {
+    editedFiles = editedFilesMode(values["edited-files"]);
+  } catch (error) {
+    return failure(ExitCode.Unexpected, `${messageOf(error)}\nRun "justshipped generate --help".`);
+  }
 
   let stderr = "";
   const warn = (message: string) => {
@@ -150,6 +164,7 @@ export async function generateCommand(
       generatorVersion: pkg.version,
       dryRun: values["dry-run"] === true,
       fresh: values.fresh === true,
+      editedFiles,
       fetch: env.fetch,
       env: env.getEnv,
       warn,
@@ -167,6 +182,16 @@ export async function generateCommand(
     ? `${JSON.stringify(toJson(result, rows, shown))}\n`
     : report(result, rows, shown, style(env));
   return { code: ExitCode.Ok, stdout, stderr };
+}
+
+/** The value of `--edited-files`: absent leaves the choice to `review.edited_files`. */
+export function editedFilesMode(value: string | undefined): EditedFilesMode | undefined {
+  if (value === undefined) return undefined;
+  const mode = EDITED_FILES_MODES.find((candidate) => candidate === value);
+  if (mode === undefined) {
+    throw new Error(`--edited-files must be ${EDITED_FILES_MODES.join(" or ")}`);
+  }
+  return mode;
 }
 
 /** The renderer a command draws with: the bundled one unless the surroundings replace it. */
@@ -239,6 +264,7 @@ function toJson(result: GenerateResult, rows: readonly Row[], shown: (file: stri
     securityLine: bundle.securityLine,
     files: result.files.map(shown),
     kept: result.kept.map(shown),
+    editedFiles: editedFilesJson(result.editedFiles, shown),
     removed: result.removed.map(shown),
     warnings: result.warnings.map(printable),
     rulesWritten: result.rulesWritten.map(shown),
@@ -257,6 +283,66 @@ function toJson(result: GenerateResult, rows: readonly Row[], shown: (file: stri
     flaggedSentences: flaggedClaims(bundle.claims).length,
     ...(result.requesterNotes === undefined ? {} : { requesterNotes: result.requesterNotes }),
   };
+}
+
+type EditedFile = GenerateResult["editedFiles"][number];
+
+/** Kept files that are behind the release, for `--json`: titles are collected text. */
+export function editedFilesJson(files: readonly EditedFile[], shown: (file: string) => string) {
+  const titles = (items: readonly { title: string }[]) =>
+    items.map((item) => printable(item.title));
+  return files.map((entry) => ({
+    file: shown(entry.file),
+    missing: titles(entry.missing),
+    gone: titles(entry.gone),
+    goneNotNamed: entry.withheld,
+    appended: titles(entry.appended),
+  }));
+}
+
+function quotedTitles(items: readonly { title: string }[]): string {
+  return items.map((item) => `“${printable(item.title).replace(/\s+/g, " ").trim()}”`).join(", ");
+}
+
+/**
+ * What a run did about each file a person edited: kept, with what it does not mention and
+ * what it still mentions, or what was added to it. A kept file was not written by the run, so
+ * it never gets a check mark of its own.
+ */
+export function keptLines(
+  result: Pick<GenerateResult, "kept" | "editedFiles" | "written">,
+  shown: (file: string) => string,
+  check: string,
+): string[] {
+  const lines: string[] = [];
+  const reports = new Map(result.editedFiles.map((entry) => [entry.file.toLowerCase(), entry]));
+  for (const file of result.kept) {
+    const entry = reports.get(file.toLowerCase());
+    if (entry !== undefined && entry.appended.length > 0) {
+      lines.push(
+        result.written
+          ? `${check} ${shown(file)}: added to a person's edit: ${quotedTitles(entry.appended)}`
+          : `A real run adds to a person's edit in ${shown(file)}: ${quotedTitles(entry.appended)}`,
+      );
+    } else {
+      lines.push(`Kept a person's edits in ${shown(file)}`);
+    }
+    if (entry === undefined) continue;
+    if (entry.missing.length > 0) {
+      lines.push(`    Does not mention: ${quotedTitles(entry.missing)}`);
+    }
+    const gone = entry.gone.length + entry.withheld;
+    if (gone > 0) {
+      const unnamed =
+        entry.withheld === 0
+          ? ""
+          : `${entry.gone.length > 0 ? " and " : ""}${entry.withheld} not named here`;
+      lines.push(
+        `    Still mentions, no longer listed on ${gone === 1 ? "its" : "their"} own: ${quotedTitles(entry.gone)}${unnamed}`,
+      );
+    }
+  }
+  return lines;
 }
 
 /** What the notes for the people who asked came to: counts only, never who. */
@@ -316,13 +402,16 @@ function report(
   if (bundle.genericLine !== null) lines.push(`Generic line: ${bundle.genericLine}`);
   if (bundle.securityLine !== null) lines.push(`Security line: ${bundle.securityLine}`);
   if (bundle.genericLine !== null || bundle.securityLine !== null) lines.push("");
+  // A file a person edited was kept, not written: it is listed below, not here.
+  const kept = new Set(result.kept);
+  const made = result.files.filter((file) => !kept.has(file));
   if (result.written) {
-    lines.push(...result.files.map((file) => `${check} ${shown(file)}`));
+    lines.push(...made.map((file) => `${check} ${shown(file)}`));
   } else {
     lines.push("Dry run: nothing written. A real run writes:");
-    lines.push(...result.files.map((file) => `  ${shown(file)}`));
+    lines.push(...made.map((file) => `  ${shown(file)}`));
   }
-  for (const file of result.kept) lines.push(`Kept a person's edits in ${shown(file)}`);
+  lines.push(...keptLines(result, shown, check));
   for (const line of fallbackLines(result, shown)) lines.push(line);
   for (const file of result.removed) {
     lines.push(

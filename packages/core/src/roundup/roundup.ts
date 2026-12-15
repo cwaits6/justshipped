@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
+import { lstat, rm, rmdir } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import {
   type Config,
@@ -21,6 +22,8 @@ import {
   withGeneratedText,
 } from "../bundle/bundle";
 import { loadConfig } from "../config";
+import { createGitRunner } from "../flow/git";
+import { restoreKeptBundles } from "../flow/keep";
 import { paintPlanned, selectImagePlugin } from "../generate/backdrops";
 import {
   planVisuals,
@@ -106,6 +109,29 @@ export interface RoundupResult {
  * name are kept, as in a release bundle.
  */
 export async function roundup(options: RoundupOptions): Promise<RoundupResult> {
+  // A dry run reads the kept bundles as a real run does, then takes out the folders it wrote
+  // for them: left behind, they would pass for bundles on disk and never be read again.
+  const restored: Restored = { folders: [] };
+  try {
+    return await compose(options, restored);
+  } finally {
+    if (options.dryRun) {
+      for (const dir of restored.folders) await rm(dir, { recursive: true, force: true });
+      // Only when empty: `rmdir` takes out nothing a person or another run put there.
+      if (restored.made !== undefined) await rmdir(restored.made).catch(() => {});
+    }
+  }
+}
+
+/** What reading the keep branch wrote to disk. */
+interface Restored {
+  /** The version folders written for kept bundles. */
+  folders: string[];
+  /** The bundle folder, when it was not there before. */
+  made?: string;
+}
+
+async function compose(options: RoundupOptions, restored: Restored): Promise<RoundupResult> {
   const { cwd } = options;
   const loaded = await loadConfig({
     cwd,
@@ -126,6 +152,19 @@ export async function roundup(options: RoundupOptions): Promise<RoundupResult> {
 
   const bundleDir = resolve(cwd, config.outputs.bundle_dir);
   const dir = join(bundleDir, ROUNDUPS_DIR, period.name);
+  // Bundles kept on the keep branch count as much as the ones already in the folder.
+  const hadBundleDir = await lstat(bundleDir).then(
+    () => true,
+    () => false,
+  );
+  const fromBranch = await restoreKeptBundles({
+    git: createGitRunner(cwd),
+    cwd,
+    config,
+    warn: options.warn,
+  });
+  restored.folders.push(...fromBranch.restored.map((folder) => join(bundleDir, folder)));
+  if (!hadBundleDir && fromBranch.restored.length > 0) restored.made = bundleDir;
   const releases = await readRoundupSources({
     bundleDir,
     app,

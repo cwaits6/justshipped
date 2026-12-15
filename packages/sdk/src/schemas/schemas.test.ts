@@ -20,6 +20,14 @@ describe("Config", () => {
     expect(config.outputs.site.support).toBe(false);
   });
 
+  it("keeps an edited file as it is by default, and takes append as the other choice", () => {
+    expect(Config.parse({}).review.edited_files).toBe("keep");
+    expect(Config.parse({ review: { edited_files: "keep" } }).review.edited_files).toBe("keep");
+    expect(Config.parse({ review: { edited_files: "append" } }).review.edited_files).toBe("append");
+    const result = Config.safeParse({ review: { edited_files: "merge" } });
+    expect(result.error?.issues[0]?.path).toEqual(["review", "edited_files"]);
+  });
+
   it("rejects a secret value where an env var name belongs", () => {
     const result = Config.safeParse({ model: { api_key_env: "sk-ant-abc123-not-a-name" } });
     expect(result.success).toBe(false);
@@ -58,6 +66,22 @@ describe("ReleaseBundle", () => {
 
   it("rejects an unknown schema version", () => {
     expect(ReleaseBundle.safeParse({ ...minimal, schemaVersion: 2 }).success).toBe(false);
+  });
+
+  it("keeps the items an edited file covers on its text override", () => {
+    const covers = [
+      { id: "item:commit:1", title: "Add dark mode", changeIds: ["commit:1", "ticket:PEB-1"] },
+      // A title is dropped once the item's change may no longer be shown.
+      { id: "item:commit:2", changeIds: ["commit:2"] },
+    ];
+    const overrides = [
+      { kind: "text", target: "changelog.md", value: "- Dark mode is here\n", covers },
+      // An edit kept before coverage was recorded has none.
+      { kind: "text", target: "post.md", value: "Hello.\n" },
+    ];
+    const parsed = ReleaseBundle.parse({ ...minimal, overrides });
+    expect(parsed.overrides).toEqual(overrides);
+    expect(ReleaseBundle.parse(JSON.parse(JSON.stringify(parsed)))).toEqual(parsed);
   });
 });
 

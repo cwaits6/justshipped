@@ -20,6 +20,7 @@ import { advanceMarker, markerRef } from "../range";
 import { restoreBundleBranch } from "./branch-read";
 import { TargetError } from "./errors";
 import { repoOf } from "./event";
+import { checkKeepConfig, type KeptBundle, keepBundle, restoreKeptPublished } from "./keep";
 import { generate } from "./pipeline";
 import { botIdentity, DEFAULT_BOT, type FlowOptions } from "./preview";
 import { PUBLISHED_JSON, publishTargets, type TargetOutcome } from "./publish";
@@ -59,13 +60,15 @@ export type ShipResult =
       branch: string;
       branchDeleted: boolean;
       markerAdvanced: boolean;
+      /** Where the bundle was kept (`outputs.keep.mode`); unset when the ship is not finished. */
+      kept?: KeptBundle;
     };
 
 /**
  * The ship step: for a published release (or a single-shot event), take the bundle from the
  * bundle branch exactly as it is there, or generate it when there is no branch, write the
  * Release body and attach the zip through the GitHub Release target, run every other
- * configured target, then delete the branch.
+ * configured target, keep the bundle where `outputs.keep.mode` says, then delete the branch.
  */
 export async function ship(options: ShipOptions): Promise<ShipResult> {
   const { cwd } = options;
@@ -98,6 +101,10 @@ export async function ship(options: ShipOptions): Promise<ShipResult> {
 
   const branch = bundleBranch(version);
   assertNoBranchClash(config, loaded.file ?? "config", { repo, version, branch });
+  // Before any target runs: a config that cannot keep would else fail after the drafts exist.
+  if (config.outputs.keep.mode !== "none") {
+    await checkKeepConfig({ git, cwd, config, configFile: loaded.file ?? "config" });
+  }
   let dir = resolve(cwd, config.outputs.bundle_dir, bundleFolderName(version));
   const restored = await restoreBundleBranch({ git, dir, branch, warn: options.warn });
   if (
@@ -135,6 +142,10 @@ export async function ship(options: ShipOptions): Promise<ShipResult> {
     }
   }
 
+  // A CI checkout starts without the bundle: what an earlier ship of this version recorded
+  // comes back from the keep branch, so its drafts are updated and not made again.
+  await restoreKeptPublished({ git, cwd, config, dir, version, warn: options.warn });
+
   const signal = options.signal ?? new AbortController().signal;
   const ctx: Ctx = {
     cwd,
@@ -164,6 +175,7 @@ export async function ship(options: ShipOptions): Promise<ShipResult> {
   const apiUrl = options.env("GITHUB_API_URL");
   const releaseId = releaseTargetId(config);
   let outcomes: TargetOutcome[];
+  let kept: KeptBundle | undefined;
   try {
     outcomes = await publishTargets({
       dir,
@@ -184,6 +196,37 @@ export async function ship(options: ShipOptions): Promise<ShipResult> {
       overrides: { [releaseId]: tag === undefined ? {} : { tag } },
       now: options.now,
     });
+    // Kept before the bundle branch goes, and only when the ship is whole. A keep that fails
+    // fails the ship here, so the bundle branch stays and the next run keeps again.
+    if (!outcomes.some((outcome) => outcome.skipped !== undefined)) {
+      const releaseEntry = config.targets.find(
+        (target) => (target.id ?? target.plugin) === releaseId,
+      );
+      kept = await keepBundle({
+        dir,
+        cwd,
+        config,
+        configFile: loaded.file ?? "config",
+        git,
+        ctx,
+        targets: options.targets,
+        loadPlugin: options.loadPlugin,
+        forge: {
+          kind: "github",
+          repo,
+          apiUrl:
+            (typeof releaseEntry?.api_url === "string" ? releaseEntry.api_url : undefined) ||
+            apiUrl ||
+            "https://api.github.com",
+          tokenEnv:
+            typeof releaseEntry?.token_env === "string" ? releaseEntry.token_env : "GITHUB_TOKEN",
+        },
+        author: botIdentity(DEFAULT_BOT),
+        plan: false,
+        now: options.now,
+        warn: options.warn,
+      });
+    }
   } catch (error) {
     // A CI checkout is thrown away. What the targets before the failed one made is kept on
     // the bundle branch, created here when there was none, so the next run finds the ids in
@@ -270,6 +313,7 @@ export async function ship(options: ShipOptions): Promise<ShipResult> {
     branch,
     branchDeleted,
     markerAdvanced,
+    ...(kept === undefined ? {} : { kept }),
   };
 }
 
@@ -303,13 +347,28 @@ const PULL_REQUEST_TARGET = "pull-request";
 /**
  * Refuses a pull request target that commits to this repository's bundle branch, which is
  * that target's default branch name: ship deletes the bundle branch when it is done, and the
- * pull request opened from it would be closed with it.
+ * pull request opened from it would be closed with it. The same goes for where bundles are
+ * kept (`outputs.keep`).
  */
 function assertNoBranchClash(
   config: Config,
   configFile: string,
   release: { repo: string; version: string; branch: string },
 ): void {
+  const { keep } = config.outputs;
+  if (keep.mode === "branch" && keep.branch === release.branch) {
+    throw new ConfigError(configFile, [
+      `outputs.keep.branch: ${JSON.stringify(release.branch)} is the bundle branch of this release, which ship deletes. Keep bundles on a branch of their own, such as justshipped/kept`,
+    ]);
+  }
+  if (
+    keep.mode === "pr" &&
+    keep.pr.branch.replaceAll("{version}", bundleFolderName(release.version)) === release.branch
+  ) {
+    throw new ConfigError(configFile, [
+      `outputs.keep.pr.branch: ${JSON.stringify(release.branch)} is the bundle branch, which ship deletes. Give the pull request its own branch, such as justshipped-bundles/{version}`,
+    ]);
+  }
   for (const [index, target] of config.targets.entries()) {
     if (target.plugin !== PULL_REQUEST_TARGET || target.host !== "github") continue;
     if (String(target.repo).toLowerCase() !== release.repo.toLowerCase()) continue;

@@ -77,6 +77,8 @@ justshipped generate           # keeps edited files and overrides
 justshipped generate --fresh   # discards them and starts over
 ```
 
+A kept file does not follow the release. When a change is merged after your edit, the run names the items the file does not mention, and `--edited-files append` (or `review.edited_files: append`) adds them to an edited changelog: see [When an edited file falls behind](release-flow.md#when-an-edited-file-falls-behind).
+
 A file an earlier run generated and the new run no longer produces (say you removed a channel) is deleted, unless you edited it.
 
 ## Images

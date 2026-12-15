@@ -14,6 +14,10 @@
       "source": "./src/testing/index.ts",
       "default": "./src/testing/index.ts"
     },
+    "./testing/bundle": {
+      "source": "./src/testing/bundle.ts",
+      "default": "./src/testing/bundle.ts"
+    },
     "./testing/launch": {
       "source": "./src/testing/launch.ts",
       "default": "./src/testing/launch.ts"

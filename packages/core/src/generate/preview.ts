@@ -35,6 +35,7 @@ export interface FlowOptions
     | "models"
     | "noAi"
     | "allowRulesFallback"
+    | "editedFiles"
     | "now"
     | "generatorVersion"
     | "fetch"
@@ -154,6 +155,7 @@ export async function preview(options: PreviewOptions): Promise<PreviewResult> {
   });
   const body = renderPreviewComment(generated.bundle, {
     kept: generated.kept,
+    behind: generated.editedFiles,
     cost:
       generated.estimatedCost === null
         ? null

@@ -84,6 +84,16 @@ import { applyAreas } from "./areas";
 import { paintPlanned, selectImagePlugin } from "./backdrops";
 import { renderChangelog } from "./changelog";
 import { assignDemos, recordDemos } from "./demos";
+import {
+  appendToKept,
+  type EditedFileGap,
+  type EditedFilesMode,
+  editedFileGaps,
+  type GapItem,
+  gapSentence,
+  recordCoverage,
+  scrubCoverage,
+} from "./edited";
 import { engagementLessons } from "./engagement";
 import { SourceError } from "./errors";
 import { feedEntries } from "./feed";
@@ -156,6 +166,12 @@ export interface GenerateOptions {
   toolNotes?: string | undefined;
   /** Bundle files to write again even though a person edited them: their text override is dropped. */
   regenerate?: readonly string[] | undefined;
+  /**
+   * What to do with a file a person edited when the release has items that are new since the
+   * edit: `keep` it as it is, or `append` them to a kept changelog. Either way the run says
+   * what the file does not mention. Defaults to `review.edited_files`.
+   */
+  editedFiles?: EditedFilesMode | undefined;
   /** Runs git in `cwd`. Defaults to a runner on the process environment. */
   git?: GitRunner | undefined;
   /** Loads a source the config names that is neither first-party nor `exec`. */
@@ -181,6 +197,12 @@ export interface GenerateResult {
   files: string[];
   /** Files whose text is a person's edit, kept from the existing bundle. */
   kept: string[];
+  /**
+   * Each kept file whose items differ from the release's now, relative to `dir`: the items it
+   * does not mention, the ones it still mentions that the release no longer lists on their
+   * own, and the items this run added to it (`append`). Titles are collected text: untrusted.
+   */
+  editedFiles: EditedFileReport[];
   /**
    * Files the existing bundle generated that this run does not, relative to `dir`: deleted,
    * or with `dryRun`, the files a real run would delete. A person's edit is kept unless `fresh`.
@@ -208,6 +230,11 @@ export interface GenerateResult {
   keptExisting: string[];
   /** Why the model failed, redacted, when a call in a stage that writes public text did. */
   modelFailure?: string;
+}
+
+/** One kept file's gap, and what this run added to the file. */
+export interface EditedFileReport extends EditedFileGap {
+  appended: GapItem[];
 }
 
 /** The stages whose failure puts rules text where the model's would be. */
@@ -342,6 +369,8 @@ export async function generate(input: GenerateOptions): Promise<GenerateResult> 
 
   // Classify: rules first, then the model for what they leave open.
   let overrides = withoutRegenerated(previous?.overrides ?? [], options.regenerate ?? []);
+  // Each newly kept text piece records the items it was written from: the last run's.
+  if (previous !== undefined) overrides = recordCoverage(overrides, previous);
   const byRules = classifyByRules(collected, {
     rules: config.rules,
     audiences: config.app.audiences,
@@ -639,7 +668,28 @@ export async function generate(input: GenerateOptions): Promise<GenerateResult> 
   Object.assign(generated, visuals.sidecars);
   // An image's words come from the items, so its sidecar follows them.
   if (allByRules) await settle(generated, Object.keys(visuals.sidecars));
+  overrides = scrubCoverage(overrides, changes);
   const { files: texts, kept } = applyTextOverrides(dir, generated, overrides);
+  // `append`: the items that are new since a person edited the changelog are added to their
+  // text, before anything is made from it (translations, claim checks). Only the changelog
+  // has a place per item; every other kept piece stays as it is and is reported.
+  const appended: GapItem[] = [];
+  const editedMode = options.editedFiles ?? config.review.edited_files;
+  if (editedMode === "append" && kept.includes(CHANGELOG)) {
+    const grown = appendToKept({
+      overrides,
+      file: CHANGELOG,
+      items: items.filter((item) => shownIds.has(item.id)),
+      changes,
+      genericLine,
+      securityLine,
+    });
+    if (grown !== undefined) {
+      overrides = grown.overrides;
+      texts[CHANGELOG] = grown.text;
+      appended.push(...grown.appended);
+    }
+  }
   const files: Record<string, string | Uint8Array<ArrayBuffer>> = {
     ...texts,
     ...backdrops.files,
@@ -1116,6 +1166,24 @@ export async function generate(input: GenerateOptions): Promise<GenerateResult> 
   });
 
   const names = [...Object.keys(files), RELEASE_JSON];
+  // What each kept file does not mention, or still mentions: never silent.
+  const editedFiles: EditedFileReport[] = editedFileGaps(bundle).map((gap) => ({
+    ...gap,
+    appended: gap.file === CHANGELOG ? appended : [],
+  }));
+  if (appended.length > 0 && !editedFiles.some((entry) => entry.file === CHANGELOG)) {
+    editedFiles.unshift({ file: CHANGELOG, missing: [], gone: [], withheld: 0, appended });
+  }
+  for (const entry of editedFiles) {
+    if (entry.missing.length + entry.gone.length + entry.withheld === 0) continue;
+    const advice =
+      entry.missing.length === 0
+        ? ""
+        : entry.file === CHANGELOG && editedMode === "keep"
+          ? " Add what is missing by hand, or run with --edited-files append."
+          : " Add what is missing by hand, or write the file again.";
+    options.warn(`${gapSentence(entry)}${advice}`);
+  }
   const failure = textFailure();
   const usage = {
     tokens: model === undefined ? null : { byStage: budget.byStage(), total: budget.totals() },
@@ -1132,6 +1200,7 @@ export async function generate(input: GenerateOptions): Promise<GenerateResult> 
       dir,
       files: names,
       kept,
+      editedFiles,
       removed,
       written: false,
       ...requesterCounts,
@@ -1150,6 +1219,7 @@ export async function generate(input: GenerateOptions): Promise<GenerateResult> 
     dir,
     files: names,
     kept,
+    editedFiles,
     removed,
     written: true,
     ...requesterCounts,

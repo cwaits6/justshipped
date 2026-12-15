@@ -23,6 +23,7 @@ export {
   parseReleasePleaseTitle,
   type ReleaseEvent,
 } from "./detect";
+export { type Forge, type ForgeKind, resolveForge } from "./forge";
 export { createGitRunner, GitError, type GitRunner, type GitRunOptions, showFile } from "./git";
 export {
   type FindReleasePullRequestOptions,
@@ -31,6 +32,18 @@ export {
   type UpsertCommentResult,
   upsertComment,
 } from "./github";
+export {
+  isKeepBranch,
+  KEEP_MARKER,
+  type KeepOnBranchOptions,
+  type KeepOnBranchResult,
+  type KeptBundles,
+  keepOnBranch,
+  keptBundlesPath,
+  type RestoreKeptOptions,
+  readKeptFile,
+  restoreKeptBundles,
+} from "./keep";
 export {
   changelogSection,
   type ReadToolNotesOptions,

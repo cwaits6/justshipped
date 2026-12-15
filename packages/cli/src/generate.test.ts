@@ -23,6 +23,7 @@ import {
   fixtureNames,
   isolatedGitEnv,
 } from "@justshipped/core/testing";
+import { agentCliModel } from "@justshipped/plugin-model-agent-cli";
 import { DEFAULT_API_KEY_ENV } from "@justshipped/plugin-model-ai-sdk";
 import {
   defineImagePlugin,
@@ -749,8 +750,19 @@ describe("generate", () => {
     expect(await bundleFile(squash, "1.1.0", "changelog.md")).toBe(edited);
     const kept = JSON.parse(await bundleFile(squash, "1.1.0", "release.json"));
     // The text the edit replaced is kept beside it, for learning the owner's voice.
+    // So are the items the file was written from, for saying what it misses later.
     expect(kept.overrides).toEqual([
-      { kind: "text", target: "changelog.md", value: edited, generated: original },
+      {
+        kind: "text",
+        target: "changelog.md",
+        value: edited,
+        generated: original,
+        covers: ["Add streak reminders", "Stop duplicate reminder notifications"].map((title) => ({
+          id: expect.any(String),
+          title,
+          changeIds: [expect.any(String)],
+        })),
+      },
     ]);
 
     // A second regeneration still finds the edit, now recorded as the file's own text.
@@ -775,7 +787,9 @@ describe("generate", () => {
     // On the edited date the generated text equals the edit; the edit must stay recorded.
     expect((await generate(squash, ["--no-ai"], on("2026-05-10"))).code).toBe(0);
     const manifest = JSON.parse(await bundleFile(squash, "1.1.0", "release.json"));
-    expect(manifest.overrides).toEqual([{ kind: "text", target: "changelog.md", value: edited }]);
+    expect(manifest.overrides).toEqual([
+      { kind: "text", target: "changelog.md", value: edited, covers: expect.any(Array) },
+    ]);
 
     const later = await generate(squash, ["--no-ai"], on("2026-05-11"));
     expect(later.stdout).toContain("Kept a person's edits");
@@ -1379,6 +1393,29 @@ describe("generate when the model fails", () => {
     expect(result.stderr).toContain("--allow-rules-fallback");
     expect(result.stderr).not.toContain(KEY);
     expect(result.stderr).not.toContain("(ModelError)");
+    expect(existsSync(join(cwd, "releases"))).toBe(false);
+  });
+
+  it("exits 5 and writes nothing when the configured agent CLI is not installed", async () => {
+    const cwd = await repo(AI_CONFIG.replace("provider: anthropic", "provider: claude-code"));
+    // The real plugin, started as a run starts it, with a program no PATH holds.
+    const absent = "justshipped-test-cli-that-is-not-installed";
+    const result = await generate(cwd, [], {
+      renderer: fakeRenderer,
+      models: [
+        {
+          ...agentCliModel,
+          complete: (ctx, req, settings) =>
+            agentCliModel.complete(ctx, req, {
+              ...agentCliModel.settings.parse(settings),
+              command: absent,
+            }),
+        },
+      ],
+    });
+    expect(result).toMatchObject({ code: 5, stdout: "" });
+    expect(result.stderr).toContain(`Could not start "${absent}": ENOENT`);
+    expect(result.stderr).toContain("nothing was written");
     expect(existsSync(join(cwd, "releases"))).toBe(false);
   });
 

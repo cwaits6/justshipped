@@ -11,7 +11,13 @@ const here = dirname(fileURLToPath(import.meta.url));
 const repo = join(here, "..", "..", "..");
 export const generatedPath = join(here, "..", "src", "init-assets.generated.ts");
 
-const WORKFLOWS = ["release-please", "changesets", "semantic-release", "tag-push"];
+const WORKFLOWS = [
+  "release-please",
+  "changesets",
+  "semantic-release",
+  "tag-push",
+  "changelog-site",
+];
 
 const text = (path: string) => JSON.stringify(readFileSync(path, "utf8"));
 

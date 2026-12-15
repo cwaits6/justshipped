@@ -1596,6 +1596,30 @@
                       "person",
                       "model"
                     ]
+                  },
+                  "covers": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string"
+                        },
+                        "title": {
+                          "type": "string"
+                        },
+                        "changeIds": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "changeIds"
+                      ]
+                    }
                   }
                 },
                 "required": [

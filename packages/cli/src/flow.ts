@@ -26,9 +26,12 @@ import { DEFAULT_MODELS } from "@justshipped/plugin-model-ai-sdk";
 import pkg from "../package.json" with { type: "json" };
 import {
   type CommandResult,
+  editedFilesJson,
+  editedFilesMode,
   exitCodeOf,
   fallbackLines,
   type GenerateEnv,
+  keptLines,
   messageOf,
   printable,
   rendererOf,
@@ -61,6 +64,7 @@ const OPTIONS = {
   config: { type: "string" },
   "no-ai": { type: "boolean" },
   "allow-rules-fallback": { type: "boolean" },
+  "edited-files": { type: "string" },
   bot: { type: "string" },
   strict: { type: "boolean" },
   json: { type: "boolean" },
@@ -74,7 +78,11 @@ const SHARED_HELP = `  --event <path>       The event payload file (default: GIT
   --no-ai              Use rules only: no AI model is called
   --allow-rules-fallback
                        When a model call fails, write by rules what the model
-                       could not, instead of failing. Existing AI text is kept`;
+                       could not, instead of failing. Existing AI text is kept
+  --edited-files <keep|append>
+                       A file a person edited is kept as it is (keep), or an
+                       edited changelog also gets the items that are new since
+                       the edit added to it (append). Default: review.edited_files`;
 
 const PREVIEW_HELP = `Usage: justshipped preview [options]
 
@@ -95,9 +103,10 @@ const SHIP_HELP = `Usage: justshipped ship [options]
 
 For a published release, a release tag push, or a manual run: take the bundle
 from the justshipped/<version> branch (or generate it), write the Release body,
-attach the bundle zip, run every other target in the config, and delete the
-branch. Scheduler targets only ever create drafts: nothing is posted, scheduled
-or queued. Any other event does nothing and exits 0. The release must already
+attach the bundle zip, run every other target in the config, keep the bundle
+where outputs.keep.mode says (nowhere by default), and delete the branch.
+Scheduler targets only ever create drafts: nothing is posted, scheduled or
+queued. Any other event does nothing and exits 0. The release must already
 exist, unless the Release target sets create_draft_release: true, which makes a
 draft release and nothing more. No tag is ever created.
 
@@ -155,6 +164,12 @@ async function prepare(
     return fail(ExitCode.Unexpected, `${messageOf(error)}\nRun "justshipped ${name} --help".`);
   }
   if (values.help) return { code: ExitCode.Ok, stdout: help, stderr: "" };
+  let editedFiles: ReturnType<typeof editedFilesMode>;
+  try {
+    editedFiles = editedFilesMode(values["edited-files"]);
+  } catch (error) {
+    return fail(ExitCode.Unexpected, `${messageOf(error)}\nRun "justshipped ${name} --help".`);
+  }
 
   const path = values.event ?? env.getEnv("GITHUB_EVENT_PATH");
   const eventName = values["event-name"] ?? env.getEnv("GITHUB_EVENT_NAME");
@@ -190,6 +205,7 @@ async function prepare(
       models: { plugins: env.models ?? MODELS, defaults: DEFAULT_MODELS },
       noAi: values["no-ai"] === true,
       allowRulesFallback: values["allow-rules-fallback"] === true,
+      editedFiles,
       now: env.now,
       generatorVersion: pkg.version,
       fetch: env.fetch,
@@ -253,6 +269,7 @@ export async function previewCommand(
       commentCreated: comment.created,
       commentUrl: comment.url ?? null,
       kept: generated.kept,
+      editedFiles: editedFilesJson(generated.editedFiles, (file) => file),
       regenerated: result.regenerated,
       warnings: warningList(),
       rulesWritten: generated.rulesWritten,
@@ -268,7 +285,7 @@ export async function previewCommand(
       ? `${check} ${push.created ? "Created" : "Updated"} ${branch} from ${folder}`
       : `${check} ${branch} already matches ${folder}`,
     `${check} ${comment.created ? "Created" : "Updated"} the preview comment${comment.url ? `: ${comment.url}` : ""}`,
-    ...generated.kept.map((file) => `Kept a person's edits in ${file}`),
+    ...keptLines(generated, (file) => file, check),
     ...fallbackLines(generated, (file) => file),
     ...result.regenerated.map((file) => `Wrote ${file} again: its box was ticked`),
   ];
@@ -334,6 +351,15 @@ export async function shipCommand(
           await releasedCommit(flow.event.name, result.detection.tag, env),
         );
   const code = reportExitCode(report, values.strict === true || config?.publish.strict === true);
+  // No link: the target left an existing branch alone, or the base already has these files.
+  const NO_KEEP_PULL_REQUEST =
+    "No pull request was opened or updated to keep the bundle: this run's copy is on the Release only";
+  const kept =
+    result.kept === undefined || result.kept.mode === "none"
+      ? undefined
+      : result.kept.mode === "branch"
+        ? { mode: "branch", branch: result.kept.branch, path: result.kept.path }
+        : { mode: "pr", url: result.kept.url ?? null };
   if (values.json) {
     // Every key up to `warnings` is as it always was; the rest is added.
     const json = {
@@ -346,6 +372,7 @@ export async function shipCommand(
       branch: result.branch,
       branchDeleted: result.branchDeleted,
       markerAdvanced: result.markerAdvanced,
+      ...(kept === undefined ? {} : { kept }),
       warnings: warningList(),
       targets: report.outcomes,
       ...reportJson(report),
@@ -363,6 +390,13 @@ export async function shipCommand(
     reportHeading(`${printable(result.bundle.app)} ${printable(result.version)}`, report),
     ...targetLines(report.outcomes, marks),
     ...summaryLines(report),
+    kept === undefined
+      ? undefined
+      : kept.mode === "branch"
+        ? `${check} Kept the bundle on ${kept.branch}: ${kept.path}/`
+        : kept.url
+          ? `${check} Kept the bundle in a draft pull request: ${printable(kept.url)}`
+          : NO_KEEP_PULL_REQUEST,
     result.branchDeleted ? `${check} Deleted ${result.branch}` : undefined,
     result.markerAdvanced ? `${check} Moved the "since last run" marker` : undefined,
     ...(report.checklist === undefined

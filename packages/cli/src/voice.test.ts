@@ -72,7 +72,13 @@ describe("justshipped voice learn", () => {
   it("keeps the text an edit replaced in release.json", async () => {
     const bundle = await readBundle(join(changelog, ".."));
     expect(bundle.overrides).toEqual([
-      { kind: "text", target: "changelog.md", value: edited, generated: before },
+      {
+        kind: "text",
+        target: "changelog.md",
+        value: edited,
+        generated: before,
+        covers: expect.any(Array),
+      },
     ]);
   });
 

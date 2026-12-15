@@ -55,6 +55,16 @@ export {
   resolveSteps,
 } from "./demos";
 export {
+  appendMissing,
+  type CoveredItem,
+  EDITED_FILES_MODES,
+  type EditedFileGap,
+  type EditedFilesMode,
+  editedFileGaps,
+  type GapItem,
+  gapSentence,
+} from "./edited";
+export {
   cleanPost,
   ENGAGEMENT_JSON,
   type EngagementEntry,
@@ -78,14 +88,24 @@ export { MissingCredentialsError, SourceError, TargetError } from "./errors";
 export { readEvent, repoOf } from "./event";
 export { FEED_LENGTH, type FeedOptions, feedEntries } from "./feed";
 export { type Grouped, groupWithoutAi, isListed, itemTitle } from "./group";
+export {
+  KEEP_TARGET_ID,
+  type KeepBundleOptions,
+  type KeepMode,
+  type KeptBundle,
+  keepBundle,
+  restoreKeptPublished,
+} from "./keep";
 export { type Origin, originRemote, originRepo, repoFromEnv } from "./origin";
 export {
   collect,
+  type EditedFileReport,
   type GenerateOptions,
   type GenerateResult,
   generate,
 } from "./pipeline";
 export {
+  botIdentity,
   DEFAULT_BOT,
   type FlowOptions,
   type PreviewOptions,
