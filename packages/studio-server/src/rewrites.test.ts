@@ -212,4 +212,14 @@ describe("a rewrite held as a proposal", () => {
     expect(await response.text()).not.toContain(key);
     expect(await fileText("social/bluesky.md")).toBe(FILES["social/bluesky.md"]);
   });
+
+  it("refuses to propose over text shaped like a secret, so it is never sent back", async () => {
+    const key = `sk-ant-api03-${"b".repeat(90)}`;
+    studio = await withModel(replying(SHORTER));
+    await writeFile(join(studio.dir, "social/bluesky.md"), `Pebble 1.1.0 ${key}`);
+    const response = await regenerate({ target: "social:bluesky", instruction: "shorter" });
+    expect(response.status).toBe(409);
+    expect(await response.text()).not.toContain(key);
+    expect(await fileText("social/bluesky.md")).toBe(`Pebble 1.1.0 ${key}`);
+  });
 });

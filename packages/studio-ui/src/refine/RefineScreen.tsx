@@ -281,6 +281,8 @@ function TextRefine({
   /** Holds a proposal, or says what a rewrite written at once cost. */
   const settle = (result: RewriteResult | undefined, done: string): string => {
     if (result?.proposal !== undefined) {
+      // Nothing was written, so the draft is not replaced; Keep turns this on again if kept.
+      adopt.current = false;
       setProposal(result.proposal);
       return "The rewrite is ready to compare. Keep it or discard it.";
     }
@@ -495,6 +497,7 @@ function TextRefine({
                     <RewriteProposal
                       version={version}
                       proposal={proposal}
+                      keepHeld={stale || reviewing}
                       onDone={async (reload) => {
                         setProposal(undefined);
                         if (reload) {

@@ -154,7 +154,8 @@ export function ChangelogEditor({
                     <button
                       type="button"
                       className="primary"
-                      disabled={busy || stale || held}
+                      // Saving writes the whole file, so it waits until a pending rewrite is settled.
+                      disabled={busy || stale || held || proposal !== undefined}
                       onClick={() => void save(index)}
                     >
                       Save
@@ -199,19 +200,6 @@ export function ChangelogEditor({
                   {unsaved && (
                     <p className="hint">Save or cancel your edit to rewrite this paragraph.</p>
                   )}
-                  {proposal?.index === index && (
-                    <RewriteProposal
-                      version={version}
-                      proposal={proposal.proposal}
-                      onDone={async (reload) => {
-                        setProposal(undefined);
-                        if (!reload) return;
-                        setEditing((current) => (current === index ? undefined : current));
-                        await onChanged();
-                      }}
-                      announce={announce}
-                    />
-                  )}
                 </div>
               ) : (
                 // biome-ignore lint/a11y/useSemanticElements: the preview holds headings and lists, which a button element cannot contain
@@ -234,6 +222,21 @@ export function ChangelogEditor({
                 >
                   {renderBlock(block, definitions)}
                 </div>
+              )}
+              {/* Outside the edit form, so a rewrite that lands after the paragraph closed can still be settled. */}
+              {proposal?.index === index && (
+                <RewriteProposal
+                  version={version}
+                  proposal={proposal.proposal}
+                  keepHeld={stale || held}
+                  onDone={async (reload) => {
+                    setProposal(undefined);
+                    if (!reload) return;
+                    setEditing((current) => (current === index ? undefined : current));
+                    await onChanged();
+                  }}
+                  announce={announce}
+                />
               )}
             </li>
           );

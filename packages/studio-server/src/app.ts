@@ -346,15 +346,16 @@ export function createStudioApp(options: StudioOptions): Hono {
   );
 
   app.delete("/api/bundles/:version/rewrites/:id", async (c) => {
-    discardProposal(studio, (await bundleOf(c)).bundle, c.req.param("id"));
+    discardProposal(studio, await bundleOf(c), c.req.param("id"));
     return c.body(null, 204);
   });
 
   // Whether the last kept rewrite of a file can be undone, and the undo itself.
   app.get("/api/bundles/:version/rewrites/last", async (c) => {
     const { path } = UndoRequest.parse({ path: c.req.query("path") });
-    const { bundle } = await bundleOf(c);
-    return c.json({ undo: canUndo(studio, bundle, path) }, 200, { "cache-control": "no-store" });
+    return c.json({ undo: canUndo(studio, await bundleOf(c), path) }, 200, {
+      "cache-control": "no-store",
+    });
   });
 
   app.post("/api/bundles/:version/rewrites/undo", async (c) => {

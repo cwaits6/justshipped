@@ -17,9 +17,11 @@ interface Props {
   /** Told once the proposal is settled; `reload` when the file may have changed. */
   onDone: (reload: boolean) => Promise<void> | void;
   announce: Announce;
+  /** True when the text may not be written now (out of date, or under review): Keep waits. */
+  keepHeld?: boolean;
 }
 
-export function RewriteProposal({ version, proposal, onDone, announce }: Props) {
+export function RewriteProposal({ version, proposal, onDone, announce, keepHeld = false }: Props) {
   const [busy, setBusy] = useState(false);
   const tokens = tokensLine(proposal.tokens);
 
@@ -56,7 +58,7 @@ export function RewriteProposal({ version, proposal, onDone, announce }: Props) 
         <button
           type="button"
           className="primary sm"
-          disabled={busy}
+          disabled={busy || keepHeld}
           onClick={() => void settle(true)}
         >
           Keep

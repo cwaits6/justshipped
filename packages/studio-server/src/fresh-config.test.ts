@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-import { readdir, rm, writeFile } from "node:fs/promises";
+import { mkdir, readdir, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { defineTargetPlugin } from "@justshipped/sdk";
 import { afterEach, describe, expect, it } from "vitest";
@@ -148,6 +148,21 @@ describe("the config a running studio acts on", () => {
   });
 });
 
+describe("the config file the studio reads", () => {
+  it("keeps to the file it read: another default name does not stand in once it is gone", async () => {
+    const { plugin } = copyTarget();
+    studio = await testStudio({ plugins: [plugin] });
+    await writeConfig(`${CONFIG}review:\n  require_approval: true\n`);
+    await writeFile(join(studio.cwd, "justshipped.config.yml"), CONFIG);
+    expect(((await (await plan()).json()) as { unavailable?: string }).unavailable).toMatch(
+      /^Not approved yet: /,
+    );
+    await rm(join(studio.cwd, "justshipped.config.yaml"));
+    expect((await plan()).status).toBe(409);
+    expect((await publish()).status).toBe(409);
+  });
+});
+
 describe("GET /api/config/stamp", () => {
   const stamp = async () =>
     (await (await studio.app.request("/api/config/stamp")).json()) as {
@@ -175,6 +190,19 @@ describe("GET /api/config/stamp", () => {
     // A file that is not valid still has a stamp, and the notice stays on.
     await writeConfig("studio: [unclosed\n");
     expect(await stamp()).toMatchObject({ notice: true });
+  });
+
+  it("still answers, with the notice on, when the file cannot be read", async () => {
+    studio = await testStudio();
+    // A folder by the config's name: it is there, but reading it fails.
+    await mkdir(join(studio.cwd, "justshipped.config.yaml"));
+    const response = await studio.app.request("/api/config/stamp");
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({
+      file: "justshipped.config.yaml",
+      notice: true,
+      byStudio: false,
+    });
   });
 
   it("marks the studio's own settings save, so it brings no notice", async () => {

@@ -35,10 +35,9 @@ async function readIfExists(file: string): Promise<string | undefined> {
 }
 
 export async function configFile(studio: Studio): Promise<{ file: string; text: string }> {
-  if (studio.configPath !== undefined) {
-    const file = resolve(studio.cwd, studio.configPath);
-    return { file, text: (await readIfExists(file)) ?? "" };
-  }
+  const named =
+    studio.configPath !== undefined ? resolve(studio.cwd, studio.configPath) : studio.configSeen;
+  if (named !== undefined) return { file: named, text: (await readIfExists(named)) ?? "" };
   for (const name of DEFAULT_NAMES) {
     const file = resolve(studio.cwd, name);
     const text = await readIfExists(file);
@@ -60,7 +59,7 @@ export async function freshConfig(studio: Studio, doing: string): Promise<Config
     const found = await findConfig(studio);
     file = found?.file;
     if (found === undefined) {
-      if (studio.configSeen) {
+      if (studio.configSeen !== undefined) {
         throw new HttpError(
           409,
           `The config file is gone, so ${doing}. Put it back, or restart the studio to use the defaults.`,
@@ -69,7 +68,7 @@ export async function freshConfig(studio: Studio, doing: string): Promise<Config
       return studio.config;
     }
     studio.config = (await loadConfig({ cwd: studio.cwd, path: found.file })).config;
-    studio.configSeen = true;
+    studio.configSeen = found.file;
     return studio.config;
   } catch (error) {
     if (error instanceof HttpError) throw error;
@@ -85,12 +84,16 @@ export async function freshConfig(studio: Studio, doing: string): Promise<Config
   }
 }
 
-/** The config file that exists, if any: the one `configPath` names, else the first default name found. */
+/**
+ * The config file that exists, if any: the one `configPath` names or the studio already read,
+ * else the first default name found.
+ */
 async function findConfig(studio: Studio): Promise<{ file: string; text: string } | undefined> {
-  if (studio.configPath !== undefined) {
-    const file = resolve(studio.cwd, studio.configPath);
-    const text = await readIfExists(file);
-    return text === undefined ? undefined : { file, text };
+  const named =
+    studio.configPath !== undefined ? resolve(studio.cwd, studio.configPath) : studio.configSeen;
+  if (named !== undefined) {
+    const text = await readIfExists(named);
+    return text === undefined ? undefined : { file: named, text };
   }
   for (const name of DEFAULT_NAMES) {
     const file = resolve(studio.cwd, name);
@@ -111,6 +114,12 @@ export interface ConfigStamp {
   byStudio: boolean;
 }
 
+/** The config file the studio reads or would write, found without reading any file. */
+function expectedFile(studio: Studio): string {
+  if (studio.configPath !== undefined) return resolve(studio.cwd, studio.configPath);
+  return studio.configSeen ?? resolve(studio.cwd, DEFAULT_NAMES[0]);
+}
+
 const stampOf = (text: string) => createHash("sha256").update(text).digest("hex");
 
 /**
@@ -118,11 +127,22 @@ const stampOf = (text: string) => createHash("sha256").update(text).digest("hex"
  * that is not valid still gets a stamp and the notice: reloading then shows why it cannot be used.
  */
 export async function configStamp(studio: Studio): Promise<ConfigStamp> {
-  const found = await findConfig(studio).catch(() => undefined);
+  let found: { file: string; text: string } | undefined;
+  try {
+    found = await findConfig(studio);
+  } catch {
+    // There but not readable: the notice is on, so the person learns of it before they act.
+    return {
+      stamp: "unreadable",
+      file: basename(expectedFile(studio)),
+      notice: true,
+      byStudio: false,
+    };
+  }
   if (found === undefined) {
     return {
       stamp: "none",
-      file: basename((await configFile(studio)).file),
+      file: basename(expectedFile(studio)),
       notice: studio.config.studio.config_notice,
       byStudio: false,
     };
@@ -237,6 +257,6 @@ export async function patchConfig(studio: Studio, patch: unknown): Promise<Confi
   studio.writtenStamp = stampOf(output);
   // Loaded again so inferred values are filled in exactly as they are for `generate`.
   studio.config = (await loadConfig({ cwd: studio.cwd, path: file })).config;
-  studio.configSeen = true;
+  studio.configSeen = file;
   return studio.config;
 }

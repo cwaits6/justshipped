@@ -91,8 +91,11 @@ export interface RewriteStatus {
 export interface Studio {
   readonly cwd: string;
   config: Config;
-  /** A config file was read since the studio started: one missing later is an error, not the defaults. */
-  configSeen: boolean;
+  /**
+   * The config file the studio started from or read since, absolute. Once set it is the only
+   * file read: one missing later is an error, not the defaults or another default name.
+   */
+  configSeen: string | undefined;
   /** The hash of the config text the studio's own settings save last wrote. */
   writtenStamp: string | undefined;
   readonly sources: readonly SourcePlugin[];
@@ -129,13 +132,13 @@ export interface Studio {
   exclusive<T>(work: () => Promise<T>): Promise<T>;
 }
 
-/** Whether a config file is there when the studio starts: it was what the studio started from. */
-function hasConfigFile(cwd: string, configPath: string | undefined): boolean {
+/** The config file there when the studio starts, if any: it was what the studio started from. */
+function startingConfigFile(cwd: string, configPath: string | undefined): string | undefined {
   const names =
     configPath === undefined
       ? ["justshipped.config.yaml", "justshipped.config.yml", "justshipped.config.json"]
       : [configPath];
-  return names.some((name) => existsSync(resolve(cwd, name)));
+  return names.map((name) => resolve(cwd, name)).find((file) => existsSync(file));
 }
 
 export function createStudio(options: StudioOptions): Studio {
@@ -147,7 +150,7 @@ export function createStudio(options: StudioOptions): Studio {
     cwd: resolve(options.cwd),
     config: options.config,
     writtenStamp: undefined,
-    configSeen: hasConfigFile(resolve(options.cwd), options.configPath),
+    configSeen: startingConfigFile(resolve(options.cwd), options.configPath),
     plugins,
     loadPlugin: options.loadPlugin,
     visuals: options.visuals,

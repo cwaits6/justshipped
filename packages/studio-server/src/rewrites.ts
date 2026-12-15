@@ -30,6 +30,8 @@ export interface Proposal {
 
 /** A proposal with the whole file's text before and after, kept on the server. */
 export interface HeldProposal extends Proposal {
+  /** The bundle folder it was made in: a proposal is never kept in another one. */
+  dir: string;
   version: string;
   file: { before: string; after: string };
 }
@@ -51,7 +53,9 @@ export type RewriteResult =
 
 export const UndoRequest = z.strictObject({ path: z.string().min(1).max(512) });
 
-const undoKey = (version: string, path: string) => `${version}\0${path.toLowerCase()}`;
+// The bundle folder is part of the key, so an undo never writes into another bundle root.
+const undoKey = (dir: string, version: string, path: string) =>
+  `${dir}\0${version}\0${path.toLowerCase()}`;
 
 /** The tokens a session used, or nothing when the model reported none. */
 export function tokensOf(session: ModelSession): { tokens?: number } {
@@ -95,8 +99,16 @@ export async function settleRewrite(
     );
   }
   if (change.propose) {
+    // A proposal shows the text it replaces too, so that text is checked before it is sent.
+    if (holdsSecret(change.shown.before)) {
+      throw new HttpError(
+        409,
+        "The text being rewritten holds text shaped like a secret, so the rewrite is not shown. Nothing was changed.",
+      );
+    }
     const proposal: HeldProposal = {
       id: crypto.randomUUID(),
+      dir,
       version: bundle.version,
       path: change.path,
       before: change.shown.before,
@@ -110,7 +122,7 @@ export async function settleRewrite(
       if (oldest === undefined) break;
       studio.proposals.delete(oldest);
     }
-    const { version: _version, file: _file, ...shown } = proposal;
+    const { dir: _dir, version: _version, file: _file, ...shown } = proposal;
     return { proposal: shown };
   }
   await keepText(studio, dir, bundle, change.path, change.file.before, change.file.after);
@@ -133,12 +145,12 @@ async function keepText(
     { [path]: after },
     { byModel: true, claims: await claimSettings(studio) },
   );
-  studio.lastRewrites.set(undoKey(bundle.version, path), { kept: after, before, override });
+  studio.lastRewrites.set(undoKey(dir, bundle.version, path), { kept: after, before, override });
 }
 
-function heldProposal(studio: Studio, bundle: ReleaseBundle, id: string): HeldProposal {
+function heldProposal(studio: Studio, { dir, bundle }: LocatedBundle, id: string): HeldProposal {
   const proposal = studio.proposals.get(id);
-  if (proposal === undefined || proposal.version !== bundle.version) {
+  if (proposal === undefined || proposal.dir !== dir || proposal.version !== bundle.version) {
     throw new HttpError(404, "That rewrite is no longer held. Rewrite the text again.");
   }
   return proposal;
@@ -147,10 +159,11 @@ function heldProposal(studio: Studio, bundle: ReleaseBundle, id: string): HeldPr
 /** Writes a proposed rewrite, only while the file still holds the text it was made from. */
 export async function keepProposal(
   studio: Studio,
-  { dir, bundle }: LocatedBundle,
+  located: LocatedBundle,
   id: string,
 ): Promise<{ path: string; undo: boolean }> {
-  const proposal = heldProposal(studio, bundle, id);
+  const { dir, bundle } = located;
+  const proposal = heldProposal(studio, located, id);
   studio.proposals.delete(id);
   if ((await currentText(dir, proposal.path)) !== proposal.file.before) {
     throw new HttpError(
@@ -163,14 +176,14 @@ export async function keepProposal(
 }
 
 /** Drops a proposal. No file is read or written. */
-export function discardProposal(studio: Studio, bundle: ReleaseBundle, id: string): void {
-  heldProposal(studio, bundle, id);
+export function discardProposal(studio: Studio, located: LocatedBundle, id: string): void {
+  heldProposal(studio, located, id);
   studio.proposals.delete(id);
 }
 
 /** Whether the last kept rewrite of a file can be undone. */
-export function canUndo(studio: Studio, bundle: ReleaseBundle, path: string): boolean {
-  return studio.lastRewrites.has(undoKey(bundle.version, path));
+export function canUndo(studio: Studio, { dir, bundle }: LocatedBundle, path: string): boolean {
+  return studio.lastRewrites.has(undoKey(dir, bundle.version, path));
 }
 
 /**
@@ -182,7 +195,7 @@ export async function undoRewrite(
   { dir, bundle }: LocatedBundle,
   path: string,
 ): Promise<void> {
-  const key = undoKey(bundle.version, path);
+  const key = undoKey(dir, bundle.version, path);
   const last = studio.lastRewrites.get(key);
   if (last === undefined) throw new HttpError(404, "There is no rewrite of this text to undo.");
   if ((await currentText(dir, path)) !== last.kept) {
