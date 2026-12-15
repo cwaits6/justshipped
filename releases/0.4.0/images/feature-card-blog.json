@@ -1,14 +1,11 @@
 {
-  "template": "release-summary",
+  "template": "feature-card",
   "fields": {
-    "title": "Edited files now warn you when they miss new changes",
-    "summary": "Later runs tell you which release items your hand-edited file leaves out. Keep the file as it is, or let the tool add what's missing.",
+    "title": "Know what's left after drafts are created",
+    "summary": "A launch checklist now lists review links, copy-only pieces, the store step and open warnings.",
     "version": "0.4.0",
     "app": "Just Shipped",
-    "item1": "Warning when an edited file misses new changes",
-    "item2": "Keep shipped bundles on a branch or build the site from releases",
-    "item3": "List scheduler channels with the configured key",
-    "variant": "spotlight",
+    "variant": "poster",
     "emphasis": "bold"
   },
   "width": 1200,
@@ -17,46 +14,43 @@
   "variation": 0,
   "variations": [
     {
-      "template": "release-summary",
-      "fields": {
-        "title": "Edited files now warn you when they miss new changes",
-        "summary": "Later runs tell you which release items your hand-edited file leaves out. Keep the file as it is, or let the tool add what's missing.",
-        "version": "0.4.0",
-        "app": "Just Shipped",
-        "item1": "Warning when an edited file misses new changes",
-        "item2": "Keep shipped bundles on a branch or build the site from releases",
-        "item3": "List scheduler channels with the configured key",
-        "variant": "spotlight",
-        "emphasis": "bold"
-      },
-      "itemId": "item:pr:github:232"
-    },
-    {
       "template": "feature-card",
       "fields": {
-        "title": "See your scheduler channels in one step",
-        "summary": "List the channels or accounts your key can see, then paste the result into your config. Works with Buffer, Mixpost, Postiz, Publer and Typefully.",
+        "title": "Know what's left after drafts are created",
+        "summary": "A launch checklist now lists review links, copy-only pieces, the store step and open warnings.",
         "version": "0.4.0",
         "app": "Just Shipped",
-        "variant": "panel",
+        "variant": "poster",
+        "emphasis": "bold"
+      },
+      "itemId": "item:pr:github:236"
+    },
+    {
+      "template": "release-summary",
+      "fields": {
+        "title": "Just Shipped 0.4.0",
+        "summary": "A launch checklist, kept bundles and a new channels command for scheduler set-up.",
+        "version": "0.4.0",
+        "app": "Just Shipped",
+        "item1": "New channels command for scheduler set-up",
+        "item2": "Launch checklist after drafts are created",
+        "item3": "Keep shipped bundles on a branch, or build the site from releases",
+        "variant": "cards",
         "emphasis": "quiet"
       },
       "itemId": "item:pr:github:229"
     },
     {
-      "template": "release-summary",
+      "template": "feature-card",
       "fields": {
-        "title": "Fewer false alarms from the claim check",
-        "summary": "Questions, greetings and calls to action are skipped, and you can remember accepted sentences for later releases.",
+        "title": "Set up your scheduler with one command",
+        "summary": "The channels command lists your channels or accounts and prints the YAML to paste.",
         "version": "0.4.0",
         "app": "Just Shipped",
-        "item1": "Fewer false alarms from the claim check",
-        "item2": "Warning when an edited file misses new changes",
-        "item3": "Keep shipped bundles on a branch or build the site from releases",
-        "variant": "cards",
+        "variant": "panel",
         "emphasis": "bold"
       },
-      "itemId": "item:pr:github:233"
+      "itemId": "item:pr:github:229"
     }
   ]
 }

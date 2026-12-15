@@ -1,59 +1,66 @@
 # Just Shipped 0.4.0
 
-This release makes hand edits safer, makes failures louder, and adds a few tools for set-up and publishing. Here is what changes when you run the tool.
+This release is about what happens after the drafts exist. You get a checklist of what still needs a person, a way to keep shipped bundles around, and a run that fails loudly when a model gives you nothing. The doctor command also catches more set-up problems before they bite in CI.
 
-## Edited files now tell you what they miss
+## A launch checklist after drafts are created
 
-Once you hand-edit a file, later runs tell you which release items it does not mention.
+The publish and ship commands now say "Shared as drafts" or "Drafts created" instead of "Published". You get one line per target, with a link.
 
-- The check command warns about the gap. In strict mode, it is an error.
-- The preview comment and the studio Refine screen list the missing items too.
-- A new review setting for edited files lets you pick what happens next. Set it to keep (the default) to leave your file as it is. Set it to append to have the tool add the missing items without rewording your text.
+They also write a launch checklist into the bundle, as a JSON file and a Markdown file. It lists what still needs a person:
+
+- review links
+- copy-only pieces
+- the store step
+- held-back pieces
+- open warnings
+
+Use --no-checklist to skip it for one run. With --strict, the run exits 7 when anything is left out. If a run partly fails, a re-run creates only what is missing.
 
 ## Keep shipped bundles, or build the site from releases
 
-- A new outputs.keep setting can save each shipped bundle to a branch or a pull request. It is off by default.
-- The site command can now build from bundle zips on Releases with --from-releases.
-- With no bundles, site now fails with a clear message unless you pass --allow-empty.
+A new outputs.keep setting takes none, branch or pr. It saves each shipped bundle to a separate branch or a pull request. The roundup, voice learn, engagement and site commands can read bundles from there.
 
-## List your scheduler channels
+site --from-releases downloads bundle zips from Releases.
 
-The new channels command takes a target. It lists the channels or accounts your scheduler key can see, then prints the YAML to paste. Add --write to put the ids into your YAML config. It only reads. It works with Buffer, Mixpost, Postiz, Publer and Typefully.
+**Heads up:** the site command now fails when it finds no bundles. Pass --allow-empty to let it run anyway.
 
-## Fewer false alarms from the claim check
+## New channels command for scheduler set-up
 
-- The claim check now skips questions, greetings and calls to action.
-- It gives the same count on repeat runs.
-- You can keep accepted sentences in an accepted-claims file. Use the studio's "remember this for later releases" option or the CLI commands.
-- The review approve command records an approval for a piece.
-- A new claim strictness setting lets you turn the check off, keep the standard level, or make it strict.
+Run justshipped channels with a target name. It uses the key named in that target's *_env setting to list the channels or accounts it can see, then prints the YAML to paste. Add --write to put the ids into your config.
+
+It works for Buffer, Mixpost, Postiz, Publer and Typefully. It only reads.
 
 ## A model that produces nothing now fails the run
 
-If a configured model gives no usable text, the run exits with code 5. It prints the cause and leaves your bundle untouched.
+Before, a configured model could return nothing usable and the run still exited 0, with commit subjects written as public text. Now the run exits 5 and prints the cause, with secrets removed.
 
-- To let rules write pieces that have no text yet, pass --allow-rules-fallback. You can also turn on the matching rules fallback setting under the model settings.
-- After a timeout, the run makes no more model calls.
-- The check command now reports pieces written without a model.
+To fall back to rules instead, pass --allow-rules-fallback or turn on the matching option in the model settings. After one timeout, the run makes no more model calls. The check command also reports a new finding, written-without-model.
+
+## Warnings when an edited file misses new changes
+
+After you edit a file by hand, later runs tell you which release items it does not mention. The check command reports a new finding, edited-file-missing-items, and the studio Refine screen lists the items.
+
+Set the review setting for edited files to append to add new items without rewording your text. The default, keep, leaves the file as it is.
+
+## Fewer false alarms from the claim check
+
+The check for claims with no backing change now skips questions, greetings and calls to action. It gives the same count on repeat runs.
+
+You can keep accepted sentences in an accepted-claims file. justshipped review approve followed by a piece name records an approval. A new claim strictness setting offers standard (the default), off and strict.
 
 ## Cleaner rules-only notes
 
-- Rules-only drafts no longer end items with pull request numbers.
-- Vague commits with no type and under three words, such as "wip", are folded away.
-- A commit and its revert cancel each other out.
-- The generate command prints a "Rules-only draft" note when no model was used.
+Rules-only drafts now drop the trailing pull request number from item text and fold away junk commit subjects such as "wip". A commit and its revert cancel each other out. The generate command prints a "Rules-only draft" note when no model was used.
 
-## A better "Cannot tell the version" error
+## Clearer error when the version is unknown
 
-The error now names the last tag and prints two commands to copy. One uses --to with that tag, for the last release. The other uses --version, for unreleased work. With no tags, it says so and gives a command that works. The docs now say a release tag is not required.
+The "Cannot tell the version" error now names your last tag. It prints two commands to copy: justshipped generate --to with that tag, and justshipped generate --version with the next version. With no tags, it says so. The docs now state that a release tag is not required. The exit code is unchanged.
 
-## Set-up problems that used to fail quietly
+## The doctor command catches more CI and set-up problems
 
-- The doctor and check commands now warn when the review setting that requires approval is on but the review setting that shares approvals on the branch is off. In that case, CI would send nothing.
-- Workflows written by init now include a manual trigger, so you can re-run a ship by hand.
-- doctor checks that your agent CLI model is installed and signed in. If it can't tell, it says "could not check".
-- doctor warns when a release pull request opened with the default GitHub token leaves your preview or ship workflow waiting.
-- Preview runs no longer double up, and a release run is never cancelled.
-- doctor and publish --plan now check targets the same way, with plain messages for missing values.
-
-Full project: https://github.com/cwaits6/justshipped
+- **Approvals that can't reach CI.** doctor fails, and check reports approvals-not-shared, when three things are true. The review setting that requires approval is on. A CI workflow runs ship. The review setting that shares approvals on the branch is off.
+- **Manual re-runs.** Workflows written by init now include a manual run trigger.
+- **Agent CLI model.** doctor checks that it is installed and signed in.
+- **Silent CI waits.** doctor warns when a release pull request opened with the default GitHub token leaves a Just Shipped workflow waiting.
+- **No double previews.** Generated workflows cancel in-progress runs only for pull requests, so previews no longer run twice.
+- **Target checks.** doctor and publish --plan now check targets the same way. A missing value gets a plain message.
