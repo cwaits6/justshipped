@@ -1,14 +1,11 @@
 {
-  "template": "release-summary",
+  "template": "feature-card",
   "fields": {
-    "title": "See what was left out and what is unsure",
-    "summary": "Version 0.4.0 adds two short lists: each change that missed the public notes, and each close call, with a reason.",
+    "title": "Public addresses for release images",
+    "summary": "Choose where a release's images get a public address: none, release or site.",
     "version": "0.4.0",
     "app": "Just Shipped",
-    "item1": "See what was left out and what is unsure",
-    "item2": "Launch checklist after drafts are created",
-    "item3": "Warn when an edited file misses new changes",
-    "variant": "spotlight",
+    "variant": "poster",
     "emphasis": "bold"
   },
   "width": 1200,
@@ -17,28 +14,28 @@
   "variation": 0,
   "variations": [
     {
-      "template": "release-summary",
-      "fields": {
-        "title": "See what was left out and what is unsure",
-        "summary": "Version 0.4.0 adds two short lists: each change that missed the public notes, and each close call, with a reason.",
-        "version": "0.4.0",
-        "app": "Just Shipped",
-        "item1": "See what was left out and what is unsure",
-        "item2": "Launch checklist after drafts are created",
-        "item3": "Warn when an edited file misses new changes",
-        "variant": "spotlight",
-        "emphasis": "bold"
-      },
-      "itemId": "item:pr:github:238"
-    },
-    {
       "template": "feature-card",
       "fields": {
-        "title": "A launch checklist once your drafts are created",
-        "summary": "See what was shared as drafts, with a link for each target, and what still needs a person.",
+        "title": "Public addresses for release images",
+        "summary": "Choose where a release's images get a public address: none, release or site.",
         "version": "0.4.0",
         "app": "Just Shipped",
-        "variant": "minimal",
+        "variant": "poster",
+        "emphasis": "bold"
+      },
+      "itemId": "item:pr:github:240"
+    },
+    {
+      "template": "release-summary",
+      "fields": {
+        "title": "Just Shipped 0.4.0",
+        "summary": "Drafts get a launch checklist, and runs fail clearly when a model produces nothing.",
+        "version": "0.4.0",
+        "app": "Just Shipped",
+        "item1": "A launch checklist after drafts are created",
+        "item2": "Public addresses for release images",
+        "item3": "Runs fail when a configured model produces nothing",
+        "variant": "list",
         "emphasis": "quiet"
       },
       "itemId": "item:pr:github:236"
@@ -46,14 +43,14 @@
     {
       "template": "feature-card",
       "fields": {
-        "title": "Know when your edited file misses new changes",
-        "summary": "Later runs report which release items your hand-edited text does not mention.",
+        "title": "Runs fail when a model produces nothing",
+        "summary": "No more commit subjects as public text. You get exit code 5 and the cause.",
         "version": "0.4.0",
         "app": "Just Shipped",
-        "variant": "panel",
+        "variant": "minimal",
         "emphasis": "bold"
       },
-      "itemId": "item:pr:github:232"
+      "itemId": "item:pr:github:228"
     }
   ]
 }
