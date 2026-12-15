@@ -97,7 +97,7 @@ export {
   keepBundle,
   restoreKeptPublished,
 } from "./keep";
-export { type Origin, originRemote, originRepo, repoFromEnv } from "./origin";
+export { type Origin, originAddress, originRemote, originRepo, repoFromEnv } from "./origin";
 export {
   collect,
   type EditedFileReport,

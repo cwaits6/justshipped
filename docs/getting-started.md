@@ -49,11 +49,45 @@ npx justshipped doctor
 npx justshipped plugins
 ```
 
-- `init` writes `justshipped.config.yaml` with the inferred values spelled out, and a CI example for your host. Images are on by default and need no file; `init --template` also writes `templates/feature-card.tsx`, a copy of the built-in image design to edit (at a terminal, `init` asks), which is used once you list it under `outputs.social.image_templates`. It also fills `brand` with the logo, colors and fonts it finds in the repository, each under a comment naming the file it came from (see [Finding the brand](config.md#finding-the-brand-in-the-repository)). It never replaces an existing file unless you pass `--force`. Without `--yes` it asks first.
+- `init` writes `justshipped.config.yaml` with the inferred values spelled out, and a CI example for your host. Images are on by default and need no file; `init --template` also writes `templates/feature-card.tsx`, a copy of the built-in image design to edit (at a terminal, `init` asks), which is used once you list it under `outputs.social.image_templates`. It also fills `brand` with the logo, colors and fonts it finds in the repository, each under a comment naming the file it came from (see [Finding the brand](config.md#finding-the-brand-in-the-repository)). It never replaces an existing file unless you pass `--force`, and a `.gitignore` is only ever added to.
+- At a terminal, `init` asks what to set up (see [What `init` asks](#what-init-asks)), then asks before it writes. `--yes` takes the default of every question and asks nothing. Without a terminal on standard input, or in CI, `init` does not write on its own: it stops with exit 1 and says to pass `--yes` or the flags.
 - `init` writes what the app is, from the README's first paragraph, to `app.description`, and leaves `app.audience` empty: open the config and say who reads the notes, in a sentence or two. Until you do, a general audience is used and `doctor` reminds you.
 - `init --pr-template` writes only a pull request template with a "Release note" section, where the author of a change says what changed for users. The notes start from it. See [Release note section](config.md#release-note-section).
 - `doctor` checks git, the config, the model's key, each source and target, the image renderer, and the optional browser for screenshots. It exits 0 when ready, 2 when the config is not valid, and 3 when a credential is missing.
 - `plugins` lists every source, model, renderer and target, and whether the config uses it.
+
+### What `init` asks
+
+Each question has a flag, so the same answers can be given without a terminal. Pressing Enter takes the default, and so does `--yes`.
+
+| Question | Flag | Answers | Default |
+| --- | --- | --- | --- |
+| Which platforms do you write for? | `--platforms <list>` | a comma-separated list of `x`, `bluesky`, `threads`, `mastodon`, `linkedin`, `facebook`, `instagram`, `producthunt` (social posts), `app-store`, `play` (store text), `email`, `rss`, `json-feed`; or `none` | `none` |
+| Which scheduler holds your social drafts? | `--scheduler <name>` | `buffer`, `mixpost`, `postiz`, `publer`, `typefully`, or `none` | `none` |
+| What writes the text? | `--model <name>` | `anthropic`, `openai`, `google`, `openrouter`, `ollama`, `claude-code`, `codex`, or `rules` | `rules` |
+| Keep bundles in this repo? | `--bundles <choice>` | `commit` or `ignore` | `commit` |
+| Which forge is the origin remote on? (only for a host `init` does not recognise) | `--forge <name>` | `github`, `gitlab`, `gitea` (also Forgejo), or `none` | `none` |
+
+```sh
+npx justshipped init --platforms x,linkedin,email --scheduler typefully --model claude-code --bundles ignore
+```
+
+With all of `--platforms`, `--scheduler`, `--model` and `--bundles` given, nothing is left to ask, so `init` writes without `--yes` even with no terminal. A value a flag does not know is an error, and nothing is written.
+
+- **Platforms** go to `outputs.social.channels`, `outputs.store`, `outputs.email` and `outputs.feed`.
+- **Scheduler** adds the target, for example `- plugin: typefully`. `init` names the variable its key is read from (such as `TYPEFULLY_API_KEY`) and the next step, `justshipped channels typefully --write`, which fills in the ids of your accounts. A scheduler only ever gets drafts. See [Scheduler keys and ids](schedulers.md).
+- **Model.** At a terminal the question lists what `init` found on your computer: each provider whose key variable is set, Claude Code and Codex when they are installed, and rules only. A provider with a key is written with the variable's name (`api_key_env`), never the key. With `rules`, no `model` block is written, so a provider key in the environment still turns AI on by itself. When Claude Code or Codex is installed and you did not pick it, `init` says so and leaves its block in the config as a comment to uncomment. `doctor` says the same when no key is set. Neither looks for them in CI.
+- **The forge source.** When the `origin` remote is on github.com, gitlab.com or codeberg.org, `init` adds that forge's source (`github`, `gitlab` or `gitea`) so pull request text, the `release:` labels, screenshots named in a pull request and contributor credits are read. It says which variable the token is read from: `GITHUB_TOKEN`, `GITLAB_TOKEN` or `GITEA_TOKEN`. Set it in your shell and in CI. With it unset the source asks without a token, and a run stops when the forge refuses, as a private repository does; `--forge none` leaves the source out. For any other host the forge is never guessed from its name: `init` asks at a terminal, takes `--forge`, or leaves the source out and prints the lines to add. Credentials inside the remote's address are never printed or written.
+- `init` ends with a line that points to the studio: `justshipped studio --open`, then Settings, changes the same choices later.
+
+### Keep or ignore the bundle folder
+
+`generate` writes each release under `releases/` (`outputs.bundle_dir`). Whether that folder belongs in git is your choice, and `init` asks.
+
+- **Commit it** (`--bundles commit`, the default). `init` leaves `.gitignore` alone and says to commit the folder. Earlier releases are then in every checkout. Keep `reviews.json` and `engagement.json` out of your commits: they are local files.
+- **Ignore it** (`--bundles ignore`). `init` adds `/releases/` to `.gitignore`, creating the file or adding two lines to the one that is there. Bundles then exist only where they were made.
+
+What depends on the choice: [`site`](site.md), [`roundup`](outputs.md#roundups), [`voice learn`](config.md#learning-your-voice) and `engagement` all read earlier bundles from that folder. With the folder ignored, or in CI, where a checkout has no bundles after a ship, they have nothing to read unless shipped bundles are kept: set [`outputs.keep.mode`](config.md#outputs) to `branch` (a branch of their own) or `pr` (a draft pull request that adds the folder).
 
 Turn on more outputs in the config:
 
@@ -89,7 +123,7 @@ model:
   max_tokens: 200000 # optional cap for one run
 ```
 
-**Your Claude subscription, with no key.** The `claude-code` provider runs the Claude Code CLI installed on your computer. It is for local runs, not CI:
+**Your Claude subscription, with no key.** The `claude-code` provider runs the Claude Code CLI installed on your computer. It is for local runs, not CI. When the CLI is installed and no provider key is set, `init` and `doctor` point to it (`init --model claude-code` writes the block):
 
 ```yaml
 model:

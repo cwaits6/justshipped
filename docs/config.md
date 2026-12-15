@@ -186,6 +186,8 @@ Which AI provider sorts the changes and writes the text. See [Getting started](g
 - `allow_rules_fallback`: see below.
 - `justshipped doctor` checks an agent CLI provider without running a prompt: `claude-code` with `claude auth status` and `codex` with `codex login status`, each call given 10 seconds. A CLI that is not installed, or installed and signed out, fails the `model` check (exit 3). When the CLI does not tell, the check warns that it could not check. Nothing the CLI prints is shown. A wrong `write_model` or `classify_model` is not caught there: the first run says so.
 
+`justshipped init` asks what writes the text and writes this block for the answer (`--model <name>`; `rules`, the default, writes none). When no key is set and no provider is named, `init` and `doctor` look for the Claude Code and Codex CLIs on `PATH`, outside CI, and say how to use one that is installed: `model: { provider: claude-code }` or `model: { provider: codex }`. `init` leaves that block in the config as a comment.
+
 ### When the model fails
 
 A model that is set up (`model.provider`, or a provider picked from a key that is set) and then fails is an error, not a quiet switch to rules:
@@ -257,6 +259,8 @@ Where changes are collected from. Each entry names a `plugin` and carries that p
 <!-- generated:sources:end -->
 
 First-party sources: `git`, `github`, `gitlab`, `gitea` (also Forgejo), `linear`, `jira`, `shortcut`, `sentry`, `posthog` (feature usage, see below), and `exec` for a program of your own. With no `sources`, git is used, plus the forge of the `origin` remote when its token is set. `justshipped plugins` lists every plugin and checks the settings of the configured ones.
+
+`justshipped init` writes the forge source into the config when the `origin` remote is on github.com, gitlab.com or codeberg.org, and says which variable its token is read from (`GITHUB_TOKEN`, `GITLAB_TOKEN`, `GITEA_TOKEN`). For any other host it asks, or takes `--forge`, and never guesses the forge from the host's name. See [What `init` asks](getting-started.md#what-init-asks).
 
 ```yaml
 sources:
@@ -494,6 +498,8 @@ Which files a bundle holds. See [Outputs](outputs.md) for each file.
 | `outputs.docs.target` | string | | not empty |
 | `outputs.docs.max_pages` | integer | `10` | 1 to 50 |
 <!-- generated:outputs:end -->
+
+Whether the bundle folder is committed is your choice, and `justshipped init` asks (`--bundles commit`, the default, or `--bundles ignore`, which adds the folder to `.gitignore`). `site`, `roundup`, `voice learn` and `engagement` read earlier bundles from it, so with the folder ignored, or in CI, set `keep.mode` to have bundles for them. See [Keep or ignore the bundle folder](getting-started.md#keep-or-ignore-the-bundle-folder).
 
 - `bundle_dir` is the folder bundles are written under, one sub-folder per version.
 - `languages` lists the languages to write, by language tag (`en`, `fr`, `pt-BR`). The first keeps the plain file paths; each other one is translated from it by the model into a folder of its own (`fr/changelog.md`). See [Languages](outputs.md#languages).

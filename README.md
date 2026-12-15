@@ -50,6 +50,8 @@ ANTHROPIC_API_KEY=... npx justshipped generate
 
 `OPENAI_API_KEY`, `GOOGLE_GENERATIVE_AI_API_KEY` and `OPENROUTER_API_KEY` work the same way. No key? Set `model.provider: claude-code` in `justshipped.config.yaml` to use the Claude Code CLI with your own Claude subscription, `codex` for the Codex CLI with your ChatGPT plan, or `ollama` for a local model. With no key and no provider set, the run uses rules only and says so once.
 
+To choose what is written and where it goes, run `npx justshipped init`. It asks which platforms you write for, which scheduler holds your drafts, what writes the text (a provider key it finds set, an installed Claude Code or Codex CLI, or rules only) and whether bundles are kept in the repository, then writes `justshipped.config.yaml`. `npx justshipped init --yes` takes the defaults, and each question has a flag. See [Getting started](docs/getting-started.md#what-init-asks).
+
 **3. Open the studio** to see each piece the way its platform shows it, edit the text and the images, and approve:
 
 ```sh

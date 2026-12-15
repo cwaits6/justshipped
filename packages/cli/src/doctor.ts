@@ -39,6 +39,7 @@ import {
 } from "./ci-start";
 import { type GetEnv, isName, isSet, NOT_A_NAME, originOfEnv } from "./env-names";
 import { type CommandResult, type GenerateEnv, messageOf } from "./generate";
+import { cliHints } from "./init-setup";
 import { inspectPlugins } from "./plugins";
 import { targetDefaults } from "./publish";
 import { MODELS, TARGETS } from "./registry";
@@ -418,11 +419,18 @@ async function modelCheck(config: Config, env: DoctorEnv, probes: DoctorProbes):
       defaults: DEFAULT_MODELS,
     });
     if (selection.kind === "none") {
-      return {
-        id,
-        status: "warn",
-        message: `no provider key is set, so runs will be rules-only. To turn AI on, set one of ${Object.values(KEY_ENV).join(", ")}, or set model.provider in the config`,
-      };
+      const message = `no provider key is set, so runs will be rules-only. To turn AI on, set one of ${Object.values(KEY_ENV).join(", ")}, or set model.provider in the config`;
+      // An installed agent CLI is the path with no key. Not looked for in CI, where it is not what runs.
+      const ci = env.CI ?? env.getEnv("CI");
+      if (ci !== undefined && ci !== "" && ci.toLowerCase() !== "false") {
+        return { id, status: "warn", message };
+      }
+      const [claude, codex] = await Promise.all([
+        probes.claude().catch((): CliReadiness => "missing"),
+        probes.codex().catch((): CliReadiness => "missing"),
+      ]);
+      const hints = cliHints({ claude, codex });
+      return { id, status: "warn", message: [message, ...hints].join(". ") };
     }
     if (selection.provider === "ollama") {
       return { id, status: "ok", message: "provider ollama, which needs no key" };
