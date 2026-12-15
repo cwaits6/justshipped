@@ -9,6 +9,7 @@ import { refuseSymlinks } from "../bundle/bundle";
 import { safeJoin } from "../bundle/paths";
 import { looksLikeSecret } from "../bundle/secrets";
 import { launchFiles, launchPartLabel, launchPieceId } from "../outputs/launch";
+import { needsPublicImages } from "../outputs/public-images";
 import type { Finding } from "../readiness/readiness";
 import { CLIPS_PIECE, type PieceOutputs, type ReviewPiece } from "../review/reviews";
 import type { PublishedTargets } from "./publish";
@@ -95,6 +96,10 @@ const STORES = [
   { key: "play", piece: "play", plugin: "play", name: "Google Play", console: "the Play Console" },
 ] as const;
 
+/** Added to a draft's line when its images are linked from the changelog site. */
+export const SITE_IMAGES_NOTE =
+  "Its images are linked from the changelog site and load only once the site is built and deployed with this release: check them in the draft before you post.";
+
 export interface LaunchChecklistInput {
   /** The first language's outputs: what there is to paste, upload or submit. */
   outputs: PieceOutputs & Pick<Partial<ReleaseOutputs>, "video">;
@@ -108,6 +113,12 @@ export interface LaunchChecklistInput {
   findings: readonly Pick<Finding, "id" | "message" | "where">[];
   /** The sections to list, in order (`publish.checklist.sections`). */
   sections: readonly ChecklistSection[];
+  /**
+   * Whether the release's images have an address on the changelog site (`hasSiteImages`). Then a
+   * draft whose images are linked from the site says they load only once the site is deployed.
+   * Left out: nothing is said.
+   */
+  siteImages?: boolean | undefined;
 }
 
 function slug(text: string): string {
@@ -134,6 +145,13 @@ export function launchChecklist(input: LaunchChecklistInput): LaunchChecklist {
   const held = new Set(input.heldBack.map((piece) => piece.id));
   const pluginOf = (id: string): string =>
     input.targets.find((target) => (target.id ?? target.plugin) === id)?.plugin ?? id;
+  // Nothing is fetched to check: the site is built and deployed after the drafts are made.
+  const noteOf = (id: string): string => {
+    const entry = input.targets.find((target) => (target.id ?? target.plugin) === id);
+    const linked =
+      input.siteImages === true && entry !== undefined && needsPublicImages(entry) !== undefined;
+    return linked ? `${id}. ${SITE_IMAGES_NOTE}` : id;
+  };
   const bySection: Record<ChecklistSection, ChecklistItem[]> = {
     drafts: [],
     copy: [],
@@ -160,7 +178,7 @@ export function launchChecklist(input: LaunchChecklistInput): LaunchChecklist {
         section: "drafts",
         label: oneLine(link.label),
         url: link.url,
-        note: target,
+        note: noteOf(target),
       });
     }
     if (links.length === 0 && ID_ONLY_DRAFTS.has(plugin)) {
@@ -173,7 +191,7 @@ export function launchChecklist(input: LaunchChecklistInput): LaunchChecklist {
           label: oneLine(
             `${keys.length === 1 ? "1 draft" : `${keys.length} drafts`} in ${target}: ${keys.join(", ")}`,
           ),
-          note: target,
+          note: noteOf(target),
         });
       }
     }

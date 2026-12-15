@@ -1,6 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-import { articleMarkdown, readBlogPost } from "@justshipped/core/blog-post";
-import { type Ctx, defineTargetPlugin, EnvVarName } from "@justshipped/sdk";
+import {
+  articleMarkdown,
+  coverImage,
+  coverImageNote,
+  readBlogPost,
+} from "@justshipped/core/blog-post";
+import { type Ctx, defineTargetPlugin, EnvVarName, type PublicImages } from "@justshipped/sdk";
 import { z } from "zod";
 
 /**
@@ -67,7 +72,10 @@ const HashnodeSettings = z.object({
     )
     .max(15)
     .optional(),
-  /** An https address of the draft's cover image. Nothing is uploaded, so none is set otherwise. */
+  /**
+   * An https address of the draft's cover image. Nothing is uploaded: without it, the cover is
+   * the blog post's share image when `outputs.images.public` gives that an address, else none.
+   */
   cover_image: HttpsUrl.optional(),
   /** `draft`: the id of the draft an earlier run made, which a re-run updates. */
   existing: z.record(z.string(), ObjectId).default({}),
@@ -96,6 +104,17 @@ const GraphqlErrors = z.array(
 interface Post {
   title: string;
   markdown: string;
+  /** The share image's bundle path, when the bundle names one. */
+  image?: string | undefined;
+}
+
+function coverOf(post: Post, settings: Settings, images: PublicImages | undefined) {
+  return coverImage({
+    path: post.image,
+    explicit: settings.cover_image,
+    images,
+    setting: "cover_image",
+  });
 }
 
 /**
@@ -103,14 +122,15 @@ interface Post {
  * when set. Nothing that publishes, schedules, backdates, emails or reassigns the post
  * (`publishedAt`, `settings`, `seriesId`, `publishAs`, `coAuthors`) is ever added.
  */
-function draftInput(post: Post, settings: Settings) {
+function draftInput(post: Post, settings: Settings, images?: PublicImages) {
+  const cover = coverOf(post, settings, images);
   return {
     title: post.title,
     contentMarkdown: post.markdown,
     ...(settings.tags === undefined ? {} : { tags: settings.tags.map((slug) => ({ slug })) }),
-    ...(settings.cover_image === undefined
-      ? {}
-      : { coverImageOptions: { coverImageURL: settings.cover_image } }),
+    ...(cover !== undefined && "url" in cover
+      ? { coverImageOptions: { coverImageURL: cover.url } }
+      : {}),
   };
 }
 
@@ -134,6 +154,8 @@ export function createHashnodeTarget() {
           ? `create a Hashnode draft "${post.title}" in publication ${settings.publication_id}`
           : `update Hashnode draft ${existing} ("${post.title}"), unless it was published, scheduled or submitted for review`,
       ];
+      const note = coverImageNote(coverOf(post, settings, handle.images));
+      if (note !== undefined) actions.push(note);
       if (!ctx.env(settings.token_env)) {
         actions.push(`set the ${settings.token_env} environment variable before publishing`);
       }
@@ -178,7 +200,11 @@ export function createHashnodeTarget() {
         }
       }
 
-      const input = draftInput(post, settings);
+      const cover = coverOf(post, settings, handle.images);
+      if (cover !== undefined && "missing" in cover) {
+        ctx.logger.warn(`hashnode: ${coverImageNote(cover)}`);
+      }
+      const input = draftInput(post, settings, handle.images);
       const saved =
         update === undefined
           ? parse(
@@ -234,7 +260,7 @@ async function readPost(dir: string): Promise<Post> {
   const post = await readBlogPost(dir);
   const { title, body } = articleMarkdown(post.markdown);
   if (body === "") throw new Error("The bundle's blog post is empty");
-  return { title: title ?? post.title, markdown: body };
+  return { title: title ?? post.title, markdown: body, image: post.imagePath };
 }
 
 interface Api {

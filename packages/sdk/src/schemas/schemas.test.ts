@@ -100,6 +100,26 @@ describe("Config", () => {
   });
 });
 
+describe("outputs.images.public", () => {
+  const parse = (images: unknown) =>
+    Config.safeParse({ app: { name: "Pebble" }, outputs: { images } });
+
+  it("is none unless set, so images get no public address as before", () => {
+    expect(Config.parse({ app: { name: "Pebble" } }).outputs.images.public).toBe("none");
+    expect(parse({}).data?.outputs.images.public).toBe("none");
+  });
+
+  it.each(["none", "release", "site"] as const)("accepts %s", (value) => {
+    expect(parse({ public: value }).data?.outputs.images.public).toBe(value);
+  });
+
+  it("refuses any other value", () => {
+    for (const value of ["bundle", "", true, "Release"]) {
+      expect(parse({ public: value }).success, String(value)).toBe(false);
+    }
+  });
+});
+
 describe("ReleaseBundle", () => {
   const minimal = {
     schemaVersion: 1,

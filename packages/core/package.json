@@ -30,6 +30,10 @@
       "source": "./src/outputs/newsletter.ts",
       "default": "./src/outputs/newsletter.ts"
     },
+    "./public-images": {
+      "source": "./src/outputs/public-images.ts",
+      "default": "./src/outputs/public-images.ts"
+    },
     "./release-body": {
       "source": "./src/outputs/release-body.ts",
       "default": "./src/outputs/release-body.ts"

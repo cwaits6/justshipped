@@ -1,0 +1,9 @@
+{
+  "id": 278964,
+  "name": "pebble",
+  "path_with_namespace": "example/pebble",
+  "web_url": "https://gitlab.com/example/pebble",
+  "visibility": "public",
+  "package_registry_access_level": "enabled",
+  "packages_enabled": true
+}

@@ -15,6 +15,7 @@ Target plugin `gitlab-release`: writes the GitLab Release description from a rel
 | `token_env` | `GITLAB_TOKEN` | Name of the env var holding the token. `CI_JOB_TOKEN` is sent as a job token |
 | `tag` | `v<version>` | The release's tag |
 | `attach_zip` | `true` | Attach `<app>-<version>-bundle.zip` |
+| `image_assets` | `false` | Upload the release's social, blog and newsletter images as assets, so targets that take an image only by address can link them. Turned on by `outputs.images.public: release` |
 | `mode` | `merge` | `merge` or `replace` |
 | `credits` | `true` | Add the "Thanks to" line |
 | `internal_authors` | `[]` | Names never credited |

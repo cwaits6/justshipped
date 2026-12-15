@@ -453,6 +453,20 @@ export const OutputsConfig = z.object({
           max_per_run: z.number().int().min(1).max(20).default(4),
         })
         .optional(),
+      /**
+       * Where the release's social, blog and newsletter images get a public address, for the
+       * targets that take an image only by address (Buffer, the email targets, dev.to,
+       * Hashnode, the webhook). `none`: nowhere, as before. `release`: the forge Release target
+       * uploads them as assets of the Release it writes, and later targets link those. `site`:
+       * `justshipped site` copies them into the changelog site, and targets link them under
+       * `outputs.site.url`. An explicit `image_base_url` on a target always wins.
+       */
+      public: z
+        .enum(["none", "release", "site"])
+        .default("none")
+        .describe(
+          "Where the release's images get a public address for targets that take an image only by address: none (default), release (assets of the forge Release), or site (copied into the changelog site, under outputs.site.url). An explicit image_base_url on a target wins.",
+        ),
     }),
     {},
   ),

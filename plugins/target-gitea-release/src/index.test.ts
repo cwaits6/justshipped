@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-import { mkdtemp, rm, symlink } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { writeBundle, zipBundle } from "@justshipped/core";
 import type { Ctx, ReleaseBundle } from "@justshipped/sdk";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { assetDownloadUrl } from "./api";
 import { giteaReleaseTarget } from "./index";
 
 const START = "<!-- justshipped:start -->";
@@ -68,6 +69,7 @@ interface Recorded {
   auth: string | null;
   json?: unknown;
   bytes?: Uint8Array;
+  type?: string;
 }
 
 type Forge = "gitea" | "forgejo";
@@ -77,7 +79,11 @@ type Attachment = { id: number; name: string } & Record<string, unknown>;
  * An in-memory instance holding at most one release, answering in the shape of the given forge;
  * every request is recorded. Like the real servers, it accepts a second attachment of a name.
  */
-function fakeForge(forge: Forge, initial: { body: string | null; draft?: boolean } | null) {
+function fakeForge(
+  forge: Forge,
+  initial: { body: string | null; draft?: boolean } | null,
+  repository: "public" | "private" | "internal" | "hidden" = "public",
+) {
   const calls: Recorded[] = [];
   let nextAssetId = 100;
   const attachment = (id: number, name: string): Attachment => ({
@@ -87,7 +93,8 @@ function fakeForge(forge: Forge, initial: { body: string | null; draft?: boolean
     download_count: 0,
     created_at: "2026-11-30T12:05:00Z",
     uuid: `00000000-0000-4000-8000-${String(id).padStart(12, "0")}`,
-    browser_download_url: `${HOST}/example/pebble/releases/download/v1.4.0/${name}`,
+    // As the servers answer: an address that names the attachment, gone when it is replaced.
+    browser_download_url: `${HOST}/attachments/00000000-0000-4000-8000-${String(id).padStart(12, "0")}`,
     ...(forge === "forgejo" ? { type: "attachment" } : {}),
   });
   const make = (body: string | null, draft: boolean, name = "Pebble 1.4.0") => ({
@@ -124,9 +131,23 @@ function fakeForge(forge: Forge, initial: { body: string | null; draft?: boolean
     if (typeof init.body === "string") call.json = JSON.parse(init.body);
     else if (init.body instanceof FormData) {
       const file = init.body.get("attachment");
-      if (file instanceof Blob) call.bytes = new Uint8Array(await file.arrayBuffer());
+      if (file instanceof Blob) {
+        call.bytes = new Uint8Array(await file.arrayBuffer());
+        call.type = file.type;
+      }
     }
     calls.push(call);
+
+    if (method === "GET" && url.origin === HOST && url.pathname === REPO) {
+      if (repository === "hidden") return reply(403, { message: "Forbidden" });
+      return reply(200, {
+        id: 12,
+        name: "pebble",
+        full_name: "example/pebble",
+        private: repository === "private",
+        internal: repository === "internal",
+      });
+    }
 
     if (url.origin !== HOST || !url.pathname.startsWith(`${REPO}/`)) {
       return reply(500, { message: `unexpected ${url}` });
@@ -738,5 +759,122 @@ describe.each(["gitea", "forgejo"] as const)("create_draft_release on %s", (forg
     await expect(
       giteaReleaseTarget.plan(ctxFor(server.fetch), { dir }, settings()),
     ).rejects.toThrow("Create it with: tea release create --tag v1.4.0 --draft");
+  });
+});
+
+describe.each(["gitea", "forgejo"] as const)("image_assets on %s", (forge) => {
+  const withImages: ReleaseBundle = {
+    ...pebble,
+    outputs: {
+      changelog: { path: "changelog.md" },
+      social: [{ channel: "x", path: "social/x.md", images: ["images/social-x.png"] }],
+      images: [{ path: "images/social-x.png", kind: "template" }],
+      email: { path: "email.md", images: ["images/email-header.png"] },
+    },
+  };
+  const X = "images-social-x.png";
+  const HEADER = "images-email-header.png";
+  const on = (overrides: Record<string, unknown> = {}) =>
+    settings({ image_assets: true, ...overrides });
+  const uploads = (calls: readonly Recorded[]) =>
+    calls
+      .filter((call) => call.method === "POST" && call.bytes !== undefined)
+      .map((call) => [new URL(call.url).searchParams.get("name"), call.type]);
+
+  beforeEach(async () => {
+    await writeBundle(dir, withImages, {
+      "changelog.md": changelog("Streak reminders arrive on time."),
+      "social/x.md": "Pebble 1.4.0 is out.\n",
+      "email.md": "# Pebble 1.4.0\n\nStreak reminders.\n",
+    });
+    await mkdir(join(dir, "images"), { recursive: true });
+    await writeFile(join(dir, "images/social-x.png"), "x-png-bytes");
+    await writeFile(join(dir, "images/email-header.png"), "header-png-bytes");
+  });
+
+  it("is off by default", async () => {
+    const server = fakeForge(forge, { body: "" });
+    const result = await giteaReleaseTarget.publish(ctxFor(server.fetch), { dir }, settings());
+    expect(uploads(server.calls)).toEqual([[ASSET, "application/zip"]]);
+    expect(result).not.toHaveProperty("images");
+  });
+
+  it("uploads each image as an attachment and returns an address by tag and name", async () => {
+    const server = fakeForge(forge, { body: "" });
+    const result = await giteaReleaseTarget.publish(ctxFor(server.fetch), { dir }, on());
+    expect(uploads(server.calls)).toEqual([
+      [ASSET, "application/zip"],
+      [HEADER, "image/png"],
+      [X, "image/png"],
+    ]);
+    expect(result.images).toEqual({
+      urls: {
+        "images/email-header.png": `${HOST}/example/pebble/releases/download/v1.4.0/${HEADER}`,
+        "images/social-x.png": `${HOST}/example/pebble/releases/download/v1.4.0/${X}`,
+      },
+    });
+    expect(JSON.stringify(result)).not.toContain(TOKEN);
+  });
+
+  it("builds the address under the host's subpath, with the tag and the name escaped", () => {
+    const client = {
+      apiUrl: "https://pebble.example.com/git/api/v1",
+      owner: "example",
+      repo: "pebble",
+      token: undefined,
+      tokenEnv: "GITEA_TOKEN",
+    };
+    expect(assetDownloadUrl(client, "web/v1.4.0", "images-social x.png")).toBe(
+      "https://pebble.example.com/git/example/pebble/releases/download/web%2Fv1.4.0/images-social%20x.png",
+    );
+  });
+
+  it("a re-run ends with one attachment of each name", async () => {
+    const server = fakeForge(forge, { body: "" });
+    const before = await giteaReleaseTarget.publish(ctxFor(server.fetch), { dir }, on());
+    const first = server.release?.assets.map((asset) => asset.id) ?? [];
+    const after = await giteaReleaseTarget.publish(ctxFor(server.fetch), { dir }, on());
+    // The address a draft made by the first run links still answers after the second.
+    expect(after.images).toEqual(before.images);
+    expect(server.release?.assets.map((asset) => asset.name).sort()).toEqual(
+      [ASSET, HEADER, X].sort(),
+    );
+    expect(server.release?.assets.some((asset) => first.includes(asset.id))).toBe(false);
+  });
+
+  it("a draft Release gets the attachments, stays a draft, and hands on no address", async () => {
+    const server = fakeForge(forge, { body: "", draft: true });
+    const result = await giteaReleaseTarget.publish(ctxFor(server.fetch), { dir }, on());
+    expect(server.release?.assets.map((asset) => asset.name).sort()).toEqual(
+      [ASSET, HEADER, X].sort(),
+    );
+    expect(result.images).toEqual({ urls: {}, unavailable: "draft" });
+    expect(server.release?.draft).toBe(true);
+    for (const call of server.calls) expect(call.json ?? {}).not.toHaveProperty("draft");
+  });
+
+  it("a repository that is not public, or cannot be read, hands on no address", async () => {
+    const closed = fakeForge(forge, { body: "" }, "private");
+    expect((await giteaReleaseTarget.publish(ctxFor(closed.fetch), { dir }, on())).images).toEqual({
+      urls: {},
+      unavailable: "private",
+    });
+    // Not private itself, but its owner is: it answers only to a login.
+    const internal = fakeForge(forge, { body: "" }, "internal");
+    expect(
+      (await giteaReleaseTarget.publish(ctxFor(internal.fetch), { dir }, on())).images,
+    ).toEqual({ urls: {}, unavailable: "private" });
+    const unread = fakeForge(forge, { body: "" }, "hidden");
+    expect((await giteaReleaseTarget.publish(ctxFor(unread.fetch), { dir }, on())).images).toEqual({
+      urls: {},
+      unavailable: "unknown",
+    });
+  });
+
+  it("plan counts the image assets and changes nothing", async () => {
+    const server = fakeForge(forge, { body: "" });
+    const plan = await giteaReleaseTarget.plan(ctxFor(server.fetch), { dir }, on());
+    expect(plan.actions).toContain("upload 2 image asset(s) (2 new, 0 replaced)");
+    expect(server.calls.every((call) => call.method === "GET")).toBe(true);
   });
 });

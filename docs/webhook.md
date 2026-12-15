@@ -10,7 +10,7 @@ The `webhook` target sends one `POST` per release with the whole bundle's text a
 | `url_env` | | Name of the env var holding the URL, for hook URLs that are secrets themselves. Set exactly one of `url` and `url_env`. |
 | `secret_env` | | Name of the env var holding the signing secret. With none, the request is sent unsigned. |
 | `images` | `none` | `none`, `url`, or `base64`. |
-| `image_base_url` | | Required for `images: url`. Each image's URL is this with the image's bundle path added to its path; a query string on it is kept. The target does not upload images; serve them yourself. |
+| `image_base_url` | | For `images: url`: each image's URL is this with the image's bundle path added to its path; a query string on it is kept. The target does not upload images; serve them yourself. Without it, `images: url` uses the address [`outputs.images.public`](targets.md#public-image-addresses) gives each image (a Release asset, or the changelog site); with neither, the target fails and names both settings. |
 
 ```yaml
 targets:
@@ -41,7 +41,7 @@ The schema is `WebhookPayload` in `@justshipped/sdk`, also published as JSON Sch
 | `idempotencyKey` | The `Idempotency-Key` header's value |
 | `release` | `release.json` in full (see `release.schema.json`) |
 | `files` | `[{ path, text }]`: every text output `release.outputs` names (changelog, post, social posts, store text, feeds, email, developer notes) |
-| `images` | `[{ path, kind, itemId?, url? , base64?, mediaType? }]`. Empty with `images: none`; `url` set with `images: url`; `base64` and `mediaType` set with `images: base64`. |
+| `images` | `[{ path, kind, itemId?, url? , base64?, mediaType? }]`. Empty with `images: none`; `url` set with `images: url` (left out for an image that has no public address, such as a screenshot no piece names under `outputs.images.public`, with a warning); `base64` and `mediaType` set with `images: base64`. |
 
 `release` includes every change, internal ones too. Send it only to a receiver you would trust with the bundle zip. Files under `internal/` (the [support memo](outputs.md#versions-for-each-audience)) are never sent: neither in `files` nor named in `release`, whose outputs, file hashes and text edits leave them out.
 

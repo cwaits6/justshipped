@@ -126,6 +126,11 @@ describe("justshipped check", () => {
     root = await mkdtemp(join(tmpdir(), "justshipped-check-"));
     const image = await writeLaunchFixture(root, { ready: false, screenshots: false });
     await withShipInCi({ require_approval: true });
+    // A scheduler that takes images by address only, with nothing giving them one.
+    const file = join(root, "justshipped.config.json");
+    const config = JSON.parse(await readFile(file, "utf8")) as { targets: unknown[] };
+    config.targets.push({ plugin: "buffer", channels: { x: "c1" } });
+    await writeFile(file, `${JSON.stringify(config, null, 2)}\n`);
     for (const finding of (JSON.parse((await cli(["--json"], image.env)).stdout) as Json)
       .findings) {
       seen.add(finding.id);

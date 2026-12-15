@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { writeBundle, zipBundle } from "@justshipped/core";
@@ -66,10 +66,17 @@ interface Recorded {
   auth: string | null;
   json?: unknown;
   bytes?: Uint8Array;
+  type?: string | null;
 }
 
-/** An in-memory GitHub holding at most one release; every request is recorded. */
-function fakeGitHub(initial: { body: string | null; draft?: boolean } | null) {
+/**
+ * An in-memory GitHub holding at most one release; every request is recorded. `repository`
+ * says how the repository itself answers: `private`, or `hidden` for a token that may not read it.
+ */
+function fakeGitHub(
+  initial: { body: string | null; draft?: boolean } | null,
+  repository: "public" | "private" | "hidden" = "public",
+) {
   const calls: Recorded[] = [];
   let nextAssetId = 100;
   const make = (body: string | null, draft: boolean, name = "v1.4.0") => ({
@@ -83,7 +90,7 @@ function fakeGitHub(initial: { body: string | null; draft?: boolean } | null) {
     body,
     draft,
     prerelease: false,
-    assets: [] as { id: number; name: string }[],
+    assets: [] as { id: number; name: string; browser_download_url?: string }[],
   });
   let release = initial === null ? null : make(initial.body, initial.draft === true);
   const reply = (status: number, value?: unknown) =>
@@ -98,10 +105,23 @@ function fakeGitHub(initial: { body: string | null; draft?: boolean } | null) {
       auth: new Headers(init.headers).get("authorization"),
     };
     if (typeof init.body === "string") call.json = JSON.parse(init.body);
-    else if (init.body instanceof Uint8Array) call.bytes = init.body;
+    else if (init.body instanceof Uint8Array) {
+      call.bytes = init.body;
+      call.type = new Headers(init.headers).get("content-type");
+    }
     calls.push(call);
 
     const route = `${method} ${url.host}${url.pathname}`;
+    if (route === "GET api.github.com/repos/example/pebble") {
+      if (repository === "hidden") return reply(403, { message: "Forbidden" });
+      return reply(200, {
+        id: 1296269,
+        name: "pebble",
+        full_name: "example/pebble",
+        private: repository === "private",
+        visibility: repository,
+      });
+    }
     if (route === "GET api.github.com/repos/example/pebble/releases/tags/v1.4.0") {
       // Like GitHub, the by-tag address does not answer for a draft.
       if (release === null || release.draft) return reply(404, { message: "Not Found" });
@@ -150,7 +170,13 @@ function fakeGitHub(initial: { body: string | null; draft?: boolean } | null) {
     ) {
       const name = url.searchParams.get("name") ?? "";
       if (release.assets.some((a) => a.name === name)) return reply(422, { message: "exists" });
-      const created = { id: nextAssetId++, name };
+      // As GitHub answers: a draft's asset sits under an untagged address only a login opens.
+      const at = release.draft ? "untagged-0f3a9c1d2b4e5f6a7b8c" : "v1.4.0";
+      const created = {
+        id: nextAssetId++,
+        name,
+        browser_download_url: `https://github.com/example/pebble/releases/download/${at}/${name}`,
+      };
       release.assets.push(created);
       return reply(201, created);
     }
@@ -263,7 +289,7 @@ describe("githubReleaseTarget", () => {
     expect(body).not.toContain("app: Pebble");
     expect(body).toContain("Thanks to river.");
     expect(body).toContain("Release notes by [Just Shipped](");
-    expect(github.release?.assets).toEqual([{ id: 100, name: ASSET }]);
+    expect(github.release?.assets).toMatchObject([{ id: 100, name: ASSET }]);
     expect(github.calls[3]?.url).toContain(`name=${ASSET}`);
     expect(
       Buffer.from(github.calls[3]?.bytes as Uint8Array).equals(Buffer.from(await zipBundle(dir))),
@@ -288,7 +314,7 @@ describe("githubReleaseTarget", () => {
     expect(count(body, END)).toBe(1);
     expect(body).toContain("Reminders now follow your time zone.");
     expect(body).not.toContain("Streak reminders arrive on time.");
-    expect(github.release?.assets).toEqual([{ id: 101, name: ASSET }]);
+    expect(github.release?.assets).toMatchObject([{ id: 101, name: ASSET }]);
     expect(github.calls.slice(first).map((c) => `${c.method} ${new URL(c.url).pathname}`)).toEqual([
       "GET /repos/example/pebble/releases/tags/v1.4.0",
       "PATCH /repos/example/pebble/releases/7",
@@ -682,5 +708,137 @@ describe("create_draft_release", () => {
     await expect(
       githubReleaseTarget.plan(ctxFor(github.fetch), { dir }, settings()),
     ).rejects.toThrow("Create it with: gh release create v1.4.0 --draft");
+  });
+});
+
+describe("image_assets", () => {
+  const withImages: ReleaseBundle = {
+    ...pebble,
+    outputs: {
+      changelog: { path: "changelog.md" },
+      social: [{ channel: "x", path: "social/x.md", images: ["images/social-x.png"] }],
+      images: [{ path: "images/social-x.png", kind: "template" }],
+      post: { path: "post.md", images: ["images/post.jpg"] },
+    },
+  };
+  const X = "images-social-x.png";
+  const POST = "images-post.jpg";
+  const on = (overrides: Record<string, unknown> = {}) =>
+    settings({ image_assets: true, ...overrides });
+  const uploads = (calls: readonly Recorded[]) =>
+    calls
+      .filter((call) => call.method === "POST" && call.bytes !== undefined)
+      .map((call) => [new URL(call.url).searchParams.get("name"), call.type]);
+
+  beforeEach(async () => {
+    await writeBundle(dir, withImages, {
+      "changelog.md": changelog("Streak reminders arrive on time."),
+      "social/x.md": "Pebble 1.4.0 is out.\n",
+      "post.md": "# Pebble 1.4.0\n\nStreak reminders.\n",
+    });
+    await mkdir(join(dir, "images"), { recursive: true });
+    await writeFile(join(dir, "images/social-x.png"), "x-png-bytes");
+    await writeFile(join(dir, "images/post.jpg"), "post-jpg-bytes");
+  });
+
+  it("is off by default: no image is uploaded and the result names none", async () => {
+    const github = fakeGitHub({ body: "" });
+    const result = await githubReleaseTarget.publish(ctxFor(github.fetch), { dir }, settings());
+    expect(uploads(github.calls)).toEqual([[ASSET, "application/zip"]]);
+    expect(result).not.toHaveProperty("images");
+    expect(github.calls.map((c) => new URL(c.url).pathname)).not.toContain("/repos/example/pebble");
+  });
+
+  it("uploads each image as an asset with its own type and returns the assets' addresses", async () => {
+    const github = fakeGitHub({ body: "" });
+    const result = await githubReleaseTarget.publish(ctxFor(github.fetch), { dir }, on());
+    expect(uploads(github.calls)).toEqual([
+      [ASSET, "application/zip"],
+      [POST, "image/jpeg"],
+      [X, "image/png"],
+    ]);
+    const sent = github.calls.find(
+      (call) => new URL(call.url).searchParams.get("name") === X,
+    )?.bytes;
+    expect(new TextDecoder().decode(sent)).toBe("x-png-bytes");
+    expect(result.images).toEqual({
+      urls: {
+        "images/post.jpg": `https://github.com/example/pebble/releases/download/v1.4.0/${POST}`,
+        "images/social-x.png": `https://github.com/example/pebble/releases/download/v1.4.0/${X}`,
+      },
+    });
+    // Asset names come from the bundle's file list; the token is in no address.
+    expect(JSON.stringify(result)).not.toContain(TOKEN);
+    expectNeverCreatesOrPublishes(github.calls);
+  });
+
+  it("a re-run replaces an asset of the same name instead of adding a second", async () => {
+    const github = fakeGitHub({ body: "" });
+    await githubReleaseTarget.publish(ctxFor(github.fetch), { dir }, on());
+    const first = github.release?.assets.map((asset) => asset.id) ?? [];
+    await writeFile(join(dir, "images/social-x.png"), "x-png-bytes-v2");
+    github.calls.length = 0;
+    const result = await githubReleaseTarget.publish(ctxFor(github.fetch), { dir }, on());
+
+    expect(github.calls.filter((call) => call.method === "DELETE")).toHaveLength(3);
+    expect(github.release?.assets.map((asset) => asset.name).sort()).toEqual(
+      [ASSET, POST, X].sort(),
+    );
+    expect(github.release?.assets.some((asset) => first.includes(asset.id))).toBe(false);
+    expect(Object.keys(result.images?.urls ?? {})).toEqual([
+      "images/post.jpg",
+      "images/social-x.png",
+    ]);
+  });
+
+  it("a draft Release gets the assets, stays a draft, and hands on no address", async () => {
+    const github = fakeGitHub({ body: "", draft: true });
+    const result = await githubReleaseTarget.publish(ctxFor(github.fetch), { dir }, on());
+    expect(github.release?.assets.map((asset) => asset.name).sort()).toEqual(
+      [ASSET, POST, X].sort(),
+    );
+    expect(result.images).toEqual({ urls: {}, unavailable: "draft" });
+    expect(github.release?.draft).toBe(true);
+    for (const call of github.calls) expect(call.json ?? {}).not.toHaveProperty("draft");
+  });
+
+  it("a repository that is not public, or cannot be read, hands on no address", async () => {
+    const hidden = fakeGitHub({ body: "" }, "private");
+    expect((await githubReleaseTarget.publish(ctxFor(hidden.fetch), { dir }, on())).images).toEqual(
+      { urls: {}, unavailable: "private" },
+    );
+    const unread = fakeGitHub({ body: "" }, "hidden");
+    expect((await githubReleaseTarget.publish(ctxFor(unread.fetch), { dir }, on())).images).toEqual(
+      { urls: {}, unavailable: "unknown" },
+    );
+  });
+
+  it("works without the zip, and leaves out an image that is not there, with a warning", async () => {
+    await rm(join(dir, "images/post.jpg"));
+    const github = fakeGitHub({ body: "" });
+    const result = await githubReleaseTarget.publish(
+      ctxFor(github.fetch),
+      { dir },
+      on({ attach_zip: false }),
+    );
+    expect(uploads(github.calls)).toEqual([[X, "image/png"]]);
+    expect(Object.keys(result.images?.urls ?? {})).toEqual(["images/social-x.png"]);
+    expect(logged.join("\n")).toContain("The image images/post.jpg is not uploaded");
+  });
+
+  it("plan counts the image assets, new and replaced, and says when the Release is a draft", async () => {
+    const github = fakeGitHub({ body: "" });
+    const plan = await githubReleaseTarget.plan(ctxFor(github.fetch), { dir }, on());
+    expect(plan.actions).toContain("upload 2 image asset(s) (2 new, 0 replaced)");
+    await githubReleaseTarget.publish(ctxFor(github.fetch), { dir }, on());
+    const again = await githubReleaseTarget.plan(ctxFor(github.fetch), { dir }, on());
+    expect(again.actions).toContain("upload 2 image asset(s) (0 new, 2 replaced)");
+
+    const draft = fakeGitHub({ body: "", draft: true });
+    const planned = await githubReleaseTarget.plan(ctxFor(draft.fetch), { dir }, on());
+    expect(planned.actions).toContain(
+      "the Release is a draft, so its image assets have no public address until it is published",
+    );
+    expect(draft.calls.every((call) => call.method === "GET")).toBe(true);
   });
 });
