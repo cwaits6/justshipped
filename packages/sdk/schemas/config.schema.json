@@ -1328,6 +1328,22 @@
               "type": "boolean"
             }
           }
+        },
+        "studio_command": {
+          "default": {},
+          "type": "object",
+          "properties": {
+            "comment": {
+              "default": true,
+              "type": "boolean"
+            },
+            "run": {
+              "default": "npx justshipped",
+              "type": "string",
+              "maxLength": 80,
+              "pattern": "^[A-Za-z0-9@._/-]+(?: [A-Za-z0-9@._/-]+){0,3}$"
+            }
+          }
         }
       }
     },

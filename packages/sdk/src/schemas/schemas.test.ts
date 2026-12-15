@@ -89,6 +89,32 @@ describe("Config", () => {
     }
   });
 
+  it("names the studio command in the preview comment by default, as the team runs the CLI", () => {
+    expect(Config.parse({}).review.studio_command).toEqual({
+      comment: true,
+      run: "npx justshipped",
+    });
+    for (const run of ["bunx justshipped", "justshipped", "pnpm exec justshipped", "./bin/js"]) {
+      expect(
+        Config.parse({ review: { studio_command: { comment: false, run } } }).review.studio_command,
+      ).toEqual({ comment: false, run });
+    }
+    // It is printed in a code span for a person to copy: no Markdown and no shell syntax.
+    for (const run of [
+      "npx justshipped`",
+      "npx justshipped; curl pebble.example.com",
+      "npx justshipped && id",
+      "$(id)",
+      "npx justshipped | sh",
+      "a b c d e",
+      "npx\njustshipped",
+      "",
+    ]) {
+      const result = Config.safeParse({ review: { studio_command: { run } } });
+      expect(result.error?.issues[0]?.path).toEqual(["review", "studio_command", "run"]);
+    }
+  });
+
   it("rejects a secret value where an env var name belongs", () => {
     const result = Config.safeParse({ model: { api_key_env: "sk-ant-abc123-not-a-name" } });
     expect(result.success).toBe(false);

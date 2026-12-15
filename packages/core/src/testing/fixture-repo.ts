@@ -64,9 +64,12 @@ export async function git(dir: string, env: NodeJS.ProcessEnv, args: string[]): 
   return stdout;
 }
 
+const PROXY_VARIABLE = /^(?:https?|all|no)_proxy$/i;
+
 /**
  * Inherited `GIT_*` variables are dropped: inside a git hook, `GIT_DIR` and `GIT_INDEX_FILE`
- * would otherwise point every command at the developer's own repository.
+ * would otherwise point every command at the developer's own repository. Proxy settings are
+ * dropped too, so a test's request to the loopback address is never handed to a proxy.
  */
 export async function isolatedGitEnv(home: string): Promise<NodeJS.ProcessEnv> {
   await mkdir(home, { recursive: true });
@@ -74,7 +77,7 @@ export async function isolatedGitEnv(home: string): Promise<NodeJS.ProcessEnv> {
   await writeFile(emptyConfig, "");
   const env: NodeJS.ProcessEnv = {};
   for (const [key, value] of Object.entries(process.env)) {
-    if (!key.startsWith("GIT_")) env[key] = value;
+    if (!key.startsWith("GIT_") && !PROXY_VARIABLE.test(key)) env[key] = value;
   }
   return {
     ...env,

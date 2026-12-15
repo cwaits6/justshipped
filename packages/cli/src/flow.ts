@@ -8,6 +8,7 @@ import {
   ExitCode,
   type FlowOptions,
   findReleasePullRequest,
+  GitRemoteError,
   type GitRunner,
   LAUNCH_CHECKLIST_MD,
   LAUNCH_MARKER,
@@ -43,6 +44,7 @@ import {
 import {
   checklistLines,
   failedLines,
+  planLines,
   reportExitCode,
   reportHeading,
   reportJson,
@@ -71,6 +73,10 @@ const OPTIONS = {
   "item-renames": { type: "string" },
   bot: { type: "string" },
   strict: { type: "boolean" },
+  local: { type: "boolean" },
+  "comment-file": { type: "string" },
+  plan: { type: "boolean" },
+  verbose: { type: "boolean" },
   json: { type: "boolean" },
   help: { type: "boolean", short: "h" },
 } as const;
@@ -101,10 +107,24 @@ made on that branch are kept. Any other event does nothing and exits 0.
 Options:
 ${SHARED_HELP}
   --bot <login>        The login the token comments as (default: ${DEFAULT_BOT})
+  --local              Rehearse: write the comment to a file and print its path.
+                       Nothing is pushed or posted, and no token is needed
+  --comment-file <path>
+                       With --local, where the comment is written (default:
+                       preview-comment-<version>.md beside the bundle folder)
+  --verbose            When git fails, also print what git itself said
   --json               Print one JSON object on stdout
   -h, --help           Show this help
 
-Reads the token from GITHUB_TOKEN.
+Reads the token from GITHUB_TOKEN, the repository from GITHUB_REPOSITORY (else
+the event, else the origin remote) and the API address from GITHUB_API_URL.
+
+Rehearse it before the first release, in the app's repository, with a pull
+request event saved to a file (docs/release-flow.md has one to copy):
+
+  justshipped preview --local --no-ai --event pr.json --event-name pull_request
+
+It writes the bundle folder and the comment file, and nothing else.
 `;
 
 const SHIP_HELP = `Usage: justshipped ship [options]
@@ -127,14 +147,27 @@ Options:
 ${SHARED_HELP}
   --strict             Exit 7 when a piece is held back (not approved yet) or a
                        target is skipped (also: publish.strict in the config)
+  --plan               Rehearse: say what the Release target and every other
+                       target would do. Nothing is sent, pushed or deleted
+  --verbose            When git fails, also print what git itself said
   --json               Print one JSON object on stdout
   -h, --help           Show this help
 
 Exit codes: 0 every target ran (pieces not approved yet may have been held back,
 and the output says so); 7 with --strict, something was held back or skipped;
-6 a target failed (what was made before it is recorded for the next run).
+6 a target failed (what was made before it is recorded for the next run);
+2 a target's settings are not valid, said before anything is generated or pushed.
 
-Reads the token from GITHUB_TOKEN.
+Reads the token from GITHUB_TOKEN, the repository from GITHUB_REPOSITORY (else
+the event, else the origin remote) and the API address from GITHUB_API_URL.
+
+Rehearse it before the first release, in the app's repository, with a release
+event saved to a file (docs/release-flow.md has one to copy):
+
+  justshipped ship --plan --no-ai --event release.json --event-name release
+
+It writes the bundle folder, and nothing else. A target's plan may read from its
+service, so GITHUB_TOKEN lets the Release target say whether the release exists.
 `;
 
 type Values = ReturnType<typeof parse>;
@@ -230,12 +263,29 @@ async function prepare(
   };
 }
 
-function failed(name: string, error: unknown, warnings: string, stdout = ""): CommandResult {
+function failed(
+  name: string,
+  error: unknown,
+  warnings: string,
+  stdout = "",
+  verbose = false,
+): CommandResult {
   return {
     code: exitCodeOf(error),
     stdout,
-    stderr: `${warnings}justshipped ${name}: ${messageOf(error)}\n`,
+    stderr: `${warnings}justshipped ${name}: ${messageOf(error)}\n${gitSaid(error, verbose)}`,
   };
+}
+
+/** With `--verbose`, what git itself said about a failure told in plain words. */
+export function gitSaid(error: unknown, verbose: boolean): string {
+  return verbose && error instanceof GitRemoteError ? `git said: ${printable(error.raw)}\n` : "";
+}
+
+/** An option that belongs to the other command, refused as an unknown one is. */
+function foreign(values: Values, names: readonly (keyof Values)[]): Error | undefined {
+  const name = names.find((candidate) => values[candidate] !== undefined);
+  return name === undefined ? undefined : new Error(`Unknown option "--${name}"`);
 }
 
 function nothingToDo(json: boolean | undefined, mode: string, reason: string): string {
@@ -251,14 +301,21 @@ export async function previewCommand(
   const prepared = await prepare("preview", PREVIEW_HELP, args, env);
   if ("code" in prepared) return prepared;
   const { values, flow, warnings, warningList } = prepared;
-  if (values.strict !== undefined) {
-    return failed("preview", new Error('Unknown option "--strict"'), warnings());
+  const unknown = foreign(values, ["strict", "plan"]);
+  if (unknown !== undefined) return failed("preview", unknown, warnings());
+  if (values["comment-file"] !== undefined && values.local !== true) {
+    return failed("preview", new Error("--comment-file needs --local"), warnings());
   }
   let result: Awaited<ReturnType<typeof preview>>;
   try {
-    result = await preview({ ...flow, bot: values.bot ?? DEFAULT_BOT, targets: TARGETS });
+    result = await preview({
+      ...flow,
+      bot: values.bot ?? DEFAULT_BOT,
+      targets: TARGETS,
+      ...(values.local === true ? { local: { commentFile: values["comment-file"] } } : {}),
+    });
   } catch (error) {
-    return failed("preview", error, warnings());
+    return failed("preview", error, warnings(), "", values.verbose === true);
   }
   if (!result.ran) {
     return {
@@ -274,11 +331,14 @@ export async function previewCommand(
       mode: result.detection.mode,
       version,
       branch,
-      commit: push.commit,
-      branchCreated: push.created,
-      branchChanged: push.changed,
-      commentCreated: comment.created,
-      commentUrl: comment.url ?? null,
+      commit: push?.commit ?? null,
+      branchCreated: push?.created ?? false,
+      branchChanged: push?.changed ?? false,
+      commentCreated: comment?.created ?? false,
+      commentUrl: comment?.url ?? null,
+      ...(result.local === undefined
+        ? {}
+        : { local: true, commentFile: shownPath(env.cwd, result.local.commentFile) }),
       kept: generated.kept,
       editedFiles: editedFilesJson(generated.editedFiles, (file) => file),
       itemRenames: itemRenamesJson(generated.itemRenames),
@@ -291,12 +351,26 @@ export async function previewCommand(
   }
   const { prompt, check } = style(env);
   const folder = relative(env.cwd, generated.dir);
+  const done =
+    push === undefined || comment === undefined
+      ? [
+          `${check} Wrote the bundle to ${folder}`,
+          ...(result.local === undefined
+            ? []
+            : [
+                `${check} Wrote the preview comment to ${shownPath(env.cwd, result.local.commentFile)} (${result.local.bytes.toLocaleString("en-US")} bytes)`,
+              ]),
+          "Nothing was pushed or posted.",
+        ]
+      : [
+          push.changed
+            ? `${check} ${push.created ? "Created" : "Updated"} ${branch} from ${folder}`
+            : `${check} ${branch} already matches ${folder}`,
+          `${check} ${comment.created ? "Created" : "Updated"} the preview comment${comment.url ? `: ${comment.url}` : ""}`,
+        ];
   const lines = [
     `${prompt} ${printable(generated.bundle.app)} ${printable(version)}: ${printable(result.detection.reason)}`,
-    push.changed
-      ? `${check} ${push.created ? "Created" : "Updated"} ${branch} from ${folder}`
-      : `${check} ${branch} already matches ${folder}`,
-    `${check} ${comment.created ? "Created" : "Updated"} the preview comment${comment.url ? `: ${comment.url}` : ""}`,
+    ...done,
     ...keptLines(generated, (file) => file, check),
     ...renameLines(generated.itemRenames),
     ...fallbackLines(generated, (file) => file),
@@ -312,13 +386,21 @@ export async function shipCommand(
   const prepared = await prepare("ship", SHIP_HELP, args, env);
   if ("code" in prepared) return prepared;
   const { values, flow, warnings, warningList } = prepared;
-  if (values.bot !== undefined) {
-    return failed("ship", new Error('Unknown option "--bot"'), warnings());
-  }
+  const unknown = foreign(values, ["bot", "local", "comment-file"]);
+  if (unknown !== undefined) return failed("ship", unknown, warnings());
+  const plan = values.plan === true;
   let result: Awaited<ReturnType<typeof ship>>;
   try {
-    result = await ship({ ...flow, targets: TARGETS });
+    result = await ship({ ...flow, targets: TARGETS, plan });
   } catch (error) {
+    const planned = plan ? publishReport(error) : undefined;
+    if (planned !== undefined) {
+      // A target is not valid: the plans of the others are still said, as `publish --plan` does.
+      const stdout = values.json
+        ? `${JSON.stringify({ ran: true, plan: true, targets: planned.outcomes, ...reportJson(planned) })}\n`
+        : `${[`${style(env).prompt} Plan for the release`, ...planLines(planned.outcomes), NOTHING_SENT].join("\n")}\n`;
+      return failed("ship", error, warnings(), stdout, values.verbose === true);
+    }
     // A target failed part-way: what the run did before that is still said, so a failure
     // never hides the drafts that were made.
     const partial = publishReport(error);
@@ -328,7 +410,7 @@ export async function shipCommand(
         : values.json
           ? `${JSON.stringify({ ran: true, targets: partial.outcomes, ...reportJson(partial) })}\n`
           : `${failedLines(`${style(env).prompt} ${reportHeading("the release", partial)}`, partial, style(env)).join("\n")}\n`;
-    return failed("ship", error, warnings(), stdout);
+    return failed("ship", error, warnings(), stdout, values.verbose === true);
   }
   if (!result.ran) {
     return {
@@ -337,6 +419,7 @@ export async function shipCommand(
       stderr: warnings(),
     };
   }
+  if (result.plan !== undefined) return planResult(result, result.plan, env, values, prepared);
   const links = result.outcomes.flatMap((outcome) => outcome.links ?? []);
   const skipped = result.outcomes.flatMap((outcome) =>
     outcome.skipped === undefined ? [] : [{ id: outcome.id, reason: outcome.skipped }],
@@ -427,6 +510,68 @@ export async function shipCommand(
       : `${check} ${comment.created ? "Posted" : "Updated"} the launch checklist on pull request #${comment.issue}${comment.url ? `: ${printable(comment.url)}` : ""}`,
   ].filter((line) => line !== undefined);
   return { code, stdout: `${lines.join("\n")}\n`, stderr: warnings() };
+}
+
+const NOTHING_SENT = "Nothing was sent, pushed or deleted.";
+
+type Shipped = Extract<Awaited<ReturnType<typeof ship>>, { ran: true }>;
+
+/** What `ship --plan` prints: where the bundle came from, each target's plan, and what follows. */
+function planResult(
+  result: Shipped,
+  after: NonNullable<Shipped["plan"]>,
+  env: GenerateEnv,
+  values: Values,
+  { warnings, warningList }: Prepared,
+): CommandResult {
+  const { kept } = result;
+  const keep =
+    kept === undefined || kept.mode === "none"
+      ? undefined
+      : kept.mode === "branch"
+        ? { mode: "branch", branch: kept.branch, path: kept.path }
+        : { mode: "pr" };
+  if (values.json) {
+    const json = {
+      ran: true,
+      plan: true,
+      mode: result.detection.mode,
+      version: result.version,
+      generated: result.generated,
+      branch: result.branch,
+      usedLocalFolder: after.usedLocalFolder,
+      wouldDeleteBranch: after.wouldDeleteBranch,
+      wouldKeepBranch: after.wouldKeepBranch,
+      wouldAdvanceMarker: after.wouldAdvanceMarker,
+      ...(keep === undefined ? {} : { wouldKeep: keep }),
+      warnings: warningList(),
+      targets: result.outcomes,
+    };
+    return { code: ExitCode.Ok, stdout: `${JSON.stringify(json)}\n`, stderr: warnings() };
+  }
+  const { prompt, check } = style(env);
+  const folder = shownPath(env.cwd, result.dir);
+  const planned = kept?.mode === "pr" ? kept.outcome.plan : undefined;
+  const lines = [
+    `${prompt} Plan for ${printable(result.bundle.app)} ${printable(result.version)}: ${printable(result.detection.reason)}`,
+    result.generated
+      ? `${check} Generated the bundle in ${folder}: no ${result.branch} branch to take it from`
+      : after.usedLocalFolder
+        ? `${check} Used the bundle in ${folder} as it is`
+        : `${check} Took the bundle from ${result.branch} into ${folder}`,
+    ...planLines(result.outcomes),
+    kept?.mode === "branch" ? `Would keep the bundle on ${kept.branch}: ${kept.path}/` : undefined,
+    planned === undefined
+      ? undefined
+      : `Would keep the bundle in a draft pull request: ${printable(planned.summary)}`,
+    after.wouldKeepBranch
+      ? `Would keep ${result.branch}: a target waits for an approval`
+      : undefined,
+    after.wouldDeleteBranch ? `Would delete ${result.branch}` : undefined,
+    after.wouldAdvanceMarker ? 'Would move the "since last run" marker' : undefined,
+    NOTHING_SENT,
+  ].filter((line) => line !== undefined);
+  return { code: ExitCode.Ok, stdout: `${lines.join("\n")}\n`, stderr: warnings() };
 }
 
 /**

@@ -12,6 +12,7 @@ import {
   readBackdrop,
 } from "../generate/backdrops";
 import type { GitRunner } from "./git";
+import { remoteGit } from "./git-errors";
 
 const BRANCH_PREFIX = "justshipped/";
 const RELEASE_JSON = "release.json";
@@ -105,7 +106,13 @@ export async function pushBundle(options: PushBundleOptions): Promise<PushBundle
       `${branch} changed on ${remote} after the bundle was made. Make the bundle again from the branch as it is now.`,
     );
   }
-  if (tip !== undefined) await git(["fetch", "--quiet", "--no-tags", remote, ref]);
+  if (tip !== undefined) {
+    await remoteGit(git, ["fetch", "--quiet", "--no-tags", remote, ref], {
+      remote,
+      action: "fetch",
+      branch,
+    });
+  }
 
   const scratch = await mkdtemp(join(tmpdir(), "justshipped-index-"));
   try {
@@ -142,7 +149,11 @@ export async function pushBundle(options: PushBundleOptions): Promise<PushBundle
     ).trim();
     // No force: if someone pushed to the bundle branch meanwhile, this fails instead of
     // discarding their edit.
-    await git(["push", "--quiet", remote, `${commit}:${ref}`]);
+    await remoteGit(git, ["push", "--quiet", remote, `${commit}:${ref}`], {
+      remote,
+      action: "push",
+      branch,
+    });
     return { commit, created: tip === undefined, changed: true, files, leftOff };
   } finally {
     await rm(scratch, { recursive: true, force: true });
@@ -182,7 +193,11 @@ export async function deleteBundleBranch(options: {
   assertRemote(remote);
   const ref = `refs/heads/${options.branch}`;
   if ((await remoteTip(options.git, remote, ref)) === undefined) return false;
-  await options.git(["push", "--quiet", remote, "--delete", ref]);
+  await remoteGit(options.git, ["push", "--quiet", remote, "--delete", ref], {
+    remote,
+    action: "delete",
+    branch: options.branch,
+  });
   return true;
 }
 
@@ -190,7 +205,7 @@ export async function deleteBundleBranch(options: {
  * One segment after the prefix: that can never be the release tool's branch, the default
  * branch, or the "since last run" marker ref (`justshipped/<app>/last`).
  */
-function assertBundleBranch(branch: string): void {
+export function assertBundleBranch(branch: string): void {
   const name = branch.startsWith(BRANCH_PREFIX) ? branch.slice(BRANCH_PREFIX.length) : "";
   if (
     !/^[A-Za-z0-9._@+-]+$/.test(name) ||
@@ -227,7 +242,10 @@ export async function remoteTip(
   remote: string,
   ref: string,
 ): Promise<string | undefined> {
-  const stdout = await git(["ls-remote", "--refs", remote, ref]);
+  const stdout = await remoteGit(git, ["ls-remote", "--refs", remote, ref], {
+    remote,
+    action: "read",
+  });
   for (const line of stdout.split("\n")) {
     const [sha, name] = line.split("\t");
     if (name === ref && sha !== undefined && /^[0-9a-f]{40,64}$/.test(sha)) return sha;

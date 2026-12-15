@@ -684,6 +684,27 @@ export const UnsureListConfig = z.object({
   at_threshold: z.boolean().default(true),
 });
 
+/**
+ * The command the preview comment names for opening the bundle in the studio. It is printed
+ * for a person to copy; the tool never runs it.
+ */
+export const StudioCommandConfig = z.object({
+  /** Name the command in the preview comment. Off: the comment only links the bundle branch. */
+  comment: z.boolean().default(true),
+  /**
+   * How the team starts the CLI: `npx justshipped`, `bunx justshipped`, `pnpm exec justshipped`
+   * or plain `justshipped`. Up to four plain words, so it cannot carry Markdown or shell syntax.
+   */
+  run: z
+    .string()
+    .regex(
+      /^[A-Za-z0-9@._/-]+(?: [A-Za-z0-9@._/-]+){0,3}$/,
+      "Expected up to four plain words, such as npx justshipped",
+    )
+    .max(80)
+    .default("npx justshipped"),
+});
+
 export const ReviewConfig = z.object({
   require_approval: z.boolean().default(false),
   /**
@@ -711,6 +732,7 @@ export const ReviewConfig = z.object({
   item_renames: z.enum(["rewrite", "mark"]).default("rewrite"),
   left_out: z.prefault(LeftOutListConfig, {}),
   unsure: z.prefault(UnsureListConfig, {}),
+  studio_command: z.prefault(StudioCommandConfig, {}),
 });
 
 /** The sections of the launch checklist, in the order they are shown by default. */
