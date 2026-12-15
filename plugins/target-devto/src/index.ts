@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import { readBundle, readInsideBundle } from "@justshipped/core";
-import { articleMarkdown } from "@justshipped/core/blog-post";
-import { type Ctx, defineTargetPlugin, EnvVarName } from "@justshipped/sdk";
+import { articleMarkdown, coverImage, coverImageNote } from "@justshipped/core/blog-post";
+import { type Ctx, defineTargetPlugin, EnvVarName, type PublicImages } from "@justshipped/sdk";
 import { z } from "zod";
 
 export { articleMarkdown, opensFrontMatter } from "@justshipped/core/blog-post";
@@ -41,7 +41,10 @@ const DevtoSettings = z.object({
     .optional(),
   /** The post's original address, when it is also on the app's own site. */
   canonical_url: HttpsUrl.optional(),
-  /** An https address of the article's cover image. dev.to has no upload, so none is sent otherwise. */
+  /**
+   * An https address of the article's cover image. dev.to has no upload: without it, the cover
+   * is the blog post's share image when `outputs.images.public` gives that an address, else none.
+   */
   main_image: HttpsUrl.optional(),
   /** `article`: the id of the draft an earlier run made, which a re-run updates. */
   existing: z.record(z.string(), ArticleId).default({}),
@@ -60,6 +63,17 @@ const Articles = z.array(z.looseObject({ id: Id }));
 interface Post {
   title: string;
   body: string;
+  /** The share image's bundle path, when the bundle names one. */
+  image?: string | undefined;
+}
+
+function coverOf(post: Post, settings: Settings, images: PublicImages | undefined) {
+  return coverImage({
+    path: post.image,
+    explicit: settings.main_image,
+    images,
+    setting: "main_image",
+  });
 }
 
 /**
@@ -67,7 +81,8 @@ interface Post {
  * publishes or schedules one (`published_at`, a series or an organization) is ever added. The
  * Markdown never opens a front matter block, so it cannot set `published` either.
  */
-function draftBody(post: Post, settings: Settings) {
+function draftBody(post: Post, settings: Settings, images?: PublicImages) {
+  const cover = coverOf(post, settings, images);
   return {
     article: {
       title: post.title,
@@ -75,7 +90,7 @@ function draftBody(post: Post, settings: Settings) {
       published: false as const,
       ...(settings.tags === undefined ? {} : { tags: settings.tags.join(", ") }),
       ...(settings.canonical_url === undefined ? {} : { canonical_url: settings.canonical_url }),
-      ...(settings.main_image === undefined ? {} : { main_image: settings.main_image }),
+      ...(cover !== undefined && "url" in cover ? { main_image: cover.url } : {}),
     },
   };
 }
@@ -100,6 +115,8 @@ export function createDevtoTarget() {
           ? `create an unpublished dev.to article "${post.title}"`
           : `update unpublished dev.to article ${existing} ("${post.title}"), unless it is published`,
       ];
+      const note = coverImageNote(coverOf(post, settings, handle.images));
+      if (note !== undefined) actions.push(note);
       if (!ctx.env(settings.api_key_env)) {
         actions.push(`set the ${settings.api_key_env} environment variable before publishing`);
       }
@@ -128,7 +145,11 @@ export function createDevtoTarget() {
         }
       }
 
-      const body = draftBody(post, settings);
+      const cover = coverOf(post, settings, handle.images);
+      if (cover !== undefined && "missing" in cover) {
+        ctx.logger.warn(`devto: ${coverImageNote(cover)}`);
+      }
+      const body = draftBody(post, settings, handle.images);
       const saved = parse(
         Article,
         update === undefined
@@ -184,7 +205,11 @@ async function readPost(dir: string): Promise<Post> {
   const markdown = new TextDecoder().decode(await readInsideBundle(dir, post.path));
   const { title, body } = articleMarkdown(markdown);
   if (body === "") throw new Error(`The bundle's blog post (${post.path}) is empty`);
-  return { title: title ?? post.title ?? `${bundle.app} ${bundle.version}`, body };
+  return {
+    title: title ?? post.title ?? `${bundle.app} ${bundle.version}`,
+    body,
+    image: post.images?.[0],
+  };
 }
 
 interface Api {

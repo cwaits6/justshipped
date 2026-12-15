@@ -84,6 +84,10 @@ export async function patchOverrides(
       // Dropping a recording also takes it out of the clips: that is the demo route's work.
       throw new HttpError(400, "A recorded demo is dropped through its own route.");
     }
+    if (added.kind === "item") {
+      // A rename checks the words a person typed and ties them to the item's changes.
+      throw new HttpError(400, "An item is renamed through its own route.");
+    }
     touch(added.changeId);
     if (added.kind === "exclude") {
       if (!overrides.some((o) => o.kind === "exclude" && o.changeId === added.changeId)) {

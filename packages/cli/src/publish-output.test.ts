@@ -363,6 +363,8 @@ describe("publish output", () => {
     const help = (await cli(["publish", "--help"], services().fetch)).stdout;
     expect(help).toContain("--strict");
     expect(help).toContain("--no-checklist");
+    expect(help).toContain("--skip-invalid");
+    expect(help).toMatch(/2 {2}The config is not valid\. Nothing was sent, unless --skip-invalid/);
     expect(help).toMatch(/7 {2}With --strict/);
     expect(help).toMatch(/6 {2}A target failed/);
   });

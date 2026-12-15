@@ -1621,10 +1621,12 @@ describe("generate when the model fails", () => {
 
 describe("generate and the claim check, with a model", () => {
   const AUDIENCE = "Pebble is a small habit tracker.";
+  const DESCRIPTION = "Add a habit, tick it off each day, keep your streak.";
   const CONFIG = `app:
   name: Pebble
   site: https://pebble.example.com
   audience: ${AUDIENCE}
+  description: ${DESCRIPTION}
 model:
   provider: anthropic
 outputs:
@@ -1706,6 +1708,7 @@ outputs:
       version: "1.1.0",
       date: "2026-05-04",
       audience: AUDIENCE,
+      description: DESCRIPTION,
       site: "https://pebble.example.com",
     });
     const sent = asked.flat();

@@ -354,3 +354,51 @@ describe("artPrompt and the voice profile", () => {
     expect(none).not.toContain("voice profile");
   });
 });
+
+describe("an item a person named, on an image", () => {
+  const named: ArtBrief = {
+    ...brief,
+    items: [
+      { ...(brief.items[0] as ArtBrief["items"][number]), summary: "Easier at night." },
+      {
+        ...(brief.items[1] as ArtBrief["items"][number]),
+        title: "Levels for your streaks",
+        fixedTitle: true,
+      },
+    ],
+    check: {
+      bannedWords: ["seamless"],
+      glossary: {},
+      fixedNames: [{ name: "Levels for your streaks", replaced: "Streak levels" }],
+    },
+  };
+
+  it("flags the name as fixed in the prompt, as data, and says so once", () => {
+    const prompt = artPrompt(named);
+    expect(prompt).toContain('"fixed_title": true');
+    const outside = prompt.replace(/<data name="[^"]*">\n[\s\S]*?\n<\/data>/g, "");
+    expect(outside).toContain('An item with "fixed_title": true has a name a person chose.');
+    expect(outside).not.toContain("Levels for your streaks");
+    expect(artPrompt(brief)).not.toContain("fixed_title");
+  });
+
+  it("drops a design whose headline goes back to the replaced name", async () => {
+    const { live } = session(() => ({
+      object: {
+        images: [
+          {
+            image: "image-1",
+            variations: [
+              variation({ headline: "Streak levels are here", item: "item-2" }),
+              variation({ headline: "Levels for your streaks", item: "item-2" }),
+            ],
+          },
+        ],
+      },
+    }));
+    const result = await directArt({ ...named, count: 2 }, { session: live, model: "m" });
+    const headlines = result.directions.get("image-1")?.map((direction) => direction.headline);
+    expect(headlines).toContain("Levels for your streaks");
+    expect(headlines).not.toContain("Streak levels are here");
+  });
+});

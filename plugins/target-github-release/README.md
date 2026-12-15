@@ -15,6 +15,7 @@ Target plugin `github-release`: writes the GitHub Release body from a release bu
 | `api_url` | `https://api.github.com` | API root; GitHub Enterprise uses `https://<host>/api/v3` |
 | `tag` | `v<version>` | The release's tag |
 | `attach_zip` | `true` | Attach `<app>-<version>-bundle.zip` |
+| `image_assets` | `false` | Upload the release's social, blog and newsletter images as assets, so targets that take an image only by address can link them. Turned on by `outputs.images.public: release` |
 | `mode` | `merge` | `merge` or `replace` |
 | `credits` | `true` | Add the "Thanks to" line |
 | `internal_authors` | `[]` | Names never credited |

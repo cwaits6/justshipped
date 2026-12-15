@@ -40,6 +40,7 @@ const OPTIONS = {
   to: { type: "string" },
   plan: { type: "boolean" },
   strict: { type: "boolean" },
+  "skip-invalid": { type: "boolean" },
   "no-checklist": { type: "boolean" },
   config: { type: "string" },
   json: { type: "boolean" },
@@ -57,9 +58,14 @@ Arguments:
 
 Options:
   --to <id,...>      Target ids to run (default: every target in the config)
-  --plan             Say what would be done, and send nothing
+  --plan             Say what would be done, and send nothing. Each target is
+                     planned on its own: one that is not valid, or cannot be
+                     planned, is said beside the plans of the others
   --strict           Exit 7 when a piece is held back (not approved yet) or a
                      target is skipped (also: publish.strict in the config)
+  --skip-invalid     Run the valid targets when another target's entry is not
+                     valid, and say which were not sent. Still exits 2
+                     (also: publish.skip_invalid in the config)
   --no-checklist     Do not print or write the launch checklist this time
   --config <path>    Config file (default: justshipped.config.yaml if present)
   --json             Print one JSON object on stdout
@@ -75,7 +81,8 @@ Exit codes:
   7  With --strict: a piece was held back or a target was skipped
   6  A target failed. What it and the targets before it made is recorded,
      so the next run updates those drafts and creates only what is missing
-  2  The config is not valid
+  2  The config is not valid. Nothing was sent, unless --skip-invalid let
+     the valid targets run: the output then names each target not sent
 `;
 
 export async function publishCommand(
@@ -149,12 +156,16 @@ export async function publishCommand(
       now: env.now,
       loadPlugin: thirdPartyLoader(env.cwd),
       ...(values["no-checklist"] ? { checklist: false } : {}),
+      // The flag turns it on for one run; without it the config decides.
+      ...(values["skip-invalid"] ? { skipInvalid: true } : {}),
     });
   } catch (error) {
-    const failedResult = fail(exitCodeOf(error), messageOf(error));
-    // A target failed part-way: what the run did before that is still said, on standard
-    // output, so a failure never hides the drafts that were made.
+    // A target failed part-way, or one was not valid: what the run did, or would do, for the
+    // others is still said, on standard output, so a failure never hides the drafts that
+    // were made.
     const partial = dir === undefined ? undefined : publishReport(error);
+    // The error is said in full as well: standard output may be piped to a file or a program.
+    const failedResult = fail(exitCodeOf(error), messageOf(error));
     const stdout =
       partial === undefined || dir === undefined
         ? ""
@@ -202,7 +213,10 @@ function render(
     // The same held-back list is said in full once, then by the target that first had it.
     const noted = new Map<string, string>();
     for (const outcome of outcomes) {
-      if (outcome.plan !== undefined) {
+      if (outcome.invalid !== undefined) {
+        lines.push(`${printable(outcome.id)}: not valid, so there is no plan for it`);
+        lines.push(...outcome.invalid.map((problem) => `  - ${printable(problem)}`));
+      } else if (outcome.plan !== undefined) {
         lines.push(`${outcome.id}: ${printable(outcome.plan.summary)}`);
         lines.push(...outcome.plan.actions.map((action) => `  - ${printable(action)}`));
       } else if (outcome.failed !== undefined) {

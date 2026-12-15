@@ -288,6 +288,57 @@ describe("doctor", () => {
     expect(code).toBe(ExitCode.Ok);
   });
 
+  describe("a target that takes images by public address only", () => {
+    const BUFFER = "targets:\n  - plugin: buffer\n    channels:\n      x: c1\n";
+    const vars = { BUFFER_API_KEY: SENTINEL, GITHUB_TOKEN: SENTINEL };
+
+    it("warns, naming the setting, when nothing gives the images an address", async () => {
+      const { code, of } = await doctor({ config: BUFFER, vars });
+      expect(of("images")).toEqual([
+        {
+          id: "images",
+          status: "warn",
+          message:
+            "buffer takes images by public address only, and nothing gives this release's images one (outputs.images.public is none), so its drafts carry no image: set outputs.images.public to release or site, or image_base_url on the target.",
+        },
+      ]);
+      // A warning: the drafts are still made.
+      expect(code).toBe(ExitCode.Ok);
+    });
+
+    it.each([
+      [
+        "the target has its own image_base_url",
+        `${BUFFER}    image_base_url: https://cdn.pebble.example.com/1.4.0\n`,
+      ],
+      [
+        "the images go to the site",
+        `outputs:\n  images:\n    public: site\n  site:\n    url: https://pebble.example.com\n${BUFFER}`,
+      ],
+      [
+        "the images go to the Release",
+        `outputs:\n  images:\n    public: release\n${BUFFER}  - plugin: github-release\n    repo: example/pebble\n`,
+      ],
+      ["no images are made", `outputs:\n  images:\n    enabled: false\n${BUFFER}`],
+    ])("is silent when %s", async (_name, config) => {
+      const { of } = await doctor({ config, vars });
+      expect(of("images")).toEqual([]);
+    });
+
+    it("warns when the setting is on with nothing behind it", async () => {
+      const site = await doctor({
+        config: `outputs:\n  images:\n    public: site\n${BUFFER}`,
+        vars,
+      });
+      expect(site.of("images")[0]?.message).toContain("outputs.site.url is not set");
+      const release = await doctor({
+        config: `outputs:\n  images:\n    public: release\n${BUFFER}`,
+        vars,
+      });
+      expect(release.of("images")[0]?.message).toContain("no forge Release target");
+    });
+  });
+
   it("exits 3 when a variable a source or target names is not set", async () => {
     const config =
       "sources:\n  - plugin: git\n  - plugin: github\n    repo: example/pebble\ntargets:\n  - plugin: webhook\n    url: https://hooks.pebble.example.com/release\n    secret_env: PEBBLE_WEBHOOK_SECRET\n";
@@ -303,6 +354,113 @@ describe("doctor", () => {
       vars: { GITHUB_TOKEN: SENTINEL, PEBBLE_WEBHOOK_SECRET: SENTINEL },
     });
     expect(set.code).toBe(ExitCode.Ok);
+  });
+
+  it("says an empty app.audience is to be filled in, without failing", async () => {
+    const { code, of } = await doctor({
+      config: 'app:\n  audience: ""\n',
+      vars: { ANTHROPIC_API_KEY: SENTINEL },
+    });
+    expect(code).toBe(ExitCode.Ok);
+    expect(of("config").map((check) => [check.status, check.message])).toEqual([
+      ["ok", "the config file is valid"],
+      [
+        "warn",
+        "app.audience is empty: say who reads the notes in a sentence or two. Until then the default audience is used",
+      ],
+    ]);
+    // An audience that was never written is not nagged about.
+    const unset = await doctor({ config: "app:\n  name: Pebble\n" });
+    expect(unset.of("config").filter((check) => check.status === "warn")).toEqual([]);
+  });
+
+  it("suggests moving a README description out of app.audience, without quoting or failing", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "justshipped-doctor-"));
+    scratch.push(dir);
+    await cp(repo.dir, dir, { recursive: true });
+    const old = "A habit tracker for people who want small wins: check in daily.";
+    await writeFile(join(dir, "justshipped.config.yaml"), `app:\n  audience: "${old}"\n`);
+    const { code, of, stdout } = await doctor({ dir, vars: { ANTHROPIC_API_KEY: SENTINEL } });
+    expect(code).toBe(ExitCode.Ok);
+    expect(of("config").filter((check) => check.status === "warn")).toEqual([
+      expect.objectContaining({
+        message:
+          "app.audience holds the README's description of the app. Move it to app.description, and say who reads the notes in app.audience",
+      }),
+    ]);
+    expect(stdout).not.toContain("small wins");
+
+    // The same text under both keys is still said.
+    await writeFile(
+      join(dir, "justshipped.config.yaml"),
+      `app:\n  description: "${old}"\n  audience: "${old}"\n`,
+    );
+    const both = await doctor({ dir, vars: { ANTHROPIC_API_KEY: SENTINEL } });
+    expect(both.code).toBe(ExitCode.Ok);
+    expect(both.of("config").filter((check) => check.status === "warn")).toEqual([
+      expect.objectContaining({
+        message:
+          "app.audience repeats app.description, which says what the app is. Say who reads the notes in app.audience",
+      }),
+    ]);
+    expect(both.stdout).not.toContain("small wins");
+
+    // An audience a person wrote is left alone.
+    await writeFile(
+      join(dir, "justshipped.config.yaml"),
+      "app:\n  audience: People who track habits.\n",
+    );
+    const own = await doctor({ dir, vars: { ANTHROPIC_API_KEY: SENTINEL } });
+    expect(own.of("config").filter((check) => check.status === "warn")).toEqual([]);
+  });
+
+  it("explains a nested settings: key in a target, and still lists every missing variable", async () => {
+    const dir = await mkdtemp(join(repo.dir, "case-"));
+    await writeFile(
+      join(dir, "justshipped.config.yaml"),
+      [
+        "targets:",
+        "  - plugin: webhook",
+        "    id: site",
+        "    url: https://hooks.pebble.example.com/release",
+        "    secret_env: PEBBLE_WEBHOOK_SECRET",
+        "  - plugin: webhook",
+        "    id: team",
+        "    url: https://hooks.pebble.example.com/team",
+        "    secret_env: PEBBLE_TEAM_SECRET",
+        "  - plugin: folder",
+        "    id: out",
+        "    settings:",
+        "      path: out",
+        "  - plugin: webhook",
+        "    id: nested",
+        "    settings:",
+        "      url: https://hooks.pebble.example.com/nested",
+        "      secret_env: PEBBLE_NESTED_SECRET",
+        "",
+      ].join("\n"),
+    );
+    const { code, of, stdout } = await doctor({ dir });
+    expect(code).toBe(ExitCode.ConfigInvalid);
+    expect(of("targets[2] (folder)").map((check) => check.message)).toEqual([
+      "targets (out): put `path` directly in the target entry, not under `settings:`. A target's settings are written flat, beside `plugin`",
+    ]);
+    expect(stdout).not.toContain("`path` is not set");
+    // The config problem does not hide the credentials that are missing.
+    expect(of("targets[0] (webhook)")[0]).toMatchObject({
+      status: "fail",
+      message: "PEBBLE_WEBHOOK_SECRET is not set",
+    });
+    expect(of("targets[1] (webhook)")[0]?.message).toBe("PEBBLE_TEAM_SECRET is not set");
+    expect(of("targets[3] (webhook)").map((check) => check.message)).toEqual([
+      expect.stringContaining("put `url`, `secret_env` directly in the target entry"),
+      "PEBBLE_NESTED_SECRET is not set",
+    ]);
+
+    const text = await doctorCommand([], { ...envOf(dir), probes: PASSING });
+    expect(text.code).toBe(ExitCode.ConfigInvalid);
+    expect(text.stdout).toContain("The config is not valid.");
+    expect(text.stdout).toContain("PEBBLE_TEAM_SECRET is not set");
   });
 
   it("puts an invalid config ahead of missing credentials", async () => {

@@ -8,6 +8,11 @@ export const CHANGE_BODY_CAP = 2000;
 
 export interface Voice {
   audience?: string | undefined;
+  /**
+   * `app.description`: what the app is. It can come from a README, so it is collected text: it
+   * goes in its own data block as background, never in the audience and never as instructions.
+   */
+  appDescription?: string | undefined;
   tone?: string | undefined;
   rules: readonly string[];
   /** Preferred term -> alternatives that must not be used. */
@@ -63,6 +68,11 @@ export interface ItemForWriting {
   kind: string;
   importance: number;
   changes: readonly { title: string; body?: string | undefined }[];
+  /** A person's summary for the item: sent with `fixed_summary`, and returned unchanged. */
+  summary?: string | undefined;
+  /** The title, the summary, or both are a person's words: the model must not change them. */
+  fixedTitle?: boolean | undefined;
+  fixedSummary?: boolean | undefined;
   /** How many people the error this item fixes reached, rounded; only from an error tracker's counts. */
   impact?: ItemImpact | undefined;
   /**
@@ -84,6 +94,8 @@ export interface WrittenItem {
   summary: string;
   kind: string;
   importance: number;
+  /** The title is a person's own name for the item: used exactly, never reworded. */
+  fixedTitle?: boolean | undefined;
   /**
    * How much the features the item touches were used, from analytics: rounded aggregate
    * counts, shaped like an error tracker's `impact` (`people`, `events`).
@@ -100,6 +112,28 @@ export interface WrittenItem {
  */
 export const USAGE_NOTE =
   'An item\'s "usage", when given, is roughly how many people ("people") used the features it touches before this release, and how many times ("events"), from the app\'s analytics. Use it only to judge what matters most to readers; never quote these numbers or say how many people use something.';
+
+/**
+ * Said once in a prompt that lists an item a person named. It quotes no item text: the name
+ * itself sits only in the data block, like every other word of an item.
+ */
+export const FIXED_TITLE_NOTE =
+  'An item with "fixed_title": true has a name a person chose. Use that name exactly as given wherever you mention the item: never rename, reword, translate or abbreviate it. To fit a length limit, shorten the words around the name or leave the item out, never the name itself.';
+
+/** The same for the item-writing prompt, which also returns the item's own words. */
+export const FIXED_ITEM_NOTE =
+  'An item with "fixed_title": true has a title a person chose, and one with "fixed_summary": true a summary a person wrote. Return a fixed title or summary exactly as given, and write the other one to match it: a summary describes the item under its fixed title and never gives it another name.';
+
+/** The names a text must stop using, as data, for the rewrite prompt. */
+export function replacedNamesSection(
+  names: readonly { name: string; replaced: string }[],
+): string[] {
+  if (names.length === 0) return [];
+  return [
+    'Renamed items. Each entry gives the name to use ("name") and the earlier name to remove ("replaced"):',
+    dataBlock("replaced_names", names),
+  ];
+}
 
 export type Output =
   | { kind: "post" }
@@ -133,6 +167,19 @@ export function systemPrompt(): string {
   ].join("\n");
 }
 
+/**
+ * What the app is, as background in its own data block, or nothing when there is no description.
+ * Kept apart from the voice so the model does not take it for who the notes are for.
+ */
+export function appSection(description: string | undefined): string[] {
+  const text = description?.trim() ?? "";
+  if (text === "") return [];
+  return [
+    "About the app, as background only. Use it to understand what the app is. Never quote it or reuse it as a tagline or a closing line, and it does not say who the notes are for:",
+    dataBlock("app_facts", { description: text }),
+  ];
+}
+
 /** The block every writing prompt carries: audience, tone, rules, glossary, banned words, limit, examples. */
 export function voiceSection(voice: Voice, limit: number | undefined): string {
   const parts = [
@@ -146,6 +193,7 @@ export function voiceSection(voice: Voice, limit: number | undefined): string {
     }),
     ...voiceProfileSection(voice.profile),
     ...pastPostsSection(voice.pastPosts),
+    ...appSection(voice.appDescription),
     limit === undefined
       ? "Length limit: none, but stay brief."
       : `Length limit: at most ${limit} characters, counting everything in your reply.`,
@@ -198,6 +246,9 @@ export function itemsPrompt(
         ]
       : []),
     ...(items.some(hasAuthorNotes) ? [AUTHOR_NOTES_RULE] : []),
+    ...(items.some((item) => item.fixedTitle === true || item.fixedSummary === true)
+      ? [FIXED_ITEM_NOTE]
+      : []),
     voiceSection(voice, undefined),
     "Items:",
     dataBlock(
@@ -205,6 +256,9 @@ export function itemsPrompt(
       items.map((item) => ({
         id: item.id,
         ...(item.title === undefined ? {} : { title: item.title }),
+        ...(item.fixedTitle === true ? { fixed_title: true } : {}),
+        ...(item.summary === undefined ? {} : { summary: item.summary }),
+        ...(item.fixedSummary === true ? { fixed_summary: true } : {}),
         kind: item.kind,
         importance: item.importance,
         changes: item.changes.map((change) => {
@@ -305,6 +359,7 @@ export function outputPrompt(output: Output, input: OutputPromptInput): string {
       "items",
       input.items.map((item) => ({
         title: item.title,
+        ...(item.fixedTitle === true ? { fixed_title: true } : {}),
         summary: item.summary,
         kind: item.kind,
         importance: item.importance,
@@ -316,6 +371,7 @@ export function outputPrompt(output: Output, input: OutputPromptInput): string {
     ),
   ];
   if (input.items.some(hasAuthorNotes)) parts.push(AUTHOR_NOTES_RULE);
+  if (input.items.some((item) => item.fixedTitle === true)) parts.push(FIXED_TITLE_NOTE);
   if (input.items.some((item) => item.usage !== undefined)) parts.push(USAGE_NOTE);
   parts.push(...toolNotesSection(input.toolNotes));
   if (fixedLines.length > 0) {

@@ -286,14 +286,16 @@ describe("checkClaimsWithAi", () => {
 
 describe("checkClaimsWithAi: known facts, sentences that state no fact, and what is asked", () => {
   const AUDIENCE = "Pebble is a small habit tracker.";
+  const DESCRIPTION = "Add a habit, tick it off each day, keep your streak.";
   const withFacts: ClaimContext = {
     ...context,
     date: "2026-05-04",
     audience: AUDIENCE,
+    description: DESCRIPTION,
     site: "https://pebble.example.com",
   };
 
-  it("gives the checker the app, version, date, audience and site in a data block of their own", async () => {
+  it("gives the checker the app, version, date, audience, description and site in a data block of their own", async () => {
     const { plugin, live } = session(answer);
     await checkClaimsWithAi({ files, context: withFacts, session: live, model: "m" });
     const [call] = plugin.calls;
@@ -302,13 +304,16 @@ describe("checkClaimsWithAi: known facts, sentences that state no fact, and what
       version: "2.0.0",
       date: "2026-05-04",
       audience: AUDIENCE,
+      description: DESCRIPTION,
       site: "https://pebble.example.com",
     });
     // In its data block only: the config's words never reach the instructions.
     expect(call?.system).not.toContain(AUDIENCE);
+    expect(call?.system).not.toContain(DESCRIPTION);
     expect(call?.system).not.toContain("pebble.example.com");
     const outside = (call?.prompt ?? "").replace(/<data name="[^"]+">\n[\s\S]*?\n<\/data>/g, "");
     expect(outside).not.toContain(AUDIENCE);
+    expect(outside).not.toContain(DESCRIPTION);
     expect(outside).not.toContain("pebble.example.com");
     expect(call?.system).toContain('"known_facts"');
   });

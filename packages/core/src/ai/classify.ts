@@ -5,6 +5,7 @@ import {
   type CollectedChange,
   type Config,
   Importance,
+  MODEL_UNSURE_REASONS,
 } from "@justshipped/sdk";
 import picomatch from "picomatch";
 import { z } from "zod";
@@ -29,14 +30,22 @@ export interface AiClassification {
   /** One classified change per input change, in input order. */
   changes: Change[];
   warnings: string[];
+  /**
+   * The model's mark on a verdict it was unsure of, by change id: one of the fixed reasons,
+   * never its own words. Empty unless `review.unsure.model` is on.
+   */
+  unsure: Map<string, (typeof MODEL_UNSURE_REASONS)[number]>;
 }
 
 export const CLASSIFY_BATCH_SIZE = 30;
 
-const FAILED_REASON = "classification failed";
+/** The reason recorded when the model's answer for a change could not be used. */
+export const CLASSIFY_FAILED_REASON = "classification failed";
+const FAILED_REASON = CLASSIFY_FAILED_REASON;
 const DEFAULT_REASON = "The model classified this change.";
 const MAX_REASON_LENGTH = 200;
-const RULES_ONLY_RULE = "no_ai";
+/** The rule id of a change the rules left open and decided by default. */
+export const RULES_ONLY_RULE = "no_ai";
 
 const ClassifyReply = z.object({
   classifications: z.array(
@@ -52,7 +61,28 @@ const ClassifyReply = z.object({
   ),
 });
 
-type Verdict = z.infer<typeof ClassifyReply>["classifications"][number];
+/**
+ * The reply when the model may mark a verdict unsure (`review.unsure.model`). A value
+ * outside the fixed set, of any type, is dropped for that change instead of failing the whole batch.
+ */
+const ClassifyReplyWithUnsure = z.object({
+  classifications: z.array(
+    ClassifyReply.shape.classifications.element.extend({
+      unsure: z.string().nullable().catch(null),
+    }),
+  ),
+});
+
+type Verdict = z.infer<typeof ClassifyReply>["classifications"][number] & {
+  unsure?: string | null;
+};
+
+/** The system prompt line that asks for the mark. Only with `review.unsure.model`. */
+export const UNSURE_NOTICE = `Set "unsure" to null when you are confident in a classification. When it is a close call, set it to exactly one of: "audience" (you could not tell whether the app's users can notice the change), "importance" (you could not tell how much it matters), "unclear" (the change's description is too vague to tell what it does).`;
+
+function isModelUnsureReason(value: unknown): value is (typeof MODEL_UNSURE_REASONS)[number] {
+  return (MODEL_UNSURE_REASONS as readonly unknown[]).includes(value);
+}
 type PathMatcher = (path: string) => boolean;
 
 /** True for the failures that mean "the model could not do it", as opposed to a bug here. */
@@ -101,7 +131,7 @@ export function promptChange(
 export const DIFF_NOTICE =
   'A change may have a "diff": a count of changed lines per file, then the lines it removed (-) and added (+) under each file\'s "@@" hunk headers. Use it to tell what the change does when its title and body say little. "[cut: ...]" marks lines left out for length.';
 
-function systemPrompt(config: Config, withDiffs: boolean): string {
+function systemPrompt(config: Config, withDiffs: boolean, withUnsure: boolean): string {
   const { audience, audiences } = config.app;
   return [
     "You classify the changes in a software release for its release notes.",
@@ -111,8 +141,22 @@ function systemPrompt(config: Config, withDiffs: boolean): string {
     'Kind is one of: "new" (a new capability), "improved" (something existing got better), "fixed" (a bug fix), "other".',
     "Reply with one classification for every change, using its id, one of the audiences, a kind, an importance, and a reason of exactly one sentence.",
     ...(withDiffs ? [DIFF_NOTICE] : []),
+    ...(withUnsure ? [UNSURE_NOTICE] : []),
     UNTRUSTED_NOTICE,
   ].join("\n");
+}
+
+/**
+ * What the app is, as data after the changes. `app.description` can come from a README, so it
+ * never goes in the system prompt.
+ */
+function appBlock(description: string | undefined): string[] {
+  const text = description?.trim() ?? "";
+  if (text === "") return [];
+  return [
+    'The "app" data block says what the app is, as background for judging what its users notice:',
+    dataBlock("app", { description: text }),
+  ];
 }
 
 /** One line, first sentence only, never empty. */
@@ -180,7 +224,10 @@ export async function classifyWithAi(
   }
 
   const excluded = excludedPathMatcher(config.model.exclude_paths);
-  const system = systemPrompt(config, diffs !== undefined);
+  // Off, the request (prompt and reply schema) is what it was before the mark existed.
+  const withUnsure = config.review.unsure.model;
+  const system = systemPrompt(config, diffs !== undefined, withUnsure);
+  const unsure: AiClassification["unsure"] = new Map();
 
   for (let start = 0; start < open.length; start += CLASSIFY_BATCH_SIZE) {
     const batch = open.slice(start, start + CLASSIFY_BATCH_SIZE);
@@ -192,11 +239,15 @@ export async function classifyWithAi(
           stage: "classify",
           model,
           system,
-          prompt: `Classify each change in the data block.\n${dataBlock(
-            "changes",
-            sent.map((change) => promptChange(change, excluded, diffs)),
-          )}`,
-          schema: ClassifyReply,
+          prompt: [
+            "Classify each change in the data block.",
+            dataBlock(
+              "changes",
+              sent.map((change) => promptChange(change, excluded, diffs)),
+            ),
+            ...appBlock(config.app.description),
+          ].join("\n"),
+          schema: withUnsure ? ClassifyReplyWithUnsure : ClassifyReply,
         }),
       );
       verdicts = reply.object?.classifications ?? [];
@@ -212,7 +263,15 @@ export async function classifyWithAi(
     for (const verdict of verdicts) if (!byId.has(verdict.id)) byId.set(verdict.id, verdict);
     batch.forEach((index, i) => {
       const change = sent[i] as CollectedChange;
-      const classified = aiChange(change, byId.get(change.id), config);
+      const verdict = byId.get(change.id);
+      const classified = aiChange(change, verdict, config);
+      if (
+        withUnsure &&
+        classified.classification.reason !== FAILED_REASON &&
+        isModelUnsureReason(verdict?.unsure)
+      ) {
+        unsure.set(change.id, verdict.unsure);
+      }
       if (classified.classification.reason === FAILED_REASON) {
         warnings.push(
           `The model gave no usable classification for ${JSON.stringify(change.id)}; it was marked internal.`,
@@ -222,7 +281,7 @@ export async function classifyWithAi(
     });
   }
 
-  return { changes: results, warnings };
+  return { changes: results, warnings, unsure };
 }
 
 /** The generic line after classification: folded changes and internal fixes need it. */

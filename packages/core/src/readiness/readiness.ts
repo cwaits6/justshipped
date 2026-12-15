@@ -14,11 +14,20 @@ import { acceptedClaimsPath, acceptedSet, readAccepted } from "../claims/accepte
 import { editedFileGaps, gapSentence } from "../generate/edited";
 import { compareItems } from "../generate/group";
 import { GITHUB_RELEASE_TARGET } from "../generate/ship";
+import { isMisplaced, nestedSentence, nestedSettings } from "../generate/target-settings";
 import { LAUNCH_PARTS, type LaunchChannel, launchFiles, launchPartLabel } from "../outputs/launch";
 import { SOCIAL_LIMITS, STORE_LIMITS } from "../outputs/limits";
+import {
+  IMAGES_PUBLIC_SETTING,
+  type ImageAddressGap,
+  imageAddressGaps,
+  publicImagePaths,
+} from "../outputs/public-images";
 import { graphemeLength } from "../outputs/text";
+import { openUnsure } from "../review/lists";
 import { channelName, reviewPieces, reviewStatus } from "../review/reviews";
 import { normalizeSentence } from "../write/claims";
+import { listItems } from "../write/item-overrides";
 
 /** Every finding's id. Fixed: scripts and CI may match on them; never rename one. */
 export const FINDING_IDS = [
@@ -36,6 +45,10 @@ export const FINDING_IDS = [
   "pieces-not-approved",
   "edited-file-missing-items",
   "approvals-not-shared",
+  "edited-file-old-item-name",
+  "item-rename-not-applied",
+  "images-no-public-address",
+  "unsure-entries",
 ] as const;
 
 export type FindingId = (typeof FINDING_IDS)[number];
@@ -90,6 +103,11 @@ export interface ReadinessInput {
    * said about approvals reaching CI. Each path is shown as it is: give only safe names.
    */
   shipWorkflows?: readonly string[];
+  /**
+   * The configured targets that take images by public address only while nothing gives the
+   * images one (`imageAddressGaps`). Left out, nothing is said about image addresses.
+   */
+  imageGaps?: readonly ImageAddressGap[];
 }
 
 const NOT_A_NAME =
@@ -162,10 +180,15 @@ export function targetReadiness(
     let values: unknown = settings;
     if (plugin !== undefined) {
       const parsed = plugin.settings.safeParse(settings);
+      // Settings under a `settings:` key are said as `publish` and `doctor` say them, in place
+      // of the schema errors the nesting causes.
+      const nested = nestedSettings(plugin, settings, parsed);
+      if (nested !== undefined) issues.push(`${where}: ${nestedSentence(nested)}`);
       if (parsed.success) {
         values = parsed.data;
       } else {
         for (const issue of parsed.error.issues) {
+          if (isMisplaced(settings, nested, issue)) continue;
           const [key] = issue.path;
           const filled =
             name === GITHUB_RELEASE_TARGET &&
@@ -302,10 +325,37 @@ export function readinessFindings(input: ReadinessInput): Finding[] {
     });
   }
 
+  // Close calls the run recorded and nobody has decided since. A count only: the message is
+  // shown in the public preview comment.
+  if (config.review.unsure.check) {
+    const unsure = openUnsure(bundle).length;
+    if (unsure > 0) {
+      findings.push({
+        id: "unsure-entries",
+        severity: "warning",
+        message: `${count(unsure, "entry is", "entries are")} a close call: the tool was unsure how to classify or word ${unsure === 1 ? "it" : "them"}.`,
+        where:
+          "The studio's \"What's in this release\" screen, or `unsure` in release.json. Move the ones that sit in the wrong place",
+      });
+    }
+  }
+
   // A file a person edited is kept whole, so items merged since never reached it, and an item
   // since removed or bundled into the small fixes is still in it.
   for (const gap of editedFileGaps(bundle)) {
     const internal = isInternalPath(gap.file);
+    // A kept file that still calls a renamed item by its old title is its own finding, never
+    // an error: the file is the person's, and only they can say which name it should carry.
+    if (gap.renamed.length > 0) {
+      findings.push({
+        id: "edited-file-old-item-name",
+        severity: "warning",
+        message: gapSentence({ ...gap, missing: [], gone: [], withheld: 0 }),
+        where: `${internal ? "That file" : gap.file}: change the name there by hand, or write the file again`,
+      });
+    }
+    if (gap.missing.length + gap.gone.length + gap.withheld === 0) continue;
+    gap.renamed = [];
     findings.push({
       id: "edited-file-missing-items",
       severity: input.strict === true ? "error" : "warning",
@@ -316,6 +366,29 @@ export function readinessFindings(input: ReadinessInput): Finding[] {
           ? " (`justshipped generate --edited-files append` adds the new items to it when it can tell where they go)"
           : ""
       }`,
+    });
+  }
+
+  // A rename on record that the files do not carry: no run since the edit, `review.item_renames`
+  // is `mark`, or its changes are not listed on their own now.
+  const renames = listItems(bundle);
+  // The preview comment is public: a rename with no listed item may be waiting because its
+  // changes are now security, embargoed or excluded, so it is counted, never named.
+  const notApplied = [
+    ...renames.items.flatMap((item) => (item.pending === undefined ? [] : [item.pending.title])),
+    ...renames.unplaced.map(({ override, reason }) =>
+      reason === "merged" ? override.title : undefined,
+    ),
+  ];
+  if (notApplied.length > 0) {
+    const n = notApplied.length;
+    const named = notApplied.flatMap((title) => (title === undefined ? [] : [`“${title}”`]));
+    findings.push({
+      id: "item-rename-not-applied",
+      severity: "warning",
+      message: `${count(n, "item rename is", "item renames are")} on record and not in the files yet${named.length > 0 ? `: ${named.slice(0, 3).join(", ")}${named.length > 3 ? ` and ${named.length - 3} more` : ""}` : ""}.`,
+      where:
+        "`justshipped generate` writes the pieces with the person's words (with `--item-renames rewrite` when `review.item_renames` is `mark`); `justshipped item list` shows each one",
     });
   }
 
@@ -456,6 +529,18 @@ export function readinessFindings(input: ReadinessInput): Finding[] {
         "review.share_on_branch: true in the config (approvals then travel with the bundle branch), or publish from the computer where the pieces were approved",
     });
   }
+  // A target that takes images by address only, with no address for them to have: its drafts
+  // would go out without the images this release has.
+  if (publicImagePaths(bundle).length > 0) {
+    for (const gap of input.imageGaps ?? []) {
+      findings.push({
+        id: "images-no-public-address",
+        severity: "warning",
+        message: gap.message,
+        where: `${IMAGES_PUBLIC_SETTING} in the config, or ${gap.where}`,
+      });
+    }
+  }
   return findings;
 }
 
@@ -538,6 +623,10 @@ export async function checkReadiness(options: CheckReadinessOptions): Promise<Fi
     approved,
     accepted,
     targets: targetReadiness(config, options.plugins, options.env),
+    imageGaps: imageAddressGaps(
+      config,
+      options.plugins.filter((plugin) => plugin.kind === "target"),
+    ),
     strict: options.strict,
     ...(options.shipWorkflows === undefined ? {} : { shipWorkflows: options.shipWorkflows }),
   });

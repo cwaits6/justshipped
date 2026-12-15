@@ -74,7 +74,7 @@ function context(fetch: typeof globalThis.fetch, env: Record<string, string | un
   return { ctx, lines };
 }
 
-async function bundle(post: string | null = POST): Promise<void> {
+async function bundle(post: string | null = POST, images?: string[]): Promise<void> {
   const release: ReleaseBundle = {
     schemaVersion: 1,
     app: "Pebble",
@@ -91,7 +91,9 @@ async function bundle(post: string | null = POST): Promise<void> {
     securityLine: null,
     outputs: {
       changelog: { path: "changelog.md" },
-      ...(post === null ? {} : { post: { path: "post.md" } }),
+      ...(post === null
+        ? {}
+        : { post: { path: "post.md", ...(images === undefined ? {} : { images }) } }),
       social: [],
       images: [],
     },
@@ -321,5 +323,69 @@ describe("hashnode target", () => {
     ]) {
       expect(target.settings.safeParse(bad).success).toBe(false);
     }
+  });
+});
+
+describe("the cover image's public address", () => {
+  const SHARE = "images/post-share.png";
+  const fromRelease = {
+    from: "release" as const,
+    urls: {
+      [SHARE]: "https://github.com/example/pebble/releases/download/v1.2.0/images-post-share.png",
+    },
+  };
+  const fromSite = {
+    from: "site" as const,
+    pending: true,
+    urls: { [SHARE]: "https://pebble.example.com/releases/1.2.0/images/post-share.png" },
+  };
+  const send = async (handle: object, extra: Record<string, unknown> = {}) => {
+    await bundle(POST, [SHARE]);
+    const { requests, fetch } = recorder({ CreateDraft: fixture("draft-created") });
+    const { ctx, lines } = context(fetch);
+    await target.publish(ctx, { dir, ...handle }, settings(extra));
+    const variables = requests[0]?.body.variables as
+      | { input: { coverImageOptions?: { coverImageURL?: string } } }
+      | undefined;
+    const options = variables?.input.coverImageOptions;
+    return { cover: options?.coverImageURL, lines, requests };
+  };
+
+  it("none: no cover image and nothing said, as before", async () => {
+    const { cover, lines } = await send({});
+    expect(cover).toBeUndefined();
+    expect(lines.some((line) => line.includes("cover image"))).toBe(false);
+  });
+
+  it("release and site: the blog post's share image is the cover", async () => {
+    for (const images of [fromRelease, fromSite]) {
+      const { cover, requests } = await send({ images });
+      expect(cover).toBe(images.urls[SHARE]);
+      expect(ops(requests)).toEqual(["CreateDraft"]);
+    }
+  });
+
+  it("an explicit cover_image wins", async () => {
+    const { cover } = await send(
+      { images: fromRelease },
+      { cover_image: "https://cdn.pebble.example.com/cover.png" },
+    );
+    expect(cover).toBe("https://cdn.pebble.example.com/cover.png");
+  });
+
+  it("no address: no cover image, and the reason is said", async () => {
+    const why = "The Release is still a draft, and a draft's assets have no public address.";
+    const { cover, lines } = await send({ images: { from: "release", urls: {}, missing: why } });
+    expect(cover).toBeUndefined();
+    expect(lines).toContain(`hashnode: the draft gets no cover image. ${why}`);
+  });
+
+  it("a plan says when the cover waits for the site", async () => {
+    await bundle(POST, [SHARE]);
+    const { ctx } = context(recorder({}).fetch);
+    const plan = await target.plan(ctx, { dir, images: fromSite }, settings());
+    expect(plan.actions).toContain(
+      "the cover image is linked from the changelog site and loads once the site is built and deployed with this release",
+    );
   });
 });

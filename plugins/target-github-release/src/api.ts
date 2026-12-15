@@ -2,7 +2,12 @@
 import type { Ctx } from "@justshipped/sdk";
 import { z } from "zod";
 
-const Asset = z.object({ id: z.number().int(), name: z.string() });
+const Asset = z.object({
+  id: z.number().int(),
+  name: z.string(),
+  /** Where the asset is downloaded from. Of a draft's asset, an address only a login opens. */
+  browser_download_url: z.string().nullish(),
+});
 export type Asset = z.infer<typeof Asset>;
 
 const Release = z.object({
@@ -212,16 +217,41 @@ export async function uploadAsset(
   release: Release,
   name: string,
   bytes: Uint8Array,
+  type = "application/zip",
 ): Promise<Asset> {
   const url = uploadUrl(client, release, name);
   const response = await ctx.fetch(url, {
     method: "POST",
-    headers: { ...headersFor(client), "Content-Type": "application/zip" },
+    headers: { ...headersFor(client), "Content-Type": type },
     body: new Uint8Array(bytes),
     signal: ctx.signal,
   });
   if (!response.ok) throw requestError(response, url, client);
   return Asset.parse(await response.json());
+}
+
+const Repository = z.object({ private: z.boolean() });
+
+/**
+ * Whether anyone can load the repository's Release assets without a login. `undefined` when
+ * the repository could not be read, which is not taken for public.
+ */
+export async function isPublicRepository(
+  ctx: RequestCtx,
+  client: GitHubClient,
+): Promise<boolean | undefined> {
+  try {
+    const response = await ctx.fetch(repoUrl(client), {
+      headers: headersFor(client),
+      signal: ctx.signal,
+    });
+    if (!response.ok) return undefined;
+    const parsed = Repository.safeParse(await response.json());
+    return parsed.success ? !parsed.data.private : undefined;
+  } catch (error) {
+    if (ctx.signal.aborted) throw error;
+    return undefined;
+  }
 }
 
 /**

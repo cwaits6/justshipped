@@ -17,6 +17,10 @@
         "audience": {
           "type": "string"
         },
+        "description": {
+          "type": "string",
+          "maxLength": 600
+        },
         "audiences": {
           "default": [
             "public",
@@ -900,6 +904,16 @@
               "required": [
                 "plugin"
               ]
+            },
+            "public": {
+              "default": "none",
+              "description": "Where the release's images get a public address for targets that take an image only by address: none (default), release (assets of the forge Release), or site (copied into the changelog site, under outputs.site.url). An explicit image_base_url on a target wins.",
+              "type": "string",
+              "enum": [
+                "none",
+                "release",
+                "site"
+              ]
             }
           }
         },
@@ -1250,6 +1264,58 @@
             "keep",
             "append"
           ]
+        },
+        "item_renames": {
+          "default": "rewrite",
+          "type": "string",
+          "enum": [
+            "rewrite",
+            "mark"
+          ]
+        },
+        "left_out": {
+          "default": {},
+          "type": "object",
+          "properties": {
+            "comment": {
+              "default": true,
+              "type": "boolean"
+            },
+            "max_rows": {
+              "default": 10,
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 50
+            }
+          }
+        },
+        "unsure": {
+          "default": {},
+          "type": "object",
+          "properties": {
+            "comment": {
+              "default": true,
+              "type": "boolean"
+            },
+            "max_rows": {
+              "default": 10,
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 50
+            },
+            "check": {
+              "default": true,
+              "type": "boolean"
+            },
+            "model": {
+              "default": true,
+              "type": "boolean"
+            },
+            "at_threshold": {
+              "default": true,
+              "type": "boolean"
+            }
+          }
         }
       }
     },
@@ -1258,6 +1324,10 @@
       "type": "object",
       "properties": {
         "strict": {
+          "default": false,
+          "type": "boolean"
+        },
+        "skip_invalid": {
           "default": false,
           "type": "boolean"
         },

@@ -11,6 +11,14 @@ export {
   targetPieces,
 } from "./gate";
 export {
+  buildReviewLists,
+  mayBeNamed,
+  openLeftOut,
+  openUnsure,
+  type ReviewLists,
+  type ReviewListsInput,
+} from "./lists";
+export {
   type AddCommentOptions,
   addReviewComment,
   CLIPS_PIECE,

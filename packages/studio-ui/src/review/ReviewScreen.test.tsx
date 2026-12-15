@@ -241,3 +241,251 @@ test("focus returns to the moved change's Move button, even when the reload fail
   // The parent's reload failed: the release is unchanged and the row stays where it was.
   await waitFor(() => expect(document.activeElement).toBe(move));
 });
+
+function renamable() {
+  const bundle = release();
+  const first = bundle.changes[0];
+  if (!first) throw new Error("no change");
+  first.itemId = "item-1";
+  return bundle;
+}
+
+test("renaming an item saves the person's words and asks for a rewrite", async () => {
+  const user = userEvent.setup();
+  vi.mocked(api.renameItem).mockResolvedValue();
+  renderReview(false, renamable());
+  const row = group(/^Also new/);
+  await user.click(row.getByRole("button", { name: "Rename “Rest days”" }));
+  const name = row.getByRole("textbox", { name: "Name" }) as HTMLInputElement;
+  expect(name.value).toBe("Rest days");
+  expect((row.getByRole("textbox", { name: "Description" }) as HTMLTextAreaElement).value).toBe(
+    "Streaks survive a rest day.",
+  );
+  // Nothing to go back to until a rename is on record.
+  expect(row.queryByRole("button", { name: "Use the tool's words" })).toBeNull();
+  await user.clear(name);
+  await user.type(name, "Take a day off");
+  await user.click(row.getByRole("button", { name: "Save" }));
+  // Only the words the person changed become theirs.
+  expect(api.renameItem).toHaveBeenCalledWith("1.4.0", "item-1", { title: "Take a day off" });
+  expect(onPendingRewrite).toHaveBeenCalledWith(true);
+  expect(onChanged).toHaveBeenCalled();
+  expect(announce).toHaveBeenCalledWith(
+    "Renamed to “Take a day off”. Rewrite the kit to use it everywhere.",
+  );
+  await waitFor(() => expect(row.queryByRole("textbox", { name: "Name" })).toBeNull());
+});
+
+test("a rename the kit does not carry yet is shown as text, and can be taken back", async () => {
+  const user = userEvent.setup();
+  vi.mocked(api.renameItem).mockResolvedValue();
+  const bundle = renamable();
+  const markup = '<img src=x onerror="alert(1)"> Take a day off';
+  bundle.overrides.push({
+    kind: "item",
+    itemId: "item-1",
+    changeIds: ["commit:a1"],
+    title: markup,
+    generated: { title: "Rest days" },
+  });
+  const { container } = render(
+    <ReviewScreen
+      version="1.4.0"
+      release={bundle}
+      info={{ name: "Pebble", pictures: false }}
+      pendingRewrite={true}
+      onPendingRewrite={onPendingRewrite}
+      onChanged={onChanged}
+      announce={announce}
+    />,
+  );
+  const row = group(/^Also new/);
+  expect(
+    row.getByText(`Renamed to “${markup}”. The kit uses it once it is rewritten.`),
+  ).toBeTruthy();
+  expect(container.querySelector("img[src='x']")).toBeNull();
+  expect(
+    screen.getByText(
+      "Your choices are saved. The kit still has the old text until you rewrite it.",
+    ),
+  ).toBeTruthy();
+  await user.click(row.getByRole("button", { name: "Rename “Rest days”" }));
+  // The form starts from the words on record, not the kit's.
+  expect((row.getByRole("textbox", { name: "Name" }) as HTMLInputElement).value).toBe(markup);
+  await user.click(row.getByRole("button", { name: "Use the tool's words" }));
+  expect(api.renameItem).toHaveBeenCalledWith("1.4.0", "item-1", { clear: true });
+  expect(onPendingRewrite).toHaveBeenCalledWith(true);
+});
+
+test("a rename the server refuses says why and keeps the form open", async () => {
+  const user = userEvent.setup();
+  vi.mocked(api.renameItem).mockRejectedValue(new Error("A title is one line."));
+  renderReview(false, renamable());
+  const row = group(/^Also new/);
+  await user.click(row.getByRole("button", { name: "Rename “Rest days”" }));
+  await user.type(row.getByRole("textbox", { name: "Name" }), " and nights");
+  await user.click(row.getByRole("button", { name: "Save" }));
+  expect((await row.findByRole("alert")).textContent).toBe("A title is one line.");
+  expect(row.getByRole("textbox", { name: "Name" })).toBeTruthy();
+  expect(onPendingRewrite).not.toHaveBeenCalled();
+});
+
+test("Rename is offered only for a change listed in the notes on its own", async () => {
+  const user = userEvent.setup();
+  renderReview(false, renamable());
+  expect(group(/^Also new/).getByRole("button", { name: /^Rename/ })).toBeTruthy();
+  await user.click(screen.getByRole("button", { name: /^Bundled as/ }));
+  await user.click(screen.getByRole("button", { name: /^Not mentioned/ }));
+  await user.click(screen.getByRole("button", { name: /^Covered by security improvements/ }));
+  expect(screen.getAllByRole("button", { name: /^Rename/ })).toHaveLength(1);
+
+  // An item that holds a change kept private is not renamed either.
+  cleanup();
+  const bundle = renamable();
+  bundle.items[0]?.changeIds.push("commit:e5");
+  renderReview(false, bundle);
+  expect(screen.queryByRole("button", { name: /^Rename/ })).toBeNull();
+});
+
+test("a field left as the form opened is not sent again over what is on record", async () => {
+  const user = userEvent.setup();
+  vi.mocked(api.renameItem).mockResolvedValue();
+  const bundle = renamable();
+  bundle.overrides.push({
+    kind: "item",
+    itemId: "item-1",
+    changeIds: ["commit:a1"],
+    title: "Take a day off",
+  });
+  renderReview(true, bundle);
+  const row = group(/^Also new/);
+  await user.click(row.getByRole("button", { name: "Rename “Rest days”" }));
+  const description = row.getByRole("textbox", { name: "Description" });
+  await user.clear(description);
+  await user.type(description, "Skip a day and keep your streak.");
+  await user.click(row.getByRole("button", { name: "Save" }));
+  expect(api.renameItem).toHaveBeenCalledWith("1.4.0", "item-1", {
+    summary: "Skip a day and keep your streak.",
+  });
+});
+
+test("an emptied description is refused, not dropped as if it were saved", async () => {
+  const user = userEvent.setup();
+  vi.mocked(api.renameItem).mockClear();
+  renderReview(true, renamable());
+  const row = group(/^Also new/);
+  await user.click(row.getByRole("button", { name: "Rename “Rest days”" }));
+  await user.clear(row.getByRole("textbox", { name: "Description" }));
+  await user.click(row.getByRole("button", { name: "Save" }));
+  expect(row.getByRole("alert").textContent).toContain("A description cannot be empty.");
+  expect(api.renameItem).not.toHaveBeenCalled();
+  expect(row.getByRole("textbox", { name: "Name" })).toBeTruthy();
+});
+
+test("a change moved out of the list keeps no Rename until the kit is rewritten", async () => {
+  const user = userEvent.setup();
+  const bundle = renamable();
+  const first = bundle.changes[0];
+  if (!first) throw new Error("no change");
+  first.folded = true;
+  renderReview(true, bundle);
+  await user.click(screen.getByRole("button", { name: /^Bundled as/ }));
+  expect(screen.queryByRole("button", { name: /^Rename/ })).toBeNull();
+});
+
+const HOSTILE_TITLE = '<img src=x onerror="alert(1)"> [tap](https://pebble.example.com)';
+const HOSTILE_REASON = "<script>alert(1)</script> **bold** [link](javascript:alert(1))";
+
+function listedRelease() {
+  const bundle = release();
+  const tooling = bundle.changes[2];
+  if (!tooling) throw new Error("no change");
+  tooling.title = HOSTILE_TITLE;
+  tooling.classification.decidedBy = "ai";
+  tooling.classification.reason = HOSTILE_REASON;
+  bundle.leftOut = [
+    { changeId: "commit:b2", kind: "folded", reason: "A small fix." },
+    { changeId: "commit:c3", kind: "internal", reason: HOSTILE_REASON },
+    { changeId: "commit:e5", kind: "security", reason: "Touches a security path." },
+    { changeId: "commit:gone", kind: "internal", reason: "Its change is no longer here." },
+  ];
+  bundle.unsure = [
+    { changeId: "commit:b2", reason: "short-subject", by: "rule" },
+    { changeId: "commit:c3", reason: "audience", by: "model" },
+  ];
+  return bundle;
+}
+
+test("lists what was left out and what is unsure, folded away until opened", async () => {
+  const user = userEvent.setup();
+  renderReview(false, listedRelease());
+  const leftOutToggle = screen.getByRole("button", { name: /^Left out/ });
+  expect(leftOutToggle.getAttribute("aria-expanded")).toBe("false");
+  expect(leftOutToggle.textContent).toContain("3");
+  await user.click(leftOutToggle);
+  const leftOut = group(/^Left out/);
+  expect(leftOut.getAllByRole("listitem")).toHaveLength(3);
+  expect(leftOut.getByText("Fix a typo in the settings screen")).toBeTruthy();
+  expect(leftOut.getByText("A small fix.")).toBeTruthy();
+  // The studio is local, so a security change is named here as the screen already names it.
+  expect(leftOut.getByText("Fix a token check")).toBeTruthy();
+
+  const unsureToggle = screen.getByRole("button", { name: /^Unsure/ });
+  expect(unsureToggle.textContent).toContain("2");
+  await user.click(unsureToggle);
+  const unsure = group(/^Unsure/);
+  expect(
+    unsure.getByText("It is bundled with the small fixes only because its subject says little."),
+  ).toBeTruthy();
+  // The fixed sentence for the code, never the model's own reason.
+  expect(
+    unsure.getByText("The model was unsure whether the app's users can notice it."),
+  ).toBeTruthy();
+  // A hostile fixture the test looks for as plain text; the assertion is that it is absent.
+  // nosemgrep: javascript.lang.security.audit.unknown-value-with-script-tag.unknown-value-with-script-tag
+  expect(unsure.queryByText(HOSTILE_REASON)).toBeNull();
+});
+
+test("collected markup in a list's title or reason is shown as words", async () => {
+  const user = userEvent.setup();
+  renderReview(false, listedRelease());
+  await user.click(screen.getByRole("button", { name: /^Left out/ }));
+  await user.click(screen.getByRole("button", { name: /^Unsure/ }));
+  for (const name of [/^Left out/, /^Unsure/]) {
+    const region = screen.getByRole("region", { name });
+    expect(within(region).getByText(HOSTILE_TITLE, { exact: false })).toBeTruthy();
+    expect(region.querySelector("img, script, a, strong")).toBeNull();
+  }
+  expect(group(/^Left out/).getByText(HOSTILE_REASON)).toBeTruthy();
+});
+
+test("a change a person has decided since the run drops out of both lists", () => {
+  const bundle = listedRelease();
+  const typo = bundle.changes[1];
+  if (!typo) throw new Error("no change");
+  // Moved to "Also new" in the studio: saved on the change without a new run.
+  typo.folded = false;
+  typo.classification.decidedBy = "human";
+  renderReview(false, bundle);
+  expect(screen.getByRole("button", { name: /^Left out/ }).textContent).toContain("2");
+  expect(screen.getByRole("button", { name: /^Unsure/ }).textContent).toContain("1");
+  expect(group(/^Unsure/).queryByText("Fix a typo in the settings screen")).toBeNull();
+});
+
+test("a bundle written before the lists were recorded shows neither", () => {
+  renderReview();
+  expect(screen.queryByRole("button", { name: /^Left out/ })).toBeNull();
+  expect(screen.queryByRole("button", { name: /^Unsure/ })).toBeNull();
+});
+
+test("recorded and empty, each list says so", async () => {
+  const user = userEvent.setup();
+  const bundle = release();
+  bundle.leftOut = [];
+  bundle.unsure = [];
+  renderReview(false, bundle);
+  await user.click(screen.getByRole("button", { name: /^Left out/ }));
+  await user.click(screen.getByRole("button", { name: /^Unsure/ }));
+  expect(group(/^Left out/).getByText("Every change reached the notes.")).toBeTruthy();
+  expect(group(/^Unsure/).getByText("Nothing was a close call.")).toBeTruthy();
+});

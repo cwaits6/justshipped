@@ -2,6 +2,7 @@
 import { Config, defineTargetPlugin, ReleaseBundle } from "@justshipped/sdk";
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
+import { imageAddressGaps } from "../outputs/public-images";
 import { readinessFindings, type TargetReadiness, targetReadiness } from "./readiness";
 
 const fake = (id: string, settings: z.ZodType) =>
@@ -98,6 +99,19 @@ const findings = (
   });
 
 describe("readinessFindings", () => {
+  it("counts a rename whose item is no longer listed, and names only one on a listed item", () => {
+    const rename = { kind: "item", itemId: "item-1", changeIds: ["commit:a1"] };
+    const waiting = bundleWith({
+      overrides: [{ ...rename, changeIds: ["commit:gone"], title: "Fix the login bypass" }],
+    });
+    const hidden = findings(waiting).find((finding) => finding.id === "item-rename-not-applied");
+    expect(hidden?.message).toBe("1 item rename is on record and not in the files yet.");
+    const pending = findings(bundleWith({ overrides: [{ ...rename, title: "Habit levels" }] }));
+    expect(pending.find((finding) => finding.id === "item-rename-not-applied")?.message).toBe(
+      "1 item rename is on record and not in the files yet: “Habit levels”.",
+    );
+  });
+
   it("finds nothing in a plain release", () => {
     expect(findings(bundleWith())).toEqual([]);
   });
@@ -433,6 +447,34 @@ describe("targetReadiness", () => {
     expect(JSON.stringify(result)).not.toContain("ghp_");
   });
 
+  it("names the key to move out of a nested settings: block, in place of the schema error", () => {
+    const folder = fake("folder", z.object({ path: z.string(), token_env: z.string().optional() }));
+    const targets = targetReadiness(
+      config({
+        targets: [
+          { plugin: "folder", id: "out", settings: { path: "../pebble-site", pasted: 1 } },
+          { plugin: "folder", path: "../pebble-site" },
+        ],
+      }),
+      [folder],
+      env({}),
+    );
+    expect(targets).toEqual([
+      {
+        where: "targets[0]",
+        name: "out",
+        missing: [],
+        issues: [
+          "targets[0]: put `path` directly in the target entry, not under `settings:`. A target's settings are written flat, beside `plugin`",
+        ],
+      },
+      { where: "targets[1]", name: "folder", missing: [], issues: [] },
+    ]);
+    const [finding] = findings(bundleWith(), { targets });
+    expect(finding?.message).toContain("put `path` directly in the target entry");
+    expect(finding?.message).not.toContain("expected string");
+  });
+
   it("turns each destination's problems into findings", () => {
     const targets = targetReadiness(
       config({ targets: [{ plugin: "typefully", id: "second" }] }),
@@ -443,5 +485,139 @@ describe("targetReadiness", () => {
       { id: "destination-settings", severity: "error", where: "targets[0] in the config" },
       { id: "destination-credentials", severity: "error" },
     ]);
+  });
+});
+
+describe("images-no-public-address", () => {
+  const withImage = () =>
+    bundleWith({
+      outputs: {
+        changelog: { path: "changelog.md" },
+        social: [{ channel: "x", path: "social/x.md", images: ["images/social-x.png"] }],
+      },
+    });
+  const pebble = (images: Record<string, unknown>, targets: unknown[], site?: unknown) =>
+    Config.parse({
+      app: { name: "Pebble" },
+      outputs: { images, ...(site === undefined ? {} : { site }) },
+      targets,
+    });
+  const found = (bundle: ReleaseBundle, config: Config) =>
+    readinessFindings({
+      bundle,
+      config,
+      files: {},
+      approved: new Set(),
+      targets: [],
+      imageGaps: imageAddressGaps(config),
+    }).filter((finding) => finding.id === "images-no-public-address");
+  const buffer = { plugin: "buffer", channels: { x: "c1" } };
+
+  it("warns for a target that takes images by address only when nothing gives them one", () => {
+    expect(found(withImage(), pebble({}, [buffer, { plugin: "typefully" }]))).toEqual([
+      {
+        id: "images-no-public-address",
+        severity: "warning",
+        message:
+          "buffer takes images by public address only, and nothing gives this release's images one (outputs.images.public is none), so its drafts carry no image: set outputs.images.public to release or site, or image_base_url on the target.",
+        where: "outputs.images.public in the config, or targets[0]",
+      },
+    ]);
+  });
+
+  it("says nothing once the setting, or the target's own address, provides one", () => {
+    const site = { url: "https://pebble.example.com" };
+    expect(found(withImage(), pebble({ public: "site" }, [buffer], site))).toEqual([]);
+    expect(
+      found(
+        withImage(),
+        pebble({ public: "release" }, [
+          buffer,
+          { plugin: "github-release", repo: "example/pebble" },
+        ]),
+      ),
+    ).toEqual([]);
+    expect(
+      found(
+        withImage(),
+        pebble({}, [{ ...buffer, image_base_url: "https://cdn.pebble.example.com/2.1.0" }]),
+      ),
+    ).toEqual([]);
+  });
+
+  it("warns when the setting is on but has nothing to work with", () => {
+    expect(found(withImage(), pebble({ public: "site" }, [buffer]))[0]?.message).toContain(
+      "outputs.site.url is not set to an https address",
+    );
+    expect(found(withImage(), pebble({ public: "release" }, [buffer]))[0]?.message).toContain(
+      "no forge Release target",
+    );
+  });
+
+  it("says nothing for a release with no image to carry, or when it is not asked", () => {
+    expect(found(bundleWith(), pebble({}, [buffer]))).toEqual([]);
+    const unasked = readinessFindings({
+      bundle: withImage(),
+      config: pebble({}, [buffer]),
+      files: {},
+      approved: new Set(),
+      targets: [],
+    });
+    expect(unasked.map((finding) => finding.id)).not.toContain("images-no-public-address");
+  });
+});
+
+describe("unsure entries", () => {
+  const second = {
+    id: "commit:b2",
+    source: "git",
+    title: "<img src=x onerror=alert(1)> tidy the sync",
+    folded: true,
+    classification: {
+      audience: "public",
+      kind: "fixed",
+      importance: 1,
+      decidedBy: "rule",
+      rule: "no_ai",
+      reason: "Its subject says little.",
+    },
+  };
+  const withUnsure = (changes: Record<string, unknown>[] = [second]) => {
+    const plain = bundleWith();
+    return bundleWith({
+      changes: [...plain.changes, ...changes],
+      leftOut: [{ changeId: "commit:b2", kind: "folded", reason: "Its subject says little." }],
+      unsure: [
+        { changeId: "commit:a1", reason: "importance", by: "model" },
+        { changeId: "commit:b2", reason: "short-subject", by: "rule" },
+      ],
+    });
+  };
+
+  it("reports the count as a warning of its own id, naming no change", () => {
+    const [unsure, ...rest] = findings(withUnsure());
+    expect(rest).toEqual([]);
+    expect(unsure).toMatchObject({ id: "unsure-entries", severity: "warning" });
+    expect(unsure?.message).toBe(
+      "2 entries are a close call: the tool was unsure how to classify or word them.",
+    );
+    expect(`${unsure?.message} ${unsure?.where}`).not.toMatch(/img|sync|streak levels/i);
+  });
+
+  it("does not count a change a person has decided since", () => {
+    const moved = { ...second, classification: { ...second.classification, decidedBy: "human" } };
+    const [unsure] = findings(withUnsure([moved]));
+    expect(unsure?.message).toBe(
+      "1 entry is a close call: the tool was unsure how to classify or word it.",
+    );
+  });
+
+  it("says nothing with review.unsure.check off, with none, or for an old bundle", () => {
+    expect(
+      findings(withUnsure(), { config: config({ review: { unsure: { check: false } } }) }),
+    ).toEqual([]);
+    expect(findings(bundleWith({ leftOut: [], unsure: [] }))).toEqual([]);
+    expect(bundleWith().unsure).toBeUndefined();
+    expect(findings(bundleWith())).toEqual([]);
   });
 });

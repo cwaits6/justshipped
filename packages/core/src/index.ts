@@ -24,6 +24,7 @@ export {
 } from "./collect";
 export {
   ConfigError,
+  DEFAULT_AUDIENCE,
   type InferredValue,
   type LoadConfigOptions,
   type LoadedConfig,
@@ -81,8 +82,32 @@ export {
   settleClaims,
   splitSentences,
 } from "./write/claims";
-export { voiceProfileSection } from "./write/prompts";
 export {
+  type EditedItem,
+  type EditItemInput,
+  editItem,
+  findItem,
+  ITEM_RENAMES_MODES,
+  ItemEditError,
+  type ItemField,
+  type ItemOverride,
+  type ItemPlacement,
+  type ItemRenamesMode,
+  ItemTextError,
+  type ListedItem,
+  listItems,
+  parseItemText,
+  placeItemOverrides,
+  type RenameEffects,
+  renamableItems,
+  renameEffects,
+  type UnplacedOverride,
+  validItemOverrides,
+} from "./write/item-overrides";
+export { appSection, voiceProfileSection } from "./write/prompts";
+export {
+  type ItemRenameNote,
+  type ItemRenames,
   MAX_REWRITES,
   type WriteInput,
   type WriteResult,

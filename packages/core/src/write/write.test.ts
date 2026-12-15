@@ -2,7 +2,14 @@
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { Change, Config, type ConfigInput, type Ctx, type Item } from "@justshipped/sdk";
+import {
+  Change,
+  Config,
+  type ConfigInput,
+  type Ctx,
+  type Item,
+  type Override,
+} from "@justshipped/sdk";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { TokenBudget } from "../ai/budget";
 import type { ModelSession } from "../ai/call";
@@ -1043,5 +1050,52 @@ describe("launch copy", () => {
       ),
     );
     expect(Object.keys(allowed.texts)).toEqual(PATHS);
+  });
+});
+
+describe("writeRelease, items a person renamed", () => {
+  const renamed = (itemId: string, changeId: string, title: string, was: string): Override => ({
+    kind: "item",
+    itemId,
+    changeIds: [changeId],
+    title,
+    generated: { title: was },
+  });
+
+  it("sends back another item's text that still uses a renamed item's earlier name", async () => {
+    const stale = "Works with Streak reminders, even just before midnight.";
+    const fake = model((name, prompt) => {
+      if (name !== "Output: item titles and summaries") return undefined;
+      const again = prompt.includes('<data name="replaced_names">');
+      return {
+        object: {
+          items: [WRITTEN[0], again ? WRITTEN[1] : { ...WRITTEN[1], summary: stale }],
+        },
+      };
+    });
+    const result = await writeRelease(
+      input(fake, ALL_OUTPUTS, {
+        session: session(fake),
+        overrides: [renamed("item-1", "commit:a1", "Evening nudges", "Streak reminders")],
+      }),
+    );
+    expect(result.items.map((item) => item.title)).toEqual(["Evening nudges", WRITTEN[1]?.title]);
+    expect(result.items[1]?.summary).toBe(WRITTEN[1]?.summary);
+    const rewrite = fake.calls.find((call) => call.prompt.includes(stale));
+    expect(rewrite?.prompt).toContain('<data name="replaced_names">');
+  });
+
+  it("does not take a name another renamed item now carries for an earlier name", async () => {
+    const result = await writeRelease(
+      input(model(), ALL_OUTPUTS, {
+        session: undefined,
+        overrides: [
+          renamed("item-1", "commit:a1", "Quiet hours", "Focus mode"),
+          renamed("item-2", "commit:b2", "Focus mode", "Night theme"),
+        ],
+      }),
+    );
+    expect(result.items.map((item) => item.title)).toEqual(["Quiet hours", "Focus mode"]);
+    expect(result.nameRules.fixedNames).toEqual([{ name: "Focus mode", replaced: "Night theme" }]);
   });
 });

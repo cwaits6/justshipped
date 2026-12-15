@@ -36,6 +36,7 @@ export interface FlowOptions
     | "noAi"
     | "allowRulesFallback"
     | "editedFiles"
+    | "itemRenames"
     | "now"
     | "generatorVersion"
     | "fetch"
@@ -174,6 +175,14 @@ export async function preview(options: PreviewOptions): Promise<PreviewResult> {
       ? { rulesOnly: { cause: generated.modelFailure } }
       : {}),
     files: await shownFiles(generated.dir, generated.bundle),
+    lists: {
+      ...(config.review.left_out.comment
+        ? { leftOut: { maxRows: config.review.left_out.max_rows } }
+        : {}),
+      ...(config.review.unsure.comment
+        ? { unsure: { maxRows: config.review.unsure.max_rows } }
+        : {}),
+    },
     findings: await checkReadiness({
       dir: generated.dir,
       bundle: generated.bundle,

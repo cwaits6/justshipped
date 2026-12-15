@@ -136,7 +136,12 @@ export async function writeLanguages(input: LanguagesInput): Promise<LanguagesRe
           ...formatOf(path),
           ...finishOf(path),
         })),
-      items: input.items.map(({ id, title, summary }) => ({ id, title, summary })),
+      items: input.items.map(({ id, title, summary, overridden }) => ({
+        id,
+        title,
+        summary,
+        ...(overridden?.includes("title") ? { fixed_title: true as const } : {}),
+      })),
       images: sources
         .filter(({ image }) => !edited.has(at(image.sidecarPath)))
         .map(({ image, sidecar }) => ({ path: image.sidecarPath, fields: wordsOf(sidecar) }))

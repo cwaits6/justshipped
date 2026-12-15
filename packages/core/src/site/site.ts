@@ -30,6 +30,7 @@ import { createGitRunner, type GitRunner } from "../flow/git";
 import { restoreKeptBundles } from "../flow/keep";
 import { FEED_LENGTH } from "../generate/feed";
 import { renderAtom, renderWhatsNewJson, whatsNewItem } from "../outputs/feed";
+import { publicImagePaths, siteImagePath } from "../outputs/public-images";
 import { oneLine } from "../outputs/text";
 import {
   CHANGELOG_FILE,
@@ -240,6 +241,11 @@ async function build(options: SiteOptions, scratch: string[]): Promise<SiteResul
       renderAtom(entries, { app, site: url === undefined ? undefined : `${url}${lang.prefix}` }),
     );
     files.set(`${lang.prefix}${CHANGELOG_FILE}`, publicChangelog(app, sections, url, lang.prefix));
+  }
+  if (config.outputs.images.public === "site") {
+    for (const source of sources) {
+      if (shown.has(source.bundle.version)) await copyPublicImages(source, files, warn);
+    }
   }
   const support = config.outputs.site.support;
   if (support)
@@ -514,6 +520,61 @@ async function pictureOf(
       `The picture of ${version} cannot be used: ${error instanceof Error ? error.message : String(error)}`,
     );
     return undefined;
+  }
+}
+
+/** Whether `at` is a file of the site already, a folder one of them is in, or inside one. */
+function addressTaken(files: ReadonlyMap<string, unknown>, at: string): boolean {
+  if (files.has(at)) return true;
+  const parts = at.split("/");
+  for (let depth = 1; depth < parts.length; depth++) {
+    if (files.has(parts.slice(0, depth).join("/"))) return true;
+  }
+  for (const key of files.keys()) if (key.startsWith(`${at}/`)) return true;
+  return false;
+}
+
+/**
+ * A release's social, blog and newsletter images, copied to the address the targets link
+ * (`outputs.images.public: site`): `releases/<folder>/<bundle path>`. The paths come from the
+ * bundle's own file list; a linked file is refused, and one that is not there is counted.
+ */
+async function copyPublicImages(
+  source: Source,
+  files: Map<string, string | Uint8Array>,
+  warn: (message: string) => void,
+): Promise<void> {
+  const { bundle, dir } = source;
+  let absent = 0;
+  for (const path of publicImagePaths(bundle)) {
+    const at = siteImagePath(bundle.version, path);
+    // A page or its picture already has the address, or a folder on it: it is not written
+    // over, and a file is never asked to be a folder too, which would stop the whole build.
+    if (addressTaken(files, at)) {
+      warn(
+        `The image ${path} of ${bundle.version} is not copied to the site: another file of the release's page is already at its address, so a draft that links it does not show it.`,
+      );
+      continue;
+    }
+    try {
+      await refuseSymlinks(dir, path);
+      const full = safeJoin(dir, path);
+      if (!(await lstat(full)).isFile()) continue;
+      files.set(at, new Uint8Array(await readFile(full)));
+    } catch (error) {
+      if (hasCode(error, "ENOENT")) {
+        absent++;
+        continue;
+      }
+      warn(
+        `The image ${path} of ${bundle.version} is not copied to the site: ${error instanceof Error ? error.message : String(error)}`,
+      );
+    }
+  }
+  if (absent > 0) {
+    warn(
+      `${absent} image(s) of ${bundle.version} are not in its bundle, so the site has no copy of them and a draft that links them shows none. Render the images (\`justshipped render\`) before building the site.`,
+    );
   }
 }
 

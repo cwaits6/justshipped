@@ -78,6 +78,7 @@ import {
   resolveRange,
 } from "../range";
 import { secretEnvNames } from "../readiness/readiness";
+import { buildReviewLists } from "../review/lists";
 import { readVoiceProfile, voiceProfilePath } from "../voice/profile";
 import {
   type ClaimContext,
@@ -89,9 +90,14 @@ import {
   needsModel,
   settleClaims,
 } from "../write/claims";
+import {
+  type ItemOverride,
+  type ItemRenamesMode,
+  validItemOverrides,
+} from "../write/item-overrides";
 import { composeRequesterNotes } from "../write/requesters";
 import { DEVELOPER_NOTES, SUPPORT_MEMO, writeVersions } from "../write/versions";
-import { writeRelease } from "../write/write";
+import { type ItemRenames, writeRelease } from "../write/write";
 import { applyAreas } from "./areas";
 import { paintPlanned, selectImagePlugin } from "./backdrops";
 import { renderChangelog } from "./changelog";
@@ -186,6 +192,11 @@ export interface GenerateOptions {
    * what the file does not mention. Defaults to `review.edited_files`.
    */
   editedFiles?: EditedFilesMode | undefined;
+  /**
+   * What to do with an item a person renamed: `rewrite` every generated piece with their words,
+   * or only `mark` the rename as not applied. Defaults to `review.item_renames`.
+   */
+  itemRenames?: ItemRenamesMode | undefined;
   /** Runs git in `cwd`. Defaults to a runner on the process environment. */
   git?: GitRunner | undefined;
   /** Loads a source the config names that is neither first-party nor `exec`. */
@@ -217,6 +228,12 @@ export interface GenerateResult {
    * own, and the items this run added to it (`append`). Titles are collected text: untrusted.
    */
   editedFiles: EditedFileReport[];
+  /**
+   * What became of each item a person renamed: written into every piece, on record but not
+   * applied (`mark`), waiting for its changes to be listed again, or lost to another rename
+   * when two items became one. A person's words: shown as text only.
+   */
+  itemRenames: ItemRenames;
   /**
    * Files the existing bundle generated that this run does not, relative to `dir`: deleted,
    * or with `dryRun`, the files a real run would delete. A person's edit is kept unless `fresh`.
@@ -389,7 +406,15 @@ export async function generate(input: GenerateOptions): Promise<GenerateResult> 
   };
 
   // Classify: rules first, then the model for what they leave open.
-  let overrides = withoutRegenerated(previous?.overrides ?? [], options.regenerate ?? []);
+  // A person's words for an item are checked again on every read: `release.json` can be
+  // edited by hand. One that would be refused today is dropped, and its text is never printed.
+  const readOverrides = validItemOverrides(previous?.overrides ?? []);
+  if (readOverrides.dropped > 0) {
+    options.warn(
+      `${readOverrides.dropped} item ${readOverrides.dropped === 1 ? "rename" : "renames"} in ${RELEASE_JSON} ${readOverrides.dropped === 1 ? "was" : "were"} dropped: a title is one line of at most 120 characters, a summary at most 600, and neither may hold control characters or text shaped like a credential.`,
+    );
+  }
+  let overrides = withoutRegenerated(readOverrides.overrides, options.regenerate ?? []);
   // Each newly kept text piece records the items it was written from: the last run's.
   if (previous !== undefined) overrides = recordCoverage(overrides, previous);
   const byRules = classifyByRules(collected, {
@@ -401,6 +426,8 @@ export async function generate(input: GenerateOptions): Promise<GenerateResult> 
     order: sourced.changes.map((change) => change.id),
   });
   let decided: Change[] = byRules.decided;
+  // The model's mark on a verdict it was unsure of: a fixed reason per change id.
+  let modelMarks: ReadonlyMap<string, string> | undefined;
   // Diffs (`model.send_diffs`): read only with a model, for the changes the rules left open and
   // the ones they listed. Never for a security, embargoed, skipped or excluded change.
   let diffs: PromptDiffs | undefined;
@@ -435,6 +462,7 @@ export async function generate(input: GenerateOptions): Promise<GenerateResult> 
       const ai = await classifyWithAi(open, { session, model: model.classify, config, diffs });
       for (const warning of ai.warnings) options.warn(warning);
       fromAi.push(...ai.changes);
+      modelMarks = ai.unsure;
     }
     // Back into collected order: every part kept it.
     const asked = new Set<CollectedChange>(open);
@@ -512,6 +540,7 @@ export async function generate(input: GenerateOptions): Promise<GenerateResult> 
       ? await engagementLessons(bundleDir, dir)
       : undefined;
 
+  const itemRenamesMode = options.itemRenames ?? config.review.item_renames;
   // Write: item text, post, social, store, email, chat and launch copy.
   const written = await writeRelease({
     items: ranked,
@@ -531,9 +560,15 @@ export async function generate(input: GenerateOptions): Promise<GenerateResult> 
     ...(toolNotesFor(options.toolNotes, changes) ?? {}),
     ...(voiceProfile === undefined ? {} : { voiceProfile }),
     ...(pastPosts === undefined ? {} : { pastPosts }),
+    overrides,
+    itemRenames: itemRenamesMode,
   });
   for (const warning of written.warnings) options.warn(warning);
   assertModelWorked();
+  // Each item override now names the item it is on and the tool's words it replaced.
+  overrides = written.overrides;
+  const { itemRenames } = written;
+  for (const warning of renameWarnings(itemRenames, itemRenamesMode)) options.warn(warning);
 
   // The fallback: what the model could not write keeps the text an earlier run wrote with the
   // model, read from the bundle; only a file with no such text is the rules' own.
@@ -655,6 +690,7 @@ export async function generate(input: GenerateOptions): Promise<GenerateResult> 
     config,
     // An item that still carries a hidden change's text never titles an image.
     items: written.shownItems,
+    nameRules: written.nameRules,
     app,
     version: range.version,
     channels: Object.keys(written.texts).flatMap((path) => SOCIAL.exec(path)?.[1] ?? []),
@@ -689,7 +725,7 @@ export async function generate(input: GenerateOptions): Promise<GenerateResult> 
   Object.assign(generated, visuals.sidecars);
   // An image's words come from the items, so its sidecar follows them.
   if (allByRules) await settle(generated, Object.keys(visuals.sidecars));
-  overrides = scrubCoverage(overrides, changes);
+  overrides = scrubRenames(scrubCoverage(overrides, changes), changes);
   const { files: texts, kept } = applyTextOverrides(dir, generated, overrides);
   // `append`: the items that are new since a person edited the changelog are added to their
   // text, before anything is made from it (translations, claim checks). Only the changelog
@@ -843,6 +879,7 @@ export async function generate(input: GenerateOptions): Promise<GenerateResult> 
     securityLine,
     ...(model === undefined ? {} : { session: () => liveSession() }),
     model: model?.write ?? "",
+    nameRules: written.nameRules,
   });
   for (const warning of versions.warnings) options.warn(warning);
   if (fellBack()) {
@@ -871,6 +908,7 @@ export async function generate(input: GenerateOptions): Promise<GenerateResult> 
         ...(model === undefined ? {} : { session: () => liveSession() }),
         model: model?.write ?? "",
         ...(voiceProfile === undefined ? {} : { voiceProfile }),
+        nameRules: written.nameRules,
       })
     : undefined;
   for (const warning of requesterNotes?.warnings ?? []) options.warn(warning);
@@ -1104,6 +1142,7 @@ export async function generate(input: GenerateOptions): Promise<GenerateResult> 
       genericLine,
       securityLine,
       audience: config.app.audience,
+      description: config.app.description,
       site: config.app.site,
       level: claimsLevel,
     };
@@ -1211,6 +1250,13 @@ export async function generate(input: GenerateOptions): Promise<GenerateResult> 
     // Each edit keeps the text it replaced, so `voice learn` has before-and-after pairs.
     overrides: withGeneratedText(dir, overrides, generated),
     ...(claims.length === 0 || claimsLevel === "off" ? {} : { claims, claimsLevel }),
+    // What did not reach the public notes and what is a close call, for a person to review.
+    ...buildReviewLists({
+      changes,
+      rules: config.rules,
+      modelMarks,
+      atThreshold: config.review.unsure.at_threshold,
+    }),
   });
 
   const names = [...Object.keys(files), RELEASE_JSON];
@@ -1220,16 +1266,29 @@ export async function generate(input: GenerateOptions): Promise<GenerateResult> 
     appended: gap.file === CHANGELOG ? appended : [],
   }));
   if (appended.length > 0 && !editedFiles.some((entry) => entry.file === CHANGELOG)) {
-    editedFiles.unshift({ file: CHANGELOG, missing: [], gone: [], withheld: 0, appended });
+    editedFiles.unshift({
+      file: CHANGELOG,
+      missing: [],
+      gone: [],
+      withheld: 0,
+      renamed: [],
+      appended,
+    });
   }
   for (const entry of editedFiles) {
-    if (entry.missing.length + entry.gone.length + entry.withheld === 0) continue;
-    const advice =
+    if (entry.missing.length + entry.gone.length + entry.withheld + entry.renamed.length === 0) {
+      continue;
+    }
+    const advice = [
       entry.missing.length === 0
         ? ""
         : entry.file === CHANGELOG && editedMode === "keep"
           ? " Add what is missing by hand, or run with --edited-files append."
-          : " Add what is missing by hand, or write the file again.";
+          : " Add what is missing by hand, or write the file again.",
+      entry.renamed.length === 0
+        ? ""
+        : " The file is kept as the person left it: change the name there by hand, or write the file again.",
+    ].join("");
     options.warn(`${gapSentence(entry)}${advice}`);
   }
   const failure = textFailure();
@@ -1250,6 +1309,7 @@ export async function generate(input: GenerateOptions): Promise<GenerateResult> 
       files: names,
       kept,
       editedFiles,
+      itemRenames,
       removed,
       written: false,
       ...requesterCounts,
@@ -1269,6 +1329,7 @@ export async function generate(input: GenerateOptions): Promise<GenerateResult> 
     files: names,
     kept,
     editedFiles,
+    itemRenames,
     removed,
     written: true,
     ...requesterCounts,
@@ -1376,6 +1437,62 @@ function inferredForge(
     return available(GITEA) && run.set("GITEA_TOKEN") ? GITEA : undefined;
   }
   return undefined;
+}
+
+/**
+ * Item overrides without the tool's words they replaced, for any whose changes may no longer
+ * all be shown: `release.json` does not go on quoting a change that became a security one.
+ */
+function scrubRenames(overrides: readonly Override[], changes: readonly Change[]): Override[] {
+  const withheld = new Set(
+    changes
+      .filter(
+        ({ classification: c }) =>
+          c.audience !== "public" || c.security || c.embargoed || c.excluded,
+      )
+      .map((change) => change.id),
+  );
+  return overrides.map((override) => {
+    if (override.kind !== "item" || override.generated === undefined) return override;
+    if (!override.changeIds.some((id) => withheld.has(id))) return override;
+    const { generated: _dropped, ...rest } = override;
+    return rest satisfies ItemOverride;
+  });
+}
+
+const quoted = (title: string) => `“${title}”`;
+
+/** One sentence for each rename that did not simply apply. A person's words: text only. */
+function renameWarnings(renames: ItemRenames, mode: ItemRenamesMode): string[] {
+  const warnings: string[] = [];
+  for (const note of renames.split) {
+    warnings.push(
+      `The changes of the renamed item ${quoted(note.title)} are now in ${note.others.length + 1} items: the one holding most of them keeps the person's words, and the tool wrote the ${note.others.length === 1 ? "other" : "others"}. Rename ${note.others.length === 1 ? "it" : "them"} too with \`justshipped item edit\` if needed.`,
+    );
+  }
+  for (const note of renames.merged) {
+    const name = note.title === "" ? "An item's rename" : `The rename to ${quoted(note.title)}`;
+    warnings.push(
+      `${name} was not applied: its item is now part of another item a person also renamed, and that rename won. It stays on record; remove it with \`justshipped item edit --clear\` after splitting, or rename the merged item again.`,
+    );
+  }
+  for (const note of renames.waiting) {
+    const name = note.title === "" ? "An item's rename" : `The rename to ${quoted(note.title)}`;
+    warnings.push(
+      `${name} was not applied: none of its changes is listed on its own in this release now. It stays on record and applies again if one is.`,
+    );
+  }
+  if (mode === "mark" && renames.notApplied.length > 0) {
+    const names = renames.notApplied
+      .slice(0, 3)
+      .map((note) => quoted(note.title))
+      .join(", ");
+    const more = renames.notApplied.length > 3 ? ` and ${renames.notApplied.length - 3} more` : "";
+    warnings.push(
+      `${renames.notApplied.length} item ${renames.notApplied.length === 1 ? "rename is" : "renames are"} on record and not applied (review.item_renames is "mark"): ${names}${more}. Every generated piece still uses the tool's words. Run with --item-renames rewrite to apply ${renames.notApplied.length === 1 ? "it" : "them"}.`,
+    );
+  }
+  return warnings;
 }
 
 /** Drops the text override of each file a person asked to have written again. */

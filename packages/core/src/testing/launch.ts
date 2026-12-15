@@ -167,6 +167,10 @@ export async function writeLaunchFixture(
         by: "rule",
       },
     ],
+    // Not ready, the run recorded one change as a close call and nobody has decided it since.
+    ...(ready
+      ? {}
+      : { leftOut: [], unsure: [{ changeId: "commit:a1", reason: "importance", by: "model" }] }),
   });
   const dir = join(root, "releases", bundleFolderName(version));
   for (const [path, text] of Object.entries(files)) {

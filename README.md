@@ -124,6 +124,7 @@ Sources: git, GitHub, GitLab, Gitea, Jira, Linear, Shortcut, PostHog and Sentry.
 | `justshipped ship` | Write the Release body from the bundle and attach its zip |
 | `justshipped check [bundle]` | Tell what is missing before a release ships |
 | `justshipped review [bundle]` | Show which pieces are approved; `review approve <piece>` approves one |
+| `justshipped item list`, `item edit <item>` | List a bundle's items; give one your own title or summary (`--title`, `--summary`, `--clear`), carried into every piece on the next run |
 | `justshipped claims <command>` | List or add sentences accepted as true of the app, so they are not flagged |
 | `justshipped publish [bundle]` | Send a bundle to its targets; social posts go as drafts |
 | `justshipped keep [bundle]` | Keep a bundle on a branch or in a pull request, for later |

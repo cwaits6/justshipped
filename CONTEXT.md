@@ -23,7 +23,7 @@ The vocabulary used across code, docs, and issues. Use these words; avoid the al
 ## Bundle
 
 - **Release bundle** (or just **bundle**): the folder of plain files for one release (`release.json`, Markdown, PNGs). It is the source of truth. Downloading it is a complete result.
-- **Override**: a human decision stored in the bundle that survives regeneration: a reclassification, an exclusion, or edited text.
+- **Override**: a human decision stored in the bundle that survives regeneration: a reclassification, an exclusion, edited text, or a person's own title and summary for an item (a **rename**, which every piece then uses).
 - **Generated-file hash**: the hash of each file as the tool wrote it. If a file no longer matches, a person edited it, and the edit becomes a text override.
 - **Roundup**: one kit (post, social posts, newsletter snippet, images) made from the bundles of the releases over a period, in `<bundle_dir>/roundups/<name>/` with `roundup.json` as its manifest. Not a "digest" or "recap".
 - **Version** (of a release, for an audience): the same release written for other readers than the app's users: the support memo `internal/support.md` and the developer notes `developer.md` (`outputs.versions`). Not a "variant" or "edition". Files under `internal/` never reach a public target.
@@ -46,6 +46,8 @@ The vocabulary used across code, docs, and issues. Use these words; avoid the al
 - **Ship**: after the release is published: write the Release body, attach the bundle zip, and create scheduler drafts. What it makes are **drafts** (or files, or a Release body): the tool's output never calls that "published".
 - **Single-shot mode**: generate and ship in one run, with no preview (tag push or release published).
 - **Launch checklist**: the list of what still needs a person after the targets ran: each draft with its link, each piece to paste by hand, the store submission, the pieces held back and the open warnings. Printed by `publish` and `ship`, kept in the bundle (`launch-checklist.json`, `launch-checklist.md`), ticked in the studio, posted on the release pull request. It only lists; it never posts. Not a "to-do list" or "next steps".
+- **Left out**: a change that did not reach the public notes: internal, folded, security, embargoed, excluded, or with no item made from it. Each is recorded with its one-sentence reason in `release.json` (`leftOut`) and listed in the preview comment and the studio. Not "skipped" or "dropped": every change is kept in the bundle. A piece not sent is **held back**, never "left out".
+- **Unsure**: a change whose classification or wording is a close call, recorded in `release.json` (`unsure`) with a reason from a fixed set: a rule signal, or the classifying model's mark on its own verdict. Shown as a fixed sentence, never the model's words. Nothing is blocked on it. Not "uncertain" or "low confidence".
 - **Held back**: a piece not sent because it is not approved under `review.require_approval`. Named once per run. Not "left out" in output a person reads.
 
 ## Parts

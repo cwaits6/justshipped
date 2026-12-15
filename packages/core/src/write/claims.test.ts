@@ -722,6 +722,23 @@ describe("settleClaims at the standard level", () => {
     ).toHaveLength(1);
   });
 
+  it("does not flag the app's description, whole or one sentence of it", () => {
+    const description = "Pebble is a habit tracker for everyone. Add a habit and keep your streak.";
+    const context = { ...pebble, audience: "People who track habits.", description };
+    for (const text of [description, "Add a habit and keep your streak."]) {
+      expect(settle(text, context, model).claims).toEqual([]);
+      expect(sentenceKind(text, context)).toBe("known_fact");
+    }
+    // Without the description, the same sentences are claims to check.
+    expect(sentenceKind("Add a habit and keep your streak.", pebble)).toBe("claim");
+  });
+
+  it("still does not flag a description kept in app.audience, as older configs have it", () => {
+    const old = "Pebble is a small habit tracker. Add a habit, tick it off each day.";
+    const context = { ...pebble, audience: old, description: undefined };
+    expect(settle("Add a habit, tick it off each day.", context, model).claims).toEqual([]);
+  });
+
   it("records an accepted sentence and a person's own as accepted by a person, and asks nobody", () => {
     const text = "Paused habits keep their full history. We read every comment.";
     const { claims, asked, flagged } = settle(text, pebble, model, {
@@ -1071,6 +1088,11 @@ describe("carriedVerdicts", () => {
     );
     const other = checkSentences("post.md", text, { ...pebble, audience: "Everyone." });
     expect(other[0]?.basis).not.toBe(sentences[0]?.basis);
+    // A description is one more fact; a context without one hashes as it always did.
+    const described = checkSentences("post.md", text, { ...pebble, description: "A tracker." });
+    expect(described[0]?.basis).not.toBe(sentences[0]?.basis);
+    const none = checkSentences("post.md", text, { ...pebble, description: undefined });
+    expect(none[0]?.basis).toBe(sentences[0]?.basis);
   });
 });
 
@@ -1138,5 +1160,116 @@ describe("refreshClaims with a person's decisions", () => {
     );
     expect(accepted?.map((claim) => claim.status)).toEqual(["accepted"]);
     expect(refreshClaims(flagged, { "post.md": edited }, { level: "off" })).toBe(undefined);
+  });
+});
+
+describe("an item's title and summary a person wrote", () => {
+  const TITLE = "Smoother scrolling everywhere";
+  const SUMMARY = "Every list now scrolls 2x faster. All 50 screens were tuned.";
+  const renamed = (overridden: Item["overridden"]): ClaimContext => ({
+    ...context,
+    items: [
+      {
+        ...item("item-1", TITLE, ["pr:github:12"]),
+        summary: SUMMARY,
+        ...(overridden ? { overridden } : {}),
+      },
+      items[1] as Item,
+    ],
+  });
+  const text = `## New\n\n- ${TITLE}\n\n  ${SUMMARY}\n\n- Focus mode\n\n  Hides all 99 other habits.\n`;
+  const settled = (ctx: ClaimContext, model: Claim[] = []) =>
+    settleClaims(checkSentences("changelog.md", text, ctx), model, { context: ctx });
+
+  it("is flagged like any other text while it is the tool's", () => {
+    expect(flaggedClaims(settled(renamed(undefined))).map((claim) => claim.text)).toEqual([
+      TITLE,
+      "Every list now scrolls 2x faster.",
+      "All 50 screens were tuned.",
+      "Hides all 99 other habits.",
+    ]);
+  });
+
+  it.each(["standard", "strict"] as const)(
+    "is never flagged at %s, and the rest still is",
+    (level) => {
+      const ctx = { ...renamed(["title", "summary"]), level };
+      const claims = settled(ctx);
+      expect(flaggedClaims(claims).map((claim) => claim.text)).toEqual([
+        "Hides all 99 other habits.",
+      ]);
+      expect(claims.filter((claim) => claim.by === "person").map((claim) => claim.text)).toEqual([
+        TITLE,
+        "Every list now scrolls 2x faster.",
+        "All 50 screens were tuned.",
+      ]);
+    },
+  );
+
+  it("is not sent to the model, whose flag on it would not stand anyway", () => {
+    const ctx = renamed(["title", "summary"]);
+    const sentences = checkSentences("changelog.md", text, ctx);
+    const own = sentences.filter((sentence) => sentence.decided === "item_words");
+    expect(own.map((sentence) => sentence.text)).toEqual([
+      TITLE,
+      "Every list now scrolls 2x faster.",
+      "All 50 screens were tuned.",
+    ]);
+    const flags = own.map(
+      (sentence): Claim => ({
+        file: sentence.file,
+        start: sentence.start,
+        end: sentence.end,
+        text: sentence.text,
+        status: "unsupported",
+        reason: "No change says this.",
+        changeIds: [],
+        by: "model",
+      }),
+    );
+    expect(flaggedClaims(settled(ctx, flags)).map((claim) => claim.text)).toEqual([
+      "Hides all 99 other habits.",
+    ]);
+  });
+
+  it("covers only the field a person wrote", () => {
+    const claims = settled(renamed(["title"]));
+    expect(flaggedClaims(claims).map((claim) => claim.text)).toEqual([
+      "Every list now scrolls 2x faster.",
+      "All 50 screens were tuned.",
+      "Hides all 99 other habits.",
+    ]);
+  });
+
+  it("does not take the person's words inside a longer sentence for the tool's claim", () => {
+    const ctx = renamed(["title", "summary"]);
+    const post = `Pebble 2.0.0 brings ${TITLE.toLowerCase()} and 7 more things.\n`;
+    const [sentence] = checkSentences("post.md", post, ctx);
+    // "everywhere" is the person's; "7" is the tool's and no change backs it.
+    expect(sentence?.rule?.status).toBe("unsupported");
+    expect(sentence?.rule?.reason).toContain('"7"');
+    expect(sentence?.rule?.reason).not.toContain("everywhere");
+  });
+
+  const titled = (title: string): ClaimContext => ({
+    ...context,
+    items: [
+      { ...item("item-1", title, ["pr:github:12"]), overridden: ["title"] },
+      items[1] as Item,
+    ],
+  });
+
+  it("covers each sentence of a title of several", () => {
+    const title = "Scrolling is 10 times faster. Offline too.";
+    const ctx = titled(title);
+    const sentences = checkSentences("changelog.md", `## New\n\n- ${title}\n`, ctx);
+    expect(sentences.map((sentence) => sentence.decided)).toEqual(["item_words", "item_words"]);
+  });
+
+  it("still checks the same number where it is not the person's", () => {
+    const ctx = titled("10 themes");
+    const [sentence] = checkSentences("post.md", "10 themes now cost 10 dollars.\n", ctx);
+    expect(sentence?.rule?.status).toBe("unsupported");
+    expect(sentence?.rule?.reason).toContain('"10"');
   });
 });

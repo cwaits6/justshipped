@@ -8,6 +8,7 @@ import { parseArgs } from "node:util";
 import {
   ConfigError,
   createGitRunner,
+  DEFAULT_AUDIENCE,
   type DetectedBrand,
   detectBrand,
   ExitCode,
@@ -62,10 +63,14 @@ const HELP = `Usage: justshipped init [options]
 
 Write a starter setup from what the repository already says:
   ${CONFIG_FILE}       the inferred config, made explicit
-  ${TEMPLATE_FILE}        the default image template, to edit
   a CI example for the detected host (GitHub Actions or GitLab CI)
 
 Nothing that exists is replaced unless --force is given.
+
+Images are on by default and need no file. With --template, also write a copy of the
+built-in image design to edit (at a terminal, init asks):
+  ${TEMPLATE_FILE}
+In a repository that already has a config, --template writes only that file.
 
 With --agent-skill, write only the skill that teaches a coding agent to run Just Shipped:
   ${SKILL_FILES[0]}   for Claude Code
@@ -85,6 +90,7 @@ Options:
   --pr-template  Write a pull request template with the release note section, nothing else
   --site-workflow
                  Write the GitHub Pages workflow for the changelog site, nothing else
+  --template     Also write the image template, ${TEMPLATE_FILE}
   --force        Replace files that already exist
   --yes          Do not ask before writing
   -h, --help     Show this help
@@ -108,6 +114,7 @@ export async function initCommand(args: readonly string[], env: InitEnv): Promis
     "agent-skill"?: boolean;
     "site-workflow"?: boolean;
     "pr-template"?: boolean;
+    template?: boolean;
   };
   try {
     ({ values } = parseArgs({
@@ -116,6 +123,7 @@ export async function initCommand(args: readonly string[], env: InitEnv): Promis
         "agent-skill": { type: "boolean" },
         "site-workflow": { type: "boolean" },
         "pr-template": { type: "boolean" },
+        template: { type: "boolean" },
         force: { type: "boolean" },
         yes: { type: "boolean" },
         help: { type: "boolean", short: "h" },
@@ -126,11 +134,13 @@ export async function initCommand(args: readonly string[], env: InitEnv): Promis
     return fail(ExitCode.Unexpected, `${messageOf(error)}\nRun "justshipped init --help".`);
   }
   if (values.help) return { code: ExitCode.Ok, stdout: HELP, stderr: "" };
-  const only = ["agent-skill", "site-workflow", "pr-template"] as const;
-  if (only.filter((name) => values[name] === true).length > 1) {
+  const single = (["agent-skill", "site-workflow", "template", "pr-template"] as const).filter(
+    (name) => values[name] === true,
+  );
+  if (single.length > 1) {
     return fail(
       ExitCode.Unexpected,
-      "--agent-skill, --site-workflow and --pr-template each write one thing: run init once for each",
+      `${single.map((name) => `--${name}`).join(" and ")} each write one thing: run init once for each`,
     );
   }
   if (values["pr-template"] === true) {
@@ -150,6 +160,20 @@ export async function initCommand(args: readonly string[], env: InitEnv): Promis
   }
   if (values["site-workflow"] === true) {
     return writeSiteWorkflow(values.force === true, values.yes === true, env);
+  }
+
+  // With a config already here, the template is the one thing asked for: the config stays.
+  if (values.template === true && CONFIG_FILES.some((name) => existsSync(join(env.cwd, name)))) {
+    return writeOnly(
+      [{ path: TEMPLATE_FILE, text: featureCardSource }],
+      [
+        "Images keep the built-in design until the file is listed in the config, under outputs.social:",
+        `  image_templates: [${TEMPLATE_FILE}]`,
+      ],
+      values.force === true,
+      values.yes === true,
+      env,
+    );
   }
 
   let loaded: LoadedConfig;
@@ -179,10 +203,10 @@ export async function initCommand(args: readonly string[], env: InitEnv): Promis
   }).catch(() => undefined);
 
   const notes: string[] = [];
-  const planned: Planned[] = [
-    { path: CONFIG_FILE, text: configText(loaded, existing, found) },
-    { path: TEMPLATE_FILE, text: featureCardSource },
-  ];
+  // The config comes first and its text is set last: its closing comment says whether the
+  // template was written, which a person may decide when asked.
+  const planned: Planned[] = [{ path: CONFIG_FILE, text: "" }];
+  if (values.template === true) planned.push({ path: TEMPLATE_FILE, text: featureCardSource });
   const host = await detectHost(env);
   if (host === "github") {
     const tool = loaded.config.release.tool ?? "none";
@@ -228,7 +252,18 @@ export async function initCommand(args: readonly string[], env: InitEnv): Promis
     if (!(await confirm(question))) {
       return { code: ExitCode.Ok, stdout: "Nothing written.\n", stderr: "" };
     }
+    // Offered only where it would replace nothing: replacing a file takes --template --force.
+    if (
+      values.template !== true &&
+      !exists(TEMPLATE_FILE) &&
+      (await symlinkOn(env.cwd, TEMPLATE_FILE)) === undefined &&
+      (await confirm(`Also write ${TEMPLATE_FILE}, the image template, to edit? [y/N] `))
+    ) {
+      planned.splice(1, 0, { path: TEMPLATE_FILE, text: featureCardSource });
+    }
   }
+  const withTemplate = planned.some((file) => file.path === TEMPLATE_FILE);
+  (planned[0] as Planned).text = configText(loaded, existing, found, withTemplate);
 
   // A config under any name that appeared while init asked was not read, so its settings would
   // be lost or shadowed by the new file: leave everything as it is, even with --force.
@@ -491,20 +526,23 @@ function gitlabInclude(): string {
 
 /**
  * The config as YAML, each value under a comment saying where it came from. Values are
- * serialized by the YAML library and never pasted in: the name and audience can come from a
- * README, which is collected text. Settings of the config being replaced that init does not
- * write itself (a model, targets) are carried over as they were.
+ * serialized by the YAML library and never pasted in: the name and description can come from a
+ * README, which is collected text. An audience nobody wrote is left empty to be filled in.
+ * Settings of the config being replaced that init does not write itself (a model, targets) are
+ * carried over as they were.
  */
 function configText(
   { config, inferred }: LoadedConfig,
   existing: unknown,
-  found?: DetectedBrand,
+  found: DetectedBrand | undefined,
+  withTemplate: boolean,
 ): string {
   const from = (path: string, fallback: string) => {
     const source = inferred.find((value) => value.path === path)?.source;
     return source === undefined ? fallback : source === "default" ? "default" : `from ${source}`;
   };
   const kept = "kept from the config that was here";
+  const audienceDefaulted = inferred.some((value) => value.path === "app.audience");
   // Found brand values fill only what the config that was here leaves unset.
   const brand = (found === undefined ? [] : brandSettings(found)).filter(
     (setting) => !isSet(existing, setting.path),
@@ -515,7 +553,9 @@ function configText(
     app: {
       name: config.app.name,
       ...(config.app.site === undefined ? {} : { site: config.app.site }),
-      audience: config.app.audience,
+      ...(config.app.description === undefined ? {} : { description: config.app.description }),
+      // The default is not written out: an empty value is the prompt to say who the readers are.
+      audience: audienceDefaulted ? "" : config.app.audience,
     },
     release: { tool: config.release.tool ?? "none" },
     sources: config.sources,
@@ -540,7 +580,16 @@ function configText(
   };
   comment("app.name", from("app.name", kept));
   comment("app.site", from("app.site", kept));
-  comment("app.audience", `${from("app.audience", kept)}. Who the notes are written for`);
+  comment(
+    "app.description",
+    `${from("app.description", kept)}. What the app is. Background for the writer, never who the notes are for`,
+  );
+  comment(
+    "app.audience",
+    audienceDefaulted
+      ? `Who the notes are written for. Fill this in: a sentence or two about your readers.\n Until then: ${DEFAULT_AUDIENCE}`
+      : `${kept}. Who the notes are written for`,
+  );
   comment("release.tool", `${from("release.tool", kept)}. The tool that prepares a release`);
   comment("sources", "Where changes are collected from. git needs no token");
   if (brand.length > 0) {
@@ -555,7 +604,15 @@ function configText(
     " can be seen and changed. Every key is optional.",
   ].join("\n");
   doc.comment = [
-    " Images use the template init wrote. Add it under outputs.social to turn it on:",
+    " Images are on by default (outputs.images.enabled), drawn from the built-in feature-card design.",
+    ...(withTemplate
+      ? [
+          ` init wrote a copy to edit, ${TEMPLATE_FILE}. It is used once it is listed under outputs.social:`,
+        ]
+      : [
+          " To change the design, run `justshipped init --template` for a copy to edit, then list it",
+          " under outputs.social:",
+        ]),
     `   image_templates: [${TEMPLATE_FILE}]`,
     ...(isRecord(existing) && "model" in existing
       ? []

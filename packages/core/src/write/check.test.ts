@@ -1,6 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 import { describe, expect, it } from "vitest";
-import { type CheckRules, checkText, formatViolations, type Violation } from "./check";
+import {
+  type CheckRules,
+  checkText,
+  FIXED_NAME_MESSAGE,
+  formatViolations,
+  isCheckableRename,
+  replacedNamesIn,
+  type Violation,
+} from "./check";
 
 function rules(fields: Partial<CheckRules> = {}): CheckRules {
   return { bannedWords: [], glossary: {}, ...fields };
@@ -410,5 +418,80 @@ describe("long runs", () => {
     const start = performance.now();
     checkText(text, rules());
     expect(performance.now() - start).toBeLessThan(1000);
+  });
+});
+
+describe("renamed items", () => {
+  const fixedNames = [{ name: "Pause a habit", replaced: "Archive habits you've paused" }];
+
+  it("sends back a text that still uses the name a person replaced, once, quoting neither name", () => {
+    const violations = checkText(
+      "New: archive  habits you've PAUSED. Archive habits you've paused today.",
+      rules({ fixedNames }),
+    );
+    expect(violations).toEqual([{ kind: "fixed-name", message: FIXED_NAME_MESSAGE }]);
+    expect(FIXED_NAME_MESSAGE).not.toMatch(/Pause|Archive/);
+  });
+
+  it("passes a text that uses the new name, shortened around it or not at all", () => {
+    expect(checkText("Pause a habit, and more.", rules({ fixedNames }))).toEqual([]);
+    expect(checkText("Small fixes this week.", rules({ fixedNames }))).toEqual([]);
+  });
+
+  it("does not check a one-word old name, or one the new name still holds", () => {
+    expect(isCheckableRename({ name: "Night theme", replaced: "Themes" })).toBe(false);
+    expect(isCheckableRename({ name: "Dark mode toggle", replaced: "Dark mode" })).toBe(false);
+    expect(
+      replacedNamesIn("Themes are here.", [{ name: "Night theme", replaced: "Themes" }]),
+    ).toEqual([]);
+  });
+});
+
+describe("a person's own words for an item", () => {
+  const strict = rules({
+    bannedWords: ["everywhere"],
+    glossary: { habit: ["routine"] },
+    exemptPhrases: ["Smoother scrolling everywhere", "Your routine, at #1"],
+  });
+
+  it("are not held against a text that repeats them", () => {
+    expect(checkText("New: smoother scrolling EVERYWHERE. Your routine, at #1.", strict)).toEqual(
+      [],
+    );
+  });
+
+  it("do not excuse the same words anywhere else in the text", () => {
+    const violations = checkText(
+      "Smoother scrolling everywhere, and everywhere else. A routine for #2.",
+      strict,
+    );
+    expect(violations.map((violation) => violation.kind)).toEqual([
+      "banned",
+      "glossary",
+      "technical",
+    ]);
+  });
+});
+
+describe("a person's own words beside a URL or a glossary term", () => {
+  it("leaves a URL whole when it holds one of their words", () => {
+    expect(
+      checkText(
+        "Read https://pebble.example.com/Sync/list_items for more.",
+        rules({ exemptPhrases: ["Sync"] }),
+      ),
+    ).toEqual([]);
+  });
+
+  it("still reads a preferred term that holds one of their words", () => {
+    const glossary = { "routine tracking": ["routine"] };
+    expect(
+      checkText("Routine tracking is here.", rules({ glossary, exemptPhrases: ["Tracking"] })),
+    ).toEqual([]);
+    expect(
+      checkText("A routine, and tracking.", rules({ glossary, exemptPhrases: ["Tracking"] })).map(
+        (violation) => violation.kind,
+      ),
+    ).toEqual(["glossary"]);
   });
 });

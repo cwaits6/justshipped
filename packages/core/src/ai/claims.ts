@@ -67,6 +67,10 @@ function systemPrompt(): string {
   ].join("\n");
 }
 
+/** Said only when an item carries a person's own words: they are decided, not checked. */
+const BY_PERSON =
+  'An item with "title_by_person": true was named by a person, and one with "summary_by_person": true has a summary a person wrote. Those words are decided: never set supported to false because a sentence uses them, and judge only what the sentence says beyond them.';
+
 /** One line, first sentence only, no control characters, never empty or shaped like a credential. */
 function cleanReason(reason: string): string {
   const line = reason
@@ -120,7 +124,14 @@ export async function checkClaimsWithAi(input: ClaimsCheckInput): Promise<Claims
   const allowed = new Set(
     context.changes.filter((change) => !isHiddenChange(change)).map((change) => change.id),
   );
-  const items: { id: string; title: string; changes: string[] }[] = [];
+  const items: {
+    id: string;
+    title: string;
+    title_by_person?: true;
+    summary?: string;
+    summary_by_person?: true;
+    changes: string[];
+  }[] = [];
   const byId = new Map(context.changes.map((change) => [change.id, change]));
   for (const item of context.items) {
     const own: string[] = [];
@@ -154,7 +165,17 @@ export async function checkClaimsWithAi(input: ClaimsCheckInput): Promise<Claims
       own.push(key);
     }
     // An item with no change that may be shown is left out: its title may repeat a hidden one.
-    if (own.length > 0) items.push({ id: `i${items.length + 1}`, title: item.title, changes: own });
+    if (own.length > 0) {
+      items.push({
+        id: `i${items.length + 1}`,
+        title: item.title,
+        ...(item.overridden?.includes("title") ? { title_by_person: true as const } : {}),
+        ...(item.overridden?.includes("summary")
+          ? { summary: item.summary, summary_by_person: true as const }
+          : {}),
+        changes: own,
+      });
+    }
   }
 
   const sentences: { id: string; file: string; start: number; end: number; text: string }[] = [];
@@ -185,6 +206,7 @@ export async function checkClaimsWithAi(input: ClaimsCheckInput): Promise<Claims
 
   const prompt = [
     "Check each sentence against the changes. Each item lists the ids of its changes.",
+    ...(items.some((item) => item.title_by_person || item.summary_by_person) ? [BY_PERSON] : []),
     dataBlock(
       "sentences",
       sentences.map(({ id, text }) => ({ id, text })),
@@ -194,6 +216,7 @@ export async function checkClaimsWithAi(input: ClaimsCheckInput): Promise<Claims
       version: context.version,
       ...(context.date === undefined ? {} : { date: context.date }),
       ...(context.audience === undefined ? {} : { audience: context.audience }),
+      ...(context.description === undefined ? {} : { description: context.description }),
       ...(context.site === undefined ? {} : { site: context.site }),
     }),
     dataBlock("items", items),

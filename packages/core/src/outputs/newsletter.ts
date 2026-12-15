@@ -3,6 +3,8 @@
 // Markdown, its HTML (written by `postToHtml`, which drops raw HTML and unsafe addresses), a
 // plain-text part, and the header image's place in the bundle. Imported as
 // `@justshipped/core/newsletter`.
+
+import type { PublicImages } from "@justshipped/sdk";
 import type { Nodes, Root, RootContent } from "mdast";
 import { fromMarkdown } from "mdast-util-from-markdown";
 import { frontmatterFromMarkdown } from "mdast-util-frontmatter";
@@ -13,6 +15,14 @@ import { z } from "zod";
 import { readBundle } from "../bundle/bundle";
 import { readInsideBundle } from "../bundle/links";
 import { escapeHtml, postToHtml } from "./post-html";
+import {
+  isPublicImagePath,
+  joinImageUrl,
+  type ResolvedImage,
+  resolvePublicImage,
+} from "./public-images";
+
+export { ImageBaseUrl } from "./public-images";
 
 /** One line of text for an email header (a subject or a name): no line breaks, which could add headers. */
 export const HeaderText = z
@@ -28,24 +38,6 @@ export const EmailAddress = z
   .trim()
   .max(254)
   .regex(/^[^\s@<>"',;]+@[^\s@<>"',;]+\.[^\s@<>"',;]+$/, "must be an email address");
-
-/**
- * Where the app serves the bundle's files, so the newsletter's header image can be linked
- * from there: an https address with no query, fragment or credentials. Nothing is uploaded.
- */
-export const ImageBaseUrl = z.string().refine(
-  (value) => {
-    try {
-      const url = new URL(value);
-      return (
-        url.protocol === "https:" && !url.search && !url.hash && !url.username && !url.password
-      );
-    } catch {
-      return false;
-    }
-  },
-  { message: "must be an https address with no query, fragment or credentials" },
-);
 
 export interface Newsletter {
   /** The snippet's leading `#` heading, else the bundle's title for it, else the app and version. */
@@ -93,7 +85,7 @@ export async function readNewsletter(dir: string): Promise<Newsletter> {
   const markdown = new TextDecoder().decode(await readInsideBundle(dir, email.path));
   const { title, html } = postToHtml(markdown);
   if (html === "") throw new Error(`The bundle's newsletter snippet (${email.path}) is empty`);
-  const image = email.images?.find(isBundleImage);
+  const image = email.images?.find(isPublicImagePath);
   return {
     subject: title ?? email.title ?? `${bundle.app} ${bundle.version}`,
     markdown,
@@ -103,26 +95,42 @@ export async function readNewsletter(dir: string): Promise<Newsletter> {
   };
 }
 
-/** A relative path inside the bundle, out of `internal/`, that names an image. */
-function isBundleImage(path: string): boolean {
-  const parts = path.split("/");
-  return (
-    /\.(png|jpe?g|gif|webp)$/i.test(path) &&
-    !path.startsWith("/") &&
-    !path.includes("\\") &&
-    parts.every((part) => part !== "" && part !== "." && part !== "..") &&
-    parts[0] !== "internal"
-  );
+/**
+ * The header image's public address under an explicit base address. Kept for callers that
+ * hold a base; the email targets go through `resolvePublicImage`.
+ */
+export function headerImageUrl(base: string, path: string): string {
+  return joinImageUrl(base, path);
 }
 
 /**
- * The header image's public address: `base` (an https address with no query or fragment) with
- * the image's bundle path appended, each part encoded.
+ * The newsletter's header image for an email target: its public address, or why it has none.
+ * `undefined` when the newsletter has no header image. The target's own `image_base_url` wins
+ * over the addresses the host handed over (`handle.images`).
  */
-export function headerImageUrl(base: string, path: string): string {
-  const url = new URL(base);
-  url.pathname = `${url.pathname.replace(/\/+$/, "")}/${path.split("/").map(encodeURIComponent).join("/")}`;
-  return url.href;
+export function headerImage(
+  email: Pick<Newsletter, "image">,
+  explicitBase: string | undefined,
+  images: PublicImages | undefined,
+): ResolvedImage | undefined {
+  if (email.image === undefined) return undefined;
+  return resolvePublicImage({ explicitBase, images, path: email.image });
+}
+
+/** What a plan or a warning says about a header image that is not, or may not yet be, shown. */
+export function headerImageNote(
+  image: ResolvedImage | undefined,
+  draft: string,
+): string | undefined {
+  if (image === undefined) return undefined;
+  if ("missing" in image) {
+    return image.planned
+      ? `the ${draft}'s header image gets its address from the Release target earlier in this run`
+      : `the ${draft} gets no header image. ${image.missing}`;
+  }
+  return image.pending
+    ? `the ${draft}'s header image is linked from the changelog site and loads once the site is built and deployed with this release`
+    : undefined;
 }
 
 /** The header image as an `<img>` to put above the snippet's HTML. */

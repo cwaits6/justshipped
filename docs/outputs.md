@@ -6,7 +6,7 @@ A run writes one **release bundle**: a folder of plain files, `releases/<version
 
 | File | Turned on by | What |
 | --- | --- | --- |
-| `release.json` | always | Every collected change with its classification and one-sentence reason, the items, the generic and security lines, the model and tokens used, your overrides, a hash of each generated file, and the sentences checked against the changes ([Sentences to check](#sentences-to-check)). Schema: `release.schema.json` in `@justshipped/sdk/schemas`. |
+| `release.json` | always | Every collected change with its classification and one-sentence reason, the items, the generic and security lines, the model and tokens used, your overrides, a hash of each generated file, the sentences checked against the changes ([Sentences to check](#sentences-to-check)), and what was left out of the public notes and what was a close call ([Left out and unsure](#left-out-and-unsure)). Schema: `release.schema.json` in `@justshipped/sdk/schemas`. |
 | `changelog.md` | always | The public changelog entry: items under New, Improved and Fixed, with the generic line and the security line as the last entries under Fixed, then the credits when `outputs.credits.changelog` is on. `outputs.changelog_template` swaps in your own layout. |
 | `post.md` | `outputs.post.enabled`, a model, and an item of at least `outputs.post.min_importance` | A longer post for an important release. It has no rules-only version. |
 | `social/<channel>.md` | `outputs.social.channels` | One post per channel, kept within the channel's limit: `x` 280, `bluesky` 300, `producthunt` 260, `threads` 500, `mastodon` 500, `instagram` 2200, `linkedin` 3000, `facebook` 63206. |
@@ -52,6 +52,41 @@ A pre-release bundle skips social and store outputs, the Slack and Discord copy 
 - Items are ranked by importance. With [`outputs.learn_from_engagement`](config.md#outputs) on, what earlier releases showed may move an item one step, never more (see [What worked](#what-worked)); [feature usage](config.md#feature-usage) may then raise it one more.
 - A change with the embargo label is left out of every written output (the changelog, post, social and store text, email, Slack and Discord copy, feeds and images) until the label is removed. `release.json` still records it, title and body included, as it records every change, and the [webhook payload](webhook.md) carries `release.json` in full.
 
+## Left out and unsure
+
+Every run, with or without a model, records two lists in `release.json` for a person to review. Both hold change ids, never titles; look a change up in `changes` by its id.
+
+**`leftOut`**: each change that did not reach the public notes, in collected order, with a `kind` and its `reason`. A commit its pull request covers is not listed: the pull request stands for it.
+
+| Kind | What it means |
+| --- | --- |
+| `embargoed` | It has the embargo label. |
+| `security` | A security change: only the security line stands for it. |
+| `excluded` | Excluded by a label, by a revert in the same release, or by a person. |
+| `internal` | Its audience is not `public`. |
+| `folded` | Public but too minor to list: the generic line stands for it. |
+| `no-item` | Public, but no item was made from it, such as a ticket no listed change links to. |
+
+The `reason` is the one sentence already recorded with the change's classification. When a model decided the change, that sentence is the model's, so treat it as untrusted text.
+
+**`unsure`**: each change whose classification or wording is a close call, with a `reason` code and `by` (`rule` or `model`). One reason per change. A security, embargoed or excluded change is never in it, nor one a person or a label decided.
+
+| Reason | By | When | What a reader is shown |
+| --- | --- | --- | --- |
+| `model-gave-no-answer` | rule | The model's answer for the change could not be used, so it was marked internal. | The model gave no usable answer for it, so it was kept out of the notes by default. |
+| `short-subject` | rule | No rule matched it and its subject has fewer than three words, so it was folded. | It is bundled with the small fixes only because its subject says little. |
+| `no-rule-matched` | rule | No rule matched it and it has no conventional type, so it is listed by default (rules only). | No rule matched it, so it is listed by default. |
+| `audience` | model | The model marked its own verdict: it could not tell whether the app's users can notice the change. | The model was unsure whether the app's users can notice it. |
+| `importance` | model | The model could not tell how much the change matters. | The model was unsure how much it matters. |
+| `unclear` | model | The model found the change's description too vague. This is the mark for wording that may be off. | The model found its description unclear, so the wording may be off. |
+| `importance-at-threshold` | rule | A change the model listed at exactly [`rules.min_public_importance`](config.md#rules), or one folded one step below it. | Its importance sits right at the line between listed on its own and bundled with the small fixes. |
+
+- **Rules only** fills `leftOut`, and fills `unsure` from the rule signals. A change the rules list gets the same importance as every other, so the threshold signal marks only folded changes there.
+- **With a model**, the classifier may also mark a verdict with `audience`, `importance` or `unclear`. It picks from those three codes; any other value is dropped for that change, and its free text is never shown as the reason. [`review.unsure.model: false`](config.md#review) asks the model exactly what it was asked before the mark existed.
+- **Where they are shown**: the [preview comment](release-flow.md#what-the-preview-comment-shows) (security and embargoed changes counted, not named), the studio's ["What's in this release"](studio.md#screens) screen, and `justshipped check`, which reports the count of unsure changes as the warning `unsure-entries`. Nothing is blocked on either list.
+- **After a move in the studio**, the record is one step behind until the kit is rewritten, so every reader leaves out a change a person has decided since.
+- **Older bundles** have neither key. They read as before and show no lists; the next `generate` records them. An empty array means the run recorded the list and found none.
+
 ## What worked
 
 `justshipped engagement` reads how a release's posts did into its `engagement.json`. When `outputs.learn_from_engagement` is on, or an area of [`app.areas`](config.md#app) lists analytics `events`, it also reads **adoption** (use of those events in equal windows of up to 28 days before and after the release, counts only, from `posthog`) and rebuilds the **learned file**, `justshipped.learned.json`, beside the voice profile. The file is not part of any bundle: it holds, for the newest 20 releases, each one's item kinds and area ids, post totals and adoption, and a verdict per area and per item kind (did well, did poorly, no clear signal). Numbers, ids, kinds, versions and times only; it never reaches a target, a zip, the bundle branch or a prompt. A file that fails validation is ignored with one warning; it is written atomically.
@@ -68,7 +103,7 @@ Every sentence of the changelog, post, social posts, store text, email, Slack an
 - **The author's note.** A sentence that restates the release note of a shown change, or one sentence of it (case, emphasis and end punctuation aside), is backed by that change, at every level, and is not sent to the model, so no model can flag it. A number or a name in the note backs a sentence as the body does.
 - **Which item a sentence is about.** The items its paragraph or list entry names by title, and each item that shares two or more content words with the sentence, compared by stem ("opens" and "opened" are "open"), counting the item's title and the titles of its changes. So "The weekly review also opens faster now" is checked against the change "weekly review opens faster with many habits" even in a paragraph about another item. A sentence about no item is checked against every shown change. Stems are for English; other languages compare word for word.
 - **The model, when there is one.** One call on the classify model names, for each sentence, the changes that back it, or says why none does. It counts against `model.max_tokens` (stage `claims`), sees only what the notes may show, and is skipped with `--no-ai`. It can add flags but never clear one the rules made. A reply that marks a sentence unbacked while its own reason says no backing is needed is taken as backed.
-- **Known facts.** The checker is given what is known apart from the changes: the app's name, the version, the release date, [`app.audience`](config.md#app) and `app.site`. A sentence that restates `app.audience` (whole, or one of its sentences) or the site's address word for word is never flagged, and the model is told that a sentence that only restates a known fact needs no change.
+- **Known facts.** The checker is given what is known apart from the changes: the app's name, the version, the release date, [`app.audience`](config.md#app), `app.description` and `app.site`. A sentence that restates `app.audience` or `app.description` (whole, or one of its sentences) or the site's address word for word is never flagged, and the model is told that a sentence that only restates a known fact needs no change.
 - **Not claims.** A question ("Need a break from a habit?"), a greeting or thanks ("Thanks for using Pebble!"), an announcement that the version is out ("Pebble 1.2.0 is here!") and a call to action ("Update today to try it.") state no fact, so they are not flagged and not sent to the model. A greeting or a call to action counts only while it is made of everyday words, the app's name, the version and links: "Try the new offline mode today." names a feature, so it is checked like any other sentence. A question or an announcement that holds a number or a claim word ("Did you know sync is 3x faster?") is still checked.
 - **Your own sentences.** In a file you edited, a sentence that was not in the text your edit replaced is yours: it is recorded as `accepted` by a `person` and never flagged. The other sentences of the file are checked as before. A rewrite you asked the model for in the studio is not your edit. A sentence the rules or the model already gave a verdict in that file is never taken for yours, so when a model words the file differently on the next run, its earlier sentences that you left in place keep their flags. One limit: for an edit made outside the studio, the replaced text is what `generate` writes for that file on its next run, so an older model sentence that never got a verdict (a question or a greeting, or any sentence of a bundle made with `claims.level: off`) can read as yours when the model words the file differently that time.
 - **The same answer each run.** A model's verdict (also when the rules back the sentence too) is kept for a sentence that is in the same file word for word and is still checked against the same changes and known facts, at the same level. Such a sentence is not sent again, so the same commits give the same flags, and a second run costs the claims stage little or nothing. `--fresh` keeps nothing and asks about every sentence again.
@@ -92,6 +127,46 @@ justshipped generate --fresh   # discards them and starts over
 A kept file does not follow the release. When a change is merged after your edit, the run names the items the file does not mention, and `--edited-files append` (or `review.edited_files: append`) adds them to an edited changelog: see [When an edited file falls behind](release-flow.md#when-an-edited-file-falls-behind).
 
 A file an earlier run generated and the new run no longer produces (say you removed a channel) is deleted, unless you edited it.
+
+## Renaming an item
+
+An item's name is in every piece: the changelog, the post, each social post, both store texts, the newsletter, the Slack and Discord copy, the launch copy, the images, the feed, every translation, roundups, the support memo and the developer notes. Editing it in one file leaves the other name everywhere else. To change it once, give the item your own title, your own summary, or both:
+
+```sh
+justshipped item list                                   # the items, numbered
+justshipped item edit 2 --title "Pause a habit"         # by number, id, or exact title
+justshipped item edit 2 --summary "A paused habit keeps its streak until you come back."
+justshipped item edit 2 --clear                         # back to the tool's own words
+```
+
+Both commands take `--bundle` and `--json` like the others. In the [studio](studio.md), **Rename** on the "What's in this release" screen records the same thing. After an edit the command names the files that will change and the ones you edited that will not, and prints the command to run (none for a bundle outside `outputs.bundle_dir`, which `generate` does not write; with `--json`, `command` is then `null`, and `needsConfig` is set when your `--config` path has to be added to it). The next `generate` then writes every piece with your words:
+
+- **Rules only** (`--no-ai`, or no model): your title and summary are used word for word. In the developer notes, which list changes, the item's changes become one line under your title with their references.
+- **With a model**: your title is the item's fixed name. The model may shorten the words around it to fit a channel's limit, or leave the item out of a short post, but may not rename, reword or abbreviate it. A piece that goes back to the earlier name is sent back to the model, and kept with a warning if it still does after two tries. A title you gave is not rewritten; when you gave only a title, the model writes the summary to match it, and the other way round. A translation translates your name once and uses that wording throughout the language.
+
+What is recorded, in `release.json`:
+
+- an override of kind `item` with your `title` and `summary`, the item's `changeIds` at the time you edited it, and `generated`, the tool's own words yours replaced;
+- on the item, `overridden: ["title"]`, `["summary"]` or both, once a run has written your words.
+
+Both are additions: a bundle written before this still reads. A tool older than this change cannot read a bundle that holds an `item` override. `generate --fresh` discards it with every other edit.
+
+**Your words are trusted as wording, not as markup or instructions.** A title is one line of at most 120 characters, a summary at most 600 (line breaks become spaces). Control characters and text shaped like a credential are refused, and the refusal never repeats what you typed. They are escaped wherever any other text is (the feed's XML, mentions in chat copy), and in a prompt they sit only inside a data block. `release.json` is checked again on every run: a rename written into it by hand that would be refused is dropped, with a warning that does not print it.
+
+**The claim check leaves them alone.** A sentence that is your title or your summary is recorded as decided by a person and never flagged, at `standard` and at `strict`, and a number or a word such as "everywhere" inside them is not held against a longer sentence that repeats them. What the tool writes around your words is still checked. See [Sentences to check](#sentences-to-check).
+
+**A file you edited is still kept whole.** A rename never rewrites it. When a kept file still uses the title you replaced, the run, `justshipped check` (`edited-file-old-item-name`, a warning) and the studio name the file and both titles: change the name there by hand, or have the file written again. See [When an edited file falls behind](release-flow.md#when-an-edited-file-falls-behind).
+
+**The rename follows the item's changes, not its id.** A model may group the same changes under another item on a later run:
+
+- The rename goes to the item that holds the most of its changes, and on a tie to the one holding the change recorded first.
+- **Split**: when its changes end up in several items, that item keeps your words and the tool writes the others. The run says so, and you can rename the others too.
+- **Merge**: when two renamed items become one, the rename that shares more changes with the merged item wins, and on a tie the one you made last. The other stays on record, is not applied, and is reported.
+- When none of its changes is listed on its own any more (bundled into the small fixes, made private, or gone), the rename stays on record, is reported as not applied, and applies again if one is listed again. `item edit --clear` removes one that is on an item, with any that lost a merge to it; `generate --fresh` removes them all.
+
+**Rewrite now, or only mark.** By default the next run rewrites every generated piece. With [`review.item_renames: mark`](config.md#review) (or `--item-renames mark` on `generate`, `preview` and `ship`) the run keeps the rename on record but writes every piece with the tool's own words, and says the rename is not applied (`item-rename-not-applied` in `check`), so the kit never carries two names; `generate --item-renames rewrite` applies it.
+
+Not covered: which changes an item holds cannot be edited here, and a rename is made in the first language (a translation is made from it). When a pull request also supplies its own release note for an item, your rename here wins.
 
 ## Images
 
@@ -150,7 +225,7 @@ The bundle branch carries the pictures with the text files, so `preview` and `sh
 
 A `templates/feature-card.tsx` that an earlier `justshipped init` wrote is a copy of the old template and has no `responsive` flag. To have it drawn at each platform's size, add `responsive: true` to its `meta` and read `width` and `height` beside `fields` and `brand` to scale its type and spacing, or replace the file with the new [`feature-card.tsx`](../plugins/renderer-satori/templates/feature-card.tsx), which does both.
 
-When a bundle is made again, each image keeps the file name it already had (an older bundle's `images/<template>-<n>.png`), so a change you made to its sidecar still applies. Built-in templates are `feature-card`, `release-summary` and `screenshot-frame`, and `clip-title`, `clip-item` and `clip-outro` for the frames of [short videos](#short-videos). A custom template is a `.tsx` file in your repository that exports `meta` and a default function returning JSX; `justshipped init` writes one to start from. The [Pebble example](../examples/pebble/) uses the built-in `feature-card` with its own brand and no template of its own. Colors, fonts and logo come from [`brand`](config.md#brand). A template also gets `brand.logoAspect`, the logo's width over its height, so it can draw a wordmark at its own proportions and leave the typed name out beside it, as the built-in templates do.
+When a bundle is made again, each image keeps the file name it already had (an older bundle's `images/<template>-<n>.png`), so a change you made to its sidecar still applies. Built-in templates are `feature-card`, `release-summary` and `screenshot-frame`, and `clip-title`, `clip-item` and `clip-outro` for the frames of [short videos](#short-videos). A custom template is a `.tsx` file in your repository that exports `meta` and a default function returning JSX; `justshipped init --template` writes one to start from. The [Pebble example](../examples/pebble/) uses the built-in `feature-card` with its own brand and no template of its own. Colors, fonts and logo come from [`brand`](config.md#brand). A template also gets `brand.logoAspect`, the logo's width over its height, so it can draw a wordmark at its own proportions and leave the typed name out beside it, as the built-in templates do.
 
 Templates cannot import modules, and a render never loads anything from the network: images inside a template must be data URLs.
 

@@ -28,6 +28,64 @@ describe("Config", () => {
     expect(result.error?.issues[0]?.path).toEqual(["review", "edited_files"]);
   });
 
+  it("rewrites the pieces after an item is renamed by default, and takes mark as the other choice", () => {
+    expect(Config.parse({}).review.item_renames).toBe("rewrite");
+    expect(Config.parse({ review: { item_renames: "rewrite" } }).review.item_renames).toBe(
+      "rewrite",
+    );
+    expect(Config.parse({ review: { item_renames: "mark" } }).review.item_renames).toBe("mark");
+    const result = Config.safeParse({ review: { item_renames: "ask" } });
+    expect(result.error?.issues[0]?.path).toEqual(["review", "item_renames"]);
+  });
+
+  it("takes what the app is apart from who reads the notes, up to 600 characters", () => {
+    expect(Config.parse({}).app.description).toBeUndefined();
+    const app = { audience: "People who track habits.", description: "A small habit tracker." };
+    expect(Config.parse({ app }).app).toMatchObject(app);
+    // An older config, with the description in the audience, still parses as it is.
+    expect(Config.parse({ app: { audience: app.description } }).app.audience).toBe(app.description);
+    const long = Config.safeParse({ app: { description: "a".repeat(601) } });
+    expect(long.error?.issues[0]?.path).toEqual(["app", "description"]);
+  });
+
+  it("stops a publish on an invalid target unless publish.skip_invalid is on", () => {
+    expect(Config.parse({}).publish.skip_invalid).toBe(false);
+    expect(Config.parse({ publish: { skip_invalid: true } }).publish.skip_invalid).toBe(true);
+    expect(Config.safeParse({ publish: { skip_invalid: "yes" } }).success).toBe(false);
+  });
+
+  it("shows the left-out and unsure lists by default, each with its own settings", () => {
+    const { left_out, unsure } = Config.parse({}).review;
+    expect(left_out).toEqual({ comment: true, max_rows: 10 });
+    expect(unsure).toEqual({
+      comment: true,
+      max_rows: 10,
+      check: true,
+      model: true,
+      at_threshold: true,
+    });
+    const off = Config.parse({
+      review: {
+        left_out: { comment: false, max_rows: 1 },
+        unsure: { comment: false, max_rows: 50, check: false, model: false, at_threshold: false },
+      },
+    }).review;
+    expect(off.left_out).toEqual({ comment: false, max_rows: 1 });
+    expect(off.unsure).toEqual({
+      comment: false,
+      max_rows: 50,
+      check: false,
+      model: false,
+      at_threshold: false,
+    });
+    for (const max_rows of [0, 51, 2.5]) {
+      for (const list of ["left_out", "unsure"]) {
+        const result = Config.safeParse({ review: { [list]: { max_rows } } });
+        expect(result.error?.issues[0]?.path).toEqual(["review", list, "max_rows"]);
+      }
+    }
+  });
+
   it("rejects a secret value where an env var name belongs", () => {
     const result = Config.safeParse({ model: { api_key_env: "sk-ant-abc123-not-a-name" } });
     expect(result.success).toBe(false);
@@ -39,6 +97,26 @@ describe("Config", () => {
       sources: [{ plugin: "github", repo: "example/pebble", token_env: "GITHUB_TOKEN" }],
     });
     expect(config.sources[0]).toMatchObject({ plugin: "github", repo: "example/pebble" });
+  });
+});
+
+describe("outputs.images.public", () => {
+  const parse = (images: unknown) =>
+    Config.safeParse({ app: { name: "Pebble" }, outputs: { images } });
+
+  it("is none unless set, so images get no public address as before", () => {
+    expect(Config.parse({ app: { name: "Pebble" } }).outputs.images.public).toBe("none");
+    expect(parse({}).data?.outputs.images.public).toBe("none");
+  });
+
+  it.each(["none", "release", "site"] as const)("accepts %s", (value) => {
+    expect(parse({ public: value }).data?.outputs.images.public).toBe(value);
+  });
+
+  it("refuses any other value", () => {
+    for (const value of ["bundle", "", true, "Release"]) {
+      expect(parse({ public: value }).success, String(value)).toBe(false);
+    }
   });
 });
 
@@ -64,8 +142,63 @@ describe("ReleaseBundle", () => {
     expect(parsed.overrides).toEqual([]);
   });
 
+  it("reads a bundle written before the left-out and unsure record, and one with it", () => {
+    const old = ReleaseBundle.parse(minimal);
+    expect("leftOut" in old).toBe(false);
+    expect("unsure" in old).toBe(false);
+    const record = {
+      leftOut: [{ changeId: "commit:1", kind: "internal", reason: "Chore commits are internal." }],
+      unsure: [{ changeId: "commit:2", reason: "no-rule-matched", by: "rule" }],
+    };
+    const parsed = ReleaseBundle.parse({ ...minimal, ...record });
+    expect(parsed).toMatchObject(record);
+    expect(ReleaseBundle.parse(JSON.parse(JSON.stringify(parsed)))).toEqual(parsed);
+    // The unsure reason is a code from a fixed set, never free text.
+    const free = { changeId: "commit:2", reason: "The model was not sure.", by: "model" };
+    expect(ReleaseBundle.safeParse({ ...minimal, unsure: [free] }).success).toBe(false);
+  });
+
   it("rejects an unknown schema version", () => {
     expect(ReleaseBundle.safeParse({ ...minimal, schemaVersion: 2 }).success).toBe(false);
+  });
+
+  it("reads a bundle written before items could be renamed, and round-trips one written after", () => {
+    const item = {
+      id: "item:commit:1",
+      title: "Pause a habit",
+      summary: "",
+      kind: "new",
+      importance: 3,
+      audience: "public",
+      changeIds: ["commit:1"],
+    };
+    const old = ReleaseBundle.parse({ ...minimal, items: [item] });
+    expect(old.items[0]).not.toHaveProperty("overridden");
+    const renamed = ReleaseBundle.parse({
+      ...minimal,
+      items: [{ ...item, overridden: ["title"] }],
+      overrides: [
+        {
+          kind: "item",
+          itemId: "item:commit:1",
+          changeIds: ["commit:1"],
+          title: "Pause a habit",
+          generated: { title: "Archive habits you've paused" },
+        },
+      ],
+    });
+    expect(ReleaseBundle.parse(JSON.parse(JSON.stringify(renamed)))).toEqual(renamed);
+  });
+
+  it("refuses an item override with no words, no changes, or words over the cap", () => {
+    const base = { kind: "item", itemId: "item:commit:1", changeIds: ["commit:1"] };
+    const withOverride = (override: unknown) =>
+      ReleaseBundle.safeParse({ ...minimal, overrides: [override] }).success;
+    expect(withOverride({ ...base, summary: "It waits for you." })).toBe(true);
+    expect(withOverride(base)).toBe(false);
+    expect(withOverride({ ...base, changeIds: [], title: "Pause a habit" })).toBe(false);
+    expect(withOverride({ ...base, title: "a".repeat(121) })).toBe(false);
+    expect(withOverride({ ...base, summary: "a".repeat(601) })).toBe(false);
   });
 
   it("keeps the items an edited file covers on its text override", () => {

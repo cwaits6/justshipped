@@ -48,6 +48,12 @@ export const AppConfig = z.object({
   name: z.string().min(1).optional(),
   site: z.url().optional(),
   audience: z.string().optional(),
+  /**
+   * What the app is, in a sentence or two. Background for the model and a known fact for the
+   * claim check; it is not who reads the notes (`audience`). Inferred from the README's first
+   * paragraph when unset.
+   */
+  description: z.string().max(600).optional(),
   audiences: z.array(z.string().min(1)).min(1).default(["public", "internal"]),
   /**
    * The parts of the app, by short id. Each item of the notes records the areas it touches
@@ -482,6 +488,20 @@ export const OutputsConfig = z.object({
           max_per_run: z.number().int().min(1).max(20).default(4),
         })
         .optional(),
+      /**
+       * Where the release's social, blog and newsletter images get a public address, for the
+       * targets that take an image only by address (Buffer, the email targets, dev.to,
+       * Hashnode, the webhook). `none`: nowhere, as before. `release`: the forge Release target
+       * uploads them as assets of the Release it writes, and later targets link those. `site`:
+       * `justshipped site` copies them into the changelog site, and targets link them under
+       * `outputs.site.url`. An explicit `image_base_url` on a target always wins.
+       */
+      public: z
+        .enum(["none", "release", "site"])
+        .default("none")
+        .describe(
+          "Where the release's images get a public address for targets that take an image only by address: none (default), release (assets of the forge Release), or site (copied into the changelog site, under outputs.site.url). An explicit image_base_url on a target wins.",
+        ),
     }),
     {},
   ),
@@ -617,6 +637,39 @@ export const OutputsConfig = z.object({
  * unless `share_on_branch` is on. With `require_approval`, `publish` and `ship` send only
  * approved pieces and say which they skip.
  */
+/** The "Left out" list: each change that did not reach the public notes, with its reason. */
+export const LeftOutListConfig = z.object({
+  /** Show the list in the preview comment. Off: the comment has no "Left out" section. */
+  comment: z.boolean().default(true),
+  /** The most rows the comment shows before "And N more". The bundle records every one. */
+  max_rows: z.number().int().min(1).max(50).default(10),
+});
+
+/** The "Unsure" list: each change whose classification or wording is a close call. */
+export const UnsureListConfig = z.object({
+  /** Show the list in the preview comment. Off: the comment has no "Unsure" section. */
+  comment: z.boolean().default(true),
+  /** The most rows the comment shows before "And N more". The bundle records every one. */
+  max_rows: z.number().int().min(1).max(50).default(10),
+  /**
+   * `justshipped check` reports the count of unsure changes as the warning `unsure-entries`.
+   * Off: no such finding. It never blocks anything either way.
+   */
+  check: z.boolean().default(true),
+  /**
+   * Ask the classifying model to mark a verdict it is unsure of, with one of a fixed set of
+   * reasons. Off: the model is asked exactly what it was asked before, and only rule signals
+   * fill the list.
+   */
+  model: z.boolean().default(true),
+  /**
+   * Count an importance right at `rules.min_public_importance` as a close call: a change the
+   * model listed at exactly the minimum, or one bundled with the small fixes one step below it.
+   * Off for a team that finds it marks too much.
+   */
+  at_threshold: z.boolean().default(true),
+});
+
 export const ReviewConfig = z.object({
   require_approval: z.boolean().default(false),
   /**
@@ -633,6 +686,17 @@ export const ReviewConfig = z.object({
    * overrides it for one run.
    */
   edited_files: z.enum(["keep", "append"]).default("keep"),
+  /**
+   * What the next run does with an item a person renamed (`justshipped item edit`, or a rename
+   * in the studio). `rewrite` writes every generated piece with the person's title and summary.
+   * `mark` keeps the rename on record but writes with the tool's own words, and says the rename
+   * is not applied yet, so each piece is behind by name until a run with `--item-renames
+   * rewrite`. Either way a file a person edited is kept whole and named when it still uses the
+   * old title. `--item-renames` on `generate`, `preview` and `ship` overrides it for one run.
+   */
+  item_renames: z.enum(["rewrite", "mark"]).default("rewrite"),
+  left_out: z.prefault(LeftOutListConfig, {}),
+  unsure: z.prefault(UnsureListConfig, {}),
 });
 
 /** The sections of the launch checklist, in the order they are shown by default. */
@@ -668,6 +732,13 @@ export const PublishConfig = z.object({
    * `--strict` does for one run. Off: such a run exits 0 and says what was not sent.
    */
   strict: z.boolean().default(false),
+  /**
+   * What `publish` and `ship` do when a target's entry is not valid. Off (the default): the
+   * run stops before anything is sent. On, as `publish --skip-invalid` does for one run: the
+   * valid targets still run, each invalid one is named as not sent, and the exit code is
+   * still 2. `publish --plan` shows the valid targets' plans either way.
+   */
+  skip_invalid: z.boolean().default(false),
   checklist: z.prefault(ChecklistConfig, {}),
 });
 
@@ -684,8 +755,8 @@ export const ClaimsConfig = z.object({
    * `off`: no sentence is checked and no model is asked. `standard` (the default): a number, a
    * comparison or absolute ("faster", "every", "never"), a quoted name or a statement of fact
    * that no change backs is flagged; questions, greetings, release announcements, calls to
-   * action and facts from this config (the app's name, version, `app.audience`, `app.site`)
-   * are not. `strict`: every sentence that no change and no such fact backs is flagged,
+   * action and facts from this config (the app's name, version, `app.audience`,
+   * `app.description`, `app.site`) are not. `strict`: every sentence that no change and no such fact backs is flagged,
    * questions, greetings and calls to action included.
    */
   level: ClaimsLevel.default("standard"),

@@ -116,16 +116,24 @@ export async function checkTargets(options: CheckTargetsOptions): Promise<Target
       );
       // A target that takes no `existing`, or not in this shape, runs as the config has it.
       if (!parsed.success && usable) parsed = plugin.settings.safeParse(settings);
-      if (parsed.success) {
+      const nested = nestedSettings(plugin, resolved.settings, parsed);
+      if (parsed.success && nested === undefined) {
         checks.push({ id, ...at, plugin, settings: parsed.data, problems: [] });
         continue;
       }
       const name = plugin.id;
+      const issues = parsed.success ? [] : parsed.error.issues;
       checks.push({
         id,
         ...at,
         plugin,
-        problems: parsed.error.issues.map((issue) => problemOf(id, name, settings, issue)),
+        problems: [
+          ...(nested === undefined ? [] : [nestedProblem(id, nested)]),
+          ...issues
+            // Said once, by the sentence above: the setting is there, in the wrong place.
+            .filter((issue) => !isMisplaced(settings, nested, issue))
+            .map((issue) => problemOf(id, name, settings, issue)),
+        ],
       });
     } catch (error) {
       if (!(error instanceof ConfigError)) throw error;
@@ -135,30 +143,113 @@ export async function checkTargets(options: CheckTargetsOptions): Promise<Target
   return checks;
 }
 
+type Issue = { code?: string; path: readonly PropertyKey[]; message: string };
+
+/**
+ * The settings a target entry holds under a `settings:` key instead of flat beside `plugin`,
+ * as the names the plugin's schema knows among them (none when it knows none of them), or
+ * `undefined` when the entry nests nothing. A plugin whose schema has a `settings` key of its
+ * own, or keeps the key as it is (an exec program may read it), is not second-guessed.
+ */
+export function nestedSettings(
+  plugin: { settings: unknown },
+  entry: Settings,
+  parsed: { success: boolean; data?: unknown },
+): string[] | undefined {
+  if (!isRecord(entry.settings)) return undefined;
+  const shape = shapeOf(plugin.settings);
+  if (shape !== undefined && Object.hasOwn(shape, "settings")) return undefined;
+  // A schema whose keys cannot be read is not second-guessed: the key may be its own.
+  if (shape === undefined) return undefined;
+  if (parsed.success) {
+    // Only a schema known to drop the key: then the nested block was silently ignored.
+    if (!isRecord(parsed.data) || "settings" in parsed.data) return undefined;
+  } else if (keepsUnknownKeys(plugin.settings)) {
+    // It keeps the key whatever else is wrong with the entry.
+    return undefined;
+  }
+  return Object.keys(entry.settings).filter((key) => Object.hasOwn(shape, key));
+}
+
+/** The object schema inside a transform or an optional, nullable or default wrapper. */
+function objectSchemaOf(schema: unknown): Record<string, unknown> | undefined {
+  for (let at = schema, depth = 0; isObject(at) && depth < 6; depth++) {
+    if (isRecord(at.shape)) return at;
+    const def = isObject(at.def) ? at.def : undefined;
+    at = at.in ?? def?.innerType;
+  }
+  return undefined;
+}
+
+/** The keys of an object schema, also behind a wrapper; `undefined` for any other schema. */
+function shapeOf(schema: unknown): Record<string, unknown> | undefined {
+  const object = objectSchemaOf(schema);
+  return object !== undefined && isRecord(object.shape) ? object.shape : undefined;
+}
+
+/** Whether an object schema keeps keys it does not name (a loose object or a catchall). */
+function keepsUnknownKeys(schema: unknown): boolean {
+  const object = objectSchemaOf(schema);
+  const def = object !== undefined && isObject(object.def) ? object.def : undefined;
+  const catchall = def !== undefined && isObject(def.catchall) ? def.catchall : undefined;
+  if (catchall === undefined) return false;
+  const inner = isObject(catchall.def) ? catchall.def : undefined;
+  return inner?.type !== "never";
+}
+
+/**
+ * Names only the nested keys the plugin's schema knows: any other key is what a person typed,
+ * which could be a pasted value.
+ */
+export function nestedSentence(keys: readonly string[]): string {
+  const what = keys.length === 0 ? "its keys" : keys.map((key) => `\`${key}\``).join(", ");
+  return `put ${what} directly in the target entry, not under \`settings:\`. A target's settings are written flat, beside \`plugin\``;
+}
+
+function nestedProblem(id: string, keys: readonly string[]): string {
+  return `targets (${id}): ${nestedSentence(keys)}`;
+}
+
+/** An issue about a setting the entry lacks only because it is in the nested block. */
+export function isMisplaced(
+  settings: Settings,
+  nested: readonly string[] | undefined,
+  issue: { path: readonly PropertyKey[] },
+): boolean {
+  const [key] = issue.path;
+  return typeof key === "string" && nested?.includes(key) === true && settings[key] === undefined;
+}
+
+/** A required setting that is simply not in the entry. */
+function isAbsent(settings: Settings, issue: Issue): boolean {
+  const [key] = issue.path;
+  return (
+    issue.code === "invalid_type" &&
+    issue.path.length === 1 &&
+    typeof key === "string" &&
+    settings[key] === undefined
+  );
+}
+
 /**
  * One schema issue as a sentence. A required setting that is simply absent says so, naming the
  * target and the setting, in place of the schema's own "expected string, received undefined".
  */
-function problemOf(
-  id: string,
-  plugin: string,
-  settings: Settings,
-  issue: { code?: string; path: readonly PropertyKey[]; message: string },
-): string {
+function problemOf(id: string, plugin: string, settings: Settings, issue: Issue): string {
   const [key] = issue.path;
-  const absent =
-    issue.code === "invalid_type" &&
-    issue.path.length === 1 &&
-    typeof key === "string" &&
-    settings[key] === undefined;
+  const absent = isAbsent(settings, issue);
   if (absent && plugin === GITHUB_RELEASE && key === "repo") {
     return `targets (${id}): no repository found: GITHUB_REPOSITORY is not set and no \`origin\` remote names one. Set \`repo: owner/name\` on the ${plugin} target`;
   }
-  if (absent)
+  if (absent && typeof key === "string")
     return `targets (${id}): \`${key}\` is not set. Set \`${key}\` on the ${plugin} target`;
   return `targets (${id}).${issue.path.join(".") || "(settings)"}: ${issue.message}`;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function isObject(value: unknown): value is Record<string, unknown> {
+  return (typeof value === "object" || typeof value === "function") && value !== null;
 }

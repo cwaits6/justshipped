@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import { readFile } from "node:fs/promises";
 import {
+  appSection,
   callModel,
   collectCredits,
   dataBlock,
@@ -9,17 +10,19 @@ import {
   LAUNCH_PARTS,
   type LaunchChannel,
   type ModelSession,
+  placeItemOverrides,
   readVoiceProfile,
   renderChangelog,
   renderCredits,
   selectModel,
   TokenBudget,
   UNTRUSTED_NOTICE,
+  validItemOverrides,
   voiceProfilePath,
   voiceProfileSection,
   writeRelease,
 } from "@justshipped/core";
-import type { Change, Config, Item, ReleaseBundle } from "@justshipped/sdk";
+import type { Change, Config, Item, Override, ReleaseBundle } from "@justshipped/sdk";
 import { fromMarkdown } from "mdast-util-from-markdown";
 import { gfmFromMarkdown } from "mdast-util-gfm";
 import { gfm } from "micromark-extension-gfm";
@@ -128,9 +131,15 @@ function isHidden(change: Change): boolean {
  * (to another audience, or folded) after its item was made is passed as excluded, so the write
  * stage treats it as it does any hidden change. An item made partly of hidden changes loses
  * its stored text, which may repeat one of them, and is shown only once the model has
- * written it again: an empty title marks one it did not.
+ * written it again: an empty title marks one it did not. With `review.item_renames: mark` an
+ * item that carries a person's words from an earlier rewrite is handed over with the tool's
+ * own words the rename recorded, so the piece is not written from the person's name.
  */
-function forRewrite(bundle: ReleaseBundle): { changes: Change[]; items: Item[] } {
+function forRewrite(
+  bundle: ReleaseBundle,
+  overrides: readonly Override[],
+  marking: boolean,
+): { changes: Change[]; items: Item[] } {
   const inItem = new Set(bundle.items.flatMap((item) => item.changeIds));
   const changes = bundle.changes.map((change) => {
     const listed = change.classification.audience === "public" && !change.folded;
@@ -138,10 +147,17 @@ function forRewrite(bundle: ReleaseBundle): { changes: Change[]; items: Item[] }
     return { ...change, classification: { ...change.classification, excluded: true } };
   });
   const hidden = new Set(changes.filter(isHidden).map((change) => change.id));
+  const { placed } = placeItemOverrides(bundle.items, changes, overrides);
   const items = bundle.items.flatMap((item) => {
     const count = item.changeIds.filter((id) => hidden.has(id)).length;
-    if (count === 0) return [item];
-    return count === item.changeIds.length ? [] : [{ ...item, title: "", summary: "" }];
+    if (count > 0) {
+      return count === item.changeIds.length ? [] : [{ ...item, title: "", summary: "" }];
+    }
+    const own = marking ? placed.get(item.id)?.generated : undefined;
+    if (own === undefined) return [item];
+    const tools = (field: "title" | "summary") =>
+      item.overridden?.includes(field) ? (own[field] ?? item[field]) : item[field];
+    return [{ ...item, title: tools("title"), summary: tools("summary") }];
   });
   return { changes, items };
 }
@@ -251,7 +267,9 @@ async function rewriteOutput(
   const launchPath = launchTarget(target)?.path;
   generatedKey(bundle, path);
   const { session, model } = writer(studio);
-  const { changes, items } = forRewrite(bundle);
+  // A person's names for the items hold in a rewrite of one piece too.
+  const overrides = validItemOverrides(bundle.overrides).overrides;
+  const { changes, items } = forRewrite(bundle, overrides, config.review.item_renames === "mark");
   const written = await writeRelease({
     items,
     changes,
@@ -275,6 +293,8 @@ async function rewriteOutput(
     securityLine: bundle.securityLine,
     ...(launchPath === undefined ? {} : { launchPath }),
     ...(await profileOf(studio)),
+    overrides,
+    itemRenames: config.review.item_renames,
   });
   if (written.warnings.some((warning) => warning.endsWith(RULES_ONLY_WARNING))) {
     throw new HttpError(409, "The model could not rewrite this. Nothing was changed.");
@@ -368,6 +388,7 @@ async function rewriteBlock(
         banned_words: config.voice.banned_words,
       }),
       ...voiceProfileSection((await profileOf(studio)).voiceProfile),
+      ...appSection(config.app.description),
       "Request:",
       dataBlock("request", instruction ?? "Rewrite it in the app's voice."),
     ].join("\n\n"),

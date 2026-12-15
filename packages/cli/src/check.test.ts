@@ -72,6 +72,7 @@ describe("justshipped check", () => {
       "written-without-model",
       "top-item-no-screenshot",
       "unchecked-claims",
+      "unsure-entries",
       "destination-credentials",
       "destination-settings",
       "store-over-limit",
@@ -125,6 +126,11 @@ describe("justshipped check", () => {
     root = await mkdtemp(join(tmpdir(), "justshipped-check-"));
     const image = await writeLaunchFixture(root, { ready: false, screenshots: false });
     await withShipInCi({ require_approval: true });
+    // A scheduler that takes images by address only, with nothing giving them one.
+    const file = join(root, "justshipped.config.json");
+    const config = JSON.parse(await readFile(file, "utf8")) as { targets: unknown[] };
+    config.targets.push({ plugin: "buffer", channels: { x: "c1" } });
+    await writeFile(file, `${JSON.stringify(config, null, 2)}\n`);
     for (const finding of (JSON.parse((await cli(["--json"], image.env)).stdout) as Json)
       .findings) {
       seen.add(finding.id);
@@ -140,6 +146,33 @@ describe("justshipped check", () => {
         .slice(1)
         .map(({ id, title, changeIds }: Record<string, unknown>) => ({ id, title, changeIds })),
     });
+    await writeFile(path, `${JSON.stringify(release, null, 2)}\n`);
+    for (const finding of (JSON.parse((await cli(["--json"], image.env)).stdout) as Json)
+      .findings) {
+      seen.add(finding.id);
+    }
+    // A person then renamed an item the kept changelog names, and another rename is on record
+    // that no run has written yet.
+    const [waiting, renamed] = release.items;
+    const old = renamed.title;
+    release.overrides.at(-1).value += `- ${old}\n`;
+    release.overrides.push(
+      {
+        kind: "item",
+        itemId: renamed.id,
+        changeIds: renamed.changeIds,
+        title: "A name a person chose",
+        generated: { title: old },
+      },
+      {
+        kind: "item",
+        itemId: waiting.id,
+        changeIds: waiting.changeIds,
+        title: "A name no run has written",
+      },
+    );
+    renamed.title = "A name a person chose";
+    renamed.overridden = ["title"];
     await writeFile(path, `${JSON.stringify(release, null, 2)}\n`);
     for (const finding of (JSON.parse((await cli(["--json"], image.env)).stdout) as Json)
       .findings) {
@@ -167,9 +200,39 @@ describe("justshipped check", () => {
     const strict = await cli(["--strict"], fixture.env);
     expect(strict.code).toBe(ExitCode.NotReady);
     expect(strict.code).toBe(7);
-    expect(strict.stdout).toContain("5 errors, 6 warnings.");
+    expect(strict.stdout).toContain("5 errors, 7 warnings.");
     expect(strict.stdout).toContain("✗ destination-credentials:");
     expect(strict.stdout).toContain("    Fix: store/play.txt");
+  });
+
+  it("counts the unsure entries as a warning of its own id, which --strict never fails on", async () => {
+    const fixture = await writeLaunchFixture(root, { ready: true });
+    const path = join(fixture.dir, "release.json");
+    const release = JSON.parse(await readFile(path, "utf8"));
+    release.leftOut = [];
+    release.unsure = release.changes
+      .slice(0, 2)
+      .map(({ id }: { id: string }) => ({ changeId: id, reason: "no-rule-matched", by: "rule" }));
+    await writeFile(path, `${JSON.stringify(release, null, 2)}\n`);
+
+    const strict = await cli(["--json", "--strict"], fixture.env);
+    expect(strict.code).toBe(ExitCode.Ok);
+    expect((JSON.parse(strict.stdout) as Json).findings).toEqual([
+      {
+        id: "unsure-entries",
+        severity: "warning",
+        message: "2 entries are a close call: the tool was unsure how to classify or word them.",
+        where: expect.stringContaining("`unsure` in release.json"),
+      },
+    ]);
+    expect((await cli([], fixture.env)).stdout).toContain("! unsure-entries: 2 entries are");
+
+    // review.unsure.check: false turns the finding off and nothing else.
+    const file = join(root, "justshipped.config.json");
+    const config = JSON.parse(await readFile(file, "utf8")) as Record<string, unknown>;
+    const review = { unsure: { check: false } };
+    await writeFile(file, `${JSON.stringify({ ...config, review }, null, 2)}\n`);
+    expect((JSON.parse((await cli(["--json"], fixture.env)).stdout) as Json).findings).toEqual([]);
   });
 
   describe("approvals that cannot reach CI", () => {

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-import type { Change, Config, Item } from "@justshipped/sdk";
+import type { Change, Config, Item, Override } from "@justshipped/sdk";
 import { z } from "zod";
 import type { Stage } from "../ai/budget";
 import { callModel, type ModelSession, recordModelFailure } from "../ai/call";
@@ -19,15 +19,31 @@ import { CHAT_LIMITS, limitFor, STORE_LIMITS } from "../outputs/limits";
 import { renderSocialFallback } from "../outputs/social";
 import { renderStoreText } from "../outputs/store";
 import { graphemeLength, oneLine } from "../outputs/text";
-import { type CheckRules, checkText, formatViolations } from "./check";
+import {
+  type CheckRules,
+  checkText,
+  type FixedName,
+  formatViolations,
+  isCheckableRename,
+  type NameRules,
+  replacedNamesIn,
+} from "./check";
 import { roughly } from "./counts";
 import { itemImpact } from "./impact";
+import {
+  type ItemField,
+  type ItemOverride,
+  type ItemRenamesMode,
+  placeItemOverrides,
+} from "./item-overrides";
+import { holdsOutside, holdsPhrase } from "./phrases";
 import {
   type ItemForWriting,
   itemsPrompt,
   itemsRewritePrompt,
   type Output,
   outputPrompt,
+  replacedNamesSection,
   rewritePrompt,
   systemPrompt,
   type Voice,
@@ -84,6 +100,42 @@ export interface WriteInput {
    * parts. Left out, every part of each site in `outputs.launch.channels` is written.
    */
   launchPath?: string | undefined;
+  /**
+   * The bundle's overrides: each item override (a person's title and summary) is placed on the
+   * item that holds its changes, and its words are that item's in every text written here.
+   * Already checked on read (`validItemOverrides`).
+   */
+  overrides?: readonly Override[] | undefined;
+  /**
+   * `rewrite` (the default) writes with the person's words. `mark` writes with the tool's own
+   * and only reports each rename as not applied.
+   */
+  itemRenames?: ItemRenamesMode | undefined;
+}
+
+/** One item a person renamed, as a run reports it. Titles are shown as text only. */
+export interface ItemRenameNote {
+  /** The item the override is on, or was last on. */
+  id: string;
+  /** The item's title as this run wrote it, or the person's title when it is on no item. */
+  title: string;
+  /** The tool's own title the person's replaced, when the title is one of `fields` and it is known. */
+  from?: string;
+  fields: ItemField[];
+}
+
+/** What became of the item overrides in one run. */
+export interface ItemRenames {
+  /** Written into every generated piece. */
+  applied: ItemRenameNote[];
+  /** On record and placed, but written with the tool's words (`mark`). `title` is the person's. */
+  notApplied: ItemRenameNote[];
+  /** On record with no listed item to go on: its changes are folded, private or gone. */
+  waiting: ItemRenameNote[];
+  /** Lost to another override when their items were merged into one. */
+  merged: ItemRenameNote[];
+  /** An override whose changes are now in several items: `id` kept the words, the others did not. */
+  split: (ItemRenameNote & { others: string[] })[];
 }
 
 export interface WriteResult {
@@ -104,6 +156,15 @@ export interface WriteResult {
   byRules: string[];
   /** The model call for the item titles and summaries failed, so they are the rules' own. */
   itemsByRules: boolean;
+  /** The given overrides, each item override refreshed with where it is now and what it replaced. */
+  overrides: Override[];
+  itemRenames: ItemRenames;
+  /**
+   * What the writers after this stage (versions, requester notes, image headlines) check by:
+   * the renamed items whose earlier name no text may go back to, and the person's own words,
+   * which no check holds against a text.
+   */
+  nameRules: NameRules;
 }
 
 function isModelFailure(error: unknown): error is Error {
@@ -147,6 +208,7 @@ export async function writeRelease(input: WriteInput): Promise<WriteResult> {
   warnings.push(...read.warnings);
   const voice: Voice = {
     audience: config.app.audience,
+    appDescription: config.app.description,
     tone: config.voice.tone,
     rules: config.voice.rules,
     glossary: config.voice.glossary,
@@ -155,6 +217,9 @@ export async function writeRelease(input: WriteInput): Promise<WriteResult> {
     ...(session && input.voiceProfile !== undefined ? { profile: input.voiceProfile } : {}),
     ...(session && input.pastPosts !== undefined ? { pastPosts: input.pastPosts } : {}),
   };
+  // Set once the items are written: the renamed items whose earlier name a text must not use.
+  let fixedNames: FixedName[] = [];
+  let exemptPhrases: string[] = [];
   const rulesFor = (
     limit: number | undefined,
     extraBanned: readonly string[] = [],
@@ -163,6 +228,8 @@ export async function writeRelease(input: WriteInput): Promise<WriteResult> {
     glossary: config.voice.glossary,
     allowTokens: [app],
     ...(limit === undefined ? {} : { maxLength: limit }),
+    ...(fixedNames.length === 0 ? {} : { fixedNames }),
+    ...(exemptPhrases.length === 0 ? {} : { exemptPhrases }),
   });
 
   let rulesOnly = session === undefined;
@@ -182,16 +249,31 @@ export async function writeRelease(input: WriteInput): Promise<WriteResult> {
   const forWriting: ItemForWriting[] = [];
   // Items grouped from a hidden change: their current title may repeat that change's text.
   const tainted = new Set<string>();
+  const allOverrides = input.overrides ?? [];
+  const placement = placeItemOverrides(input.items, changes, allOverrides);
+  const marking = input.itemRenames === "mark";
+  // The items whose words are a person's in this run. Only a listed item can be one, so none
+  // of them is tainted.
+  const fixed: ReadonlyMap<string, ItemOverride> = marking ? new Map() : placement.placed;
+  exemptPhrases = [...fixed.values()].flatMap(({ title, summary }) => [
+    ...(title === undefined ? [] : [title]),
+    ...(summary === undefined ? [] : [summary]),
+  ]);
   for (const item of input.items) {
     const own = item.changeIds.flatMap((id) => changeById.get(id) ?? []);
     const shown = own.filter((change) => !isHidden(change));
     if (shown.length < own.length) tainted.add(item.id);
     if (shown.length === 0) continue;
+    const person = fixed.get(item.id);
+    // Nothing is left for the model to write.
+    if (person?.title !== undefined && person.summary !== undefined) continue;
     const impact = itemImpact(shown);
     const start = itemStart(item, changeById);
     forWriting.push({
       id: item.id,
-      title: tainted.has(item.id) ? undefined : item.title,
+      title: person?.title ?? (tainted.has(item.id) ? undefined : item.title),
+      ...(person?.title === undefined ? {} : { fixedTitle: true }),
+      ...(person?.summary === undefined ? {} : { summary: person.summary, fixedSummary: true }),
       kind: item.kind,
       importance: item.importance,
       changes: shown.map((change) => ({ title: change.title, body: change.body })),
@@ -208,18 +290,60 @@ export async function writeRelease(input: WriteInput): Promise<WriteResult> {
       written.set(reply.id, { title, summary: reply.summary.trim() });
     }
   };
+  /** The name a text about this item must not go back to, when it is known and worth checking. */
+  const renameOf = (id: string): FixedName | undefined => {
+    const person = fixed.get(id);
+    const replaced = person?.generated?.title;
+    if (person?.title === undefined || replaced === undefined) return undefined;
+    const rename = { name: person.title, replaced };
+    // A name another item now carries by a person's choice is that item's, not an earlier one.
+    const taken = [...fixed.values()].some(
+      (other) =>
+        other !== person && other.title !== undefined && holdsPhrase(other.title, replaced),
+    );
+    return isCheckableRename(rename) && !taken ? rename : undefined;
+  };
+  // What the tool writes for any item may not go back to a renamed item's earlier name, unless
+  // the person's own summary for that item still uses it.
+  const earlierNames: FixedName[] = [...fixed].flatMap(([id, person]) => {
+    const rename = renameOf(id);
+    if (rename === undefined) return [];
+    const kept =
+      person.summary !== undefined && holdsOutside(person.summary, rename.replaced, rename.name);
+    return kept ? [] : [rename];
+  });
+  /** The words of an item the tool wrote this run: not the ones a person fixed. */
+  const toolWords = (id: string, text: { title: string; summary: string }): string[] => {
+    const person = fixed.get(id);
+    return [
+      ...(person?.title === undefined ? [text.title] : []),
+      ...(person?.summary === undefined ? [text.summary] : []),
+    ];
+  };
   const failingItems = () =>
     [...written].flatMap(([id, text]) => {
+      // A person's own words are not checked: only what the model wrote beside them.
+      const rules = {
+        ...rulesFor(undefined),
+        ...(earlierNames.length === 0 ? {} : { fixedNames: earlierNames }),
+      };
       const problems = [
         ...new Set(
-          [
-            ...checkText(text.title, rulesFor(undefined)),
-            ...checkText(text.summary, rulesFor(undefined)),
-          ].map((violation) => violation.message),
+          toolWords(id, text)
+            .flatMap((words) => checkText(words, rules))
+            .map((violation) => violation.message),
         ),
       ];
       return problems.length > 0 ? [{ id, ...text, problems }] : [];
     });
+  const renamesToFix = (failing: readonly { id: string; title: string; summary: string }[]) => {
+    const words = failing.flatMap((text) => toolWords(text.id, text));
+    return replacedNamesSection(
+      earlierNames.filter((rename) =>
+        words.some((text) => replacedNamesIn(text, [rename]).length > 0),
+      ),
+    );
+  };
 
   if (session && forWriting.length > 0) {
     const prompt = itemsPrompt(voice, forWriting, input.toolNotes);
@@ -239,7 +363,7 @@ export async function writeRelease(input: WriteInput): Promise<WriteResult> {
             stage: "rewrite",
             model,
             system,
-            prompt: itemsRewritePrompt(prompt, failing),
+            prompt: [itemsRewritePrompt(prompt, failing), ...renamesToFix(failing)].join("\n\n"),
             schema: ItemsReply,
           });
           accept(again.object?.items ?? [], new Set(failing.map((item) => item.id)));
@@ -262,12 +386,110 @@ export async function writeRelease(input: WriteInput): Promise<WriteResult> {
     }
   }
 
-  const items: Item[] = input.items.map((item) => ({ ...item, ...written.get(item.id) }));
+  // The tool's own words for each renamed item, which the person's replace.
+  const ownWords = new Map<string, { title: string | undefined; summary: string | undefined }>();
+  const items: Item[] = input.items.map((source) => {
+    // `overridden` is this run's to say: an item read back from a bundle may still carry it.
+    const { overridden: _earlier, ...item } = source;
+    const model = written.get(item.id);
+    const person = fixed.get(item.id);
+    const placed = placement.placed.get(item.id);
+    if (placed !== undefined) {
+      // A field the person fixed was not written by the tool this run: the earlier record of
+      // what it replaced stands, and only a run without a model has grouping's words to give.
+      const own = (field: ItemField): string | undefined =>
+        person?.[field] === undefined
+          ? (model?.[field] ?? item[field])
+          : (placed.generated?.[field] ?? (session === undefined ? item[field] : undefined));
+      ownWords.set(item.id, { title: own("title"), summary: own("summary") });
+    }
+    if (person === undefined) return { ...item, ...model };
+    const fields: ItemField[] = [
+      ...(person.title === undefined ? [] : ["title" as const]),
+      ...(person.summary === undefined ? [] : ["summary" as const]),
+    ];
+    return {
+      ...item,
+      ...model,
+      ...(person.title === undefined ? {} : { title: person.title }),
+      ...(person.summary === undefined ? {} : { summary: person.summary }),
+      overridden: fields,
+    };
+  });
+  const itemById = new Map(items.map((item) => [item.id, item]));
+  const fieldsOf = (override: ItemOverride): ItemField[] => [
+    ...(override.title === undefined ? [] : ["title" as const]),
+    ...(override.summary === undefined ? [] : ["summary" as const]),
+  ];
+  // Each placed override is refreshed: the item it is on now, and the tool's words it replaced
+  // (kept from the earlier record for a field the tool did not write this run).
+  const refreshed = new Map<ItemOverride, ItemOverride>();
+  const itemRenames: ItemRenames = {
+    applied: [],
+    notApplied: [],
+    waiting: [],
+    merged: [],
+    split: [],
+  };
+  for (const [itemId, override] of placement.placed) {
+    const own = ownWords.get(itemId);
+    const known: { title?: string; summary?: string } = {
+      ...(override.title === undefined || own?.title === undefined ? {} : { title: own.title }),
+      ...(override.summary === undefined || own?.summary === undefined
+        ? {}
+        : { summary: own.summary }),
+    };
+    const { generated: _before, ...rest } = override;
+    const next: ItemOverride = {
+      ...rest,
+      itemId,
+      ...(Object.keys(known).length === 0 ? {} : { generated: known }),
+    };
+    refreshed.set(override, next);
+    const item = itemById.get(itemId);
+    const note: ItemRenameNote = {
+      id: itemId,
+      title: marking ? (override.title ?? item?.title ?? "") : (item?.title ?? ""),
+      ...(override.title !== undefined &&
+      known.title !== undefined &&
+      known.title !== override.title
+        ? { from: known.title }
+        : {}),
+      fields: fieldsOf(override),
+    };
+    (marking ? itemRenames.notApplied : itemRenames.applied).push(note);
+    const split = placement.split.find((entry) => entry.override === override);
+    if (split !== undefined) itemRenames.split.push({ ...note, others: split.others });
+  }
+  for (const { override, reason } of placement.unplaced) {
+    itemRenames[reason].push({
+      id: override.itemId,
+      title: override.title ?? "",
+      fields: fieldsOf(override),
+    });
+  }
+  const overrides = allOverrides.map((override) =>
+    override.kind === "item" ? (refreshed.get(override) ?? override) : override,
+  );
+  // An earlier name is checked for only where the item's own summary does not use it, and no
+  // other item is called by it now: a text that repeats either could never pass.
+  fixedNames = items.flatMap((item) => {
+    const rename = renameOf(item.id);
+    if (rename === undefined) return [];
+    const stillSaid =
+      holdsOutside(item.summary, rename.replaced, rename.name) ||
+      items.some((other) => other.id !== item.id && holdsPhrase(other.title, rename.replaced));
+    return stillSaid ? [] : [rename];
+  });
+  exemptPhrases = items.flatMap((item) => [
+    ...(item.overridden?.includes("title") ? [item.title] : []),
+    ...(item.overridden?.includes("summary") ? [item.summary] : []),
+  ]);
   // A tainted item the model did not rewrite keeps a title that may not be shown to it.
   // The same holds for publishing it, so the rules-only renderers skip it too.
   const shownItems = items.filter((item) => !tainted.has(item.id) || written.has(item.id));
   const promptItems: WrittenItem[] = shownItems.map((item) => {
-    const { title, summary, kind, importance, usage } = item;
+    const { title, summary, kind, importance, usage, overridden } = item;
     // Only from changes that may be shown: a hidden change's note starts nothing.
     const start = itemStart(item, changeById);
     return {
@@ -275,6 +497,7 @@ export async function writeRelease(input: WriteInput): Promise<WriteResult> {
       summary,
       kind,
       importance,
+      ...(overridden?.includes("title") ? { fixedTitle: true } : {}),
       // Aggregate numbers only (`rules.features`), rounded: never a person or an event's data.
       ...(usage === undefined
         ? {}
@@ -340,9 +563,11 @@ export async function writeRelease(input: WriteInput): Promise<WriteResult> {
     let violations = checkText(text, rules);
     for (let round = 0; violations.length > 0 && round < MAX_REWRITES; round++) {
       try {
-        text = finish(
-          await ask("rewrite", rewritePrompt(prompt, text, formatViolations(violations))),
-        );
+        const feedback = [
+          formatViolations(violations),
+          ...replacedNamesSection(replacedNamesIn(text, rules.fixedNames ?? [])),
+        ].join("\n\n");
+        text = finish(await ask("rewrite", rewritePrompt(prompt, text, feedback)));
       } catch (error) {
         if (!isModelFailure(error)) throw error;
         fail(error);
@@ -468,5 +693,18 @@ export async function writeRelease(input: WriteInput): Promise<WriteResult> {
     }
   }
 
-  return { items, shownItems, texts, warnings, byRules, itemsByRules };
+  return {
+    items,
+    shownItems,
+    texts,
+    warnings,
+    byRules,
+    itemsByRules,
+    overrides,
+    itemRenames,
+    nameRules: {
+      ...(fixedNames.length === 0 ? {} : { fixedNames }),
+      ...(exemptPhrases.length === 0 ? {} : { exemptPhrases }),
+    },
+  };
 }

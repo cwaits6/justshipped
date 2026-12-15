@@ -16,6 +16,7 @@ import type { ModelSession } from "../ai/call";
 import { brand as coreBrand } from "../brand";
 import { linkOnBundlePath, readBundle, safeJoin, writeBundle } from "../bundle";
 import { EMAIL_IMAGE_SIZE, type ImageSize, imageSizeFor, POST_IMAGE_SIZE } from "../outputs/sizes";
+import type { NameRules } from "../write/check";
 import { isBackdropPath, loadBackdrop } from "./backdrops";
 import { isScreenshotPath, loadScreenshot } from "./screenshots";
 import { DEMO_PATH, listedClips, makeClips } from "./video";
@@ -82,6 +83,8 @@ export interface PlannedImage {
 export interface PlanVisualsInput {
   config: Config;
   items: readonly Item[];
+  /** How a headline is checked against the items a person renamed (from the write stage). */
+  nameRules?: NameRules | undefined;
   app: string;
   version: string;
   /** The social channels this run wrote a post for. */
@@ -371,6 +374,7 @@ async function designsFor(
     summary: item.summary,
     kind: item.kind,
     importance: item.importance,
+    ...(item.overridden?.includes("title") ? { fixedTitle: true } : {}),
   }));
   const colors = config.brand.colors ?? {};
   const brief: ArtBrief = {
@@ -399,6 +403,7 @@ async function designsFor(
       bannedWords: config.voice.banned_words,
       glossary: config.voice.glossary,
       allowTokens: [input.app],
+      ...input.nameRules,
     },
     items,
     images: plan.owners.map(({ owner, size }, index) => ({

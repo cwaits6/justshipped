@@ -3,9 +3,11 @@
 // (written by `postToHtml`, which drops raw HTML and unsafe addresses) and, when asked for,
 // its share image. Imported as `@justshipped/core/blog-post`.
 import { basename, extname } from "node:path";
+import type { PublicImages } from "@justshipped/sdk";
 import { readBundle } from "../bundle/bundle";
 import { readInsideBundle } from "../bundle/links";
 import { postToHtml } from "./post-html";
+import { type ResolvedImage, resolvePublicImage } from "./public-images";
 
 export { escapeHtml, type PostHtml, plainText, postToHtml } from "./post-html";
 export { type ArticleMarkdown, articleMarkdown, opensFrontMatter } from "./post-markdown";
@@ -38,6 +40,42 @@ export interface BlogPost {
   image?: BlogImage | undefined;
   /** The bundle names a share image, though it may not be read. */
   hasImage: boolean;
+  /** The share image's bundle path, as the bundle's own file list names it. */
+  imagePath?: string | undefined;
+}
+
+/**
+ * The cover image of a blog draft on a service that takes one only by address. The target's
+ * own address (`explicit`) wins; else the share image's address, when `outputs.images.public`
+ * gives it one. `undefined` when there is nothing to say: no share image, or the setting is
+ * `none`, where a draft has no cover image as before.
+ */
+export function coverImage(input: {
+  /** The share image's bundle path (`outputs.post.images[0]`). */
+  path: string | undefined;
+  /** The target's own cover image address. */
+  explicit: string | undefined;
+  /** The handle's `images`. */
+  images: PublicImages | undefined;
+  /** The target setting that takes an explicit address, for the sentence. */
+  setting: string;
+}): ResolvedImage | undefined {
+  if (input.explicit !== undefined) return { url: input.explicit, from: "setting", pending: false };
+  if (input.path === undefined || input.images === undefined) return undefined;
+  return resolvePublicImage({ images: input.images, path: input.path, setting: input.setting });
+}
+
+/** What a plan or a warning says about a cover image that is not, or may not yet be, shown. */
+export function coverImageNote(image: ResolvedImage | undefined): string | undefined {
+  if (image === undefined) return undefined;
+  if ("missing" in image) {
+    return image.planned
+      ? "the cover image gets its address from the Release target earlier in this run"
+      : `the draft gets no cover image. ${image.missing}`;
+  }
+  return image.pending
+    ? "the cover image is linked from the changelog site and loads once the site is built and deployed with this release"
+    : undefined;
 }
 
 /**
@@ -72,5 +110,6 @@ export async function readBlogPost(
     html,
     image,
     hasImage: named !== undefined,
+    imagePath: named,
   };
 }

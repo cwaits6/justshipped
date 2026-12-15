@@ -240,7 +240,7 @@ describe("webhook target", () => {
     ]);
   });
 
-  it("refuses settings with no URL, two URLs, credentials, or a missing image base", () => {
+  it("refuses settings with no URL, two URLs or credentials", () => {
     const parse = (value: unknown) => webhookTarget.settings.safeParse(value).success;
     expect(parse({})).toBe(false);
     expect(parse({ url: HOOK, url_env: "PEBBLE_HOOK_URL" })).toBe(false);
@@ -251,7 +251,9 @@ describe("webhook target", () => {
     expect(parse({ url: "http://127.0.0.1:8787/catch" })).toBe(true);
     expect(parse({ url: "http://[::1]:8787/catch" })).toBe(true);
     expect(parse({ url: HOOK, secret_env: "not a name" })).toBe(false);
-    expect(parse({ url: HOOK, images: "url" })).toBe(false);
+    // Whether `images: "url"` has an address depends on outputs.images.public, which the
+    // settings cannot see: it is checked when the target runs.
+    expect(parse({ url: HOOK, images: "url" })).toBe(true);
   });
 
   it("refuses a bundle file that is a symlink to somewhere else", async () => {
@@ -260,5 +262,69 @@ describe("webhook target", () => {
     await symlink(join(root, "outside.md"), join(dir, "social", "x.md"));
     await expect(webhookTarget.publish(ctxFor(), { dir }, settings())).rejects.toThrow("symlink");
     expect(sent).toHaveLength(0);
+  });
+});
+
+describe("images: url and the images' public address", () => {
+  const CARD = "images/card one.png";
+  const fromRelease = {
+    from: "release" as const,
+    urls: {
+      [CARD]: "https://github.com/example/pebble/releases/download/v1.4.0/images-card-one.png",
+    },
+  };
+
+  it("with no address from anywhere, says which settings give one and sends nothing", async () => {
+    const message =
+      'images: "url" needs image_base_url, or outputs.images.public set to release or site';
+    await expect(
+      webhookTarget.publish(ctxFor(), { dir }, settings({ images: "url" })),
+    ).rejects.toThrow(message);
+    await expect(
+      webhookTarget.plan(ctxFor(), { dir }, settings({ images: "url" })),
+    ).rejects.toThrow(message);
+    expect(sent).toEqual([]);
+  });
+
+  it("release and site: sends the address the host handed over", async () => {
+    await webhookTarget.publish(
+      ctxFor(),
+      { dir, images: fromRelease },
+      settings({ images: "url" }),
+    );
+    expect(payloadOf(sent[0]).images).toEqual([
+      { path: CARD, kind: "template", url: fromRelease.urls[CARD] },
+    ]);
+    const site = {
+      from: "site" as const,
+      pending: true,
+      urls: { [CARD]: "https://pebble.example.com/releases/1.4.0/images/card%20one.png" },
+    };
+    await webhookTarget.publish(ctxFor(), { dir, images: site }, settings({ images: "url" }));
+    expect(payloadOf(sent[1]).images[0]?.url).toBe(site.urls[CARD]);
+    // One request each, to the hook: the image addresses are never fetched.
+    expect(sent.map((request) => request.url)).toEqual([HOOK, HOOK]);
+  });
+
+  it("an explicit image_base_url wins", async () => {
+    await webhookTarget.publish(
+      ctxFor(),
+      { dir, images: fromRelease },
+      settings({ images: "url", image_base_url: "https://cdn.pebble.example.com/1.4.0" }),
+    );
+    expect(payloadOf(sent[0]).images[0]?.url).toBe(
+      "https://cdn.pebble.example.com/1.4.0/images/card%20one.png",
+    );
+  });
+
+  it("an image with no address is sent without a url, and the reason is said", async () => {
+    const why = "The Release is still a draft, and a draft's assets have no public address.";
+    await webhookTarget.publish(
+      ctxFor(),
+      { dir, images: { from: "release", urls: {}, missing: why } },
+      settings({ images: "url" }),
+    );
+    expect(payloadOf(sent[0]).images).toEqual([{ path: CARD, kind: "template" }]);
+    expect(logged).toContain(`webhook: 1 image(s) are sent without a url (${CARD}). ${why}`);
   });
 });

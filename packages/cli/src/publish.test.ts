@@ -180,6 +180,120 @@ process.stdin.on("end", () => {
     expect(world.requests).toEqual([]);
   });
 
+  describe("with one target that is not valid", () => {
+    // A webhook with no address, between a folder and a zip that are fine.
+    const mixed = (extra: object = {}) =>
+      writeFile(
+        join(repo.dir, "justshipped.config.json"),
+        JSON.stringify({
+          app: { name: "Pebble", site: "https://pebble.example.com" },
+          targets: [
+            { plugin: "folder", id: "out", path: join(out, "mixed-copy") },
+            { plugin: "webhook", id: "hook" },
+            { plugin: "zip", path: join(out, "mixed-zips") },
+          ],
+          ...extra,
+        }),
+      );
+    const bundleDir = async (fetch: typeof globalThis.fetch) => {
+      const generated = await cli(["generate", "--no-ai", "--json"], fetch);
+      expect(generated.code).toBe(0);
+      const { version } = JSON.parse(generated.stdout) as { version: string };
+      const dir = join(repo.dir, "releases", version);
+      await rm(join(dir, "published.json"), { force: true });
+      return dir;
+    };
+
+    it("plans the valid targets, with the invalid one inline in config order, and exits 2", async () => {
+      await mixed();
+      const world = services();
+      const bundle = await bundleDir(world.fetch);
+
+      const plan = await cli(["publish", "--plan"], world.fetch);
+      expect(plan.code).toBe(2);
+      const lines = plan.stdout.split("\n");
+      const at = (start: string) => lines.findIndex((line) => line.startsWith(start));
+      expect(at("out: ")).toBeGreaterThan(0);
+      expect(at("hook: not valid, so there is no plan for it")).toBeGreaterThan(at("out: "));
+      expect(lines[at("hook: ") + 1]).toMatch(/^ {2}- targets \(hook\)/);
+      expect(at("zip: ")).toBeGreaterThan(at("hook: "));
+      // The error stream still has the whole config error, as it always did.
+      expect(plan.stderr).toMatch(
+        /Invalid config \S*justshipped\.config\.json:\n {2}- targets \(hook\)/,
+      );
+
+      const json = await cli(["publish", "--plan", "--json"], world.fetch);
+      expect(json.code).toBe(2);
+      const parsed = JSON.parse(json.stdout) as {
+        plan: boolean;
+        complete: boolean;
+        targets: { id: string; plan?: unknown; invalid?: string[] }[];
+      };
+      expect(parsed.plan).toBe(true);
+      expect(parsed.complete).toBe(false);
+      expect(parsed.targets.map((target) => target.id)).toEqual(["out", "hook", "zip"]);
+      expect(parsed.targets.map((target) => target.plan !== undefined)).toEqual([
+        true,
+        false,
+        true,
+      ]);
+      expect(parsed.targets[1]?.invalid).toEqual([expect.stringMatching(/^targets \(hook\)/)]);
+      expect(json.stderr).toContain("  - targets (hook)");
+
+      expect(world.requests).toEqual([]);
+      expect(existsSync(join(out, "mixed-copy"))).toBe(false);
+      expect(existsSync(join(bundle, "published.json"))).toBe(false);
+    });
+
+    it("sends nothing in a real publish, as before, with the setting left off", async () => {
+      const world = services();
+      for (const extra of [{}, { publish: { skip_invalid: false } }]) {
+        await mixed(extra);
+        const bundle = await bundleDir(world.fetch);
+        const result = await cli(["publish"], world.fetch);
+        expect(result.code).toBe(2);
+        expect(result.stdout).toBe("");
+        expect(result.stderr).toMatch(
+          /Invalid config \S*justshipped\.config\.json:\n {2}- targets \(hook\)/,
+        );
+        expect(existsSync(join(out, "mixed-copy"))).toBe(false);
+        expect(existsSync(join(out, "mixed-zips"))).toBe(false);
+        expect(existsSync(join(bundle, "published.json"))).toBe(false);
+      }
+      expect(world.requests).toEqual([]);
+    });
+
+    it.each([
+      ["--skip-invalid", ["publish", "--skip-invalid"], {}],
+      ["publish.skip_invalid", ["publish"], { publish: { skip_invalid: true } }],
+    ])(
+      "with %s, sends the valid targets, names the one not sent, and still exits 2",
+      async (_name, args, extra) => {
+        await rm(join(out, "mixed-copy"), { recursive: true, force: true });
+        await rm(join(out, "mixed-zips"), { recursive: true, force: true });
+        await mixed(extra);
+        const world = services();
+        const bundle = await bundleDir(world.fetch);
+
+        const result = await cli(args, world.fetch);
+        expect(result.code).toBe(2);
+        const lines = result.stdout.split("\n");
+        expect(lines[0]).toMatch(/Partly sent releases\//);
+        const hook = lines.indexOf("✗ hook: not sent. Its config is not valid:");
+        expect(hook).toBeGreaterThan(0);
+        expect(lines[hook + 1]).toMatch(/^ {4}targets \(hook\)/);
+        expect(lines.some((line) => /^✓ out: copied to /.test(line))).toBe(true);
+        expect(result.stderr).toMatch(
+          /Invalid config \S*justshipped\.config\.json:\n {2}- targets \(hook\)/,
+        );
+        expect(existsSync(join(out, "mixed-copy"))).toBe(true);
+        expect(readdirSync(join(out, "mixed-zips"))).toHaveLength(1);
+        expect(Object.keys((await published(bundle)).targets)).toEqual(["out", "zip"]);
+        expect(world.requests).toEqual([]);
+      },
+    );
+  });
+
   it("names a target plugin that is neither first-party nor installed", async () => {
     await config([{ plugin: "justshipped-plugin-pebble" }]);
     const result = await cli(["publish"], services().fetch);

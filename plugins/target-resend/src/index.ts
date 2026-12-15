@@ -2,8 +2,9 @@
 import {
   EmailAddress,
   HeaderText,
+  headerImage,
   headerImageHtml,
-  headerImageUrl,
+  headerImageNote,
   ImageBaseUrl,
   type Newsletter,
   readNewsletter,
@@ -13,6 +14,7 @@ import {
   defineTargetPlugin,
   EnvVarName,
   PartlyPublishedError,
+  type PublicImages,
   type RequesterDraft,
 } from "@justshipped/sdk";
 import { z } from "zod";
@@ -53,7 +55,10 @@ const ResendSettings = z
     subject: HeaderText.optional(),
     /** Where replies go. */
     reply_to: EmailAddress.optional(),
-    /** Where the app serves the bundle's files, so the header image can be shown. Unset: no image. */
+    /**
+     * Where the app serves the bundle's files, so the header image can be shown. It wins over
+     * `outputs.images.public`; with neither, no image.
+     */
     image_base_url: ImageBaseUrl.optional(),
     /**
      * Also save a draft email to each person who asked for a change (`outputs.requesters`) and
@@ -107,12 +112,11 @@ const Broadcast = z.object({ id: BroadcastId, status: z.string() });
  * The only broadcast body this target sends. Nothing that sends or schedules a broadcast
  * (`send`, `scheduled_at`) is ever added here, and the send endpoint is never called.
  */
-export function draftBody(email: Newsletter, settings: Settings) {
+export function draftBody(email: Newsletter, settings: Settings, images?: PublicImages) {
   const subject = settings.subject ?? email.subject;
   let html = email.html;
-  if (settings.image_base_url !== undefined && email.image !== undefined) {
-    html = headerImageHtml(headerImageUrl(settings.image_base_url, email.image), subject) + html;
-  }
+  const image = headerImage(email, settings.image_base_url, images);
+  if (image !== undefined && "url" in image) html = headerImageHtml(image.url, subject) + html;
   return {
     segment_id: (settings.segment_id ?? settings.audience_id) as string,
     from: settings.from,
@@ -159,9 +163,11 @@ export function createResendTarget() {
           ? `create a draft broadcast "${subject}"`
           : `update draft broadcast ${existing} ("${subject}"), unless it is no longer a draft`,
       ];
-      if (email.image !== undefined && settings.image_base_url === undefined) {
-        actions.push("no image_base_url: the broadcast gets no header image");
-      }
+      const note = headerImageNote(
+        headerImage(email, settings.image_base_url, handle.images),
+        "broadcast",
+      );
+      if (note !== undefined) actions.push(note);
       if (!ctx.env(settings.api_key_env)) {
         actions.push(`set the ${settings.api_key_env} environment variable before publishing`);
       }
@@ -193,11 +199,14 @@ export function createResendTarget() {
           update = existing;
         }
       }
-      if (email.image !== undefined && settings.image_base_url === undefined) {
-        ctx.logger.warn("resend: no image_base_url is set, so the broadcast has no header image");
+      const image = headerImage(email, settings.image_base_url, handle.images);
+      const note = headerImageNote(image, "broadcast");
+      // Said at once for an image left out; an address that may not answer yet is said by the run.
+      if (note !== undefined && image !== undefined && "missing" in image) {
+        ctx.logger.warn(`resend: ${note}`);
       }
 
-      const body = draftBody(email, settings);
+      const body = draftBody(email, settings, handle.images);
       const saved = parse(
         Created,
         update === undefined
