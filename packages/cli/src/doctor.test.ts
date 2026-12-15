@@ -339,6 +339,21 @@ describe("doctor", () => {
     ]);
     expect(stdout).not.toContain("small wins");
 
+    // The same text under both keys is still said.
+    await writeFile(
+      join(dir, "justshipped.config.yaml"),
+      `app:\n  description: "${old}"\n  audience: "${old}"\n`,
+    );
+    const both = await doctor({ dir, vars: { ANTHROPIC_API_KEY: SENTINEL } });
+    expect(both.code).toBe(ExitCode.Ok);
+    expect(both.of("config").filter((check) => check.status === "warn")).toEqual([
+      expect.objectContaining({
+        message:
+          "app.audience repeats app.description, which says what the app is. Say who reads the notes in app.audience",
+      }),
+    ]);
+    expect(both.stdout).not.toContain("small wins");
+
     // An audience a person wrote is left alone.
     await writeFile(
       join(dir, "justshipped.config.yaml"),

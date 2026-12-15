@@ -14,6 +14,7 @@ import { acceptedClaimsPath, acceptedSet, readAccepted } from "../claims/accepte
 import { editedFileGaps, gapSentence } from "../generate/edited";
 import { compareItems } from "../generate/group";
 import { GITHUB_RELEASE_TARGET } from "../generate/ship";
+import { isMisplaced, nestedSentence, nestedSettings } from "../generate/target-settings";
 import { LAUNCH_PARTS, type LaunchChannel, launchFiles, launchPartLabel } from "../outputs/launch";
 import { SOCIAL_LIMITS, STORE_LIMITS } from "../outputs/limits";
 import { graphemeLength } from "../outputs/text";
@@ -162,10 +163,15 @@ export function targetReadiness(
     let values: unknown = settings;
     if (plugin !== undefined) {
       const parsed = plugin.settings.safeParse(settings);
+      // Settings under a `settings:` key are said as `publish` and `doctor` say them, in place
+      // of the schema errors the nesting causes.
+      const nested = nestedSettings(plugin, settings, parsed);
+      if (nested !== undefined) issues.push(`${where}: ${nestedSentence(nested)}`);
       if (parsed.success) {
         values = parsed.data;
       } else {
         for (const issue of parsed.error.issues) {
+          if (isMisplaced(settings, nested, issue)) continue;
           const [key] = issue.path;
           const filled =
             name === GITHUB_RELEASE_TARGET &&

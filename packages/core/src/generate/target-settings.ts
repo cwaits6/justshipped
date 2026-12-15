@@ -151,8 +151,8 @@ type Issue = { code?: string; path: readonly PropertyKey[]; message: string };
  * `undefined` when the entry nests nothing. A plugin whose schema has a `settings` key of its
  * own, or keeps the key as it is (an exec program may read it), is not second-guessed.
  */
-function nestedSettings(
-  plugin: TargetPlugin,
+export function nestedSettings(
+  plugin: { settings: unknown },
   entry: Settings,
   parsed: { success: boolean; data?: unknown },
 ): string[] | undefined {
@@ -183,15 +183,23 @@ function shapeOf(schema: unknown): Record<string, unknown> | undefined {
  * Names only the nested keys the plugin's schema knows: any other key is what a person typed,
  * which could be a pasted value.
  */
-function nestedProblem(id: string, keys: readonly string[]): string {
+export function nestedSentence(keys: readonly string[]): string {
   const what = keys.length === 0 ? "its keys" : keys.map((key) => `\`${key}\``).join(", ");
-  return `targets (${id}): put ${what} directly in the target entry, not under \`settings:\`. A target's settings are written flat, beside \`plugin\``;
+  return `put ${what} directly in the target entry, not under \`settings:\`. A target's settings are written flat, beside \`plugin\``;
+}
+
+function nestedProblem(id: string, keys: readonly string[]): string {
+  return `targets (${id}): ${nestedSentence(keys)}`;
 }
 
 /** An issue about a setting the entry lacks only because it is in the nested block. */
-function isMisplaced(settings: Settings, nested: readonly string[] | undefined, issue: Issue) {
+export function isMisplaced(
+  settings: Settings,
+  nested: readonly string[] | undefined,
+  issue: { path: readonly PropertyKey[] },
+): boolean {
   const [key] = issue.path;
-  return typeof key === "string" && nested?.includes(key) && settings[key] === undefined;
+  return typeof key === "string" && nested?.includes(key) === true && settings[key] === undefined;
 }
 
 /** A required setting that is simply not in the entry. */

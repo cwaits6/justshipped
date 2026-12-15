@@ -37,7 +37,7 @@ targets:
       path: ../pebble-site/releases
 ```
 
-`publish`, `ship` and `doctor` say so by name: ``targets (folder): put `path` directly in the target entry, not under `settings:`. A target's settings are written flat, beside `plugin` ``. A nested block is reported even when the target would run without it, since it would otherwise be ignored without a word. A plugin whose own settings include a `settings` key, and an `exec` target (its program is handed the entry as written), are left alone.
+`publish`, `ship` and `doctor` say so by name: ``targets (folder): put `path` directly in the target entry, not under `settings:`. A target's settings are written flat, beside `plugin` ``. `justshipped check` and the launch checklist say the same sentence in their finding for that target. A nested block is reported even when the target would run without it, since it would otherwise be ignored without a word. A plugin whose own settings include a `settings` key, and an `exec` target (its program is handed the entry as written), are left alone.
 
 `justshipped publish --to site-hook,chat-hook` runs those two. `--plan` says what each target would do and changes nothing. A scheduler's plan sends no request at all; a Release target's plan reads the release from its forge, to say what it would replace.
 

@@ -468,15 +468,18 @@ export function audienceAdvice({ config, inferred }: LoadedConfig): string[] {
       "app.audience is empty: say who reads the notes in a sentence or two. Until then the default audience is used",
     ];
   }
+  const audience = of("app.audience") === undefined ? config.app.audience?.trim() : undefined;
   // What `init` wrote before `app.description` existed: the README's paragraph as the audience.
   const description = of("app.description")?.value;
-  if (
-    of("app.audience") === undefined &&
-    typeof description === "string" &&
-    config.app.audience?.trim() === description
-  ) {
+  if (typeof description === "string" && audience === description) {
     return [
       "app.audience holds the README's description of the app. Move it to app.description, and say who reads the notes in app.audience",
+    ];
+  }
+  // The same text under both keys, as `init --force` leaves such a config.
+  if (audience !== undefined && audience !== "" && audience === config.app.description?.trim()) {
+    return [
+      "app.audience repeats app.description, which says what the app is. Say who reads the notes in app.audience",
     ];
   }
   return [];
