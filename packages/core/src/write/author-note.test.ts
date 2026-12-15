@@ -5,7 +5,7 @@ import { TokenBudget } from "../ai/budget";
 import type { ModelSession } from "../ai/call";
 import { checkClaimsWithAi } from "../ai/claims";
 import { fakeModel } from "../testing/fake-model";
-import { type ClaimContext, checkSentences, settleClaims } from "./claims";
+import { type ClaimContext, checkSentences, needsModel, settleClaims } from "./claims";
 import {
   AUTHOR_NOTES_RULE,
   type ItemForWriting,
@@ -271,6 +271,19 @@ describe("the claim check and an author's note", () => {
       expect(settled.filter((claim) => claim.status === "unsupported").map((c) => c.text)).toEqual(
         level === "strict" ? ["Focus mode hides other habits."] : [],
       );
+      // No model is asked about the author's own words, and a flag from one changes nothing.
+      expect(restated.map(needsModel)).toEqual([false, false]);
+      const flags = restated.map((sentence) => ({
+        file: sentence.file,
+        start: sentence.start,
+        end: sentence.end,
+        text: sentence.text,
+        status: "unsupported" as const,
+        reason: "No change says this.",
+        changeIds: [],
+        by: "model" as const,
+      }));
+      expect(settleClaims(sentences, flags, { context: context(level) })).toEqual(settled);
     },
   );
 

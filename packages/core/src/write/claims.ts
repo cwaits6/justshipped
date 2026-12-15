@@ -614,6 +614,8 @@ export interface CheckedSentence extends Sentence {
   decided?: Decided;
   /** The rules' verdict, when the sentence has a number, a claim word or a quoted name. */
   rule?: Claim;
+  /** Set when the sentence restates an author's note: the rules' verdict is final, no model is asked. */
+  restatesNote?: true;
   /** A short hash of what the sentence is checked against: its items' changes and the known facts. */
   basis: string;
   /**
@@ -719,6 +721,7 @@ export function checkSentences(
       checked.push({
         ...base,
         kind: "claim",
+        restatesNote: true,
         rule: {
           ...where,
           status: "supported",
@@ -860,7 +863,7 @@ export interface SettleOptions {
  * The final verdict on each sentence, from who decided it first: a person (accepted for every
  * release, or their own edit), the config's known facts, its shape (a question, a greeting, an
  * announcement, a call to action), then the rules and the model, where a flag from either
- * stands. At `strict`, a sentence that is no claim, or that nothing backs by a change, is
+ * stands, except that a sentence restating an author's note stays backed. At `strict`, a sentence that is no claim, or that nothing backs by a change, is
  * flagged too. A sentence nothing has anything to say about gets no verdict.
  */
 export function settleClaims(
@@ -906,7 +909,8 @@ export function settleClaims(
       if (strict) claims.push(flag);
       continue;
     }
-    const asked = byModel.get(claimKey(sentence));
+    // A verdict on a sentence the model is never asked about (it restates a note) is not read.
+    const asked = needsModel(sentence) ? byModel.get(claimKey(sentence)) : undefined;
     const [merged] = mergeClaims(sentence.rule ? [sentence.rule] : [], asked ? [asked] : []);
     if (merged?.status === "unsupported") {
       claims.push(merged);
@@ -975,9 +979,16 @@ function modelVerdict(claim: Claim): Claim | undefined {
   return undefined;
 }
 
-/** Whether the model's verdict on a sentence could change anything: nobody and no rule decided it. */
+/**
+ * Whether the model's verdict on a sentence could change anything: nobody and no rule decided
+ * it, and it does not restate an author's note.
+ */
 export function needsModel(sentence: CheckedSentence): boolean {
-  return sentence.decided === undefined && sentence.rule?.status !== "unsupported";
+  return (
+    sentence.decided === undefined &&
+    sentence.restatesNote !== true &&
+    sentence.rule?.status !== "unsupported"
+  );
 }
 
 /**
