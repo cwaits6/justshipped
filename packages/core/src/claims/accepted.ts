@@ -291,6 +291,7 @@ export async function claimSettingsOf(
     config.claims.level === "off" ? { entries: [] } : await readAccepted(cwd, acceptedFile);
   return {
     audience: config.app.audience,
+    description: config.app.description,
     site: config.app.site,
     level: config.claims.level,
     accepted: acceptedSet(read.entries),

@@ -722,6 +722,23 @@ describe("settleClaims at the standard level", () => {
     ).toHaveLength(1);
   });
 
+  it("does not flag the app's description, whole or one sentence of it", () => {
+    const description = "Pebble is a habit tracker for everyone. Add a habit and keep your streak.";
+    const context = { ...pebble, audience: "People who track habits.", description };
+    for (const text of [description, "Add a habit and keep your streak."]) {
+      expect(settle(text, context, model).claims).toEqual([]);
+      expect(sentenceKind(text, context)).toBe("known_fact");
+    }
+    // Without the description, the same sentences are claims to check.
+    expect(sentenceKind("Add a habit and keep your streak.", pebble)).toBe("claim");
+  });
+
+  it("still does not flag a description kept in app.audience, as older configs have it", () => {
+    const old = "Pebble is a small habit tracker. Add a habit, tick it off each day.";
+    const context = { ...pebble, audience: old, description: undefined };
+    expect(settle("Add a habit, tick it off each day.", context, model).claims).toEqual([]);
+  });
+
   it("records an accepted sentence and a person's own as accepted by a person, and asks nobody", () => {
     const text = "Paused habits keep their full history. We read every comment.";
     const { claims, asked, flagged } = settle(text, pebble, model, {
@@ -1071,6 +1088,11 @@ describe("carriedVerdicts", () => {
     );
     const other = checkSentences("post.md", text, { ...pebble, audience: "Everyone." });
     expect(other[0]?.basis).not.toBe(sentences[0]?.basis);
+    // A description is one more fact; a context without one hashes as it always did.
+    const described = checkSentences("post.md", text, { ...pebble, description: "A tracker." });
+    expect(described[0]?.basis).not.toBe(sentences[0]?.basis);
+    const none = checkSentences("post.md", text, { ...pebble, description: undefined });
+    expect(none[0]?.basis).toBe(sentences[0]?.basis);
   });
 });
 

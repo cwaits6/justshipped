@@ -830,6 +830,30 @@ describe("preview and ship", () => {
       expect(strict.code).toBe(7);
     });
 
+    it("stops on a target that is not valid, unless publish.skip_invalid lets the others go", async () => {
+      const hook = "  - plugin: webhook\n    id: hook\n";
+      const w = await world();
+      await withConfig(w, "");
+      await writeFile(join(w.work, "justshipped.config.yaml"), `${CONFIG}${hook}`);
+      const stopped = await released(w)();
+      expect(stopped.code).toBe(2);
+      expect(stopped.stderr).toContain("targets (hook)");
+      expect(stopped.stdout).not.toContain("github-release");
+
+      const other = await world();
+      await withConfig(other, "");
+      await writeFile(
+        join(other.work, "justshipped.config.yaml"),
+        `${CONFIG}${hook}publish:\n  skip_invalid: true\n`,
+      );
+      const partly = await released(other)();
+      expect(partly.code).toBe(2);
+      expect(partly.stderr).toContain("targets (hook)");
+      expect(partly.stdout).toContain("Partly sent the release");
+      expect(partly.stdout).toContain("✓ github-release: wrote the Release body");
+      expect(partly.stdout).toContain("✗ hook: not sent. Its config is not valid:");
+    });
+
     it("says what was made before a target failed", async () => {
       const w = await world();
       // A folder inside the bundle is refused by the folder target.

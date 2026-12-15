@@ -17,6 +17,7 @@ export {
 } from "./collect";
 export {
   ConfigError,
+  DEFAULT_AUDIENCE,
   type InferredValue,
   type LoadConfigOptions,
   type LoadedConfig,
@@ -74,7 +75,7 @@ export {
   settleClaims,
   splitSentences,
 } from "./write/claims";
-export { voiceProfileSection } from "./write/prompts";
+export { appSection, voiceProfileSection } from "./write/prompts";
 export {
   MAX_REWRITES,
   type WriteInput,

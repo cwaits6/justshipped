@@ -52,6 +52,14 @@ test("reports each problem at its dot path", () => {
   expect(validate(TICKETS_SCHEMA, { project: "pebble" })).toEqual([]);
 });
 
+test("checks the longest a text may be", () => {
+  const schema = { type: "object", properties: { description: { type: "string", maxLength: 12 } } };
+  expect(validate(schema, { description: "Tracks habits" })).toEqual([
+    { path: "description", message: "This can have at most 12 characters." },
+  ]);
+  expect(validate(schema, { description: "Habits" })).toEqual([]);
+});
+
 test("checks URLs, patterns and whole numbers", () => {
   const schema = {
     type: "object",

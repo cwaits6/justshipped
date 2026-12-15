@@ -91,6 +91,107 @@ describe("checkTargets", () => {
     ]);
   });
 
+  describe("a `settings:` key nested in a target entry", () => {
+    const optional = defineTargetPlugin({
+      id: "pebble-notes",
+      kind: "target",
+      version: "0.0.0",
+      capabilities,
+      settings: z.object({ place: z.string().optional(), draft: z.boolean().optional() }),
+      plan: never,
+      publish: never,
+    });
+    const keeps = defineTargetPlugin({
+      ...optional,
+      id: "pebble-keeps",
+      settings: z.looseObject({ place: z.string().optional() }),
+    });
+    const own = defineTargetPlugin({
+      ...optional,
+      id: "pebble-own",
+      settings: z.object({ settings: z.object({ place: z.string() }) }),
+    });
+    const transformed = defineTargetPlugin({
+      ...optional,
+      id: "pebble-transformed",
+      settings: z.object({ place: z.string() }).transform((value) => value),
+    });
+    const targets = [release, folder, optional, keeps, own, transformed];
+
+    it("names the key to move, in place of saying it is not set", async () => {
+      const [found] = await check([
+        { plugin: "pebble-folder", id: "out", settings: { place: "drafts" } },
+      ]);
+      expect(found?.problems).toEqual([
+        "targets (out): put `place` directly in the target entry, not under `settings:`. A target's settings are written flat, beside `plugin`",
+      ]);
+      expect(found?.settings).toBeUndefined();
+    });
+
+    it("reads the keys of a schema behind a transform", async () => {
+      const [found] = await check(
+        [{ plugin: "pebble-transformed", settings: { place: "drafts" } }],
+        { targets },
+      );
+      expect(found?.problems).toEqual([
+        expect.stringContaining("put `place` directly in the target entry"),
+      ]);
+    });
+
+    it("still lists the target's other problems", async () => {
+      const [found] = await check([
+        { plugin: "github-release", id: "gh", draft: "yes", settings: { draft: true } },
+      ]);
+      expect(found?.problems).toHaveLength(3);
+      expect(found?.problems[0]).toMatch(
+        /^targets \(gh\): put `draft` directly in the target entry/,
+      );
+      // `repo` is not in the nested block, so it is still missing.
+      expect(found?.problems[1]).toMatch(/^targets \(gh\): no repository found/);
+      expect(found?.problems[2]).toMatch(/^targets \(gh\)\.draft: /);
+    });
+
+    it("flags a nested block that would be ignored without a word", async () => {
+      const [found] = await check(
+        [{ plugin: "pebble-notes", settings: { place: "drafts", draft: true } }],
+        { targets },
+      );
+      expect(found?.problems).toEqual([
+        expect.stringMatching(/^targets \(pebble-notes\): put `place`, `draft` directly in/),
+      ]);
+    });
+
+    it("never repeats a nested key the plugin does not know", async () => {
+      const [found] = await check(
+        [{ plugin: "pebble-folder", settings: { "pasted-token-abc123": "x", plcae: "drafts" } }],
+        { targets },
+      );
+      expect(found?.problems).toEqual([
+        "targets (pebble-folder): put its keys directly in the target entry, not under `settings:`. A target's settings are written flat, beside `plugin`",
+        "targets (pebble-folder): `place` is not set. Set `place` on the pebble-folder target",
+      ]);
+    });
+
+    it("leaves alone a plugin that has a `settings` key or keeps the key as it is", async () => {
+      const checks = await check(
+        [
+          { plugin: "pebble-own", settings: { place: "drafts" } },
+          { plugin: "pebble-keeps", settings: { place: "drafts" } },
+          // Not a block of settings.
+          { plugin: "pebble-notes", settings: "drafts" },
+        ],
+        { targets },
+      );
+      expect(checks.map((found) => found.problems)).toEqual([[], [], []]);
+      expect(checks[1]?.settings).toEqual({ settings: { place: "drafts" } });
+    });
+
+    it("leaves a flat entry as it was", async () => {
+      const [found] = await check([{ plugin: "pebble-folder", place: "drafts" }]);
+      expect(found).toMatchObject({ settings: { place: "drafts" }, problems: [] });
+    });
+  });
+
   it("keeps the setting path for a value that is there but wrong", async () => {
     const [found] = await check([{ id: "gh", plugin: "github-release", repo: "not a repo" }]);
     expect(found?.problems).toHaveLength(1);

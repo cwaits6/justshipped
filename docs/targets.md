@@ -24,7 +24,39 @@ targets:
     url_env: PEBBLE_CHAT_HOOK
 ```
 
+**Settings are flat.** A target's settings sit directly in its entry, beside `plugin`. There is no `settings:` key:
+
+```yaml
+targets:
+  # Right
+  - plugin: folder
+    path: ../pebble-site/releases
+  # Wrong: `path` is not read here
+  - plugin: folder
+    settings:
+      path: ../pebble-site/releases
+```
+
+`publish`, `ship` and `doctor` say so by name: ``targets (folder): put `path` directly in the target entry, not under `settings:`. A target's settings are written flat, beside `plugin` ``. A nested block is reported even when the target would run without it, since it would otherwise be ignored without a word. A plugin whose own settings include a `settings` key, and an `exec` target (its program is handed the entry as written), are left alone.
+
 `justshipped publish --to site-hook,chat-hook` runs those two. `--plan` says what each target would do and changes nothing. A scheduler's plan sends no request at all; a Release target's plan reads the release from its forge, to say what it would replace.
+
+## When a target is not valid
+
+A target whose entry is not valid (a required setting missing, an unknown plugin, an id used twice, a `--to` id nothing has) makes the config not valid, and the exit code is 2.
+
+- `publish --plan` plans each target on its own. The valid ones show their plan; the invalid one is listed in its place with what is wrong, and one that cannot be planned (its service refused the read, say) shows `failed:` without stopping the ones after it:
+
+  ```text
+  ❯ Plan for releases/1.2.0
+  out: Copy the bundle to ../pebble-site/releases/1.2.0
+  github-release: not valid, so there is no plan for it
+    - targets (github-release): no repository found: GITHUB_REPOSITORY is not set and no `origin` remote names one. Set `repo: owner/name` on the github-release target
+  ```
+
+  With `--json`, that target's entry in `targets` has `invalid` (a list of sentences) in place of `plan`, and `complete` is `false`.
+- `publish` and `ship` stop before anything is sent. This is the default, so a typo never sends half a launch.
+- With `publish --skip-invalid`, or [`publish.skip_invalid: true`](config.md#publish) in the config (which `ship` reads too), the valid targets run and each invalid one is named as not sent, with why. The first line says "Partly sent", `published.json` gets no entry for it, and the exit code is still 2. Fix the entry and run again: targets that already ran update what they made.
 
 ## What a run prints
 
@@ -62,13 +94,13 @@ To paste or upload by hand:
 | 0 | Every target asked for ran. Pieces not approved yet may have been held back: the first line then says "Partly sent" and `--json` has `"complete": false` |
 | 7 | With `--strict`, or [`publish.strict`](config.md#publish) in the config: a piece was held back or a target was skipped. Everything that could be sent was still sent |
 | 6 | A target failed. The targets before it ran, the ones after it did not, and what was made is recorded for the next run |
-| 2 | The config is not valid |
+| 2 | The config is not valid. Nothing was sent, unless `--skip-invalid` let the valid targets run: see [When a target is not valid](#when-a-target-is-not-valid) |
 
 A script that must know everything went out should pass `--strict`, or read `complete` from `--json`.
 
 ### `--json`
 
-`publish --json` prints one object. `bundle`, `plan` and `targets` are as they have always been; `sent`, `pieces`, `heldBack`, `complete` and `checklist` were added. An entry of `targets` may now also have `failed` (why it failed; its `links` and `ids` hold what it made first) or `notRun: true`. When a target fails, the same object is printed on standard output with `"complete": false` and the exit code is 6. `ship --json` keeps its keys and adds `targets`, `sent`, `pieces`, `heldBack`, `complete`, `checklist` and, when it posted the checklist, `checklistCommentUrl`.
+`publish --json` prints one object. `bundle`, `plan` and `targets` are as they have always been; `sent`, `pieces`, `heldBack`, `complete` and `checklist` were added. An entry of `targets` may now also have `failed` (why it failed; its `links` and `ids` hold what it made first) or `notRun: true`, or `invalid` (why its config is not valid: nothing was planned for it or sent to it). When a target fails, the same object is printed on standard output with `"complete": false` and the exit code is 6. `ship --json` keeps its keys and adds `targets`, `sent`, `pieces`, `heldBack`, `complete`, `checklist` and, when it posted the checklist, `checklistCommentUrl`.
 
 ## The launch checklist
 

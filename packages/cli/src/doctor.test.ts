@@ -305,6 +305,98 @@ describe("doctor", () => {
     expect(set.code).toBe(ExitCode.Ok);
   });
 
+  it("says an empty app.audience is to be filled in, without failing", async () => {
+    const { code, of } = await doctor({
+      config: 'app:\n  audience: ""\n',
+      vars: { ANTHROPIC_API_KEY: SENTINEL },
+    });
+    expect(code).toBe(ExitCode.Ok);
+    expect(of("config").map((check) => [check.status, check.message])).toEqual([
+      ["ok", "the config file is valid"],
+      [
+        "warn",
+        "app.audience is empty: say who reads the notes in a sentence or two. Until then the default audience is used",
+      ],
+    ]);
+    // An audience that was never written is not nagged about.
+    const unset = await doctor({ config: "app:\n  name: Pebble\n" });
+    expect(unset.of("config").filter((check) => check.status === "warn")).toEqual([]);
+  });
+
+  it("suggests moving a README description out of app.audience, without quoting or failing", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "justshipped-doctor-"));
+    scratch.push(dir);
+    await cp(repo.dir, dir, { recursive: true });
+    const old = "A habit tracker for people who want small wins: check in daily.";
+    await writeFile(join(dir, "justshipped.config.yaml"), `app:\n  audience: "${old}"\n`);
+    const { code, of, stdout } = await doctor({ dir, vars: { ANTHROPIC_API_KEY: SENTINEL } });
+    expect(code).toBe(ExitCode.Ok);
+    expect(of("config").filter((check) => check.status === "warn")).toEqual([
+      expect.objectContaining({
+        message:
+          "app.audience holds the README's description of the app. Move it to app.description, and say who reads the notes in app.audience",
+      }),
+    ]);
+    expect(stdout).not.toContain("small wins");
+
+    // An audience a person wrote is left alone.
+    await writeFile(
+      join(dir, "justshipped.config.yaml"),
+      "app:\n  audience: People who track habits.\n",
+    );
+    const own = await doctor({ dir, vars: { ANTHROPIC_API_KEY: SENTINEL } });
+    expect(own.of("config").filter((check) => check.status === "warn")).toEqual([]);
+  });
+
+  it("explains a nested settings: key in a target, and still lists every missing variable", async () => {
+    const dir = await mkdtemp(join(repo.dir, "case-"));
+    await writeFile(
+      join(dir, "justshipped.config.yaml"),
+      [
+        "targets:",
+        "  - plugin: webhook",
+        "    id: site",
+        "    url: https://hooks.pebble.example.com/release",
+        "    secret_env: PEBBLE_WEBHOOK_SECRET",
+        "  - plugin: webhook",
+        "    id: team",
+        "    url: https://hooks.pebble.example.com/team",
+        "    secret_env: PEBBLE_TEAM_SECRET",
+        "  - plugin: folder",
+        "    id: out",
+        "    settings:",
+        "      path: out",
+        "  - plugin: webhook",
+        "    id: nested",
+        "    settings:",
+        "      url: https://hooks.pebble.example.com/nested",
+        "      secret_env: PEBBLE_NESTED_SECRET",
+        "",
+      ].join("\n"),
+    );
+    const { code, of, stdout } = await doctor({ dir });
+    expect(code).toBe(ExitCode.ConfigInvalid);
+    expect(of("targets[2] (folder)").map((check) => check.message)).toEqual([
+      "targets (out): put `path` directly in the target entry, not under `settings:`. A target's settings are written flat, beside `plugin`",
+    ]);
+    expect(stdout).not.toContain("`path` is not set");
+    // The config problem does not hide the credentials that are missing.
+    expect(of("targets[0] (webhook)")[0]).toMatchObject({
+      status: "fail",
+      message: "PEBBLE_WEBHOOK_SECRET is not set",
+    });
+    expect(of("targets[1] (webhook)")[0]?.message).toBe("PEBBLE_TEAM_SECRET is not set");
+    expect(of("targets[3] (webhook)").map((check) => check.message)).toEqual([
+      expect.stringContaining("put `url`, `secret_env` directly in the target entry"),
+      "PEBBLE_NESTED_SECRET is not set",
+    ]);
+
+    const text = await doctorCommand([], { ...envOf(dir), probes: PASSING });
+    expect(text.code).toBe(ExitCode.ConfigInvalid);
+    expect(text.stdout).toContain("The config is not valid.");
+    expect(text.stdout).toContain("PEBBLE_TEAM_SECRET is not set");
+  });
+
   it("puts an invalid config ahead of missing credentials", async () => {
     const { code } = await doctor({
       config:

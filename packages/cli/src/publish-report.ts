@@ -101,6 +101,9 @@ function made(outcome: TargetOutcome): string {
  */
 export function reportHeading(folder: string, report: PublishReport): string {
   const { outcomes, summary } = report;
+  if (outcomes.length > 0 && outcomes.every((outcome) => outcome.invalid !== undefined)) {
+    return `Nothing sent for ${folder}: no target is valid`;
+  }
   if (!summary.complete) return `Partly sent ${folder}`;
   const finished = outcomes.filter(ran);
   if (finished.length === 0) return `Nothing to send for ${folder}`;
@@ -120,7 +123,10 @@ export function targetLines(outcomes: readonly TargetOutcome[], { check }: Style
     const links = (outcome.links ?? []).map(
       (link) => `${printable(link.label)} ${printable(link.url)}`,
     );
-    if (outcome.notRun) {
+    if (outcome.invalid !== undefined) {
+      lines.push(`✗ ${id}: not sent. Its config is not valid:`);
+      lines.push(...outcome.invalid.map((problem) => `    ${printable(problem)}`));
+    } else if (outcome.notRun) {
       lines.push(`– ${id}: not run, an earlier target failed`);
     } else if (outcome.skipped !== undefined) {
       lines.push(`– ${id}: skipped. ${printable(outcome.skipped)}`);

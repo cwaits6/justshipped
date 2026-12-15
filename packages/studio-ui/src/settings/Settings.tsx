@@ -45,6 +45,10 @@ const font = (title: string) =>
 const APP: JsonSchema = group("App", {
   name: text("App name", { minLength: 1 }),
   site: text("Site", { format: "uri" }),
+  description: text("What the app is", {
+    description: "A sentence or two. Background for the writer, not who reads the notes.",
+    maxLength: 600,
+  }),
   audience: text("Who reads the notes", { description: "A sentence or two about them." }),
   audiences: lines("Groups of readers", {
     minItems: 1,

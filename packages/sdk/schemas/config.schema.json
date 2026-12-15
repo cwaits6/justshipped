@@ -17,6 +17,10 @@
         "audience": {
           "type": "string"
         },
+        "description": {
+          "type": "string",
+          "maxLength": 600
+        },
         "audiences": {
           "default": [
             "public",
@@ -1207,6 +1211,10 @@
       "type": "object",
       "properties": {
         "strict": {
+          "default": false,
+          "type": "boolean"
+        },
+        "skip_invalid": {
           "default": false,
           "type": "boolean"
         },

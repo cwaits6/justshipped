@@ -1098,6 +1098,7 @@ export async function generate(input: GenerateOptions): Promise<GenerateResult> 
       genericLine,
       securityLine,
       audience: config.app.audience,
+      description: config.app.description,
       site: config.app.site,
       level: claimsLevel,
     };

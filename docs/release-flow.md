@@ -16,7 +16,7 @@ The preview comment opens with [Is it ready?](#is-it-ready): what is still missi
 
 **When the tag has no release** (a local `publish`, or a tag pushed with no release made), the Release target says so and names the command that creates one; with `create_draft_release: true` it makes a draft release itself. See [Forge releases](targets.md#forge-releases).
 
-**Exit codes.** `ship` exits 0 when every target ran, also when approvals held pieces back (its output then says "Partly sent" and names them); 7 with `--strict` or [`publish.strict`](config.md#publish) when a piece was held back or a target skipped; 6 when a target failed. See [What a run prints](targets.md#what-a-run-prints).
+**Exit codes.** `ship` exits 0 when every target ran, also when approvals held pieces back (its output then says "Partly sent" and names them); 7 with `--strict` or [`publish.strict`](config.md#publish) when a piece was held back or a target skipped; 6 when a target failed; 2 when the config is not valid, which includes a target entry that is not valid: nothing is sent then, unless [`publish.skip_invalid`](config.md#publish) lets the valid targets run (still exit 2, with each target not sent named). See [What a run prints](targets.md#what-a-run-prints).
 
 Both commands read the GitHub event and do nothing, with exit 0, on an event that is not theirs, so one workflow can call them on every event.
 
