@@ -1,102 +1,104 @@
 # Just Shipped 0.4.0
 
-This release makes runs safer and easier to rehearse. A model that returns nothing now fails the run. You can preview and ship without a token. And init asks you what to set up. Here are the changes that matter most.
+This release makes runs easier to watch, rehearse and trust. You see more of what the tool does, you can try the preview and ship commands without sending anything, and a silent model failure no longer slips through.
 
-## A model that produces nothing now fails the run
+## A silent model failure now fails the run
 
-If a configured model gives nothing usable, the run now exits 5. It prints the redacted cause and leaves the bundle untouched. Before, it exited 0 and wrote commit subjects as public text.
+If a configured model produces nothing usable, the run now exits 5 and prints the cause. The bundle is left untouched. If you want rules to write the pieces that have no text yet, pass --allow-rules-fallback or turn on the matching model setting.
 
-Pass --allow-rules-fallback to let rules write the missing pieces. You can also turn on the matching option in the model block of your config. After one timeout, the run stops calling the model.
+## Progress, verbose output and a log file
 
-## Check cost before you spend it
+The generate, preview, ship and roundup commands now print one line per stage on standard error. A spinner shows only in a terminal.
 
-With a model, generate --dry-run now stops after classify and group. It prints a cost estimate for the write stages instead of running them. Use --dry-run=full for the old full run. Setting the dry run option in the model block to full does the same.
+- --verbose and --quiet change how much is printed.
+- --no-progress turns progress off.
+- --log \<file> writes a log file. --log-prompts adds the prompts to it.
+- generate --show-prompts prints what would be sent to the model, without calling it.
 
-Cost and model reported by the Claude Code or Codex CLI are now recorded. They show "unknown" when none was reported.
+## Cost estimate and cheaper dry runs
 
-## Rehearse preview and ship locally
+With a model, generate --dry-run now stops after the classify and group stages. It prints an estimate for the write stages instead of running them. Use --dry-run=full for the old behaviour.
 
-- preview --local writes the comment to a file and needs no token.
-- ship --plan shows what every target would do without sending anything.
-- The pull command and studio --from-branch bring a preview's bundle into the studio. --take-branch takes the branch's copy over your local edits.
+Costs and model ids reported by the Claude and Codex CLIs are now recorded and shown. An optional setting refuses a run whose estimate is too high.
 
 ## init asks what to set up
 
-Run in a terminal, init now asks which platforms, scheduler, model and bundle choice you want. Each question has a flag, and --yes takes the defaults.
+The init command now asks about platforms, scheduler, model and bundle choice. It writes the forge source for GitHub, GitLab and Gitea/Forgejo origins.
 
-For a GitHub, GitLab or Gitea/Forgejo origin, it adds the forge source. --forge none skips it. It also checks your PATH for the claude and codex commands.
+- Each question has a flag.
+- --yes takes the defaults.
+- Without a terminal, init stops and tells you to pass --yes or the flags.
 
-init no longer writes a feature card template unless you pass --template.
+init also no longer writes the feature card template file unless you ask with --template.
 
-## Write the release note in the pull request
+## Rehearse preview and ship locally
 
-A "Release note" or "Release notes" section in a pull or merge request body is now the starting text for that change in every piece. A note that is only none, internal, n/a or skip keeps the change out of the public notes.
+- preview --local writes the comment to a file.
+- ship --plan shows what each target would do. Nothing is sent.
+- justshipped pull \<version> and justshipped studio --from-branch \<version> fetch a bundle branch.
+- A missing git remote now gets one plain message.
 
-The author note settings in the rules block control headings, skip words and length. init can offer a pull request template snippet.
+## Use the author's release note from the pull request
 
-## Rename an item once
+A "Release note" or "Release notes" section in a pull or merge request body is now the starting text for that change in every piece. If the note is only a skip word such as none, the change stays out. A new block of settings under rules controls this.
 
-The new item list and item edit commands set a name that every piece uses. item edit takes --title, --summary and --clear. The studio has a Rename button beside Why? and Move on "What's in this release".
+## Rename an item once, everywhere
 
-A new item renames setting in the review block (rewrite or mark) controls what happens to files you edited by hand.
+justshipped item list and justshipped item edit set a title or summary that every piece then uses. The studio has Rename beside Why? and Move. A new review setting decides whether files that still use the old title are rewritten or marked.
 
-## Review from the CLI
+## Request changes and approve a whole kit
 
-- review request-changes records a change request the same way the studio does.
-- The studio kit gets "Approve all that have no open findings".
-- A new feed approval setting in the review block lets the Site feed follow the changelog, have its own approval, or never be held back.
-- A review tools setting for MCP can be full or read-only.
+- justshipped review request-changes records a change request the same way the studio does.
+- The studio kit can approve every piece with no open findings.
+- A new setting for the Site feed lets it follow the changelog's approval, get its own approval, or never be held back.
+- MCP gets review tools and a review.mcp setting.
 
 ## Public addresses for release images
 
-The new outputs.images.public setting takes none, release or site. With release, images are uploaded as assets of your GitHub, GitLab or Gitea/Forgejo Release. With site, targets use the images the site command copies.
-
-doctor and check warn when a target needs an image address and nothing provides one.
+The new outputs.images.public setting (none, release or site) gives images a public address. It either uploads them to the Release or copies them when you run the site command. The doctor and check commands warn when a target needs an image address and nothing provides one.
 
 ## Launch checklist after drafts are created
 
-publish and ship now say "Shared as drafts" or "Drafts created". They print a launch checklist of what still needs a person. --strict exits 7 when anything is left out. --no-checklist turns the checklist off.
+The publish and ship commands now say "Shared as drafts" or "Drafts created". They print a launch checklist of what still needs a person, and the checklist is stored in the bundle. --strict exits 7 when anything is left. Partly failed sends are recorded, so a re-run creates only what is missing.
 
-A re-run after a partial failure creates only what is missing. GitHub and Gitea targets get an opt-in setting to create a draft Release when none exists.
+## Keep shipped bundles, or build the site from releases
 
-## Keep shipped bundles on a branch
+- The new outputs.keep setting (none, branch or pr) saves each shipped bundle to a branch or a pull request.
+- site --from-releases builds from Release zips.
+- The site command now fails when there are no bundles, unless you pass --allow-empty.
 
-The outputs.keep setting (none, branch or pr) stores each shipped bundle on a branch or in a pull request. That way site, roundup, voice learn, engagement and re-runs can still find it.
+## See what was left out and what is unsure
 
-site --from-releases builds the site from bundle zips on your Releases. The site command with no bundles now fails unless you pass --allow-empty.
+The preview comment, the studio review screen and the bundle now list changes left out of the public notes. They also list entries that are close calls. The check command adds an unsure-entries warning that never blocks.
 
-## See what was left out, and what is unsure
+## Edited files and new changes
 
-The preview comment and the studio review screen now list changes left out of the public notes, with a reason. They also list entries that are close calls. check adds an unsure-entries warning that never blocks, even with --strict.
+The check command now warns with edited-file-missing-items when a file you edited does not mention items added later. To have new items added without rewording your text, set the review setting for edited files to append. The default, keep, leaves the file as it is.
 
-## Edited files that miss new changes
+## List scheduler channels
 
-check now warns with edited-file-missing-items when a file you edited by hand does not mention items added since. The preview comment and the studio Refine screen list them too.
-
-Set the edited files option in the review block to append to have new items added in the file's own format. The default, keep, leaves the file alone.
-
-## Scheduler channels from the CLI
-
-The new channels command takes a target name and uses that target's configured key to list the channels or accounts it can see. It then prints the YAML to paste. --write puts the ids into your config.
-
-It works for Buffer, Mixpost, Postiz, Publer and Typefully, and only reads.
+justshipped channels \<target> lists the channels or accounts your configured key can see and prints the YAML to paste. Add --write to put the ids into your config. It works for Buffer, Mixpost, Postiz, Publer and Typefully.
 
 ## Fewer false alarms from the claim check
 
-The claim check no longer flags questions, greetings and calls to action. It gives the same count on each run over the same commits. You can remember an accepted sentence for later releases. review approve records the same approval as the studio. A new strictness setting offers standard, off and strict.
+The claim check no longer flags questions, greetings or calls to action. A sentence keeps its verdict while it stays unchanged. You can accept sentences for later releases and run justshipped review approve \<piece>. Claim strictness can be set to standard, off or strict.
 
 ## Better doctor and CI checks
 
-- doctor fails, and check reports approvals-not-shared, when approvals are required, a CI workflow ships, and sharing approvals on the branch is off.
-- Workflows that init writes now have a manual run trigger.
+- doctor and check warn when approvals are required, CI ships, and approvals are not shared on the branch.
+- doctor warns when a release pull request opened with the default GitHub Actions token will leave your preview or ship workflow waiting.
+- Workflows written by init gain a trigger so you can re-run them by hand. They no longer run previews twice per update.
 - doctor checks that your agent CLI model is installed and signed in.
-- doctor warns when release-please, Changesets or semantic-release opens its pull request or release with the default GitHub token. In that case your Just Shipped workflow never starts.
-- Preview runs no longer run twice per update, and release runs are never cancelled.
-- doctor and publish --plan now check targets the same way and give plain messages for missing values.
+- doctor now checks targets the same way publish --plan does.
 
-## Smaller fixes
+## Clearer errors for targets and versions
 
-- **Rules-only notes are cleaner.** Items no longer end with a trailing pull request number. Junk commit subjects such as wip are folded away. A commit and its revert cancel out. generate prints a "Rules-only draft" note when no model was used.
-- **Target errors are clearer.** publish --plan now reports an invalid target beside the valid plans. --skip-invalid lets a real publish send the rest.
-- **New config key.** app.description holds the README paragraph. app.audience stays for who reads the notes.
-- **Unknown version errors help more.** "Cannot tell the version" now names the last tag. It prints two commands to copy: generate with --to and that tag for the last release, and generate with --version for unreleased work. With no tags, it says so and gives a command that works without them. The exit code is unchanged.
+- publish --plan now shows each target's plan and flags an invalid one inline. --skip-invalid sends the valid targets.
+- The new app.description key keeps the app description apart from app.audience.
+- The "Cannot tell the version" error now names the last tag and prints two commands to copy: justshipped generate --to \<last tag> and justshipped generate --version \<next>. With no tags, it says so and gives the command that works without them.
+
+## Cleaner rules-only notes
+
+Rules-only drafts now drop trailing pull request numbers and fold junk subjects such as wip. A commit and its revert cancel out. The generate command prints a "Rules-only draft" note when no model was used.
+
+Full project: https://github.com/cwaits6/justshipped

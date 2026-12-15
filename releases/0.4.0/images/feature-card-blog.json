@@ -1,13 +1,13 @@
 {
   "template": "release-summary",
   "fields": {
-    "title": "Just Shipped 0.4.0: rehearse your release first",
-    "summary": "Preview locally with no token, and see what every target would do before anything is sent.",
+    "title": "See every step as it happens",
+    "summary": "Commands now show progress one stage at a time, and you can save a log file to look back on.",
     "version": "0.4.0",
     "app": "Just Shipped",
-    "item1": "Rehearse preview and ship locally",
+    "item1": "Progress, verbose output and a log file",
     "item2": "init asks what to set up",
-    "item3": "Request changes and approve whole kits from the CLI",
+    "item3": "Request changes and approve a whole kit from the CLI",
     "variant": "spotlight",
     "emphasis": "bold"
   },
@@ -19,26 +19,26 @@
     {
       "template": "release-summary",
       "fields": {
-        "title": "Just Shipped 0.4.0: rehearse your release first",
-        "summary": "Preview locally with no token, and see what every target would do before anything is sent.",
+        "title": "See every step as it happens",
+        "summary": "Commands now show progress one stage at a time, and you can save a log file to look back on.",
         "version": "0.4.0",
         "app": "Just Shipped",
-        "item1": "Rehearse preview and ship locally",
+        "item1": "Progress, verbose output and a log file",
         "item2": "init asks what to set up",
-        "item3": "Request changes and approve whole kits from the CLI",
+        "item3": "Request changes and approve a whole kit from the CLI",
         "variant": "spotlight",
         "emphasis": "bold"
       },
-      "itemId": "item:pr:github:244"
+      "itemId": "item:pr:github:246"
     },
     {
       "template": "feature-card",
       "fields": {
-        "title": "Setup now asks what you want",
-        "summary": "Choose your platforms, scheduler, model and bundle, or take the defaults in one step.",
+        "title": "Setup that asks what you need",
+        "summary": "Answer a few questions about platforms, scheduler and model, and setup does the rest.",
         "version": "0.4.0",
         "app": "Just Shipped",
-        "variant": "panel",
+        "variant": "minimal",
         "emphasis": "quiet"
       },
       "itemId": "item:pr:github:247"
@@ -46,11 +46,11 @@
     {
       "template": "feature-card",
       "fields": {
-        "title": "See the cost before you run",
-        "summary": "A dry run now stops early and prints an estimate for the writing stages.",
+        "title": "Know the cost before you run",
+        "summary": "Dry runs now stop early and show an estimate, so you can decide before you spend.",
         "version": "0.4.0",
         "app": "Just Shipped",
-        "variant": "poster",
+        "variant": "panel",
         "emphasis": "bold"
       },
       "itemId": "item:pr:github:243"
