@@ -85,8 +85,14 @@ describe("the app's description", () => {
   const description = "Pebble is a small habit tracker. Add a habit, keep your streak.";
   const outside = (prompt: string) =>
     prompt.replace(/<data name="[^"]+">\n[\s\S]*?\n<\/data>/g, "");
-  const block = (prompt: string, name: string) =>
-    new RegExp(`<data name="${name}">\\n([\\s\\S]*?)\\n</data>`).exec(prompt)?.[1] ?? "";
+  const block = (prompt: string, name: string) => {
+    const open = `<data name="${name}">\n`;
+    const start = prompt.indexOf(open);
+    if (start === -1) return "";
+    const from = start + open.length;
+    const end = prompt.indexOf("\n</data>", from);
+    return end === -1 ? "" : prompt.slice(from, end);
+  };
 
   it("is in a data block of its own, never in the audience or the instructions", () => {
     const section = voiceSection({ ...voice, appDescription: description }, 280);
