@@ -1,12 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
+import { execFile } from "node:child_process";
 import { existsSync, readdirSync } from "node:fs";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { promisify } from "node:util";
 import { buildFixtureRepo, type FixtureRepo } from "@justshipped/core/testing";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { type RunEnv, run } from "./run";
 
+const exec = promisify(execFile);
 const NOW = new Date("2026-05-04T12:00:00.000Z");
 const KEY = "pebble-test-key-value";
 const HOOK = "https://hooks.pebble.example.com/justshipped";
@@ -80,8 +83,9 @@ describe("roundup", () => {
     );
     const world = services();
     expect((await cli(["generate", "--no-ai"], world.fetch)).code).toBe(0);
+    // The bundle is made in May; v1.1.0 was tagged in March, which places it.
 
-    const made = await cli(["roundup", "--month", "2026-05", "--no-ai", "--json"], world.fetch);
+    const made = await cli(["roundup", "--month", "2026-03", "--no-ai", "--json"], world.fetch);
     expect(made.stderr).toBe("");
     expect(made.code).toBe(0);
     const result = JSON.parse(made.stdout) as {
@@ -91,11 +95,11 @@ describe("roundup", () => {
       items: unknown[];
       files: string[];
     };
-    expect(result.name).toBe("2026-05");
-    expect(result.dir).toBe(join("releases", "roundups", "2026-05"));
+    expect(result.name).toBe("2026-03");
+    expect(result.dir).toBe(join("releases", "roundups", "2026-03"));
     expect(result.sources.map((source) => source.version)).toEqual(["1.1.0"]);
     expect(result.items.length).toBeGreaterThan(0);
-    expect(result.files).toContain(join("releases", "roundups", "2026-05", "social", "x.md"));
+    expect(result.files).toContain(join("releases", "roundups", "2026-03", "social", "x.md"));
     expect(world.requests).toEqual([]);
 
     const dir = join(repo.dir, result.dir);
@@ -123,7 +127,7 @@ describe("roundup", () => {
     expect(
       typefully.some((sent) => sent.body.includes(JSON.stringify(x.trim()).slice(1, 30))),
     ).toBe(true);
-    expect(readdirSync(zips)).toEqual(["Pebble-roundup-2026-05-bundle.zip"]);
+    expect(readdirSync(zips)).toEqual(["Pebble-roundup-2026-03-bundle.zip"]);
     expect(existsSync(join(copy, "roundup.json"))).toBe(true);
     expect(existsSync(join(copy, "release.json"))).toBe(true);
     // The roundup's own folder records the drafts, and holds no release.json of its own.
@@ -135,10 +139,53 @@ describe("roundup", () => {
 
     // Made again, a roundup updates its drafts instead of making new ones.
     world.requests.length = 0;
-    expect((await cli(["roundup", "--month", "2026-05", "--no-ai"], world.fetch)).code).toBe(0);
+    expect((await cli(["roundup", "--month", "2026-03", "--no-ai"], world.fetch)).code).toBe(0);
     expect((await cli(["publish", dir, "--to", "typefully"], world.fetch)).code).toBe(0);
     expect(world.requests.filter((sent) => sent.method === "POST")).toEqual([]);
     expect(world.drafts.size).toBe(2);
+  });
+
+  it("places a release by its tag, or by its bundle with --place-by bundle, and names a fallback", async () => {
+    const world = services();
+    await writeFile(
+      join(repo.dir, "justshipped.config.json"),
+      JSON.stringify({
+        app: { name: "Pebble", site: "https://pebble.example.com" },
+        outputs: { images: { enabled: false } },
+      }),
+    );
+    expect((await cli(["generate", "--no-ai"], world.fetch)).code).toBe(0);
+    const json = async (args: string[]) => {
+      const result = await cli(["roundup", "--no-ai", "--dry-run", "--json", ...args], world.fetch);
+      expect(result.stderr).toBe("");
+      return JSON.parse(result.stdout) as {
+        sources: { version: string }[];
+        placedByBundleDate: string[];
+      };
+    };
+    expect(await json(["--month", "2026-03"])).toMatchObject({
+      sources: [{ version: "1.1.0" }],
+      placedByBundleDate: [],
+    });
+    expect(await json(["--month", "2026-05", "--place-by", "bundle"])).toMatchObject({
+      sources: [{ version: "1.1.0" }],
+      placedByBundleDate: [],
+    });
+    const none = await cli(["roundup", "--month", "2026-05", "--no-ai"], world.fetch);
+    expect(none.code).toBe(1);
+
+    // With its tag gone and no Release recorded, the bundle's date places it, and the output says so.
+    await exec("git", ["tag", "-d", "v1.1.0"], { cwd: repo.dir });
+    const shown = await cli(["roundup", "--month", "2026-05", "--no-ai", "--dry-run"], world.fetch);
+    expect(shown.code).toBe(0);
+    expect(shown.stdout).toContain(
+      "Placed by when its bundle was made (no tag or Release date found): 1.1.0",
+    );
+    expect((await json(["--month", "2026-05"])).placedByBundleDate).toEqual(["1.1.0"]);
+
+    const bad = await cli(["roundup", "--month", "2026-03", "--place-by", "tag"], world.fetch);
+    expect(bad.code).toBe(1);
+    expect(bad.stderr).toContain("--place-by takes release or bundle");
   });
 
   it("says when no release falls in the period", async () => {

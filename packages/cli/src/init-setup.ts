@@ -522,11 +522,7 @@ export function planSetup(input: SetupInput): SetupPlan {
     const readFrom = ownKeyEnv ?? keyEnv;
     notes.push(
       keyEnv !== undefined
-        ? `Model: ${provider}, reading its key from ${readFrom} (the name only is written). With the provider named, a run stops when that variable is not set; pass --no-ai for a run without AI.${
-            readFrom === KEY_ENV.anthropic
-              ? ""
-              : `\nThe GitHub workflow examples do not pass ${readFrom} to the Just Shipped step, so for runs there add it to that step's \`env\`.`
-          }`
+        ? `Model: ${provider}, reading its key from ${readFrom} (the name only is written). With the provider named, a run stops when that variable is not set; pass --no-ai for a run without AI.`
         : provider === "ollama"
           ? "Model: ollama, which needs no key and runs on this computer."
           : `Model: ${provider}, which writes with your subscription through the CLI installed here. It is for runs on your computer, not CI. \`justshipped doctor\` checks that it is signed in.`,

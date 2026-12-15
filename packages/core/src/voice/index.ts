@@ -9,6 +9,7 @@ export {
   learnVoice,
   PAIR_SIDE_CAP,
   PAIRS_CAP,
+  type RenderVoiceOptions,
   renderVoiceProfile,
   VoiceLearnError,
   voiceLearnPrompt,
@@ -26,4 +27,9 @@ export {
   type WriteVoiceProfileOptions,
   writeVoiceProfile,
 } from "./profile";
-export { type ProposeVoiceInput, proposeVoiceProfile, type VoiceProposal } from "./propose";
+export {
+  type ProposeVoiceInput,
+  proposeVoiceProfile,
+  tooFewMessage,
+  type VoiceProposal,
+} from "./propose";

@@ -10,6 +10,7 @@ import {
   retryingFetch,
   selectModel,
   TokenBudget,
+  tooFewMessage,
   type VoiceProposal,
   writeVoiceProfile,
 } from "@justshipped/core";
@@ -20,6 +21,7 @@ import { MODELS } from "./registry";
 
 const OPTIONS = {
   since: { type: "string" },
+  "min-edits": { type: "string" },
   write: { type: "boolean" },
   config: { type: "string" },
   "no-ai": { type: "boolean" },
@@ -33,8 +35,14 @@ propose a short voice profile: tone, words you add and remove, length and
 structure. The edits are sent only to the configured model, in one call.
 Nothing is saved unless you pass --write.
 
+Below voice.learn_min_edits edits (default 5) nothing is sent: it says there are
+too few edits to learn from yet, and how many it has. A word to avoid that is
+the app's name or in the title of one of its items is never proposed.
+
 Options:
   --since <version>  Learn only from bundles made since this version
+  --min-edits <n>    The fewest edits to learn from, for this run
+                     (default: voice.learn_min_edits)
   --write            Save the proposal as the voice profile
                      (voice.profile, default justshipped.voice.md)
   --no-ai            Learning needs a model: with this, nothing is done
@@ -63,6 +71,11 @@ function summary(result: VoiceProposal): string {
       `${plural(result.withheld, "edit was", "edits were")} not sent: it repeats a security or embargoed change, or holds text shaped like a secret.`,
     );
   }
+  if (result.protectedDropped > 0) {
+    lines.push(
+      `${plural(result.protectedDropped, "word to avoid was", "words to avoid were")} left out: the app's name or in the title of one of its items.`,
+    );
+  }
   if (result.usage !== null) {
     lines.push(`Tokens: ${result.usage.input} in, ${result.usage.output} out`);
   }
@@ -88,6 +101,18 @@ export async function voiceCommand(
       ExitCode.Unexpected,
       `Unknown voice command: ${printable(positionals.join(" "))}\nRun "justshipped voice --help".`,
     );
+  }
+
+  let minEdits: number | undefined;
+  if (values["min-edits"] !== undefined) {
+    const text = values["min-edits"];
+    minEdits = /^[0-9]{1,4}$/.test(text) ? Number(text) : Number.NaN;
+    if (!(minEdits >= 1 && minEdits <= 1000)) {
+      return failure(
+        ExitCode.Unexpected,
+        `--min-edits takes a whole number from 1 to 1000, not ${JSON.stringify(printable(text))}.`,
+      );
+    }
   }
 
   let stderr = "";
@@ -134,6 +159,7 @@ export async function voiceCommand(
       config,
       configFile: loaded.file,
       since: values.since,
+      ...(minEdits === undefined ? {} : { minEdits }),
       writer: {
         session: {
           plugin: selection.plugin,
@@ -144,7 +170,17 @@ export async function voiceCommand(
         model: selection.write,
       },
     });
-    for (const warning of result.warnings) warn(warning);
+    const { tooFew } = result;
+    const tooFewText =
+      tooFew === undefined ? undefined : tooFewMessage(tooFew.found, tooFew.needed);
+    for (const warning of result.warnings) if (warning !== tooFewText) warn(warning);
+    if (tooFew !== undefined) {
+      return {
+        code: ExitCode.Ok,
+        stdout: "",
+        stderr: `${stderr}Too few edits to learn from yet: ${plural(tooFew.found, "edit", "edits")} found, at least ${tooFew.needed} needed (voice.learn_min_edits, or --min-edits for one run). Nothing was done.\n`,
+      };
+    }
     if (result.pairs === 0) {
       return {
         code: ExitCode.Ok,

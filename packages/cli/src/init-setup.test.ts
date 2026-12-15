@@ -173,11 +173,9 @@ describe("the set-up plan", () => {
       api_key_env: "GOOGLE_GENERATIVE_AI_API_KEY",
     });
     expect(model("ollama").model).toEqual({ provider: "ollama" });
-    // The workflow examples pass one provider's key: any other is named as a line to add.
-    expect(model("google").notes.join("\n")).toContain(
-      "do not pass GOOGLE_GENERATIVE_AI_API_KEY to the Just Shipped step",
-    );
-    expect(model("anthropic").notes.join("\n")).not.toContain("that step's `env`");
+    // The workflow init writes passes the key itself: no line is left to add by hand.
+    expect(model("google").notes.join("\n")).not.toContain("do not pass");
+    expect(model("google").notes.join("\n")).not.toContain("that step's `env`");
     expect(model("codex").model).toEqual({ provider: "codex" });
     expect(model("codex").modelComment).toEqual([]);
   });

@@ -17,6 +17,8 @@ export interface ProposeVoiceInput {
   writer: { session: ModelSession; model: string };
   /** Learn only from bundles made at or after this version's. */
   since?: string | undefined;
+  /** The fewest edits to learn from, for this run. Default: `voice.learn_min_edits`. */
+  minEdits?: number | undefined;
 }
 
 export interface VoiceProposal {
@@ -32,6 +34,13 @@ export interface VoiceProposal {
   leftOut: number;
   /** Edits never sent, because they repeat hidden text or hold a credential. */
   withheld: number;
+  /**
+   * Set when edits were found but fewer than the floor: nothing was sent to the model. `found`
+   * counts the edits that could have been sent (those left out for size too).
+   */
+  tooFew?: { found: number; needed: number };
+  /** Words to avoid the model proposed that are the app's name or in its items' titles: dropped. */
+  protectedDropped: number;
   warnings: string[];
   /** Tokens the call used; null when no call was made. */
   usage: Usage | null;
@@ -57,6 +66,7 @@ export async function proposeVoiceProfile(input: ProposeVoiceInput): Promise<Voi
     app: config.app.name,
     since: input.since,
     languages: config.outputs.languages,
+    warn: (message) => keptWarnings.push(message),
   });
   const base = {
     path,
@@ -64,14 +74,38 @@ export async function proposeVoiceProfile(input: ProposeVoiceInput): Promise<Voi
     pairs: collected.pairs.length,
     leftOut: collected.leftOut,
     withheld: collected.withheld,
+    protectedDropped: 0,
     warnings: [...read.warnings, ...keptWarnings],
   };
   if (collected.pairs.length === 0) return { ...base, proposal: null, usage: null };
+  const needed = input.minEdits ?? config.voice.learn_min_edits;
+  const found = collected.pairs.length + collected.leftOut;
+  if (found < needed) {
+    // A rule drawn from one or two edits is a guess: nothing goes to the model below the floor.
+    return {
+      ...base,
+      warnings: [...base.warnings, tooFewMessage(found, needed)],
+      tooFew: { found, needed },
+      proposal: null,
+      usage: null,
+    };
+  }
   const learned = await learnVoice({
     session: input.writer.session,
     model: input.writer.model,
     pairs: collected.pairs,
     current: read.text,
+    protectedText: [config.app.name ?? "", ...collected.titles],
   });
-  return { ...base, proposal: learned.proposal ?? null, usage: learned.usage };
+  return {
+    ...base,
+    proposal: learned.proposal ?? null,
+    usage: learned.usage,
+    protectedDropped: learned.protectedDropped,
+  };
+}
+
+/** What a person is told when there are edits, but too few to learn from. */
+export function tooFewMessage(found: number, needed: number): string {
+  return `Too few edits to learn from yet: ${found} found, at least ${needed} needed (voice.learn_min_edits). Nothing was sent to the model.`;
 }

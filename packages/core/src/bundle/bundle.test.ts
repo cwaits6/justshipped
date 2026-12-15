@@ -451,6 +451,78 @@ describe("readBundle", () => {
   });
 });
 
+describe("readBundle with a warn", () => {
+  const longTitle = `Streak reminders ${"x".repeat(104)}`;
+  const valid = {
+    kind: "item",
+    itemId: "item:pr:github:12",
+    changeIds: ["pr:github:12"],
+    title: "Reminders that keep your streak",
+  };
+  const overLong = {
+    kind: "item",
+    itemId: "item:pr:github:13",
+    changeIds: ["pr:github:13"],
+    title: longTitle,
+  };
+
+  async function writeRaw(raw: unknown): Promise<void> {
+    await mkdir(dir, { recursive: true });
+    await writeFile(join(dir, "release.json"), JSON.stringify(raw));
+  }
+
+  it("drops an over-long hand-written rename, keeps the valid one, and names the item", async () => {
+    expect(longTitle.length).toBe(121);
+    await writeRaw({ ...pebbleBundle(), overrides: [valid, overLong] });
+    const warnings: string[] = [];
+    const bundle = await readBundle(dir, { warn: (message) => warnings.push(message) });
+    expect(bundle.overrides).toEqual([valid]);
+    expect(warnings).toHaveLength(1);
+    expect(warnings[0]).toContain('item "item:pr:github:13"');
+    expect(warnings[0]).not.toContain(longTitle);
+    expect(warnings[0]).not.toContain("xxxx");
+  });
+
+  it("still refuses the same bundle without a warn", async () => {
+    await writeRaw({ ...pebbleBundle(), overrides: [valid, overLong] });
+    await expect(readBundle(dir)).rejects.toThrow(/invalid "overrides\.1\.title"/);
+  });
+
+  it("does not print an item id that is shaped like a secret or holds escapes", async () => {
+    const key = ["ghp", "Pebble0Fake0Token0Abcdefghijklmnopq"].join("_");
+    await writeRaw({
+      ...pebbleBundle(),
+      overrides: [
+        { ...overLong, itemId: key },
+        { ...overLong, itemId: "item\u001b[31m" },
+      ],
+    });
+    const warnings: string[] = [];
+    const bundle = await readBundle(dir, { warn: (message) => warnings.push(message) });
+    expect(bundle.overrides).toEqual([]);
+    expect(warnings).toHaveLength(2);
+    for (const warning of warnings) {
+      expect(warning).toContain("an item");
+      expect(warning).not.toContain(key);
+      expect(warning).not.toContain("\u001b");
+    }
+  });
+
+  it("reads an older bundle with no overrides key", async () => {
+    const { overrides: _, ...older } = pebbleBundle();
+    await writeRaw(older);
+    const warnings: string[] = [];
+    const bundle = await readBundle(dir, { warn: (message) => warnings.push(message) });
+    expect(bundle.overrides).toEqual([]);
+    expect(warnings).toEqual([]);
+  });
+
+  it("leaves an invalid override of another kind to fail the read", async () => {
+    await writeRaw({ ...pebbleBundle(), overrides: [{ kind: "text", target: 3, value: "x" }] });
+    await expect(readBundle(dir, { warn: () => {} })).rejects.toThrow(/invalid "overrides/);
+  });
+});
+
 describe("detectEdits", () => {
   it("adds nothing when no file changed", async () => {
     const written = await writeBundle(dir, pebbleBundle(), files);

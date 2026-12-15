@@ -38,6 +38,8 @@ const neverAsk = (): Promise<string> => {
   throw new Error("init asked a set-up question");
 };
 const read = (dir: string, file: string) => readFile(join(dir, file), "utf8");
+/** An example workflow as init writes it for a config with no model block: no key passed. */
+const keyless = (text: string) => text.replace(/^\s*ANTHROPIC_API_KEY: .*\n/gm, "");
 
 describe("init", () => {
   it("writes the config and the workflow, and generate then runs with them", async () => {
@@ -52,7 +54,7 @@ describe("init", () => {
     // Images need no file: the template is written only when asked for.
     expect(existsSync(join(dir, "templates"))).toBe(false);
     // No release tool is set up in the fixture, so the tag-push example is the match.
-    expect(await read(dir, FILES[2] as string)).toBe(workflowSources["tag-push"]);
+    expect(await read(dir, FILES[2] as string)).toBe(keyless(workflowSources["tag-push"]));
 
     const text = await read(dir, FILES[0] as string);
     expect(text).toContain("# from package.json name");
@@ -93,7 +95,7 @@ describe("init", () => {
     const dir = await repo("git@github.com:example/pebble.git");
     await writeFile(join(dir, "release-please-config.json"), "{}");
     expect((await initCommand(["--yes"], envOf(dir))).code).toBe(ExitCode.Ok);
-    expect(await read(dir, FILES[2] as string)).toBe(workflowSources["release-please"]);
+    expect(await read(dir, FILES[2] as string)).toBe(keyless(workflowSources["release-please"]));
   });
 
   it("refuses to replace anything without --force, and replaces with it", async () => {
@@ -112,7 +114,7 @@ describe("init", () => {
 
     const forced = await initCommand(["--yes", "--force"], envOf(dir));
     expect(forced.code).toBe(ExitCode.Ok);
-    expect(await read(dir, FILES[2] as string)).toBe(workflowSources["tag-push"]);
+    expect(await read(dir, FILES[2] as string)).toBe(keyless(workflowSources["tag-push"]));
     // A second init keeps the audience empty, to be filled in, and the description as written.
     const text = await read(dir, FILES[0] as string);
     expect(text).toContain('audience: ""');
@@ -1263,5 +1265,76 @@ describe("askText", () => {
     entered.write("\n");
     await expect(answered).resolves.toBe("");
     entered.end();
+  });
+});
+
+describe("the key the written workflow passes", () => {
+  const init = (dir: string, args: string[], vars: Record<string, string> = {}) =>
+    initCommand(args, { ...envOf(dir, vars), interactive: false, confirm: never, ask: neverAsk });
+  /** Every `NAME: ${{ secrets.NAME }}` line of a workflow, by name. */
+  const keyLines = (text: string) =>
+    [...text.matchAll(/^\s*([A-Z_]+): \$\{\{ secrets\.([A-Z_]+) \}\}/gm)].map(
+      ([, name, secret]) => {
+        expect(secret).toBe(name);
+        return name ?? "";
+      },
+    );
+  const EXPECTED: Record<string, string | undefined> = {
+    anthropic: "ANTHROPIC_API_KEY",
+    openai: "OPENAI_API_KEY",
+    google: "GOOGLE_GENERATIVE_AI_API_KEY",
+    openrouter: "OPENROUTER_API_KEY",
+    ollama: undefined,
+    "claude-code": undefined,
+    codex: undefined,
+    rules: undefined,
+  };
+  /** The release tool's marker file and the GitHub token lines its workflow already has. */
+  const TOOLS: [string | undefined, string][] = [
+    [undefined, "tag-push"],
+    ["release-please-config.json", "release-please"],
+  ];
+
+  it.each(Object.entries(EXPECTED))("for --model %s passes %s", async (provider, name) => {
+    for (const [marker, example] of TOOLS) {
+      const dir = await repo();
+      if (marker !== undefined) await writeFile(join(dir, marker), "{}");
+      const vars = name === undefined ? {} : { [name]: SENTINEL };
+      const result = await init(dir, ["--yes", "--model", provider], vars);
+      expect(result).toMatchObject({ code: ExitCode.Ok, stderr: "" });
+      const text = await read(dir, FILES[2] as string);
+      const keys = keyLines(text).filter((line) => line.endsWith("_API_KEY"));
+      const before = keyLines(workflowSources[example as keyof typeof workflowSources]).filter(
+        (line) => line === "ANTHROPIC_API_KEY",
+      );
+      expect(before.length).toBeGreaterThan(0);
+      expect(keys).toEqual(name === undefined ? [] : before.map(() => name));
+      expect(text).not.toContain(SENTINEL);
+      expect(result.stdout).not.toContain(SENTINEL);
+      expect(result.stdout).not.toContain("do not pass");
+      if (name !== undefined) expect(result.stdout).toContain(`The GitHub workflow passes ${name}`);
+    }
+  });
+
+  it("passes the variable a kept model block names, and only its name", async () => {
+    const dir = await repo();
+    await writeFile(
+      join(dir, FILES[0] as string),
+      "model:\n  provider: openai\n  api_key_env: PEBBLE_OPENAI_KEY\n",
+    );
+    const result = await init(dir, ["--yes", "--force"], { PEBBLE_OPENAI_KEY: SENTINEL });
+    expect(result.code).toBe(ExitCode.Ok);
+    const text = await read(dir, FILES[2] as string);
+    expect(keyLines(text).filter((line) => line.endsWith("_KEY"))).toEqual(["PEBBLE_OPENAI_KEY"]);
+    expect(text).toContain(`PEBBLE_OPENAI_KEY: \${{ secrets.PEBBLE_OPENAI_KEY }}`);
+    expect(text).not.toContain("ANTHROPIC_API_KEY");
+    expect(text + result.stdout).not.toContain(SENTINEL);
+  });
+
+  it("finds the example's key line in every GitHub workflow init can write", () => {
+    for (const [name, text] of Object.entries(workflowSources)) {
+      if (name === "changelog-site") continue;
+      expect(text, name).toMatch(/^\s*ANTHROPIC_API_KEY: \$\{\{ secrets\.ANTHROPIC_API_KEY \}\}/m);
+    }
   });
 });

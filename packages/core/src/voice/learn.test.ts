@@ -113,6 +113,7 @@ describe("collectEditPairs", () => {
       ],
       leftOut: 0,
       withheld: 0,
+      titles: [],
     });
     expect((await collectEditPairs(root, { app: "Pebble", since: "v1.1.0" })).pairs).toHaveLength(
       1,
@@ -132,7 +133,12 @@ describe("collectEditPairs", () => {
     ]);
     // `release.json` refuses a credential, but an editor can put one in the file afterwards.
     await writeFile(join(root, "1.1.0", "email.md"), `Token ghp_${"A1b2C3d4".repeat(4)}\n`);
-    expect(await collectEditPairs(root)).toEqual({ pairs: [], leftOut: 0, withheld: 2 });
+    expect(await collectEditPairs(root)).toEqual({
+      pairs: [],
+      leftOut: 0,
+      withheld: 2,
+      titles: [],
+    });
   });
 
   it("learns from the first language only, not a translation's edits", async () => {
@@ -187,6 +193,7 @@ describe("collectEditPairs", () => {
       pairs: [],
       leftOut: 0,
       withheld: 0,
+      titles: [],
     });
   });
 });
@@ -271,5 +278,60 @@ describe("renderVoiceProfile", () => {
     });
     expect(new TextEncoder().encode(text ?? "").length).toBeLessThanOrEqual(4096);
     expect(text).not.toContain("\u001b");
+  });
+});
+
+describe("words to avoid that are the app's own", () => {
+  const reply = {
+    tone: [],
+    words_to_use: ["in one look"],
+    words_to_avoid: ["right away", "archive", "Pebble", "at a glance", "arch"],
+    length: [],
+    structure: [],
+  };
+
+  it("are dropped when they are the app's name or in an item's title, in any case", () => {
+    let dropped = 0;
+    const text = renderVoiceProfile(reply, {
+      protectedText: ["Pebble", "Archive old habits", "Streak reminders"],
+      onProtected: (count) => {
+        dropped = count;
+      },
+    });
+    expect(text).toContain("- right away");
+    expect(text).toContain("- at a glance");
+    // Whole words only: "arch" is not in "Archive old habits".
+    expect(text).toContain("- arch");
+    expect(text).not.toMatch(/^- archive$/im);
+    expect(text).not.toMatch(/^- Pebble$/m);
+    expect(text).toContain("- in one look");
+    expect(dropped).toBe(2);
+  });
+
+  it("are kept with nothing to protect", () => {
+    expect(renderVoiceProfile(reply)).toMatch(/^- archive$/m);
+  });
+
+  it("come from the item titles and renames of the bundles read", async () => {
+    const dir = join(root, "1.1.0");
+    const made = bundle("1.1.0", "2026-02-01T00:00:00.000Z", [
+      { kind: "text", target: "changelog.md", value: AFTER, generated: BEFORE },
+      { kind: "item", itemId: "i1", changeIds: ["commit:aaa1"], title: "Restore a habit" },
+    ]);
+    made.items = [
+      {
+        id: "i1",
+        title: "Archive old habits",
+        summary: "Old habits move out of the way.",
+        kind: "new",
+        importance: 3,
+        audience: "public",
+        changeIds: ["commit:aaa1"],
+      },
+    ];
+    await writeBundle(dir, made, { "changelog.md": BEFORE });
+    await writeFile(join(dir, "changelog.md"), AFTER);
+    const { titles } = await collectEditPairs(root);
+    expect(titles).toEqual(["Archive old habits", "Restore a habit"]);
   });
 });
