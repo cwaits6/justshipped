@@ -48,13 +48,11 @@ export interface GitRemoteContext {
   branch?: string | undefined;
 }
 
-const escaped = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-
 // Tried in order. A refusal by HTTP status is a sign-in problem even though git words it as
 // "unable to access", so sign-in comes before the host checks.
 function failureOf(text: string, context: GitRemoteContext): GitRemoteFailure | undefined {
-  const named = new RegExp(`'${escaped(context.remote)}' does not appear to be a git repository`);
-  if (named.test(text) || /No such remote/i.test(text)) return "no-remote";
+  const named = `'${context.remote}' does not appear to be a git repository`;
+  if (text.includes(named) || /No such remote/i.test(text)) return "no-remote";
   if (/not a git repository \(or any/i.test(text)) return "not-a-repository";
   if (
     /Authentication failed|could not read (?:Username|Password)|Permission denied \(publickey|returned error: 40[13]|HTTP 40[13]|Invalid username or (?:password|token)|terminal prompts disabled/i.test(
