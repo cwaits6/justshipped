@@ -783,8 +783,9 @@ const LogFilePath = z
 
 /**
  * What the command line says while it works, and what it records for someone debugging a run.
- * None of it changes standard output, and nothing here can make a secret value appear: every
- * line shown or logged is redacted first.
+ * None of it changes standard output. Every line shown or logged is redacted first: the values
+ * of the configured secret variables and strings shaped like a credential are removed. Other
+ * sensitive text in a prompt is not, so a log made with `log.prompts` is sensitive.
  */
 export const CliConfig = z.object({
   /**

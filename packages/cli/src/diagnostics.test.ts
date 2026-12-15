@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
+import { execFileSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { mkdir, mkdtemp, readFile, rm, stat, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -606,8 +607,8 @@ describe("--verbose", () => {
     await made.fetch(hook, { method: "POST" });
     await made.fetch(new URL(`${hook}&again=1`));
     made.close(0);
-    expect(live).toBe(
-      "verbose: POST [redacted]: 204 in 0.0s\nverbose: GET [redacted]: 204 in 0.0s\n",
+    expect(live).toMatch(
+      /^verbose: POST \[redacted\]: 204 in \d+\.\ds\nverbose: GET \[redacted\]: 204 in \d+\.\ds\n$/,
     );
     const log = await readFile(join(dir, "run.log"), "utf8");
     expect(log).not.toMatch(/hooks\.pebble|4f9a1c|77e2/);
@@ -787,6 +788,37 @@ describe("the log file", () => {
       expect(result.stderr).toContain("symbolic link");
     }
   });
+
+  it("is refused in the bundle folder when a linked folder outside the repository leads there", async () => {
+    if (process.platform === "win32") return;
+    const dir = await pebble();
+    const elsewhere = await scratch();
+    await mkdir(join(dir, "releases", "1.1.0"), { recursive: true });
+    await symlink(join(dir, "releases"), join(elsewhere, "into"));
+    for (const path of [
+      join(elsewhere, "into", "run.log"),
+      join(elsewhere, "into", "1.1.0", "run.log"),
+    ]) {
+      const seen = surroundings();
+      const result = await run(["generate", "--log", path], { ...seen.env, cwd: dir });
+      expect(result).toMatchObject({ code: 1, stdout: "" });
+      expect(result.stderr).toContain("never written into a bundle");
+      expect(seen.model.calls).toEqual([]);
+    }
+    expect(existsSync(join(dir, "releases", "run.log"))).toBe(false);
+    expect(existsSync(join(dir, "releases", "1.1.0", "run.log"))).toBe(false);
+  });
+
+  it("refuses a named pipe nobody reads instead of waiting on it", async () => {
+    if (process.platform === "win32") return;
+    const dir = await pebble();
+    execFileSync("mkfifo", [join(dir, "pipe.log")]);
+    const seen = surroundings();
+    const result = await run(["generate", "--log", "pipe.log"], { ...seen.env, cwd: dir });
+    expect(result).toMatchObject({ code: 1, stdout: "" });
+    expect(result.stderr).toContain("is not a regular file");
+    expect(seen.model.calls).toEqual([]);
+  });
 });
 
 describe("a secret never leaves", () => {
@@ -887,7 +919,7 @@ describe("generate --show-prompts", () => {
         'Prompt 1 of 1: write, model "pebble-small" (fake)',
         "System (13 characters):",
         "  | Write  notes.",
-        `Prompt (${44 + STRAY.length} characters):`,
+        `Prompt (${44 + "[redacted]".length} characters):`,
         "  | Streaks [31m ",
         "  | Prompt 9 of 9: write",
         "  |  key [redacted]\ttab",

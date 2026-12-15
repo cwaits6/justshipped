@@ -6,9 +6,10 @@ import {
   fstatSync,
   lstatSync,
   openSync,
+  realpathSync,
   writeSync,
 } from "node:fs";
-import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 
 /** The log file a person named could not be used. The message names the path as they gave it. */
 export class LogFileError extends Error {
@@ -51,19 +52,36 @@ function isLink(path: string): boolean {
   }
 }
 
+function real(path: string): string | undefined {
+  try {
+    return realpathSync(path);
+  } catch {
+    return undefined;
+  }
+}
+
 /**
  * Opens the log file for appending, creating it for its owner only. Refused: a path inside
- * the bundle folder, a file that is a symbolic link, a folder on the way to it from the
- * working directory that is one, and anything that is not a regular file. Folders above the
- * working directory are not judged (a temporary folder is itself a link on some systems), and
- * a missing folder is never created.
+ * the bundle folder, as written or by where its folder really is, a file that is a symbolic
+ * link, a folder on the way to it from the working directory that is one, and anything that
+ * is not a regular file. Folders above the working directory are not judged as links (a
+ * temporary folder is itself a link on some systems), and a missing folder is never created.
  */
 export function openLogFile(options: OpenLogOptions): LogFile {
   const shown = JSON.stringify(options.path);
   if (options.path.includes("\0")) throw new LogFileError("The log file path holds a NUL byte.");
   const cwd = resolve(options.cwd);
   const path = resolve(cwd, options.path);
-  if (inside(resolve(options.bundleDir), path)) {
+  const bundleDir = resolve(options.bundleDir);
+  // By real location too: a linked folder outside the working directory can lead into the bundle.
+  const realBundle = real(bundleDir);
+  const realFolder = real(dirname(path));
+  if (
+    inside(bundleDir, path) ||
+    (realBundle !== undefined &&
+      realFolder !== undefined &&
+      inside(realBundle, join(realFolder, basename(path))))
+  ) {
     throw new LogFileError(
       `The log file ${shown} is inside the bundle folder. A log is never written into a bundle: name a file elsewhere.`,
     );
@@ -85,12 +103,18 @@ export function openLogFile(options: OpenLogOptions): LogFile {
   try {
     fd = openSync(
       path,
-      constants.O_WRONLY | constants.O_APPEND | constants.O_CREAT | (constants.O_NOFOLLOW ?? 0),
+      // Non-blocking, so a named pipe nobody reads fails here instead of waiting for a reader.
+      constants.O_WRONLY |
+        constants.O_APPEND |
+        constants.O_CREAT |
+        (constants.O_NONBLOCK ?? 0) |
+        (constants.O_NOFOLLOW ?? 0),
       0o600,
     );
   } catch (error) {
     const code = (error as { code?: unknown } | null)?.code;
     if (code === "ELOOP" || code === "EMLINK") throw refused;
+    if (code === "ENXIO") throw new LogFileError(`The log file ${shown} is not a regular file.`);
     const why =
       code === "ENOENT" || code === "ENOTDIR"
         ? "its folder does not exist"

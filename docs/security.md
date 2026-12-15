@@ -45,7 +45,7 @@ In CI, store keys as secrets of your CI system and pass them as environment vari
 
 Prompts hold collected text. The log file records each prompt's size and stage only, unless you ask for the text with `--log-prompts` or `cli.log.prompts`; then it is recorded redacted. `--show-prompts` prints prompts to the terminal as data: each line stands behind a bar, and control characters and bidirectional overrides are shown as spaces, so nothing in a commit message can pass for the tool's own output or rewrite your terminal.
 
-The log file is one you name: its path never comes from collected text. It is created with owner-only permissions (an existing file is made owner-only), is refused when it or a folder on the way to it from the working directory is a symbolic link, and is refused inside the bundle folder, so a log is never shared with a bundle. From the config the path must be relative and inside the repository; add it to `.gitignore`.
+The log file is one you name: its path never comes from collected text. It is created with owner-only permissions (an existing file is made owner-only), is refused when it or a folder on the way to it from the working directory is a symbolic link, and is refused inside the bundle folder, by its path or by where a linked folder really leads, so a log is never shared with a bundle. Redaction removes secret values and credential shapes, not every sensitive word in a commit message, pull request or ticket: treat a log made with `--log-prompts` as sensitive. From the config the path must be relative and inside the repository; add it to `.gitignore`.
 
 ## Security changes and embargoes
 

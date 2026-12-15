@@ -53,13 +53,16 @@ export function showPrompts(
     `${options.heading}: what this run would send to the model. Nothing was sent, and nothing was written.`,
   ];
   prompts.forEach((event, index) => {
+    // Sizes are of the text as shown: a raw count would give away the length of a redacted secret.
+    const system = safe(event.system);
+    const prompt = safe(event.prompt);
     lines.push(
       "",
       `Prompt ${index + 1} of ${prompts.length}: ${event.stage}, model ${JSON.stringify(shown(event.model))} (${shown(event.plugin)})`,
-      `System (${event.system.length} characters):`,
-      quoted(safe(event.system)),
-      `Prompt (${event.prompt.length} characters):`,
-      quoted(safe(event.prompt)),
+      `System (${system.length} characters):`,
+      quoted(system),
+      `Prompt (${prompt.length} characters):`,
+      quoted(prompt),
     );
   });
   return `${lines.join("\n")}\n`;
