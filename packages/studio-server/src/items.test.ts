@@ -140,7 +140,7 @@ describe("POST /api/bundles/:version/items/:itemId/override", () => {
   it("refuses a title of several lines or shaped like a credential, without repeating it", async () => {
     const { first, rename } = await studio();
     const secret = `ghp_${"a1B2".repeat(10)}`;
-    for (const title of ["Pause\na habit", "Pause ‮a habit", `Use ${secret}`]) {
+    for (const title of ["Pause\na habit", "Pause \u202Ea habit", `Use ${secret}`]) {
       const response = await rename({ title });
       expect(response.status).toBe(400);
       const text = await response.text();
@@ -172,7 +172,7 @@ describe("PATCH /api/bundles/:version/overrides", () => {
   it("refuses an item override: a rename goes through its own route", async () => {
     const { app, base, first, item } = await studio();
     const add = [
-      { kind: "item", itemId: item.id, changeIds: item.changeIds, title: "Pause‮ a habit" },
+      { kind: "item", itemId: item.id, changeIds: item.changeIds, title: "Pause\u202E a habit" },
     ];
     const response = await app.request(`${base}/overrides`, json("PATCH", { add }));
     expect(response.status).toBe(400);

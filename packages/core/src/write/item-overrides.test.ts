@@ -81,7 +81,7 @@ describe("parseItemText", () => {
   it("refuses empty text, control characters and direction overrides", () => {
     expect(() => parseItemText("title", "   ")).toThrow(ItemTextError);
     expect(() => parseItemText("title", "Pause\u001b[2J a habit")).toThrow("control characters");
-    expect(() => parseItemText("summary", "Pause ‮tibah a")).toThrow("control characters");
+    expect(() => parseItemText("summary", "Pause \u202Etibah a")).toThrow("control characters");
   });
 
   it("caps a title at 120 characters and a summary at 600", () => {
