@@ -1,8 +1,8 @@
 {
   "template": "feature-card",
   "fields": {
-    "title": "Know what's left after drafts are created",
-    "summary": "A launch checklist now lists review links, copy-only pieces, the store step and open warnings.",
+    "title": "Know what's left to do after drafts are created",
+    "summary": "Publishing now ends with a launch checklist of what still needs a person: review links, store steps, held-back pieces and open warnings.",
     "version": "0.4.0",
     "app": "Just Shipped",
     "variant": "poster",
@@ -16,8 +16,8 @@
     {
       "template": "feature-card",
       "fields": {
-        "title": "Know what's left after drafts are created",
-        "summary": "A launch checklist now lists review links, copy-only pieces, the store step and open warnings.",
+        "title": "Know what's left to do after drafts are created",
+        "summary": "Publishing now ends with a launch checklist of what still needs a person: review links, store steps, held-back pieces and open warnings.",
         "version": "0.4.0",
         "app": "Just Shipped",
         "variant": "poster",
@@ -28,29 +28,29 @@
     {
       "template": "release-summary",
       "fields": {
-        "title": "Just Shipped 0.4.0",
-        "summary": "A launch checklist, kept bundles and a new channels command for scheduler set-up.",
+        "title": "See what was left out, and what was a close call",
+        "summary": "Previews now list the changes left out of the public notes with a reason, plus the entries that were close calls.",
         "version": "0.4.0",
         "app": "Just Shipped",
-        "item1": "New channels command for scheduler set-up",
+        "item1": "Preview shows what was left out and what is unsure",
         "item2": "Launch checklist after drafts are created",
-        "item3": "Keep shipped bundles on a branch, or build the site from releases",
-        "variant": "cards",
+        "item3": "Warning when an edited file misses new changes",
+        "variant": "spotlight",
         "emphasis": "quiet"
       },
-      "itemId": "item:pr:github:229"
+      "itemId": "item:pr:github:238"
     },
     {
       "template": "feature-card",
       "fields": {
-        "title": "Set up your scheduler with one command",
-        "summary": "The channels command lists your channels or accounts and prints the YAML to paste.",
+        "title": "Runs now stop when a model produces nothing",
+        "summary": "You see the cause and your bundle stays as it was. Prefer a fallback to rules? You can turn it on.",
         "version": "0.4.0",
         "app": "Just Shipped",
-        "variant": "panel",
-        "emphasis": "bold"
+        "variant": "minimal",
+        "emphasis": "quiet"
       },
-      "itemId": "item:pr:github:229"
+      "itemId": "item:pr:github:228"
     }
   ]
 }
