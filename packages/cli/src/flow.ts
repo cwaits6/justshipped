@@ -24,6 +24,7 @@ import {
 } from "@justshipped/core";
 import { DEFAULT_MODELS } from "@justshipped/plugin-model-ai-sdk";
 import pkg from "../package.json" with { type: "json" };
+import { PROGRESS_HELP } from "./diagnostics";
 import {
   type CommandResult,
   editedFilesJson,
@@ -35,6 +36,7 @@ import {
   itemRenamesMode,
   keptLines,
   messageOf,
+  openDiagnostics,
   printable,
   renameLines,
   rendererOf,
@@ -105,7 +107,8 @@ ${SHARED_HELP}
   -h, --help           Show this help
 
 Reads the token from GITHUB_TOKEN.
-`;
+
+${PROGRESS_HELP}`;
 
 const SHIP_HELP = `Usage: justshipped ship [options]
 
@@ -135,7 +138,8 @@ and the output says so); 7 with --strict, something was held back or skipped;
 6 a target failed (what was made before it is recorded for the next run).
 
 Reads the token from GITHUB_TOKEN.
-`;
+
+${PROGRESS_HELP}`;
 
 type Values = ReturnType<typeof parse>;
 
@@ -153,12 +157,29 @@ interface Prepared {
   warningList: () => string[];
 }
 
+/** Set once a command's progress and log are open, so they are ended however it returns. */
+interface Held {
+  close?: (code: number) => string;
+}
+
+async function closing(run: (held: Held) => Promise<CommandResult>): Promise<CommandResult> {
+  const held: Held = {};
+  try {
+    const result = await run(held);
+    const rest = held.close?.(result.code) ?? "";
+    return rest === "" ? result : { ...result, stderr: result.stderr + rest };
+  } finally {
+    held.close?.(ExitCode.Unexpected);
+  }
+}
+
 /** Parses the arguments and reads the event; a `CommandResult` means the command is over. */
 async function prepare(
   name: "preview" | "ship",
   help: string,
   args: readonly string[],
   env: GenerateEnv,
+  held: Held,
 ): Promise<Prepared | CommandResult> {
   const fail = (code: ExitCode, message: string): CommandResult => ({
     code,
@@ -195,6 +216,16 @@ async function prepare(
   } catch (error) {
     return fail(ExitCode.Unexpected, messageOf(error));
   }
+  let diagnostics: Awaited<ReturnType<typeof openDiagnostics>>;
+  try {
+    diagnostics = await openDiagnostics(name, env, {
+      configPath: values.config,
+      json: values.json === true,
+    });
+  } catch (error) {
+    return fail(ExitCode.Unexpected, messageOf(error));
+  }
+  held.close = diagnostics.close;
   let stderr = "";
   const list: string[] = [];
   return {
@@ -219,9 +250,11 @@ async function prepare(
       itemRenames,
       now: env.now,
       generatorVersion: pkg.version,
-      fetch: env.fetch,
+      fetch: diagnostics.fetch,
       env: env.getEnv,
+      observe: diagnostics.observe,
       warn: (message) => {
+        diagnostics.warning(message);
         list.push(message);
         stderr += `warning: ${message}\n`;
       },
@@ -244,11 +277,16 @@ function nothingToDo(json: boolean | undefined, mode: string, reason: string): s
     : `Nothing to do: ${printable(reason)}\n`;
 }
 
-export async function previewCommand(
+export function previewCommand(args: readonly string[], env: GenerateEnv): Promise<CommandResult> {
+  return closing((held) => runPreview(args, env, held));
+}
+
+async function runPreview(
   args: readonly string[],
   env: GenerateEnv,
+  held: Held,
 ): Promise<CommandResult> {
-  const prepared = await prepare("preview", PREVIEW_HELP, args, env);
+  const prepared = await prepare("preview", PREVIEW_HELP, args, env, held);
   if ("code" in prepared) return prepared;
   const { values, flow, warnings, warningList } = prepared;
   if (values.strict !== undefined) {
@@ -305,11 +343,16 @@ export async function previewCommand(
   return { code: ExitCode.Ok, stdout: `${lines.join("\n")}\n`, stderr: warnings() };
 }
 
-export async function shipCommand(
+export function shipCommand(args: readonly string[], env: GenerateEnv): Promise<CommandResult> {
+  return closing((held) => runShip(args, env, held));
+}
+
+async function runShip(
   args: readonly string[],
   env: GenerateEnv,
+  held: Held,
 ): Promise<CommandResult> {
-  const prepared = await prepare("ship", SHIP_HELP, args, env);
+  const prepared = await prepare("ship", SHIP_HELP, args, env, held);
   if ("code" in prepared) return prepared;
   const { values, flow, warnings, warningList } = prepared;
   if (values.bot !== undefined) {

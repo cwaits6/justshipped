@@ -35,6 +35,18 @@ Values are read at run time and are never logged, printed, written to a bundle o
 
 In CI, store keys as secrets of your CI system and pass them as environment variables.
 
+### Logs and verbose output
+
+`--verbose`, the log file (`--log`, `JUSTSHIPPED_LOG`, `cli.log.file`) and `generate --show-prompts` all pass one filter before anything is shown or written:
+
+- The value of every variable a `*_env` setting names, of every provider key variable and of the well-known token variables (`GITHUB_TOKEN` and the like) is replaced with `[redacted]`, wherever it appears: in a plugin's message, in the standard error of a model CLI, in an error, in a prompt.
+- Anything shaped like a credential is replaced too, whether or not a variable holds it. In messages, bearer tokens, `key=value` pairs and passwords in URLs are also removed; a wrong guess only hides a word.
+- A request is named by its method, host and path. Its query string, its headers and its body are never shown or logged.
+
+Prompts hold collected text. The log file records each prompt's size and stage only, unless you ask for the text with `--log-prompts` or `cli.log.prompts`; then it is recorded redacted. `--show-prompts` prints prompts to the terminal as data: each line stands behind a bar, and control characters and bidirectional overrides are shown as spaces, so nothing in a commit message can pass for the tool's own output or rewrite your terminal.
+
+The log file is one you name: its path never comes from collected text. It is created with owner-only permissions (an existing file is made owner-only), is refused when it or a folder on the way to it from the working directory is a symbolic link, and is refused inside the bundle folder, so a log is never shared with a bundle. From the config the path must be relative and inside the repository; add it to `.gitignore`.
+
 ## Security changes and embargoes
 
 - A change marked as security (by label, by commit type, by a CVE or GHSA reference, or by touching `rules.security.paths`) is always folded into one fixed line, "Security improvements." by default. Its title and body are never sent to the writing model, so the notes cannot describe a vulnerability by accident.

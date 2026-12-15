@@ -7,11 +7,13 @@ import {
   type Usage,
 } from "@justshipped/sdk";
 import type { z } from "zod";
+import { type ModelObserver, report } from "../observe/observer";
 import { isValidUsage, type Stage, type TokenBudget } from "./budget";
 import {
   BudgetExhaustedError,
   ModelError,
   ModelOutputError,
+  ModelSkippedError,
   redactCause,
   type Unavailable,
 } from "./errors";
@@ -47,6 +49,8 @@ export interface ModelSession {
    * `ctx.env`, are removed from a failure's message before anyone sees it.
    */
   secretEnv?: readonly string[] | undefined;
+  /** Told of every attempt, its reply and its failure. It may ask for a call not to be made. */
+  observer?: ModelObserver | undefined;
 }
 
 export interface ModelCall<T> {
@@ -134,7 +138,7 @@ export async function callModel<T = unknown>(
   session: ModelSession,
   call: ModelCall<T>,
 ): Promise<ModelCallResult<T>> {
-  const { plugin, settings, ctx, budget } = session;
+  const { plugin, settings, ctx, budget, observer } = session;
   const { stage, model, system, schema } = call;
   const usage: Usage = { input: 0, output: 0 };
   let prompt = call.prompt;
@@ -153,6 +157,12 @@ export async function callModel<T = unknown>(
       );
     }
 
+    const said = { stage, plugin: plugin.id, model, attempt };
+    // Not guarded like the other reports: a run that only shows its prompts must never reach
+    // the plugin because its observer broke.
+    if (observer?.request?.({ ...said, system, prompt }) === "skip") throw new ModelSkippedError();
+    const started = performance.now();
+    const ms = () => Math.round(performance.now() - started);
     let result: Awaited<ReturnType<ModelPlugin["complete"]>>;
     try {
       const req: ModelRequest<T> = { model, system, prompt, ...(schema ? { schema } : {}) };
@@ -164,6 +174,7 @@ export async function callModel<T = unknown>(
         cause instanceof Error ? cause.message : String(cause),
         secretValues(session),
       );
+      report(() => observer?.failure?.({ ...said, detail, ms: ms() }));
       throw recordModelFailure(
         session,
         stage,
@@ -174,6 +185,9 @@ export async function callModel<T = unknown>(
       );
     }
     if (!isValidUsage(result?.usage)) {
+      report(() =>
+        observer?.failure?.({ ...said, detail: "The plugin returned invalid usage.", ms: ms() }),
+      );
       // Unchecked, a NaN count would keep the budget below its cap forever.
       throw recordModelFailure(
         session,
@@ -184,6 +198,8 @@ export async function callModel<T = unknown>(
       );
     }
     budget.record(stage, result.usage);
+    const { input, output } = result.usage;
+    report(() => observer?.response?.({ ...said, usage: { input, output }, ms: ms() }));
     usage.input += result.usage.input;
     usage.output += result.usage.output;
 

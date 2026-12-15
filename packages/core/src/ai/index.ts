@@ -34,11 +34,15 @@ export {
 export { estimateCost, formatCost, PRICES, type Price } from "./cost";
 export {
   BudgetExhaustedError,
+  MODEL_SKIPPED,
   ModelConfigError,
   ModelError,
   ModelOutputError,
   ModelRunError,
+  ModelSkippedError,
   redactCause,
+  redactData,
+  redactText,
 } from "./errors";
 export { type AiGrouped, groupWithAi } from "./group";
 export { dataBlock, UNTRUSTED_NOTICE } from "./prompt";

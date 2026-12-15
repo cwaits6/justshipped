@@ -61,4 +61,15 @@ Yes, in TypeScript or as a program in any language. See the [plugin guide](plugi
 Only for optional screenshots. Images from templates need nothing extra.
 
 **Something is not working.**
-Run `justshipped doctor`. It checks git, the config, keys, sources, targets and the renderer, and names what is missing.
+Run `justshipped doctor`. It checks git, the config, keys, sources, targets and the renderer, and names what is missing. When a run itself goes wrong, run it again with `--verbose`, or with `--log run.log` and read the file: see the next question.
+
+**How do I see what the tool is doing?**
+While `generate`, `preview`, `ship` and `roundup` work, one line goes to standard error as each stage starts ("Collecting changes...", "Sorting 12 changes...", "Writing 9 items..."), with a spinner when standard error is a terminal. So a slow run and a stuck one no longer look the same: the last line names the stage it is in. Standard output is unchanged, `--json` runs print no stage lines, and `--quiet` or `--no-progress` turns them off ([`cli.progress`](config.md#cli) for good).
+
+To debug a run:
+
+- `--verbose` adds a line on standard error for each model call (stage, model, prompt size, then time and tokens, or the cause of a failure), for each request (method, host and path, status; never the query string) and for what a plugin logs quietly, such as the standard error of the Claude Code or Codex CLI.
+- `--log run.log`, or `JUSTSHIPPED_LOG=run.log`, appends the same and more to a file as JSON Lines, one object per line with `time`, `level` and `event`. The file is created readable by you only, is never written through a symbolic link or into the bundle folder, and its folder must exist. By default it records each prompt's size and stage, not its text; `--log-prompts` (or `cli.log.prompts`) records the full prompts, which hold your commit messages, pull request text and tickets.
+- `justshipped generate --show-prompts` prints every prompt the run would send, with its stage and model, and stops: no model is called and nothing is written. Because no model answers, later prompts are built from the rules' decisions, and a stage that stops at its first unanswered call shows only that one. With `--json` it prints one object, `{ "prompts": [...] }`.
+
+Every line shown or logged has secrets removed first: the values of the variables your config names in `*_env` settings, the provider keys, and anything shaped like a credential. See [Security](security.md#logs-and-verbose-output).

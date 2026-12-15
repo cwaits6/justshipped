@@ -4,11 +4,13 @@ import { parseArgs } from "node:util";
 import { ExitCode, formatCost, type RoundupResult, roundup } from "@justshipped/core";
 import { DEFAULT_MODELS } from "@justshipped/plugin-model-ai-sdk";
 import pkg from "../package.json" with { type: "json" };
+import { PROGRESS_HELP } from "./diagnostics";
 import {
   type CommandResult,
   exitCodeOf,
   type GenerateEnv,
   messageOf,
+  openDiagnostics,
   printable,
   rendererOf,
   shownPath,
@@ -54,7 +56,8 @@ Options:
 
 A release is in the period when its bundle was made (generatedAt) on one of its
 days. Publish a roundup with "justshipped publish <roundup folder> --to <id>".
-`;
+
+${PROGRESS_HELP}`;
 
 export async function roundupCommand(
   args: readonly string[],
@@ -73,8 +76,18 @@ export async function roundupCommand(
   }
   if (values.help) return { code: ExitCode.Ok, stdout: HELP, stderr: "" };
 
+  let diagnostics: Awaited<ReturnType<typeof openDiagnostics>>;
+  try {
+    diagnostics = await openDiagnostics("roundup", env, {
+      configPath: values.config,
+      json: values.json === true,
+    });
+  } catch (error) {
+    return fail(ExitCode.Unexpected, messageOf(error));
+  }
   let stderr = "";
   const warn = (message: string) => {
+    diagnostics.warning(message);
     stderr += `warning: ${message}\n`;
   };
   let result: RoundupResult;
@@ -93,16 +106,18 @@ export async function roundupCommand(
       generatorVersion: pkg.version,
       dryRun: values["dry-run"] === true,
       fresh: values.fresh === true,
-      fetch: env.fetch,
+      fetch: diagnostics.fetch,
       env: env.getEnv,
       warn,
       renderer: rendererOf(env),
       imageModels: env.imageModels ?? IMAGES,
+      observe: diagnostics.observe,
     });
   } catch (error) {
     const failed = fail(exitCodeOf(error), messageOf(error));
-    return { ...failed, stderr: stderr + failed.stderr };
+    return { ...failed, stderr: stderr + diagnostics.close(failed.code) + failed.stderr };
   }
+  stderr += diagnostics.close(ExitCode.Ok);
   const shown = (file: string) => shownPath(env.cwd, join(result.dir, file));
   const stdout = values.json
     ? `${JSON.stringify(toJson(result, shown))}\n`

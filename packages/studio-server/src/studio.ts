@@ -72,6 +72,19 @@ export interface StudioOptions {
   gitEnv?: NodeJS.ProcessEnv | undefined;
 }
 
+/**
+ * How a full rewrite of one bundle is going. Fixed words, booleans and a time only: it is sent
+ * to the browser, so it never holds an error's message or anything collected.
+ */
+export interface RewriteStatus {
+  running: boolean;
+  /** The stage's label while it runs, such as "Writing 9 items...". */
+  stage?: string;
+  /** Whether the last rewrite finished without failing. */
+  ok?: boolean;
+  finishedAt?: string;
+}
+
 /** What every route works from. `config` changes when the config file is patched. */
 export interface Studio {
   readonly cwd: string;
@@ -100,6 +113,8 @@ export interface Studio {
   /** The folder that holds one bundle folder per version, absolute. */
   bundleDir(): string;
   ctx(): Ctx;
+  /** The last full rewrite of each bundle since the studio started, by version. */
+  readonly rewrites: Map<string, RewriteStatus>;
   /** Runs `work` after every earlier one has finished: a bundle folder has one writer at a time. */
   exclusive<T>(work: () => Promise<T>): Promise<T>;
 }
@@ -140,6 +155,7 @@ export function createStudio(options: StudioOptions): Studio {
         logger: { debug() {}, info() {}, warn() {}, error() {} },
       };
     },
+    rewrites: new Map(),
     exclusive<T>(work: () => Promise<T>): Promise<T> {
       const run = queue.then(work, work);
       queue = run.catch(() => {});

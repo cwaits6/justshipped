@@ -136,6 +136,18 @@ Sources: git, GitHub, GitLab, Gitea, Jira, Linear, Shortcut, PostHog and Sentry.
 
 Every command takes `--help`.
 
+Options every command takes, before or after the command's name:
+
+| Option | What |
+| --- | --- |
+| `--verbose` | Say on standard error what each model call and request did: stage, model, prompt size, time, tokens, and the cause of a failure. Secrets are removed |
+| `--quiet` | No stage lines and no verbose lines. Warnings and errors stay |
+| `--no-progress` | No stage lines ("Sorting 12 changes...") while `generate`, `preview`, `ship` or `roundup` work |
+| `--log <file>` | Append a redacted log of the run to a file. `JUSTSHIPPED_LOG=<file>` does the same |
+| `--log-prompts` | Record the full prompts in the log file, not only their size |
+
+They act on `generate`, `preview`, `ship` and `roundup`, the commands that call a model; the others accept and ignore them. `generate --show-prompts` prints what would be sent to the model and calls nothing. Standard output is never changed by any of them. See [How do I see what the tool is doing?](docs/faq.md) and [`cli` in the config](docs/config.md#cli).
+
 ## Docs
 
 | Page | For |

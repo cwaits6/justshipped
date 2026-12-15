@@ -181,6 +181,20 @@ export async function regenerate(version: string, body: RegenerateRequest): Prom
   await request(bundlePath(version, "/regenerate"), send("POST", body));
 }
 
+export interface RewriteStatus {
+  running: boolean;
+  /** The stage's label while a full rewrite runs, such as "Writing 9 items...". */
+  stage?: string;
+  /** Whether the last full rewrite finished without failing. */
+  ok?: boolean;
+  finishedAt?: string;
+}
+
+/** How the last full rewrite of the kit is going. It answers while the rewrite runs. */
+export function rewriteStatus(version: string): Promise<RewriteStatus> {
+  return json(bundlePath(version, "/rewrite-status"));
+}
+
 /** Drops an item's recorded demo from the clips; it stays dropped when the release is made again. */
 export async function dropDemo(version: string, itemId: string): Promise<void> {
   await request(bundlePath(version, `/demos/${segment(itemId)}/drop`), send("POST", {}));

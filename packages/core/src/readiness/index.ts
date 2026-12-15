@@ -8,6 +8,7 @@ export {
   type FindingSeverity,
   type ReadinessInput,
   readinessFindings,
+  secretEnvNames,
   type TargetReadiness,
   targetReadiness,
 } from "./readiness";

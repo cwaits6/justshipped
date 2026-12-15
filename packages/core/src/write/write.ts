@@ -3,7 +3,12 @@ import type { Change, Config, Item, Override } from "@justshipped/sdk";
 import { z } from "zod";
 import type { Stage } from "../ai/budget";
 import { callModel, type ModelSession, recordModelFailure } from "../ai/call";
-import { BudgetExhaustedError, ModelError, ModelOutputError } from "../ai/errors";
+import {
+  BudgetExhaustedError,
+  ModelError,
+  ModelOutputError,
+  ModelSkippedError,
+} from "../ai/errors";
 import { itemStart } from "../collect/start";
 import { CHAT_PATHS, CHAT_PLATFORMS, finishChat, renderChatFallback } from "../outputs/chat";
 import { collectCredits, renderCredits } from "../outputs/credits";
@@ -238,7 +243,9 @@ export async function writeRelease(input: WriteInput): Promise<WriteResult> {
   const byRules: string[] = [];
   let itemsByRules = false;
   const fail = (error: Error) => {
-    if (rulesOnly) return;
+    // A call that was only shown, not made, is no failure: the next piece is still asked for,
+    // so every prompt of the stage is built.
+    if (rulesOnly || error instanceof ModelSkippedError) return;
     rulesOnly = true;
     modelFailed = !(error instanceof BudgetExhaustedError);
     warnings.push(`${error.message} The text not yet written was made by rules only.`);

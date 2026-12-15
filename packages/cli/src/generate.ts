@@ -14,8 +14,10 @@ import {
   ITEM_RENAMES_MODES,
   type ItemRenamesMode,
   MissingCredentialsError,
+  MODEL_SKIPPED,
   ModelConfigError,
   ModelError,
+  type ModelRequestEvent,
   ModelRunError,
   ReleaseRangeError,
   SECTION_HEADINGS,
@@ -33,6 +35,14 @@ import {
 } from "@justshipped/sdk";
 import pkg from "../package.json" with { type: "json" };
 import {
+  createDiagnostics,
+  type Diagnostics,
+  type GlobalFlags,
+  PROGRESS_HELP,
+  type ProgressWriter,
+} from "./diagnostics";
+import { LogFileError } from "./log-file";
+import {
   IMAGES,
   MODELS,
   SCREENSHOTS,
@@ -41,6 +51,7 @@ import {
   VIDEOS,
   VISUALS,
 } from "./registry";
+import { SHOW_PROMPTS_NOTE, showPrompts } from "./show-prompts";
 import { type ColorEnv, type Style, style } from "./style";
 
 export { MODELS, SOURCES, TARGETS } from "./registry";
@@ -62,6 +73,10 @@ export interface GenerateEnv extends ColorEnv {
   videos?: readonly VideoPlugin[];
   /** Replaces the git runner of the release flow commands. Tests pass an isolated one. */
   git?: GitRunner;
+  /** Standard error while the command runs. Without it no stage line is written. */
+  progress?: ProgressWriter | undefined;
+  /** The options every command takes (`--verbose`, `--quiet`, `--log`, ...). */
+  diagnostics?: GlobalFlags | undefined;
 }
 
 export interface CommandResult {
@@ -97,6 +112,7 @@ const OPTIONS = {
   claims: { type: "string" },
   "edited-files": { type: "string" },
   "item-renames": { type: "string" },
+  "show-prompts": { type: "boolean" },
   json: { type: "boolean" },
   help: { type: "boolean", short: "h" },
 } as const;
@@ -131,9 +147,12 @@ Options:
                      written into every generated piece (rewrite), or the
                      rename is only reported as not applied yet (mark).
                      Default: review.item_renames
+  --show-prompts     Print what would be sent to the model, and stop: no model
+                     is called and nothing is written
   --json             Print one JSON object on stdout
   -h, --help         Show this help
-`;
+
+${PROGRESS_HELP}`;
 
 export async function generateCommand(
   args: readonly string[],
@@ -157,8 +176,24 @@ export async function generateCommand(
     return failure(ExitCode.Unexpected, `${messageOf(error)}\nRun "justshipped generate --help".`);
   }
 
+  const showing = values["show-prompts"] === true;
+  const prompts: ModelRequestEvent[] = [];
+  let diagnostics: Diagnostics;
+  try {
+    diagnostics = await openDiagnostics("generate", env, {
+      configPath: values.config,
+      json: values.json === true,
+      ...(showing ? { capture: (event: ModelRequestEvent) => prompts.push(event) } : {}),
+    });
+  } catch (error) {
+    return failure(ExitCode.Unexpected, messageOf(error));
+  }
+
   let stderr = "";
   const warn = (message: string) => {
+    // A call that was only shown is not a problem to report.
+    if (showing && message.includes(MODEL_SKIPPED)) return;
+    diagnostics.warning(message);
     stderr += `warning: ${message}\n`;
   };
 
@@ -182,19 +217,34 @@ export async function generateCommand(
       allowRulesFallback: values["allow-rules-fallback"] === true,
       now: env.now,
       generatorVersion: pkg.version,
-      dryRun: values["dry-run"] === true,
+      // Showing the prompts writes nothing, whatever else was asked.
+      dryRun: values["dry-run"] === true || showing,
       fresh: values.fresh === true,
       claimsLevel: values.claims,
       editedFiles,
       itemRenames,
-      fetch: env.fetch,
+      fetch: diagnostics.fetch,
       env: env.getEnv,
       warn,
       git: env.git,
+      observe: diagnostics.observe,
     });
   } catch (error) {
     const failed = failure(exitCodeOf(error), messageOf(error));
-    return { ...failed, stderr: stderr + failed.stderr };
+    return { ...failed, stderr: stderr + diagnostics.close(failed.code) + failed.stderr };
+  }
+  stderr += diagnostics.close(ExitCode.Ok);
+  if (showing) {
+    return {
+      code: ExitCode.Ok,
+      stdout: showPrompts(prompts, {
+        json: values.json === true,
+        redactor: diagnostics.redactor,
+        heading: `${printable(result.bundle.app)} ${printable(result.bundle.version)}`,
+        model: result.bundle.model !== null,
+      }),
+      stderr: stderr + (prompts.length > 0 ? SHOW_PROMPTS_NOTE : ""),
+    };
   }
 
   const items = new Map(result.bundle.items.map((item) => [item.id, item]));
@@ -523,6 +573,33 @@ export function fallbackLines(
         `${result.written ? "Kept" : "A real run keeps"} the existing text of ${shown(file)} (the model call failed)`,
     ),
   ];
+}
+
+/**
+ * The progress, verbose output and log of one command, from its surroundings. A log file that
+ * cannot be used throws `LogFileError`, whose message is for the person who named it.
+ */
+export async function openDiagnostics(
+  command: string,
+  env: GenerateEnv,
+  options: Pick<Parameters<typeof createDiagnostics>[0], "configPath" | "json" | "capture">,
+): Promise<Diagnostics> {
+  try {
+    return await createDiagnostics({
+      command,
+      cwd: env.cwd,
+      now: env.now,
+      fetch: env.fetch,
+      getEnv: env.getEnv,
+      CI: env.CI,
+      progress: env.progress,
+      flags: env.diagnostics,
+      ...options,
+    });
+  } catch (error) {
+    if (error instanceof LogFileError) throw error;
+    throw new Error(`The log could not be set up: ${messageOf(error)}`);
+  }
 }
 
 export function exitCodeOf(error: unknown): ExitCode {

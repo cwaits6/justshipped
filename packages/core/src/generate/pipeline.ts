@@ -66,6 +66,7 @@ import { createGitRunner, type GitRunner } from "../flow";
 import { retryingFetch } from "../http/retry";
 import { learnedPath, readLearned } from "../learned/file";
 import { applyLearned } from "../learned/rank";
+import { observedLogger, type RunObserver, startStage } from "../observe/observer";
 import { collectCredits, renderCredits } from "../outputs/credits";
 import { renderAtom, renderWhatsNewJson } from "../outputs/feed";
 import { LAUNCH_CHANNELS, LAUNCH_PARTS, launchRecord } from "../outputs/launch";
@@ -212,6 +213,11 @@ export interface GenerateOptions {
    * made: the clips the bundle already has are kept as they are.
    */
   videos?: readonly VideoPlugin[] | undefined;
+  /**
+   * Told of each stage as it starts, of every model call, and of the quiet lines plugins log.
+   * The run itself prints nothing.
+   */
+  observe?: RunObserver | undefined;
 }
 
 export interface GenerateResult {
@@ -339,8 +345,9 @@ export async function generate(input: GenerateOptions): Promise<GenerateResult> 
     fetch: retryingFetch(options.fetch, { signal }),
     env: options.env,
     signal,
-    logger: { debug() {}, info() {}, warn: options.warn, error: options.warn },
+    logger: observedLogger(options.warn, options.observe),
   };
+  startStage(options.observe, "collect");
   const sources = await resolveSources(config, options);
   const sourced = await collectSources(
     options.sources,
@@ -372,6 +379,7 @@ export async function generate(input: GenerateOptions): Promise<GenerateResult> 
           budget,
           health,
           secretEnv: secretEnvNames(config),
+          observer: options.observe?.model,
         };
   const allowFallback = options.allowRulesFallback === true || config.model.allow_rules_fallback;
   const textFailure = () => health.failures.find((failure) => TEXT_STAGES.has(failure.stage));
@@ -414,6 +422,7 @@ export async function generate(input: GenerateOptions): Promise<GenerateResult> 
       `${readOverrides.dropped} item ${readOverrides.dropped === 1 ? "rename" : "renames"} in ${RELEASE_JSON} ${readOverrides.dropped === 1 ? "was" : "were"} dropped: a title is one line of at most 120 characters, a summary at most 600, and neither may hold control characters or text shaped like a credential.`,
     );
   }
+  startStage(options.observe, "classify", collected.length);
   let overrides = withoutRegenerated(readOverrides.overrides, options.regenerate ?? []);
   // Each newly kept text piece records the items it was written from: the last run's.
   if (previous !== undefined) overrides = recordCoverage(overrides, previous);
@@ -482,6 +491,7 @@ export async function generate(input: GenerateOptions): Promise<GenerateResult> 
   assertModelWorked();
 
   // Group.
+  startStage(options.observe, "group", decided.filter(isListed).length);
   const groupSession = liveSession();
   let grouped = groupWithoutAi(decided, config.rules.author_note.max_length);
   if (groupSession !== undefined && model !== undefined) {
@@ -542,6 +552,7 @@ export async function generate(input: GenerateOptions): Promise<GenerateResult> 
 
   const itemRenamesMode = options.itemRenames ?? config.review.item_renames;
   // Write: item text, post, social, store, email, chat and launch copy.
+  startStage(options.observe, "write", ranked.length);
   const written = await writeRelease({
     items: ranked,
     changes,
@@ -673,6 +684,7 @@ export async function generate(input: GenerateOptions): Promise<GenerateResult> 
   }
   // Screenshots: only for items that are shown, and never a reason for the run to fail.
   const shownIds = new Set(written.shownItems.map((item) => item.id));
+  if (options.renderer !== undefined) startStage(options.observe, "images");
   const screenshots = await captureScreenshots({
     config,
     configFile,
@@ -811,6 +823,9 @@ export async function generate(input: GenerateOptions): Promise<GenerateResult> 
   }
   // Every other language: translated from the first language's text as it will be written,
   // a person's edits included, then checked and written under `<tag>/`.
+  if (config.outputs.languages.length > 1) {
+    startStage(options.observe, "languages", config.outputs.languages.length - 1);
+  }
   const languages = await writeLanguages({
     config,
     ...(model === undefined ? {} : { session: () => liveSession() }),
@@ -869,6 +884,9 @@ export async function generate(input: GenerateOptions): Promise<GenerateResult> 
   // The release for other readers (support memo, developer notes): first language only, and
   // after every public piece, so a tight token cap is spent on those first.
   const stoppedBeforeVersions = health.stopped !== undefined;
+  if (config.outputs.versions.support.enabled || config.outputs.versions.developer.enabled) {
+    startStage(options.observe, "versions");
+  }
   const versions = await writeVersions({
     config,
     app,
@@ -896,6 +914,7 @@ export async function generate(input: GenerateOptions): Promise<GenerateResult> 
   kept.push(...versionFiles.kept);
   // Notes for the people who asked: first language only, after every public piece. Written
   // from each item's own words; who asked never reaches the model, `release.json` or a log.
+  if (config.outputs.requesters.enabled) startStage(options.observe, "requesters");
   const requesterNotes = config.outputs.requesters.enabled
     ? await composeRequesterNotes({
         config,
@@ -932,6 +951,7 @@ export async function generate(input: GenerateOptions): Promise<GenerateResult> 
       ? liveSession(false)
       : undefined;
   if (docsSession !== undefined && model !== undefined) {
+    startStage(options.observe, "docs");
     const listed = await listDocsPages(cwd, config.outputs.docs.paths, {
       exclude: config.model.exclude_paths,
     });
@@ -1055,6 +1075,7 @@ export async function generate(input: GenerateOptions): Promise<GenerateResult> 
       : {};
   Object.assign(files, earlierClips);
   if (options.renderer !== undefined && clips.clips.length > 0) {
+    if (!options.dryRun) startStage(options.observe, "clips", clips.clips.length);
     if (options.dryRun) {
       const made = options.videos === undefined ? [] : clips.clips;
       for (const path of [...clips.frames, ...made].map((entry) => entry.path)) {
@@ -1168,6 +1189,7 @@ export async function generate(input: GenerateOptions): Promise<GenerateResult> 
       (sentence) => needsModel(sentence) && !settled.has(claimKey(sentence)),
     );
     const claimsSession = model === undefined || open.length === 0 ? undefined : liveSession(false);
+    if (claimsSession !== undefined) startStage(options.observe, "claims", open.length);
     const byModel =
       claimsSession === undefined || model === undefined
         ? { claims: [], warnings: [] }
@@ -1317,6 +1339,7 @@ export async function generate(input: GenerateOptions): Promise<GenerateResult> 
       range,
     };
   }
+  startStage(options.observe, "bundle");
   const saved = await writeBundle(dir, bundle, files);
   // After the new release.json is in place, so a failed write leaves the old bundle whole.
   await removeStaleFiles(dir, removed);

@@ -57,6 +57,20 @@ export class ModelError extends Error {
   }
 }
 
+/** The fixed message of a call an observer asked not to make. */
+export const MODEL_SKIPPED = "The model was not called: this run only shows what would be sent.";
+
+/**
+ * A call the run's observer asked not to make. No plugin was reached and nothing failed, so
+ * it is never recorded on the session's health; a stage treats it as it does any `ModelError`
+ * and goes on by rules.
+ */
+export class ModelSkippedError extends ModelError {
+  constructor() {
+    super(MODEL_SKIPPED);
+  }
+}
+
 /**
  * A selected model failed in a stage that writes public text, and writing by rules instead
  * was not allowed. Thrown before anything is written, so the bundle is as it was. The CLI maps
@@ -80,37 +94,64 @@ const NAMED_SECRET =
   /\b([A-Za-z0-9_-]*(?:key|token|secret|password|passwd|authorization))(["']?\s*[=:]\s*)("[^"]*"|'[^']*'|[^\s,;&)}\]]+)/gi;
 
 /**
- * A plugin error's message made safe to print: each given secret value, every run shaped like
- * a credential, bearer tokens, `key=value` style pairs and URL passwords are removed; control
- * and bidirectional characters become spaces; and the result is one line, cut short. It ends
- * with a full stop so it can close a sentence.
+ * `message` without the given secret values. Every value, however short: a wrong guess only
+ * hides a word. One pass, longest first, so a short value never matches inside a longer one or
+ * inside the replacement. Plain string matching: a pattern is never built from a secret.
  */
-export function redactCause(message: string, secretValues: readonly string[] = []): string {
-  // Every value, however short: a wrong guess only hides a word. One pass, longest first, so
-  // a short value never matches inside a longer one or inside the replacement. Plain string
-  // matching: a pattern is never built from a secret.
+function withoutValues(message: string, secretValues: readonly string[]): string {
   const values = [...new Set(secretValues)]
     .filter((value) => value !== "")
     .sort((a, b) => b.length - a.length);
+  if (values.length === 0) return message;
   let given = "";
   for (let at = 0; at < message.length; ) {
     const hit = values.find((value) => message.startsWith(value, at));
     given += hit === undefined ? message[at] : "[redacted]";
     at += hit === undefined ? 1 : hit.length;
   }
-  let text = redactSecrets(given)
-    // Stricter than what a bundle file is refused for: a wrong guess here only hides a word.
-    .replace(
-      /(?<![A-Za-z0-9])(?:sk|ghp|gho|ghu|ghs|ghr|glpat|xox[abp])[-_][A-Za-z0-9_-]{4,}/g,
-      "[redacted]",
-    )
-    .replace(
-      /(?<![A-Za-z0-9_-])(?=[A-Za-z0-9_-]*[0-9])(?=[A-Za-z0-9_-]*[A-Za-z])[A-Za-z0-9_-]{32,}/g,
-      "[redacted]",
-    )
-    .replace(/\b(Bearer|Basic)\s+[^\s"',;]+/gi, "$1 [redacted]")
-    .replace(/(:\/\/)[^\s/@]+@/g, "$1[redacted]@")
-    .replace(NAMED_SECRET, (_match, name: string, sep: string) => `${name}${sep}[redacted]`)
+  return given;
+}
+
+/**
+ * Collected text made safe to show as data: each given secret value and every run shaped like
+ * a credential are removed, and nothing else is touched, so a commit hash or a `key: value`
+ * line of a prompt reads as it was written.
+ */
+export function redactData(text: string, secretValues: readonly string[] = []): string {
+  return redactSecrets(withoutValues(text, secretValues));
+}
+
+/**
+ * Text made safe to show or to log: each given secret value, every run shaped like a
+ * credential, bearer tokens, `key=value` style pairs and URL passwords are removed. Line
+ * breaks and length are kept as they are.
+ */
+export function redactText(message: string, secretValues: readonly string[] = []): string {
+  const given = withoutValues(message, secretValues);
+  return (
+    redactSecrets(given)
+      // Stricter than what a bundle file is refused for: a wrong guess here only hides a word.
+      .replace(
+        /(?<![A-Za-z0-9])(?:sk|ghp|gho|ghu|ghs|ghr|glpat|xox[abp])[-_][A-Za-z0-9_-]{4,}/g,
+        "[redacted]",
+      )
+      .replace(
+        /(?<![A-Za-z0-9_-])(?=[A-Za-z0-9_-]*[0-9])(?=[A-Za-z0-9_-]*[A-Za-z])[A-Za-z0-9_-]{32,}/g,
+        "[redacted]",
+      )
+      .replace(/\b(Bearer|Basic)\s+[^\s"',;]+/gi, "$1 [redacted]")
+      .replace(/(:\/\/)[^\s/@]+@/g, "$1[redacted]@")
+      .replace(NAMED_SECRET, (_match, name: string, sep: string) => `${name}${sep}[redacted]`)
+  );
+}
+
+/**
+ * A plugin error's message made safe to print: redacted as `redactText` does; control and
+ * bidirectional characters become spaces; and the result is one line, cut short. It ends
+ * with a full stop so it can close a sentence.
+ */
+export function redactCause(message: string, secretValues: readonly string[] = []): string {
+  let text = redactText(message, secretValues)
     .replace(/[\p{Cc}\u202A-\u202E\u2066-\u2069]/gu, " ")
     .replace(/\s+/g, " ")
     .trim();

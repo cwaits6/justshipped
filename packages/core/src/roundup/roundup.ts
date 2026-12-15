@@ -32,6 +32,7 @@ import {
   visualOutputs,
 } from "../generate/visuals";
 import { retryingFetch } from "../http/retry";
+import { observedLogger, type RunObserver, startStage } from "../observe/observer";
 import { secretEnvNames } from "../readiness/readiness";
 import { readVoiceProfile, voiceProfilePath } from "../voice/profile";
 import {
@@ -84,6 +85,8 @@ export interface RoundupOptions {
    * image's words, by the same rules as a release (`max_per_run`, reuse at no cost).
    */
   imageModels?: readonly ImagePlugin[] | undefined;
+  /** Told of each stage as it starts, of every model call, and of the quiet lines plugins log. */
+  observe?: RunObserver | undefined;
 }
 
 export interface RoundupResult {
@@ -165,6 +168,7 @@ async function compose(options: RoundupOptions, restored: Restored): Promise<Rou
   });
   restored.folders.push(...fromBranch.restored.map((folder) => join(bundleDir, folder)));
   if (!hadBundleDir && fromBranch.restored.length > 0) restored.made = bundleDir;
+  startStage(options.observe, "read");
   const releases = await readRoundupSources({
     bundleDir,
     app,
@@ -196,7 +200,7 @@ async function compose(options: RoundupOptions, restored: Restored): Promise<Rou
     fetch: retryingFetch(options.fetch, { signal }),
     env: options.env,
     signal,
-    logger: { debug() {}, info() {}, warn: options.warn, error: options.warn },
+    logger: observedLogger(options.warn, options.observe),
   };
   const budget = new TokenBudget(config.model.max_tokens);
   let session: ModelSession | undefined =
@@ -208,6 +212,7 @@ async function compose(options: RoundupOptions, restored: Restored): Promise<Rou
           ctx,
           budget,
           secretEnv: secretEnvNames(config),
+          observer: options.observe?.model,
         };
   const liveSession = (): ModelSession | undefined => {
     if (session !== undefined && budget.exhausted()) {
@@ -226,6 +231,7 @@ async function compose(options: RoundupOptions, restored: Restored): Promise<Rou
   const voiceProfile = profile?.text;
 
   const notes = cappedNotes(releases);
+  startStage(options.observe, "write");
   const written = await writeRoundup({
     app,
     period: period.label,
@@ -256,6 +262,7 @@ async function compose(options: RoundupOptions, restored: Restored): Promise<Rou
     changeIds: [item.id],
   }));
   const visualsConfig = withRoundupTemplate(config);
+  if (options.renderer !== undefined) startStage(options.observe, "images");
   const visuals = await planVisuals({
     config: visualsConfig,
     items,
@@ -377,6 +384,7 @@ async function compose(options: RoundupOptions, restored: Restored): Promise<Rou
   if (options.dryRun) {
     return { roundup: manifest, dir, files: listed, kept, removed, written: false, ...usage };
   }
+  startStage(options.observe, "bundle");
   const saved = await writeRoundupFiles(dir, manifest, files);
   await removeStaleFiles(dir, removed);
   return { roundup: saved, dir, files: listed, kept, removed, written: true, ...usage };

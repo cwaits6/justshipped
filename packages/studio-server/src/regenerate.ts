@@ -15,6 +15,7 @@ import {
   renderChangelog,
   renderCredits,
   selectModel,
+  stageLabel,
   TokenBudget,
   UNTRUSTED_NOTICE,
   validItemOverrides,
@@ -77,6 +78,19 @@ export async function regenerate(
  * stay within `max_per_run`.
  */
 async function regenerateAll(studio: Studio, bundle: ReleaseBundle): Promise<void> {
+  const { version } = bundle;
+  studio.rewrites.set(version, { running: true });
+  let ok = false;
+  try {
+    await runGenerate(studio, bundle);
+    ok = true;
+  } finally {
+    // Whether it worked and when: an error's message can hold collected text, so it stays out.
+    studio.rewrites.set(version, { running: false, ok, finishedAt: studio.now().toISOString() });
+  }
+}
+
+async function runGenerate(studio: Studio, bundle: ReleaseBundle): Promise<void> {
   await generate({
     cwd: studio.cwd,
     configPath: studio.configPath,
@@ -98,6 +112,13 @@ async function regenerateAll(studio: Studio, bundle: ReleaseBundle): Promise<voi
     fetch: studio.fetch,
     env: studio.env,
     warn() {},
+    observe: {
+      stage: (event) => {
+        // The studio calls the bundle "the kit" everywhere a person reads.
+        const stage = event.stage === "bundle" ? "Saving the kit..." : stageLabel(event);
+        studio.rewrites.set(bundle.version, { running: true, stage });
+      },
+    },
   });
 }
 

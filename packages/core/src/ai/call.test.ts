@@ -11,7 +11,16 @@ import { z } from "zod";
 import { fakeModel } from "../testing/fake-model";
 import { TokenBudget } from "./budget";
 import { callModel, type ModelHealth, type ModelSession } from "./call";
-import { BudgetExhaustedError, ModelError, ModelOutputError, redactCause } from "./errors";
+import {
+  BudgetExhaustedError,
+  MODEL_SKIPPED,
+  ModelError,
+  ModelOutputError,
+  ModelSkippedError,
+  redactCause,
+  redactData,
+  redactText,
+} from "./errors";
 
 const noop = () => {};
 const ctx: Ctx = {
@@ -347,5 +356,117 @@ describe("redactCause", () => {
     const long = redactCause("word ".repeat(200));
     expect(long.length).toBeLessThanOrEqual(300);
     expect(long.endsWith("…")).toBe(true);
+  });
+});
+
+describe("callModel with an observer", () => {
+  it("reports each attempt and its reply, in order", async () => {
+    const { plugin } = stubPlugin([
+      { object: { name: "wrong" }, usage: { input: 10, output: 2 } },
+      { object: { title: "Streak freeze" }, usage: { input: 14, output: 3 } },
+    ]);
+    const seen: unknown[] = [];
+    const result = await callModel(
+      {
+        ...session(plugin),
+        observer: {
+          request: (event) => {
+            seen.push({ ...event, system: event.system.length, prompt: event.prompt.length > 0 });
+            return undefined;
+          },
+          response: ({ ms, ...event }) => {
+            expect(ms).toBeGreaterThanOrEqual(0);
+            seen.push(event);
+          },
+        },
+      },
+      request,
+    );
+    expect(result.object).toEqual({ title: "Streak freeze" });
+    const said = { stage: "write", plugin: "stub", model: "pebble-small" };
+    expect(seen).toEqual([
+      { ...said, attempt: 0, system: base.system.length, prompt: true },
+      { ...said, attempt: 0, usage: { input: 10, output: 2 } },
+      { ...said, attempt: 1, system: base.system.length, prompt: true },
+      { ...said, attempt: 1, usage: { input: 14, output: 3 } },
+    ]);
+  });
+
+  it("does not call the plugin when the observer says skip, and records no failure", async () => {
+    const { plugin, calls } = stubPlugin([{ object: {}, usage: { input: 1, output: 1 } }]);
+    const health: ModelHealth = { failures: [] };
+    const budget = new TokenBudget();
+    const error = await callModel(
+      { ...session(plugin, budget), health, observer: { request: () => "skip" } },
+      request,
+    ).catch((caught: unknown) => caught);
+    expect(error).toBeInstanceOf(ModelSkippedError);
+    expect(error).toBeInstanceOf(ModelError);
+    expect((error as Error).message).toBe(MODEL_SKIPPED);
+    expect(calls).toEqual([]);
+    expect(health).toEqual({ failures: [] });
+    expect(budget.totals()).toEqual({ input: 0, output: 0 });
+  });
+
+  it("reports a failure with its redacted cause only", async () => {
+    const plugin: ModelPlugin = {
+      id: "stub",
+      kind: "model",
+      version: "0.0.0",
+      settings: z.unknown(),
+      async complete() {
+        throw new Error("401 for key pebble-key-value");
+      },
+    };
+    const failures: string[] = [];
+    await expect(
+      callModel(
+        {
+          ...session(plugin),
+          ctx: { ...ctx, env: (name) => (name === "PEBBLE_KEY" ? "pebble-key-value" : undefined) },
+          secretEnv: ["PEBBLE_KEY"],
+          observer: { failure: (event) => failures.push(`${event.stage}: ${event.detail}`) },
+        },
+        base,
+      ),
+    ).rejects.toBeInstanceOf(ModelError);
+    expect(failures).toEqual(["write: 401 for key [redacted]."]);
+  });
+
+  it("goes on when a reporter of a reply or a failure throws", async () => {
+    const { plugin } = stubPlugin([
+      { object: { title: "Streaks" }, usage: { input: 1, output: 1 } },
+    ]);
+    const result = await callModel(
+      {
+        ...session(plugin),
+        observer: {
+          response: () => {
+            throw new Error("the reporter broke");
+          },
+        },
+      },
+      request,
+    );
+    expect(result.object).toEqual({ title: "Streaks" });
+  });
+});
+
+describe("redactText and redactData", () => {
+  const key = "pebble-key-value";
+
+  it("redactText removes values, credential shapes and named pairs, and keeps the lines", () => {
+    expect(
+      redactText(`first ${key}\nAuthorization: Bearer abc.def\npassword=hunter2 ok`, [key]),
+    ).toBe("first [redacted]\nAuthorization: [redacted] [redacted]\npassword=[redacted] ok");
+  });
+
+  it("redactData removes values and credential shapes and nothing else", () => {
+    const hash = "0123456789abcdef0123456789abcdef01234567";
+    const text = `commit ${hash}\npassword: see the wiki\nkey ${key}, token ghp_${"a1B2c3D4e5".repeat(3)}`;
+    expect(redactData(text, [key])).toBe(
+      `commit ${hash}\npassword: see the wiki\nkey [redacted], token [redacted]`,
+    );
+    expect(redactData(text)).toContain(key);
   });
 });
