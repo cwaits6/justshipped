@@ -176,7 +176,7 @@ describe("justshipped check", () => {
     // Pieces waiting for approval have a warning of their own, tested in the core.
     const reach = (stdout: string) => {
       const json = JSON.parse(stdout) as Json;
-      const findings = (json.findings as Json[]).filter(({ id }) => id !== "pieces-not-approved");
+      const findings = json.findings.filter(({ id }) => id !== "pieces-not-approved");
       return { ...json, findings };
     };
     it("is an error with its fix, and --strict exits 7 on it", async () => {
