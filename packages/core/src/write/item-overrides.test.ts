@@ -258,6 +258,20 @@ describe("editItem", () => {
       "Give a title, a summary, or both.",
     );
   });
+
+  it("clears with it the renames that lost a merge to it, and no other", () => {
+    const merged = [item("item:m", "Merged", ["c1", "c2"]), item("item:c4", "Other", ["c4"])];
+    const all = [change("c1"), change("c2"), change("c4")];
+    const lost = rename("First", ["c1"]);
+    const won = rename("Last", ["c2"]);
+    const other = rename("Elsewhere", ["c4"]);
+    const cleared = editItem(bundleOf(merged, all, [lost, won, other]), {
+      item: "item:m",
+      clear: true,
+    });
+    expect(cleared.changed).toBe(true);
+    expect(cleared.bundle.overrides).toEqual([other]);
+  });
 });
 
 describe("listItems", () => {
@@ -327,6 +341,15 @@ describe("holdsPhrase and holdsOutside", () => {
     expect(holdsPhrase("Now with dark   MODE.", "dark mode")).toBe(true);
     expect(holdsPhrase("Darker modes", "dark mode")).toBe(false);
     expect(holdsPhrase("anything", "  ")).toBe(false);
+  });
+
+  it("folds a letter whose lower case is longer the same way on both sides", () => {
+    expect(holdsPhrase("Try İstanbul mode today.", "İstanbul mode")).toBe(true);
+    expect(
+      renameEffects({ overrides: [] }, item("item:a", "İstanbul mode", ["c1"]), {
+        "changelog.md": "- İstanbul mode\n",
+      }).rewritten,
+    ).toEqual(["changelog.md"]);
   });
 
   it("does not count an old name that only sits inside the new one", () => {

@@ -386,6 +386,42 @@ describe("item edit, what it refuses", () => {
     expect(await renames(dir)).toEqual([]);
   });
 
+  it("never prints a rename written into release.json that would be refused", async () => {
+    const { dir } = await pebble();
+    await rulesOnly(dir);
+    const secret = `ghp_${"a1B2".repeat(9)}`;
+    const raw = await manifest(dir);
+    const first = raw.items[0];
+    const overrides = [
+      { kind: "item", itemId: first?.id, changeIds: ["x"], title: `Key ${secret}` },
+      { kind: "item", itemId: first?.id, changeIds: ["y"], title: `Other ${secret}` },
+    ];
+    await writeFile(at(dir, "release.json"), JSON.stringify({ ...raw, overrides }));
+    for (const args of [["list"], ["list", "--json"], ["edit", "1", "--clear", "--json"]]) {
+      const out = await item(dir, args);
+      expect(out.code).toBe(ExitCode.Ok);
+      expect(out.stderr).toContain("2 item renames in release.json are left out");
+      expect(out.stdout + out.stderr).not.toContain(secret);
+    }
+  });
+
+  it("says to add a config path it cannot print into the command", async () => {
+    const { dir } = await pebble();
+    await writeFile(join(dir, "my config.yaml"), CONFIG);
+    await rulesOnly(dir, ["--config", "my config.yaml"]);
+    const edit = await item(dir, [
+      "edit",
+      "1",
+      "--title",
+      "Night mode",
+      "--config",
+      "my config.yaml",
+    ]);
+    expect(edit.code).toBe(ExitCode.Ok);
+    expect(edit.stdout).not.toContain("my config.yaml");
+    expect(edit.stdout).toContain("Add --config with your config file");
+  });
+
   it("needs one item, and either words or --clear", async () => {
     const { dir } = await pebble();
     await rulesOnly(dir);

@@ -7,6 +7,7 @@ import { launchFiles } from "../outputs/launch";
 import { trimEndChars } from "../outputs/trim";
 import { maskUrls } from "./check";
 import { countKind, countNumbers, type Scale, scaleFits } from "./impact";
+import { phraseHits } from "./phrases";
 import { contentStems, stem, stemsOf } from "./stems";
 
 /** How strict the check is when it runs (`claims.level` other than `off`). */
@@ -619,6 +620,11 @@ function personItemWords(context: Pick<ClaimContext, "items">): {
     if (fields.includes("title")) {
       sentences.add(normalizeSentence(item.title));
       phrases.push(normal(item.title.trim()));
+      // A title of several sentences is split like any text, so each one is theirs too.
+      for (const { segment } of sentenceSegmenter.segment(item.title)) {
+        sentences.add(normalizeSentence(segment));
+        phrases.push(normal(trimEndChars(segment.trim(), ".!?。")));
+      }
     }
     if (fields.includes("summary")) {
       sentences.add(normalizeSentence(item.summary));
@@ -728,13 +734,19 @@ export function checkSentences(
       continue;
     }
     // Inside a longer sentence, what the person's words say is still not the tool's claim.
-    const said = normal(sentence.text);
-    const quotedWords = personWords.phrases.filter((phrase) => said.includes(phrase));
-    const tokens = tokensOf(sentence.text, exempt, itemTitles).filter(
+    // Only where their words stand: the same number or word elsewhere in the sentence is the
+    // tool's to back.
+    const beside = personWords.phrases.reduce(
+      (rest, phrase) =>
+        phraseHits(rest, phrase).reduceRight(
+          (out, { start, end }) => out.slice(0, start) + " ".repeat(end - start) + out.slice(end),
+          rest,
+        ),
+      sentence.text.normalize("NFC"),
+    );
+    const tokens = tokensOf(beside, exempt, itemTitles).filter(
       // The app's own name in quotes is no claim.
-      (token) =>
-        normal(token.shown) !== appName &&
-        !quotedWords.some((phrase) => phrase.includes(normal(token.shown))),
+      (token) => normal(token.shown) !== appName,
     );
     // A greeting or a call to action is everyday words only, so "all" or "everyone" in one is
     // no claim. A question or an announcement with a number or a claim word is still checked.

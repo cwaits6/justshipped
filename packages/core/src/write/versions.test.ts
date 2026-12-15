@@ -351,4 +351,26 @@ describe("an item a person named, in the versions", () => {
       expect(outside).not.toContain("Levels for your streaks");
     }
   });
+
+  it("sends the developer notes back for an old name no change uses", async () => {
+    const reply = replies({
+      "Output: support memo": ["## What changed\n\nLevels for your streaks are here."],
+      "Output: developer notes": [
+        "## Breaking changes\n\nGlitter badge tiers replace points (#12).",
+        "## Breaking changes\n\nLevels for your streaks replace points (#12).",
+      ],
+    });
+    const model = fakeModel((req) => reply(req.prompt));
+    const result = await writeVersions(
+      input(both, {
+        items: named,
+        session: sessionOf(model),
+        nameRules: {
+          fixedNames: [{ name: "Levels for your streaks", replaced: "Glitter badge tiers" }],
+        },
+      }),
+    );
+    expect(result.texts[DEVELOPER_NOTES]).toContain("Levels for your streaks replace points");
+    expect(result.texts[DEVELOPER_NOTES]).not.toContain("Glitter badge tiers");
+  });
 });

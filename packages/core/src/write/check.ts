@@ -226,12 +226,14 @@ function checkBanned(prose: string, bannedWords: readonly string[]): Violation[]
 function checkGlossary(
   prose: string,
   glossary: Readonly<Record<string, readonly string[]>>,
+  /** The same text before a person's own words were blanked: where a preferred term is read. */
+  whole = prose,
 ): Violation[] {
   const found: Array<Hit & { preferred: string }> = [];
   for (const [rawPreferred, alternatives] of Object.entries(glossary)) {
     const preferred = oneLine(rawPreferred);
     if (preferred === "") continue;
-    const preferredHits = findTerm(prose, preferred);
+    const preferredHits = findTerm(whole, preferred);
     for (const alternative of alternatives) {
       if (oneLine(alternative).toLowerCase() === preferred.toLowerCase()) {
         continue;
@@ -458,18 +460,22 @@ export function checkText(text: string, rules: CheckRules): Violation[] {
   // One normal form, so "é" typed as one code point or as "e" plus a
   // combining accent matches the same rule.
   const normal = text.normalize("NFC");
-  // Blanked with spaces: the same length, so every index still points into the text.
+  const whole = maskUrls(normal, PROSE_FILL);
+  // Blanked with spaces: the same length, so every index still points into the text. Words
+  // inside a URL are left there: a hole in a URL would leave its two halves to be read as
+  // something else, and the URL is masked whole anyway.
   const own = (rules.exemptPhrases ?? []).flatMap((phrase) =>
-    phraseHits(normal, phrase).map(({ start, end }) => ({
-      index: start,
-      match: normal.slice(start, end),
-    })),
+    phraseHits(normal, phrase).flatMap(({ start, end }) =>
+      Array.from(whole.slice(start, end)).every((char) => char === PROSE_FILL)
+        ? []
+        : [{ index: start, match: normal.slice(start, end) }],
+    ),
   );
   const checked = blankRanges(normal, own);
   const prose = maskUrls(checked, PROSE_FILL);
   return [
     ...checkBanned(prose, rules.bannedWords),
-    ...checkGlossary(prose, rules.glossary),
+    ...checkGlossary(prose, rules.glossary, whole),
     ...checkLength(text, rules.maxLength),
     ...(rules.allowTechnical === true ? [] : checkTechnical(checked, rules.allowTokens ?? [])),
     ...checkFixedNames(normal, rules.fixedNames ?? []),

@@ -270,13 +270,20 @@ export function findItem(bundle: Pick<ReleaseBundle, "items" | "changes">, ref: 
  */
 export function editItem(bundle: ReleaseBundle, input: EditItemInput): EditedItem {
   const item = findItem(bundle, input.item);
-  const existing = placeItemOverrides(bundle.items, bundle.changes, bundle.overrides).placed.get(
-    item.id,
-  );
+  const placement = placeItemOverrides(bundle.items, bundle.changes, bundle.overrides);
+  const existing = placement.placed.get(item.id);
   if (input.clear === true) {
     if (existing === undefined) return { bundle, item, override: undefined, changed: false };
+    // With the ones that lost a merge to it: left on record, the next of them would take the
+    // item on the next run instead of the tool's words.
+    const gone = new Set<Override>([
+      existing,
+      ...placement.unplaced
+        .filter((entry) => entry.reason === "merged" && entry.itemId === item.id)
+        .map((entry) => entry.override),
+    ]);
     return {
-      bundle: { ...bundle, overrides: bundle.overrides.filter((o) => o !== existing) },
+      bundle: { ...bundle, overrides: bundle.overrides.filter((o) => !gone.has(o)) },
       item,
       override: undefined,
       changed: true,

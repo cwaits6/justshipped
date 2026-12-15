@@ -1228,4 +1228,26 @@ describe("an item's title and summary a person wrote", () => {
     expect(sentence?.rule?.reason).toContain('"7"');
     expect(sentence?.rule?.reason).not.toContain("everywhere");
   });
+
+  const titled = (title: string): ClaimContext => ({
+    ...context,
+    items: [
+      { ...item("item-1", title, ["pr:github:12"]), overridden: ["title"] },
+      items[1] as Item,
+    ],
+  });
+
+  it("covers each sentence of a title of several", () => {
+    const title = "Scrolling is 10 times faster. Offline too.";
+    const ctx = titled(title);
+    const sentences = checkSentences("changelog.md", `## New\n\n- ${title}\n`, ctx);
+    expect(sentences.map((sentence) => sentence.decided)).toEqual(["item_words", "item_words"]);
+  });
+
+  it("still checks the same number where it is not the person's", () => {
+    const ctx = titled("10 themes");
+    const [sentence] = checkSentences("post.md", "10 themes now cost 10 dollars.\n", ctx);
+    expect(sentence?.rule?.status).toBe("unsupported");
+    expect(sentence?.rule?.reason).toContain('"10"');
+  });
 });

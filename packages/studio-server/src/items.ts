@@ -11,7 +11,7 @@ import {
 } from "@justshipped/core";
 import type { ReleaseBundle } from "@justshipped/sdk";
 import { z } from "zod";
-import { type LocatedBundle, saveEdits, textFiles } from "./bundles";
+import { holdsSecret, type LocatedBundle, saveEdits, textFiles } from "./bundles";
 import { claimSettings } from "./claims";
 import { HttpError } from "./errors";
 import type { Studio } from "./studio";
@@ -79,6 +79,14 @@ export async function renameItem(
     ),
   );
   const effects = renameEffects(edited.bundle, edited.item, texts);
+  // Nothing to save, so the core's check on writing never ran: a `release.json` edited by hand
+  // is refused here as the bundle route refuses it.
+  if (!edited.changed && holdsSecret(JSON.stringify(bundle))) {
+    throw new HttpError(
+      409,
+      "This bundle's release.json holds text shaped like a secret, so it is not shown. Remove it from the file.",
+    );
+  }
   const release = edited.changed
     ? await saveEdits(dir, edited.bundle, {}, { claims: await claimSettings(studio) })
     : bundle;

@@ -150,6 +150,17 @@ describe("POST /api/bundles/:version/items/:itemId/override", () => {
     expect(itemOverrides(await readBundle(first.dir))).toEqual([]);
   });
 
+  it("does not answer a clear that changes nothing with a release.json that holds a secret", async () => {
+    const { first, rename } = await studio();
+    const secret = `ghp_${"a1B2".repeat(10)}`;
+    const path = join(first.dir, "release.json");
+    const raw = JSON.parse(await readFile(path, "utf8")) as { app: string };
+    await writeFile(path, JSON.stringify({ ...raw, app: `Pebble ${secret}` }));
+    const response = await rename({ clear: true });
+    expect(response.status).toBe(409);
+    expect(await response.text()).not.toContain(secret);
+  });
+
   it("answers 409 for an item that holds a security change and 404 for an unknown one", async () => {
     const { first, item, rename } = await studio();
     expect((await rename({ title: "Pause a habit" }, "item:none")).status).toBe(404);

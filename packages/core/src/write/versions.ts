@@ -13,10 +13,12 @@ import { SUPPORT_MEMO } from "../bundle/internal";
 import {
   type CheckRules,
   checkText,
+  type FixedName,
   formatViolations,
   type NameRules,
   replacedNamesIn,
 } from "./check";
+import { holdsPhrase } from "./phrases";
 import {
   CHANGE_BODY_CAP,
   FIXED_TITLE_NOTE,
@@ -387,13 +389,15 @@ export async function writeVersions(input: VersionsInput): Promise<VersionsResul
     examples: [],
   };
   const { fixedNames = [], exemptPhrases = [] } = input.nameRules ?? {};
-  const rulesFor = (allowTechnical: boolean): CheckRules => ({
+  const rulesFor = (
+    allowTechnical: boolean,
+    names: readonly FixedName[] = fixedNames,
+  ): CheckRules => ({
     bannedWords: config.voice.banned_words,
     glossary: config.voice.glossary,
     allowTokens: [app],
     allowTechnical,
-    // The developer notes quote change titles, which may be the very words a person replaced.
-    ...(allowTechnical || fixedNames.length === 0 ? {} : { fixedNames }),
+    ...(names.length === 0 ? {} : { fixedNames: names }),
     ...(exemptPhrases.length === 0 ? {} : { exemptPhrases }),
   });
   let failed = false;
@@ -493,7 +497,17 @@ export async function writeVersions(input: VersionsInput): Promise<VersionsResul
         DEVELOPER_NOTES,
         DEVELOPER_SYSTEM,
         developerPrompt({ voice, ...data }),
-        rulesFor(true),
+        // The developer notes quote changes, whose words may be the very name a person
+        // replaced: only a name no listed change uses is checked for.
+        rulesFor(
+          true,
+          fixedNames.filter(
+            ({ replaced }) =>
+              !changes.some((change) =>
+                holdsPhrase(`${change.title}\n${change.body ?? ""}`, replaced),
+              ),
+          ),
+        ),
       )) ?? renderDeveloperFallback(data);
   }
   return { texts, warnings, byRules };

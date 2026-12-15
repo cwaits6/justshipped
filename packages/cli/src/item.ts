@@ -18,6 +18,7 @@ import {
   readInsideBundle,
   renameEffects,
   type UnplacedOverride,
+  validItemOverrides,
   writeBundle,
 } from "@justshipped/core";
 import type { ReleaseBundle } from "@justshipped/sdk";
@@ -155,9 +156,17 @@ export async function itemCommand(
       );
     }
     const { dir } = found;
-    const bundle = await readBundle(dir);
+    const read = await readBundle(dir);
+    // `release.json` can be edited by hand: a rename that would be refused today is left out,
+    // and its text is never printed.
+    const valid = validItemOverrides(read.overrides);
+    const bundle = valid.dropped === 0 ? read : { ...read, overrides: valid.overrides };
+    const leftOut =
+      valid.dropped === 0
+        ? ""
+        : `justshipped item: ${valid.dropped} item ${valid.dropped === 1 ? "rename" : "renames"} in release.json ${valid.dropped === 1 ? "is" : "are"} left out: a title is one line of at most 120 characters, a summary at most 600, and neither may hold control characters or text shaped like a credential.\n`;
     const where = shownPath(env.cwd, dir);
-    if (!editing) return listed(bundle, where, values.json === true);
+    if (!editing) return { ...listed(bundle, where, values.json === true), stderr: leftOut };
 
     let edited: EditedItem;
     try {
@@ -199,13 +208,17 @@ export async function itemCommand(
         kept: effects.kept,
         command,
       };
-      return { code: ExitCode.Ok, stdout: `${JSON.stringify(json)}\n`, stderr: "" };
+      return { code: ExitCode.Ok, stdout: `${JSON.stringify(json)}\n`, stderr: leftOut };
     }
-    return {
-      code: ExitCode.Ok,
-      stdout: `${editReport(edited, values.clear === true, where, effects, command, marking).join("\n")}\n`,
-      stderr: "",
-    };
+    const report = editReport(edited, values.clear === true, where, effects, command, marking);
+    // A path that needs quoting is not printed into a command, and without it the run would
+    // read another config: say so.
+    if (values.config !== undefined && !SAFE_ARG.test(values.config)) {
+      report.push(
+        "  Add --config with your config file: its path needs quoting, so it is not printed here.",
+      );
+    }
+    return { code: ExitCode.Ok, stdout: `${report.join("\n")}\n`, stderr: leftOut };
   } catch (error) {
     return fail(exitCodeOf(error), messageOf(error));
   }

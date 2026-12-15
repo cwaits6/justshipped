@@ -10,10 +10,17 @@ const WORD = /[\p{L}\p{M}\p{N}_]/u;
 
 /** Where `phrase` occurs in `text` as whole words, case and runs of white space aside. */
 export function phraseHits(text: string, phrase: string): { start: number; end: number }[] {
-  const fold = (value: string) => value.normalize("NFC").toLowerCase().replace(/\s+/g, " ");
-  const needle = fold(phrase).trim();
+  // Folded one character at a time so every index maps back to its place in `text`. A
+  // character whose lower case is longer would shift the map: it is kept as it is, in the
+  // phrase too, so both sides are folded the same way.
+  const lowered = (char: string) => {
+    const lower = char.toLowerCase();
+    return lower.length === 1 ? lower : char;
+  };
+  const needle = Array.from(phrase.normalize("NFC").replace(/\s+/g, " ").trim(), (point) =>
+    point.length === 1 ? lowered(point) : point,
+  ).join("");
   if (needle === "") return [];
-  // Folded one character at a time so every index maps back to its place in `text`.
   const source = text.normalize("NFC");
   let hay = "";
   const at: number[] = [];
@@ -25,9 +32,7 @@ export function phraseHits(text: string, phrase: string): { start: number; end: 
       at.push(i);
       continue;
     }
-    const lower = char.toLowerCase();
-    // A character whose lower case is longer would shift the map: it is kept as it is.
-    hay += lower.length === 1 ? lower : char;
+    hay += lowered(char);
     at.push(i);
   }
   const hits: { start: number; end: number }[] = [];

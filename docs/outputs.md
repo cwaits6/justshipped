@@ -123,7 +123,7 @@ Both are additions: a bundle written before this still reads. A tool older than 
 - The rename goes to the item that holds the most of its changes, and on a tie to the one holding the change recorded first.
 - **Split**: when its changes end up in several items, that item keeps your words and the tool writes the others. The run says so, and you can rename the others too.
 - **Merge**: when two renamed items become one, the rename that shares more changes with the merged item wins, and on a tie the one you made last. The other stays on record, is not applied, and is reported.
-- When none of its changes is listed on its own any more (bundled into the small fixes, made private, or gone), the rename stays on record, is reported as not applied, and applies again if one is listed again. `item edit --clear` removes one that is on an item; `generate --fresh` removes them all.
+- When none of its changes is listed on its own any more (bundled into the small fixes, made private, or gone), the rename stays on record, is reported as not applied, and applies again if one is listed again. `item edit --clear` removes one that is on an item, with any that lost a merge to it; `generate --fresh` removes them all.
 
 **Rewrite now, or only mark.** By default the next run rewrites every generated piece. With [`review.item_renames: mark`](config.md#review) (or `--item-renames mark` on `generate`, `preview` and `ship`) the run keeps the rename on record but writes every piece with the tool's own words, and says the rename is not applied (`item-rename-not-applied` in `check`), so the kit never carries two names; `generate --item-renames rewrite` applies it.
 

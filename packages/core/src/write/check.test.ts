@@ -472,3 +472,26 @@ describe("a person's own words for an item", () => {
     ]);
   });
 });
+
+describe("a person's own words beside a URL or a glossary term", () => {
+  it("leaves a URL whole when it holds one of their words", () => {
+    expect(
+      checkText(
+        "Read https://pebble.example.com/Sync/list_items for more.",
+        rules({ exemptPhrases: ["Sync"] }),
+      ),
+    ).toEqual([]);
+  });
+
+  it("still reads a preferred term that holds one of their words", () => {
+    const glossary = { "routine tracking": ["routine"] };
+    expect(
+      checkText("Routine tracking is here.", rules({ glossary, exemptPhrases: ["Tracking"] })),
+    ).toEqual([]);
+    expect(
+      checkText("A routine, and tracking.", rules({ glossary, exemptPhrases: ["Tracking"] })).map(
+        (violation) => violation.kind,
+      ),
+    ).toEqual(["glossary"]);
+  });
+});

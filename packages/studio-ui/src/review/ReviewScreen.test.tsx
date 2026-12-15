@@ -346,3 +346,36 @@ test("Rename is offered only for a change listed in the notes on its own", async
   renderReview(false, bundle);
   expect(screen.queryByRole("button", { name: /^Rename/ })).toBeNull();
 });
+
+test("a field left as the form opened is not sent again over what is on record", async () => {
+  const user = userEvent.setup();
+  vi.mocked(api.renameItem).mockResolvedValue();
+  const bundle = renamable();
+  bundle.overrides.push({
+    kind: "item",
+    itemId: "item-1",
+    changeIds: ["commit:a1"],
+    title: "Take a day off",
+  });
+  renderReview(true, bundle);
+  const row = group(/^Also new/);
+  await user.click(row.getByRole("button", { name: "Rename “Rest days”" }));
+  const description = row.getByRole("textbox", { name: "Description" });
+  await user.clear(description);
+  await user.type(description, "Skip a day and keep your streak.");
+  await user.click(row.getByRole("button", { name: "Save" }));
+  expect(api.renameItem).toHaveBeenCalledWith("1.4.0", "item-1", {
+    summary: "Skip a day and keep your streak.",
+  });
+});
+
+test("a change moved out of the list keeps no Rename until the kit is rewritten", async () => {
+  const user = userEvent.setup();
+  const bundle = renamable();
+  const first = bundle.changes[0];
+  if (!first) throw new Error("no change");
+  first.folded = true;
+  renderReview(true, bundle);
+  await user.click(screen.getByRole("button", { name: /^Bundled as/ }));
+  expect(screen.queryByRole("button", { name: /^Rename/ })).toBeNull();
+});

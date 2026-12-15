@@ -3,7 +3,7 @@
 // piece uses once the kit is rewritten. The same record `justshipped item edit` makes. Titles
 // and summaries are collected or typed text: everything here is rendered as text.
 import type { Change, Item, Override, ReleaseBundle } from "@justshipped/sdk";
-import { type FormEvent, useId, useRef, useState } from "react";
+import { type FormEvent, useEffect, useId, useRef, useState } from "react";
 import { renameItem } from "../api.js";
 import { type Announce, errorMessage } from "../util.js";
 
@@ -13,10 +13,13 @@ const TITLE_MAX = 120;
 const SUMMARY_MAX = 600;
 
 /**
- * The item a change's row may rename: the one it belongs to, when it is listed in the notes on
- * its own and none of its changes is kept private, held back or left out.
+ * The item a change's row may rename: the one it belongs to, when the change and the item are
+ * listed in the notes on their own and none of the item's changes is kept private, held back
+ * or left out.
  */
 export function renamableItem(change: Change, release: ReleaseBundle): Item | undefined {
+  // A change moved to the small fixes or out of the notes keeps its item until the rewrite.
+  if (change.folded || change.classification.audience !== "public") return undefined;
   const item = release.items.find(
     (candidate) => candidate.id === change.itemId || candidate.changeIds.includes(change.id),
   );
@@ -89,12 +92,26 @@ export function RenameForm({
   announce,
 }: FormProps) {
   const rename = renameOf(item, release);
-  const [title, setTitle] = useState(rename?.title ?? item.title);
-  const [summary, setSummary] = useState(rename?.summary ?? item.summary);
+  // What the form opened with: a save from another row of the same item may change the record
+  // under it, and a field left as it was must not put the older words back.
+  const [opened] = useState({
+    title: rename?.title ?? item.title,
+    summary: rename?.summary ?? item.summary,
+  });
+  const [title, setTitle] = useState(opened.title);
+  const [summary, setSummary] = useState(opened.summary);
   const [error, setError] = useState<string>();
   const [sending, setSending] = useState(false);
   // Set before the first await, so a second click cannot send a second save.
   const saving = useRef(false);
+  // A form closed while its save is on the way must not close the one opened after it.
+  const open = useRef(true);
+  useEffect(() => {
+    open.current = true;
+    return () => {
+      open.current = false;
+    };
+  }, []);
   const titleId = useId();
   const summaryId = useId();
   const errorId = useId();
@@ -108,12 +125,13 @@ export function RenameForm({
       await renameItem(version, item.id, body);
       await onSaved();
       announce(done);
-      onClose();
+      if (open.current) onClose();
     } catch (failure) {
-      setError(errorMessage(failure));
+      if (open.current) setError(errorMessage(failure));
+      else announce(errorMessage(failure));
     } finally {
       saving.current = false;
-      setSending(false);
+      if (open.current) setSending(false);
     }
   }
 
@@ -125,10 +143,11 @@ export function RenameForm({
       setError("Give the item a name.");
       return;
     }
-    // Only what the person changed is recorded as theirs; the rest stays the tool's to write.
+    // Only what the person changed here is sent: the rest stays the tool's to write, or what
+    // an earlier save recorded.
     const body = {
-      ...(nextTitle !== item.title || rename?.title !== undefined ? { title: nextTitle } : {}),
-      ...(nextSummary !== "" && (nextSummary !== item.summary || rename?.summary !== undefined)
+      ...(nextTitle !== opened.title.trim() ? { title: nextTitle } : {}),
+      ...(nextSummary !== "" && nextSummary !== opened.summary.trim()
         ? { summary: nextSummary }
         : {}),
     };

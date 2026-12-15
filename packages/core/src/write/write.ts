@@ -35,7 +35,7 @@ import {
   type ItemRenamesMode,
   placeItemOverrides,
 } from "./item-overrides";
-import { holdsOutside } from "./phrases";
+import { holdsOutside, holdsPhrase } from "./phrases";
 import {
   type ItemForWriting,
   itemsPrompt,
@@ -292,37 +292,54 @@ export async function writeRelease(input: WriteInput): Promise<WriteResult> {
     const replaced = person?.generated?.title;
     if (person?.title === undefined || replaced === undefined) return undefined;
     const rename = { name: person.title, replaced };
-    return isCheckableRename(rename) ? rename : undefined;
+    // A name another item now carries by a person's choice is that item's, not an earlier one.
+    const taken = [...fixed.values()].some(
+      (other) =>
+        other !== person && other.title !== undefined && holdsPhrase(other.title, replaced),
+    );
+    return isCheckableRename(rename) && !taken ? rename : undefined;
+  };
+  // What the tool writes for any item may not go back to a renamed item's earlier name, unless
+  // the person's own summary for that item still uses it.
+  const earlierNames: FixedName[] = [...fixed].flatMap(([id, person]) => {
+    const rename = renameOf(id);
+    if (rename === undefined) return [];
+    const kept =
+      person.summary !== undefined && holdsOutside(person.summary, rename.replaced, rename.name);
+    return kept ? [] : [rename];
+  });
+  /** The words of an item the tool wrote this run: not the ones a person fixed. */
+  const toolWords = (id: string, text: { title: string; summary: string }): string[] => {
+    const person = fixed.get(id);
+    return [
+      ...(person?.title === undefined ? [text.title] : []),
+      ...(person?.summary === undefined ? [text.summary] : []),
+    ];
   };
   const failingItems = () =>
     [...written].flatMap(([id, text]) => {
-      const person = fixed.get(id);
-      const rename = renameOf(id);
       // A person's own words are not checked: only what the model wrote beside them.
+      const rules = {
+        ...rulesFor(undefined),
+        ...(earlierNames.length === 0 ? {} : { fixedNames: earlierNames }),
+      };
       const problems = [
         ...new Set(
-          [
-            ...(person?.title === undefined ? checkText(text.title, rulesFor(undefined)) : []),
-            ...(person?.summary === undefined
-              ? checkText(text.summary, {
-                  ...rulesFor(undefined),
-                  ...(rename === undefined ? {} : { fixedNames: [rename] }),
-                })
-              : []),
-          ].map((violation) => violation.message),
+          toolWords(id, text)
+            .flatMap((words) => checkText(words, rules))
+            .map((violation) => violation.message),
         ),
       ];
       return problems.length > 0 ? [{ id, ...text, problems }] : [];
     });
-  const renamesToFix = (failing: readonly { id: string; summary: string }[]) =>
-    replacedNamesSection(
-      failing.flatMap(({ id, summary }) => {
-        const rename = renameOf(id);
-        return rename !== undefined && replacedNamesIn(summary, [rename]).length > 0
-          ? [rename]
-          : [];
-      }),
+  const renamesToFix = (failing: readonly { id: string; title: string; summary: string }[]) => {
+    const words = failing.flatMap((text) => toolWords(text.id, text));
+    return replacedNamesSection(
+      earlierNames.filter((rename) =>
+        words.some((text) => replacedNamesIn(text, [rename]).length > 0),
+      ),
     );
+  };
 
   if (session && forWriting.length > 0) {
     const prompt = itemsPrompt(voice, forWriting, input.toolNotes);
@@ -450,13 +467,15 @@ export async function writeRelease(input: WriteInput): Promise<WriteResult> {
   const overrides = allOverrides.map((override) =>
     override.kind === "item" ? (refreshed.get(override) ?? override) : override,
   );
-  // An earlier name is checked for only where the item's own summary does not use it: a text
-  // that repeats the summary could never pass.
+  // An earlier name is checked for only where the item's own summary does not use it, and no
+  // other item is called by it now: a text that repeats either could never pass.
   fixedNames = items.flatMap((item) => {
     const rename = renameOf(item.id);
-    return rename !== undefined && !holdsOutside(item.summary, rename.replaced, rename.name)
-      ? [rename]
-      : [];
+    if (rename === undefined) return [];
+    const stillSaid =
+      holdsOutside(item.summary, rename.replaced, rename.name) ||
+      items.some((other) => other.id !== item.id && holdsPhrase(other.title, rename.replaced));
+    return stillSaid ? [] : [rename];
   });
   exemptPhrases = items.flatMap((item) => [
     ...(item.overridden?.includes("title") ? [item.title] : []),
