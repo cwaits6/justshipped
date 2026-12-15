@@ -213,9 +213,14 @@ function closeOpenFence(text: string): string {
   const fence = /^ {0,3}(`{3,}|~{3,})/.exec(source)?.[1];
   if (fence === undefined) return text;
   const lines = source.split("\n");
-  const closing = new RegExp(`^ {0,3}${fence[0] === "`" ? "`" : "~"}{${fence.length},}[ \\t]*$`);
-  if (lines.length > 1 && closing.test(lines.at(-1) ?? "")) return text;
+  if (lines.length > 1 && closesFence(lines.at(-1) ?? "", fence)) return text;
   return `${text}\n${fence}`;
+}
+
+/** Whether `line` closes `fence`: up to 3 spaces, at least as many of its character, then only spaces or tabs. */
+function closesFence(line: string, fence: string): boolean {
+  const run = line.replace(/^ {0,3}/, "").replace(/[ \t]+$/, "");
+  return run.length >= fence.length && [...run].every((char) => char === fence[0]);
 }
 
 function escapeHtml(text: string): string {
