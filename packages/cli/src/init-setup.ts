@@ -306,6 +306,12 @@ const SCHEDULER_KEY_ENV: Record<Scheduler, string> = {
   typefully: "TYPEFULLY_API_KEY",
 };
 
+/** The `model` settings that mean something only to the provider they were written for. */
+const PROVIDER_BOUND = ["api_key_env", "write_model", "classify_model", "base_url"];
+
+const isPlainRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
+
 const isForge = (plugin: string): plugin is ForgeKind =>
   (FORGES as readonly string[]).includes(plugin);
 
@@ -328,6 +334,8 @@ export interface SetupInput {
   config: Config;
   /** Whether the config being replaced has a `model` block of its own. */
   hadModel: boolean;
+  /** That block as it was written, when there is one: read for its provider and key names only. */
+  oldModel?: unknown;
   origin: Origin | undefined;
   /** The forge the origin is known to be on (`forgeOfOrigin`). */
   recognised: ForgeKind | undefined;
@@ -347,6 +355,11 @@ export interface SetupPlan {
   target?: { plugin: Scheduler };
   /** The chosen model. Env var names only. */
   model?: { provider: ModelProvider; api_key_env?: string };
+  /**
+   * Keys of the replaced config's `model` block that are not carried over, because they belong
+   * to the provider that was there and another one was chosen.
+   */
+  modelDropped: string[];
   /** Lines for the config's closing comment: the model block, commented out. Empty when a model is set. */
   modelComment: string[];
   /** The line to add to `.gitignore`, when bundles are ignored and the folder can be named. */
@@ -448,7 +461,7 @@ export function planSetup(input: SetupInput): SetupPlan {
             ? ["  for a self-hosted Postiz, set `host` on the target"]
             : []),
         `  run \`justshipped channels ${name} --write\` to fill in the ids of your accounts`,
-        "`justshipped doctor` names what is still missing. See docs/schedulers.md.",
+        "Until then `justshipped doctor` fails on this target and names what is still missing. See docs/schedulers.md.",
       ].join("\n"),
     );
   }
@@ -456,12 +469,28 @@ export function planSetup(input: SetupInput): SetupPlan {
   // Model.
   let model: SetupPlan["model"];
   let modelComment: string[] = [];
+  let modelDropped: string[] = [];
   if (answers.model !== "rules") {
     const provider = answers.model;
     const keyEnv = Object.hasOwn(KEY_ENV, provider)
       ? KEY_ENV[provider as KeyedProvider]
       : undefined;
-    model = { provider, ...(keyEnv === undefined ? {} : { api_key_env: keyEnv }) };
+    const old = isPlainRecord(input.oldModel) ? input.oldModel : {};
+    const sameProvider = old.provider === provider;
+    // A variable the same provider was already given stays: only a new provider gets the default.
+    const ownKeyEnv = sameProvider && typeof old.api_key_env === "string";
+    model = {
+      provider,
+      ...(keyEnv === undefined || ownKeyEnv ? {} : { api_key_env: keyEnv }),
+    };
+    if (!sameProvider) {
+      modelDropped = PROVIDER_BOUND.filter((key) => key in old && !(key in (model ?? {})));
+      if (modelDropped.length > 0) {
+        notes.push(
+          `The model block that was here was for another provider, so these settings of it are not carried over: ${modelDropped.join(", ")}. The rest of the block is kept.`,
+        );
+      }
+    }
     notes.push(
       keyEnv !== undefined
         ? `Model: ${provider}, reading its key from ${keyEnv} (the name only is written). With the provider named, a run stops when that variable is not set; pass --no-ai for a run without AI.`
@@ -531,6 +560,7 @@ export function planSetup(input: SetupInput): SetupPlan {
     ...(chosen.includes("email") ? { email: true as const } : {}),
     ...(target === undefined ? {} : { target }),
     ...(model === undefined ? {} : { model }),
+    modelDropped,
     modelComment,
     ...(ignore === undefined ? {} : { ignore }),
     notes,

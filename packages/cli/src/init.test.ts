@@ -6,6 +6,7 @@ import process from "node:process";
 import { DEFAULT_AUDIENCE, ExitCode, loadConfig } from "@justshipped/core";
 import type { FixtureRepo } from "@justshipped/core/testing";
 import { afterAll, describe, expect, it, vi } from "vitest";
+import { parse } from "yaml";
 import { envOf, pebbleRepo, SENTINEL } from "./health-fixtures";
 import { type InitEnv, initCommand } from "./init";
 import { featureCardSource, workflowSources } from "./init-assets.generated";
@@ -717,6 +718,44 @@ describe("init set-up", () => {
       expect((await config(dir)).model).toMatchObject({ provider: "ollama", max_tokens: 9000 });
       await init(dir, ["--yes", "--force", "--model", "codex"]);
       expect((await config(dir)).model).toMatchObject({ provider: "codex", max_tokens: 9000 });
+    });
+
+    it("drops the settings of the provider that was here when another one is chosen", async () => {
+      const dir = await repo();
+      const file = join(dir, FILES[0] as string);
+      await writeFile(
+        file,
+        "model:\n  provider: anthropic\n  api_key_env: PEBBLE_AI_KEY\n  write_model: pebble-writer\n  classify_model: pebble-sorter\n  max_tokens: 9000\n  allow_rules_fallback: true\n",
+      );
+      // The same provider again: everything stays, its own key variable included.
+      const same = await init(dir, ["--yes", "--force", "--model", "anthropic"]);
+      expect(same.stdout).not.toContain("not carried over");
+      expect((await config(dir)).model).toMatchObject({
+        provider: "anthropic",
+        api_key_env: "PEBBLE_AI_KEY",
+        write_model: "pebble-writer",
+        classify_model: "pebble-sorter",
+        max_tokens: 9000,
+      });
+
+      const toCli = await init(dir, ["--yes", "--force", "--model", "codex"]);
+      expect(toCli.code).toBe(ExitCode.Ok);
+      expect(toCli.stdout).toContain("not carried over: api_key_env, write_model, classify_model");
+      const raw = parse(await read(dir, FILES[0] as string)).model;
+      expect(raw).toEqual({ provider: "codex", max_tokens: 9000, allow_rules_fallback: true });
+
+      // And the reverse: a CLI provider's model name does not follow to a key provider.
+      await writeFile(
+        file,
+        "model:\n  provider: codex\n  write_model: pebble-writer\n  max_tokens: 9000\n",
+      );
+      const toKey = await init(dir, ["--yes", "--force", "--model", "openai"]);
+      expect(toKey.stdout).toContain("not carried over: write_model");
+      expect(parse(await read(dir, FILES[0] as string)).model).toEqual({
+        provider: "openai",
+        api_key_env: "OPENAI_API_KEY",
+        max_tokens: 9000,
+      });
     });
 
     it("says an installed agent CLI can write, and leaves its block as a comment", async () => {

@@ -404,6 +404,7 @@ export async function initCommand(args: readonly string[], env: InitEnv): Promis
     },
     config: loaded.config,
     hadModel: isRecord(existing) && "model" in existing,
+    ...(isRecord(existing) && "model" in existing ? { oldModel: existing.model } : {}),
     origin,
     recognised,
     found,
@@ -835,7 +836,17 @@ function configText(
         }),
     ...(setup.model === undefined ? {} : { model: setup.model }),
   };
-  const doc = new Document(withTheRest(explicit, existing));
+  // Settings written for the provider that was here do not follow a newly chosen one.
+  const rest =
+    setup.modelDropped.length > 0 && isRecord(existing) && isRecord(existing.model)
+      ? {
+          ...existing,
+          model: Object.fromEntries(
+            Object.entries(existing.model).filter(([key]) => !setup.modelDropped.includes(key)),
+          ),
+        }
+      : existing;
+  const doc = new Document(withTheRest(explicit, rest));
   const comment = (path: string, text: string) => {
     const keys = path.split(".");
     let map = doc.contents as YAMLMap;
