@@ -6,6 +6,7 @@ import {
   loadConfig,
   type PulledBundle,
   pullBundleBranch,
+  shellOption,
 } from "@justshipped/core";
 import { gitSaid } from "./flow";
 import {
@@ -136,7 +137,12 @@ export async function pullCommand(
     return { code: ExitCode.Ok, stdout: `${JSON.stringify(json)}\n`, stderr };
   }
   const { check } = style(env);
-  const lines = [`${check} ${pulledLine(env.cwd, pulled)}`, "Open it: justshipped studio"];
+  // The studio finds the bundle folder through the same config this pull read.
+  const config = values.config === undefined ? "" : ` ${shellOption("--config", values.config)}`;
+  const lines = [
+    `${check} ${pulledLine(env.cwd, pulled)}`,
+    `Open it: justshipped studio${printable(config)}`,
+  ];
   return { code: ExitCode.Ok, stdout: `${lines.join("\n")}\n`, stderr };
 }
 

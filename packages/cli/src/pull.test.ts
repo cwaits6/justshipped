@@ -113,6 +113,16 @@ describe("pull", () => {
     expect(json.unchanged).toBe(json.files.length);
   });
 
+  it("names the config it read in the command that opens the bundle", async () => {
+    const w = await world();
+    await writeFile(join(w.cwd, "pebble release.yaml"), CONFIG);
+    const result = await w.cli(["pull", "1.1.0", "--config", "pebble release.yaml"]);
+    expect(result.code).toBe(0);
+    expect(result.stdout).toMatch(
+      /\nOpen it: justshipped studio --config 'pebble release\.yaml'\n$/,
+    );
+  });
+
   it("stops at an edit the branch does not have, names it, and replaces it only with --take-branch", async () => {
     const w = await world();
     expect((await w.cli(["pull", "1.1.0"])).code).toBe(0);

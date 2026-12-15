@@ -252,8 +252,8 @@ export async function preview(options: PreviewOptions): Promise<PreviewResult> {
 
 /**
  * Writes a rehearsal's comment body and returns the file's absolute path. The one file a
- * rehearsal writes outside the bundle folder: it is refused when it is a symlink or sits
- * behind one, so it lands where its path says.
+ * rehearsal writes outside the bundle folder, at a path a person may have typed: it is refused
+ * when the file itself is a symlink. The folders above it are not judged.
  */
 async function writeCommentFile(options: {
   cwd: string;

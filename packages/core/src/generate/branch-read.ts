@@ -262,7 +262,7 @@ async function wasOnBranch(
     tip,
     "--",
     path,
-  ]).catch(() => "");
+  ]);
   // `:100644 100644 <before> <after> M\t<path>`: every content the path has had.
   return log.split("\n").some((line) => {
     const [, , before, after] = line.split(" ");
