@@ -608,6 +608,246 @@ describe("preview and ship", () => {
     },
   );
 
+  describe("what ship says and leaves behind", () => {
+    const RELEASED = "c0ffee1234567890c0ffee1234567890c0ffee12";
+    const LAUNCH = "<!-- justshipped:launch -->";
+    /** The released commit came from pull request #41, merged; another one was only closed. */
+    const released = (w: World, extra: Record<string, string> = {}) => {
+      const fetch = (async (input: string | URL | Request, init?: RequestInit) => {
+        const url = new URL(input instanceof Request ? input.url : String(input));
+        if (url.pathname === `/repos/${REPO}/commits/${RELEASED}/pulls`) {
+          return Response.json([
+            { number: 40, merged_at: null },
+            { number: 41, merged_at: "2026-05-04T09:00:00Z" },
+          ]);
+        }
+        return w.github.fetch(input, init);
+      }) as typeof globalThis.fetch;
+      const getEnv = (name: string) =>
+        ({ GITHUB_SHA: RELEASED, ...extra })[name] ?? w.env.getEnv?.(name);
+      return (args: string[] = []) =>
+        run(["ship", "--event", w.shipEvent, "--event-name", "release", "--no-ai", ...args], {
+          ...w.env,
+          fetch,
+          getEnv,
+        });
+    };
+    const withConfig = async (w: World, more: string) => {
+      const out = join(w.root, "out");
+      await writeFile(
+        join(w.work, "justshipped.config.yaml"),
+        `${CONFIG.replace("social: { channels: [bluesky] }", "social: { channels: [bluesky] }\n  chat: { slack: true }")}  - plugin: folder\n    path: ${JSON.stringify(out)}\n${more}`,
+      );
+      expect((await preview(w)).code).toBe(0);
+    };
+    const launchComments = (w: World) =>
+      w.github.comments.filter((comment) => comment.body.startsWith(LAUNCH));
+
+    it("names what each target made, prints the checklist and posts it on the release pull request", async () => {
+      const w = await world();
+      await withConfig(w, "");
+      const shipped = await released(w)();
+      expect(shipped.stderr).toBe("");
+      expect(shipped.code).toBe(0);
+      const lines = shipped.stdout.split("\n");
+      expect(shipped.stdout).not.toContain("Published");
+      expect(lines).toContain(
+        `✓ github-release: wrote the Release body, Release ${w.github.release.html_url}`,
+      );
+      expect(lines.some((line) => line.startsWith("✓ folder: copied to "))).toBe(true);
+      expect(shipped.stdout).toMatch(/^Sent (\d+) of \1 pieces\.$/m);
+      expect(lines).toContain("Launch checklist: what still needs a person");
+      expect(lines.some((line) => line.startsWith("  [ ] Paste the Slack message: "))).toBe(true);
+      expect(lines).toContain("✓ releases/1.2.0/launch-checklist.md");
+      expect(shipped.stdout).toContain("Posted the launch checklist on pull request #41");
+
+      const [comment] = launchComments(w);
+      expect(launchComments(w)).toHaveLength(1);
+      expect(comment?.user.login).toBe(BOT);
+      expect(comment?.body).toContain("## Launch checklist");
+      expect(comment?.body).toContain("- [ ] Paste the Slack message `chat/slack.md`");
+      // The preview comment is its own comment, left as it was.
+      expect(w.github.ours()).toHaveLength(2);
+      // Neither checklist file is in the copy a target was handed.
+      expect(existsSync(join(w.root, "out", "launch-checklist.md"))).toBe(false);
+      expect(existsSync(join(w.root, "out", "changelog.md"))).toBe(true);
+      expect(shipped.stdout).not.toContain(TOKEN);
+    });
+
+    it("adds to --json without renaming a key", async () => {
+      const w = await world();
+      await withConfig(w, "");
+      const shipped = await released(w)(["--json"]);
+      expect(shipped.code).toBe(0);
+      const json = JSON.parse(shipped.stdout);
+      expect(json).toMatchObject({
+        ran: true,
+        mode: "ship",
+        version: "1.2.0",
+        generated: false,
+        links: [{ label: "Release", url: w.github.release.html_url }],
+        branchDeleted: true,
+        markerAdvanced: false,
+        warnings: [],
+        targets: [{ id: "github-release" }, { id: "folder" }],
+        complete: true,
+        heldBack: [],
+      });
+      expect(json.sent).toBe(json.pieces);
+      expect(json.checklist.items.map((item: { id: string }) => item.id)).toContain("copy:slack");
+      expect(json.checklistCommentUrl).toContain("/pull/41#issuecomment-");
+    });
+
+    it("posts no comment with publish.checklist.comment off, and still prints and stores it", async () => {
+      const w = await world();
+      await withConfig(w, "publish:\n  checklist:\n    comment: false\n");
+      const shipped = await released(w)();
+      expect(shipped.code).toBe(0);
+      expect(launchComments(w)).toEqual([]);
+      expect(shipped.stdout).toContain("Launch checklist: what still needs a person");
+      expect(existsSync(join(w.work, "releases/1.2.0/launch-checklist.json"))).toBe(true);
+    });
+
+    it("prints, stores and posts nothing with publish.checklist.enabled off", async () => {
+      const w = await world();
+      await withConfig(w, "publish:\n  checklist:\n    enabled: false\n");
+      const shipped = await released(w)();
+      expect(shipped.code).toBe(0);
+      expect(launchComments(w)).toEqual([]);
+      expect(shipped.stdout).not.toContain("Launch checklist");
+      expect(existsSync(join(w.work, "releases/1.2.0/launch-checklist.json"))).toBe(false);
+      expect(shipped.stdout).toContain("✓ github-release: wrote the Release body");
+    });
+
+    it("posts nothing when the released commit came from no merged pull request", async () => {
+      const w = await world();
+      await withConfig(w, "");
+      const shipped = await released(w, { GITHUB_SHA: "abcdef1234567890" })();
+      expect(shipped.stderr).toBe("");
+      expect(shipped.code).toBe(0);
+      expect(launchComments(w)).toEqual([]);
+      expect(shipped.stdout).not.toContain("Posted the launch checklist");
+    });
+
+    describe("on a manual run", () => {
+      /**
+       * The release tag names the commit pull request #41 merged as; the run starts from a
+       * branch head that pull request #77 merged later.
+       */
+      const dispatched = async (w: World, { tagged }: { tagged: boolean }) => {
+        await w.git(["switch", "--quiet", "main"]);
+        await w.git(["merge", "--quiet", "--ff-only", TOOL_BRANCH]);
+        const releasedSha = (await w.git(["rev-parse", "HEAD"])).trim();
+        if (tagged) await w.git(["tag", "v1.2.0"]);
+        await w.git(["commit", "--quiet", "--allow-empty", "-m", "feat: a later change"]);
+        const head = (await w.git(["rev-parse", "HEAD"])).trim();
+        const event = join(w.root, "workflow_dispatch.json");
+        await writeFile(event, JSON.stringify({ inputs: { version: "1.2.0" } }));
+        const asked: string[] = [];
+        const fetch = (async (input: string | URL | Request, init?: RequestInit) => {
+          const url = new URL(input instanceof Request ? input.url : String(input));
+          const commit = /\/commits\/([0-9a-f]+)\/pulls$/.exec(url.pathname)?.[1];
+          if (commit !== undefined) {
+            asked.push(commit);
+            return Response.json([
+              { number: commit === releasedSha ? 41 : 77, merged_at: "2026-05-04T09:00:00Z" },
+            ]);
+          }
+          return w.github.fetch(input, init);
+        }) as typeof globalThis.fetch;
+        const getEnv = (name: string) => (name === "GITHUB_SHA" ? head : w.env.getEnv?.(name));
+        const shipped = await run(
+          ["ship", "--event", event, "--event-name", "workflow_dispatch", "--no-ai"],
+          { ...w.env, fetch, getEnv },
+        );
+        return { shipped, asked, releasedSha, head };
+      };
+
+      it("posts on the pull request of the commit the release tag names, not the branch head's", async () => {
+        const w = await world();
+        await withConfig(w, "");
+        const { shipped, asked, releasedSha } = await dispatched(w, { tagged: true });
+        expect(shipped.stderr).toBe("");
+        expect(shipped.code).toBe(0);
+        expect(asked).toEqual([releasedSha]);
+        expect(shipped.stdout).toContain("Posted the launch checklist on pull request #41");
+        expect(shipped.stdout).not.toContain("#77");
+        expect(launchComments(w)).toHaveLength(1);
+      });
+
+      it("posts nothing when the checkout has no release tag to ask", async () => {
+        const w = await world();
+        await withConfig(w, "");
+        const { shipped, asked } = await dispatched(w, { tagged: false });
+        expect(shipped.code).toBe(0);
+        // The branch head's pull request is never looked up, so nothing can land on it.
+        expect(asked).toEqual([]);
+        expect(launchComments(w)).toEqual([]);
+        expect(shipped.stdout).not.toContain("Posted the launch checklist");
+        expect(shipped.stdout).toContain("Launch checklist: what still needs a person");
+      });
+    });
+
+    it("says which permission is missing when the comment is refused", async () => {
+      const w = await world();
+      await withConfig(w, "");
+      const fetch = (async (input: string | URL | Request, init?: RequestInit) => {
+        const url = new URL(input instanceof Request ? input.url : String(input));
+        if (url.pathname === `/repos/${REPO}/commits/${RELEASED}/pulls`) {
+          return Response.json([{ number: 41, merged_at: "2026-05-04T09:00:00Z" }]);
+        }
+        const method = init?.method ?? (input instanceof Request ? input.method : "GET");
+        if (method === "POST" && url.pathname.endsWith("/issues/41/comments")) {
+          return Response.json(
+            { message: "Resource not accessible by integration" },
+            { status: 403 },
+          );
+        }
+        return w.github.fetch(input, init);
+      }) as typeof globalThis.fetch;
+      const getEnv = (name: string) => (name === "GITHUB_SHA" ? RELEASED : w.env.getEnv?.(name));
+      const shipped = await run(
+        ["ship", "--event", w.shipEvent, "--event-name", "release", "--no-ai"],
+        { ...w.env, fetch, getEnv },
+      );
+      expect(shipped.code).toBe(0);
+      expect(shipped.stderr).toContain("The launch checklist was not posted");
+      expect(shipped.stderr).toContain("pull-requests: write");
+      expect(launchComments(w)).toEqual([]);
+      expect(shipped.stdout).toContain("Launch checklist: what still needs a person");
+    });
+
+    it("says what was skipped for want of an approval, and exits 7 only with --strict", async () => {
+      const w = await world();
+      await withConfig(w, "review:\n  require_approval: true\n  share_on_branch: true\n");
+      const waiting = await released(w)();
+      expect(waiting.code).toBe(0);
+      expect(waiting.stdout).toContain("Partly sent Pebble 1.2.0");
+      expect(waiting.stdout).toContain("– github-release: skipped. Not approved yet: Changelog.");
+      expect(waiting.stdout).toMatch(/^Sent 0 of \d+ pieces\./m);
+      expect(waiting.stdout).not.toContain("Deleted");
+      const strict = await released(w)(["--strict"]);
+      expect(strict.code).toBe(7);
+    });
+
+    it("says what was made before a target failed", async () => {
+      const w = await world();
+      // A folder inside the bundle is refused by the folder target.
+      await withConfig(w, "");
+      await writeFile(
+        join(w.work, "justshipped.config.yaml"),
+        `${CONFIG}  - plugin: folder\n    id: inside\n    path: releases/1.2.0/copy\n  - plugin: zip\n    path: ${JSON.stringify(join(w.root, "zips"))}\n`,
+      );
+      const failed = await released(w)();
+      expect(failed.code).toBe(6);
+      expect(failed.stderr).toContain('Target "inside" failed');
+      expect(failed.stdout).toContain("Partly sent the release");
+      expect(failed.stdout).toContain("✓ github-release: wrote the Release body");
+      expect(failed.stdout).toMatch(/^✗ inside: failed: /m);
+      expect(failed.stdout).toContain("– zip: not run, an earlier target failed");
+    });
+  });
+
   it("moves the marker of an untagged release when a failed ship is finished by a later run", async () => {
     const w = await world();
     await w.git(["tag", "--delete", "v1.1.0"]);

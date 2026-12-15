@@ -106,7 +106,7 @@ Beyond the bundle:
 - **Diffs, if you want them.** `model.send_diffs` sends a compact diff of each change to the model, so a pull request with a thin title is still described correctly. Off by default.
 - **Coding agents.** `justshipped mcp` lets Claude Code, Codex or Cursor generate, read and refine bundles. It cannot publish.
 
-Sources: git, GitHub, GitLab, Gitea, Jira, Linear, Shortcut, PostHog and Sentry. Targets: GitHub, GitLab and Gitea Releases (they update the notes of a release that already exists, which is public at once if that release is), the App Store and Google Play (an unsubmitted version or a draft release), and, as drafts only, Buffer, Typefully, Publer, Postiz, Mixpost, Ghost, WordPress, dev.to, Hashnode, Resend, Loops, Mailchimp and a pull request; plus a webhook, a folder and a zip. [`examples/pebble/`](examples/pebble/) has a full config and the bundle it produces.
+Sources: git, GitHub, GitLab, Gitea, Jira, Linear, Shortcut, PostHog and Sentry. Targets: GitHub, GitLab and Gitea Releases (they update the notes of a release that already exists, which is public at once if that release is; on request GitHub and Gitea make a draft release when there is none), the App Store and Google Play (an unsubmitted version or a draft release), and, as drafts only, Buffer, Typefully, Publer, Postiz, Mixpost, Ghost, WordPress, dev.to, Hashnode, Resend, Loops, Mailchimp and a pull request; plus a webhook, a folder and a zip. [`examples/pebble/`](examples/pebble/) has a full config and the bundle it produces.
 
 ## Commands
 

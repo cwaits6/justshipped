@@ -99,8 +99,9 @@ describe("review.require_approval", () => {
     expect(waiting.stdout).toContain("typefully: Skipped. Not approved yet: X post, Bluesky post.");
     const none = await cli(["publish"], world.fetch);
     expect(none.code).toBe(0);
-    expect(none.stdout).toContain("Skipped typefully: Not approved yet: X post, Bluesky post.");
-    expect(none.stderr).toContain('Target "typefully" was skipped.');
+    expect(none.stdout).toContain("– typefully: skipped. Not approved yet: X post, Bluesky post.");
+    // Said once, on standard output: not again as a warning.
+    expect(none.stderr).not.toContain("was skipped");
     // No reviews.json here: the run says why nothing is approved, and how CI could see approvals.
     expect(none.stderr).toContain("this bundle has no reviews.json: no piece is approved yet");
     expect(none.stderr).toContain("unless review.share_on_branch is on");
@@ -195,7 +196,7 @@ describe("review.require_approval", () => {
     const world = services();
     const sent = await cli(["publish"], world.fetch);
     expect(sent.code).toBe(0);
-    expect(sent.stdout).toContain("Skipped typefully: Not approved yet: X post.");
+    expect(sent.stdout).toContain("– typefully: skipped. Not approved yet: X post.");
     expect(world.requests).toEqual([]);
   });
 });

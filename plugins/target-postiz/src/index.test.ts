@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import type { Ctx } from "@justshipped/sdk";
+import { type Ctx, partlyPublished } from "@justshipped/sdk";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import postizTarget, { createPostizTarget } from "./index";
 
@@ -449,5 +449,54 @@ describe("postiz target", () => {
     expect(() =>
       postizTarget.settings.parse({ channels: { x: "int-x", bluesky: "int-x" } }),
     ).toThrow(/same Postiz integration id/);
+  });
+});
+
+describe("postiz target, failing part-way", () => {
+  /** Postiz answers 500 to the one request that saves drafts. */
+  const refusing: Responder = (request) =>
+    route(request) === "POST /posts" ? new Response("{}", { status: 500 }) : succeed(request, 0);
+
+  it("reports the draft an earlier run made, which is all one request can leave known", async () => {
+    await writePebble();
+    const failing = harness(refusing);
+    const error = await failing.target
+      .publish(
+        failing.ctx,
+        { dir },
+        failing.target.settings.parse({ channels, existing: { x: "post-draft-x" } }),
+      )
+      .catch((thrown) => thrown);
+
+    expect(error).toBeInstanceOf(Error);
+    expect((error as Error).message).toBe(((error as Error).cause as Error).message);
+    expect(partlyPublished(error)).toEqual({ links: [], ids: { x: "post-draft-x" } });
+    expect((error as Error).message).not.toContain(KEY);
+
+    const { ctx, requests, target } = harness();
+    const result = await target.publish(
+      ctx,
+      { dir },
+      target.settings.parse({ channels, existing: { x: "post-draft-x" } }),
+    );
+    assertDraftOnly(requests);
+    const bodies = drafts(requests);
+    expect(bodies).toHaveLength(1);
+    // One update for the draft that was there, one new draft for the channel that had none.
+    expect(bodies[0]?.posts.map((post) => post.value.map((value) => value.id))).toEqual([
+      ["post-draft-x"],
+      [undefined],
+    ]);
+    expect(result.ids).toEqual({ x: "post-draft-x", linkedin: "post-int-li" });
+  });
+
+  it("fails plainly on a first run, when no draft is known", async () => {
+    await writePebble();
+    const { ctx, target } = harness(refusing);
+    const error = await target
+      .publish(ctx, { dir }, target.settings.parse({ channels }))
+      .catch((thrown) => thrown);
+    expect(error).toBeInstanceOf(Error);
+    expect(partlyPublished(error)).toBeUndefined();
   });
 });

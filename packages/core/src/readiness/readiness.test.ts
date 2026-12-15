@@ -102,6 +102,19 @@ describe("readinessFindings", () => {
     expect(findings(bundleWith())).toEqual([]);
   });
 
+  it("says how many pieces wait for an approval, only when approvals are required", () => {
+    const required = config({ review: { require_approval: true } });
+    const [waiting, ...rest] = findings(bundleWith(), { config: required });
+    expect(rest).toEqual([]);
+    expect(waiting).toMatchObject({ id: "pieces-not-approved", severity: "warning" });
+    expect(waiting?.message).toContain("1 of 1 piece is not approved");
+    expect(waiting?.message).toContain("Changelog");
+    expect(findings(bundleWith(), { config: required, approved: ["changelog"] })).toEqual([]);
+    expect(
+      findings(bundleWith(), { config: config({ review: { require_approval: false } }) }),
+    ).toEqual([]);
+  });
+
   it("says which files the rules wrote although a model was set up", () => {
     const model = {
       provider: "anthropic",
@@ -345,11 +358,12 @@ describe("readinessFindings", () => {
     const SHIP = ".github/workflows/release-notes.yml";
     const review = (require_approval: boolean, share_on_branch: boolean) =>
       config({ review: { require_approval, share_on_branch } });
+    // Pieces waiting for approval have a warning of their own, tested above.
+    const reach = (...args: Parameters<typeof findings>) =>
+      findings(...args).filter((finding) => finding.id !== "pieces-not-approved");
 
     it("is an error when approval is required, a workflow ships and approvals are not shared", () => {
-      expect(
-        findings(bundleWith(), { config: review(true, false), shipWorkflows: [SHIP] }),
-      ).toEqual([
+      expect(reach(bundleWith(), { config: review(true, false), shipWorkflows: [SHIP] })).toEqual([
         {
           id: "approvals-not-shared",
           severity: "error",
@@ -359,7 +373,7 @@ describe("readinessFindings", () => {
             "review.share_on_branch: true in the config (approvals then travel with the bundle branch), or publish from the computer where the pieces were approved",
         },
       ]);
-      const [two] = findings(bundleWith(), {
+      const [two] = reach(bundleWith(), {
         config: review(true, false),
         shipWorkflows: [SHIP, ".github/workflows/again.yml"],
       });
@@ -374,7 +388,7 @@ describe("readinessFindings", () => {
       ["the workflows were not read", review(true, false), undefined],
     ])("finds nothing when %s", (_case, settings, shipWorkflows) => {
       expect(
-        findings(bundleWith(), {
+        reach(bundleWith(), {
           config: settings,
           ...(shipWorkflows === undefined ? {} : { shipWorkflows }),
         }),

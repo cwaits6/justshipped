@@ -8,7 +8,13 @@
 import type { ReleaseBundle, ReleaseOutputs, RoundupBundle, TargetPlugin } from "@justshipped/sdk";
 import { comparedPath } from "../bundle/paths";
 import { launchFiles, launchPieceId, launchRecord } from "../outputs/launch";
-import { type PieceOutputs, type ReviewPiece, reviewPieces, reviewStatus } from "./reviews";
+import {
+  CLIPS_PIECE,
+  type PieceOutputs,
+  type ReviewPiece,
+  reviewPieces,
+  reviewStatus,
+} from "./reviews";
 
 /** What `require_approval` holds back from the targets of one publish. */
 export interface ReviewGate {
@@ -61,6 +67,22 @@ export async function reviewGate(
   const statuses = await reviewStatus(dir, pieces);
   const approved = new Set(statuses.filter((s) => s.state === "approved").map((s) => s.id));
   return { pieces, unapproved: pieces.filter((piece) => !approved.has(piece.id)) };
+}
+
+/**
+ * The pieces of `pieces` a target sends when it runs: its own piece for a first-party target
+ * that sends one kind, the posts on the channels a scheduler maps, and every piece for any
+ * other target (a folder, a zip, a webhook, an `exec` target or a plugin of your own).
+ */
+export function targetPieces(
+  plugin: TargetPlugin,
+  firstParty: readonly TargetPlugin[],
+  pieces: readonly ReviewPiece[],
+  settings?: unknown,
+): ReviewPiece[] {
+  const sends = firstPartyPieces(plugin, firstParty);
+  if (sends === "social") return socialPieces(pieces, settings);
+  return sends === undefined ? [...pieces] : pieces.filter((piece) => sends.includes(piece.id));
 }
 
 function named(pieces: readonly ReviewPiece[]): string {
@@ -133,14 +155,31 @@ export function gateNote(
   return left.length === 0 ? undefined : `Left out, not approved yet: ${named(left)}.`;
 }
 
-/** Every path a left-out piece holds, in one compared form: its text, sidecars and images. */
+/**
+ * Every path a left-out piece holds, in one compared form: its text, sidecars and images. A
+ * folder left out whole (a clip's frames) is held with a trailing `/`, which no file's path
+ * has: ask `isLeftOut`, not the set, whether a path is one of them.
+ */
 export function leftOutPaths(pieces: readonly ReviewPiece[]): Set<string> {
   const paths = new Set<string>();
   for (const path of pieces.flatMap((piece) => [...piece.files, ...piece.images])) {
     const key = comparedPath(path);
     if (key !== undefined) paths.add(key);
   }
+  for (const folder of pieces.flatMap((piece) => piece.folders ?? [])) {
+    const key = comparedPath(folder);
+    if (key !== undefined) paths.add(`${key}/`);
+  }
   return paths;
+}
+
+/** Whether a compared path (`comparedPath`) is left out: named itself, or in a folder that is. */
+export function isLeftOut(paths: ReadonlySet<string>, key: string): boolean {
+  if (paths.has(key)) return true;
+  for (const path of paths) {
+    if (path.endsWith("/") && key.startsWith(path)) return true;
+  }
+  return false;
 }
 
 /**
@@ -151,12 +190,12 @@ export function leftOutPaths(pieces: readonly ReviewPiece[]): Set<string> {
 function keptPath(paths: ReadonlySet<string>): (path: string) => boolean {
   return (path) => {
     const key = comparedPath(path);
-    return key !== undefined && !paths.has(key);
+    return key !== undefined && !isLeftOut(paths, key);
   };
 }
 
 function withoutPieces(outputs: ReleaseOutputs, ids: ReadonlySet<string>): ReleaseOutputs {
-  const { post, email, chat, launch, store, feed, versions, ...rest } = outputs;
+  const { post, email, chat, launch, store, feed, versions, video, ...rest } = outputs;
   const keptLaunch = launchRecord(
     launchFiles(launch).filter((file) => !ids.has(launchPieceId(file))),
   );
@@ -183,6 +222,7 @@ function withoutPieces(outputs: ReleaseOutputs, ids: ReadonlySet<string>): Relea
     ...(some(keptStore) ? { store: keptStore } : {}),
     ...(feed && !ids.has("feed") ? { feed } : {}),
     ...(some(keptVersions) ? { versions: keptVersions } : {}),
+    ...(video && !ids.has(CLIPS_PIECE) ? { video } : {}),
   };
 }
 

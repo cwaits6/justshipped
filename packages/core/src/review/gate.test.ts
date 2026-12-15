@@ -180,7 +180,7 @@ describe("require_approval on a release", () => {
     ]);
   });
 
-  it("warns what a plugin of your own with a first-party id leaves out", async () => {
+  it("says in the outcome what a plugin of your own with a first-party id leaves out", async () => {
     const pieces = reviewPieces(release.outputs);
     await setReviewState(dir, pieces, {
       piece: "changelog",
@@ -197,7 +197,8 @@ describe("require_approval on a release", () => {
     });
     const note = "Left out, not approved yet: X post, Blog post.";
     expect(outcomes).toEqual([{ id: "devto", plugin: "devto", links: [], ids: {}, leftOut: note }]);
-    expect(warnings).toContain(`Target "devto": ${note}`);
+    // The outcome carries it and the command prints it once: it is not also a warning.
+    expect(warnings.join("\n")).not.toContain("Left out");
     expect([...(seen[0]?.keys() ?? [])].sort()).toEqual(["changelog.md", "release.json"]);
   });
 });

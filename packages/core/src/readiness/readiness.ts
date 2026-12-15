@@ -33,6 +33,7 @@ export const FINDING_IDS = [
   "launch-over-limit",
   "docs-may-need-update",
   "prerelease-announced",
+  "pieces-not-approved",
   "edited-file-missing-items",
   "approvals-not-shared",
 ] as const;
@@ -427,6 +428,20 @@ export function readinessFindings(input: ReadinessInput): Finding[] {
     }
   }
 
+  // With `review.require_approval`, publish and ship send approved pieces only: said before
+  // the run, so nobody learns from a partial send that most of the kit was not approved.
+  if (config.review.require_approval) {
+    const pieces = reviewPieces(bundle.outputs, bundle.translations);
+    const waiting = pieces.filter((piece) => !approved.has(piece.id));
+    if (waiting.length > 0) {
+      findings.push({
+        id: "pieces-not-approved",
+        severity: "warning",
+        message: `${waiting.length} of ${count(pieces.length, "piece is", "pieces are")} not approved, so publish and ship will hold ${waiting.length === 1 ? "it" : "them"} back: ${waiting.map((piece) => piece.label).join(", ")}.`,
+        where: "reviews.json, or the studio's Review screen",
+      });
+    }
+  }
   // Approvals are kept on the computer they were made on unless they are shared on the bundle
   // branch, so a ship in CI that sends approved pieces only would send nothing.
   const ships = input.shipWorkflows ?? [];

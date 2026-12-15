@@ -107,3 +107,51 @@ function nextPage(link: string | null, origin: string): string | undefined {
   }
   return undefined;
 }
+
+export interface FindReleasePullRequestOptions {
+  fetch: typeof fetch;
+  /** `owner/name`. */
+  repo: string;
+  /** The released commit: the one the release's tag names. */
+  sha: string;
+  /** The token's value. It only ever goes in the Authorization header. */
+  token: string;
+  apiUrl?: string;
+}
+
+/**
+ * The merged pull request the released commit came from: the release pull request, where the
+ * launch checklist is posted. The newest merged one when the commit is in several; `undefined`
+ * when there is none (a release cut by hand, a single-shot run on a plain tag).
+ */
+export async function findReleasePullRequest(
+  options: FindReleasePullRequestOptions,
+): Promise<number | undefined> {
+  const { repo, sha } = options;
+  if (!/^[A-Za-z0-9._-]+\/[A-Za-z0-9._-]+$/.test(repo)) throw new Error("repo must be owner/name");
+  if (!/^[0-9a-f]{7,64}$/.test(sha)) throw new Error("sha must be a commit id");
+  const api = new URL(options.apiUrl ?? "https://api.github.com");
+  const url = `${api.origin}${api.pathname.replace(/\/+$/, "")}/repos/${repo}/commits/${sha}/pulls?per_page=100`;
+  const response = await options.fetch(url, {
+    headers: {
+      Accept: "application/vnd.github+json",
+      Authorization: `Bearer ${options.token}`,
+      "X-GitHub-Api-Version": "2022-11-28",
+      "User-Agent": "justshipped",
+    },
+  });
+  if (!response.ok) {
+    // Status and endpoint only: a response body or header could echo the credential.
+    throw new Error(`GitHub GET ${new URL(url).pathname} failed with ${response.status}`);
+  }
+  const pulls: unknown = await response.json();
+  let found: { number: number; at: string } | undefined;
+  for (const pull of Array.isArray(pulls) ? pulls : []) {
+    const number: unknown = pull?.number;
+    const at: unknown = pull?.merged_at;
+    if (typeof number !== "number" || !Number.isInteger(number) || number <= 0) continue;
+    if (typeof at !== "string" || at === "") continue;
+    if (found === undefined || at > found.at) found = { number, at };
+  }
+  return found?.number;
+}

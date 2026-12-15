@@ -5,10 +5,15 @@ import { mergeReleaseBody, renderReleaseBody } from "@justshipped/core/release-b
 import { type Ctx, defineTargetPlugin, type ReleaseBundle } from "@justshipped/sdk";
 import { z } from "zod";
 import {
+  createDraftRelease,
   deleteAsset,
+  findDraftByTag,
+  findReleaseById,
+  findReleaseByTag,
   type GitHubClient,
-  getReleaseByTag,
   listAssets,
+  missingRelease,
+  type Release,
   updateReleaseBody,
   uploadAsset,
 } from "./api";
@@ -44,12 +49,21 @@ const GitHubReleaseSettings = z.object({
   credits: z.boolean().default(true),
   /** `rules.internal_authors`, passed by the caller. */
   internal_authors: z.array(z.string()).default([]),
+  create_draft_release: z
+    .boolean()
+    .default(false)
+    .describe(
+      "Create a draft release when the tag has none. A draft only: never a published release, never a tag.",
+    ),
+  /** `release`: the id of the release an earlier run wrote to, looked up when the tag has none. */
+  existing: z.record(z.string(), z.string()).default({}),
 });
 type Settings = z.infer<typeof GitHubReleaseSettings>;
 
 /**
- * Writes the Release body and attaches the bundle zip. It only ever updates a release that
- * already exists: creating and publishing releases is the owner's.
+ * Writes the Release body and attaches the bundle zip. It updates a release that already
+ * exists; with `create_draft_release` it makes a draft when the tag has none. Publishing a
+ * release and making a tag stay the owner's.
  */
 export const githubReleaseTarget = defineTargetPlugin({
   id: "github-release",
@@ -61,7 +75,19 @@ export const githubReleaseTarget = defineTargetPlugin({
     const bundle = await readBundle(handle.dir);
     const client = clientFor(ctx, settings);
     const tag = settings.tag ?? `v${bundle.version}`;
-    const release = await getReleaseByTag(ctx, client, tag);
+    const release = await findRelease(ctx, client, tag, settings);
+    if (release === undefined) {
+      if (client.token === undefined) {
+        // A draft is listed only to a token that may write, which `publish` has and this may not.
+        ctx.logger.warn(
+          `${settings.token_env} is not set, so a draft release for ${tag} cannot be seen: publish may find and update one.`,
+        );
+      }
+      if (!settings.create_draft_release) throw missingRelease(client, tag);
+      const actions = ["create a draft Release (new)", `write the Release body (${settings.mode})`];
+      if (settings.attach_zip) actions.push(`upload ${assetName(bundle)} (new)`);
+      return { summary: `Create a draft release ${settings.repo} ${tag}`, actions };
+    }
     const actions = [`update the Release body (${settings.mode})`];
     if (settings.attach_zip) {
       const name = assetName(bundle);
@@ -69,7 +95,8 @@ export const githubReleaseTarget = defineTargetPlugin({
       const exists = assets.some((asset) => asset.name === name);
       actions.push(exists ? `replace ${name}` : `upload ${name} (new)`);
     }
-    return { summary: `Update the release ${settings.repo} ${tag}`, actions };
+    const what = release.draft === true ? "draft release" : "release";
+    return { summary: `Update the ${what} ${settings.repo} ${tag}`, actions };
   },
   async publish(ctx, handle, settings) {
     const bundle = await readBundle(handle.dir);
@@ -89,7 +116,11 @@ export const githubReleaseTarget = defineTargetPlugin({
     const zip = settings.attach_zip ? await zipBundle(handle.dir) : undefined;
 
     const tag = settings.tag ?? `v${bundle.version}`;
-    const release = await getReleaseByTag(ctx, client, tag);
+    let release = await findRelease(ctx, client, tag, settings);
+    if (release === undefined) {
+      if (!settings.create_draft_release) throw missingRelease(client, tag);
+      release = await createDraftRelease(ctx, client, tag);
+    }
     const updated = await updateReleaseBody(
       ctx,
       client,
@@ -105,9 +136,44 @@ export const githubReleaseTarget = defineTargetPlugin({
       }
       ids.asset = String((await uploadAsset(ctx, client, release, name, zip)).id);
     }
-    return { links: [{ label: "Release", url: updated.html_url }], ids };
+    const label = updated.draft === true ? "Draft Release" : "Release";
+    return { links: [{ label, url: updated.html_url }], ids };
   },
 });
+
+/**
+ * The release to write to, or `undefined` when the tag has none: the one the forge names for the
+ * tag, else the one an earlier run recorded (a draft is not found by tag), else a draft with
+ * the tag in the release list. Reads only. With `create_draft_release` off, a draft that cannot
+ * be looked for is no release, so the answer names the command; with it on, a failed look is an
+ * error, since creating then could make a second draft.
+ */
+async function findRelease(
+  ctx: Ctx,
+  client: GitHubClient,
+  tag: string,
+  settings: Settings,
+): Promise<Release | undefined> {
+  const byTag = await findReleaseByTag(ctx, client, tag);
+  if (byTag !== undefined) return byTag;
+  const draft = async () => {
+    const recorded = settings.existing.release;
+    if (recorded !== undefined) {
+      const earlier = await findReleaseById(ctx, client, recorded);
+      if (earlier !== undefined && earlier.tag_name === tag) return earlier;
+    }
+    return findDraftByTag(ctx, client, tag);
+  };
+  if (settings.create_draft_release) return draft();
+  return draft().catch((error: unknown) => {
+    if (ctx.signal.aborted) throw error;
+    // Said, so a refused token or a server error is not read as a tag with no release.
+    ctx.logger.warn(
+      `Could not look for a draft release: ${error instanceof Error ? error.message : "unknown error"}`,
+    );
+    return undefined;
+  });
+}
 
 function clientFor(ctx: Ctx, settings: Settings): GitHubClient {
   const [owner = "", repo = ""] = settings.repo.split("/");

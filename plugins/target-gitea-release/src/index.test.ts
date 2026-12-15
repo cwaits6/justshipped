@@ -77,7 +77,7 @@ type Attachment = { id: number; name: string } & Record<string, unknown>;
  * An in-memory instance holding at most one release, answering in the shape of the given forge;
  * every request is recorded. Like the real servers, it accepts a second attachment of a name.
  */
-function fakeForge(forge: Forge, initial: { body: string | null } | null) {
+function fakeForge(forge: Forge, initial: { body: string | null; draft?: boolean } | null) {
   const calls: Recorded[] = [];
   let nextAssetId = 100;
   const attachment = (id: number, name: string): Attachment => ({
@@ -90,28 +90,26 @@ function fakeForge(forge: Forge, initial: { body: string | null } | null) {
     browser_download_url: `${HOST}/example/pebble/releases/download/v1.4.0/${name}`,
     ...(forge === "forgejo" ? { type: "attachment" } : {}),
   });
-  const release =
-    initial === null
-      ? null
-      : {
-          id: 7,
-          tag_name: "v1.4.0",
-          target_commitish: "main",
-          name: "Pebble 1.4.0",
-          body: initial.body,
-          url: `${HOST}${REPO}/releases/7`,
-          html_url: `${HOST}/example/pebble/releases/tag/v1.4.0`,
-          tarball_url: `${HOST}/example/pebble/archive/v1.4.0.tar.gz`,
-          zipball_url: `${HOST}/example/pebble/archive/v1.4.0.zip`,
-          upload_url: `${HOST}${REPO}/releases/7/assets`,
-          draft: false,
-          prerelease: false,
-          created_at: "2026-11-30T12:00:00Z",
-          published_at: "2026-11-30T12:00:00Z",
-          author: { id: 501, login: "pebble-maintainer" },
-          assets: [] as Attachment[],
-          ...(forge === "forgejo" ? { hide_archive_links: false, archive_download_count: {} } : {}),
-        };
+  const make = (body: string | null, draft: boolean, name = "Pebble 1.4.0") => ({
+    id: 7,
+    tag_name: "v1.4.0",
+    target_commitish: "main",
+    name,
+    body,
+    url: `${HOST}${REPO}/releases/7`,
+    html_url: `${HOST}/example/pebble/releases/tag/v1.4.0`,
+    tarball_url: `${HOST}/example/pebble/archive/v1.4.0.tar.gz`,
+    zipball_url: `${HOST}/example/pebble/archive/v1.4.0.zip`,
+    upload_url: `${HOST}${REPO}/releases/7/assets`,
+    draft,
+    prerelease: false,
+    created_at: "2026-11-30T12:00:00Z",
+    published_at: "2026-11-30T12:00:00Z",
+    author: { id: 501, login: "pebble-maintainer" },
+    assets: [] as Attachment[],
+    ...(forge === "forgejo" ? { hide_archive_links: false, archive_download_count: {} } : {}),
+  });
+  let release = initial === null ? null : make(initial.body, initial.draft === true);
   const reply = (status: number, value?: unknown) =>
     new Response(value === undefined ? null : JSON.stringify(value), { status });
 
@@ -134,10 +132,29 @@ function fakeForge(forge: Forge, initial: { body: string | null } | null) {
       return reply(500, { message: `unexpected ${url}` });
     }
     const route = `${method} ${url.pathname.slice(REPO.length)}`;
-    if (route === "GET /releases/tags/v1.4.0") {
-      return release === null ? reply(404, { message: "Not Found" }) : reply(200, release);
+    if (route.startsWith("GET /releases/tags/")) {
+      // A draft is not answered for by its tag.
+      return release === null || release.draft || route !== "GET /releases/tags/v1.4.0"
+        ? reply(404, { message: "Not Found" })
+        : reply(200, release);
     }
-    if (release === null) return reply(500, { message: `unexpected ${route}` });
+    if (route === "GET /releases") {
+      // Drafts are listed only for a token that can write.
+      const shown = release?.draft === true && call.auth !== null;
+      return reply(200, shown && url.searchParams.get("page") === "1" ? [release] : []);
+    }
+    if (route === "POST /releases") {
+      const asked = call.json as { name?: string; body?: string; draft?: boolean };
+      // Answered as the server would: a draft only when one was asked for.
+      release = make(asked.body ?? null, asked.draft === true, asked.name);
+      return reply(201, release);
+    }
+    if (release === null) {
+      return route === "GET /releases/7"
+        ? reply(404, { message: "Not Found" })
+        : reply(500, { message: `unexpected ${route}` });
+    }
+    if (route === "GET /releases/7") return reply(200, release);
     if (route === "GET /releases/7/assets") return reply(200, release.assets);
     if (route === "PATCH /releases/7") {
       // Only the body is editable here; the plugin must never send anything else.
@@ -147,7 +164,8 @@ function fakeForge(forge: Forge, initial: { body: string | null } | null) {
     }
     const asset = /^DELETE \/releases\/7\/assets\/(\d+)$/.exec(route);
     if (asset) {
-      release.assets = release.assets.filter((a) => a.id !== Number(asset[1]));
+      const id = Number(asset[1]);
+      release.assets = release.assets.filter((a) => a.id !== id);
       return reply(204);
     }
     if (route === "POST /releases/7/assets") {
@@ -158,7 +176,14 @@ function fakeForge(forge: Forge, initial: { body: string | null } | null) {
     return reply(500, { message: `unexpected ${route}` });
   }) as typeof globalThis.fetch;
 
-  return { fetch, calls, release, attachment };
+  return {
+    fetch,
+    calls,
+    attachment,
+    get release() {
+      return release;
+    },
+  };
 }
 
 let root: string;
@@ -406,9 +431,33 @@ describe.each(["gitea", "forgejo"] as const)("giteaReleaseTarget on %s", (forge)
     await expect(
       giteaReleaseTarget.publish(ctxFor(server.fetch), { dir }, settings()),
     ).rejects.toThrow(
-      'No published release for tag "v1.4.0" in example/pebble. Publish the release first; Just Shipped never creates one.',
+      'No release for tag "v1.4.0" in example/pebble. Create it with: tea release create --tag v1.4.0 --draft (or set create_draft_release: true on this target).',
     );
-    expect(server.calls.map((c) => c.method)).toEqual(["GET"]);
+    expect(routes(server.calls)).toEqual(["GET /releases/tags/v1.4.0", "GET /releases"]);
+    expect(server.release).toBeNull();
+    expectNeverCreatesOrPublishes(server.calls);
+  });
+
+  it("a tag that is not safe to paste is not put in the command", async () => {
+    const server = fakeForge(forge, null);
+    for (const tag of ["v1.4.0;id", "-v1.4.0", "v$(id)"]) {
+      await expect(
+        giteaReleaseTarget.publish(ctxFor(server.fetch), { dir }, settings({ tag })),
+      ).rejects.toThrow("Create it with: tea release create --tag <tag> --draft (or set");
+    }
+    expectNeverCreatesOrPublishes(server.calls);
+  });
+
+  it("writes to a draft release a person made for the tag, and leaves it a draft", async () => {
+    const server = fakeForge(forge, { body: null, draft: true });
+    const result = await giteaReleaseTarget.publish(ctxFor(server.fetch), { dir }, settings());
+
+    expect(result.links).toEqual([
+      { label: "Draft Release", url: `${HOST}/example/pebble/releases/tag/v1.4.0` },
+    ]);
+    expect(result.ids.release).toBe("7");
+    expect(server.release).toMatchObject({ draft: true });
+    expect(server.release?.body).toContain("Streak reminders arrive on time.");
     expectNeverCreatesOrPublishes(server.calls);
   });
 
@@ -511,5 +560,183 @@ describe("giteaReleaseTarget safety", () => {
     );
     await expect(run).rejects.toThrow();
     expect(server.calls).toEqual([]);
+  });
+});
+
+describe.each(["gitea", "forgejo"] as const)("create_draft_release on %s", (forge) => {
+  const on = (overrides: Record<string, unknown> = {}) =>
+    settings({ create_draft_release: true, ...overrides });
+  const creates = (calls: readonly Recorded[]) =>
+    calls.filter((c) => c.method === "POST" && /\/releases\/?$/.test(new URL(c.url).pathname));
+  /** Nothing may write a tag or a ref, publish, or change a release's draft state. */
+  function expectOnlyADraft(calls: readonly Recorded[]): void {
+    for (const call of calls) {
+      const url = new URL(call.url);
+      expect(url.origin).toBe(HOST);
+      expect(url.pathname).not.toMatch(/\/git(\/|$)/);
+      // The tag is only ever read.
+      if (call.method !== "GET") expect(url.pathname).not.toMatch(/\/(tags|refs)(\/|$)/);
+      expect(["GET", "PATCH", "DELETE", "POST"]).toContain(call.method);
+      if (call.method === "PATCH") expect(Object.keys(call.json as object)).toEqual(["body"]);
+    }
+    for (const call of creates(calls)) {
+      expect(call.json).toEqual({ tag_name: "v1.4.0", name: "v1.4.0", draft: true });
+    }
+  }
+
+  it("is off by default", () => {
+    expect(settings().create_draft_release).toBe(false);
+  });
+
+  it("creates one draft release, writes the body and the zip to it, and records its id", async () => {
+    const server = fakeForge(forge, null);
+    const result = await giteaReleaseTarget.publish(ctxFor(server.fetch), { dir }, on());
+
+    expect(creates(server.calls)).toHaveLength(1);
+    expectOnlyADraft(server.calls);
+    expect(server.release).toMatchObject({ draft: true, prerelease: false });
+    expect(server.release?.body).toContain("Streak reminders arrive on time.");
+    expect(server.release?.assets.map((a) => a.name)).toEqual([ASSET]);
+    expect(result.links).toEqual([
+      { label: "Draft Release", url: `${HOST}/example/pebble/releases/tag/v1.4.0` },
+    ]);
+    expect(result.ids).toEqual({ release: "7", asset: "100" });
+  });
+
+  it("a re-run with the recorded id updates the same draft and creates none", async () => {
+    const server = fakeForge(forge, null);
+    const first = await giteaReleaseTarget.publish(ctxFor(server.fetch), { dir }, on());
+    server.calls.length = 0;
+    await writePebble("Reminders respect quiet hours.");
+    const second = await giteaReleaseTarget.publish(
+      ctxFor(server.fetch),
+      { dir },
+      on({ existing: first.ids }),
+    );
+
+    expect(creates(server.calls)).toEqual([]);
+    expectOnlyADraft(server.calls);
+    // Found by its recorded id: the release list is not read.
+    expect(routes(server.calls)).not.toContain("GET /releases");
+    expect(second.ids.release).toBe("7");
+    expect(server.release?.body).toContain("Reminders respect quiet hours.");
+    expect(server.release?.assets.map((a) => a.name)).toEqual([ASSET]);
+    expect(server.release).toMatchObject({ draft: true });
+  });
+
+  it("a draft already there for the tag is found in the list and none is created", async () => {
+    const server = fakeForge(forge, { body: null, draft: true });
+    const result = await giteaReleaseTarget.publish(ctxFor(server.fetch), { dir }, on());
+
+    expect(creates(server.calls)).toEqual([]);
+    expectOnlyADraft(server.calls);
+    expect(routes(server.calls)).toContain("GET /releases");
+    expect(new URL(server.calls[1]?.url ?? HOST).search).toBe("?draft=true&limit=50&page=1");
+    expect(result.links[0]?.label).toBe("Draft Release");
+  });
+
+  it("a published release is updated as before, and none is created", async () => {
+    const server = fakeForge(forge, { body: TOOL_NOTES });
+    const result = await giteaReleaseTarget.publish(ctxFor(server.fetch), { dir }, on());
+
+    expectNeverCreatesOrPublishes(server.calls);
+    expect(result.links[0]?.label).toBe("Release");
+    expect(server.release).toMatchObject({ draft: false });
+  });
+
+  it("a recorded id of a release for another tag is not used", async () => {
+    const server = fakeForge(forge, null);
+    await giteaReleaseTarget.publish(ctxFor(server.fetch), { dir }, on());
+    server.calls.length = 0;
+    await expect(
+      giteaReleaseTarget.publish(
+        ctxFor(server.fetch),
+        { dir },
+        settings({ tag: "v9.9.9", existing: { release: "7" } }),
+      ),
+    ).rejects.toThrow('No release for tag "v9.9.9" in example/pebble.');
+    expect(server.calls.every((c) => c.method === "GET")).toBe(true);
+  });
+
+  it("stops, creating nothing, when the release list cannot be read", async () => {
+    const calls: string[] = [];
+    const fetch = (async (input: string | URL | Request, init: RequestInit = {}) => {
+      calls.push(init.method ?? "GET");
+      return new Response(JSON.stringify({ message: "x" }), {
+        status: String(input).includes("/releases/tags/") ? 404 : 500,
+      });
+    }) as typeof globalThis.fetch;
+    await expect(giteaReleaseTarget.publish(ctxFor(fetch), { dir }, on())).rejects.toThrow(
+      "Gitea request failed with HTTP 500 for /api/v1/repos/example/pebble/releases.",
+    );
+    expect(calls).toEqual(["GET", "GET"]);
+    // With the setting off the same failure is the plain answer that names the command.
+    await expect(giteaReleaseTarget.publish(ctxFor(fetch), { dir }, settings())).rejects.toThrow(
+      'No release for tag "v1.4.0" in example/pebble.',
+    );
+    // The look that failed is said, so the cause is not hidden behind the plain error.
+    expect(logged).toContain(
+      "Could not look for a draft release: Gitea request failed with HTTP 500 for /api/v1/repos/example/pebble/releases.",
+    );
+  });
+
+  it("stops on a cancelled run, not on a missing release", async () => {
+    const stop = new AbortController();
+    const fetch = (async (input: string | URL | Request) => {
+      if (String(input).includes("/releases/tags/")) return new Response("{}", { status: 404 });
+      stop.abort();
+      throw new Error("cancelled");
+    }) as typeof globalThis.fetch;
+    await expect(
+      giteaReleaseTarget.publish({ ...ctxFor(fetch), signal: stop.signal }, { dir }, settings()),
+    ).rejects.toThrow("cancelled");
+  });
+
+  it("a plan without a token says a draft cannot be seen", async () => {
+    const server = fakeForge(forge, { body: null, draft: true });
+    const plan = await giteaReleaseTarget.plan(ctxFor(server.fetch, {}), { dir }, on());
+    expect(plan.summary).toBe("Create a draft release example/pebble v1.4.0");
+    expect(logged).toContain(
+      "GITEA_TOKEN is not set, so a draft release for v1.4.0 cannot be seen: publish may find and update one.",
+    );
+    logged.length = 0;
+    await giteaReleaseTarget.plan(ctxFor(server.fetch), { dir }, on());
+    expect(logged).toEqual([]);
+  });
+
+  it("refuses to go on when the server answers with a release that is not a draft", async () => {
+    const server = fakeForge(forge, null);
+    const fetch = (async (input: string | URL | Request, init: RequestInit = {}) => {
+      // A server that ignores the draft flag that was asked for.
+      const asked = init.method === "POST" && typeof init.body === "string";
+      return server.fetch(
+        input,
+        asked
+          ? { ...init, body: JSON.stringify({ ...JSON.parse(String(init.body)), draft: false }) }
+          : init,
+      );
+    }) as typeof globalThis.fetch;
+    await expect(giteaReleaseTarget.publish(ctxFor(fetch), { dir }, on())).rejects.toThrow(
+      "Gitea answered with a release that is not a draft",
+    );
+    expect(server.calls.filter((c) => c.method === "PATCH")).toEqual([]);
+  });
+
+  it("plan says a draft would be created, and creates nothing", async () => {
+    const server = fakeForge(forge, null);
+    expect(await giteaReleaseTarget.plan(ctxFor(server.fetch), { dir }, on())).toEqual({
+      summary: "Create a draft release example/pebble v1.4.0",
+      actions: [
+        "create a draft Release (new)",
+        "write the Release body (merge)",
+        `upload ${ASSET} (new)`,
+      ],
+    });
+    expect(server.calls.every((c) => c.method === "GET")).toBe(true);
+    expect(server.release).toBeNull();
+
+    await expect(
+      giteaReleaseTarget.plan(ctxFor(server.fetch), { dir }, settings()),
+    ).rejects.toThrow("Create it with: tea release create --tag v1.4.0 --draft");
   });
 });

@@ -2,7 +2,7 @@
 import { mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { Ctx } from "@justshipped/sdk";
+import { type Ctx, partlyPublished } from "@justshipped/sdk";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createPublerTarget } from "./index";
 
@@ -449,5 +449,53 @@ describe("publer target", () => {
     } finally {
       await rm(outside, { recursive: true, force: true });
     }
+  });
+});
+
+/** A fetch that answers 500 from the `nth` request `match` picks on, and passes the rest on. */
+function refusing(
+  inner: typeof fetch,
+  match: (method: string, url: URL) => boolean,
+  nth: number,
+): typeof fetch {
+  let seen = 0;
+  return (async (input: string | URL | Request, init?: RequestInit) => {
+    if (match(init?.method ?? "GET", new URL(String(input))) && ++seen >= nth) {
+      return new Response("{}", { status: 500 });
+    }
+    return inner(input, init);
+  }) as typeof fetch;
+}
+
+const isCreate = (method: string, url: URL) =>
+  method === "POST" && url.pathname === `${ROOT}/posts/schedule`;
+
+describe("publer target, failing part-way", () => {
+  it("reports the drafts made before the failure, so a re-run creates only what is missing", async () => {
+    const { ctx } = context(refusing(server().fetch, isCreate, 2));
+    const error = await target.publish(ctx, { dir }, settings()).catch((thrown) => thrown);
+
+    expect(error).toBeInstanceOf(Error);
+    expect(partlyPublished(error)).toEqual({ links: [], ids: { x: "draft-acc-x" } });
+    expect((error as Error).cause).toBeInstanceOf(Error);
+    expect((error as Error).message).toBe(((error as Error).cause as Error).message);
+
+    const again = server();
+    const result = await target.publish(
+      context(again.fetch).ctx,
+      { dir },
+      settings({ x: "draft-acc-x" }),
+    );
+    const writes = calls(again.requests).filter((call) => !call.startsWith("GET "));
+    expect(writes).toEqual([`PUT ${ROOT}/posts/draft-acc-x`, `POST ${ROOT}/posts/schedule`]);
+    expectDraftsOnly(again.requests);
+    expect(result.ids).toEqual({ x: "draft-acc-x", linkedin: "draft-acc-li" });
+  });
+
+  it("fails plainly when nothing was made yet", async () => {
+    const { ctx } = context(refusing(server().fetch, isCreate, 1));
+    const error = await target.publish(ctx, { dir }, settings()).catch((thrown) => thrown);
+    expect(error).toBeInstanceOf(Error);
+    expect(partlyPublished(error)).toBeUndefined();
   });
 });

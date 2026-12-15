@@ -1,5 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { type Ctx, defineTargetPlugin, type PostMetrics } from "@justshipped/sdk";
+import {
+  type Ctx,
+  defineTargetPlugin,
+  PartlyPublishedError,
+  type PostMetrics,
+} from "@justshipped/sdk";
 import { z } from "zod";
 import { readSocialPosts, type SocialPost } from "./bundle";
 import { listBufferChannels } from "./channels";
@@ -293,76 +298,87 @@ export function createBufferTarget(options: BufferTargetOptions = {}) {
       const links: { label: string; url: string }[] = [];
       const ids: Record<string, string> = {};
       let key: string | undefined;
-      for (const post of posts) {
-        const channelId = settings.channels[post.channel];
-        if (channelId === undefined) {
-          ctx.logger.info(`Skipping ${post.channel}: no Buffer channel id in settings`);
-          continue;
-        }
-        key ??= ctx.env(settings.api_key_env);
-        if (key === undefined || key === "") {
-          throw new Error(`Set ${settings.api_key_env} to a Buffer API key`);
-        }
-        const assets = assetsFor(ctx, settings, post);
-        const existing = settings.existing[post.channel];
-        let outcome: Outcome = { notFound: true };
-        if (existing !== undefined) {
-          // Only a post confirmed to be a draft is edited: an edit to one someone has since
-          // scheduled or sent would put unreviewed words on it.
-          const state = await readStatus(ctx, settings, key, existing, post.channel);
-          if ("notFound" in state) {
-            ctx.logger.warn(
-              `Buffer draft ${existing} for ${post.channel} no longer exists; creating a new one`,
-            );
-          } else if ("refused" in state || state.status !== "draft") {
-            ctx.logger.warn(
-              "refused" in state
-                ? `Buffer post ${existing} for ${post.channel} is left as it is: reading its status needs a personal API key in ${settings.api_key_env}`
-                : `Buffer post ${existing} for ${post.channel} is ${describeStatus(state.status)}, not a draft, so it is left as it is`,
-            );
-            ids[post.channel] = existing;
-            links.push({ label: `Buffer draft (${post.channel})`, url: APP_URL });
+      try {
+        for (const post of posts) {
+          const channelId = settings.channels[post.channel];
+          if (channelId === undefined) {
+            ctx.logger.info(`Skipping ${post.channel}: no Buffer channel id in settings`);
             continue;
-          } else {
-            // Assets are left out when there is no public address, so an edit keeps what the draft has.
-            const input = { id: existing, text: post.text, saveToDraft: true };
+          }
+          key ??= ctx.env(settings.api_key_env);
+          if (key === undefined || key === "") {
+            throw new Error(`Set ${settings.api_key_env} to a Buffer API key`);
+          }
+          const assets = assetsFor(ctx, settings, post);
+          const existing = settings.existing[post.channel];
+          let outcome: Outcome = { notFound: true };
+          if (existing !== undefined) {
+            // Only a post confirmed to be a draft is edited: an edit to one someone has since
+            // scheduled or sent would put unreviewed words on it.
+            const state = await readStatus(ctx, settings, key, existing, post.channel);
+            if ("notFound" in state) {
+              ctx.logger.warn(
+                `Buffer draft ${existing} for ${post.channel} no longer exists; creating a new one`,
+              );
+            } else if ("refused" in state || state.status !== "draft") {
+              ctx.logger.warn(
+                "refused" in state
+                  ? `Buffer post ${existing} for ${post.channel} is left as it is: reading its status needs a personal API key in ${settings.api_key_env}`
+                  : `Buffer post ${existing} for ${post.channel} is ${describeStatus(state.status)}, not a draft, so it is left as it is`,
+              );
+              ids[post.channel] = existing;
+              links.push({ label: `Buffer draft (${post.channel})`, url: APP_URL });
+              continue;
+            } else {
+              // Assets are left out when there is no public address, so an edit keeps what the draft has.
+              const input = { id: existing, text: post.text, saveToDraft: true };
+              outcome = await mutate(
+                ctx,
+                settings,
+                key,
+                "editPost",
+                assets === undefined ? input : { ...input, assets },
+                post.channel,
+              );
+              if ("notFound" in outcome) {
+                ctx.logger.warn(
+                  `Buffer draft ${existing} for ${post.channel} no longer exists; creating a new one`,
+                );
+              }
+            }
+          }
+          if ("notFound" in outcome) {
+            // Buffer requires a mode and scheduling type on every post; saveToDraft is what keeps
+            // it out of the queue.
             outcome = await mutate(
               ctx,
               settings,
               key,
-              "editPost",
-              assets === undefined ? input : { ...input, assets },
+              "createPost",
+              {
+                text: post.text,
+                channelId,
+                schedulingType: "automatic",
+                mode: "addToQueue",
+                saveToDraft: true,
+                assets: assets ?? [],
+              },
               post.channel,
             );
-            if ("notFound" in outcome) {
-              ctx.logger.warn(
-                `Buffer draft ${existing} for ${post.channel} no longer exists; creating a new one`,
-              );
-            }
           }
+          if ("notFound" in outcome) throw new Error(`Buffer returned no ${post.channel} draft`);
+          ids[post.channel] = outcome.id;
+          links.push({ label: `Buffer draft (${post.channel})`, url: APP_URL });
         }
-        if ("notFound" in outcome) {
-          // Buffer requires a mode and scheduling type on every post; saveToDraft is what keeps
-          // it out of the queue.
-          outcome = await mutate(
-            ctx,
-            settings,
-            key,
-            "createPost",
-            {
-              text: post.text,
-              channelId,
-              schedulingType: "automatic",
-              mode: "addToQueue",
-              saveToDraft: true,
-              assets: assets ?? [],
-            },
-            post.channel,
-          );
-        }
-        if ("notFound" in outcome) throw new Error(`Buffer returned no ${post.channel} draft`);
-        ids[post.channel] = outcome.id;
-        links.push({ label: `Buffer draft (${post.channel})`, url: APP_URL });
+      } catch (error) {
+        // The drafts already made are reported, so the next run updates them rather than
+        // making them again.
+        if (Object.keys(ids).length === 0) throw error;
+        throw new PartlyPublishedError(
+          error instanceof Error ? error.message : String(error),
+          { links, ids },
+          { cause: error },
+        );
       }
       return { links, ids };
     },

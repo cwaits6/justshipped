@@ -343,6 +343,7 @@ A target that reaches a social scheduler, or any other service that posts to an 
 - Never call an endpoint that publishes, schedules or queues, and never send a field that does (a publish time, a "post now" flag, a queue slot).
 - Set `capabilities.drafts` (or `approval`) to `true`, and list the channels you support in `capabilities.channels`.
 - On a re-run, update the draft you made (its id comes back under `existing`). If a person has since scheduled or published it, leave it alone and warn.
+- Make one draft per channel, and when a later channel fails, throw `PartlyPublishedError` with the links and ids of the drafts already made. They are recorded, so the next run updates them and creates only what is missing. Every first-party scheduler does this.
 - Offer no setting that turns any of this off.
 
 First-party schedulers are held to this by a contract test that runs each one against a recording `fetch` and fails on a request to another origin, a write outside the service's draft endpoints, or a body that schedules or publishes. Write the same test for yours. See [Targets](targets.md#the-drafts-only-rule) and [Scheduler keys and ids](schedulers.md).

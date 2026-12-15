@@ -1012,3 +1012,74 @@ test("shows What worked when there is a learned file", async () => {
   const panel = await screen.findByRole("region", { name: "What worked" });
   expect(panel.textContent).toContain("Streaks: Did well · +50% use over 2 releases");
 });
+
+test("a shared release shows its launch checklist; one not shared yet asks for none", async () => {
+  vi.mocked(api.getChecklist).mockResolvedValue({
+    enabled: true,
+    checklist: {
+      schemaVersion: 1,
+      items: [{ id: "copy:slack", section: "copy", label: "Paste the Slack message" }],
+      done: {},
+    },
+  });
+  renderKit();
+  expect(api.getChecklist).not.toHaveBeenCalled();
+  cleanup();
+  const { release, files } = detail();
+  render(
+    <KitScreen
+      version="1.4.0"
+      release={release}
+      files={files}
+      edited={new Set()}
+      published
+      info={{ name: "Pebble", site: "https://pebble.example.com" }}
+      onShared={vi.fn()}
+      announce={announce}
+    />,
+  );
+  expect(await screen.findByRole("heading", { name: "Launch checklist" })).toBeTruthy();
+  expect(screen.getByRole("checkbox", { name: "Paste the Slack message" })).toBeTruthy();
+});
+
+test("the clips are approved on their card, since they have no refine screen", async () => {
+  const { release, files } = detail();
+  const withClips = {
+    ...release,
+    outputs: {
+      ...release.outputs,
+      video: [
+        {
+          path: "video/release-vertical.mp4",
+          sidecar: "video/release-vertical.json",
+          shape: "vertical" as const,
+        },
+      ],
+    },
+  };
+  const onChanged = vi.fn();
+  render(
+    <KitScreen
+      version="1.4.0"
+      release={withClips}
+      files={files}
+      edited={new Set()}
+      published={false}
+      reviews={{
+        requireApproval: true,
+        shared: false,
+        reviewer: "",
+        pieces: [
+          { id: "video", label: "Short videos", state: "pending", changed: false, comments: [] },
+        ],
+      }}
+      info={{ name: "Pebble", site: "https://pebble.example.com" }}
+      onShared={vi.fn()}
+      onChanged={onChanged}
+      announce={announce}
+    />,
+  );
+  await userEvent.click(screen.getByRole("button", { name: "Approve: Short videos" }));
+  expect(api.setReview).toHaveBeenCalledWith("1.4.0", "video", "approved");
+  await waitFor(() => expect(onChanged).toHaveBeenCalled());
+});

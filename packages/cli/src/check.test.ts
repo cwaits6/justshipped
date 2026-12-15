@@ -79,6 +79,7 @@ describe("justshipped check", () => {
       "launch-over-limit",
       "docs-may-need-update",
       "prerelease-announced",
+      "pieces-not-approved",
     ]);
     const byId = (id: string) => json.findings.find((finding) => finding.id === id);
     expect(byId("top-item-no-screenshot")?.message).toBe(
@@ -166,19 +167,25 @@ describe("justshipped check", () => {
     const strict = await cli(["--strict"], fixture.env);
     expect(strict.code).toBe(ExitCode.NotReady);
     expect(strict.code).toBe(7);
-    expect(strict.stdout).toContain("5 errors, 5 warnings.");
+    expect(strict.stdout).toContain("5 errors, 6 warnings.");
     expect(strict.stdout).toContain("✗ destination-credentials:");
     expect(strict.stdout).toContain("    Fix: store/play.txt");
   });
 
   describe("approvals that cannot reach CI", () => {
+    // Pieces waiting for approval have a warning of their own, tested in the core.
+    const reach = (stdout: string) => {
+      const json = JSON.parse(stdout) as Json;
+      const findings = json.findings.filter(({ id }) => id !== "pieces-not-approved");
+      return { ...json, findings };
+    };
     it("is an error with its fix, and --strict exits 7 on it", async () => {
       const fixture = await writeLaunchFixture(root, { ready: true });
       await withShipInCi({ require_approval: true });
       const before = await snapshot(root);
       const result = await cli(["--json"], fixture.env);
       expect(result.code).toBe(ExitCode.Ok);
-      const json = JSON.parse(result.stdout) as Json;
+      const json = reach(result.stdout);
       expect(json.ready).toBe(false);
       expect(json.findings).toEqual([
         {
@@ -191,7 +198,7 @@ describe("justshipped check", () => {
       ]);
       const strict = await cli(["--strict"], fixture.env);
       expect(strict.code).toBe(ExitCode.NotReady);
-      expect(strict.stdout).toContain("1 error, 0 warnings.");
+      expect(strict.stdout).toContain("1 error, 1 warning.");
       expect(strict.stdout).toContain("✗ approvals-not-shared: review.require_approval is on");
       expect(strict.stdout).toContain("    Fix: review.share_on_branch: true in the config");
       expect(await snapshot(root)).toEqual(before);
@@ -210,7 +217,7 @@ describe("justshipped check", () => {
       await withShipInCi(review, ship);
       const result = await cli(["--json", "--strict"], fixture.env);
       expect(result.code).toBe(ExitCode.Ok);
-      expect(JSON.parse(result.stdout)).toMatchObject({ ready: true, findings: [] });
+      expect(reach(result.stdout)).toMatchObject({ ready: true, findings: [] });
     });
 
     it("finds nothing with approval required and no workflow files", async () => {
@@ -219,7 +226,7 @@ describe("justshipped check", () => {
       const config = JSON.parse(await readFile(file, "utf8")) as Record<string, unknown>;
       await writeFile(file, JSON.stringify({ ...config, review: { require_approval: true } }));
       const result = await cli(["--json", "--strict"], fixture.env);
-      expect(JSON.parse(result.stdout)).toMatchObject({ ready: true, findings: [] });
+      expect(reach(result.stdout)).toMatchObject({ ready: true, findings: [] });
     });
   });
 

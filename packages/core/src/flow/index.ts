@@ -25,7 +25,13 @@ export {
 } from "./detect";
 export { type Forge, type ForgeKind, resolveForge } from "./forge";
 export { createGitRunner, GitError, type GitRunner, type GitRunOptions, showFile } from "./git";
-export { type UpsertCommentOptions, type UpsertCommentResult, upsertComment } from "./github";
+export {
+  type FindReleasePullRequestOptions,
+  findReleasePullRequest,
+  type UpsertCommentOptions,
+  type UpsertCommentResult,
+  upsertComment,
+} from "./github";
 export {
   isKeepBranch,
   KEEP_MARKER,

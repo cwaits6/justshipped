@@ -2,15 +2,18 @@
 export {
   gateNote,
   gateSkip,
+  isLeftOut,
   leftOutPaths,
   type ReviewGate,
   releaseWithout,
   reviewGate,
   roundupWithout,
+  targetPieces,
 } from "./gate";
 export {
   type AddCommentOptions,
   addReviewComment,
+  CLIPS_PIECE,
   type PieceOutputs,
   type PieceReviewStatus,
   pieceHash,

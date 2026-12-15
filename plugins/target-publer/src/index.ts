@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-import { type Ctx, defineTargetPlugin } from "@justshipped/sdk";
+import { type Ctx, defineTargetPlugin, PartlyPublishedError } from "@justshipped/sdk";
 import { z } from "zod";
 import { readSocialPosts, type SocialImage, type SocialPost } from "./bundle";
 import { listChannels } from "./channels";
@@ -111,43 +111,54 @@ export function createPublerTarget(options: { sleep?: Sleep } = {}) {
 
       const { posts } = await readSocialPosts(bundle.dir);
       const ids: Record<string, string> = {};
-      for (const post of posts) {
-        const account = settings.channels[post.channel];
-        if (account === undefined) {
-          ctx.logger.info(`Publer: no account for channel ${post.channel}, skipped`);
-          continue;
-        }
-        const existing = settings.existing[post.channel];
-        if (existing !== undefined) {
-          const path = `/posts/${encodeURIComponent(existing)}`;
-          const got = await send("GET", path);
-          // Publer answers 422 for an id it does not know.
-          if (got.ok) {
-            const { state } = PostState.parse(await got.json());
-            ids[post.channel] = existing;
-            if (!state?.startsWith("draft")) {
-              // An update keeps a scheduled post scheduled, so changing its text would put
-              // unreviewed words on a post a person already scheduled: leave it alone.
-              ctx.logger.warn(
-                `Publer: post ${existing} for ${post.channel} is ${state ?? "no longer a draft"}, left as it is`,
-              );
-              continue;
-            }
-            // Publer's update endpoint takes text only: a draft's images stay as they are.
-            const res = await send("PUT", path, { post: { text: post.text } });
-            if (!res.ok) throw failure("PUT", path, res);
+      try {
+        for (const post of posts) {
+          const account = settings.channels[post.channel];
+          if (account === undefined) {
+            ctx.logger.info(`Publer: no account for channel ${post.channel}, skipped`);
             continue;
           }
-          if (got.status !== 404 && got.status !== 422) throw failure("GET", path, got);
+          const existing = settings.existing[post.channel];
+          if (existing !== undefined) {
+            const path = `/posts/${encodeURIComponent(existing)}`;
+            const got = await send("GET", path);
+            // Publer answers 422 for an id it does not know.
+            if (got.ok) {
+              const { state } = PostState.parse(await got.json());
+              ids[post.channel] = existing;
+              if (!state?.startsWith("draft")) {
+                // An update keeps a scheduled post scheduled, so changing its text would put
+                // unreviewed words on a post a person already scheduled: leave it alone.
+                ctx.logger.warn(
+                  `Publer: post ${existing} for ${post.channel} is ${state ?? "no longer a draft"}, left as it is`,
+                );
+                continue;
+              }
+              // Publer's update endpoint takes text only: a draft's images stay as they are.
+              const res = await send("PUT", path, { post: { text: post.text } });
+              if (!res.ok) throw failure("PUT", path, res);
+              continue;
+            }
+            if (got.status !== 404 && got.status !== 422) throw failure("GET", path, got);
+          }
+          const id = await createDraft(ctx, send, sleep, post, account);
+          if (id === undefined) {
+            ctx.logger.warn(
+              `Publer: draft for ${post.channel} was created but its id could not be found; a later run will create another`,
+            );
+            continue;
+          }
+          ids[post.channel] = id;
         }
-        const id = await createDraft(ctx, send, sleep, post, account);
-        if (id === undefined) {
-          ctx.logger.warn(
-            `Publer: draft for ${post.channel} was created but its id could not be found; a later run will create another`,
-          );
-          continue;
-        }
-        ids[post.channel] = id;
+      } catch (error) {
+        // The drafts already made are reported, so the next run updates them rather than
+        // making them again.
+        if (Object.keys(ids).length === 0) throw error;
+        throw new PartlyPublishedError(
+          error instanceof Error ? error.message : String(error),
+          { links: [], ids },
+          { cause: error },
+        );
       }
       return { links: [], ids };
     },
