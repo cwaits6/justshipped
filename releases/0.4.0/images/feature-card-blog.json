@@ -1,8 +1,8 @@
 {
   "template": "feature-card",
   "fields": {
-    "title": "See the cost before you run",
-    "summary": "Dry runs now stop early and estimate tokens and cost without calling the model.",
+    "title": "Your release note, in your own words",
+    "summary": "A Release note section in a change description now becomes the text for that change in every piece.",
     "version": "0.4.0",
     "app": "Just Shipped",
     "variant": "poster",
@@ -16,41 +16,41 @@
     {
       "template": "feature-card",
       "fields": {
-        "title": "See the cost before you run",
-        "summary": "Dry runs now stop early and estimate tokens and cost without calling the model.",
+        "title": "Your release note, in your own words",
+        "summary": "A Release note section in a change description now becomes the text for that change in every piece.",
         "version": "0.4.0",
         "app": "Just Shipped",
         "variant": "poster",
         "emphasis": "bold"
-      },
-      "itemId": "item:pr:github:243"
-    },
-    {
-      "template": "release-summary",
-      "fields": {
-        "title": "Just Shipped 0.4.0",
-        "summary": "Release notes from pull requests, one-time renames, and a launch checklist.",
-        "version": "0.4.0",
-        "app": "Just Shipped",
-        "item1": "Use the release note written in the pull request",
-        "item2": "Cost estimate before a run, cheaper dry run",
-        "item3": "Rename an item once for every piece",
-        "variant": "list",
-        "emphasis": "quiet"
       },
       "itemId": "item:pr:github:242"
     },
     {
       "template": "feature-card",
       "fields": {
-        "title": "Failed model runs now say so",
-        "summary": "A run that produces nothing usable exits with an error and leaves your reviewed text untouched.",
+        "title": "Rename an item once, in every piece",
+        "summary": "Your new title or summary carries into the changelog, posts, store text, email and feed.",
         "version": "0.4.0",
         "app": "Just Shipped",
         "variant": "panel",
+        "emphasis": "quiet"
+      },
+      "itemId": "item:pr:github:239"
+    },
+    {
+      "template": "release-summary",
+      "fields": {
+        "title": "Public addresses for release images",
+        "summary": "Choose nowhere, your Release, or your site. You get a warning when a target needs an image address and has none.",
+        "version": "0.4.0",
+        "app": "Just Shipped",
+        "item1": "Public addresses for release images",
+        "item2": "Author's release note in the pull request",
+        "item3": "Rename an item once, in every piece",
+        "variant": "list",
         "emphasis": "bold"
       },
-      "itemId": "item:pr:github:228"
+      "itemId": "item:pr:github:240"
     }
   ]
 }

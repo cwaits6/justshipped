@@ -8,9 +8,9 @@
   ],
   "range": {
     "from": "0.3.0",
-    "to": "a610ef65ae6eb55f9ed2631d1784a6cf2483e01c"
+    "to": "afbb4b8316d64f860e298f74536c4d5c7c1da12e"
   },
-  "generatedAt": "2026-12-15T18:50:26.624Z",
+  "generatedAt": "2026-12-15T18:58:37.207Z",
   "generator": {
     "name": "justshipped",
     "version": "0.4.0"
@@ -20,13 +20,13 @@
     "classify": "claude-haiku-5-5",
     "write": "claude-sonnet-5-5",
     "tokens": {
-      "input": 173300,
-      "output": 28914
+      "input": 89532,
+      "output": 12063
     }
   },
   "changes": [
     {
-      "id": "commit:eaf5d76420c2905c67ded1cb876d79dd8db8cc3c",
+      "id": "commit:0a4ae05de788cd07e9d29f70278fe55aab258f6d",
       "source": "git",
       "title": "chore: release 0.4.0",
       "labels": [],
@@ -129,6 +129,79 @@
       "folded": false
     },
     {
+      "id": "pr:github:244",
+      "source": "github",
+      "title": "feat(cli): rehearse preview and ship locally and open a preview's bundle in the studio",
+      "body": "Fixes JS-52\nFixes JS-21\nFixes JS-57\n\n## What\n\n- `preview --local` writes the comment body to a file and prints its path. It pushes and posts nothing and needs no token.\n- `ship --plan` says what the Release target and every other target would do, like `publish --plan`. It sends, pushes and deletes nothing.\n- `ship` validates every target's settings, including the Release target it adds itself, before it generates or pushes the bundle branch.\n- `justshipped pull <version>` fetches the bundle branch into the local bundle folder. `justshipped studio --from-branch <version>` does that and opens the studio. A local bundle with edits the fetch would overwrite is never overwritten silently: it stops, names the files, and `--take-branch` takes the branch's copy.\n- The preview comment names the exact command (`review.studio_command`).\n- A failed call to a git remote, such as a missing `origin`, gets one plain message. It is the same in the studio's Push to release, `preview`, `ship` and `pull`. Git's own text, with credentials in addresses removed, is printed only with `--verbose`.\n- Docs updated: `docs/release-flow.md`, `docs/ci.md`, `docs/studio.md`, `docs/config.md`, `docs/decisions.md`, the READMEs.\n\n## Why\n\nThe two commands that publish in CI are the two that cannot be tried before the first real release. Refining a preview in the studio needs a fetch step nobody documents. A missing remote shows raw git text.\n\nThe https rule for API addresses is unchanged. The bundle still lives on its own branch.\n\n## Tested\n\nThe commit adds tests with a local bare repository as `origin` and an injected fetch, with no network (`flow.test.ts`, `pull.test.ts`, `git-errors.test.ts`, `comment.test.ts`). I did not rerun `bun run verify` or `bun run test:bun` while opening this PR. Run both before marking it ready.\n\n## Notes\n\n- The edits to `packages/cli/src/publish.ts` and `publish-report.ts` are shared reporting for `ship --plan`.\n- No follow-ups listed.\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai -->\n\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **New Features**\n  * Added `pull <version>` to fetch a release bundle from its branch, with safeguards for local edits.\n  * Added `studio --from-branch` to open fetched bundles in Studio.\n  * Added rehearsal options: `preview --local` saves a preview comment without posting it, and `ship --plan` shows planned release actions without publishing.\n  * Preview comments can display a configurable Studio command.\n* **Bug Fixes**\n  * Improved Git remote errors with clearer messages and credential redaction.\n  * Ship validates target settings before making changes.\n* **Documentation**\n  * Expanded command, configuration, release-flow, and local rehearsal guides.\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->",
+      "url": "https://github.com/cwaits6/justshipped/pull/244",
+      "labels": [],
+      "paths": [
+        "README.md",
+        "docs/ci.md",
+        "docs/config.md",
+        "docs/decisions.md",
+        "docs/release-flow.md",
+        "docs/studio.md",
+        "packages/cli/README.md",
+        "packages/cli/src/flow.test.ts",
+        "packages/cli/src/flow.ts",
+        "packages/cli/src/publish-report.ts",
+        "packages/cli/src/publish.ts",
+        "packages/cli/src/pull.test.ts",
+        "packages/cli/src/pull.ts",
+        "packages/cli/src/run.ts",
+        "packages/cli/src/studio.ts",
+        "packages/core/src/flow/branch.ts",
+        "packages/core/src/flow/comment.test.ts",
+        "packages/core/src/flow/comment.ts",
+        "packages/core/src/flow/detect.ts",
+        "packages/core/src/flow/git-errors.test.ts",
+        "packages/core/src/flow/git-errors.ts",
+        "packages/core/src/flow/index.ts",
+        "packages/core/src/generate/branch-read.test.ts",
+        "packages/core/src/generate/branch-read.ts",
+        "packages/core/src/generate/index.ts",
+        "packages/core/src/generate/preview.ts",
+        "packages/core/src/generate/pull.test.ts",
+        "packages/core/src/generate/ship.ts",
+        "packages/core/src/index.ts",
+        "packages/core/src/range/index.ts",
+        "packages/core/src/testing/fixture-repo.ts",
+        "packages/sdk/schemas/config.schema.json",
+        "packages/sdk/src/schemas/config.ts",
+        "packages/sdk/src/schemas/schemas.test.ts",
+        "packages/studio-server/src/app.ts",
+        "packages/studio-server/src/core-internals.ts",
+        "packages/studio-server/src/push.test.ts"
+      ],
+      "author": "cwaits6",
+      "type": "feat",
+      "scope": "cli",
+      "breaking": false,
+      "linked": [
+        "commit:499e5b3dc5757c82dc627643fd10745da19085c3"
+      ],
+      "hints": {
+        "prNumbers": [],
+        "ticketRefs": [
+          "JS-52",
+          "JS-21",
+          "JS-57"
+        ]
+      },
+      "classification": {
+        "audience": "internal",
+        "kind": "new",
+        "importance": 3,
+        "decidedBy": "ai",
+        "reason": "Adds local rehearsal commands and a pull command for release bundles, which mainly help the people who run the release tool in CI.",
+        "security": false,
+        "embargoed": false,
+        "excluded": false
+      },
+      "folded": false
+    },
+    {
       "id": "pr:github:243",
       "source": "github",
       "title": "feat(core): estimate cost before a run and stop the dry run spending a full one",
@@ -199,16 +272,15 @@
         ]
       },
       "classification": {
-        "audience": "public",
-        "kind": "new",
-        "importance": 4,
+        "audience": "internal",
+        "kind": "improved",
+        "importance": 3,
         "decidedBy": "ai",
-        "reason": "A dry run with a model now stops before the write stages and prints a token and cost estimate instead of spending a full run.",
+        "reason": "A model dry run now estimates token use and cost instead of spending a full run, which mainly matters to the people who run the tool.",
         "security": false,
         "embargoed": false,
         "excluded": false
       },
-      "itemId": "item:pr:github:243",
       "folded": false
     },
     {
@@ -282,7 +354,7 @@
         "kind": "new",
         "importance": 4,
         "decidedBy": "ai",
-        "reason": "A release note written by the author in a pull request is now read and used as the starting text for each item.",
+        "reason": "Release notes can now use the note an author wrote in a pull request, so the notes can describe changes in the author's own words.",
         "security": false,
         "embargoed": false,
         "excluded": false
@@ -383,7 +455,7 @@
         "kind": "new",
         "importance": 4,
         "decidedBy": "ai",
-        "reason": "A person can now set a custom item title or summary once, and every output uses it.",
+        "reason": "People can now set a custom title or summary for an item once, and every generated piece uses that wording.",
         "security": false,
         "embargoed": false,
         "excluded": false
@@ -470,9 +542,9 @@
       "classification": {
         "audience": "public",
         "kind": "new",
-        "importance": 3,
+        "importance": 4,
         "decidedBy": "ai",
-        "reason": "Release images can now get a public address from the GitHub, GitLab or Gitea release or from the site, so services like Buffer can use them.",
+        "reason": "Release images get a public address through the Release or the site, so services like Buffer can use them without manual uploads.",
         "security": false,
         "embargoed": false,
         "excluded": false
@@ -559,16 +631,15 @@
         ]
       },
       "classification": {
-        "audience": "public",
-        "kind": "improved",
-        "importance": 3,
+        "audience": "internal",
+        "kind": "fixed",
+        "importance": 2,
         "decidedBy": "ai",
-        "reason": "Init writes fewer stray files, publish --plan reports each target separately, and config errors explain how to fix nested settings.",
+        "reason": "Init writes fewer stray files and publish reports invalid targets more clearly, which are small fixes for new setups.",
         "security": false,
         "embargoed": false,
         "excluded": false
       },
-      "itemId": "item:pr:github:241",
       "folded": false
     },
     {
@@ -648,7 +719,7 @@
         "kind": "new",
         "importance": 3,
         "decidedBy": "ai",
-        "reason": "The preview comment and the studio now list the changes left out of the notes and the entries that are unsure.",
+        "reason": "The preview comment and studio now list changes left out of the notes and entries that are a close call.",
         "security": false,
         "embargoed": false,
         "excluded": false
@@ -762,16 +833,15 @@
         ]
       },
       "classification": {
-        "audience": "public",
+        "audience": "internal",
         "kind": "new",
         "importance": 4,
         "decidedBy": "ai",
-        "reason": "After publish, the tool now prints a launch checklist of the manual steps left, and a partial send is reported clearly.",
+        "reason": "After publishing, the tool prints a launch checklist of remaining manual steps and reports partial sends clearly.",
         "security": false,
         "embargoed": false,
         "excluded": false
       },
-      "itemId": "item:pr:github:236",
       "folded": false
     },
     {
@@ -857,16 +927,15 @@
         ]
       },
       "classification": {
-        "audience": "public",
-        "kind": "improved",
+        "audience": "internal",
+        "kind": "fixed",
         "importance": 3,
         "decidedBy": "ai",
-        "reason": "The claim check raises fewer false alarms, keeps its verdicts stable across runs, and can remember accepted sentences.",
+        "reason": "The claim check gives fewer false alarms and remembers accepted sentences, so its results stay the same across runs.",
         "security": false,
         "embargoed": false,
         "excluded": false
       },
-      "itemId": "item:pr:github:233",
       "folded": false
     },
     {
@@ -932,16 +1001,15 @@
         ]
       },
       "classification": {
-        "audience": "public",
+        "audience": "internal",
         "kind": "new",
         "importance": 3,
         "decidedBy": "ai",
-        "reason": "The tool now warns when an edited release file does not mention items added later, and can optionally append them.",
+        "reason": "Edited release files are now checked for new items they do not mention, and the tool can optionally append them.",
         "security": false,
         "embargoed": false,
         "excluded": false
       },
-      "itemId": "item:pr:github:232",
       "folded": false
     },
     {
@@ -1013,16 +1081,15 @@
         ]
       },
       "classification": {
-        "audience": "public",
+        "audience": "internal",
         "kind": "new",
         "importance": 3,
         "decidedBy": "ai",
-        "reason": "Shipped bundles can be kept on a branch or in a pull request, and the site can be built from release zips instead of local files.",
+        "reason": "Shipped bundles can be kept on a branch or in a pull request, and the site can be built from Release zips.",
         "security": false,
         "embargoed": false,
         "excluded": false
       },
-      "itemId": "item:pr:github:235",
       "folded": false
     },
     {
@@ -1080,16 +1147,15 @@
         ]
       },
       "classification": {
-        "audience": "public",
-        "kind": "new",
+        "audience": "internal",
+        "kind": "fixed",
         "importance": 3,
         "decidedBy": "ai",
-        "reason": "Doctor and check now warn when approvals cannot reach CI or a model CLI is missing, and generated workflows can be run by hand.",
+        "reason": "Doctor and check now warn about approvals that CI cannot see and about model CLIs that are missing or not signed in, and workflows can be re-run by hand.",
         "security": false,
         "embargoed": false,
         "excluded": false
       },
-      "itemId": "item:pr:github:234",
       "folded": false
     },
     {
@@ -1177,7 +1243,7 @@
         "kind": "fixed",
         "importance": 4,
         "decidedBy": "ai",
-        "reason": "A run where the configured model produces nothing now fails with a clear cause instead of exiting 0 with rules-written text.",
+        "reason": "A run with a model that produces nothing now fails instead of publishing commit subjects as public text, and it no longer overwrites reviewed text.",
         "security": false,
         "embargoed": false,
         "excluded": false
@@ -1230,10 +1296,10 @@
       },
       "classification": {
         "audience": "public",
-        "kind": "improved",
+        "kind": "fixed",
         "importance": 3,
         "decidedBy": "ai",
-        "reason": "Rules-only notes drop PR numbers and junk subjects and cancel out reverted changes, so the draft is closer to publishable.",
+        "reason": "Rules-only notes no longer show pull request numbers, junk commit subjects, or reverted changes presented as new.",
         "security": false,
         "embargoed": false,
         "excluded": false
@@ -1305,16 +1371,15 @@
         ]
       },
       "classification": {
-        "audience": "public",
+        "audience": "internal",
         "kind": "fixed",
         "importance": 3,
         "decidedBy": "ai",
-        "reason": "Doctor now warns about release workflows whose default token stops the preview, and target checks give clearer messages.",
+        "reason": "Doctor warns about release workflows that silently block previews, stops duplicate preview runs, and validates targets the same way publish does.",
         "security": false,
         "embargoed": false,
         "excluded": false
       },
-      "itemId": "item:pr:github:227",
       "folded": false
     },
     {
@@ -1378,16 +1443,15 @@
         ]
       },
       "classification": {
-        "audience": "public",
+        "audience": "internal",
         "kind": "new",
         "importance": 3,
         "decidedBy": "ai",
-        "reason": "A new channels command lists scheduler channels with the configured key, so users no longer copy ids with curl.",
+        "reason": "A new channels command lists scheduler channels with the configured key so ids can be pasted into config.",
         "security": false,
         "embargoed": false,
         "excluded": false
       },
-      "itemId": "item:pr:github:229",
       "folded": false
     },
     {
@@ -1423,16 +1487,90 @@
         ]
       },
       "classification": {
-        "audience": "public",
-        "kind": "fixed",
+        "audience": "internal",
+        "kind": "improved",
         "importance": 2,
         "decidedBy": "ai",
-        "reason": "The unknown-version error now names the last tag and gives two commands to copy.",
+        "reason": "The version error now names the last tag and gives two commands to copy, so users can get past it.",
         "security": false,
         "embargoed": false,
         "excluded": false
       },
-      "itemId": "item:pr:github:226",
+      "folded": false
+    },
+    {
+      "id": "commit:499e5b3dc5757c82dc627643fd10745da19085c3",
+      "source": "git",
+      "title": "feat(cli): rehearse preview and ship locally and open a preview's bundle in the studio (#244)",
+      "body": "Fixes JS-52\nFixes JS-21\nFixes JS-57\n\n## What\n\n- `preview --local` writes the comment body to a file and prints its\npath. It pushes and posts nothing and needs no token.\n- `ship --plan` says what the Release target and every other target\nwould do, like `publish --plan`. It sends, pushes and deletes nothing.\n- `ship` validates every target's settings, including the Release target\nit adds itself, before it generates or pushes the bundle branch.\n- `justshipped pull <version>` fetches the bundle branch into the local\nbundle folder. `justshipped studio --from-branch <version>` does that\nand opens the studio. A local bundle with edits the fetch would\noverwrite is never overwritten silently: it stops, names the files, and\n`--take-branch` takes the branch's copy.\n- The preview comment names the exact command (`review.studio_command`).\n- A failed call to a git remote, such as a missing `origin`, gets one\nplain message. It is the same in the studio's Push to release,\n`preview`, `ship` and `pull`. Git's own text, with credentials in\naddresses removed, is printed only with `--verbose`.\n- Docs updated: `docs/release-flow.md`, `docs/ci.md`, `docs/studio.md`,\n`docs/config.md`, `docs/decisions.md`, the READMEs.\n\n## Why\n\nThe two commands that publish in CI are the two that cannot be tried\nbefore the first real release. Refining a preview in the studio needs a\nfetch step nobody documents. A missing remote shows raw git text.\n\nThe https rule for API addresses is unchanged. The bundle still lives on\nits own branch.\n\n## Tested\n\nThe commit adds tests with a local bare repository as `origin` and an\ninjected fetch, with no network (`flow.test.ts`, `pull.test.ts`,\n`git-errors.test.ts`, `comment.test.ts`). I did not rerun `bun run\nverify` or `bun run test:bun` while opening this PR. Run both before\nmarking it ready.\n\n## Notes\n\n- The edits to `packages/cli/src/publish.ts` and `publish-report.ts` are\nshared reporting for `ship --plan`.\n- No follow-ups listed.\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **New Features**\n* Added `pull <version>` to fetch a release bundle from its branch, with\nsafeguards for local edits.\n  * Added `studio --from-branch` to open fetched bundles in Studio.\n* Added rehearsal options: `preview --local` saves a preview comment\nwithout posting it, and `ship --plan` shows planned release actions\nwithout publishing.\n  * Preview comments can display a configurable Studio command.\n* **Bug Fixes**\n* Improved Git remote errors with clearer messages and credential\nredaction.\n  * Ship validates target settings before making changes.\n* **Documentation**\n* Expanded command, configuration, release-flow, and local rehearsal\nguides.\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->",
+      "labels": [],
+      "paths": [
+        "README.md",
+        "docs/ci.md",
+        "docs/config.md",
+        "docs/decisions.md",
+        "docs/release-flow.md",
+        "docs/studio.md",
+        "packages/cli/README.md",
+        "packages/cli/src/flow.test.ts",
+        "packages/cli/src/flow.ts",
+        "packages/cli/src/publish-report.ts",
+        "packages/cli/src/publish.ts",
+        "packages/cli/src/pull.test.ts",
+        "packages/cli/src/pull.ts",
+        "packages/cli/src/run.ts",
+        "packages/cli/src/studio.ts",
+        "packages/core/src/flow/branch.ts",
+        "packages/core/src/flow/comment.test.ts",
+        "packages/core/src/flow/comment.ts",
+        "packages/core/src/flow/detect.ts",
+        "packages/core/src/flow/git-errors.test.ts",
+        "packages/core/src/flow/git-errors.ts",
+        "packages/core/src/flow/index.ts",
+        "packages/core/src/generate/branch-read.test.ts",
+        "packages/core/src/generate/branch-read.ts",
+        "packages/core/src/generate/index.ts",
+        "packages/core/src/generate/preview.ts",
+        "packages/core/src/generate/pull.test.ts",
+        "packages/core/src/generate/ship.ts",
+        "packages/core/src/index.ts",
+        "packages/core/src/range/index.ts",
+        "packages/core/src/testing/fixture-repo.ts",
+        "packages/sdk/schemas/config.schema.json",
+        "packages/sdk/src/schemas/config.ts",
+        "packages/sdk/src/schemas/schemas.test.ts",
+        "packages/studio-server/src/app.ts",
+        "packages/studio-server/src/core-internals.ts",
+        "packages/studio-server/src/push.test.ts"
+      ],
+      "author": "Cody Waits",
+      "type": "feat",
+      "scope": "cli",
+      "breaking": false,
+      "linked": [
+        "pr:github:244"
+      ],
+      "hints": {
+        "prNumbers": [
+          244
+        ],
+        "ticketRefs": [
+          "JS-52",
+          "JS-21",
+          "JS-57"
+        ]
+      },
+      "classification": {
+        "audience": "internal",
+        "kind": "new",
+        "importance": 1,
+        "decidedBy": "rule",
+        "rule": "covered-by-pr",
+        "reason": "Covered by its pull request.",
+        "security": false,
+        "embargoed": false,
+        "excluded": true
+      },
       "folded": false
     },
     {
@@ -2758,20 +2896,9 @@
   ],
   "items": [
     {
-      "id": "item:pr:github:243",
-      "title": "Cost estimate before a run, cheaper dry run",
-      "summary": "When a model is set, generate --dry-run now stops after classify and group, prints the table, and prints a token and cost estimate for the write stages without calling the model. Use --dry-run=full, or set the model's dry run setting to full, for the old full run. Runs also record the cost and model that the Claude and Codex CLIs report in the release bundle data, and a run that failed before any cost was reported shows \"unknown\".",
-      "kind": "new",
-      "importance": 4,
-      "audience": "public",
-      "changeIds": [
-        "pr:github:243"
-      ]
-    },
-    {
       "id": "item:pr:github:242",
-      "title": "Use the release note written in the pull request",
-      "summary": "A \"Release note\" or \"Release notes\" section in a pull or merge request body is now used as the author's note for that change, on GitHub, GitLab and Gitea/Forgejo. A note that is only a skip word (none, internal, n/a or skip by default) keeps the change out of the public notes. A new author-note settings block under rules controls this, and init can offer a pull request template snippet.",
+      "title": "Author's release note in the pull request",
+      "summary": "A \"Release note\" or \"Release notes\" section in a pull or merge request body is now used as the author's own text for that change in every piece. It works for GitHub, GitLab and Gitea/Forgejo. A note that only says the change is internal keeps it out of the public notes. A new author note settings block lets you change the headings and skip words, and the setup command can offer a pull request template snippet.",
       "kind": "new",
       "importance": 4,
       "audience": "public",
@@ -2781,8 +2908,8 @@
     },
     {
       "id": "item:pr:github:239",
-      "title": "Rename an item once for every piece",
-      "summary": "The new justshipped item list and justshipped item edit commands (with --title, --summary and --clear) set a title or summary that every output reads, so you no longer edit each file by hand. The studio gets a Rename button beside Why? and Move. A review setting for item renames, with the values rewrite or mark, controls how files you edited are handled.",
+      "title": "Rename an item once, in every piece",
+      "summary": "A new title or summary you set for an item now carries into the changelog, posts, store text, email, feed and every other piece. Set it with the new item commands to list and edit items, or use Rename in the studio. A new review setting picks whether files you edited by hand are rewritten or only marked.",
       "kind": "new",
       "importance": 4,
       "audience": "public",
@@ -2791,20 +2918,20 @@
       ]
     },
     {
-      "id": "item:pr:github:236",
-      "title": "Launch checklist after drafts are created",
-      "summary": "The publish and ship commands now say \"Shared as drafts\" or \"Drafts created\" instead of \"Published\", and they print and store a launch checklist of what still needs a person. The --strict flag (or the publish.strict setting) exits 7 when anything is left out, and --no-checklist turns the checklist off. Re-runs after a partial failure create only what is missing, and the GitHub and Gitea release targets have an opt-in setting to create a draft Release.",
+      "id": "item:pr:github:240",
+      "title": "Public addresses for release images",
+      "summary": "A new images setting under outputs says where release images get a public address: nowhere, your Release, or your site. With the Release choice, the GitHub, GitLab and Gitea/Forgejo Release targets upload the images as assets. With the site choice, the site command copies them. The doctor and check commands now warn when a target needs an image address and has none.",
       "kind": "new",
       "importance": 4,
       "audience": "public",
       "changeIds": [
-        "pr:github:236"
+        "pr:github:240"
       ]
     },
     {
       "id": "item:pr:github:228",
-      "title": "Failed model runs now fail instead of exiting 0",
-      "summary": "If a configured model produces nothing usable, the run now exits 5, prints the redacted cause, and leaves the bundle untouched. Before, it exited 0 and could replace reviewed AI text with commit subjects. You can opt in to a rules fallback with --allow-rules-fallback or the matching model setting. After the first timeout or failed CLI start, the run makes no more model calls, and the check command has a new written-without-model finding.",
+      "title": "A silent model failure now fails the run",
+      "summary": "If a configured model produces nothing usable, the run now fails with exit code 5 and prints the cause with secrets removed. Nothing is written, so your bundle stays as it was. A new opt-in flag and setting let rules write the missing text instead. After the first timeout, the run stops calling the model, and the model timeout setting now reaches the Claude Code and Codex plugins.",
       "kind": "fixed",
       "importance": 4,
       "audience": "public",
@@ -2813,20 +2940,9 @@
       ]
     },
     {
-      "id": "item:pr:github:240",
-      "title": "Public addresses for release images",
-      "summary": "The new outputs.images.public setting (none, release or site) says where images get a public address. With release, the GitHub, GitLab and Gitea/Forgejo Release targets upload them as Release assets. With site, the justshipped site command copies them and targets use outputs.site.url. The doctor and check commands warn (images-no-public-address) when a target needs an image address and none is set.",
-      "kind": "new",
-      "importance": 3,
-      "audience": "public",
-      "changeIds": [
-        "pr:github:240"
-      ]
-    },
-    {
       "id": "item:pr:github:238",
-      "title": "Preview lists what was left out and what is unsure",
-      "summary": "The preview comment, the studio review screen and the bundle now show a \"Left out\" list with a reason for each change, and an \"Unsure\" list of close calls. The check command has a new unsure-entries warning that never blocks, and settings control whether each list shows and how many rows appear.",
+      "title": "Left out and unsure lists in the preview",
+      "summary": "The preview comment and the studio review screen now list the changes left out of the public notes, with reasons, and the entries that are close calls. Checking a release now warns with the count of unsure entries. That warning never blocks, even in strict mode. Settings control each list and the row cap.",
       "kind": "new",
       "importance": 3,
       "audience": "public",
@@ -2835,106 +2951,18 @@
       ]
     },
     {
-      "id": "item:pr:github:232",
-      "title": "Warn when an edited file misses new changes",
-      "summary": "Each run now reports the release items that a file you edited does not mention. The check command shows an edited-file-missing-items warning (an error under --strict). A new review setting for edited files, with the values keep or append, lets the tool append new items in the file's own format without rewording your text. The default stays keep.",
-      "kind": "new",
-      "importance": 3,
-      "audience": "public",
-      "changeIds": [
-        "pr:github:232"
-      ]
-    },
-    {
-      "id": "item:pr:github:235",
-      "title": "Keep shipped bundles on a branch or build the site from releases",
-      "summary": "The new outputs.keep setting (none, branch or pr) saves each shipped bundle to a branch (justshipped/bundles by default) or a pull request, never straight to the default branch. The site --from-releases option builds the site from bundle zips on Releases. The site command with no bundles now fails with a plain message unless you pass --allow-empty. The init command can write a Pages workflow example.",
-      "kind": "new",
-      "importance": 3,
-      "audience": "public",
-      "changeIds": [
-        "pr:github:235"
-      ]
-    },
-    {
-      "id": "item:pr:github:229",
-      "title": "List scheduler channels with your key",
-      "summary": "The new justshipped channels command takes a target name, uses the key from that target's *_env setting to list the channels or accounts it can see, and prints the YAML to paste. Add --write to put the ids into your YAML config while keeping its comments and formatting. It works for Buffer, Mixpost, Postiz, Publer and Typefully, and uses read-only requests.",
-      "kind": "new",
-      "importance": 3,
-      "audience": "public",
-      "changeIds": [
-        "pr:github:229"
-      ]
-    },
-    {
-      "id": "item:pr:github:241",
-      "title": "Tidier init and clearer target config errors",
-      "summary": "The init command no longer writes the sample feature card template file unless you pass --template. The publish --plan command now shows an invalid target inline beside the valid plans, and the new --skip-invalid flag lets a real publish send the valid ones. A settings: key nested in a target gets a message saying to move it up. A new app.description key holds the app description, and app.audience is for who reads the notes.",
-      "kind": "improved",
-      "importance": 3,
-      "audience": "public",
-      "changeIds": [
-        "pr:github:241"
-      ]
-    },
-    {
-      "id": "item:pr:github:233",
-      "title": "Fewer false alarms from the claim check",
-      "summary": "The claim check no longer flags questions, greetings and calls to action, and gives the same count on repeat runs over the same commits. You can remember an accepted sentence for later releases in the studio or with the justshipped review approve command. The new claim strictness setting takes off, standard or strict. A sentence you edited yourself is not flagged.",
-      "kind": "improved",
-      "importance": 3,
-      "audience": "public",
-      "changeIds": [
-        "pr:github:233"
-      ]
-    },
-    {
       "id": "item:pr:github:230",
       "title": "Cleaner rules-only notes",
-      "summary": "Rules-only drafts now drop trailing pull request numbers from item text and fold junk subjects like wip or misc. A commit and its revert cancel out, and the generate command labels the output \"Rules-only draft\" when no model was used.",
-      "kind": "improved",
+      "summary": "Rules-only drafts no longer end items with pull request numbers. Vague commits with no type and fewer than three words are folded away. A commit and its revert cancel out, and a revert of a change outside the range shows as Removed. Generating now prints a \"Rules-only draft\" note when no model was used.",
+      "kind": "fixed",
       "importance": 3,
       "audience": "public",
       "changeIds": [
         "pr:github:230"
       ]
-    },
-    {
-      "id": "item:pr:github:234",
-      "title": "Catch approvals that can't reach CI and a model CLI that isn't ready",
-      "summary": "The doctor and check commands (approvals-not-shared) now flag a setup where approvals are required, a CI workflow ships, and approvals are not shared on the branch. Workflows from init and the examples gain a manual-run trigger so you can re-run by hand. The doctor command also checks that the configured agent CLI model is installed and signed in, and says \"could not check\" when it can't tell.",
-      "kind": "fixed",
-      "importance": 3,
-      "audience": "public",
-      "changeIds": [
-        "pr:github:234"
-      ]
-    },
-    {
-      "id": "item:pr:github:227",
-      "title": "doctor catches silent CI and target set-up problems",
-      "summary": "The doctor command now warns when release-please, Changesets or semantic-release opens its pull request or release with the default GitHub token, so your Just Shipped workflow never starts. Workflows from init stop cancelling release runs and avoid duplicate preview runs. The doctor and publish --plan commands now check targets the same way, with plain messages for missing values like repo.",
-      "kind": "fixed",
-      "importance": 3,
-      "audience": "public",
-      "changeIds": [
-        "pr:github:227"
-      ]
-    },
-    {
-      "id": "item:pr:github:226",
-      "title": "Clearer error when the version is unknown",
-      "summary": "\"Cannot tell the version\" now names the last tag and prints two commands to copy: justshipped generate --to with that tag, and justshipped generate --version with the next version. With no tags, it says so and gives a command that works without tags. The exit code is unchanged, and the docs now say a release tag is not required.",
-      "kind": "fixed",
-      "importance": 2,
-      "audience": "public",
-      "changeIds": [
-        "pr:github:226"
-      ]
     }
   ],
-  "genericLine": null,
+  "genericLine": "Bug fixes and performance improvements.",
   "securityLine": null,
   "outputs": {
     "changelog": {
@@ -2951,226 +2979,138 @@
       {
         "path": "images/feature-card-blog.png",
         "kind": "template",
-        "itemId": "item:pr:github:243"
+        "itemId": "item:pr:github:242"
       }
     ]
   },
   "fileHashes": {
-    "changelog.md": "2a1d022abe9f38eec740738db10c808f207a36cb8174e0d1728b2c8db6211952",
-    "post.md": "3a2d8e3f6e6910ef698df7cb0f13ea0954f128340dacbe6e2547750faf1ded44",
-    "images/feature-card-blog.json": "fe548f3dd14ead0348bfbd4cac23432ff7c251055474d00e78ad2f6367c9efec",
-    "images/feature-card-blog.png": "5107db88e3d4d681807e0ff81522bfb452ba1f07678d3630fff563711ae4ed17"
+    "changelog.md": "7d5ca55857ef8a44468ac505215efb867a8a2657d4ea47ee8ae1507b0760fabf",
+    "post.md": "c910a96d89694f2ac4d68b6c63191cb0984892c7ad8611f665fb04ed5163e0a6",
+    "images/feature-card-blog.json": "d829e2cb0d52aa2b917e27ffcfadc7bcfd2b47e683c9c90352891f162b85029f",
+    "images/feature-card-blog.png": "84b32b0d6ebf7c83c20a36b8ac9e60e331185d7917150422f447327f06e305c2"
   },
   "overrides": [],
   "claims": [
     {
       "file": "changelog.md",
       "start": 69,
-      "end": 112,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "pr:github:243"
-      ],
-      "text": "Cost estimate before a run, cheaper dry run",
-      "by": "model",
-      "basis": "8e7d9a2ee2cdaee1"
-    },
-    {
-      "file": "changelog.md",
-      "start": 116,
-      "end": 294,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "pr:github:243"
-      ],
-      "text": "When a model is set, generate --dry-run now stops after classify and group, prints the table, and prints a token and cost estimate for the write stages without calling the model.",
-      "by": "model",
-      "basis": "b285efb20f1af717"
-    },
-    {
-      "file": "changelog.md",
-      "start": 295,
-      "end": 380,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "pr:github:243"
-      ],
-      "text": "Use --dry-run=full, or set the model's dry run setting to full, for the old full run.",
-      "by": "model",
-      "basis": "b285efb20f1af717"
-    },
-    {
-      "file": "changelog.md",
-      "start": 381,
-      "end": 550,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "pr:github:243"
-      ],
-      "text": "Runs also record the cost and model that the Claude and Codex CLIs report in the release bundle data, and a run that failed before any cost was reported shows \"unknown\".",
-      "by": "model",
-      "basis": "797ed49d1b0634de"
-    },
-    {
-      "file": "changelog.md",
-      "start": 553,
-      "end": 601,
+      "end": 110,
       "status": "supported",
       "reason": "",
       "changeIds": [
         "pr:github:242"
       ],
-      "text": "Use the release note written in the pull request",
+      "text": "Author's release note in the pull request",
       "by": "model",
       "basis": "a51b0a7d1335f6b7"
     },
     {
       "file": "changelog.md",
-      "start": 605,
-      "end": 767,
+      "start": 114,
+      "end": 258,
       "status": "supported",
       "reason": "",
       "changeIds": [
-        "pr:github:242"
+        "pr:github:242",
+        "pr:github:230"
       ],
-      "text": "A \"Release note\" or \"Release notes\" section in a pull or merge request body is now used as the author's note for that change, on GitHub, GitLab and Gitea/Forgejo.",
+      "text": "A \"Release note\" or \"Release notes\" section in a pull or merge request body is now used as the author's own text for that change in every piece.",
       "by": "rule",
       "basis": "a51b0a7d1335f6b7"
     },
     {
       "file": "changelog.md",
-      "start": 768,
-      "end": 882,
+      "start": 259,
+      "end": 305,
       "status": "supported",
       "reason": "",
       "changeIds": [
         "pr:github:242"
       ],
-      "text": "A note that is only a skip word (none, internal, n/a or skip by default) keeps the change out of the public notes.",
+      "text": "It works for GitHub, GitLab and Gitea/Forgejo.",
+      "by": "model",
+      "basis": "1ab59f4494a7a4c2"
+    },
+    {
+      "file": "changelog.md",
+      "start": 306,
+      "end": 384,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:242"
+      ],
+      "text": "A note that only says the change is internal keeps it out of the public notes.",
       "by": "model",
       "basis": "a51b0a7d1335f6b7"
     },
     {
       "file": "changelog.md",
-      "start": 883,
-      "end": 994,
+      "start": 385,
+      "end": 527,
       "status": "unsupported",
-      "reason": "No change mentions an author-note settings block under rules or an init pull request template snippet.",
+      "reason": "No change mentions a setup command that offers a pull request template snippet.",
       "changeIds": [],
-      "text": "A new author-note settings block under rules controls this, and init can offer a pull request template snippet.",
+      "text": "A new author note settings block lets you change the headings and skip words, and the setup command can offer a pull request template snippet.",
       "by": "model",
       "basis": "a51b0a7d1335f6b7"
     },
     {
       "file": "changelog.md",
-      "start": 997,
-      "end": 1032,
+      "start": 530,
+      "end": 565,
       "status": "supported",
       "reason": "",
       "changeIds": [
         "pr:github:239"
       ],
-      "text": "Rename an item once for every piece",
+      "text": "Rename an item once, in every piece",
       "by": "rule",
       "basis": "4a11f58a8f299d8a"
     },
     {
       "file": "changelog.md",
-      "start": 1036,
-      "end": 1227,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "pr:github:239",
-        "pr:github:232",
-        "pr:github:226"
-      ],
-      "text": "The new justshipped item list and justshipped item edit commands (with --title, --summary and --clear) set a title or summary that every output reads, so you no longer edit each file by hand.",
-      "by": "rule",
-      "basis": "72c9b9975ac12e6e"
-    },
-    {
-      "file": "changelog.md",
-      "start": 1272,
-      "end": 1281,
+      "start": 569,
+      "end": 697,
       "status": "supported",
       "reason": "",
       "changeIds": [
         "pr:github:239"
       ],
-      "text": "and Move.",
+      "text": "A new title or summary you set for an item now carries into the changelog, posts, store text, email, feed and every other piece.",
+      "by": "rule",
+      "basis": "4a11f58a8f299d8a"
+    },
+    {
+      "file": "changelog.md",
+      "start": 698,
+      "end": 784,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:239"
+      ],
+      "text": "Set it with the new item commands to list and edit items, or use Rename in the studio.",
       "by": "model",
       "basis": "4a11f58a8f299d8a"
     },
     {
       "file": "changelog.md",
-      "start": 1282,
-      "end": 1392,
-      "status": "unsupported",
-      "reason": "No change says the item rename setting controls how edited files are handled.",
-      "changeIds": [],
-      "text": "A review setting for item renames, with the values rewrite or mark, controls how files you edited are handled.",
-      "by": "model",
-      "basis": "ae84a0512a922a50"
-    },
-    {
-      "file": "changelog.md",
-      "start": 1395,
-      "end": 1436,
+      "start": 785,
+      "end": 874,
       "status": "supported",
       "reason": "",
       "changeIds": [
-        "pr:github:236"
+        "pr:github:239"
       ],
-      "text": "Launch checklist after drafts are created",
+      "text": "A new review setting picks whether files you edited by hand are rewritten or only marked.",
       "by": "model",
-      "basis": "f355a887e995cf62"
+      "basis": "4a11f58a8f299d8a"
     },
     {
       "file": "changelog.md",
-      "start": 1440,
-      "end": 1614,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "pr:github:236"
-      ],
-      "text": "The publish and ship commands now say \"Shared as drafts\" or \"Drafts created\" instead of \"Published\", and they print and store a launch checklist of what still needs a person.",
-      "by": "rule",
-      "basis": "f355a887e995cf62"
-    },
-    {
-      "file": "changelog.md",
-      "start": 1615,
-      "end": 1743,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "pr:github:236"
-      ],
-      "text": "The --strict flag (or the publish.strict setting) exits 7 when anything is left out, and --no-checklist turns the checklist off.",
-      "by": "rule",
-      "basis": "f355a887e995cf62"
-    },
-    {
-      "file": "changelog.md",
-      "start": 1744,
-      "end": 1895,
-      "status": "unsupported",
-      "reason": "No change mentions an opt-in draft Release setting for GitHub and Gitea release targets.",
-      "changeIds": [],
-      "text": "Re-runs after a partial failure create only what is missing, and the GitHub and Gitea release targets have an opt-in setting to create a draft Release.",
-      "by": "model",
-      "basis": "6feb5330d6e6f6d0"
-    },
-    {
-      "file": "changelog.md",
-      "start": 1898,
-      "end": 1933,
+      "start": 877,
+      "end": 912,
       "status": "supported",
       "reason": "",
       "changeIds": [
@@ -3182,413 +3122,190 @@
     },
     {
       "file": "changelog.md",
-      "start": 1937,
-      "end": 2038,
+      "start": 916,
+      "end": 1035,
       "status": "supported",
       "reason": "",
       "changeIds": [
         "pr:github:240"
       ],
-      "text": "The new outputs.images.public setting (none, release or site) says where images get a public address.",
-      "by": "model",
-      "basis": "d1cd3c8227e557ed"
-    },
-    {
-      "file": "changelog.md",
-      "start": 2039,
-      "end": 2136,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "pr:github:240"
-      ],
-      "text": "With release, the GitHub, GitLab and Gitea/Forgejo Release targets upload them as Release assets.",
+      "text": "A new images setting under outputs says where release images get a public address: nowhere, your Release, or your site.",
       "by": "model",
       "basis": "a9cf87fa688b31ee"
     },
     {
       "file": "changelog.md",
-      "start": 2137,
-      "end": 2222,
+      "start": 1036,
+      "end": 1142,
       "status": "supported",
       "reason": "",
       "changeIds": [
         "pr:github:240"
       ],
-      "text": "With site, the justshipped site command copies them and targets use outputs.site.url.",
+      "text": "With the Release choice, the GitHub, GitLab and Gitea/Forgejo Release targets upload the images as assets.",
       "by": "model",
       "basis": "a9cf87fa688b31ee"
     },
     {
       "file": "changelog.md",
-      "start": 2223,
-      "end": 2338,
+      "start": 1143,
+      "end": 1194,
       "status": "supported",
       "reason": "",
       "changeIds": [
         "pr:github:240"
       ],
-      "text": "The doctor and check commands warn (images-no-public-address) when a target needs an image address and none is set.",
+      "text": "With the site choice, the site command copies them.",
       "by": "model",
-      "basis": "935db10983224295"
+      "basis": "a9cf87fa688b31ee"
     },
     {
       "file": "changelog.md",
-      "start": 2341,
-      "end": 2391,
+      "start": 1195,
+      "end": 1284,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:240"
+      ],
+      "text": "The doctor and check commands now warn when a target needs an image address and has none.",
+      "by": "model",
+      "basis": "a9cf87fa688b31ee"
+    },
+    {
+      "file": "changelog.md",
+      "start": 1287,
+      "end": 1327,
       "status": "supported",
       "reason": "",
       "changeIds": [
         "pr:github:238"
       ],
-      "text": "Preview lists what was left out and what is unsure",
+      "text": "Left out and unsure lists in the preview",
       "by": "model",
       "basis": "da2b7a9c6b6327ad"
     },
     {
       "file": "changelog.md",
-      "start": 2395,
-      "end": 2550,
+      "start": 1331,
+      "end": 1482,
       "status": "supported",
       "reason": "",
       "changeIds": [
         "pr:github:238"
       ],
-      "text": "The preview comment, the studio review screen and the bundle now show a \"Left out\" list with a reason for each change, and an \"Unsure\" list of close calls.",
+      "text": "The preview comment and the studio review screen now list the changes left out of the public notes, with reasons, and the entries that are close calls.",
       "by": "model",
       "basis": "da2b7a9c6b6327ad"
     },
     {
       "file": "changelog.md",
-      "start": 2551,
-      "end": 2691,
+      "start": 1483,
+      "end": 1545,
       "status": "supported",
       "reason": "",
       "changeIds": [
         "pr:github:238"
       ],
-      "text": "The check command has a new unsure-entries warning that never blocks, and settings control whether each list shows and how many rows appear.",
+      "text": "Checking a release now warns with the count of unsure entries.",
+      "by": "model",
+      "basis": "da2b7a9c6b6327ad"
+    },
+    {
+      "file": "changelog.md",
+      "start": 1546,
+      "end": 1593,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:238"
+      ],
+      "text": "That warning never blocks, even in strict mode.",
       "by": "rule",
       "basis": "da2b7a9c6b6327ad"
     },
     {
       "file": "changelog.md",
-      "start": 2694,
-      "end": 2737,
+      "start": 1594,
+      "end": 1637,
       "status": "supported",
       "reason": "",
       "changeIds": [
-        "pr:github:232"
+        "pr:github:238"
       ],
-      "text": "Warn when an edited file misses new changes",
+      "text": "Settings control each list and the row cap.",
       "by": "model",
-      "basis": "d807f745183f2327"
+      "basis": "da2b7a9c6b6327ad"
     },
     {
       "file": "changelog.md",
-      "start": 2741,
-      "end": 2820,
+      "start": 1651,
+      "end": 1691,
       "status": "supported",
       "reason": "",
       "changeIds": [
-        "pr:github:232"
+        "pr:github:228"
       ],
-      "text": "Each run now reports the release items that a file you edited does not mention.",
+      "text": "A silent model failure now fails the run",
       "by": "model",
-      "basis": "d807f745183f2327"
+      "basis": "3e52c27efdc30f60"
     },
     {
       "file": "changelog.md",
-      "start": 2821,
-      "end": 2908,
+      "start": 1695,
+      "end": 1819,
       "status": "supported",
       "reason": "",
       "changeIds": [
-        "pr:github:232"
+        "pr:github:228"
       ],
-      "text": "The check command shows an edited-file-missing-items warning (an error under --strict).",
-      "by": "model",
-      "basis": "007ef1bc1f36ac12"
-    },
-    {
-      "file": "changelog.md",
-      "start": 2909,
-      "end": 3064,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "pr:github:232"
-      ],
-      "text": "A new review setting for edited files, with the values keep or append, lets the tool append new items in the file's own format without rewording your text.",
-      "by": "model",
-      "basis": "d807f745183f2327"
-    },
-    {
-      "file": "changelog.md",
-      "start": 3065,
-      "end": 3088,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "pr:github:232"
-      ],
-      "text": "The default stays keep.",
-      "by": "model",
-      "basis": "d807f745183f2327"
-    },
-    {
-      "file": "changelog.md",
-      "start": 3091,
-      "end": 3155,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "pr:github:235"
-      ],
-      "text": "Keep shipped bundles on a branch or build the site from releases",
-      "by": "model",
-      "basis": "d1cd3c8227e557ed"
-    },
-    {
-      "file": "changelog.md",
-      "start": 3159,
-      "end": 3336,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "pr:github:242",
-        "pr:github:230",
-        "pr:github:235"
-      ],
-      "text": "The new outputs.keep setting (none, branch or pr) saves each shipped bundle to a branch (justshipped/bundles by default) or a pull request, never straight to the default branch.",
+      "text": "If a configured model produces nothing usable, the run now fails with exit code 5 and prints the cause with secrets removed.",
       "by": "rule",
-      "basis": "95755c37c3e80c0e"
+      "basis": "3e52c27efdc30f60"
     },
     {
       "file": "changelog.md",
-      "start": 3337,
-      "end": 3414,
+      "start": 1820,
+      "end": 1871,
       "status": "supported",
       "reason": "",
       "changeIds": [
-        "pr:github:235"
+        "pr:github:228"
       ],
-      "text": "The site --from-releases option builds the site from bundle zips on Releases.",
+      "text": "Nothing is written, so your bundle stays as it was.",
       "by": "model",
-      "basis": "d1cd3c8227e557ed"
+      "basis": "3e52c27efdc30f60"
     },
     {
       "file": "changelog.md",
-      "start": 3415,
-      "end": 3509,
+      "start": 1872,
+      "end": 1943,
       "status": "supported",
       "reason": "",
       "changeIds": [
-        "pr:github:235"
+        "pr:github:228"
       ],
-      "text": "The site command with no bundles now fails with a plain message unless you pass --allow-empty.",
+      "text": "A new opt-in flag and setting let rules write the missing text instead.",
       "by": "model",
-      "basis": "34799b43854d61d5"
+      "basis": "3e52c27efdc30f60"
     },
     {
       "file": "changelog.md",
-      "start": 3510,
-      "end": 3562,
+      "start": 1944,
+      "end": 2078,
       "status": "supported",
       "reason": "",
       "changeIds": [
-        "pr:github:235"
+        "pr:github:228"
       ],
-      "text": "The init command can write a Pages workflow example.",
+      "text": "After the first timeout, the run stops calling the model, and the model timeout setting now reaches the Claude Code and Codex plugins.",
       "by": "model",
-      "basis": "1c771a1922c6ccc7"
+      "basis": "3e52c27efdc30f60"
     },
     {
       "file": "changelog.md",
-      "start": 3565,
-      "end": 3602,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "pr:github:229"
-      ],
-      "text": "List scheduler channels with your key",
-      "by": "model",
-      "basis": "da1294f17eb7ad12"
-    },
-    {
-      "file": "changelog.md",
-      "start": 3606,
-      "end": 3784,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "pr:github:229"
-      ],
-      "text": "The new justshipped channels command takes a target name, uses the key from that target's *_env setting to list the channels or accounts it can see, and prints the YAML to paste.",
-      "by": "model",
-      "basis": "94451f254c7c9bbf"
-    },
-    {
-      "file": "changelog.md",
-      "start": 3785,
-      "end": 3876,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "pr:github:229"
-      ],
-      "text": "Add --write to put the ids into your YAML config while keeping its comments and formatting.",
-      "by": "model",
-      "basis": "0e4e09bd37a9b51e"
-    },
-    {
-      "file": "changelog.md",
-      "start": 3877,
-      "end": 3965,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "pr:github:229"
-      ],
-      "text": "It works for Buffer, Mixpost, Postiz, Publer and Typefully, and uses read-only requests.",
-      "by": "model",
-      "basis": "da1294f17eb7ad12"
-    },
-    {
-      "file": "changelog.md",
-      "start": 3982,
-      "end": 4026,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "pr:github:241"
-      ],
-      "text": "Tidier init and clearer target config errors",
-      "by": "model",
-      "basis": "a494ada2ae77eb3f"
-    },
-    {
-      "file": "changelog.md",
-      "start": 4030,
-      "end": 4129,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "pr:github:241"
-      ],
-      "text": "The init command no longer writes the sample feature card template file unless you pass --template.",
-      "by": "model",
-      "basis": "8d8295a8a2ad90a7"
-    },
-    {
-      "file": "changelog.md",
-      "start": 4130,
-      "end": 4288,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "pr:github:241"
-      ],
-      "text": "The publish --plan command now shows an invalid target inline beside the valid plans, and the new --skip-invalid flag lets a real publish send the valid ones.",
-      "by": "model",
-      "basis": "8d8295a8a2ad90a7"
-    },
-    {
-      "file": "changelog.md",
-      "start": 4289,
-      "end": 4360,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "pr:github:241"
-      ],
-      "text": "A settings: key nested in a target gets a message saying to move it up.",
-      "by": "model",
-      "basis": "8d8295a8a2ad90a7"
-    },
-    {
-      "file": "changelog.md",
-      "start": 4361,
-      "end": 4458,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "pr:github:241"
-      ],
-      "text": "A new app.description key holds the app description, and app.audience is for who reads the notes.",
-      "by": "model",
-      "basis": "8d8295a8a2ad90a7"
-    },
-    {
-      "file": "changelog.md",
-      "start": 4461,
-      "end": 4500,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "pr:github:233"
-      ],
-      "text": "Fewer false alarms from the claim check",
-      "by": "model",
-      "basis": "da96137de9c51063"
-    },
-    {
-      "file": "changelog.md",
-      "start": 4504,
-      "end": 4640,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "pr:github:233"
-      ],
-      "text": "The claim check no longer flags questions, greetings and calls to action, and gives the same count on repeat runs over the same commits.",
-      "by": "model",
-      "basis": "da96137de9c51063"
-    },
-    {
-      "file": "changelog.md",
-      "start": 4641,
-      "end": 4759,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "pr:github:233"
-      ],
-      "text": "You can remember an accepted sentence for later releases in the studio or with the justshipped review approve command.",
-      "by": "model",
-      "basis": "da96137de9c51063"
-    },
-    {
-      "file": "changelog.md",
-      "start": 4760,
-      "end": 4823,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "pr:github:233"
-      ],
-      "text": "The new claim strictness setting takes off, standard or strict.",
-      "by": "model",
-      "basis": "da96137de9c51063"
-    },
-    {
-      "file": "changelog.md",
-      "start": 4824,
-      "end": 4870,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "pr:github:233"
-      ],
-      "text": "A sentence you edited yourself is not flagged.",
-      "by": "model",
-      "basis": "da96137de9c51063"
-    },
-    {
-      "file": "changelog.md",
-      "start": 4873,
-      "end": 4897,
+      "start": 2081,
+      "end": 2105,
       "status": "supported",
       "reason": "",
       "changeIds": [
@@ -3600,1296 +3317,421 @@
     },
     {
       "file": "changelog.md",
-      "start": 4901,
-      "end": 5013,
+      "start": 2109,
+      "end": 2173,
       "status": "supported",
       "reason": "",
       "changeIds": [
         "pr:github:230"
       ],
-      "text": "Rules-only drafts now drop trailing pull request numbers from item text and fold junk subjects like wip or misc.",
+      "text": "Rules-only drafts no longer end items with pull request numbers.",
       "by": "model",
       "basis": "a51b0a7d1335f6b7"
     },
     {
       "file": "changelog.md",
-      "start": 5014,
-      "end": 5135,
+      "start": 2174,
+      "end": 2244,
       "status": "supported",
       "reason": "",
       "changeIds": [
         "pr:github:230"
       ],
-      "text": "A commit and its revert cancel out, and the generate command labels the output \"Rules-only draft\" when no model was used.",
-      "by": "rule",
+      "text": "Vague commits with no type and fewer than three words are folded away.",
+      "by": "model",
       "basis": "6c27f86f54fbb583"
     },
     {
       "file": "changelog.md",
-      "start": 5149,
-      "end": 5196,
+      "start": 2245,
+      "end": 2341,
       "status": "supported",
       "reason": "",
       "changeIds": [
-        "pr:github:228"
-      ],
-      "text": "Failed model runs now fail instead of exiting 0",
-      "by": "model",
-      "basis": "3e52c27efdc30f60"
-    },
-    {
-      "file": "changelog.md",
-      "start": 5200,
-      "end": 5327,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "pr:github:228"
-      ],
-      "text": "If a configured model produces nothing usable, the run now exits 5, prints the redacted cause, and leaves the bundle untouched.",
-      "by": "rule",
-      "basis": "3e52c27efdc30f60"
-    },
-    {
-      "file": "changelog.md",
-      "start": 5328,
-      "end": 5404,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "pr:github:228"
-      ],
-      "text": "Before, it exited 0 and could replace reviewed AI text with commit subjects.",
-      "by": "model",
-      "basis": "3e52c27efdc30f60"
-    },
-    {
-      "file": "changelog.md",
-      "start": 5405,
-      "end": 5498,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "pr:github:228"
-      ],
-      "text": "You can opt in to a rules fallback with --allow-rules-fallback or the matching model setting.",
-      "by": "model",
-      "basis": "3e52c27efdc30f60"
-    },
-    {
-      "file": "changelog.md",
-      "start": 5499,
-      "end": 5641,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "pr:github:228"
-      ],
-      "text": "After the first timeout or failed CLI start, the run makes no more model calls, and the check command has a new written-without-model finding.",
-      "by": "model",
-      "basis": "0270ca730703e110"
-    },
-    {
-      "file": "changelog.md",
-      "start": 5644,
-      "end": 5712,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "pr:github:234"
-      ],
-      "text": "Catch approvals that can't reach CI and a model CLI that isn't ready",
-      "by": "model",
-      "basis": "aeb03712f38e5375"
-    },
-    {
-      "file": "changelog.md",
-      "start": 5716,
-      "end": 5880,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "pr:github:234"
-      ],
-      "text": "The doctor and check commands (approvals-not-shared) now flag a setup where approvals are required, a CI workflow ships, and approvals are not shared on the branch.",
-      "by": "model",
-      "basis": "5c81add0acca4c4c"
-    },
-    {
-      "file": "changelog.md",
-      "start": 5881,
-      "end": 5970,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "pr:github:234"
-      ],
-      "text": "Workflows from init and the examples gain a manual-run trigger so you can re-run by hand.",
-      "by": "model",
-      "basis": "98712301434de75e"
-    },
-    {
-      "file": "changelog.md",
-      "start": 5971,
-      "end": 6112,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "pr:github:234"
-      ],
-      "text": "The doctor command also checks that the configured agent CLI model is installed and signed in, and says \"could not check\" when it can't tell.",
-      "by": "rule",
-      "basis": "0d2b0d0469346588"
-    },
-    {
-      "file": "changelog.md",
-      "start": 6115,
-      "end": 6166,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "pr:github:227"
-      ],
-      "text": "doctor catches silent CI and target set-up problems",
-      "by": "model",
-      "basis": "d9147470f4a939c2"
-    },
-    {
-      "file": "changelog.md",
-      "start": 6170,
-      "end": 6359,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "pr:github:227",
-        "pr:github:242",
         "pr:github:230"
       ],
-      "text": "The doctor command now warns when release-please, Changesets or semantic-release opens its pull request or release with the default GitHub token, so your Just Shipped workflow never starts.",
+      "text": "A commit and its revert cancel out, and a revert of a change outside the range shows as Removed.",
+      "by": "model",
+      "basis": "6c27f86f54fbb583"
+    },
+    {
+      "file": "changelog.md",
+      "start": 2342,
+      "end": 2413,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:230"
+      ],
+      "text": "Generating now prints a \"Rules-only draft\" note when no model was used.",
       "by": "rule",
-      "basis": "c993fcea499c5a77"
-    },
-    {
-      "file": "changelog.md",
-      "start": 6360,
-      "end": 6442,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "pr:github:227"
-      ],
-      "text": "Workflows from init stop cancelling release runs and avoid duplicate preview runs.",
-      "by": "model",
-      "basis": "dbe24c7e59d1c878"
-    },
-    {
-      "file": "changelog.md",
-      "start": 6443,
-      "end": 6563,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "pr:github:227"
-      ],
-      "text": "The doctor and publish --plan commands now check targets the same way, with plain messages for missing values like repo.",
-      "by": "model",
-      "basis": "d9147470f4a939c2"
-    },
-    {
-      "file": "changelog.md",
-      "start": 6566,
-      "end": 6607,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "pr:github:226"
-      ],
-      "text": "Clearer error when the version is unknown",
-      "by": "model",
-      "basis": "a494ada2ae77eb3f"
-    },
-    {
-      "file": "changelog.md",
-      "start": 6611,
-      "end": 6791,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "pr:github:226"
-      ],
-      "text": "\"Cannot tell the version\" now names the last tag and prints two commands to copy: justshipped generate --to with that tag, and justshipped generate --version with the next version.",
-      "by": "rule",
-      "basis": "4c0d1cfc8806efe7"
-    },
-    {
-      "file": "changelog.md",
-      "start": 6792,
-      "end": 6861,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "pr:github:226"
-      ],
-      "text": "With no tags, it says so and gives a command that works without tags.",
-      "by": "model",
-      "basis": "4c0d1cfc8806efe7"
-    },
-    {
-      "file": "changelog.md",
-      "start": 6862,
-      "end": 6941,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "pr:github:226"
-      ],
-      "text": "The exit code is unchanged, and the docs now say a release tag is not required.",
-      "by": "model",
-      "basis": "4c0d1cfc8806efe7"
+      "basis": "6c27f86f54fbb583"
     },
     {
       "file": "post.md",
       "start": 22,
-      "end": 64,
+      "end": 77,
       "status": "supported",
       "reason": "",
       "changeIds": [
-        "pr:github:243",
-        "pr:github:228"
+        "pr:github:242",
+        "pr:github:239"
       ],
-      "text": "This release makes runs safer and cheaper.",
+      "text": "This release puts more of the final text in your hands.",
       "by": "model",
-      "basis": "b285efb20f1af717"
+      "basis": "c4d40318b44da681"
     },
     {
       "file": "post.md",
-      "start": 65,
-      "end": 113,
+      "start": 78,
+      "end": 201,
       "status": "supported",
       "reason": "",
       "changeIds": [
-        "pr:github:228"
-      ],
-      "text": "A failed model run now stops instead of passing.",
-      "by": "model",
-      "basis": "b285efb20f1af717"
-    },
-    {
-      "file": "post.md",
-      "start": 114,
-      "end": 155,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "pr:github:243"
-      ],
-      "text": "You can see the cost before you spend it.",
-      "by": "model",
-      "basis": "8e7d9a2ee2cdaee1"
-    },
-    {
-      "file": "post.md",
-      "start": 156,
-      "end": 228,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "pr:github:239",
-        "pr:github:229"
-      ],
-      "text": "New commands let you fix names and set-up without editing files by hand.",
-      "by": "model",
-      "basis": "36f973f0f9414d5f"
-    },
-    {
-      "file": "post.md",
-      "start": 263,
-      "end": 330,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "pr:github:228"
-      ],
-      "text": "If a configured model produces nothing usable, the run now exits 5.",
-      "by": "rule",
-      "basis": "3e52c27efdc30f60"
-    },
-    {
-      "file": "post.md",
-      "start": 331,
-      "end": 392,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "pr:github:228"
-      ],
-      "text": "It prints the redacted cause and leaves the bundle untouched.",
-      "by": "model",
-      "basis": "bbb5711968488620"
-    },
-    {
-      "file": "post.md",
-      "start": 394,
-      "end": 414,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "pr:github:228"
-      ],
-      "text": "Before, it exited 0.",
-      "by": "model",
-      "basis": "bbb5711968488620"
-    },
-    {
-      "file": "post.md",
-      "start": 415,
-      "end": 507,
-      "status": "unsupported",
-      "reason": "No change says the failure would have gone unreported to CI.",
-      "changeIds": [],
-      "text": "It could replace reviewed AI text with commit subjects, and your CI would not have told you.",
-      "by": "model",
-      "basis": "bbb5711968488620"
-    },
-    {
-      "file": "post.md",
-      "start": 511,
-      "end": 604,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "pr:github:228"
-      ],
-      "text": "To opt in to a rules fallback, pass --allow-rules-fallback or use the matching model setting.",
-      "by": "model",
-      "basis": "bbb5711968488620"
-    },
-    {
-      "file": "post.md",
-      "start": 607,
-      "end": 686,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "pr:github:228"
-      ],
-      "text": "After the first timeout or failed CLI start, the run makes no more model calls.",
-      "by": "model",
-      "basis": "f28f4f05aaa3fbf9"
-    },
-    {
-      "file": "post.md",
-      "start": 689,
-      "end": 747,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "pr:github:228"
-      ],
-      "text": "The check command has a new written-without-model finding.",
-      "by": "model",
-      "basis": "bbb5711968488620"
-    },
-    {
-      "file": "post.md",
-      "start": 784,
-      "end": 859,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "pr:github:243"
-      ],
-      "text": "When a model is set, generate --dry-run now stops after classify and group.",
-      "by": "model",
-      "basis": "b285efb20f1af717"
-    },
-    {
-      "file": "post.md",
-      "start": 860,
-      "end": 940,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "pr:github:243"
-      ],
-      "text": "It prints the table, then prints a token and cost estimate for the write stages.",
-      "by": "model",
-      "basis": "8e7d9a2ee2cdaee1"
-    },
-    {
-      "file": "post.md",
-      "start": 941,
-      "end": 968,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "pr:github:243"
-      ],
-      "text": "It does not call the model.",
-      "by": "model",
-      "basis": "bbb5711968488620"
-    },
-    {
-      "file": "post.md",
-      "start": 970,
-      "end": 1058,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "pr:github:243"
-      ],
-      "text": "For the old full dry run, use --dry-run=full or set the model's dry run setting to full.",
-      "by": "model",
-      "basis": "b285efb20f1af717"
-    },
-    {
-      "file": "post.md",
-      "start": 1060,
-      "end": 1161,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "pr:github:243"
-      ],
-      "text": "Runs also record the cost and model that the Claude and Codex CLIs report in the release bundle data.",
-      "by": "model",
-      "basis": "b9498ab0938f17b0"
-    },
-    {
-      "file": "post.md",
-      "start": 1162,
-      "end": 1225,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "pr:github:243"
-      ],
-      "text": "A run that failed before any cost was reported shows \"unknown\".",
-      "by": "model",
-      "basis": "56e2c2b3e2e6f9fb"
-    },
-    {
-      "file": "post.md",
-      "start": 1274,
-      "end": 1399,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "pr:github:242"
-      ],
-      "text": "A \"Release note\" or \"Release notes\" section in a pull or merge request body is now used as the author's note for that change.",
-      "by": "rule",
-      "basis": "a51b0a7d1335f6b7"
-    },
-    {
-      "file": "post.md",
-      "start": 1400,
-      "end": 1447,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "pr:github:242"
-      ],
-      "text": "This works on GitHub, GitLab and Gitea/Forgejo.",
-      "by": "model",
-      "basis": "bbb5711968488620"
-    },
-    {
-      "file": "post.md",
-      "start": 1449,
-      "end": 1522,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "pr:github:242"
-      ],
-      "text": "A note that is only a skip word keeps the change out of the public notes.",
-      "by": "model",
-      "basis": "a51b0a7d1335f6b7"
-    },
-    {
-      "file": "post.md",
-      "start": 1523,
-      "end": 1582,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "pr:github:242"
-      ],
-      "text": "By default the skip words are none, internal, n/a and skip.",
-      "by": "model",
-      "basis": "bbb5711968488620"
-    },
-    {
-      "file": "post.md",
-      "start": 1583,
-      "end": 1642,
-      "status": "unsupported",
-      "reason": "No change mentions an author-note settings block under rules.",
-      "changeIds": [],
-      "text": "A new author-note settings block under rules controls this.",
-      "by": "model",
-      "basis": "a51b0a7d1335f6b7"
-    },
-    {
-      "file": "post.md",
-      "start": 1643,
-      "end": 1702,
-      "status": "unsupported",
-      "reason": "No change says init can offer a pull request template snippet.",
-      "changeIds": [],
-      "text": "The init command can offer a pull request template snippet.",
-      "by": "model",
-      "basis": "a51b0a7d1335f6b7"
-    },
-    {
-      "file": "post.md",
-      "start": 1728,
-      "end": 1840,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "pr:github:243",
         "pr:github:242",
         "pr:github:239",
-        "pr:github:236",
-        "pr:github:228",
-        "pr:github:240",
-        "pr:github:238",
-        "pr:github:232",
-        "pr:github:235",
-        "pr:github:229",
-        "pr:github:241",
-        "pr:github:233",
-        "pr:github:230",
-        "pr:github:234",
-        "pr:github:227",
-        "pr:github:226"
+        "pr:github:228"
       ],
-      "text": "The new justshipped item list and justshipped item edit commands set a title or summary that every output reads.",
+      "text": "Authors can write their own release notes, you can rename an item once, and a silent model failure no longer slips through.",
+      "by": "model",
+      "basis": "b7a100ab8eb521bf"
+    },
+    {
+      "file": "post.md",
+      "start": 249,
+      "end": 329,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:242"
+      ],
+      "text": "Add a \"Release note\" or \"Release notes\" section to a pull or merge request body.",
       "by": "rule",
-      "basis": "bbb5711968488620"
+      "basis": "a51b0a7d1335f6b7"
     },
     {
       "file": "post.md",
-      "start": 1841,
-      "end": 1876,
+      "start": 330,
+      "end": 419,
       "status": "supported",
       "reason": "",
       "changeIds": [
-        "pr:github:239"
+        "pr:github:242",
+        "pr:github:239",
+        "pr:github:240",
+        "pr:github:228",
+        "pr:github:238",
+        "pr:github:230"
       ],
-      "text": "Use --title, --summary and --clear.",
+      "text": "Just Shipped now uses that text as the author's own words for the change, in every piece.",
+      "by": "rule",
+      "basis": "c4d40318b44da681"
+    },
+    {
+      "file": "post.md",
+      "start": 420,
+      "end": 466,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:242"
+      ],
+      "text": "It works for GitHub, GitLab and Gitea/Forgejo.",
       "by": "model",
-      "basis": "bbb5711968488620"
+      "basis": "c4d40318b44da681"
     },
     {
       "file": "post.md",
-      "start": 1877,
-      "end": 1914,
+      "start": 470,
+      "end": 548,
       "status": "supported",
       "reason": "",
       "changeIds": [
-        "pr:github:239"
+        "pr:github:242"
       ],
-      "text": "You no longer edit each file by hand.",
+      "text": "A note that only says the change is internal keeps it out of the public notes.",
       "by": "model",
-      "basis": "ae84a0512a922a50"
+      "basis": "a51b0a7d1335f6b7"
     },
     {
       "file": "post.md",
-      "start": 1960,
-      "end": 1969,
+      "start": 551,
+      "end": 632,
       "status": "supported",
       "reason": "",
       "changeIds": [
-        "pr:github:239"
+        "pr:github:242"
       ],
-      "text": "and Move.",
+      "text": "A new author note settings block lets you change the headings and the skip words.",
       "by": "model",
-      "basis": "bbb5711968488620"
+      "basis": "1ab59f4494a7a4c2"
     },
     {
       "file": "post.md",
-      "start": 1970,
-      "end": 2026,
+      "start": 635,
+      "end": 695,
+      "status": "unsupported",
+      "reason": "No change mentions a setup command that offers a pull request template snippet.",
+      "changeIds": [],
+      "text": "The setup command can offer a pull request template snippet.",
+      "by": "model",
+      "basis": "a51b0a7d1335f6b7"
+    },
+    {
+      "file": "post.md",
+      "start": 737,
+      "end": 865,
       "status": "supported",
       "reason": "",
       "changeIds": [
         "pr:github:239"
       ],
-      "text": "A review setting for item renames takes rewrite or mark.",
+      "text": "A new title or summary you set for an item now carries into the changelog, posts, store text, email, feed and every other piece.",
+      "by": "rule",
+      "basis": "4a11f58a8f299d8a"
+    },
+    {
+      "file": "post.md",
+      "start": 866,
+      "end": 952,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:239"
+      ],
+      "text": "Set it with the new item commands to list and edit items, or use Rename in the studio.",
       "by": "model",
       "basis": "4a11f58a8f299d8a"
     },
     {
       "file": "post.md",
-      "start": 2027,
-      "end": 2072,
-      "status": "unsupported",
-      "reason": "No change says the item rename setting controls how edited files are handled.",
-      "changeIds": [],
-      "text": "It controls how files you edited are handled.",
-      "by": "model",
-      "basis": "d807f745183f2327"
-    },
-    {
-      "file": "post.md",
-      "start": 2120,
-      "end": 2220,
+      "start": 954,
+      "end": 1060,
       "status": "supported",
       "reason": "",
       "changeIds": [
-        "pr:github:236"
+        "pr:github:239"
       ],
-      "text": "The publish and ship commands now say \"Shared as drafts\" or \"Drafts created\" instead of \"Published\".",
-      "by": "rule",
-      "basis": "f355a887e995cf62"
-    },
-    {
-      "file": "post.md",
-      "start": 2221,
-      "end": 2290,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "pr:github:236"
-      ],
-      "text": "They print and store a launch checklist of what still needs a person.",
+      "text": "A new review setting decides what happens to files you edited by hand: they are rewritten, or only marked.",
       "by": "model",
-      "basis": "f355a887e995cf62"
+      "basis": "c4d40318b44da681"
     },
     {
       "file": "post.md",
-      "start": 2296,
-      "end": 2369,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "pr:github:236",
-        "pr:github:228",
-        "pr:github:238",
-        "pr:github:229",
-        "pr:github:227"
-      ],
-      "text": "strict (or the publish.strict setting) exits 7 when anything is left out.",
-      "by": "rule",
-      "basis": "bbb5711968488620"
-    },
-    {
-      "file": "post.md",
-      "start": 2374,
-      "end": 2411,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "pr:github:236"
-      ],
-      "text": "no-checklist turns the checklist off.",
-      "by": "model",
-      "basis": "bbb5711968488620"
-    },
-    {
-      "file": "post.md",
-      "start": 2414,
-      "end": 2474,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "pr:github:236"
-      ],
-      "text": "Re-runs after a partial failure create only what is missing.",
-      "by": "model",
-      "basis": "f355a887e995cf62"
-    },
-    {
-      "file": "post.md",
-      "start": 2477,
-      "end": 2563,
-      "status": "unsupported",
-      "reason": "No change mentions an opt-in draft Release setting for GitHub and Gitea.",
-      "changeIds": [],
-      "text": "The GitHub and Gitea release targets have an opt-in setting to create a draft Release.",
-      "by": "model",
-      "basis": "6feb5330d6e6f6d0"
-    },
-    {
-      "file": "post.md",
-      "start": 2605,
-      "end": 2682,
+      "start": 1102,
+      "end": 1221,
       "status": "supported",
       "reason": "",
       "changeIds": [
         "pr:github:240"
       ],
-      "text": "The new outputs.images.public setting says where images get a public address.",
+      "text": "A new images setting under outputs says where release images get a public address: nowhere, your Release, or your site.",
       "by": "model",
       "basis": "a9cf87fa688b31ee"
     },
     {
       "file": "post.md",
-      "start": 2683,
-      "end": 2721,
+      "start": 1225,
+      "end": 1331,
       "status": "supported",
       "reason": "",
       "changeIds": [
         "pr:github:240"
       ],
-      "text": "Its values are none, release and site.",
-      "by": "model",
-      "basis": "d1cd3c8227e557ed"
-    },
-    {
-      "file": "post.md",
-      "start": 2725,
-      "end": 2824,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "pr:github:240"
-      ],
-      "text": "With release, the GitHub, GitLab and Gitea/Forgejo Release targets upload images as Release assets.",
+      "text": "With the Release choice, the GitHub, GitLab and Gitea/Forgejo Release targets upload the images as assets.",
       "by": "model",
       "basis": "a9cf87fa688b31ee"
     },
     {
       "file": "post.md",
-      "start": 2827,
-      "end": 2913,
+      "start": 1334,
+      "end": 1385,
       "status": "supported",
       "reason": "",
       "changeIds": [
         "pr:github:240"
       ],
-      "text": "With site, the justshipped site command copies them, and targets use outputs.site.url.",
+      "text": "With the site choice, the site command copies them.",
       "by": "model",
-      "basis": "bbb5711968488620"
+      "basis": "c4d40318b44da681"
     },
     {
       "file": "post.md",
-      "start": 2915,
-      "end": 3030,
+      "start": 1388,
+      "end": 1477,
       "status": "supported",
       "reason": "",
       "changeIds": [
         "pr:github:240"
       ],
-      "text": "The doctor and check commands warn (images-no-public-address) when a target needs an image address and none is set.",
+      "text": "The doctor and check commands now warn when a target needs an image address and has none.",
       "by": "model",
-      "basis": "935db10983224295"
+      "basis": "a9cf87fa688b31ee"
     },
     {
       "file": "post.md",
-      "start": 3068,
-      "end": 3148,
+      "start": 1524,
+      "end": 1606,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:228"
+      ],
+      "text": "If a configured model produces nothing usable, the run now fails with exit code 5.",
+      "by": "rule",
+      "basis": "3e52c27efdc30f60"
+    },
+    {
+      "file": "post.md",
+      "start": 1607,
+      "end": 1648,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:228"
+      ],
+      "text": "It prints the cause with secrets removed.",
+      "by": "model",
+      "basis": "c4d40318b44da681"
+    },
+    {
+      "file": "post.md",
+      "start": 1649,
+      "end": 1700,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:228"
+      ],
+      "text": "Nothing is written, so your bundle stays as it was.",
+      "by": "model",
+      "basis": "c4d40318b44da681"
+    },
+    {
+      "file": "post.md",
+      "start": 1704,
+      "end": 1775,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:228"
+      ],
+      "text": "A new opt-in flag and setting let rules write the missing text instead.",
+      "by": "model",
+      "basis": "c4d40318b44da681"
+    },
+    {
+      "file": "post.md",
+      "start": 1778,
+      "end": 1835,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:228"
+      ],
+      "text": "After the first timeout, the run stops calling the model.",
+      "by": "model",
+      "basis": "3e52c27efdc30f60"
+    },
+    {
+      "file": "post.md",
+      "start": 1838,
+      "end": 1910,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:228"
+      ],
+      "text": "The model timeout setting now reaches the Claude Code and Codex plugins.",
+      "by": "model",
+      "basis": "c4d40318b44da681"
+    },
+    {
+      "file": "post.md",
+      "start": 1957,
+      "end": 2120,
       "status": "supported",
       "reason": "",
       "changeIds": [
         "pr:github:238"
       ],
-      "text": "The preview comment, the studio review screen and the bundle now show two lists.",
+      "text": "The preview comment and the studio review screen now list two things: the changes left out of the public notes, with reasons, and the entries that are close calls.",
       "by": "model",
       "basis": "da2b7a9c6b6327ad"
     },
     {
       "file": "post.md",
-      "start": 3149,
-      "end": 3191,
+      "start": 2121,
+      "end": 2183,
       "status": "supported",
       "reason": "",
       "changeIds": [
         "pr:github:238"
       ],
-      "text": "\"Left out\" gives a reason for each change.",
+      "text": "Checking a release now warns with the count of unsure entries.",
       "by": "model",
-      "basis": "bbb5711968488620"
+      "basis": "c4d40318b44da681"
     },
     {
       "file": "post.md",
-      "start": 3192,
-      "end": 3219,
+      "start": 2184,
+      "end": 2231,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:242",
+        "pr:github:240",
+        "pr:github:228",
+        "pr:github:238",
+        "pr:github:230"
+      ],
+      "text": "That warning never blocks, even in strict mode.",
+      "by": "rule",
+      "basis": "c4d40318b44da681"
+    },
+    {
+      "file": "post.md",
+      "start": 2232,
+      "end": 2275,
       "status": "supported",
       "reason": "",
       "changeIds": [
         "pr:github:238"
       ],
-      "text": "\"Unsure\" lists close calls.",
+      "text": "Settings control each list and the row cap.",
       "by": "model",
-      "basis": "da2b7a9c6b6327ad"
+      "basis": "c4d40318b44da681"
     },
     {
       "file": "post.md",
-      "start": 3220,
-      "end": 3289,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "pr:github:243",
-        "pr:github:242",
-        "pr:github:236",
-        "pr:github:228",
-        "pr:github:240",
-        "pr:github:238",
-        "pr:github:232",
-        "pr:github:229",
-        "pr:github:241",
-        "pr:github:233",
-        "pr:github:230",
-        "pr:github:234",
-        "pr:github:227",
-        "pr:github:226"
-      ],
-      "text": "The check command has a new unsure-entries warning that never blocks.",
-      "by": "rule",
-      "basis": "bbb5711968488620"
-    },
-    {
-      "file": "post.md",
-      "start": 3290,
-      "end": 3356,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "pr:github:238"
-      ],
-      "text": "Settings control whether each list shows and how many rows appear.",
-      "by": "model",
-      "basis": "da2b7a9c6b6327ad"
-    },
-    {
-      "file": "post.md",
-      "start": 3409,
-      "end": 3488,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "pr:github:232"
-      ],
-      "text": "Each run now reports the release items that a file you edited does not mention.",
-      "by": "model",
-      "basis": "d807f745183f2327"
-    },
-    {
-      "file": "post.md",
-      "start": 3489,
-      "end": 3584,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "pr:github:232"
-      ],
-      "text": "The check command shows an edited-file-missing-items warning, which is an error under --strict.",
-      "by": "model",
-      "basis": "007ef1bc1f36ac12"
-    },
-    {
-      "file": "post.md",
-      "start": 3586,
-      "end": 3645,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "pr:github:232"
-      ],
-      "text": "A new review setting for edited files takes keep or append.",
-      "by": "model",
-      "basis": "d807f745183f2327"
-    },
-    {
-      "file": "post.md",
-      "start": 3646,
-      "end": 3738,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "pr:github:232"
-      ],
-      "text": "With append, the tool adds new items in the file's own format and does not reword your text.",
-      "by": "model",
-      "basis": "d807f745183f2327"
-    },
-    {
-      "file": "post.md",
-      "start": 3739,
-      "end": 3762,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "pr:github:232"
-      ],
-      "text": "The default stays keep.",
-      "by": "model",
-      "basis": "bbb5711968488620"
-    },
-    {
-      "file": "post.md",
-      "start": 3826,
-      "end": 3932,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "pr:github:235"
-      ],
-      "text": "The new outputs.keep setting (none, branch or pr) saves each shipped bundle to a branch or a pull request.",
-      "by": "model",
-      "basis": "95755c37c3e80c0e"
-    },
-    {
-      "file": "post.md",
-      "start": 3933,
-      "end": 3980,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "pr:github:243",
-        "pr:github:242",
-        "pr:github:236",
-        "pr:github:228",
-        "pr:github:240",
-        "pr:github:238",
-        "pr:github:232",
-        "pr:github:229",
-        "pr:github:241",
-        "pr:github:233",
-        "pr:github:230",
-        "pr:github:234",
-        "pr:github:227",
-        "pr:github:226",
-        "pr:github:235"
-      ],
-      "text": "It never writes straight to the default branch.",
-      "by": "rule",
-      "basis": "bbb5711968488620"
-    },
-    {
-      "file": "post.md",
-      "start": 3981,
-      "end": 4026,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "pr:github:235"
-      ],
-      "text": "The branch is justshipped/bundles by default.",
-      "by": "model",
-      "basis": "34799b43854d61d5"
-    },
-    {
-      "file": "post.md",
-      "start": 4030,
-      "end": 4117,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "pr:github:235"
-      ],
-      "text": "The site command's --from-releases option builds the site from bundle zips on Releases.",
-      "by": "model",
-      "basis": "d1cd3c8227e557ed"
-    },
-    {
-      "file": "post.md",
-      "start": 4120,
-      "end": 4214,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "pr:github:235"
-      ],
-      "text": "The site command with no bundles now fails with a plain message unless you pass --allow-empty.",
-      "by": "model",
-      "basis": "34799b43854d61d5"
-    },
-    {
-      "file": "post.md",
-      "start": 4217,
-      "end": 4269,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "pr:github:235"
-      ],
-      "text": "The init command can write a Pages workflow example.",
-      "by": "model",
-      "basis": "1c771a1922c6ccc7"
-    },
-    {
-      "file": "post.md",
-      "start": 4313,
-      "end": 4370,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "pr:github:229"
-      ],
-      "text": "The new justshipped channels command takes a target name.",
-      "by": "model",
-      "basis": "5ce1b1c0a8b3bffe"
-    },
-    {
-      "file": "post.md",
-      "start": 4371,
-      "end": 4464,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "pr:github:229"
-      ],
-      "text": "It uses the key from that target's *_env setting to list the channels or accounts it can see.",
-      "by": "model",
-      "basis": "f6f8d8a0bc28ddb9"
-    },
-    {
-      "file": "post.md",
-      "start": 4465,
-      "end": 4498,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "pr:github:229"
-      ],
-      "text": "It then prints the YAML to paste.",
-      "by": "model",
-      "basis": "bbb5711968488620"
-    },
-    {
-      "file": "post.md",
-      "start": 4500,
-      "end": 4549,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "pr:github:229"
-      ],
-      "text": "Add --write to put the ids into your YAML config.",
-      "by": "model",
-      "basis": "0e4e09bd37a9b51e"
-    },
-    {
-      "file": "post.md",
-      "start": 4550,
-      "end": 4579,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "pr:github:229"
-      ],
-      "text": "Comments and formatting stay.",
-      "by": "model",
-      "basis": "bbb5711968488620"
-    },
-    {
-      "file": "post.md",
-      "start": 4580,
-      "end": 4671,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "pr:github:229"
-      ],
-      "text": "It works for Buffer, Mixpost, Postiz, Publer and Typefully, and it uses read-only requests.",
-      "by": "model",
-      "basis": "bbb5711968488620"
-    },
-    {
-      "file": "post.md",
-      "start": 4700,
-      "end": 4841,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "pr:github:227"
-      ],
-      "text": "The doctor command warns when release-please, Changesets or semantic-release opens its pull request or release with the default GitHub token.",
-      "by": "model",
-      "basis": "64048e91d5235923"
-    },
-    {
-      "file": "post.md",
-      "start": 4842,
-      "end": 4895,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "pr:github:243",
-        "pr:github:242",
-        "pr:github:236",
-        "pr:github:228",
-        "pr:github:240",
-        "pr:github:238",
-        "pr:github:232",
-        "pr:github:229",
-        "pr:github:241",
-        "pr:github:233",
-        "pr:github:230",
-        "pr:github:234",
-        "pr:github:227",
-        "pr:github:226"
-      ],
-      "text": "In that case your Just Shipped workflow never starts.",
-      "by": "rule",
-      "basis": "bbb5711968488620"
-    },
-    {
-      "file": "post.md",
-      "start": 4898,
-      "end": 5058,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "pr:github:234"
-      ],
-      "text": "The doctor and check commands flag (approvals-not-shared) a setup where approvals are required, a CI workflow ships, and approvals are not shared on the branch.",
-      "by": "model",
-      "basis": "5c81add0acca4c4c"
-    },
-    {
-      "file": "post.md",
-      "start": 5061,
-      "end": 5150,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "pr:github:234"
-      ],
-      "text": "The doctor command checks that the configured agent CLI model is installed and signed in.",
-      "by": "model",
-      "basis": "0d2b0d0469346588"
-    },
-    {
-      "file": "post.md",
-      "start": 5151,
-      "end": 5196,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "pr:github:234"
-      ],
-      "text": "It says \"could not check\" when it can't tell.",
-      "by": "rule",
-      "basis": "bbb5711968488620"
-    },
-    {
-      "file": "post.md",
-      "start": 5199,
-      "end": 5282,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "pr:github:227"
-      ],
-      "text": "Workflows from init no longer cancel release runs and avoid duplicate preview runs.",
-      "by": "model",
-      "basis": "bbb5711968488620"
-    },
-    {
-      "file": "post.md",
-      "start": 5283,
-      "end": 5331,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "pr:github:234"
-      ],
-      "text": "They and the examples gain a manual-run trigger.",
-      "by": "model",
-      "basis": "bbb5711968488620"
-    },
-    {
-      "file": "post.md",
-      "start": 5334,
-      "end": 5453,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "pr:github:227"
-      ],
-      "text": "The doctor command and publish --plan now check targets the same way, with plain messages for missing values like repo.",
-      "by": "model",
-      "basis": "d9147470f4a939c2"
-    },
-    {
-      "file": "post.md",
-      "start": 5497,
-      "end": 5570,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "pr:github:233"
-      ],
-      "text": "The claim check no longer flags questions, greetings and calls to action.",
-      "by": "model",
-      "basis": "da96137de9c51063"
-    },
-    {
-      "file": "post.md",
-      "start": 5571,
-      "end": 5632,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "pr:github:233"
-      ],
-      "text": "It gives the same count on repeat runs over the same commits.",
-      "by": "model",
-      "basis": "bbb5711968488620"
-    },
-    {
-      "file": "post.md",
-      "start": 5635,
-      "end": 5733,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "pr:github:233"
-      ],
-      "text": "Remember an accepted sentence for later releases in the studio or with justshipped review approve.",
-      "by": "model",
-      "basis": "da96137de9c51063"
-    },
-    {
-      "file": "post.md",
-      "start": 5736,
-      "end": 5799,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "pr:github:233"
-      ],
-      "text": "The new claim strictness setting takes off, standard or strict.",
-      "by": "model",
-      "basis": "bbb5711968488620"
-    },
-    {
-      "file": "post.md",
-      "start": 5800,
-      "end": 5846,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "pr:github:233"
-      ],
-      "text": "A sentence you edited yourself is not flagged.",
-      "by": "model",
-      "basis": "bbb5711968488620"
-    },
-    {
-      "file": "post.md",
-      "start": 5849,
-      "end": 5942,
+      "start": 2308,
+      "end": 2372,
       "status": "supported",
       "reason": "",
       "changeIds": [
         "pr:github:230"
       ],
-      "text": "Rules-only drafts drop trailing pull request numbers and fold junk subjects like wip or misc.",
+      "text": "Rules-only drafts no longer end items with pull request numbers.",
       "by": "model",
       "basis": "a51b0a7d1335f6b7"
     },
     {
       "file": "post.md",
-      "start": 5943,
-      "end": 5978,
+      "start": 2375,
+      "end": 2445,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:230"
+      ],
+      "text": "Vague commits with no type and fewer than three words are folded away.",
+      "by": "model",
+      "basis": "c4d40318b44da681"
+    },
+    {
+      "file": "post.md",
+      "start": 2448,
+      "end": 2483,
       "status": "supported",
       "reason": "",
       "changeIds": [
@@ -4897,154 +3739,39 @@
       ],
       "text": "A commit and its revert cancel out.",
       "by": "model",
-      "basis": "bbb5711968488620"
+      "basis": "c4d40318b44da681"
     },
     {
       "file": "post.md",
-      "start": 5979,
-      "end": 6060,
+      "start": 2484,
+      "end": 2540,
       "status": "supported",
       "reason": "",
       "changeIds": [
         "pr:github:230"
       ],
-      "text": "The generate command labels the output \"Rules-only draft\" when no model was used.",
+      "text": "A revert of a change outside the range shows as Removed.",
+      "by": "model",
+      "basis": "c4d40318b44da681"
+    },
+    {
+      "file": "post.md",
+      "start": 2543,
+      "end": 2614,
+      "status": "supported",
+      "reason": "",
+      "changeIds": [
+        "pr:github:230"
+      ],
+      "text": "Generating now prints a \"Rules-only draft\" note when no model was used.",
       "by": "rule",
-      "basis": "bbb5711968488620"
-    },
-    {
-      "file": "post.md",
-      "start": 6084,
-      "end": 6178,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "pr:github:241"
-      ],
-      "text": "The init command no longer writes the sample feature card template unless you pass --template.",
-      "by": "model",
-      "basis": "8d8295a8a2ad90a7"
-    },
-    {
-      "file": "post.md",
-      "start": 6181,
-      "end": 6262,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "pr:github:241"
-      ],
-      "text": "The publish --plan command shows an invalid target inline beside the valid plans.",
-      "by": "model",
-      "basis": "bbb5711968488620"
-    },
-    {
-      "file": "post.md",
-      "start": 6263,
-      "end": 6331,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "pr:github:241"
-      ],
-      "text": "The new --skip-invalid flag lets a real publish send the valid ones.",
-      "by": "model",
-      "basis": "bbb5711968488620"
-    },
-    {
-      "file": "post.md",
-      "start": 6334,
-      "end": 6405,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "pr:github:241"
-      ],
-      "text": "A settings: key nested in a target gets a message saying to move it up.",
-      "by": "model",
-      "basis": "bbb5711968488620"
-    },
-    {
-      "file": "post.md",
-      "start": 6408,
-      "end": 6501,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "pr:github:241"
-      ],
-      "text": "A new app.description key holds the app description. app.audience is for who reads the notes.",
-      "by": "model",
-      "basis": "bbb5711968488620"
-    },
-    {
-      "file": "post.md",
-      "start": 6504,
-      "end": 6553,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "pr:github:226"
-      ],
-      "text": "\"Cannot tell the version\" now names the last tag.",
-      "by": "rule",
-      "basis": "4c0d1cfc8806efe7"
-    },
-    {
-      "file": "post.md",
-      "start": 6554,
-      "end": 6684,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "pr:github:226"
-      ],
-      "text": "It prints two commands to copy: justshipped generate --to with that tag, and justshipped generate --version with the next version.",
-      "by": "model",
-      "basis": "4c0d1cfc8806efe7"
-    },
-    {
-      "file": "post.md",
-      "start": 6685,
-      "end": 6754,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "pr:github:226"
-      ],
-      "text": "With no tags, it says so and gives a command that works without tags.",
-      "by": "model",
-      "basis": "4c0d1cfc8806efe7"
-    },
-    {
-      "file": "post.md",
-      "start": 6755,
-      "end": 6834,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [
-        "pr:github:226"
-      ],
-      "text": "The exit code is unchanged, and the docs now say a release tag is not required.",
-      "by": "model",
-      "basis": "bbb5711968488620"
-    },
-    {
-      "file": "post.md",
-      "start": 6836,
-      "end": 6888,
-      "status": "supported",
-      "reason": "",
-      "changeIds": [],
-      "text": "Full project: https://github.com/cwaits6/justshipped",
-      "by": "model",
-      "basis": "bbb5711968488620"
+      "basis": "6c27f86f54fbb583"
     }
   ],
   "claimsLevel": "standard",
   "leftOut": [
     {
-      "changeId": "commit:eaf5d76420c2905c67ded1cb876d79dd8db8cc3c",
+      "changeId": "commit:0a4ae05de788cd07e9d29f70278fe55aab258f6d",
       "kind": "internal",
       "reason": "Its commit type is configured as internal."
     },
@@ -5057,18 +3784,113 @@
       "changeId": "commit:32dcc51d77bb4aef61348bfb952e212056fdb66c",
       "kind": "internal",
       "reason": "Its commit type is configured as internal."
+    },
+    {
+      "changeId": "pr:github:244",
+      "kind": "internal",
+      "reason": "Adds local rehearsal commands and a pull command for release bundles, which mainly help the people who run the release tool in CI."
+    },
+    {
+      "changeId": "pr:github:243",
+      "kind": "internal",
+      "reason": "A model dry run now estimates token use and cost instead of spending a full run, which mainly matters to the people who run the tool."
+    },
+    {
+      "changeId": "pr:github:241",
+      "kind": "internal",
+      "reason": "Init writes fewer stray files and publish reports invalid targets more clearly, which are small fixes for new setups."
+    },
+    {
+      "changeId": "pr:github:236",
+      "kind": "internal",
+      "reason": "After publishing, the tool prints a launch checklist of remaining manual steps and reports partial sends clearly."
+    },
+    {
+      "changeId": "pr:github:233",
+      "kind": "internal",
+      "reason": "The claim check gives fewer false alarms and remembers accepted sentences, so its results stay the same across runs."
+    },
+    {
+      "changeId": "pr:github:232",
+      "kind": "internal",
+      "reason": "Edited release files are now checked for new items they do not mention, and the tool can optionally append them."
+    },
+    {
+      "changeId": "pr:github:235",
+      "kind": "internal",
+      "reason": "Shipped bundles can be kept on a branch or in a pull request, and the site can be built from Release zips."
+    },
+    {
+      "changeId": "pr:github:234",
+      "kind": "internal",
+      "reason": "Doctor and check now warn about approvals that CI cannot see and about model CLIs that are missing or not signed in, and workflows can be re-run by hand."
+    },
+    {
+      "changeId": "pr:github:227",
+      "kind": "internal",
+      "reason": "Doctor warns about release workflows that silently block previews, stops duplicate preview runs, and validates targets the same way publish does."
+    },
+    {
+      "changeId": "pr:github:229",
+      "kind": "internal",
+      "reason": "A new channels command lists scheduler channels with the configured key so ids can be pasted into config."
+    },
+    {
+      "changeId": "pr:github:226",
+      "kind": "internal",
+      "reason": "The version error now names the last tag and gives two commands to copy, so users can get past it."
     }
   ],
   "unsure": [
     {
-      "changeId": "pr:github:240",
-      "reason": "importance",
+      "changeId": "pr:github:244",
+      "reason": "audience",
       "by": "model"
     },
     {
-      "changeId": "pr:github:226",
-      "reason": "importance-at-threshold",
-      "by": "rule"
+      "changeId": "pr:github:243",
+      "reason": "audience",
+      "by": "model"
+    },
+    {
+      "changeId": "pr:github:241",
+      "reason": "audience",
+      "by": "model"
+    },
+    {
+      "changeId": "pr:github:238",
+      "reason": "audience",
+      "by": "model"
+    },
+    {
+      "changeId": "pr:github:236",
+      "reason": "audience",
+      "by": "model"
+    },
+    {
+      "changeId": "pr:github:233",
+      "reason": "audience",
+      "by": "model"
+    },
+    {
+      "changeId": "pr:github:232",
+      "reason": "audience",
+      "by": "model"
+    },
+    {
+      "changeId": "pr:github:235",
+      "reason": "audience",
+      "by": "model"
+    },
+    {
+      "changeId": "pr:github:234",
+      "reason": "audience",
+      "by": "model"
+    },
+    {
+      "changeId": "pr:github:227",
+      "reason": "audience",
+      "by": "model"
     }
   ]
 }
