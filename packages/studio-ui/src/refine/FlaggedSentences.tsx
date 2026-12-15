@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // The sentences of a piece no change backs, underlined in their line, each with its reason
 // shown on hover and on keyboard focus. Everything here is rendered as text.
-import { type ReactNode, useId } from "react";
+import { type ReactNode, useId, useState } from "react";
 import type { Flag } from "../kit/claims.js";
 
 interface Props {
@@ -10,6 +10,13 @@ interface Props {
   flags: readonly Flag[];
   /** True while the text being edited differs from the saved text. */
   dirty: boolean;
+  /**
+   * Remembers a sentence as true of the app for later releases (the accepted-claims file).
+   * Left out, the control is not shown.
+   */
+  onRemember?: ((sentences: string[]) => Promise<void>) | undefined;
+  /** The bundle changed on disk since it was loaded: nothing may be written. */
+  stale?: boolean | undefined;
 }
 
 interface FlaggedLine {
@@ -35,9 +42,10 @@ function flaggedLines(text: string, flags: readonly Flag[]): FlaggedLine[] {
   return lines;
 }
 
-export function FlaggedSentences({ text, flags, dirty }: Props) {
+export function FlaggedSentences({ text, flags, dirty, onRemember, stale }: Props) {
   const headingId = useId();
   const tipId = useId();
+  const [busy, setBusy] = useState(false);
   if (flags.length === 0) return null;
   const lines = flaggedLines(text, flags);
 
@@ -79,11 +87,40 @@ export function FlaggedSentences({ text, flags, dirty }: Props) {
         </p>
         <ul className="claim-lines">
           {lines.map((line) => (
-            <li key={line.start}>{segments(line)}</li>
+            <li key={line.start}>
+              {segments(line)}
+              {onRemember !== undefined &&
+                line.flags.map((flag, index) => {
+                  const sentence = text.slice(flag.start, flag.end);
+                  return (
+                    <button
+                      key={flag.start}
+                      type="button"
+                      className="sm claim-remember"
+                      disabled={busy || dirty || stale === true}
+                      aria-label={`Remember for later releases: ${sentence}`}
+                      onClick={() => {
+                        setBusy(true);
+                        void onRemember([sentence]).finally(() => setBusy(false));
+                      }}
+                    >
+                      {line.flags.length === 1
+                        ? "Remember for later releases"
+                        : `Remember sentence ${index + 1} for later releases`}
+                    </button>
+                  );
+                })}
+            </li>
           ))}
         </ul>
         {dirty && (
           <p className="muted small">Checked against the saved text. Save to check again.</p>
+        )}
+        {onRemember !== undefined && (
+          <p className="muted small">
+            True of the app whatever the release? Remember the sentence, and it is not flagged again
+            in this or any later release. It is kept in the accepted-claims file beside your config.
+          </p>
         )}
       </div>
     </section>

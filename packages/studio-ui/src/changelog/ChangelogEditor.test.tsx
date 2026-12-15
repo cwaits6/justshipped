@@ -11,13 +11,14 @@ vi.mock("../api.js");
 
 const onChanged = vi.fn();
 
-function renderEditor(source = CHANGELOG, stale = false) {
+function renderEditor(source = CHANGELOG, stale = false, held = false) {
   render(
     <ChangelogEditor
       version="1.4.0"
       path="en/changelog.md"
       source={source}
       stale={stale}
+      held={held}
       onChanged={onChanged}
       announce={vi.fn()}
     />,
@@ -58,6 +59,20 @@ test("a preset sends its instruction for that paragraph", async () => {
     instruction: "more-detail",
   });
   expect(onChanged).toHaveBeenCalledTimes(2);
+});
+
+test("nothing is saved or rewritten while a review of the text is being recorded", async () => {
+  const user = userEvent.setup();
+  renderEditor(CHANGELOG, false, true);
+  await user.click(screen.getByRole("button", { name: "Edit paragraph 2" }));
+  const save = screen.getByRole("button", { name: "Save" }) as HTMLButtonElement;
+  const shorter = screen.getByRole("button", { name: "Shorter: paragraph 2" }) as HTMLButtonElement;
+  expect(save.disabled).toBe(true);
+  expect(shorter.disabled).toBe(true);
+  await user.click(save);
+  await user.click(shorter);
+  expect(api.putFile).not.toHaveBeenCalled();
+  expect(api.regenerate).not.toHaveBeenCalled();
 });
 
 test("a custom instruction is sent as typed", async () => {
