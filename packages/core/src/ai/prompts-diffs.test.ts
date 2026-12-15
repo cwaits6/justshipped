@@ -75,12 +75,15 @@ describe("prompts with model.send_diffs off", () => {
     const golden = JSON.parse(
       readFileSync(join(import.meta.dirname, "__golden__", "prompts-without-diffs.json"), "utf8"),
     );
-    // The same config, with send_diffs spelled out as off.
+    // The same config, with send_diffs spelled out as off. The model's unsure mark is a later
+    // addition to the classify prompt, so it is off here: off, the prompt is what it was.
+    const review = { unsure: { model: false } };
     for (const config of [
-      Config.parse({ app: { name: "Pebble", audience: "People building daily habits." } }),
+      Config.parse({ app: { name: "Pebble", audience: "People building daily habits." }, review }),
       Config.parse({
         app: { name: "Pebble", audience: "People building daily habits." },
         model: { send_diffs: false },
+        review,
       }),
     ]) {
       const fake = agreeable();

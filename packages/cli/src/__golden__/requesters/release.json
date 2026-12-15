@@ -196,5 +196,13 @@
   "fileHashes": {
     "changelog.md": "306798567a7b164063cbe5b3950496b154b7dffc5c102575ca8b8f7fb0a13a8a"
   },
-  "overrides": []
+  "overrides": [],
+  "leftOut": [
+    {
+      "changeId": "commit:d90897e5c36fd2dd6939cbb5126cefd1e8983d56",
+      "kind": "security",
+      "reason": "It references a CVE or GHSA advisory, so it is folded into the security line."
+    }
+  ],
+  "unsure": []
 }
