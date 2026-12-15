@@ -351,5 +351,13 @@
       "basis": "bcf69ec7dd3cf56b"
     }
   ],
-  "claimsLevel": "standard"
+  "claimsLevel": "standard",
+  "leftOut": [
+    {
+      "changeId": "commit:d29de46c95dace0c8e07724390cfe3ed6304e020",
+      "kind": "internal",
+      "reason": "Its commit type is configured as internal."
+    }
+  ],
+  "unsure": []
 }

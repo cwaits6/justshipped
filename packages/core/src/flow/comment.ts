@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import type { ReleaseBundle } from "@justshipped/sdk";
+import { type ReleaseBundle, UNSURE_SENTENCES } from "@justshipped/sdk";
 import { isInternalPath } from "../bundle/internal";
 import type { Finding } from "../readiness/readiness";
+import { mayBeNamed, openLeftOut, openUnsure } from "../review/lists";
 
 /** First line of the preview comment; `upsertComment` finds the comment by it. */
 export const PREVIEW_MARKER = "<!-- justshipped:preview -->";
@@ -18,6 +19,9 @@ const KEPT_MAX = 15_000;
 const BEHIND_MAX = 20;
 /** Flagged sentences listed in the comment; the rest are counted. */
 const CLAIMS_MAX = 30;
+/** Characters of rows one of the two review lists may take, whatever its row limit. */
+const LIST_MAX = 6_000;
+const LIST_TITLE_MAX = 80;
 const OMITTED = "_Left out to keep this comment short. See the bundle branch._";
 /** A file name that can sit in a code span on a checklist line and be read back unchanged. */
 const CHECKLIST_CHARS = /^[A-Za-z0-9._@+/-]+$/;
@@ -58,6 +62,16 @@ export interface PreviewCommentOptions {
    * above everything else, with the redacted cause.
    */
   rulesOnly?: { cause: string } | undefined;
+  /**
+   * The "Left out" and "Unsure" lists, from the bundle's own record. A list left out here is
+   * not shown; with neither, the comment is what it was before the lists existed.
+   */
+  lists?:
+    | {
+        leftOut?: { maxRows: number } | undefined;
+        unsure?: { maxRows: number } | undefined;
+      }
+    | undefined;
 }
 
 type Bucket = "public" | "internal" | "folded" | "security" | "excluded";
@@ -135,6 +149,12 @@ export function renderPreviewComment(
       `### Sentences to check\n\n${flagged.length === 1 ? "This sentence is" : `These ${flagged.length} sentences are`} not backed by any change. Nothing is blocked: check them before the release ships.\n\n${lines.join("\n")}${more}`,
     );
   }
+  // Each list is a section of its own and reads nothing from the Classification table below,
+  // so that table can change shape without moving them.
+  const leftOut = options.lists?.leftOut && leftOutSection(bundle, options.lists.leftOut.maxRows);
+  if (leftOut) sections.push(leftOut);
+  const unsure = options.lists?.unsure && unsureSection(bundle, options.lists.unsure.maxRows);
+  if (unsure) sections.push(unsure);
   const snippets: [string, string | undefined][] = [
     ...bundle.outputs.social.map((post): [string, string | undefined] => [
       `Social post: ${post.channel}`,
@@ -214,6 +234,82 @@ export function renderPreviewComment(
     sections[last] = OMITTED;
   }
   return `${body()}\n`;
+}
+
+/**
+ * The rows of a review list within its row limit and its character budget, and a line for the
+ * ones not shown. Never a checkbox: `plain` escapes the brackets a title could bring.
+ */
+function listRows(rows: readonly { title: string; reason: string }[], maxRows: number): string {
+  const lines: string[] = [];
+  let length = 0;
+  for (const row of rows.slice(0, Math.max(0, maxRows))) {
+    const words = row.title.replace(/\s+/g, " ").trim();
+    const title = plain(
+      words.length > LIST_TITLE_MAX ? `${words.slice(0, LIST_TITLE_MAX - 1)}…` : words,
+    );
+    const reason = plain(row.reason);
+    const line = `- ${title || "(no title)"}${reason === "" ? "" : `: ${reason}`}`;
+    length += line.length + 1;
+    if (length > LIST_MAX) break;
+    lines.push(line);
+  }
+  const rest = rows.length - lines.length;
+  return [lines.join("\n"), rest > 0 ? `And ${rest} more. See \`release.json\`.` : ""]
+    .filter(Boolean)
+    .join("\n\n");
+}
+
+/**
+ * "Left out": the changes that did not reach the public notes, each with its recorded reason.
+ * The comment is public, so a security or embargoed change is counted and never named.
+ */
+function leftOutSection(bundle: ReleaseBundle, maxRows: number): string | undefined {
+  const entries = openLeftOut(bundle);
+  if (entries.length === 0) return undefined;
+  const named = entries.filter(
+    ({ kind, change }) => kind !== "security" && kind !== "embargoed" && mayBeNamed(change),
+  );
+  const hidden = entries.length - named.length;
+  // A title is collected text and a reason may be a model's sentence: both are untrusted.
+  const rows = listRows(
+    named.map(({ change, reason }) => ({ title: change.title, reason })),
+    maxRows,
+  );
+  const counted =
+    hidden === 0
+      ? ""
+      : `${hidden} security or embargoed ${hidden === 1 ? "change is" : "changes are"} counted here, not named.`;
+  return [
+    "### Left out",
+    `${entries.length === 1 ? "This change" : `These ${entries.length} changes`} did not reach the public notes.`,
+    rows,
+    counted,
+  ]
+    .filter(Boolean)
+    .join("\n\n");
+}
+
+/**
+ * "Unsure": the changes whose classification or wording is a close call. The reason shown is
+ * the fixed sentence for the recorded code, never a model's own words.
+ */
+function unsureSection(bundle: ReleaseBundle, maxRows: number): string | undefined {
+  // The record never holds a security or embargoed change; a hand-edited one still names none.
+  const entries = openUnsure(bundle).filter(({ change }) => mayBeNamed(change));
+  if (entries.length === 0) return undefined;
+  const rows = listRows(
+    entries.map(({ change, reason }) => ({
+      title: change.title,
+      reason: UNSURE_SENTENCES[reason],
+    })),
+    maxRows,
+  );
+  return [
+    "### Unsure",
+    `${entries.length === 1 ? "This entry is" : `These ${entries.length} entries are`} a close call: check where each sits and how it is worded. Nothing is blocked.`,
+    rows,
+  ].join("\n\n");
 }
 
 function items(n: number): string {

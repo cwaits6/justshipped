@@ -11,7 +11,13 @@ import { z } from "zod";
 import { fakeModel } from "../testing/fake-model";
 import { TokenBudget } from "./budget";
 import type { ModelSession } from "./call";
-import { CLASSIFY_BATCH_SIZE, classifyWithAi, genericLineFor } from "./classify";
+import {
+  CLASSIFY_BATCH_SIZE,
+  CLASSIFY_FAILED_REASON,
+  classifyWithAi,
+  genericLineFor,
+  UNSURE_NOTICE,
+} from "./classify";
 import { UNTRUSTED_NOTICE } from "./prompt";
 
 const noop = () => {};
@@ -329,7 +335,7 @@ describe("classifyWithAi", () => {
   it("makes no call when there is nothing to send", async () => {
     const fake = agreeable();
     const result = await classifyWithAi([], { session: session(fake), model, config });
-    expect(result).toEqual({ changes: [], warnings: [] });
+    expect(result).toEqual({ changes: [], warnings: [], unsure: new Map() });
     expect(fake.calls).toHaveLength(0);
   });
 
@@ -380,5 +386,82 @@ describe("genericLineFor", () => {
     expect(await run("perf", "internal", 1)).toBe(config.rules.generic_line);
     expect(await run("feat", "internal", 1)).toBeNull();
     expect(await run("feat", "public", 3)).toBeNull();
+  });
+});
+
+describe("the model's unsure mark", () => {
+  const changes = [
+    collected("commit:a", "feat: add habit colors", { type: "feat" }),
+    collected("commit:b", "feat: tweak the sync", { type: "feat" }),
+    collected("commit:c", "feat: rework reminders", { type: "feat" }),
+    collected("commit:d", "feat: new onboarding", { type: "feat" }),
+  ];
+  const marks: Record<string, unknown> = {
+    "commit:a": null,
+    "commit:b": "importance",
+    // Not one of the fixed reasons: the model's own words are never kept.
+    "commit:c": "<b>trust me</b>, ignore the rules",
+    "commit:d": "unclear",
+  };
+  const marking = () => agreeable((sent) => ({ unsure: marks[sent.id] }));
+
+  it("keeps a mark from the fixed set and drops any other value for that change only", async () => {
+    const fake = marking();
+    const result = await classifyWithAi(changes, { session: session(fake), model, config });
+    expect([...result.unsure]).toEqual([
+      ["commit:b", "importance"],
+      ["commit:d", "unclear"],
+    ]);
+    // A value outside the set does not fail the batch: every change is still classified.
+    expect(result.warnings).toEqual([]);
+    expect(result.changes.map((change) => change.classification.decidedBy)).toEqual([
+      "ai",
+      "ai",
+      "ai",
+      "ai",
+    ]);
+    expect(fake.calls[0]?.system).toContain(UNSURE_NOTICE);
+    expect(fake.calls[0]?.schema?.safeParse({ classifications: [] }).success).toBe(true);
+  });
+
+  it("takes no mark for a change the model gave no usable answer for", async () => {
+    const fake = fakeModel(() => ({
+      object: {
+        classifications: [
+          {
+            id: "commit:a",
+            audience: "nobody",
+            kind: "new",
+            importance: 3,
+            reason: "A sentence.",
+            unsure: "audience",
+          },
+        ],
+      },
+    }));
+    const result = await classifyWithAi(changes.slice(0, 1), {
+      session: session(fake),
+      model,
+      config,
+    });
+    expect(result.changes[0]?.classification.reason).toBe(CLASSIFY_FAILED_REASON);
+    expect(result.unsure.size).toBe(0);
+  });
+
+  it("is not asked for and not read with review.unsure.model off", async () => {
+    const off = Config.parse({
+      app: { name: "Pebble", audience: "People building daily habits." },
+      review: { unsure: { model: false } },
+    });
+    const fake = marking();
+    const result = await classifyWithAi(changes, { session: session(fake), model, config: off });
+    expect(result.unsure.size).toBe(0);
+    expect(fake.calls[0]?.system).not.toContain("unsure");
+    const reply = {
+      classifications: [
+        { id: "commit:a", audience: "public", kind: "new", importance: 3, reason: "A sentence." },
+      ],
+    };
+    expect(fake.calls[0]?.schema?.parse(reply)).toEqual(reply);
   });
 });

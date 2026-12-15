@@ -582,6 +582,39 @@ export const OutputsConfig = z.object({
  * unless `share_on_branch` is on. With `require_approval`, `publish` and `ship` send only
  * approved pieces and say which they skip.
  */
+/** The "Left out" list: each change that did not reach the public notes, with its reason. */
+export const LeftOutListConfig = z.object({
+  /** Show the list in the preview comment. Off: the comment has no "Left out" section. */
+  comment: z.boolean().default(true),
+  /** The most rows the comment shows before "And N more". The bundle records every one. */
+  max_rows: z.number().int().min(1).max(50).default(10),
+});
+
+/** The "Unsure" list: each change whose classification or wording is a close call. */
+export const UnsureListConfig = z.object({
+  /** Show the list in the preview comment. Off: the comment has no "Unsure" section. */
+  comment: z.boolean().default(true),
+  /** The most rows the comment shows before "And N more". The bundle records every one. */
+  max_rows: z.number().int().min(1).max(50).default(10),
+  /**
+   * `justshipped check` reports the count of unsure changes as the warning `unsure-entries`.
+   * Off: no such finding. It never blocks anything either way.
+   */
+  check: z.boolean().default(true),
+  /**
+   * Ask the classifying model to mark a verdict it is unsure of, with one of a fixed set of
+   * reasons. Off: the model is asked exactly what it was asked before, and only rule signals
+   * fill the list.
+   */
+  model: z.boolean().default(true),
+  /**
+   * Count an importance right at `rules.min_public_importance` as a close call: a change the
+   * model listed at exactly the minimum, or one bundled with the small fixes one step below it.
+   * Off for a team that finds it marks too much.
+   */
+  at_threshold: z.boolean().default(true),
+});
+
 export const ReviewConfig = z.object({
   require_approval: z.boolean().default(false),
   /**
@@ -598,6 +631,8 @@ export const ReviewConfig = z.object({
    * overrides it for one run.
    */
   edited_files: z.enum(["keep", "append"]).default("keep"),
+  left_out: z.prefault(LeftOutListConfig, {}),
+  unsure: z.prefault(UnsureListConfig, {}),
 });
 
 /** The sections of the launch checklist, in the order they are shown by default. */
