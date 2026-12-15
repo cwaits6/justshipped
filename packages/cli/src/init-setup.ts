@@ -568,7 +568,7 @@ export function planSetup(input: SetupInput): SetupPlan {
   } else {
     // Rules is also what --yes and a bare Enter give, so it never takes a block away.
     notes.push(
-      "The model block of the config that was here is kept as it was, so it still says what writes the text. For rules only, remove the block, or pass --no-ai to a run.",
+      "The model block of the config that was here is kept as it was, so it still says what writes the text. For a run by rules only, pass --no-ai.",
     );
   }
 
