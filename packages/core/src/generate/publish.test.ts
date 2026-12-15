@@ -845,6 +845,29 @@ describe("publishTargets and the images' public address", () => {
     expect(warnings).toEqual([]);
   });
 
+  it("site: an image_base_url a caller's override gives counts as the target's own", async () => {
+    await run({ public: "site" }, [BUFFER], {
+      site: { url: "https://pebble.example.com" },
+      overrides: { buffer: { image_base_url: "https://cdn.pebble.example.com/1.2.0" } },
+    });
+    expect(warnings).toEqual([]);
+  });
+
+  it("release: a target before the Release target links recorded addresses with a warning, unless an override gives it its own", async () => {
+    await run({ public: "release" }, [RELEASE, BUFFER]);
+    const earlier =
+      'Target "buffer" runs before the Release target "github-release" in this run, so it links the image addresses an earlier run recorded, which that target may replace. List "github-release" before it in the config\'s targets.';
+    handed = [];
+    await run({ public: "release" }, [BUFFER, RELEASE]);
+    expect(handed).toEqual([{ from: "release", urls: { [X]: ASSET } }]);
+    expect(warnings).toEqual([earlier]);
+    warnings = [];
+    await run({ public: "release" }, [BUFFER, RELEASE], {
+      overrides: { buffer: { image_base_url: "https://cdn.pebble.example.com/1.2.0" } },
+    });
+    expect(warnings).toEqual([]);
+  });
+
   it("site: without an https outputs.site.url, says which setting to set", async () => {
     await run({ public: "site" }, [BUFFER]);
     expect(handed[0]?.urls).toEqual({});

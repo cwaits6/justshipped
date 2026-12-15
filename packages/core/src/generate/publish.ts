@@ -17,6 +17,7 @@ import { ConfigError } from "../config";
 import { docsTargetRun } from "../docs/pull-request";
 import { noteToEmail } from "../outputs/newsletter";
 import {
+  hasSiteImages,
   IMAGES_PUBLIC_SETTING,
   needsPublicImages,
   publicImagePaths,
@@ -298,7 +299,7 @@ export async function publishTargetsDetailed(
           heldBack: gate?.unapproved ?? [],
           findings: settings.sections.includes("warnings") ? await findings().catch(() => []) : [],
           sections: settings.sections,
-          imagesPublic: config.outputs.images.public,
+          siteImages: hasSiteImages(config, imagePaths),
         }),
       ))().catch((error: unknown) => {
       options.ctx.logger.warn(
@@ -394,6 +395,23 @@ function uploadsImages(options: PublishTargetsOptions, run: Run): boolean {
   );
 }
 
+/**
+ * Whether this run of a target takes its images' addresses from `outputs.images.public`. Read
+ * from the settings the run uses, so an address a caller's override gives counts as the
+ * target's own.
+ */
+function usesPublicImages(options: PublishTargetsOptions, run: Run): boolean {
+  if (run.nothing !== undefined) return false;
+  const entry = options.config.targets.find((target) => (target.id ?? target.plugin) === run.id);
+  const settings = isRecord(run.settings) ? run.settings : {};
+  return (
+    needsPublicImages(
+      { ...entry, ...settings, plugin: entry?.plugin ?? run.plugin.id },
+      options.targets,
+    ) !== undefined
+  );
+}
+
 /** The public addresses of the release's images as one run of the targets knows them. */
 interface ImageRun {
   /** What a target is handed when no Release target of this run is involved. */
@@ -436,14 +454,7 @@ function imageRun(
         },
       };
     }
-    const users = runs.filter((run) => {
-      const entry = config.targets.find((target) => (target.id ?? target.plugin) === run.id);
-      return (
-        run.nothing === undefined &&
-        entry !== undefined &&
-        needsPublicImages(entry, options.targets) !== undefined
-      );
-    });
+    const users = runs.filter((run) => usesPublicImages(options, run));
     if (users.length > 0 && Object.keys(urls).length > 0) {
       // Said once, and never checked: the site is built after the drafts are made.
       ctx.logger.warn(
@@ -491,10 +502,8 @@ function imagesFor(
   if (images.uploadedBy !== undefined) return images.current;
   const later = runs.slice(index + 1).find((candidate) => uploadsImages(options, candidate));
   if (later === undefined) return images.current;
-  const entry = options.config.targets.find((target) => (target.id ?? target.plugin) === run.id);
-  const uses = entry !== undefined && needsPublicImages(entry, options.targets) !== undefined;
   if (Object.keys(images.current.urls).length > 0) {
-    if (uses) {
+    if (usesPublicImages(options, run)) {
       options.ctx.logger.warn(
         `Target "${run.id}" runs before the Release target "${later.id}" in this run, so it links the image addresses an earlier run recorded, which that target may replace. List "${later.id}" before it in the config's targets.`,
       );

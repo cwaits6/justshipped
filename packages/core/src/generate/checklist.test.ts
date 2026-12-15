@@ -107,7 +107,7 @@ describe("launchChecklist and images linked from the site", () => {
   ];
 
   it("site: a draft whose images are linked from the site says they load once it is deployed", () => {
-    expect(notes(launchChecklist({ ...buffer, imagesPublic: "site" }))).toEqual([
+    expect(notes(launchChecklist({ ...buffer, siteImages: true }))).toEqual([
       `buffer. ${SITE_IMAGES_NOTE}`,
       // Typefully uploads its images, so nothing is said of its drafts.
       "typefully",
@@ -115,24 +115,22 @@ describe("launchChecklist and images linked from the site", () => {
     expect(SITE_IMAGES_NOTE).toContain("load only once the site is built and deployed");
   });
 
-  it.each(["none", "release", undefined] as const)("%s: the draft's line is as before", (mode) => {
-    expect(notes(launchChecklist({ ...buffer, imagesPublic: mode }))).toEqual([
-      "buffer",
-      "typefully",
-    ]);
+  // `false`: another setting, a site with no https address, or a release with no images.
+  it.each([false, undefined] as const)("%s: the draft's line is as before", (siteImages) => {
+    expect(notes(launchChecklist({ ...buffer, siteImages }))).toEqual(["buffer", "typefully"]);
   });
 
   it("site: a target with its own image_base_url is not said to wait for the site", () => {
     const own = {
       ...buffer,
-      imagesPublic: "site" as const,
+      siteImages: true,
       targets: [{ plugin: "buffer", image_base_url: "https://cdn.pebble.example.com/1.2.0" }],
     };
     expect(notes(launchChecklist(own))).toEqual(["buffer", "typefully"]);
   });
 
   it("the note reaches the Markdown checklist", () => {
-    const text = checklistMarkdown(launchChecklist({ ...buffer, imagesPublic: "site" }));
+    const text = checklistMarkdown(launchChecklist({ ...buffer, siteImages: true }));
     expect(text).toContain("load only once the site is built and deployed");
   });
 });

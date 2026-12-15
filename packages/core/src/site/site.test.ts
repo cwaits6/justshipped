@@ -715,6 +715,37 @@ describe("buildSite", () => {
       ]);
     });
 
+    it("site: an image whose address the page's picture has, or is under, is left out and said", async () => {
+      // Only a hand-edited release.json names such paths: the tool's images are under images/.
+      await writeRelease(bundleDir, {
+        version: "2.1.0",
+        generatedAt: "2026-06-01T10:00:00.000Z",
+        changes: [change("c:r", "feat: reminders")],
+        items: [item("i1", "Reminders", ["c:r"])],
+        changelog: "## New\n\n- Reminders\n",
+        outputs: {
+          post: { path: "post.md", images: ["images/card-blog.png"] },
+          social: [{ channel: "x", path: "social/x.md", images: ["image.png", "image.png/x.png"] }],
+        },
+        files: {
+          "post.md": "# Pebble 2.1.0\n",
+          "social/x.md": "Pebble 2.1.0 is out.\n",
+          "images/card-blog.png": PNG,
+          "image.png/x.png": PNG,
+        },
+      });
+      await config({ outputs: { images: { public: "site" } } });
+      const result = await buildSite(options());
+      expect(images(result.files)).toEqual([
+        "releases/2.1.0/image.png",
+        "releases/2.1.0/images/card-blog.png",
+      ]);
+      expect(warnings.filter((line) => line.includes("already at its address"))).toEqual([
+        "The image image.png of 2.1.0 is not copied to the site: another file of the release's page is already at its address, so a draft that links it does not show it.",
+        "The image image.png/x.png of 2.1.0 is not copied to the site: another file of the release's page is already at its address, so a draft that links it does not show it.",
+      ]);
+    });
+
     it.each(["none", "release"])("%s: copies no image, so the site is as before", async (mode) => {
       await withImages();
       const before = await buildSite(options());

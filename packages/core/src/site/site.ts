@@ -523,6 +523,17 @@ async function pictureOf(
   }
 }
 
+/** Whether `at` is a file of the site already, a folder one of them is in, or inside one. */
+function addressTaken(files: ReadonlyMap<string, unknown>, at: string): boolean {
+  if (files.has(at)) return true;
+  const parts = at.split("/");
+  for (let depth = 1; depth < parts.length; depth++) {
+    if (files.has(parts.slice(0, depth).join("/"))) return true;
+  }
+  for (const key of files.keys()) if (key.startsWith(`${at}/`)) return true;
+  return false;
+}
+
 /**
  * A release's social, blog and newsletter images, copied to the address the targets link
  * (`outputs.images.public: site`): `releases/<folder>/<bundle path>`. The paths come from the
@@ -537,8 +548,14 @@ async function copyPublicImages(
   let absent = 0;
   for (const path of publicImagePaths(bundle)) {
     const at = siteImagePath(bundle.version, path);
-    // A page or its picture already has the address: it is not written over.
-    if (files.has(at)) continue;
+    // A page or its picture already has the address, or a folder on it: it is not written
+    // over, and a file is never asked to be a folder too, which would stop the whole build.
+    if (addressTaken(files, at)) {
+      warn(
+        `The image ${path} of ${bundle.version} is not copied to the site: another file of the release's page is already at its address, so a draft that links it does not show it.`,
+      );
+      continue;
+    }
     try {
       await refuseSymlinks(dir, path);
       const full = safeJoin(dir, path);

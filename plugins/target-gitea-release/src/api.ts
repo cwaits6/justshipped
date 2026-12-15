@@ -244,11 +244,12 @@ export function assetDownloadUrl(client: GiteaClient, tag: string, name: string)
   return `${web}/${part(client.owner)}/${part(client.repo)}/releases/download/${part(tag)}/${part(name)}`;
 }
 
-const Repository = z.object({ private: z.boolean() });
+const Repository = z.object({ private: z.boolean(), internal: z.boolean().optional() });
 
 /**
  * Whether anyone can load the repository's Release attachments without a login. `undefined`
- * when the repository could not be read, which is not taken for public.
+ * when the repository could not be read, which is not taken for public. A repository that is
+ * not private but whose owner is (`internal`) answers only to a login too.
  */
 export async function isPublicRepository(
   ctx: RequestCtx,
@@ -261,7 +262,7 @@ export async function isPublicRepository(
     });
     if (!response.ok) return undefined;
     const parsed = Repository.safeParse(await response.json());
-    return parsed.success ? !parsed.data.private : undefined;
+    return parsed.success ? !parsed.data.private && parsed.data.internal !== true : undefined;
   } catch (error) {
     if (ctx.signal.aborted) throw error;
     return undefined;

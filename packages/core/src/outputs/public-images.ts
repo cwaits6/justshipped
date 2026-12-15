@@ -268,13 +268,27 @@ export function siteImageUrls(
   return urls;
 }
 
+/**
+ * Whether the release's images are linked from the changelog site: `outputs.images.public` is
+ * `site`, `outputs.site.url` is an https address and the bundle has an image to link. `bundle`
+ * is left out for a roundup, which has none.
+ */
+export function hasSiteImages(
+  config: Config,
+  bundle: { version: string; paths: readonly string[] } | undefined,
+): boolean {
+  if (config.outputs.images.public !== "site" || bundle === undefined) return false;
+  const urls = siteImageUrls(config.outputs.site.url, bundle.version, bundle.paths);
+  return urls !== undefined && Object.keys(urls).length > 0;
+}
+
 /** Why a Release's assets cannot be linked, as the sentence later targets and the run show. */
 export function unavailableSentence(reason: ImagesUnavailable): string {
   switch (reason) {
     case "draft":
       return `The Release is still a draft, and a draft's assets have no public address: publish the Release, then run \`justshipped publish\` again so the drafts get their images (${IMAGES_PUBLIC_SETTING}: release).`;
     case "private":
-      return `The repository is not public, so its Release assets cannot be loaded without a login: set ${IMAGES_PUBLIC_SETTING} to site, or image_base_url on the target.`;
+      return `The repository is not public (on GitLab: the project, or its package registry), so its Release assets cannot be loaded without a login: set ${IMAGES_PUBLIC_SETTING} to site, or image_base_url on the target.`;
     default:
       return `Whether the repository is public could not be read, so its Release assets are not linked: set ${IMAGES_PUBLIC_SETTING} to site, or image_base_url on the target.`;
   }
@@ -400,7 +414,8 @@ export interface ImageAddressGap {
 /**
  * The configured targets that can only take images by public address while nothing provides
  * one: `outputs.images.public` is `none`, or `site` with no https `outputs.site.url`, or
- * `release` with no forge Release target configured. Reads the config only.
+ * `release` with no forge Release target configured to upload them (one whose own entry says
+ * `image_assets: false` uploads none). Reads the config only.
  */
 export function imageAddressGaps(
   config: Config,
@@ -409,14 +424,21 @@ export function imageAddressGaps(
   if (!config.outputs.images.enabled) return [];
   const mode = config.outputs.images.public;
   let reason: string;
+  let turnedOff = false;
   if (mode === "none") {
     reason = `${IMAGES_PUBLIC_SETTING} is none`;
   } else if (mode === "site") {
     if (httpsFolder(config.outputs.site.url) !== undefined) return [];
     reason = `${IMAGES_PUBLIC_SETTING} is site but outputs.site.url is not set to an https address`;
   } else {
-    if (config.targets.some((target) => RELEASE_TARGET_IDS.has(target.plugin))) return [];
-    reason = `${IMAGES_PUBLIC_SETTING} is release but no forge Release target (github-release, gitlab-release, gitea-release) is configured`;
+    const forges = config.targets.filter((target) => RELEASE_TARGET_IDS.has(target.plugin));
+    if (forges.some((target) => (target as Record<string, unknown>).image_assets !== false)) {
+      return [];
+    }
+    turnedOff = forges.length > 0;
+    reason = turnedOff
+      ? `${IMAGES_PUBLIC_SETTING} is release but every forge Release target has image_assets: false`
+      : `${IMAGES_PUBLIC_SETTING} is release but no forge Release target (github-release, gitlab-release, gitea-release) is configured`;
   }
   return config.targets.flatMap((entry, index) => {
     const setting = needsPublicImages(entry, plugins);
@@ -427,7 +449,7 @@ export function imageAddressGaps(
         ? `set ${IMAGES_PUBLIC_SETTING} to release or site, or ${setting} on the target`
         : mode === "site"
           ? `set outputs.site.url, or ${setting} on the target`
-          : `add one, set ${IMAGES_PUBLIC_SETTING} to site, or set ${setting} on the target`;
+          : `${turnedOff ? "remove image_assets: false from one" : "add one"}, set ${IMAGES_PUBLIC_SETTING} to site, or set ${setting} on the target`;
     return [
       {
         target,

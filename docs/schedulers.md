@@ -102,8 +102,9 @@ targets:
       x: 6650f1a2pebblex
 ```
 
-- With `release`, a Release that is still a draft has no public address for its assets: the Buffer drafts are made without images and the run says so. Publish the Release and run `justshipped publish` again. The same goes for a repository that is not public.
-- With `release`, when Buffer is listed before the Release target in a `publish` run, the run says the images have no address yet and names the fix. `ship` writes the Release first.
+- With `release`, a Release that is still a draft has no public address for its assets: the Buffer drafts are made without images and the run says so. Publish the Release and run `justshipped publish` again.
+- With `release`, a repository that is not public gives its assets no public address either, and publishing the Release does not change that: the Buffer drafts are made without images and the run says so. Set `outputs.images.public` to `site`, or `image_base_url` on the target, and run `justshipped publish` again.
+- With `release`, when Buffer is listed before the Release target in a `publish` run and no earlier run recorded the images' addresses, the run says the images have no address yet and names the fix. When an earlier run did record them, Buffer links those and the run warns that the Release target may replace them. `ship` writes the Release first.
 - With `site`, the image loads in Buffer only once the site is built and deployed with this release. The run and the launch checklist say so; the address is not fetched to check.
 - An image is linked, never uploaded to Buffer's own media library.
 

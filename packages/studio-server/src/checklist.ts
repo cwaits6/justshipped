@@ -12,6 +12,7 @@ import {
   setChecklistItem,
   writeLaunchChecklist,
 } from "@justshipped/core";
+import { hasSiteImages, publicImagePaths } from "@justshipped/core/public-images";
 import { z } from "zod";
 import { bundleFile, holdsSecret, type LocatedBundle, readPublished } from "./bundles";
 import { HttpError } from "./errors";
@@ -61,7 +62,10 @@ export async function writeChecklist(
       heldBack: gate?.unapproved ?? [],
       findings,
       sections: settings.sections,
-      imagesPublic: studio.config.outputs.images.public,
+      siteImages: hasSiteImages(studio.config, {
+        version: bundle.version,
+        paths: publicImagePaths(bundle),
+      }),
     }),
   );
 }

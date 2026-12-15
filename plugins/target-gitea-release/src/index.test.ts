@@ -82,7 +82,7 @@ type Attachment = { id: number; name: string } & Record<string, unknown>;
 function fakeForge(
   forge: Forge,
   initial: { body: string | null; draft?: boolean } | null,
-  repository: "public" | "private" | "hidden" = "public",
+  repository: "public" | "private" | "internal" | "hidden" = "public",
 ) {
   const calls: Recorded[] = [];
   let nextAssetId = 100;
@@ -145,7 +145,7 @@ function fakeForge(
         name: "pebble",
         full_name: "example/pebble",
         private: repository === "private",
-        internal: false,
+        internal: repository === "internal",
       });
     }
 
@@ -859,6 +859,11 @@ describe.each(["gitea", "forgejo"] as const)("image_assets on %s", (forge) => {
       urls: {},
       unavailable: "private",
     });
+    // Not private itself, but its owner is: it answers only to a login.
+    const internal = fakeForge(forge, { body: "" }, "internal");
+    expect(
+      (await giteaReleaseTarget.publish(ctxFor(internal.fetch), { dir }, on())).images,
+    ).toEqual({ urls: {}, unavailable: "private" });
     const unread = fakeForge(forge, { body: "" }, "hidden");
     expect((await giteaReleaseTarget.publish(ctxFor(unread.fetch), { dir }, on())).images).toEqual({
       urls: {},

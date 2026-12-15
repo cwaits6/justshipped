@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { Config, type PublicImages, type ReleaseBundle } from "@justshipped/sdk";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
+  hasSiteImages,
   ImageBaseUrl,
   imageAddressGaps,
   imageAssetName,
@@ -284,6 +285,24 @@ describe("siteImageUrls", () => {
   });
 });
 
+describe("hasSiteImages", () => {
+  const config = (images: unknown, site?: unknown) =>
+    Config.parse({
+      app: { name: "Pebble" },
+      outputs: { images, ...(site === undefined ? {} : { site }) },
+    });
+  const site = { url: "https://pebble.example.com" };
+  const bundle = { version: "1.2.0", paths: ["images/social-x.png"] };
+
+  it("is true only for site with an https address and an image to link", () => {
+    expect(hasSiteImages(config({ public: "site" }, site), bundle)).toBe(true);
+    expect(hasSiteImages(config({ public: "site" }), bundle)).toBe(false);
+    expect(hasSiteImages(config({ public: "site" }, site), { ...bundle, paths: [] })).toBe(false);
+    expect(hasSiteImages(config({ public: "site" }, site), undefined)).toBe(false);
+    expect(hasSiteImages(config({ public: "release" }, site), bundle)).toBe(false);
+  });
+});
+
 describe("resolvePublicImage", () => {
   const release: PublicImages = {
     from: "release",
@@ -387,6 +406,8 @@ describe("resolvePublicImage", () => {
       expect(unavailableSentence(reason)).toContain("outputs.images.public to site");
       expect(unavailableSentence(reason)).toContain("image_base_url");
     }
+    // GitLab keeps the files in the package registry, which can be closed on a public project.
+    expect(unavailableSentence("private")).toContain("package registry");
   });
 });
 
@@ -449,6 +470,24 @@ describe("imageAddressGaps", () => {
     const [gap] = imageAddressGaps(config({ public: "release" }, [buffer]));
     expect(gap?.message).toContain("no forge Release target");
     expect(gap?.message).toContain("outputs.images.public");
+  });
+
+  it("release: a Release target with image_assets: false uploads none, so it gives no address", () => {
+    const off = { plugin: "gitlab-release", project: "example/pebble", image_assets: false };
+    const [gap] = imageAddressGaps(config({ public: "release" }, [off, buffer]));
+    expect(gap?.target).toBe("buffer");
+    expect(gap?.message).toContain("every forge Release target has image_assets: false");
+    expect(gap?.message).toContain("remove image_assets: false from one");
+    // One that still uploads is enough.
+    expect(
+      imageAddressGaps(
+        config({ public: "release" }, [
+          off,
+          { plugin: "github-release", repo: "example/pebble", image_assets: true },
+          buffer,
+        ]),
+      ),
+    ).toEqual([]);
   });
 
   it("site: quiet with an https outputs.site.url, named without one", () => {

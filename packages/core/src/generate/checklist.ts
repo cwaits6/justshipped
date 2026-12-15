@@ -114,10 +114,11 @@ export interface LaunchChecklistInput {
   /** The sections to list, in order (`publish.checklist.sections`). */
   sections: readonly ChecklistSection[];
   /**
-   * `outputs.images.public`. With `site`, a draft whose images are linked from the site says
-   * they load only once the site is deployed. Left out: nothing is said.
+   * Whether the release's images have an address on the changelog site (`hasSiteImages`). Then a
+   * draft whose images are linked from the site says they load only once the site is deployed.
+   * Left out: nothing is said.
    */
-  imagesPublic?: Config["outputs"]["images"]["public"] | undefined;
+  siteImages?: boolean | undefined;
 }
 
 function slug(text: string): string {
@@ -148,9 +149,7 @@ export function launchChecklist(input: LaunchChecklistInput): LaunchChecklist {
   const noteOf = (id: string): string => {
     const entry = input.targets.find((target) => (target.id ?? target.plugin) === id);
     const linked =
-      input.imagesPublic === "site" &&
-      entry !== undefined &&
-      needsPublicImages(entry) !== undefined;
+      input.siteImages === true && entry !== undefined && needsPublicImages(entry) !== undefined;
     return linked ? `${id}. ${SITE_IMAGES_NOTE}` : id;
   };
   const bySection: Record<ChecklistSection, ChecklistItem[]> = {
