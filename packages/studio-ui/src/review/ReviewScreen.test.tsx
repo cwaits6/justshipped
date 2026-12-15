@@ -290,6 +290,8 @@ test("lists what was left out and what is unsure, folded away until opened", asy
   expect(
     unsure.getByText("The model was unsure whether the app's users can notice it."),
   ).toBeTruthy();
+  // A hostile fixture the test looks for as plain text; the assertion is that it is absent.
+  // nosemgrep: javascript.lang.security.audit.unknown-value-with-script-tag.unknown-value-with-script-tag
   expect(unsure.queryByText(HOSTILE_REASON)).toBeNull();
 });
 
