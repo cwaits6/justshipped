@@ -417,3 +417,55 @@ describe("config", () => {
     });
   });
 });
+
+describe("the release settings the studio sets", () => {
+  it("saves languages, notes for the team, the plain video values and the review gate", async () => {
+    studio = await testStudio({ configPath: "justshipped.config.yaml" });
+    const file = join(studio.cwd, "justshipped.config.yaml");
+    await writeFile(file, YAML);
+    const response = await studio.app.request(
+      "/api/config",
+      json("PATCH", {
+        outputs: {
+          languages: ["en", "pt-BR"],
+          versions: { support: { enabled: true }, developer: { enabled: true } },
+          video: { enabled: true, shapes: ["square"], max_seconds: 45 },
+        },
+        review: {
+          require_approval: true,
+          feed_approval: "own",
+          share_on_branch: true,
+          edited_files: "append",
+          item_renames: "mark",
+          unchanged_pieces: "rewrite",
+        },
+      }),
+    );
+    expect(response.status).toBe(200);
+    const written = await readFile(file, "utf8");
+    expect(written).toContain("# Pebble's release notes");
+    for (const line of [
+      "- pt-BR",
+      "require_approval: true",
+      "feed_approval: own",
+      "max_seconds: 45",
+    ]) {
+      expect(written).toContain(line);
+    }
+  });
+
+  it("refuses a language tag or a video value the config does not take", async () => {
+    studio = await testStudio({ configPath: "justshipped.config.yaml" });
+    await writeFile(join(studio.cwd, "justshipped.config.yaml"), YAML);
+    for (const outputs of [
+      { languages: ["not a tag"] },
+      { languages: [] },
+      { video: { max_seconds: 5 } },
+      { video: { shapes: ["round"] } },
+    ]) {
+      const response = await studio.app.request("/api/config", json("PATCH", { outputs }));
+      expect(response.status).toBe(400);
+    }
+    expect(await readFile(join(studio.cwd, "justshipped.config.yaml"), "utf8")).toBe(YAML);
+  });
+});

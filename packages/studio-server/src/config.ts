@@ -208,6 +208,10 @@ function mergePlain(base: Plain, patch: Plain): Plain {
  * then writes it. YAML is edited through its document, so comments stay where they were.
  */
 export async function patchConfig(studio: Studio, patch: unknown): Promise<Config> {
+  return studio.configExclusive(() => patchConfigNow(studio, patch));
+}
+
+async function patchConfigNow(studio: Studio, patch: unknown): Promise<Config> {
   if (!isPlain(patch)) throw new HttpError(400, "The config change must be a JSON object.");
   // The config names env vars (`*_env`) and never holds a secret's value.
   if (holdsSecret(JSON.stringify(patch))) {
@@ -276,7 +280,9 @@ export async function patchConfig(studio: Studio, patch: unknown): Promise<Confi
   await writeFile(file, output);
   studio.writtenStamp = stampOf(output);
   // Loaded again so inferred values are filled in exactly as they are for `generate`.
-  studio.config = (await loadConfig({ cwd: studio.cwd, path: file })).config;
+  const saved = (await loadConfig({ cwd: studio.cwd, path: file })).config;
   studio.configSeen = file;
-  return studio.config;
+  // A save runs beside a rewrite or a publish, which keeps the config it started with.
+  studio.adoptConfig(saved);
+  return saved;
 }

@@ -130,6 +130,35 @@ export interface Studio {
   readonly lastRewrites: Map<string, KeptRewrite>;
   /** Runs `work` after every earlier one has finished: a bundle folder has one writer at a time. */
   exclusive<T>(work: () => Promise<T>): Promise<T>;
+  /**
+   * Runs `work` after every earlier config save has finished. A save does not wait behind a
+   * rewrite or a publish that holds the bundle writer queue.
+   */
+  configExclusive<T>(work: () => Promise<T>): Promise<T>;
+  /**
+   * Makes `config` the studio's own: at once when no bundle writer is running, else as the
+   * next job of the writer queue, so a run that holds it keeps the config it started with.
+   */
+  adoptConfig(config: Config): void;
+  /** How the studio's **New release** run is going. */
+  newRelease: NewReleaseStatus;
+}
+
+/**
+ * How the studio's **New release** run is going. Fixed words, a version and booleans only: it
+ * is sent to the browser, so it never holds anything collected.
+ */
+export interface NewReleaseStatus {
+  running: boolean;
+  /** The stage's label while it runs, such as "Writing 9 items...". */
+  stage?: string;
+  /** The version being made, or made last. */
+  version?: string;
+  /** Whether the last run finished without failing. */
+  ok?: boolean;
+  /** Why the last run failed, in plain words. */
+  error?: string;
+  finishedAt?: string;
 }
 
 /** The config file there when the studio starts, if any: it was what the studio started from. */
@@ -146,6 +175,9 @@ export function createStudio(options: StudioOptions): Studio {
   const env = options.env ?? ((name: string) => process.env[name]);
   const fetcher = options.fetch ?? ((...args: Parameters<typeof fetch>) => fetch(...args));
   let queue: Promise<unknown> = Promise.resolve();
+  let configQueue: Promise<unknown> = Promise.resolve();
+  let writers = 0;
+  let pending: Config | undefined;
   const studio: Studio = {
     cwd: resolve(options.cwd),
     config: options.config,
@@ -183,10 +215,38 @@ export function createStudio(options: StudioOptions): Studio {
     proposals: new Map(),
     lastRewrites: new Map(),
     exclusive<T>(work: () => Promise<T>): Promise<T> {
-      const run = queue.then(work, work);
+      const counted = async () => {
+        writers += 1;
+        try {
+          return await work();
+        } finally {
+          writers -= 1;
+        }
+      };
+      const run = queue.then(counted, counted);
       queue = run.catch(() => {});
       return run;
     },
+    configExclusive<T>(work: () => Promise<T>): Promise<T> {
+      const run = configQueue.then(work, work);
+      configQueue = run.catch(() => {});
+      return run;
+    },
+    adoptConfig(config: Config): void {
+      if (writers === 0) {
+        studio.config = config;
+        pending = undefined;
+        return;
+      }
+      // Only the newest save is taken: an older one queued behind it never wins.
+      pending = config;
+      void studio.exclusive(async () => {
+        if (pending === undefined) return;
+        studio.config = pending;
+        pending = undefined;
+      });
+    },
+    newRelease: { running: false },
   };
   return studio;
 }

@@ -791,7 +791,8 @@ export function createStudioApp(options: StudioOptions): Hono {
 
   app.patch("/api/config", async (c) => {
     const patch = await jsonBody(c);
-    return c.json(await studio.exclusive(() => patchConfig(studio, patch)));
+    // Its own queue: a settings save never waits behind a rewrite or a publish.
+    return c.json(await patchConfig(studio, patch));
   });
 
   // The app's own logo, colors and fonts found in the repository. Read only: nothing is saved.

@@ -99,6 +99,105 @@ const RULES: JsonSchema = group("Rules", {
   generic_line: text("Line that covers small fixes"),
 });
 
+const REVIEW: JsonSchema = group("Review", {
+  require_approval: {
+    type: "boolean",
+    title: "Send only approved pieces",
+    description: "A piece nobody approved is held back from every place to share.",
+  },
+  feed_approval: {
+    enum: ["changelog", "own", "none"],
+    title: "How the Site feed is approved",
+    description:
+      "changelog: it follows the changelog's approval. own: it is approved on its own. none: it is never held back.",
+  },
+  share_on_branch: {
+    type: "boolean",
+    title: "Share approvals on the bundle branch",
+    description:
+      "So the team can review through the release pull request. The branch may be public.",
+  },
+  edited_files: {
+    enum: ["keep", "append"],
+    title: "A file you edited, when new items arrive",
+    description:
+      "keep: leave it as you left it. append: add the new items at the end of their section.",
+  },
+  item_renames: {
+    enum: ["rewrite", "mark"],
+    title: "An item you renamed",
+    description:
+      "rewrite: every piece uses your words on the next run. mark: only say it is not applied yet.",
+  },
+  unchanged_pieces: {
+    enum: ["keep", "rewrite"],
+    title: "A piece whose changes did not change",
+    description:
+      "keep: keep its words and ask the model nothing. rewrite: write it again every run.",
+  },
+});
+
+/** The plain values of `outputs` this page sets beside "What to make". Never the video program. */
+const RELEASE: JsonSchema = group("Release", {
+  languages: lines("Languages", {
+    minItems: 1,
+    description:
+      "Language tags, one per line, such as en or pt-BR. The first is written first; each other one is translated from it.",
+  }),
+  versions: group("Notes for the team", {
+    support: group("Support memo", {
+      enabled: {
+        type: "boolean",
+        title: "Write a memo for support and sales",
+        description: "In internal/support.md, never sent to a public place.",
+      },
+    }),
+    developer: group("Developer notes", {
+      enabled: {
+        type: "boolean",
+        title: "Write notes for developers who build on the app",
+        description: "In developer.md.",
+      },
+    }),
+  }),
+  video: group("Video", {
+    enabled: {
+      type: "boolean",
+      title: "Make short clips",
+      description: "Vertical and square clips from the release's frames, made on this computer.",
+    },
+    shapes: lines("Shapes", {
+      minItems: 1,
+      description: "vertical (1080×1920), square (1080×1080), or both, one per line.",
+    }),
+    max_seconds: {
+      type: "integer",
+      title: "Longest clip, in seconds",
+      minimum: 15,
+      maximum: 60,
+    },
+  }),
+});
+
+/** The keys of `outputs` the Release section edits. */
+function releaseDraft(config: Config): Plain {
+  const outputs = (config.outputs ?? {}) as Partial<Config["outputs"]>;
+  return {
+    languages: [...(outputs.languages ?? ["en"])],
+    versions: {
+      support: { enabled: outputs.versions?.support?.enabled ?? false },
+      developer: { enabled: outputs.versions?.developer?.enabled ?? false },
+    },
+    video: {
+      enabled: outputs.video?.enabled ?? false,
+      shapes: [...(outputs.video?.shapes ?? ["vertical", "square"])],
+      max_seconds: outputs.video?.max_seconds ?? 30,
+    },
+  };
+}
+
+const RELEASE_KEYS = ["languages", "versions", "video"] as const;
+
 const PROVIDERS = ["anthropic", "openai", "google", "openrouter", "ollama", "claude-code", "codex"];
 /** The model plugin settings the config's `model` section has a place for. */
 const MODEL_PLUGIN_KEYS = ["api_key_env", "base_url"];
@@ -139,7 +238,7 @@ function modelSchema(provider: unknown, plugins: PluginInfo[]): JsonSchema {
   });
 }
 
-const SECTIONS = ["app", "voice", "brand", "model", "rules"] as const;
+const SECTIONS = ["app", "voice", "brand", "model", "rules", "review"] as const;
 const LISTS = [
   { key: "sources", kind: "source", title: "Where changes come from" },
   { key: "targets", kind: "target", title: "Places to share" },
@@ -151,7 +250,7 @@ function draftOf(config: Config): Plain {
   const keys = [...SECTIONS, ...LISTS.map((list) => list.key)];
   return {
     ...structuredClone(Object.fromEntries(keys.map((key) => [key, source[key]]))),
-    outputs: outputsDraft(config),
+    outputs: { ...outputsDraft(config), ...releaseDraft(config) },
   };
 }
 
@@ -299,6 +398,8 @@ export function Settings({ announce, section: focusSection, onSaved }: SettingsP
       ...validate(BRAND, draft.brand, "brand"),
       ...validate(modelForm, draft.model, "model"),
       ...validate(RULES, draft.rules, "rules"),
+      ...validate(REVIEW, draft.review, "review"),
+      ...validate(RELEASE, plain(draft.outputs), "outputs"),
       ...LISTS.flatMap(({ key, kind }) =>
         entries(draft[key]).flatMap((entry, index) =>
           validate(schemaFor(kind, entry), settingsOf(entry), `${key}.${index}`),
@@ -385,6 +486,26 @@ export function Settings({ announce, section: focusSection, onSaved }: SettingsP
           own={own}
           onChange={(next) => setSection("outputs", next)}
         />
+      </section>
+
+      <section aria-labelledby="settings-release">
+        <h2 id="settings-release">Languages, notes for the team and video</h2>
+        <SchemaForm
+          schema={RELEASE}
+          value={Object.fromEntries(RELEASE_KEYS.map((key) => [key, plain(draft.outputs)[key]]))}
+          onChange={(next) => setSection("outputs", { ...plain(draft.outputs), ...next })}
+          path="outputs"
+          {...shared}
+        />
+        <p className="hint">
+          The video program, its settings and a voice-over run code on this computer, so they are
+          set in the settings file.
+        </p>
+      </section>
+
+      <section aria-labelledby="settings-review">
+        <h2 id="settings-review">Review</h2>
+        {section("review", REVIEW)}
       </section>
 
       <section aria-labelledby="settings-app">
