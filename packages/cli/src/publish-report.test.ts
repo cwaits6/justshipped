@@ -206,5 +206,14 @@ describe("file-writing targets", () => {
       "✓ docs: draft saved, Draft pull request https://github.com/example/pebble/pull/7",
     ]);
     expect(reportHeading("releases/1.2.0", { outcomes: pull, summary })).toMatch(/^Drafts created/);
+    // A delivery the pull request checks refused wrote no file and left no draft.
+    const refused = [
+      { id: "docs", plugin: "changelog-file", links: [], ids: { branch: "x", head: "abc" } },
+    ];
+    expect(targetLines(refused, { prompt: ">", check: "✓" } as never)).toEqual([
+      "✓ docs: no pull request opened or updated (see the warnings)",
+    ]);
+    const heading = reportHeading("releases/1.2.0", { outcomes: refused, summary });
+    expect(heading).not.toMatch(/^Files written|^Drafts created/);
   });
 });

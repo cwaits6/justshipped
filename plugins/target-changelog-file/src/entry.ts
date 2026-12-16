@@ -4,12 +4,23 @@ import { escapeMdx } from "./mdx";
 export type Format = "md" | "mdx";
 export type Position = "top" | "bottom";
 
-/** A version as it appears in a marker: nothing that could end the marker or forge another. */
+/**
+ * A version as it appears in a marker: nothing that could end the marker or forge another, and
+ * two versions never share one. Letters, digits, `.`, `_`, `+`, `@` and a lone `-` are kept;
+ * every other character, and a `-` right after a `-` (an HTML comment may not hold `--` in older
+ * CommonMark), is written as `%` and its UTF-8 bytes in hex, so `1.4.0--beta` is `1.4.0-%2Dbeta`.
+ */
 export function markerVersion(version: string): string {
-  // A run of dashes is one: an HTML comment may not hold "--" in older CommonMark.
-  const safe = version.replace(/[^\w.+@-]+/g, "-").replace(/-{2,}/g, "-");
-  if (safe === "" || /^-+$/.test(safe)) {
-    throw new Error(`Version ${JSON.stringify(version)} has no characters usable in a marker`);
+  if (version === "") throw new Error("A version is needed for the entry's markers");
+  let safe = "";
+  for (const char of version) {
+    if (/^[A-Za-z0-9._+@]$/.test(char) || (char === "-" && !safe.endsWith("-"))) {
+      safe += char;
+      continue;
+    }
+    for (const byte of new TextEncoder().encode(char)) {
+      safe += `%${byte.toString(16).toUpperCase().padStart(2, "0")}`;
+    }
   }
   return safe;
 }
@@ -24,7 +35,7 @@ export function markers(version: string, format: Format): { start: string; end: 
 
 /** Any entry's start or end marker, in either format. */
 const ANY_MARKER =
-  /^(?:<!-- justshipped:changelog:[\w.+@-]+:(?:start|end) -->|\{\/\* justshipped:changelog:[\w.+@-]+:(?:start|end) \*\/\})[ \t]*$/;
+  /^(?:<!-- justshipped:changelog:[\w.+@%-]+:(?:start|end) -->|\{\/\* justshipped:changelog:[\w.+@%-]+:(?:start|end) \*\/\})[ \t]*$/;
 
 export interface EntryText {
   version: string;
@@ -120,6 +131,13 @@ export function mergeEntry(
     if (to === undefined) {
       throw new Error(
         `The file has the start of the entry for ${version} but not its end marker (${end}); fix it and run again`,
+      );
+    }
+    // Only the entry's own body is replaced: a block holding another entry's marker is a hand
+    // edit this target cannot undo safely.
+    if (lines.slice(from + 1, to).some((line) => ANY_MARKER.test(line))) {
+      throw new Error(
+        `The entry for ${version} holds another entry's marker before its end marker (${end}); fix it and run again`,
       );
     }
     merged = [...lines.slice(0, from), ...block, ...lines.slice(to + 1)];

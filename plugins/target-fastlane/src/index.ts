@@ -2,6 +2,7 @@
 import { join } from "node:path";
 import { graphemeLength, readBundle, readStoreTexts, STORE_LIMITS } from "@justshipped/core";
 import {
+  checkPullRequest,
   hostLabel,
   PullRequestConnection,
   PullRequestExisting,
@@ -12,10 +13,10 @@ import {
 } from "@justshipped/plugin-target-pull-request";
 import { type BundleHandle, type Ctx, defineTargetPlugin, EnvVarName } from "@justshipped/sdk";
 import { z } from "zod";
-import { defaultLocale, type Store } from "./locales";
+import { defaultLocale, listedLocale, type Store } from "./locales";
 import { confinedFile, writeNoFollow } from "./paths";
 
-export { APP_STORE_LOCALES, defaultLocale, PLAY_LOCALES } from "./locales";
+export { APP_STORE_LOCALES, defaultLocale, listedLocale, PLAY_LOCALES } from "./locales";
 
 const LocaleCode = z
   .string()
@@ -129,8 +130,15 @@ export const fastlaneTarget = defineTargetPlugin({
       const pr = settings.pull_request;
       const root = repoPath(settings.path);
       const bundle = await readBundle(handle.dir);
-      const branch = pr.branch.replaceAll("{version}", safeVersion(bundle.version));
+      // The checks publish makes before any request, so a plan never promises what it refuses.
+      const { branch } = checkPullRequest(pr, branchFor(pr.branch, bundle.version));
       const into = pr.base ?? "the default branch";
+      if (layout.files.length === 0) {
+        return {
+          summary: `No pull request on ${hostLabel(pr.host)} ${pr.repo}: there is no store text to send`,
+          actions: [...layout.notes],
+        };
+      }
       return {
         summary: `Draft pull request on ${hostLabel(pr.host)} ${pr.repo}: fastlane metadata, ${branch} into ${into}`,
         actions: [
@@ -155,7 +163,8 @@ export const fastlaneTarget = defineTargetPlugin({
     if (settings.pull_request !== undefined) {
       const pr = settings.pull_request;
       const root = repoPath(settings.path);
-      if (layout.files.length === 0) throw new Error("There is no store text to send");
+      // Every store skipped, each with its reason in the ids: there is nothing to commit.
+      if (layout.files.length === 0) return { links: [], ids: { ...layout.ids } };
       const bundle = await readBundle(handle.dir);
       const name = `${bundle.app} ${bundle.version}`.replace(/\s+/g, " ").trim();
       const encoder = new TextEncoder();
@@ -164,7 +173,7 @@ export const fastlaneTarget = defineTargetPlugin({
         { ...pr, existing: settings.existing },
         {
           bundle,
-          branch: pr.branch.replaceAll("{version}", safeVersion(bundle.version)),
+          branch: branchFor(pr.branch, bundle.version),
           title: pr.title ?? `chore: store text for ${name}`.slice(0, 200),
           body:
             pr.body ??
@@ -185,6 +194,11 @@ export const fastlaneTarget = defineTargetPlugin({
     return { links: [], ids: { path: dir, ...layout.ids } };
   },
 });
+
+/** The pull request's branch, `{version}` filled in with the version as a branch may hold it. */
+function branchFor(template: string, version: string): string {
+  return template.replaceAll("{version}", () => safeVersion(version));
+}
 
 /** The metadata folder and every file's path in it, each checked to stay in the repository. */
 async function confinedTargets(
@@ -248,16 +262,24 @@ async function metadataFiles(ctx: Ctx, handle: BundleHandle, settings: Settings)
       const set = Object.hasOwn(settings.locales, entry.language)
         ? settings.locales[entry.language]?.[store]
         : undefined;
-      const locale = set ?? entry.locale ?? defaultLocale(store, entry.language);
-      if (locale === undefined) {
+      const chosen = set ?? entry.locale ?? defaultLocale(store, entry.language);
+      if (chosen === undefined) {
         layout.notes.push(
           `The ${entry.language} ${STORE_NAMES[store]} text is not written: no locale is known for it (set locales.${entry.language}.${store})`,
         );
         continue;
       }
-      if (!LocaleCode.safeParse(locale).success) {
+      if (!LocaleCode.safeParse(chosen).success) {
         throw new Error(
-          `${store}: ${JSON.stringify(locale)} for the ${entry.language} text is not a locale code`,
+          `${store}: ${JSON.stringify(chosen)} for the ${entry.language} text is not a locale code`,
+        );
+      }
+      // fastlane refuses a folder its store does not list, and a folder named in another case is
+      // the same folder on a case-insensitive disk: the store's own spelling is used and compared.
+      const locale = listedLocale(store, chosen);
+      if (locale === undefined) {
+        throw new Error(
+          `${store}: ${chosen} for the ${entry.language} text is not a locale ${STORE_NAMES[store]} lists in fastlane; set locales.${entry.language}.${store}`,
         );
       }
       const other = seen.get(locale);

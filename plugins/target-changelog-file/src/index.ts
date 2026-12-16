@@ -2,6 +2,7 @@
 import { readFile } from "node:fs/promises";
 import { insideBundle, readBundle } from "@justshipped/core";
 import {
+  checkPullRequest,
   hostLabel,
   PullRequestConnection,
   PullRequestExisting,
@@ -100,7 +101,8 @@ export const changelogFileTarget = defineTargetPlugin({
     if (settings.pull_request !== undefined) {
       const pr = settings.pull_request;
       const path = repoPath(settings.path);
-      const branch = pr.branch.replaceAll("{version}", safeVersion(version));
+      // The checks publish makes before any request, so a plan never promises what it refuses.
+      const { branch } = checkPullRequest(pr, branchFor(pr.branch, version));
       const into = pr.base ?? "the default branch";
       return {
         summary: `Draft pull request on ${hostLabel(pr.host)} ${pr.repo}: the ${version} entry of ${path}, ${branch} into ${into}`,
@@ -144,7 +146,7 @@ export const changelogFileTarget = defineTargetPlugin({
         { ...pr, existing: settings.existing },
         {
           bundle,
-          branch: pr.branch.replaceAll("{version}", safeVersion(bundle.version)),
+          branch: branchFor(pr.branch, bundle.version),
           title: pr.title ?? `docs: changelog entry for ${name}`.slice(0, 200),
           body: pr.body ?? renderBody(bundle, made.changelog),
           files: async (read) => {
@@ -156,11 +158,18 @@ export const changelogFileTarget = defineTargetPlugin({
       );
     }
     const file = await confinedFile(ctx, handle, settings.path, "path");
-    await writeNoFollow(file, merge(await readNoFollow(file)));
+    const existing = await readNoFollow(file);
+    // Refused if another publish wrote the file since it was read, rather than drop its entry.
+    await writeNoFollow(file, merge(existing), { text: existing });
     ctx.logger.info(`changelog-file: wrote the ${bundle.version} entry to ${file}`);
     return { links: [], ids: { path: file } };
   },
 });
+
+/** The pull request's branch, `{version}` filled in with the version as a branch may hold it. */
+function branchFor(template: string, version: string): string {
+  return template.replaceAll("{version}", () => safeVersion(version));
+}
 
 /** The bundle, its changelog in the chosen language, and the entry made from it. */
 async function entryFor(handle: BundleHandle, settings: Settings): Promise<Entry> {
@@ -179,11 +188,14 @@ async function entryFor(handle: BundleHandle, settings: Settings): Promise<Entry
     path = translation.outputs.changelog.path;
   }
   const changelog = await readFile(await insideBundle(handle.dir, path), "utf8");
+  const values: Readonly<Record<string, string>> = {
+    version: oneLine(bundle.version),
+    date: bundle.generatedAt.slice(0, 10),
+    app: oneLine(bundle.app),
+  };
+  // One pass, each value inserted as it is: a `$&` or a `{date}` in the app's name stays text.
   const fill = (template: string) =>
-    template
-      .replaceAll("{version}", oneLine(bundle.version))
-      .replaceAll("{date}", bundle.generatedAt.slice(0, 10))
-      .replaceAll("{app}", oneLine(bundle.app));
+    template.replace(/\{(version|date|app)\}/g, (_match, name: string) => values[name] as string);
   const entry = renderEntry({
     version: bundle.version,
     heading: fill(settings.heading),

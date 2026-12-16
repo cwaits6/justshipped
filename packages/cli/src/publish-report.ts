@@ -48,13 +48,21 @@ const KINDS: Readonly<Record<string, "files" | "webhook" | "release" | "schedule
 const FILES_OR_PULL_REQUEST: ReadonlySet<string> = new Set(["changelog-file", "fastlane"]);
 
 function kindOf(outcome: TargetOutcome) {
-  if (
-    FILES_OR_PULL_REQUEST.has(outcome.plugin) &&
-    (outcome.links ?? []).some((link) => /pull request/i.test(link.label))
-  ) {
+  // Written to the working tree, they record the path; sent as a pull request, they never do,
+  // so a delivery the pull request checks refused does not read as files written.
+  if (FILES_OR_PULL_REQUEST.has(outcome.plugin) && outcome.ids?.path === undefined) {
     return "draft";
   }
   return Object.hasOwn(KINDS, outcome.plugin) ? KINDS[outcome.plugin] : undefined;
+}
+
+/** A file target sent as a pull request that opened or updated none: its warnings say why. */
+function sentNoPullRequest(outcome: TargetOutcome): boolean {
+  return (
+    FILES_OR_PULL_REQUEST.has(outcome.plugin) &&
+    outcome.ids?.path === undefined &&
+    (outcome.links ?? []).length === 0
+  );
 }
 
 const ran = (outcome: TargetOutcome): boolean =>
@@ -62,7 +70,7 @@ const ran = (outcome: TargetOutcome): boolean =>
 
 /** Whether a target that finished left something that waits for a person to post it. */
 function madeDrafts(outcome: TargetOutcome): boolean {
-  if (!ran(outcome)) return false;
+  if (!ran(outcome) || sentNoPullRequest(outcome)) return false;
   const kind = kindOf(outcome);
   if (kind === "scheduler" || kind === "draft") return true;
   if (kind === "release") return (outcome.links ?? []).some((link) => /^draft\b/i.test(link.label));
@@ -102,6 +110,7 @@ function made(outcome: TargetOutcome): string {
       ? "no draft"
       : `${count(channels.length, "draft", "drafts")} (${channels.join(", ")})`;
   }
+  if (sentNoPullRequest(outcome)) return "no pull request opened or updated (see the warnings)";
   if (kind === "draft") return "draft saved";
   return links.length === 0 ? "done" : count(links.length, "link", "links");
 }

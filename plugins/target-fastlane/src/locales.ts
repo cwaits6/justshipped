@@ -189,6 +189,12 @@ const LISTS: Record<Store, readonly string[]> = {
   play: PLAY_LOCALES,
 };
 
+/** The store's own spelling of `code` when its list has it, compared without case; else undefined. */
+export function listedLocale(store: Store, code: string): string | undefined {
+  const lower = code.toLowerCase();
+  return LISTS[store].find((listed) => listed.toLowerCase() === lower);
+}
+
 /**
  * The store's code for a bundle language tag, or undefined when there is no sensible one:
  * the tag itself when the store lists it, then its language and script, then its language.

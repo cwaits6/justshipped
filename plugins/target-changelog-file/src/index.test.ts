@@ -1,6 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Buffer } from "node:buffer";
-import { mkdir, mkdtemp, readFile, realpath, rm, symlink, writeFile } from "node:fs/promises";
+import {
+  link,
+  mkdir,
+  mkdtemp,
+  readdir,
+  readFile,
+  realpath,
+  rm,
+  symlink,
+  writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { writeBundle } from "@justshipped/core";
@@ -8,6 +18,7 @@ import type { Ctx, ReleaseBundle } from "@justshipped/sdk";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { b64, fixture, recorder } from "../../target-pull-request/src/__fixtures__/harness";
 import { changelogFileTarget } from "./index";
+import { writeNoFollow } from "./paths";
 
 const pebble: ReleaseBundle = {
   schemaVersion: 1,
@@ -257,6 +268,26 @@ describe("changelog-file target", () => {
       expect(await readFile(join(repo, "real.md"), "utf8")).toBe("mine\n");
     });
 
+    it("never writes through a file hard-linked into the bundle", async () => {
+      await link(join(dir, "changelog.md"), join(repo, "CHANGELOG.md"));
+      await changelogFileTarget.publish(ctx().ctx, { dir }, settings({ path: "CHANGELOG.md" }));
+      expect(await readFile(join(dir, "changelog.md"), "utf8")).toBe(CHANGELOG);
+      expect(await readFile(join(repo, "CHANGELOG.md"), "utf8")).toContain(
+        "justshipped:changelog:1.4.0:start",
+      );
+      expect((await readdir(repo)).filter((name) => name.endsWith(".tmp"))).toEqual([]);
+    });
+
+    it("one that changed since it was read, leaving it and no temporary file", async () => {
+      const file = join(repo, "CHANGELOG.md");
+      await writeFile(file, "theirs\n");
+      await expect(writeNoFollow(file, "mine\n", { text: "before\n" })).rejects.toThrow(
+        /changed while it was being written/,
+      );
+      expect(await readFile(file, "utf8")).toBe("theirs\n");
+      expect((await readdir(repo)).filter((name) => name.endsWith(".tmp"))).toEqual([]);
+    });
+
     it("one inside the bundle's own folder when handed a copy", async () => {
       const copy = join(root, "copy");
       await writeBundle(copy, pebble, { "changelog.md": CHANGELOG, "de/changelog.md": "x\n" });
@@ -268,6 +299,22 @@ describe("changelog-file target", () => {
         ),
       ).rejects.toThrow(/inside the bundle/);
     });
+  });
+
+  it("inserts the app's name as it is, never reading it as a replacement pattern", async () => {
+    await rm(dir, { recursive: true, force: true });
+    await writeBundle(
+      dir,
+      { ...pebble, app: "Pebble $& {date}" },
+      { "changelog.md": CHANGELOG, "de/changelog.md": "### Neu\n" },
+    );
+    await changelogFileTarget.publish(
+      ctx().ctx,
+      { dir },
+      settings({ path: "CHANGELOG.md", heading: "## {app} {version}" }),
+    );
+    const text = await readFile(join(repo, "CHANGELOG.md"), "utf8");
+    expect(text).toContain("\n## Pebble $& {date} 1.4.0\n");
   });
 
   describe("with pull_request", () => {
@@ -282,6 +329,18 @@ describe("changelog-file target", () => {
       const plan = await changelogFileTarget.plan(ctx().ctx, { dir }, settings(values));
       expect(plan.summary).toBe(
         "Draft pull request on GitHub example/pebble-site: the 1.4.0 entry of docs/changelog.mdx, justshipped/changelog/1.4.0 into the default branch",
+      );
+      expect(fetched).toEqual([]);
+    });
+
+    it.each([
+      [{ branch: "notes/../x" }, /Not a usable branch name/],
+      [{ branch: "docs", base: "docs" }, /branch and base are both/],
+      [{ host: "gitea", repo: "example/pebble-site" }, /needs api_url/],
+    ])("refuses in the plan what publish would refuse (%o)", async (change, why) => {
+      const bad = { ...values, pull_request: { ...values.pull_request, ...change } };
+      await expect(changelogFileTarget.plan(ctx().ctx, { dir }, settings(bad))).rejects.toThrow(
+        why,
       );
       expect(fetched).toEqual([]);
     });

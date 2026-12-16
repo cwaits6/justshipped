@@ -21,9 +21,19 @@ describe("markers", () => {
 
   it("keep only characters that cannot end a marker", () => {
     expect(markers("1.4.0 */} -->", "mdx").start).toBe(
-      "{/* justshipped:changelog:1.4.0-:start */}",
+      "{/* justshipped:changelog:1.4.0%20%2A%2F%7D%20-%2D%3E:start */}",
     );
-    expect(() => markers("***", "md")).toThrow(/no characters/);
+    expect(markers("1.4.0-beta+2", "md").start).toBe(
+      "<!-- justshipped:changelog:1.4.0-beta+2:start -->",
+    );
+    expect(() => markers("", "md")).toThrow(/version is needed/);
+  });
+
+  it("keep distinct versions distinct", () => {
+    const names = ["1.4.0-beta", "1.4.0--beta", "1.4.0 beta", "1.4.0%20beta", "1.4.0-%2Dbeta"];
+    const starts = names.map((name) => markers(name, "md").start);
+    expect(new Set(starts).size).toBe(names.length);
+    for (const start of starts) expect(start.slice(5, -4)).not.toContain("--");
   });
 });
 
@@ -125,6 +135,14 @@ describe("mergeEntry", () => {
     expect(() => mergeEntry(broken, md("1.4.0", "a"), "1.4.0", options)).toThrow(/end marker/);
     const twice = `${md("1.4.0", "a")}\n${md("1.4.0", "b")}`;
     expect(() => mergeEntry(twice, md("1.4.0", "c"), "1.4.0", options)).toThrow(/more than once/);
+  });
+
+  it("refuses an entry whose block holds another entry's marker", () => {
+    const start = markers("1.4.0", "md").start;
+    const nested = `${start}\n## 1.4.0\n${md("1.3.0", "keep")}<!-- justshipped:changelog:1.4.0:end -->\n`;
+    expect(() => mergeEntry(nested, md("1.4.0", "a"), "1.4.0", options)).toThrow(
+      /another entry's marker/,
+    );
   });
 
   it("keeps the file's CRLF line endings", () => {

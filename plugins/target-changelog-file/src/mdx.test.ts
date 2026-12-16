@@ -57,13 +57,27 @@ describe("escapeMdx", () => {
     expect(escapeMdx(text)).toBe("```js\r\n{a} <b>\r\n```\r\nAfter &#123;x&#125;");
   });
 
-  it("escapes a fence that is not closed, indented, or not a fence", () => {
-    expect(escapeMdx("```\n{a}")).toBe("```\n&#123;a&#125;");
+  it("breaks a fence that is not closed, so the rest of the file stays text", () => {
+    expect(escapeMdx("```\n{a}")).toBe("&#96;``\n&#123;a&#125;");
+    expect(escapeMdx("~~~js\n{a}\n```")).toBe("&#126;~~js\n&#123;a&#125;\n&#96;``");
+    // A backtick in a backtick fence's info string makes it a code span, not a fence; the
+    // fence after it is not closed.
+    expect(escapeMdx("``` a`b\n{x}\n```")).toBe("``` a`b\n&#123;x&#125;\n&#96;``");
+  });
+
+  it("keeps no block when a fence could open indented, in a list item or in a quote", () => {
     // In a list item the fence ends with the item, so the next item would be read as MDX.
     const listed = "- a\n  ```\n- b {x}\n  ```";
-    expect(escapeMdx(listed)).toBe("- a\n  ```\n- b &#123;x&#125;\n  ```");
-    // A backtick in a backtick fence's info string makes it a code span, not a fence.
-    expect(escapeMdx("``` a`b\n{x}\n```")).toBe("``` a`b\n&#123;x&#125;\n```");
+    expect(escapeMdx(listed)).toBe("- a\n  &#96;``\n- b &#123;x&#125;\n  &#96;``");
+    // An opener with two spaces is a fence: its closer at the start of a line must not be read
+    // as an opener that pairs with the next block's and hides the prose between them.
+    const indented = "  ```\ncode\n```\nprose {danger}\n```\n{b}\n```";
+    const out = escapeMdx(indented);
+    expect(out).toContain("prose &#123;danger&#125;");
+    expect(out).not.toMatch(/^ {0,3}(```|~~~)/m);
+    expect(live(out)).toEqual([]);
+    expect(escapeMdx("> ```\n> {a}\n```\n{b}\n```")).not.toContain("{b}");
+    expect(escapeMdx("1. ~~~\n{a}")).toBe("1. &#126;~~\n&#123;a&#125;");
   });
 
   it("escapes inside inline code too, so a code span cannot hide a brace", () => {

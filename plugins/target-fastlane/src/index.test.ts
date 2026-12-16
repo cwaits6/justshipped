@@ -266,6 +266,36 @@ describe("fastlane target", () => {
     expect(await written()).toEqual({});
   });
 
+  it("compares locales without case and writes the store's own spelling", async () => {
+    await expect(
+      fastlaneTarget.publish(
+        ctx().ctx,
+        { dir },
+        settings({ stores: ["app_store"], locales: { de: { app_store: "en-us" } } }),
+      ),
+    ).rejects.toThrow(/en and de texts both go to en-US/);
+    await fastlaneTarget.publish(
+      ctx().ctx,
+      { dir },
+      settings({ stores: ["app_store"], locales: { de: { app_store: "de-de" } } }),
+    );
+    expect(Object.keys(await written()).sort()).toEqual([
+      "metadata/de-DE/release_notes.txt",
+      "metadata/en-US/release_notes.txt",
+    ]);
+  });
+
+  it("fails on a locale the store does not list, writing nothing", async () => {
+    await expect(
+      fastlaneTarget.publish(
+        ctx().ctx,
+        { dir },
+        settings({ stores: ["app_store"], locales: { en: { app_store: "en" } } }),
+      ),
+    ).rejects.toThrow(/"?en"? for the en text is not a locale App Store lists/);
+    expect(await written()).toEqual({});
+  });
+
   it("writes only the stores asked for", async () => {
     await fastlaneTarget.publish(ctx().ctx, { dir }, settings({ stores: ["app_store"] }));
     expect(Object.keys(await written()).sort()).toEqual([
@@ -332,6 +362,26 @@ describe("fastlane target", () => {
         settings({ ...values, stores: ["app_store"] }),
       );
       expect(plan.actions).toContain("Write fastlane/metadata/en-US/release_notes.txt");
+      expect(fetched).toEqual([]);
+    });
+
+    it("refuses in the plan a branch that publish would refuse", async () => {
+      const bad = { ...values, pull_request: { ...values.pull_request, branch: "notes/../x" } };
+      await expect(fastlaneTarget.plan(ctx().ctx, { dir }, settings(bad))).rejects.toThrow(
+        /Not a usable branch name/,
+      );
+      expect(fetched).toEqual([]);
+    });
+
+    it("sends nothing and reports the skip when only Play text is asked for with no version code", async () => {
+      const only = { pull_request: values.pull_request, stores: ["play"] };
+      const plan = await fastlaneTarget.plan(ctx().ctx, { dir }, settings(only));
+      expect(plan.summary).toMatch(/^No pull request/);
+      const result = await fastlaneTarget.publish(ctx().ctx, { dir }, settings(only));
+      expect(result).toEqual({
+        links: [],
+        ids: { play: "skipped: no version code (set version_code or version_code_env)" },
+      });
       expect(fetched).toEqual([]);
     });
 

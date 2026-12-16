@@ -206,14 +206,23 @@ export async function sendPullRequest(
   settings: Connection & { existing: Settings["existing"] },
   draft: PullRequestDraft,
 ): Promise<TargetResult> {
+  return deliver(ctx, settings, { ...draft, ...checkPullRequest(settings, draft.branch) });
+}
+
+/**
+ * The checks `sendPullRequest` makes before any request, for a plan to make too: the host's API
+ * root is known, and the branch and base are usable branch names that differ. Nothing is fetched,
+ * so the remote's default branch is still checked only when the draft is sent.
+ */
+export function checkPullRequest(
+  settings: Connection,
+  branch: string,
+): { branch: string; base: string | undefined; apiUrl: string; tokenEnv: string } {
   const { apiUrl, tokenEnv } = connection(settings);
-  return deliver(ctx, settings, {
-    ...draft,
-    branch: branchName(draft.branch),
-    base: settings.base === undefined ? undefined : branchName(settings.base),
-    apiUrl,
-    tokenEnv,
-  });
+  const head = branchName(branch);
+  const base = settings.base === undefined ? undefined : branchName(settings.base);
+  if (base === head) throw new Error(`branch and base are both ${JSON.stringify(base)}`);
+  return { branch: head, base, apiUrl, tokenEnv };
 }
 
 /** The API root and the token's env var name a connection uses. */

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
+import { randomUUID } from "node:crypto";
 import { constants } from "node:fs";
-import { type FileHandle, lstat, mkdir, open, realpath, stat } from "node:fs/promises";
+import { type FileHandle, lstat, mkdir, open, realpath, rename, rm, stat } from "node:fs/promises";
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import type { BundleHandle, Ctx } from "@justshipped/sdk";
 
@@ -117,27 +118,50 @@ export async function readNoFollow(file: string): Promise<string | undefined> {
 }
 
 /**
- * Writes `data` to `file`, making its folders, without following a symlink at its name where
- * the platform has `O_NOFOLLOW`: a link put there after the checks is refused, not written through.
+ * Writes `data` to `file`, making its folders. The text goes to a new file beside it that is then
+ * renamed over it, so a failed write leaves the old file whole, and a file hard-linked elsewhere
+ * (into a bundle, say) is replaced rather than written through. A symlink at its name is refused.
+ * With `previous`, the write is refused when the file no longer holds that text (`undefined`: no
+ * file), so a publish that read it first does not drop another's change made since.
  */
-export async function writeNoFollow(file: string, data: string | Uint8Array): Promise<void> {
+export async function writeNoFollow(
+  file: string,
+  data: string | Uint8Array,
+  previous?: { text: string | undefined },
+): Promise<void> {
   await mkdir(dirname(file), { recursive: true });
-  let handle: FileHandle;
+  const temp = join(dirname(file), `.${basename(file)}.${randomUUID()}.tmp`);
+  const handle = await open(
+    temp,
+    constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | (constants.O_NOFOLLOW ?? 0),
+    0o666,
+  );
   try {
-    handle = await open(
-      file,
-      constants.O_WRONLY | constants.O_CREAT | constants.O_TRUNC | (constants.O_NOFOLLOW ?? 0),
-      0o666,
-    );
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ELOOP") {
-      throw new Error(`Refusing to write ${file}: it is a symlink`);
+    try {
+      await handle.writeFile(data);
+      const mode = await fileMode(file);
+      if (mode !== undefined) await handle.chmod(mode);
+    } finally {
+      await handle.close();
     }
+    if (await isLink(file)) throw new Error(`Refusing to write ${file}: it is a symlink`);
+    if (previous !== undefined && (await readNoFollow(file)) !== previous.text) {
+      throw new Error(`${file} changed while it was being written; run again`);
+    }
+    await rename(temp, file);
+  } catch (error) {
+    await rm(temp, { force: true });
     throw error;
   }
+}
+
+/** The permission bits of the regular file at `file`, or undefined when there is none. */
+async function fileMode(file: string): Promise<number | undefined> {
   try {
-    await handle.writeFile(data);
-  } finally {
-    await handle.close();
+    const info = await lstat(file);
+    return info.isFile() ? info.mode & 0o7777 : undefined;
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return undefined;
+    throw error;
   }
 }
