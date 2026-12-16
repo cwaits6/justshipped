@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-import { readFile, writeFile } from "node:fs/promises";
+
+import { existsSync } from "node:fs";
+import { chmod, lstat, mkdir, readdir, readFile, stat, symlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { defineSourcePlugin, defineTargetPlugin } from "@justshipped/sdk";
 import { afterEach, describe, expect, it } from "vitest";
@@ -65,6 +67,60 @@ describe("config", () => {
 
     const after = (await (await studio.app.request("/api/config")).json()) as typeof config;
     expect(after.voice.tone).toBe("plain");
+  });
+
+  it("renames the saved config into place, keeping a symlink and leaving no temp file", async () => {
+    studio = await testStudio({ configPath: "justshipped.config.yaml" });
+    const real = join(studio.cwd, "pebble.config.yaml");
+    const file = join(studio.cwd, "justshipped.config.yaml");
+    await writeFile(real, YAML);
+    await symlink(real, file);
+    const before = await readdir(studio.cwd);
+    const response = await studio.app.request(
+      "/api/config",
+      json("PATCH", { voice: { tone: "plain" } }),
+    );
+    expect(response.status).toBe(200);
+    expect((await lstat(file)).isSymbolicLink()).toBe(true);
+    expect(await readFile(real, "utf8")).toContain("tone: plain");
+    expect((await readdir(studio.cwd)).sort()).toEqual(before.sort());
+  });
+
+  it("keeps the config's mode, and writes through a link to a file not made yet", async () => {
+    studio = await testStudio({ configPath: "justshipped.config.yaml" });
+    const file = join(studio.cwd, "justshipped.config.yaml");
+    await writeFile(file, YAML);
+    await chmod(file, 0o664);
+    const patch = () =>
+      studio.app.request("/api/config", json("PATCH", { voice: { tone: "plain" } }));
+    expect((await patch()).status).toBe(200);
+    expect((await stat(file)).mode & 0o777).toBe(0o664);
+
+    await studio.cleanup();
+    studio = await testStudio({ configPath: "justshipped.config.yaml" });
+    const link = join(studio.cwd, "justshipped.config.yaml");
+    const missing = join(studio.cwd, "pebble.config.yaml");
+    await symlink(missing, link);
+    expect((await patch()).status).toBe(200);
+    expect((await lstat(link)).isSymbolicLink()).toBe(true);
+    expect(await readFile(missing, "utf8")).toContain("tone: plain");
+  });
+
+  it("follows a link reached through a folder link from where it really is", async () => {
+    studio = await testStudio({ configPath: "justshipped.config.yaml" });
+    const { cwd } = studio;
+    await mkdir(join(cwd, "shared", "inner"), { recursive: true });
+    await writeFile(join(cwd, "shared", "settings.yaml"), YAML);
+    await symlink("../settings.yaml", join(cwd, "shared", "inner", "config.yaml"));
+    await symlink(join(cwd, "shared", "inner"), join(cwd, "alias"));
+    await symlink("alias/config.yaml", join(cwd, "justshipped.config.yaml"));
+    const response = await studio.app.request(
+      "/api/config",
+      json("PATCH", { voice: { tone: "plain" } }),
+    );
+    expect(response.status).toBe(200);
+    expect(await readFile(join(cwd, "shared", "settings.yaml"), "utf8")).toContain("tone: plain");
+    expect(existsSync(join(cwd, "settings.yaml"))).toBe(false);
   });
 
   it("refuses a change that would make the config invalid, and writes nothing", async () => {
@@ -415,5 +471,57 @@ describe("config", () => {
       expect(removed.status).toBe(200);
       expect(await readFile(file, "utf8")).not.toContain("profile:");
     });
+  });
+});
+
+describe("the release settings the studio sets", () => {
+  it("saves languages, notes for the team, the plain video values and the review gate", async () => {
+    studio = await testStudio({ configPath: "justshipped.config.yaml" });
+    const file = join(studio.cwd, "justshipped.config.yaml");
+    await writeFile(file, YAML);
+    const response = await studio.app.request(
+      "/api/config",
+      json("PATCH", {
+        outputs: {
+          languages: ["en", "pt-BR"],
+          versions: { support: { enabled: true }, developer: { enabled: true } },
+          video: { enabled: true, shapes: ["square"], max_seconds: 45 },
+        },
+        review: {
+          require_approval: true,
+          feed_approval: "own",
+          share_on_branch: true,
+          edited_files: "append",
+          item_renames: "mark",
+          unchanged_pieces: "rewrite",
+        },
+      }),
+    );
+    expect(response.status).toBe(200);
+    const written = await readFile(file, "utf8");
+    expect(written).toContain("# Pebble's release notes");
+    for (const line of [
+      "- pt-BR",
+      "require_approval: true",
+      "feed_approval: own",
+      "max_seconds: 45",
+    ]) {
+      expect(written).toContain(line);
+    }
+  });
+
+  it("refuses a language tag or a video value the config does not take", async () => {
+    studio = await testStudio({ configPath: "justshipped.config.yaml" });
+    await writeFile(join(studio.cwd, "justshipped.config.yaml"), YAML);
+    for (const outputs of [
+      { languages: ["not a tag"] },
+      { languages: [] },
+      { video: { max_seconds: 5 } },
+      { video: { shapes: ["round"] } },
+    ]) {
+      const response = await studio.app.request("/api/config", json("PATCH", { outputs }));
+      expect(response.status).toBe(400);
+    }
+    expect(await readFile(join(studio.cwd, "justshipped.config.yaml"), "utf8")).toBe(YAML);
   });
 });

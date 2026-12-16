@@ -131,6 +131,8 @@ Sources: git, GitHub, GitLab, Gitea, Jira, Linear, Shortcut, PostHog and Sentry.
 | `justshipped check [bundle]` | Tell what is missing before a release ships; `--from-branch <version>` checks the bundle on its `justshipped/<version>` branch |
 | `justshipped review [bundle]` | Show which pieces are approved; `review approve <piece>` approves one, `review request-changes <piece>` sends one back |
 | `justshipped item list`, `item edit <item>` | List a bundle's items; give one your own title or summary (`--title`, `--summary`, `--clear`), carried into every piece on the next run |
+| `justshipped change list`, `change move <change> <group>` | List a bundle's changes by group; move one to `highlights`, `more`, `small` or `unlisted`, as the studio's **Move** does. The pieces follow on the next run |
+| `justshipped image list`, `image design <image> <n>`, `image words <image> --set <field>=<text>` | List a bundle's images; pick an image's design or change its words, as the studio's image editor does, and draw it again |
 | `justshipped claims <command>` | List or add sentences accepted as true of the app, so they are not flagged |
 | `justshipped publish [bundle]` | Send a local bundle to every target in the config, from any computer or CI on any host; social posts go as drafts. It does not touch a bundle branch or a release's tag |
 | `justshipped keep [bundle]` | Keep a bundle on a branch or in a pull request, for later |

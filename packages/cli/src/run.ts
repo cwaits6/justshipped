@@ -3,6 +3,7 @@ import process from "node:process";
 import { ExitCode } from "@justshipped/core";
 import pkg from "../package.json" with { type: "json" };
 import { brandCommand } from "./brand";
+import { changeCommand } from "./change";
 import { channelsCommand } from "./channels";
 import { checkCommand } from "./check";
 import { claimsCommand } from "./claims";
@@ -11,6 +12,7 @@ import { doctorCommand } from "./doctor";
 import { engagementCommand } from "./engagement";
 import { previewCommand, shipCommand } from "./flow";
 import { type CommandResult, type GenerateEnv, generateCommand, printable } from "./generate";
+import { imageCommand } from "./image";
 import { initCommand } from "./init";
 import { itemCommand } from "./item";
 import { keepCommand } from "./keep";
@@ -48,6 +50,8 @@ const COMMANDS = [
   ["check [bundle]", "Tell what is missing before a release ships"],
   ["review [bundle]", "Show which pieces are approved, approve them or request changes"],
   ["item <command>", "List a bundle's items, or give one your own title"],
+  ["change <command>", "List a bundle's changes by group, or move one to another group"],
+  ["image <command>", "List a bundle's images, pick an image's design or edit its words"],
   ["claims <command>", "List or add sentences accepted as true of the app"],
   ["publish [bundle]", "Send a bundle to its targets; social posts go as drafts"],
   ["keep [bundle]", "Keep a bundle on a branch or in a pull request, for later"],
@@ -80,6 +84,8 @@ const BUILT: Partial<
   keep: keepCommand,
   review: reviewCommand,
   item: itemCommand,
+  change: changeCommand,
+  image: imageCommand,
   check: checkCommand,
   claims: claimsCommand,
   engagement: engagementCommand,

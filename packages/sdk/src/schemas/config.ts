@@ -1047,6 +1047,19 @@ export const StudioConfig = z.object({
    * writes nothing until **Keep**; `write` writes the new text to the file at once.
    */
   rewrite: z.enum(["propose", "write"]).default("propose"),
+  /** The studio's **New release**: the first `generate` of a release, started from the page. */
+  new_release: z.prefault(
+    z.object({
+      /**
+       * Whether **New release** offers a cost estimate before it runs, with a model set up.
+       * `always` (the default) shows the estimate first; making it asks the model to sort and
+       * group the changes, as `generate --dry-run` does. `never` skips that step. Either way the
+       * page asks before it runs.
+       */
+      estimate: z.enum(["always", "never"]).default("always"),
+    }),
+    {},
+  ),
 });
 export type StudioConfig = z.infer<typeof StudioConfig>;
 

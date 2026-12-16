@@ -73,7 +73,7 @@ Options:
 /** Bundle files whose words may name an item. */
 const TEXT_FILE = /\.(?:md|txt|json|xml)$/i;
 /** A value that can be printed in a command as it is, with no quoting. */
-const SAFE_ARG = /^[A-Za-z0-9][A-Za-z0-9._/@+-]*$/;
+export const SAFE_ARG = /^[A-Za-z0-9][A-Za-z0-9._/@+-]*$/;
 
 const quoted = (text: string) => `“${printable(text).replace(/\s+/g, " ").trim()}”`;
 
@@ -257,7 +257,11 @@ async function textsOf(dir: string, bundle: ReleaseBundle): Promise<Record<strin
  * The run that writes the pieces again for this bundle's version and range. A value that
  * would need quoting is left out rather than printed into a command.
  */
-function followUp(bundle: ReleaseBundle, config: string | undefined, rewrite: boolean): string {
+export function followUp(
+  bundle: ReleaseBundle,
+  config: string | undefined,
+  rewrite: boolean,
+): string {
   const safe = (value: string | null | undefined): value is string =>
     typeof value === "string" && SAFE_ARG.test(value);
   const parts = ["justshipped generate"];

@@ -1,10 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
-import { createHash } from "node:crypto";
-import { readFile, writeFile } from "node:fs/promises";
-import { basename, resolve } from "node:path";
+import { createHash, randomUUID } from "node:crypto";
+import {
+  chmod,
+  lstat,
+  readFile,
+  readlink,
+  realpath,
+  rename,
+  rm,
+  stat,
+  writeFile,
+} from "node:fs/promises";
+import { basename, dirname, join, resolve } from "node:path";
 import { ConfigError, loadConfig } from "@justshipped/core";
 import { Config } from "@justshipped/sdk";
-import { type Document, parseDocument } from "yaml";
+import { type Document, isSeq, parseDocument } from "yaml";
 import { holdsSecret } from "./bundles";
 import { addedCodeSettings, type FirstParty } from "./config-code";
 import { HttpError } from "./errors";
@@ -208,6 +218,10 @@ function mergePlain(base: Plain, patch: Plain): Plain {
  * then writes it. YAML is edited through its document, so comments stay where they were.
  */
 export async function patchConfig(studio: Studio, patch: unknown): Promise<Config> {
+  return studio.configExclusive(() => patchConfigNow(studio, patch));
+}
+
+async function patchConfigNow(studio: Studio, patch: unknown): Promise<Config> {
   if (!isPlain(patch)) throw new HttpError(400, "The config change must be a JSON object.");
   // The config names env vars (`*_env`) and never holds a secret's value.
   if (holdsSecret(JSON.stringify(patch))) {
@@ -216,6 +230,55 @@ export async function patchConfig(studio: Studio, patch: unknown): Promise<Confi
       "The config change holds text shaped like a secret. Put the secret in an environment variable and name it in a *_env setting.",
     );
   }
+  return writeConfigChange(studio, {
+    json: (base) => mergePlain(base, patch),
+    yaml: (doc) => mergeInto(doc, [], patch),
+  });
+}
+
+/**
+ * Adds one entry at the end of the config's `sources` or `targets`, through the same checks as
+ * a settings save. YAML is edited through its document, so the list's comments stay. A list
+ * the file does not hold yet starts from its default (`sources` is `git` by default).
+ */
+export async function appendConfigEntry(
+  studio: Studio,
+  list: "sources" | "targets",
+  entry: Plain,
+  /** Run on the list as read inside the queue, before the write; throws to refuse the entry. */
+  check?: (listed: readonly unknown[]) => void,
+): Promise<Config> {
+  if (holdsSecret(JSON.stringify(entry))) {
+    throw new HttpError(
+      400,
+      "The settings hold text shaped like a secret. Put the secret in an environment variable and name it in a *_env setting.",
+    );
+  }
+  return studio.configExclusive(async () => {
+    const defaults = (await readConfig(studio, "nothing was added"))[list] as unknown[];
+    check?.(defaults);
+    return writeConfigChange(studio, {
+      json: (base) => {
+        const listed = Object.hasOwn(base, list) ? base[list] : undefined;
+        return { ...base, [list]: [...(Array.isArray(listed) ? listed : defaults), entry] };
+      },
+      yaml: (doc) => {
+        const listed = doc.getIn([list], true);
+        if (isSeq(listed)) listed.add(doc.createNode(entry));
+        else doc.setIn([list], doc.createNode([...defaults, entry]));
+      },
+    });
+  });
+}
+
+/**
+ * Applies a change to the config file's text, checks the result against the config schema and
+ * against settings that run code, and only then writes it.
+ */
+async function writeConfigChange(
+  studio: Studio,
+  change: { json: (base: Plain) => unknown; yaml: (doc: Document) => void },
+): Promise<Config> {
   const { file, text } = await configFile(studio);
   const json = file.toLowerCase().endsWith(".json");
 
@@ -230,14 +293,14 @@ export async function patchConfig(studio: Studio, patch: unknown): Promise<Confi
       throw new HttpError(400, "The config file is not valid JSON.");
     }
     current = base;
-    next = mergePlain(isPlain(base) ? base : {}, patch);
+    next = change.json(isPlain(base) ? base : {});
     output = `${JSON.stringify(next, null, 2)}\n`;
   } else {
     const doc = parseDocument(text, { prettyErrors: false, logLevel: "error" });
     if (doc.errors.length > 0) throw new HttpError(400, "The config file is not valid YAML.");
     current = doc.toJS();
     try {
-      mergeInto(doc, [], patch);
+      change.yaml(doc);
     } catch {
       throw new HttpError(400, "That change does not fit the config file's structure.");
     }
@@ -273,10 +336,61 @@ export async function patchConfig(studio: Studio, patch: unknown): Promise<Confi
       })),
     );
   }
-  await writeFile(file, output);
+  await replaceFile(file, output);
   studio.writtenStamp = stampOf(output);
   // Loaded again so inferred values are filled in exactly as they are for `generate`.
-  studio.config = (await loadConfig({ cwd: studio.cwd, path: file })).config;
+  const saved = (await loadConfig({ cwd: studio.cwd, path: file })).config;
   studio.configSeen = file;
-  return studio.config;
+  // A save runs beside a rewrite or a publish, which keeps the config it started with.
+  studio.adoptConfig(saved);
+  return saved;
+}
+
+/**
+ * Writes the config beside itself and renames it into place, so a job that reads the config
+ * while a save runs sees the old file or the new one, never an empty or half-written one. A
+ * symlinked config is written at its target, keeping the link, and the file keeps its mode.
+ */
+async function replaceFile(file: string, text: string): Promise<void> {
+  const target = await writeTarget(file);
+  const existing = await stat(target).then(
+    (found) => found.mode & 0o777,
+    () => undefined,
+  );
+  const temp = join(dirname(target), `.${basename(target)}.${randomUUID()}.tmp`);
+  try {
+    // Made with the config's own mode, so a private config is never readable meanwhile, and set
+    // again after, as the umask narrows the mode a file is made with. A config not written yet
+    // takes the usual mode.
+    await writeFile(temp, text, {
+      flag: "wx",
+      ...(existing === undefined ? {} : { mode: existing }),
+    });
+    if (existing !== undefined) await chmod(temp, existing);
+    await rename(temp, target);
+  } catch (error) {
+    await rm(temp, { force: true }).catch(() => {});
+    throw error;
+  }
+}
+
+/**
+ * The file a save replaces: `file` itself, or the file its symlinks lead to, made when it does
+ * not exist yet (as a plain write through the link would), so the link is never replaced.
+ */
+async function writeTarget(file: string): Promise<string> {
+  let path = file;
+  for (let hops = 0; hops < 40; hops += 1) {
+    const found = await lstat(path).catch(() => undefined);
+    if (found === undefined || !found.isSymbolicLink()) {
+      // Folders on the way may be links too: the file's own folder is resolved for the rename.
+      const folder = await realpath(dirname(path)).catch(() => dirname(path));
+      return join(folder, basename(path));
+    }
+    // Against the link's real folder: a folder on the way may be a link, and `..` in the
+    // target goes up from where the link really is.
+    const folder = await realpath(dirname(path)).catch(() => dirname(path));
+    path = resolve(folder, await readlink(path));
+  }
+  throw new HttpError(409, "The config file is a chain of links that does not end.");
 }
