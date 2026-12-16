@@ -139,6 +139,24 @@ describe("pageRoute", () => {
     expect(pageRoute("src/pages/h abit.tsx")).toBeUndefined();
     expect(pageRoute("src/lib/streaks.ts")).toBeUndefined();
   });
+
+  it("takes a pages, app or routes folder only at the top or under src", () => {
+    expect(pageRoute("apps/web/src/pages/habits/new.tsx")).toBe("/habits/new");
+    expect(pageRoute("src/app/habits/page.tsx")).toBe("/habits");
+    expect(pageRoute("app/routes/streaks.tsx")).toBe("/streaks");
+    expect(pageRoute("packages/app/src/util.ts")).toBeUndefined();
+    expect(pageRoute("src/features/pages/list.tsx")).toBeUndefined();
+  });
+
+  it("refuses the code beside a page: components, helpers, tests and private folders", () => {
+    expect(pageRoute("src/app/components/Button.tsx")).toBeUndefined();
+    expect(pageRoute("app/lib/db.ts")).toBeUndefined();
+    expect(pageRoute("app/habits/HabitCard.tsx")).toBeUndefined();
+    expect(pageRoute("src/pages/components/Header.tsx")).toBeUndefined();
+    expect(pageRoute("src/pages/habits/new.test.tsx")).toBeUndefined();
+    expect(pageRoute("src/routes/habits/new.spec.ts")).toBeUndefined();
+    expect(pageRoute("app/_components/streaks/page.tsx")).toBeUndefined();
+  });
 });
 
 describe("cleanVisible", () => {

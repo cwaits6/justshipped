@@ -73,11 +73,19 @@ const isLocaleFile = picomatch(
 const isSettingsFile = (path: string) =>
   /(?:settings|preferences|prefs)/i.test(path.slice(path.lastIndexOf("/") + 1));
 
-/** Folders whose new files are pages, and the file name that is the folder's own page. */
+/**
+ * Folders whose new files are pages, and the file name that is the folder's own page. A root
+ * counts only as the path's first folder or directly under `src`, so `packages/app/…` or
+ * `src/components/app/…` is not one.
+ */
 const PAGE_ROOTS = new Set(["pages", "app", "routes"]);
 const PAGE_EXTENSIONS = /\.(?:tsx|jsx|ts|js|vue|svelte|astro|mdx|md)$/;
 const PAGE_INDEX = new Set(["index", "page", "+page", "route"]);
 const ROUTE_SEGMENT = /^[A-Za-z0-9_\-[\]().]{1,60}$/;
+/** Folders of code beside the pages, never pages themselves. */
+const HELPER_FOLDERS = new Set(["components", "lib", "utils", "hooks", "styles", "__tests__"]);
+/** A file beside a page that is not one: a test, a story, a type declaration. */
+const NOT_A_PAGE = /\.(?:test|spec|stories|story|d)$/;
 
 // Control and format characters (C0, DEL, C1, zero-width and direction marks, line separators).
 const CONTROL =
@@ -134,14 +142,25 @@ function fromLine(file: VisibleFile, raw: string): VisibleEntry[] {
 export function pageRoute(path: string): string | undefined {
   if (!PAGE_EXTENSIONS.test(path)) return undefined;
   const parts = path.replace(PAGE_EXTENSIONS, "").split("/");
-  const root = parts.findIndex((part) => PAGE_ROOTS.has(part));
+  let root = parts.findIndex(
+    (part, index) => PAGE_ROOTS.has(part) && (index === 0 || parts[index - 1] === "src"),
+  );
   if (root === -1) return undefined;
+  // `app/routes/…` is a routes folder inside the app folder.
+  if (parts[root] === "app" && parts[root + 1] === "routes") root++;
   const segments = parts.slice(root + 1);
   if (segments.length === 0 || segments.length > 8) return undefined;
-  if (PAGE_INDEX.has(segments.at(-1) ?? "")) segments.pop();
-  // A framework's own files (`_app`, `layout`) are not pages.
+  const name = segments.at(-1) ?? "";
+  if (NOT_A_PAGE.test(name)) return undefined;
+  // In an `app` folder only a `page` (or `route`) file serves a route; the rest is its code.
+  if (parts[root] === "app" && name !== "page" && name !== "route") return undefined;
+  if (PAGE_INDEX.has(name)) segments.pop();
+  // A framework's own files (`_app`, `layout`) and private folders are not pages.
   const last = segments.at(-1) ?? "";
-  if (last.startsWith("_") || last === "layout" || last === "+layout") return undefined;
+  if (last === "layout" || last === "+layout") return undefined;
+  if (segments.some((segment) => segment.startsWith("_") || HELPER_FOLDERS.has(segment))) {
+    return undefined;
+  }
   if (!segments.every((segment) => ROUTE_SEGMENT.test(segment))) return undefined;
   return `/${segments.join("/")}`;
 }
